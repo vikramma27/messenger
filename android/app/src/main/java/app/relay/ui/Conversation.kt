@@ -67,6 +67,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -196,7 +197,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
 
     LifecycleResumeEffect(chat) {
         (if (embedded) e.beside else e.open).value = chat
-        a.run { chats.read(chat); if (x.chat.kind == ChatKind.DIRECT) chats.hereIAm(listOf(chat)) else chats.hereIAm(engine.tx { members(chat) }.filter { it != me }.take(50)) }
+        a.run { chats.read(chat); if (x.chat.kind == ChatKind.DIRECT) chats.hereIAm(listOf(chat)) else chats.hereIAm(engine.tx { members(chat) }.takeIf { it.size <= app.relay.core.Engine.SMALL_GROUP }.orEmpty().filter { it != me }) }
         onPauseOrDispose { (if (embedded) e.beside else e.open).compareAndSet(chat, null) }
     }
     val looks = LocalLooks.current; val dyes = Ui.c.dyes; val ownInk = Ui.c.text
@@ -374,7 +375,8 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
         val days by produceState<Set<Long>?>(null, chat) { value = runCatching { a.chats.days(chat) }.getOrDefault(emptySet()) }
         DaySheet(days, { dating = false }) { d -> dating = false; a.run { chats.firstFrom(chat, d.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli())?.let { g -> jumpTo(g, day = true) } ?: say("Nothing was written from that day on.") } }
     }
-    actions?.let { m -> ActionSheet(m, x, admin, thread, stage?.takeIf { !embedded }, { actions = null }, { w.change(it); w.focus.requestFocus() }, ::pick, w::insert) }
+    val saver = rememberSaver() // of the page, not of the menu: that one is gone by the time Android's window answers
+    actions?.let { m -> ActionSheet(m, x, admin, thread, saver, stage?.takeIf { !embedded }, { actions = null }, { w.change(it); w.focus.requestFocus() }, ::pick, w::insert) }
     if (camera) Box(Modifier.fillMaxSize().background(Ui.c.bg)) { Shutter({ camera = false }) { u -> camera = false; asDocs = false; shot = true; files = listOf(u) } }
     files?.let { all -> SendPage(chat, all, asDocs, w.text.text.toString(), w.reply, { if (shot) all.forEach(::drop) else all.forEach { hold(context, it, false) }; shot = false; files = null }, onFailed = { t -> if (w.text.text.isBlank()) w.set(t) else w.set(w.text.text.toString().trimEnd() + " " + t) }) { if (!shot) all.forEach { hold(context, it, false) }; files = null; shot = false; w.done() } }
 }
@@ -398,9 +400,12 @@ private fun TalkBar(x: ChatItem, notes: Int, members: List<Contact>, me: String,
     val status = when {
         x.chat.kind == ChatKind.SELF -> notes.let { if (it > 0) "${plural(it, "note")} · only on your devices" else "Only on your devices" }
         writing.isNotEmpty() -> writingLine(writing, group)
+        group && x.chat.left -> OUT
         group -> plural(members.size, "member") + (if (x.chat.until > 0) " · until ${moment(context, x.chat.until)}" else "") + " · Encrypted" // what matters most first: on a narrow phone the end is cut
         else -> (if (s.presence) seen(context, x.contact ?: Contact(""), live[x.chat.id]?.online == true) else "").replaceFirstChar(Char::uppercase).ifEmpty { "Encrypted" }
     }
+    val width = LocalConfiguration.current.screenWidthDp
+    var cut by remember(status, width) { mutableStateOf(false) } // then only how many there are, instead of half a word
     TopBar("", { nav.back() }, line = false, actions = {
         Row(Modifier.weight(1000f).clip(Shape.m).clickable(onClickLabel = "Chat details") { nav.go(Page.Info(x.chat.id)) }.padding(vertical = 6.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             if (x.chat.kind == ChatKind.SELF) ClothTile(40.dp) else if (!group) StatusRing(x.chat.id, 40.dp, Modifier.padding(start = 4.dp)) { Avatar(x.chat.id, x.shown, x.avatar, 40.dp, Modifier.shared(Travel.face(x.chat.id), Shape.full)) } // their ring while they have a status
@@ -409,7 +414,7 @@ private fun TalkBar(x: ChatItem, notes: Int, members: List<Contact>, me: String,
                 Text(x.shown, style = Type.title.copy(lineHeight = 23.sp).forText(x.shown), maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(15.sp, 19.sp, 0.5.sp)) // a long name gets smaller before it is cut
                 Row(verticalAlignment = Alignment.CenterVertically) { // the small strand at the name, in the writer's dye
                     writing.firstOrNull()?.let { StrandMark(it, if (group) dyeOf(it.id).solid else Ui.dye.solid, Modifier.padding(end = 5.dp)) }
-                    Whole(status, Type.caption, color = if (writing.isNotEmpty()) Ui.dye.solid else c.text2, least = 0.5f) // "45 notes · only on y…" with large text
+                    Whole(if (cut) status.removeSuffix(" · Encrypted") else status, Type.caption, color = if (writing.isNotEmpty()) Ui.dye.solid else c.text2, least = 0.5f, onCut = { cut = true }) // "45 notes · only on y…" with large text
                 }
             }
         }
@@ -486,7 +491,7 @@ private val QUICK = listOf("👍", "❤️", "😂", "😮", "😢", "🙏")
 
 /** What can be done with one message. Where the page moves, the message itself is lifted out of it ([HeldPage]); without movement, in a call and on a very low page it is a sheet. */
 @Composable
-private fun ActionSheet(x: MessageItem, chat: ChatItem, admin: Boolean, t: Thread, stage: Theatre?, onClose: () -> Unit, onEdit: (Message) -> Unit, onPick: (MessageItem) -> Unit, onInsert: (String) -> Unit) {
+private fun ActionSheet(x: MessageItem, chat: ChatItem, admin: Boolean, t: Thread, saver: Saver, stage: Theatre?, onClose: () -> Unit, onEdit: (Message) -> Unit, onPick: (MessageItem) -> Unit, onInsert: (String) -> Unit) {
     val a = LocalActs.current
     val nav = LocalNav.current
     val c = LocalContext.current
@@ -503,7 +508,6 @@ private fun ActionSheet(x: MessageItem, chat: ChatItem, admin: Boolean, t: Threa
     fun end() { if (held == null || part.isNotEmpty()) onClose() else held.close() }
     fun go(p: String) { part = p; held?.close() }
     fun act(block: suspend Acts.() -> Unit) { end(); a.run(block = block) }
-    val saver = rememberSaver()
     val alive = !m.deleted && m.kind != MessageKind.LOST
     val quick = if (open && !self && alive && m.kind != MessageKind.CALL) (listOfNotNull(mine?.takeIf { it !in QUICK }) + QUICK).take(6) else emptyList()
     val react = { e: String -> tap.play(Tap.PICK); act { chats.react(m, if (e == mine) null else e) } }
@@ -522,13 +526,13 @@ private fun ActionSheet(x: MessageItem, chat: ChatItem, admin: Boolean, t: Threa
             add(Deed(if (m.starred) "Remove the star" else "Star", null, R.drawable.ic_star) { act { chats.star(listOf(m), !m.starred) } })
             if (s.ai && m.body.isNotBlank()) add(Deed("Translate, explain or summarise", "On this phone", R.drawable.ic_translate) { go("ai") })
             add(Deed("Remind me", null, R.drawable.ic_alarm) { go("remind") })
-            if (!self && forwards(m) && x.files.none { it.once }) add(Deed("Note to self", "A copy among your own notes", R.drawable.ic_edit_note) { end(); a.run { if (chats.forward(listOf(m), listOf(t.me)).sent > 0) say("Kept in your notes", "Open") { nav.talk(t.me) } else say("It could not be kept.") } })
+            if (!self && forwards(m) && m.kind != MessageKind.POLL && x.files.none { it.once }) add(Deed("Note to self", "A copy among your own notes", R.drawable.ic_edit_note) { end(); a.run { if (chats.forward(listOf(m), listOf(t.me)).sent > 0) say("Kept in your notes", "Open") { nav.talk(t.me) } else say("It could not be kept.") } })
             if (ready.isNotEmpty()) {
                 add(Deed(if (ready.size == 1) "Save to this phone" else "Save ${ready.size} files", null, R.drawable.ic_download) { saver.save(ready); end() })
                 add(Deed("Share outside the app", "A readable copy leaves the encryption", R.drawable.ic_share) { end(); ShareProvider.send(c, ready.map { f -> Triple(f.name.ifEmpty { "file" }, f.mime, { a.engine.media.open(f) }) }) })
             }
         }
-        if (m.mine && !self && m.kind != MessageKind.CALL) add(Deed("Details", "Who has received and read it", R.drawable.ic_info) { end(); nav.go(Page.MessageInfo(m.guid)) })
+        if (m.mine && !self && m.kind != MessageKind.CALL) add(Deed("Details", if (x.files.any { it.kind == FileKind.VOICE }) "Who received, read and played it" else "Who has received and read it", R.drawable.ic_info) { end(); nav.go(Page.MessageInfo(m.guid)) })
         else if (m.edited > 0 && !m.deleted) add(Deed("Earlier versions", null, R.drawable.ic_history) { end(); nav.go(Page.MessageInfo(m.guid)) })
         add(Deed("Select", null, R.drawable.ic_check_circle) { end(); onPick(x) })
     }
@@ -566,7 +570,7 @@ private fun DeleteAsk(all: List<MessageItem>, self: Boolean, may: Boolean, stage
     }
 }
 
-internal fun forwards(m: Message) = m.kind == MessageKind.TEXT || m.kind == MessageKind.PLACE || m.kind == MessageKind.CARD
+internal fun forwards(m: Message) = m.kind == MessageKind.TEXT || m.kind == MessageKind.PLACE || m.kind == MessageKind.CARD || m.kind == MessageKind.POLL
 
 @Composable
 private fun PickBar(stage: Theatre?, all: List<MessageItem>, self: Boolean, mayPin: Boolean, admin: Boolean, name: (String) -> String, onDone: () -> Unit) {
@@ -622,27 +626,38 @@ internal fun savedWords(n: Int, of: Int) = when {
 
 class Saver(private val one: (FileRow) -> Unit, private val many: (List<FileRow>) -> Unit) { fun save(all: List<FileRow>) = if (all.size == 1) one(all[0]) else many(all) }
 
+/** Belongs to a page that is still there when Android's window for choosing a place answers. */
 @Composable
 fun rememberSaver(): Saver {
     val a = LocalActs.current
     val c = LocalContext.current
-    var all by remember { mutableStateOf(emptyList<FileRow>()) }
+    var all by rememberSaveable { mutableStateOf(longArrayOf()) } // by number: the phone may be turned, or the app ended, while a place is chosen
+    suspend fun rows(ids: LongArray) = a.engine.tx { ids.toList().mapNotNull { file(it) } }.filter { it.path != null }
     fun fileName(f: FileRow) = f.name.ifEmpty { (when (f.kind) { FileKind.IMAGE -> "photo"; FileKind.VIDEO -> "video"; FileKind.VOICE -> "voice"; else -> "file" }) + "-${f.id}." + (android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(f.mime.lowercase()) ?: "bin") }
     suspend fun write(f: FileRow, u: Uri) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { (c.contentResolver.openOutputStream(u, "w") ?: throw java.io.IOException()).use { o -> a.engine.media.open(f).use { it.copyTo(o, 1 shl 16) } } }
     fun unmake(u: Uri) { runCatching { android.provider.DocumentsContract.deleteDocument(c.contentResolver, u) } }
-    val one = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { u -> a.graph.lock.returned(u != null); all.firstOrNull()?.let { f -> if (u != null) a.run { say(if (saveAll(listOf(f), { u }, { f, u -> write(f, u) }, { unmake(it) }) == 1) "Saved" else "It could not be saved.") } } }
+    val one = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { u ->
+        a.graph.lock.returned(u != null)
+        val ids = all
+        if (u != null) a.run {
+            val f = rows(ids).firstOrNull()
+            if (f == null) unmake(u) else if (f.size > Attach.BY_SERVICE) say("Saving. A large file takes a while.")
+            say(if (f != null && saveAll(listOf(f), { u }, { x, to -> write(x, to) }, { unmake(it) }) == 1) "Saved" else "It could not be saved.")
+        }
+    }
     val many = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { t ->
         a.graph.lock.returned(t != null)
+        val ids = all
         if (t != null) a.run {
             val folder = android.provider.DocumentsContract.buildDocumentUriUsingTree(t, android.provider.DocumentsContract.getTreeDocumentId(t))
-            val list = all
+            val list = rows(ids)
             val n = saveAll(list, { f -> android.provider.DocumentsContract.createDocument(c.contentResolver, folder, f.mime.lowercase(), fileName(f)) }, { f, u -> write(f, u) }, { unmake(it) })
-            say(savedWords(n, list.size))
+            say(savedWords(n, ids.size))
         }
     }
     // Choosing where to is a trip out and back: neither the lock nor the closing of a hidden chat may come between.
     fun away(go: () -> Unit) { a.graph.lock.trip(); try { go() } catch (x: android.content.ActivityNotFoundException) { a.graph.lock.stayed(); a.say("This phone has no app to choose a place for files.") } }
-    return remember { Saver({ all = listOf(it); away { one.launch(fileName(it)) } }, { all = it; away { many.launch(null) } }) }
+    return remember { Saver({ all = longArrayOf(it.id); away { one.launch(fileName(it)) } }, { all = it.map { f -> f.id }.toLongArray(); away { many.launch(null) } }) }
 }
 
 /** The app's own small sounds, only if the phone is not on silent. */

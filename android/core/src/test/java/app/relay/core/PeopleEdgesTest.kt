@@ -249,7 +249,7 @@ class PeopleEdgesTest {
         assertTrue("and nothing of the group reaches who is out", b.text(g).none { it.body == "without the guest" })
     }
 
-    @Test fun aGroupHoldsFiftyPeopleAndNotOneMore() = runBlocking {
+    @Test fun aGroupHoldsAHundredPeopleAndNotOneMore() = runBlocking {
         val a = person("Host")
         val many = List(Engine.MAX_GROUP) { "account-$it".padEnd(26, 'x') }
         a.e.tx { many.forEach { put(Contact(it, "Guest", it.take(12), bond = Bond.FRIEND)) } }

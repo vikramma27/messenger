@@ -110,7 +110,7 @@ class Together internal constructor(private val e: Engine) {
         val old = id?.let { nudge(it) }
         val c = open(chat, new = old == null)
         if (old != null) check(old.chat == chat && !old.gone && mayChange(old, me)) { "not_yours" }
-        else check(nudgesOf(chat).count { !it.gone && it.maker == me } < MOST_NUDGES) { "too_many" }
+        else check(nudgesOf(chat).count { !it.gone && it.maker == me } < MOST_NUDGES) { "too_many_nudges" }
         val folk = when (c.kind) {
             ChatKind.GROUP -> people.distinct().filter { member(chat, it) != null }.also { require(people.isEmpty() || it.isNotEmpty()) { "people" } }
             else -> people.distinct().filter { it == me || it == chat }.let { if (it.toSet() == setOf(me, chat)) emptyList() else it }
@@ -188,7 +188,9 @@ class Together internal constructor(private val e: Engine) {
         val mark = NudgeMark(n.id, n.at, slotNow, s, at, flags(n.chat, n), zone.id, zone.rules.getOffset(Instant.now()).totalSeconds / 60)
         put(NudgeSeen(n.id, me, mark.seen, mark.slot, mark.state, mark.stateAt, mark.flags, mark.zone, mark.offset, e.now()))
         val c = chat(n.chat)?.takeIf { !it.left } ?: return
-        with(e.chats) { say(c, mark) }
+        // Only whoever set it looks at that. In a large group all the others are not told: a hundred phones that each tell a hundred, at every ring.
+        if (c.kind == ChatKind.GROUP && memberCount(c.id) > Engine.SMALL_GROUP) with(e) { post(mark, listOf(n.maker), group = c.id, chat = c.id) }
+        else with(e.chats) { say(c, mark) }
     }
 
     /** It rang here for [slot]; [shown]: Android showed it. */
