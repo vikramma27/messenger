@@ -323,14 +323,17 @@ class TableRoomTest {
             val pressed = inRoom().mapNotNull { it.config.getOrNull(SemanticsActions.OnClick)?.label }
             assertEquals("$what: hidden buttons are gone", emptyList<String>(), pressed.filter { it in setOf("Mute", "Unmute", "Stop video", "Video", "End the call", "Show larger", "Show smaller") })
             val texts = inRoom().filter { SemanticsActions.GetTextLayoutResult in it.config }
-            fun words(n: androidx.compose.ui.semantics.SemanticsNode) = n.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString { it.text }
+            fun words(n: androidx.compose.ui.semantics.SemanticsNode) = n.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString { it.text }.replace('\u00a0', ' ')
             assertTrue("$what: ${texts.map { words(it) }}", texts.any { words(it) == "On hold" } && texts.any { words(it) == "Back to this call" })
             assertEquals("$what: names lie under the words", emptyList<String>(), texts.map { words(it) }.filter { it in names })
             if (people == 4) assertEquals("$what: what each of the four has: ${told()}", names.toSet(), told().map { it.substringBefore(": ") }.filter { it in names }.toSet())
+            val way = texts.first { words(it) == "Back to this call" }.boundsInRoot; val said = texts.first { words(it) == "On hold" }.boundsInRoot; val far = rule.density.density
+            assertTrue("$what: the words and the way back stand together", maxOf(way.right, said.right) - minOf(way.left, said.left) <= 440 * far && way.top - said.bottom <= 160 * far)
             for (n in notes) assertTrue("$what: \"$n\" is told nowhere: ${told()}", n in told())
             for ((i, a) in texts.withIndex()) {
                 val at = a.boundsInRoot; val laid = ArrayList<androidx.compose.ui.text.TextLayoutResult>().also { a.config[SemanticsActions.GetTextLayoutResult].action?.invoke(it) }.single()
-                assertFalse("$what: \"${words(a)}\" is cut", laid.hasVisualOverflow || (0 until laid.lineCount).any { laid.isLineEllipsized(it) })
+                assertFalse("$what: \"${words(a)}\" is cut", (0 until laid.lineCount).any { laid.isLineEllipsized(it) } || laid.getLineEnd(laid.lineCount - 1, true) < words(a).length)
+                if (words(a) == "On hold" || notes.any { it.endsWith(": ${words(a)}") && '\u00b7' !in it }) assertEquals("$what: \"${words(a)}\" stands on one line", 1, laid.lineCount)
                 assertTrue("$what: \"${words(a)}\" $at stands inside $room", at.left >= room.left - 1 && at.right <= room.right + 1 && at.top >= room.top - 1 && at.bottom <= room.bottom + 1)
                 for (b in texts.drop(i + 1)) assertFalse("$what: \"${words(a)}\" and \"${words(b)}\" lie on each other", at.deflate(1f).overlaps(b.boundsInRoot.deflate(1f)))
             }

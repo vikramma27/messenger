@@ -109,7 +109,7 @@ class EndsTest {
         letters = scale; rule.setContent { Page() }
         for ((name, t) in ends()) for (people in listOf(true, false)) {
             val others = t.seats.orEmpty().size - 1; if (others == 0 && !people) continue
-            val table = t.copy(id = "${t.id}-$people", host = t.you, seats = t.seats.orEmpty().mapIndexed { i, s -> s.copy(account = "a$i", bot = i != t.you && !people, online = true) }, duels = if (people) t.duels else null)
+            val table = t.copy(id = "${t.id}-$people", host = t.you, seats = t.seats.orEmpty().mapIndexed { i, s -> s.copy(account = "a$i", bot = i != t.you && !people, online = true) }, duels = if (people) t.duels.orEmpty() else null) // of people the service always says the score, also when it is their first game
             shown = null; rule.waitForIdle(); shown = table; rule.mainClock.advanceTimeBy(9_000); rule.waitForIdle()
             val what = "$size-$name${if (people) "" else "-computer"}"; captureScreenRoboImage("build/shots/ends/$what.png")
             val said = rule.onAllNodes(hasAnyAncestor(hasTestTag("finale")) and SemanticsMatcher("a text") { SemanticsProperties.Text in it.config }, useUnmergedTree = true).fetchSemanticsNodes(false).flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty().map { x -> x.text } }

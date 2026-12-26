@@ -179,17 +179,22 @@ private fun OnHold(cards: List<RoomCard>, acts: RoomActs) {
         var fits by remember(maxWidth, maxHeight, d.fontScale, cards.size) { mutableStateOf(false) }
         val now = step
         val (sentence, scale) = holdSteps[now]
-        // Higher than its place: the next step. It is drawn when it fits.
-        val measured = Modifier.layout { m, k ->
+        // Higher than its place, or so narrow that "On hold" or what somebody has would break: the next step. It is drawn when it fits.
+        val tight = remember(now, maxWidth, maxHeight, d.fontScale, cards.size) { BooleanArray(1) }
+        val whole = Modifier.layout { m, k ->
+            tight[0] = k.maxWidth < m.minIntrinsicWidth(Constraints.Infinity)
+            val all = m.measure(k); layout(all.width, all.height) { all.place(0, 0) }
+        }
+        val measured = Modifier.widthIn(max = 440.dp).layout { m, k ->
             val all = m.measure(k.copy(minHeight = 0, maxHeight = Constraints.Infinity))
-            val ok = all.height <= k.maxHeight || now == holdSteps.lastIndex
+            val ok = all.height <= k.maxHeight && !tight[0] || now == holdSteps.lastIndex
             if (ok) fits = true else step = now + 1
             layout(all.width, all.height.coerceAtMost(k.maxHeight)) { all.place(0, 0) }
         }.drawWithContent { if (fits) drawContent() }
         val words: @Composable (Modifier, Alignment.Horizontal) -> Unit = { m, side ->
-            Column(m, Arrangement.spacedBy(4.dp), side) {
+            Column(m.then(whole), Arrangement.spacedBy(4.dp), side) {
                 val lines = if (beside) TextAlign.Start else TextAlign.Center
-                Say("On hold", Type.titleSmall, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, p.text, align = lines)
+                Say("On\u00a0hold", Type.titleSmall, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, p.text, align = lines)
                 if (sentence) Say("Another call is active. The game goes on.", Type.caption, color = p.text2, align = lines)
                 if (cards.isNotEmpty()) FlowRow(Modifier.padding(top = 2.dp), Arrangement.spacedBy(6.dp, side), Arrangement.spacedBy(4.dp)) { cards.forEach { Has(it) } }
             }
@@ -212,7 +217,7 @@ private fun Has(card: RoomCard) = Row(
     Arrangement.spacedBy(5.dp), Alignment.CenterVertically,
 ) {
     Box(Modifier.size(20.dp).clip(CircleShape).background(Color.White), Alignment.Center) { Mark(card.seat, 13.dp) }
-    Say(card.note, Type.meta, color = if (card.active) Color.White else Ui.c.text)
+    Say(card.note.split(" \u00b7 ").joinToString(" \u00b7 ") { it.replace(' ', '\u00a0') }, Type.meta, color = if (card.active) Color.White else Ui.c.text)
 }
 
 /** One person in the room. [controls]: the call's buttons, on my own picture. [w] the share it is given, for the words that fit. */
