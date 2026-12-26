@@ -33,6 +33,7 @@ data class Settings(
     val sounds: Boolean = false, // in an open chat
     val missedLocked: Boolean = false, // a call came while the phone was not allowed to show it
     val callSaver: Int = 0, // calls use less data: 0 never, 1 on mobile data, 2 always
+    val callWifi: Boolean = false, // video in calls only on Wi-Fi
     val groupRing: Int = 0, // who rings this phone in groups: 0 everybody in the group, 1 only contacts
     // recording calls, on this phone only
     val recordVoice: Int = Recorded.NEVER,

@@ -234,12 +234,16 @@ private class RtcWire(factory: PeerConnectionFactory, voice: AudioTrack, look: V
     private var weak = false
     private var heard: AudioTrack? = null
     private val meter = Meter(on::loud)
+    private val cfg: PeerConnection.RTCConfiguration
+    private var step = WeakLine.FULL
+    /** How many bits a second the picture may take now. */
+    private var most = 0
+    private var lastTold = 0.0
     /** The same sound for a recording; when none runs it is left after one look. */
     private val sound = org.webrtc.AudioTrackSink { x, bits, rate, channels, frames, _ -> if (bits == 16) on.sound(x, minOf(frames * channels * 2, x.capacity()), rate, channels) }
 
     init {
-        val servers = turn?.let { t -> listOf(PeerConnection.IceServer.builder(t.urls).setUsername(t.username).setPassword(t.credential).createIceServer()) }.orEmpty()
-        val cfg = PeerConnection.RTCConfiguration(servers).apply {
+        cfg = PeerConnection.RTCConfiguration(turn?.let { listOf(server(it)) }.orEmpty()).apply {
             sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
             bundlePolicy = PeerConnection.BundlePolicy.MAXBUNDLE
             rtcpMuxPolicy = PeerConnection.RtcpMuxPolicy.REQUIRE
@@ -265,6 +269,10 @@ private class RtcWire(factory: PeerConnectionFactory, voice: AudioTrack, look: V
         pc.addTrack(voice, listOf("talk"))
         pc.addTrack(look, listOf("talk"))
     }
+
+    private fun server(t: Turn) = PeerConnection.IceServer.builder(t.urls).setUsername(t.username).setPassword(t.credential).createIceServer()
+
+    override fun relay(t: Turn) { if (closed) return; cfg.iceServers = cfg.iceServers + server(t); pc.setConfiguration(cfg) }
 
     private suspend fun make(block: (SdpObserver) -> Unit): SessionDescription = suspendCancellableCoroutine { k ->
         block(object : SdpObserver { override fun onCreateSuccess(d: SessionDescription) = k.resume(d); override fun onCreateFailure(s: String?) = k.resumeWithException(IllegalStateException("sdp")); override fun onSetSuccess() = Unit; override fun onSetFailure(s: String?) = Unit })
@@ -315,15 +323,19 @@ private class RtcWire(factory: PeerConnectionFactory, voice: AudioTrack, look: V
 
     override fun fit(px: Int) { if (px == want) return; want = px; share(people, thrift) }
 
+    override fun step(n: Int) { if (n == step) return; step = n; share(people, thrift) }
+
     override fun share(people: Int, thrift: Boolean) {
         this.people = people
         this.thrift = thrift
         if (closed) return
-        val r = fitted(rates(people, thrift), want, if (thrift) 360 else 720)
+        val short = if (thrift) 360 else 720
+        val r = stepped(fitted(rates(people, thrift), want, short), step, short)
+        most = r.video
         pc.senders.forEach { s ->
             val kind = s.track()?.kind() ?: return@forEach
             val p = s.parameters
-            if (kind == MediaStreamTrack.VIDEO_TRACK_KIND) p.encodings.forEach { it.maxBitrateBps = r.video; it.scaleResolutionDownBy = r.scale }
+            if (kind == MediaStreamTrack.VIDEO_TRACK_KIND) p.encodings.forEach { it.active = step < WeakLine.REST; it.maxBitrateBps = r.video; it.scaleResolutionDownBy = r.scale }
             else p.encodings.forEach { it.maxBitrateBps = r.sound }
             runCatching { s.setParameters(p) }
         }
@@ -335,6 +347,7 @@ private class RtcWire(factory: PeerConnectionFactory, voice: AudioTrack, look: V
         val all = r.statsMap.values
         val sound = all.firstOrNull { it.type == "inbound-rtp" && it.members["kind"] == "audio" }?.members
         val t = System.currentTimeMillis()
+        var reach: Reach? = null
         if (t - lastLook > 3_000) {
             val lost = (sound?.get("packetsLost") as? Number)?.toLong() ?: 0
             val got = (sound?.get("packetsReceived") as? Number)?.toLong() ?: 0
@@ -342,13 +355,23 @@ private class RtcWire(factory: PeerConnectionFactory, voice: AudioTrack, look: V
             val dl = lost - lastLost; val dg = got - lastGot
             weak = lastLook > 0 && dl + dg > 0 && dl.toDouble() / (dl + dg) > 0.08 || (delay?.toDouble() ?: 0.0) > 0.6
             lastLost = lost; lastGot = got; lastLook = t
+            reach = measured(all)
             // For measuring on a phone (setprop log.tag.calls DEBUG): how many pictures came and went, and how often they stood still. Nothing about who or what.
             if (Log.isLoggable(COUNTS, Log.DEBUG)) {
                 fun of(type: String, name: String) = (all.firstOrNull { it.type == type && it.members["kind"] == "video" }?.members?.get(name) as? Number)?.toLong() ?: 0
                 Log.d(COUNTS, "frames {\"ms\":$t,\"got\":${of("inbound-rtp", "framesDecoded")},\"sent\":${of("outbound-rtp", "framesEncoded")},\"stood\":${of("inbound-rtp", "freezeCount")}}")
             }
         }
-        return Wire.Health((sound?.get("audioLevel") as? Number)?.toFloat() ?: 0f, weak)
+        return Wire.Health((sound?.get("audioLevel") as? Number)?.toFloat() ?: 0f, weak, reach)
+    }
+
+    /** What the other phone last told of what it got from this one: of the voice when that is news, else of the picture. Null while it told nothing new. */
+    private fun measured(all: Collection<org.webrtc.RTCStats>): Reach? {
+        val told = all.filter { it.type == "remote-inbound-rtp" && it.timestampUs > lastTold && it.members["fractionLost"] is Number }
+        val x = told.firstOrNull { it.members["kind"] == "audio" } ?: told.firstOrNull() ?: return null
+        lastTold = told.maxOf { it.timestampUs }
+        val pair = all.filter { it.type == "candidate-pair" && it.members["nominated"] == true && it.members["state"] == "succeeded" }.mapNotNull { it.members["availableOutgoingBitrate"] as? Number }.maxOfOrNull { it.toDouble() }
+        return Reach((x.members["fractionLost"] as Number).toDouble(), (x.members["roundTripTime"] as? Number)?.toDouble() ?: 0.0, pair?.toInt() ?: 0, most)
     }
 
     override fun close() { if (closed) return; closed = true; onClose(this); runCatching { heard?.removeSink(meter); heard?.removeSink(sound) }; pc.dispose() }

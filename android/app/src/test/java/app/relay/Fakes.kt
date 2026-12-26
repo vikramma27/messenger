@@ -32,6 +32,11 @@ class FakeWire(private val on: Wire.Events) : Wire {
     /** What the connection says about itself. */
     @Volatile var weak = false
     var restarts = 0
+    /** How the way to the other phone is; the next look takes it. */
+    @Volatile var reach: app.relay.calls.Reach? = null
+    /** The step the picture was set to, and whether the relay for voices was added. */
+    @Volatile var step = 0
+    @Volatile var relayed = false
     /** What the calls asked this connection to send at most: (people, less data). */
     var shared: Pair<Int, Boolean>? = null
 
@@ -39,7 +44,7 @@ class FakeWire(private val on: Wire.Events) : Wire {
 
     private fun go() {
         val p = peer ?: return
-        if (Air.down || routes == 0 || p.routes == 0 || p.peer !== this || open) return
+        if (Air.down && !relayed && !p.relayed || routes == 0 || p.routes == 0 || p.peer !== this || open) return
         open = true; on.up(); on.picture("picture of ${p.id}")
         p.go()
     }
@@ -48,11 +53,13 @@ class FakeWire(private val on: Wire.Events) : Wire {
     override suspend fun answer(offer: String): String { peer = Air.wires[offer.removePrefix("offer ")]; open = false; on.ice(Ice("0", 0, "route of $id")); return "answer $id" }
     override suspend fun accept(answer: String) { peer = Air.wires[answer.removePrefix("answer ")]; go() }
     override fun add(x: Ice) { routes++; go() }
-    override suspend fun health(): Wire.Health { if (Air.slow > 0) { Air.asked = true; kotlinx.coroutines.delay(Air.slow); Air.asked = false }; return Wire.Health(0.3f, weak) }
+    override suspend fun health(): Wire.Health { if (Air.slow > 0) { Air.asked = true; kotlinx.coroutines.delay(Air.slow); Air.asked = false }; return Wire.Health(0.3f, weak, reach) }
     override fun share(people: Int, thrift: Boolean) { shared = people to thrift }
     /** The size the other phone said it shows this one at; -1 until it says. */
     var fitted = -1
     override fun fit(px: Int) { fitted = px }
+    override fun step(n: Int) { step = n }
+    override fun relay(t: Turn) { relayed = true }
     override fun close() { closed = true; Air.wires.remove(id) }
 
     fun cut() { open = false; on.lost() }
@@ -90,6 +97,9 @@ class FakeStudio : Studio {
 }
 
 class FakeOutside : Calls.Outside {
+    /** What the service answers when a call asks for a relay (true: for the small one); null: the service of the tests is asked. */
+    @Volatile var relays: ((Boolean) -> Turn)? = null
+    val asked = java.util.concurrent.CopyOnWriteArrayList<Boolean>()
     override val route = Route()
     val log = ArrayList<String>()
     override var sim = false

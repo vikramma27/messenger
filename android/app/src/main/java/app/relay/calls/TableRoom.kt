@@ -297,7 +297,7 @@ private fun Tile(c: Call, s: Seat?, me: Me, card: RoomCard?, controls: Boolean, 
         if (card?.won == true) add("won")
         if (state != null) add(state.lowercase())
         if (s != null && s.muted) add("microphone off")
-        if (s != null && s.here && c.video && !s.camera) add("camera off")
+        if (s != null && s.here && c.video && !s.camera) add(if (s.rests) "picture paused" else "camera off")
         if (s?.weak == true) add("weak connection")
     }.joinToString(", ")
 
@@ -366,6 +366,7 @@ private fun Tile(c: Call, s: Seat?, me: Me, card: RoomCard?, controls: Boolean, 
         // What the call says of them, small, in the top corner.
         val flag = when {
             s == null -> null
+            s.rests && state == null -> R.drawable.ic_wifi_off to "Picture paused"
             s.weak && state == null -> R.drawable.ic_wifi_off to "Weak connection"
             s.here && c.video && !s.camera -> R.drawable.ic_videocam_off to "Camera off"
             else -> null

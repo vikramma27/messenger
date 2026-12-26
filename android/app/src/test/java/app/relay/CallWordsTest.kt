@@ -25,6 +25,8 @@ import app.relay.calls.Call
 import app.relay.calls.CallActivity
 import app.relay.calls.CallScreen
 import app.relay.calls.LocalFilm
+import app.relay.calls.ON_WIFI
+import app.relay.calls.unseenWords
 import app.relay.calls.Place
 import app.relay.calls.QUICK
 import app.relay.calls.Seat
@@ -310,6 +312,31 @@ class CallWordsTest {
         rule.tap("Write to Contact"); rule.see("Send"); rule.shot("words-$name-write")
         rule.tap("Back to the buttons"); rule.see("End")
     }
+    /** A picture that rests is said on both sides, in one line that is whole, and the call page keeps its buttons. */
+    private fun paused(name: String, scale: Float = 1f) {
+        for ((look, theme) in listOf("light" to Theme.LIGHT, "dark" to Theme.DARK)) {
+            // their line is weak: my camera goes on, their face stands where their picture was
+            val c = call().also { it.seats[0].camera = false; it.seats[0].rests = true }
+            show(c, theme, scale); rule.see("Weak connection, picture paused"); rule.shot("paused-theirs-$name-$look"); good("$name $look theirs")
+            // my line is weak
+            val d = call().also { it.seats[0].unsent = true; it.note = unseenWords(it) }
+            show(d, theme, scale); rule.see("Weak connection. Contact hears you, but your picture is paused."); rule.see("End")
+            assertTrue("my own picture says it too", shown("own-paused")); rule.shot("paused-mine-$name-$look"); good("$name $look mine")
+            // both on mobile data: no camera at all
+            val w = call().also { it.camera = false; it.offWifi = true; it.note = ON_WIFI; it.seats[0].camera = false }
+            show(w, theme, scale); rule.see(ON_WIFI); rule.see("End"); rule.shot("paused-wifi-$name-$look"); good("$name $look Wi-Fi")
+            val g = call(group = true, more = 2).also { it.seats[1].camera = false; it.seats[1].rests = true; it.seats[2].unsent = true; it.note = unseenWords(it) }
+            show(g, theme, scale); rule.see("Weak connection. Host hears you, but your picture is paused."); rule.shot("paused-group-$name-$look"); good("$name $look group")
+        }
+    }
+    private fun good(at: String) = assertEquals(at, emptyList<String>(), rule.stumbles())
+
+    @Config(qualifiers = "w412dp-h892dp-xhdpi") @Test fun aPausedPictureIsSaid() = paused("phone")
+    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun aPausedPictureIsSaidOnTheNarrowestPhone() = paused("narrow")
+    @Config(qualifiers = "w892dp-h412dp-xhdpi") @Test fun aPausedPictureIsSaidLyingDown() = paused("flat")
+    @Config(qualifiers = "w360dp-h780dp-xhdpi") @Test fun aPausedPictureIsSaidInLargeText() = paused("large", 1.6f)
+    @Config(qualifiers = "w840dp-h1000dp-xhdpi") @Test fun aPausedPictureIsSaidOnATablet() = paused("tablet")
+
     @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun onTheNarrowestPhone() = fits("narrow")
     @Config(qualifiers = "w892dp-h412dp-xhdpi") @Test fun lyingDown() = fits("flat")
     @Config(qualifiers = "w360dp-h780dp-xhdpi") @Test fun withLargeText() = fits("large", 1.6f)
