@@ -35,8 +35,9 @@ class ChatGapTest : FilmBench() {
         rule.mainClock.autoAdvance = false; frames(400)
     }
     private fun rests() { rule.mainClock.autoAdvance = true; rule.waitForIdle() }
-    private fun lines(): Map<Int, Float> = rule.onAllNodes(hasText("mark ", substring = true)).fetchSemanticsNodes(false).associate { x ->
-        Regex("mark (\\d+)\\.").find(x.config[androidx.compose.ui.semantics.SemanticsProperties.Text].first().text)!!.groupValues[1].toInt() to x.positionInRoot.y }
+    /** Only what is on the page: the list keeps rows that went out at the top for a while, where they were last. */
+    private fun lines(): Map<Int, Float> = rule.onNode(hasContentDescription("Messages")).fetchSemanticsNode().boundsInRoot.top.let { top -> rule.onAllNodes(hasText("mark ", substring = true)).fetchSemanticsNodes(false).associate { x ->
+        Regex("mark (\\d+)\\.").find(x.config[androidx.compose.ui.semantics.SemanticsProperties.Text].first().text)!!.groupValues[1].toInt() to x.positionInRoot.y }.filterValues { it >= top } }
     /** The places of all lines, frame by frame. */
     private fun watch(ms: Int, real: Long = 12): List<Map<Int, Float>> = buildList { add(lines()); repeat(ms / 16) { frames(16, real); add(lines()) } }
     private fun forMe(vararg what: String) {
@@ -58,7 +59,7 @@ class ChatGapTest : FilmBench() {
         assertTrue("first the cloth, then the gap. $told", moving.first() * 16 >= 380)
         // all rows over the gap go together, also those that come in from above: nobody is covered
         val far = HashMap<Int, Float>()
-        way.forEachIndexed { k, at -> for ((i, v) in at) if (i > 1 && v > 0) { val d = at.getValue(1) - v; assertEquals("mark $i keeps its distance, frame $k. $told", far.getOrPut(i) { way.last()[i]?.let { l -> way.last().getValue(1) - l } ?: d }, d, 2.5f) } }
+        way.forEachIndexed { k, at -> for ((i, v) in at) if (i > 1) { val d = at.getValue(1) - v; assertEquals("mark $i keeps its distance, frame $k. $told", far.getOrPut(i) { way.last()[i]?.let { l -> way.last().getValue(1) - l } ?: d }, d, 2.5f) } }
         if (below) way.forEachIndexed { k, at -> assertEquals("what is below stays, frame $k", way.first().getValue(0), at.getValue(0), 2.5f) }
     }
 
@@ -76,7 +77,7 @@ class ChatGapTest : FilmBench() {
     @Test fun broughtBackWhileTheGapClosesEverythingStandsAsBefore() {
         page(); val was = lines(); forMe("The long one"); waits("Undo is offered") { there("Undo") }; waits("the gap closes") { lines().getValue(1) > was.getValue(1) + 60 }
         rule.onNode(hasText("Undo")).performClick(); waits("it is back") { there("The long one") }; frames(1_500)
-        val now = lines(); for (i in 0..5) assertEquals("mark $i", was.getValue(i), now.getValue(i), 2.5f); rests()
+        val now = lines(); assertTrue(was.size > 3); for ((i, y) in was) assertEquals("mark $i", y, now.getValue(i), 2.5f); rests()
     }
 
     @Test fun withoutMovementItIsClosedAtOnce() {

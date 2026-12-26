@@ -45,13 +45,16 @@ internal class Flat(val picture: Bitmap, val box: Rect)
 private const val MOST = 1_600_000f // pixels of one picture
 private const val LONGEST = 4_000f // more is refused by some graphics chips
 
+/** How many were made since the app began. */
+internal var flatsMade = 0; private set
+
 /** Draws [box] of [draw] into a picture. [sharp]: how many of its pixels go on one of the page. */
 internal fun Density.flat(box: Rect, sharp: Float = 1f, draw: DrawScope.() -> Unit): Flat {
     val w = box.width.coerceAtLeast(1f); val h = box.height.coerceAtLeast(1f)
     val k = minOf(sharp, sqrt(MOST / (w * h)), LONGEST / maxOf(w, h))
     val b = Bitmap.createBitmap(ceil(w * k).toInt(), ceil(h * k).toInt(), Bitmap.Config.ARGB_8888)
     CanvasDrawScope().draw(this, LayoutDirection.Ltr, Canvas(b.asImageBitmap()), Size(b.width.toFloat(), b.height.toFloat())) { scale(b.width / w, b.height / h, Offset.Zero) { translate(-box.left, -box.top) { draw() } } }
-    b.setHasMipMap(true); b.prepareToDraw()
+    b.setHasMipMap(true); b.prepareToDraw(); flatsMade++
     return Flat(b, box)
 }
 

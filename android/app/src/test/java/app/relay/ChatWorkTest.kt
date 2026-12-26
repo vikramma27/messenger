@@ -75,12 +75,13 @@ class ChatWorkTest {
     /** Takes everything as a phone's canvas would, draws nothing and keeps the count. */
     private class Tally(private val wide: Int, private val high: Int) : android.graphics.Canvas(Bitmap.createBitmap(wide, high, Bitmap.Config.ALPHA_8)) {
         var now = Work(); private val known = HashMap<Path, Int>(); private val seen = HashSet<Any>()
-        fun frame() = now.also { now = Work() }
+        private var made = app.relay.ui.flatsMade
+        fun frame() = now.also { it.pictures += app.relay.ui.flatsMade - made; made = app.relay.ui.flatsMade; now = Work() }
         override fun isHardwareAccelerated() = true
         private fun pen(p: Paint) { now.calls++; if (p.pathEffect != null) now.dashed++; if (p.maskFilter != null) now.soft++ }
         /** An outline that was there in the last frame just as it is now has cost its work already. */
         private fun outline(p: Path) { val a = p.approximate(1f); val h = a.contentHashCode(); if (known.put(p, h) != h) { now.points += a.size / 3; if (a.size / 3 > LONG) now.outlines++ } }
-        private fun picture(x: Any) { now.calls++; if (seen.add(x)) now.pictures++ }
+        private fun picture(x: Any) { now.calls++; if (x !is Bitmap && seen.add(x)) now.pictures++ }
         override fun drawPath(path: Path, paint: Paint) { pen(paint); outline(path) }
         override fun clipPath(path: Path): Boolean { outline(path); return true }
         override fun clipPath(path: Path, op: android.graphics.Region.Op): Boolean { outline(path); return true }
@@ -138,8 +139,8 @@ class ChatWorkTest {
     }
     /** Plays it to its end and holds every frame against the rule. The first two may make the pictures. */
     private fun light(name: String, most: Int = 100, play: Theatre.() -> Unit) {
-        page(); rule.runOnUiThread { s.play() }
-        val root = s.page!!.size; val t = Tally(root.width, root.height); val all = ArrayList<Work>(); val density = ApplicationProvider.getApplicationContext<BenchApp>().resources.displayMetrics.density
+        page(); val root = s.page!!.size; val t = Tally(root.width, root.height); rule.runOnUiThread { s.play() } // what is made at the touch counts for the first frame
+        val all = ArrayList<Work>(); val density = ApplicationProvider.getApplicationContext<BenchApp>().resources.displayMetrics.density
         for (k in 0 until most) {
             rule.mainClock.advanceTimeByFrame(); rule.waitForIdle(); screen.draw(rule.activity)
             if (k > 2 && !s.busy) break
