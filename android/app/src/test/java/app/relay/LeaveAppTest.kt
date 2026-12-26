@@ -84,6 +84,13 @@ class LeaveAppTest {
             rule.work { e.save { it.copy(theme = t) } }; ask(g); rule.shot("leave-$name-$n"); assertEquals(emptyList<String>(), rule.stumbles()); rule.tap("Cancel")
         }
     }
+    /** The line under a name says since when somebody was not here: read to its end, also with the largest letters. */
+    @Config(qualifiers = "w320dp-h568dp-xhdpi", fontScale = 2f) @Test fun theLineUnderANameIsReadToItsEnd() {
+        val id = "guest-9".padEnd(26, 'x')
+        rule.work { e.tx { put(app.relay.core.Contact(id, "Player", "player_one", bond = app.relay.core.Bond.FRIEND, seenAt = e.now() - 60_000)) } }
+        rule.runOnUiThread { rule.activity.nav!!.home(); rule.activity.nav!!.go(Page.Info(id)) }; rule.see("last here"); rule.shot("under-a-name")
+        assertTrue("the line is cut: ${rule.words().filter { "last here" in it }}", rule.uncut("last here"))
+    }
     @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun onTheNarrowestPhone() = looks("small")
     @Config(qualifiers = "w320dp-h568dp-xhdpi", fontScale = 2f) @Test fun onTheNarrowestPhoneWithTheLargestText() = looks("small-large")
     @Config(qualifiers = "w780dp-h360dp-land-xhdpi") @Test fun lyingDown() = looks("lying")
