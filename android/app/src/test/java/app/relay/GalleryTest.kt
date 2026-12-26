@@ -254,7 +254,7 @@ class PhoneShelf : ContentProvider() {
     lateinit var dir: File
     fun put(id: Long, width: Int, folder: String) { rows += Row(id, 1, width, folder, 0); file(width) }
     private fun file(width: Int): File = if (width == 0) File(dir, "none.jpg").apply { writeText("not a picture") } else File(dir, "$width.jpg").also { f -> if (!f.exists()) f.outputStream().use { o -> Bitmap.createBitmap(width, 300, Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.HSVToColor(floatArrayOf(width * 7f % 360, 0.45f, 0.75f))) }.compress(Bitmap.CompressFormat.JPEG, 90, o) }
-        ImageDecoder.decodeBitmap(ImageDecoder.createSource(f)) } }
+        ImageDecoder.decodeBitmap(ImageDecoder.createSource(f)) }
     override fun onCreate() = true
     override fun query(uri: Uri, projection: Array<out String>?, selection: String?, args: Array<out String>?, order: String?): Cursor {
         val id = uri.lastPathSegment?.toLongOrNull()

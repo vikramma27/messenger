@@ -45,7 +45,7 @@ class CopiesTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
     private val app get() = ApplicationProvider.getApplicationContext<BenchApp>()
     private val e get() = app.phone.e
-    private val me get() = e.need().id
+    private val me get() = e.me.value!!.id
     private lateinit var relay: Relay
     private lateinit var other: Phone
     private lateinit var album: PhoneAlbum
