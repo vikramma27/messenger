@@ -193,6 +193,16 @@ class WhenTest {
         rule.tap("Remind me "); rule.work { until("planned") { e.tx { nextReminder() } == then } }
     }
 
+    /** The hours of the thread go before they reach the row of days: whatever is chosen, that row looks the same. */
+    @Test fun noHourLiesOverTheDays() {
+        val p = contact(); rule.runOnUiThread { rule.activity.nav!!.talk(p.id) }; rule.write("Message", "Good morning"); rule.tap("Send later"); rule.see("Type a time")
+        fun above(minute: Int): List<Int> {
+            rule.cord("Time", minute); rule.shot("when/quick-$minute"); val b = node("Time").fetchSemanticsNode().boundsInWindow; val high = (24 * rule.density.density).toInt()
+            val i = android.graphics.BitmapFactory.decodeFile("build/shots/when/quick-$minute.png"); return IntArray(b.width.toInt() * high).also { i.getPixels(it, 0, b.width.toInt(), b.left.toInt(), b.top.toInt() - high, b.width.toInt(), high) }.toList()
+        }
+        val rest = above(1440 + 720); for (off in listOf(30, 45, 50)) assertEquals("$off minutes later", rest, above(1440 + 720 + off))
+    }
+
     /** "Send later", to the minute: the keyboard is there at once, and the words go out at that time. */
     @Test fun aMessageForLaterIsTypedToTheMinute() {
         Cal.held = null // the message is held against the real clock

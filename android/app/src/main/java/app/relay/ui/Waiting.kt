@@ -175,7 +175,8 @@ fun TimeSheet(title: String, note: String? = null, verb: String = "Send", onClos
                     },
             ) {
                 val x = 54.dp.toPx(); val mid = size.height / 2
-                fun fade(y: Float) = (1f - kotlin.math.abs(y - mid) / mid * 0.9f).coerceIn(0f, 1f)
+                val open = mid - label.lineHeight.toPx() * 0.6f // no hour lies over the days above, not even half a line of it
+                fun fade(y: Float) = ((1f - kotlin.math.abs(y - mid) / open) * 1.4f).coerceIn(0f, 1f)
                 drawLine(Brush.verticalGradient(0f to Color.Transparent, 0.2f to c2.ink, 0.8f to c2.ink, 1f to Color.Transparent), Offset(x, 0f), Offset(x, size.height), 2.dp.toPx())
                 val from = Math.floorDiv((reel.value - mid / step).toInt(), 15) * 15
                 var m = from
