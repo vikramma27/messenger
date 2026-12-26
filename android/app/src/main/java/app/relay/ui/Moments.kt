@@ -331,7 +331,7 @@ internal const val MEETS = 1150
 
 /** Changes between day and night with the sunrise or the nightfall; without either, where the light stays as it is. */
 @Composable
-internal fun rememberLightChange(): (app.relay.core.Theme, () -> Unit) -> Unit {
+internal fun rememberLightChange(): (Int, () -> Unit) -> Unit {
     val dusk = LocalDusk.current; val host = LocalHost.current; val touch = LocalTouch.current; val still = Ui.still; val dark = Ui.c.dark
     val phone = androidx.compose.foundation.isSystemInDarkTheme()
     return { t, change ->

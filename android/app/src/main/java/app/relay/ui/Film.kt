@@ -87,7 +87,7 @@ object Film {
         if (still) return fadeIn(tween(STILL)) togetherWith fadeOut(tween(STILL))
         val lift = lifted(way.page(way.upper))
         // The page grows out of the row that was touched, and goes back into it: [Pane] draws that, so nothing is moved here.
-        if (!lift && way.origin(way.upper) != null) return ContentTransform(EnterTransition.None, ExitTransition.KeepUntilTransitionsFinished, targetContentZIndex = if (pop) -1f else 0f)
+        if (!lift && way.origin(way.upper) != null) return ContentTransform(EnterTransition.None, stays(if (pop) BACK else PAGE), targetContentZIndex = if (pop) -1f else 0f)
         if (lift) return if (!pop) fadeIn(tween(LIFT / 2, easing = LinearEasing)) togetherWith fadeOut(tween(LIFT, LIFT / 3, LinearEasing))
         else ContentTransform(fadeIn(tween(BACK, easing = LinearEasing)), fadeOut(tween(BACK - 40, easing = LinearEasing)), targetContentZIndex = -1f)
         // Each page is opaque paper: the new one covers the old instead of shining through it.
@@ -103,7 +103,10 @@ object Film {
 
     /** From one place of the bar to the next: the whole room turns. Each place draws its own part of it ([RoomTurn]), so nothing is moved here. */
     fun place(by: Int, still: Boolean): ContentTransform =
-        if (still || by == 0) fadeIn(tween(STILL)) togetherWith fadeOut(tween(STILL)) else EnterTransition.None togetherWith ExitTransition.KeepUntilTransitionsFinished
+        if (still || by == 0) fadeIn(tween(STILL)) togetherWith fadeOut(tween(STILL)) else EnterTransition.None togetherWith stays(PLACE)
+
+    /** What leaves stays there until its own movement is over. */
+    private fun stays(ms: Int): ExitTransition = fadeOut(tween(ms, easing = LinearEasing), 0.999f)
 }
 
 /** The pages: pulled in on a thread and let go on it; a photo or a status grows out of the place it was shown in. */
