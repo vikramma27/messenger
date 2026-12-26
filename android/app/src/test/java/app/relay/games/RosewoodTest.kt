@@ -265,9 +265,9 @@ class RosewoodTest {
 
     /** The bar goes with the finger, says the number that is sent, and stands on the side the hand is not on. */
     @Test fun theBarSaysWhatIsSent() = ready {
-        fun number() = rule.onAllNodes(hasText("", substring = true), true).fetchSemanticsNodes(false).flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }.mapNotNull { it.text.toIntOrNull() }.singleOrNull()
-        assertTrue("there", forceShows())
+        fun number() = rule.onAllNodes(hasAnyAncestor(hasTestTag("force")), true).fetchSemanticsNodes(false).flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }.mapNotNull { it.text.toIntOrNull() }.singleOrNull()
         touch { down(line(placeOf())); moveBy(Offset(0f, dp(20f))); moveBy(Offset(0f, dp(30f))) }
+        assertTrue("there", forceShows())
         val soft = number()
         touch { moveBy(Offset(0f, dp(45f))) }
         val hard = number()

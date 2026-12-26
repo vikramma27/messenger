@@ -231,7 +231,7 @@ export class CarromGame implements Game {
     // The next turn's time, and a computer's move, wait until everybody has seen this one: the hand, the powder, the shot, what
     // is hung in the nets, what comes back, the thread round the queen, and the turn passing on (RosewoodPlan.kt in the app).
     const backs = ev.filter((e) => e.type === "back").length;
-    s.shown = HAND + (powder ? DUST : 0) + ms + (ev.some((e) => e.type === "run") ? RUN : r.fell.length > 0 ? HUNG : 120) + (backs > 0 ? 420 + 160 * backs : 0) + (ev.some((e) => e.type === "covered") ? 900 : 0) + PASS;
+    s.shown = HAND + (powder ? DUST : 0) + ms + (ev.some((e) => e.type === "run") ? Math.max(120, Math.ceil((r.last * 1000) / RATE) + RUN - ms) : r.fell.length > 0 ? HUNG : 120) + (backs > 0 ? 420 + 160 * backs : 0) + (ev.some((e) => e.type === "covered") ? 900 : 0) + PASS;
     return ev;
   }
 
