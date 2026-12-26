@@ -216,8 +216,8 @@ class ReelTest {
         for (ten in 1..seconds * 100) {
             val now = ten * 480L
             // each brings as many samples as its own clock says, in blocks of 10 ms
-            while ((na + 1) * 480 / 1.002 <= now) { m.put(a, tone(440.0, 480, na * 480.0, 48_096.0), 960, 48_000, 1, (na + 1) * 480 * 1000 / 1002 + r.nextInt(1440)); na++ }
-            while ((nb + 1) * 480 / 0.998 <= now) { m.put(b, tone(880.0, 480, nb * 480.0, 47_904.0), 960, 48_000, 1, (nb + 1) * 480 * 1000 / 998 + r.nextInt(1440)); nb++ }
+            while ((na + 1) * 480 / 1.002 <= now) { m.put(a, tone(440.0, 480, na * 480.0, 48_096.0), 960, 48_000, 1, (na + 1) * 480_000L / 1002 + r.nextInt(1440)); na++ }
+            while ((nb + 1) * 480 / 0.998 <= now) { m.put(b, tone(880.0, 480, nb * 480.0, 47_904.0), 960, 48_000, 1, (nb + 1) * 480_000L / 998 + r.nextInt(1440)); nb++ }
             m.mix(now - Mixer.LAG, o::put, { o.loud += it })
         }
         val x = o.pcm(); assertTrue(abs(x.size - (seconds * 48_000 - Mixer.LAG)) <= 1024)
