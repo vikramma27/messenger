@@ -21,18 +21,28 @@ def _page(high):
     d.rectangle([0, 0, 1080, 30], fill=(60, 90, 70)); d.rectangle([0, high - 30, 1080, high], fill=(150, 60, 40)); return im
 MADE = {'Photo one.jpg': _photo, 'Page two.png': lambda: _page(2340), 'Long three.png': lambda: _page(9000)}
 
+def known(far):
+    """Waits until the phone has the picture [far] in its list: a window that is opened before stays empty."""
+    name = far.split('/')[-1]; t = time.time(); there = lambda: name in sh('content query --uri content://media/external/images/media --projection _display_name', ok=False, t=120)
+    while time.time() - t < 60:
+        if api() >= 30: scan()
+        else:
+            for to in ('', ' -n com.android.providers.media/.MediaScannerReceiver'): sh(f"am broadcast{to} -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d 'file://{far.replace(' ', '%20')}'", ok=False)
+        for _ in range(5):
+            time.sleep(1)
+            if there(): print('  ', name, 'is in the list of the phone after', round(time.time() - t), 's'); return
+    raise AssertionError(f'the phone does not take {far} into its list')
+
 def put(name):
     """Into the phone's pictures, as a camera or a screenshot would lie there."""
     os.makedirs(album.MADE, exist_ok=True); local = os.path.join(album.MADE, name); MADE[name]().save(local, quality=95); far = '/sdcard/Pictures/' + name
-    sh('mkdir -p /sdcard/Pictures'); adb('push', local, far, t=120); sh(f"touch '{far}'; content call --uri content://media --method scan_volume --arg external_primary", ok=False)
-    sh(f"am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d 'file://{far.replace(' ', '%20')}'", ok=False); time.sleep(3); return Image.open(local).convert('RGB')
+    sh('mkdir -p /sdcard/Pictures'); adb('push', local, far, t=120); sh(f"touch '{far}'", ok=False); known(far); time.sleep(1); return Image.open(local).convert('RGB')
 
 def pick(name):
     """The newest one in the app's own gallery, or in Android's window (the versions before the gallery); there on old phones the file by its name."""
-    if find('Show my photos') or any(re.match(r'Photo, ', n[2] or '') for n in nodes()): return album.chosen()
     end = time.time() + 25
     while time.time() < end:
-        if any(re.match(r'(Photo|Media) taken', n[2] or '') for n in nodes()): return album.chosen()
+        if find('Show my photos') or any(re.match(r'Photo, |(Photo|Media) taken', n[2] or '') for n in nodes()): return album.chosen()
         if find(name): tap(name); time.sleep(1); return e2e.maybe('Open', 2) or e2e.maybe('OPEN', 1) or e2e.maybe('Select', 1)
         time.sleep(1)
     shot('FAIL-pick'); raise AssertionError(f'{name}: not offered. There is: {words()}')
@@ -128,7 +138,7 @@ def gallery():
     for k in (4, 0, 2): album.at(tiles()[k])
     see('3 of 20'); time.sleep(1); shot('own-9-chosen'); b = tiles()[1][3]; x, y = (b[0] + b[2]) // 2, (b[1] + b[3]) // 2; sh(f'input swipe {x} {y} {x} {y} 900'); time.sleep(3); shot('own-10-large'); see('Choose this one'); emu.back(); time.sleep(1)
     see('3 of 20'); tap('Next', exact=True); see('1 of 3', 20); time.sleep(4); shot('own-11-send-page'); tap('Send', exact=True); time.sleep(8); shot('own-12-sent')
-    way(A, 'Contact'); time.sleep(2); new = '/sdcard/DCIM/Camera/new.png'; local = os.path.join(album.MADE, 'new.png'); Image.new('RGB', (900, 900), (250, 0, 250)).save(local); adb('push', local, new); scan() if level >= 30 else sh(f'am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file://{new}'); time.sleep(6); p = Image.open(shot('own-13-a-new-one')).convert('RGB')
+    way(A, 'Contact'); time.sleep(2); new = '/sdcard/DCIM/Camera/new.png'; local = os.path.join(album.MADE, 'new.png'); Image.new('RGB', (900, 900), (250, 0, 250)).save(local); adb('push', local, new); known(new); time.sleep(3); p = Image.open(shot('own-13-a-new-one')).convert('RGB')
     assert any(p.getpixel(((n[3][0] + n[3][2]) // 2, (n[3][1] + n[3][3]) // 2))[1] < 60 for n in tiles()[:3]), 'the picture taken a moment ago is not seen'
     if level >= 34:
         for r in ('READ_MEDIA_IMAGES', 'READ_MEDIA_VIDEO'): sh(f'pm revoke {A} android.permission.{r}')
@@ -156,6 +166,6 @@ def copies():
 
 def huge():
     """A picture of 100 megapixels, as the newest phones take them: it goes, and nothing runs out of memory."""
-    im = _photo().resize((12240, 8160)); os.makedirs(album.MADE, exist_ok=True); local = os.path.join(album.MADE, 'huge.jpg'); im.save(local, quality=88); print('  ', os.path.getsize(local) // 1_000_000, 'MB'); adb('push', local, '/sdcard/Pictures/huge.jpg', t=300); scan(); time.sleep(3)
+    im = _photo().resize((12240, 8160)); os.makedirs(album.MADE, exist_ok=True); local = os.path.join(album.MADE, 'huge.jpg'); im.save(local, quality=88); print('  ', os.path.getsize(local) // 1_000_000, 'MB'); adb('push', local, '/sdcard/Pictures/huge.jpg', t=300); known('/sdcard/Pictures/huge.jpg')
     way(A, 'Contact'); album.chosen(); see('Add words', 60); time.sleep(5); shot('huge-1-before-it-goes'); print('   the button says', [w for w in words() if w.startswith(('Standard', 'HD'))]); t = time.time(); tap('Send', exact=True); time.sleep(3)
     home(B); tap('Local User', exact=True); see('Photo', 90); print('   it has arrived', round(time.time() - t), 's after the touch'); time.sleep(4); shot('huge-2-arrived')
