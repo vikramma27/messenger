@@ -434,7 +434,9 @@ private fun Talking(c: Call, filmed: Boolean, onCamera: (Boolean) -> Unit, onSha
     val words = rememberWords(c)
     val context = LocalContext.current
     val writing = c.writing
-    LaunchedEffect(bars, calm, busy, writing) { if (writing) bars = true; if (calm && bars && !busy && !writing) { delay(4_000); bars = false } else if (!calm) bars = true }
+    // What is said about the call stands above the buttons: something new brings them back, and stays long enough to be read.
+    LaunchedEffect(c.note) { if (c.note.isNotEmpty()) bars = true }
+    LaunchedEffect(bars, calm, busy, writing, c.note) { if (writing) bars = true; if (calm && bars && !busy && !writing) { delay(if (c.note.isEmpty()) 4_000 else 8_000); bars = false } else if (!calm) bars = true }
     val live = c.others
     val ink = if (filmed) Color.White else Ui.dye.onCloth
     var low by remember { mutableStateOf(150.dp) }

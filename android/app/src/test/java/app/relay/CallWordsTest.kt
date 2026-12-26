@@ -143,6 +143,18 @@ class CallWordsTest {
         assertTrue(stays("Yes") >= 6_000 && stays("a".repeat(5_000)) <= 25_000)
     }
 
+    /** Seen on two phones: the picture of this one rested on a weak line, and the words about it stood on buttons that had stepped aside. */
+    @Test fun somethingNewAboutTheCallBringsTheButtonsBack() {
+        val c = call(); show(c)
+        rule.see("End"); rule.mainClock.advanceTimeBy(6_000); rule.waitForIdle(); rule.gone("End")
+        val said = "Weak connection. Contact hears you, but your picture is paused."
+        rule.runOnUiThread { c.note = said }
+        rule.see(said); rule.see("End")
+        rule.mainClock.advanceTimeBy(6_000); rule.waitForIdle(); assertTrue("long enough to read: ${rule.words()}", said in rule.words())
+        rule.mainClock.advanceTimeBy(4_000); rule.waitForIdle(); rule.gone(said); rule.gone("End")
+        rule.runOnUiThread { c.note = "" }; rule.mainClock.advanceTimeBy(500); rule.waitForIdle(); rule.gone("End")
+    }
+
     /** One's own small picture, pulled down to the buttons, would stand where the words are. */
     @Test fun onesOwnPictureLeavesTheRoomToTheWords() {
         val c = call(); show(c)
