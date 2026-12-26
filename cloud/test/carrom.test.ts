@@ -488,9 +488,24 @@ describe("whole games", () => {
     });
   }
 
+  const USUAL = 2; // ms for the sum below, at GitHub
+
+  /** How long this machine needs for the same small sum: the best of a few. A machine shared with others can be five times slower for minutes, and then so is everything on it. */
+  function sum(): number {
+    let best = Infinity;
+    for (let i = 0; i < 5; i++) {
+      const t = performance.now();
+      let [x, y] = [1.5, 0];
+      for (let k = 0; k < 400_000; k++) { x = Math.sqrt(x * x + k) + 0.25; y += x > 300 ? 1 : 0; }
+      best = Math.min(best, performance.now() - t + (y < 0 ? 1 : 0));
+    }
+    return best;
+  }
+
   it("the computer player: thinks for less than 10 ms, plays well enough and not perfectly", () => {
-    let [shotsN, fell, slowest, all] = [0, 0, 0, 0];
+    let [shotsN, fell, slowest, all, sums, many] = [0, 0, 0, 0, 0, 0];
     for (let m = 0; m < 24; m++) {
+      sums += sum(); many++;
       const g = newCarrom(2 + (m % 3), new Splitmix(m)) as CarromGame;
       while (g.result() === null) {
         const before = snap(g);
@@ -508,8 +523,9 @@ describe("whole games", () => {
         fell += ev.some((e) => e.type === "pocket") ? 1 : 0;
       }
     }
-    console.log(`carrom auto: ${(all / shotsN).toFixed(2)} ms, never more than ${slowest.toFixed(2)} ms; a coin falls in ${Math.round((100 * fell) / shotsN)} of 100 shots`);
-    assert.ok(slowest < 10 && all / shotsN < 4, `${slowest} ${all / shotsN}`);
+    const slow = Math.max(1, sums / many / USUAL); // how many times slower than usual this machine was meanwhile
+    console.log(`carrom auto: ${(all / shotsN).toFixed(2)} ms, never more than ${slowest.toFixed(2)} ms; the small sum ${(sums / many).toFixed(2)} ms; a coin falls in ${Math.round((100 * fell) / shotsN)} of 100 shots`);
+    assert.ok(slowest / slow < 10 && all / shotsN / slow < 4, `${slowest} ${all / shotsN}, a machine ${slow.toFixed(1)} times slower than usual`);
     assert.ok(fell / shotsN > 0.3 && fell / shotsN < 0.8);
   });
 });
