@@ -88,10 +88,10 @@ class ThreadedTest {
         rule.work { assertEquals("the touch did what it says", Preview.NAME, e.settings.value.preview) }
     }
 
-    /** Whoever holds the page with a finger and lets go has touched no row. */
+    /** Whoever holds the page with a finger and lets go has touched no row. The cloth is folded by then: half folded, it would go on to its next stand by itself. */
     @Test fun scrollingIsNoTouch() {
         moving(); go(Page.Settings("privacy"), "Typing"); pass(4_000)
-        rule.onRoot().performTouchInput { down(Offset(centerX, height * 0.7f)); repeat(8) { moveBy(Offset(0f, -50f)) } }; pass(32); rule.shot("film/2-scrolled"); pass(4_000); val held = edge("held")
+        rule.onRoot().performTouchInput { down(Offset(centerX, height * 0.8f)); repeat(26) { moveBy(Offset(0f, -50f)) } }; pass(32); rule.shot("film/2-scrolled"); pass(4_000); val held = edge("held")
         rule.onRoot().performTouchInput { advanceEventTime(400); up() }; pass(64); assertEquals("nothing is plucked", held, edge("let-go"))
     }
 
