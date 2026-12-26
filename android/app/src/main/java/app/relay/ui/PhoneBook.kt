@@ -63,7 +63,7 @@ internal object PhoneBook {
             c.contentResolver.query(p, arrayOf(ContactsContract.Contacts.LOOKUP_KEY, ContactsContract.Contacts.DISPLAY_NAME_PRIMARY, ContactsContract.CommonDataKinds.Phone.NUMBER), null, null, ContactsContract.Contacts.SORT_KEY_PRIMARY)?.use { q ->
                 while (q.moveToNext()) {
                     val number = q.getString(2)?.trim()?.take(40).orEmpty(); if (number.isEmpty()) continue
-                    all.getOrPut(q.getString(0).orEmpty()) { q.getString(1).orEmpty().ifBlank { number }.take(80) to LinkedHashMap() }.second.putIfAbsent(plain(number), number)
+                    all.getOrPut(q.getString(0).orEmpty().ifEmpty { "new ${q.getString(1)}" }) { q.getString(1).orEmpty().ifBlank { number }.take(80) to LinkedHashMap() }.second.putIfAbsent(plain(number), number)
                 }
             }
         } catch (_: Exception) { } // the right was taken away meanwhile

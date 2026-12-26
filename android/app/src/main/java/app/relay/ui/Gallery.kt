@@ -104,6 +104,7 @@ import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 import kotlin.coroutines.resume
 import kotlin.math.roundToInt
 
@@ -143,9 +144,9 @@ internal class Shot(val id: Long, val film: Boolean, val millis: Long, val at: L
     val uri: Uri get() = ContentUris.withAppendedId(if (film) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id)
 }
 @Immutable internal class Album(val id: Long, val name: String, val count: Int, val cover: Shot)
-/** Everything there is, the newest first. */
+/** Everything there is, the newest first. Not [whole]: only the first ones, while the rest is still being read. */
 @Immutable
-internal class Shots(val all: List<Shot>, private val names: Map<Long, String>) {
+internal class Shots(val all: List<Shot>, private val names: Map<Long, String>, val whole: Boolean = true) {
     /** The folders of the phone, the one with the newest picture first. */
     val albums: List<Album> by lazy(LazyThreadSafetyMode.PUBLICATION) { all.groupBy { it.album }.map { (id, l) -> Album(id, names[id].orEmpty().ifEmpty { "Other" }, l.size, l.first()) } }
 }
@@ -154,17 +155,17 @@ internal object PhonePictures {
     private val FILES: Uri get() = MediaStore.Files.getContentUri("external")
     private const val SOON = 4_000
 
-    /** What is there now, and again each time something changes: a picture taken a moment ago appears by itself. */
-    fun watch(c: Context, films: Boolean): Flow<Shots> = callbackFlow {
+    /** What is there now, and again each time something changes: a picture taken a moment ago appears by itself. [quick]: at the very first the newest ones come before the rest. */
+    fun watch(c: Context, films: Boolean, quick: Boolean): Flow<Shots> { var soon = quick; return callbackFlow {
         val eye = object : ContentObserver(Handler(Looper.getMainLooper())) { override fun onChange(self: Boolean) { trySend(Unit) } }
         c.contentResolver.registerContentObserver(FILES, true, eye)
         c.contentResolver.registerContentObserver(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, true, eye)
         if (films) c.contentResolver.registerContentObserver(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, true, eye)
         awaitClose { c.contentResolver.unregisterContentObserver(eye) }
-    }.onStart { emit(Unit) }.conflate().transform { read(c, films) { emit(it) }; delay(500) }.flowOn(Dispatchers.IO) // a camera that takes ten in a second is one change
+    }.onStart { emit(Unit) }.conflate().transform { read(c, films, soon) { emit(it) }; soon = false; delay(500) }.flowOn(Dispatchers.IO) } // a camera that takes ten in a second is one change
 
-    /** [show] gets the first ones at once when there are very many, and then all of them. */
-    suspend fun read(c: Context, films: Boolean, show: suspend (Shots) -> Unit) {
+    /** [show] gets all of them; with [quick] and very many the first ones at once, and then all. */
+    suspend fun read(c: Context, films: Boolean, quick: Boolean = true, show: suspend (Shots) -> Unit) {
         val names = HashMap<Long, String>(); val all = ArrayList<Shot>()
         val what = if (films) "media_type IN (1,3)" else "media_type = 1"
         try {
@@ -173,7 +174,7 @@ internal object PhonePictures {
                 while (q.moveToNext()) {
                     val album = q.getLong(5); if (album !in names) names[album] = q.getString(6).orEmpty()
                     all += Shot(q.getLong(0), q.getInt(1) == 3, q.getLong(2), q.getLong(3).takeIf { it > 0 } ?: (q.getLong(4) * 1000), album)
-                    if (all.size == 300 && q.count > SOON) show(Shots(all.sortedByDescending { it.at }, HashMap(names)))
+                    if (quick && all.size == 300 && q.count > SOON) show(Shots(all.sortedByDescending { it.at }, HashMap(names), false))
                 }
             }
         } catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (_: Exception) { } // the right was taken away meanwhile, or the phone's list is being made anew: what is there is shown
@@ -191,7 +192,7 @@ internal class Thumbs(private val c: Context, side: Int) {
     fun known(s: Shot): ImageBitmap? = kept.get(s.mark)
     suspend fun get(s: Shot): ImageBitmap? = known(s) ?: suspendCancellableCoroutine { k ->
         val stop = CancellationSignal()
-        val job = hands.submit { if (!stop.isCanceled) k.resume(runCatching { make(s, stop) }.getOrNull()?.asImageBitmap()?.also { it.prepareToDraw(); kept.put(s.mark, it) }) }
+        val job = try { hands.submit { if (!stop.isCanceled) k.resume(runCatching { make(s, stop) }.getOrNull()?.asImageBitmap()?.also { it.prepareToDraw(); kept.put(s.mark, it) }) } } catch (_: RejectedExecutionException) { k.resume(null); return@suspendCancellableCoroutine } // the grid has another size by now and makes them anew
         k.invokeOnCancellation { stop.cancel(); job.cancel(false) }
     }
     @Suppress("DEPRECATION")
@@ -255,7 +256,8 @@ internal fun GalleryOwn(most: Int, films: Boolean, onCamera: (() -> Unit)?, onCl
     val c = LocalContext.current
     val acts = LocalActs.current
     var again by remember { mutableStateOf(0) } // Android shows more, or less, than before
-    val seen by produceState<Shots?>(null, films, again) { PhonePictures.watch(c, films).collect { value = it } }
+    var known by rememberSaveable { mutableStateOf(false) } // all of them were shown once: from then on never only the first ones, or the place and the choice far down would be gone
+    val seen by produceState<Shots?>(null, films, again) { PhonePictures.watch(c, films, !known).collect { value = it } }
     val some = remember(again) { Ways.sight(c) == PhotoSight.SOME }
     val more = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { acts.graph.lock.returned(true); if (Ways.sight(c) == PhotoSight.NONE) onClose() else again++ }
     var album by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -264,7 +266,7 @@ internal fun GalleryOwn(most: Int, films: Boolean, onCamera: (() -> Unit)?, onCl
     var look by rememberSaveable { mutableStateOf<Long?>(null) }
     val all = seen?.all.orEmpty()
     val list = remember(seen, album) { album?.let { a -> all.filter { it.album == a } } ?: all }
-    LaunchedEffect(seen) { val s = seen ?: return@LaunchedEffect; if (picked.isNotEmpty()) { val there = s.all.mapTo(HashSet()) { it.mark }; picked.retainAll { it in there } }; if (album != null && s.albums.none { it.id == album }) album = null }
+    LaunchedEffect(seen) { val s = seen?.takeIf { it.whole } ?: return@LaunchedEffect; known = true; if (picked.isNotEmpty()) { val there = s.all.mapTo(HashSet()) { it.mark }; picked.retainAll { it in there } }; if (album != null && s.albums.none { it.id == album }) album = null }
     val name = album?.let { a -> seen?.albums?.find { it.id == a }?.name } ?: if (films) "All photos and videos" else "All photos"
     fun give(marks: List<Long>) { val by = all.associateBy { it.mark }; marks.mapNotNull(by::get).map { it.uri }.takeIf { it.isNotEmpty() }?.let(onPicked) }
     fun touch(s: Shot) {
@@ -292,6 +294,7 @@ internal fun GalleryOwn(most: Int, films: Boolean, onCamera: (() -> Unit)?, onCl
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 if (folders) Folders(seen?.albums.orEmpty(), all, if (films) "All photos and videos" else "All photos", thumbs) { album = it; folders = false }
                 else if (seen != null && list.isEmpty() && onCamera == null) Empty("Nothing here yet", if (some) "None of the photos you let the app see is still on this phone." else if (films) "The photos and videos of this phone appear here." else "The photos of this phone appear here.", scene = Bare.FRAMES)
+                else if (seen == null && known) Unit // opened again, by a new start of the page: a moment of nothing keeps the place
                 else Woven(list, across, most, picked, thumbs, seen == null, onCamera, album, { look = it.mark }, ::touch)
             }
             if (most > 1 && picked.isNotEmpty() && !folders) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
@@ -345,7 +348,7 @@ private fun DrawScope.mounted(b: ImageBitmap) {
 private fun Patch(s: Shot, i: Int, across: Int, most: Int, picked: List<Long>, thumbs: Thumbs, line: Color, gap: androidx.compose.ui.unit.Dp, onHold: (Shot) -> Unit, onTap: (Shot) -> Unit) {
     val pic = remember(s.mark) { mutableStateOf(thumbs.known(s)) }
     var bad by remember(s.mark) { mutableStateOf(false) }
-    LaunchedEffect(s.mark) { if (pic.value == null) { delay(40); pic.value = thumbs.get(s); bad = pic.value == null } } // what only flies past is never begun
+    LaunchedEffect(s.mark, thumbs) { if (pic.value == null) { delay(40); pic.value = thumbs.get(s); bad = pic.value == null } } // what only flies past is never begun
     val n = picked.indexOf(s.mark) + 1
     val c = Ui.c; val dye = Ui.dye.solid; val haptic = haptics()
     val small = animateFloatAsState(if (n > 0) 0.84f else 1f, if (Ui.still) androidx.compose.animation.core.snap() else Motion.soft(), label = "picked")
@@ -398,7 +401,7 @@ private fun Folders(all: List<Album>, whole: List<Shot>, name: String, thumbs: T
 
 @Composable
 private fun FolderRow(name: String, count: Int, cover: Shot, thumbs: Thumbs, onClick: () -> Unit) {
-    val pic by produceState(thumbs.known(cover), cover.mark) { if (value == null) value = thumbs.get(cover) }
+    val pic by produceState(thumbs.known(cover), cover.mark, thumbs) { if (value == null) value = thumbs.get(cover) }
     val ground = Ui.c.surface2
     Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).semantics(mergeDescendants = true) { }.padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
         Box(Modifier.size(64.dp).clip(Shape.s).drawBehind { val b = pic; if (b != null) mounted(b) else drawRect(ground) })
