@@ -84,6 +84,35 @@ class RingTest {
         assertTrue("${c.left} ${c.opens}", c.opens in 2_000..3_000 && c.left == c.opens)
     }
 
+    /** Owner, 26 December: "when i pocket a coin, the timer running should reset again but it continues and ends". */
+    private fun fresh(mineNext: Boolean, still: Boolean) {
+        Global.putFloat(ApplicationProvider.getApplicationContext<android.app.Application>().contentResolver, Global.ANIMATOR_DURATION_SCALE, if (still) 0f else 1f)
+        rule.mainClock.autoAdvance = false
+        var now by mutableStateOf<ClockNow?>(ClockNow(15_000, 15_000, true, "You"))
+        rule.setContent {
+            AppTheme(Theme.LIGHT, 1f, false) {
+                CompositionLocalProvider(LocalStageKind provides "carrom", LocalTurnSeconds provides 15, LocalTurnClock provides now) { StatusLine("Pull back and let go.") }
+            }
+        }
+        fun shows(n: String, why: String) {
+            rule.waitForIdle()
+            val all = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text), true).fetchSemanticsNodes().flatMap { it.config[SemanticsProperties.Text].map { t -> t.text } }
+            assertTrue("$why: $n is not among $all", n in all)
+        }
+        fun go(ms: Long) { rule.mainClock.advanceTimeBy(ms); rule.waitForIdle() }
+        go(100); shows("15", "the turn begins")
+        go(12_400); shows("3", "three seconds are left")
+        now = ClockNow(15_000, 15_000 + 6_000, mineNext, if (mineNext) "You" else "Contact") // the shot takes six seconds to be seen, then a whole turn
+        rule.mainClock.advanceTimeByFrame()
+        go(600); shows("15", "a new turn stands full while the shot is seen")
+        go(4_800); shows("15", "it still stands full")
+        go(3_000); shows("13", "then its own time runs")
+        go(9_500); shows("3", "down to its own end")
+    }
+    @Test fun aNewTurnOfMineHasItsWholeTime() = fresh(mineNext = true, still = false)
+    @Test fun aNewTurnOfTheOtherHasItsWholeTime() = fresh(mineNext = false, still = false)
+    @Test fun aNewTurnHasItsWholeTimeWithoutMovement() = fresh(mineNext = true, still = true)
+
     private fun rings(name: String, dark: Boolean) {
         Global.putFloat(ApplicationProvider.getApplicationContext<android.app.Application>().contentResolver, Global.ANIMATOR_DURATION_SCALE, 1f)
         rule.mainClock.autoAdvance = false

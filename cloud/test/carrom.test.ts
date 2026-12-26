@@ -515,6 +515,17 @@ describe("whole games", () => {
 });
 
 describe("at a table of the service", () => {
+  it("the time is up while the queen waits to be covered: she goes back, and the turn passes", () => {
+    const g = newCarrom(2, null) as CarromGame;
+    g.s.at[0] = 0; g.s.xy[0] = 0; g.s.xy[1] = 0; g.s.at[1] = 0; g.s.xy[2] = 0; g.s.xy[3] = 0; g.s.low = 17; g.s.shown = 5000;
+    const ev = g.late!(0)!;
+    assert.deepEqual(ev.map((e) => [e.type, e.seat]), [["time_up", 0], ["back", 0]]);
+    assert.deepEqual([g.s.at[0], g.turn(), g.shown()], [-1, 1, 0]);
+    assert.equal(g.s.at[1], 0, "what is in stays in");
+    assert.throws(() => g.late!(0), "only whose turn it is");
+    restoreCarrom(g.snapshot(), null);
+  });
+
   it("the next turn's time and the computer's shot wait until the shot was seen; the live aim passes", async () => {
     const s = await Server.start({ vars: { CLOCK_SECOND_MS: "50", BOT_DELAY_MS: "1" } });
     try {
@@ -557,25 +568,35 @@ describe("at a table of the service", () => {
     }
   });
 
-  it("when the time is up the app shoots for them, once, and the table says so", async () => {
-    const s = await Server.start({ vars: { CLOCK_SECOND_MS: "50", CLOCK_GRACE_MS: "100", BOT_DELAY_MS: "1" } });
+  it("when the time is up the turn goes to the next one at once, without a shot; who misses three in a row is played for", async () => {
+    const s = await Server.start({ vars: { CLOCK_SECOND_MS: "50", CLOCK_GRACE_MS: "100", CLOCK_ALLOWANCE_MS: "100", BOT_DELAY_MS: "1" } });
     try {
       const [a, b]: Phone[] = [await joined(s, "carrom_3"), await joined(s, "carrom_4")];
       for (const p of [a!, b!]) { await p.connect(); await p.next("idle"); }
       const rm = (await a!.do("POST", "/v1/rooms", { kind: "carrom", clock: 10 })).json;
       const path = `/v1/rooms/${rm.id}`;
       await b!.want(200, b!.do("POST", `${path}/join`, { secret: rm.secret }));
-      const begun = (await a!.do("POST", `${path}/start`, {})).json;
-      const from = Date.now();
-      let v = begun;
-      while (v.rev === begun.rev) {
-        assert.ok(Date.now() - from < 10_000, "nobody shot");
-        await new Promise((ok) => setTimeout(ok, 20));
-        v = (await b!.do("GET", path)).json;
+      let v = (await a!.do("POST", `${path}/start`, {})).json;
+      const lying = JSON.stringify(v.game.lying);
+      const after = async (rev: number): Promise<any> => {
+        const from = Date.now();
+        for (;;) {
+          const now = (await b!.do("GET", path)).json;
+          if (now.rev > rev) return now;
+          assert.ok(Date.now() - from < 10_000, "nothing happened");
+          await new Promise((ok) => setTimeout(ok, 15));
+        }
+      };
+      // both let their time pass twice: the turn goes to and fro, and no coin moves
+      for (const [seat, missed] of [[0, 1], [1, 1], [0, 2], [1, 2]] as const) {
+        v = await after(v.rev);
+        assert.deepEqual(v.events.map((e: any) => [e.type, e.seat]), [["played_for", seat], ["time_up", seat]]);
+        assert.deepEqual([v.game.turn, v.seats[seat].played, JSON.stringify(v.game.lying)], [1 - seat, missed, lying]);
+        assert.ok(v.timeLeft <= 100 + 500, `the next one's time begins at once: ${v.timeLeft}`);
       }
-      assert.deepEqual(v.events.slice(0, 2).map((e: any) => [e.type, e.seat]), [["played_for", 0], ["shot", 0]]);
-      assert.equal(v.seats[0].played, 1);
-      assert.ok(v.timeLeft > v.events[1].data.ms, "the next time begins when the shot has been seen");
+      v = await after(v.rev);
+      assert.deepEqual(v.events.slice(0, 2).map((e: any) => [e.type, e.seat]), [["played_for", 0], ["shot", 0]], "the third time the app plays");
+      assert.equal(v.seats[0].auto, true);
     } finally {
       await s.stop();
     }
