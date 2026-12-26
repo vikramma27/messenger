@@ -110,8 +110,11 @@ object Attach {
     /** The picture with every change drawn into it. */
     suspend fun flat(source: Bitmap, edits: Edits): Bitmap = withContext(Dispatchers.Default) { Layers.render(source, edits.look) }
 
+    /** On white, if parts of it are nothing: JPEG knows no "nothing" and makes it black. */
+    fun paper(b: Bitmap): Bitmap = if (!b.hasAlpha()) b else Bitmap.createBitmap(b.width, b.height, Bitmap.Config.ARGB_8888).also { android.graphics.Canvas(it).apply { drawColor(android.graphics.Color.WHITE); drawBitmap(b, 0f, 0f, null) }; it.setHasAlpha(false) }
+
     suspend fun image(e: Engine, source: Bitmap, s: Settings, once: Boolean = false, edits: Edits = Edits(), c: Context? = null): FileRow = withContext(Dispatchers.Default) {
-        val flat = flat(source, edits)
+        val flat = paper(flat(source, edits))
         c?.let { room(it, flat.width.toLong() * flat.height / 2) }
         e.media.prepare(FileKind.IMAGE, "image/jpeg", width = flat.width, height = flat.height, thumb = thumb(flat), once = once) { flat.compress(Bitmap.CompressFormat.JPEG, if (s.bestQuality) 92 else 82, it) }
     }

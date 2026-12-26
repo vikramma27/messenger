@@ -123,7 +123,7 @@ def pair():
         if k: break
     assert k, 'nobody can shoot, side by side'; pull(k, -.1, .2, 'r-aim-seen'); [shot(f'r-seen-{i}') for i in range(5)]
     time.sleep(6); sh(f'input keyevent 3; wm size {games.before[0]}; wm density {games.before[1]}'); time.sleep(2) # the wide screen is folded: nobody was ended, so each app still has its table open
-    for p in (A, B): front(p); time.sleep(2); shot('r-folded-' + 'ab'[p == B]); assert look()[1], f'the table is gone after the wide screen: {words()[:20]}'
+    for p in (A, B): front(p); time.sleep(2); shot('r-folded-' + 'ab'[p == B]); assert look()[1], f'the table is gone after the wide screen: {words()[:20]}'; [(time.sleep(1.5), shot(f'r-folded-{"ab"[p == B]}-{i}')) for i in range(3)] # read is not yet seen: how long is a page dark?
     alone_again(); waiting(A); shot('r-pair-anew') # this ends both apps: each begins at its first page and finds the table there
     waiting(B); tap('More', exact=True); tap('Resign'); time.sleep(1.5); shot('r-pair-resign'); tapif('Resign', exact=True); time.sleep(2)
     front(A); see('You won', 20); time.sleep(3); shot('r-pair-won'); print(words()[:16])

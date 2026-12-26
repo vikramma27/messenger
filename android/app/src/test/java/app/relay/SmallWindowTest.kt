@@ -107,6 +107,15 @@ class SmallWindowTest {
         assertTrue("and its voices are still followed for the rings", calls.watched)
     }
 
+    /** At a table where nothing is played yet, or where the winner is told already, no game goes on. */
+    @Test fun aCallThatEndsWhileNothingIsPlayedDoesNotPromiseAGame() {
+        val c = talk(video = false)
+        until("at the table") { c.atTable == room }
+        rule.runOnUiThread { c.stage = Stage.OVER }
+        until("it is said") { "Call ended" in rule.words() }
+        assertFalse("${rule.words()}", "goes on" in rule.words())
+    }
+
     /** The other way round: the table is small, and the call page is opened. */
     @Test fun theSmallTableGoesWhenTheCallPageIsInFront() {
         val c = talk(video = true)
