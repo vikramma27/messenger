@@ -175,6 +175,8 @@ interface Studio {
     var silent: () -> Unit
     /** How loud this phone's own microphone is, twenty times a second, on the thread of the sound. */
     var own: (Float) -> Unit
+    /** The own voice itself as 16-bit samples, with their rate and channels, on the thread of the sound: only for a recording on this phone. */
+    var tap: (ByteArray, Int, Int) -> Unit get() = { _, _, _ -> }; set(_) {}
     fun close()
 }
 
@@ -184,6 +186,8 @@ interface Wire {
         fun ice(x: Ice); fun up(); fun lost(); fun picture(track: Any?)
         /** How loud they are, twenty times a second, on the thread of the sound. */
         fun loud(v: Float)
+        /** Their voice itself, [n] bytes of 16-bit samples, on the thread of the sound: only for a recording on this phone. */
+        fun sound(x: java.nio.ByteBuffer, n: Int, rate: Int, channels: Int) {}
     }
     class Health(val level: Float, val weak: Boolean)
     suspend fun offer(restart: Boolean): String
@@ -453,7 +457,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
     fun hold(on: Boolean) {
         val c = now.value ?: return
         if (c.held == on) return
-        c.held = on; if (on) { c.voice.rest(); c.seats.forEach { it.voice.rest() } }; room?.mic(!on && !c.muted); room?.sound(!on)
+        c.held = on; if (on) { c.voice.rest(); c.seats.forEach { it.voice.rest() } }; room?.mic(!on && !c.muted); room?.sound(!on); graph.tape.look(c)
         if (on) {
             c.filmed = c.camera
             if (c.camera) { room?.camera(false, c.front); c.camera = false }
@@ -777,6 +781,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
             r.thrift(c.saving)
             r.lost = { scope.launch { cameraLost() } }
             r.own = { v -> if (!c.muted && !c.held && c.stage == Stage.ON) c.voice.add(v, if (c.echo) Voice.ABOVE_ECHO else Voice.ENOUGH) }
+            r.tap = { x, rate, channels -> if (!c.muted && !c.held && c.stage != Stage.OVER) graph.tape.own(x, rate, channels) }
             r.unheard = { yes -> scope.launch { if (c.stage != Stage.OVER) { if (yes) c.note = UNHEARD else if (c.note == UNHEARD) c.note = "" } } }
             r.silent = { scope.launch { if (now.value === c && c.stage != Stage.OVER && c.stage != Stage.ASKING) leaveCall(c, "This phone could not play the sound of the call.") } }
             if (c.camera && !r.camera(true, c.front)) c.camera = false
@@ -794,6 +799,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
                 }
                 c.seats.forEach { it.voice.look() }; c.voice.look()
                 c.echo = c.seats.any { it.voice.speaks }
+                graph.tape.look(c)
                 val t = SystemClock.elapsedRealtime()
                 if (t - looked < 4_000) continue
                 looked = t
@@ -836,6 +842,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
             override fun lost() { scope.launch { if (s.place != Place.GONE && s.place != Place.LOST) { s.place = Place.LOST; s.level = 0f; s.voice.rest(); s.lostAt = SystemClock.elapsedRealtime(); restage(c); mend(s) } } }
             override fun picture(track: Any?) { scope.launch { s.picture = track } }
             override fun loud(v: Float) { if (!c.held && s.place == Place.ON) s.voice.add(v) }
+            override fun sound(x: java.nio.ByteBuffer, n: Int, rate: Int, channels: Int) { if (!c.held) graph.tape.other(s.who, x, n, rate, channels) }
         })
         c.seats.forEach { it.wire?.fit(it.want); it.wire?.share(c.others.size, c.saving) }
     }
@@ -872,6 +879,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
     private fun restage(c: Call) {
         if (c.stage == Stage.OVER || c.since == 0L) return
         c.stage = if (c.others.any { it.place == Place.ON } || c.others.isEmpty()) Stage.ON else Stage.LOST
+        graph.tape.look(c)
     }
 
     private fun leave(s: Seat) { s.place = Place.GONE; s.wire?.close(); s.wire = null; s.device = 0; s.picture = null; s.camera = false; s.level = 0f; s.voice.rest(); s.waiting.clear(); s.mine.clear() }
@@ -884,6 +892,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
 
     private fun drop(c: Call) {
         c.stage = Stage.OVER
+        graph.tape.end(c)
         alarm?.cancel(); clock?.cancel()
         val begun = c.draft.trim()
         if (begun.isNotEmpty()) { c.draft = ""; c.kept = true; scope.launch { runCatching { e.chats.change(c.chat) { it.copy(draft = listOf(it.draft.trim(), begun).filter(String::isNotEmpty).joinToString("\n")) } } } }

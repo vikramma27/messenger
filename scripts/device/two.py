@@ -103,6 +103,12 @@ def end():
 
 if __name__ == '__main__':
     os.makedirs(emu.OUT, exist_ok=True); bad = []
+    wanted = os.environ.get('STEPS', '').partition(':')[2].split(',')
+    if 'choose' in wanted: # recording calls: the phones have ears, and a voice before each
+        import record
+        for k in ('choose', 'tape', 'bare', 'film', 'listen', 'file', 'cut'): globals()[k] = getattr(record, k)
+        record.voices()
+        if 'film' in wanted: A = e2e.A = e2e.ID + '.debug'; e2e.REL = e2e.DBG
     def step(name, f):
         t = time.time(); print('==', name, flush=True)
         try: f(); print('   ok', round(time.time() - t), 's', flush=True); return True
@@ -111,7 +117,7 @@ if __name__ == '__main__':
             try: pair('FAIL-' + name)
             except Exception: pass
             both(lambda n: print('   phone', n, words()[:36], flush=True)); return False
-    for n, (avd, port, who) in PHONES.items(): on(n); emu.start(avd, port, f'videofile:{PEOPLE}/{who}.mp4' if PEOPLE else None)
+    for n, (avd, port, who) in PHONES.items(): on(n); emu.start(avd, port, f'videofile:{PEOPLE}/{who}.mp4' if PEOPLE else None, ear=record.ear(n) if 'choose' in wanted else None)
     size, _, dpi = os.environ.get('SIZE', '720x1560/300').partition('/')
     def ready(n):
         sh(f"wm size {size}; wm density {dpi or 300}; cmd uimode night {'yes' if os.environ.get('DARK') == 'true' else 'no'}; svc power stayon true; settings put system accelerometer_rotation 0; settings put global hide_error_dialogs 1; settings put global window_animation_scale 0; settings put global transition_animation_scale 0")

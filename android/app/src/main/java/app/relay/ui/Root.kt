@@ -189,6 +189,8 @@ private fun Pages(host: MainActivity, door: Door?, opens: Boolean) {
                     "asked" -> { nav.home(); nav.go(Page.Asked) }
                     "waiting" -> { nav.home(); nav.go(Page.Waiting(null)) }
                     "calls" -> { nav.home(); nav.tab = Spot.CALLS }
+                    // The recording that plays, from Android's media controls; that of a hidden chat behind the lock.
+                    "recording" -> acts.engine.tx { recording(t[1])?.let { it to (chat(it.chat)?.locked == true) } }?.let { (r, locked) -> nav.home(); if (!locked) nav.go(Page.Recorded(r.id)) else host.confirm("Open a hidden chat") { nav.go(Page.Recorded(r.id)) } } ?: nav.home()
                     "play" -> { nav.home(); nav.tab = Spot.PLAY }
                     else -> nav.home()
                 }
@@ -255,6 +257,8 @@ private fun pages(home: @Composable () -> Unit): (NavKey) -> androidx.navigation
             entry<Page.Talk> { Conversation(it.chat, it.jump, write = it.write, find = it.find) }
             entry<Page.Info> { ChatInfo(it.chat) }
             entry<Page.Gallery> { GalleryPage(it.chat) }
+            entry<Page.Recordings> { ReelsPage(it.chat) }
+            entry<Page.Recorded> { ReelPage(it.id) }
             entry<Page.Safety> { SafetyPage(it.who) }
             entry<Page.Viewer> { Viewer(it.file, it.chat) }
             entry<Page.Look> { FileLook(it.file) }
