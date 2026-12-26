@@ -141,6 +141,8 @@ A list from an earlier project (26 December 2026). What other lists cover alread
 | Thirty-one names on the page | a few stand there, whoever speaks among them, and "more" shows all with what they are doing | they ran over the page | `CallWordsTest.manyPeopleHaveRoom`; `ManyTest.whoSpeaksStandsInFront` |
 | Five to eight pictures | every part is whole between the name and the buttons, and they take the page when the buttons step aside | the last row was behind the buttons | `CallWordsTest.manyPeopleHaveRoom` |
 | The same on the narrowest phone, lying down, with large text, on a tablet | the same, by day and by night | new | `CallWordsTest.manyPeopleHaveRoomOnTheNarrowestPhone`; `CallWordsTest.manyPeopleHaveRoomLyingDown`; `CallWordsTest.manyPeopleHaveRoomInLargeText`; `CallWordsTest.manyPeopleHaveRoomOnATablet` |
+| Many names on a small phone, or large text | the large face gets smaller or steps aside; it never stands on a name | wrong: it covered the second row of names on the smallest phone | `CallWordsTest.manyPeopleHaveRoomOnTheNarrowestPhone` |
+| Large text over the small pictures of eight people | the face keeps clear of the name, and the name of who is muted is whole | wrong: both | `CallWordsTest.manyPeopleHaveRoomInLargeText` |
 
 ## A phone that does not keep up with many pictures
 

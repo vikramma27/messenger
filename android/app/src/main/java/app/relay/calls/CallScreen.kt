@@ -320,9 +320,11 @@ private fun Stage2(c: Call, line: String, note: String, low: Dp, ringing: Boolea
     val beside = flat && told
     var said by remember { mutableStateOf(0.dp) } // where the words end
     val d = androidx.compose.ui.platform.LocalDensity.current
-    val face = if (space < 420.dp || told && space - said < 200.dp) 88.dp else 140.dp
-    val centre = if (flat) space / 2 + (if (beside) (-16).dp else 10.dp) else maxOf(space * 0.6f, 250.dp, said + face / 2 + 26.dp).coerceAtMost(space - face / 2 - 24.dp)
-    val faceless = told && !flat && said + 12.dp > centre - face / 2 // large print on a small phone: who it is counts more than the picture
+    val wish = if (space < 420.dp || told && space - said < 200.dp) 88.dp else 140.dp
+    // Upright the face stands between the words and the panel: the names of many people on a small phone leave it less room, or none.
+    val face = if (flat) wish else listOf(140.dp, 88.dp).firstOrNull { it <= wish && said + it + 50.dp <= space } ?: 56.dp
+    val centre = if (flat) space / 2 + (if (beside) (-16).dp else 10.dp) else maxOf(space * 0.6f, 250.dp, said + face / 2 + 26.dp).coerceAtMost(space - face / 2 - if (face < 88.dp) 14.dp else 24.dp)
+    val faceless = !flat && said + 12.dp > centre - face / 2 // large print on a small phone: who it is counts more than the picture
     val top by androidx.compose.animation.core.animateDpAsState(if (beside) centre + face / 2 + 4.dp else if (told) 56.dp + high + 12.dp else if (flat) 0.dp else 40.dp, Motion.snappy(true), label = "words")
     val at = with(androidx.compose.ui.platform.LocalDensity.current) { Offset(maxWidth.toPx() * (if (flat) 0.75f else 0.5f), centre.toPx()) }
     Box(Modifier.fillMaxWidth().height(space + 32.dp).cloth(dye.cloth, if (ringing && !still) 0.6f else 0f, at) { phase.floatValue }) {
@@ -670,6 +672,7 @@ private fun Films(c: Call, live: List<Seat>, wide: Boolean, under: Dp, head: Dp,
     val top by androidx.compose.animation.core.animateDpAsState(if (tight && open) head else 0.dp, Motion.snappy(true), label = "first row")
     val base by androidx.compose.animation.core.animateDpAsState(if (tight && open) (foot - 8.dp).coerceIn(0.dp, room / 2) else 0.dp, Motion.snappy(true), label = "last row")
     val tall = room - top - base
+    val plate = with(androidx.compose.ui.platform.LocalDensity.current) { Type.caption.lineHeight.toDp() }.coerceAtLeast(16.dp) + 14.dp // the name in its part, with large text too
     // The names of the lowest row stand above the buttons, and go down when those step aside.
     val lift by androidx.compose.animation.core.animateDpAsState(if (tight && open) 8.dp else foot.coerceAtMost(room / rows.size - 42.dp).coerceAtLeast(8.dp), Motion.snappy(true), label = "names")
     // What each part is at its largest: this much of a picture is asked for, and it stays the same while the buttons come and go.
@@ -680,12 +683,12 @@ private fun Films(c: Call, live: List<Seat>, wide: Boolean, under: Dp, head: Dp,
             val on = if (s == null) c.camera else s.shown
             if (on) film(if (s == null) mine else s.picture, s == null && c.front, (if (s != null) Modifier.watching(s.picture, shows, most) else Modifier).fillMaxSize())
             else { // a face stands whole in what can be seen of its part, between the name of the call and the buttons; where that is too little, the name alone says who it is
-                val above = if (n == 0 && !tight) head else 0.dp; val below = if (tight) 30.dp + (if (n == rows.lastIndex) lift - 8.dp else 0.dp) else if (n == rows.lastIndex) (lift - 8.dp).coerceAtLeast(0.dp) else 0.dp
+                val above = if (n == 0 && !tight) head else 0.dp; val below = if (tight) plate + (if (n == rows.lastIndex) lift - 8.dp else 0.dp) else if (n == rows.lastIndex) (lift - 8.dp).coerceAtLeast(0.dp) else 0.dp
                 val free = tall / rows.size - above - below
                 if (free >= if (tight) 36.dp else 52.dp) Box(Modifier.fillMaxSize().padding(top = above, bottom = below), Alignment.Center) { Avatar(s?.who ?: "me", s?.name ?: "You", s?.avatar, minOf(72.dp, free - 8.dp), Modifier.testTag("face-${s?.who ?: "me"}")) }
             }
             // The voice comes out of the name and runs to the edge of the picture.
-            Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = if (n == rows.lastIndex) lift else 8.dp), verticalAlignment = Alignment.CenterVertically) { Row(Modifier.weight(3f, false).clip(Shape.full).background(Color.Black.copy(alpha = 0.5f)).padding(horizontal = 8.dp, vertical = 3.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) { if (s?.muted ?: c.muted) Glyph(R.drawable.ic_mic_off, size = 12.dp, tint = Color.White, label = "Muted"); if (s?.rests ?: unseenWords(c).isNotEmpty()) Glyph(R.drawable.ic_wifi_off, size = 12.dp, tint = Color.White, label = "Picture paused"); Say(s?.name ?: if (c.sharing) "You, sharing your screen" else "You", Type.caption, color = Color.White, lines = 1) }
+            Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = if (n == rows.lastIndex) lift else 8.dp), verticalAlignment = Alignment.CenterVertically) { Row(Modifier.weight(if (s?.muted ?: c.muted) 8f else 3f, false).testTag("name-${s?.who ?: "me"}").clip(Shape.full).background(Color.Black.copy(alpha = 0.5f)).padding(horizontal = 8.dp, vertical = 3.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) { if (s?.muted ?: c.muted) Glyph(R.drawable.ic_mic_off, size = 12.dp, tint = Color.White, label = "Muted"); if (s?.rests ?: unseenWords(c).isNotEmpty()) Glyph(R.drawable.ic_wifi_off, size = 12.dp, tint = Color.White, label = "Picture paused"); Say(s?.name ?: if (c.sharing) "You, sharing your screen" else "You", Type.caption, color = Color.White, lines = 1) }
                 Box(Modifier.weight(2f).heightIn(min = 30.dp)) { VoiceThread(voice, dye, Color.White, Modifier.fillMaxWidth().height(30.dp).testTag("voice-${s?.who ?: "me"}"), Out.START, if (s == null) "" else s.name, 2.5.dp) }
             }
         }
