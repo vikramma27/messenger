@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.layer.CompositingStrategy
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.nativeCanvas
@@ -427,6 +428,7 @@ internal class Flight(private val corner: Offset, private val guess: Offset, pri
 
     override fun ended(t: Float) = t >= long && (landed || t > PATIENCE) || cloth?.let { !it.alive && t > 60f } == true
     override fun step(s: Theatre, t: Float) {
+        even(!landed)
         val to = target(s, flat.width)
         goal = if (goal == Offset.Unspecified || t < 40f) to else mid(goal, to, if (t > FLY * 0.8f) 0.6f else 0.3f)
         if (!blown && t > FLY + LAG - 16f) { blown = true; s.kick(4.2f) }
@@ -434,7 +436,12 @@ internal class Flight(private val corner: Offset, private val guess: Offset, pri
         // A message that comes late finds its place in the list only now, and fades in there: so long its cloth stays in the air and settles.
         if (!landed && t >= FLY + LAG && taken >= 0 && t >= taken + SETTLE) { landed = true; cloth?.away = false }
     }
-    override fun over(s: Theatre) { cloth?.away = false; words?.let(s::free) }
+    override fun over(s: Theatre) { even(false); cloth?.away = false; words?.let(s::free) }
+    /**
+     * In the air a cloth is one even picture, and the folds bend that picture. If the folds bent the letters themselves, Android would draw each
+     * of them anew under a steep fold, and small ones, such as those of the time, would become grey blocks or a dash.
+     */
+    private fun even(on: Boolean) { val to = if (on) CompositingStrategy.Offscreen else CompositingStrategy.Auto; listOfNotNull(words, cloth?.layer).forEach { if (!it.isReleased && it.compositingStrategy != to) it.compositingStrategy = to } }
 
     override fun DrawScope.draw(s: Theatre, t: Float) {
         val p = s.paints ?: return

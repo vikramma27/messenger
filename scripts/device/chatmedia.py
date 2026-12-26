@@ -9,15 +9,15 @@ from emu import adb, sh, tap, see, find, shot, write
 A, B = e2e.A, e2e.B
 def middle(t):
     b = see(t)[3]; return (b[0] + b[2]) // 2, (b[1] + b[3]) // 2
-def filmed(name, act, seconds=4):
-    """Films [act] and lays the pictures side by side."""
+def filmed(name, act, seconds=4, wide=216):
+    """Films [act] and lays the pictures, each [wide] points wide, side by side."""
     p = subprocess.Popen([emu.SDK + 'platform-tools/adb' + emu.EXE, '-s', emu.SERIAL, 'shell', f'screenrecord --time-limit {seconds + 2} --bit-rate 12000000 /sdcard/film.mp4'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **emu.QUIET)
     time.sleep(1.5); sh(f'dumpsys gfxinfo {A} reset', ok=False); act(); p.wait(timeout=60); time.sleep(1)
     g = sh(f'dumpsys gfxinfo {A}', ok=False); told = [re.search(k + r': (\S+)', g) for k in ('Total frames rendered', 'Janky frames', '50th percentile', '90th percentile', '99th percentile')]
     print('  ', name, 'frames, missed, half, most and nearly all of them within:', *[t.group(1) if t else '?' for t in told], flush=True)
     mp4 = f'{emu.OUT}film-{name}.mp4'; adb('pull', '/sdcard/film.mp4', mp4)
     # only where something changes: the still parts before and after say nothing
-    r = subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', mp4, '-vf', 'fps=25,mpdecimate,setpts=N/25/TB,scale=216:-1,tile=8x4:padding=4:color=magenta', '-fps_mode', 'passthrough', f'{emu.OUT}film-{name}-%d.png'], capture_output=True, text=True)
+    r = subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', mp4, '-vf', 'fps=25,mpdecimate,setpts=N/25/TB,scale={wide}:-1,tile={1728 // wide}x{4 if wide < 400 else 2}:padding=4:color=magenta', '-fps_mode', 'passthrough', f'{emu.OUT}film-{name}-%d.png'], capture_output=True, text=True)
     made = [f for f in os.listdir(emu.OUT) if f.startswith(f'film-{name}-')]
     assert made, f'no pictures of {name}: {r.stderr[-300:]}'
     print('  ', name, len(made), 'sheets', flush=True)
@@ -25,7 +25,7 @@ def filmed(name, act, seconds=4):
 def film():
     e2e.say(B, 'Local User', 'Are you coming on Saturday?')
     e2e.home(A); tap('Contact', exact=True); time.sleep(2)
-    write('Message', 'Yes, I take the early train'); x, y = middle('Send'); filmed('send', lambda: sh(f'input tap {x} {y}'))
+    write('Message', 'Yes, I take the early train'); x, y = middle('Send'); filmed('send', lambda: sh(f'input tap {x} {y}'), wide=432) # large: every letter must be clear in the air
     write('Message', 'And I bring the lamp'); e2e.hide(); x, y = middle('Send'); sh(f'input tap {x} {y}'); time.sleep(3)
     a, b = middle('early train')
     filmed('hold', lambda: sh(f'input swipe {a} {b} {a} {b} 900'))
