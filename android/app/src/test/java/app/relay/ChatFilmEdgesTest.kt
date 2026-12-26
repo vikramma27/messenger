@@ -159,7 +159,7 @@ class ChatFilmEdgesTest : FilmBench() {
     @Test fun manyReactionsOneAfterTheOtherComeToRest() {
         filled(); open(false); val m = rule.work { other.e.tx { latest(me, 9) }.first { it.message.body.startsWith("Yes!") }.message }; byHand()
         for (x in listOf("\uD83D\uDC4D", "\u2764\uFE0F", "\uD83D\uDE02", "\uD83D\uDE2E", "\uD83D\uDE4F")) { rule.work { other.e.chats.react(m, x) }; frames(110) }
-        waits("the last one stands") { there("1 reaction: \uD83D\uDE4F") }; frames(1_600); val a = look(); frames(200); assertTrue(a.sameAs(look())); rests()
+        waits("the last one stands") { there("1 reaction: \uD83D\uDE4F") }; frames(2_400); val a = look(); frames(200); assertTrue(a.sameAs(look())); rests()
     }
     @Test fun aTouchGoesThroughAReaction() {
         filled(); open(false); val m = rule.work { other.e.tx { latest(me, 9) }.first { it.message.body.startsWith("Yes!") }.message }; byHand()

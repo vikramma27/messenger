@@ -71,6 +71,7 @@ def scroll():
     for k in range(9):
         said = f'Number {k + 1}. ' + 'We meet at the station and walk to the garden from there. ' * 6
         sh(f"am start -n {A}{e2e.MAIN} -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT '{said}'"); see('Send to', 30); tap('Contact', exact=True); time.sleep(.6); tap('Send', exact=True); time.sleep(2.5)
+        if not find(f'Number {k + 1}. '): shot(f'm-share-{k + 1}'); print(f'   number {k + 1} was not seen after Send; there is:', [w[:60] for w in emu.words()], flush=True)
     e2e.home(A); emu.tap('Contact'); time.sleep(2); e2e.hide(); see('Number 9'); missed(A); shot('m-scroll')
     here, m = missed(A)
     keep('frames missed more in a chat than in a list of Android itself', max(0.0, here - own), f'{here:.1f} % of {m} frames in the chat, {own:.1f} % of {n} in the settings of Android')

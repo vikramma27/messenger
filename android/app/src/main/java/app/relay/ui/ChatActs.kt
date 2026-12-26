@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -274,6 +275,8 @@ internal class Lamp(private val f: Fabric) : Act(1_300f) {
         val o = Path().apply { addRoundRect(RoundRect(r.inflate(9.dp.toPx() * a), CornerRadius(26.dp.toPx()))) }
         drawPath(o, p.dye.solid, 0.35f * a); drawPath(o, p.dye.solid, a, Stroke(2.6.dp.toPx(), pathEffect = seam()))
         translate(r.left - r.width * (k - 1) / 2, r.top - r.height * (k - 1) / 2) { scale(k, Offset.Zero) { if (!f.layer.isReleased) drawLayer(f.layer) } }
+        // A dark cloth does not get brighter by a dark room around it: at night light falls on it.
+        if (p.c.text.luminance() > 0.5f) drawPath(Path().apply { addRoundRect(RoundRect(r.inflate(2.dp.toPx()), CornerRadius(20.dp.toPx()))) }, p.c.text, 0.17f * a)
     }
 }
 
