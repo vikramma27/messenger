@@ -468,7 +468,7 @@ private fun BoxScope.Strike(burn: Burn, n: Int, light: Color, side: Dp) {
     Box(
         Modifier.align(if (mine) Alignment.Center else BiasAlignment(0f, -0.72f)).requiredSize(size).graphicsLayer {
             val f = n * 1000L - burn.rest
-            if (burn.still) { alpha = if (burn.second != n) 0f else if (f < QUIET) 0.75f else 0.12f // without movement too it is there for the blow only; return@graphicsLayer }
+            if (burn.still) { alpha = if (burn.second != n) 0f else if (f < QUIET) 0.75f else 0.12f; return@graphicsLayer }
             alpha = strikeAlpha(n, f)
             if (alpha <= 0f) return@graphicsLayer
             val s = strikeScale(n, f, mine)

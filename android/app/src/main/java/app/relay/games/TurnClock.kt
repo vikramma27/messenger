@@ -10,7 +10,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -200,12 +199,11 @@ internal class Shuttle {
         val was = rest(frame)
         off0 = if (!anew && t0 >= 0 && was > 0 && kotlin.math.abs(was - left) <= SAME) was - left else 0 // one that is up starts anew, or it would end at once
         if (t0 >= 0) first = false
-        left0 = left; t0 = -1; word++
+        left0 = left; t0 = -1
     }
     fun tick(f: Long) { if (t0 < 0) t0 = f; frame = f }
     fun fresh() = first && t0 < 0
     fun rest(f: Long): Long {
-        word
         val gone = if (t0 < 0) 0L else (f - t0).coerceAtLeast(0) // the frame time can come before the arrival: never run backwards
         val mend = (1f - gone / MEND).coerceIn(0f, 1f)
         return left0 - gone + (off0 * mend).toLong()

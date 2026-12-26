@@ -258,7 +258,7 @@ fun GamePage(room: String, secret: String) {
             LocalDrafts provides (if (connected) drafts else emptyMap()),
             LocalSkipped provides skipped,
             LocalRoomCards provides roomCards,
-            LocalEnding provides remember(t) { t?.let { endingOf(it, seatNames(it)) } },
+            LocalEnding provides t?.let { x -> val who = seatNames(x); remember(x, who) { endingOf(x, who) } },
         ) { TableWithRoom(callRoom, t?.let { roomCardsOf(it, seatNames(it), roomCards.value, reel?.playing == true) }.orEmpty(), t?.kind.orEmpty(), t == null || t.status == "lobby") {
             val why = failed
             when {
