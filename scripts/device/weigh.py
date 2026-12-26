@@ -1,4 +1,4 @@
-"""What a photo weighs and what is lost of it, measured on the phone itself: STEPS="photos:measure". Nobody signs up, nothing is sent.
+"""What a photo weighs and what is lost of it, measured on the phone itself: STEPS="weigh:photos". Nobody signs up, nothing is sent.
 Free photos (all CC0, known here only by their number at Wikimedia Commons) and pages of this phone go through the encoders of its Android, at the
 sizes the app sends. This machine then compares every result with the plain picture: how alike it is (SSIM, on the whole and at its worst place) and
 how it looks, side by side, dot for dot. Everything lands in OUT; no photo comes into the repository."""

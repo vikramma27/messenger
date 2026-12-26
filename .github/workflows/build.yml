@@ -229,6 +229,7 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with: { node-version: 24, cache: npm, cache-dependency-path: cloud/package-lock.json }
       - name: The apps
+        if: ${{ !startsWith(inputs.play, 'weigh:') }}
         run: |
           if gh run download "$BUILD" -n service -D service 2> /dev/null; then # built for a service of its own: this branch's, on this machine
             gh run download "$BUILD" -n app-test -D dist; mkdir -p second; mv dist/*-debug.apk second/
@@ -261,7 +262,7 @@ jobs:
           export TAG="_$(tr -dc a-z < /dev/urandom | head -c 5)"
           case "$STEPS" in
             two:*) PEOPLE="$RUNNER_TEMP/people" /usr/bin/python3 two.py;;
-            photos:*) timeout 300 sudo apt-get update -qq; sudo apt-get install -y -qq python3-pil python3-numpy python3-scipy libavif-bin libjxl-tools > /dev/null; /usr/bin/python3 photos.py;; # what a photo weighs: nobody signs up
+            weigh:*) timeout 300 sudo apt-get update -qq; sudo apt-get install -y -qq python3-pil python3-numpy python3-scipy libavif-bin libjxl-tools > /dev/null; /usr/bin/python3 weigh.py;; # what a photo weighs: no app, nobody signs up
             *) python3 run.py;;
           esac
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
