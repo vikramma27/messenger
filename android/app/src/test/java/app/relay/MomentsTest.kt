@@ -461,14 +461,14 @@ class MomentsTest {
 
     /** The way on is whole on the page without moving it, in every game, and the ribbons, the title and the finished board are there with it. */
     private fun nodes(tag: String) = rule.onAllNodes(hasTestTag(tag), useUnmergedTree = true).fetchSemanticsNodes(false)
-    /** The finished board is whole and nothing fades over it, and so is the card of the score between two people: all of it, or its one line. Only the smallest phone with the largest letters has no height for the card below the board. */
+    /** The finished board is whole and nothing fades over it, and so is the card of the score between two people: all of it, or its one line. Only the smallest phone, in a call or with the largest letters, has no height for the card below the board. */
     private fun clear(what: String, dp: Float, wrong: MutableList<String>) {
         val fade = nodes("more-below").singleOrNull()?.boundsInRoot ?: androidx.compose.ui.geometry.Rect.Zero; val page = box("stage")
         for (tag in listOf("board-small", "end-score")) for (one in nodes(tag)) {
-            if (tag == "end-score" && page.height / dp < 560 && on.letters > 1.5f) continue
+            if (tag == "end-score" && (page.height / dp < 460 || page.height / dp < 560 && on.letters > 1.5f)) continue
             val seen = one.boundsInRoot; val name = if (tag == "end-score") "the card of the score" else "the board"
             if (seen.height < one.size.height - 1 || seen.width < one.size.width - 1) wrong += "$what: of $name ${seen.height / dp} dp are seen, of ${one.size.height / dp}"
-            if (fade.height > 0f && fade.top < seen.bottom - 1) wrong += "$what: ${(seen.bottom - fade.top) / dp} dp of $name fade out"
+            if (fade.height > 0f && fade.top < seen.bottom - 1 && fade.left < seen.right && seen.left < fade.right) wrong += "$what: ${(seen.bottom - fade.top) / dp} dp of $name fade out"
         }
     }
     private fun tiles() = nodes("tile-face").map { one -> generateSequence(one) { it.parent }.first { n -> n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { "in the call" in it } } }

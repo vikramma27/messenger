@@ -870,7 +870,7 @@ internal fun TableWithRoom(room: CallRoomUi?, cards: List<RoomCard>, kind: Strin
             val wish = stageWish(kind, mw, fs, cards.any { it.account !in room.accounts }) + foot
             val open = if (lobby) (mh * 0.23f).coerceIn(112.dp, 230.dp) else (mh - gap - wish).coerceIn(112.dp, maxOf(112.dp, minOf(mh * 0.36f, mw * 0.8f)))
             // At the end about 18 % of the height, never less than a face needs; above more than two faces the call's buttons have a strip of their own.
-            val base = open + (minOf(open, maxOf(mh * 0.18f, if (room.accounts.size > 2) 122.dp else 100.dp)) - open) * low
+            val base = open + (maxOf(mh * 0.18f, if (room.accounts.size > 2) minOf(open, 122.dp) else 100.dp) - open) * low
             // What the stage has over, and up to a sixth of the board, is what a large face may take.
             // On a small phone it takes at least the height in which the call's buttons still stand in two rows on my narrow picture.
             val spare = if (lobby) base * 0.7f else if (over) maxOf(open, 146.dp) - base else maxOf(mh - gap - base - wish + boardWish(kind, mw) / 6, 140.dp - base, 0.dp)

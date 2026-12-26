@@ -375,7 +375,7 @@ private fun Tile(c: Call, s: Seat?, me: Me, card: RoomCard?, controls: Boolean, 
         }
         if (s != null && filmed) VoiceThread(s.voice, filmDye(who), Color.White, Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp).height(26.dp), who = name, thick = 2.dp)
         if (low) {
-            LowPlate(c, s, if (s == null) "You" else name, card, color, active, plate, tileW, tileW - if (apart) 56.dp else 10.dp, controls, timed, more, flag != null, cheered == null, acts)
+            LowPlate(c, s, if (s == null) "You" else name, card, color, active, plate, tileW, if (!controls && tileW < 84.dp) tileW else tileW - if (apart) 56.dp else 10.dp, controls, timed, more, flag != null, cheered == null, acts)
             return@BoxWithConstraints
         }
         if (!controls && !bare && seat >= 0 && tileW < 104.dp) {
@@ -516,10 +516,12 @@ private fun androidx.compose.foundation.layout.BoxScope.LowPlate(
     // What stands on the plate beside the name, and what of the picture is left for it.
     val said = remember(now, note) { with(here) { ruler.measure(note, Type.meta, softWrap = false, maxLines = 1, density = now).size.width.toDp() } }
     val named = remember(now, text) { with(here) { ruler.measure(text, name.copy(fontSize = name.fontSize * least), softWrap = false, maxLines = 1, density = now).size.width.toDp() } }
-    val plain = wide - 13.dp - if (muted) 16.dp else 0.dp
+    val bar = !controls && across < 84.dp // on the narrowest pictures the plate is a bar across the whole foot: only so a longer name is whole
+    val plain = wide - (if (bar) 6.dp else 13.dp) - if (muted) 16.dp else 0.dp
     fun fits(free: Dp): Dp? = if (score != null) sizes.firstOrNull { number(it) <= free } else if (note.isNotEmpty() && said <= free) 0.dp else null
     // The sign alone hides least: it goes up into the corner where that lets the name and the number stand together, or the name be whole.
-    val up = !controls && seat >= 0 && fits(plain - mark - named - 7.dp) == null && (fits(plain - named - 7.dp) != null || named > plain - mark && named <= plain)
+    // On all narrow pictures alike, so that four of them side by side look the same.
+    val up = !controls && seat >= 0 && (across < 104.dp || fits(plain - mark - named - 7.dp) == null && (fits(plain - named - 7.dp) != null || named > plain - mark && named <= plain))
     val room = if (seat >= 0 && !up) plain - mark else plain
     val beside = fits(room - named - 7.dp)
     val has = score != null || note.isNotEmpty()
@@ -536,10 +538,10 @@ private fun androidx.compose.foundation.layout.BoxScope.LowPlate(
     val sign: @Composable () -> Unit = { Box(Modifier.size(mark).clip(CircleShape).background(Color.White), Alignment.Center) { Mark(seat, mark * 0.65f) } }
     CompositionLocalProvider(LocalDensity provides now, LocalLetters provides scale) {
         Row(
-            Modifier.align(Alignment.BottomStart).padding(horizontal = 5.dp, vertical = minOf(5.dp, high / 5)).widthIn(max = wide).height(high).testTag("tile-plate").clip(Shape.s).background(ground)
+            (if (bar) Modifier.align(Alignment.BottomStart).fillMaxWidth() else Modifier.align(Alignment.BottomStart).padding(horizontal = 5.dp, vertical = minOf(5.dp, high / 5)).widthIn(max = wide)).height(high).testTag("tile-plate").clip(if (bar) androidx.compose.ui.graphics.RectangleShape else Shape.s).background(ground)
                 .then(if (controls && !timed) Modifier.clickable(onClickLabel = "Open the call page", onClick = acts.page) else Modifier)
-                .padding(start = if (seat >= 0 && !up) 3.dp else 7.dp, end = 6.dp),
-            Arrangement.spacedBy(4.dp), Alignment.CenterVertically,
+                .padding(start = if (seat >= 0 && !up || bar) 3.dp else 7.dp, end = if (bar) 3.dp else 6.dp),
+            if (bar) Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally) else Arrangement.spacedBy(4.dp), Alignment.CenterVertically,
         ) {
             if (seat >= 0 && !up) sign()
             if (!nameless) Whole(text, Type.labelSmall, Modifier.weight(1f, fill = false), ink, least)

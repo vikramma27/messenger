@@ -436,7 +436,7 @@ class TableRoomTest {
      * What is asked for is what each board has today, less three parts of a hundred: [Least.board] any square board, [Least.home] Homeward with its
      * keys, [Least.tray] the cloths of Twofold, [Least.words] the words, [Least.cards] the cards; the second number with two more beside the call.
      */
-    private class Least(val board: Pair<Int, Int>, val home: Pair<Int, Int>, val tray: Pair<Int, Int>, val words: Pair<Int, Int>, val cards: Int)
+    private class Least(val board: Pair<Int, Int>, val home: Pair<Int, Int>, val tray: Pair<Int, Int>, val words: Pair<Int, Int>, val cards: Int, val large: Float = 0.82f)
     private fun boardFirst(asked: Least) {
         acts = RoomActs(route = {})
         rule.setContent { Page() }
@@ -458,7 +458,7 @@ class TableRoomTest {
             val least = when (t.kind) { "words" -> asked.words; "vannam" -> asked.cards to 0; "ludo" -> asked.home; "pairs" -> asked.tray; else -> asked.board }.let { if (t.seats!!.size > 3 && people == 2) it.second else it.first }
             assertTrue("$name $scene is asked for nothing", least > 0)
             if (plain < least) told += "TOO SMALL: $scene wants $least dp"
-            if (large < minOf(plain * 0.82f, plain - 29f)) told += "TOO SMALL beside a large face: $scene"
+            if (large < minOf(plain * asked.large, plain - 29f)) told += "TOO SMALL beside a large face: $scene"
             whole("$name $scene", 96f)
         }
         call = newCall(true)
@@ -466,9 +466,9 @@ class TableRoomTest {
         assertTrue(told.joinToString("\n"), told.none { it.startsWith("TOO") })
     }
 
-    /** On an upright tablet the keys stood beside the board, and it had hardly more than half of the width. The trays and the words are as they were. */
+    /** On an upright tablet the keys stood beside the board, and it had hardly more than half of the width. The trays and the words are as they were: beside a large face the words' keys go to their side, and three quarters of the board are left. */
     @Config(qualifiers = "w800dp-h1280dp-mdpi")
-    @Test fun theBoardComesFirstOnAnUprightTablet() = boardFirst(Least(600 to 580, 580 to 530, 420 to 420, 500 to 460, 420))
+    @Test fun theBoardComesFirstOnAnUprightTablet() = boardFirst(Least(620 to 620, 620 to 620, 438 to 438, 438 to 566, 438, 0.75f))
 
     /**
      * In a low picture, as with four people in the call, the plate with the name lay over the mouth. There it has one line, no more than a quarter of the
