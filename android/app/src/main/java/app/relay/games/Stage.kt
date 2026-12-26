@@ -292,7 +292,7 @@ fun SeatRow(all: List<SeatChip>, accounts: List<String>, reel: Reel? = null, mod
         // Where an upright phone has height to spare the places are taller, for a number one can read from across the room.
         val spare = !call && !two && LocalConfiguration.current.let { it.screenHeightDp >= 780 && it.screenHeightDp > it.screenWidthDp } && list.any { it.points != null && it.points.stuff != Stuff.LETTER && it.points.stuff != Stuff.PAIR }
         val h = if (call) maxOf(face + 10.dp, high) else if (spare) high + 14.dp else high
-        val digit = if (spare) 34.dp else if (two && cols > 2) 19.dp else 25.dp
+        val digit = if (spare) 34.dp else if (two && cols > 2) 19.dp else 25.dp * (if (each >= 170.dp || two && maxWidth >= 360.dp) fs.coerceAtMost(1.3f) else 1f)
         val colors = list.map { seatColor(it.seat) }
         val seats = list.map { it.seat }
         Column(
@@ -324,7 +324,7 @@ fun SeatRow(all: List<SeatChip>, accounts: List<String>, reel: Reel? = null, mod
                     // "+10" lifts off the number it was added to.
                     told.forEachIndexed { i, shape ->
                         val t = tally[i]; val p = list[i].points
-                        if (shape != null && t != null && p != null) lifted(shape, Offset((i % cols) * (w + gapPx) + w - 24.dp.toPx(), (i / cols) * (hPx + gapPx) + hPx * 0.3f), t.lit.value, t.gain > 0, if ((t.gain < 0) == p.less) gold else c.danger, c.surface, 15.dp.toPx())
+                        if (shape != null && t != null && p != null) lifted(shape, Offset((i % cols) * (w + gapPx) + w - 24.dp.toPx(), (i / cols) * (hPx + gapPx) + if (t.gain > 0) 0f else hPx), t.lit.value, t.gain > 0, if ((t.gain < 0) == p.less) gold else c.danger, c.surface, 15.dp.toPx())
                     }
                     val ms = reel?.ms ?: REST
                     if (ms == REST || pace == null || pace.handAt < 0 || !a.isSpecified || !b.isSpecified) return@onDrawWithContent
@@ -364,7 +364,9 @@ private fun Chip(p: SeatChip, accounts: List<String>, reel: Reel?, face: Dp, mod
     val burn = LocalBurn.current
     val flights = LocalFlights.current
     val gold = goldNow
-    val near = p.points?.near == true
+    val shine = glowNow
+    // The gold comes with the number, not before it.
+    val near by remember(tally, p.points?.near, p.points?.now) { derivedStateOf { p.points?.near == true && tally?.value?.value == p.points.now.toFloat() } }
     Row(
         modifier.fillMaxHeight().graphicsLayer {
             alpha = if (away) 0.5f else 1f
@@ -372,10 +374,10 @@ private fun Chip(p: SeatChip, accounts: List<String>, reel: Reel?, face: Dp, mod
         }.clip(Shape.s).background(c.surface)
             .drawBehind {
                 // One step before the victory the place lies in gold: it stands still, and says so all the same.
-                if (near) drawRect(Brush.horizontalGradient(listOf(gold.copy(alpha = 0.08f), gold.copy(alpha = 0.42f))))
+                if (near) drawRect(Brush.horizontalGradient(listOf(shine.copy(alpha = 0.10f), shine.copy(alpha = 0.45f))))
                 // What has just arrived lights the whole place for a moment.
                 val lit = tally?.lit?.value ?: 1f
-                if (lit < 1f && tally != null) drawRect((if ((tally.gain < 0) == p.points?.less) gold else c.danger).copy(alpha = 0.5f * (1f - lit) * (1f - lit)))
+                if (lit < 1f && tally != null) drawRect((if ((tally.gain < 0) == p.points?.less) shine else c.danger).copy(alpha = 0.6f * (1f - lit) * (1f - lit)))
                 // The seat catches the light as the bead of the handover arrives, and the one before lets it go.
                 val ms = reel?.ms ?: REST
                 val hand = reel?.pace

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -218,19 +219,16 @@ private fun OnHold(cards: List<RoomCard>, acts: RoomActs) {
 @Composable
 private fun Has(card: RoomCard, modifier: Modifier) = Row(
     modifier.clip(Shape.full).background(if (card.active) seatColor(card.seat) else Ui.c.surface).padding(start = 3.dp, end = 9.dp, top = 2.dp, bottom = 2.dp)
-        .semantics(mergeDescendants = true) { contentDescription = "${card.name}: ${card.note}" },
+        .semantics(mergeDescendants = true) { contentDescription = "${card.name}: ${card.note}" + if (card.leads) ", leads" else "" },
     Arrangement.spacedBy(5.dp), Alignment.CenterVertically,
 ) {
     Box(Modifier.size(20.dp).clip(CircleShape).background(Color.White), Alignment.Center) { Mark(card.seat, 13.dp) }
-    val points = card.points
-    if (points != null) { app.relay.games.ScoreNumber(points, app.relay.games.tallyOf(card.seat, points, seatColor(card.seat), fly = false), if (card.active) Color.White else seatColor(card.seat), 16.dp); if (card.leads) Crown(card.active) }
-    val rest = if (points == null) card.note else card.note.removePrefix(points.words).removePrefix(" \u00b7 ")
-    if (rest.isNotEmpty()) Say(rest.split(" \u00b7 ").joinToString(" \u00b7 ") { it.replace(' ', '\u00a0') }, Type.meta, color = if (card.active) Color.White else Ui.c.text)
+    Say(card.note.split(" \u00b7 ").joinToString(" \u00b7 ") { it.replace(' ', '\u00a0') }, Type.meta, color = if (card.active) Color.White else Ui.c.text)
 }
 
 /** The sign of whoever leads. */
 @Composable
-private fun Crown(onDye: Boolean) { val gold = app.relay.games.goldNow; val edge = if (onDye) Color.Black.copy(alpha = 0.5f) else Ui.c.surface; Canvas(Modifier.size(16.dp, 12.dp)) { with(app.relay.games.LeadSign) { draw(gold, edge) } } }
+private fun Crown(onDye: Boolean) { val gold = if (onDye) app.relay.games.LEAD_NIGHT else app.relay.games.goldNow; val edge = if (onDye) Color.Black.copy(alpha = 0.5f) else Ui.c.surface; Canvas(Modifier.size(16.dp, 12.dp)) { with(app.relay.games.LeadSign) { draw(gold, edge) } } }
 
 /** One person in the room. [controls]: the call's buttons, on my own picture. [w] the share it is given, for the words that fit. */
 @Composable
@@ -388,6 +386,8 @@ private fun Tile(c: Call, s: Seat?, me: Me, card: RoomCard?, controls: Boolean, 
         ) {
             if (seat >= 0) Box(Modifier.size(20.dp).clip(CircleShape).background(Color.White), Alignment.Center) { Mark(seat, 13.dp) }
             val ink = if (active) Color.White else p.text
+            val counted = card?.points?.takeIf { !bare && !slim && tileW >= 104.dp }
+            val tally = counted?.let { app.relay.games.tallyOf(seat, it, color, fly = false) }
             if (!bare) Column(Modifier.weight(1f, fill = false)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Whole(called, Type.labelSmall, Modifier.weight(1f, fill = false), ink, 0.75f)
@@ -400,12 +400,13 @@ private fun Tile(c: Call, s: Seat?, me: Me, card: RoomCard?, controls: Boolean, 
                 else if (told != null) Say(told, Type.meta, color = ink.copy(alpha = 0.85f), lines = 1)
                 else if (note.isNotEmpty() && tileH >= 88.dp) Whole(note + if (more > 0) " \u00b7 $more more" else "", Type.meta, color = ink.copy(alpha = 0.85f), least = 0.7f)
                 else if (more > 0) Say("$more more in the call", Type.meta, color = ink.copy(alpha = 0.85f), lines = 1)
+                else if (counted != null && counted.goal > 0 && tileH >= 88.dp) app.relay.games.ScoreWay(counted, tally!!, 0, if (active) Color.White else color, Modifier.padding(vertical = 2.dp).width(if (tileW >= 150.dp) 72.dp else 44.dp).height(10.dp))
             }
             // The living score, large beside the name, as at the table without a call.
-            val points = card?.points
-            if (points != null && !bare && !slim && tileW >= 104.dp) {
+            val points = counted
+            if (points != null) {
                 if (card.leads) Crown(active)
-                app.relay.games.ScoreNumber(points, app.relay.games.tallyOf(seat, points, color, fly = false), if (active) Color.White else color, if (tileH >= 88.dp) 24.dp else 17.dp)
+                app.relay.games.ScoreNumber(points, tally!!, if (active) Color.White else color, if (tileH >= 88.dp) 24.dp else 17.dp)
             }
         } }
     }

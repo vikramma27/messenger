@@ -819,7 +819,7 @@ private fun Hands(people: List<SeatChip>, names: List<String>, points: List<Int>
                             Mark(p.seat, 12.dp)
                             Text(p.name, Modifier.weight(1f), c.text, style = called.forText(p.name), maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
                             val now = Points(points.getOrElse(p.seat) { 0 }, 0, Stuff.LETTER)
-                            ScoreNumber(now, tallyOf(p.seat, now, dye.solid), dye.solid, with(LocalDensity.current) { style.fontSize.toDp() } * 1.05f)
+                            ScoreNumber(now, tallyOf(p.seat, now, dye.solid), dye.solid, with(LocalDensity.current) { style.fontSize.toDp() } * 0.78f)
                         }
                         BoxWithConstraints { Spelling(word, minOf((maxWidth - 8.dp) / FIVE, HAND_TILE), dye) }
                     }

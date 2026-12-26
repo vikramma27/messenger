@@ -69,6 +69,9 @@ internal val LEAD_DAY = Color(0xFFC98A12)
 internal val LEAD_NIGHT = Color(0xFFF4C557)
 internal val goldNow: Color @Composable get() = if (Ui.c.dark) LEAD_NIGHT else LEAD_DAY
 
+/** The same gold as a light over a whole place: on a white page the darker one would be brown. */
+internal val glowNow: Color @Composable get() = if (Ui.c.dark) LEAD_NIGHT else Color(0xFFFFC62E)
+
 /** How long what was won flies to its seat, and how long the number is lit afterwards. */
 internal const val FLIGHT = 520
 internal const val LIT = 950
@@ -85,7 +88,7 @@ internal fun leader(all: List<Pair<Int, Points?>>): Int {
 }
 
 /** Wide enough for every number this score can reach without the seat moving. */
-internal fun places(p: Points) = max(2.takeIf { p.goal == 0 || p.goal > 9 } ?: 1, abs(p.now).toString().length + if (p.now < 0) 1 else 0)
+internal fun places(p: Points) = max(2.takeIf { p.goal == 0 && p.stuff != Stuff.CARD || p.goal > 9 } ?: 1, abs(p.now).toString().length + if (p.now < 0) 1 else 0)
 
 /** The number of one seat as it is seen now: it rolls, is lit when something arrives, and tells how much that was. */
 @Stable
@@ -182,9 +185,9 @@ internal fun DrawScope.counter(v: Float, d: Digits, right: Float, color: Color) 
 
 /** The large number of a score. All of its movement is drawing. */
 @Composable
-internal fun ScoreNumber(p: Points, tally: LiveScore, dye: Color, high: Dp, modifier: Modifier = Modifier) {
+internal fun ScoreNumber(p: Points, tally: LiveScore, dye: Color, high: Dp, modifier: Modifier = Modifier, lit: Color = Ui.c.text) {
     val d = digitsOf(high)
-    val gold = goldNow; val bad = Ui.c.danger
+    val bad = Ui.c.danger
     val wide = with(LocalDensity.current) { (d.step * places(p)).toDp() }
     Canvas(modifier.size(wide, high * 1.35f).testTag("score")) {
         val x = tally.lit.value
@@ -193,7 +196,7 @@ internal fun ScoreNumber(p: Points, tally: LiveScore, dye: Color, high: Dp, modi
         val hit = if (x >= 1f) 0f else (1f - x) * (1f - x) * cos(x * 9f)
         translate(size.width / 2, size.height / 2 + if (good) 0f else hit * d.high * 0.22f) {
             scale(1f + (if (good) 0.42f else -0.14f) * hit, Offset(size.width / 2 - d.step / 2, 0f)) {
-                counter(tally.value.value, d, size.width / 2, if (x >= 1f) dye else lerp(if (good) gold else bad, dye, x))
+                counter(tally.value.value, d, size.width / 2, if (x >= 1f) dye else lerp(if (good) lit else bad, dye, ((x - 0.35f) / 0.4f).coerceIn(0f, 1f)) // on the flash of gold it stands in the ink of the page)
             }
         }
     }
@@ -203,7 +206,7 @@ internal fun ScoreNumber(p: Points, tally: LiveScore, dye: Color, high: Dp, modi
 internal fun DrawScope.lifted(shape: Path, at: Offset, x: Float, up: Boolean, color: Color, back: Color, high: Float) {
     if (x <= 0f || x >= 1f) return
     val a = minOf(1f, x * 8f) * (1f - ((x - 0.55f) / 0.45f).coerceIn(0f, 1f))
-    val y = (1f - (1f - x) * (1f - x)) * high * 1.5f
+    val y = high * 0.5f + (1f - (1f - x) * (1f - x)) * high * 1.1f
     translate(at.x, at.y + if (up) -y else y) {
         rotate(if (up) 0f else 14f * x, Offset.Zero) {
             drawPath(shape, back.copy(alpha = a), style = Stroke(high * 0.42f, join = StrokeJoin.Round))
@@ -231,7 +234,7 @@ private fun DrawScope.thing(stuff: Stuff, at: Offset, r: Float, full: Float, rim
     val thin = Stroke(maxOf(1f, r * 0.2f))
     val e = r * 0.8f
     if (full < 1f) when (stuff) {
-        Stuff.PATCH, Stuff.CARD, Stuff.LETTER -> drawRoundRect(empty.copy(alpha = 0.75f), at - Offset(e, e), Size(2 * e, 2 * e), CornerRadius(r * 0.25f), thin)
+        Stuff.PATCH, Stuff.CARD, Stuff.LETTER, Stuff.PAIR -> drawRoundRect(empty.copy(alpha = 0.75f), at - Offset(e, e), Size(2 * e, 2 * e), CornerRadius(r * 0.25f), thin)
         else -> drawCircle(empty.copy(alpha = 0.75f), e, at, style = thin)
     }
     if (full <= 0f) return
@@ -282,7 +285,7 @@ internal fun InFlight(flights: Flights) {
             quadraticTo(mid.x + side.x, mid.y + side.y, f.to.x, f.to.y)
         }
         val m = PathMeasure().apply { setPath(way, false) }; val part = Path()
-        val w = 5.dp.toPx()
+        val w = 6.dp.toPx()
         onDrawBehind {
             val x = f.x.value
             val e = x * x * (3f - 2f * x); val head = m.length * e; val tail = m.length * (e - 0.42f * sin(PI.toFloat() * x)).coerceAtLeast(0f)

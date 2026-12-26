@@ -271,7 +271,7 @@ class MomentsTest {
     @Test fun aMoveInTheLastSecondEndsItAll() {
         begin(); on.mark = TurnMark(1, 0); sit(Moment.games.toMap().getValue("beadfall")); start(7_400)
         to(600); assertTrue(has("strike-1") && has("room-light"))
-        on.mark = TurnMark(2, 0); start(32_000, mine = false)
+        on.mark = TurnMark(2, 0); start(32_000, mine = false); pass(34)
         assertFalse("no numeral is left", has("strike-1")); assertFalse("and no \"Time!\"", has("time-up"))
         pass(200); assertTrue("the thread mends", has("burning")); shot("a-mends")
         pass(600); assertFalse("then all is quiet", has("burning") || has("room-light"))
