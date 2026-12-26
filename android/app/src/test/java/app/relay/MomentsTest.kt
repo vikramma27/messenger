@@ -527,7 +527,7 @@ class MomentsTest {
     /** The faces give way once, when the last move has been seen, without a jump; a touched face still grows, and the next game opens the room again. */
     @Config(qualifiers = "w412dp-h915dp-xhdpi") @Test fun theFacesGiveWayAtTheEnd() {
         on.inCall = true; begin(); val t = ends.toMap().getValue("boxes-won"); sit(t.running()); val high = { box("call-room").height / rule.density.density }; val open = high()
-        on.shown = t; val seen = ArrayList<Float>(); for (k in 0..900) { rule.waitForIdle(); rule.mainClock.advanceTimeByFrame(); seen += high(); if (!has("end-show")) assertEquals("the last move is still seen", open, high(), 0.6f) else if (seen.size > 40 && seen.takeLast(30).distinct().size == 1) break }
+        on.shown = t; val seen = ArrayList<Float>(); var shown = 0; for (k in 0..900) { rule.waitForIdle(); rule.mainClock.advanceTimeByFrame(); seen += high(); if (!has("end-show")) assertEquals("the last move is still seen", open, high(), 0.6f) else if (++shown > 60) break }
         val low = high(); assertTrue("from $open to $low", low < open * 0.8f && low >= 96f)
         assertTrue("it never opens on the way", seen.zipWithNext().all { (a, b) -> b <= a + 0.6f }); assertTrue("it slides: ${seen.distinct()}", seen.distinct().size > 8)
         repeat(20) { pass(500) }; assertEquals("and stays", low, high(), 0.6f); val board = box("board-small").width

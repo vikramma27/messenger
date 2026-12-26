@@ -146,7 +146,8 @@ internal fun EndStage(end: Ending, e: Finish, play: Boolean, photo: BoardPrint, 
                         drawRect(DARKNESS.copy(alpha = 0.94f * k))
                         val f = minOf((size.width - 2 * edge) / photo.size.width, (size.height - 2 * edge) / photo.size.height)
                         val whole = Size(photo.size.width * f, photo.size.height * f); val to = Rect(Offset((size.width - whole.width) / 2, (size.height - whole.height) / 2), whole)
-                        val now = androidx.compose.ui.geometry.lerp(from, to, k)
+                        val all = from.width * photo.size.height / photo.size.width // of a very high board the page shows only the middle
+                        val now = androidx.compose.ui.geometry.lerp(Rect(from.left, from.center.y - all / 2, from.right, from.center.y + all / 2), to, k)
                         drawRoundRect(photo.ground, now.topLeft - Offset(edge / 2, edge / 2), Size(now.width + edge, now.height + edge), CornerRadius(edge))
                         translate(now.left, now.top) { scale(now.width / photo.size.width, now.height / photo.size.height, Offset.Zero) { drawLayer(photo.layer) } }
                     },
@@ -168,10 +169,10 @@ private fun formOf(end: Ending, wide: Dp, room: Dp, low: Boolean, letters: Float
     val snug = low || room < 740.dp
     if (!beside) {
         val column = min(wide - 28.dp, 760.dp); val board = wide * BOARD
-        return Form(wide, room, column, false, board, board / ratio, if (n > 2) null else sidesOf(end, if (n == 1) min(column - board - 10.dp, 96.dp) else (column - board - 16.dp) / 2), snug)
+        return Form(wide, room, column, false, board, min(board / ratio, board * 1.3f), if (n > 2) null else sidesOf(end, if (n == 1) min(column - board - 10.dp, 96.dp) else (column - board - 16.dp) / 2), snug)
     }
     val half = (wide - 60.dp) / 2; val tall = room - 24.dp
-    if (n > 2) { val high = min(tall - 64.dp * letters.coerceIn(1f, 1.5f), half * 0.62f / ratio).coerceAtLeast(120.dp); return Form(wide, room, half, true, high * ratio, high, null, snug) }
+    if (n > 2) { val high = min(tall - 64.dp * letters.coerceIn(1f, 1.5f), half * 0.8f / ratio).coerceAtLeast(120.dp); return Form(wide, room, half, true, high * ratio, high, null, snug) }
     val sides = sidesOf(end, (wide * 0.075f).coerceIn(48.dp, 96.dp)); val high = min(tall - sides.over, (wide * 0.56f - (sides.side + 8.dp) * n) / ratio).coerceAtLeast(100.dp)
     return Form(wide, room, wide - 60.dp - high * ratio - (sides.side + 8.dp) * n, true, high * ratio, high, sides, snug)
 }
@@ -219,6 +220,17 @@ private fun Stays(end: Ending, e: Finish, places: Places, cut: TitleCut?, form: 
     } else Column(Modifier.fillMaxSize().navigationBarsPadding().padding(horizontal = 14.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
         title()
         if (sides != null) Moved(places, null, { Box(Modifier, Alignment.TopCenter) { flanked() }; Box { if (end.knot) card(true) else feet(CHALK) }; Facts(told); more() }, low, Modifier.weight(1f).widthIn(max = 760.dp))
+        else if (form.room < 480.dp) Moved(places, null, {
+            // No height for the ribbons over the board: they stand beside it, each on its sign, and the names in one row below.
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
+                board(Modifier)
+                Column(Modifier.weight(1f).height(form.high), Arrangement.spacedBy(4.dp)) {
+                    Spacer(Modifier.weight(1f).fillMaxWidth().then(ribbons))
+                    Row(Modifier.fillMaxWidth()) { end.lanes.forEach { Box(Modifier.weight(1f), Alignment.Center) { Mark(it.seat, 12.dp) } } }
+                }
+            }
+            Box { feet(CHALK) }; Facts(told); more()
+        }, low, Modifier.weight(1f).widthIn(max = 760.dp))
         else Moved(places, { Spacer(Modifier.fillMaxSize().then(ribbons)) }, { Box { feet(CHALK) }; Told(told, (form.column - form.board - 14.dp) / letters >= 124.dp, board); more() }, low, Modifier.weight(1f).widthIn(max = 760.dp))
         way()
     }
@@ -277,7 +289,7 @@ private fun Moved(places: Places?, loom: (@Composable () -> Unit)?, rest: @Compo
 private fun Board(photo: BoardPrint, places: Places, form: Form, look: () -> Unit, modifier: Modifier) = Spacer(
     modifier.size(form.board, form.high).at { places.picture = it }.testTag("board-small").clip(Shape.s).background(photo.ground)
         .clickable(onClickLabel = "See it large", onClick = look).clearAndSetSemantics { contentDescription = "The finished board"; onClick("See it large") { look(); true } }
-        .drawBehind { if (photo.size.width > 0) { val f = size.width / photo.size.width; scale(f, f, Offset.Zero) { drawLayer(photo.layer) } } }.border(1.5.dp, CHALK.copy(alpha = 0.55f), Shape.s),
+        .drawBehind { if (photo.size.width > 0) { val f = size.width / photo.size.width; translate(top = (size.height - photo.size.height * f) / 2) { scale(f, f, Offset.Zero) { drawLayer(photo.layer) } } } }.border(1.5.dp, CHALK.copy(alpha = 0.55f), Shape.s),
 )
 
 /** The finished board and beside it what the game was made of; one below the other where the letters are too large for that. */

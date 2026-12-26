@@ -288,6 +288,7 @@ fun Rosewood(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
     val live = reel.current && !reel.playing
     val turn = game.int("turn")
     val over = game.str("phase") == "over"
+    val kept = LocalEnding.current != null // the finished board stays in the page as a photograph: it is not left in the dark
     val twist = newest.flag("twist")
     // While a shot runs, the seats still show what was before it: the score is news only when the coins hang in their nets.
     val told = (if (reel.playing) reel.before?.game else null) ?: game
@@ -675,7 +676,7 @@ fun Rosewood(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                         }
                     }
                     if (ms != REST && plan.shooter >= 0) { blow(ms, plan, side, dyes[plan.shooter]); if (plan.run >= 2) runLight(ms, plan, side, dyes[plan.shooter]) }
-                    if (over && wins in 0 until seats) lamp(ms, plan, (sideOf(wins, seats) - side + 4) % 4, ink)
+                    if (over && wins in 0 until seats) lamp(ms, plan, (sideOf(wins, seats) - side + 4) % 4, ink, if (kept) 0.12f else 0.34f)
                 }
             }
             ForceBar(whole, with(LocalDensity.current) { above.toDp() }, barLeft, dyes[forceSeat.coerceIn(0, 3)], if (mineNow && hold != Hold.REST) lastForce else 0, { reel.ms != REST || !theirs }, { force() }, { forceShine() })
@@ -928,10 +929,10 @@ private fun DrawScope.queenThread(ms: Long, plan: RosePlan, x: Float, y: Float, 
 }
 
 /** The end: the room grows dark and the lamp glides to the net of whoever has won. */
-private fun DrawScope.lamp(ms: Long, plan: RosePlan, side: Int, ink: RoseInk) {
+private fun DrawScope.lamp(ms: Long, plan: RosePlan, side: Int, ink: RoseInk, dark: Float) {
     val e = if (ms == REST || plan.overAt < 0) 1f else inOut(span(ms, plan.overAt, plan.length))
     if (e <= 0f) return
-    drawRoundRect(Color.Black.copy(alpha = 0.34f * e), Offset(-WHOLE, -WHOLE), Size(2 * WHOLE, 2 * WHOLE), CornerRadius(3600f))
+    drawRoundRect(Color.Black.copy(alpha = dark * e), Offset(-WHOLE, -WHOLE), Size(2 * WHOLE, 2 * WHOLE), CornerRadius(3600f))
     val far = NET * e
     val x = when (side) { 1 -> -far; 3 -> far; else -> 0f }; val y = when (side) { 0 -> far; 2 -> -far; else -> 0f }
     withTransform({ clipRect(-WHOLE, -WHOLE, WHOLE, WHOLE); translate(x, y); if (side % 2 == 0) scale(1.35f, 0.62f, Offset.Zero) else scale(0.62f, 1.35f, Offset.Zero) }) { drawCircle(ink.lamp, 26_000f, Offset.Zero, alpha = e) }

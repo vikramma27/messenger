@@ -417,7 +417,7 @@ private fun Tile(c: Call, s: Seat?, me: Me, card: RoomCard?, controls: Boolean, 
                     if (beside) Since(c, "\u00b7 ", ink.copy(alpha = 0.85f))
                     if (s?.muted == true || (s == null && c.muted)) Glyph(R.drawable.ic_mic_off, size = 13.dp, tint = ink, label = null)
                 }
-                val note = card?.let { if (counted != null) it.note.removePrefix(counted.words).removePrefix(" \u00b7 ") else it.note }.orEmpty().let { if (tight) it.substringBefore(" \u00b7 ") else it }.ifEmpty { if (card == null && s != null) "In the call" else "" }
+                val note = card?.let { if (counted != null) it.note.removePrefix(counted.words).removePrefix(" \u00b7 ") else it.note }.orEmpty().let { if (tight || tileW < 104.dp) it.substringBefore(" \u00b7 ") else it }.ifEmpty { if (card == null && s != null) "In the call" else "" }
                 val told = answerWords(c).takeIf { controls && !timed }
                 if (slim || tight && note.isEmpty()) Since(c, "", ink.copy(alpha = 0.85f))
                 else if (told != null) Say(told, Type.meta, color = ink.copy(alpha = 0.85f), lines = 1)
@@ -463,14 +463,15 @@ private fun androidx.compose.foundation.layout.BoxScope.LowPlate(
     val said = remember(now, note) { with(here) { ruler.measure(note, Type.meta, softWrap = false, maxLines = 1, density = now).size.width.toDp() } }
     val named = remember(now, text) { with(here) { ruler.measure(text, name.copy(fontSize = name.fontSize * least), softWrap = false, maxLines = 1, density = now).size.width.toDp() } }
     val plain = wide - 13.dp - if (muted) 16.dp else 0.dp
-    // Where even the name alone finds no room beside the sign, the sign goes up to the number.
-    val up = !controls && seat >= 0 && named > plain - mark && named <= plain
-    val room = if (seat >= 0 && !up) plain - mark else plain
     fun fits(free: Dp): Dp? = if (score != null) sizes.firstOrNull { number(it) <= free } else if (note.isNotEmpty() && said <= free) 0.dp else null
+    // The sign alone hides least: it goes up into the corner where that lets the name and the number stand together, or the name be whole.
+    val up = !controls && seat >= 0 && fits(plain - mark - named - 7.dp) == null && (fits(plain - named - 7.dp) != null || named > plain - mark && named <= plain)
+    val room = if (seat >= 0 && !up) plain - mark else plain
     val beside = fits(room - named - 7.dp)
     val has = score != null || note.isNotEmpty()
     val nameless = beside == null && has && controls && text == called && fits(room) != null
-    val above = if (beside == null && !controls && has) fits(across - 22.dp - (if (flagged) 24.dp else 0.dp) - if (up) mark + 4.dp else 0.dp) else null
+    val free = across - 16.dp - (if (flagged) 24.dp else 0.dp) - if (up) mark + 3.dp else 0.dp
+    val above = if (beside == null && !controls && has) fits(free) else null
     val tally = score?.let { app.relay.games.tallyOf(seat, it, color, fly = false) }
     val what: @Composable (Dp, Dp) -> Unit = { tall, left ->
         if (score != null) {
@@ -491,11 +492,12 @@ private fun androidx.compose.foundation.layout.BoxScope.LowPlate(
             if (muted) Glyph(R.drawable.ic_mic_off, size = 12.dp, tint = ink, label = null)
             if (nameless) what(fits(room)!!, room) else if (beside != null) what(beside, room - named - 7.dp)
         }
-        if (corner && (above != null || more > 0 || up)) Row(
-            Modifier.align(Alignment.TopEnd).padding(5.dp).height(high).clip(Shape.s).background(ground).padding(horizontal = 6.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically,
+        if (corner && up && above == null && more == 0) Box(Modifier.align(Alignment.TopEnd).padding(5.dp)) { sign() }
+        else if (corner && (above != null || more > 0)) Row(
+            Modifier.align(Alignment.TopEnd).padding(4.dp).height(high).clip(Shape.s).background(ground).padding(horizontal = 4.dp), Arrangement.spacedBy(3.dp), Alignment.CenterVertically,
         ) {
             if (up) sign()
-            if (above != null) what(above, across - 22.dp - if (flagged) 24.dp else 0.dp)
+            if (above != null) what(above, free)
             if (more > 0) Say("+$more", Type.meta, color = ink, lines = 1)
         }
     }

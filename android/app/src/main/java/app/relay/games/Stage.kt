@@ -594,7 +594,9 @@ fun GameStage(
         // What an upright board cannot have: the line that offers a call, and Android's bar at the foot.
         val taken = (if (strip != null) STRIP + 6.dp else 0.dp) + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         // Beside the board only where that makes it larger: a low place (under a large face, in half a screen) is not a wide screen yet.
-        val wide = maxWidth >= 720.dp && (!stacked || maxWidth > maxHeight) || maxWidth > maxHeight && maxWidth - sideWidth - 28.dp >= least && min(maxWidth - sideWidth - 28.dp, maxHeight - 16.dp) > maxHeight - slimHeight * fs - AROUND * fs - taken
+        // Under the faces of a call an upright tablet has no height for a column beside a large board: the keys go below where that makes the board larger.
+        val below = inCall && square && maxHeight >= maxWidth * 0.8f && min(min(maxWidth - 16.dp, 640.dp), maxHeight - slimHeight * fs - AROUND * fs - taken) > min(maxWidth - sideWidth - 28.dp, maxHeight - 16.dp)
+        val wide = maxWidth >= 720.dp && !below && (!stacked || maxWidth > maxHeight) || maxWidth > maxHeight && maxWidth - sideWidth - 28.dp >= least && min(maxWidth - sideWidth - 28.dp, maxHeight - 16.dp) > maxHeight - slimHeight * fs - AROUND * fs - taken
         SideEffect { beside = wide }
         val slim = inCall || if (wide) maxHeight < 420.dp else maxHeight - controlsHeight * fs - AROUND * fs - PLACES * fs - taken < min(maxWidth - 16.dp, 640.dp) * 0.94f
         val across = maxWidth; val high = maxHeight

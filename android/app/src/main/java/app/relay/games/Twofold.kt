@@ -519,7 +519,8 @@ fun Twofold(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
                 },
             )
             // The band hangs in front of the dimmed tray, between the banner and the result; in a call, where those two fill the stage, there is none.
-            if (over && bandOf.isNotEmpty() && tray != null && (beside || resultHigh > 0)) {
+            // Where the end has a stage of its own the tray lies there as a photograph, and nothing hangs over it.
+            if (over && LocalEnding.current == null && bandOf.isNotEmpty() && tray != null && (beside || resultHigh > 0)) {
                 val top = with(density) { (bannerHigh(fs, low) + 12.dp).toPx() }
                 val foot = with(density) { (stageHigh - if (beside) 14.dp else 20.dp).toPx() } - if (beside) 0 else resultHigh
                 val high = foot - top

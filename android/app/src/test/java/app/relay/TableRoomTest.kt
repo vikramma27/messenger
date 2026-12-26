@@ -466,6 +466,10 @@ class TableRoomTest {
         assertTrue(told.joinToString("\n"), told.none { it.startsWith("TOO") })
     }
 
+    /** On an upright tablet the keys stood beside the board, and it had hardly more than half of the width. The trays and the words are as they were. */
+    @Config(qualifiers = "w800dp-h1280dp-mdpi")
+    @Test fun theBoardComesFirstOnAnUprightTablet() = boardFirst(Least(600 to 580, 580 to 530, 420 to 420, 500 to 460, 420))
+
     /**
      * In a low picture, as with four people in the call, the plate with the name lay over the mouth. There it has one line, no more than a quarter of the
      * picture (or as much as one line needs that can still be read), and the face stands higher than the middle.

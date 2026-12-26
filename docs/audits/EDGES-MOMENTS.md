@@ -105,3 +105,5 @@ are in `MomentsTest`; the clock itself is in `RingTest`, the free board after th
 | The end in a call, the phone lies down | faces beside the board, the way on in sight | atTheEndTheGameComesFirstLyingDown |
 | A low picture | the plate has one line, a quarter of the picture at the most; the face stands higher | aLowPictureKeepsItsFace |
 | A low picture with letters at 200 % | the same; letters give way, never below eleven of the usual size | aLowPictureKeepsItsFaceWithTheLargestLetters |
+| An upright tablet in a call | the keys go below the board where that makes it larger | theBoardComesFirstOnAnUprightTablet |
+| Four people on the smallest phone at the end | the ribbons stand beside the board, each on its sign, and the names in one row below | atTheEndTheGameComesFirstOnTheSmallestPhone |
