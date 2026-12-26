@@ -542,7 +542,10 @@ internal fun TurnStrip(t: Table, names: List<String>, connected: Boolean, busy: 
     // What the app did for whom is news only until the next move is made (the events are those of the last move).
     val playedNow = seats.map { it.played }
     val newsMove = remember(playedNow) { t.events }
-    val news = news(t, names).firstOrNull { "until" in it || "plays for" in it || "You play on" in it || "Touch the table" in it || t.events == newsMove }
+    // In Hushword all guess at the same time, and the next guess may come at once: there it stays long enough to be read.
+    var fresh by remember(playedNow) { mutableStateOf(words) }
+    LaunchedEffect(playedNow) { delay(8_000); fresh = false }
+    val news = news(t, names).firstOrNull { "until" in it || "plays for" in it || "You play on" in it || "Touch the table" in it || t.events == newsMove || fresh }
     val absent = if (missing < 0) null else absentWords(nameAt(names, missing), seats[missing].online, inCall)
     val line = when {
         counting > 0 -> "Get ready: the game begins in ${(counting + 999) / 1000}"
