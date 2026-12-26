@@ -397,7 +397,7 @@ class PagesEdgesTest {
         rule.work { e.save { it.copy(lock = true, lockAfter = 0) } }
         app.graph.lock.shown.value = false
         go(Page.Settings("look")); rule.tap("Wallpaper"); rule.see("For all chats, on this phone.")
-        rule.tap("Your photo")
+        rule.tap("Your photo"); rule.tap("Use Android's window")
         val i = asked()
         assertTrue("the lock knows of it", app.graph.lock.tripping)
         rule.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)

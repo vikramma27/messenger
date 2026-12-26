@@ -255,10 +255,12 @@ class GalleryTest {
             gallery(); rule.holds("pictures, $name") { count() > 1 }
             pictures()[1].performClick(); pictures()[0].performClick(); rule.see("2 of 20"); Thread.sleep(400)
             rule.shot("gallery-$name")
-            for (n in listOf("1", "2")) {
-                val laid = mutableListOf<androidx.compose.ui.text.TextLayoutResult>(); val at = rule.onAllNodes(hasText(n), useUnmergedTree = true).onFirst().fetchSemanticsNode()
-                rule.runOnUiThread { at.config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!(laid) }
-                assertTrue("$name: the number $n is cut", laid.single().let { !it.hasVisualOverflow && it.multiParagraph.height <= at.size.height + 1 })
+            val seen = android.graphics.BitmapFactory.decodeFile("build/shots/gallery-$name.png"); val round = (26 * letters.coerceIn(1f, 1.5f) * app.resources.displayMetrics.density).toInt()
+            for (k in 0..1) { // the letters shrink until they fit, and only the picture says whether they did: digits in the middle, and nothing but the circle above and below them
+                val at = pictures()[k].fetchSemanticsNode().positionOnScreen; val gap = (6 * app.resources.displayMetrics.density).toInt(); val x = at.x.toInt() + gap; val y = at.y.toInt() + gap; val edge = round / 8 + 1; val ground = seen.getPixel(x + round / 2, y + edge)
+                fun far(c: Int) = maxOf(kotlin.math.abs((c shr 16 and 255) - (ground shr 16 and 255)), kotlin.math.abs((c and 255) - (ground and 255))) > 90
+                val rows = (edge until round - edge).filter { r -> (round * 35 / 100..round * 65 / 100).any { far(seen.getPixel(x + it, y + r)) } }
+                assertTrue("$name: number ${2 - k} in a circle of $round dots has its ink in the rows $rows", rows.size >= round / 4 && rows.first() > edge + 1 && rows.last() < round - edge - 2)
             }
             rule.tap("Close")
         }
