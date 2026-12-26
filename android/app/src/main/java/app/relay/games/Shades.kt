@@ -735,8 +735,9 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
                             }.then(if (isTop) Modifier.clearAndSetSemantics { contentDescription = "Top card: ${card.name}" } else Modifier.clearAndSetSemantics { }))
                         }
                     }
-                    // On a patch of the cloth: the ring of the colour ends at it and does not run through the words.
-                    if (told) Box(Modifier.offset((playedAt.x - 90f).dp, (playedAt.y + cardW * 0.78f - 1f).dp).width(180.dp), Alignment.Center) {
+                    // On a patch of the cloth that hangs on the ring of the colour: the ring ends at it on both sides and does not run through the words.
+                    val patchY = minOf(playedAt.y + cardW * 1.02f - (wordHigh + 2f) / 2f, tH - 4f - wordHigh - 2f).coerceAtLeast(playedAt.y + cardW * 0.78f - 1f)
+                    if (told) Box(Modifier.offset((playedAt.x - 90f).dp, patchY.dp).width(180.dp), Alignment.Center) {
                         Row(Modifier.clip(Shape.full).background(cloth).padding(start = 2.dp, end = 10.dp, top = 1.dp, bottom = 1.dp), verticalAlignment = Alignment.CenterVertically) {
                             if (suit >= 0) Box(Modifier.clip(Shape.full).background(c.surface).padding(3.dp)) { SuitMark(suit, 12.dp) }
                             Whole("  ${suitName(shown.str("suit"))} · ${if (dir == 1) "clockwise" else "turned"}", Type.meta, color = on)
