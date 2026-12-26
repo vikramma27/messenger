@@ -98,6 +98,8 @@ class Nav(val stack: MutableList<NavKey>, spot: MutableState<Spot> = mutableStat
     /** Opens a chat as if from the list, whatever was open before. */
     fun talk(chat: String, jump: String? = null, write: Boolean = false) { while (stack.size > 1) stack.removeAt(stack.lastIndex); tab = Spot.CHATS; stack.add(Page.Talk(chat, jump, write)) }
     fun home() { while (stack.size > 1) stack.removeAt(stack.lastIndex) }
+    /** Work begun on [page] is done and leads to [chat]: only if nothing else is in front by now, such as a second text that was shared meanwhile. Says whether it went there. */
+    fun talkFrom(page: NavKey?, chat: String): Boolean = (page != null && stack.lastOrNull() == page).also { if (it) talk(chat) }
     /** Closes [page] when the work begun there is done, also while the lock lies over it; not another page that is in front by now. */
     fun done(page: NavKey?) { if (page != null && stack.lastOrNull() == page) back() }
 }

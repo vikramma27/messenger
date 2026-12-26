@@ -386,29 +386,32 @@ fun SharePage(id: Int) {
     var busy by remember { mutableStateOf(false) }
     LaunchedEffect(x) { if (x == null) { a.say("The app was closed meanwhile. Share it again from the other app."); nav.back() } } // the other app's files are out of reach now
     if (x == null) return
-    if (one) return SendPage(picked.first(), x.files, false, words, null, { one = false }) { nav.talk(picked.first()) }
+    if (one) return SendPage(picked.first(), x.files, false, words, null, { one = false }) { nav.talkFrom(Page.Share(id), picked.first()) }
     Column(Modifier.fillMaxSize().imePadding()) {
         TopBar("Send to", { nav.back() }, note = if (x.files.isEmpty()) null else if (x.files.size == 1) "1 file" else "${x.files.size} files")
         ChatTicks(picked, 10, Modifier.weight(1f)) { picked = it }
         Column(Modifier.fillMaxWidth().background(Ui.c.surface).navigationBarsPadding().padding(12.dp), Arrangement.spacedBy(10.dp)) {
             Field(words, { if (it.length > app.relay.core.Chats.MAX_TEXT) a.say("This is as long as a message can be."); words = it.take(app.relay.core.Chats.MAX_TEXT) }, if (x.files.isEmpty()) "Message" else "Add words", single = false, lines = 4)
             Button(if (picked.size > 1) "Send to ${picked.size} chats" else "Send", Modifier.fillMaxWidth(), enabled = picked.isNotEmpty() && (x.files.isNotEmpty() || words.isNotBlank()), busy = busy) {
+                if (busy) return@Button // a second touch before the button has changed
                 if (x.files.isNotEmpty() && picked.size == 1) one = true // with a last look, as from inside the app
                 else {
-                    busy = true
+                    busy = true; val here = Page.Share(id); val text = words.trim(); val to = picked
+                    fun front() = nav.stack.lastOrNull() == here // something else may have been shared meanwhile: its page stays
+                    fun again(why: String, chats: Set<String>) = a.say(why, "Open it again") { nav.go(Page.Share(Outside.keep(text, x.files, chats.singleOrNull()))) }
                     a.run {
                         try {
                             val files = x.files.map { Attach.file(c, engine, Attach.look(c, it)) }
                             // One chat that takes nothing any more must not stop the others, and those that have it are not asked again.
                             val sent = ArrayList<String>(); var why: Exception? = null
-                            for (chat in picked) try { chats.send(chat, words.trim(), if (sent.isEmpty()) files else files.map { engine.media.copy(it) }); sent += chat }
+                            for (chat in to) try { chats.send(chat, text, if (sent.isEmpty()) files else files.map { engine.media.copy(it) }); sent += chat }
                                 catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (x: Exception) { why = x }
-                            val left = picked - sent.toSet()
-                            why?.let { if (sent.isEmpty()) throw it }
+                            val left = to - sent.toSet()
+                            why?.let { if (sent.isEmpty()) { if (front()) throw it; return@run again("What you shared was not sent. ${explain(it)}", to) } }
                             when {
-                                left.isNotEmpty() -> { picked = left; say("Sent to ${plural(sent.size, "chat")}. ${plural(left.size, "chat")} did not take it: ${why?.let { explain(it) }.orEmpty()}") }
-                                sent.size == 1 -> nav.talk(sent.first())
-                                else -> { nav.back(); say("Sent to ${sent.size} chats") }
+                                left.isNotEmpty() -> { picked = left; val told = "Sent to ${plural(sent.size, "chat")}. ${plural(left.size, "chat")} did not take it: ${why?.let { explain(it) }.orEmpty()}"; if (front()) say(told) else again(told, left) }
+                                sent.size == 1 -> if (!nav.talkFrom(here, sent.first())) say("Sent")
+                                else -> { nav.done(here); say("Sent to ${sent.size} chats") }
                             }
                         } finally { busy = false }
                     }
@@ -434,7 +437,8 @@ fun ForwardPage(guids: List<String>) {
         Column(Modifier.fillMaxWidth().background(Ui.c.surface).navigationBarsPadding().padding(12.dp), Arrangement.spacedBy(8.dp)) {
             if (getting > 0) Say("Getting ${plural(getting, "file")} from the chat first…", Type.caption, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, Ui.c.text2)
             Button(if (picked.size > 1) "Forward to ${picked.size} chats" else "Forward", Modifier.fillMaxWidth(), enabled = picked.isNotEmpty() && list != null, busy = getting >= 0) {
-                val to = picked.toList()
+                if (getting >= 0) return@Button
+                val to = picked.toList(); val here = Page.Forward(guids)
                 getting = 0
                 a.run {
                     try {
@@ -442,7 +446,7 @@ fun ForwardPage(guids: List<String>) {
                         val missing = forwardWords(r)
                         val refused = if (r.refused == 0) null else if (r.refused == to.size) "You are no longer in ${if (to.size == 1) "this chat" else "these chats"} or connected, so nothing went." else "${plural(r.refused, "chat")} could not take it: you are no longer in it or connected."
                         if (r.sent == 0) return@run say(refused ?: missing ?: "Nothing could be forwarded.")
-                        if (to.size == 1) nav.talk(to.first()) else nav.back()
+                        if (to.size == 1) nav.talkFrom(here, to.first()) else nav.done(here)
                         say(refused ?: missing ?: if (to.size == 1) "Forwarded" else "Forwarded to ${to.size} chats")
                     } finally { getting = -1 }
                 }

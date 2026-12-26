@@ -59,12 +59,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -187,7 +189,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
     val ahead = if (next.isEmpty()) 0 else next.size + 1 + (if (later.size > next.size) 1 else 0) // rows below the NOW line
     val pluck = rememberPluck()
     val still = Ui.still
-    val stage = rememberTheatre()
+    val stage = rememberTheatre()?.also { it.rows = list }
     val density = androidx.compose.ui.platform.LocalDensity.current.density
     val call = rememberCaller()
     val admin = members.find { it.contact.id == me }?.admin == true
@@ -311,7 +313,8 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
             val typing = WindowInsets.isImeVisible
             if (notes != null && !seeking && !(typing && high < 480.dp)) NotesHead(notes!!, rows, sieve, typing || high < 520.dp, ::place, ::seen, { k -> sieve = k; scope.launch { list.scrollToItem(0) } }) { seek = it }
         } else PinnedStrip(chat, ::name) { jumpTo(it) }
-        Box(Modifier.weight(1f).fillMaxWidth()) {
+        // Nothing of the list goes over the bars, however far it is thrown.
+        Box(Modifier.weight(1f).fillMaxWidth().then(if (stage == null) Modifier else Modifier.onPlaced { stage.list = it }.clipToBounds())) {
             ChatWallpaper(chat, Modifier.matchParentSize())
             // The thread of this conversation: from its first message to NOW, and dashed from there on.
             Canvas(Modifier.fillMaxSize()) {
@@ -329,7 +332,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
                     items(next.reversed(), { "later/${it.later.guid}" }) { LaterBubble(it) { nav.go(Page.Waiting(chat)) } }
                     item("now") { NowLine() }
                 }
-                item("end") { Typers(chat, group, ::name, hand) }
+                item("end") { Box(Modifier.holding(stage, "end", if (items.itemCount > 0) items.peek(0)?.message?.guid else null)) { Typers(chat, group, ::name, hand) } }
                 items(items.itemCount, items.itemKey { it.message.guid }, { items.peek(it)?.message?.kind }) { i ->
                     val m = items[i]
                     if (m == null) return@items Box(Modifier.fillMaxWidth().heightIn(min = 56.dp))
@@ -339,7 +342,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
                     fun near(o: Message?) = o != null && o.kind != MessageKind.NOTICE && o.sender == m.message.sender && kotlin.math.abs(o.at - m.message.at) < 180_000
                     val mark = m.message.guid == start.first
                     val fresh = remember(m.message.guid) { (if (stage == null) i == 0 && m.message.at >= opened else placed && !away && i < 6 && m.message.id > start.top && (!m.message.mine || m.message.at > e.now() - 5_000)) && woven.add(m.message.guid) }
-                    Column(woven().fillMaxWidth().arrive(m.message.mine, fresh && stage == null)) { // the others make room without a jump; a taken-back one is unpicked
+                    Column(woven(stage?.closing != true).holding(stage, m.message.guid, older?.guid).fillMaxWidth().arrive(m.message.mine, fresh && stage == null)) { // the others make room without a jump; a taken-back one is unpicked
                         if (newDay) DayMark(m.message.at, if (self) 24.dp else 10.dp)
                         if (mark) NewMark(start.fresh, if (s.ai && !x.chat.locked && start.fresh >= MANY) { { a.graph.assistant.about(chat, x.shown, start.fresh); nav.home(); nav.tab = Spot.ASSISTANT } } else null)
                         if (m.message.kind == MessageKind.NOTICE) SystemLine(m.message, thread)
@@ -558,7 +561,7 @@ private fun DeleteAsk(all: List<MessageItem>, self: Boolean, may: Boolean, stage
         val thing = if (self) "note" else "message"
         Say(if (list.size == 1) "Delete this $thing?" else "Delete ${list.size} ${thing}s?", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
         if (everybody) Item("Delete for everybody", "Their apps remove it too. Somebody may already have read or saved it.", R.drawable.ic_delete, danger = true) { onDone(); a.run { chats.delete(list, true) } }
-        Item(if (self) "Delete" else "Delete for me", if (self) "On all your devices" else "On all your devices. The others keep it.", if (self) R.drawable.ic_delete else R.drawable.ic_visibility_off, danger = self) { onDone(); list.forEach { stage?.unravel(it.guid) }; a.run { chats.delete(list, false); say(if (self) "Deleted" else "Deleted for you", "Undo") { a.run { chats.undoDelete(list) } } } }
+        Item(if (self) "Delete" else "Delete for me", if (self) "On all your devices" else "On all your devices. The others keep it.", if (self) R.drawable.ic_delete else R.drawable.ic_visibility_off, danger = self) { onDone(); stage?.unravel(list.map { it.guid }); a.run { chats.delete(list, false); say(if (self) "Deleted" else "Deleted for you", "Undo") { a.run { chats.undoDelete(list) } } } }
         Item("Cancel", icon = R.drawable.ic_close, onClick = onNo)
     }
 }

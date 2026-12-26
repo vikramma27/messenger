@@ -30,7 +30,6 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
@@ -62,7 +61,7 @@ internal fun Fates(s: Theatre, f: Fabric, m: Message, again: Animatable<Float, *
     SideEffect {
         val there = f.alive && !f.away && s.seen(f)
         if (there && !was.deleted && m.deleted) s.unpick(f, stays = true)
-        else if (there && changed) s.corner(f.place)?.let { at -> val size = f.size; s.play(Reweave(f.take(), at, size, m.mine)) }
+        else if (there && changed) s.corner(f.place)?.let { at -> val size = f.size; s.play(Reweave(f.take(), at, size, m.mine, f)) }
         else if (there && !was.pinned && m.pinned > 0) s.play(Pinning(f, m.mine))
         if (!changed) was.body = m.body
         was.deleted = m.deleted; was.pinned = m.pinned > 0
@@ -80,68 +79,80 @@ private class Was(var deleted: Boolean, var body: String, var pinned: Boolean)
 internal fun Theatre.unpick(f: Fabric, stays: Boolean) {
     if (!f.alive || f.away || !seen(f)) return
     val at = corner(f.place) ?: return; val size = f.size
-    play(Unravel(f.take(), at, size, f.takeIf { !stays }))
+    if (stays) cloths.entries.firstOrNull { it.value === f }?.let { hold(setOf(it.key), stays = true) } // the others wait until it is gone
+    play(Unravel(f.take(), at, size, f, stays))
 }
-fun Theatre.unravel(guid: String) { cloths[guid]?.let { unpick(it, stays = false) } }
+/** These messages go with their whole rows: called before they leave the list. */
+fun Theatre.unravel(guids: List<String>) { hold(guids.toSet(), stays = false); guids.forEach { g -> cloths[g]?.let { unpick(it, stays = false) } } }
 
 /** A piece comes apart from below: the thread is pulled out row by row and flies off across the page, with all its curls. */
-internal class Unravel(private val layer: GraphicsLayer, private val at: Offset, private val size0: Size, private val gone: Fabric?) : Act(720f) {
-    private val yarn = Path(); private var began = false
-    override fun step(s: Theatre, t: Float) { if (!began) { began = true; gone?.away = true; s.kick(-3f) } }
-    override fun over(s: Theatre) { s.free(layer); gone?.away = false }
+internal class Unravel(private val layer: GraphicsLayer, private var at: Offset, private val size0: Size, private val own: Fabric, private val stays: Boolean) : Act(720f) {
+    private val yarn = Strand(); private val loops = Strokes(100); private var began = false; private var off = Offset.Unspecified
+    override fun step(s: Theatre, t: Float) {
+        val row = if (own.alive) s.corner(own.row) else null
+        if (!began) { began = true; if (!stays) own.away = true; s.kick(-3f); if (row != null) off = at - row }
+        if (t < Closing.WAIT && row != null && off != Offset.Unspecified) at = row + off // the page may be scrolled meanwhile; then the others close up
+    }
+    override fun over(s: Theatre) { s.free(layer); if (!stays) own.away = false }
     override fun DrawScope.draw(s: Theatre, t: Float) {
         val p = s.paints ?: return; val mine = at.x + size0.width > size.width - 40.dp.toPx() && at.x > 40.dp.toPx()
-        val v = (t / (long * 0.80f)).coerceIn(0f, 1f).let { it * (0.55f + 0.45f * it) }
+        val v = (t / Closing.WAIT).coerceIn(0f, 1f).let { it * (0.55f + 0.45f * it) }
         val n = ceil(size0.height / 9.dp.toPx()).toInt().coerceIn(3, 26); val b = size0.height / n
         val q = v * n; val r = q.toInt(); val u = q - r; val low = size0.height - r * b; val right = r and 1 == 0
         val color = if (mine) (if (p.c.dark) p.c.bubbleOut else lerp(p.c.bubbleOut, p.dye.solid, 0.25f)) else p.dye.solid
         val tug = 6.dp.toPx() * sin(t * 0.045f) * (1 - v)
-        if (v < 1f) translate(at.x + tug, at.y) {
+        val curls = s.once(listOf("yarn", color)) { curlyYarn(color) }
+        if (v < 1f) behind(s, own, at.y + size0.height / 2) { translate(at.x + tug, at.y) {
             clipRect(-2f, -2f, size0.width + 2f, (low - b).coerceAtLeast(0f)) { drawLayer(layer) }
             clipRect(if (right) size0.width * u else 0f, (low - b).coerceAtLeast(0f), if (right) size0.width else size0.width * (1 - u), low.coerceAtLeast(0f)) { drawLayer(layer) }
             var x = 5.dp.toPx(); var i = 0 // the open loops of the last row
-            while (x < size0.width - 5.dp.toPx()) { drawLine(color, Offset(x, low - b - 2f), Offset(x + 4.dp.toPx() * sin(t * 0.03f + i), low - b + (6f + 16f * lot(i + r)).dp.toPx()), 2.dp.toPx(), StrokeCap.Round, alpha = 0.8f); x += 7.dp.toPx(); i++ }
-        }
+            while (x < size0.width - 5.dp.toPx()) { loops.add(x, low - b - 2f, x + 4.dp.toPx() * sin(t * 0.03f + i), low - b + (6f + 16f * lot(i + r)).dp.toPx()); x += 7.dp.toPx(); i++ }
+            with(loops) { put(color, 2.dp.toPx(), 0.8f) }
+        } }
         val leave = ((t - long * 0.70f) / (long * 0.30f)).coerceIn(0f, 1f); val reach = swift(t / 140f)
         val from = Offset(at.x + if (right) size0.width * u else size0.width * (1 - u), at.y + (low - b / 2).coerceAtLeast(0f))
         val side = if (mine) -40.dp.toPx() else size.width + 40.dp.toPx() // across the whole page, to the other side
         val start = mid(from, Offset(side, from.y - 70.dp.toPx()), leave * leave)
         val out = Offset(mid(from.x, side, reach), mid(from.y, at.y - 150.dp.toPx() - 40.dp.toPx() * sin(t * 0.012f), reach))
         val bend = Offset(mid(start.x, size.width * 0.5f, reach * (1 - leave)), start.y + 150.dp.toPx() * reach * (0.7f + 0.3f * sin(t * 0.02f)) * (1 - leave))
-        curled(start, bend, out, Color.Black.copy(alpha = 0.16f), 5.dp.toPx(), 7.dp.toPx(), -t * 0.09f, yarn)
-        curled(start, bend, out, color, 3.6.dp.toPx(), 7.dp.toPx(), -t * 0.09f, yarn)
+        yarn.bend(curls, start, bend, out, run = curlLong - t * 0.09f * 4.2.dp.toPx() % curlLong, end = 0.6f); with(yarn) { put(curls) }
     }
 }
 
 /** Changed words: a needle sweeps down; over it the new cloth is there already, under it still the old one. */
-internal class Reweave(private val old: GraphicsLayer, private val at: Offset, private val size0: Size, private val mine: Boolean) : Act(LONG + 120f) {
-    private val yarn = Path()
+internal class Reweave(private val old: GraphicsLayer, private val at: Offset, private val size0: Size, private val mine: Boolean, private val own: Fabric) : Act(LONG + 120f) {
+    private val yarn = Strand()
     override fun over(s: Theatre) = s.free(old)
     override fun DrawScope.draw(s: Theatre, t: Float) {
         val p = s.paints ?: return; val v = (t / LONG).coerceIn(0f, 1f); val y = size0.height * v
-        if (v < 1f) translate(at.x, at.y) { clipRect(-1f, y, size0.width + 1f, size0.height + 1f) { drawLayer(old) } }
+        if (v < 1f) behind(s, own, at.y + size0.height / 2) { translate(at.x, at.y) { clipRect(-1f, y, size0.width + 1f, size0.height + 1f) { drawLayer(old) } } }
         val a = (1f - (t - LONG) / 120f).coerceIn(0f, 1f)
         val w = size0.width; val x = at.x + w / 2 + (w / 2 + 14.dp.toPx()) * sin(t / LONG * 5 * PI.toFloat())
         drawLine(p.dye.solid, Offset(at.x, at.y + y), Offset(at.x + w, at.y + y), 3.dp.toPx(), StrokeCap.Round, alpha = a)
         val tip = Offset(x, at.y + y); val turn = 62f * cos(t / LONG * 5 * PI.toFloat())
-        curled(Offset(if (mine) at.x + w * 0.2f else at.x + w * 0.8f, at.y + y + 4.dp.toPx()), Offset(size.width / 2, at.y + y + 90.dp.toPx()), Offset(if (mine) -20f else size.width + 20f, at.y + y + 30.dp.toPx()), p.c.text3.copy(alpha = a * 0.9f), 2.4.dp.toPx(), 5.dp.toPx(), -t * 0.08f, yarn)
-        needle(tip, turn, 92.dp.toPx(), if (p.c.dark) Color(0xFFE6E2DA) else Color(0xFF8D8A84), p.dye.solid, a)
+        val from = Offset(if (mine) at.x + w * 0.2f else at.x + w * 0.8f, at.y + y + 4.dp.toPx()); val bend = Offset(size.width / 2, at.y + y + 90.dp.toPx()); val out = Offset(if (mine) -20f else size.width + 20f, at.y + y + 30.dp.toPx())
+        val curls = s.once(listOf("yarn", p.c.text3)) { curlyYarn(p.c.text3) }
+        yarn.bend(curls, from, bend, out, run = (curlLong - t * 0.11f * 4.2.dp.toPx() % curlLong) * 0.7f, big = 0.7f, end = 0.6f); with(yarn) { put(curls, a * 0.9f) }
+        needle(s, tip, turn, 92.dp.toPx(), if (p.c.dark) Color(0xFFE6E2DA) else Color(0xFF8D8A84), p.dye.solid, a)
     }
     companion object { const val LONG = 460f }
 }
 
 /** A needle with a thread through its eye. [tip] is its point; at [turn] 0 it stands upright over it. */
-private fun DrawScope.needle(tip: Offset, turn: Float, long: Float, steel: Color, thread: Color, a: Float) = rotate(turn, tip) {
-    val w = long * 0.045f
-    val n = Path().apply { moveTo(tip.x, tip.y); lineTo(tip.x + w, tip.y - long * 0.4f); cubicTo(tip.x + w * 1.5f, tip.y - long * 0.8f, tip.x + w * 1.5f, tip.y - long, tip.x, tip.y - long); cubicTo(tip.x - w * 1.5f, tip.y - long, tip.x - w * 1.5f, tip.y - long * 0.8f, tip.x - w, tip.y - long * 0.4f); close() }
-    translate(w, w) { drawPath(n, Color.Black, 0.22f * a) }
-    drawPath(n, steel, a); drawLine(Color.White, Offset(tip.x - w * 0.3f, tip.y - long * 0.35f), Offset(tip.x - w * 0.5f, tip.y - long * 0.75f), w * 0.35f, StrokeCap.Round, alpha = 0.7f * a)
-    drawLine(thread, Offset(tip.x, tip.y - long * 0.83f), Offset(tip.x, tip.y - long * 0.93f), w * 0.9f, StrokeCap.Round, alpha = a)
+private fun DrawScope.needle(s: Theatre, tip: Offset, turn: Float, long: Float, steel: Color, thread: Color, a: Float) {
+    val f = s.once(listOf("needle", long, steel, thread)) { flat(Rect(-long * 0.09f, -long * 1.02f, long * 0.13f, long * 0.07f)) {
+        val w = long * 0.045f
+        val n = Path().apply { moveTo(0f, 0f); lineTo(w, -long * 0.4f); cubicTo(w * 1.5f, -long * 0.8f, w * 1.5f, -long, 0f, -long); cubicTo(-w * 1.5f, -long, -w * 1.5f, -long * 0.8f, -w, -long * 0.4f); close() }
+        translate(w, w) { drawPath(n, Color.Black, 0.22f) }
+        drawPath(n, steel); drawLine(Color.White, Offset(-w * 0.3f, -long * 0.35f), Offset(-w * 0.5f, -long * 0.75f), w * 0.35f, StrokeCap.Round, alpha = 0.7f)
+        drawLine(thread, Offset(0f, -long * 0.83f), Offset(0f, -long * 0.93f), w * 0.9f, StrokeCap.Round)
+    } }
+    rotate(turn, tip) { put(f, tip, a) }
 }
 
 /** Pinned: a large needle comes down from above and goes in; the message gives way and swings; the thread is drawn up to the strip at the top. */
 internal class Pinning(private val f: Fabric, private val mine: Boolean) : Act(980f) {
-    private var hit = false
+    private var hit = false; private val thread = Path()
     override fun ended(t: Float) = t >= long || !f.alive
     override fun step(s: Theatre, t: Float) { if (!hit && t > IN) { hit = true; s.kick(-5f) } }
     override fun DrawScope.draw(s: Theatre, t: Float) {
@@ -155,9 +166,10 @@ internal class Pinning(private val f: Fabric, private val mine: Boolean) : Act(9
         val eye = Offset(at.x + sin((lean + shake) * PI.toFloat() / 180f) * long0 * 0.9f, at.y - cos((lean + shake) * PI.toFloat() / 180f) * long0 * 0.9f)
         val a = (1f - (t - 780f) / 200f).coerceIn(0f, 1f)
         val slack = 120.dp.toPx() * (1 - gentle(t / 620f))
-        drawPath(Path().apply { moveTo(top.x, top.y); quadraticTo((top.x + eye.x) / 2 + slack, (top.y + eye.y) / 2 + slack, eye.x, eye.y); if (out > 0f) lineTo(goal.x, goal.y) }, p.dye.solid, a, Stroke(4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        thread.rewind(); thread.moveTo(top.x, top.y); thread.quadraticTo((top.x + eye.x) / 2 + slack, (top.y + eye.y) / 2 + slack, eye.x, eye.y); if (out > 0f) thread.lineTo(goal.x, goal.y)
+        drawPath(thread, p.dye.solid, a, Stroke(4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
         if (on > 0) for (i in 0..7) { val an = i / 8f * 2 * PI.toFloat(); val k = swift(on / 260f); drawLine(p.dye.solid, goal + Offset(cos(an), sin(an)) * (14.dp.toPx() + 40.dp.toPx() * k), goal + Offset(cos(an), sin(an)) * (26.dp.toPx() + 52.dp.toPx() * k), 3.dp.toPx(), StrokeCap.Round, alpha = 1 - k) }
-        needle(at, lean + shake, long0, if (p.c.dark) Color(0xFFEDE9E1) else Color(0xFF7F7C76), p.dye.solid, 1f)
+        needle(s, at, lean + shake, long0, if (p.c.dark) Color(0xFFEDE9E1) else Color(0xFF7F7C76), p.dye.solid, 1f)
         if (on > 0 && out < 0.5f) drawCircle(p.dye.solid, 5.dp.toPx(), goal)
     }
     private companion object { const val IN = 170f }
@@ -165,19 +177,21 @@ internal class Pinning(private val f: Fabric, private val mine: Boolean) : Act(9
 
 /** Its time has run out: fire goes over the cloth from the lower corner and leaves nothing. */
 internal class Burning(private val f: Fabric, private val mine: Boolean) : Act(LONG) {
-    private var taken: GraphicsLayer? = null; private var at = Offset.Zero; private var size0 = Size.Zero
+    private var taken: GraphicsLayer? = null; private var at = Offset.Zero; private var size0 = Size.Zero; private var fire: Flat? = null
     override fun step(s: Theatre, t: Float) { if (taken == null) { at = s.corner(f.place) ?: at; size0 = f.size; taken = f.take(); f.away = true }; s.corner(f.place)?.let { if (f.alive) at = it } }
     override fun ended(t: Float) = t >= long + 160f
     override fun over(s: Theatre) { taken?.let(s::free); f.away = false }
     override fun DrawScope.draw(s: Theatre, t: Float) {
         val l = taken ?: return; val w = size0.width; val h = size0.height; val d = 1.dp.toPx()
         val v = gentle(t / LONG); val from = Offset(if (mine) 0f else w, h); val far = kotlin.math.hypot(w, h)
-        // the burnt part is a ragged round that grows out of the corner
-        fun edge(more: Float) = Path().apply { for (i in 0..40) { val an = i / 40f * 2 * PI.toFloat(); val r = (far * 1.12f * v + more) * (1f + 0.055f * sin(an * 13 + t * 0.012f) + 0.035f * sin(an * 29 - t * 0.02f)); val q = from + Offset(cos(an) * r, sin(an) * r); if (i == 0) moveTo(q.x, q.y) else lineTo(q.x, q.y) }; close() }
+        // What is burnt is a ragged round that grows out of the corner: the ground of the page with a glowing edge. One picture, made once and then only drawn larger.
+        val whole = far * 1.12f; val ground = s.paints?.dye?.ground ?: return
+        val f = fire ?: flat(Rect(0f, -whole * 1.1f - 12 * d, whole * 1.1f + 12 * d, 0f), 0.6f) {
+            fun edge(more: Float) = Path().apply { for (i in 0..160) { val an = i / 160f * 2 * PI.toFloat(); val r = (whole + more) * (1f + 0.055f * sin(an * 13) + 0.035f * sin(an * 29)); if (i == 0) moveTo(cos(an) * r, sin(an) * r) else lineTo(cos(an) * r, sin(an) * r) }; close() }
+            val hole = edge(0f); drawPath(hole, ground); drawPath(edge(-9 * d), Color(0xFF2A130A), 0.75f, Stroke(20 * d)); drawPath(hole, Color(0xFFF0691E), 1f, Stroke(9 * d)); drawPath(hole, Color(0xFFFFD98A), 1f, Stroke(3.4f * d))
+        }.also { fire = it }
         translate(at.x, at.y) {
-            val hole = edge(0f)
-            clipPath(hole, androidx.compose.ui.graphics.ClipOp.Difference) { drawLayer(l) }
-            clipPath(piece(size0, 20 * d, 6 * d, mine)) { drawPath(edge(9 * d), Color(0xFF2A130A), 0.75f, Stroke(20 * d)); drawPath(hole, Color(0xFFF0691E), 1f, Stroke(9 * d)); drawPath(hole, Color(0xFFFFD98A), 1f, Stroke(3.4f * d)) }
+            if (v < 1f) clipRect(0f, 0f, w, h) { drawLayer(l); translate(from.x, from.y) { scale(if (mine) v else -v, v, Offset.Zero) { put(f) } } }
             for (i in 0 until 34) { // sparks and ash rise from the edge
                 val k = (t / 560f + lot(i)) % 1f; val an = lot(i + 50) * 0.5f * PI.toFloat(); val r = far * 1.12f * v; val q = from + Offset((if (mine) 1 else -1) * cos(an) * r, -sin(an) * r)
                 if (q.x < -8 * d || q.x > w + 8 * d || q.y < -8 * d) continue
@@ -248,18 +262,23 @@ internal fun DrawScope.tag(at: Offset, s: Size, dye: Dye) {
 
 /** The days fly past on their thread, while the page itself is somewhere else. [up]: into the past. */
 internal class Flyby(private val days: List<String>, private val up: Boolean) : Act(LONG) {
+    private var tags: List<Pair<Flat, Float>>? = null // the tags with their names, all made before the first one comes
     override fun DrawScope.draw(s: Theatre, t: Float) {
         val p = s.paints ?: return; val v = t / LONG; val a = minOf(gentle(v * 5), gentle((1 - v) * 5)); val x = 10.dp.toPx()
         drawLine(p.dye.solid, Offset(x, 0f), Offset(x, size.height), 5.dp.toPx(), alpha = a)
         for (i in 0 until 26) { val y = ((lot(i) + (if (up) 1 else -1) * v * (3.5f + 3 * lot(i + 9))) % 1f + 1f) % 1f * size.height * 1.3f - size.height * 0.15f; drawLine(p.dye.solid, Offset(size.width * lot(i + 60), y - 90.dp.toPx()), Offset(size.width * lot(i + 60), y + 90.dp.toPx()), 2.dp.toPx(), StrokeCap.Round, alpha = 0.35f * a) }
         val n = days.size; if (n == 0) return
+        val tags = tags ?: days.map { d ->
+            val m = p.measure.measure(d.uppercase(), Type.title.copy(color = p.dye.onCloth), maxLines = 1, softWrap = false); val w = m.size.width + 64.dp.toPx(); val h = m.size.height + 22.dp.toPx()
+            val big = ((size.width - 56.dp.toPx()) / w).coerceIn(0.5f, 2f)
+            flat(Rect(-6.dp.toPx(), -h / 2 - 2.dp.toPx(), w + 4.dp.toPx(), h / 2 + 5.dp.toPx()), big * 0.75f) { tag(Offset(0f, -h / 2), Size(w, h), p.dye); drawText(m, topLeft = Offset(44.dp.toPx(), -m.size.height / 2f)) } to big
+        }.also { tags = it }
         val way = gentle(v) * (n + 1.2f)
         days.forEachIndexed { i, d ->
             val k = way - i - 0.6f; if (k < -1f || k > 1f) return@forEachIndexed // each crosses the page once
             // as large as the page allows: they are read in passing
-            val y = size.height * (0.45f + (if (up) 0.62f else -0.62f) * k); val m = p.measure.measure(d.uppercase(), Type.title.copy(color = p.dye.onCloth), maxLines = 1, softWrap = false)
-            val w = m.size.width + 64.dp.toPx(); val h = m.size.height + 22.dp.toPx(); val big = ((size.width - 56.dp.toPx()) / w).coerceIn(0.5f, 2f)
-            rotate((if (up) -1 else 1) * (13f + 9f * k), Offset(x, y)) { scale(big, Offset(x, y)) { tag(Offset(x, y - h / 2), Size(w, h), p.dye); drawText(m, topLeft = Offset(x + 44.dp.toPx(), y - m.size.height / 2f)) } }
+            val y = size.height * (0.45f + (if (up) 0.62f else -0.62f) * k); val (f, big) = tags[i]
+            rotate((if (up) -1 else 1) * (13f + 9f * k), Offset(x, y)) { scale(big, Offset(x, y)) { put(f, Offset(x, y)) } }
         }
     }
     companion object { const val LONG = 460f }
@@ -267,16 +286,22 @@ internal class Flyby(private val days: List<String>, private val up: Boolean) : 
 
 /** The message that was looked for: for a moment it is the only thing in the light. */
 internal class Lamp(private val f: Fabric) : Act(1_300f) {
+    private var ring: Flat? = null
+    override val room get() = Span.PAGE // the dark is everywhere; the message itself stays in the list
     override fun ended(t: Float) = t >= long || t > 80f && !f.alive
     override fun DrawScope.draw(s: Theatre, t: Float) {
         val p = s.paints ?: return; val r = s.at(f.place) ?: return; if (f.away) return
         val a = minOf(gentle(t / 130f), gentle((long - t) / 420f)); val k = 1f + 0.07f * springy(t / 420f) * gentle((long - t) / 420f)
         drawRect(p.c.scrim, alpha = 0.66f * a)
-        val o = Path().apply { addRoundRect(RoundRect(r.inflate(9.dp.toPx() * a), CornerRadius(26.dp.toPx()))) }
-        drawPath(o, p.dye.solid, 0.35f * a); drawPath(o, p.dye.solid, a, Stroke(2.6.dp.toPx(), pathEffect = seam()))
+        val near = s.at(s.list) ?: Rect(Offset.Zero, size)
+        clipRect(0f, near.top, size.width, near.bottom) {
+        val round = CornerRadius(26.dp.toPx()); val wide = 9.dp.toPx() * a
+        val o = ring ?: flat(Rect(Offset.Zero, r.size).inflate(11.dp.toPx())) { val q = Rect(Offset.Zero, r.size).inflate(9.dp.toPx()); drawRoundRect(p.dye.solid, q.topLeft, q.size, round, alpha = 0.35f); drawRoundRect(p.dye.solid, q.topLeft, q.size, round, Stroke(2.6.dp.toPx(), pathEffect = seam())) }.also { ring = it }
+        fill(o, r.inflate(2.dp.toPx() + wide), a)
         translate(r.left - r.width * (k - 1) / 2, r.top - r.height * (k - 1) / 2) { scale(k, Offset.Zero) { if (!f.layer.isReleased) drawLayer(f.layer) } }
         // A dark cloth does not get brighter by a dark room around it: at night light falls on it.
-        if (p.c.text.luminance() > 0.5f) drawPath(Path().apply { addRoundRect(RoundRect(r.inflate(2.dp.toPx()), CornerRadius(20.dp.toPx()))) }, p.c.text, 0.17f * a)
+        if (p.c.text.luminance() > 0.5f) r.inflate(2.dp.toPx()).let { drawRoundRect(p.c.text, it.topLeft, it.size, CornerRadius(20.dp.toPx()), alpha = 0.17f * a) }
+        }
     }
 }
 
@@ -284,18 +309,31 @@ internal class Lamp(private val f: Fabric) : Act(1_300f) {
 
 /** Two threads, one in each dye, run in from both sides and are tied into one large knot; drawn tight, they are the thread of this chat. */
 internal class FirstKnot(private val own: Color) : Act(1_500f) {
-    private var knot: Knot? = null; private var wide = 0f
+    override val room get() = Span.PAGE
+    private var runs: List<Laid>? = null; private var wide = 0f; private val yarn = Strand()
     override fun step(s: Theatre, t: Float) { if (t in 900f..930f) s.kick(3f) }
     override fun DrawScope.draw(s: Theatre, t: Float) {
         val p = s.paints ?: return; val w = 11.dp.toPx(); val y = size.height * 0.34f
-        val k = knot?.takeIf { wide == size.width } ?: Knot.running(size.width / 2, y, minOf(size.width * 0.135f, 84.dp.toPx()), w, -w, size.width + w).also { knot = it; wide = size.width }
+        val all = runs?.takeIf { wide == size.width } ?: Knot.running(size.width / 2, y, minOf(size.width * 0.135f, 84.dp.toPx()), w, -w, size.width + w).whole.map { Laid(it, 3.dp.toPx()) }.also { runs = it; wide = size.width }
+        val first = s.once(listOf("rope", own)) { laidRope(own, w) }; val second = s.once(listOf("rope", p.dye.solid)) { laidRope(p.dye.solid, w) }; val dark = s.once("rope below") { laidRope(Color.Black, w) }
         val a = gentle((long - t) / 260f); drawRect(p.c.bg, alpha = 0.55f * a * gentle(t / 160f))
         val v = gentle(t / 860f); val tight = springy((t - 860f) / 420f)
         rotate(5f * sin(t * 0.006f) * (1 - v), Offset(size.width / 2, y)) { scale(1f + 0.16f * v * (1 - tight), Offset(size.width / 2, y)) {
-            val line = k.upTo(v); val half = k.upTo(minOf(v, 0.5f))
-            translate(2.dp.toPx(), 5.dp.toPx()) { line.forEach { drawPath(it, Color.Black, 0.16f * a, Stroke(w, cap = StrokeCap.Butt, join = StrokeJoin.Round)) } }
-            for ((some, color) in listOf(line to p.dye.solid, half to own)) some.forEach { if (a > 0.98f) cord(it, color, w, false) else drawPath(it, color, a, Stroke(w, cap = StrokeCap.Butt, join = StrokeJoin.Round)) }
+            val whole = all.fold(0f) { l, x -> l + x.long }
+            /** Lays the pieces of the line between two shares of it. */
+            fun lay(f: Flat, u0: Float, u1: Float, alpha: Float) { var was = 0f; for (x in all) { val i = (u0 * whole - was).coerceIn(0f, x.long); val o = (u1 * whole - was).coerceIn(0f, x.long); if (o - i > 1f) { yarn.lay(f, o - i) { x.at(i + it) }; with(yarn) { put(f, alpha) } }; was += x.long } }
+            translate(2.dp.toPx(), 5.dp.toPx()) { lay(dark, 0f, v, 0.16f * a) }
+            lay(first, 0f, minOf(v, 0.5f), a); if (v > 0.5f) lay(second, 0.5f, v, a)
         } }
         if (t > 860f) for (i in 0 until 20) { val an = i / 20f * 2 * PI.toFloat(); val q = swift((t - 860f) / 420f); val r = 130.dp.toPx() + 170.dp.toPx() * q; drawLine(if (i % 2 == 0) own else p.dye.solid, Offset(size.width / 2 + cos(an) * r, y + sin(an) * r), Offset(size.width / 2 + cos(an) * (r + 34.dp.toPx() * (1 - q)), y + sin(an) * (r + 34.dp.toPx() * (1 - q))), 5.dp.toPx() * (1 - 0.5f * q), StrokeCap.Round, alpha = a * (1 - q)) }
     }
+}
+
+/** A line that is known point by point, every [step] pixels. */
+private class Laid(path: Path, private val step: Float) {
+    private val m = PathMeasure().also { it.setPath(path, false) }
+    val long = m.length
+    private val n = ceil(long / step).toInt().coerceAtLeast(1); private val p = FloatArray((n + 1) * 2)
+    init { for (i in 0..n) m.getPosition((i * step).coerceAtMost(long)).let { p[i * 2] = it.x; p[i * 2 + 1] = it.y } }
+    fun at(s: Float): Offset { val q = (s / step).coerceIn(0f, n.toFloat()); val i = q.toInt().coerceAtMost(n - 1); val k = q - i; return Offset(mid(p[i * 2], p[i * 2 + 2], k), mid(p[i * 2 + 1], p[i * 2 + 3], k)) }
 }

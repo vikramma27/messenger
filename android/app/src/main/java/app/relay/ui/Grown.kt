@@ -77,7 +77,7 @@ internal fun rememberArrival(): State<Float> {
 internal fun Modifier.growsOut(id: Long?, shape: Float, f: Frame, there: State<Float>): Modifier {
     if (Ui.still) return this
     val stage = LocalStage.current; val pane = LocalPane.current
-    val from = remember(id) { arrayOfNulls<Rect>(1) }; val here = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    val from = remember(id) { arrayOfNulls<Rect>(1) }; val here = remember { arrayOfNulls<LayoutCoordinates>(1) }; val soft = remember(id) { arrayOfNulls<Flat>(1) }
     if (id != null) DisposableEffect(id) { Grown.away = id; onDispose { if (Grown.away == id) Grown.away = null } }
     // Over both pages while it is on its way: it does not fade with either of them.
     val over = if (stage == null || pane == null) this else with(stage) { this@growsOut.renderInSharedTransitionScopeOverlay(zIndexInOverlay = 1f, renderInOverlay = { pane.transition.isRunning || pane.transition.currentState != pane.transition.targetState }) }
@@ -101,7 +101,8 @@ internal fun Modifier.growsOut(id: Long?, shape: Float, f: Frame, there: State<F
         val k = gentle(v); val up = sin(PI.toFloat() * v); val full = fit(size); val s0 = max(r.width / full.width, r.height / full.height)
         val s = Size(mid(min(r.width / s0, full.width), full.width, k), mid(min(r.height / s0, full.height), full.height, k)); val at = Offset((size.width - s.width) / 2, (size.height - s.height) / 2)
         val o = Path().apply { addRoundRect(RoundRect(Rect(at, s), CornerRadius(12.dp.toPx() / s0 * (1 - k)))) }
-        shade(o, 40.dp.toPx() * up, 1.6f)
+        val under = soft[0] ?: shadowOf(Path().apply { addRoundRect(RoundRect(Rect(Offset.Zero, size), CornerRadius(12.dp.toPx()))) }, size, 24.dp.toPx()).also { soft[0] = it }
+        fill(under, Rect(at, s).inflate(-under.box.left * s.width / size.width).translate(8.dp.toPx() * up, 30.dp.toPx() * up), 0.6f * up)
         clipPath(o) {
             // The large picture may still be on its way from the store: until it is there, the one from the bubble is seen.
             id?.let { Grown.spots[it] }?.layer?.takeIf { !it.isReleased && it.size.width > 0 }?.let { l -> val z = max(s.width / l.size.width, s.height / l.size.height); translate(size.width / 2 - l.size.width * z / 2, size.height / 2 - l.size.height * z / 2) { scale(z, Offset.Zero) { drawLayer(l) } } }

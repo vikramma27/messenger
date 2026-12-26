@@ -84,3 +84,24 @@ through time, sheets and questions). Part CHAT of the order for big movement.
 | Animations are switched off in the phone | everything is in place at once | `withoutMovementEverythingIsInPlaceAtOnce` |
 | Nothing happens in an open chat | nothing moves, no frame is asked for | `withMovementTheChatIsStillWhenNothingHappens` |
 | How the touch feedback feels in the hand | in step with the movement | PHONE: a virtual phone has no motor that can be felt |
+| A second text is shared while the first one is still being sent | its page stays, with its words and the chat that was chosen; both arrive | `aSecondTextThatComesWhileTheFirstIsBeingSentKeepsItsPage` |
+| A text is shared in the moment in which another way into the app ends | its page opens | `aSecondTextThatComesInTheMomentTheFirstDoorClosesIsNotForgotten` |
+| Send is touched twice on the page for shared things | it is sent once | `sendPressedTwiceSendsOnce` |
+| A chat is touched while the page for shared things still moves | it is chosen | `aTapWhileThePageStillMovesChooses` |
+| A shared text cannot go, and another page is open by then | it is told, and one touch opens the text again | `aTextThatCannotGoWhileAnotherPageIsOpenIsNotGone` |
+| The phone cannot write the message down | the words fall back into the field and can be sent later | `wordsThatCannotBeWrittenDownFallBackIntoTheField` |
+| New words stand in the field when the old ones come back | both are there | `newWordsInTheFieldStayBesideThoseThatComeBack` |
+| The connection ends while the words are in the air | they are in the field when it is there again | `wordsInTheAirWhenTheConnectionEndsAreKept` |
+| A message comes apart, or the days fly past, at the upper edge of the list | nothing is drawn over the title bar and the pinned line | `nothingOfTheListIsEverDrawnOverTheBars` |
+| A high message comes apart under another one | the other one stays where it is; the page closes up afterwards | `whileAClothComesApartTheOthersKeepTheirPlace` |
+| Taken back for everybody, with older rows waiting above the page | first the cloth, then all rows over the gap glide down together, those that come in from above too | `takenBackForEverybodyThePageGlidesTogether` |
+| Several taken back at once | one glide | `severalTakenBackAtOnceGlideTogether` |
+| Deleted for me: the whole row goes | its room stays open until the cloth is gone, then it closes softly | `deletedForMeTheWholeRowClosesSoftly` |
+| Several deleted for me at once | one glide | `severalDeletedForMeCloseSoftly` |
+| The newest one is deleted for me: there is no message below it | the same | `theNewestDeletedForMeClosesSoftly` |
+| The first of a day is deleted for me: the next one gets the tag of the day | no row jumps by the height of the tag | `theFirstOfADayDeletedForMeLeavesItsDayToTheNextWithoutAJump` |
+| Undo is touched while the gap closes | every row stands where it stood | `broughtBackWhileTheGapClosesEverythingStandsAsBefore` |
+| Movement is switched off | the page is closed up in one step | `withoutMovementItIsClosedAtOnce` |
+| A forward ends when another page is in front | that page stays | `forwardingThatEndsLateDoesNotTakeThePageThatCameMeanwhile` |
+| A group is made when another page is in front by then | that page stays | `aGroupThatIsMadeLateDoesNotTakeThePageThatCameMeanwhile` |
+| Any movement over the chat, on a phone without a quick graphics chip | nothing complicated is given to the canvas anew in a frame | `wordsThatFly` and the other tests of ChatWorkTest |

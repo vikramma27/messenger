@@ -2,6 +2,7 @@ package app.relay.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -9,8 +10,10 @@ import androidx.compose.runtime.RememberObserver
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -41,10 +44,12 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.layer.CompositingStrategy
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalGraphicsContext
@@ -65,23 +70,29 @@ import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 // ---- the film of a chat
 //
-// A chat page has a stage over it: what flies, is woven, comes apart or fills the page is drawn there, over the bars and out of
-// the list, and touches go through it. Every bubble is a piece of cloth that the stage can take and move. One clock runs for all
+// A chat page has a stage over it: what flies, is woven or comes apart is drawn there, in the room of the list; only what fills the
+// whole page, such as a reaction, goes over the bars. Touches go through it. Every bubble is a piece of cloth that the stage can take and move. One clock runs for all
 // of it, and only while something plays. Where the person wants no movement there is no stage at all, and everything is in place at once.
 
 /** One movement on the stage, [long] ms from its beginning to its end. */
 internal abstract class Act(open val long: Float) {
     var from = -1L
     abstract fun DrawScope.draw(s: Theatre, t: Float)
+    /** Where it may be seen. */
+    open val room get() = Span.LIST
     /** Once a frame, before it is drawn: here something may be changed. */
     open fun step(s: Theatre, t: Float) = Unit
     open fun over(s: Theatre) = Unit
     open fun ended(t: Float) = t >= long
 }
+
+/** The room of an act: the list alone; the list and what is written under it; the whole page with its bars. */
+internal enum class Span { LIST, BELOW, PAGE }
 
 /** The bubble of a message as a piece of cloth: its picture ([layer]), where it hangs, and whether the stage has it just now. */
 @Stable
@@ -92,10 +103,12 @@ internal class Fabric(private val context: GraphicsContext) : RememberObserver {
     var away by mutableStateOf(false)
     /** The message has left the page for good, or the page itself is gone. */
     var gone by mutableStateOf(false); private set
+    /** The whole row of the message in the list. */
+    var row: LayoutCoordinates? = null
     val size: Size get() = layer.size.let { Size(it.width.toFloat(), it.height.toFloat()) }
 
     /** Gives the picture as it was drawn last out of hand; a new one is begun. Whoever takes it gives it back with [Theatre.free]. */
-    fun take(): GraphicsLayer = layer.also { layer = context.createGraphicsLayer(); lent += it }
+    fun take(): GraphicsLayer = layer.also { layer = context.createGraphicsLayer(); lent += it; it.whole(true) }
     /**
      * Pictures the stage has now. Android throws a picture away in the moment in which nothing draws it, and would then make it again from
      * what the message looks like today. So they are drawn here as well, far beside the page, until the stage gives them back.
@@ -134,7 +147,7 @@ class Theatre internal constructor(private val context: GraphicsContext) {
     val busy get() = acts.isNotEmpty()
     internal fun playing() = acts.toList()
 
-    internal fun play(a: Act) { while (acts.size >= MOST) acts.removeAt(0).over(this); acts += a }
+    internal fun play(a: Act) { if (a !is Closing) while (acts.count { it !is Closing } >= MOST) acts.removeAt(acts.indexOfFirst { it !is Closing }).over(this); acts += a }
     internal fun tick(t: Long) {
         now = t
         acts.toList().forEach { a ->
@@ -142,16 +155,59 @@ class Theatre internal constructor(private val context: GraphicsContext) {
             val at = (t - a.from).toFloat()
             if (a.ended(at)) { acts.remove(a); a.over(this) } else a.step(this, at)
         }
+        closing = acts.any { it is Closing && it.moves }
     }
     /** The time is asked for even before the act has begun: what is drawn then must be drawn again when it runs. */
     internal fun age(a: Act): Float { val t = now; return if (a.from < 0) 0f else (t - a.from).toFloat() }
-    internal fun draw(d: DrawScope) { acts.forEach { a -> with(a) { d.draw(this@Theatre, age(this)) } } }
-    internal fun close() { acts.toList().forEach { it.over(this) }; acts.clear() }
+    internal fun draw(d: DrawScope) {
+        val r = at(list)
+        acts.forEach { a -> with(a) {
+            if (r == null || room == Span.PAGE) d.draw(this@Theatre, age(this))
+            else d.clipRect(0f, r.top, d.size.width, if (room == Span.LIST) r.bottom else d.size.height) { draw(this@Theatre, age(a)) }
+        } }
+    }
+    /** The place of the list on the page: what belongs to a message is never seen above it. */
+    internal var list: LayoutCoordinates? = null
+    /** The rows above and below [own], as far as the middle [at] of what is drawn lies between them: only there a cloth may be on its way out. */
+    internal fun between(own: Fabric?, at: Float): Room {
+        var top = -30_000f; var bottom = 30_000f
+        cloths.values.forEach { f -> if (f !== own && f.alive) at(f.row)?.let { if (!it.isEmpty) { if (it.center.y < at) top = maxOf(top, it.bottom) else bottom = minOf(bottom, it.top) } } }
+        return gap.also { it.top = top; it.bottom = bottom }
+    }
+    internal class Room { var top = 0f; var bottom = 0f }
+    private val gap = Room()
+    private val sewn = LinkedHashMap<Any, Flat>()
+    /** The picture that is known by [key], made when it is asked for the first time. */
+    internal fun once(key: Any, make: () -> Flat): Flat = sewn[key] ?: make().also { if (sewn.size >= 32) sewn.remove(sewn.keys.first()); sewn[key] = it }
+
+    // ---- the gap of what is gone
+
+    /** The rows of the list, the newest first. */
+    internal var rows: LazyListState? = null
+    /** Rows that are as high as they were together with what is gone there, by their key in the list. */
+    internal val holds = mutableStateMapOf<Any, Hold>()
+    /** A gap closes just now, frame by frame: so long no row moves by itself as well. */
+    var closing by mutableStateOf(false); private set
+    /** The room of what goes stays open until its cloth is gone, and closes then. [stays]: something else stands in the row itself; else the row below holds the room. */
+    internal fun hold(guids: Set<String>, stays: Boolean) {
+        val all = rows?.layoutInfo?.visibleItemsInfo?.sortedBy { it.index } ?: return
+        fun open(key: Any, h: Hold) { holds[key] = h; play(Closing(key, h)) }
+        if (stays) return all.filter { it.key in guids }.forEach { open(it.key, Hold(emptySet(), it.size)) }
+        var i = 0
+        while (i < all.size) {
+            val run = all.drop(i).takeWhile { it.key in guids }
+            // Without a row below, at the lower edge of the page, the others close up by themselves.
+            if (run.isNotEmpty() && i > 0) open(all[i - 1].key, Hold(run.mapTo(HashSet()) { it.key as String }, all[i - 1].size + run.sumOf { it.size }))
+            i += run.size + 1
+        }
+    }
+    internal fun close() { acts.toList().forEach { it.over(this) }; acts.clear(); sewn.clear() }
     internal fun free(l: GraphicsLayer) { cloths.values.forEach { it.lent -= l }; if (!l.isReleased) context.releaseGraphicsLayer(l) }
 
     /** Where a part of the page lies on the stage; null when it is not there any more. */
     internal fun at(c: LayoutCoordinates?): Rect? { val p = page; return if (p == null || c == null || !p.isAttached || !c.isAttached) null else p.localBoundingBoxOf(c, false) }
-    internal fun corner(c: LayoutCoordinates?): Offset? { val p = page; return if (p == null || c == null || !p.isAttached || !c.isAttached) null else p.localPositionOf(c, Offset.Zero) }
+    /** Where the point [of] of a part lies on the stage. A message of one's own swings round its upper right corner, so that one stays where it is. */
+    internal fun corner(c: LayoutCoordinates?, of: Offset = Offset.Zero): Offset? { val p = page; return if (p == null || c == null || !p.isAttached || !c.isAttached) null else p.localPositionOf(c, of) }
     /** Whether somebody who looks at the page sees any of it. */
     internal fun seen(f: Fabric): Boolean { val r = at(f.place) ?: return false; val h = page?.size?.height ?: return false; return r.bottom > h * 0.08f && r.top < h * 0.92f }
 
@@ -194,14 +250,15 @@ class Theatre internal constructor(private val context: GraphicsContext) {
             val room = (minOf((w0 - 46.dp.toPx()) * 0.86f, 480.dp.toPx()) - 27.dp.toPx()).toInt().coerceAtLeast(40)
             val m = p.measure.measure(words.take(700), Type.bubble.copy(color = if (patch) p.c.text else p.c.onBubbleOut).forText(words).written(), maxLines = 24, constraints = Constraints(maxWidth = room))
             val w = minOf(m.size.width + 27.dp.toPx() + if (m.lineCount == 1) 66.dp.toPx() else 0f, room + 27.dp.toPx()); val h = m.size.height + 18.dp.toPx()
-            val cloth = context.createGraphicsLayer()
-            cloth.record(p.density, p.way, IntSize(ceil(w).toInt(), ceil(h).toInt())) {
-                drawPath(piece(Size(w, h), 20.dp.toPx(), 6.dp.toPx(), true), if (patch) p.c.surface else p.c.bubbleOut)
+            val form = piece(Size(w, h), 20.dp.toPx(), 6.dp.toPx(), true)
+            // One picture, made now, before anything flies: from here on it is only moved and bent.
+            val cloth = p.density.flat(Rect(0f, 0f, w, h).inflate(2f)) {
+                drawPath(form, if (patch) p.c.surface else p.c.bubbleOut)
                 drawText(m, topLeft = Offset(14.dp.toPx(), 9.dp.toPx()))
             }
             // The words in the air begin exactly where they stood in the field.
             val start = Offset(f.left + 4.dp.toPx() + w, (f.bottom - h - 5.dp.toPx()).coerceAtLeast(f.top - pg.size.height * 0.3f))
-            play(Flight(start, Offset(if (patch) 52.dp.toPx() + w else w0 - 14.dp.toPx(), f.top - 14.dp.toPx() - h), cloth, Size(w, h)))
+            play(Flight(start, Offset(if (patch) 52.dp.toPx() + w else w0 - 14.dp.toPx(), f.top - 14.dp.toPx() - h), cloth, Size(w, h), p.density.shadowOf(form, Size(w, h), 14.dp.toPx())))
         }
     }
 
@@ -213,7 +270,7 @@ class Theatre internal constructor(private val context: GraphicsContext) {
         val open = acts.firstOrNull { it is Flight && it.cloth == null } as? Flight
         if (open != null) { open.cloth = f; f.away = true; return }
         val b = at(button) ?: run { f.away = false; return }
-        play(Flight(Offset(b.right, b.top - 6f), Offset(b.right, b.top - 60f), null, Size.Zero).also { it.cloth = f }); f.away = true
+        play(Flight(Offset(b.right, b.top - 6f), Offset(b.right, b.top - 60f), null, Size.Zero, null).also { it.cloth = f }); f.away = true
     }
 
     /** When several messages come at once, each waits a moment for the one before. The answer: how long. */
@@ -264,6 +321,43 @@ internal fun Modifier.cut(shape: androidx.compose.ui.graphics.Shape) = drawWithC
     onDrawWithContent { if (o == null) clipRect { this@onDrawWithContent.drawContent() } else clipPath(o) { this@onDrawWithContent.drawContent() } }
 }
 
+/** The row of a message. */
+internal fun Modifier.row(f: Fabric) = onPlaced { f.row = it }
+
+/** How high a row was, with everything in [gone] that hung right over it; [left] is the share of the gap that is still open. */
+@Stable
+internal class Hold(val gone: Set<String>, val high: Int) {
+    var left by mutableFloatStateOf(1f)
+    /** What goes has left the list: the gap is there. */
+    var used = gone.isEmpty()
+}
+
+/** The room of what is gone over this row: what stands in it stands at its lower end. [older]: the message that is the next one above it now; one of those that went, when it is not gone yet or was brought back. */
+internal fun Modifier.holding(s: Theatre?, key: Any, older: String?) = if (s == null) this else layout { m, c ->
+    val p = m.measure(c); val h = s.holds[key]?.takeIf { older == null || older !in it.gone }
+    val high = if (h == null) p.height else { h.used = true; p.height + ((h.high - p.height).coerceAtLeast(0) * h.left).roundToInt() }
+    layout(p.width, high) { p.place(0, high - p.height) }
+}
+
+/** The gap closes when the cloth is gone, with the spring by which rows move everywhere in the app ([woven]). It is really in the list, so all rows over it go together, and what comes in from above comes with them. */
+internal class Closing(private val key: Any, private val h: Hold) : Act(PATIENCE) {
+    private var at = -1f
+    val moves get() = at >= 0 && h.used
+    override fun ended(t: Float) = at >= 0 && t > at + GLIDE + 20f
+    override fun step(s: Theatre, t: Float) { if (at < 0 && t >= WAIT && (h.used || t > long)) at = t; h.left = if (at < 0) 1f else 1f - settled((t - at) / 1000f) }
+    override fun over(s: Theatre) { if (s.holds[key] === h) s.holds.remove(key) }
+    override fun DrawScope.draw(s: Theatre, t: Float) = Unit
+    /** A spring of the stiffness 500, damped by 0.9, that stops where it first arrives. */
+    private fun settled(x: Float) = if (x * 1000 >= GLIDE) 1f else (1f - exp(-20.12f * x) * (cos(9.747f * x) + 2.065f * sin(9.747f * x))).coerceIn(0f, 1f)
+    internal companion object { /** So long a cloth comes apart, see [Unravel]. */ const val WAIT = 576f; const val GLIDE = 276f; const val PATIENCE = 2_000f }
+}
+
+/** What is drawn here, with its middle at the height [at], stays between the rows of the other messages. */
+internal inline fun DrawScope.behind(s: Theatre, own: Fabric?, at: Float, what: DrawScope.() -> Unit) { val r = s.between(own, at); if (r.bottom > r.top) clipRect(-30_000f, r.top, 30_000f, r.bottom) { what() } }
+
+/** In the hands of the stage a cloth is one even picture, made once and then only moved. A larger one than graphics chips take stays as it is. */
+internal fun GraphicsLayer.whole(on: Boolean) { val to = if (on && maxOf(size.width, size.height) <= 4_000) CompositingStrategy.Offscreen else CompositingStrategy.Auto; if (!isReleased && compositingStrategy != to) compositingStrategy = to }
+
 /** Draws this part as cloth: its picture is kept in [f], and [show] says how it is seen in its place. */
 internal fun Modifier.fabric(f: Fabric, show: ContentDrawScope.(GraphicsLayer) -> Unit = { drawLayer(it) }) = onPlaced { f.place = it }.drawWithContent {
     val l = f.layer
@@ -311,23 +405,6 @@ internal fun DrawScope.shade(p: Path, lift: Float, strength: Float = 1f) {
 private val soft = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
 private val blurs = HashMap<Int, android.graphics.BlurMaskFilter>()
 
-/** Yarn that was knitted keeps its curls: from [a] over [b] to [c], the curls [curl] high. */
-internal fun DrawScope.curled(a: Offset, b: Offset, c: Offset, color: Color, w: Float, curl: Float, run: Float, path: Path = Path()) {
-    path.rewind()
-    val long = (b - a).getDistance() + (c - b).getDistance()
-    val n = (long / (3.dp.toPx())).toInt().coerceIn(8, 260)
-    for (i in 0..n) {
-        val u = i / n.toFloat(); val v = 1 - u
-        val x = v * v * a.x + 2 * v * u * b.x + u * u * c.x; val y = v * v * a.y + 2 * v * u * b.y + u * u * c.y
-        val dx = 2 * v * (b.x - a.x) + 2 * u * (c.x - b.x); val dy = 2 * v * (b.y - a.y) + 2 * u * (c.y - b.y); val l = kotlin.math.hypot(dx, dy).coerceAtLeast(1f)
-        val s = curl * sin(u * long / (4.2f * density) + run) * (0.35f + 0.65f * v)
-        val k = curl * 0.7f * cos(u * long / (4.2f * density) + run)
-        val px = x - dy / l * s + dx / l * k; val py = y + dx / l * s + dy / l * k
-        if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
-    }
-    drawPath(path, color, style = Stroke(w, cap = StrokeCap.Round, join = StrokeJoin.Round))
-}
-
 /** A weaver's shuttle, its nose toward [turn] (0: up). [size] is half its length. */
 internal fun DrawScope.boat(at: Offset, turn: Float, size: Float, wood: Color, thread: Color, eye: Color) = rotate(turn, at) {
     val w = size * 0.40f
@@ -337,43 +414,10 @@ internal fun DrawScope.boat(at: Offset, turn: Float, size: Float, wood: Color, t
     for (k in -3..3) drawLine(thread, Offset(at.x - w * 0.42f, at.y + k * size * 0.11f + size * 0.03f), Offset(at.x + w * 0.42f, at.y + k * size * 0.11f - size * 0.03f), size * 0.075f, StrokeCap.Round)
 }
 
-/** Draws the picture [l] of the size [s] as hanging cloth: in [n] strips from left to right, each bent into the place that [edge] gives for its upper and lower end. */
-internal class Drape(private val n: Int = 22) {
-    private val m = android.graphics.Matrix()
-    private val src = FloatArray(8); private val dst = FloatArray(8)
-    private val pts = FloatArray(4 * (n + 1))
-    private val ends = FloatArray(4)
-    val outline = Path()
-
-    /** [edge]: for the place u (0 left, 1 right) writes upper x, y and lower x, y. [least]: how narrow a strip may become. Then the outline is known, for the shadow. */
-    fun lay(least: Float, edge: (Float, FloatArray) -> Unit) {
-        for (i in 0..n) { edge(i / n.toFloat(), ends); for (k in 0..3) pts[i * 4 + k] = ends[k] }
-        // However hard it is thrown: no strip overtakes the next one and none is turned over. Such a strip would be drawn across the whole page.
-        for (i in n - 1 downTo 0) for (k in 0..2 step 2) pts[i * 4 + k] = minOf(pts[i * 4 + k], pts[i * 4 + 4 + k] - least)
-        for (i in 0..n) pts[i * 4 + 3] = maxOf(pts[i * 4 + 3], pts[i * 4 + 1] + 2 * least)
-        outline.rewind()
-        for (i in 0..n) if (i == 0) outline.moveTo(pts[0], pts[1]) else outline.lineTo(pts[i * 4], pts[i * 4 + 1])
-        for (i in n downTo 0) outline.lineTo(pts[i * 4 + 2], pts[i * 4 + 3])
-        outline.close()
-    }
-
-    /** [dim]: how much a fold takes of the light at u, 0 to 1. [form] is the outline of the flat piece. */
-    fun DrawScope.paint(l: GraphicsLayer, s: Size, form: Path, dim: (Float) -> Float) {
-        if (s.width < 1f || s.height < 1f) return
-        for (i in 0 until n) {
-            val a = s.width * i / n; val b = s.width * (i + 1) / n
-            src[0] = a; src[1] = 0f; src[2] = b; src[3] = 0f; src[4] = b; src[5] = s.height; src[6] = a; src[7] = s.height
-            for (k in 0..1) { dst[k] = pts[i * 4 + k]; dst[2 + k] = pts[i * 4 + 4 + k]; dst[4 + k] = pts[i * 4 + 6 + k]; dst[6 + k] = pts[i * 4 + 2 + k] }
-            if (!m.setPolyToPoly(src, 0, dst, 0, 4)) continue
-            val d = dim((i + 0.5f) / n).coerceIn(0f, 0.6f)
-            drawIntoCanvas { c ->
-                val v = c.nativeCanvas; val was = v.save()
-                v.concat(m)
-                clipRect(a - 0.6f, 0f, b + 0.6f, s.height) { drawLayer(l); if (d > 0.01f) clipPath(form) { drawRect(Color.Black, Offset(a - 1f, 0f), Size(b - a + 2f, s.height), d) } }
-                v.restoreToCount(was)
-            }
-        }
-    }
+/** The shuttle as a picture, its nose upward and its middle at 0, 0. */
+internal fun DrawScope.shuttle(s: Theatre, at: Offset, turn: Float, size: Float, wood: Color, thread: Color, eye: Color) {
+    val f = s.once(listOf("shuttle", size, wood, thread, eye)) { flat(Rect(-size * 0.5f, -size * 1.1f, size * 0.5f, size * 1.1f)) { boat(Offset.Zero, 0f, size, wood, thread, eye) } }
+    rotate(turn, at) { put(f, at) }
 }
 
 // ---- the acts
@@ -383,34 +427,43 @@ internal class Gust(val strength: Float, val quick: Boolean) : Act(if (quick) 1_
     override fun over(s: Theatre) = s.calm(this)
 }
 
-/** The words fly: thrown up on a thread by the shuttle, over their place, and down onto the line. [corner] is their upper right corner. */
-internal class Flight(private val corner: Offset, private val guess: Offset, private val words: GraphicsLayer?, private val flat: Size) : Act(1_050f) {
+/**
+ * The words fly: thrown up on a thread by the shuttle, over their place, and down onto the line. [corner] is their upper right corner, [words] their
+ * picture, made at the touch. Nothing else is in the air: the message itself, with its time, takes their place where they come down. What has no words
+ * (a photo, a voice) flies as the message itself.
+ */
+internal class Flight(private val corner: Offset, private val guess: Offset, private val words: Flat?, private val flat: Size, private val under: Flat?) : Act(1_050f) {
+    override val room get() = Span.BELOW
     var cloth: Fabric? = null
-    private val drape = Drape()
+    private val drape = Drape(); private val line = Path(); private val bow = Path(); private val gleam = Path()
     private var goal = Offset.Unspecified
-    private var landed = false
+    private var full = flat
+    private var landed = -1f
     private var taken = -1f
     private var blown = false
 
-    private fun target(s: Theatre, w: Float): Offset = cloth?.let { f -> s.corner(f.place)?.let { Offset(it.x + f.size.width, it.y) } } ?: guess.let { if (words == null) it.copy(x = it.x.coerceAtLeast(w)) else it }
+    /** The size the piece in the air goes to: a message is often a little wider or higher than the words alone. One that is quite another, such as an answer with what it answers, is not drawn out: the words keep their size and come down at its lower end. */
+    private fun like(f: Fabric): Size { val z = f.size; return if (words == null || abs(z.width - flat.width) < flat.width * 0.12f && abs(z.height - flat.height) < flat.height * 0.12f) z else flat }
+    private val there get() = cloth?.takeIf { it.alive && it.size.width >= 1f }
+    private fun target(s: Theatre, w: Float): Offset = there?.let { f -> s.corner(f.place, Offset(f.size.width, 0f))?.let { Offset(it.x, it.y + f.size.height - like(f).height) } } ?: guess.let { if (words == null) it.copy(x = it.x.coerceAtLeast(w)) else it }
 
-    override fun ended(t: Float) = t >= long && (landed || t > PATIENCE) || cloth?.let { !it.alive && t > 60f } == true
+    override fun ended(t: Float) = t >= long && (landed >= 0 || t > PATIENCE) || cloth?.let { !it.alive && t > 60f } == true
     override fun step(s: Theatre, t: Float) {
-        val to = target(s, flat.width)
+        if (words == null) cloth?.layer?.whole(landed < 0)
+        there?.let { val to = like(it); full = if (words == null || t < 40f) to else Size(mid(full.width, to.width, 0.35f), mid(full.height, to.height, 0.35f)) }
+        val to = target(s, full.width)
         goal = if (goal == Offset.Unspecified || t < 40f) to else mid(goal, to, if (t > FLY * 0.8f) 0.6f else 0.3f)
         if (!blown && t > FLY + LAG - 16f) { blown = true; s.kick(4.2f) }
         if (taken < 0 && cloth != null) taken = t
         // A message that comes late finds its place in the list only now, and fades in there: so long its cloth stays in the air and settles.
-        if (!landed && t >= FLY + LAG && taken >= 0 && t >= taken + SETTLE) { landed = true; cloth?.away = false }
+        if (landed < 0 && t >= FLY + LAG && taken >= 0 && t >= taken + SETTLE) { landed = t; cloth?.away = false }
     }
-    override fun over(s: Theatre) { cloth?.away = false; words?.let(s::free) }
+    override fun over(s: Theatre) { cloth?.let { it.away = false; it.layer.whole(false) } }
 
     override fun DrawScope.draw(s: Theatre, t: Float) {
         val p = s.paints ?: return
-        val f = cloth?.takeIf { it.alive && it.size.width >= 1f } // not drawn yet: the words stay in the air so long
-        val l = f?.layer ?: words ?: return
-        val full = if (f != null) f.size else flat
-        if (full.width < 1f) return
+        val f = there // not drawn yet: the words stay in the air so long
+        if (words == null && f == null || full.width < 1f) return
         val to = if (goal == Offset.Unspecified) target(s, full.width) else goal
         val lift = (this.size.height * 0.30f).coerceIn(90.dp.toPx(), 300.dp.toPx())
         fun way(x: Float): Offset { val k = (x / FLY).coerceIn(0f, 1f); return Offset(mid(corner.x, to.x, swift(k)), mid(corner.y, to.y, gentle(k * 1.1f)) - lift * sin(PI.toFloat() * k.pow(0.85f))) }
@@ -422,9 +475,9 @@ internal class Flight(private val corner: Offset, private val guess: Offset, pri
             val a = ((on / 90f).coerceAtMost(1f) * (1f - (on - 420f) / 330f)).coerceIn(0f, 1f)
             val sag = if (t < FLY + LAG) -9.dp.toPx() * high(t) else 12.dp.toPx() * exp(-(t - FLY - LAG) / 190f) * cos((t - FLY - LAG) / 62f)
             val y = to.y + 1.dp.toPx(); val x0 = 10.dp.toPx()
-            val line = Path().apply { moveTo(x0, y); lineTo(to.x - full.width, y + sag); lineTo(to.x, y + sag); lineTo(this@draw.size.width + 4f, y - 3.dp.toPx()) }
+            line.rewind(); line.moveTo(x0, y); line.lineTo(to.x - full.width, y + sag); line.lineTo(to.x, y + sag); line.lineTo(this@draw.size.width + 4f, y - 3.dp.toPx())
             drawPath(line, p.dye.solid.copy(alpha = a), style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-            for (x in floatArrayOf(to.x - full.width, to.x)) drawCircle(p.dye.solid.copy(alpha = a), 5.dp.toPx(), Offset(x, y + sag))
+            drawCircle(p.dye.solid.copy(alpha = a), 5.dp.toPx(), Offset(to.x - full.width, y + sag)); drawCircle(p.dye.solid.copy(alpha = a), 5.dp.toPx(), Offset(to.x, y + sag))
         }
 
         // The shuttle goes ahead with the thread and leaves the page.
@@ -437,12 +490,17 @@ internal class Flight(private val corner: Offset, private val guess: Offset, pri
             val next = mid(b, way(t + 95f) + Offset(16.dp.toPx() + 260.dp.toPx() * (away + 0.1f) * (away + 0.1f), -12.dp.toPx()), swift((t + 20f) / 110f))
             val d = next - at
             val tied = way(t)
-            val bow = Path().apply { moveTo(tied.x, tied.y); quadraticTo((tied.x + at.x) / 2, maxOf(tied.y, at.y) + 26.dp.toPx() * (1f - away).coerceAtLeast(0f), at.x, at.y) }
+            bow.rewind(); bow.moveTo(tied.x, tied.y); bow.quadraticTo((tied.x + at.x) / 2, maxOf(tied.y, at.y) + 26.dp.toPx() * (1f - away).coerceAtLeast(0f), at.x, at.y)
             drawPath(bow, p.dye.solid, style = Stroke(2.6.dp.toPx(), cap = StrokeCap.Round))
-            boat(at, if (d.getDistance() < 0.5f) 0f else atan2(d.x, -d.y) * 57.3f, 25.dp.toPx(), p.c.ink, p.dye.solid, p.c.bg)
+            shuttle(s, at, if (d.getDistance() < 0.5f) 0f else atan2(d.x, -d.y) * 57.3f, 25.dp.toPx(), p.c.ink, p.dye.solid, p.c.bg)
         }
 
-        if (landed) return
+        if (landed >= 0) {
+            // The message hangs there already, and swings: the picture of its words fades over it and swings along.
+            val k = 1f - (t - landed) / 90f
+            if (words != null && f != null && k > 0f) target(s, full.width).let { c -> rotate(-s.swing(0), c) { translate(c.x - full.width, c.y) { fill(words, Rect(words.box.left, words.box.top, full.width - words.box.left, full.height - words.box.top), k) } } }
+            return
+        }
         // The cloth hangs from its upper right corner; what is farther from the hand comes later, and billows.
         val z = (if (words == null) 0.35f + 0.65f * swift(t / (FLY * 0.7f)) else 1f) * (1f + 0.13f * high(t))
         val w = full.width * z; val h = full.height * z
@@ -455,11 +513,20 @@ internal class Flight(private val corner: Offset, private val guess: Offset, pri
             o[0] = c.x - back * w; o[1] = c.y + wave * sin(a)
             o[2] = low.x - back * w + wave * 0.5f * cos(a); o[3] = maxOf(low.y + h + wave * 1.25f * sin(a - 0.75f), o[1] + h * 0.55f) // it comes later, but it never overtakes the upper edge
         }
-        val up = high(t)
-        shade(drape.outline, 6.dp.toPx() + 30.dp.toPx() * up)
-        with(drape) { paint(l, full, piece(full, 20.dp.toPx(), 6.dp.toPx(), true)) { u -> val back = 1f - u; 0.34f * high(t - LAG * back) * (0.5f + 0.5f * cos(7.2f * back - t * 0.021f)) } }
+        val up = high(t); val fold = { u: Float -> val back = 1f - u; 0.34f * high(t - LAG * back) * (0.5f + 0.5f * cos(7.2f * back - t * 0.021f)) }
+        with(drape) {
+            // What has words has its pictures since the touch; for a photo they are made when its size is known.
+            val dark = under ?: s.once(listOf("under", full)) { shadowOf(piece(full, 20.dp.toPx(), 6.dp.toPx(), true), full, 14.dp.toPx()) }
+            val high = 6.dp.toPx() + 30.dp.toPx() * up; val of = if (words == null) full else flat
+            put(dark, of, 0.24f + 0.12f * up, Offset(0.15f * high, 0.65f * high))
+            if (words != null) put(words, of, dim = fold)
+            else if (f != null) {
+                put(f.layer, full)
+                put(s.once(listOf("shade", full)) { flat(Rect(Offset.Zero, full), 0.5f) { drawPath(piece(full, 20.dp.toPx(), 6.dp.toPx(), true), Color.Black) } }, full, black = true, dim = fold)
+            }
+        }
         // Folds on dark cloth are seen by their light.
-        val gleam = Path(); for (i in 0..16) { val u = i / 16f; val back = 1 - u; val c = way(t - LAG * back); val y = c.y + 15.dp.toPx() * high(t - LAG * back) * (0.25f + 0.75f * back) * sin(7.2f * back - t * 0.021f); if (i == 0) gleam.moveTo(c.x - back * w, y) else gleam.lineTo(c.x - back * w, y) }
+        gleam.rewind(); for (i in 0..16) { val u = i / 16f; val back = 1 - u; val c = way(t - LAG * back); val y = c.y + 15.dp.toPx() * high(t - LAG * back) * (0.25f + 0.75f * back) * sin(7.2f * back - t * 0.021f); if (i == 0) gleam.moveTo(c.x - back * w, y) else gleam.lineTo(c.x - back * w, y) }
         drawPath(gleam, p.dye.solid.copy(alpha = 0.9f * up), style = Stroke(2.2.dp.toPx(), cap = StrokeCap.Round))
     }
     internal companion object { const val FLY = 340f; const val LAG = 80f
@@ -469,27 +536,26 @@ internal class Flight(private val corner: Offset, private val guess: Offset, pri
 
 /** Their thread is thrown in from the side, sweeps out over the page and runs ahead of the weaving; at the end it is drawn tight. [how] is the share that is woven. */
 internal class Lasso(private val f: Fabric, private val color: Color, private val tie: Float, private val how: () -> Float) : Act(1_600f) {
-    private var end = -1f
+    private var end = -1f; private val yarn = Strand(48)
     override fun step(s: Theatre, t: Float) { if (end < 0 && how() >= 1f) end = t }
     override fun ended(t: Float) = end >= 0 && t > end + 220f || t > long || t > 40f && !f.alive
     override fun DrawScope.draw(s: Theatre, t: Float) {
+        val rope = s.once(listOf("lasso", color)) { laidRope(color, 5.dp.toPx(), 520.dp.toPx(), shadow = true) }
         val at = s.corner(f.place) ?: return
         val v = how(); val p = s.paints ?: return
-        val w = 5.dp.toPx(); val x0 = 10.dp.toPx(); val y0 = at.y + tie
+        val x0 = 10.dp.toPx(); val y0 = at.y + tie
         val out = 1f - gentle(v)
         val rest = if (end >= 0) ((t - end) / 220f).coerceIn(0f, 1f) else 0f
         val tip = if (v <= 0f) Offset(mid(-30.dp.toPx(), at.x + 40.dp.toPx(), swift(t / 120f)), at.y - 60.dp.toPx() * (1f - swift(t / 120f))) else needleAt(f.size, v).let { Offset(at.x + it.x, at.y + it.y) }
         if (rest < 1f) {
-            val from = Offset(x0, y0 - 150.dp.toPx() * out)
-            val loop = Path().apply {
-                moveTo(-10.dp.toPx() * out + x0 * (1 - out), from.y)
-                if (end >= 0) lineTo(at.x, y0)
-                else cubicTo(size.width * (0.30f + 0.62f * out), from.y - 80.dp.toPx() * out, size.width * (0.25f + 0.85f * out), tip.y - 30.dp.toPx() * out, tip.x, tip.y)
+            val a = Offset(-10.dp.toPx() * out + x0 * (1 - out), y0 - 150.dp.toPx() * out)
+            if (end >= 0) drawLine(color, a, Offset(at.x, y0), 5.dp.toPx() * (1f - 0.5f * rest), StrokeCap.Round, alpha = 1f - rest)
+            else {
+                val b = Offset(size.width * (0.30f + 0.62f * out), a.y - 80.dp.toPx() * out); val c = Offset(size.width * (0.25f + 0.85f * out), tip.y - 30.dp.toPx() * out)
+                yarn.bend(rope, a, b, c, tip); with(yarn) { put(rope) }
             }
-            val a = 1f - rest
-            if (a > 0.98f) cord(loop, color, w) else drawPath(loop, color.copy(alpha = a), style = Stroke(w * (0.5f + 0.5f * a), cap = StrokeCap.Round))
         }
-        if (v > 0f && end < 0) { val q = needleAt(f.size, v); val right = (weft(f.size, v).toInt() and 1) == 0; boat(Offset(at.x + q.x, at.y + q.y), if (right) 90f else -90f, 19.dp.toPx(), p.c.ink, color, p.c.bg) }
+        if (v > 0f && end < 0) { val q = needleAt(f.size, v); val right = (weft(f.size, v).toInt() and 1) == 0; shuttle(s, Offset(at.x + q.x, at.y + q.y), if (right) 90f else -90f, 19.dp.toPx(), p.c.ink, color, p.c.bg) }
     }
 }
 

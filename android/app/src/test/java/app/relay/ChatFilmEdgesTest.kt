@@ -53,9 +53,9 @@ class ChatFilmEdgesTest : FilmBench() {
         assertEquals("in their order", y.sorted(), y)
     }
     /** Keeps the engine busy until the answer is called: the message is not written so long. */
-    private fun busy(): () -> Unit {
+    private fun busy(last: app.relay.core.Tx.() -> Unit = {}): () -> Unit {
         val began = java.util.concurrent.CountDownLatch(1); val go = java.util.concurrent.CountDownLatch(1)
-        kotlin.concurrent.thread { kotlinx.coroutines.runBlocking { e.tx { began.countDown(); go.await(60, java.util.concurrent.TimeUnit.SECONDS) } } }
+        kotlin.concurrent.thread { kotlinx.coroutines.runBlocking { e.tx { began.countDown(); go.await(60, java.util.concurrent.TimeUnit.SECONDS); last() } } }
         assertTrue(began.await(10, java.util.concurrent.TimeUnit.SECONDS)); return { go.countDown() }
     }
     @Test fun onABusyPhoneTheWordsFlyInTheirOwnSizeAndWait() {
@@ -68,6 +68,50 @@ class ChatFilmEdgesTest : FilmBench() {
         val waiting = dark(); go()
         for (k in 1..32) { frames(16, 24); val d = dark(); assertTrue("the words are seen in every frame, also while the message takes over ($k): $d of $waiting", d > waiting * 0.94f) }
         waits("it is there") { times("Short") > 0 }; frames(2_000); rests()
+    }
+    /** While it is on, this phone cannot write a message down, as when its memory is full. */
+    private fun full(on: Boolean) = e.db.openHelper.writableDatabase.execSQL(if (on) "CREATE TRIGGER full BEFORE INSERT ON Message WHEN NEW.mine = 1 BEGIN SELECT RAISE(ABORT, 'full'); END" else "DROP TRIGGER full")
+    private fun written(text: String) = rule.work { e.tx { latest(other.id, 40) }.count { it.message.body == text } }
+    private fun field(text: String) = rule.onAllNodes(hasSetTextAction() and hasText(text, substring = true)).fetchSemanticsNodes(false).isNotEmpty()
+    @Test fun wordsThatCannotBeWrittenDownFallBackIntoTheField() {
+        filled(); open(false); byHand(); full(true); send("not on this phone"); frames(160)
+        waits("they are in the field again") { field("not on this phone") }; frames(1_000); assertEquals(0, written("not on this phone")); assertTrue(field("not on this phone"))
+        full(false); rule.onNode(hasContentDescription("Send")).performClick(); waits("now they go") { written("not on this phone") == 1 }; frames(2_000); assertFalse(field("not on this phone")); rests()
+    }
+    @Test fun newWordsInTheFieldStayBesideThoseThatComeBack() {
+        filled(); open(false); byHand(); val go = busy { full(true) }; send("the first words"); frames(320)
+        rule.onNode(hasSetTextAction()).performTextInput("the next ones"); frames(32); go()
+        waits("both are in the field") { field("the next ones") && field("the first words") }; frames(600); assertEquals(0, written("the first words")); full(false); rests()
+    }
+    @Test fun wordsInTheAirWhenTheConnectionEndsAreKept() {
+        filled(); open(false); byHand(); val go = busy { put(contact(other.id)!!.copy(bond = app.relay.core.Bond.STRANGER)) }
+        send("too late by a moment"); frames(200); go(); frames(2_500); assertEquals(0, written("too late by a moment"))
+        rule.work { e.tx { put(contact(other.id)!!.copy(bond = app.relay.core.Bond.FRIEND)) } }
+        waits("the field is there again, with them") { field("too late by a moment") }
+        rests(); rule.runOnUiThread { rule.activity.nav!!.home() }; rule.see("Chats"); rule.runOnUiThread { rule.activity.nav!!.talk(other.id) }; rule.see("too late by a moment")
+    }
+    /** The part of the page over the list: the title bar and the pinned line. */
+    private fun bars(top: Int): IntArray = look().let { b -> IntArray(b.width * top).also { b.getPixels(it, 0, b.width, 0, 0, b.width, top) } }
+    @Test fun nothingOfTheListIsEverDrawnOverTheBars() {
+        old(); filled(); open(false); byHand(); rule.work { e.chats.pin(oldOne(21), true) }; waits("the strip") { there("Pinned") }; frames(1_300)
+        rule.onNode(hasText("Pinned", substring = true)).performSemanticsAction(SemanticsActions.OnClick); frames(3_000) // without a finger: the grey of a touch fades by a clock of its own
+        val top = rule.onNode(hasContentDescription("Messages")).fetchSemanticsNode().boundsInRoot.top.toInt() - 2; val still = bars(top); captureScreenRoboImage("build/shots/film/bars-still.png")
+        fun every(what: String, ms: Int) { for (k in 1..ms / 16) { frames(16); val now = bars(top); val other = now.indices.count { i -> (0..16 step 8).any { kotlin.math.abs((now[i] shr it and 255) - (still[i] shr it and 255)) > 12 } }
+            if (k == 1) java.io.File("build/shots/film").apply { mkdirs() }.resolve("bars.txt").appendText("$what: ${now.indices.count { now[it] != still[it] }} points differ, by ${now.indices.maxOf { i -> (0..16 step 8).maxOf { kotlin.math.abs((now[i] shr it and 255) - (still[i] shr it and 255)) } }} of 255 at most\n")
+            if (other >= 40) captureScreenRoboImage("build/shots/film/bars-$k.png"); assertTrue("$what, picture $k: $other points of the bars are painted over", other < 40) } }
+        val high = rule.onAllNodes(hasContentDescription("on day", substring = true) or hasContentDescription("over the hill", substring = true)).fetchSemanticsNodes().filter { it.boundsInRoot.bottom > top + 40 }.minBy { it.boundsInRoot.top }
+        val words = high.config[androidx.compose.ui.semantics.SemanticsProperties.ContentDescription].joinToString()
+        val near = rule.work { oldOne(21) }.at
+        val gone = rule.work { e.tx { latest(other.id, 200) } }.filter { it.message.body.isNotEmpty() && words.contains(it.message.body) }.minBy { kotlin.math.abs(it.message.at - near) }.message
+        rule.work { e.tx { update(gone.copy(deleted = true, body = "")) } }; every("a message comes apart at the edge", 800)
+        rule.onNode(hasContentDescription("Newest message")).performSemanticsAction(SemanticsActions.OnClick); every("the days fly past", 1_000); rests()
+    }
+    @Test fun whileAClothComesApartTheOthersKeepTheirPlace() {
+        filled(); open(false); byHand(); rule.work { e.chats.send(other.id, (1..9).joinToString(" ") { "A long message that takes many lines." }) }; waits("it is there") { there("takes many lines") }; frames(2_000)
+        fun above() = rule.onNode(hasText("You are connected", substring = true)).fetchSemanticsNode().boundsInRoot // the bubbles swing on their thread, this line does not
+        val was = above(); rule.work { e.chats.delete(listOf(stored("A long message")), true) }; waits("it is taken back") { there("Message deleted") }
+        for (k in 1..30) { assertEquals("what is above stays, picture $k", was.top, above().top, 2f); frames(16) }
+        frames(1_500); assertTrue("then the page closes up", above().top > was.top + 40); rests()
     }
     @Test fun leavingWhileTheWordsFlyLosesNothing() {
         filled(); open(false); byHand()

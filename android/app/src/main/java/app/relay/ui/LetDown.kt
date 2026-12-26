@@ -159,6 +159,8 @@ internal fun Modifier.unrolls(): Modifier {
 }
 
 private val TOP = 26.dp
+/** The edge along which a sheet is torn, for this size of it. */
+private class RipEdge { var edge: Path? = null; var size = Size.Zero; var y = 0f }
 
 /**
  * A question on a cloth in the middle of the page. [danger]: red threads, and a seam to tear it at. [buttons] gets the way to say yes: it tears
@@ -173,7 +175,7 @@ internal fun Hanging(title: String, danger: Boolean, onNo: () -> Unit, onYes: ()
         val c = Ui.c; val still = Ui.still; val d = rememberDrop(); val scope = rememberCoroutineScope(); val tap = haptics()
         val thread = if (danger) c.danger else (LocalDye.current?.solid ?: c.lineStrong)
         val rip = remember { Animatable(0f) }; val fall = remember { Animatable(0f) }
-        val layer = rememberGraphicsLayer(); var seamY by remember { mutableFloatStateOf(0f) }; var way by remember { mutableFloatStateOf(1_600f) }
+        val layer = rememberGraphicsLayer(); val torn = remember { RipEdge() }; var seamY by remember { mutableFloatStateOf(0f) }; var way by remember { mutableFloatStateOf(1_600f) }
         val pad = with(LocalDensity.current) { TOP.toPx() }
         fun done() { if (!said[1]) { said[1] = true; yes() } }
         fun tear() {
@@ -192,10 +194,9 @@ internal fun Hanging(title: String, danger: Boolean, onNo: () -> Unit, onYes: ()
                     .drawWithContent {
                         val q = rip.value; val down = fall.value
                         threads(size.width, 0f, -size.height * 4, thread)
-                        if (q <= 0f) return@drawWithContent drawContent()
-                        layer.record { this@drawWithContent.drawContent() }
+                        if (q <= 0f) { torn.edge = null; return@drawWithContent drawContent() }
                         val tip = size.width * q; val step = 9.dp.toPx()
-                        val line = Path().apply { moveTo(-60f, seamY); var x = 0f; var i = 0; while (x <= size.width + step) { lineTo(x, seamY + (if (i % 2 == 0) -4 else 4).dp.toPx() * (0.6f + 0.8f * lot(i))); x += step; i++ }; lineTo(size.width + 60f, seamY); lineTo(size.width + 60f, size.height * 2); lineTo(-60f, size.height * 2); close() }
+                        val line = torn.edge?.takeIf { torn.size == size && torn.y == seamY } ?: Path().apply { moveTo(-60f, seamY); var x = 0f; var i = 0; while (x <= size.width + step) { lineTo(x, seamY + (if (i % 2 == 0) -4 else 4).dp.toPx() * (0.6f + 0.8f * lot(i))); x += step; i++ }; lineTo(size.width + 60f, seamY); lineTo(size.width + 60f, size.height * 2); lineTo(-60f, size.height * 2); close() }.also { torn.edge = it; torn.size = size; torn.y = seamY; layer.record { this@drawWithContent.drawContent() } } // the sheet and its edge are taken once, as it begins to tear
                         clipPath(line, ClipOp.Difference) { drawLayer(layer) }
                         translate(24.dp.toPx() * down, size.height * 0.9f * down * down) { rotate(-15f * q - 16f * down, Offset(tip, seamY)) {
                             translate(3.dp.toPx(), 8.dp.toPx()) { clipPath(line) { drawRoundRect(Color.Black, cornerRadius = CornerRadius(28.dp.toPx()), alpha = 0.18f) } }

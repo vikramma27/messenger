@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -43,6 +44,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -119,6 +121,8 @@ internal class Held(val stage: Theatre, val cloth: Fabric, val mine: Boolean) {
 /** 0 to 1 with weight: it goes past its end and comes back. */
 internal fun springy(x: Float): Float = if (x <= 0f) 0f else if (x >= 1f) 1f else 1f - exp(-5.6f * x) * cos(8.6f * x) * (1f - x * x * x)
 
+private const val PADDED = 24 // the room for the shadow round the cloth, in dp
+
 private fun Modifier.spot(h: Held, id: String, go: () -> Unit) = onPlaced { h.spots[id] = it to go }
 
 /** [quick]: the reactions, [mine] the one that is given already. [onGone]: it is back on the page. */
@@ -142,7 +146,11 @@ internal fun HeldPage(h: Held, quick: List<String>, mine: String?, onReact: (Str
     val start = remember(h) { h.stage.at(h.cloth.place) } ?: return
     Layout({
         // the message itself
-        Box(Modifier.clearAndSetSemantics { }.graphicsLayer {
+        Box(Modifier.clearAndSetSemantics { }.drawWithContent {
+            // It may hang half behind the bar: it comes out from there as the room goes dark, and goes back behind it.
+            val top = (h.stage.at(h.stage.list)?.top ?: 0f) * (1f - (h.p.value * 4f).coerceIn(0f, 1f)) - h.lies.y
+            clipRect(-20_000f, top, 20_000f, 20_000f) { this@drawWithContent.drawContent() }
+        }.graphicsLayer {
             val k = h.share(0f, 0.8f); val at = h.stage.corner(h.cloth.place) ?: start.topLeft
             translationX = (at.x - h.lies.x) * (1 - k); translationY = (at.y - h.lies.y) * (1 - k)
             val s = mid(1f / h.big, 1f, k); scaleX = s; scaleY = s
@@ -152,7 +160,8 @@ internal fun HeldPage(h: Held, quick: List<String>, mine: String?, onReact: (Str
             rotationZ = (if (h.mine) 2.6f else -2.6f) * k + h.lean.x * 4f; rotationX = 9f * k - h.lean.y * 14f; rotationY = h.lean.x * 16f; cameraDistance = 10f
         }.drawBehind {
             val k = h.share(0f, 0.8f)
-            shade(piece(size, 20.dp.toPx() * h.big, 6.dp.toPx() * h.big, h.mine), 26.dp.toPx() * k, 1.5f)
+            val under = h.stage.once(listOf("held", size, h.big, h.mine)) { shadowOf(piece(size, 20.dp.toPx() * h.big, 6.dp.toPx() * h.big, h.mine), size, 16.dp.toPx()) }
+            put(under, Offset(5.dp.toPx() * k, 19.dp.toPx() * k), 0.55f * k.coerceIn(0f, 1f))
             val l = h.cloth.layer; val full = h.cloth.size // asked for now: when the room opens, the picture may not have been made yet
             if (!l.isReleased && full.width > 0f && full.height > 0f) scale(size.width / full.width, size.height / full.height, Offset.Zero) { drawLayer(l) }
         })
@@ -161,8 +170,13 @@ internal fun HeldPage(h: Held, quick: List<String>, mine: String?, onReact: (Str
             // it hangs on two threads from the message, and unrolls
             val k = h.share(0.12f, 0.6f); val y = -22.dp.toPx() * (1 - (1 - k).coerceIn(0f, 1f)); val a = k.coerceIn(0f, 1f)
             for (x in floatArrayOf(26.dp.toPx(), size.width - 26.dp.toPx())) { drawLine(dye.solid, Offset(x, y), Offset(x, 6.dp.toPx()), 2.6.dp.toPx(), StrokeCap.Round, alpha = a); if (k > 0.3f) drawCircle(dye.solid, 4.5.dp.toPx(), Offset(x, 8.dp.toPx()), a) }
-            val s = Size(size.width, size.height * k.coerceAtMost(1f)); val r = CornerRadius(20.dp.toPx())
-            if (s.height > 1f) { val o = Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(androidx.compose.ui.geometry.Rect(Offset.Zero, s), r)) }; shade(o, 10.dp.toPx() * a); drawPath(o, c.surface); drawPath(o, dye.solid, a, Stroke(1.6.dp.toPx(), pathEffect = seam())) }
+            // the cloth with its hem and its shadow is one picture, made once; as long as it unrolls, its lower end hangs higher
+            val whole = size
+            val cloth = h.stage.once(listOf("menu", size, c.surface, dye.solid)) { flat(androidx.compose.ui.geometry.Rect(Offset.Zero, size).inflate(PADDED.dp.toPx())) {
+                val o = Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(androidx.compose.ui.geometry.Rect(Offset.Zero, whole), CornerRadius(20.dp.toPx()))) }
+                shade(o, 10.dp.toPx()); drawPath(o, c.surface); drawPath(o, dye.solid, 1f, Stroke(1.6.dp.toPx(), pathEffect = seam()))
+            } }
+            if (k > 0f) rolled(cloth, size.height * k.coerceAtMost(1f), (PADDED + 22).dp.toPx())
         }.clip(Shape.l).verticalScroll(rememberScrollState()).padding(vertical = 10.dp)) {
             val inRow = if (LocalDensity.current.fontScale > 1.25f) 2 else 4 // in large letters a name does not fit into a quarter
             beads.chunked(inRow).forEach { row -> Row(Modifier.fold(h, 0).fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp)) {
