@@ -173,6 +173,7 @@ class OldSoundsTest {
         rule.work { e.save { it.copy(theme = theme) } }
         open("Calls"); rule.tap("A file of your own"); answer(false, again = false); rule.see("switch on Storage under Permissions"); rule.shot("tunes/old-$name")
         assertEquals(emptyList<String>(), rule.stumbles()); assertEquals(emptyList<String>(), rule.crooked())
+        rule.tap("Tide bell"); rule.see("Use Tide bell") // the sounds of the phone keep their room
     }
     @Test fun looksByNight() = refused("night", Theme.DARK)
     @Config(sdk = [28], qualifiers = "w320dp-h568dp-xhdpi", fontScale = 2f) @Test fun looksSmallWithLargeText() = refused("small-large", Theme.LIGHT)

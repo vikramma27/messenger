@@ -183,6 +183,8 @@ internal fun TuneSheet(now: String, ring: Boolean, listen: Listen, onClose: () -
     var no by rememberSaveable { mutableStateOf(No.NOT_YET) }
     var asking by remember { mutableStateOf(false) }
     val question = rememberLauncherForActivityResult(RequestPermission()) { ok -> asking = false; may = ok; no = if (ok) No.NOT_YET else if (activity?.shouldShowRequestPermissionRationale(WRITE_EXTERNAL_STORAGE) == true) No.ONCE else No.FOR_GOOD; if (ok) choose() }
+    val refused = !may && no != No.NOT_YET
+    LaunchedEffect(refused) { if (refused) list.scrollToItem(0) }
     /** One question at a time: to a second one Android answers no at once, and the answer to the first is lost. */
     fun ask() { if (!asking) { asking = true; question.launch(WRITE_EXTERNAL_STORAGE) } }
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) LifecycleResumeEffect(access) { may = access.has(WRITE_EXTERNAL_STORAGE); onPauseOrDispose { } } // it may have been given in the settings
@@ -193,6 +195,11 @@ internal fun TuneSheet(now: String, ring: Boolean, listen: Listen, onClose: () -
         }
         val here = all
         if (here == null) Skeleton(4) else LazyColumn(Modifier.weight(1f, false).selectableGroup(), list) {
+            // In the list and not under it: with large letters on a small phone the sounds would have no room beside it.
+            if (refused) item { Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                if (no == No.ONCE) NoticeCard("To use a file of your own, allow access to files when Android asks.", "Ask again") { ask() }
+                else NoticeCard("To use a file of your own, switch on Storage under Permissions in the app's settings.", "Open settings") { access.openDetails() }
+            } }
             if (here.isEmpty()) item { Say("This phone has no list of sounds.", Type.body, Modifier.padding(horizontal = 20.dp, vertical = 24.dp), Ui.c.text2) }
             items(here, { it.uri }) { t ->
                 val on = Tunes.same(at, t.uri); val plays = listen.tone == t.uri
@@ -200,11 +207,7 @@ internal fun TuneSheet(now: String, ring: Boolean, listen: Listen, onClose: () -
             }
         }
         Line() // the list runs under it
-        if (may || no == No.NOT_YET) Item("A file of your own", if (may) "It is copied to the sounds of this phone." else "It is copied to the sounds of this phone. Android asks for access to files first.", R.drawable.ic_add) { if (may) choose() else ask() }
-        else Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-            if (no == No.ONCE) NoticeCard("To use a file of your own, allow access to files when Android asks.", "Ask again") { ask() }
-            else NoticeCard("To use a file of your own, switch on Storage under Permissions in the app's settings.", "Open settings") { access.openDetails() }
-        }
+        if (!refused) Item("A file of your own", if (may) "It is copied to the sounds of this phone." else "It is copied to the sounds of this phone. Android asks for access to files first.", R.drawable.ic_add) { if (may) choose() else ask() }
         val name = here?.find { Tunes.same(it.uri, at) }?.title
         Button(if (name == null) "Use this sound" else if (Tunes.same(at, now)) "$name is in use" else "Use $name", Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 8.dp), enabled = name != null && !Tunes.same(at, now)) { onUse(at); onClose() }
     }
