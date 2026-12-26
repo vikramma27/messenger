@@ -27,6 +27,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.GraphicsContext
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
@@ -111,6 +112,9 @@ class Theatre internal constructor(private val context: GraphicsContext) {
     internal var patch = false
     /** The bubbles on the page, by message. */
     internal val cloths = HashMap<String, Fabric>()
+    /** Who wants to know where the finger is that has lifted a message: its place on the page, and whether it was taken away. */
+    internal var onFinger: ((Offset, Boolean) -> Unit)? = null
+    internal fun finger(f: Fabric, at: Offset, up: Boolean) { val c = f.place; val p = page; if (c != null && p != null && c.isAttached && p.isAttached) onFinger?.invoke(p.localPositionOf(c, at), up) }
     private val acts = mutableStateListOf<Act>()
     internal var now by mutableLongStateOf(0L); private set
     /** Something plays: only then frames are asked for. */
@@ -252,6 +256,9 @@ internal fun mid(a: Float, b: Float, u: Float) = a + (b - a) * u
 internal fun mid(a: Offset, b: Offset, u: Float) = Offset(mid(a.x, b.x, u), mid(a.y, b.y, u))
 /** A number between 0 and 1 that is always the same for [n]. */
 internal fun lot(n: Int): Float { val x = sin(n * 12.9898f + 4.1414f) * 43758.547f; return x - kotlin.math.floor(x) }
+
+/** Stitches along an edge. */
+internal fun DrawScope.seam() = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx()))
 
 /** The outline of a bubble: round, with the small corner where it is tied. */
 internal fun piece(s: Size, r: Float, tie: Float, mine: Boolean, at: Offset = Offset.Zero) = Path().apply {

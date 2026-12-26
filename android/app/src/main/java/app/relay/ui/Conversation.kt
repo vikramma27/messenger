@@ -346,7 +346,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
         val days by produceState<Set<Long>?>(null, chat) { value = runCatching { a.chats.days(chat) }.getOrDefault(emptySet()) }
         DaySheet(days, { dating = false }) { d -> dating = false; a.run { chats.firstFrom(chat, d.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli())?.let { g -> jumpTo(g, day = true) } ?: say("Nothing was written from that day on.") } }
     }
-    actions?.let { m -> ActionSheet(m, x, admin, thread, { actions = null }, { w.change(it); w.focus.requestFocus() }, ::pick, w::insert) }
+    actions?.let { m -> ActionSheet(m, x, admin, thread, stage?.takeIf { !embedded }, { actions = null }, { w.change(it); w.focus.requestFocus() }, ::pick, w::insert) }
     if (camera) Box(Modifier.fillMaxSize().background(Ui.c.bg)) { Shutter({ camera = false }) { u -> camera = false; asDocs = false; shot = true; files = listOf(u) } }
     files?.let { all -> SendPage(chat, all, asDocs, w.text.text.toString(), w.reply, { if (shot) all.forEach(::drop) else all.forEach { hold(context, it, false) }; shot = false; files = null }, onFailed = { t -> if (w.text.text.isBlank()) w.set(t) else w.set(w.text.text.toString().trimEnd() + " " + t) }) { if (!shot) all.forEach { hold(context, it, false) }; files = null; shot = false; w.done() } }
 }
@@ -456,8 +456,9 @@ private fun Replies(chat: String, guid: String, onPick: (String) -> Unit) {
 
 private val QUICK = listOf("👍", "❤️", "😂", "😮", "😢", "🙏")
 
+/** What can be done with one message. Where the page moves, the message itself is lifted out of it ([HeldPage]); without movement, in a call and on a very low page it is a sheet. */
 @Composable
-private fun ActionSheet(x: MessageItem, chat: ChatItem, admin: Boolean, t: Thread, onClose: () -> Unit, onEdit: (Message) -> Unit, onPick: (MessageItem) -> Unit, onInsert: (String) -> Unit) {
+private fun ActionSheet(x: MessageItem, chat: ChatItem, admin: Boolean, t: Thread, stage: Theatre?, onClose: () -> Unit, onEdit: (Message) -> Unit, onPick: (MessageItem) -> Unit, onInsert: (String) -> Unit) {
     val a = LocalActs.current
     val nav = LocalNav.current
     val c = LocalContext.current
@@ -469,49 +470,56 @@ private fun ActionSheet(x: MessageItem, chat: ChatItem, admin: Boolean, t: Threa
     val mine = x.reactions.find { it.who == t.me }?.emoji
     val self = chat.chat.kind == ChatKind.SELF
     val ready = x.files.filter { it.state == FileState.READY && !it.once }
-    fun act(block: suspend Acts.() -> Unit) { onClose(); a.run(block = block) }
-    when (part) {
-        "emoji" -> return Sheet(onClose) { EmojiPad(Modifier.fillMaxWidth().heightIn(min = 320.dp, max = 420.dp)) { e -> tap.play(Tap.PICK); act { chats.react(m, e) } } }
-        "remind" -> return RemindSheet(m, chat.chat.id, onClose)
-        "pin" -> return PinSheet(m, onClose)
-        "delete" -> return DeleteAsk(listOf(x), self, m.mine || chat.chat.kind == ChatKind.GROUP && admin, onClose) { onClose() }
-        "ai" -> return app.relay.ui.AssistSheet(m, onClose) { t -> onClose(); onInsert(t) }
-    }
+    val low = with(androidx.compose.ui.platform.LocalDensity.current) { 420.dp.toPx() }
+    val held = remember { stage?.cloths?.get(m.guid)?.takeIf { f -> f.alive && !f.away && stage.seen(f) && (stage.page?.size?.height ?: 0) >= low }?.let { Held(stage, it, m.mine && !self) } }
+    fun end() { if (held == null || part.isNotEmpty()) onClose() else held.close() }
+    fun go(p: String) { part = p; held?.close() }
+    fun act(block: suspend Acts.() -> Unit) { end(); a.run(block = block) }
     val saver = rememberSaver()
-    Sheet(onClose, own = true) {
-        if (open && !self && !m.deleted && m.kind != MessageKind.CALL && m.kind != MessageKind.LOST) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), Arrangement.SpaceBetween) {
-            (listOfNotNull(mine?.takeIf { it !in QUICK }) + QUICK).take(6).forEach { e ->
-                Box(Modifier.size(48.dp).clip(Shape.full).background(if (e == mine) Ui.c.surface2 else androidx.compose.ui.graphics.Color.Transparent).clickable(onClickLabel = "React with $e", role = Role.Button) { tap.play(Tap.PICK); act { chats.react(m, if (e == mine) null else e) } }, Alignment.Center) { Text(e, fontSize = 26.sp) }
+    val alive = !m.deleted && m.kind != MessageKind.LOST
+    val quick = if (open && !self && alive && m.kind != MessageKind.CALL) (listOfNotNull(mine?.takeIf { it !in QUICK }) + QUICK).take(6) else emptyList()
+    val react = { e: String -> tap.play(Tap.PICK); act { chats.react(m, if (e == mine) null else e) } }
+    val beads = listOfNotNull(
+        Way("Reply", R.drawable.ic_reply) { end(); t.onReply(m) }.takeIf { alive && open && m.kind != MessageKind.CALL },
+        Way("Copy", R.drawable.ic_content_copy) { copy(c, m.body); end(); if (android.os.Build.VERSION.SDK_INT < 33) a.say("Copied") }.takeIf { alive && m.body.isNotBlank() },
+        Way("Forward", R.drawable.ic_forward) { end(); nav.go(Page.Forward(listOf(m.guid))) }.takeIf { alive && forwards(m) && x.files.none { it.once } },
+        Way("Delete", R.drawable.ic_delete, true) { go("delete") },
+    )
+    val deeds = buildList {
+        if (alive) {
+            if (self && open && m.kind != MessageKind.CALL) { val done = x.done(t.me); add(Deed(if (done) "Not done yet" else "Done", if (done) null else "It stays, tied off", R.drawable.ic_check_circle) { act { chats.react(m, if (done) null else Notes.DONE) } }) }
+            x.files.singleOrNull()?.takeIf { it.kind == FileKind.STICKER && it.state == FileState.READY }?.let { f -> add(Deed("Keep this sticker", null, R.drawable.ic_star) { end(); a.run { chats.keepSticker(f); say("You find it beside the emoji.") } }) }
+            if (open && m.kind != MessageKind.CALL && (chat.chat.kind != ChatKind.GROUP || admin)) add(Deed(if (m.pinned > 0) "Unpin" else if (self) "Pin" else "Pin for everybody", null, R.drawable.ic_push_pin) { if (m.pinned > 0) act { chats.pin(m, false) } else go("pin") })
+            if (open && m.mine && m.kind == MessageKind.TEXT && m.body.isNotEmpty() && a.chats.mayEdit(m)) add(Deed("Edit", if (self) "Earlier versions are kept" else "Possible for 24 hours. Earlier versions stay visible.", R.drawable.ic_edit) { end(); onEdit(m) })
+            add(Deed(if (m.starred) "Remove the star" else "Star", null, R.drawable.ic_star) { act { chats.star(listOf(m), !m.starred) } })
+            if (s.ai && m.body.isNotBlank()) add(Deed("Translate, explain or summarise", "On this phone", R.drawable.ic_translate) { go("ai") })
+            add(Deed("Remind me", null, R.drawable.ic_alarm) { go("remind") })
+            if (!self && forwards(m) && x.files.none { it.once }) add(Deed("Note to self", "A copy among your own notes", R.drawable.ic_edit_note) { end(); a.run { if (chats.forward(listOf(m), listOf(t.me)).sent > 0) say("Kept in your notes", "Open") { nav.talk(t.me) } else say("It could not be kept.") } })
+            if (ready.isNotEmpty()) {
+                add(Deed(if (ready.size == 1) "Save to this phone" else "Save ${ready.size} files", null, R.drawable.ic_download) { saver.save(ready); end() })
+                add(Deed("Share outside the app", "A readable copy leaves the encryption", R.drawable.ic_share) { end(); ShareProvider.send(c, ready.map { f -> Triple(f.name.ifEmpty { "file" }, f.mime, { a.engine.media.open(f) }) }) })
             }
-            IconBtn(R.drawable.ic_add, "More reactions") { part = "emoji" }
         }
-        val alive = !m.deleted && m.kind != MessageKind.LOST
-        Beads(listOfNotNull(
-            Way("Reply", R.drawable.ic_reply) { onClose(); t.onReply(m) }.takeIf { alive && open && m.kind != MessageKind.CALL },
-            Way("Copy", R.drawable.ic_content_copy) { copy(c, m.body); onClose(); if (android.os.Build.VERSION.SDK_INT < 33) a.say("Copied") }.takeIf { alive && m.body.isNotBlank() },
-            Way("Forward", R.drawable.ic_forward) { onClose(); nav.go(Page.Forward(listOf(m.guid))) }.takeIf { alive && forwards(m) && x.files.none { it.once } },
-            Way("Delete", R.drawable.ic_delete, true) { part = "delete" },
-        ), Modifier.padding(top = 8.dp, bottom = 8.dp), 52.dp)
-        Column(Modifier.verticalScrollable()) {
-            if (alive) {
-                if (self && open && m.kind != MessageKind.CALL) { val done = x.done(t.me); Item(if (done) "Not done yet" else "Done", if (done) null else "It stays, tied off", R.drawable.ic_check_circle) { act { chats.react(m, if (done) null else Notes.DONE) } } }
-                x.files.singleOrNull()?.takeIf { it.kind == FileKind.STICKER && it.state == FileState.READY }?.let { f -> Item("Keep this sticker", icon = R.drawable.ic_star) { onClose(); a.run { chats.keepSticker(f); say("You find it beside the emoji.") } } }
-                if (open && m.kind != MessageKind.CALL && (chat.chat.kind != ChatKind.GROUP || admin)) Item(if (m.pinned > 0) "Unpin" else if (self) "Pin" else "Pin for everybody", icon = R.drawable.ic_push_pin) { if (m.pinned > 0) act { chats.pin(m, false) } else part = "pin" }
-                if (open && m.mine && m.kind == MessageKind.TEXT && m.body.isNotEmpty() && a.chats.mayEdit(m)) Item("Edit", if (self) "Earlier versions are kept" else "Possible for 24 hours. Earlier versions stay visible.", R.drawable.ic_edit) { onClose(); onEdit(m) }
-                Item(if (m.starred) "Remove the star" else "Star", icon = R.drawable.ic_star) { act { chats.star(listOf(m), !m.starred) } }
-                if (s.ai && m.body.isNotBlank()) Item("Translate, explain or summarise", "On this phone", R.drawable.ic_translate) { part = "ai" }
-                Item("Remind me", icon = R.drawable.ic_alarm) { part = "remind" }
-                if (!self && forwards(m) && x.files.none { it.once }) Item("Note to self", "A copy among your own notes", R.drawable.ic_edit_note) { onClose(); a.run { if (chats.forward(listOf(m), listOf(t.me)).sent > 0) say("Kept in your notes", "Open") { nav.talk(t.me) } else say("It could not be kept.") } }
-                if (ready.isNotEmpty()) {
-                    Item(if (ready.size == 1) "Save to this phone" else "Save ${ready.size} files", icon = R.drawable.ic_download) { saver.save(ready); onClose() }
-                    Item("Share outside the app", "A readable copy leaves the encryption", R.drawable.ic_share) { onClose(); ShareProvider.send(c, ready.map { f -> Triple(f.name.ifEmpty { "file" }, f.mime, { a.engine.media.open(f) }) }) }
-                }
+        if (m.mine && !self && m.kind != MessageKind.CALL) add(Deed("Details", "Who has received and read it", R.drawable.ic_info) { end(); nav.go(Page.MessageInfo(m.guid)) })
+        else if (m.edited > 0 && !m.deleted) add(Deed("Earlier versions", null, R.drawable.ic_history) { end(); nav.go(Page.MessageInfo(m.guid)) })
+        add(Deed("Select", null, R.drawable.ic_check_circle) { end(); onPick(x) })
+    }
+    when (part) {
+        "emoji" -> Sheet(onClose) { EmojiPad(Modifier.fillMaxWidth().heightIn(min = 320.dp, max = 420.dp)) { e -> tap.play(Tap.PICK); act { chats.react(m, e) } } }
+        "remind" -> RemindSheet(m, chat.chat.id, onClose)
+        "pin" -> PinSheet(m, onClose)
+        "delete" -> DeleteAsk(listOf(x), self, m.mine || chat.chat.kind == ChatKind.GROUP && admin, onClose) { onClose() }
+        "ai" -> app.relay.ui.AssistSheet(m, onClose) { w -> onClose(); onInsert(w) }
+        else -> if (held == null) Sheet(onClose, own = true) {
+            if (quick.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), Arrangement.SpaceBetween) {
+                quick.forEach { e -> Box(Modifier.size(48.dp).clip(Shape.full).background(if (e == mine) Ui.c.surface2 else androidx.compose.ui.graphics.Color.Transparent).clickable(onClickLabel = "React with $e", role = Role.Button) { react(e) }, Alignment.Center) { Text(e, fontSize = 26.sp) } }
+                IconBtn(R.drawable.ic_add, "More reactions") { go("emoji") }
             }
-            if (m.mine && !self && m.kind != MessageKind.CALL) Item("Details", "Who has received and read it", R.drawable.ic_info) { onClose(); nav.go(Page.MessageInfo(m.guid)) }
-            else if (m.edited > 0 && !m.deleted) Item("Earlier versions", icon = R.drawable.ic_history) { onClose(); nav.go(Page.MessageInfo(m.guid)) }
-            Item("Select", icon = R.drawable.ic_check_circle) { onClose(); onPick(x) }
+            Beads(beads, Modifier.padding(top = 8.dp, bottom = 8.dp), 52.dp)
+            Column(Modifier.verticalScrollable()) { deeds.forEach { d -> Item(d.title, d.note, d.icon, onClick = d.go) } }
         }
     }
+    if (held != null) HeldPage(held, quick, mine, react, { go("emoji") }, beads, deeds) { if (part.isEmpty()) onClose() }
 }
 
 @Composable internal fun Modifier.verticalScrollable() = heightIn(max = 520.dp).verticalScroll(rememberScrollState())

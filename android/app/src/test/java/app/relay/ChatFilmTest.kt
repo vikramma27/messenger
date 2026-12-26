@@ -13,6 +13,10 @@ import app.relay.core.befriend
 import app.relay.core.join
 import app.relay.core.until
 import com.github.takahirom.roborazzi.captureScreenRoboImage
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.semantics.getOrNull
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -57,7 +61,7 @@ class ChatFilmTest {
     private fun there(text: String) = rule.onAllNodes(hasText(text, substring = true) or hasContentDescription(text, substring = true)).fetchSemanticsNodes(false).isNotEmpty()
     /** One frame after the other, with a little real time for what is stored and sent meanwhile. */
     private fun frames(ms: Int, real: Long = 12) { repeat((ms + 8) / 16) { rule.mainClock.advanceTimeByFrame(); Thread.sleep(real); rule.waitForIdle() } }
-    private fun until(what: String, ok: () -> Boolean) { val end = System.currentTimeMillis() + 20_000; while (!ok()) { if (System.currentTimeMillis() > end) throw AssertionError("not so: $what. There is: ${rule.words()}"); frames(16, 20) } }
+    private fun waits(what: String, ok: () -> Boolean) { val end = System.currentTimeMillis() + 20_000; while (!ok()) { if (System.currentTimeMillis() > end) throw AssertionError("not so: $what. There is: ${rule.words()}"); frames(16, 20) } }
     /** Pictures of the whole screen at these moments, counted from now. */
     private fun film(name: String, vararg at: Int) { var t = 0; at.forEach { m -> frames(m - t); t = m; captureScreenRoboImage("build/shots/film/$name-${"%04d".format(m)}.png") } }
     private fun side(dark: Boolean) = if (dark) "night" else "day"
@@ -79,10 +83,48 @@ class ChatFilmTest {
         filled(); open(dark)
         rule.mainClock.autoAdvance = false
         rule.work { other.e.chats.send(me, "And bring the lamp, please. The one with the long cable, it is dark there behind the trees.") }
-        until("it is there") { there("And bring the lamp") }
+        waits("it is there") { there("And bring the lamp") }
         film("2-arrive-${side(dark)}", 32, 112, 192, 272, 352, 480, 640)
         rule.mainClock.autoAdvance = true; rule.waitForIdle()
     }
     @Test fun arrivingByDay() = arriving(false)
     @Test fun arrivingByNight() = arriving(true)
+
+    private fun hold(text: String) = rule.onAllNodes(hasContentDescription(text, substring = true)).onFirst()
+    private fun holding(dark: Boolean) {
+        filled(); open(dark)
+        rule.mainClock.autoAdvance = false
+        hold("Shall I bring the big tent").performTouchInput { down(center) }
+        frames(560) // the finger stays down
+        film("3-hold-${side(dark)}", 32, 80, 144, 240, 400, 720)
+        assertTrue("what can be done is there", there("More reactions"))
+        val bead = rule.onNode(hasClickLabel("React with \u2764\uFE0F")).fetchSemanticsNode().boundsInRoot.center
+        val from = hold("Shall I bring the big tent").fetchSemanticsNode().boundsInRoot
+        hold("Shall I bring the big tent").performTouchInput { moveTo(bead - from.topLeft) }
+        film("3-slide-${side(dark)}", 64, 240)
+        hold("Shall I bring the big tent").performTouchInput { up() }
+        waits("the heart is given") { bench.phone.let { runBlocking { e.tx { latest(other.id, 9) }.any { x -> x.reactions.isNotEmpty() } } } }
+        film("4-heart-given-${side(dark)}", 96, 240, 416, 640, 880, 1500)
+        rule.mainClock.autoAdvance = true; rule.waitForIdle()
+        assertTrue("the message is back on the page", there("Shall I bring the big tent"))
+    }
+    @Test fun holdingByDay() = holding(false)
+    @Test fun holdingByNight() = holding(true)
+
+    /** The other one reacts while this one looks. */
+    private fun feelings(dark: Boolean) {
+        filled(); open(dark)
+        val mine = rule.work { other.e.tx { latest(me, 9) }.first { it.message.body.startsWith("Yes!") }.message }
+        rule.mainClock.autoAdvance = false
+        for ((name, e) in listOf("heart" to "\u2764\uFE0F", "laugh" to "\uD83D\uDE02", "thumb" to "\uD83D\uDC4D", "wonder" to "\uD83D\uDE2E", "tears" to "\uD83D\uDE22", "thanks" to "\uD83D\uDE4F", "party" to "\uD83C\uDF89")) {
+            rule.work { other.e.chats.react(mine, e) }
+            waits("$name came") { runBlocking { this@ChatFilmTest.e.tx { message(mine.guid) != null && latest(other.id, 9).any { x -> x.reactions.any { it.emoji == e } } } } }
+            film("4-$name-${side(dark)}", 112, 224, 368, 560, 800, 1700)
+        }
+        rule.mainClock.autoAdvance = true; rule.waitForIdle()
+    }
+    @Test fun feelingsByDay() = feelings(false)
+    @Test fun feelingsByNight() = feelings(true)
 }
+
+private fun hasClickLabel(label: String) = androidx.compose.ui.test.SemanticsMatcher("click label $label") { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.OnClick)?.label == label }

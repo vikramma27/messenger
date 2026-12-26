@@ -9,6 +9,7 @@ goes wrong is repaired. It holds until the app is finished.
 |---|---|---|---|
 | EDGES-CALLS.md | calls, notifications, sounds, background, permissions, app lock | 92 | 0 |
 | EDGES-CHAT.md | writing, sending, changing, deleting, search, planned messages, polls | 90 | 0 |
+| EDGES-CHATFILM.md | how a chat moves: sending, arriving, holding, reactions, deleting, pictures, time, sheets | 0 | 0 |
 | EDGES-CLOUD.md | the copy in the person's own Google Drive | 31 | 0 |
 | EDGES-FOURWORDS.md | Hushword together: four words, one after the other | 67 | 0 |
 | EDGES-GAMES.md | games, alone, with others and in a call | 103 | 0 |
