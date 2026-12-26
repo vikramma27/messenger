@@ -302,7 +302,6 @@ interface Dao {
 
     @Upsert fun put(x: Member)
     @Query("SELECT who FROM Member WHERE chat=:chat") fun members(chat: String): List<String>
-    @Query("SELECT COUNT(*) FROM Member WHERE chat=:chat") fun countFlow(chat: String): Flow<Int>
     @Query("SELECT * FROM Member WHERE chat=:chat AND who=:who") fun member(chat: String, who: String): Member?
     @Query("SELECT COUNT(*) FROM Member m JOIN Chat c ON c.id=m.chat WHERE m.who=:who AND c.`left`=0") fun sharedGroups(who: String): Int
     @Query("SELECT c.*, m.admin admin FROM Member m JOIN Contact c ON c.id=m.who WHERE m.chat=:chat ORDER BY m.admin DESC, $NAME COLLATE NOCASE") fun peopleFlow(chat: String): Flow<List<Person2>>
@@ -415,7 +414,6 @@ interface Dao {
     /** What came and went since [after], as far as it belongs into the copy in the cloud. */
     @Query("SELECT COALESCE(SUM(f.size),0) FROM FileRow f JOIN Message m ON m.guid=f.message WHERE f.once=0 AND m.deleted=0 AND m.timer=0 AND m.at>:after AND (:all OR m.mine=1)") fun grown(after: Long, all: Boolean): Long
     @Query("SELECT MIN(at) FROM Message") fun first(): Long?
-    @Query("DELETE FROM Kv WHERE substr(k, 1, 7)='${Straight.GOT}' AND substr(k, 8, 22) NOT IN (SELECT guid FROM Message)") fun dropGotten()
     @Query("DELETE FROM Kv WHERE substr(k, 1, 8)='${Space.CLEARED}' AND substr(k, 9) NOT IN (SELECT hash FROM FileRow WHERE state!=2)") fun dropCleared()
     /** What should have loaded by itself but did not, for example because the network went away. Not what was taken off this phone to make room. */
     @Query("SELECT f.id FROM FileRow f JOIN Message m ON m.guid=f.message WHERE f.state IN (0,3) AND f.once=0 AND m.deleted=0 AND m.at>:after AND f.hash NOT IN (SELECT substr(k, 9) FROM Kv WHERE substr(k, 1, 8)='${Space.CLEARED}') ORDER BY m.at DESC LIMIT 40") fun missing(after: Long): List<Long>

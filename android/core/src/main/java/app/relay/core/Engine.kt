@@ -145,7 +145,6 @@ class Engine(
     /** The copy in the person's own cloud. */
     val attic = Attic(this)
     val space = Space(this)
-    val straight = Straight(this)
     private val inbox = Inbox(this)
     internal val finder = Finder(this)
     internal val mirror = Mirror(this)
@@ -205,7 +204,6 @@ class Engine(
         scope.launch { upkeepLoop() }
         scope.launch { presenceLoop() }
         media.start()
-        straight.look()
     }
 
     fun stop() = scope.cancel()
@@ -406,7 +404,6 @@ class Engine(
         media.resume()
         media.tell()
         attempt { account.syncDevices() }
-        straight.look()
         media.catchUp() // now that this person's other phones are known, which may have a file
         attempt { topUpKeys() }
         attempt { account.syncAccount() }

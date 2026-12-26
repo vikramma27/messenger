@@ -12,14 +12,12 @@ import app.relay.ui.Voice
 import app.relay.calls.Calls
 import app.relay.calls.startTables
 import app.relay.core.AppCode
-import app.relay.core.Cables
 import app.relay.core.Diary
 import app.relay.core.ServerRef
 import app.relay.core.Engine
 import app.relay.core.Event
 import app.relay.core.KeystoreSecrets
 import app.relay.core.Secrets
-import app.relay.core.Straight
 import app.relay.core.Store
 import app.relay.core.Vault
 import app.relay.ui.OnTheWay
@@ -31,8 +29,6 @@ import app.relay.work.Attics
 import app.relay.work.Backups
 import app.relay.work.Delivery
 import app.relay.work.Pusher
-import app.relay.work.RtcCables
-import app.relay.work.StraightWork
 import app.relay.work.googleGrant
 import app.relay.work.googlePush
 import app.relay.work.LinkService
@@ -111,8 +107,6 @@ open class Graph(val app: Application) {
     val vault: Vault by lazy { openVault() }
     val notifier by lazy { Notifier(this) }
     open val calls by lazy { Calls(this) }
-    /** The way for files that are too large for the service. */
-    open val cables: Cables? by lazy { RtcCables(app) }
     open val assistant by lazy { Assistant(this) }
     val voice by lazy { Voice(app, scope) }
     val tables by lazy { Tables(this) }
@@ -170,9 +164,7 @@ open class Graph(val app: Application) {
     private fun run(e: Engine) {
         e.media.metered = { net.metered }
         e.media.roaming = { net.roaming }
-        e.straight.cables = cables
-        net.listen { e.kick(); e.straight.look() } // do not wait for the next attempt
-        scope.launch { e.straight.now.map { all -> all.values.any { it.step == Straight.Step.WIFI } }.distinctUntilChanged().collect { StraightWork.plan(app, it) } }
+        net.listen { e.kick() } // do not wait for the next attempt
         scope.launch(Dispatchers.IO) {
             Taken.tidy(app)
             Recorder.sweep(app)

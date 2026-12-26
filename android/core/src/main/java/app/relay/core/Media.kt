@@ -289,10 +289,6 @@ class Media internal constructor(private val e: Engine) {
         val brought = ArrayList<String>()
         for (f in e.tx { files(row.guid) }) {
             val file = e.files.file(f.path ?: continue)
-            if (e.straight.far(file.length())) { // stays here: the others get it from this phone
-                e.tx { file(f.id)?.let { update(it.copy(blob = Straight.mark(e.need().id, e.need().device))) } }
-                continue
-            }
             try {
                 brought += bring(file, f.blob, { n -> show(f.id, n, file.length()) }) { blob -> e.tx { update(f.copy(blob = blob)) } }
             } finally {
@@ -422,7 +418,6 @@ class Media internal constructor(private val e: Engine) {
             if (s == FileState.READY || s == FileState.FAILED && f.blob.isEmpty() && whyNow(id) != LoadTrouble.DAMAGED) return s
             if (s == FileState.GONE) e.attic.missed()
         }
-        if (e.straight.far(f.size)) return e.straight.want(id)
         if (f.blob.isNotEmpty()) {
             val s = slots.withPermit { load(id) }
             if (s != FileState.GONE) return s
@@ -574,7 +569,7 @@ class Media internal constructor(private val e: Engine) {
     } }
 
     internal suspend fun sweep() {
-        e.tx { dropCleared(); dropGotten() }
+        e.tx { dropCleared() }
         val known = e.tx { (filePaths() + pictures().map { it.substringBefore(':') } + listOfNotNull(e.me.value?.picture?.substringBefore(':'))).toSet() } + links().values.map { it.substringBefore(':') }
         withContext(Dispatchers.IO) { e.files.sweep(known, System.currentTimeMillis() - Engine.DAY) }
     }
