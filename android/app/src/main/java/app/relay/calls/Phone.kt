@@ -232,7 +232,11 @@ class PhoneOutside(private val graph: Graph) : Calls.Outside {
             if (chat != null && chat.mutedUntil > e.now()) return@launch
             val hide = e.settings.value.preview == Preview.NOTHING || chat?.locked == true
             val b = graph.notifier.missed(if (row.video) "Missed video call" else "Missed call", if (hide) "" else title)
-            if (!hide) with(graph.notifier) { b.like(e, row.chat, e.tx { contact(row.chat)?.avatar } ?: chat?.avatar, chat?.kind == ChatKind.GROUP) }
+            if (!hide) {
+                with(graph.notifier) { b.like(e, row.chat, e.tx { contact(row.chat)?.avatar } ?: chat?.avatar, chat?.kind == ChatKind.GROUP) }
+                // Only where it is said who called: nobody rings somebody they cannot see.
+                b.addAction(R.drawable.ic_call, "Call back", PendingIntent.getActivity(app, 0, CallBack.intent(app, row.chat, row.video), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+            }
             graph.notifier.show("m-${row.chat}", b)
         }
     }

@@ -199,6 +199,14 @@ class OutsideEdgesTest {
             assertTrue(said(n), (if (level == Preview.NAME) "Missed video call" else "Missed call") in said(n))
             assertEquals("hidden $hidden, level $level: ${said(n)}", !hidden && level != Preview.NOTHING, "Host" in said(n))
             if (n.visibility != Notification.VISIBILITY_PUBLIC) assertFalse("the locked screen", n.publicVersion?.let { "Host" in said(it) } == true)
+            assertEquals("called back only where it is said who called", if (!hidden && level != Preview.NOTHING) listOf("Call back") else emptyList(), n.bigContentView.open(bench).presses())
+            if (level == Preview.NAME && !hidden) {
+                assertEquals("not on a locked screen", emptyList<String>(), n.publicVersion.bigContentView?.open(bench)?.presses().orEmpty())
+                generateSequence { shadowOf(bench).nextStartedActivity }.toList()
+                n.bigContentView.open(bench).press("Call back"); org.robolectric.shadows.ShadowLooper.idleMainLooper()
+                val go = generateSequence { shadowOf(bench).nextStartedActivity }.firstNotNullOfOrNull { app.relay.calls.CallBack.from(bench, it) }
+                assertEquals("rings the one who called, with a picture as they did", Door.Call(b.id, true), go)
+            }
             shade.cancelAll()
         }
         // a muted person's call is not shouted about; the list of calls still has it

@@ -10,7 +10,7 @@ A row is closed by the named test, by a step on the virtual phone (`shade:...`),
 | Own content of a hidden chat or at "Nothing" | says what the words of the notification say, never more | right | `everyKindAtEveryLevel` reads small, large and coming-down content too |
 | Locked screen that hides private content | the public version has its own content: what it is, never who | right | `messagesHangOnAThreadAndStayAConversation`, `everyKindAtEveryLevel` |
 | Colour of the caller or writer when the name is hidden | the app's own colour and sign, no face | right | `everyKindAtEveryLevel` |
-| Missed call without a name | sign of a missed call, no face | right | `aMissedCallNamesNobodyWhereNothingMayBeSaid` |
+| Missed call without a name | sign of a missed call, no face, nothing to call back with | right | `aMissedCallNamesNobodyWhereNothingMayBeSaid` |
 | Waiting call on a locked screen | "Contact" | right | `aWaitingCallNamesNobodyOnALockedScreen` |
 | Voice of a hidden chat in the player outside the app | no name | right | `theControlsOutsideTheAppKeepTheNameOfAHiddenChat` |
 | Recorded call of a hidden chat in the player outside the app | no name, the app's own colour | right | `outsideTheAppARecordedCallPlaysInTheAppsLook` |

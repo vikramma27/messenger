@@ -61,7 +61,7 @@ class Show : BroadcastReceiver() {
                 "a group" to talk("Circle", 5, 2, group).line("Host", "Who brings the map?", 4).line("Guest", "I do", 7).line("Host", "And who knows the way? The path is new since the winter", 4).line("Player", "நாளைக்கு எத்தனை மணிக்கு?", 1).line("Guest", "At nine 👍", 7).build(),
                 "nothing said" to notes.base(Notifier.MESSAGES, app.getString(R.string.app_name), "3 new messages").build(),
                 "reaction" to notes.base(Notifier.QUIET, "Host reacted 👍", "Dinner at eight", sign = R.drawable.ic_mood).of(4, face).build(),
-                "missed" to notes.missed("Missed call", "Host").of(4, face).build(),
+                "missed" to notes.missed("Missed call", "Host").of(4, face).addAction(R.drawable.ic_call, "Call back", go()).build(),
                 "missed, no name" to notes.missed("Missed call", "").build(),
                 "reminder" to notes.plain(Rings.CHANNEL, "Host reminds you").setContentText("Take the tablets").addAction(0, "Done", go()).addAction(0, "In 10 minutes", go()).build(),
                 "not sent" to notes.base(Notifier.REMIND, "A scheduled message was not sent", words, sign = R.drawable.ic_schedule).build(),
