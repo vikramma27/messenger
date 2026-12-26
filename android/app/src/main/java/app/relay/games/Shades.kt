@@ -935,7 +935,7 @@ private fun RailKey(label: String, enabled: Boolean, lit: Boolean, modifier: Mod
         modifier.fillMaxHeight().clip(Shape.s).background(bg).border(1.dp, if (enabled) c.lineStrong else c.line, Shape.s)
             .clickable(enabled = enabled, role = Role.Button, onClick = press).graphicsLayer { alpha = if (enabled) 1f else 0.45f }.padding(horizontal = 8.dp),
         Alignment.Center,
-    ) { Whole(label, Type.label.copy(textAlign = TextAlign.Center), color = fg) }
+    ) { Whole(label, Type.label.copy(textAlign = TextAlign.Center), color = fg, lines = 2) }
 }
 
 /** Somebody's hand, face down: one back for every card, fanned tighter the more there are; past a dozen the number says it. */

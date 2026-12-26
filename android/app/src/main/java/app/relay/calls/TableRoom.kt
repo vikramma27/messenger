@@ -61,6 +61,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
@@ -83,6 +84,7 @@ import app.relay.ui.Shape
 import app.relay.ui.Type
 import app.relay.ui.Ui
 import app.relay.ui.Whole
+import app.relay.ui.forText
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 
@@ -342,18 +344,35 @@ private fun Tile(c: Call, s: Seat?, me: Me, card: RoomCard?, controls: Boolean, 
         val narrow = tight && tileW < 140.dp // not even for the name: it stands above that button, or, on a low picture, only the sign of the seat is left
         val raised = narrow && tileH >= 150.dp
         val bare = narrow && !raised && seat >= 0
+        // On a strip: as many side by side as make them largest, above the name.
+        fun size(across: Int) = minOf(40.dp, (tileW - 4.dp) / across - 4.dp, (tileH - 4.dp - if (slim) 44.dp else 0.dp) / (if (slim) (count + across - 1) / across else 1) - 4.dp)
+        val across = if (slim) (1..count).maxBy { size(it) } else if (apart) count - 1 else count
+        val size = maxOf(size(across), 20.dp)
         if (controls) {
-            // On a strip: as many side by side as make them largest, above the name.
-            fun size(across: Int) = minOf(40.dp, (tileW - 4.dp) / across - 4.dp, (tileH - 4.dp - if (slim) 44.dp else 0.dp) / (if (slim) (count + across - 1) / across else 1) - 4.dp)
-            val across = if (slim) (1..count).maxBy { size(it) } else if (apart) count - 1 else count
-            val size = maxOf(size(across), 20.dp)
             Buttons(c, acts, timed, !apart, across, size, Modifier.align(Alignment.TopCenter))
             if (apart) Round(R.drawable.ic_call_end, "End the call", p.onDanger, acts.end, p.danger, Modifier.align(Alignment.BottomEnd).padding(4.dp))
         }
         if (s != null && filmed) VoiceThread(s.voice, filmDye(who), Color.White, Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp).height(26.dp), who = name, thick = 2.dp)
-        // Name and score on the picture, in their seat's colour while it is their turn.
-        Row(
-            Modifier.align(Alignment.BottomStart).padding(6.dp).padding(bottom = if (raised) 42.dp else 0.dp).widthIn(max = tileW - if (apart && !raised) 56.dp else 12.dp).clip(Shape.s)
+        // Name and score on the picture, in their seat's colour while it is their turn. Its letters are as large as somebody wants them,
+        // as long as its two lines stay below the buttons and the time beside my name leaves room for that.
+        val here = LocalDensity.current
+        val ruler = rememberTextMeasurer(12)
+        val wide = tileW - if (apart && !raised) 56.dp else 12.dp
+        val clear = tileH - 12.dp - if (!controls) 0.dp else if (slim) tileH - 50.dp else if (raised) 42.dp + size + 8.dp else size + 8.dp
+        val beside = controls && !timed && !slim && !tight
+        val called = if (s == null) "You" else name
+        val nameStyle = Type.labelSmall.forText(called); val lineStyle = Type.meta
+        val grown = remember(here, wide, clear, beside, called, bare) {
+            if (bare) here.fontScale else listOf(1.8f, 1.6f, 1.45f, 1.3f, 1.15f, 1f).filter { it < here.fontScale }.let { listOf(here.fontScale) + it }.let { all ->
+                all.firstOrNull { scale ->
+                    val d = Density(here.density, scale)
+                    val n = ruler.measure(called, nameStyle, softWrap = false, maxLines = 1, density = d); val t = ruler.measure("\u00b7 00:00", lineStyle, softWrap = false, maxLines = 1, density = d)
+                    with(here) { n.size.height + t.size.height + 6.dp.roundToPx() <= clear.roundToPx() && (!beside || n.size.width + t.size.width + 46.dp.roundToPx() <= wide.roundToPx()) }
+                } ?: all.last()
+            }
+        }
+        CompositionLocalProvider(LocalDensity provides Density(here.density, grown)) { Row(
+            Modifier.align(Alignment.BottomStart).padding(6.dp).padding(bottom = if (raised) 42.dp else 0.dp).widthIn(max = wide).clip(Shape.s)
                 .background(if (active) color else p.surface.copy(alpha = 0.92f))
                 .then(if (controls && !timed) Modifier.clickable(onClickLabel = "Open the call page", onClick = acts.page) else Modifier)
                 .padding(start = if (seat >= 0) 4.dp else 8.dp, end = if (bare) 4.dp else 8.dp, top = 3.dp, bottom = 3.dp),
@@ -363,8 +382,8 @@ private fun Tile(c: Call, s: Seat?, me: Me, card: RoomCard?, controls: Boolean, 
             val ink = if (active) Color.White else p.text
             if (!bare) Column(Modifier.weight(1f, fill = false)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Say(if (s == null) "You" else name, Type.labelSmall, Modifier.weight(1f, fill = false), ink, 1)
-                    if (controls && !timed && !slim && !tight) Since(c, "\u00b7 ", ink.copy(alpha = 0.85f))
+                    Whole(called, Type.labelSmall, Modifier.weight(1f, fill = false), ink, 0.75f)
+                    if (beside) Since(c, "\u00b7 ", ink.copy(alpha = 0.85f))
                     if (s?.muted == true || (s == null && c.muted)) Glyph(R.drawable.ic_mic_off, size = 13.dp, tint = ink, label = null)
                 }
                 val note = card?.note.orEmpty().let { if (tight) it.substringBefore(" \u00b7 ") else it }.ifEmpty { if (card == null && s != null) "In the call" else "" }
@@ -374,7 +393,7 @@ private fun Tile(c: Call, s: Seat?, me: Me, card: RoomCard?, controls: Boolean, 
                 else if (note.isNotEmpty() && tileH >= 88.dp) Whole(note + if (more > 0) " \u00b7 $more more" else "", Type.meta, color = ink.copy(alpha = 0.85f), least = 0.7f)
                 else if (more > 0) Say("$more more in the call", Type.meta, color = ink.copy(alpha = 0.85f), lines = 1)
             }
-        }
+        } }
     }
 }
 

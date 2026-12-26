@@ -1,7 +1,5 @@
 package app.relay.games
 
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.foundation.layout.height
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -10,8 +8,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.ui.input.pointer.PointerInputScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -27,6 +24,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,7 +44,9 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -55,6 +55,7 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.relay.R
+import app.relay.core.Room as Table
 import app.relay.ui.Btn
 import app.relay.ui.Button
 import app.relay.ui.Dye
@@ -63,14 +64,14 @@ import app.relay.ui.Shape
 import app.relay.ui.Tap
 import app.relay.ui.Type
 import app.relay.ui.Ui
+import app.relay.ui.Whole
 import app.relay.ui.haptics
-import kotlinx.coroutines.launch
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.put
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
-import app.relay.core.Room as Table
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.put
 
 // Homeward is the Ludo everybody knows: a cross of 15 by 15 squares, a yard in each corner, three-wide arms,
 // a coloured column from each arm to the middle and four triangles that meet there. The squares stay where
@@ -614,21 +615,21 @@ private fun TurnCard(t: Table, act: Table, plan: Plan, reel: Reel, names: List<S
             } else if (ms == REST && act.events.orEmpty().any { it.type == "tripleSix" }) drawLine(c.danger, Offset(at.x - h * 1.3f, at.y + h * 1.1f), Offset(at.x + h * 1.3f, at.y - h * 1.1f), 3.dp.toPx(), StrokeCap.Round)
         }
         Column(Modifier.weight(1f)) {
-            Say(
+            Whole(
                 when {
                     moves.isNotEmpty() -> "You rolled $dice"
                     rolling -> "Your turn"
                     turn >= 0 -> turnWords(names, turn)
                     else -> "Game over"
                 },
-                if (slim) Type.titleSmall else Type.title, lines = 1,
+                if (slim) Type.titleSmall else Type.title,
             )
-            val most = if (slim) 1 else 2
             val shape = shapeNames[me.coerceIn(0, 5)]
-            // Never more than two short lines under the title, so that the card holds them at any text size.
-            if (moves.isNotEmpty()) Say(if (moves.size == 1) "Tap the ring to move $dice." else "Tap a $shape, then its ring.", Type.bodySmall, color = c.text2, lines = most)
-            else if (rolling) Say(if (choices.isNotEmpty()) "Throw, or choose your number." else if (slim) "Tap it or throw below." else "Throw the die below, or tap it.", Type.bodySmall, color = c.text2, lines = most)
-            else if (turn >= 0 && turn != me && dice in 1..6 && roller != me) Say("${nameAt(names, roller)} rolled $dice.", Type.bodySmall, color = c.text2, lines = most)
+            // Never more than two short lines under the title, and smaller ones where they would not fit, so that the card holds them at any text size.
+            val line: @Composable (String) -> Unit = { Whole(it, Type.bodySmall, color = c.text2, least = 0.5f, lines = 2) }
+            if (moves.isNotEmpty()) line(if (moves.size == 1) "Tap the ring to move $dice." else "Tap a $shape, then its ring.")
+            else if (rolling) line(if (choices.isNotEmpty()) "Throw, or choose your number." else if (slim) "Tap it or throw below." else "Throw the die below, or tap it.")
+            else if (turn >= 0 && turn != me && dice in 1..6 && roller != me) line("${nameAt(names, roller)} rolled $dice.")
         }
         end?.invoke()
     }

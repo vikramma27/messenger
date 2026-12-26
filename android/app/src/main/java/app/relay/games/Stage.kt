@@ -67,6 +67,7 @@ import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -272,8 +273,8 @@ fun SeatRow(all: List<SeatChip>, accounts: List<String>, reel: Reel? = null, mod
         // In a call the places become windows: the faces large enough to see a reaction, for the whole call.
         val call = LocalSeatVideo.current != null
         val face = if (call) (if (two) 48.dp else minOf(76.dp, each * 0.46f)) else if (two) 24.dp else 30.dp
-        // In a call with large letters every bit of height is the board's: the place is as high as its two lines, and no higher.
-        val high = if (LocalCallRoom.current != null && fs >= 1.3f) maxOf(if (two) 40.dp else 48.dp, seatHigh + 5.dp) else maxOf((if (two) 40.dp else 48.dp) * fs + (if (two && cols > 2 && fs >= 1.3f) 5.dp else 0.dp), seatHigh) // the note stays above the light of the turn, with the largest letters too
+        // Where height is scarce the place is as high as its two lines, and no higher.
+        val high = if (scarce) maxOf(if (two) 40.dp else 48.dp, seatHigh + 5.dp) else maxOf((if (two) 40.dp else 48.dp) * fs + (if (two && cols > 2 && fs >= 1.3f) 5.dp else 0.dp), seatHigh) // the note stays above the light of the turn, with the largest letters too
         val h = if (call) maxOf(face + 10.dp, high) else high
         val colors = list.map { seatColor(it.seat) }
         val seats = list.map { it.seat }
@@ -367,11 +368,14 @@ private fun Chip(p: SeatChip, accounts: List<String>, reel: Reel?, face: Dp, mod
 @Composable
 internal fun lineHigh(s: TextStyle): Dp = with(LocalDensity.current) { maxOf(s.lineHeight.toDp(), s.fontSize.toDp() * (s.lineHeight.value / s.fontSize.value)) }
 
+/** A low phone held upright, large letters, and the faces of a call above the table: there every bit of height is the board's. */
+internal val scarce: Boolean @Composable get() = LocalCallRoom.current != null && LocalDensity.current.fontScale >= 1.3f && LocalConfiguration.current.let { it.screenHeightDp < 700 && it.screenHeightDp > it.screenWidthDp }
+
 /** What a seat needs for its name and the line under it, with the letters of this phone. */
 internal val seatHigh: Dp @Composable get() = lineHigh(Type.labelSmall) + lineHigh(Type.meta) + 7.dp
 
-/** The room of [StatusLine]. */
-internal val statusHigh: Dp @Composable get() = lineHigh(Type.bodySmall) * 2 + 4.dp
+/** The room of [StatusLine]. Where height is scarce its words are smaller, never smaller than in the usual size of text. */
+internal val statusHigh: Dp @Composable get() = (lineHigh(Type.bodySmall) * 2 + 4.dp).let { if (scarce) minOf(it, 48.dp) else it }
 
 /** The column beside a board with keys: how high a row of [keys] is, whether the [offer] to call has room above them, and how high the line of [news] is. */
 internal class SideKeys(val keys: Dp, val offer: Boolean, val news: Dp)

@@ -184,7 +184,7 @@ class TableRoomTest {
             val cards = remember(t.id) { mutableStateOf<List<SeatChip>>(emptyList()) }
             CompositionLocalProvider(LocalHaptics provides false, LocalCallRoom provides ui, LocalCallStrip provides if (alone) ({ androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) }) else null, LocalFilm provides film, LocalTurnClock provides clock, LocalRoomCards provides cards) {
                 Column(Modifier.then(if (high > 0) Modifier.fillMaxWidth().height(high.dp) else Modifier.fillMaxSize()).background(Ui.c.bg)) {
-                    TopBar(when (t.kind) { "words" -> "Hushword"; "beads" -> "Beadfall"; "ludo" -> "Homeward"; "carrom" -> "Rosewood"; else -> "Shades" }, {})
+                    TopBar(app.relay.ui.gameName(t.kind), {})
                     if (t.status == "playing") TurnStrip(t, names, true, false, {}, {}, {}, {})
                     androidx.compose.foundation.layout.Box(Modifier.weight(1f)) {
                         TableWithRoom(ui, roomCardsOf(t, names, cards.value, false), t.kind, t.status == "lobby") {
@@ -194,6 +194,8 @@ class TableRoomTest {
                                 "beads" -> Beadfall(t, names, false, {}, {})
                                 "ludo" -> Homeward(t, names, false, {}, {})
                                 "carrom" -> Rosewood(t, names, false, {}, {})
+                                "boxes" -> app.relay.games.Hemline(t, names, false, {}, {})
+                                "pairs" -> app.relay.games.Twofold(t, names, false, {}, {})
                                 else -> Shades(t, names, false, {}, {})
                             }
                         }
@@ -458,10 +460,11 @@ class TableRoomTest {
     @Test fun theBoardComesFirstWithLargeText() = boardFirst(380f, 330f)
 
     /** With the largest letters in a call "Computer 4", "Other piece" and "Move here" ended in dots, and on the smallest phone the board was as large as a stamp. */
-    private fun noWordCut(name: String, least: Float) {
-        letters = 2f; rule.setContent { Page() }
+    private fun noWordCut(name: String, least: Float, scale: Float = 2f) {
+        letters = scale; rule.setContent { Page() }
         val told = ArrayList<String>(); val wrong = ArrayList<String>()
-        for ((scene, t) in scenes()) if (t.status == "playing") {
+        val more = listOf("hemline" to HemScenes.early().table().human(), "twofold" to Trays.table(7, pairs = Trays.shared(20, listOf(0, 1, 1))).human())
+        for ((scene, t) in scenes() + more) if (t.status == "playing") {
             show(t); shoot("cut-$name-$scene")
             val side = minOf(bounds("board").width, bounds("board").height) / dens(); told += "$scene $side dp"
             if (side < least && scene != "shades") wrong += "$scene: the board has $side dp"
@@ -471,13 +474,20 @@ class TableRoomTest {
                 if ((0 until laid.lineCount).any { laid.isLineEllipsized(it) }) wrong += "$scene: \"$said\" is cut"
                 val size = with(laid.layoutInput.density) { laid.layoutInput.style.fontSize.toPx() } / dens()
                 if (said.length > 1 && size < 10f) wrong += "$scene: \"$said\" has letters of $size dp"
+                if (n.boundsInRoot.height < n.size.height - 2 && n.boundsInRoot.height > 0) wrong += "$scene: \"$said\" stands half outside its place"
             }
+            val room = rule.onAllNodes(androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.hasTestTag("call-room")), useUnmergedTree = true).fetchSemanticsNodes(false)
+            val keys = room.filter { it.config.getOrNull(SemanticsActions.OnClick)?.label in setOf("Mute", "Stop video", "End the call") }.map { it.boundsInRoot.deflate(2f) }; assertTrue(scene, keys.size >= 3)
+            for (n in room) if (SemanticsActions.GetTextLayoutResult in n.config && keys.any { it.overlaps(n.boundsInRoot) }) wrong += "$scene: \"${n.config.getOrNull(SemanticsProperties.Text)?.firstOrNull()?.text}\" lies on a button of the call"
         }
         println("CUT $name: " + told.joinToString()); assertTrue(name + "\n" + wrong.joinToString("\n"), wrong.isEmpty())
     }
     @Config(qualifiers = "w384dp-h832dp-xhdpi") @Test fun noWordIsCutWithTheLargestLetters() = noWordCut("phone", 200f)
     @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun noWordIsCutOnTheSmallestPhoneWithTheLargestLetters() = noWordCut("small", 96f)
     @Config(qualifiers = "w892dp-h412dp-land-xhdpi") @Test fun noWordIsCutLyingDownWithTheLargestLetters() = noWordCut("land", 200f)
+
+    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun noWordIsCutOnTheSmallestPhone() = noWordCut("small-usual", 130f, 1f)
+    @Config(qualifiers = "w360dp-h640dp-xhdpi") @Test fun noWordIsCutOnASmallPhoneWithLargeLetters() = noWordCut("low-large", 130f, 1.3f)
 
     /** A name longer than its place keeps its end, so that two that begin alike can be told apart. */
     @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun aLongNameKeepsItsEnd() {

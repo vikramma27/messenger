@@ -16,31 +16,19 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.disabled
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.role
-import app.relay.ui.Say
-import app.relay.ui.Shape
-import app.relay.ui.Tap
-import app.relay.ui.Type
-import app.relay.ui.Ui
-import app.relay.ui.haptics
-import kotlinx.coroutines.launch
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -49,16 +37,28 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.layout.size
+import app.relay.ui.Shape
+import app.relay.ui.Tap
+import app.relay.ui.Type
+import app.relay.ui.Ui
+import app.relay.ui.Whole
+import app.relay.ui.haptics
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
+import kotlinx.coroutines.launch
 
 // A die as a small cube in space: it tumbles about a slanted axis, bounces twice and comes to rest on the rolled face,
 // turned a little so that its top and one side show. Everything is worked out in arrays made once: no allocation per frame.
@@ -249,9 +249,10 @@ fun ThrowPad(enabled: Boolean, value: Int, body: Color, pip: Color, words: Strin
         }) {
             drawDie(cube, if (value in 1..6) value else 6, Offset(size.width / 2, size.height * 0.46f), size.minDimension * 0.3f, if (enabled || shaking) body else body.copy(alpha = 0.5f), pip, 0.35f)
         }
+        val both = lineHigh(Type.titleSmall) + lineHigh(Type.meta) <= 52.dp // the key is no higher: with large letters what it does stands alone, the hint would hang out below
         Column(Modifier.weight(1f)) {
-            Say(if (enabled) "Roll" else words, Type.titleSmall, color = c.text, lines = 1)
-            if (hint.isNotEmpty()) Say(hint, Type.meta, color = c.text2, lines = 1)
+            Whole(if (enabled) "Roll" else words, Type.titleSmall, color = c.text)
+            if (hint.isNotEmpty() && both) Whole(hint, Type.meta, color = c.text2)
         }
     }
 }
