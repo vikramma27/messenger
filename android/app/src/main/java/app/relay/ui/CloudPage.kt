@@ -116,6 +116,7 @@ internal fun CloudCard(s: Settings, enabled: Boolean, onCode: () -> Unit) {
             Knotted("Chats, photos, videos and files go into a hidden folder of your own Drive, all day by themselves.")
             Knotted("They are encrypted on this phone first: Google cannot read them, and we never get them.")
             Knotted("On a new phone you choose your Google account, type a code of six digits, and go on where you left off.")
+            Knotted("Wallpapers are not in the copy: they stay on this phone.")
         }
         Button("Connect Google Drive", Modifier.fillMaxWidth(), busy = busy, enabled = enabled) { start(true) }
     } else {
@@ -188,9 +189,9 @@ internal fun CloudCode(onClose: () -> Unit, onDone: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     Private()
     val f = first
-    if (f == null) PinPad("Choose a code of six digits", "On a new phone it opens your copy, together with your Google account.", false, onClose, Attic.DIGITS, word = "code", note = null, max = Attic.DIGITS,
+    if (f == null) PinPad("Choose a code of six digits", "On a new phone it opens your copy, together with your Google account.", false, onClose, Attic.DIGITS, word = "code", dye = 4, note = null, max = Attic.DIGITS,
         foot = "Remember it well: we cannot tell it to you. If you forget it, the recovery key on this page still opens the copy.") { x, wrong -> if (Attic.plain(x)) wrong("Too easy to guess. Choose another one.") else first = x }
-    else PinPad("The same code again", "So that no digit is wrong.", busy, { if (!busy) first = null }, Attic.DIGITS, word = "code", note = null, max = Attic.DIGITS) { x, wrong ->
+    else PinPad("The same code again", "So that no digit is wrong.", busy, { if (!busy) first = null }, Attic.DIGITS, word = "code", dye = 4, note = null, max = Attic.DIGITS) { x, wrong ->
         if (x != f) { wrong("That was a different code. Go back to choose a new one."); return@PinPad }
         busy = true
         a.graph.scope.launch {
@@ -224,7 +225,7 @@ internal fun CloudBack(attic: Attic, onClose: () -> Unit, onKey: () -> Unit, ope
             Say(if (at.done < at.all) "${size(c, at.done)} of ${size(c, at.all)}. Keep the app open." else "Putting everything in its place. Keep the app open.", Type.body, color = Ui.c.text2, align = androidx.compose.ui.text.style.TextAlign.Center)
             Say("Photos and files follow by themselves afterwards.", Type.bodySmall, color = Ui.c.text3, align = androidx.compose.ui.text.style.TextAlign.Center)
         }
-    } else PinPad("Your code of six digits", "You chose it when you connected Google Drive.", busy, { if (!busy) onClose() }, Attic.DIGITS, word = "code", note = null, max = Attic.DIGITS, help = "Use the recovery key" to onKey) { x, wrong ->
+    } else PinPad("Your code of six digits", "You chose it when you connected Google Drive.", busy, { if (!busy) onClose() }, Attic.DIGITS, word = "code", dye = 4, note = null, max = Attic.DIGITS, help = "Use the recovery key" to onKey) { x, wrong ->
         busy = true
         scope.launch { try { open(x) } catch (y: CancellationException) { throw y } catch (y: Exception) { wrong(whyNot(y)) } finally { busy = false } }
     }

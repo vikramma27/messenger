@@ -33,7 +33,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -180,11 +179,11 @@ fun AssistantTab() {
     val ime = WindowInsets.ime; val clock = WindowInsets.statusBars
     val typing by remember(near) { derivedStateOf { ime.getBottom(near) > 0 } } // not on every step of the keyboard's way
     val fits by remember(near, window) { derivedStateOf { if (ime.getBottom(near) == 0) ALL_OF_IT else with(near) { (window - ime.getBottom(near) - clock.getTop(near)).toDp() / fontScale.coerceIn(1f, 1.35f) }.let { if (it < 190.dp) ONLY_FIELD else if (it < 380.dp) WITH_BAR else ALL_OF_IT } } }
-    Column(Modifier.fillMaxSize()) {
-        if (fits == ONLY_FIELD) Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
-        Folds(fits > ONLY_FIELD) { HomeBar("Assistant") {
-            Menu(listOfNotNull(if (turns.isNotEmpty()) MenuItem("Clear this page", R.drawable.ic_delete) { turns.forEach { it.job?.cancel() }; turns.clear() } else null, MenuItem((mind as? Mind.Ready)?.let { "Model: ${it.name}" } ?: "Language model", R.drawable.ic_settings) { nav.go(Page.Settings("assistant")) }))
-        } }
+    val head = if (fits == ONLY_FIELD) Stand.NONE else if (fits == WITH_BAR || typing || turns.isNotEmpty()) Stand.SLIM else Stand.FULL
+    HomeStage(Spot.ASSISTANT, stand = head, actions = {
+        Menu(listOfNotNull(if (turns.isNotEmpty()) MenuItem("Clear this page", R.drawable.ic_delete) { turns.forEach { it.job?.cancel() }; turns.clear() } else null, MenuItem((mind as? Mind.Ready)?.let { "Model: ${it.name}" } ?: "Language model", R.drawable.ic_settings) { nav.go(Page.Settings("assistant")) }))
+    }) { Column(Modifier.fillMaxSize()) {
+        if (head > Stand.NONE) Spacer(Modifier.height(HEM_ROOM - 4.dp))
         if (!s.ai) return@Column Empty("An assistant of your own", "It sums up long chats, translates between English, Tamil and Tanglish, and helps you write. It runs on this phone: nothing you ask and nothing it reads is sent anywhere.", Modifier.weight(1f), "Turn it on", scene = Bare.BRAID) { a.run { engine.save { it.copy(ai = true) } } }
         // The threads of this person's own chats are spun into one: large while the page waits, a slim band while it answers or somebody types.
         val chats by remember { a.dao.chatListFlow() }.collectAsStateWithLifecycle(emptyList())
@@ -194,7 +193,7 @@ fun AssistantTab() {
         val short = with(near) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp() } < 680.dp || near.fontScale > 1.3f // there the tasks need the room
         val talking = turns.isNotEmpty()
         val slim = short || talking || typing
-        val high by androidx.compose.animation.core.animateDpAsState(if (fits < ALL_OF_IT) 0.dp else if (slim) 40.dp else 118.dp, Motion.soft(Ui.still), label = "spindle")
+        val high by androidx.compose.animation.core.animateDpAsState(if (fits < ALL_OF_IT) 0.dp else if (slim) 40.dp else 92.dp, Motion.soft(Ui.still), label = "spindle")
         if (high > 1.dp) Spindle(dyes, turns.lastOrNull()?.busy == true, (mind as? Mind.Loading)?.share, Modifier.fillMaxWidth().height(high))
         if (!slim) Say("Ask your chats", Type.headline, Modifier.padding(horizontal = 20.dp).padding(top = 6.dp).semantics { heading() })
         // During a talk the room belongs to the talk: the head folds to the spun thread alone, and while somebody types the languages go too.
@@ -225,7 +224,7 @@ fun AssistantTab() {
                 else Box(Modifier.padding(start = 8.dp, bottom = 3.dp).size(52.dp).clip(Shape.full).background(if (text.isBlank()) Ui.c.surface3 else Ui.c.ink).clickable(enabled = text.isNotBlank(), onClickLabel = "Send") { send(task, text.trim(), scope.takeIf { task == Task.ASK }); text = ""; keys?.hide() }.semantics { contentDescription = "Send" }, Alignment.Center) { Glyph(R.drawable.ic_arrow_upward, tint = if (text.isBlank()) Ui.c.text3 else Ui.c.onInk) }
             }
         }
-    }
+    } }
     pick?.let { t -> PickChats(when (t) { Task.SUM -> "Sum up which chat?"; Task.ASK -> "Ask about which chat?"; else -> "Reply to which chat?" }, 1, { pick = null }) { ids -> pick = null; a.run {
         val c = dao.chatFlow(ids.first()).first()
         if (c != null) if (t == Task.ASK) brain.scope.value = ids.first() to c.shown else send(t, "", ids.first() to c.shown, if (t == Task.SUM && c.chat.unread >= MANY) c.chat.unread else 0)

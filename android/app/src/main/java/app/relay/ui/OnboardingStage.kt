@@ -18,7 +18,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.Text
 import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -160,9 +159,8 @@ internal fun OnboardingView(s: Story, t: Turns, sound: Chime? = null) {
         val pose = remember(s.chapter, s.station, s.who != null, s.check != null, fw, fh, top, sw, sh, d.fontScale) { poseOf(s, fw, fh, top, sw, sh, d.density, d.fontScale) }
         val l = rememberLive(s, pose, wide || panel > 0, sound, t)
         val still = Ui.still
-        // The clock and the battery stand on dyed cloth here: light signs, until the cloth gives way to the paper of the list.
-        val cloth by remember(l) { androidx.compose.runtime.derivedStateOf { l.land.value < 0.4f } }
-        if (cloth && !wide) LightBars(bottom = false)
+        // The clock and the battery stand on dyed cloth here: light signs, also at the end, where the cloth of the list takes its place.
+        if (!wide) LightBars(bottom = false)
         Scene(s, l, Modifier.fillMaxSize())
         Words(s, l, (if (wide) maxWidth / 2 else maxWidth) - 48.dp)
         Tag(s, l, t.drawn)
@@ -248,16 +246,13 @@ private fun Landing(l: Live, wide: Boolean) = Box(Modifier.fillMaxSize().clearAn
     if (!wide) {
         // The list of chats as it will be, laid out the same way and faded in: the thread lands exactly where the list's loose loop
         // lies, and the first real frame looks like the last frame of the start.
-        Column(Modifier.fillMaxSize().graphicsLayer { alpha = shown() }) {
-            Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).heightIn(min = 64.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Spacer(Modifier.size(14.dp)); Column(Modifier.weight(1f).padding(horizontal = 4.dp)) { }
-                Box(Modifier.weight(100f)) { Text(stringResource(R.string.app_name), style = Type.tab, maxLines = 1) }
-                Box(Modifier.size(48.dp), Alignment.Center) { Glyph(R.drawable.ic_search) }
-                Spacer(Modifier.size(48.dp)) // the picture: the tag shrinks into it
-            }
-            androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f), userScrollEnabled = false) {
+        PlaceStage(stringResource(R.string.app_name), placeDye(Spot.CHATS), Figure.Icon(R.drawable.mark), Modifier.graphicsLayer { alpha = shown() }, actions = {
+            Box(Modifier.size(48.dp), Alignment.Center) { Glyph(R.drawable.ic_search) }
+            Spacer(Modifier.size(48.dp)) // the picture: the tag shrinks into it
+        }) {
+            androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(top = HEM_ROOM), userScrollEnabled = false) {
                 item { Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 6.dp), Arrangement.spacedBy(8.dp)) { Chip("All", true) { }; Chip("Unread") { }; Chip("Groups") { }; Chip("Folder", icon = R.drawable.ic_add) { } } }
-                item { Empty("No threads yet", "Every person you add gets a thread here, in a colour of their own. Send somebody your invitation, or scan theirs.", Modifier.heightIn(max = emptyHigh(560.dp)), "Invite someone", "Scan an invitation", cord = false, onCord = { top, high -> l.loopTop = top; l.loopHigh = high }) }
+                item { Empty("No threads yet", "Every person you add gets a thread here, in a colour of their own. Send somebody your invitation, or scan theirs.", Modifier.heightIn(max = placeHigh(560.dp)), "Invite someone", "Scan an invitation", cord = false, onCord = { top, high -> l.loopTop = top; l.loopHigh = high }) }
             }
         }
         val places = listOf(R.drawable.ic_chat_bubble_fill to "Chats", R.drawable.ic_status to "Status", R.drawable.ic_call to "Calls", R.drawable.ic_casino to "Play", R.drawable.ic_assist to "Assistant")

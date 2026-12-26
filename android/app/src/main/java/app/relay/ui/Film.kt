@@ -1,8 +1,12 @@
 package app.relay.ui
 
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.BoundsTransform
 import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
@@ -23,21 +27,28 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape as Outline
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.onPlaced
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.ui.NavDisplay
@@ -46,7 +57,6 @@ import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.PI
-import kotlin.math.sign
 import kotlin.math.sin
 
 // "Threads": the movement of the whole app. What is touched pulls a thread, what arrives is woven in, what leaves is unpicked.
@@ -54,10 +64,10 @@ import kotlin.math.sin
 
 /** How long things take, in one place. Most answers to a touch lie between 200 and 350 ms. */
 object Film {
-    const val PAGE = 320 // a page is pulled in
-    const val BACK = 260 // a page is let go
+    const val PAGE = 340 // a row becomes a page
+    const val BACK = 290 // a page becomes its row again
     const val LIFT = 340 // a picture or a status grows out of the place it was in
-    const val PLACE = 240 // from one place of the bar to the next
+    const val PLACE = 340 // the room turns to the next place
     const val STILL = 120 // everything, when the person wants no movement
     const val WEAVE = 300 // a message or a row is woven into its place
     const val UNPICK = 220 // something leaves
@@ -76,9 +86,10 @@ object Film {
 
     /** Between pages. [pop] goes back; [finger] follows the predictive back gesture, so its pace is the finger's. */
     fun page(way: Course, pop: Boolean, still: Boolean, finger: Boolean = false): ContentTransform {
-        way.pop = pop
         if (still) return fadeIn(tween(STILL)) togetherWith fadeOut(tween(STILL))
-        val lift = lifted(if (pop) way.from else way.to)
+        val lift = lifted(way.page(way.upper))
+        // The page grows out of the row that was touched, and goes back into it: [Pane] draws that, so nothing is moved here.
+        if (!lift && way.origin(way.upper) != null) return ContentTransform(EnterTransition.None, stays(if (pop) BACK else PAGE), targetContentZIndex = if (pop) -1f else 0f)
         if (lift) return if (!pop) fadeIn(tween(LIFT / 2, easing = LinearEasing)) togetherWith fadeOut(tween(LIFT, LIFT / 3, LinearEasing))
         else ContentTransform(fadeIn(tween(BACK, easing = LinearEasing)), fadeOut(tween(BACK - 40, easing = LinearEasing)), targetContentZIndex = -1f)
         // Each page is opaque paper: the new one covers the old instead of shining through it.
@@ -92,13 +103,12 @@ object Film {
         )
     }
 
-    /** From one place of the bar to the next: the page follows the bead along the thread, in the same direction. */
-    fun place(by: Int, still: Boolean): ContentTransform {
-        if (still || by == 0) return fadeIn(tween(STILL)) togetherWith fadeOut(tween(STILL))
-        val d = sign(by.toFloat()).toInt()
-        return (slideInHorizontally(tween(PLACE, easing = enter)) { d * it / 9 } + fadeIn(tween(PLACE * 3 / 4, 40, LinearEasing))) togetherWith
-            (slideOutHorizontally(tween(PLACE - 40, easing = leave)) { -d * it / 14 } + fadeOut(tween(PLACE / 2, easing = LinearEasing)))
-    }
+    /** From one place of the bar to the next: the whole room turns. Each place draws its own part of it ([RoomTurn]), so nothing is moved here. */
+    fun place(by: Int, still: Boolean): ContentTransform =
+        if (still || by == 0) fadeIn(tween(STILL)) togetherWith fadeOut(tween(STILL)) else EnterTransition.None togetherWith stays(PLACE)
+
+    /** What leaves stays there until its own movement is over. */
+    private fun stays(ms: Int): ExitTransition = fadeOut(tween(ms, easing = LinearEasing), 0.999f)
 }
 
 /** The pages: pulled in on a thread and let go on it; a photo or a status grows out of the place it was shown in. */
@@ -107,22 +117,76 @@ object Film {
 fun PageStage(stack: List<NavKey>, onBack: () -> Unit, entries: (NavKey) -> NavEntry<NavKey>) {
     val still = Ui.still
     val way = remember { Course() }
-    way.top(stack.lastOrNull())
-    SharedTransitionLayout {
-        CompositionLocalProvider(LocalStage provides this) {
+    val touch = LocalTouch.current
+    remember(stack.lastOrNull(), stack.size) { way.apply { top(stack.lastOrNull(), stack.size, if (still) null else touch) } }
+    SharedTransitionLayout(Modifier.onPlaced { way.stage = it }) {
+        CompositionLocalProvider(LocalStage provides this, LocalCourse provides way) {
             NavDisplay(
-                stack, onBack = onBack, transitionSpec = { Film.page(way, false, still) }, popTransitionSpec = { Film.page(way, true, still) },
-                predictivePopTransitionSpec = { Film.page(way, true, still, finger = true) },
-                entryProvider = { k -> val e = entries(k); NavEntry(k, e.contentKey, e.metadata) { Pane(k, way, stack) { e.Content() } } },
+                stack, onBack = onBack, transitionSpec = { way.goes(initialState.key(), targetState.key(), false); Film.page(way, false, still) },
+                popTransitionSpec = { way.goes(initialState.key(), targetState.key(), true); Film.page(way, true, still) },
+                predictivePopTransitionSpec = { way.goes(initialState.key(), targetState.key(), true); Film.page(way, true, still, finger = true) },
+                entryProvider = { k -> val e = entries(k); way.knows(e.contentKey, k); NavEntry(k, e.contentKey, e.metadata) { Pane(k, way, stack, e.contentKey) { e.Content() } } },
             )
         }
     }
 }
 
+private fun androidx.navigation3.scene.Scene<NavKey>.key() = entries.lastOrNull()?.contentKey
+
 /** Which way the pages are going: set when a movement begins, read only while drawing. */
-class Course { var from: NavKey? = null; var to: NavKey? = null; var pop = false
-    /** Called with the page now on top, before the pages are drawn. */
-    fun top(k: NavKey?) { if (k != to) { from = to; to = k } }
+class Course {
+    /** The page that comes or goes, and the one below it: the same two on the way there, on the way back and under the finger. */
+    internal var upper: Any? = null; internal var lower: Any? = null; internal var pop = false
+    private var high = 1; private var last: NavKey? = null
+    internal var stage: LayoutCoordinates? = null
+    internal var dp = 1f
+    /** The rows that know which page they lead to, as they lie now: a page goes back into its row, also when the list has moved meanwhile. */
+    internal val rows = HashMap<String, Array<LayoutCoordinates?>>()
+    private val pages = HashMap<Any, NavKey>()
+    private val origins = HashMap<NavKey, Rect>()
+    private var under: String? = null
+
+    internal fun goes(from: Any?, to: Any?, back: Boolean) { pop = back; upper = if (back) from else to; lower = if (back) to else from }
+    internal fun knows(key: Any, page: NavKey) { pages[key] = page }
+    internal fun page(key: Any?): NavKey? = pages[key]
+
+    /** Called with the page now on top, before the pages are drawn. [touch]: what was touched last is what a new page grows out of. */
+    internal fun top(k: NavKey?, depth: Int, touch: Touched?) {
+        if (k != null && k != last && depth >= high) { val o = touch?.let { t -> t.takeIf { it.fresh }?.let(::origin) ?: seam() }; if (o != null) origins[k] = o else origins.remove(k) }
+        last = k; high = depth
+    }
+
+    /** The row that was touched, or a place as large as a finger where there is no row. */
+    private fun origin(t: Touched): Rect? {
+        val s = stage?.takeIf { it.isAttached } ?: return null
+        val at = s.localPositionOf(s.findRootCoordinates(), t.at)
+        if (at.x < -8 * dp || at.y < 0f || at.x > s.size.width || at.y > s.size.height) return null // touched beside the pages, as in the list of a wide screen
+        under?.let { rows[it] }?.get(0)?.takeIf { it.isAttached }?.let { r -> s.localBoundingBoxOf(r, false).let { if (it.contains(at)) return it } }
+        return if (at.y < 96 * dp) Rect(at, 26 * dp) else Rect(12 * dp, at.y - 34 * dp, s.size.width - 12 * dp, at.y + 34 * dp)
+    }
+    /** A page that nobody touched for, as from a notification, is let out of the seam at the foot of the stage. */
+    private fun seam(): Rect? = stage?.takeIf { it.isAttached && it.size.width > 0 }?.size?.let { Rect(28 * dp, it.height - 88 * dp, it.width - 28 * dp, it.height - 74 * dp) }
+    internal fun touched(row: String) { under = row }
+
+    /** Where the page with this key came from, as it lies now; null for the first page of a start. */
+    internal fun origin(key: Any?): Rect? {
+        val k = pages[key] ?: return null; val was = origins[k] ?: return null
+        val row = (k as? Page)?.let(::rowOf)?.let { rows[it] }?.get(0)?.takeIf { it.isAttached } ?: return was
+        return stage?.takeIf { it.isAttached }?.localBoundingBoxOf(row, false)?.takeIf { it.height > 8f } ?: was
+    }
+}
+internal val LocalCourse = staticCompositionLocalOf<Course?> { null }
+
+/** The row that leads to a page: a chat or a person. */
+internal fun rowOf(p: Page): String? = when (p) { is Page.Talk -> p.jump?.let { "hit/$it" } ?: "chat/${p.chat}"; is Page.Info -> "call/${p.chat}"; else -> null }
+
+/** This row leads to the page named [key] (see [rowOf]): the page grows out of it and goes back into it. */
+@Composable
+internal fun Modifier.leads(key: String): Modifier {
+    val way = LocalCourse.current ?: return this
+    val at = remember(key) { arrayOfNulls<LayoutCoordinates>(1) }
+    DisposableEffect(way, key) { way.rows[key] = at; onDispose { if (way.rows[key] === at) way.rows.remove(key) } }
+    return onPlaced { at[0] = it }.pointerInput(way, key) { awaitPointerEventScope { while (true) if (awaitPointerEvent(PointerEventPass.Initial).type == PointerEventType.Press) way.touched(key) } }
 }
 
 /** True for the pages that follow the start at once: what the start drew last (the loose thread of the empty list) is already in place. */
@@ -140,7 +204,7 @@ val LocalPane = compositionLocalOf<AnimatedVisibilityScope?> { null }
  */
 @OptIn(androidx.compose.animation.ExperimentalAnimationApi::class)
 @Composable
-fun Pane(key: NavKey, way: Course, stack: List<NavKey>, content: @Composable () -> Unit) {
+fun Pane(key: NavKey, way: Course, stack: List<NavKey>, id: Any = key, content: @Composable () -> Unit) {
     val scope = LocalNavAnimatedContentScope.current
     val still = Ui.still
     val dye = Ui.dye.solid
@@ -153,27 +217,71 @@ fun Pane(key: NavKey, way: Course, stack: List<NavKey>, content: @Composable () 
         val touch = awaitPointerEvent(PointerEventPass.Initial)
         if (key !in stack || t.targetState != EnterExitState.Visible) touch.changes.forEach { it.consume() }
     } } }
+    val c = Ui.c
+    val edge = (key as? Page)?.ofChat?.let { dyeOf(it).solid } ?: dye
+    val dp = androidx.compose.ui.platform.LocalDensity.current.density
+    way.dp = dp
+    /** Whether this page is the one that grows or shrinks, and out of what; otherwise it lies below and steps back. */
+    fun origin(): Rect? = if (!still && !lift && way.upper == id) way.origin(id) else null
+    fun below() = !still && way.lower == id && !Film.lifted(way.page(way.upper)) && way.origin(way.upper) != null
+    val grown = remember { Path() }
+    // The movement is only a picture: from the first frame the page takes touches where its parts will stand, and nothing slips away under a finger.
+    val sheet = rememberGraphicsLayer()
     CompositionLocalProvider(LocalPane provides scope) {
-        Box(Modifier.fillMaxSize().then(held).then(if (lift) Modifier else Modifier.background(Ui.c.bg)).drawWithContent {
+        Box(Modifier.fillMaxSize().then(held).drawWithContent {
+            val a = away.value
+            // The page below steps back into the dark of the room.
+            if (a > 0.002f && a < 0.998f && below()) drawRect(if (c.dark) Color.Black else Color(0xFF241D17))
+            drawContent()
+            val o = if (a > 0.002f && a < 0.998f) origin() else null
+            if (o != null) { // the hem of the growing page, sewn in the colour of whoever it belongs to
+                val u = grow(1f - a); val r = o.opened(size, u, dp); val round = CornerRadius(26f * dp * (1f - u * u))
+                grown.rewind(); grown.addRoundRect(RoundRect(r, round))
+                cord(grown, edge.copy(alpha = (1.6f * (1f - u)).coerceAtMost(1f)), (7f - 4f * u) * dp, false)
+            }
+        }.drawWithContent {
+            val a = away.value; val o = if (a > 0.002f) origin() else null
+            if (o == null && !(a > 0.002f && below())) return@drawWithContent drawContent()
+            sheet.record { this@drawWithContent.drawContent() }
+            sheet.clip = true
+            if (o != null) {
+                val u = grow(1f - a); val r = o.opened(size, u, dp); val left = 1f - u * u
+                sheet.translationY = r.top; sheet.alpha = if (a >= 0.998f) 0f else (0.25f + 5f * (1f - a)).coerceAtMost(1f); sheet.shadowElevation = 34f * dp * (1f - u * u * u)
+                sheet.scaleX = 1f; sheet.scaleY = 1f; sheet.rotationX = 0f; sheet.setRoundRectOutline(Offset(r.left, 0f), Size(r.width, r.height), 26f * dp * left)
+            } else {
+                val b = Film.glide.transform(a); sheet.scaleX = 1f - 0.13f * b; sheet.scaleY = sheet.scaleX; sheet.rotationX = 5f * b; sheet.cameraDistance = 14f
+                sheet.translationY = 0f; sheet.alpha = 1f; sheet.shadowElevation = 0f; sheet.setRoundRectOutline(Offset.Zero, size, 30f * dp * b)
+            }
+            drawLayer(sheet)
+        }.graphicsLayer { }.then(if (lift) Modifier else Modifier.background(c.bg)).drawWithContent {
             drawContent()
             if (still || lift) return@drawWithContent
             val a = away.value
             if (a <= 0.002f || a >= 0.998f) return@drawWithContent
+            if (below()) return@drawWithContent drawRect(Color.Black.copy(alpha = 0.46f * Film.glide.transform(a)))
+            if (origin() != null) return@drawWithContent
             val coming = t.targetState == EnterExitState.Visible
-            val w = 2.2f * density; val x = w / 2; val h = size.height
+            val w = 6f * density; val x = w / 2; val h = size.height
             if (coming && !way.pop) {
                 val u = 1f - a // 0 off the screen, 1 landed
-                val bow = 16f * density * sin(2.5f * PI.toFloat() * u) * (1f - u)
-                val p = Path().apply { moveTo(x, -w); quadraticTo(x + 2 * bow, h * 0.46f, x, h + w) }
-                drawPath(p, dye.copy(alpha = (0.95f * (1f - u * u)).coerceIn(0f, 1f)), style = Stroke(w, cap = StrokeCap.Round))
-                drawCircle(dye.copy(alpha = (1f - u).coerceIn(0f, 1f)), 3.6f * density, Offset(x + bow, h * 0.46f))
+                val bow = 34f * density * sin(2.5f * PI.toFloat() * u) * (1f - u)
+                cord(Path().apply { moveTo(x, -w); quadraticTo(x + 2 * bow, h * 0.46f, x, h + w) }, dye.copy(alpha = (1f - u * u * u).coerceIn(0f, 1f)), w, false)
+                drawCircle(dye.copy(alpha = (1f - u).coerceIn(0f, 1f)), 9f * density, Offset(x + bow, h * 0.46f))
             } else if (!coming && way.pop) {
-                val slack = 22f * density * a
-                val p = Path().apply { moveTo(x, -w); quadraticTo(x - 2 * slack, h * 0.5f, x, h + w) }
-                drawPath(p, dye.copy(alpha = (0.9f * (1f - a)).coerceIn(0f, 1f)), style = Stroke(w, cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(5f * density, 5f * density), 9f * density * a)))
+                val slack = 44f * density * a
+                cord(Path().apply { moveTo(x, -w); quadraticTo(x - 2 * slack, h * 0.5f, x, h + w) }, dye.copy(alpha = (1f - a).coerceIn(0f, 1f)), w, false)
             }
         }) { content() }
     }
+}
+
+/** The pace of a page that grows: the row stands out first, then it opens quickly and comes to rest softly. */
+private fun grow(u: Float) = Film.glide.transform(u.coerceIn(0f, 1f))
+
+/** The row as it becomes the whole page: at first it stands out a little on all sides, as if lifted off the list. */
+private fun Rect.opened(page: Size, u: Float, dp: Float): Rect {
+    val up = 9f * dp * sin(PI.toFloat() * minOf(1f, u * 2.4f)).coerceAtLeast(0f)
+    return Rect(left * (1f - u) - up, (top - up) * (1f - u), right + (page.width - right) * u + up, bottom + (page.height - bottom) * u + up)
 }
 
 /**
@@ -198,7 +306,7 @@ fun Modifier.shared(key: String, shape: Outline = RectangleShape, bounds: Boolea
 
 /** A short note drops in on its thread from above where it rests, and the thread along its top swings once. */
 @Composable
-fun Modifier.hung(color: androidx.compose.ui.graphics.Color): Modifier {
+fun Modifier.hung(color: Color): Modifier {
     val still = Ui.still
     val drop = remember { androidx.compose.animation.core.Animatable(if (still) 0f else 1f) }
     val pluck = rememberPluck()

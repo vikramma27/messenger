@@ -39,6 +39,9 @@ import app.relay.graph
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
+/** The colour of the cloth that locks the app. */
+internal const val LOCK_DYE = 5
+
 /** The finger that stands in for the person's own code. */
 private fun appFinger(c: Context) = Finger(c, "app.finger", "Use the code")
 
@@ -47,8 +50,7 @@ private fun appFinger(c: Context) = Finger(c, "app.finger", "Use the code")
 internal fun Over(onClose: () -> Unit, content: @Composable () -> Unit) = Waits { waits ->
     Dialog(onClose, DialogProperties(dismissOnClickOutside = false, usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         val window = (LocalView.current.parent as? DialogWindowProvider)?.window
-        val light = !Ui.c.dark
-        SideEffect { window?.let { WindowCompat.getInsetsController(it, it.decorView).run { isAppearanceLightStatusBars = light; isAppearanceLightNavigationBars = light } } } // the clock must stay readable
+        SideEffect { window?.let { WindowCompat.getInsetsController(it, it.decorView).run { isAppearanceLightStatusBars = false; isAppearanceLightNavigationBars = false } } } // on the cloth of the keypad the clock must stay readable
         Box(Modifier.fillMaxSize().background(Ui.c.bg)) { waits(content) } } }
 
 /** Asks for the app's own code, or for the finger that stands in for it. */
@@ -61,7 +63,7 @@ private fun CodePad(host: MainActivity, title: String, line: String, onBack: (()
     var changed by remember { mutableStateOf(false) }
     fun scan() { if (!finger.open(host, title) { _, _ -> onOk() }) { has = false; changed = true } }
     LaunchedEffect(Unit) { if (has) scan() }
-    PinPad(title, if (changed) "The phone's fingerprints changed. Use your code, then turn the fingerprint on again." else line, busy, onBack, 4, if (has) ::scan else null, foot, "code", null) { code, wrong ->
+    PinPad(title, if (changed) "The phone's fingerprints changed. Use your code, then turn the fingerprint on again." else line, busy, onBack, 4, if (has) ::scan else null, foot, "code", null, dye = LOCK_DYE) { code, wrong ->
         busy = true
         scope.launch { try { when (val r = host.graph.code.check(code)) { Vault.Answer.Open -> onOk(); is Vault.Answer.Wrong -> wrong(if (r.waitMillis > 0) "wait ${r.waitMillis}" else "Wrong code") } } catch (x: CancellationException) { throw x } catch (x: Exception) { wrong(explain(x)) } finally { busy = false } }
     }
@@ -80,13 +82,15 @@ fun LockScreen(host: MainActivity) {
     if (own) return CodePad(host, "Locked", "Your code for this app", null, "Forgot the code? Nobody can reset it. Remove the app's data in Android's settings and start again with your backup.") { host.graph.lock.open() }
     val (_, seen) = rememberAccess()
     val possible = remember(seen) { host.hasPhoneLock() }
-    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp), Arrangement.Center, Alignment.CenterHorizontally) {
+    val dye = Ui.c.dyes[LOCK_DYE]
+    LightBars()
+    OnCloth(dye) { Box(Modifier.fillMaxSize().laced(dye) { 0f }.safeDrawingPadding().padding(24.dp), Alignment.Center) { Column(Modifier.patch().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Glyph(R.drawable.mark, Modifier.padding(bottom = 24.dp), 56.dp, Ui.c.ink)
         Say("Locked", Type.headline)
         Say(if (possible) "Your messages stay hidden until you unlock." else "This phone has no screen lock any more, and the app opens with it. Set one in Android's settings, then come back.", Type.body, Modifier.padding(top = 8.dp, bottom = 28.dp), Ui.c.text2, align = TextAlign.Center)
         if (possible) Button("Unlock", Modifier.widthIn(max = 280.dp), icon = R.drawable.ic_fingerprint) { host.askUnlock() }
         else Button("Open Android's settings", Modifier.widthIn(max = 320.dp)) { runCatching { host.startActivity(Intent(ACTION_SECURITY_SETTINGS)) } }
-    }
+    } } }
 }
 
 /** The rows about the lock on the privacy page. */
@@ -146,7 +150,7 @@ internal fun NewCode(onBack: () -> Unit, onCode: suspend (String) -> Unit) {
     var first by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     PinPad(if (first == null) "Choose a code" else "The same code again", "4 to 16 digits. 6 or more are safest.", busy, { if (first != null) first = null else onBack() }, 4,
-        foot = "Nobody can reset it. If you forget it, the app's data must be removed and comes back only from your backup.", word = "code", note = null) { code, wrong ->
+        foot = "Nobody can reset it. If you forget it, the app's data must be removed and comes back only from your backup.", word = "code", note = null, dye = LOCK_DYE) { code, wrong ->
         when (first) { null -> first = code; code -> { busy = true; scope.launch { try { onCode(code) } catch (x: CancellationException) { throw x } catch (x: Exception) { wrong(explain(x)) } finally { busy = false } } }; else -> { first = null; wrong("The two codes differ. Start again.") } }
     }
 }

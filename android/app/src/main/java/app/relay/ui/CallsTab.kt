@@ -1,5 +1,12 @@
 package app.relay.ui
 
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -59,18 +66,25 @@ fun CallsTab() {
     val full = remember(seen) { access.fullScreen }
     // Calls in groups that go on without this phone: one line each, with the way in.
     val open = going.values.filter { l -> l.until > SystemClock.elapsedRealtime() && mine?.let { it.chat == l.chat && it.stage != app.relay.calls.Stage.OVER } != true }.sortedByDescending { it.at }
+    // The threads of the calls are drawn out one after another when the place is opened.
+    val still = Ui.still; val drawn = remember { Animatable(if (still) 1f else 0f) }
+    LaunchedEffect(list != null) { if (list != null && drawn.value < 1f) drawn.animateTo(1f, tween(760, 80, LinearEasing)) }
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize()) {
-            HomeBar("Calls") { if (all?.isNotEmpty() == true) Menu(listOf(MenuItem("Delete the call history", R.drawable.ic_delete, true) { clear = true })) }
-            if (!full) Nudge(R.drawable.ic_call, "Calls cannot show when locked", "Android does not allow it at the moment. Allow it, so a call fills the screen while the phone is locked.") { access.askFullScreen() }
-            open.forEach { l -> Going(l) { call(l.chat, false) } }
-            if (all?.isNotEmpty() == true) Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), Arrangement.spacedBy(8.dp)) { Chip("All", !missed) { missed = false }; Chip("Missed", missed) { missed = true } }
-            when {
-                list == null -> Skeleton()
-                all!!.isEmpty() && open.isNotEmpty() -> Unit
-                all!!.isEmpty() -> Empty("No calls yet", "Voice and video calls go straight from phone to phone, encrypted.", action = "New call", scene = Bare.COIL) { new = true }
-                list.isEmpty() -> Empty("Nothing missed", "Calls you did not answer appear here.", scene = Bare.COIL)
-                else -> LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 96.dp)) { items(list.take(most), { it.call.id }) { x -> CallLine(x, moment(c, x.call.startedAt), { nav.go(Page.Info(x.call.chat)) }) { call(x.call.chat, x.call.video) } }; if (all!!.size > most) item { Button("Show more", Modifier.padding(16.dp), Btn.TONAL) { most += MANY_CALLS } } }
+        HomeStage(Spot.CALLS, actions = { if (all?.isNotEmpty() == true) Menu(listOf(MenuItem("Delete the call history", R.drawable.ic_delete, true) { clear = true })) }) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = HEM_ROOM, bottom = 96.dp)) {
+                if (!full) item("screen") { Nudge(R.drawable.ic_call, "Calls cannot show when locked", "Android does not allow it at the moment. Allow it, so a call fills the screen while the phone is locked.") { access.askFullScreen() } }
+                items(open, { "live" + it.chat }) { l -> Going(l) { call(l.chat, false) } }
+                if (all?.isNotEmpty() == true) item("chips") { Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), Arrangement.spacedBy(8.dp)) { Chip("All", !missed) { missed = false }; Chip("Missed", missed) { missed = true } } }
+                when {
+                    list == null -> item("wait") { Skeleton() }
+                    all!!.isEmpty() && open.isNotEmpty() -> Unit
+                    all!!.isEmpty() -> item("none") { Empty("No calls yet", "Voice and video calls go straight from phone to phone, encrypted.", Modifier.heightIn(max = placeHigh(520.dp)), action = "New call", scene = Bare.COIL) { new = true } }
+                    list.isEmpty() -> item("none") { Empty("Nothing missed", "Calls you did not answer appear here.", Modifier.heightIn(max = placeHigh(460.dp)), scene = Bare.COIL) }
+                    else -> {
+                        itemsIndexed(list.take(most), { _, x -> x.call.id }) { i, x -> CallLine(x, moment(c, x.call.startedAt), { ((drawn.value * 1.6f) - minOf(i, 8) * 0.075f).coerceIn(0f, 1f) }, Modifier.leads("call/${x.call.chat}"), { nav.go(Page.Info(x.call.chat)) }) { call(x.call.chat, x.call.video) } }
+                        if (all!!.size > most) item("more") { Button("Show more", Modifier.padding(16.dp), Btn.TONAL) { most += MANY_CALLS } }
+                    }
+                }
             }
         }
         if (all?.isNotEmpty() == true) Fab(R.drawable.ic_call, "New call", Modifier.align(Alignment.BottomEnd).padding(16.dp)) { new = true }
@@ -90,13 +104,21 @@ private fun Going(l: Live, onJoin: () -> Unit) = Row(Modifier.fillMaxWidth().cli
     if (!l.full) Button("Join", small = true, icon = if (l.video) R.drawable.ic_videocam else R.drawable.ic_call, onClick = onJoin)
 }
 
+/** How long a call lasted, as the length of its thread: a minute is clearly more than nothing, and an hour goes across the page. */
+internal fun spanOf(millis: Long): Float = (kotlin.math.ln(1f + millis / 1000f) / kotlin.math.ln(3_601f)).coerceIn(0.10f, 1f)
+
 @Composable
-private fun CallLine(x: CallItem, time: String, onOpen: () -> Unit, onCall: () -> Unit) { val hue = dyeOf(x.call.chat).solid; val c = Ui.c; Row(Modifier.fillMaxWidth().clickable(onClickLabel = "Details", onClick = onOpen).drawBehind {
-    // The calls of a day hang on one thread; an open knot is a call nobody answered.
-    val at = 22.dp.toPx(); val far = if (x.call.end == CallEnd.MISSED) c.danger else hue
-    thread(Offset(at, 0f), Offset(at, size.height), c.lineStrong, 2.dp.toPx())
-    knot(Offset(at, size.height / 2), far, c.bg, 5.dp.toPx(), open = x.call.end == CallEnd.MISSED)
-}.heightIn(min = 76.dp).padding(start = 40.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+private fun CallLine(x: CallItem, time: String, drawn: () -> Float, modifier: Modifier, onOpen: () -> Unit, onCall: () -> Unit) { val hue = dyeOf(x.call.chat).solid; val c = Ui.c; Row(modifier.fillMaxWidth().clickable(onClickLabel = "Details", onClick = onOpen).drawBehind {
+    // Each call is a thread: it comes in from the left when they called and goes out to the right when you did, as long as you talked. A missed one is torn.
+    val torn = x.call.end == CallEnd.MISSED; val y = size.height - 8.dp.toPx(); val u = Film.enter.transform(drawn())
+    val talked = if (x.call.answeredAt > 0) maxOf(x.call.endedAt - x.call.answeredAt, 0) else 0
+    val far = (if (torn) 0.24f else spanOf(talked)) * (size.width - 28.dp.toPx()) * u; if (far < 1f) return@drawBehind
+    val way = if (x.call.mine) -1f else 1f; val from = if (x.call.mine) size.width + 4.dp.toPx() else -4.dp.toPx(); val end = Offset(from + way * far, y)
+    val sag = 5.dp.toPx() * (1f - 0.6f * u); val w = 5.5.dp.toPx(); val dye = if (torn) c.danger else hue
+    cord(Path().apply { moveTo(from, y - sag); quadraticTo(from + way * far * 0.5f, y + sag, end.x, end.y) }, dye, w, false)
+    if (torn) for (i in -2..2) drawPath(Path().apply { moveTo(end.x - way * w, end.y); quadraticTo(end.x + way * 7.dp.toPx(), end.y + i * 1.dp.toPx(), end.x + way * (17 - 2 * kotlin.math.abs(i)).dp.toPx() * u, end.y + (i * 3.6f + 1f).dp.toPx()) }, dye, style = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round))
+    else knot(end, dye, c.bg, 6.dp.toPx(), open = talked == 0L)
+}.heightIn(min = 88.dp).padding(start = 20.dp, end = 4.dp, top = 8.dp, bottom = 20.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
     val k = x.call
     val missed = k.end == CallEnd.MISSED
     Avatar(k.chat, x.title, x.avatar, 52.dp)

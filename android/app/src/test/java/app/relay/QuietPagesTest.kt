@@ -62,13 +62,15 @@ class QuietPagesTest {
     /** Whether the clock and the battery are drawn dark, for light ground. */
     private fun darkSigns(): Boolean { var x = false; rule.runOnUiThread { val w = rule.activity.window; x = WindowCompat.getInsetsController(w, w.decorView).isAppearanceLightStatusBars }; return x }
 
-    /** The start stands on dyed cloth: the clock is light there, and dark again on the paper of the list. */
+    /** The start and the places stand under dyed cloth: the clock is light there, and dark again on a page of paper. */
     @Test @Config(qualifiers = "+notnight") fun theClockCanBeReadOnTheClothOfTheStart() {
         rule.see("Begin"); rule.waitForIdle()
         assertFalse("light signs on the cloth", darkSigns())
         rule.shot("quiet-start-day")
         begin(friend = false)
-        rule.holds("dark signs on paper") { darkSigns() }
+        rule.holds("light signs on the cloth of the list") { !darkSigns() }
+        rule.runOnUiThread { rule.activity.nav!!.go(Page.NewChat) }; rule.holds("dark signs on paper") { darkSigns() }
+        rule.runOnUiThread { rule.activity.nav!!.back() }; rule.holds("light again") { !darkSigns() }
     }
 
     /** On a small phone the first thing to do, inviting somebody, lay under the bar of places and had to be found by scrolling. */
