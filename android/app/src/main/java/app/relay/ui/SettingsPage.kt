@@ -364,6 +364,11 @@ private fun StoragePart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     Say("Abroad, while the phone is roaming, only voice messages load by themselves.", Type.bodySmall, Modifier.padding(horizontal = 20.dp, vertical = 8.dp), Ui.c.text2)
     Section("Sending")
     Card { Toggle("Always send in HD", "Larger photos and sharper videos. They take longer and use more data. You can also choose HD for one sending, on the page before it goes.", s.bestQuality, icon = R.drawable.ic_hd) { on -> set { it.copy(bestQuality = on) } } }
+    Section("Received photos and videos")
+    val copy = app.relay.work.rememberMayCopy { set { it.copy(saveMedia = a.engine.now()) } }
+    Card { Toggle("Save to the phone's gallery", "What arrives from now on is copied there. Other apps can read the copies, and they stay when a message is deleted. Never what can be viewed once or disappears, and nothing of hidden chats. Each chat can have its own choice.", s.saveMedia > 0, icon = R.drawable.ic_save) { on -> if (on) copy() else set { it.copy(saveMedia = 0) } } }
+    Section("Choosing")
+    OwnWindows()
     which?.let { wifi ->
         Sheet({ which = null }) {
             Say(if (wifi) "On Wi-Fi" else "On mobile data", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))

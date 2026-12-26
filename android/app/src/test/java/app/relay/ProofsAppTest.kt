@@ -160,7 +160,7 @@ class ProofsAppTest {
 
     /** Files picked from the gallery, the way Android hands them back. */
     private fun pick(vararg uris: Uri) {
-        rule.tap("Attach"); rule.tap("Gallery")
+        rule.toAndroidsPictures()
         var i: Intent? = null
         rule.waitUntil(10_000) { rule.waitForIdle(); i = shadowOf(rule.activity).nextStartedActivityForResult?.intent; i != null }
         val data = if (uris.size == 1) Intent().setData(uris[0]) else Intent().apply { clipData = ClipData.newRawUri("", uris[0]).apply { uris.drop(1).forEach { addItem(ClipData.Item(it)) } } }

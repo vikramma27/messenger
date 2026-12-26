@@ -415,6 +415,9 @@ interface Dao {
         WHERE m.deleted=0 AND m.away=0 AND f.once=0 AND h.locked=0 AND INSTR(LOWER(f.name), LOWER(:text))>0 ORDER BY m.at DESC LIMIT :most""") fun findFiles(text: String, most: Int): List<FileItem>
     @Query("""SELECT f.*, m.at at, m.chat chat, m.sender sender, m.body body FROM FileRow f JOIN Message m ON m.guid=f.message
         WHERE m.deleted=0 AND m.away=0 AND f.once=0 AND m.chat=:chat AND f.kind IN (0,1) ORDER BY m.at, f.id""") fun looksFlow(chat: String): Flow<List<FileItem>>
+    /** Received photos and videos that are on this phone, may be looked at more than once and stay. */
+    @Query("""SELECT f.*, m.at at, m.chat chat, m.sender sender, m.body body FROM FileRow f JOIN Message m ON m.guid=f.message
+        WHERE m.mine=0 AND m.deleted=0 AND m.away=0 AND m.timer=0 AND m.expiresAt=0 AND f.once=0 AND f.kind IN (0,1) AND f.state=2 AND m.at>=:since ORDER BY m.at, f.id""") fun arrivedFlow(since: Long): Flow<List<FileItem>>
     @Query("SELECT * FROM Message WHERE (:chat IS NULL AND chat $SHOWN OR chat=:chat) AND deleted=0 AND $HERE AND kind=0 AND body LIKE '%http%://%' ORDER BY at DESC LIMIT :most") fun linksFlow(chat: String?, most: Int): Flow<List<Message>>
     @Query("SELECT h.* FROM Chat h JOIN Member m ON m.chat=h.id WHERE m.who=:who AND h.`left`=0 AND h.locked=0") fun groupsWith(who: String): Flow<List<Chat>>
     @Query("SELECT * FROM FileRow WHERE id=:id") fun fileFlow(id: Long): Flow<FileRow?>

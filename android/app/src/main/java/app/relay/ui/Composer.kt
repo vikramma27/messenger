@@ -6,7 +6,6 @@ import android.view.ContextThemeWrapper
 import android.view.inputmethod.EditorInfo
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
@@ -752,9 +751,11 @@ private fun AttachSheet(chat: String, onClose: () -> Unit, onShelf: () -> Unit, 
     // Held on to, so that what was picked can still be read when Android ended the app meanwhile; let go once sent or closed.
     val c = LocalContext.current
     fun held(all: List<Uri>) = all.onEach { hold(c, it, true) }
-    val media = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(20)) { lock.returned(it.isNotEmpty()); onClose(); if (it.isNotEmpty()) onFiles(held(it), false) }
+    val camera = { onClose(); onCamera?.invoke() ?: nav.go(Page.Camera(chat)) }
+    val media = rememberGallery(20, films = true, onCamera = camera) { onClose(); onFiles(held(it), false) }
     val docs = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { lock.returned(it.isNotEmpty()); onClose(); if (it.isNotEmpty()) onFiles(held(it.take(20)), true) }
     val sound = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { lock.returned(it.isNotEmpty()); onClose(); if (it.isNotEmpty()) onFiles(held(it.take(20)), false) }
+    if (media.front) return // it lies in a window of its own; this one is there again when nothing was chosen
     when (part) {
         "poll" -> return PollSheet(chat, onClose)
         "list" -> return NewSharedSheet(chat, onClose = onClose)
@@ -766,8 +767,8 @@ private fun AttachSheet(chat: String, onClose: () -> Unit, onShelf: () -> Unit, 
     }
     Sheet(onClose, own = true) {
         val all = listOf(
-            Way("Gallery", R.drawable.ic_photo_library) { lock.trip(); media.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
-            Way("Camera", R.drawable.ic_photo_camera) { onClose(); onCamera?.invoke() ?: nav.go(Page.Camera(chat)) },
+            Way("Gallery", R.drawable.ic_photo_library) { media.open() },
+            Way("Camera", R.drawable.ic_photo_camera) { camera() },
             Way("Document", R.drawable.ic_description) { lock.trip(); docs.launch(arrayOf("*/*")) },
             Way("Location", R.drawable.ic_location_on) { onClose(); nav.go(Page.PickPlace(chat)) },
             Way("Contact", R.drawable.ic_contact) { onClose(); nav.go(Page.GiveCard(chat)) },

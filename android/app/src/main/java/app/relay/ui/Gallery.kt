@@ -1,0 +1,428 @@
+package app.relay.ui
+
+import android.Manifest
+import android.content.ContentUris
+import android.content.Context
+import android.database.ContentObserver
+import android.graphics.Bitmap
+import android.net.Uri
+import android.os.Build
+import android.os.CancellationSignal
+import android.os.Handler
+import android.os.Looper
+import android.provider.MediaStore
+import android.util.LruCache
+import android.util.Size
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.toMutableStateList
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import app.relay.R
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.transform
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import java.util.concurrent.Executors
+import kotlin.coroutines.resume
+import kotlin.math.roundToInt
+
+// ---- choosing from the pictures of this phone, in the app itself
+
+/** How much of the phone's pictures Android lets this app see. */
+internal enum class PhotoSight { NONE, SOME, ALL }
+
+/** The choice between the app's own windows and Android's, for photos and for the address book. Kept on this phone. */
+internal object Ways {
+    const val PHOTOS = "photos"
+    const val PEOPLE = "people"
+    private fun prefs(c: Context) = c.getSharedPreferences("windows", Context.MODE_PRIVATE)
+    /** Somebody said no, to us or to Android: from then on Android's window opens at once, and nobody is asked again. */
+    fun refused(c: Context, what: String) = prefs(c).getBoolean(what, false)
+    fun refuse(c: Context, what: String, no: Boolean) = prefs(c).edit().putBoolean(what, no).apply()
+
+    val photoRights: Array<String> = when {
+        Build.VERSION.SDK_INT >= 34 -> arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
+        Build.VERSION.SDK_INT >= 33 -> arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO)
+        else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+    }
+    fun sight(c: Context): PhotoSight {
+        fun has(p: String) = ContextCompat.checkSelfPermission(c, p) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        return when {
+            Build.VERSION.SDK_INT < 33 -> if (has(Manifest.permission.READ_EXTERNAL_STORAGE)) PhotoSight.ALL else PhotoSight.NONE
+            has(Manifest.permission.READ_MEDIA_IMAGES) || has(Manifest.permission.READ_MEDIA_VIDEO) -> PhotoSight.ALL
+            Build.VERSION.SDK_INT >= 34 && has(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) -> PhotoSight.SOME
+            else -> PhotoSight.NONE
+        }
+    }
+}
+
+/** One picture or film of the phone: only what the grid needs, so that a hundred thousand of them are a few megabytes. */
+@Immutable
+internal class Shot(val id: Long, val film: Boolean, val millis: Long, val at: Long, val album: Long) {
+    val uri: Uri get() = ContentUris.withAppendedId(if (film) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id)
+}
+@Immutable internal class Album(val id: Long, val name: String, val count: Int, val cover: Shot)
+/** Everything there is, the newest first. */
+@Immutable
+internal class Shots(val all: List<Shot>, private val names: Map<Long, String>) {
+    /** The folders of the phone, the one with the newest picture first. */
+    val albums: List<Album> by lazy(LazyThreadSafetyMode.PUBLICATION) { all.groupBy { it.album }.map { (id, l) -> Album(id, names[id].orEmpty().ifEmpty { "Other" }, l.size, l.first()) } }
+}
+
+internal object PhonePictures {
+    private val FILES: Uri get() = MediaStore.Files.getContentUri("external")
+    private const val SOON = 4_000
+
+    /** What is there now, and again each time something changes: a picture taken a moment ago appears by itself. */
+    fun watch(c: Context, films: Boolean): Flow<Shots> = callbackFlow {
+        val eye = object : ContentObserver(Handler(Looper.getMainLooper())) { override fun onChange(self: Boolean) { trySend(Unit) } }
+        c.contentResolver.registerContentObserver(FILES, true, eye)
+        c.contentResolver.registerContentObserver(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, true, eye)
+        if (films) c.contentResolver.registerContentObserver(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, true, eye)
+        awaitClose { c.contentResolver.unregisterContentObserver(eye) }
+    }.onStart { emit(Unit) }.conflate().transform { read(c, films) { emit(it) }; delay(500) }.flowOn(Dispatchers.IO) // a camera that takes ten in a second is one change
+
+    /** [show] gets the first ones at once when there are very many, and then all of them. */
+    suspend fun read(c: Context, films: Boolean, show: suspend (Shots) -> Unit) {
+        val names = HashMap<Long, String>(); val all = ArrayList<Shot>()
+        val what = if (films) "media_type IN (1,3)" else "media_type = 1"
+        try {
+            c.contentResolver.query(FILES, arrayOf("_id", "media_type", "duration", "datetaken", "date_modified", "bucket_id", "bucket_display_name"), what, null, "date_modified DESC, _id DESC")?.use { q ->
+                all.ensureCapacity(q.count)
+                while (q.moveToNext()) {
+                    val album = q.getLong(5); if (album !in names) names[album] = q.getString(6).orEmpty()
+                    all += Shot(q.getLong(0), q.getInt(1) == 3, q.getLong(2), q.getLong(3).takeIf { it > 0 } ?: (q.getLong(4) * 1000), album)
+                    if (all.size == 300 && q.count > SOON) show(Shots(all.sortedByDescending { it.at }, HashMap(names)))
+                }
+            }
+        } catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (_: Exception) { } // the right was taken away meanwhile, or the phone's list is being made anew: what is there is shown
+        all.sortByDescending { it.at }; show(Shots(all, names))
+    }
+}
+
+/** The small pictures of the grid. Made on threads of their own, at most four at once; what has left the screen is not made any more. */
+internal class Thumbs(private val c: Context, side: Int) {
+    private val side = side.coerceIn(192, 640)
+    private val room = (Runtime.getRuntime().maxMemory() / 8).coerceIn(8L shl 20, 64L shl 20).toInt()
+    private val kept = object : LruCache<Long, ImageBitmap>(room) { override fun sizeOf(key: Long, value: ImageBitmap) = value.width * value.height * 4 }
+    private val hands = Executors.newFixedThreadPool(4) { r -> Thread({ android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND); r.run() }, "thumb") }
+
+    fun known(s: Shot): ImageBitmap? = kept.get(s.mark)
+    suspend fun get(s: Shot): ImageBitmap? = known(s) ?: suspendCancellableCoroutine { k ->
+        val stop = CancellationSignal()
+        val job = hands.submit { if (!stop.isCanceled) k.resume(runCatching { make(s, stop) }.getOrNull()?.asImageBitmap()?.also { it.prepareToDraw(); kept.put(s.mark, it) }) }
+        k.invokeOnCancellation { stop.cancel(); job.cancel(false) }
+    }
+    @Suppress("DEPRECATION")
+    private fun make(s: Shot, stop: CancellationSignal): Bitmap? = if (Build.VERSION.SDK_INT >= 29) c.contentResolver.loadThumbnail(s.uri, Size(side, side), stop)
+        else if (s.film) MediaStore.Video.Thumbnails.getThumbnail(c.contentResolver, s.id, MediaStore.Video.Thumbnails.MINI_KIND, null) else MediaStore.Images.Thumbnails.getThumbnail(c.contentResolver, s.id, MediaStore.Images.Thumbnails.MINI_KIND, null)
+    fun close() { hands.shutdownNow(); kept.evictAll() }
+}
+
+/** Opens the way to the pictures. [front]: our own window for it is open; another sheet steps back so long. */
+@Stable
+class Gallery internal constructor(private val go: () -> Unit, private val there: () -> Boolean) { fun open() = go(); val front get() = there() }
+
+/**
+ * Choosing pictures, and [films] where they are wanted, up to [most] of them, in the order they were touched. The app's own gallery; whoever does not
+ * let it see the photos gets Android's window. [onCamera]: a tile of its own that leads to the camera. [onNothing]: it was closed without a choice.
+ */
+@Composable
+fun rememberGallery(most: Int = 1, films: Boolean = false, onCamera: (() -> Unit)? = null, onNothing: () -> Unit = {}, onPicked: (List<Uri>) -> Unit): Gallery {
+    val c = LocalContext.current
+    val lock = LocalActs.current.graph.lock
+    val got by rememberUpdatedState(onPicked); val none by rememberUpdatedState(onNothing); val shoot by rememberUpdatedState(onCamera)
+    var asks by rememberSaveable { mutableStateOf(false) }
+    var shown by rememberSaveable { mutableStateOf(false) }
+    // Gone to pick, as to the camera: a hidden chat stays open for it (see Conversation), the lock decides on the way back.
+    val one = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { u -> lock.returned(u != null); if (u != null) got(listOf(u)) else none() }
+    val many = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(most.coerceAtLeast(2))) { lock.returned(it.isNotEmpty()); if (it.isNotEmpty()) got(it.take(most)) else none() }
+    fun androids() {
+        val r = PickVisualMediaRequest(if (films) ActivityResultContracts.PickVisualMedia.ImageAndVideo else ActivityResultContracts.PickVisualMedia.ImageOnly)
+        lock.trip()
+        try { if (most > 1) many.launch(r) else one.launch(r) } catch (_: android.content.ActivityNotFoundException) { lock.stayed(); none() }
+    }
+    val right = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        lock.returned(true) // the question belongs to this app, whatever the answer is
+        if (Ways.sight(c) != PhotoSight.NONE) shown = true else { Ways.refuse(c, Ways.PHOTOS, true); androids() }
+    }
+    if (asks) AskSight(Bare.FRAMES, "Show your photos here?", "Then you choose in this app: with albums, in your order, and a large look when you hold one. Your photos stay on this phone; only what you send leaves it, encrypted. Android asks you next.",
+        "Show my photos", { asks = false; none() }, { asks = false; Ways.refuse(c, Ways.PHOTOS, true); androids() }) { asks = false; lock.trip(); right.launch(Ways.photoRights) }
+    if (shown) GallerySheet(most, films, shoot?.let { s -> { shown = false; s() } }, { shown = false; none() }) { shown = false; got(it) }
+    return remember { Gallery({ if (Ways.refused(c, Ways.PHOTOS)) androids() else if (Ways.sight(c) == PhotoSight.NONE) asks = true else shown = true }, { asks || shown }) }
+}
+
+/** Our own words before Android's question: what for, what stays here, and the other way. */
+@Composable
+internal fun AskSight(sign: Bare, title: String, words: String, yes: String, onClose: () -> Unit, onOther: () -> Unit, onYes: () -> Unit) = Sheet(onClose) {
+    BareSign(sign, Modifier.fillMaxWidth().height(120.dp))
+    Column(Modifier.padding(horizontal = 24.dp), Arrangement.spacedBy(12.dp)) {
+        Say(title, Type.headline, Modifier.semantics { heading() })
+        Say(words, Type.body, color = Ui.c.text2)
+        Button(yes, Modifier.padding(top = 6.dp), onClick = onYes)
+        Button("Use Android's window", kind = Btn.OUTLINE, onClick = onOther)
+    }
+}
+
+@Composable
+private fun GallerySheet(most: Int, films: Boolean, onCamera: (() -> Unit)?, onClose: () -> Unit, onPicked: (List<Uri>) -> Unit) = Sheet(onClose, own = true, flush = true) {
+    GalleryOwn(most, films, onCamera, onClose, onPicked)
+}
+
+@Composable
+internal fun GalleryOwn(most: Int, films: Boolean, onCamera: (() -> Unit)?, onClose: () -> Unit, onPicked: (List<Uri>) -> Unit) {
+    val c = LocalContext.current
+    val acts = LocalActs.current
+    var again by remember { mutableStateOf(0) } // Android shows more, or less, than before
+    val seen by produceState<Shots?>(null, films, again) { PhonePictures.watch(c, films).collect { value = it } }
+    val some = remember(again) { Ways.sight(c) == PhotoSight.SOME }
+    val more = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { acts.graph.lock.returned(true); if (Ways.sight(c) == PhotoSight.NONE) onClose() else again++ }
+    var album by rememberSaveable { mutableStateOf<Long?>(null) }
+    var folders by rememberSaveable { mutableStateOf(false) }
+    val picked = rememberSaveable(saver = listSaver<MutableList<Long>, Long>({ it.toList() }, { it.toMutableStateList() })) { mutableStateListOf() } // films below zero: pictures and films have numbers of their own
+    var look by rememberSaveable { mutableStateOf<Long?>(null) }
+    val all = seen?.all.orEmpty()
+    val list = remember(seen, album) { album?.let { a -> all.filter { it.album == a } } ?: all }
+    LaunchedEffect(seen) { val s = seen ?: return@LaunchedEffect; if (picked.isNotEmpty()) { val there = s.all.mapTo(HashSet()) { it.mark }; picked.retainAll { it in there } }; if (album != null && s.albums.none { it.id == album }) album = null }
+    val name = album?.let { a -> seen?.albums?.find { it.id == a }?.name } ?: if (films) "All photos and videos" else "All photos"
+    fun give(marks: List<Long>) { val by = all.associateBy { it.mark }; marks.mapNotNull(by::get).map { it.uri }.takeIf { it.isNotEmpty() }?.let(onPicked) }
+    fun touch(s: Shot) {
+        if (most == 1) return give(listOf(s.mark))
+        if (!picked.remove(s.mark)) { if (picked.size < most) picked += s.mark else acts.say("Up to $most at once.") }
+    }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val across = maxOf(3, (maxWidth / 132.dp).toInt())
+        val side = with(LocalDensity.current) { (maxWidth / across).roundToPx() }
+        val thumbs = remember(side) { Thumbs(c.applicationContext, side * 5 / 4) }
+        DisposableEffect(thumbs) { onDispose { thumbs.close() } }
+        Column(Modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconBtn(R.drawable.ic_close, "Close", onClick = onClose)
+                Row(Modifier.weight(1f).heightIn(min = 48.dp).clip(Shape.s).clickable(enabled = (seen?.albums?.size ?: 0) > 0, onClickLabel = if (folders) "Show the pictures" else "Choose an album", role = Role.Button) { folders = !folders }.padding(horizontal = 8.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+                    Whole(name, Type.title, Modifier.weight(1f, false).semantics { heading() })
+                    val turn by animateFloatAsState(if (folders) 180f else 0f, if (Ui.still) androidx.compose.animation.core.snap() else Motion.soft(), label = "albums")
+                    Glyph(R.drawable.ic_keyboard_arrow_down, Modifier.graphicsLayer { rotationZ = turn }, 22.dp, Ui.c.text2)
+                }
+            }
+            if (some) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                Say("You let the app see some photos only.", Type.bodySmall, Modifier.weight(1f), Ui.c.text2)
+                Button("Choose more", kind = Btn.TONAL, small = true) { acts.graph.lock.trip(); more.launch(Ways.photoRights) }
+            }
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                if (folders) Folders(seen?.albums.orEmpty(), all, if (films) "All photos and videos" else "All photos", thumbs) { album = it; folders = false }
+                else if (seen != null && list.isEmpty() && onCamera == null) Empty("Nothing here yet", if (some) "None of the photos you let the app see is still on this phone." else if (films) "The photos and videos of this phone appear here." else "The photos of this phone appear here.", scene = Bare.FRAMES)
+                else Woven(list, across, most, picked, thumbs, seen == null, onCamera, album, { look = it.mark }, ::touch)
+            }
+            if (most > 1 && picked.isNotEmpty() && !folders) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                Say("${picked.size} of $most", Type.label, Modifier.weight(1f), Ui.c.text2)
+                Button("Next", small = true) { give(picked.toList()) }
+            }
+        }
+        BackHandler(folders) { folders = false }
+    }
+    look?.let { mark -> LargeLook(list, mark, most, picked, { look = null }, { s -> touch(s); if (most == 1) look = null }) }
+}
+
+/** Pictures and films are counted apart by the phone and may have the same number. */
+internal val Shot.mark get() = if (film) -id else id
+
+/** The pictures lie between threads: down the whole page they are drawn once, across they belong to their row and go over one thread and under the next. */
+@Composable
+private fun Woven(list: List<Shot>, across: Int, most: Int, picked: List<Long>, thumbs: Thumbs, loading: Boolean, onCamera: (() -> Unit)?, album: Long?, onHold: (Shot) -> Unit, onTap: (Shot) -> Unit) {
+    val grid = rememberSaveable(album, saver = LazyGridState.Saver) { LazyGridState() }
+    val line = Ui.c.lineStrong; val gap = 6.dp; val first = if (onCamera != null) 1 else 0
+    val top = list.firstOrNull()?.mark
+    LaunchedEffect(top) { if (onCamera == null && grid.firstVisibleItemIndex <= 1 && !grid.isScrollInProgress) grid.requestScrollToItem(0) } // a new one is seen, not hidden above the edge
+    Box(Modifier.fillMaxSize()) {
+        LazyVerticalGrid(GridCells.Fixed(across), Modifier.fillMaxSize().drawBehind {
+            val cell = (size.width - gap.toPx() * (across + 1)) / across
+            for (k in 1 until across) { val x = gap.toPx() * (k + 0.5f) + cell * k; drawLine(line, Offset(x, 0f), Offset(x, size.height), 1.6.dp.toPx()) }
+        }, grid, PaddingValues(6.dp), horizontalArrangement = Arrangement.spacedBy(gap), verticalArrangement = Arrangement.spacedBy(gap)) {
+            if (onCamera != null) item("camera", contentType = "camera") { CameraTile(Modifier.weft(0, across, line, gap), onCamera) }
+            if (loading && list.isEmpty()) items(across * 6, contentType = { "empty" }) { i -> Box(Modifier.weft(i + first, across, line, gap).aspectRatio(1f).background(Ui.c.surface2, Shape.xs)) }
+            itemsIndexed(list, { _, s -> s.mark }, contentType = { _, _ -> "shot" }) { i, s -> Patch(s, i + first, across, most, picked, thumbs, line, gap, onHold, onTap) }
+        }
+        if (list.size > across * 24) Runner(grid, list, first)
+    }
+}
+
+/** The thread below a picture, over or under the ones that run down. Only two lines, so nothing has to be kept for it. */
+private fun Modifier.weft(i: Int, across: Int, line: Color, gap: androidx.compose.ui.unit.Dp) = drawBehind {
+    val col = i % across; val row = i / across; val half = gap.toPx() / 2; val y = size.height + half; val clear = 3.dp.toPx()
+    val from = if (col == 0) -half * 2 else if ((row + col) % 2 == 0) -half else -half + clear // at its left
+    val to = if (col == across - 1) size.width + half * 2 else if ((row + col + 1) % 2 == 0) size.width + half else size.width + half - clear
+    drawLine(line, Offset(from, y), Offset(to, y), 1.6.dp.toPx())
+}
+
+/** The middle of [b], filling the place, like a picture behind a mount. */
+private fun DrawScope.mounted(b: ImageBitmap) {
+    val n = minOf(b.width, b.height)
+    drawImage(b, IntOffset((b.width - n) / 2, (b.height - n) / 2), IntSize(n, n), dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()))
+}
+
+@Composable
+private fun Patch(s: Shot, i: Int, across: Int, most: Int, picked: List<Long>, thumbs: Thumbs, line: Color, gap: androidx.compose.ui.unit.Dp, onHold: (Shot) -> Unit, onTap: (Shot) -> Unit) {
+    val pic = remember(s.mark) { mutableStateOf(thumbs.known(s)) }
+    var bad by remember(s.mark) { mutableStateOf(false) }
+    LaunchedEffect(s.mark) { if (pic.value == null) { delay(40); pic.value = thumbs.get(s); bad = pic.value == null } } // what only flies past is never begun
+    val n = picked.indexOf(s.mark) + 1
+    val c = Ui.c; val dye = Ui.dye.solid; val haptic = haptics()
+    val small = animateFloatAsState(if (n > 0) 0.84f else 1f, if (Ui.still) androidx.compose.animation.core.snap() else Motion.soft(), label = "picked")
+    Box(Modifier.weft(i, across, line, gap).aspectRatio(1f)
+        .combinedClickable(role = if (most > 1) Role.Checkbox else Role.Button, onLongClickLabel = "Look closer", onLongClick = { haptic.play(Tap.LONG); onHold(s) }, onClickLabel = if (n > 0) "Leave it out" else "Choose") { haptic.play(Tap.PICK); onTap(s) }
+        .semantics(mergeDescendants = true) { contentDescription = (if (s.film) "Video, ${length(s.millis)}, " else "Photo, ") + day(s.at); if (most > 1) selected = n > 0; if (n > 0) stateDescription = "Number $n" }) {
+        Box(Modifier.fillMaxSize().drawBehind { if (small.value < 1f) drawRoundRect(dye, cornerRadius = CornerRadius(6.dp.toPx()), style = Stroke(1.6.dp.toPx(), pathEffect = seam())) }
+            .graphicsLayer { scaleX = small.value; scaleY = small.value }.clip(Shape.xs).drawBehind { val b = pic.value; if (b != null) mounted(b) else drawRect(c.surface2) })
+        if (bad) Glyph(R.drawable.ic_image, Modifier.align(Alignment.Center), tint = c.text3)
+        if (s.film) Say(length(s.millis), Type.meta, Modifier.align(Alignment.BottomEnd).padding(6.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 6.dp, vertical = 1.dp), Color.White, 1)
+        if (most > 1) Box(Modifier.align(Alignment.TopStart).padding(6.dp).size(26.dp).clip(Shape.full).background(if (n > 0) c.ink else Color.Black.copy(alpha = 0.22f)).border(2.dp, Color.White, Shape.full), Alignment.Center) { if (n > 0) Whole("$n", Type.label, color = c.onInk, least = 0.5f) }
+    }
+}
+
+@Composable
+private fun CameraTile(modifier: Modifier, onCamera: () -> Unit) = Box(modifier.aspectRatio(1f).clip(Shape.xs).cloth(Ui.dye.cloth).clickable(role = Role.Button, onClickLabel = "Open the camera", onClick = onCamera).semantics { contentDescription = "Camera" }, Alignment.Center) {
+    Glyph(R.drawable.ic_photo_camera, size = 32.dp, tint = Ui.dye.onCloth)
+}
+
+/** Ten thousand pictures are a long way: a knot at the edge is drawn along the whole of them and says the month it stands at. */
+@Composable
+private fun BoxScope.Runner(grid: LazyGridState, list: List<Shot>, first: Int) {
+    val scope = rememberCoroutineScope(); val now by rememberUpdatedState(list)
+    var held by remember { mutableStateOf(false) }; var near by remember { mutableStateOf(false) }
+    LaunchedEffect(grid.isScrollInProgress, held) { if (grid.isScrollInProgress || held) near = true else { delay(1_400); near = false } }
+    val share by remember(grid) { derivedStateOf { val seen = grid.layoutInfo.visibleItemsInfo.size; (grid.firstVisibleItemIndex.toFloat() / (grid.layoutInfo.totalItemsCount - seen).coerceAtLeast(1)).coerceIn(0f, 1f) } }
+    val seen = animateFloatAsState(if (near) 1f else 0f, androidx.compose.animation.core.tween(if (Ui.still) 0 else 200), label = "runner")
+    val c = Ui.c; val dye = Ui.dye.solid
+    fun go(to: Float) { val n = grid.layoutInfo.totalItemsCount; if (n > 0) scope.launch { grid.scrollToItem((to.coerceIn(0f, 1f) * (n - 1)).roundToInt()) } }
+    BoxWithConstraints(Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(vertical = 12.dp)) {
+        val way = constraints.maxHeight - with(LocalDensity.current) { 56.dp.toPx() }
+        if (near) Row(Modifier.align(Alignment.TopEnd).offset { IntOffset(0, (share * way).roundToInt()) }.graphicsLayer { alpha = seen.value }, verticalAlignment = Alignment.CenterVertically) {
+            if (held) { val at = now.getOrNull((grid.firstVisibleItemIndex - first).coerceAtLeast(0))?.at; if (at != null) Say(worded(at, "MMMMy"), Type.label, Modifier.background(c.text, Shape.s).padding(horizontal = 12.dp, vertical = 8.dp), c.bg, 1) }
+            Box(Modifier.size(44.dp, 56.dp).pointerInput(Unit) {
+                var at = 0f
+                detectVerticalDragGestures(onDragStart = { at = share * way; held = true }, onDragEnd = { held = false }, onDragCancel = { held = false }) { e, dy -> e.consume(); at += dy; go(at / way.coerceAtLeast(1f)) }
+            }.semantics {
+                contentDescription = "Through all pictures"; progressBarRangeInfo = ProgressBarRangeInfo(share, 0f..1f)
+                setProgress("Go to") { v -> go(v); true }
+            }.drawBehind { val x = size.width - 16.dp.toPx(); thread(Offset(x, 0f), Offset(x, size.height), c.lineStrong, 2.dp.toPx()); knot(Offset(x, size.height / 2), dye, c.bg, 9.dp.toPx()) })
+        }
+    }
+}
+
+@Composable
+private fun Folders(all: List<Album>, whole: List<Shot>, name: String, thumbs: Thumbs, onAlbum: (Long?) -> Unit) = LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+    whole.firstOrNull()?.let { s -> item("all") { FolderRow(name, whole.size, s, thumbs) { onAlbum(null) } } }
+    items(all, { it.id }) { x -> FolderRow(x.name, x.count, x.cover, thumbs) { onAlbum(x.id) } }
+}
+
+@Composable
+private fun FolderRow(name: String, count: Int, cover: Shot, thumbs: Thumbs, onClick: () -> Unit) {
+    val pic by produceState(thumbs.known(cover), cover.mark) { if (value == null) value = thumbs.get(cover) }
+    val ground = Ui.c.surface2
+    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).semantics(mergeDescendants = true) { }.padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+        Box(Modifier.size(64.dp).clip(Shape.s).drawBehind { val b = pic; if (b != null) mounted(b) else drawRect(ground) })
+        Column(Modifier.weight(1f)) { Say(name, Type.titleSmall, lines = 2); Say("%,d".format(count), Type.bodySmall, color = Ui.c.text2) }
+    }
+}
+
+/** The large look: held in the grid, it opens over it, and the next ones are a swipe away. */
+@Composable
+private fun LargeLook(list: List<Shot>, mark: Long, most: Int, picked: List<Long>, onClose: () -> Unit, onTouch: (Shot) -> Unit) {
+    val c = LocalContext.current
+    val start = remember { list.indexOfFirst { it.mark == mark } }
+    if (start < 0 || list.isEmpty()) return LaunchedEffect(Unit) { onClose() }
+    Over(onClose) {
+        Lightbox(list.size, start, key = { list.getOrNull(it)?.mark ?: Long.MIN_VALUE + it }, onClose = onClose, film = { list.getOrNull(it)?.film == true },
+            head = { i -> list.getOrNull(i)?.let { Say(dayAndTime(c, it.at), Type.titleSmall, lines = 1) } },
+            foot = { i -> list.getOrNull(i)?.let { s -> val n = picked.indexOf(s.mark) + 1
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                    Say(if (n > 0) "Number $n" else "", Type.label, Modifier.weight(1f)); Button(if (n > 0) "Leave it out" else "Choose this one", small = true) { onTouch(s) }
+                }
+            } },
+        ) { i, front ->
+            val s = list.getOrNull(i) ?: return@Lightbox
+            if (s.film) FilmPlayer(s.mark, { android.os.ParcelFileDescriptor.AutoCloseInputStream(c.contentResolver.openFileDescriptor(s.uri, "r") ?: throw java.io.FileNotFoundException("no file")).channel }, 0, 0, front, this, window = false)
+            else Photo(s.mark, { side -> Attach.bitmap(c, s.uri, side.coerceAtMost(4096)) }, this)
+        }
+    }
+}

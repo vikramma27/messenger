@@ -69,7 +69,7 @@ import java.util.Calendar
 
 // ---- somebody to write or call
 
-/** Android gives this app one row, the one the person taps, and nothing else from the address book. */
+/** Where the app may not read the address book, Android gives it one row, the one the person taps, and nothing else. */
 private suspend fun picked(c: Context, u: Uri): PersonCard? = withContext(Dispatchers.IO) {
     runCatching {
         c.contentResolver.query(u, arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER), null, null, null)?.use {
@@ -89,17 +89,22 @@ fun GiveCardPage(chat: String) {
     var busy by remember { mutableStateOf(false) }
     val everyone by remember { a.dao.everyoneFlow() }.collectAsStateWithLifecycle(null)
     val book = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r -> a.graph.lock.returned(r.data?.data != null); r.data?.data?.let { u -> scope.launch { card = picked(c, u) ?: return@launch a.say("This entry could not be read. Type it in instead.") } } }
-    androidx.activity.compose.BackHandler(card != null) { card = null }
+    var own by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) } // our own list of the phone's address book
+    val open = rememberBook({ own = true }) {
+        a.graph.lock.trip(); try { book.launch(Intent(Intent.ACTION_PICK).setType(ContactsContract.CommonDataKinds.Phone.CONTENT_TYPE)) } catch (_: ActivityNotFoundException) { a.graph.lock.stayed(); a.say("This phone has no address book app. Type it in instead.") }
+    }
+    fun back() { if (card != null) card = null else if (own) own = false else nav.back() }
+    androidx.activity.compose.BackHandler(card != null || own) { back() }
     val k = card
     Column(Modifier.fillMaxSize().imePadding()) {
-        TopBar(if (k == null) "Share a contact" else "Check before sending", { if (k == null) nav.back() else card = null })
+        TopBar(if (k != null) "Check before sending" else if (own) "Your address book" else "Share a contact", { back() })
         if (k != null) return@Column CardForm(k, { card = it }, busy) { done -> if (!busy) { busy = true; a.run({ kept.done(); nav.done(Page.GiveCard(chat)) }) { try { chats.sendCard(chat, done) } catch (x: Throwable) { busy = false; throw x } } } } // sent: the key stays shut while the page goes
+        if (own) return@Column BookList(Modifier.weight(1f)) { name, number -> card = PersonCard(name, listOf(number)) }
         val all = everyone ?: return@Column Skeleton()
         val friends = all.filter { it.bond == Bond.FRIEND && it.id != chat }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
             if (friends.isEmpty()) item { BareSign(Bare.MEET, Modifier.fillMaxWidth().height(150.dp)) }
-            item { Card { Item("From your address book", "You pick one number. The app cannot see the others.", R.drawable.ic_person) {
-                a.graph.lock.trip(); try { book.launch(Intent(Intent.ACTION_PICK).setType(ContactsContract.CommonDataKinds.Phone.CONTENT_TYPE)) } catch (_: ActivityNotFoundException) { a.say("This phone has no address book app. Type it in instead.") }
+            item { Card { Item("From your address book", "You choose one number. Nothing else of it leaves this phone.", R.drawable.ic_person) { open()
             }; Line(); Item("Type it in", "A name with a number or an email address", R.drawable.ic_edit) { card = PersonCard("", listOf("")) } } }
             if (friends.isNotEmpty()) item { Section("People you know") }
             items(friends, { it.id }) { p -> PersonRow(p) { a.run { val x = chats.cardOf(p.id); card = x } } }

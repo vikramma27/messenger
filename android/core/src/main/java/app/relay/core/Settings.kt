@@ -49,6 +49,8 @@ data class Settings(
     val autoWifi: Set<Int> = setOf(FileKind.IMAGE, FileKind.VOICE, FileKind.STICKER, FileKind.VIDEO, FileKind.AUDIO, FileKind.FILE),
     val autoMobile: Set<Int> = setOf(FileKind.IMAGE, FileKind.VOICE, FileKind.STICKER),
     val bestQuality: Boolean = false,
+    val saveMedia: Long = 0, // what arrives after this time is also laid into the phone's gallery; 0: nothing
+    val saveChats: Map<String, Long> = emptyMap(), // the same as chosen for one chat; 0: nothing of it
     // assistant on the phone
     val ai: Boolean = false,
     val aiEngine: String = "", // empty: the best one available

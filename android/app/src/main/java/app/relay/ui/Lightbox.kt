@@ -490,6 +490,7 @@ class Zoom(scale: Float = 1f, fx: Float = 0f, fy: Float = 0f) {
 fun Photo(
     key: Any, load: suspend (Int) -> Bitmap?, frame: Frame?, label: String = "Photo", small: ImageBitmap? = null,
     onGlow: (Glow) -> Unit = {}, zoom: Zoom = rememberZoom(key), damaged: String = DAMAGED,
+    /** Draws the picture itself where it moves; what [load] makes only says how large it is. */ live: (@Composable (Modifier) -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     val still = Ui.still
@@ -559,7 +560,8 @@ fun Photo(
         Alignment.Center,
     ) {
         val b = shown ?: small
-        if (b != null) Image(b, null, Modifier.fillMaxSize().graphicsLayer { scaleX = zoom.scale; scaleY = zoom.scale; translationX = zoom.pan.x; translationY = zoom.pan.y }, contentScale = ContentScale.Fit)
+        val close = Modifier.fillMaxSize().graphicsLayer { scaleX = zoom.scale; scaleY = zoom.scale; translationX = zoom.pan.x; translationY = zoom.pan.y }
+        if (live != null && shown != null) live(close) else if (b != null) Image(b, null, close, contentScale = ContentScale.Fit)
         if (bad) Trouble(damaged)
         else if (shown == null) Spinner(40.dp, LocalContentColor.current)
     }

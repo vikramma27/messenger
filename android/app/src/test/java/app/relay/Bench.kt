@@ -186,6 +186,9 @@ fun Rule.tap(text: String, seconds: Int = 20) {
     waitForIdle()
 }
 
+/** From an open chat to Android's own window for pictures, the way of somebody who does not let the app see the photos. */
+fun Rule.toAndroidsPictures() { tap("Attach"); tap("Gallery"); if (!app.relay.ui.Ways.refused(activity, app.relay.ui.Ways.PHOTOS)) tap("Use Android's window") }
+
 fun Rule.write(label: String, text: String) {
     val m = hasSetTextAction() and (hasText(label, substring = true) or hasContentDescription(label, substring = true))
     try { waitUntil(20_000) { onAllNodes(m).fetchSemanticsNodes(false).isNotEmpty() } } catch (x: Throwable) { throw AssertionError("no field \"$label\". There is: ${words()}", x) }

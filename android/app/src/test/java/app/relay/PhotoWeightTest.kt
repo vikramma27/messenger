@@ -163,7 +163,7 @@ class PhotoWeightTest {
     // ---- HD for one sending
 
     private fun pick(u: Uri) {
-        rule.tap("Attach"); rule.tap("Gallery")
+        rule.toAndroidsPictures()
         var i: Intent? = null
         rule.holds("a picker opens") { i = shadowOf(rule.activity).nextStartedActivityForResult?.intent; i != null }
         rule.runOnUiThread { shadowOf(rule.activity).receiveResult(i!!, Activity.RESULT_OK, Intent().setData(u)) }
