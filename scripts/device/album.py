@@ -850,7 +850,8 @@ def site3():
             loom, c, w = seen = fourwords.look(); assert not fourwords.over(w), 'over before the picture'
             if fourwords.hand(loom) >= 2 and mine >= 1:
                 fourwords.write('sha', loom)
-                for n in range(26): emu.shot(f'site-hushword-{n:02d}')
+                end = time.time() + 45; n = 0
+                while time.time() < end: emu.shot(f'site-hushword-{n:02d}'); n += 1
                 TAKEN.add('site-hushword'); return
             got = fourwords.choose(A, k, seen)
             if got is None: time.sleep(1); continue
@@ -873,13 +874,13 @@ def site3():
 
     def pairs():
         twofold.tile(); tap('Play against the app'); see('Start the game'); games.start_game(); head = twofold.Head()
-        for k in range(8):
-            if twofold.go(head, k) is None: break
+        for k in range(8): # until each has something on their pile and the tray is still full enough
+            if twofold.go(head, k) is None or sum(v[0].startswith('empty') for v in twofold.look()[0].values()) >= 8: break
         t = twofold.turn(head); assert t, 'over before the picture'; twofold.unfold(head, twofold.hidden(t)[0]); take('site-twofold', 'Twofold', pause=1.5)
     do('site-twofold', pairs)
 
     def found():
-        for who, line in (('me', 'Shall we walk around the lake on Sunday?'), ('you', 'Yes. I know a bench by the water'), ('me', 'Then I bring the big blanket'), ('you', 'And I bring lunch for both of us'), ('me', 'The lake is quiet in the morning'), ('you', 'Ten o\'clock, then')):
+        for who, line in (('me', 'Shall we walk around the lake on Sunday?'), ('you', 'Yes. I know a bench by the water'), ('me', 'Then I bring the big blanket'), ('you', 'And I bring lunch for both of us'), ('me', 'The lake is quiet in the morning'), ('you', 'Then ten in the morning')):
             say(line) if who == 'me' else other(line)
         chat(); tap('More', exact=True); time.sleep(.6); tap('Search in this chat', exact=True); time.sleep(1); write('Search in this chat', 'lake'); time.sleep(2); take('site-found', '1 of 2', pause=2)
     do('site-found', found)

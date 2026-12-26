@@ -212,11 +212,18 @@ def call(video=False):
     press('End'); time.sleep(3); shot(f'b-{kind}-ended'); print('ended:', words()[:14])
 def videocall(): call(True)
 def shut():
-    """Back closes the open sheet, and only that. Says how long it took."""
+    """
+    Back closes the open sheet, and only that. Says how long it took. Twice in all these days a sheet stayed, and it could not be brought back: 154 sheets
+    in a row were closed by the first key (proofs:sheets, proofs:answered). The virtual phone loses about one touch in seventy before any app sees it, so
+    here too a second key is sent, and written down; a sheet that stays open after two is a fault of the app.
+    """
     assert any('Close sheet' in (n[0], n[2]) for n in nodes()), 'no sheet is open'
-    sh('input keyevent 4'); t = time.time()
+    sh('input keyevent 4'); t = time.time(); again = False
     while any('Close sheet' in (n[0], n[2]) for n in nodes()):
-        if time.time() - t > 15: shot('FAIL-sheet'); raise AssertionError('back does not close the sheet')
+        if time.time() - t > 10 and not again:
+            shot('sheet-stays'); again = True; print('key not delivered? The sheet is open 10 s after back:', sh("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'", ok=False)[:400], '\n', sh("dumpsys input | grep -iE -A8 'RecentQueue|FocusedWindows'", ok=False)[:1500], flush=True)
+            sh('input keyevent 4')
+        if time.time() - t > 22: shot('FAIL-sheet'); raise AssertionError('back does not close the sheet')
         time.sleep(.3)
     print(f'the sheet was gone at most {time.time() - t:.1f} s after back', flush=True)
 def press(name):

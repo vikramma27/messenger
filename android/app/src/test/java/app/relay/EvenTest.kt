@@ -242,7 +242,8 @@ class EvenTest {
     @Test fun whatIsFoundStandsInTheSameColumns() {
         val sent = rule.work {
             val doc = e.media.prepare(FileKind.FILE, "application/pdf", "Contact sheet.pdf") { it.write(ByteArray(900)) }
-            e.chats.send(other.id, "", listOf(doc)); e.chats.send(other.id, "Who has the contact of the bakery?")
+            val file = e.chats.send(other.id, "", listOf(doc)); until("the file has gone: until then it waits, and moves down when it goes") { e.dao.message(file)!!.state != SendState.WAITING }
+            e.chats.send(other.id, "Who has the contact of the bakery?")
         }
         rule.see("Who has the contact"); rule.tap("Search"); rule.write("Search chats and messages", "contact"); rule.see("MESSAGES"); rule.see("FILES"); rule.see("Contact sheet.pdf"); rule.shot("even-search-all")
         val hit = box("Contact · You").left
