@@ -164,9 +164,9 @@ internal fun Modifier.unrolls(): Modifier {
 private fun Modifier.goesOn(s: ScrollState, cloth: Color) = drawWithContent {
     drawContent()
     val most = s.maxValue; if (most == 0 || most == Int.MAX_VALUE) return@drawWithContent
-    val h = 26.dp.toPx(); val none = cloth.copy(alpha = 0f)
-    if (s.value < most) drawRect(Brush.verticalGradient(listOf(none, cloth), size.height - h, size.height), Offset(0f, size.height - h), Size(size.width, h), alpha = ((most - s.value) / h).coerceAtMost(1f))
-    if (s.value > 0) drawRect(Brush.verticalGradient(listOf(cloth, none), 0f, h), Offset.Zero, Size(size.width, h), alpha = (s.value / h).coerceAtMost(1f))
+    val h = 26.dp.toPx(); val none = cloth.copy(alpha = 0f); val side = 12.dp.toPx(); val room = Size(size.width - 2 * side, h) // the seam along the edges stays
+    if (s.value < most) drawRect(Brush.verticalGradient(listOf(none, cloth), size.height - h, size.height), Offset(side, size.height - h), room, alpha = ((most - s.value) / h).coerceAtMost(1f))
+    if (s.value > 0) drawRect(Brush.verticalGradient(listOf(cloth, none), 0f, h), Offset(side, 0f), room, alpha = (s.value / h).coerceAtMost(1f))
 }
 
 private val TOP = 26.dp
