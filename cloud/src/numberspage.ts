@@ -93,6 +93,7 @@ h2::before{content:"";position:absolute;left:calc(-1*var(--in) - 6.5px);top:.12e
 .v small{color:var(--text2);font-size:15px;font-weight:420}.v i{grid-column:1/-1;height:6px;border-radius:0 4px 4px 0;background:var(--thread);min-width:4px}
 .three{display:grid;gap:0;margin-bottom:18px}.three>div{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:0 16px;padding:14px 0;border-bottom:1px solid var(--line)}
 dt{font-size:20px;font-weight:560}.three dd{font-size:clamp(42px,12.6vw,56px);line-height:1;font-weight:400;font-stretch:125%;letter-spacing:-.02em;font-feature-settings:"tnum"}
+.three.wide dd:not(.sub){font-size:clamp(33px,10.4vw,56px)}
 .three .sub{flex-basis:100%;font-size:16px;line-height:1.4;font-stretch:100%;font-weight:420;letter-spacing:0;color:var(--text2)}
 button{min-height:48px;padding:10px 20px;border:0;border-radius:16px;background:var(--surface2);color:var(--text);font:600 17px/1.2 Anek,system-ui,sans-serif;cursor:pointer}
 button.ink,.pick [aria-pressed=true]{background:var(--ink);color:var(--on-ink)}
@@ -115,7 +116,7 @@ footer{display:flex;flex-wrap:wrap;gap:12px}footer .soft{flex-basis:100%}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 #line-note{margin-top:18px}
 @media(min-width:780px){:root{--in:44px}.two{grid-template-columns:1fr 1fr}.lines{column-gap:48px}
-.three{grid-template-columns:repeat(3,1fr);gap:0 40px}.three>div{flex-direction:column;flex-wrap:nowrap;justify-content:flex-start;align-items:flex-start;gap:10px;border:0;border-top:1px solid var(--line);padding:18px 0}.three dd:not(.sub){font-size:clamp(48px,6.4vw,84px)}.three .sub{flex-basis:auto}}`;
+.three{grid-template-columns:repeat(3,1fr);gap:0 40px}.three>div{flex-direction:column;flex-wrap:nowrap;justify-content:flex-start;align-items:flex-start;gap:10px;border:0;border-top:1px solid var(--line);padding:18px 0}.three dd:not(.sub){font-size:clamp(48px,6.4vw,84px)}.three.wide dd:not(.sub){font-size:clamp(34px,4.2vw,56px)}.three .sub{flex-basis:auto}}`;
 
 // Goes into the page as it stands. C: {name, repo, worth}.
 const SCRIPT = String.raw`
@@ -182,7 +183,7 @@ $('when').textContent='As of '+when(last.at)+', India\u2019s time. Every day her
 show('accounts',n.accounts);$('accounts-word').textContent=n.accounts===1?'account at this moment':'accounts at this moment';
 $('accounts-more').textContent=(n.fresh?num(n.fresh)+' new today so far':'None new today so far')+'. Signed in on '+num(n.phones)+(n.phones===1?' phone.':' phones.');
 $('left').textContent=last.left?(last.left===1?'One account of our own tests is':num(last.left)+' accounts of our own tests are')+' left out, here and everywhere below.':'';
-show('today',n.today);show('week',n.week);show('month',n.month);lines(true);rows();drawDownloads();posts()}
+document.querySelector('.three').classList.toggle('wide',num(n.month).length>5);show('today',n.today);show('week',n.week);show('month',n.month);lines(true);rows();drawDownloads();posts()}
 
 function points(what){var l=last.days.map(function(d){return {date:d.date,n:d[what]}}).filter(function(d){return d.date<last.today});l.push({date:last.today,n:last.now[what],open:true});
 if(range){var from=Date.parse(last.today)-(range-1)*864e5;l=l.filter(function(d){return Date.parse(d.date)>=from})}return l}

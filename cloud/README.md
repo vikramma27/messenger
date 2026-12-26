@@ -61,7 +61,7 @@ Daily limits: 100,000 requests (WebSocket messages 20:1), 100,000 rows written, 
 
 - These share one allowance: a day of 2,000 photos leaves a little over half of it for messages.
 - Nothing fills up over the years. Messages leave when they are delivered, files when everybody has them; what stays for good is a few small rows for each account.
-- 2,000 accounts (the ceiling) that connect ten times a day use 40,000 requests and 40,000 rows written. That leaves about 100 messages between connected phones, or 30 to phones that are away, for each account and day.
+- 2,000 accounts (the ceiling) that connect ten times a day use 40,000 requests and 40,000 rows written, and one row more for each phone, once a day. That leaves about 100 messages between connected phones, or 30 to phones that are away, for each account and day.
 - `Home` may be awake all day: 86,400 s with 128 MB are 11,059 GB-s of the 13,000 a day.
 - Only files that somebody has not fetched take up space: 4.5 GB, about 900 photos of 5 MB, for up to 30 days.
 

@@ -263,8 +263,13 @@ describe("the numbers page in a browser", { skip: CHROME ? false : "no Chrome he
         }
       }
     }
-    await size(1366);
     [service, github] = [LARGE, MANY];
+    for (const width of [360, 600, 780, 1024]) {
+      await size(width);
+      await fresh();
+      await tidy(`large ${width}`);
+    }
+    await size(1366);
     await fresh();
     await run("document.getElementById('table-of').open = true");
     await tidy("table");
