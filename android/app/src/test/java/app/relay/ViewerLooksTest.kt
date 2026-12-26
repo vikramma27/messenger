@@ -290,7 +290,7 @@ class ViewerLooksTest {
             rule.onRoot().performTouchInput { swipe(Offset(w / 2f, h * 0.6f), Offset(w / 2f, h * 0.6f - 70 * dp), 400) }; settle()
             b = seen("page-read")
             // between the words and the signs of the bar, and beside the small pictures
-            uneven(b, w * 55 / 100..w * 70 / 100, (4 * dp).toInt()..bar).let { if (it > 6) wrong += "$say: the writing is seen through the bar, $it shades" }
+            uneven(b, w * 55 / 100..w * 70 / 100, (4 * dp).toInt() until bar).let { if (it > 6) wrong += "$say: the writing is seen through the bar, $it shades" }
             uneven(b, w * 3 / 100..w * 18 / 100, h - (56 * dp).toInt()..h - 4).let { if (it > 6) wrong += "$say: the writing is seen through the thread, $it shades" }
             frame!!.tap(); settle(); b = seen("page-bare")
             if (uneven(b, w * 10 / 100..w * 70 / 100, (4 * dp).toInt()..bar) < 60) wrong += "$say: a touch does not take the bar away"

@@ -235,7 +235,8 @@ class GalleryTest {
         val reads = shelf.lists.get(); shelf.put(10_001, 400, "Camera"); app.contentResolver.notifyChange(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, null)
         rule.holds("the phone was asked again") { shelf.lists.get() > reads }; Thread.sleep(1_500); rule.waitForIdle()
         same("a new picture")
-        rule.activityRule.scenario.recreate(); rule.waitForIdle(); Thread.sleep(1_500); rule.waitForIdle()
+        rule.activityRule.scenario.recreate(); val t = System.nanoTime(); rule.holds("the pictures are back after a new start") { count() > 6 }
+        println("ten thousand: back ${(System.nanoTime() - t) / 1_000_000} ms after a new start"); Thread.sleep(500); rule.waitForIdle()
         same("a new start")
     }
 
@@ -246,7 +247,7 @@ class GalleryTest {
         rule.tap("All photos and videos"); rule.tap("Screens"); rule.holds("the album") { count() > 6 }
         rule.onNode(hasScrollToIndexAction() and hasAnyDescendant(hasContentDescription("Photo, ", substring = true))).performScrollToIndex(200); rule.waitForIdle()
         pictures()[4].performClick(); rule.see("1 of 20"); val before = days()
-        rule.activityRule.scenario.recreate(); rule.waitForIdle(); Thread.sleep(1_000); rule.waitForIdle()
+        rule.activityRule.scenario.recreate(); rule.holds("the pictures are back after a new start") { count() > 6 }; Thread.sleep(500); rule.waitForIdle()
         rule.see("Screens"); rule.see("1 of 20"); assertTrue("$before were seen, and now ${days()}", days().count { it in before } >= 6)
         rule.tap("Screens"); rule.tap("Camera"); rule.holds("the top of the other album") { days().firstOrNull().let { it != null && it !in before && it == newest("Camera") } }
         rule.see("1 of 20")
