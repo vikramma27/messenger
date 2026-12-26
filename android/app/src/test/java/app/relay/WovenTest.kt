@@ -121,6 +121,18 @@ class WovenTest {
         assertEquals("the locked screen", listOf("New message"), n.publicVersion.contentView.open(bench).said())
     }
 
+    /** The title is drawn beforehand: letters that are made larger, or a night that begins up to Android 11, reach a message that stands only because it is drawn anew. */
+    private fun follows(change: android.content.res.Configuration.() -> Unit, look: (Notification) -> Any) {
+        rule.work { b.e.chats.send(bench.phone.id, "Lunch at one?"); until("it came") { e.dao.latest(b.id, 9).any { !it.message.mine } } }
+        rule.holds("it is shown") { shown(b.id)?.let { "Lunch at one?" in it.drawn(bench) } == true }
+        val was = look(shown(b.id)!!)
+        rule.runOnUiThread { val c = Configuration(bench.resources.configuration).apply(change); bench.resources.updateConfiguration(c, bench.resources.displayMetrics); bench.onConfigurationChanged(c) }
+        rule.holds("drawn anew") { look(shown(b.id)!!) != was }
+        assertTrue("without a sound", shown(b.id)!!.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
+    }
+    @Test fun largerLettersReachAMessageThatStands() = follows({ fontScale = 1.3f }) { it.contentView.open(bench).findViewById<android.widget.ImageView>(R.id.woven_name).drawable.intrinsicHeight }
+    @Config(sdk = [30], qualifiers = "w412dp-h892dp-xhdpi") @Test fun theNightReachesAMessageThatStands() = follows({ uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or Configuration.UI_MODE_NIGHT_YES }) { n -> n.bigContentView.open(bench).all().filterIsInstance<TextView>().first { it.text.toString().equals("Reply", true) }.currentTextColor } // the frame is Android's, made beforehand in the colours of that moment
+
     @Test fun aPhotoIsInTheLargeContent() {
         val b0 = Bitmap.createBitmap(1200, 800, Bitmap.Config.ARGB_8888)
         val p = Drawn.photo(bench, b0)
@@ -189,6 +201,7 @@ class WovenTest {
         assertEquals(listOf("Host reminds you", "Take the tablets", "Done", "In 10 minutes"), all["reminder"]!!.headsUpContentView.open(bench).said())
         assertEquals(listOf("Host", "Lunch at one?"), all["one message"]!!.contentView.open(bench).said())
         assertEquals(listOf("Sharing your location", "Only with the chat you chose", "Stop"), all["location"]!!.headsUpContentView.open(bench).said())
+        assertTrue(Drawn.name(bench, "Sharing your location", 128, 1, 1.3f)!!.whole)
         for (t in SAID) for (grow in listOf(1.1f, 1.3f)) Drawn.name(bench, t, 128, 2, grow)!!.let { assertTrue("$t: ${it.lines} lines, whole ${it.whole}", it.whole) }
     }
 

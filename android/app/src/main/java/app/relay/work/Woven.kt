@@ -159,9 +159,9 @@ class Woven(private val app: Context, channel: String) : NotificationCompat.Buil
         show(R.id.woven_lines, size == Size.LARGE && lines.isNotEmpty())
         if (size == Size.LARGE) {
             val shown = lines.takeLast(if (picture != null) (if (scale > 1.35f) 1 else 2) else if (scale > 1.35f) 3 else 5)
-            val each = when (shown.size) { 1 -> if (picture != null) 2 else if (scale > 1.35f) 4 else 7; 2 -> if (picture != null) 1 else 3; 3 -> 2; else -> 1 }
+            val each = when (shown.size) { 1 -> if (picture != null) 2 else if (scale > 1.35f) 4 else 7; 2 -> if (picture != null) 1 else if (scale > 1.35f) 2 else 3; 3 -> if (scale > 1.35f) 1 else 2; else -> 1 }
             for (l in shown) addView(R.id.woven_lines, views(R.layout.woven_line).apply {
-                setTextViewText(R.id.woven_said, l.said()); setInt(R.id.woven_said, "setMaxLines", each)
+                setTextViewText(R.id.woven_said, l.said()); setInt(R.id.woven_said, "setMaxLines", if (l === last && shown.size == 3) 2 else each)
                 setInt(R.id.woven_thread, "setImageLevel", dye); setInt(R.id.woven_knot, "setImageLevel", l.dye)
             })
         }
@@ -279,7 +279,11 @@ object Drawn {
         wide(if (app.resources.configuration.fontScale > 1.15f) 100 else 110)
         val broad = room * m.density
         if (p.measureText(s) > broad) wide(88)
-        p.measureText(s).let { if (it > broad) p.textSize *= (broad / it * 0.995f).coerceAtLeast(0.85f) }
+        p.measureText(s).let {
+            // Letters that the person has made larger may give that up again when the title then stands there whole.
+            val fits = broad / it * 0.995f; val least = 0.85f * minOf(1f, LETTERS * m.density / p.textSize)
+            if (it > broad) p.textSize *= if (fits >= least) fits else 0.85f
+        }
         val lines = if (p.measureText(s) <= broad) 1 else most
         val cut = if (lines > 1) s else TextUtils.ellipsize(s, p, broad, TextUtils.TruncateAt.END)
         val wide = if (lines == 1) ceil(p.measureText(cut, 0, cut.length)).toInt() + 2 else broad.toInt()
