@@ -861,7 +861,7 @@ def site3():
 
     def carrom():
         _start('Rosewood', 'Play against the app'); games.start_game(); rosewood.turn(); time.sleep(1)
-        for n in range(4): rosewood.shoot(n); time.sleep(1)
+        for n in range(2): rosewood.shoot(n); time.sleep(1) # the computer is good: after four shots it has nearly won
         rosewood.turn(); take('site-rosewood', 'Powder', pause=3)
     do('site-rosewood', carrom)
 
