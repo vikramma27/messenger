@@ -46,3 +46,11 @@ The clearing (`core/Space.kt`), the copy it relies on (`core/Attic.kt`), the pag
 | Half a file lies there and nobody wants it any more | one touch deletes what came; a later wish begins anew | new | `StraightTest.whatCameCanBeThrownAway`, `FarPageTest.whatCameCanBeDeleted` |
 | Larger than that | refused before anything is copied, with the number | new | `FarPageTest.theLimitIsTheSizeThatIsCovered`, `ProofsAppTest.aFileWithoutASizeIsRefusedAtTheLimit` |
 | The phone's clock lags a little while a picture or a large file is still being made | it stays below what was sent before it | repaired | `MakingTest.whatIsStillBeingMadeStaysBelowWhatWentBeforeIt` |
+| A second place over WebDAV says no fingerprint | what was laid down is read back and compared; it counts only while the place's mark for it stays the same, without marks it is read each time | new | `DavTest.aByteThatTurnedOverOnTheWayIsFound`, `DavTest.aPlaceWithoutMarksIsReadEachTime` |
+| Somebody changes, shortens or deletes a file there by hand | noticed before anybody relies on it; the file stays on the phone | new | `DavTest.whatIsChangedThereIsNoticedBeforeAnybodyReliesOnIt`, `DavTest.theCopyLivesThereLikeInTheDrive` |
+| The line breaks, or the app is ended, in the middle of a large file there | half a file counts as none; only the missing pieces go up again | new | `DavTest.aLargeFileGoesInPiecesAndABreakCostsOneOfThem` |
+| What broke off there and is never finished | goes after two weeks | new | `DavTest.whatBrokeOffLongAgoTakesNoRoomForEver` |
+| Files of the person's own in the same folder | never read, never deleted | new | `DavTest.whatIsNotOursIsLeftAlone` |
+| Wrong password, full, busy, no word about room | said as what it is; busy is asked again | new | `DavTest.whatThePlaceSaysIsUnderstood` |
+| The place points to another address, or has no safe line | the password goes nowhere else; an open line is refused | new | `DavTest.whatThePlaceSaysIsUnderstood` |
+| Places write their answers in different ways, or cannot begin in the middle of a file | understood all the same | new | `DavTest.placesWriteTheirAnswersInDifferentWays`, `DavTest.whatGoesUpComesBackAndGoesAway` |

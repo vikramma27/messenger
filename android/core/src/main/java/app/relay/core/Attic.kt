@@ -23,7 +23,7 @@ import javax.crypto.spec.SecretKeySpec
 
 /** A place of the person's own in the cloud: files that nobody but this app sees there. Google Drive on a phone, a plain folder in the tests. */
 interface Shelf {
-    /** [print]: the fingerprint of the bytes that lie there, SHA-256 as in [FileRow.hash], worked out by the place itself. Empty: it says none, and nobody relies on the file. */
+    /** [print]: the fingerprint of the bytes that lie there, SHA-256 as in [FileRow.hash], worked out by the place itself or from what was read back from there. Empty: nobody knows it, and nobody relies on the file. */
     data class Item(val id: String, val name: String, val size: Long, val print: String = "")
     /** Bytes in use there, by everything the person keeps there, and how many there may be. Null: no limit is known. */
     data class Room(val used: Long, val all: Long?)

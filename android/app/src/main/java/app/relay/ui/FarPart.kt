@@ -60,14 +60,15 @@ internal fun FarLine(m: Message, f: FileRow, color: Color, modifier: Modifier = 
     if (!e.straight.far(f.size) || f.once || m.deleted || e.media.making(f)) return
     val all by e.straight.now.collectAsStateWithLifecycle()
     val now = all[f.id]
+    val me by e.me.collectAsStateWithLifecycle()
     val given = m.mine && f.state == FileState.READY
     if (!given && f.state == FileState.READY) return // it is here, like any other
-    if (given && m.chat == e.me.value?.id && now == null) return // a note to oneself
+    if (given && m.chat == me?.id && now == null) return // a note to oneself
     val has by remember(m.guid, f.hash) { e.straight.has(m.guid, f.hash) }.collectAsStateWithLifecycle(emptySet())
     val people by remember(m.chat) { e.dao.countFlow(m.chat) }.collectAsStateWithLifecycle(0)
     val others = (people - 1).coerceAtLeast(1)
     var open by remember(f.id) { mutableStateOf(false) }
-    val had = (has - setOfNotNull(e.me.value?.id)).size
+    val had = (has - setOfNotNull(me?.id)).size
     val words = farWords(f, now, had, others)
     Say(words, Type.bodySmall, modifier.clickable(onClickLabel = "More about this") { open = true }.padding(vertical = 6.dp), color)
     if (open) FarSheet(f, now, words, given && (now != null || had < others)) { open = false }
