@@ -94,7 +94,7 @@ class ChatFilmEdgesTest : FilmBench() {
     private fun bars(top: Int): IntArray = look().let { b -> IntArray(b.width * top).also { b.getPixels(it, 0, b.width, 0, 0, b.width, top) } }
     @Test fun nothingOfTheListIsEverDrawnOverTheBars() {
         old(); filled(); open(false); byHand(); rule.work { e.chats.pin(oldOne(21), true) }; waits("the strip") { there("Pinned") }; frames(1_300)
-        rule.onNode(hasText("Pinned", substring = true)).performClick(); frames(3_000)
+        rule.onNode(hasText("Pinned", substring = true)).performSemanticsAction(SemanticsActions.OnClick); frames(3_000) // without a finger: the grey of a touch fades by a clock of its own
         val top = rule.onNode(hasContentDescription("Messages")).fetchSemanticsNode().boundsInRoot.top.toInt() - 2; val still = bars(top); captureScreenRoboImage("build/shots/film/bars-still.png")
         fun every(what: String, ms: Int) { for (k in 1..ms / 16) { frames(16); val now = bars(top); val other = now.indices.count { i -> (0..16 step 8).any { kotlin.math.abs((now[i] shr it and 255) - (still[i] shr it and 255)) > 12 } }
             if (k == 1) java.io.File("build/shots/film").apply { mkdirs() }.resolve("bars.txt").appendText("$what: ${now.indices.count { now[it] != still[it] }} points differ, by ${now.indices.maxOf { i -> (0..16 step 8).maxOf { kotlin.math.abs((now[i] shr it and 255) - (still[i] shr it and 255)) } }} of 255 at most\n")
@@ -104,7 +104,7 @@ class ChatFilmEdgesTest : FilmBench() {
         val near = rule.work { oldOne(21) }.at
         val gone = rule.work { e.tx { latest(other.id, 200) } }.filter { it.message.body.isNotEmpty() && words.contains(it.message.body) }.minBy { kotlin.math.abs(it.message.at - near) }.message
         rule.work { e.tx { update(gone.copy(deleted = true, body = "")) } }; every("a message comes apart at the edge", 800)
-        rule.onNode(hasContentDescription("Newest message")).performClick(); every("the days fly past", 1_000); rests()
+        rule.onNode(hasContentDescription("Newest message")).performSemanticsAction(SemanticsActions.OnClick); every("the days fly past", 1_000); rests()
     }
     @Test fun whileAClothComesApartTheOthersKeepTheirPlace() {
         filled(); open(false); byHand(); rule.work { e.chats.send(other.id, (1..9).joinToString(" ") { "A long message that takes many lines." }) }; waits("it is there") { there("takes many lines") }; frames(2_000)
