@@ -29,9 +29,14 @@ def speaking():
     """The two voices themselves, and what comes out of the phones. A voice that is not there would look like an app that does not record."""
     at = [f'{k}{n}' for n in TONES for k in ('mouth', 'ear')]; said = dict(zip(at, __import__('concurrent.futures').futures.ThreadPoolExecutor(4).map(lambda x: loud(x + '.monitor'), at))); print('LOUD', json.dumps(said), flush=True); return said
 def listening(n):
-    """Who holds the microphone of this phone, and whether Android gives them silence."""
-    on(n); said = [l.strip()[:260] for l in sh('dumpsys audio', ok=False).splitlines() if re.search(r'silenced|session:.*source|RecordActivity|mMode|mode owner', l, re.I)]
-    said += [l.strip()[:200] for l in sh('dumpsys media.audio_flinger', ok=False).splitlines() if re.search(r'Input device|Audio source|Signal power|Total reads|Overruns|Record thread|Effect chain|Name:|Hal format', l, re.I)][:40]
+    """Who holds the microphone of this phone, whether Android gives them silence or has switched it off for the whole phone, and how loud it is where Android reads it."""
+    on(n); said = [l.strip()[:260] for l in sh('dumpsys audio', ok=False).splitlines() if re.search(r'silenced|session:.*source|RecordActivity|mMode|mode owner|mic.{0,3}mute|muted=|MicMute', l, re.I)][-40:]
+    rows = sh('dumpsys media.audio_flinger', ok=False).splitlines()
+    for i, l in enumerate(rows):
+        if re.search(r'Input device|Audio source|Total reads|Overruns|Frames read|Record thread|Input thread|Hal format|mic mute|mMicMute', l, re.I): said.append(l.strip()[:200])
+        if 'Signal power history' in l: said += [x.strip()[:200] for x in rows[i:i + 4]]
+    said += [l.strip()[:240] for l in sh('dumpsys telecom', ok=False).splitlines() if re.search(r'mute', l, re.I)][-14:]
+    said += [l.strip()[:240] for l in sh('logcat -d', ok=False).splitlines() if re.search(r'ranchu.*(mic|gain|source|pcm|mode)|setMic|MicMute|microphone', l, re.I)][-25:]
     print(f'MICROPHONE of phone {n}', *said, sep='\n   ', flush=True)
 
 def ear(n):
@@ -92,6 +97,13 @@ def talk(name, kind, seconds, recorded):
     on(2); told = [w for w in words() if 'ecord' in w]; assert not told, f'the other phone knows of it: {told}'
     if not QUIET and kind == 'Voice call': listening(1); listening(2); said = speaking(); assert min(v[0] for k, v in said.items() if k[0] == 'm') > 3000, 'the voices before the phones are silent'
     time.sleep(max(0, seconds - 14)); smooth(name); hang(); time.sleep(4)
+def inside():
+    """A short voice call, looked at from inside: where a voice gets lost between the microphone of one phone and the loudspeaker of the other."""
+    ring('Voice call'); time.sleep(10); listening(1); listening(2); print('in the call'); speaking(); pair('rec-inside')
+    for n in (1, 2): on(n); sh('input keyevent KEYCODE_VOLUME_UP KEYCODE_VOLUME_UP KEYCODE_VOLUME_UP'); print(f'phone {n}:', sh('dumpsys media_session | grep -i volume | head -5; settings get system volume_voice; dumpsys audio | grep -A6 STREAM_VOICE_CALL', ok=False)[:900], flush=True)
+    print('louder'); speaking()
+    for n in (1, 2): on(n); tap('Mute'); time.sleep(1); tap('Mute' if find('Mute', exact=True) else 'Unmute')
+    time.sleep(2); print('muted and back again'); speaking(); listening(1); hang()
 def tape(): talk('voice', 'Voice call', LONG, True); sealed('voice')
 def bare():
     """The same video call without a recording, to compare with."""
