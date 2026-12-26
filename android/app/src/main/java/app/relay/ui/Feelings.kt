@@ -120,11 +120,12 @@ internal class Feeling(private val e: String, private val f: Fabric, private val
         val w = minOf(size.width * 0.40f, 210.dp.toPx()) * k; val deep = w * (0.55f + 0.55f * ha)
         val l = Offset(mid(o.x, m.x - w, k), mid(o.y, m.y, k)); val r = Offset(mid(o.x, m.x + w, k), mid(o.y, m.y, k))
         val mouth = Path().apply { moveTo(l.x, l.y); quadraticTo(m.x, m.y + w * 0.20f, r.x, r.y); cubicTo(r.x - w * 0.06f, r.y + deep * 1.25f, l.x + w * 0.06f, l.y + deep * 1.25f, l.x, l.y); close() }
+        shade(mouth, 18.dp.toPx() * k.coerceIn(0f, 1f), a)
         drawPath(mouth, Color(0xFF4A120D), a)
         val teeth = Path().apply { moveTo(l.x + w * 0.10f, l.y + w * 0.03f); quadraticTo(m.x, m.y + w * 0.22f, r.x - w * 0.10f, r.y + w * 0.03f); quadraticTo(m.x, m.y + w * 0.52f, l.x + w * 0.10f, l.y + w * 0.03f); close() }
         drawPath(teeth, Color(0xFFF6EFE2), a)
         val wide = 13.dp.toPx()
-        drawPath(mouth, Color.Black, 0.18f * a, Stroke(wide * 1.35f, join = StrokeJoin.Round)); rope(mouth, rope, wide, a)
+        rope(mouth, rope, wide, a)
         // the ends of the thread run out to both edges of the page
         rope(Path().apply { moveTo(-10f, l.y - 60.dp.toPx() * (1 - ha)); quadraticTo(l.x * 0.5f, l.y - 10.dp.toPx(), l.x, l.y) }, rope, wide * 0.6f, a); rope(Path().apply { moveTo(size.width + 10f, r.y - 60.dp.toPx() * ha); quadraticTo((r.x + size.width) / 2, r.y - 10.dp.toPx(), r.x, r.y) }, rope, wide * 0.6f, a)
         for (side in intArrayOf(-1, 1)) {

@@ -68,26 +68,29 @@ def cost():
         for _ in range(4): emu.swipe(540, 700, 540, 1900, 120); time.sleep(.4); emu.swipe(540, 1900, 540, 700, 120); time.sleep(.4)
     times('to compare: flings in this chat', flings)
 
-def shares(times=14):
-    """Texts shared from another app with the very timing with which two of nine once never went out (run 51930244022): first while the other app
-    on this phone, which gets them, shows its news at the top, then without that news. A picture is taken in the moment of every tap on the row."""
-    def loop(name, first):
+def shares(times=16):
+    """Texts shared from another app right after each other, faster than any hand: the next one is touched while the news of the last one still hangs
+    at the top, for the other app on this phone gets them. First with that news, then without it. Every touch on the row is on a picture."""
+    lost = {}
+    for name, first in (('news', 1), ('quiet', 101)):
+        sh(f'settings put global heads_up_notifications_enabled {1 if name == "news" else 0}'); row = button = None
         for k in range(first, first + times):
             said = f'Number {k}. ' + 'We meet at the station and walk to the garden from there. ' * 6
-            sh(f"am start -n {A}{e2e.MAIN} -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT '{said}'"); see('Send to', 30)
-            b = see('Contact', 25, True)[3]; sh(f'screencap -p /sdcard/t{k}.png; input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}; sleep 0.3; screencap -p /sdcard/u{k}.png'); time.sleep(.5)
-            emu.tap('Send', exact=True); time.sleep(2.5)
+            start = f"am start -n {A}{e2e.MAIN} -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT '{said}'"
+            if row is None: # where they are: looked up once, slowly
+                sh(start); see('Send to', 30); b = see('Contact', 25, True)[3]; row = f'{(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}'; b = see('Send', 25, True)[3]; button = f'{(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}'
+                sh(f'input tap {row}; sleep 1; input tap {button}; sleep {1 + k % 3}')
+            else: sh(f'{start} > /dev/null; sleep 1.5; screencap -p /sdcard/{k}.png; input tap {row}; sleep 1; input tap {button}; sleep {1 + k % 3}', t=60)
         # which of them are in the chat: from the newest one upwards
-        e2e.home(A); emu.tap('Contact'); time.sleep(2); e2e.hide(); have = set()
+        time.sleep(6); e2e.home(A); emu.tap('Contact'); time.sleep(2); e2e.hide(); have = set()
         for _ in range(times * 2):
             have |= {int(m) for w in emu.words() for m in re.findall(r'Number (\d+)\. ', w or '')}
-            if min(have, default=0) <= first and have: break
+            if min(have, default=9999) <= first: break
             sh('input swipe 360 500 360 1000 400'); time.sleep(.8)
-        lost = [k for k in range(first, first + times) if k not in have]
-        print(f'   {name}: {times} shared, never sent: {lost or "none"}', flush=True)
-        for k in lost[:4] + [k for k in range(first, first + times) if k not in lost][:2]:
-            for c in 'tu': adb('pull', f'/sdcard/{c}{k}.png', f'{emu.OUT}share-{name}-{"lost" if k in lost else "sent"}-{k}-{"at" if c == "t" else "after"}.png')
-        return lost
-    sh('settings put global heads_up_notifications_enabled 1'); loop('news', 1)
-    sh('settings put global heads_up_notifications_enabled 0'); lost = loop('quiet', 101)
-    assert not lost, f'never sent, with nothing over the page: {lost}'
+        lost[name] = [k for k in range(first, first + times) if k not in have]
+        print(f'   {name}: {times} shared, never sent: {lost[name] or "none"}', flush=True)
+        for n, k in enumerate(range(first + 1, first + times)): adb('pull', f'/sdcard/{k}.png', f'{emu.OUT}tap-{name}-{n:02d}.png')
+        subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', f'{emu.OUT}tap-{name}-%02d.png', '-vf', 'scale=240:-1,crop=240:300:0:0,tile=5x3:padding=4:color=magenta', '-frames:v', '1', f'{emu.OUT}taps-{name}.png'])
+        for n in range(times - 1): os.remove(f'{emu.OUT}tap-{name}-{n:02d}.png')
+    sh('settings put global heads_up_notifications_enabled 0')
+    assert not lost['quiet'], f'never sent, with nothing over the page: {lost["quiet"]}'
