@@ -114,7 +114,7 @@ Cloudflare's own point-in-time recovery of Durable Objects keeps 30 days, but on
 | The Cloudflare account | Make a new free account and an API token, then run the same script with the token, the newest backup (from the workflow **Backup**) and `backup-private.jwk`. The address changes: commit `brand.properties`, the workflow **Build** makes the app with it, install it over the old app. |
 | The backups or the private key | The service starts empty. Each phone says that the service no longer knows its account and offers to open a new one with its chats ("Open a new account with these chats"); contacts learn it by themselves. |
 
-A restore goes only into a service without accounts, so nothing present is overwritten. Phones sign in again with their own keys; messages that were waiting come again from the phones that sent them. The parts were tested against a service on the build computer (`cloud/test/recovery.test.ts`), `recover.sh` from start to end only with stand-ins (`recover.test.ts`), `recover.ps1` not at all, and nothing against a real loss of a Cloudflare account.
+A restore goes only into a service without accounts, so nothing present is overwritten. Phones sign in again with their own keys; messages that were waiting come again from the phones that sent them. The parts were tested against a service on the build computer (`cloud/test/recovery.test.ts`), `recover.sh` from start to end only with stand-ins (`recover.test.ts`), `recover.ps1` not at all. A real backup of the live service was put back into an empty service on another computer on 26 December 2026. Nothing was tried against a real loss of a Cloudflare account.
 
 ## When something does not work
 

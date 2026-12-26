@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { anyBad, checkAdmin, checkBackupKey, checkTurn, words } from "./src/checks.ts";
+import { anyBad, checkAdmin, checkBackupKey, checkTurn, settled, words } from "./src/checks.ts";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const brandFile = fileURLToPath(new URL("../brand.properties", import.meta.url));
@@ -97,8 +97,8 @@ if (!ok) stop(`Deployed, but https://${host}/v1/server does not answer (${last})
 
 // The running service checks its own secrets too: what was stored is what is used.
 if (process.env.ADMIN_TOKEN) {
-  const r = await fetch(`https://${host}/admin/integrations`, { headers: { Authorization: `Bearer ${process.env.ADMIN_TOKEN}` } }).then((x) => x.json()).catch(() => null);
-  if (!r) stop("Deployed, but the service did not answer the check of its optional parts.");
+  const r = await settled(() => fetch(`https://${host}/admin/integrations`, { headers: { Authorization: `Bearer ${process.env.ADMIN_TOKEN}` } }).then((x) => x.json()));
+  if (!r) stop("Deployed, but after two minutes the service still does not accept its ADMIN_TOKEN or does not answer the check of its optional parts.");
   console.log(words(r.integrations));
   if (!r.ok) stop("Deployed, but the running service finds a part BAD (above).");
 }

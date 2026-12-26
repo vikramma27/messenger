@@ -54,5 +54,15 @@ export function checkBackupKey(key: string | undefined): Answer {
   }
 }
 
+/** A new secret takes a moment until every machine of Cloudflare knows it, and until then the service refuses the token. Asks until its answer holds the checks; null: it never did. */
+export async function settled(ask: () => Promise<any>, tries = 24, pause = 5000): Promise<any> {
+  for (let i = 0; i < tries; i++) {
+    if (i > 0) await new Promise((r) => setTimeout(r, pause));
+    const r = await ask().catch(() => null);
+    if (r?.integrations) return r;
+  }
+  return null;
+}
+
 export const anyBad = (all: Answer[]): boolean => all.some((a) => a.state === "bad");
 export const words = (all: Answer[]): string => all.map((a) => `${{ ok: "ok  ", off: "off ", weak: "WEAK", bad: "BAD " }[a.state]}  ${a.name}: ${a.say}`).join("\n");

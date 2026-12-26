@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ADMIN, Phone, Server, authText, b64, joined, sign } from "./harness.ts";
 import { lock, newOwnerKeys, unlock, type Locked } from "../src/lock.ts";
-import { checkAdmin, checkBackupKey, checkTurn } from "../src/checks.ts";
+import { checkAdmin, checkBackupKey, checkTurn, settled } from "../src/checks.ts";
 import { fault, scrub } from "../src/log.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -96,6 +96,17 @@ describe("the optional parts are checked for real", () => {
     assert.equal((await checkTurn("gone", "t", answer(404, {}))).state, "bad");
     assert.equal((await checkTurn("id", "t", answer(201, { iceServers: [{ urls: ["turn:x"], username: "u", credential: "c" }] }))).state, "ok");
     assert.equal((await checkTurn("id", "t", async () => { throw new Error("offline"); })).state, "bad");
+  });
+
+  it("waits until a new operator token is known everywhere: the first answers after it is set may still be refusals", async () => {
+    const good = { ok: true, integrations: [checkAdmin(ADMIN)] };
+    const answers: (() => Promise<any>)[] = [async () => ({ error: "not_found" }), async () => ({ error: "unauthorized" }), async () => { throw new Error("no answer"); }, async () => null, async () => good];
+    let asked = 0;
+    assert.equal(await settled(() => answers[asked++]!(), 9, 1), good);
+    assert.equal(asked, 5, "asked on after the good answer");
+    asked = 0;
+    assert.equal(await settled(async () => { asked++; return { error: "unauthorized" }; }, 3, 1), null);
+    assert.equal(asked, 3);
   });
 
   it("knows a weak operator token and a private key given as the public one", async () => {
