@@ -241,6 +241,37 @@ def sounds():
     assert len(want) >= 17 and not gone, f'{len(want)} sounds, not in the finished app: {gone}'
     print('sounds of the channels:', sorted(set(re.findall(r'android\.resource://' + re.escape(A) + r'/raw/\w+', sh('dumpsys notification', ok=False)))))
 
+def _sheet(): return any('Close sheet' in (n[0], n[2]) for n in emu.nodes())
+
+def _backs(where, open, rounds):
+    """Opens a sheet and closes it with "back", again and again. For each one that stays: did the key reach the app, and does the next key close it?"""
+    stayed = []; slow = 0
+    for n in range(rounds):
+        open(); time.sleep(1.4)
+        for _ in range(3):
+            if _sheet(): break
+            open(); time.sleep(1.4) # the touch that opens it can be lost as well
+        else: raise AssertionError(f'{where} {n}: the sheet does not open')
+        calm = n % 2 == 1
+        if calm: time.sleep(2) # the reading of the screen, which switches Android's helper for screen readers, is long over
+        sh('logcat -c', ok=False); sh('input keyevent 4'); t = time.time(); time.sleep(.6)
+        while _sheet() and time.time() - t < 7: pass
+        if not _sheet(): continue
+        log = [l for l in sh('logcat -d -v time', ok=False).splitlines() if re.search(r'InputDispatcher|InputReader|BackPreview|BackNav|BackInvoked|InputEventReceiver|ViewRootImpl|' + re.escape(A), l)]
+        focus = sh("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'", ok=False); queue = sh("dumpsys input | grep -iE -A8 'RecentQueue|FocusedWindows|PendingEvent'", ok=False)
+        shot(f'p-stays-{where}-{n}'); sh('input keyevent 4'); time.sleep(2.5); again = not _sheet()
+        stayed.append(n); print(f'{where} {n}: STAYED ({"calm" if calm else "at once"}), the next key closes it: {again}\n  ' + '\n  '.join(x[:230] for x in log[-25:]) + '\n' + focus[:400] + '\n' + queue[:2500], flush=True)
+        if not again: sh('input keyevent 4'); time.sleep(2)
+    print(f'{where}: {len(stayed)} of {rounds} stayed: {stayed}', flush=True); return stayed
+
+def sheets():
+    """"Back" closes an open sheet, every time: on the page of a call that is on hold, and on an ordinary page."""
+    home(A); plain = _backs('list', lambda: tap('Folder'), 24)
+    _call(False)
+    try: held = _backs('call', lambda: e2e.press('More'), 40)
+    finally: _hang()
+    assert not plain and not held, f'stayed open: {len(plain)} of 24 on an ordinary page, {len(held)} of 40 in a call'
+
 # ---- the line to the service
 
 OFFLINE = ('Waiting for the network', 'cannot be reached', 'has no internet')
