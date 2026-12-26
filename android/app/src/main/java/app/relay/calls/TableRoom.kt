@@ -371,7 +371,7 @@ private fun Tile(c: Call, s: Seat?, me: Me, card: RoomCard?, controls: Boolean, 
                 } ?: all.last()
             }
         }
-        CompositionLocalProvider(LocalDensity provides Density(here.density, grown)) { Row(
+        CompositionLocalProvider(LocalDensity provides Density(here.density, grown), LocalLetters provides grown) { Row(
             Modifier.align(Alignment.BottomStart).padding(6.dp).padding(bottom = if (raised) 42.dp else 0.dp).widthIn(max = wide).clip(Shape.s)
                 .background(if (active) color else p.surface.copy(alpha = 0.92f))
                 .then(if (controls && !timed) Modifier.clickable(onClickLabel = "Open the call page", onClick = acts.page) else Modifier)

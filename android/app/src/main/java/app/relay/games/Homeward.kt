@@ -627,7 +627,7 @@ private fun TurnCard(t: Table, act: Table, plan: Plan, reel: Reel, names: List<S
             val shape = shapeNames[me.coerceIn(0, 5)]
             // Never more than two short lines under the title, and smaller ones where they would not fit, so that the card holds them at any text size.
             val line: @Composable (String) -> Unit = { Whole(it, Type.bodySmall, color = c.text2, least = 0.5f, lines = 2) }
-            if (moves.isNotEmpty()) line(if (moves.size == 1) "Tap the ring to move $dice." else "Tap a $shape, then its ring.")
+            if (moves.isNotEmpty()) line(if (moves.size == 1) "Tap the ring to move $dice." else if (slim) "Tap one, then its ring." else "Tap a $shape, then its ring.")
             else if (rolling) line(if (choices.isNotEmpty()) "Throw, or choose your number." else if (slim) "Tap it or throw below." else "Throw the die below, or tap it.")
             else if (turn >= 0 && turn != me && dice in 1..6 && roller != me) line("${nameAt(names, roller)} rolled $dice.")
         }

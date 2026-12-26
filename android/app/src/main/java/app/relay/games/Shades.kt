@@ -646,6 +646,7 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
                     return Triple(spotOf(plan.actor.takeIf { it >= 0 } ?: restTurn), 0f, Offset(cx, cy))
                 }
 
+                val wordHigh = lineHigh(Type.meta).value
                 // The camera: the table (not my hand, not my controls) leans towards a turning point.
                 Box(Modifier.fillMaxSize().graphicsLayer {
                     val ms = reel.ms
@@ -716,7 +717,9 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
                         if (can("draw") && !busy) Box(Modifier.size(cardW.dp, (cardW * 1.5f).dp).clickable(role = Role.Button, onClickLabel = "Draw a card") { reel.skip(); send(action("draw")) }.semantics { contentDescription = label })
                         else Box(Modifier.size(cardW.dp, (cardW * 1.5f).dp).semantics { contentDescription = label })
                     }
-                    Say("$drawCount left", Type.meta, Modifier.offset((drawAt.x - 40f).dp, (drawAt.y + cardW * 0.78f).dp).width(80.dp).clearAndSetSemantics { }, on.copy(alpha = 0.85f), lines = 1, align = TextAlign.Center)
+                    // The words under the piles only where the cloth has room for them: on a low table they would stand half behind my own cards.
+                    val told = maxOf(drawAt.y, playedAt.y) + cardW * 0.78f + wordHigh <= tH - 4f
+                    if (told) Say("$drawCount left", Type.meta, Modifier.offset((drawAt.x - 40f).dp, (drawAt.y + cardW * 0.78f).dp).width(80.dp).clearAndSetSemantics { }, on.copy(alpha = 0.85f), lines = 1, align = TextAlign.Center)
                     // The played pile: the last cards at their own small angles, the top one on top.
                     Box(Modifier.offset((playedAt.x - cardW / 2).dp, (playedAt.y - cardW * 0.75f).dp)) {
                         val landing = plan.flights.lastOrNull { it.kind == Fly.PLAY || it.kind == Fly.FLIP }
@@ -730,7 +733,7 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
                             }.then(if (isTop) Modifier.clearAndSetSemantics { contentDescription = "Top card: ${card.name}" } else Modifier.clearAndSetSemantics { }))
                         }
                     }
-                    Row(Modifier.offset((playedAt.x - 90f).dp, (playedAt.y + cardW * 0.78f).dp).width(180.dp), Arrangement.Center, Alignment.CenterVertically) {
+                    if (told) Row(Modifier.offset((playedAt.x - 90f).dp, (playedAt.y + cardW * 0.78f).dp).width(180.dp), Arrangement.Center, Alignment.CenterVertically) {
                         if (suit >= 0) Box(Modifier.clip(Shape.full).background(c.surface).padding(3.dp)) { SuitMark(suit, 12.dp) }
                         Whole("  ${suitName(shown.str("suit"))} · ${if (dir == 1) "clockwise" else "turned"}", Type.meta, color = on)
                     }

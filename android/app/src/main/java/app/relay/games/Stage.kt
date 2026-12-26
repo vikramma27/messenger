@@ -408,7 +408,7 @@ fun StatusLine(text: String, modifier: Modifier = Modifier, color: Color = Ui.c.
     val now = LocalTurnClock.current
     Box(modifier.fillMaxWidth().height(h).testTag("status"), Alignment.Center) {
         // The words keep room at both sides for the turn clock's seconds, so they stand in the same place with a clock or without.
-        Whole(text, Type.bodySmall.copy(textAlign = TextAlign.Center), Modifier.padding(horizontal = CLOCK_SIDE * fs).semantics { liveRegion = LiveRegionMode.Polite }, color, 0.6f, 2)
+        Whole(text, Type.bodySmall.copy(textAlign = TextAlign.Center), Modifier.padding(horizontal = CLOCK_SIDE * fs).semantics { liveRegion = LiveRegionMode.Polite }, color, if (scarce) 0.5f else 0.6f, 2)
         val each = LocalTurnSeconds.current
         if (now != null && now.total > 0) TurnClock(now, LocalStageKind.current, Modifier.matchParentSize())
         else if (each > 0) RestingClock(each, Modifier.align(Alignment.CenterEnd).height(h))

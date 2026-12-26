@@ -478,12 +478,16 @@ class TableRoomTest {
             }
             val room = rule.onAllNodes(androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.hasTestTag("call-room")), useUnmergedTree = true).fetchSemanticsNodes(false)
             val keys = room.filter { it.config.getOrNull(SemanticsActions.OnClick)?.label in setOf("Mute", "Stop video", "End the call") }.map { it.boundsInRoot.deflate(2f) }; assertTrue(scene, keys.size >= 3)
+            val label = room.filter { SemanticsActions.GetTextLayoutResult in it.config }.associate { n -> n.config.getOrNull(SemanticsProperties.Text)?.firstOrNull()?.text.orEmpty() to n.boundsInRoot.height }
+            val mine = label["You"]; val time = label.entries.firstOrNull { "\u00b7 " in it.key && ":" in it.key }?.value
+            if (mine != null && time != null && time > mine * 1.25f) wrong += "$scene: beside my name the time has much larger letters: $mine, $time"
+            if (scene == "shades") rule.onAllNodes(SemanticsMatcher("the words under the pile") { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { "clockwise" in it.text } }, true).fetchSemanticsNodes(false).forEach { if (it.boundsInRoot.bottom > bounds("table").bottom) wrong += "$scene: the colour in force stands behind my cards" }
             for (n in room) if (SemanticsActions.GetTextLayoutResult in n.config && keys.any { it.overlaps(n.boundsInRoot) }) wrong += "$scene: \"${n.config.getOrNull(SemanticsProperties.Text)?.firstOrNull()?.text}\" lies on a button of the call"
         }
         println("CUT $name: " + told.joinToString()); assertTrue(name + "\n" + wrong.joinToString("\n"), wrong.isEmpty())
     }
     @Config(qualifiers = "w384dp-h832dp-xhdpi") @Test fun noWordIsCutWithTheLargestLetters() = noWordCut("phone", 200f)
-    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun noWordIsCutOnTheSmallestPhoneWithTheLargestLetters() = noWordCut("small", 96f)
+    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun noWordIsCutOnTheSmallestPhoneWithTheLargestLetters() = noWordCut("small", 90f)
     @Config(qualifiers = "w892dp-h412dp-land-xhdpi") @Test fun noWordIsCutLyingDownWithTheLargestLetters() = noWordCut("land", 200f)
 
     @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun noWordIsCutOnTheSmallestPhone() = noWordCut("small-usual", 130f, 1f)
