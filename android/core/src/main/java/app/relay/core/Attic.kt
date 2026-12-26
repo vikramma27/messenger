@@ -39,6 +39,8 @@ interface Shelf {
      * lies there at this moment, asked anew; null when it is gone or was thrown away.
      */
     suspend fun pin(id: String): Item?
+    /** What lies there, when [list] could not say its fingerprint: that can mean to read all of it. Null: it is gone. A place that has nothing to add gives [item] back. */
+    suspend fun read(item: Item): Item? = item
     /** How full the place is, or null when it does not say. */
     suspend fun room(): Room? = null
 }
@@ -225,6 +227,12 @@ class Attic(private val e: Engine) {
             good[f.hash] = up
             e.tx { put(Kv(HAS + f.hash, n.encodeToByteArray())) }
             plan.lying.named(n).filter { it.id != up.id }.forEach { s.drop(it.id) } // the damaged one it takes the place of
+        }
+        // What nobody knows the fingerprint of may be damaged there. It is read once; if it is not what it should be, it is laid down anew the next time.
+        for ((hash, i) in good.filterValues { it.print.isEmpty() }) {
+            if (!more()) { stopped = true; break }
+            val now = s.read(i)
+            if (now?.print == hash) good[hash] = now else if (now == null || now.print.isNotEmpty()) { good -= hash; stopped = true }
         }
         there = Lying(good.values.toList()); looked = e.now()
         val room = try { s.room() } catch (x: CancellationException) { throw x } catch (_: IOException) { null }

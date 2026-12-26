@@ -35,7 +35,8 @@ import java.util.concurrent.TimeUnit
  *
  * Such a place does not say what the bytes are that lie there. So this app reads back what it laid down and works the fingerprint out
  * from that. What was read once is remembered in [seen], together with the mark (ETag) the place gives to each state of a file: with
- * another mark, or where there are none, the fingerprint counts as unknown until the file was read again.
+ * another mark the fingerprint counts as unknown until the file was read again. Where there are no marks, the time of the last change
+ * stands in for them in the list; but whoever wants to rely on a file ([pin]) has it read anew each time there.
  *
  * Nor does it take the rest of a file that broke off. So a file is laid down in pieces, and a break costs one of them at most. The name
  * of a piece says which file it belongs to and how long that is: `name~time~size~length of a piece~number`. Only when every piece is
@@ -137,7 +138,7 @@ class Dav(
     /** The fingerprint of a piece as it lies there at this moment, remembered or read. Null: it is not there whole, or it changed meanwhile. [also] gets every byte. */
     private suspend fun check(w: Whole, k: Int, also: MessageDigest? = null): String? {
         val part = w.part(k); val before = one(part)?.takeIf { it.size == w.length(k) } ?: return null
-        if (also == null && before.mark != null) known().parts[part]?.let { if (it.mark == before.mark) return it.print }
+        if (also == null && sure(before.mark)) known().parts[part]?.let { if (it.mark == before.mark) return it.print }
         val sum = sha(); var n = 0L
         ask({ it.url(at(part)).header("Accept-Encoding", "identity") }) { a ->
             val b = ByteArray(64 shl 10); val s = a.body.byteStream()
@@ -182,10 +183,16 @@ class Dav(
     }
 
     /** Each piece is asked for anew. Where its mark is another than when it was read, or there is none, the whole file is read again before anybody relies on it. */
-    override suspend fun pin(id: String): Shelf.Item? = withContext(Dispatchers.IO) {
+    override suspend fun pin(id: String): Shelf.Item? = known(id, true)
+    /** Once for each state of a file. A place that tells neither marks nor times would have to be read again and again: there it stays unknown. */
+    override suspend fun read(item: Shelf.Item): Shelf.Item? = known(item.id, false)
+
+    private fun sure(mark: String?) = mark != null && !mark.startsWith(TIME)
+    private suspend fun known(id: String, strict: Boolean): Shelf.Item? = withContext(Dispatchers.IO) {
         val w = whole(id) ?: return@withContext null
         val now = whole(id, (1..w.n).associateWith { k -> (one(w.part(k))?.takeIf { it.size == w.length(k) } ?: return@withContext null).mark })!!
-        print(now).let { if (it.isNotEmpty()) return@withContext now.item(it) }
+        if (!strict && null in now.parts.values) return@withContext now.item("")
+        print(now).let { if (it.isNotEmpty() && (!strict || now.parts.values.all(::sure))) return@withContext now.item(it) }
         val sum = sha()
         for (k in 1..w.n) check(w, k, sum) ?: return@withContext w.item("")
         val print = sum.digest().b64()
@@ -215,11 +222,11 @@ class Dav(
                 XmlPullParser.START_TAG -> if (x.namespace == "DAV:") when (val tag = x.name) {
                     "response" -> { got.clear(); folder = false }
                     "collection" -> folder = true
-                    "href", "getcontentlength", "getetag", "quota-used-bytes", "quota-available-bytes" -> x.nextText().trim().let { if (it.isNotEmpty() && tag !in got) got[tag] = it }
+                    "href", "getcontentlength", "getetag", "getlastmodified", "quota-used-bytes", "quota-available-bytes" -> x.nextText().trim().let { if (it.isNotEmpty() && tag !in got) got[tag] = it }
                 }
                 XmlPullParser.END_TAG -> if (x.namespace == "DAV:" && x.name == "response") all += Entry(
                     Uri.decode(got["href"].orEmpty().trimEnd('/').substringAfterLast('/')), folder, got["getcontentlength"]?.toLongOrNull() ?: -1,
-                    got["getetag"], got["quota-used-bytes"]?.toLongOrNull(), got["quota-available-bytes"]?.toLongOrNull())
+                    got["getetag"] ?: got["getlastmodified"]?.let { TIME + it }, got["quota-used-bytes"]?.toLongOrNull(), got["quota-available-bytes"]?.toLongOrNull())
             }
         } catch (x: XmlPullParserException) { throw IOException("not understood", x) }
     }
@@ -257,9 +264,10 @@ class Dav(
         private const val MOST = 1L shl 45
         private const val TRIES = 4
         private const val TWICE = 2
+        private const val TIME = "time "
         private const val LEFT = 14 * 86_400_000L
         private val XML = "application/xml; charset=utf-8".toMediaType()
-        private const val WHAT = "<?xml version=\"1.0\" encoding=\"utf-8\"?><d:propfind xmlns:d=\"DAV:\"><d:prop><d:resourcetype/><d:getcontentlength/><d:getetag/><d:quota-used-bytes/><d:quota-available-bytes/></d:prop></d:propfind>"
+        private const val WHAT = "<?xml version=\"1.0\" encoding=\"utf-8\"?><d:propfind xmlns:d=\"DAV:\"><d:prop><d:resourcetype/><d:getcontentlength/><d:getetag/><d:getlastmodified/><d:quota-used-bytes/><d:quota-available-bytes/></d:prop></d:propfind>"
         private val client by lazy {
             OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).connectTimeout(20, TimeUnit.SECONDS).readTimeout(90, TimeUnit.SECONDS).writeTimeout(90, TimeUnit.SECONDS).build()
         }

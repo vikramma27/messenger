@@ -52,7 +52,7 @@ class DavTest {
     private var cutFrom = Int.MAX_VALUE; private var cut = 40_000
     /** One byte of the next file arrives otherwise. */
     private var spoils = 0
-    private var marks = true; private var ranges = true; private var room = -1L; private var limits = true
+    private var marks = true; private var times = true; private var ranges = true; private var room = -1L; private var limits = true
     /** How this place writes its answers. */
     private var short = "D:"; private var whole = false
     private var elsewhere = 0
@@ -76,7 +76,7 @@ class DavTest {
         val f = files[path]; val d = short; val at = (if (whole) base() else "") + URI(null, null, path, null).rawPath.replace("~", if (whole) "%7E" else "~")
         val free = if (room < 0) -3 else room - files.values.sumOf { it.bytes.size }
         val what = if (f == null) "<${d}resourcetype><${d}collection/></${d}resourcetype>" + if (limits) "<${d}quota-used-bytes>${files.values.sumOf { it.bytes.size }}</${d}quota-used-bytes><${d}quota-available-bytes>$free</${d}quota-available-bytes>" else ""
-            else "<${d}resourcetype/><${d}getcontentlength>${f.bytes.size}</${d}getcontentlength>" + if (marks) "<${d}getetag>${f.mark}</${d}getetag>" else ""
+            else "<${d}resourcetype/><${d}getcontentlength>${f.bytes.size}</${d}getcontentlength>" + (if (marks) "<${d}getetag>${f.mark}</${d}getetag>" else "") + if (times) "<${d}getlastmodified>${f.mark.trim('"')}</${d}getlastmodified>" else ""
         return "<${d}response><${d}href>$at</${d}href><${d}propstat><${d}prop>$what</${d}prop><${d}status>HTTP/1.1 200 OK</${d}status></${d}propstat>" +
             "<${d}propstat><${d}prop><${d}getetag/><${d}getcontentlength/></${d}prop><${d}status>HTTP/1.1 404 Not Found</${d}status></${d}propstat></${d}response>"
     }
@@ -128,7 +128,7 @@ class DavTest {
     }
 
     @Test fun aLargeFileGoesInPiecesAndABreakCostsOneOfThem() = runBlocking {
-        val f = file(950_000); val d = dav(); d.put("other", file(10)); cutFrom = 5 // three pieces are there, the fourth breaks off
+        folders += "/my files/Wagtongue/"; val f = file(950_000); val d = dav(); d.put("other", file(10)); cutFrom = 5 // three pieces are there, the fourth breaks off
         val first = why { d.put("f-film", f) }; cutFrom = Int.MAX_VALUE
         assertTrue("$first", first is IOException); assertEquals("half a file is none", listOf("other"), d.list().map { it.name })
         val before = count("PUT")
@@ -141,7 +141,7 @@ class DavTest {
     }
 
     @Test fun aByteThatTurnedOverOnTheWayIsFound() = runBlocking {
-        val d = dav(); val f = file(250_000); spoils = 1
+        folders += "/my files/Wagtongue/"; val d = dav(); val f = file(250_000); spoils = 1
         val i = d.put("f-one", f); assertEquals(Attic.print(f), i.print); assertEquals("one piece twice", 4, count("PUT")); assertEquals(i.print, d.list().single().print)
         spoils = 99; assertTrue(why { d.put("f-two", file(1_000)) } is IOException); spoils = 0
         assertEquals("nobody relies on what arrived otherwise", "", d.list().first { it.name == "f-two" }.print)
@@ -153,15 +153,17 @@ class DavTest {
         assertEquals(i, d.pin(i.id)); assertEquals("known by its mark, not read again", gets, count("GET"))
         val second = ours().single { it.endsWith("~2") }; val good = files.getValue(second).bytes
         files[second] = Lying(good.copyOf().also { it[70_000] = 1 })
-        assertEquals("", d.list().single().print); val now = d.pin(i.id)!!; assertTrue(now.print.isNotEmpty() && now.print != i.print)
+        assertEquals("", d.list().single().print); assertTrue(d.read(d.list().single())!!.print != i.print); val now = d.pin(i.id)!!; assertTrue(now.print.isNotEmpty() && now.print != i.print)
         files[second] = Lying(good); assertEquals("the right bytes again", i.print, d.pin(i.id)!!.print)
         files[second] = Lying(good.copyOf(99_999)); assertNull(d.pin(i.id)); assertTrue(d.list().isEmpty())
         files.remove(second); assertNull(d.pin(i.id)); assertTrue(d.list().isEmpty())
     }
 
-    @Test fun aPlaceWithoutMarksIsReadEachTime() = runBlocking {
+    @Test fun aPlaceWithoutMarksIsReadEachTimeSomebodyReliesOnIt() = runBlocking {
         marks = false; val d = dav(); val f = file(150_000); val i = d.put("f-one", f); assertEquals(Attic.print(f), i.print)
-        assertEquals("", d.list().single().print); val gets = count("GET"); assertEquals(i, d.pin(i.id)); assertEquals(gets + 2, count("GET"))
+        assertEquals("the list goes by the time of the last change", i.print, d.list().single().print); var gets = count("GET"); assertEquals(i, d.read(i)); assertEquals(gets, count("GET"))
+        assertEquals(i, d.pin(i.id)); assertEquals(gets + 2, count("GET"))
+        times = false; assertEquals("", d.list().single().print); gets = count("GET"); assertEquals("not read again and again", "", d.read(i)!!.print); assertEquals(gets, count("GET")); assertEquals(i, d.pin(i.id))
         val at = ours().first(); files.getValue(at).bytes[7] = 99; assertTrue(d.pin(i.id)!!.print != i.print)
     }
 
@@ -213,7 +215,9 @@ class DavTest {
             val broken = d.list().single { it.print == hurt.hash }; files.getValue(ours().first { it.contains(broken.id) }).let { it.bytes[9] = (it.bytes[9] + 1).toByte(); it.mark = "\"other\"" }
             val freed = a.e.space.clear(d, listOf(hurt.id, fine.id)); assertEquals(1, freed.files); assertEquals(FileState.READY, a.e.dao.files(g[0]).single().state); assertNull(a.e.dao.files(g[1]).single().path)
             a.e.media.fetch(fine.id); until("it is back") { a.e.dao.files(g[1]).single().state == FileState.READY }; assertArrayEquals(bytes(5), a.e.media.open(a.e.dao.files(g[1]).single()).use { it.readBytes() })
-            assertTrue("the damaged one is laid down anew", a.e.attic.save(d)); assertTrue(d.list().any { it.print == hurt.hash })
+            assertFalse("the damaged one is found", a.e.attic.save(d)); assertTrue("and laid down anew", a.e.attic.save(d)); assertEquals(1, d.list().count { it.print == hurt.hash }); assertEquals(2, d.list().count { it.name.startsWith("f-") })
+            // A phone that has forgotten what it read, or a new one, reads it once.
+            File(dir, "seen").delete(); val e = dav(); assertTrue(e.list().all { it.print.isEmpty() }); assertTrue(a.e.attic.save(e)); assertEquals(2, e.list().count { it.name.startsWith("f-") && it.print.isNotEmpty() })
             val who = a.id; a.close(); phones -= a
             val n = Phone("New phone").also { phones += it }; n.e.attic.shelf = { d }; n.e.attic.open(d, relay.door(), "482915"); n.online(); assertEquals(who, n.id)
             until("both films are there") { g.all { n.e.dao.files(it).singleOrNull()?.state == FileState.READY } }

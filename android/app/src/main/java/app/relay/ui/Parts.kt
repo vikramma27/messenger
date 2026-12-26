@@ -533,7 +533,7 @@ internal fun Told(n: Acts.Note, modifier: Modifier = Modifier, onAction: () -> U
     Row(modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }.background(c.text, Shape.s).drawBehind {
         val e = 4.dp.toPx()
         drawRoundRect(c.bg, Offset(e, e), androidx.compose.ui.geometry.Size(size.width - 2 * e, size.height - 2 * e), androidx.compose.ui.geometry.CornerRadius(8.dp.toPx()), androidx.compose.ui.graphics.drawscope.Stroke(1.2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round, pathEffect = seam()), 0.34f)
-    }.padding(start = 18.dp, end = if (n.action == null) 18.dp else 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    }.padding(start = 16.dp, end = if (n.action == null) 16.dp else 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Say(n.text, Type.body, Modifier.weight(1f).padding(vertical = 14.dp), c.bg)
         if (n.action != null) Say(n.action, Type.label, Modifier.heightIn(min = 48.dp).clip(Shape.s).clickable(role = Role.Button, onClick = onAction).padding(horizontal = 12.dp, vertical = 14.dp), if (c.dark) c.ink else c.bubbleOutMeta)
     }
