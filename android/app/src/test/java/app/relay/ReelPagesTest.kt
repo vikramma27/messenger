@@ -88,7 +88,7 @@ class ReelPagesTest {
     private fun rows() = rule.work { e.tx { recordings() } }
     private fun list() { rule.runOnUiThread { nav.go(Page.Recordings()) }; rule.waitForIdle() }
     private fun play(r: Recording, at: Long = r.millis / 3): ReelPlayback { rule.runOnUiThread { nav.go(Page.Recorded(r.id)) }; rule.holds("it is open") { graph.tape.listen.now.value?.r?.id == r.id }; val p = graph.tape.listen.now.value!!.play as ReelPlayback; rule.runOnUiThread { p.long(r.millis); p.to(at) }; rule.waitForIdle(); return p }
-    private fun theme(t: Theme) { rule.work { e.save { it.copy(theme = t) } }; rule.waitForIdle() }
+    private fun theme(t: Int) { rule.work { e.save { it.copy(theme = t) } }; rule.waitForIdle() }
     private fun both(name: String) { theme(Theme.LIGHT); rule.shot("$name-day"); theme(Theme.DARK); rule.shot("$name-night"); theme(Theme.LIGHT) }
 
     @Test fun anEmptyPlaceSaysWhatItIsFor() { list(); rule.see("No recordings yet"); assertEquals(emptyList<String>(), rule.stumbles()); both("reel-empty"); rule.tap("Choose what to record"); rule.see("Video calls") }

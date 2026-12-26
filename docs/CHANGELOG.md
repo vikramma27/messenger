@@ -1,5 +1,9 @@
 # Changelog
 
+## Next
+
+Recording calls: voice and video calls can be recorded on one's own phone, by themselves or by hand. Off as delivered. One sealed file for each call, a place "Recordings" with a player, and "Save as ordinary file". The others in the call are not told; the app and the website say that a call can be recorded.
+
 ## 1.1.0
 
 Games: Rosewood gives a fresh turn time for each coin, passes the turn at once when the time is up, shows the power while pulling back and celebrates a run of pockets. The last three seconds are told around the board, never over it. The ends and the points are drawn anew and move.

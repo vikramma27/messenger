@@ -156,6 +156,32 @@ class RecordTest {
         assertEquals(listOf(x.id), rows().map { it.id }); assertFalse(File(y.uri).exists()); assertTrue(File(x.uri).exists())
     }
 
+    @Test fun aCallThatEndsAtOnceLeavesNothingHalf() {
+        set { it.copy(recordVoice = Recorded.EVERY) }; connect(); a.calls.hangUp(); wait("over") { a.call == null }; tick(50, 3_000); wait("nothing is left open") { tape.now.value == null && rows().none { it.state == RecordingState.RUNNING } }
+        assertEquals("a file without a line, or a line without a file", rows().map { it.file }.sorted(), a.graph.reels.dir.list().orEmpty().sorted())
+    }
+
+    @Test fun twoCallsAreTwoRecordings() {
+        set { it.copy(recordVoice = Recorded.EVERY) }; repeat(2) { connect(); started(); talk(700); hangUp(); wait("over") { a.call == null }; tick(20, 1_500) }
+        val r = rows(); assertEquals(2, r.size); assertEquals(2, r.map { it.file }.toSet().size); assertEquals("each file has a key of its own", 2, r.map { it.secret }.toSet().size)
+    }
+
+    @Test fun thePhoneOfTheOtherKeepsNothing() { set { it.copy(recordVoice = Recorded.EVERY) }; connect(); started(); talk(500); hangUp(); assertEquals(0, work { b.phone.e.tx { recordings() } }.size); assertFalse(b.graph.reels.dir.exists()) }
+
+    @Test fun itGoesOnWhereItWasLeftAndStopsForACall() {
+        set { it.copy(recordVoice = Recorded.EVERY) }; connect(); started(); talk(700); hangUp(); wait("over") { a.call == null }
+        val r = rows().single().copy(millis = 60_000, heard = 20_000); work { a.phone.e.tx { put(r) } }; var said: String? = "?"; val l = tape.listen
+        a.graph.scope.launch { said = l.open(r) }; wait("it is open") { said == null }; val p = l.now.value!!.play as ReelPlayback; assertEquals(20_000L, p.at)
+        p.play(); tick(20, 300); assertTrue(p.playing); set { it.copy(recordVoice = Recorded.NEVER) }; connect(); wait("nothing is played over a call") { !p.playing }
+        a.calls.hangUp(); p.to(33_000); l.close(); wait("the place is kept") { rows().single().heard == 33_000L }; assertTrue(p.released)
+    }
+
+    @Test fun deletedWhileItPlays() {
+        set { it.copy(recordVoice = Recorded.EVERY) }; connect(); started(); talk(700); hangUp(); val r = rows().single(); var said: String? = "?"
+        a.graph.scope.launch { said = tape.listen.open(r) }; wait("it is open") { said == null }; val p = tape.listen.now.value!!.play as ReelPlayback
+        work { tape.delete(r) }; assertTrue(p.released); assertNull(tape.listen.now.value); assertEquals(0, rows().size); assertFalse(File(r.uri).exists())
+    }
+
     private fun film() = a.graph.films.single()
 
     @Test fun aVideoCallHasItsPicture() {
