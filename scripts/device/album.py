@@ -684,7 +684,10 @@ def games_():
     do('games-play-page games-new-table games-hushword games-rules', alone)
 
     def two():
-        games.play(A); tap('Hushword'); time.sleep(1.5); tap('Contact', exact=True); time.sleep(2.5); take('games-lobby', 'Waiting')
+        games.play(A); tap('Hushword'); time.sleep(1.5)
+        if find('Stop looking for the words'): # the game alone still runs, and the touch opened it
+            tap('Stop looking for the words'); time.sleep(.6); tap('Stop', exact=True); time.sleep(3); games.play(A); tap('Hushword'); time.sleep(1.5)
+        tap('Contact', exact=True); time.sleep(2.5); take('games-lobby', 'Waiting')
         home(B); tap('Local User', exact=True); time.sleep(2.5); take('games-invitation', 'Join'); tap('Join', exact=True); time.sleep(3); front(A); games.start_game(); time.sleep(2)
         games.word('stone'); front(B); see('Send the guess'); games.word('light'); take('games-hushword-two', 'Send the guess')
         maybe('Open chat', 2) or (tap('More', exact=True), tap('Open chat', exact=True)); time.sleep(1.5); write('Message', 'Your turn to shine'); tap('Send', exact=True); time.sleep(1.5); take('games-chat', 'Your turn to shine', keys=True)
