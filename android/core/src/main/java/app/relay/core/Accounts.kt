@@ -507,7 +507,7 @@ class Accounts internal constructor(private val e: Engine) {
 
     internal fun Tx.missed(from: String, device: Int, at: Long, wire: String, p: Packet) {
         if (gaps.isEmpty()) return
-        when (p.body) { is Past, is CallSignal, is Typing, is Presence, is Resend, is Want, is Have -> return; else -> Unit } // for this moment only, or not for another phone
+        when (p.body) { is Past, is CallSignal, is Typing, is Presence, is Resend, is Want, is Have, is Hand -> return; else -> Unit } // for this moment only, or not for another phone
         val v = json.encodeToString(Past.serializer(), Past(from, device, at, wire, p)).encodeToByteArray()
         gaps.forEach { if (it.n < 5_000) put(Kv(GAP + it.box + "/" + "${it.n++}".padStart(5, '0'), v)) }
     }
