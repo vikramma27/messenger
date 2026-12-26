@@ -386,7 +386,17 @@ private fun Tile(c: Call, s: Seat?, me: Me, card: RoomCard?, controls: Boolean, 
         ) {
             if (seat >= 0) Box(Modifier.size(20.dp).clip(CircleShape).background(Color.White), Alignment.Center) { Mark(seat, 13.dp) }
             val ink = if (active) Color.White else p.text
-            val counted = card?.points?.takeIf { !bare && !slim && tileW >= 104.dp }
+            // The name comes first: the number stands beside it only where both are whole, else the score stays in words under it.
+            val score = card?.points?.takeIf { !bare && !slim && tileW >= 104.dp }
+            val probe = app.relay.games.digitsOf(20.dp); val now = LocalDensity.current
+            val room = remember(now, wide, called, beside, score != null, s?.muted, c.muted) { with(now) {
+                val n = ruler.measure(called, nameStyle.copy(fontSize = nameStyle.fontSize * 0.78f), softWrap = false, maxLines = 1, density = now).size.width.toDp()
+                val time = if (beside) ruler.measure("\u00b7 00:00", lineStyle, softWrap = false, maxLines = 1, density = now).size.width.toDp() + 4.dp else 0.dp
+                wide - 12.dp - 26.dp - 6.dp - n - time - if (s?.muted == true || s == null && c.muted) 17.dp else 0.dp
+            } }
+            fun wideAs(high: Dp) = if (score == null) 0.dp else high * (app.relay.games.places(score) * probe.step / probe.high)
+            val tall = if (score == null) null else listOf(24.dp, 20.dp, 17.dp).filter { it < 20.dp || tileH >= 88.dp }.firstOrNull { wideAs(it) <= room }
+            val counted = score.takeIf { tall != null }
             val tally = counted?.let { app.relay.games.tallyOf(seat, it, color, fly = false) }
             if (!bare) Column(Modifier.weight(1f, fill = false)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -394,7 +404,7 @@ private fun Tile(c: Call, s: Seat?, me: Me, card: RoomCard?, controls: Boolean, 
                     if (beside) Since(c, "\u00b7 ", ink.copy(alpha = 0.85f))
                     if (s?.muted == true || (s == null && c.muted)) Glyph(R.drawable.ic_mic_off, size = 13.dp, tint = ink, label = null)
                 }
-                val note = card?.let { if (it.points != null && tileW >= 104.dp) it.note.removePrefix(it.points.words).removePrefix(" \u00b7 ") else it.note }.orEmpty().let { if (tight) it.substringBefore(" \u00b7 ") else it }.ifEmpty { if (card == null && s != null) "In the call" else "" }
+                val note = card?.let { if (counted != null) it.note.removePrefix(counted.words).removePrefix(" \u00b7 ") else it.note }.orEmpty().let { if (tight) it.substringBefore(" \u00b7 ") else it }.ifEmpty { if (card == null && s != null) "In the call" else "" }
                 val told = answerWords(c).takeIf { controls && !timed }
                 if (slim || tight && note.isEmpty()) Since(c, "", ink.copy(alpha = 0.85f))
                 else if (told != null) Say(told, Type.meta, color = ink.copy(alpha = 0.85f), lines = 1)
@@ -405,8 +415,8 @@ private fun Tile(c: Call, s: Seat?, me: Me, card: RoomCard?, controls: Boolean, 
             // The living score, large beside the name, as at the table without a call.
             val points = counted
             if (points != null) {
-                if (card.leads) Crown(active)
-                app.relay.games.ScoreNumber(points, tally!!, if (active) Color.White else color, if (tileH >= 88.dp) 24.dp else 17.dp)
+                if (card?.leads == true && wideAs(tall!!) + 22.dp <= room) Crown(active)
+                app.relay.games.ScoreNumber(points, tally!!, if (active) Color.White else color, tall!!)
             }
         } }
     }

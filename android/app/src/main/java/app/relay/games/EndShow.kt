@@ -18,9 +18,11 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -29,7 +31,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -50,14 +51,19 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.min
 import app.relay.R
 import app.relay.ui.Tap
 import app.relay.ui.Type
 import app.relay.ui.Whole
+import app.relay.ui.forText
 import app.relay.ui.haptics
 import kotlin.math.PI
 import kotlin.math.cos
@@ -124,58 +130,75 @@ internal fun EndShow(end: Ending, e: Finish, done: () -> Unit) {
                 val pool = Brush.radialGradient(listOf(LAMP.copy(alpha = 0.26f), Color.Transparent), Offset(size.width / 2, foot), size.width * 0.62f)
                 onDrawBehind {
                     val k = span(ms(), 0, EndPlan.DARK)
-                    drawRect(DARKNESS.copy(alpha = 0.95f * k))
+                    drawRect(DARKNESS.copy(alpha = 0.98f * k))
                     val lit = out3(span(ms(), 160, 700))
                     drawPath(cone, beam, alpha = lit); drawRect(pool, alpha = lit)
                 }
             },
     ) {
         val lying = maxWidth > maxHeight * 1.2f
-        val low = maxHeight < 440.dp
         val room = maxHeight
+        // How much stands there goes by the height and by the letters: first the ribbons, then the title, then one fact after the other. The card of the result says all of it again.
+        val lines = room / LocalDensity.current.fontScale
+        val low = if (lying) room < 440.dp || lines < 300.dp else room < 560.dp || lines < 440.dp
+        val told3 = if (lying) (if (lines < 220.dp) 1 else 3) else if (lines < 360.dp) 1 else if (low) 2 else 3
+        val stage = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
+        val sewn = if (end.even && e.mood == Mood.DRAW) LEAD_NIGHT else e.dye.solid // a draw is in nobody's dye
+        val threads = if (e.mood == Mood.WIN) listOf(e.dye.solid, e.other.solid, LEAD_NIGHT, CHALK) else emptyList()
         if (lying) Row(Modifier.fillMaxSize().navigationBarsPadding().padding(horizontal = 24.dp, vertical = 10.dp), Arrangement.spacedBy(24.dp), Alignment.CenterVertically) {
-            Loom(end, { ms() }, Modifier.weight(1.15f).fillMaxHeight(), low)
-            Column(Modifier.weight(1f), Arrangement.spacedBy(if (low) 10.dp else 22.dp), Alignment.CenterHorizontally) { Title(e, { ms() }, if (low) 84.dp else 150.dp); Facts(end, { ms() }) }
+            Loom(end, { ms() }, Modifier.weight(1.15f).fillMaxHeight(), low, stage, threads)
+            Column(Modifier.weight(1f), Arrangement.spacedBy(if (low) 10.dp else 22.dp), Alignment.CenterHorizontally) { Title(e, { ms() }, if (low) 84.dp else 150.dp, lines >= 220.dp, sewn); Facts(end.facts.take(told3), { ms() }) }
         } else Column(Modifier.fillMaxSize().navigationBarsPadding().padding(horizontal = 14.dp, vertical = 10.dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
-            Title(e, { ms() }, min(room * 0.2f, 170.dp))
-            Loom(end, { ms() }, Modifier.weight(1f).widthIn(max = 640.dp).fillMaxWidth(), low)
-            Facts(end, { ms() })
+            Title(e, { ms() }, min(room * 0.2f, 170.dp), !low, sewn)
+            Loom(end, { ms() }, Modifier.weight(1f).widthIn(max = 640.dp).fillMaxWidth(), low, stage, threads)
+            Facts(end.facts.take(told3), { ms() })
         }
-        // The winner's threads burst out from where the knot is tied, and sink slowly.
-        if (e.mood == Mood.WIN) Threads(listOf(e.dye.solid, e.other.solid, LEAD_NIGHT, CHALK), if (lying) 0.3f else 0.5f) { span(ms(), EndPlan.KNOT, EndPlan.WHOLE) }
     }
 }
 
-/** Who won, cut out of cloth as large as the place allows; it strikes in. Calm where it is a defeat. */
+/** Who won, cut out of cloth as large as the place allows, and no higher than its letters; it strikes in. Calm where it is a defeat. [line]: with the words under it. */
 @Composable
-private fun Title(e: Finish, ms: () -> Long, high: Dp) = Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
+private fun Title(e: Finish, ms: () -> Long, high: Dp, line: Boolean, dye: Color) = Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
     val context = LocalContext.current
     val win = e.mood == Mood.WIN
-    BoxWithConstraints(Modifier.fillMaxWidth().height(high), Alignment.Center) {
+    BoxWithConstraints(Modifier.fillMaxWidth().heightIn(max = high), Alignment.Center) {
         val px = with(LocalDensity.current) { maxWidth.toPx() * 0.94f to maxHeight.toPx() * 0.8f }
-        // How tall the letters can be on one line. Signs the cloth has no pattern for, and long lists of names, stand there as words.
-        val tall = remember(e.title, px) { if (e.title.any { it.isSurrogate() }) 0f else glyphs(context, e.title, 100f).getBounds().let { if (it.width <= 0f) 0f else minOf(px.second, px.first * 100f / it.width) } }
+        // How tall the letters can be on one line, or on two where one would be small. Signs the cloth has no pattern for, and long lists of names, stand there as words.
+        val good = with(LocalDensity.current) { 34.dp.toPx() }
+        val (parts, tall) = remember(e.title, px) {
+            fun tall(all: List<String>) = all.minOf { glyphs(context, it, 100f).getBounds().let { b -> if (b.width <= 0f) 0f else minOf(px.second / (1f + 1.25f * (all.size - 1)), px.first * 100f / b.width) } }
+            if (e.title.any { it.isSurrogate() }) listOf(e.title) to 0f else {
+                val one = listOf(e.title); val first = tall(one)
+                val cut = e.title.indices.filter { e.title[it] == ' ' }.minByOrNull { kotlin.math.abs(it - e.title.length / 2) }
+                val two = if (first >= good || cut == null) one else listOf(e.title.take(cut), e.title.drop(cut + 1))
+                if (two.size > 1 && tall(two) > first) two to tall(two) else one to first
+            }
+        }
         val shown = Modifier.graphicsLayer {
             val k = span(ms(), EndPlan.NAME, EndPlan.NAME + if (win) 260L else 700L)
             alpha = if (win) minOf(1f, k * 3f) else k
             val s = if (win) 1f + 0.9f * (1f - k) * (1f - k) else 0.94f + 0.06f * out3(k); scaleX = s; scaleY = s
         }
-        if (tall >= with(LocalDensity.current) { 30.dp.toPx() }) Spacer(shown.fillMaxSize().drawWithCache {
-            val cut = cutOut(context, e.title, tall, this); val cloth = weave(e.dye.cloth, this)
-            onDrawBehind { translate(size.width / 2, size.height / 2) { rotate(if (win) -2.5f else 0f, Offset.Zero) { cutCloth(cut, cloth, e.dye.cloth) } } }
+        if (tall >= with(LocalDensity.current) { 24.dp.toPx() }) Spacer(shown.fillMaxWidth().height(with(LocalDensity.current) { (tall * (1.2f + 1.25f * (parts.size - 1))).toDp() } + if (win) 18.dp else 6.dp).drawWithCache {
+            val cuts = parts.map { cutOut(context, it, tall, this) }; val cloth = weave(dye, this)
+            onDrawBehind { translate(size.width / 2, size.height / 2) { rotate(if (win) -2.5f else 0f, Offset.Zero) { cuts.forEachIndexed { i, cut -> translate(top = (i - (cuts.size - 1) / 2f) * tall * 1.25f) { cutCloth(cut, cloth, dye) } } } } }
         }) else Whole(e.title, Type.display.copy(textAlign = TextAlign.Center), shown.fillMaxWidth(), CHALK, 0.45f, 2)
     }
-    Whole(e.line, Type.body.copy(textAlign = TextAlign.Center), Modifier.fillMaxWidth().graphicsLayer { alpha = span(ms(), EndPlan.NAME + 260, EndPlan.NAME + 600) }, CHALK.copy(alpha = 0.92f), 0.7f)
+    if (line) Whole(e.line, Type.body.copy(textAlign = TextAlign.Center), Modifier.fillMaxWidth().graphicsLayer { alpha = span(ms(), EndPlan.NAME + 260, EndPlan.NAME + 600) }, CHALK.copy(alpha = 0.92f), 0.7f)
 }
 
 /** The ribbons side by side with everybody's sign and name at their foot. */
 @Composable
-private fun Loom(end: Ending, ms: () -> Long, modifier: Modifier, low: Boolean) = Column(modifier, Arrangement.spacedBy(6.dp)) {
+private fun Loom(end: Ending, ms: () -> Long, modifier: Modifier, low: Boolean, stage: Size, threads: List<Color>) = Column(modifier, Arrangement.spacedBy(6.dp)) {
     val dyes = end.lanes.map { seatDye(it.seat) }
-    val digit = digitsOf(if (low) 22.dp else if (end.lanes.size > 4) 28.dp else 40.dp)
-    Spacer(Modifier.weight(1f).fillMaxWidth().testTag("ribbons").drawWithCache {
+    val ends = remember { ThreadEnds() }
+    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+    // As large as the widest number may be beside its neighbours, and as the height allows.
+    val probe = digitsOf(20.dp); val most = end.lanes.maxOf { it.value.toString().length }
+    val digit = digitsOf(minOf(if (end.lanes.size > 4) 34.dp else 44.dp, maxWidth / end.lanes.size * 0.9f / (most * probe.step / probe.high), maxHeight * 0.17f).coerceAtLeast(12.dp))
+    Spacer(Modifier.fillMaxSize().testTag("ribbons").drawWithCache {
         val n = end.lanes.size; val each = size.width / n
-        val w = minOf(each * 0.62f, 92.dp.toPx())
+        val w = minOf(each * 0.62f, 92.dp.toPx(), size.height * 0.24f)
         val cloths = dyes.map { weave(it.cloth, this) }
         val round = Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.34f), 0.18f to Color.Transparent, 0.6f to Color.White.copy(alpha = 0.10f), 1f to Color.Black.copy(alpha = 0.30f), startX = 0f, endX = w)
         val top = digit.high * 1.5f + w * 0.62f // room for the number, and for the knot under it
@@ -188,13 +211,19 @@ private fun Loom(end: Ending, ms: () -> Long, modifier: Modifier, low: Boolean) 
             end.lanes.forEachIndexed { i, lane ->
                 val up = woven(end, lane, now); val h = far * up
                 val x = each * (i + 0.5f) - w / 2; val y = size.height - h
-                val dim = if (lane.left) 0.45f else if (lane.won || end.even || now < EndPlan.SHOOT) 1f else 1f - 0.35f * span(now, EndPlan.SHOOT, EndPlan.SHOOT + 500)
+                val dim = if (lane.left) 0.45f else if (lane.won || end.even || end.lanes.size == 1 || now < EndPlan.SHOOT) 1f else 1f - 0.35f * span(now, EndPlan.SHOOT, EndPlan.SHOOT + 500)
                 ribbon(x, y, w, h, cloths[i], round, dyes[i].cloth, seam, dim, woven = now < EndPlan.WOVEN || lane.won && now < EndPlan.SHOOT + 420, ms = now, ragged = lane.left)
                 if (lane.won && tied > 0f) translate(x + w / 2, y) { val s = tied * (1f + 0.5f * sin(PI.toFloat() * tied)); scale(s, s, Offset.Zero) { bow(tie, dyes[i].solid, w) } }
                 val lift = if (lane.won) w * 0.55f * tied else 0f
                 val value = counted(lane, up); val right = x + w / 2 + digit.step * (kotlin.math.max(value.toInt(), 1).toString().length) / 2f
-                translate(top = y - digit.high * 0.95f - lift) { counter(value, digit, right, CHALK.copy(alpha = minOf(1f, dim + 0.2f))) }
+                translate(top = y - digit.high * 0.95f - lift) {
+                    val chalk = CHALK.copy(alpha = minOf(1f, dim + 0.2f))
+                    if (lane.found) counter(value, digit, right, chalk) else translate(x + w / 2, 0f) { drawPath(digit.minus, chalk) }
+                }
             }
+            // The winner's threads burst out from where the knot is tied, and sink slowly, behind every word.
+            val first = end.lanes.indexOfFirst { it.won }
+            if (threads.isNotEmpty() && first >= 0) fly(ends, threads, Offset(each * (first + 0.5f), size.height - far * woven(end, end.lanes[first], maxOf(now, EndPlan.SHOOT + 420))), stage, span(now, EndPlan.KNOT, EndPlan.WHOLE))
             // Nobody is ahead: one knot ties the ribbons that stand level.
             if (end.even && tied > 0f) {
                 val same = end.lanes.withIndex().filter { it.value.place == 1 }.map { it.index }
@@ -207,15 +236,27 @@ private fun Loom(end: Ending, ms: () -> Long, modifier: Modifier, low: Boolean) 
             }
         }
     })
+    }
     Row(Modifier.fillMaxWidth()) {
         end.lanes.forEach { lane ->
             Column(Modifier.weight(1f).padding(horizontal = 3.dp).graphicsLayer { alpha = span(ms(), 250, 600) }, Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally) {
                 Box(Modifier.padding(top = 2.dp)) { Mark(lane.seat, if (low) 14.dp else 20.dp) }
-                Whole(lane.name, Type.label.copy(textAlign = TextAlign.Center), Modifier.fillMaxWidth(), CHALK, 0.85f, 2)
-                if (!low) Whole(if (lane.left) "Left" else lane.words, Type.meta.copy(textAlign = TextAlign.Center), Modifier.fillMaxWidth().graphicsLayer { alpha = span(ms(), EndPlan.KNOT, EndPlan.KNOT + 400) }, CHALK.copy(alpha = 0.8f), 0.92f, 2)
+                Foot(lane.name, Type.label, CHALK)
+                if (!low) Foot(if (lane.left) "Left" else lane.words, Type.meta, CHALK.copy(alpha = 0.8f), Modifier.graphicsLayer { alpha = span(ms(), EndPlan.KNOT, EndPlan.KNOT + 400) })
             }
         }
     }
+}
+
+/** A word under a ribbon: as large as its longest part has room for, never below 11 dp, and broken only between words. */
+@Composable
+private fun Foot(text: String, style: TextStyle, color: Color, modifier: Modifier = Modifier) = BoxWithConstraints(modifier.fillMaxWidth(), Alignment.Center) {
+    val ruler = rememberTextMeasurer(4); val density = LocalDensity.current; val full = style.forText(text)
+    val size = remember(text, density, constraints.maxWidth, full) {
+        val wide = text.split(' ').maxOf { ruler.measure(it, full, softWrap = false, maxLines = 1, density = density).size.width } + 2
+        with(density) { (full.fontSize.toPx() * minOf(1f, constraints.maxWidth.toFloat() / wide)).coerceAtLeast(11.dp.toPx()).toSp() }
+    }
+    BasicText(text, style = full.copy(fontSize = size, lineHeight = 1.2.em, color = color, textAlign = TextAlign.Center), maxLines = 2, overflow = TextOverflow.Ellipsis)
 }
 
 /** One ribbon of cloth from [y] down to the edge; while it is [woven] its warp stands above it and the shuttle goes to and fro. */
@@ -259,31 +300,30 @@ private fun DrawScope.bow(b: Bow, color: Color, w: Float) {
 
 /** What the game was made of, one after the other. */
 @Composable
-private fun Facts(end: Ending, ms: () -> Long) = Column(Modifier.widthIn(max = 560.dp).fillMaxWidth(), Arrangement.spacedBy(5.dp), Alignment.CenterHorizontally) {
-    end.facts.forEachIndexed { i, f ->
+private fun Facts(facts: List<String>, ms: () -> Long) = Column(Modifier.widthIn(max = 560.dp).fillMaxWidth(), Arrangement.spacedBy(5.dp), Alignment.CenterHorizontally) {
+    facts.forEachIndexed { i, f ->
         Whole(f, Type.body.copy(textAlign = TextAlign.Center), Modifier.fillMaxWidth().graphicsLayer {
             val k = out3(span(ms(), EndPlan.FACTS + i * EndPlan.FACT_EACH, EndPlan.FACTS + i * EndPlan.FACT_EACH + 380)); alpha = k; translationY = (1f - k) * 14.dp.toPx()
         }, CHALK, 0.75f, 2)
     }
 }
 
-/** Short ends of thread thrown up from the knot; they sail down, each in its own way. */
-@Composable
-private fun Threads(dyes: List<Color>, across: Float, at: () -> Float) {
-    val all = remember { val r = kotlin.random.Random(11); List(90) { FloatArray(6) { r.nextFloat() } } }
-    val path = remember { Path() }
-    Spacer(Modifier.fillMaxSize().drawBehind {
-        val t = at(); if (t <= 0f || t >= 1f) return@drawBehind
-        all.forEachIndexed { i, x ->
-            val out = 1f - (1f - minOf(1f, t * (2.4f + x[0]))).pow(3)
-            val angle = -PI.toFloat() * (0.04f + 0.92f * x[1]); val far = size.maxDimension * (0.16f + 0.42f * x[2])
-            val p = Offset(size.width * across + cos(angle) * far * out + sin(t * 7f + x[3] * 6f) * 10.dp.toPx(), size.height * 0.36f + sin(angle) * far * 0.62f * out + size.height * (0.72f + 0.3f * x[4]) * t * t)
-            val turn = x[3] * 6.28f + t * (6f + 8f * x[5]) * (if (i % 2 == 0) 1 else -1); val l = (6f + 9f * x[4]).dp.toPx()
-            val d = Offset(cos(turn), sin(turn)) * l; val bend = Offset(-d.y, d.x) * (0.7f * sin(t * 9f + x[5] * 6f))
-            path.rewind(); path.moveTo(p.x - d.x, p.y - d.y); path.quadraticTo(p.x + bend.x, p.y + bend.y, p.x + d.x, p.y + d.y)
-            drawPath(path, dyes[i % dyes.size].copy(alpha = minOf(1f, 3.5f * (1f - t))), style = Stroke((2.4f + 1.8f * x[0]).dp.toPx(), cap = StrokeCap.Round))
-        }
-    })
+/** How each end of thread flies, thrown once. */
+private class ThreadEnds { val all = kotlin.random.Random(11).let { r -> List(90) { FloatArray(6) { r.nextFloat() } } }; val path = Path() }
+
+/** Short ends of thread thrown up from the knot at [from] over the whole [stage]; they sail down, each in its own way. */
+private fun DrawScope.fly(ends: ThreadEnds, dyes: List<Color>, from: Offset, stage: Size, t: Float) {
+    if (t <= 0f || t >= 1f) return
+    val path = ends.path
+    ends.all.forEachIndexed { i, x ->
+        val out = 1f - (1f - minOf(1f, t * (2.4f + x[0]))).pow(3)
+        val angle = -PI.toFloat() * (0.04f + 0.92f * x[1]); val far = stage.maxDimension * (0.16f + 0.42f * x[2])
+        val p = Offset(from.x + cos(angle) * far * out + sin(t * 7f + x[3] * 6f) * 10.dp.toPx(), from.y + sin(angle) * far * 0.62f * out + stage.height * (0.72f + 0.3f * x[4]) * t * t)
+        val turn = x[3] * 6.28f + t * (6f + 8f * x[5]) * (if (i % 2 == 0) 1 else -1); val l = (6f + 9f * x[4]).dp.toPx()
+        val d = Offset(cos(turn), sin(turn)) * l; val bend = Offset(-d.y, d.x) * (0.7f * sin(t * 9f + x[5] * 6f))
+        path.rewind(); path.moveTo(p.x - d.x, p.y - d.y); path.quadraticTo(p.x + bend.x, p.y + bend.y, p.x + d.x, p.y + d.y)
+        drawPath(path, dyes[i % dyes.size].copy(alpha = minOf(1f, 3.5f * (1f - t))), style = Stroke((2.4f + 1.8f * x[0]).dp.toPx(), cap = StrokeCap.Round))
+    }
 }
 
 /** The ticks of the counting, faster at the start and rising; then the knot. The phone's silent mode is kept, and a hand feels only its own end. */

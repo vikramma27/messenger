@@ -442,7 +442,8 @@ class MomentsTest {
 
     @Test fun withoutMovementTheResultIsThereAtOnce() {
         begin(still = true); val t = ends.toMap().getValue("boxes-lost"); sit(t.running()); on.shown = t
-        repeat(20) { pass(100); assertFalse(has("end-show")) }; assertTrue(said().any { it == "Play again" })
+        // Without movement the last act stands as long as it would have played, so that it can be read; then the result is there, with nothing between.
+        repeat(80) { if (!has("finale")) pass(100); assertFalse(has("end-show")) }; pass(100); assertTrue(said().any { it == "Play again" })
     }
 
     /** Another round at the same table has its own end again. */
@@ -548,6 +549,16 @@ class MomentsTest {
         val scores = JsonArray(List(4) { JsonPrimitive(if (it == gone) 30 else if (it == won) 5 else 1) }); val players = JsonArray(g.getValue("players").jsonArray.mapIndexed { i, p -> JsonObject(p.jsonObject + ("out" to JsonPrimitive(i == gone))) })
         val end = endingOf(t.copy(game = JsonObject(g + ("players" to players) + ("result" to JsonObject(r + ("scores" to scores))))), on.names)!!
         assertTrue(end.lanes[gone].left && end.lanes[gone].share < end.lanes[won].share)
+    }
+
+    /** No number stands over somebody who never found the word: their eight rows beside the three of the winner looked like a lead. And where Shades sends no points, the cards in the hands are counted, not three noughts. */
+    @Test fun theEndNeverShowsANumberThatMisleads() {
+        for ((name, t) in ends) for (l in endingOf(t, on.names.take(t.seats!!.size))!!.lanes) assertEquals("$name ${l.name}", l.words != "not found", l.found)
+        assertTrue("somebody never found it in one of them", ends.any { (_, t) -> endingOf(t, on.names)!!.lanes.any { !it.found } })
+        val shades = ends.first { it.second.kind == "vannam" }.second; val r = shades.game!!.getValue("result").jsonObject
+        val end = endingOf(shades.copy(game = JsonObject(shades.game!! + ("result" to JsonObject(r - "scores")))), on.names)!!
+        val held = shades.game!!.getValue("players").jsonArray.map { it.jsonObject.getValue("count").toString().toInt() }
+        assertEquals(held, end.lanes.map { it.value }); assertTrue(end.lanes.all { "card" in it.words })
     }
 
     /** What the scene needs and the table does not say: then there is no scene, and nothing falls over. */

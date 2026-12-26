@@ -78,6 +78,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -289,10 +290,22 @@ fun SeatRow(all: List<SeatChip>, accounts: List<String>, reel: Reel? = null, mod
         val face = if (call) (if (two) 48.dp else minOf(76.dp, each * 0.46f)) else if (two) 24.dp else 30.dp
         // Where height is scarce the place is as high as its two lines, and no higher.
         val high = if (scarce) maxOf(if (two) 40.dp else 48.dp, seatHigh + 5.dp) else maxOf((if (two) 40.dp else 48.dp) * fs + (if (two && cols > 2 && fs >= 1.3f) 5.dp else 0.dp), seatHigh) // the note stays above the light of the turn, with the largest letters too
-        // Where an upright phone has height to spare the places are taller, for a number one can read from across the room.
-        val spare = !call && !two && LocalConfiguration.current.let { it.screenHeightDp >= 780 && it.screenHeightDp > it.screenWidthDp } && list.any { it.points != null && it.points.stuff != Stuff.LETTER && it.points.stuff != Stuff.PAIR }
+        // Where an upright phone has height to spare, and the board keeps all of its own, the places are taller, for a number one can read from across the room.
+        val spare = !call && !two && LocalConfiguration.current.let { it.screenHeightDp >= 780 && it.screenHeightDp - it.screenWidthDp >= 436 } && list.any { it.points != null && it.points.stuff != Stuff.LETTER && it.points.stuff != Stuff.PAIR }
         val h = if (call) maxOf(face + 10.dp, high) else if (spare) high + 14.dp else high
-        val digit = if (spare) 34.dp else if (two && cols > 2) 19.dp else 25.dp * (if (each >= 170.dp || two && maxWidth >= 360.dp) fs.coerceAtMost(1.3f) else 1f)
+        val wish = if (spare) 34.dp else if (two && cols > 2) 19.dp else 25.dp * (if (each >= 170.dp || two && maxWidth >= 360.dp) fs.coerceAtMost(1.3f) else 1f)
+        // The name comes first. Where it has no room beside the face and the number, the number becomes a little smaller; then the sign of the seat stands small
+        // under the name instead of the face; then the number goes on becoming smaller.
+        val ruler = rememberTextMeasurer(8); val density = LocalDensity.current; val probe = digitsOf(20.dp)
+        val name = remember(list.map { it.name }, density) {
+            fun wide(s: String) = with(density) { (ruler.measure(s, Type.labelSmall.forText(s).let { it.copy(fontSize = it.fontSize * 0.62f) }, softWrap = false, maxLines = 1, density = density).size.width + 3).toDp() }
+            minOf(list.maxOf { wide(it.name) }, wide("Computer 44"))
+        }
+        val digits = list.maxOf { it.points?.let { p -> places(p) } ?: 0 }
+        val inner = (maxWidth - gap * (cols - 1)) / cols - 12.dp
+        fun fits(f: Dp, d: Dp) = inner - (if (f > 0.dp) f + 6.dp else 0.dp) - (if (digits > 0) d * (digits * probe.step / probe.high) + 6.dp else 0.dp) >= name
+        val slim = digits > 0 && (narrow(two, cols) || !fits(face, wish * 0.84f))
+        val digit = listOf(1f, 0.92f, 0.84f, 0.76f, 0.68f).map { wish * it }.let { all -> all.firstOrNull { fits(if (slim) 0.dp else face, it) } ?: all.last() }
         val colors = list.map { seatColor(it.seat) }
         val seats = list.map { it.seat }
         Column(
@@ -312,7 +325,7 @@ fun SeatRow(all: List<SeatChip>, accounts: List<String>, reel: Reel? = null, mod
                 val color = if (to >= 0) colors[to] else c.ink
                 val faint = Stroke(1.2f.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 4.dp.toPx())))
                 val r = 4.dp.toPx()
-                fun top(seat: Int) = seats.indexOf(seat).let { i -> if (i < 0) null else Offset((i % cols) * (w + gapPx) + 6.dp.toPx() + (if (narrow(two, cols)) 6.dp else face / 2).toPx(), (i / cols) * (hPx + gapPx) + (if (narrow(two, cols)) 5.dp.toPx() else (hPx - face.toPx()) / 2 - 1.dp.toPx())) }
+                fun top(seat: Int) = seats.indexOf(seat).let { i -> if (i < 0) null else Offset((i % cols) * (w + gapPx) + 6.dp.toPx() + (if (slim) 6.dp else face / 2).toPx(), (i / cols) * (hPx + gapPx) + (if (slim) 5.dp.toPx() else (hPx - face.toPx()) / 2 - 1.dp.toPx())) }
                 val told = tally.map { t -> t?.takeIf { it.gain != 0 }?.let { glyphs(context, (if (it.gain > 0) "+" else "-") + kotlin.math.abs(it.gain), 15.dp.toPx()) } }
                 onDrawWithContent {
                     drawContent()
@@ -347,7 +360,7 @@ fun SeatRow(all: List<SeatChip>, accounts: List<String>, reel: Reel? = null, mod
         ) {
             list.chunked(cols).forEach { line ->
                 Row(Modifier.fillMaxWidth().height(h), Arrangement.spacedBy(gap), Alignment.CenterVertically) {
-                    line.forEach { p -> Chip(p, accounts, reel, face, Modifier.weight(1f), two && (cols > 2 || fs >= 1.3f), two && cols == 2 && large, tally[list.indexOf(p)], digit, most, leads == p.seat, narrow(two, cols)) }
+                    line.forEach { p -> Chip(p, accounts, reel, face, Modifier.weight(1f), two && (cols > 2 || fs >= 1.3f), two && cols == 2 && large, tally[list.indexOf(p)], digit, most, leads == p.seat, slim) }
                     repeat(cols - line.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
@@ -405,7 +418,10 @@ private fun Chip(p: SeatChip, accounts: List<String>, reel: Reel?, face: Dp, mod
             Whole(p.name, Type.labelSmall, dots = if (narrow) TextOverflow.MiddleEllipsis else TextOverflow.Ellipsis)
             val pts = p.points
             val both = pts != null && !slim && p.rest != p.note && LocalDensity.current.fontScale <= 1.3f // "owes 1" stands beside the way to the goal; "Left" stands alone, and so does everything in large letters
-            if (pts == null || tally == null || p.rest.isNotEmpty() && !both) Whole(p.rest.ifEmpty { " " }, Type.meta, color = c.text2, least = if (LocalDensity.current.fontScale > 1.3f) 0.5f else 0.92f)
+            if (pts == null || tally == null || p.rest.isNotEmpty() && !both) Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (slim && tally != null) Mark(p.seat, 12.dp)
+                Whole(p.rest.ifEmpty { " " }, Type.meta, color = c.text2, least = if (LocalDensity.current.fontScale > 1.3f) 0.5f else 0.92f)
+            }
             else Row(Modifier.fillMaxWidth().height(lineHigh(Type.meta)), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
                 if (slim) Mark(p.seat, 12.dp)
                 ScoreWay(pts, tally, most, color, Modifier.weight(1f).height(if (digit > 30.dp) 13.dp else 10.dp))

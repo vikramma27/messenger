@@ -7,8 +7,8 @@ import kotlinx.serialization.json.JsonObject
 // What a finished game is told with: how far everybody came, and a few facts about it. All of it is read from the table the service sent;
 // what the table does not say is not said here either.
 
-/** One player at the end. [value] is the number under which their ribbon stands, [share] how long the ribbon is: 1 for whoever won. */
-class Lane(val seat: Int, val name: String, val value: Int, val words: String, val share: Float, val place: Int, val won: Boolean, val left: Boolean)
+/** One player at the end; [found] is false for whoever never found the word: no number stands there. [value] is the number under which their ribbon stands, [share] how long the ribbon is: 1 for whoever won. */
+class Lane(val seat: Int, val name: String, val value: Int, val words: String, val share: Float, val place: Int, val won: Boolean, val left: Boolean, val found: Boolean = true)
 
 class Ending(val lanes: List<Lane>, val facts: List<String>) {
     /** Nobody is ahead: everybody who shares the first place stands on one level. */
@@ -34,7 +34,7 @@ private fun taleOf(t: Table, g: JsonObject, r: JsonObject): Tale? {
         "carrom" -> Tale(false, ::score) { one(it, "point") }
         "boxes" -> Tale(false, ::score) { hemlinePoints(it) }
         "pairs" -> if (rows.size == 1) Tale(true, { of(it, "tries") }) { if (it == 1) "1 try" else "$it tries" } else Tale(false, ::score) { pairsWords(it) }
-        "vannam" -> Tale(true, ::score) { one(it, "point") + " left" }
+        "vannam" -> if (scores.isEmpty()) Tale(true, { of(it, "count") }) { one(it, "card") + " left" } else Tale(true, ::score) { one(it, "point") + " left" }
         "words" -> if (t.fourWords) Tale(false, ::score) { pointsOf(it) } else Tale(true, { of(it, "used") }) { if (it == 1) "1 guess" else "$it guesses" }
         else -> null
     }
@@ -63,7 +63,7 @@ fun endingOf(t: Table, names: List<String>): Ending? {
             else -> (values[i].toFloat() / best.coerceAtLeast(1)).coerceIn(0.07f, 0.96f)
         }
     }
-    val lanes = (0 until n).map { i -> Lane(i, nameAt(names, i), values[i], if (missed(i)) "not found" else tale.words(values[i]), shares[i], place(i), i in won, rows[i].flag("out")) }
+    val lanes = (0 until n).map { i -> Lane(i, nameAt(names, i), values[i], if (missed(i)) "not found" else tale.words(values[i]), shares[i], place(i), i in won, rows[i].flag("out"), !missed(i)) }
     return Ending(lanes, factsOf(t, g, names))
 }
 
