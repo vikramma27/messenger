@@ -228,10 +228,13 @@ class MoreProofsTest {
         }
         rule.work { e.tx { file(f.id)?.let { update(it.copy(state = FileState.REMOTE, path = null)) } } }
         go(Page.Viewer(f.id, other.id))
+        neighbour(app, "org.cork.mail", "Cork Mail", Intent.ACTION_SEND)
         rule.tap("More"); rule.tap("Share outside the app")
+        rule.see("Share with"); rule.tap("Cork Mail")
         var i: Intent? = null
-        waitFor("Android asks where to") { i = shadowOf(rule.activity).nextStartedActivity ?: i; i?.action == Intent.ACTION_CHOOSER }
-        val out = i!!.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)!!.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)!!
+        waitFor("the app is opened") { i = shadowOf(rule.activity).nextStartedActivity ?: i; i?.action == Intent.ACTION_SEND }
+        assertEquals("org.cork.mail", i!!.component!!.packageName)
+        val out = i!!.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)!!
         // On a phone the reader waits for the writer; here the pipe between two apps is a file, whose end is reached before anything was written.
         val lent = rule.work { app.contentResolver.openInputStream(out)!!.use { s -> val all = java.io.ByteArrayOutputStream(); until("the picture comes over") { s.copyTo(all); all.size() >= bytes.size }; all.toByteArray() } }
         assertEquals("the whole picture", bytes.size, lent.size)

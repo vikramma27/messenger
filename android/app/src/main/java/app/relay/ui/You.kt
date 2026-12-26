@@ -14,9 +14,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
@@ -25,9 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -68,18 +66,18 @@ fun YouPage() {
     val me by e.me.collectAsStateWithLifecycle()
     val hidden = e.settings.collectAsStateWithLifecycle().value.vaultHidden
     val ring = rememberMyRing()
-    val scroll = rememberScrollState()
+    val cloth = rememberCloth()
     val m = me ?: return
     val dye = dyeOf(m.id); val up = ring?.up == true
     // Your own cloth, with your mark woven in: whoever is you looks the same everywhere.
-    PlaceStage(m.name, dye, Figure.Mark(m.id), onBack = { nav.back() }, note = "@${m.handle} \u00b7 ${dye.name} thread", woven = true, face = {
+    PlaceStage(m.name, dye, Figure.Mark(m.id), cloth = cloth, onBack = { nav.back() }, note = "@${m.handle} \u00b7 ${dye.name} thread", woven = true, face = {
         Box(Modifier.size(88.dp), Alignment.Center) {
             Box(Modifier.size(76.dp).myRing(ring, dye.onCloth, 5.dp).clip(Shape.full)
                 .combinedClickable(onClickLabel = if (up) "Show my status" else "Edit my profile", onLongClickLabel = if (up) "Edit my profile" else null, onLongClick = if (up) ({ nav.go(Page.Profile) }) else null) { nav.go(if (up) Page.Status(m.id) else Page.Profile) }
                 .semantics { contentDescription = if (up) myRingWords(ring!!) else "Your picture" }) { Avatar(m.id, m.name, m.picture, 76.dp) }
         }
     }) {
-        Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(top = HEM_ROOM).safeBottom()) {
+        Threaded(cloth, dye.solid) {
             Card {
                 Item("Edit profile", "Name, picture, mark and handle", R.drawable.ic_edit) { nav.go(Page.Profile) }
                 if (ring != null && ring.up) { Line(); Item("My status", if (ring.sending != null) "Being sent" else "${plural(ring.parts, "part")} \u00b7 ${leftWords(ring.ends, ring.now)}" + if (ring.viewers.isNotEmpty()) " \u00b7 seen by ${ring.viewers.size}" else "", R.drawable.ic_status) { me?.let { nav.go(Page.Status(it.id)) } } }
@@ -90,8 +88,8 @@ fun YouPage() {
             val own = me?.let { dyeOf(it.id).solid } ?: Ui.dye.solid
             Card { me?.let { m -> Item(NOTES, "Thoughts, links, photos and voice, only for you", R.drawable.ic_edit_note) { a.run { chats.change(m.id) { it }; nav.talk(m.id) } } } }
             Spacer(Modifier.height(10.dp))
-            Pair2({ Kept("Lists", Bare.TICKS, own, it) { nav.go(Page.Lists) } }, { Kept("Starred messages", Bare.STAR, own, it) { nav.go(Page.Starred) } }, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp))
-            Pair2({ Kept("Reminders", Bare.BELL, own, it) { nav.go(Page.Reminders) } }, { Kept("Scheduled messages", Bare.CLOCK, own, it) { nav.go(Page.Waiting(null)) } }, Modifier.padding(horizontal = 16.dp))
+            Pair2({ Kept("Lists", Bare.TICKS, own, it) { nav.go(Page.Lists) } }, { Kept("Starred messages", Bare.STAR, own, it) { nav.go(Page.Starred) } }, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp).tied(at = 40.dp))
+            Pair2({ Kept("Reminders", Bare.BELL, own, it) { nav.go(Page.Reminders) } }, { Kept("Scheduled messages", Bare.CLOCK, own, it) { nav.go(Page.Waiting(null)) } }, Modifier.padding(horizontal = 16.dp).tied(at = 40.dp))
             Section("This phone and the app")
             Card {
                 Item("Devices", null, R.drawable.ic_devices) { nav.go(Page.Devices) }; Line()
@@ -130,8 +128,9 @@ fun ProfilePage() {
     var busy by remember { mutableStateOf(false) }
     val changed = name.trim() != m.name || about.trim() != m.about || picture != null || drop || handle != m.handle || found != m.discoverable || redrawn
     val typing = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
+    val cloth = rememberCloth()
     // The cloth is yours as it will be: a colour that is chosen runs into it, and the mark is woven in while it is drawn.
-    CompositionLocalProvider(LocalLooks provides Looks(mapOf(m.id to mark))) { PlaceStage("Profile", dyeOf(m.id), Figure.Mark(m.id), Modifier.imePadding(), onBack = { nav.back() }, stand = if (typing) Stand.SLIM else Stand.FULL, woven = true, actions = {
+    CompositionLocalProvider(LocalLooks provides Looks(mapOf(m.id to mark))) { PlaceStage("Profile", dyeOf(m.id), Figure.Mark(m.id), Modifier.imePadding(), cloth, onBack = { nav.back() }, stand = if (typing) Stand.SLIM else Stand.FULL, woven = true, actions = {
             Button("Save", small = true, enabled = changed && name.isNotBlank() && handle.length >= 3, busy = busy, modifier = Modifier.padding(end = 12.dp)) {
                 busy = true
                 a.run {
@@ -143,20 +142,23 @@ fun ProfilePage() {
                 }
             }
         }) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = HEM_ROOM).padding(horizontal = 20.dp).safeBottom()) {
+        // Each thing that is said about you has its knot on your thread, which takes the new colour with the cloth.
+        val line = with(androidx.compose.ui.platform.LocalDensity.current) { Type.label.lineHeight.toDp() } // the label is the first line, however large the letters are
+        val knot = @Composable { Modifier.tied(out = 20.dp, at = line / 2, short = 5.dp) }
+        Threaded(cloth, dyeOf(m.id).solid, inside = PaddingValues(start = 20.dp, top = HEM_ROOM, end = 20.dp)) {
             Dyed(m.id) {
             PicturePick(m.id, name, picture?.let { "${it.path}:${it.key}" } ?: if (drop) null else m.picture, onPick = { picture = it; drop = false }, onDrop = { picture = null; drop = true })
             Refused("profile") // the service did not take the new picture: why, and try again
-            Say("Your mark", Type.label, Modifier.padding(bottom = 8.dp), Ui.c.text2)
+            Say("Your mark", Type.label, knot().padding(bottom = 8.dp), Ui.c.text2)
             MarkPad(drawn, dye) { drawn = it }
             Swatches(dye) { dye = it }
             Say(if (picture != null || m.picture != null && !drop) "Your picture is shown instead of the drawing. Your colour stays." else "Your drawing is shown wherever you have no picture.", Type.bodySmall, Modifier.padding(bottom = 16.dp), Ui.c.text2)
             }
-            Field(name, { name = it.take(60) }, "Your name", keyboard = KeyboardOptions(KeyboardCapitalization.Words, imeAction = ImeAction.Next))
+            Field(name, { name = it.take(60) }, "Your name", knot(), keyboard = KeyboardOptions(KeyboardCapitalization.Words, imeAction = ImeAction.Next))
             Spacer(Modifier.height(16.dp))
-            Field(about, { about = it.take(200) }, "About", hint = "A line for the people you know", single = false, lines = 3, keyboard = KeyboardOptions(KeyboardCapitalization.Sentences))
+            Field(about, { about = it.take(200) }, "About", knot(), hint = "A line for the people you know", single = false, lines = 3, keyboard = KeyboardOptions(KeyboardCapitalization.Sentences))
             Spacer(Modifier.height(16.dp))
-            Field(handle, { handle = it.lowercase().filter { c -> c in 'a'..'z' || c in '0'..'9' || c == '_' }.take(24) }, "Handle", start = { Say("@", color = Ui.c.text3) }, keyboard = KeyboardOptions(KeyboardCapitalization.None, false, KeyboardType.Ascii),
+            Field(handle, { handle = it.lowercase().filter { c -> c in 'a'..'z' || c in '0'..'9' || c == '_' }.take(24) }, "Handle", knot(), start = { Say("@", color = Ui.c.text3) }, keyboard = KeyboardOptions(KeyboardCapitalization.None, false, KeyboardType.Ascii),
                 note = "3 to 24 letters, digits or underscores, starting with a letter.")
             Box(Modifier.padding(top = 12.dp).clip(Shape.m)) { Toggle("Let people find me by handle", "Anybody on the service who types your exact handle can ask to connect. Off: only your invitation works.", found) { found = it } }
             Say("Your name, picture and this line go only to your contacts and groups, encrypted. The service knows your handle.", Type.bodySmall, Modifier.padding(vertical = 16.dp), Ui.c.text2)

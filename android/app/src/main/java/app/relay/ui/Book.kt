@@ -154,7 +154,7 @@ fun FileLook(file: Long) {
     LaunchedEffect(f.id, f.state) { if (f.state == FileState.READY) a.graph.voice.measure(a.engine, f) }
     if (f.state != FileState.READY) return Box(Modifier.fillMaxSize().background(Ui.c.bg), Alignment.Center) { Spinner(40.dp) }
     val name = f.name.ifEmpty { if (f.kind == FileKind.AUDIO) "Sound" else "Document" }
-    val outside = { try { openOutside(c, f) } catch (_: android.content.ActivityNotFoundException) { a.say("No app on this phone opens this kind of file.") } }
+    val outside = { openOutside(c, f) }
     val tools: @Composable RowScope.() -> Unit = { Menu(tint = LocalContentColor.current, items = listOf(MenuItem("Open with another app", R.drawable.ic_open_in_new) { outside() }, MenuItem("Show in chat", R.drawable.ic_chat_bubble) { lookChat(a, nav, f) })) }
     if (f.kind == FileKind.AUDIO) SoundRoom(f.id, name, { a.engine.media.seek(f) }, { nav.back() }, f.wave, tools)
     else PdfBook(f.id, name, { a.engine.media.open(f) }, { nav.back() }, outside, tools)

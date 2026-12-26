@@ -2,8 +2,6 @@ package app.relay.ui
 
 import android.net.Uri
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.spring
@@ -276,7 +274,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
             f.state != FileState.READY -> a.run { if (load(f) && f.once) nav.go(Page.Viewer(f.id, null)) }
             f.kind == FileKind.IMAGE || f.kind == FileKind.VIDEO -> nav.go(Page.Viewer(f.id, if (f.once) null else chat))
             ownLook(f.kind, f.mime) -> nav.go(Page.Look(f.id))
-            else -> try { openOutside(context, f) } catch (_: android.content.ActivityNotFoundException) { a.say("No app on this phone opens this kind of file.") }
+            else -> openOutside(context, f)
         }
     }
     fun play(m: MessageItem, f: FileRow) {
@@ -378,8 +376,8 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
         val days by produceState<Set<Long>?>(null, chat) { value = runCatching { a.chats.days(chat) }.getOrDefault(emptySet()) }
         DaySheet(days, { dating = false }) { d -> dating = false; a.run { chats.firstFrom(chat, d.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli())?.let { g -> jumpTo(g, day = true) } ?: say("Nothing was written from that day on.") } }
     }
-    val saver = rememberSaver() // of the page, not of the menu: that one is gone by the time Android's window answers
-    actions?.let { m -> ActionSheet(m, x, admin, thread, saver, stage?.takeIf { !embedded }, { actions = null }, { w.change(it); w.focus.requestFocus() }, ::pick, w::insert) }
+    val saver = rememberSaver() // of the page and not of the menu: the menu is gone long before the answer comes
+    actions?.let { m -> ActionSheet(m, x, admin, thread, stage?.takeIf { !embedded }, saver, { actions = null }, { w.change(it); w.focus.requestFocus() }, ::pick, w::insert) }
     if (camera) Box(Modifier.fillMaxSize().background(Ui.c.bg)) { Shutter({ camera = false }) { u -> camera = false; asDocs = false; shot = true; files = listOf(u) } }
     files?.let { all -> SendPage(chat, all, asDocs, w.text.text.toString(), w.reply, { if (shot) all.forEach(::drop) else all.forEach { hold(context, it, false) }; shot = false; files = null }, onFailed = { t -> if (w.text.text.isBlank()) w.set(t) else w.set(w.text.text.toString().trimEnd() + " " + t) }) { if (!shot) all.forEach { hold(context, it, false) }; files = null; shot = false; w.done() } }
 }
@@ -494,7 +492,7 @@ private val QUICK = listOf("👍", "❤️", "😂", "😮", "😢", "🙏")
 
 /** What can be done with one message. Where the page moves, the message itself is lifted out of it ([HeldPage]); without movement, in a call and on a very low page it is a sheet. */
 @Composable
-private fun ActionSheet(x: MessageItem, chat: ChatItem, admin: Boolean, t: Thread, saver: Saver, stage: Theatre?, onClose: () -> Unit, onEdit: (Message) -> Unit, onPick: (MessageItem) -> Unit, onInsert: (String) -> Unit) {
+private fun ActionSheet(x: MessageItem, chat: ChatItem, admin: Boolean, t: Thread, stage: Theatre?, saver: Saver<FileRow>, onClose: () -> Unit, onEdit: (Message) -> Unit, onPick: (MessageItem) -> Unit, onInsert: (String) -> Unit) {
     val a = LocalActs.current
     val nav = LocalNav.current
     val c = LocalContext.current
@@ -610,57 +608,12 @@ private fun RemindSheet(m: Message, chat: String, onClose: () -> Unit) {
     }
 }
 
-/** Saves decrypted copies where the person chooses. */
-/** Writes each file; one that fails is removed again, never left cut. Returns how many are whole. */
-internal suspend fun saveAll(all: List<FileRow>, create: (FileRow) -> Uri?, write: suspend (FileRow, Uri) -> Unit, unmake: (Uri) -> Unit): Int {
-    var n = 0
-    for (f in all) {
-        val u = runCatching { create(f) }.getOrNull() ?: continue
-        try { write(f, u); n++ } catch (x: Exception) { if (x is kotlinx.coroutines.CancellationException) { unmake(u); throw x }; unmake(u) }
-    }
-    return n
-}
-
-internal fun savedWords(n: Int, of: Int) = when {
-    n == of -> "Saved ${plural(n, "file")}"
-    n == 0 -> "Nothing could be saved. The phone may be full, or the files are not on it."
-    else -> "Saved $n of $of files. The others could not be written."
-}
-
-class Saver(private val one: (FileRow) -> Unit, private val many: (List<FileRow>) -> Unit) { fun save(all: List<FileRow>) = if (all.size == 1) one(all[0]) else many(all) }
-
-/** Belongs to a page that is still there when Android's window for choosing a place answers. */
+/** Decrypted copies of the files of a message. */
 @Composable
-fun rememberSaver(): Saver {
-    val a = LocalActs.current
-    val c = LocalContext.current
-    var all by rememberSaveable { mutableStateOf(longArrayOf()) } // by number: the phone may be turned, or the app ended, while a place is chosen
-    suspend fun rows(ids: LongArray) = a.engine.tx { ids.toList().mapNotNull { file(it) } }.filter { it.path != null }
+fun rememberSaver(): Saver<FileRow> {
+    val e = LocalActs.current.engine
     fun fileName(f: FileRow) = f.name.ifEmpty { (when (f.kind) { FileKind.IMAGE -> "photo"; FileKind.VIDEO -> "video"; FileKind.VOICE -> "voice"; else -> "file" }) + "-${f.id}." + (android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(f.mime.lowercase()) ?: "bin") }
-    suspend fun write(f: FileRow, u: Uri) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { (c.contentResolver.openOutputStream(u, "w") ?: throw java.io.IOException()).use { o -> a.engine.media.open(f).use { it.copyTo(o, 1 shl 16) } } }
-    fun unmake(u: Uri) { runCatching { android.provider.DocumentsContract.deleteDocument(c.contentResolver, u) } }
-    val one = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { u ->
-        a.graph.lock.returned(u != null)
-        val ids = all
-        if (u != null) a.run {
-            val f = rows(ids).firstOrNull()
-            if (f == null) unmake(u) else if (f.size > Attach.BY_SERVICE) say("Saving. A large file takes a while.")
-            say(if (f != null && saveAll(listOf(f), { u }, { x, to -> write(x, to) }, { unmake(it) }) == 1) "Saved" else "It could not be saved.")
-        }
-    }
-    val many = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { t ->
-        a.graph.lock.returned(t != null)
-        val ids = all
-        if (t != null) a.run {
-            val folder = android.provider.DocumentsContract.buildDocumentUriUsingTree(t, android.provider.DocumentsContract.getTreeDocumentId(t))
-            val list = rows(ids)
-            val n = saveAll(list, { f -> android.provider.DocumentsContract.createDocument(c.contentResolver, folder, f.mime.lowercase(), fileName(f)) }, { f, u -> write(f, u) }, { unmake(it) })
-            say(savedWords(n, ids.size))
-        }
-    }
-    // Choosing where to is a trip out and back: neither the lock nor the closing of a hidden chat may come between.
-    fun away(go: () -> Unit) { a.graph.lock.trip(); try { go() } catch (x: android.content.ActivityNotFoundException) { a.graph.lock.stayed(); a.say("This phone has no app to choose a place for files.") } }
-    return remember { Saver({ all = longArrayOf(it.id); away { one.launch(fileName(it)) } }, { all = it.map { f -> f.id }.toLongArray(); away { many.launch(null) } }) }
+    return rememberCopies<FileRow>({ it.id.toString() }, { id -> e.tx { file(id.toLong()) }?.takeIf { it.path != null } }, ::fileName, { it.mime }, { it.size }) { e.media.open(it) }
 }
 
 /** The app's own small sounds, only if the phone is not on silent. */

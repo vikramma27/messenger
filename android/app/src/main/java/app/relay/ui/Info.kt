@@ -1,8 +1,11 @@
 package app.relay.ui
 
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -82,14 +85,15 @@ fun ChatInfo(chat: String) {
     val under = if (group && x!!.chat.left) OUT else if (group) plural(people.size, "member") + (if (x!!.chat.until > 0) " \u00b7 ends ${dayAndTimeIn(c, x.chat.until)}" else "") else if (self) "Only on your devices"
         else if (p != null) listOf("@${p.handle}".takeIf { p.handle.isNotEmpty() }.orEmpty(), if (p.bond == Bond.FRIEND && s.presence) seen(c, p, live[p.id]?.online == true) else "").filter { it.isNotEmpty() }.joinToString(" \u00b7 ") else ""
     // Their cloth: their colour, and the mark they drew for themselves woven in.
-    PlaceStage(name, dyeOf(chat), Figure.Mark(chat), onBack = { nav.back() }, note = under, woven = true, face = {
+    val cloth = rememberCloth()
+    PlaceStage(name, dyeOf(chat), Figure.Mark(chat), cloth = cloth, onBack = { nav.back() }, note = under, woven = true, face = {
         if (self) Dyed(chat) { ClothTile(84.dp) }
         else if (group) Avatar(chat, name, x!!.chat.avatar, 84.dp, Modifier.shared(Travel.face(chat), Shape.full), group = true)
         else StatusRing(chat, 84.dp, person = false) { Avatar(chat, name, p?.avatar, 84.dp, Modifier.shared(Travel.face(chat), Shape.full)) }
     }, actions = {
             if (x?.chat?.kind == ChatKind.GROUP && !x.chat.left) { val me = a.engine.me.collectAsStateWithLifecycle().value?.id; val admin by produceState(false, x) { value = me != null && a.engine.tx { member(chat, me)?.admin == true } }; if (admin) IconBtn(R.drawable.ic_edit, "Edit the group") { nav.go(Page.EditGroup(chat)) } }
     }) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = HEM_ROOM).safeBottom()) {
+        Threaded(cloth, dyeOf(chat).solid) { // the thread of the chat with them goes on here
             when {
                 group -> GroupInfo(x!!)
                 self -> { Shared(chat); Danger { ClearItem(x) } }
@@ -101,7 +105,7 @@ fun ChatInfo(chat: String) {
 
 private class Reach(val icon: Int, val name: String, val go: () -> Unit)
 
-/** The ways to a person or a group, all in one row: with large letters the names get smaller together, so that none is cut and none falls into a row of its own. */
+/** The ways to a person or a group, all in one row, each on a thread from the hem: with large letters the names get smaller together, so that none is cut and none falls into a row of its own. */
 @Composable
 private fun Ways(all: List<Reach>) = BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), Alignment.Center) {
     val here = LocalDensity.current; val measure = rememberTextMeasurer(); val plain = Type.caption; val names = all.map { it.name }; val most = maxWidth / all.size
@@ -109,8 +113,9 @@ private fun Ways(all: List<Reach>) = BoxWithConstraints(Modifier.fillMaxWidth().
     val size = with(here) { (plain.fontSize.toPx() * minOf(1f, (most - 8.dp).toPx() / long)).toSp() }
     val wide = with(here) { minOf(most, maxOf(long.toDp() + 28.dp, 76.dp)) }
     Row {
-        all.forEach { w ->
-            Column(Modifier.width(wide).clip(Shape.m).clickable(onClick = w.go).padding(vertical = 8.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
+        all.forEachIndexed { i, w ->
+            val touch = remember(w.name) { MutableInteractionSource() }; val down by touch.collectIsPressedAsState()
+            Column(Modifier.width(wide).dangles(HEM_ROOM + 10.dp, i, down).clip(Shape.m).clickable(touch, LocalIndication.current, onClick = w.go).padding(vertical = 8.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
                 Box(Modifier.size(48.dp).clip(Shape.full).background(Ui.c.surface2), Alignment.Center) { Glyph(w.icon, tint = Ui.c.text) }
                 Say(w.name, plain.copy(fontSize = size), Modifier.testTag("way"), Ui.c.text2, 1)
             }
@@ -132,7 +137,6 @@ private fun PersonInfo(p: Contact, x: ChatItem?) {
     var drop by remember { mutableStateOf(false) }
     var play by remember { mutableStateOf(false) }
     if (play) app.relay.games.PlayWith(p.id, p.shown) { play = false }
-    if (p.about.isNotBlank()) Say(p.about, Type.body, Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 6.dp), align = TextAlign.Center)
     if (friend) Ways(listOfNotNull(
         Reach(R.drawable.ic_chat_bubble, "Message") { a.run { chats.change(p.id) { it }; nav.talk(p.id) } }, Reach(R.drawable.ic_call, "Call") { call(p.id, false) },
         Reach(R.drawable.ic_videocam, "Video") { call(p.id, true) }, if (x != null) Reach(R.drawable.ic_casino, "Play") { play = true } else null,
@@ -145,6 +149,7 @@ private fun PersonInfo(p: Contact, x: ChatItem?) {
             else -> Button("Ask to connect", icon = R.drawable.ic_person_add) { a.run { chats.ask(p.id, p.name, p.handle) } }
         }
     }
+    if (p.about.isNotBlank()) Say(p.about, Type.body, Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, top = 2.dp, bottom = 12.dp), align = TextAlign.Center)
     Card { Item("Safety code", if (p.changedAt > 0) "It has changed. Check it before you write." else if (p.verified) "Checked by you" else "Compare it once to be sure nobody is in between", R.drawable.ic_shield_person, end = { if (p.verified && p.changedAt == 0L) Glyph(R.drawable.ic_check_circle, tint = Ui.c.success, label = "Checked") else Glyph(R.drawable.ic_chevron_right, tint = Ui.c.text3) }) { nav.go(Page.Safety(p.id)) } }
     if (friend) app.relay.games.HeadToHeadItem(p.id, p.shown)
     if (x != null) { Shared(p.id); ChatSettings(x, true) }
@@ -209,11 +214,11 @@ private fun GroupInfo(x: ChatItem) {
     var add by remember { mutableStateOf(false) }
     var joinLink by remember { mutableStateOf(false) }
     var leave by remember { mutableStateOf(false) }
-    if (x.chat.about.isNotBlank()) Say(x.chat.about, Type.body, Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 6.dp), align = TextAlign.Center)
     if (!x.chat.left) Ways(listOfNotNull(
         Reach(R.drawable.ic_chat_bubble, "Message") { nav.talk(id) }, Reach(R.drawable.ic_call, "Call") { call(id, false) }, Reach(R.drawable.ic_videocam, "Video") { call(id, true) },
         if (admin) Reach(R.drawable.ic_person_add, "Add") { add = true } else null, if (admin) Reach(R.drawable.ic_link, "Link") { joinLink = true } else null,
     ))
+    if (x.chat.about.isNotBlank()) Say(x.chat.about, Type.body, Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, top = 2.dp, bottom = 12.dp), align = TextAlign.Center)
     if (joinLink) GroupLinkSheet(id) { joinLink = false }
     Shared(id)
     ChatSettings(x, !x.chat.left && admin)
@@ -371,7 +376,7 @@ private fun FileEntry(f: FileItem) {
             f.file.kind == FileKind.AUDIO -> nav.go(Page.Look(f.file.id)) // a song or a recording gets its own room; voice messages play here
             sound -> a.graph.voice.play(a.engine, f.file, f.chat, name)
             ownLook(f.file.kind, f.file.mime) -> nav.go(Page.Look(f.file.id))
-            else -> try { openOutside(c, f.file) } catch (_: android.content.ActivityNotFoundException) { a.say("No app on this phone opens this kind of file.") }
+            else -> openOutside(c, f.file)
         }
     }
 }
