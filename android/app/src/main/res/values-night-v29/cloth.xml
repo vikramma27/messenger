@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Written by scripts/tokens.py from docs/design/v2/tokens.json: the colours of the notifications. Change them there. -->
+<resources>
+    <color name="cloth_paper">#121110</color>
+    <color name="cloth_quiet">#242220</color>
+    <color name="cloth_line">#8A847A</color>
+    <color name="cloth_text">#F1EEE7</color>
+    <color name="cloth_text2">#BAB4A9</color>
+    <color name="cloth_ink">#F1EEE7</color>
+    <color name="cloth_on_ink">#121110</color>
+    <color name="cloth_danger">#FF8A7A</color>
+    <color name="cloth_on_danger">#3A0A05</color>
+    <color name="cloth_success">#7BD69C</color>
+    <color name="cloth_on_success">#121110</color>
+    <color name="cloth_on">#F1EEE7</color>
+    <color name="dye_madder">#E1715A</color>
+    <color name="dye_madder_cloth">#96250E</color>
+    <color name="dye_marigold">#C6832D</color>
+    <color name="dye_marigold_cloth">#724500</color>
+    <color name="dye_moss">#759D53</color>
+    <color name="dye_moss_cloth">#345902</color>
+    <color name="dye_spruce">#4DA08E</color>
+    <color name="dye_spruce_cloth">#045A4D</color>
+    <color name="dye_woad">#5197D0</color>
+    <color name="dye_woad_cloth">#015385</color>
+    <color name="dye_indigo">#8589E5</color>
+    <color name="dye_indigo_cloth">#46439F</color>
+    <color name="dye_plum">#B87CC1</color>
+    <color name="dye_plum_cloth">#73377C</color>
+    <color name="dye_rose">#DA7090</color>
+    <color name="dye_rose_cloth">#90264E</color>
+</resources>

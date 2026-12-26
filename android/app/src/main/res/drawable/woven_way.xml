@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- On its way, nobody knows how far: a dashed thread, as for everything that is still to come. It stands still. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="line">
+    <stroke android:width="3dp" android:color="@color/dye_woad" android:dashGap="6dp" android:dashWidth="5dp" />
+</shape>

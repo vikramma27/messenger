@@ -9,6 +9,7 @@ import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import app.relay.R
 import app.relay.Graph
 import app.relay.core.Engine
 import app.relay.core.Online
@@ -154,7 +155,7 @@ class SendService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         try {
-            val n = graph.notifier.base(Notifier.ONGOING, "Sending", "Files are on their way", shown = "Sending").setOngoing(true).setProgress(0, 0, true)
+            val n = graph.notifier.base(Notifier.ONGOING, "Sending", "Files are on their way", shown = "Sending", sign = R.drawable.ic_upload).of(4).setOngoing(true).setProgress(0, 0, true)
                 .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_DEFERRED).build()
             ServiceCompat.startForeground(this, ID, n, if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0)
         } catch (_: Exception) { on = false } // Android refused: the files go the next time the line is open

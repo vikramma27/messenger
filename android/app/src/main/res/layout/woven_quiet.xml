@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Button xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/woven_press"
+    style="@style/Press"
+    android:background="@drawable/woven_quiet"
+    android:drawableTint="@color/cloth_text"
+    android:textColor="@color/cloth_text" />

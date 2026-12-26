@@ -103,13 +103,15 @@ class TogetherAppTest {
         assertNotNull("it rings", n)
         assertTrue(n!!.words(), n.words().contains("Host reminds you") && n.words().contains("Take the tablets"))
         assertEquals("the locked screen shows only that there is a reminder", "Reminder", n.publicVersion.extras.getCharSequence(Notification.EXTRA_TITLE))
-        assertEquals(listOf("Done", "In 10 minutes"), n.actions.map { it.title.toString() })
+        assertEquals("own buttons in the large content", listOf("Done", "In 10 minutes"), n.bigContentView.open(bench).presses())
+        assertEquals("and while it comes down over another app", listOf("Done", "In 10 minutes"), n.headsUpContentView.open(bench).presses())
+        assertEquals("a watch knows them too", listOf("Done", "In 10 minutes"), androidx.core.app.NotificationCompat.WearableExtender(n).actions.map { it.title.toString() })
         assertEquals(Rings.CHANNEL, n.channelId)
         // Rang once for this time: nothing rings again at 6:01, and tomorrow at six is next.
         assertTrue(rule.work { e.together.due(six + 60_000) }.isEmpty())
         waitFor("tomorrow again") { nextAlarm() >= six + 23 * 3_600_000L }
         // "Done" from the notification, while the Host is still away; the Host learns it when the phone is back.
-        n.actions.first { it.title == "Done" }.actionIntent.send()
+        n.headsUpContentView.open(bench).press("Done")
         waitFor("gone from the screen and answered") { ringing(r) == null && kotlinx.coroutines.runBlocking { e.tx { seenOf(r).find { it.who == me }?.state } } == Answer.DONE }
         rule.work { b.up() }
         rule.work { until("the Host sees it was done") { b.e.tx { seenOf(r).find { it.who == me }?.state } == Answer.DONE } }

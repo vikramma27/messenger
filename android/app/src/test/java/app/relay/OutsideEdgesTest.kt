@@ -80,7 +80,7 @@ class OutsideEdgesTest {
         throw AssertionError("$what. Shown: ${shade.activeNotifications.map { "${it.tag} ${it.id}: " + said(it.notification) }}", x)
     }
 
-    /** Every piece of text a notification carries, also inside its people and messages. */
+    /** Every piece of text a notification carries, also inside its people and messages and in the content that the app draws. */
     private fun said(n: Notification): String {
         fun all(x: Any?): List<String> = when (x) {
             is CharSequence -> listOf(x.toString())
@@ -90,7 +90,7 @@ class OutsideEdgesTest {
             is Iterable<*> -> x.flatMap(::all)
             else -> emptyList()
         }
-        return all(n.extras).joinToString(" | ")
+        return (all(n.extras) + n.drawn(bench)).joinToString(" | ")
     }
     private fun shown(tag: String?, id: Int) = shade.activeNotifications.firstOrNull { it.tag == tag && it.id == id }?.notification
     private fun level(preview: Int, hidden: Boolean) = rule.work { e.save { it.copy(preview = preview) }; e.chats.change(b.id) { it.copy(locked = hidden) } }

@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A voice message that plays, up to Android 10. From Android 11 on the phone's own player shows it, with the picture of the app. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@color/cloth_paper"
+    android:gravity="center_vertical"
+    android:minHeight="72dp"
+    android:orientation="horizontal"
+    android:paddingBottom="10dp"
+    android:paddingEnd="8dp"
+    android:paddingStart="16dp"
+    android:paddingTop="10dp">
+
+        <FrameLayout
+            android:layout_width="40dp"
+            android:layout_height="40dp">
+
+            <ImageView
+                android:id="@+id/woven_disc"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:importantForAccessibility="no"
+                android:src="@drawable/woven_disc" />
+
+            <ImageView
+                android:id="@+id/woven_glyph"
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:layout_gravity="center"
+                android:importantForAccessibility="no"
+                android:src="@drawable/mark"
+                android:tint="@color/cloth_on" />
+
+            <ImageView
+                android:id="@+id/woven_face"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:importantForAccessibility="no"
+                android:visibility="gone" />
+        </FrameLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <!-- The title in the app's own letters, as a picture: Android does not let a notification use a typeface of its app. -->
+            <ImageView
+                android:id="@+id/woven_name"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:adjustViewBounds="true"
+                android:scaleType="fitStart"
+                android:tint="@color/cloth_text"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/woven_title"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:textColor="@color/cloth_text"
+                android:textSize="16sp" />
+
+            <TextView
+                android:id="@+id/woven_words"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="1dp"
+                android:ellipsize="end"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:textColor="@color/cloth_text2"
+                android:textSize="14sp"
+                android:visibility="gone" />
+        </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/woven_presses"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="4dp"
+        android:orientation="horizontal" />
+</LinearLayout>

@@ -66,7 +66,7 @@ class NotifyLevelsTest {
         throw AssertionError("$what. Shown: ${android.activeNotifications.map { it.tag + ": " + it.notification.text() }}", x)
     }
 
-    /** Every piece of text a notification carries, also inside its messages. */
+    /** Every piece of text a notification carries, also inside its messages and in the content that the app draws, small, large and coming down. */
     private fun Notification.text(): String {
         fun all(x: Any?): List<String> = when (x) {
             is CharSequence -> listOf(x.toString())
@@ -76,7 +76,7 @@ class NotifyLevelsTest {
             is Iterable<*> -> x.flatMap(::all)
             else -> emptyList()
         }
-        return all(extras).joinToString(" | ")
+        return (all(extras) + drawn(app)).joinToString(" | ")
     }
 
     private fun shown(tag: String): Notification? = android.activeNotifications.firstOrNull { it.tag == tag && it.id == Notifier.MESSAGE }?.notification
