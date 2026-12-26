@@ -57,7 +57,7 @@ class FakeWire(private val on: Wire.Events) : Wire {
     override suspend fun answer(offer: String): String { peer = Air.wires[offer.removePrefix("offer ")]; open = false; on.ice(Ice("0", 0, "route of $id")); return "answer $id" }
     override suspend fun accept(answer: String) { peer = Air.wires[answer.removePrefix("answer ")]; go() }
     override fun add(x: Ice) { routes++; go() }
-    override suspend fun health(): Wire.Health { if (Air.slow > 0) { Air.asked = true; kotlinx.coroutines.delay(Air.slow); Air.asked = false }; if (open && small == true && films) filmed = true; return Wire.Health(0.3f, weak, reach, small) }
+    override suspend fun health(): Wire.Health { if (Air.slow > 0) { Air.asked = true; kotlinx.coroutines.delay(Air.slow); Air.asked = false }; if (open && small == true && films) filmed = true; return Wire.Health(0.3f, weak, reach, small, passed) }
     override fun share(people: Int, thrift: Boolean) { shared = people to thrift }
     /** The size the other phone said it shows this one at; -1 until it says. */
     var fitted = -1
@@ -65,6 +65,15 @@ class FakeWire(private val on: Wire.Events) : Wire {
     override fun step(n: Int) { step = n }
     override fun relay(t: Turn) { relayed = true; small = true }
     override fun films(on: Boolean) { films = on }
+    /** The port of the passage at which the other one is reached, whether sound goes that way, and what was sent straight. */
+    @Volatile var way: java.net.InetSocketAddress? = null
+    @Volatile var passed = false
+    val aside = java.util.concurrent.CopyOnWriteArrayList<Int>()
+    override val beside get() = open
+    override fun side(packet: java.nio.ByteBuffer): Boolean { aside += packet.remaining(); return open }
+    override fun way(at: java.net.InetSocketAddress?) { way = at }
+    /** The other phone sends a packet beside sound and pictures. */
+    fun gets(packet: ByteArray) = on.side(java.nio.ByteBuffer.wrap(packet))
     override fun close() { closed = true; Air.wires.remove(id) }
 
     fun cut() { open = false; on.lost() }
@@ -107,6 +116,11 @@ class FakeOutside : Calls.Outside {
     @Volatile var relays: ((Boolean) -> Turn)? = null
     val asked = java.util.concurrent.CopyOnWriteArrayList<Boolean>()
     /** Takes the signals of the calls instead of the service: for calls with people who are only pretended. */
+    /** The part that passes on between two others, when a test looks at it; and whether this phone's battery has enough for that. */
+    @Volatile var passage: ((app.relay.calls.Passage.Host) -> app.relay.calls.Passage)? = null
+    @Volatile var strong = true
+    override fun strong() = strong
+    override fun passage(me: String, host: app.relay.calls.Passage.Host) = passage?.invoke(host)
     @Volatile var post: (suspend (List<String>, app.relay.core.CallSignal) -> Unit)? = null
     override val route = Route()
     val log = ArrayList<String>()

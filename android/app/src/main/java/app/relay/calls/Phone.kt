@@ -74,6 +74,11 @@ class PhoneOutside(private val graph: Graph) : Calls.Outside {
     private val app get() = graph.app
     private val scope get() = graph.scope
     override val route = Route()
+    override fun strong(): Boolean = runCatching {
+        val b = app.getSystemService(android.os.BatteryManager::class.java)
+        !app.getSystemService(PowerManager::class.java).isPowerSaveMode && (b.isCharging || b.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY) > 30)
+    }.getOrDefault(false)
+    override fun passage(me: String, host: Passage.Host): Passage = Passer(me, host, android.os.SystemClock::elapsedRealtime)
     private val audio by lazy { app.getSystemService(AudioManager::class.java) }
     private var tone: MediaPlayer? = null
     private var buzz: Vibrator? = null

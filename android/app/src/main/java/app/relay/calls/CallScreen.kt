@@ -559,7 +559,7 @@ private fun Sharing(onStop: () -> Unit) = Row(Modifier.fillMaxWidth().clip(Shape
     Box(Modifier.clip(Shape.full).background(Ui.c.onDanger).clickable(onClickLabel = "Stop sharing your screen", role = Role.Button, onClick = onStop).padding(horizontal = 14.dp, vertical = 8.dp)) { Say("Stop", Type.label, color = Ui.c.danger, lines = 1) }
 }
 
-private fun quality(c: Call) = when { c.stage != Stage.ON -> " "; c.held -> " "; c.others.isEmpty() -> "Waiting for the others"; c.others.any { it.rests } -> "Weak connection, picture paused"; c.weak -> "Weak connection"; else -> "Good connection · Encrypted" }
+private fun quality(c: Call) = when { c.stage != Stage.ON -> " "; c.held -> " "; c.others.isEmpty() -> "Waiting for the others"; c.others.any { it.rests } -> "Weak connection, picture paused"; c.weak -> "Weak connection"; c.helps > 0 -> "Your phone connects others in this call"; else -> "Good connection · Encrypted" }
 
 @Composable
 private fun People(c: Call) = androidx.compose.foundation.layout.FlowRow(Modifier.padding(top = 12.dp).testTag("people"), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Arrangement.spacedBy(6.dp)) {
@@ -585,6 +585,8 @@ private fun People(c: Call) = androidx.compose.foundation.layout.FlowRow(Modifie
 }
 
 private fun place(s: Seat) = when (s.place) { Place.ASKED -> "calling"; Place.RINGING -> "ringing"; Place.JOINING -> "connecting"; Place.ON -> if (s.muted) "muted" else ""; Place.LOST -> "reconnecting"; Place.GONE -> "not in the call" }
+/** What the list of everybody adds: through whose phone they are reached. */
+private fun reached(s: Seat) = listOfNotNull(place(s).ifEmpty { null }, if (s.place == Place.ON && s.through.isNotEmpty()) "reached through ${s.through}" else null).joinToString(", ")
 
 /** Who of [all] stands in front, [most] of them: nobody moves until somebody else speaks, who then takes the place of the one who has been silent longest. */
 internal fun inFront(front: List<String>, all: List<String>, speak: List<String>, most: Int, spoke: (String) -> Long): List<String> {
@@ -607,7 +609,7 @@ private fun Everybody(c: Call, onClose: () -> Unit) = Sheet(onClose, own = true)
         items(c.seats.sortedBy { it.place == Place.GONE }, { it.who }) { s ->
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp).semantics(mergeDescendants = true) { if (s.voice.speaks) stateDescription = "Speaking" }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 Box(Modifier.voiceFrame(s.voice, filmDye(s.who), 20.dp)) { Avatar(s.who, s.name, s.avatar, 40.dp) }
-                Column(Modifier.weight(1f)) { Say(s.name, Type.body, lines = 1); place(s).let { if (it.isNotEmpty()) Say(it.replaceFirstChar(Char::uppercase), Type.caption, color = Ui.c.text2, lines = 1) } }
+                Column(Modifier.weight(1f)) { Say(s.name, Type.body, lines = 1); reached(s).let { if (it.isNotEmpty()) Say(it.replaceFirstChar(Char::uppercase), Type.caption, color = Ui.c.text2, lines = 1) } }
             }
         }
     }

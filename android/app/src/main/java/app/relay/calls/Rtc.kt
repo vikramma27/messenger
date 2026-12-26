@@ -301,6 +301,42 @@ private class RtcWire(private val factory: PeerConnectionFactory, voice: AudioTr
         pc.addTrack(look, listOf("talk"))
     }
 
+    /** In a call of many each connection also has room for packets of two others who cannot reach each other. Both ends open it by its number, so an older app notices nothing. */
+    private val gate = Any()
+    private val line: org.webrtc.DataChannel? = if (many()) runCatching { pc.createDataChannel("side", org.webrtc.DataChannel.Init().apply { ordered = false; maxRetransmits = 0; negotiated = true; id = 1 }) }.getOrNull() else null
+    @Volatile private var flows = false
+    init {
+        line?.let { l -> l.registerObserver(object : org.webrtc.DataChannel.Observer {
+            override fun onBufferedAmountChange(n: Long) = Unit
+            override fun onStateChange() { val open = !closed && runCatching { l.state() }.getOrNull() == org.webrtc.DataChannel.State.OPEN; if (open != flows) { flows = open; on.sided() } }
+            override fun onMessage(b: org.webrtc.DataChannel.Buffer) { val x = java.nio.ByteBuffer.allocate(b.data.remaining()); x.put(b.data); x.flip(); on.side(x) } // theirs is only good until this returns
+        }) }
+    }
+    override val beside get() = flows
+    override fun side(packet: java.nio.ByteBuffer): Boolean {
+        val l = line ?: return false
+        // What waits is old already when it goes: a full line loses it instead.
+        synchronized(gate) { return flows && !closed && runCatching { l.bufferedAmount() < 48_000 && l.send(org.webrtc.DataChannel.Buffer(packet, true)) }.getOrDefault(false) }
+    }
+
+    /** The port of the passage that stands for the other phone. It has the lowest rank of all addresses, and is told again after each agreement, which forgets it. */
+    private var aside: java.net.InetSocketAddress? = null
+    private fun candidate(a: java.net.InetSocketAddress) = IceCandidate("0", 0, "candidate:9 1 udp 1 ${a.address.hostAddress?.substringBefore('%')} ${a.port} typ host")
+    override fun way(at: java.net.InetSocketAddress?) {
+        if (closed || at == aside) return
+        aside?.let { old -> runCatching { pc.removeIceCandidates(arrayOf(candidate(old))) } }
+        aside = at
+        if (at != null && described) pc.addIceCandidate(candidate(at))
+    }
+    /** Whether sound goes that way now. */
+    private fun passed(all: Collection<org.webrtc.RTCStats>): Boolean {
+        val at = aside ?: return false
+        val by = all.associateBy { it.id }
+        val pair = (all.firstOrNull { it.type == "transport" }?.members?.get("selectedCandidatePairId") as? String)?.let { by[it] } ?: return false
+        val theirs = (pair.members["remoteCandidateId"] as? String)?.let { by[it] }?.members ?: return false
+        return (theirs["port"] as? Number)?.toInt() == at.port && (theirs["ip"] ?: theirs["address"]).let { it == null || it == at.address.hostAddress?.substringBefore('%') }
+    }
+
     private fun server(t: Turn) = PeerConnection.IceServer.builder(t.urls).setUsername(t.username).setPassword(t.credential).createIceServer()
 
     /** Where the small relay stands; it comes last in the list, so every other way is taken first. */
@@ -361,7 +397,7 @@ private class RtcWire(private val factory: PeerConnectionFactory, voice: AudioTr
         flush()
     }
 
-    private fun flush() { described = true; waiting.forEach(::put); waiting.clear() }
+    private fun flush() { described = true; waiting.forEach(::put); waiting.clear(); aside?.let { if (!closed) pc.addIceCandidate(candidate(it)) } }
     private fun put(x: Ice) { if (!closed) pc.addIceCandidate(IceCandidate(x.mid, x.line, x.sdp)) }
     override fun add(x: Ice) { if (described) put(x) else waiting += x }
 
@@ -422,7 +458,7 @@ private class RtcWire(private val factory: PeerConnectionFactory, voice: AudioTr
                 Log.d(COUNTS, "frames {\"ms\":$t,\"got\":${of("inbound-rtp", "framesDecoded")},\"sent\":${of("outbound-rtp", "framesEncoded")},\"stood\":${of("inbound-rtp", "freezeCount")}}")
             }
         }
-        return Wire.Health((sound?.get("audioLevel") as? Number)?.toFloat() ?: 0f, weak, reach, small(all))
+        return Wire.Health((sound?.get("audioLevel") as? Number)?.toFloat() ?: 0f, weak, reach, small(all), passed(all))
     }
 
     /** What the other phone last told of what it got from this one: of the voice when that is news, else of the picture. Null while it told nothing new. */
@@ -434,7 +470,7 @@ private class RtcWire(private val factory: PeerConnectionFactory, voice: AudioTr
         return Reach((x.members["fractionLost"] as Number).toDouble(), (x.members["roundTripTime"] as? Number)?.toDouble() ?: 0.0, pair?.toInt() ?: 0, most)
     }
 
-    override fun close() { if (closed) return; closed = true; onClose(this); runCatching { heard?.removeSink(meter); heard?.removeSink(sound) }; pc.dispose() }
+    override fun close() { if (closed) return; closed = true; onClose(this); runCatching { heard?.removeSink(meter); heard?.removeSink(sound) }; synchronized(gate) { flows = false; runCatching { line?.unregisterObserver(); line?.dispose() } }; pc.dispose() }
 }
 
 /**
