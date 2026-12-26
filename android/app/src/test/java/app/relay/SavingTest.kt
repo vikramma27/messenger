@@ -21,8 +21,16 @@ import app.relay.core.befriend
 import app.relay.core.join
 import app.relay.core.until
 import app.relay.ui.AppTheme
+import app.relay.ui.Downloads
 import app.relay.ui.Page
 import app.relay.ui.WhereTo
+import app.relay.ui.whole
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -130,10 +138,27 @@ class SavingTest {
         rule.see("Saved in Downloads"); rule.gone("Saving. A large file takes a while.")
     }
 
+    private fun pending() = Drawer.files.values.map { it.first.getAsInteger(MediaStore.MediaColumns.IS_PENDING) }
+
+    /** If the app is ended in the middle, no cut file is seen in the downloads: Android keeps it hidden, and clears it away. */
+    @Test fun nobodySeesAFileBeforeItIsWhole() {
+        comes("Here is the deed", "deed.pdf"); val gate = CountDownLatch(1); Drawer.gate = gate; menu("Here is the deed", "Save to this phone"); rule.tap("In Downloads")
+        rule.holds("a place is made") { Drawer.files.isNotEmpty() }; assertEquals("hidden while it is written", listOf(1), pending()); assertFalse("Saved in Downloads" in rule.words())
+        gate.countDown(); rule.see("Saved in Downloads"); assertEquals(listOf(0), pending())
+    }
+
+    @Test fun aFileThatIsNotFinishedIsTakenAway() = runBlocking {
+        val ok = Downloads.make(app, "one.txt", "text/plain"); whole(app, ok) { it.write(1) }; assertEquals(listOf(0), pending()); Drawer.files.clear()
+        val full = Downloads.make(app, "two.txt", "text/plain"); assertTrue(runCatching { whole(app, full) { it.write(1); throw java.io.IOException("full") } }.isFailure); assertTrue("the phone is full", Drawer.files.isEmpty())
+        val left = Downloads.make(app, "three.txt", "text/plain"); val begun = CompletableDeferred<Unit>()
+        val job = launch(Dispatchers.Default) { whole(app, left) { it.write(1); begun.complete(Unit); awaitCancellation() } }
+        begun.await(); job.cancelAndJoin(); assertTrue("the work was given up", Drawer.files.isEmpty())
+    }
+
     @Test fun severalFilesGoTogether() {
         comes("Both papers", "one.pdf", "two.pdf"); menu("Both papers", "Save 2 files"); rule.tap("In Downloads"); rule.see("Saved 2 files in Downloads")
         rule.tap("Open"); assertEquals("several are shown where they lie", android.app.DownloadManager.ACTION_VIEW_DOWNLOADS, opened().action)
-        assertEquals(setOf("paper one.pdf", "paper two.pdf"), Drawer.files.values.map { it.second.readText() }.toSet())
+        assertEquals(setOf("paper one.pdf", "paper two.pdf"), Drawer.files.values.map { it.second.readText() }.toSet()); assertEquals(listOf(0, 0), pending())
     }
 
     @Test fun whatDoesNotBecomeWholeIsTakenAway() {
@@ -145,7 +170,7 @@ class SavingTest {
         comes("Here is the deed", "deed.pdf"); rule.runOnUiThread { rule.activity.nav!!.go(Page.Info(other.id)) }
         rule.tap("Export the chat"); rule.tap("In Downloads"); rule.see("The chat was exported to Downloads.")
         val (v, f) = Drawer.files.values.single(); assertTrue(v.getAsString(MediaStore.MediaColumns.DISPLAY_NAME).endsWith(" chat.zip"))
-        assertTrue("a whole zip", java.util.zip.ZipFile(f).use { z -> z.entries().asSequence().any { it.name == "chat.txt" } })
+        assertTrue("a whole zip", java.util.zip.ZipFile(f).use { z -> z.entries().asSequence().any { it.name == "chat.txt" } }); assertEquals(listOf(0), pending())
     }
 
     private fun look(name: String, theme: Int) {
@@ -168,5 +193,5 @@ class Drawer : ContentProvider() {
     override fun insert(u: Uri, v: ContentValues?): Uri { val id = (files.size + 1).toString(); files[id] = v!! to File(context!!.cacheDir, "drawer-$id").apply { delete(); createNewFile() }; return Uri.withAppendedPath(u, id) }
     override fun openFile(u: Uri, mode: String): ParcelFileDescriptor = gate?.await(60, TimeUnit.SECONDS).let { ParcelFileDescriptor.open(files[u.lastPathSegment]!!.second, if (broken) ParcelFileDescriptor.MODE_READ_ONLY else ParcelFileDescriptor.MODE_READ_WRITE) }
     override fun delete(u: Uri, s: String?, a: Array<String>?) = if (files.remove(u.lastPathSegment) != null) 1 else 0
-    override fun update(u: Uri, v: ContentValues?, s: String?, a: Array<String>?) = 1
+    override fun update(u: Uri, v: ContentValues?, s: String?, a: Array<String>?): Int { val x = files[u.lastPathSegment] ?: return 0; v?.let(x.first::putAll); return 1 }
 }

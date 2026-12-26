@@ -94,8 +94,7 @@ internal fun ExportItem(chat: String) {
     val save = rememberPlace("application/zip") { u, down ->
         a.run {
             say("The chat is being exported.")
-            val left = try { withContext(Dispatchers.IO) { c.contentResolver.openOutputStream(u)!!.use { Export.write(engine, chat, it) } } }
-                catch (x: Exception) { withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { unmake(c, u) }; throw x } // half a zip helps nobody
+            val left = whole(c, u) { Export.write(engine, chat, it) }
             val done = if (down) "The chat was exported to Downloads." else "The chat was exported."
             val words = if (left == 0) done else "$done $left files were not on this phone and are not in it."
             if (down) saved(c, words, u) else say(words)

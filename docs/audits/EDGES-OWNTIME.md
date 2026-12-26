@@ -71,6 +71,7 @@ Area: choosing a day and a time, sliders, marks, menus, short notices, the list 
 | The phone is turned, or the app ended, while the place is chosen | What is to be saved is remembered by its number | WRONG | SavingTest.whatIsToBeSavedIsRememberedWhileThePhoneIsTurned, SavingTest.theQuestionStaysWhileThePhoneIsTurned |
 | A file above 100 MB | "Saving. A large file takes a while." stays until it is saved or not | NEW | SavingTest.aLargeFileSaysThatItTakesAWhile |
 | No app opens what was saved, a zip for example | "Open" shows the downloads | WRONG | SavingTest.whatNoAppOpensIsShownInTheDownloads |
+| The app is ended, or the work given up, in the middle of saving | In the downloads nobody sees the file before its last byte, and Android clears it away; what was given up is removed at once | WRONG | SavingTest.nobodySeesAFileBeforeItIsWhole, SavingTest.aFileThatIsNotFinishedIsTakenAway |
 | Several files | Together, with one sentence | RIGHT | SavingTest.severalFilesGoTogether |
 | Writing fails half way | The half file is taken away, and nobody says it was saved | RIGHT | SavingTest.whatDoesNotBecomeWholeIsTakenAway |
 | A chat is exported | A whole zip in the downloads | RIGHT | SavingTest.aChatIsExportedToTheDownloads |

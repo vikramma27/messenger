@@ -32,25 +32,40 @@ import androidx.compose.ui.unit.dp
 import app.relay.R
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.io.OutputStream
 
 /** The folder of this app among the person's downloads. It needs no permission from Android 10 on, and no window of Android at all. */
 internal object Downloads {
     val there get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
 
-    /** A new empty file; if the name is taken, Android puts a number behind it. */
+    /** A new empty file, pending until [whole] has written it; if the name is taken, Android puts a number behind it. */
     @RequiresApi(Build.VERSION_CODES.Q)
     fun make(c: Context, name: String, mime: String): Uri = c.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, ContentValues().apply {
         put(MediaStore.MediaColumns.DISPLAY_NAME, name)
         put(MediaStore.MediaColumns.MIME_TYPE, MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase()) ?: mime)
         put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/${c.getString(R.string.app_name)}")
+        put(MediaStore.MediaColumns.IS_PENDING, 1)
     }) ?: throw IOException("no place")
 }
 
-/** A file that did not become whole is removed again, wherever it was begun. */
+/**
+ * Writes one new file. Everything that is saved goes through here: a file that does not become whole is removed again, never left cut. One in the
+ * downloads is pending until its last byte: other apps do not see it, and if the app is ended in the middle, Android clears it away by itself.
+ */
+internal suspend fun <T> whole(c: Context, u: Uri, write: suspend (OutputStream) -> T): T = try {
+    withContext(Dispatchers.IO) {
+        val x = (c.contentResolver.openOutputStream(u, "w") ?: throw IOException("no file")).use { write(it) }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && u.authority == MediaStore.AUTHORITY && c.contentResolver.update(u, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null) == 0) throw IOException("the file is gone")
+        x
+    }
+} catch (x: Throwable) { withContext(NonCancellable + Dispatchers.IO) { unmake(c, u) }; throw x }
+
+/** Removes a file that was begun, wherever that was. */
 internal fun unmake(c: Context, u: Uri) {
     runCatching { when { u.scheme == "file" -> File(u.path!!).delete(); u.authority == MediaStore.AUTHORITY -> c.contentResolver.delete(u, null, null); else -> DocumentsContract.deleteDocument(c.contentResolver, u) } }
 }
@@ -99,12 +114,12 @@ internal fun Acts.saved(c: Context, text: String, u: Uri? = null) = say(text, "O
 /** "Saved", and where it lies if it was not the person who chose the folder. */
 internal fun placed(text: String, downloads: Boolean) = if (downloads) "$text in Downloads" else text
 
-/** Writes each one; one that fails is removed again, never left cut. Returns how many are whole. */
-internal suspend fun <T> saveAll(all: List<T>, create: suspend (T) -> Uri?, write: suspend (T, Uri) -> Unit, unmake: (Uri) -> Unit): Int {
+/** Writes each one, see [whole]. Returns how many are whole. */
+internal suspend fun <T> saveAll(all: List<T>, create: suspend (T) -> Uri?, write: suspend (T, Uri) -> Unit): Int {
     var n = 0
     for (x in all) {
         val u = runCatching { create(x) }.getOrNull() ?: continue
-        try { write(x, u); n++ } catch (e: Exception) { unmake(u); if (e is CancellationException) throw e }
+        try { write(x, u); n++ } catch (e: Exception) { if (e is CancellationException) throw e }
     }
     return n
 }
@@ -134,12 +149,11 @@ internal fun <T : Any> rememberCopies(key: (T) -> String, find: suspend (String)
     val c = LocalContext.current
     var all by rememberSaveable { mutableStateOf(emptyArray<String>()) }
     val asked = rememberSaveable { mutableStateOf<String?>(null) }; var where by rememberSaveable { mutableStateOf(false) }
-    suspend fun write(x: T, u: Uri) = withContext(Dispatchers.IO) { (c.contentResolver.openOutputStream(u, "w") ?: throw IOException()).use { o -> open(x).use { it.copyTo(o, 1 shl 16) } } }
     /** How many became whole; what is not on this phone any more did not. */
     suspend fun put(keys: Array<String>, create: suspend (T) -> Uri?): Int {
         val list = keys.mapNotNull { find(it) }
         val slow = if (list.sumOf { size(it) } > LARGE) { a.say("Saving. A large file takes a while.", stays = true); a.note } else null
-        try { return saveAll(list, { withContext(Dispatchers.IO) { create(it) } }, { x, u -> write(x, u) }, { unmake(c, it) }) } finally { if (slow != null && a.note === slow) a.clear() }
+        try { return saveAll(list, { withContext(Dispatchers.IO) { create(it) } }) { x, u -> whole(c, u) { o -> open(x).use { it.copyTo(o, 1 shl 16) } } } } finally { if (slow != null && a.note === slow) a.clear() }
     }
     val one = rememberPlace("*/*", asked = asked) { u, down ->
         val keys = all
