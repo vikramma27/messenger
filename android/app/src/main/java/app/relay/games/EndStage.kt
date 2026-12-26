@@ -170,7 +170,7 @@ private fun Stays(end: Ending, e: Finish, places: Places, cut: TitleCut?, beside
         }
     }
     val placed = end.byPlace.joinToString(". ") { "${it.place}. ${it.name}, ${if (it.left) "left, " else ""}${it.words}" }
-    val loom: @Composable () -> Unit = { Spacer(Modifier.fillMaxSize().padding(horizontal = if (knot) CARD else 0.dp).testTag("ribbons-stay").clearAndSetSemantics { contentDescription = placed }.at { places.loomB = it }) }
+    val loom: @Composable () -> Unit = { Spacer(Modifier.fillMaxSize().padding(horizontal = if (knot) CARD_EDGE else 0.dp).testTag("ribbons-stay").clearAndSetSemantics { contentDescription = placed }.at { places.loomB = it }) }
     val feet: @Composable (Color) -> Unit = { Feet(end, { EndPlan.WHOLE }, low, true, it) }
     val told = (if (line) emptyList() else listOf(e.line)) + end.facts
     val rest: @Composable () -> Unit = {
@@ -188,7 +188,7 @@ private fun Stays(end: Ending, e: Finish, places: Places, cut: TitleCut?, beside
 }
 
 /** How far the words stand from the edge of the card with the score. */
-internal val CARD = 18.dp
+internal val CARD_EDGE = 18.dp
 
 /** What can be moved with a finger where it is higher than its place: the [loom] takes all the height the [rest] leaves, and never less than one can read. Its lower edge fades where there is more below. */
 @Composable
