@@ -70,6 +70,11 @@ class LargeGroupAppTest {
         // The page of the group shows a few and leads to all.
         go(Page.Info(g)); rule.see("100 MEMBERS"); rule.see("All 100 members"); rule.gone("Guest 57"); both("$name-group")
         rule.see("All 100 members").performScrollTo(); rule.shot("hundred-$name-few")
+        // The small head: a title of two lines stands above the seam of the cloth, not on it.
+        if (name != "lying") rule.onNode(androidx.compose.ui.test.hasText("Kites over the lake") and androidx.compose.ui.test.isHeading()).fetchSemanticsNode().let { n ->
+            val top = n.boundsInRoot.top / n.layoutInfo.density.density; val end = n.boundsInRoot.bottom / n.layoutInfo.density.density
+            assertTrue("the title stands from $top to $end", top >= 0f && end <= 50f)
+        }
         rule.tap("All 100 members"); rule.see("You"); both("$name-members")
         rule.write("Search", "guest 57"); rule.see("Guest 57"); rule.gone("Guest 5"); both("$name-found")
         rule.tap("Guest 57"); rule.see("Remove from the group"); rule.shot("hundred-$name-member")

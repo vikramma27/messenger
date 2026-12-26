@@ -2,9 +2,9 @@
 older:RUN (a whole build, by its number at GitHub) has to stand first: both people sign up with the apps of that build. older:update
 then puts the newest app over the older one for A. B keeps the older one, so that a new and an older app talk to each other: its own update
 cannot be tried, because GitHub signs the second app with a key made anew for every build, and Android takes no update signed by another key."""
-import os, subprocess, time
+import os, re, subprocess, time
 import e2e
-from emu import adb, sh, shot, words, tap, see, find, write, back
+from emu import adb, sh, shot, words, tap, see, find, write, back, nodes
 from e2e import A, B, front, home, pid
 
 NEW = e2e.REL
@@ -40,6 +40,34 @@ def update():
     e2e.say(B, 'Local User', 'And from the old one to the new'); home(A); tap('Contact'); see('And from the old one to the new', 60); shot('up-5-both-ways'); back()
     # What the older app did not have yet has its place in the older data too.
     home(A); tap('You', exact=True); time.sleep(1); tap('Note to self'); time.sleep(1.5); write('Message', 'First note after the update'); tap('Send', exact=True); time.sleep(1.5); e2e.hide(); see('First note after the update'); shot('up-6-note')
+
+def _voice(pkg, who, ms=4000):
+    """Records in the open chat, by holding the round button."""
+    home(pkg); tap(who, exact=True); time.sleep(1.5); e2e.hide(); r = see('Record a voice message', 20)[3]; x, y = (r[0] + r[2]) // 2, (r[1] + r[3]) // 2
+    sh(f'input swipe {x} {y} {x} {y} {ms}', t=60); time.sleep(4)
+
+def small():
+    """The new app (A) and the older one (B): a voice message that was played, dressed words, and a group left quietly. The older one must stand all of it."""
+    for p in (A, B): sh(f'pm grant {p} android.permission.RECORD_AUDIO', ok=False)
+    if adb('install', '-r', '-t', NEW, t=300).splitlines()[-1] != 'Success': raise AssertionError('the newest app does not go over the older one')
+    # Played: the new one tells the older one that it listened. The older one does not know this word and goes on as before.
+    _voice(B, 'Local User'); shot('os-1-old-recorded'); home(A); tap('Contact', exact=True); see('Play', 60, True); time.sleep(1); e2e.hide(); shot('os-2-new-got-it'); tap('Play', exact=True); time.sleep(7); shot('os-3-new-played')
+    e2e.say(B, 'Local User', 'Still here after it was played'); shot('os-4-old-after-played'); home(A); tap('Contact', exact=True); see('Still here after it was played', 60)
+    # And the other way: the older one plays, the new one shows nothing that is not known.
+    _voice(A, 'Contact'); home(B); tap('Local User', exact=True); time.sleep(4); e2e.hide(); b = [n for n in nodes() if 'Play' in (n[1], n[2])][-1][3]; sh(f'input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}'); time.sleep(7); shot('os-5-old-played')
+    home(A); tap('Contact', exact=True); time.sleep(2); e2e.hide(); shot('os-6-new-sees'); assert not any(w.startswith('Played') for w in words()), 'an older app cannot have told that it was played'
+    # The bar over the keyboard, with the real keyboard of a phone; what it writes is readable in the older app.
+    write('Message', 'Bring the red rope'); sh('input keycombination 113 29'); time.sleep(1.5); see('Bold', 10); shot('os-7-bar'); tap('Bold', exact=True); time.sleep(1); shot('os-8-bold'); e2e.hide(); tap('Send', exact=True); time.sleep(2)
+    write('Message', '- rope'); e2e.hide(); tap('Send', exact=True); time.sleep(3); shot('os-9-new-dressed')
+    home(B); tap('Local User', exact=True); see('Bring the red rope', 60); time.sleep(1); e2e.hide(); shot('os-10-old-dressed')
+    # Leaving quietly.
+    home(A); tap('New chat'); time.sleep(1); tap('New group', exact=True); time.sleep(1.5); write('Name', 'Rope makers'); e2e.hide(); see('Contact', 10, True); tap('Contact', exact=True); time.sleep(1); tap('Create', exact=True); time.sleep(4)
+    see('Message', 20); write('Message', 'Welcome to the group'); tap('Send', exact=True); time.sleep(2); home(B); see('Rope makers', 60); tap('Rope makers', exact=True); see('Welcome to the group', 60); shot('os-11-old-group')
+    home(A); tap('Rope makers', exact=True); time.sleep(1.5); e2e.hide(); tap('Rope makers', exact=True); time.sleep(1.5); e2e.down('Leave the group', 12); tap('Leave the group', exact=True); see('Leave quietly', 10); time.sleep(1); shot('os-12-new-asks'); tap('Leave', exact=True); time.sleep(4)
+    home(B); tap('Rope makers', exact=True); see('left', 60); time.sleep(1); e2e.hide(); shot('os-13-old-after-leaving'); print('the older one says:', words()[:40])
+    # The older one has the group now, and goes on with it.
+    write('Message', 'I keep the group'); e2e.hide(); tap('Send', exact=True); see('I keep the group', 10); tap('Rope makers', exact=True); time.sleep(2); shot('os-14-old-info'); print('members in the older one:', words()[:40]); assert not find('Local User', exact=True), 'whoever left still stands in the list of the older app'
+    e2e.say(B, 'Local User', 'And we still talk'); home(A); tap('Contact', exact=True); see('And we still talk', 60); shot('os-15-new-end')
 
 def group():
     """A group with an older app in it: STEPS="older:RUN e2e:connect older:first,group". The newest app makes it, both write and read, and who is taken out hears nothing more."""

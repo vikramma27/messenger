@@ -236,7 +236,7 @@ private fun GroupInfo(x: ChatItem) {
     }
     who?.let { MemberSheet(id, x.chat.creator, it, admin, hub) }
     if (add) PickPeople("Add people", people.map { it.contact.id }.toSet(), Engine.MAX_GROUP - people.size, { add = false }) { all -> add = false; a.run { chats.addPeople(id, all) } }
-    if (leave) Ask("Leave ${x.chat.title}?", "The others see that you left. You keep what is on this phone.", "Leave", onNo = { leave = false }) { leave = false; a.run { chats.leave(id) } }
+    if (leave) LeaveAsk(x.chat.title, people.any { !it.admin && it.contact.id != me?.id }, { leave = false }) { quiet -> leave = false; a.run { chats.leave(id, quiet) } }
 }
 
 @Composable
@@ -299,7 +299,7 @@ private fun ChatSettings(x: ChatItem, mayTimer: Boolean) {
         Line()
         Item("Sound", if (x.chat.tone.isEmpty()) "The same as all chats" else app.relay.work.Tone.title(c, x.chat.tone, false), R.drawable.ic_music_note, end = { Glyph(R.drawable.ic_chevron_right, tint = Ui.c.text3) }) { nav.go(Page.Sounds(CHAT_SOUND + x.chat.id)) }
         Line()
-        Toggle("Lock this chat", "Hidden from the list and from notifications. It opens with whatever locks the app, or with the phone's lock.", x.chat.locked, icon = R.drawable.ic_fingerprint) { on ->
+        Toggle("Lock this chat", "Hidden from the list, from notifications and from screenshots. It opens with whatever locks the app, or with the phone's lock.", x.chat.locked, icon = R.drawable.ic_fingerprint) { on ->
             if (host == null || host.canLock()) { if (host == null) a.run { chats.change(x.chat.id) { it.copy(locked = on) } } else host.confirm(if (on) "Lock this chat" else "Unlock this chat") { a.run { chats.change(x.chat.id) { it.copy(locked = on) } } } }
             else if (on) code = true else a.run { chats.change(x.chat.id) { it.copy(locked = false) } }
         }
@@ -413,6 +413,8 @@ fun MessageInfoPage(guid: String) {
                         if (!all && who.size > FOLD) { Line(); Item("Show all ${who.size}", icon = R.drawable.ic_groups) { all = true } }
                     }
                 } }
+                val heard by remember { a.engine.chats.heardFlow(guid) }.collectAsStateWithLifecycle(emptyMap())
+                part("Played", people.filter { it in heard }) { heard.getValue(it) }
                 part("Read", people.filter { (by[it]?.read ?: 0) > 0 }) { by[it]!!.read }
                 if (large) { // there the phones say only that something was read, not that it came
                     part("Not read yet", people.filter { (by[it]?.read ?: 0) == 0L }) { 0 }

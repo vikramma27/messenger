@@ -101,6 +101,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
@@ -516,6 +517,9 @@ fun Sheet(onClose: () -> Unit, full: Boolean = true, own: Boolean = false, flush
     Column(Modifier.weight(1f, false).then(if (own) Modifier else Modifier.verticalScroll(rememberScrollState())), content = content)
     Said()
 } } } } }
+
+/** As wide as what it stands in, although everything there is set in by [side]: for a row that sets its words in by itself. */
+internal fun Modifier.outBy(side: Dp) = layout { m, c -> val p = side.roundToPx(); val x = m.measure(c.copy(minWidth = 0, maxWidth = c.maxWidth + 2 * p)); layout(c.maxWidth, x.height) { x.place(-p, 0) } }
 
 /** What the app says while the sheet is open: the page's own place for it lies behind the sheet. */
 @Composable

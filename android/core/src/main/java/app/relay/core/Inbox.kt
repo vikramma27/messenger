@@ -86,7 +86,7 @@ internal class Inbox(private val e: Engine) {
             // who were removed. A blocked person who ends the friendship is not a friend again after unblocking.
             if (p.group != null && (b is GroupState || b is Leave)) {
                 if (b is GroupState) return with(e.joins) { groupState(m, d.from, false, p.group, b, d.ts); joined(p.group) }
-                return with(e.chats) { memberLeft(p.group, d.from, p.id, d.ts) }
+                return with(e.chats) { memberLeft(p.group, d.from, p.id, d.ts, (b as Leave).quiet) }
             }
             if (b is Bye && p.group == null) dropKv(Chats.BLOCKED_FROM + d.from)
             return
@@ -130,6 +130,7 @@ internal class Inbox(private val e: Engine) {
                 if (b.state == Bond.FRIEND) with(e.chats) { ensure(b.person.id) }
             }
             is ProfileCard -> with(e) { saveMe(need().copy(name = b.name, handle = b.handle, about = b.about, avatar = b.avatar, mark = b.mark?.let(Mark::checked) ?: need().mark)); after { media.fetchAvatar(null, b.avatar) } }
+            is Heard -> b.ids.take(50).forEach { id -> message(id)?.takeIf { !it.mine && !it.deleted }?.let { with(e.chats) { heardBy(id, m.id, d.ts) } } }
             is Resend -> resend(d, b)
             is Want -> with(e.finder) { wanted(m.id, d.fromDevice, null, null, b) }
             is Have -> with(e.finder) { found(m.id, d.fromDevice, b) }
@@ -221,6 +222,10 @@ internal class Inbox(private val e: Engine) {
                 }
             }
             is Receipts -> b.ids.forEach { id -> message(id)?.takeIf { it.mine && it.chat == chat }?.let { receipt(it, from, b.read, ts) } }
+            // Whoever listened has read it too. Without own read receipts none of the others' are kept, as with reading.
+            is Heard -> if (!mine && e.settings.value.readReceipts && (chat == from || member(chat, from) != null)) b.ids.take(50).forEach { id ->
+                message(id)?.takeIf { it.mine && it.chat == chat && !it.deleted && files(id).any { f -> f.kind == FileKind.VOICE } }?.let { with(e.chats) { heardBy(id, from, ts) }; receipt(it, from, true, ts) }
+            }
             is Typing -> if (e.settings.value.typing) e.touch(if (chat == from) from else "$chat/$from") { l -> // both ways: who shows none sees none
                 if (b.on && p.at <= l.done) l // came after their message, on a slower way
                 else l.copy(typingUntil = if (b.on) e.now() + 6_000 else 0, voice = b.voice, kind = Writes.of(b), pace = b.pace.coerceIn(0, 4), undo = b.on && b.undo, stitched = if (b.on) e.now() else l.stitched) // "online" is only what the other phone says itself: it may have that switched off
@@ -262,8 +267,8 @@ internal class Inbox(private val e: Engine) {
                 update(it.copy(extra = json.encodeToString(Content.serializer(), old.copy(lat = b.lat, lon = b.lon, accuracy = b.accuracy, until = minOf(b.until, old.until))), edited = ts))
             }
             is GameInvite -> insert(MessageKind.GAME, "", json.encodeToString(Content.serializer(), b))
-            is Poll -> insert(MessageKind.POLL, b.question.take(300), json.encodeToString(Content.serializer(), b.copy(options = b.options.take(12).map { it.take(120) }, closed = false)))
-            is Vote -> message(b.target)?.takeIf { it.chat == chat && (it.kind == MessageKind.POLL || it.kind == MessageKind.MEET) && !e.chats.closed(it) }?.let { x ->
+            is Poll -> insert(MessageKind.POLL, b.question.take(300), json.encodeToString(Content.serializer(), b.copy(options = b.options.take(12).map { it.take(120) }, closed = false, until = b.until.coerceAtLeast(0))))
+            is Vote -> message(b.target)?.takeIf { it.chat == chat && (it.kind == MessageKind.POLL || it.kind == MessageKind.MEET) && !e.chats.closed(it, ts) }?.let { x -> // chosen in time counts, also when it arrives after the end
                 // Only choices the poll has, and one alone where it asks for one: another app could send anything.
                 val poll = if (x.kind == MessageKind.POLL) runCatching { json.decodeFromString(Content.serializer(), x.extra) as Poll }.getOrNull() else null
                 val picks = b.picks.distinct().filter { it in 0 until (poll?.options?.size ?: 12) }
@@ -287,7 +292,7 @@ internal class Inbox(private val e: Engine) {
                 val old = item(b.item)
                 if (old == null || old.list == b.list && old.at < b.at) put(ListItem(b.item, b.list, b.text.take(500), b.done, b.order, b.at, from, b.gone))
             }
-            is Leave -> with(e.chats) { memberLeft(chat, from, p.id, ts) }
+            is Leave -> with(e.chats) { memberLeft(chat, from, p.id, ts, b.quiet) }
             is GroupDoor -> with(e.joins) { door(chat, from, b) }
             is Want -> with(e.finder) { wanted(from, device, chat, p.group, b) }
             is Have -> with(e.finder) { found(from, device, b) }
@@ -474,6 +479,7 @@ internal class Inbox(private val e: Engine) {
     companion object {
         /** An event was called off, or is at another time or place. Both hold the event's message and, behind a space, its name. */
         const val OFF = "meetOff"; const val MOVED = "meetMoved"
+        /** The value of "left" when only admins are told. */ const val QUIETLY = "quietly"
     }
 }
 

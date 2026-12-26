@@ -1,7 +1,5 @@
 package app.relay.ui
 
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.animation.core.tween
@@ -66,6 +64,8 @@ fun CallsTab() {
     val full = remember(seen) { access.fullScreen }
     // Calls in groups that go on without this phone: one line each, with the way in.
     val open = going.values.filter { l -> l.until > SystemClock.elapsedRealtime() && mine?.let { it.chat == l.chat && it.stage != app.relay.calls.Stage.OVER } != true }.sortedByDescending { it.at }
+    // Missed, and not talked to since: these ask to be called back. The newest stands first.
+    val owed = remember(all) { val since = HashSet<String>(); all.orEmpty().filter { x -> (x.call.end == CallEnd.MISSED && x.call.chat !in since).also { if (x.call.mine || x.call.answeredAt > 0) since += x.call.chat } }.mapTo(HashSet()) { it.call.id } }
     // The threads of the calls are drawn out one after another when the place is opened.
     val still = Ui.still; val drawn = remember { Animatable(if (still) 1f else 0f) }
     LaunchedEffect(list != null) { if (list != null && drawn.value < 1f) drawn.animateTo(1f, tween(760, 80, LinearEasing)) }
@@ -81,7 +81,7 @@ fun CallsTab() {
                     all!!.isEmpty() -> item("none") { Empty("No calls yet", "Voice and video calls go straight from phone to phone, encrypted.", Modifier.heightIn(max = placeHigh(520.dp)), action = "New call", scene = Bare.COIL) { new = true } }
                     list.isEmpty() -> item("none") { Empty("Nothing missed", "Calls you did not answer appear here.", Modifier.heightIn(max = placeHigh(460.dp)), scene = Bare.COIL) }
                     else -> {
-                        itemsIndexed(list.take(most), { _, x -> x.call.id }) { i, x -> CallLine(x, moment(c, x.call.startedAt), { ((drawn.value * 1.6f) - minOf(i, 8) * 0.075f).coerceIn(0f, 1f) }, Modifier.leads("call/${x.call.chat}"), { nav.go(Page.Info(x.call.chat)) }) { call(x.call.chat, x.call.video) } }
+                        itemsIndexed(list.take(most), { _, x -> x.call.id }) { i, x -> CallLine(x, moment(c, x.call.startedAt), { ((drawn.value * 1.6f) - minOf(i, 8) * 0.075f).coerceIn(0f, 1f) }, Modifier.leads("call/${x.call.chat}"), x.call.id in owed, { nav.go(Page.Info(x.call.chat)) }) { call(x.call.chat, x.call.video) } }
                         if (all!!.size > most) item("more") { Button("Show more", Modifier.padding(16.dp), Btn.TONAL) { most += MANY_CALLS } }
                     }
                 }
@@ -108,7 +108,7 @@ private fun Going(l: Live, onJoin: () -> Unit) = Row(Modifier.fillMaxWidth().cli
 internal fun spanOf(millis: Long): Float = (kotlin.math.ln(1f + millis / 1000f) / kotlin.math.ln(3_601f)).coerceIn(0.10f, 1f)
 
 @Composable
-private fun CallLine(x: CallItem, time: String, drawn: () -> Float, modifier: Modifier, onOpen: () -> Unit, onCall: () -> Unit) { val hue = dyeOf(x.call.chat).solid; val c = Ui.c; Row(modifier.fillMaxWidth().clickable(onClickLabel = "Details", onClick = onOpen).drawBehind {
+private fun CallLine(x: CallItem, time: String, drawn: () -> Float, modifier: Modifier, /** Missed, and nobody has called back yet. */ owed: Boolean, onOpen: () -> Unit, onCall: () -> Unit) { val hue = dyeOf(x.call.chat).solid; val c = Ui.c; val mend = rememberMend(); Row(modifier.fillMaxWidth().clickable(onClickLabel = "Details", onClick = onOpen).drawBehind {
     // Each call is a thread: it comes in from the left when they called and goes out to the right when you did, as long as you talked. A missed one is torn.
     val torn = x.call.end == CallEnd.MISSED; val y = size.height - 8.dp.toPx(); val u = Film.enter.transform(drawn())
     val talked = if (x.call.answeredAt > 0) maxOf(x.call.endedAt - x.call.answeredAt, 0) else 0
@@ -116,8 +116,11 @@ private fun CallLine(x: CallItem, time: String, drawn: () -> Float, modifier: Mo
     val way = if (x.call.mine) -1f else 1f; val from = if (x.call.mine) size.width + 4.dp.toPx() else -4.dp.toPx(); val end = Offset(from + way * far, y)
     val sag = 5.dp.toPx() * (1f - 0.6f * u); val w = 5.5.dp.toPx(); val dye = if (torn) c.danger else hue
     cord(Path().apply { moveTo(from, y - sag); quadraticTo(from + way * far * 0.5f, y + sag, end.x, end.y) }, dye, w, false)
-    if (torn) for (i in -2..2) drawPath(Path().apply { moveTo(end.x - way * w, end.y); quadraticTo(end.x + way * 7.dp.toPx(), end.y + i * 1.dp.toPx(), end.x + way * (17 - 2 * kotlin.math.abs(i)).dp.toPx() * u, end.y + (i * 3.6f + 1f).dp.toPx()) }, dye, style = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round))
-    else knot(end, dye, c.bg, 6.dp.toPx(), open = talked == 0L)
+    // Called back: the own thread comes from the other side and is tied to the torn end.
+    val m = mend.at
+    if (torn && m > 0f) cord(Path().apply { val right = size.width + 4.dp.toPx(); moveTo(right, y); lineTo(right + (end.x - right) * m, y) }, hue, w, false)
+    if (torn && m < 1f) frayed(end, way, w, dye, u * (1f - m))
+    else knot(end, if (torn) hue else dye, c.bg, 6.dp.toPx(), open = !torn && talked == 0L)
 }.heightIn(min = 88.dp).padding(start = 20.dp, end = 4.dp, top = 8.dp, bottom = 20.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
     val k = x.call
     val missed = k.end == CallEnd.MISSED
@@ -133,7 +136,9 @@ private fun CallLine(x: CallItem, time: String, drawn: () -> Float, modifier: Mo
             Whole(words, Type.bodySmall, color = Ui.c.text2, least = 0.75f, lines = if (big || androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 340) 2 else 1) // the length of a call stands at the end, and must not be what is cut
         }
     }
-    IconBtn(if (k.video) R.drawable.ic_videocam else R.drawable.ic_call, if (k.video) "Video call" else "Voice call", tint = Ui.c.ink, onClick = onCall)
+    // With room for it the button says what it is for; a narrow row or large letters leave the sign alone.
+    if (owed && LocalDensity.current.fontScale <= 1.15f && androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 360) Button("Call back", Modifier.padding(end = 8.dp), Btn.TONAL, true) { mend.tie(); onCall() }
+    else IconBtn(if (k.video) R.drawable.ic_videocam else R.drawable.ic_call, if (owed) "Call back" else if (k.video) "Video call" else "Voice call", tint = if (owed) Ui.c.danger else Ui.c.ink) { if (owed) mend.tie(); onCall() }
 } }
 
 /** Friends and groups with a voice and a video button. */
