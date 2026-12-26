@@ -46,6 +46,7 @@ import app.relay.ui.Say
 import app.relay.ui.Type
 import app.relay.ui.VideoStage
 import app.relay.ui.Zoom
+import app.relay.ui.onePiece
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -325,6 +326,49 @@ class ViewerLooksTest {
         // A photo comes closer as before.
         val z = Zoom().apply { resize(Size(1080f, 2340f)); aspect = 0.75f }; kotlinx.coroutines.runBlocking { z.toggle(Offset(540f, 1170f), true) }
         if (z.scale != 2.5f) wrong += "a photo: ${z.scale} times"
+        assertEquals(emptyList<String>(), wrong)
+    }
+
+    // ---- a picture longer than the graphics chip takes in one piece
+
+    /** Before Android 9 a picture longer than the chip takes in one piece is left out, without a word. This ground does the same. */
+    private class Weak(on: Bitmap, private val most: Int) : Canvas(on) {
+        private fun can(b: Bitmap) = b.width <= most && b.height <= most
+        override fun drawBitmap(b: Bitmap, from: android.graphics.Rect?, to: android.graphics.Rect, p: Paint?) { if (can(b)) super.drawBitmap(b, from, to, p) }
+        override fun drawBitmap(b: Bitmap, from: android.graphics.Rect?, to: android.graphics.RectF, p: Paint?) { if (can(b)) super.drawBitmap(b, from, to, p) }
+        override fun drawBitmap(b: Bitmap, left: Float, top: Float, p: Paint?) { if (can(b)) super.drawBitmap(b, left, top, p) }
+    }
+    /** The page as a phone draws it whose chip takes [most] dots. */
+    private fun drawn(most: Int): Bitmap {
+        rule.waitForIdle(); val v = (rule.onRoot().fetchSemanticsNode().root as androidx.compose.ui.platform.ViewRootForTest).view
+        return Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888).also { b -> rule.runOnUiThread { v.draw(Weak(b, most)) } }
+    }
+    private fun keep(b: Bitmap, name: String) = java.io.File("build/shots/viewer/$name.png").apply { parentFile!!.mkdirs() }.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+
+    /** Seen on Android 8.0: a page of 9000 dots had arrived whole, and the large look stayed blank. */
+    @Config(qualifiers = "w412dp-h892dp-xhdpi")
+    @Test fun aPageLongerThanTheChipTakesIsThereAndWithoutALine() {
+        rule.setContent { Stage() }; val wrong = ArrayList<String>(); val whole = onePiece
+        try {
+            for ((name, page) in listOf("long page" to sheet(1080, 9000), "panorama" to sheet(5000, 800), "large plan" to sheet(2600, 2900), "photo" to photo(600))) {
+                /** As it comes, at twice two taps, and moved on by a crooked way while it is close. */
+                fun looks(most: Int): List<Bitmap> {
+                    onePiece = most; shown = null; rule.waitForIdle(); shown = { Box(Modifier.fillMaxSize()) { Photo("$name/$most", { page }, null) } }; settle()
+                    val all = arrayListOf(drawn(most)); val w = all[0].width; val h = all[0].height
+                    rule.onRoot().performTouchInput { doubleClick(Offset(w * 0.45f, h * 0.52f)) }; settle(); all += drawn(most)
+                    for (k in 1..3) { rule.onRoot().performTouchInput { swipe(Offset(w * 0.6f, h * 0.7f), Offset(w * 0.6f - 37f * k, h * 0.7f - 211f * k), 400) }; settle(); all += drawn(most) }
+                    return all
+                }
+                val right = looks(Int.MAX_VALUE); val pieces = looks(700)
+                for (k in right.indices) {
+                    val a = right[k]; val b = pieces[k]; val x = IntArray(a.width * a.height).also { a.getPixels(it, 0, a.width, 0, 0, a.width, a.height) }; val y = IntArray(x.size).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height) }
+                    val far = x.indices.maxOf { if (x[it] == y[it]) 0 else apart(x[it], y[it]) }; println("PIECES $name $k: $far shades")
+                    if (k < 2) { keep(a, "whole-${name.replace(' ', '-')}-$k"); keep(b, "pieces-${name.replace(' ', '-')}-$k") }
+                    if (name == "photo" && far > 0) wrong += "a photo that fits is drawn differently than before, look $k: $far shades"
+                    if (far > 8) wrong += "$name, look $k: $far shades away from the whole picture, in ${x.indices.count { apart(x[it], y[it]) > 8 } * 100L / x.size} % of the screen"
+                }
+            }
+        } finally { onePiece = whole }
         assertEquals(emptyList<String>(), wrong)
     }
 }

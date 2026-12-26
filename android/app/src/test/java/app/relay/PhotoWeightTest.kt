@@ -27,6 +27,10 @@ import app.relay.core.befriend
 import app.relay.core.join
 import app.relay.core.until
 import app.relay.ui.Attach
+import app.relay.ui.CLOSE
+import app.relay.ui.decode
+import app.relay.ui.inOnePiece
+import app.relay.ui.onePiece
 import app.relay.work.ShareProvider
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -96,13 +100,27 @@ class PhotoWeightTest {
         assertEquals("the same in HD", 4000 to 3000, Attach.fit(4000, 3000, 4096, 1440))
         assertEquals("a small one stays as it is", 640 to 480, Attach.fit(640, 480, 2048, 1080))
         assertEquals("a page of the screen keeps every dot", 1080 to 2340, Attach.fit(1080, 2340, 2048, 1080))
-        assertEquals("a long page stays readable", 1080 to 12_000, Attach.fit(1080, 12_000, 2048, 1080))
+        assertEquals("a page of three screens keeps every dot", 1080 to 7_000, Attach.fit(1080, 7_000, 2048, 1080))
+        assertEquals("a long page stays readable", 983 to 8_192, Attach.fit(1080, 9_000, 2048, 1080))
         for ((w, h) in listOf(1080 to 40_000, 12_000 to 9_000, 65_000 to 400, 400 to 65_000, 30_000 to 30_000, 1 to 65_000, 16_000 to 2_500)) for ((side, least) in listOf(2048 to 1080, 4096 to 1440)) {
             val (x, y) = Attach.fit(w, h, side, least)
             assertTrue("$w x $h goes as $x x $y: more dots than the other phone opens", x.toLong() * y <= 16_800_000)
-            assertTrue("$w x $h goes as $x x $y: longer than the format can be", x in 1..16_383 && y in 1..16_383)
+            assertTrue("$w x $h goes as $x x $y: longer than a phone with Android 8 and version 1.1.0 draws", x in 1..8_192 && y in 1..8_192)
             assertTrue("$w x $h goes as $x x $y: larger than it is", x <= w && y <= h)
         }
+    }
+
+    /** In a chat a picture is drawn as it was opened: never longer than the phone draws in one piece. */
+    @Test fun noPictureOfAPageIsLongerThanThePhoneDraws() {
+        assertEquals(4096, inOnePiece(26)); assertEquals(4096, inOnePiece(27)); assertEquals("the system divides it itself", Int.MAX_VALUE, inOnePiece(28))
+        val whole = onePiece; val out = java.io.ByteArrayOutputStream(); Bitmap.createBitmap(300, 2001, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, out)
+        try {
+            for ((most, long) in listOf(4096 to 2001..2001, 2000 to 1000..1001, 600 to 500..501)) {
+                onePiece = most; val b = decode({ out.toByteArray().inputStream() }, 720)!!
+                assertTrue("a chip that takes $most: ${b.width} x ${b.height}", b.height in long)
+            }
+            assertEquals("looked at closely it is divided, and keeps every dot", 2001, decode({ out.toByteArray().inputStream() }, 720, CLOSE)!!.height)
+        } finally { onePiece = whole }
     }
 
     // ---- how heavy, and as what

@@ -25,6 +25,14 @@ internal const val CLOSE = 16_000_000
 /** The same for the tiny copies a message carries. */
 private const val TINY = 1_000_000
 
+/**
+ * The longest picture this phone draws in one piece. Before Android 9 the graphics chip has to take a picture whole, and leaves out a longer one
+ * without a word: the page stays blank. Chips of that time take 4096 dots or more. Since Android 9 the system divides it itself.
+ */
+internal fun inOnePiece(sdk: Int) = if (sdk < 28) 4096 else Int.MAX_VALUE
+/** The same for the phone in the hand; a test sets a small one. */
+internal var onePiece: Int = inOnePiece(Build.VERSION.SDK_INT)
+
 /** By how much a picture of [w] x [h] is thinned out, in powers of two, so that at most [dots] are left. */
 internal fun thinning(w: Int, h: Int, dots: Int): Int {
     var n = 1
