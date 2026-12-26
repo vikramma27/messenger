@@ -55,7 +55,15 @@ def newest():
     """Opens the newest picture of a chat: the lowest one. The list of the screen's parts does not go from top to bottom."""
     album.at(max((x for x in nodes() if x[2] == 'Photo'), key=lambda x: x[3][3]))
 
+def same(pkg, file):
+    """Whether what is installed as [pkg] is this very file. The number of a version does not tell: the newest build bears the number of the last release."""
+    import hashlib
+    at = next(l for l in sh(f'pm path {pkg}').splitlines() if l.endswith('base.apk')).removeprefix('package:').strip(); return sh(f"sha256sum '{at}'").split()[0] == hashlib.sha256(open(file, 'rb').read()).hexdigest()
+
 def toold():
+    import older
+    old = os.path.join(older.FOLDER, 'app', 'app-x86_64.apk'); assert same(A, old), 'the first person does not have the older app'; assert not same(A, older.NEW), 'the older app is the newest one'; assert same(B, os.environ.get('SECOND', 'second/app-x86_64-debug.apk')), 'the second person does not have the newest app'
+    print('   installed, compared by their content: A is the app of the older build, B the newest one')
     print('A is', re.findall(r'versionName=(\S+)', sh(f'dumpsys package {A}'))[:1], 'and B', re.findall(r'versionName=(\S+)', sh(f'dumpsys package {B}'))[:1], 'on Android', sh('getprop ro.build.version.sdk').strip()); bad = []
     for n, name in enumerate(MADE):
         plain = put(name); home(B); tap('Local User', exact=True); time.sleep(1.5); tap('Attach', exact=True); time.sleep(1.2); album.press('Gallery'); time.sleep(2); pick(name)

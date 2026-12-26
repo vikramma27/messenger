@@ -235,4 +235,24 @@ class PhotoWeightTest {
             assertEquals("half of the picture, about half of the bytes", said.usual / 2, said.of(false, 0.5f))
         }
     }
+
+    /** Like the page that went on a phone on 26 December: numbered lines, an even ground, a dark strip above and one below. The button said 88 kB, and 200 kB went. */
+    private fun numbered(h: Int) = Bitmap.createBitmap(1080, h, Bitmap.Config.ARGB_8888).also { b ->
+        val c = Canvas(b); val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 34f }
+        c.drawColor(Color.rgb(250, 247, 240)); p.color = Color.rgb(30, 30, 30)
+        for ((i, y) in (80 until h - 30 step 60).withIndex()) c.drawText("${i + 1}. The boat leaves at half past seven, bring a coat", 50f, y.toFloat(), p)
+        p.color = Color.rgb(60, 90, 70); c.drawRect(0f, 0f, 1080f, 30f, p); p.color = Color.rgb(150, 60, 40); c.drawRect(0f, h - 30f, 1080f, h.toFloat(), p); b.setHasAlpha(false)
+    }
+    /** A page of the screen with a photo in its middle, and nothing at all below. */
+    private fun mixed() = numbered(2340).also { b -> Canvas(b).apply { drawBitmap(scene(1000, 700), 40f, 500f, null); drawRect(0f, 1500f, 1080f, 2340f, Paint().apply { color = Color.WHITE }) } }
+
+    /** Six small pieces say little about a page of text: letters stand here and nothing there. So it is weighed as a whole, the way it goes. */
+    @Test fun theSizeOnTheButtonIsRightForAPageOfText() {
+        val wrong = ArrayList<String>()
+        for ((name, b) in listOf("page.png" to numbered(2340), "long.png" to numbered(9000), "mixed.png" to mixed())) {
+            val u = keep(name, b); val said = rule.work { Attach.weigh(app, Attach.look(app, u)) }!!
+            for (hd in listOf(false, true)) { val real = goes(u, hd).second.size; println("$name HD $hd: said ${said.of(hd)}, it is $real"); if (said.of(hd) !in real * 9L / 10..real * 11L / 10) wrong += "$name (HD: $hd): said ${said.of(hd)}, it is $real" }
+        }
+        assertEquals("more than a tenth away", emptyList<String>(), wrong)
+    }
 }
