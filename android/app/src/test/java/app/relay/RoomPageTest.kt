@@ -37,6 +37,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowStatFs
 
 /** The page about room: what takes it, what may leave this phone, and that nothing goes without the person's word or a whole copy. */
 @RunWith(RobolectricTestRunner::class)
@@ -125,6 +126,9 @@ class RoomPageTest {
         rule.runOnUiThread { nav.home() }; rule.waitForIdle(); rule.runOnUiThread { nav.go(Page.Backup) }; rule.gone("1 file lies only in this Drive")
         rule.tap("Switch this copy off"); rule.tap("Delete it from my Drive"); rule.see("1 file would be lost"); rule.shot("room-would-be-lost")
         assertEquals("nothing is gone", 1, cloud.names("f-").size); assertTrue(e.settings.value.attic)
+        // On a full phone nothing can come back, so nothing is deleted there.
+        rule.tap("Bring back, then delete there"); rule.see("This phone has not enough room for"); assertEquals(1, cloud.names("f-").size); assertTrue(e.settings.value.attic)
+        ShadowStatFs.registerStats(bench.filesDir.path, 1_000_000, 500_000, 500_000)
         rule.tap("Bring back, then delete there"); rule.holds("the copy is gone") { !e.settings.value.attic }
         assertTrue("and the video is here", here(g)); assertEquals(0, cloud.names("").size)
     }

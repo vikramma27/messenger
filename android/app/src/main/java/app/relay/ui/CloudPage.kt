@@ -173,7 +173,7 @@ internal fun CloudCard(s: Settings, enabled: Boolean, onCode: () -> Unit) {
             Say("${size(c, o.bytes)} left this phone to make room, and lie${if (o.files == 1) "s" else ""} only in your Drive. Bring ${if (o.files == 1) "it" else "them"} back to this phone first, then the copy there is deleted.", Type.body, color = Ui.c.text2)
             stuck?.let { Say(it, Type.body, color = Ui.c.danger) }
             Button(if (back > 0) "$back to go" else "Bring back, then delete there", Modifier.fillMaxWidth(), busy = busy) { fetch { eraseCloud(a); off = false; a.say("The copy is gone from your Google Drive") } }
-            Button("Delete them, too", Modifier.fillMaxWidth(), Btn.DANGER, enabled = !busy) { busy = true; stuck = null; a.run { try { eraseCloud(a, lost = true); off = false; only = null; say("The copy is gone from your Google Drive") } catch (x: CancellationException) { throw x } catch (x: Exception) { stuck = explain(x) } finally { busy = false } } }
+            Button(if (o.files == 1) "Delete it, too" else "Delete them, too", Modifier.fillMaxWidth(), Btn.DANGER, enabled = !busy) { busy = true; stuck = null; a.run { try { eraseCloud(a, lost = true); off = false; only = null; say("The copy is gone from your Google Drive") } catch (x: CancellationException) { throw x } catch (x: Exception) { stuck = explain(x) } finally { busy = false } } }
         }
     }
     if (off && o == null) Sheet({ if (!busy) off = false }) {
