@@ -261,13 +261,24 @@ class RosewoodTest {
     @Config(qualifiers = "w412dp-h892dp-xhdpi") @Test fun coinsInARow() = runs("row", false)
     @Config(qualifiers = "w320dp-h568dp-xhdpi", fontScale = 2f) @Test fun coinsInARowOnTheSmallestPhone() = runs("row-small", true)
 
+    /** The bar at half and at full force, where there is hardly any room for it. */
+    private fun bars(name: String) = ready {
+        val board = rule.onNodeWithTag("rosewood")
+        board.performTouchInput { down(line(placeOf())); moveBy(Offset(0f, dp(24f))); moveBy(Offset(0f, dp(24f))) }
+        pass(50); picture("bar-$name-half"); assertTrue(forceShows())
+        board.performTouchInput { moveBy(Offset(0f, dp(170f))) }
+        pass(50); picture("bar-$name-full"); assertTrue(forceShows())
+    }
+    @Config(qualifiers = "w320dp-h568dp-xhdpi", fontScale = 2f) @Test fun theBarOnTheSmallestPhone() = bars("small")
+    @Config(qualifiers = "w740dp-h360dp-xhdpi") @Test fun theBarLyingDown() = bars("lying")
+
     private fun forceShows() = rule.onAllNodes(androidx.compose.ui.test.hasTestTag("force"), true).fetchSemanticsNodes(false).isNotEmpty()
 
     /** The bar goes with the finger, says the number that is sent, and stands on the side the hand is not on. */
     @Test fun theBarSaysWhatIsSent() = ready {
-        fun number() = rule.onAllNodes(hasText("", substring = true), true).fetchSemanticsNodes(false).flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }.mapNotNull { it.text.toIntOrNull() }.singleOrNull()
-        assertTrue("there", forceShows())
+        fun number() = rule.onAllNodes(hasAnyAncestor(hasTestTag("force")), true).fetchSemanticsNodes(false).flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }.mapNotNull { it.text.toIntOrNull() }.singleOrNull()
         touch { down(line(placeOf())); moveBy(Offset(0f, dp(20f))); moveBy(Offset(0f, dp(30f))) }
+        assertTrue("there", forceShows())
         val soft = number()
         touch { moveBy(Offset(0f, dp(45f))) }
         val hard = number()

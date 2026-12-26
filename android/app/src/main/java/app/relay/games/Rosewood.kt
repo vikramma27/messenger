@@ -428,6 +428,7 @@ fun Rosewood(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
     val density = LocalDensity.current
     val window = LocalWindowInfo.current.containerSize
     val rev by rememberUpdatedState(t.rev)
+    var above by remember { mutableIntStateOf(0) } // the free room over the board, in its own place on the stage
     val under = remember { floatArrayOf(0f) } // how much room there is under the board, down to the edge of the window
     // Asked for only when a finger lands: the one that was there when the last finger left still knows the table from before that shot, and would take no other.
     val gesture = rememberUpdatedState<suspend AwaitPointerEventScope.(PointerInputChange) -> Unit>(gesture@{ down ->
@@ -587,7 +588,7 @@ fun Rosewood(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
             }, t.seats.orEmpty().map { it.account }, reel)
         },
         status = { StatusLine(if (roomy.value) headline else words, color = if (cover == me && mineNow && hold == Hold.REST && target < 0) c.text else c.text2) },
-        board = { BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { under[0] = maxOf(0f, window.height - it.positionInWindow().y - it.size.height) }) {
+        board = { BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { under[0] = maxOf(0f, window.height - it.positionInWindow().y - it.size.height); above = it.freeAbove() }) {
             val whole = maxWidth
             val unit = whole / (2 * WHOLE)
             val sides = remember(seats, side) { (0..3).map { rel -> (0 until seats).firstOrNull { (sideOf(it, seats) - side + 4) % 4 == rel } ?: -1 } }
@@ -673,7 +674,7 @@ fun Rosewood(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                     if (over && wins in 0 until seats) lamp(ms, plan, (sideOf(wins, seats) - side + 4) % 4, ink)
                 }
             }
-            ForceBar(whole, barLeft, dyes[forceSeat.coerceIn(0, 3)], if (mineNow && hold != Hold.REST) lastForce else 0, { reel.ms != REST || !theirs }, { force() }, { forceShine() })
+            ForceBar(whole, with(LocalDensity.current) { above.toDp() }, barLeft, dyes[forceSeat.coerceIn(0, 3)], if (mineNow && hold != Hold.REST) lastForce else 0, { reel.ms != REST || !theirs }, { force() }, { forceShine() })
             if (plan.run >= 2 && reel.playing && plan.shooter >= 0) RunNumber(plan, dyes[plan.shooter], if (plan.mine) null else nameAt(names, plan.shooter), whole) { reel.ms }
             // The striker as a thing that can be named and moved without a finger on the board.
             if (mineNow) Spacer(
@@ -930,4 +931,13 @@ private fun DrawScope.lamp(ms: Long, plan: RosePlan, side: Int, ink: RoseInk) {
     val far = NET * e
     val x = when (side) { 1 -> -far; 3 -> far; else -> 0f }; val y = when (side) { 0 -> far; 2 -> -far; else -> 0f }
     withTransform({ clipRect(-WHOLE, -WHOLE, WHOLE, WHOLE); translate(x, y); if (side % 2 == 0) scale(1.35f, 0.62f, Offset.Zero) else scale(0.62f, 1.35f, Offset.Zero) }) { drawCircle(ink.lamp, 26_000f, Offset.Zero, alpha = e) }
+}
+
+/** How much of the room the stage gives the board lies free over it: the stage puts the board in the middle of it. 0: nothing, or it cannot be told. */
+private fun androidx.compose.ui.layout.LayoutCoordinates.freeAbove(): Int {
+    var p = parentLayoutCoordinates
+    while (p != null && p.size.height <= size.height + 1) p = p.parentLayoutCoordinates
+    if (p == null) return 0
+    val y = p.localPositionOf(this, Offset.Zero).y
+    return if (kotlin.math.abs(y - (p.size.height - size.height) / 2f) < 3f) y.toInt() else 0
 }

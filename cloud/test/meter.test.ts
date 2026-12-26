@@ -61,6 +61,11 @@ describe("cost of everyday actions", () => {
         await b.next("idle");
       });
 
+      // Tomorrow, in India: the first phone of the day also keeps the sums of the day that is over.
+      await s.admin("POST", "/admin/test/clock", { ms: 86400000 });
+      const day = await measure(s, "first contact of a phone on a new day, the first of all", fc, async () => { await a.want(200, a.do("GET", "/v1/devices")); });
+      const next = await measure(s, "first contact of another phone on a new day", fc, async () => { await p.want(200, p.do("GET", "/v1/devices")); });
+      assert.ok(day.rowsWritten <= 4 && next.rowsWritten === 1, `${day.rowsWritten} and ${next.rowsWritten} rows`);
       a.eager = true;
       await a.connect();
       await a.next("idle");

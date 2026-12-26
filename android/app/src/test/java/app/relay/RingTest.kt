@@ -99,7 +99,8 @@ class RingTest {
             val all = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text), true).fetchSemanticsNodes().flatMap { it.config[SemanticsProperties.Text].map { t -> t.text } }
             assertTrue("$why: $n is not among $all", n in all)
         }
-        fun go(ms: Long) { rule.mainClock.advanceTimeBy(ms); rule.waitForIdle() }
+        // Frame by frame, as on a phone: in one leap of three seconds the screen hears of all the ticks only at its end.
+        fun go(ms: Long) { val end = rule.mainClock.currentTime + ms; while (rule.mainClock.currentTime < end) { rule.mainClock.advanceTimeByFrame(); rule.waitForIdle() } }
         go(100); shows("15", "the turn begins")
         go(12_400); shows("3", "three seconds are left")
         now = ClockNow(15_000, 15_000 + 6_000, mineNext, if (mineNext) "You" else "Contact") // the shot takes six seconds to be seen, then a whole turn
@@ -107,7 +108,7 @@ class RingTest {
         go(600); shows("15", "a new turn stands full while the shot is seen")
         go(4_800); shows("15", "it still stands full")
         go(3_000); shows("13", "then its own time runs")
-        go(9_500); shows("3", "down to its own end")
+        go(9_800); shows("3", "down to its own end") // 18.2 of the 21 seconds are over
     }
     @Test fun aNewTurnOfMineHasItsWholeTime() = fresh(mineNext = true, still = false)
     @Test fun aNewTurnOfTheOtherHasItsWholeTime() = fresh(mineNext = false, still = false)

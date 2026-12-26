@@ -3,6 +3,7 @@
 import { ab, b64, equalBytes, randomId, utf8 } from "./util.ts";
 import { errFull, errInvite, errNotFound, errTaken, errTooMany, Fail } from "./errors.ts";
 import { migrations } from "./schema.ts";
+import { dayOf, keepDay, keptDays, sumsOf, testAccounts, type Day, type Sums } from "./numbers.ts";
 
 export const MAX_DEVICES = 5;
 export const MESSAGE_TTL_MS = 30 * 86400000;
@@ -25,6 +26,8 @@ const STORED = 10;
 /** A big message takes as much of the daily share as several: one for each piece of this size that is begun. */
 const PIECE = 8192;
 const weight = (e: Envelope): number => STORED * Math.max(1, Math.ceil(e.body.length / PIECE));
+/** Days without any contact are made up for, but never more than this at once. */
+const DAYS_AT_ONCE = 60;
 const TALLY_STEP = 25; // how many messages may be forgotten by the daily count when the object is evicted
 
 interface Tally {
@@ -162,6 +165,9 @@ export class Store {
   private shares = new Map<string, { n: number; at: number }>();
   private tallies = new Map<string, Tally>();
   private accountCount = -1;
+  private openDay = 0; // India's day that is being counted now (0: not looked up yet)
+  /** Only tests move the clock of the numbers. */
+  clockShift = 0;
   private recent = new Map<string, number>(); // what was accepted lately, so a repeated request does nothing
 
   constructor(
@@ -264,7 +270,7 @@ export class Store {
       this.freeHandle(a.handle, "");
       this.run(
         "INSERT INTO accounts(id,handle,identity_key,recovery_key,admin,created) VALUES(?,?,?,?,?,?)",
-        id, a.handle, ab(a.identity), ab(a.recovery), admin ? 1 : 0, Date.now(),
+        id, a.handle, ab(a.identity), ab(a.recovery), admin ? 1 : 0, this.countedNow(),
       );
       this.insertDevice(id, 1, a.device, a.tokenHash, a.tokenExpires);
       a.extra?.();
@@ -286,9 +292,9 @@ export class Store {
 
   private insertDevice(account: string, id: number, d: NewDevice, tokenHash: Uint8Array | null, tokenExpires: number): void {
     this.run(
-      "INSERT INTO devices(account,id,name,auth_key,registration_id,signed_prekey,kyber_prekey,token_hash,token_expires,created,seen_day) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+      "INSERT INTO devices(account,id,name,auth_key,registration_id,signed_prekey,kyber_prekey,token_hash,token_expires,created,seen_day,here_day) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
       account, id, d.name, ab(d.authKey), d.registrationId, prekeyJSON(d.signedPreKey), prekeyJSON(d.kyberPreKey),
-      tokenHash ? ab(tokenHash) : null, tokenExpires, Date.now(), Math.floor(Date.now() / DAY_MS),
+      tokenHash ? ab(tokenHash) : null, tokenExpires, Date.now(), Math.floor(Date.now() / DAY_MS), this.countedDay(),
     );
     this.mergePrekeys(account, id, "ec", d.preKeys);
     this.mergePrekeys(account, id, "kem", d.kyberPreKeys);
@@ -429,13 +435,62 @@ export class Store {
 
   /** Replaces the device's access token. Only its hash is stored. */
   setToken(account: string, device: number, hash: Uint8Array, expires: number): void {
-    this.run("UPDATE devices SET token_hash=?, token_expires=?, seen_day=? WHERE account=? AND id=?", ab(hash), expires, Math.floor(Date.now() / DAY_MS), account, device);
+    this.run("UPDATE devices SET token_hash=?, token_expires=?, seen_day=?, here_day=? WHERE account=? AND id=?", ab(hash), expires, Math.floor(Date.now() / DAY_MS), this.countedDay(), account, device);
   }
 
-  tokenRow(account: string, device: number): { hash: Uint8Array; expires: number } | undefined {
-    const r = this.one("SELECT token_hash, token_expires FROM devices WHERE account=? AND id=?", account, device);
+  tokenRow(account: string, device: number): { hash: Uint8Array; expires: number; hereDay: number } | undefined {
+    const r = this.one("SELECT token_hash, token_expires, here_day FROM devices WHERE account=? AND id=?", account, device);
     if (!r || !(r.token_hash instanceof ArrayBuffer)) return undefined;
-    return { hash: new Uint8Array(r.token_hash), expires: int(r.token_expires) };
+    return { hash: new Uint8Array(r.token_hash), expires: int(r.token_expires), hereDay: int(r.here_day) };
+  }
+
+  // ---- the owner's numbers (numbers.ts)
+
+  countedNow(): number {
+    return Date.now() + this.clockShift;
+  }
+
+  /** The day in India that is being counted. It moves on only through turnDay. */
+  countedDay(): number {
+    if (this.openDay === 0) {
+      const v = this.setting("count_day");
+      if (v) this.openDay = Number(new TextDecoder().decode(v));
+      else {
+        const day = dayOf(this.countedNow()); // the first day ever
+        this.setSetting("count_day", utf8(String(day)));
+        this.openDay = day;
+      }
+    }
+    return this.openDay;
+  }
+
+  /**
+   * On a new day: keeps the sums of the days that have ended, and says that it did. This has to happen before anything of the new
+   * day is written, because a phone's row holds only the last day it was in touch.
+   */
+  turnDay(): boolean {
+    const now = dayOf(this.countedNow());
+    const open = this.countedDay();
+    if (now <= open) return false;
+    this.tx(() => {
+      this.setSetting("count_day", utf8(String(now))); // first: when nothing can be written today, nothing is read in vain either
+      const all = this.all.bind(this);
+      for (let day = Math.max(open, now - DAYS_AT_ONCE); day < now; day++) keepDay(all, day);
+    });
+    this.openDay = now;
+    return true;
+  }
+
+  /** This phone is in touch today: written once a day. */
+  here(account: string, device: number): void {
+    const day = this.countedDay();
+    this.run("UPDATE devices SET seen_day=?, here_day=? WHERE account=? AND id=? AND here_day<>?", Math.floor(Date.now() / DAY_MS), day, account, device, day);
+  }
+
+  numbers(): { today: number; now: Sums; days: Day[]; left: number } {
+    const all = this.all.bind(this);
+    const today = this.countedDay();
+    return { today, now: sumsOf(all, today), days: keptDays(all), left: testAccounts(all) };
   }
 
   // ---- one-time numbers: login nonces and sign-up addresses
@@ -1031,6 +1086,7 @@ export class Store {
     this.shares.clear();
     this.tallies.clear();
     this.accountCount = -1;
+    this.openDay = 0;
     this.lastMsgId = 0;
     this.recent.clear();
   }

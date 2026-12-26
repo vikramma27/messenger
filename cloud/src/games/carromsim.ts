@@ -57,6 +57,8 @@ export interface Outcome {
   on: boolean[];
   /** Discs that fell into a pocket, in that order (19 is the striker). */
   fell: number[];
+  /** The step in which the last of them fell; 0: none did. */
+  last: number;
   /** The first coin the striker touched, or -1. */
   first: number;
   steps: number;
@@ -89,6 +91,7 @@ export function simulate(s: Shot, watch?: (x: Float64Array, y: Float64Array) => 
   const keep = 1 - (s.powder ? DRAG / 3 : DRAG) * DT;
   const rub = (s.powder ? RUB / 3 : RUB) * DT;
   const fell: number[] = [];
+  let last = 0;
   let first = -1;
   let steps = 0;
   let moving = 1;
@@ -181,6 +184,7 @@ export function simulate(s: Shot, watch?: (x: Float64Array, y: Float64Array) => 
         on[i] = 0;
         moves[i] = 0;
         fell.push(i);
+        last = steps;
         live.splice(a, 1);
         a--;
         continue;
@@ -210,6 +214,7 @@ export function simulate(s: Shot, watch?: (x: Float64Array, y: Float64Array) => 
     if (falls(x[i]!, y[i]!, IN_COIN)) {
       on[i] = 0;
       fell.push(i);
+      last = steps;
       live.splice(a, 1);
       a--;
     }
@@ -221,7 +226,7 @@ export function simulate(s: Shot, watch?: (x: Float64Array, y: Float64Array) => 
     xy[2 * i + 1] = Math.floor(y[i]! + 0.5) + 0;
     left[i] = true;
   }
-  return { xy, on: left, fell, first, steps };
+  return { xy, on: left, fell, last, first, steps };
 }
 
 /** Is a disc here in one of the four pockets? */

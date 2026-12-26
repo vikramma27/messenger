@@ -16,6 +16,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -232,9 +233,13 @@ private fun DrawScope.ring(part: Float, dye: Color, line: Color, glow: Float, mi
     drawArc(dye.copy(alpha = if (mine) 1f else 0.8f), -90f, -360f * p, false, at, androidx.compose.ui.geometry.Size(2 * r, 2 * r), style = Stroke(3.5f.dp.toPx(), cap = if (p >= 1f) StrokeCap.Butt else StrokeCap.Round))
 }
 
-/** The clock's time on the frame clock; holds no state of its own but the frame, which only the draw phase reads. */
+/**
+ * The clock's time on the frame clock. Its state is the frame, and [word], which counts what the service said: a new time is seen
+ * at once, also when the frame is still the same. Without it the old seconds stood until the next tick, up to a second.
+ */
 private class Shuttle {
     var frame by mutableLongStateOf(0L)
+    private var word by mutableIntStateOf(0)
     private var t0 = -1L
     private var left0 = 0L
     private var off0 = 0L
@@ -244,11 +249,12 @@ private class Shuttle {
         val was = rest(frame)
         off0 = if (!anew && t0 >= 0 && was > 0 && kotlin.math.abs(was - left) <= SAME) was - left else 0 // one that is up starts anew, or it would end at once
         if (t0 >= 0) first = false
-        left0 = left; t0 = -1
+        left0 = left; t0 = -1; word++
     }
     fun tick(f: Long) { if (t0 < 0) t0 = f; frame = f }
     fun fresh() = first && t0 < 0
     fun rest(f: Long): Long {
+        word
         val gone = if (t0 < 0) 0L else (f - t0).coerceAtLeast(0) // the frame time can come before the arrival: never run backwards
         val mend = (1f - gone / MEND).coerceIn(0f, 1f)
         return left0 - gone + (off0 * mend).toLong()

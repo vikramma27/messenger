@@ -275,7 +275,7 @@ describe("the queen", () => {
     const ev = pocket(g, [0]);
     assert.equal(evTypes(ev), "shot,pocket");
     assert.deepEqual([g.turn(), (g.view(1) as any).cover, g.points(0), g.s.covered], [0, 0, 7 * 10, false]);
-    assert.equal(evTypes(pocket(g, [1])), "shot,pocket,covered");
+    assert.equal(evTypes(pocket(g, [1])), "shot,pocket,covered,run");
     assert.deepEqual([g.turn(), (g.view(1) as any).cover, g.points(0)], [0, -1, 8 * 10 + 30]);
   });
 
@@ -308,7 +308,7 @@ describe("the queen", () => {
     const g = board({ 0: NE, 1: NW, 11: FAR, 12: MID });
     pocket(g, [0]);
     const ev = pocket(g, [1]);
-    assert.equal(evTypes(ev), "shot,pocket,covered,gameOver");
+    assert.equal(evTypes(ev), "shot,pocket,covered,run,gameOver");
     assert.deepEqual(g.result(), { winner: 0, ranks: [0, 1], scores: [120, 70], places: [1, 2], winners: [0] });
   });
 });

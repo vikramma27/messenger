@@ -203,4 +203,19 @@ class BareLooksTest {
         val a = load("two-apart"); val b = load("two-tied")
         if (a != null && b != null) assertFalse("something is tied", a.sameAs(b))
     }
+
+    /** On the smallest phone the button of a warning stands below its words; beside them the words were a narrow column of eight lines. */
+    @Test @Config(qualifiers = "w320dp-h568dp-xhdpi") fun aWarningHasTheWholeWidthOnASmallPhone() {
+        rule.setContent { AppTheme(Theme.LIGHT) { Box(Modifier.padding(16.dp)) { app.relay.ui.NoticeCard("Android is not showing notifications of this app. Messages arrive, but silently.", "Open settings") {} } } }
+        val words = rule.onNode(hasText("Android is not", substring = true)).fetchSemanticsNode().boundsInRoot
+        val button = rule.onNode(hasText("Open settings")).fetchSemanticsNode().boundsInRoot
+        assertTrue("words $words, button $button", button.top >= words.bottom)
+        assertTrue("the words are ${words.width / 2} dp wide", words.width / 2 >= 200)
+    }
+
+    /** The sun on the cloth is whole, with its rays, between the edge of the screen and the title, or there is none. */
+    @Test fun theSunIsWholeOrNotThere() {
+        for (roof in 0..200) { val r = app.relay.ui.sunSize(21f, roof.toFloat()); assertTrue("$roof: $r", r == 0f || r >= 8.4f && roof - r * 2.2f - r * 2f >= 0f) }
+        assertEquals(21f, app.relay.ui.sunSize(21f, Float.MAX_VALUE), 0f); assertEquals(21f, app.relay.ui.sunSize(21f, 91f), 0f); assertEquals(0f, app.relay.ui.sunSize(21f, 30f), 0f)
+    }
 }

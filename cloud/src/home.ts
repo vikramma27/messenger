@@ -5,6 +5,8 @@ import { Obj, drain, readBytes, readJson } from "./body.ts";
 import { loadConfig, shardOf, type Config, type Env } from "./config.ts";
 import { bad, conflict, errAuth, errFull, errInvite, errLimited, errNoToken, errNotFound, errTooLarge, errTooMany, errTaken, Fail, failBody } from "./errors.ts";
 import { invitationPage } from "./page.ts";
+import { beginOf, dateOf, dayOf, numbersKey } from "./numbers.ts";
+import { numbersPage } from "./numberspage.ts";
 import { issueNonce, powOk, readNonce, SIGNUP_NONCE_LIFE_MS } from "./pow.ts";
 import { Rooms, type RoomHost } from "./rooms.ts";
 import {
@@ -19,7 +21,7 @@ import { exportKept, importKept, type Plain } from "./backup.ts";
 import { lock } from "./lock.ts";
 import { migrations } from "./schema.ts";
 import { Waker, readKey } from "./wake.ts";
-import { addressKey, b64, equalBytes, hmacKey, randomId, sha256, unb64url, utf8, verifyP256, importP256 } from "./util.ts";
+import { addressKey, b64, equalBytes, hmacKey, randomId, secretEquals, sha256, unb64url, utf8, verifyP256, importP256 } from "./util.ts";
 
 const MAX_BODY = 256 << 10; // one encrypted envelope
 const MAX_ENVELOPES = 500;
@@ -61,6 +63,8 @@ interface Att {
   idle: boolean;
   /** Since when something on its way has not been confirmed (while flight > 0). */
   asked?: number;
+  /** The day (India's) on which this line was last counted as in touch. */
+  day?: number;
   /** The table this phone has open right now ("" none): its person is "here" at that table. */
   room?: string;
 }
@@ -88,6 +92,9 @@ const SECURITY_HEADERS: Record<string, string> = {
   "Cache-Control": "no-store",
   "Strict-Transport-Security": "max-age=31536000",
 };
+
+/** The next upkeep: every six hours, and right when a new day begins in India, so that the lines that stay open count on it. */
+export const nextUpkeep = (now: number): number => Math.min(now + HOUSEKEEP_MS, beginOf(dayOf(now) + 1) + 1000);
 
 function json(status: number, v: unknown, extra?: Record<string, string>): Response {
   return new Response(JSON.stringify(v), { status, headers: { ...SECURITY_HEADERS, "Content-Type": "application/json", ...extra } });
@@ -151,6 +158,7 @@ export class Home extends DurableObject<Env> implements RoomHost {
     super(ctx, env);
     this.cfg = loadConfig(env);
     this.store = new Store(ctx.storage, ctx.storage.sql);
+    if (this.cfg.testHooks) this.store.clockShift = Number(new TextDecoder().decode(this.store.setting("test_clock") ?? utf8("0")));
     this.limiter = new Limiter(this.cfg.noLimits);
     this.rooms = new Rooms(this);
     this.turnSource = new TurnSource(env, this.cfg, this.store);
@@ -162,7 +170,7 @@ export class Home extends DurableObject<Env> implements RoomHost {
       const hk = this.store.setting("housekeep");
       this.housekeepAt = hk ? Number(new TextDecoder().decode(hk)) : 0;
       if (this.housekeepAt === 0) {
-        this.housekeepAt = Date.now() + HOUSEKEEP_MS;
+        this.housekeepAt = nextUpkeep(Date.now());
         this.store.setSetting("housekeep", utf8(String(this.housekeepAt)));
       }
       if (this.alarmAt === null) this.wantAlarm(this.housekeepAt);
@@ -208,6 +216,7 @@ export class Home extends DurableObject<Env> implements RoomHost {
   override async alarm(): Promise<void> {
     this.requests++;
     this.alarmAt = null;
+    this.newDay();
     try {
       this.rooms.runDue(Date.now());
     } catch (e) {
@@ -220,11 +229,62 @@ export class Home extends DurableObject<Env> implements RoomHost {
       } catch (e) {
         fault("upkeep", e);
       }
-      this.housekeepAt = Date.now() + HOUSEKEEP_MS;
+      this.housekeepAt = nextUpkeep(Date.now());
       this.store.setSetting("housekeep", utf8(String(this.housekeepAt)));
     }
     const due = this.rooms.nextDue();
     this.wantAlarm(due > 0 && due < this.housekeepAt ? due : this.housekeepAt);
+  }
+
+  // ---- who was in touch today (the owner's numbers)
+
+  /**
+   * Called before anything a phone does: on the first call of a new day the ended one is counted, and every phone whose line is
+   * open counts on the new day too. Counting never stands in the way of a message.
+   */
+  private newDay(): void {
+    try {
+      if (!this.store.turnDay()) return;
+    } catch (e) {
+      return fault("new day", e); // tried again at the next call; until then the phones are counted on the old day
+    }
+    for (const ws of this.ctx.getWebSockets()) if (!this.closed.has(ws) && ws.readyState <= 1 && !this.quiet(ws)) this.hereOver(ws);
+  }
+
+  private inTouch(account: string, device: number): void {
+    try {
+      this.store.here(account, device);
+    } catch (e) {
+      fault("in touch", e);
+    }
+  }
+
+  /** The phone at the other end of this line is there; written once a day. */
+  private hereOver(ws: WebSocket): void {
+    const att = ws.deserializeAttachment() as Att | null;
+    const day = this.store.countedDay();
+    if (!att || att.day === day) return;
+    ws.serializeAttachment({ ...att, day });
+    this.inTouch(att.account, att.device);
+  }
+
+  /** The sums, for the key in the owner's link only. The operator's token does not open this door, and the key opens no other. */
+  private async numbers(r: Req): Promise<Response> {
+    const token = this.env.ADMIN_TOKEN;
+    // From a token that can be guessed the key could be guessed too, and the other way round: then there is no such door.
+    if (!token || checkAdmin(token).state !== "ok") throw errNotFound();
+    const given = /^Bearer (.+)$/.exec(r.req.headers.get("Authorization") ?? "")?.[1] ?? "";
+    if (!(await secretEquals(given, await numbersKey(token)))) {
+      if (!this.limiter.allow(`numbers|${r.who}`, 10)) throw errLimited();
+      throw errNoToken();
+    }
+    const n = this.store.numbers();
+    return json(200, { at: this.store.countedNow(), today: dateOf(n.today), now: n.now, left: n.left, days: n.days });
+  }
+
+  private numbersPage(): Response {
+    const { html, csp } = numbersPage(this.cfg.name, this.cfg.download);
+    return new Response(html, { headers: { ...SECURITY_HEADERS, "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": csp, "X-Robots-Tag": "noindex, nofollow" } });
   }
 
   // ---- RPC for the Worker (files)
@@ -234,6 +294,7 @@ export class Home extends DurableObject<Env> implements RoomHost {
     this.requests++;
     const route = a.method === "HEAD" ? "HEAD /v1/blobs/{id}" : a.method === "PATCH" ? "PATCH /v1/blobs/{id}" : a.method === "GET" ? "GET /v1/blobs/{id}" : "DELETE /v1/blobs/{id}";
     const per = a.method === "HEAD" ? 600 : a.method === "DELETE" ? 240 : 1200;
+    this.newDay();
     try {
       const who = addressKey(a.ip);
       const t = await this.authenticate(a.authorization, who);
@@ -269,6 +330,7 @@ export class Home extends DurableObject<Env> implements RoomHost {
         if (req.headers.get("x-relay-admin") !== "1") throw errNotFound();
         return await this.admin(req, url);
       }
+      this.newDay();
       let found: Route | undefined;
       let params: Record<string, string> = {};
       let pathMatched = false;
@@ -341,6 +403,7 @@ export class Home extends DurableObject<Env> implements RoomHost {
     const row = this.store.tokenRow(parts[0]!, device);
     if (!row || row.expires <= Date.now()) return null;
     if (!equalBytes(row.hash, await sha256(parts[2]!))) return null;
+    if (row.hereDay !== this.store.countedDay()) this.inTouch(parts[0]!, device);
     return { account: parts[0]!, device };
   }
 
@@ -365,6 +428,8 @@ export class Home extends DurableObject<Env> implements RoomHost {
     const auth = (m: string, p: string, n: number, run: Route["run"]) => compile(m, `${m} ${p}`, n, true, run);
     return [
       open("GET", "/", 60, () => this.page()),
+      open("GET", "/numbers", 60, () => this.numbersPage()),
+      open("GET", "/v1/numbers", 30, (r) => this.numbers(r)),
       open("GET", "/v1/server", 60, () => this.info()),
       open("POST", "/v1/accounts", 10, (r) => this.register(r)),
       open("GET", "/v1/accounts/challenge", 60, (r) => this.signupChallenge(r)),
@@ -850,7 +915,7 @@ export class Home extends DurableObject<Env> implements RoomHost {
     const pair = new WebSocketPair();
     const [client, server] = [pair[0], pair[1]];
     this.ctx.acceptWebSocket(server, [`a:${r.account}`, `d:${r.account}:${r.device}`]);
-    const att: Att = { account: r.account, device: r.device, after: 0, flight: 0, idle: false };
+    const att: Att = { account: r.account, device: r.device, after: 0, flight: 0, idle: false, day: this.store.countedDay() };
     server.serializeAttachment(att);
     this.waker.came(r.account, r.device);
     // Whether this service can wake this phone through Google: the phone keeps its own line open until it knows it can.
@@ -912,6 +977,8 @@ export class Home extends DurableObject<Env> implements RoomHost {
 
   override async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
     this.wsMessages++;
+    this.newDay();
+    this.hereOver(ws);
     const att = ws.deserializeAttachment() as Att | null;
     if (!att) return;
     const text = typeof message === "string" ? message : new TextDecoder().decode(message);
@@ -1222,6 +1289,13 @@ export class Home extends DurableObject<Env> implements RoomHost {
       this.store.forgetMemory();
       this.macKey = null;
       return json(200, { restored: counts });
+    }
+    if (req.method === "POST" && p === "/admin/test/clock" && this.cfg.testHooks) { // the clock of the numbers goes {ms} ahead; {alarm}: the upkeep comes now
+      const q = await readJson(req, 1 << 10);
+      this.store.clockShift = q.int("ms");
+      this.store.setSetting("test_clock", utf8(String(this.store.clockShift)));
+      if (q.bool("alarm")) this.wantAlarm(this.housekeepAt = Date.now() + 20);
+      return json(200, {});
     }
     if (req.method === "POST" && p === "/admin/test/later" && this.cfg.testHooks) { // the daily upkeep as it would be {days} from now
       const now = Date.now() + (await readJson(req, 1 << 10)).int("days") * DAY_MS;

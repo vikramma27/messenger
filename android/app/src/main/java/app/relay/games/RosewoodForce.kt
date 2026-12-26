@@ -5,12 +5,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -21,6 +22,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathMeasure
@@ -46,7 +48,7 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-// The force of a shot, and coins in a row. The bar beside the board fills while the thread is drawn: rows of weft, the higher
+// The force of a shot, and coins in a row. The bar in the frame of the board fills while the thread is drawn: rows of weft, the higher
 // the wider and hotter. The blow is seen where the striker meets the first coin, and the board feels it. Whoever pockets again
 // and again lays a cord round the field for every coin; from the second on the room goes dark for a moment and the number
 // strikes in. A miss, and the cords fall.
@@ -66,58 +68,61 @@ private fun heat(s: Float, dye: Color): Color = when {
 /** What a force is called; the same words as the keys of "Aim at" where they mean the same. */
 internal fun forceWord(percent: Int) = when { percent < 34 -> "Soft"; percent < 67 -> "Firm"; percent < 96 -> "Hard"; else -> "Full force" }
 
+/** Light that fades out softly. */
+private fun DrawScope.shine(c: Color, r: Float, at: Offset) { if (r > 0f && c.alpha > 0f) drawCircle(Brush.radialGradient(0f to c, 0.45f to c.copy(alpha = c.alpha * 0.4f), 1f to c.copy(alpha = 0f), center = at, radius = r), r, at) }
+
 /**
- * The bar of force beside the field, on the side the hand is not on. [force]: 0 to 1, below 0 nothing is drawn; [shine]: how
- * much of it is there; [exact]: the number is known (somebody else's hand is told in eighths only); [last]: my shot before.
+ * The bar of force, let into the frame of the board on the side the hand is not on, so that it hides nothing one could aim at.
+ * The number stands over the board where there is room ([above] it), else at the edge. [force]: 0 to 1, below 0 nothing is drawn;
+ * [shine]: how much of it is there; [exact]: the number is known (somebody else's hand is told in eighths only); [last]: my shot before.
  */
 @Composable
-internal fun ForceBar(whole: Dp, onLeft: Boolean, dye: Color, last: Int, exact: () -> Boolean, force: () -> Float, shine: () -> Float) {
+internal fun ForceBar(whole: Dp, above: Dp, onLeft: Boolean, dye: Color, last: Int, exact: () -> Boolean, force: () -> Float, shine: () -> Float) {
     val percent by remember(force, exact) { derivedStateOf { if (exact()) (force() * 100).roundToInt().coerceIn(-1, 100) else -1 } }
-    val high = whole * 0.52f
-    val wide = 58.dp
-    Column(
-        Modifier.width(wide).offset(x = if (onLeft) whole * 0.075f else whole - whole * 0.075f - wide, y = whole * 0.115f)
-            .graphicsLayer { alpha = shine() }.clearAndSetSemantics { }.testTag("force"),
-        Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally,
-    ) {
-        Column(Modifier.fillMaxWidth().clip(Shape.s).background(NIGHT.copy(alpha = 0.86f)).padding(horizontal = 4.dp, vertical = 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            val hot = heat(percent.coerceAtLeast(0) / 100f, dye)
-            Whole(if (percent >= 0) "$percent" else " ", Type.headline.copy(textAlign = TextAlign.Center), color = hot, least = 0.5f)
-            Whole(if (percent >= 0) forceWord(percent) else " ", Type.meta.copy(textAlign = TextAlign.Center), color = CREAM, least = 0.7f)
+    val rail = whole * (RAIL / (2 * WHOLE)) + 3.dp // up to the edge of the field, and a little out of the wood
+    val out = -3.dp
+    Box(Modifier.fillMaxSize().graphicsLayer { alpha = shine() }.testTag("force").clearAndSetSemantics { }) {
+        Canvas(Modifier.offset(x = if (onLeft) out else whole - rail - out, y = whole * 0.13f).width(rail).height(whole * 0.74f)) { rows(force().coerceIn(0f, 1f), last, dye) }
+        if (percent < 0) return@Box
+        val hot = heat(percent / 100f, dye)
+        val high = 46.dp
+        val room = above >= high + 6.dp
+        Row(
+            Modifier.offset(y = if (room) -high - 5.dp else whole * 0.40f).align(if (onLeft) Alignment.TopStart else Alignment.TopEnd)
+                .height(high).clip(Shape.m).background(NIGHT.copy(alpha = 0.9f)).padding(horizontal = 12.dp),
+            Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+        ) {
+            Whole("$percent", Type.headline.copy(textAlign = TextAlign.Center), Modifier.widthIn(min = 40.dp), hot, lines = 1, least = 0.5f)
+            if (room) Whole(forceWord(percent), Type.label, color = CREAM, lines = 1, least = 0.6f)
         }
-        Canvas(Modifier.width(34.dp).height(high)) { rows(force().coerceIn(0f, 1f), last, dye) }
     }
 }
 
-
-private const val ROWS = 22
+private const val ROWS = 26
 
 private fun DrawScope.rows(s: Float, last: Int, dye: Color) {
-    drawRoundRect(NIGHT.copy(alpha = 0.78f), cornerRadius = CornerRadius(12.dp.toPx()))
-    val pad = 6.dp.toPx()
-    val step = (size.height - 2 * pad) / ROWS
-    val thick = step * 0.62f
+    drawRoundRect(NIGHT.copy(alpha = 0.9f), cornerRadius = CornerRadius(size.width / 2))
+    val pad = 4.dp.toPx()
+    val end = size.width / 2
+    val step = (size.height - 2 * end) / ROWS
+    val thick = step * 0.6f
     val lit = s * ROWS
-    fun y(n: Float) = size.height - pad - (n + 0.5f) * step
-    fun half(n: Float) = (size.width / 2 - pad) * (0.42f + 0.58f * (n / (ROWS - 1)))
-    if (s > 0f) { // the glow of the uppermost row
-        val top = (lit - 1f).coerceAtLeast(0f)
-        drawCircle(heat(s, dye).copy(alpha = 0.35f), size.width * (0.5f + 0.35f * s), Offset(size.width / 2, y(top)))
-    }
+    fun y(n: Float) = size.height - end - (n + 0.5f) * step
+    fun half(n: Float) = (size.width / 2 - pad) * (0.45f + 0.55f * (n / (ROWS - 1)))
+    if (s > 0f) shine(heat(s, dye).copy(alpha = 0.35f + 0.55f * s), size.width * (1.1f + 1.6f * s), Offset(size.width / 2, y((lit - 1f).coerceAtLeast(0f)))) // the glow of the uppermost row
     for (n in 0 until ROWS) {
         val part = (lit - n).coerceIn(0f, 1f)
-        val w = half(n.toFloat())
-        val a = Offset(size.width / 2 - w + thick / 2, y(n.toFloat())); val b = Offset(size.width / 2 + w - thick / 2, a.y)
+        val w = (half(n.toFloat()) - thick / 2).coerceAtLeast(0f)
+        val a = Offset(size.width / 2 - w, y(n.toFloat())); val b = Offset(size.width / 2 + w, a.y)
         drawLine(CREAM.copy(alpha = 0.16f), a, b, thick, StrokeCap.Round)
         if (part > 0f) {
-            val c = heat((n + 1f) / ROWS, dye)
-            drawLine(c.copy(alpha = part), a, b, thick, StrokeCap.Round)
+            drawLine(heat((n + 1f) / ROWS, dye).copy(alpha = part), a, b, thick, StrokeCap.Round)
             drawLine(Color.White.copy(alpha = 0.4f * part), a + Offset(0f, -thick * 0.2f), b + Offset(0f, -thick * 0.2f), thick * 0.18f, StrokeCap.Round)
         }
     }
     if (last in 1..100) { // where my last shot was: two small pegs, to find it again
         val at = y(last / 100f * ROWS - 0.5f)
-        for (k in listOf(0f, size.width)) { drawCircle(NIGHT, 5.dp.toPx(), Offset(k, at)); drawCircle(CREAM, 3.5.dp.toPx(), Offset(k, at)) }
+        for (k in listOf(0f, size.width)) { drawCircle(NIGHT, 4.dp.toPx(), Offset(k, at)); drawCircle(CREAM, 2.8.dp.toPx(), Offset(k, at)) }
     }
 }
 
@@ -125,7 +130,7 @@ private fun DrawScope.rows(s: Float, last: Int, dye: Color) {
 internal fun DrawScope.glowUnder(place: Offset, s: Float, dye: Color) {
     if (s <= 0f) return
     val c = heat(s, dye)
-    for (k in 3 downTo 1) drawCircle(c.copy(alpha = 0.10f + 0.12f * s), 2065f * (1.1f + (0.35f + 0.55f * s) * k), place)
+    shine(c.copy(alpha = 0.55f + 0.4f * s), 2065f * (2.2f + 1.8f * s), place)
 }
 
 /** The blow: a ring and splinters of light where the striker meets the first coin; as large as the shot was hard. */
@@ -138,15 +143,15 @@ internal fun DrawScope.blow(ms: Long, plan: RosePlan, side: Int, dye: Color) {
     val at = Offset(rightOf(side, plan.hitX, plan.hitY), -aheadOf(side, plan.hitX, plan.hitY))
     val e = 1f - (1f - u).pow(3)
     val c = heat(p, dye)
-    val far = 2200f + 11_000f * p
-    drawCircle(c.copy(alpha = 0.55f * (1 - u)), 2000f + far * e, at, style = Stroke(150f + 900f * p * (1 - u)))
-    if (u < 0.35f) drawCircle(Color.White.copy(alpha = (0.35f - u) * 2f * p), 2600f + 3000f * p, at)
-    val n = 8 + (14 * p).roundToInt()
+    val far = 3600f + 12_000f * p
+    shine(lerp(Color.White, c, 0.4f).copy(alpha = (0.5f + 0.5f * p) * (1 - u)), 3000f + far, at)
+    drawCircle(Color.White.copy(alpha = 0.8f * (1 - u)), 2000f + far * e, at, style = Stroke(260f + 1000f * p * (1 - u)))
+    val n = 10 + (16 * p).roundToInt()
     for (k in 0 until n) {
         val a = (k + 0.7f * noise(k + 3f)) / n * 2 * PI.toFloat()
         val r = (0.55f + 0.6f * noise(k * 1.7f)) * far * e
         val dir = Offset(cos(a), sin(a))
-        drawLine(lerp(Color.White, c, u).copy(alpha = 1 - u), at + dir * (1800f + r * 0.72f), at + dir * (1800f + r), 210f * (1 - 0.6f * u), StrokeCap.Round)
+        drawLine(lerp(Color.White, c, u).copy(alpha = 1 - u), at + dir * (1800f + r * 0.72f), at + dir * (1800f + r), 330f * (1 - 0.6f * u), StrokeCap.Round)
     }
 }
 
@@ -196,7 +201,7 @@ internal fun DrawScope.runLight(ms: Long, plan: RosePlan, side: Int, dye: Color)
     val b = span(t, 0, 760)
     val e = 1f - (1f - b).pow(3)
     if (b < 1f) {
-        for (r in 4 downTo 1) drawCircle(AMBER.copy(alpha = 0.16f * (1 - b)), (3500f + 14_000f * e) * r / 4f, from)
+        shine(AMBER.copy(alpha = 0.95f * (1 - b)), 5000f + 20_000f * e, from)
         val inward = kotlin.math.atan2(-from.y, -from.x)
         val threads = 18 + 9 * minOf(n, 6)
         for (k in 0 until threads) {
@@ -217,7 +222,7 @@ internal fun DrawScope.runLight(ms: Long, plan: RosePlan, side: Int, dye: Color)
         scale(s, s, Offset.Zero) {
             drawPath(piece, c.copy(alpha = 0.28f * on), style = Stroke(1500f, cap = StrokeCap.Round))
             drawPath(piece, c, style = Stroke(300f, cap = StrokeCap.Round))
-            if (u < 1f) { val head = measure.getPosition(measure.length * u); drawCircle(Color.White.copy(alpha = 0.9f), 620f, head); drawCircle(c.copy(alpha = 0.4f), 1900f, head) }
+            if (u < 1f) { val head = measure.getPosition(measure.length * u); shine(lerp(c, Color.White, 0.5f).copy(alpha = 0.95f), 4200f, head); drawCircle(Color.White, 620f, head) }
         }
     }
 }
@@ -234,7 +239,7 @@ internal fun RunNumber(plan: RosePlan, dye: Color, name: String?, whole: Dp, at:
     val size = with(LocalDensity.current) { (whole * 0.5f).toSp() }
     val style = remember(size) { Type.display.copy(fontSize = size, lineHeight = size, textAlign = TextAlign.Center) }
     Box(
-        Modifier.fillMaxSize().clearAndSetSemantics { }.testTag("run").graphicsLayer {
+        Modifier.fillMaxSize().testTag("run").clearAndSetSemantics { }.graphicsLayer {
             val ms = at()
             val t = if (ms == REST || plan.runAt < 0) -1L else ms - plan.runAt
             if (t < 0 || t >= RUN_SHOWN) { alpha = 0f; return@graphicsLayer }

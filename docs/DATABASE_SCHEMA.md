@@ -8,9 +8,10 @@ Two kinds of Durable Object, each with its own SQLite database (`cloud/src/store
 
 **`Home` (one object)**
 
-- **settings** — keys of the service and counters. Columns: `k`, `v`. Rows: `mac_key`, `housekeep`, `blob_bytes` (all files together), `turn_grants` (`YYYY-MM:count`), `sent:<account>` (`day|count` of messages and other writing today, in tenths), `wake_refused` (Google does not take the key)
+- **settings** — keys of the service and counters. Columns: `k`, `v`. Rows: `mac_key`, `housekeep`, `count_day` (the day that is being counted), `blob_bytes` (all files together), `turn_grants` (`YYYY-MM:count`), `sent:<account>` (`day|count` of messages and other writing today, in tenths), `wake_refused` (Google does not take the key)
 - **accounts** — random id, handle, public keys. Columns: `id`, `handle`, `identity_key`, `recovery_key`, `discoverable`, `admin`, `next_device`, `created`
-- **devices** — the phones of an account; the day last seen, not the time. Columns: `account`, `id`, `name`, `auth_key`, `registration_id`, `signed_prekey`, `kyber_prekey`, `token_hash`, `token_expires`, `created`, `seen_day`
+- **devices** — the phones of an account; the day last in touch, not the time: `seen_day` in UTC (the apps show it), `here_day` in India (the owner's numbers); written once a day. Columns: `account`, `id`, `name`, `auth_key`, `registration_id`, `signed_prekey`, `kyber_prekey`, `token_hash`, `token_expires`, `created`, `seen_day`, `here_day`
+- **days** — the owner's sums of each day that is over, without any account; kept for two years. Columns: `day` (India's, counted from 1970), `accounts`, `fresh`, `today`, `week`, `month`, `phones`
 - **prekeys** — one list row for each device and kind. Not in the locked backup: a key used once must never come back, the phones bring new ones. Columns: `account`, `device`, `kind`, `data`
 - **messages** — sealed envelopes that wait for a phone; deleted when it confirms or after 30 days. Columns: `account`, `device`, `id`, `sender`, `sender_device`, `guid`, `kind`, `body`, `ts`, `expires`
 - **blobs** — which files exist and who owns them (the bytes are in `Files`). Columns: `id`, `owner`, `size`, `complete`, `created`, `due` (the phones that were told about it and do not have it yet, as short marks; empty: nobody was told, it stays until it expires)

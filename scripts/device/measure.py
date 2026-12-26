@@ -1,5 +1,5 @@
 """Measurements of the release app on the emulator, each with a limit: a run whose numbers get worse than the limit fails.
-Steps for run.py: STEPS="e2e:connect,talk measure:size,start,scroll,history,idle,call,rest,leaks,memory,table"  (rest and memory take ten minutes each).
+Steps for run.py: STEPS="e2e:connect,talk measure:size,start,scroll,cloth,history,idle,call,rest,leaks,memory,table"  (rest and memory take ten minutes each).
 The numbers go to OUT/measurements.json and as one table to OUT/measurements.md (and the job summary).
 The emulator has no real graphics chip and shares the machine: its numbers are higher than a phone's; the limits allow for that."""
 import json, os, re, statistics, time
@@ -14,6 +14,7 @@ LIMITS = {
     'cold start': (4000, 'ms'),
     'warm start': (1500, 'ms'),
     'frames missed more in a chat than in a list of Android itself': (10.0, 'points'),
+    'frames missed more on a page with the large cloth than in a list of Android itself': (10.0, 'points'),
     'frames missed more with 5,000 messages than with 60': (10.0, 'points'),
     'voice call connected after answering': (8.0, 's'),
     'processor in a voice call': (60.0, '% of one core'),
@@ -68,6 +69,7 @@ def scroll():
     sh('am start -W -a android.settings.SETTINGS', t=60); time.sleep(3); missed('com.android.settings') # once for nothing: the first time everything is prepared
     own, n = missed('com.android.settings'); back()
     # Long texts come through Android's own "Share": typed by the emulator, one of them takes minutes and loses letters.
+    sh('settings put global heads_up_notifications_enabled 0') # both apps are on this one phone: the other's news would drop down over the row to tap
     for k in range(9):
         said = f'Number {k + 1}. ' + 'We meet at the station and walk to the garden from there. ' * 6
         sh(f"am start -n {A}{e2e.MAIN} -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT '{said}'"); see('Send to', 30); tap('Contact', exact=True); time.sleep(.6); tap('Send', exact=True); time.sleep(2.5)
@@ -76,6 +78,28 @@ def scroll():
     here, m = missed(A)
     keep('frames missed more in a chat than in a list of Android itself', max(0.0, here - own), f'{here:.1f} % of {m} frames in the chat, {own:.1f} % of {n} in the settings of Android')
     back()
+
+def cloth():
+    """The same on a page under the large cloth, whose folds sway while it is flung and which gathers and falls open at the top; and how the places turn."""
+    def frames(pkg, what):
+        sh(f'dumpsys gfxinfo {pkg} reset'); what(); g = sh(f'dumpsys gfxinfo {pkg}')
+        total = int(re.search(r'Total frames rendered: (\d+)', g).group(1)); janky = int(re.search(r'Janky frames: (\d+)', g).group(1)); mid = re.search(r'50th percentile: (\d+)', g)
+        return 100.0 * janky / max(total, 1), total, int(mid.group(1)) if mid else -1
+    def flung():
+        for _ in range(8):
+            swipe(540, 1900, 540, 700, 120); time.sleep(0.5)
+            swipe(540, 700, 540, 1900, 120); time.sleep(0.5)
+    sh('am start -W -a android.settings.SETTINGS', t=60); time.sleep(3); flung(); own, n, a = frames('com.android.settings', flung); back()
+    e2e.home(A); tap('You', exact=True); time.sleep(1); swipe(540, 1900, 540, 700, 300); time.sleep(1.2); tap('Settings', exact=True); time.sleep(2); flung(); shot('m-cloth')
+    here, m, b = frames(A, flung); assert min(n, m) >= 100, f'only {n} and {m} frames: nothing was scrolled'
+    e2e.home(A); at = [find(t, exact=True)[3] for t in ('Calls', 'Chats')]
+    def turned():
+        for _ in range(6):
+            for r in at: sh(f'input tap {(r[0] + r[2]) // 2} {(r[1] + r[3]) // 2}'); time.sleep(0.7)
+    turned(); there, k, c = frames(A, turned)
+    print(f'   the places turn: {there:.1f} % of {k} frames missed, the middle one took {c} ms', flush=True)
+    keep('frames missed more on a page with the large cloth than in a list of Android itself', max(0.0, here - own),
+         f'{here:.1f} % of {m} frames under the cloth (the middle one {b} ms), {own:.1f} % of {n} in the settings of Android ({a} ms); from place to place {there:.1f} % of {k} ({c} ms)')
 
 def history():
     """A chat of 5,000 messages must run under the finger as a short one does. The second app gets them written into its database (android/app/src/debug,

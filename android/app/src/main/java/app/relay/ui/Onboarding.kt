@@ -1,5 +1,6 @@
 package app.relay.ui
 
+import androidx.compose.foundation.shape.CircleShape
 import android.annotation.SuppressLint
 import android.app.NotificationManager
 import android.content.ClipData
@@ -363,7 +364,7 @@ internal fun Swatches(at: Int, label: String = "Thread colour", onPick: (Int) ->
     val c = Ui.c
     Row(Modifier.fillMaxWidth().selectableGroup()) {
         c.dyes.forEachIndexed { i, d ->
-            Box(Modifier.weight(1f).height(48.dp).selectable(i == at, role = Role.RadioButton) { onPick(i) }.semantics { contentDescription = d.name }.drawBehind { val k = dotShare(size.width.toDp()); drawCircle(d.solid, (if (i == at) 14 else 17).dp.toPx() * k); if (i == at) drawCircle(d.solid, 20.dp.toPx() * k, style = Stroke(2.5.dp.toPx() * k)) })
+            Box(Modifier.weight(1f).height(48.dp).clip(CircleShape).selectable(i == at, role = Role.RadioButton) { onPick(i) }.semantics { contentDescription = d.name }.drawBehind { val k = dotShare(size.width.toDp()); drawCircle(d.solid, (if (i == at) 14 else 17).dp.toPx() * k); if (i == at) drawCircle(d.solid, 20.dp.toPx() * k, style = Stroke(2.5.dp.toPx() * k)) })
         }
     }
     Say("$label: ${c.dyes[at].name}", Type.label, color = c.text2)

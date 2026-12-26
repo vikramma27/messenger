@@ -73,27 +73,30 @@ fun ChatInfo(chat: String) {
     val nav = LocalNav.current
     val item by remember(chat) { a.dao.chatFlow(chat) }.collectAsStateWithLifecycle(null)
     val person by remember(chat) { a.dao.contactFlow(chat) }.collectAsStateWithLifecycle(null)
-    Column(Modifier.fillMaxSize()) {
-        TopBar("", { nav.back() }) {
-            val x = item
+    val x = item; val p = person; val c = LocalContext.current
+    val live by a.engine.live.collectAsStateWithLifecycle()
+    val s by a.engine.settings.collectAsStateWithLifecycle()
+    val people by remember(chat) { a.dao.peopleFlow(chat) }.collectAsStateWithLifecycle(emptyList())
+    val group = x?.chat?.kind == ChatKind.GROUP; val self = x?.chat?.kind == ChatKind.SELF
+    val name = if (group) x!!.chat.title else if (self) NOTES else p?.shown.orEmpty()
+    val under = if (group) plural(people.size, "member") + (if (x!!.chat.until > 0) " \u00b7 ends ${dayAndTimeIn(c, x.chat.until)}" else "") else if (self) "Only on your devices"
+        else if (p != null) listOf("@${p.handle}".takeIf { p.handle.isNotEmpty() }.orEmpty(), if (p.bond == Bond.FRIEND && s.presence) seen(c, p, live[p.id]?.online == true) else "").filter { it.isNotEmpty() }.joinToString(" \u00b7 ") else ""
+    // Their cloth: their colour, and the mark they drew for themselves woven in.
+    PlaceStage(name, dyeOf(chat), Figure.Mark(chat), onBack = { nav.back() }, note = under, woven = true, face = {
+        if (self) Dyed(chat) { ClothTile(84.dp) }
+        else if (group) Avatar(chat, name, x!!.chat.avatar, 84.dp, Modifier.shared(Travel.face(chat), Shape.full), group = true)
+        else StatusRing(chat, 84.dp, person = false) { Avatar(chat, name, p?.avatar, 84.dp, Modifier.shared(Travel.face(chat), Shape.full)) }
+    }, actions = {
             if (x?.chat?.kind == ChatKind.GROUP && !x.chat.left) { val me = a.engine.me.collectAsStateWithLifecycle().value?.id; val admin by produceState(false, x) { value = me != null && a.engine.tx { member(chat, me)?.admin == true } }; if (admin) IconBtn(R.drawable.ic_edit, "Edit the group") { nav.go(Page.EditGroup(chat)) } }
-        }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).safeBottom()) {
-            val x = item
+    }) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = HEM_ROOM).safeBottom()) {
             when {
-                x?.chat?.kind == ChatKind.GROUP -> GroupInfo(x)
-                x?.chat?.kind == ChatKind.SELF -> { Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) { Dyed(chat) { ClothTile(96.dp) }; Say(NOTES, Type.headline, Modifier.padding(top = 14.dp)); Say("Only on your devices", Type.bodySmall, color = Ui.c.text2) }; Shared(chat); Danger { ClearItem(x) } }
-                person != null -> PersonInfo(person!!, x)
+                group -> GroupInfo(x!!)
+                self -> { Shared(chat); Danger { ClearItem(x) } }
+                p != null -> PersonInfo(p, x)
             }
         }
     }
-}
-
-@Composable
-private fun Face(id: String, name: String, ref: String?, under: String, group: Boolean = false) = Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-    if (group) Avatar(id, name, ref, 96.dp, group = true) else StatusRing(id, 96.dp, person = false) { Avatar(id, name, ref, 96.dp, Modifier.shared(Travel.face(id), Shape.full)) }
-    Say(name, Type.headline, Modifier.padding(top = 14.dp), align = TextAlign.Center)
-    if (under.isNotEmpty()) Say(under, Type.bodySmall, Modifier.padding(top = 2.dp), Ui.c.text2, align = TextAlign.Center)
 }
 
 private class Reach(val icon: Int, val name: String, val go: () -> Unit)
@@ -129,7 +132,6 @@ private fun PersonInfo(p: Contact, x: ChatItem?) {
     var drop by remember { mutableStateOf(false) }
     var play by remember { mutableStateOf(false) }
     if (play) app.relay.games.PlayWith(p.id, p.shown) { play = false }
-    Face(p.id, p.shown, p.avatar, listOf("@${p.handle}".takeIf { p.handle.isNotEmpty() }.orEmpty(), if (friend && s.presence) seen(c, p, live[p.id]?.online == true) else "").filter { it.isNotEmpty() }.joinToString(" · "))
     if (p.about.isNotBlank()) Say(p.about, Type.body, Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 6.dp), align = TextAlign.Center)
     if (friend) Ways(listOfNotNull(
         Reach(R.drawable.ic_chat_bubble, "Message") { a.run { chats.change(p.id) { it }; nav.talk(p.id) } }, Reach(R.drawable.ic_call, "Call") { call(p.id, false) },
@@ -207,7 +209,6 @@ private fun GroupInfo(x: ChatItem) {
     var add by remember { mutableStateOf(false) }
     var joinLink by remember { mutableStateOf(false) }
     var leave by remember { mutableStateOf(false) }
-    Face(id, x.chat.title, x.chat.avatar, plural(people.size, "member") + if (x.chat.until > 0) " · ends ${dayAndTimeIn(c, x.chat.until)}" else "", true)
     if (x.chat.about.isNotBlank()) Say(x.chat.about, Type.body, Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 6.dp), align = TextAlign.Center)
     if (!x.chat.left) Ways(listOfNotNull(
         Reach(R.drawable.ic_chat_bubble, "Message") { nav.talk(id) }, Reach(R.drawable.ic_call, "Call") { call(id, false) }, Reach(R.drawable.ic_videocam, "Video") { call(id, true) },

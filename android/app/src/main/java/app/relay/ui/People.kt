@@ -310,7 +310,7 @@ fun FriendLink(invite: Invite, scanned: Boolean = false, onClose: () -> Unit) = 
             androidx.compose.runtime.CompositionLocalProvider(LocalLooks provides LocalLooks.current.meeting(who, invite.mark)) { TwoThreads({ Avatar(who, invite.who, null, 72.dp) }, { me?.let { Avatar(it.id, it.name, it.picture, 72.dp) } }, dyeOf(who).solid, dyeOf(me?.id.orEmpty()).solid, busy) }
             Say(invite.who.ifEmpty { "Somebody" }, Type.headline, align = TextAlign.Center)
             Say("wants to connect with you", color = Ui.c.text2)
-            Button("Connect", busy = busy) { if (busy) return@Button; busy = true; a.run { try { chats.ask(who, invite.who, key = invite.key, secret = invite.secret, scanned = scanned, mark = invite.mark); onClose(); nav.home(); nav.tab = Spot.CHATS; say("Connected as soon as ${invite.who.ifEmpty { "the other phone" }} is online.") } finally { busy = false } } }
+            Button("Connect", busy = busy) { if (busy) return@Button; busy = true; a.run { try { chats.ask(who, invite.who, key = invite.key, secret = invite.secret, scanned = scanned, mark = invite.mark); onClose(); nav.home(); nav.tab = Spot.CHATS; me?.let { nav.met = Met(who, it.id, invite.who, it.name, null, it.picture) }; say("Connected as soon as ${invite.who.ifEmpty { "the other phone" }} is online.") } finally { busy = false } } }
         }
         Button("Close", kind = Btn.TEXT, onClick = onClose)
     }
@@ -323,6 +323,7 @@ fun AskedPage() {
     val nav = LocalNav.current
     val asking by remember { a.dao.bondFlow(Bond.ASKING) }.collectAsStateWithLifecycle(null)
     val asked by remember { a.dao.bondFlow(Bond.ASKED) }.collectAsStateWithLifecycle(emptyList())
+    val me by a.engine.me.collectAsStateWithLifecycle()
     Column(Modifier.fillMaxSize()) {
         TopBar("Requests", { nav.back() })
         if (asking?.isEmpty() == true && asked.isEmpty()) Empty("No requests", "When somebody finds your handle and asks to connect, it appears here.", scene = Bare.ENDS)
@@ -330,7 +331,7 @@ fun AskedPage() {
             items(asking.orEmpty(), { it.id }) { p -> Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                 PersonRow(p) { nav.go(Page.Info(p.id)) }
                 if (p.hello.isNotBlank()) Say("\u201c${p.hello}\u201d", Type.body, Modifier.padding(start = 74.dp, end = 16.dp))
-                Row(Modifier.padding(start = 74.dp, top = 8.dp), Arrangement.spacedBy(10.dp)) { Button("Accept", small = true) { a.run { chats.answer(p.id, true) } }; Button("Decline", kind = Btn.TONAL, small = true) { a.run { chats.answer(p.id, false) } }; Button("Block", kind = Btn.TEXT, small = true) { a.run { chats.block(p.id, true) } } }
+                Row(Modifier.padding(start = 74.dp, top = 8.dp), Arrangement.spacedBy(10.dp)) { Button("Accept", small = true) { a.run({ me?.let { nav.met = Met(p.id, it.id, p.shown, it.name, p.avatar, it.picture) } }) { chats.answer(p.id, true) } }; Button("Decline", kind = Btn.TONAL, small = true) { a.run { chats.answer(p.id, false) } }; Button("Block", kind = Btn.TEXT, small = true) { a.run { chats.block(p.id, true) } } }
             } }
             if (asked.isNotEmpty()) { item { Section("Waiting for their answer") }; items(asked, { it.id }) { p -> PersonRow(p, { Button("Take back", kind = Btn.TEXT, small = true) { a.run { chats.remove(p.id) } } }) { nav.go(Page.Info(p.id)) } } }
         }

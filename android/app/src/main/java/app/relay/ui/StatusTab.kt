@@ -238,9 +238,12 @@ fun StatusBoard(s: StatusBoardState, on: StatusActs, head: (@Composable (Boolean
     val people = s.people
     val muted = people.orEmpty().filter { it.muted }
     val (new, seen) = people.orEmpty().filter { !it.muted }.partition { it.fresh > 0 }
-    Column(Modifier.fillMaxSize()) {
-        if (head != null) head(lifted) else HomeBar("Status", lifted) { IconBtn(R.drawable.ic_group, "Who sees my status") { on.audience() } }
-        LazyColumn(Modifier.weight(1f), list, PaddingValues(bottom = 120.dp)) {
+    val under: @Composable (@Composable () -> Unit) -> Unit = { page ->
+        if (head != null) Column(Modifier.fillMaxSize()) { head(lifted); Box(Modifier.weight(1f)) { page() } }
+        else HomeStage(Spot.STATUS, actions = { IconBtn(R.drawable.ic_group, "Who sees my status") { on.audience() } }) { page() }
+    }
+    under {
+        LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(top = if (head == null) HEM_ROOM else 0.dp, bottom = 120.dp)) {
             item("mine") { Mine(s, on, picture) }
             if (s.unposted > 0) item("unposted") { Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalAlignment = Alignment.End) {
                 NoticeCard(if (s.unposted == 1) "A part of your status did not go out: the app was closed while it was being made." else "${s.unposted} parts of your status did not go out: the app was closed while they were being made.", "Choose again", on.again)

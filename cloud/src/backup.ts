@@ -1,12 +1,12 @@
 // What a backup of the service holds, and how it is put back into an empty service.
 // Kept: the accounts, their phones and keys, open invitations, the game scores, the halves that open people's own
-// copies, and the key that hides addresses. Not kept: waiting messages and files (end-to-end locked, short-lived, and the
+// copies, the owner's sums of each day, and the key that hides addresses. Not kept: waiting messages and files (end-to-end locked, short-lived, and the
 // phones send again what was not confirmed), game tables in play, counters and limits. Nor the one-time keys: some of
 // them would have been used since the backup was made, and what a stranger locks with a used key can never be opened. The
 // phones bring new ones by themselves; until then the lasting keys of each phone serve.
 import { migrations } from "./schema.ts";
 
-export const KEPT = ["accounts", "devices", "invites", "duels", "halves"] as const;
+export const KEPT = ["accounts", "devices", "invites", "duels", "halves", "days"] as const;
 const KEPT_SETTINGS = ["mac_key"];
 
 type Value = SqlStorageValue | { b: string };
@@ -61,6 +61,7 @@ export function importKept(sql: SqlStorage, p: Plain): Record<string, number> {
     }
     counts[t] = rows.length;
   }
+  sql.exec("UPDATE devices SET here_day = seen_day WHERE here_day = 0"); // a backup from before the numbers knows only the other day
   for (const [k, v] of Object.entries(p.settings ?? {})) {
     if (KEPT_SETTINGS.includes(k)) sql.exec("INSERT INTO settings(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", k, unb64(v));
   }

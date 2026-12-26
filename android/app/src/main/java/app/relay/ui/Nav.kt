@@ -89,6 +89,8 @@ object Scan { const val INVITE = 0; const val SAFETY = 1; const val LINK = 2 }
 @Stable
 class Nav(val stack: MutableList<NavKey>, spot: MutableState<Spot> = mutableStateOf(Spot.CHATS)) {
     var tab by spot
+    /** Two who have just met: shown over the page that lies there, and gone by itself. */
+    internal var met by mutableStateOf<Met?>(null)
 
     fun go(p: Page) { if (stack.lastOrNull() != p) stack.add(p) }
     fun back() { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
