@@ -319,6 +319,80 @@ class CallTest {
         }
     }
 
+    /** Declined on one of two phones: the other falls silent too, and whoever calls is told. */
+    @Test fun declinedOnOnePhoneItRingsOnNeither() = second(b) { n ->
+        a.ring(b.phone.id, false)
+        wait("both phones ring") { b.call?.stage == Stage.ASKING && n.call?.stage == Stage.ASKING }
+        n.calls.decline()
+        wait("whoever calls is told") { a.call?.stage == Stage.OVER && a.call?.note == "Declined" }
+        wait("neither phone rings") { b.free() && n.free() }
+        wait("declined, not missed, where nobody touched it") { b.rows().singleOrNull()?.end == CallEnd.DECLINED }
+    }
+
+    /** Whoever calls hangs up while it rings: both phones of the other fall silent. */
+    @Test fun hungUpWhileItRingsBothPhonesFallSilent() = second(b) { n ->
+        a.ring(b.phone.id, false)
+        wait("both phones ring") { b.call?.stage == Stage.ASKING && n.call?.stage == Stage.ASKING }
+        a.calls.hangUp()
+        wait("neither phone rings") { b.free() && n.free() }
+        for (s in listOf(b, n)) wait("a missed call on each") { s.rows().singleOrNull()?.end == CallEnd.MISSED }
+    }
+
+    /** Rung from one phone and again from the other one: the end that the second one says counts. */
+    @Test fun theEndCountsFromThePhoneThatRangLast() = second(b) { n ->
+        val id = app.relay.core.newId(); val people = listOf(a.phone.id, b.phone.id)
+        work { b.phone.e.express(listOf(a.phone.id), CallSignal(id, "ring", people = people)) }
+        wait("it rings") { a.call?.stage == Stage.ASKING }
+        work { n.phone.e.express(listOf(a.phone.id), CallSignal(id, "again", people = people)); n.phone.e.express(listOf(a.phone.id), CallSignal(id, "hangup")) }
+        wait("it rings no more") { a.free() }
+    }
+
+    /** The phone in the call loses its line and finds it again: when it hangs up afterwards, the call ends. */
+    @Test fun afterALostLineTheEndStillCounts() = second(b) { n ->
+        b.ring(a.phone.id, false)
+        wait("ringing") { a.call?.stage == Stage.ASKING }
+        a.calls.answer(false)
+        wait("the two talk") { talking(a, b) }
+        Air.down = true
+        (a.studio.wires + b.studio.wires).forEach { it.cut() }
+        wait("noticed") { a.call?.stage == Stage.LOST && b.call?.stage == Stage.LOST }
+        Air.down = false
+        pass("back again", 25) { talking(a, b) }
+        b.calls.hangUp()
+        wait("it ends for both") { a.free() && b.free() && n.free() }
+    }
+
+    /** In a group each seat belongs to the phone that sits in it: after a lost line, back on the same phone, or on the other one, that phone can leave; the one left behind ends nothing. */
+    @Test fun everySeatOfAGroupKnowsItsPhone() = three { c, g ->
+        second(c) { n ->
+            fun out() = a.call?.others?.size == 1 && b.call?.others?.size == 1
+            wait("the tablet knows the group") { n.phone.e.dao.chat(g) != null }
+            a.ring(g, false)
+            wait("all ring") { listOf(b, c, n).all { it.call?.stage == Stage.ASKING } }
+            b.calls.answer(false); c.calls.answer(false)
+            wait("all three, and the tablet is silent", 30) { talking(a, b, c) && n.free() }
+            Air.down = true
+            (a.studio.wires + b.studio.wires + c.studio.wires).filter { !it.closed }.forEach { it.cut() }
+            wait("noticed") { listOf(a, b, c).all { s -> s.call!!.seats.any { it.place == Place.LOST } } }
+            Air.down = false
+            pass("back again", 40) { talking(a, b, c) }
+            c.calls.hangUp()
+            wait("C is out") { c.free() && out() }
+            c.ring(g, false)
+            wait("C is back on the same phone", 30) { talking(a, b, c) }
+            c.calls.hangUp()
+            wait("and out again") { c.free() && out() }
+            wait("the tablet sees the call", 30) { n.calls.fresh(g)?.people?.size == 2 }
+            n.ring(g, false)
+            wait("C comes in on the tablet", 30) { talking(a, b, n) }
+            work { c.phone.e.express(listOf(a.phone.id, b.phone.id), CallSignal(a.call!!.id, "hangup"), g) }
+            repeat(20) { tick(50) }
+            assertTrue("the phone left behind ends nothing", talking(a, b, n))
+            n.calls.hangUp()
+            wait("the tablet does") { n.free() && out() }
+        }
+    }
+
     /** Who calls has a second phone that lies idle: it hears the answer too, and does not end the call. */
     @Test fun whoCallsMayHaveASecondPhone() = second(b) { n ->
         b.ring(a.phone.id, false)

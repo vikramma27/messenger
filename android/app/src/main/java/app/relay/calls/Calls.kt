@@ -760,7 +760,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         if (x.from == me.id) { if (s.what == "accept" || s.what == "reject" || s.what == "busy") { stopWaiting(); record(w, if (s.what == "accept") CallEnd.ELSEWHERE else CallEnd.DECLINED, false) }; return }
         val seat = w.seats.find { it.who == x.from } ?: return
         when (s.what) {
-            "accept", "here" -> seat.device = x.device
+            "accept", "here", "ring", "again" -> seat.device = x.device
             "hangup", "missed" -> if (x.from == w.caller || w.seats.none { it.here && it.who != x.from }) { stopWaiting(); record(w, CallEnd.MISSED, true) }
         }
     }
@@ -783,7 +783,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         val old = now.value?.takeIf { it.stage != Stage.OVER }
         if (e.now() - x.at > RING) return if (known) Unit else record(c, CallEnd.MISSED, true)
         if (old != null) {
-            if (old.id == c.id) return
+            if (old.id == c.id) { if (old.stage == Stage.ASKING) old.seats.find { it.who == x.from }?.device = x.device; return } // rung again, perhaps from their other phone: its end counts now
             if (old.stage == Stage.CALLING && !group && old.chat == chat) { // both call each other at the same moment
                 if (me.id < x.from) return
                 val camera = old.camera

@@ -20,6 +20,11 @@ Reviewed 27 December 2026 on branch `bigcalls`. Paths are under `android/app/src
 | Three in a call, one has a weak line | only that one goes without the picture | new | `CallTest.inAGroupOnlyTheWeakLineRests` |
 | One phone has this version, the other 1.1.0; either of them rings | they talk, with the voice and with a picture, as before | right | `e2e:bothways` after `older:update` |
 | Who is called has two phones and answers on one | the other falls silent; it no longer ends the call with a "hangup" of its own | wrong, also in 1.1.0 | `CallTest.answeredOnOnePhoneTheOtherStopsRinging` |
+| Declined on one of two phones | the other falls silent too, whoever calls is told "Declined", and no missed call is left | right | `CallTest.declinedOnOnePhoneItRingsOnNeither` |
+| Whoever calls hangs up while both phones ring | both fall silent, each keeps a missed call | right | `CallTest.hungUpWhileItRingsBothPhonesFallSilent` |
+| Somebody rings from one phone and again from their other one, then ends it there | that end counts | new | `CallTest.theEndCountsFromThePhoneThatRangLast` |
+| The phone in the call loses its line, finds it again, and hangs up later | the call ends for both | right | `CallTest.afterALostLineTheEndStillCounts` |
+| In a group somebody comes back on the same phone or on their other one | each seat belongs to the phone that sits in it; the one left behind ends nothing | new | `CallTest.everySeatOfAGroupKnowsItsPhone` |
 | Who calls has a second phone lying idle | it says nothing; and when it is one of version 1.1.0 that says "hangup", nobody takes it for the end | wrong, also in 1.1.0 | `CallTest.whoCallsMayHaveASecondPhone` |
 | An installed app of version 1.1.0 is in the call | it reads "camera off", for it knows no other word | right | the signal says camera off: `CallTest.onAWeakLineThePictureRestsAndTheVoiceStays` |
 | A phone in the street: Wi-Fi at its edge, a train | the steps as above | new | PHONE: a virtual phone has no antenna; the loss there is made (`two:weak`) |
