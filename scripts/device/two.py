@@ -106,6 +106,7 @@ def calling(f):
     both(lambda n: [sh(f'pm grant {A} android.permission.{r}', ok=False) for r in ('RECORD_AUDIO', 'CAMERA', 'POST_NOTIFICATIONS')]); getattr(shade, f)()
 def ringing(): calling('ringing')
 def locked(): calling('locked')
+def ended(): calling('ended')
 
 if __name__ == '__main__':
     os.makedirs(emu.OUT, exist_ok=True); bad = []

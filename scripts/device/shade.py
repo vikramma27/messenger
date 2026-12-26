@@ -106,15 +106,21 @@ def away(name):
     w = int(sh('wm size').split()[-1].split('x')[0]); sh(f'input swipe {w // 2} {b[1]} {w // 2} 5 120'); time.sleep(1.5); assert rings(), 'pushed up, it is lost'; shot('own-pushed-up')
     panel(); b = there('Decline', 6); assert b, 'not in the panel'; aside(b); assert rings(), 'pushed aside, it is lost'; shot('own-pushed-aside')
     panel(False); panel(); press('Answer', talks, name)
-def hang(): return next((w for w in ('Hang up', 'End') if there(w, 3)), None)
 def held(name):
-    """The running call: it stays in the panel when it is pushed aside, and is ended from there."""
-    ring(name); panel(); press('Answer', talks, 'it runs'); sh('input keyevent 3'); time.sleep(1.5); shot('own-running-line')
-    panel(); w = hang()
-    if not w: o = there('Expand', 3); o and touch(o); time.sleep(1); w = hang()
-    shot('own-running'); assert w, f'no way to end it: {[n[0] for n in seen() if n[0]][:40]}'
-    aside(there(w)); assert 'Call in progress' in note(), 'pushed aside, it is lost'; panel(False); panel(); w = hang(); assert w, 'no way to end it after that'; ran = counts(); press(w, gone, name)
+    """The running call: it stays in the panel when it is pushed aside, counts, and is ended from there."""
+    ring(name); panel()
+    if not there('Decline', 4): o = there('Expand', 3); o and touch(o)
+    # While its clock counts, the screen never rests for a second, and Android's reader gives nothing back. The one button of the running call stands where Decline stood.
+    b = there('Decline', 6); assert b, 'not in the panel'; press('Answer', talks, 'it runs'); sh('input keyevent 3'); time.sleep(1.5); shot('own-running-line')
+    panel(); time.sleep(1); shot('own-running'); aside(b); assert 'Call in progress' in note(), 'pushed aside, it is lost'; panel(False); panel(); ran = counts(); shot('own-running-pushed-aside')
+    for n in (1, 2):
+        touch(b)
+        try: until(name, gone, 20); break
+        except AssertionError:
+            if n == 2: raise
+            print('   the touch had no effect, once more', flush=True); sh('input keyevent 3'); panel(); time.sleep(1)
     assert ran, 'the notification does not say how long the call has lasted'
+def ended(): rows(('running', held))
 def counts(): return 'showChronometer=Boolean (true)' in note()
 def hold(name):
     """An ordinary call of the phone comes and is taken: this one waits, its note says so and counts no longer. Afterwards it goes on."""
