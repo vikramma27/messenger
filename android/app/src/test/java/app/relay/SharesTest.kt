@@ -20,7 +20,9 @@ import java.util.concurrent.TimeUnit
 class SharesTest : FilmBench() {
     private fun ready() { filled(); open(false); rule.mainClock.autoAdvance = false }
     private fun intent(text: String) = Intent(rule.activity, MainActivity::class.java).setAction(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
-    private fun share(text: String) { val i = intent(text); rule.runOnUiThread { InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(rule.activity, i) } }
+    /** The page gets [i] from outside. The rule finds the page by its first intent, so it keeps that one. */
+    private fun comes(i: Intent) = rule.runOnUiThread { val first = rule.activity.intent; InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(rule.activity, i); rule.activity.intent = first }
+    private fun share(text: String) = comes(intent(text))
     /** Keeps the engine busy until the answer is called: nothing is written so long. [last]: done in the same step, before anything that waits. */
     private fun busy(last: Tx.() -> Unit = {}): () -> Unit {
         val began = CountDownLatch(1); val go = CountDownLatch(1)
@@ -45,7 +47,7 @@ class SharesTest : FilmBench() {
     }
     @Test fun aSecondTextThatComesInTheMomentTheFirstDoorClosesIsNotForgotten() {
         ready(); val go = busy()
-        rule.runOnUiThread { InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(rule.activity, Intent(rule.activity, MainActivity::class.java).setAction(Intent.ACTION_VIEW).setData(android.net.Uri.parse("open:chat/${other.id}"))) }
+        comes(Intent(rule.activity, MainActivity::class.java).setAction(Intent.ACTION_VIEW).setData(android.net.Uri.parse("open:chat/${other.id}")))
         frames(64) // the way to the chat waits for the engine
         share("the second text"); go(); Thread.sleep(400); rule.waitForIdle() // it ends before the page has drawn again
         page("the second text"); rests()
