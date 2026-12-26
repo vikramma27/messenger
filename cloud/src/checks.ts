@@ -31,6 +31,36 @@ export async function checkTurn(id: string | undefined, token: string | undefine
   return good ? { name, state: "ok", say: "Works: Cloudflare hands out relay credentials." } : { name, state: "bad", say: "Cloudflare answered, but without a relay credential. Make a new TURN key." };
 }
 
+/** Where the first relay listens. Its dashboard names port 3480 too, but nothing answers there (tried on 27 December 2026). */
+export const EXPRESS_URLS = ["udp", "tcp"].map((by) => `turn:free.expressturn.com:3478?transport=${by}`);
+
+/** The first relay: a fixed name and password. [tried]: what the relay itself said to them, where that could be asked (relaytry.mjs). Never "bad": a relay is no reason to hold a deployment back. */
+export function checkExpress(user: string | undefined, password: string | undefined, tried?: "ok" | "refused" | "silent"): Answer {
+  const name = "first relay (EXPRESSTURN_USERNAME, EXPRESSTURN_PASSWORD)";
+  if (!user && !password) return { name, state: "off", say: "Not set. This relay is not offered." };
+  if (!user || !password) return { name, state: "weak", say: `Only ${user ? "EXPRESSTURN_USERNAME" : "EXPRESSTURN_PASSWORD"} is set, so this relay is not offered. Set both.` };
+  if (tried === "refused") return { name, state: "weak", say: "ExpressTURN refuses this name and password. Copy both again from its dashboard; the password of the website is another one." };
+  if (tried === "silent") return { name, state: "weak", say: "Set, but free.expressturn.com did not answer just now. Try again later." };
+  return { name, state: "ok", say: tried === "ok" ? "Works: the relay takes the name and the password." : "Set. Whether the relay takes them is tried at every deployment, not here." };
+}
+
+/** The small reserve for voice calls: does Metered take the key, and how much of the month is used? */
+export async function checkMetered(host: string | undefined, key: string | undefined, get: Fetch): Promise<Answer> {
+  const name = "reserve for voice calls (METERED_SECRET_KEY)";
+  if (!key) return { name, state: "off", say: "Not set. This relay is not offered." };
+  if (!host) return { name, state: "weak", say: "The key is set, but the address of the app at Metered is missing (metered= in brand.properties)." };
+  let res;
+  try {
+    res = await get(`https://${host}/api/v1/turn/current_usage?secretKey=${encodeURIComponent(key)}`, { method: "GET", headers: {} });
+  } catch {
+    return { name, state: "weak", say: "Metered could not be reached. Try again in some minutes." };
+  }
+  if (!res.ok) return { name, state: "weak", say: `Metered refused the key (${res.status}). Copy the secret key again from its dashboard (Developers).` };
+  const j = (await res.json().catch(() => ({}))) as { quotaInGB?: number; usageInGB?: number };
+  const mb = (x: number | undefined): string => (x === undefined ? "?" : String(Math.round(x * 1000)));
+  return { name, state: "ok", say: `Works: ${mb(j.usageInGB)} of ${mb(j.quotaInGB)} MB used this month.` };
+}
+
 /** The operator's token: long enough that it cannot be guessed. */
 export function checkAdmin(token: string | undefined): Answer {
   const name = "operator token (ADMIN_TOKEN)";

@@ -22,6 +22,7 @@ import app.relay.core.Secrets
 import app.relay.core.Straight
 import app.relay.core.Store
 import app.relay.core.Vault
+import app.relay.record.Tape
 import app.relay.ui.OnTheWay
 import app.relay.ui.Recorder
 import app.relay.ui.Taken
@@ -113,6 +114,8 @@ open class Graph(val app: Application) {
     open val calls by lazy { Calls(this) }
     /** The way for files that are too large for the service. */
     open val cables: Cables? by lazy { RtcCables(app) }
+    /** Records calls on this phone, if the person wants it. */
+    open val tape by lazy { Tape(this) }
     open val assistant by lazy { Assistant(this) }
     val voice by lazy { Voice(app, scope) }
     val tables by lazy { Tables(this) }
@@ -179,6 +182,7 @@ open class Graph(val app: Application) {
         }
         notifier.start(e)
         calls.start(e)
+        tape.start(e)
         tables.start(e)
         startTables()
         scope.launch { e.events.collect { if (it is Event.Emptied) { // a voice draft goes with the chat, and its wallpaper when it is gone altogether

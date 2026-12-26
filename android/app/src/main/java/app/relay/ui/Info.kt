@@ -316,6 +316,7 @@ private fun ChatSettings(x: ChatItem, mayTimer: Boolean) {
             else if (on) code = true else a.run { chats.change(x.chat.id) { it.copy(locked = false) } }
         }
     }
+    if (x.chat.kind != ChatKind.SELF) { Section("Calls"); Card { RecordItem(x.chat.id); Line(); Item("Recordings", "Calls you have recorded with ${if (x.chat.kind == ChatKind.GROUP) "this group" else "them"}", R.drawable.ic_record, end = { Glyph(R.drawable.ic_chevron_right, tint = Ui.c.text3) }) { nav.go(Page.Recordings(x.chat.id)) } } }
     if (code) CodeFirst({ code = false }) { code = false; a.run { chats.change(x.chat.id) { it.copy(locked = true, pinned = 0) } } }
     if (mute) MuteSheet({ mute = false }) { t -> a.run { chats.change(x.chat.id) { it.copy(mutedUntil = t) } } }
     if (timer) Sheet({ timer = false }) {

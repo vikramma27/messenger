@@ -37,6 +37,8 @@ import app.relay.core.FolderShelf
 import app.relay.core.Phone
 import app.relay.core.Vault
 import app.relay.core.VaultDb
+import app.relay.record.Listen
+import app.relay.record.Tape
 import app.relay.work.Attics
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import java.io.File
@@ -133,6 +135,10 @@ open class BenchGraph(app: Application, val phone: Phone, private val studio: Fa
     /** Large files meet the other phones of a test here, without a network in between. */
     val between = Between()
     override val cables get() = between
+    val reels = RecordShelf(File(phone.root, "recordings"))
+    val films = java.util.concurrent.CopyOnWriteArrayList<FakeFilm>()
+    @Volatile var canFilm = true
+    override val tape by lazy { Tape(this, reels, ::PlainCoder, { w, time, rests, failed -> if (canFilm) FakeFilm(w, time, rests, failed).also { films += it } else null }, { g -> Listen(g) { _, open -> ReelPlayback(open) } }) }
     /** Google's wake-up signal, played by a test: off unless a test switches it on (then the app behaves as with Google services). */
     override val pusher = FakePush()
     /** The person's Google Drive is a folder of this computer. A test says whether this phone has Google at all. */
@@ -303,4 +309,30 @@ fun halfKeys(keys: List<androidx.compose.ui.semantics.SemanticsNode>, density: F
     val bad = k.filter { it.boundsInRoot.height < it.size.height - 1 || it.boundsInRoot.width < it.size.width - 1 || it.size.height < least * density - 1 }
         .map { "${name(it)}: ${it.boundsInRoot.height / density} of ${it.size.height / density} dp" }
     return if (k.size == 28) bad else bad + "${k.size} keys of 28"
+}
+
+/** One of the two cords of the clock, pulled to a value. The hour counts from 0 to 23, whatever the phone shows. */
+fun Rule.cord(name: String, value: Int) {
+    val m = hasContentDescription(name) and SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress)
+    try { waitUntil(20_000) { onAllNodes(m).fetchSemanticsNodes(false).isNotEmpty() } } catch (x: Throwable) { throw AssertionError("no cord \"$name\". There is: ${words()}", x) }
+    runOnUiThread { onAllNodes(m).fetchSemanticsNodes(false).last().config[SemanticsActions.SetProgress].action!!.invoke(value.toFloat()) }
+    waitForIdle()
+}
+
+/** How a day is called in the calendar. */
+fun Rule.dayName(d: java.time.LocalDate): String = app.relay.ui.named("EEEEdMMMMyyyy", d)
+
+/** A day in the open calendar, some months on if need be. Where there is no room for both, the day and the time have a tag each. */
+fun Rule.pick(d: java.time.LocalDate) {
+    see("Close")
+    if (onAllNodes(hasContentDescription("Later month")).fetchSemanticsNodes(false).isEmpty()) tap("Day")
+    see("Later month")
+    for (i in 0..24) { if (onAllNodes(hasContentDescription(dayName(d), substring = true)).fetchSemanticsNodes(false).isNotEmpty()) break; tap("Later month") }
+    tap(dayName(d))
+}
+
+fun Rule.pick(d: java.time.LocalDate, hour: Int, minute: Int) {
+    pick(d)
+    if (onAllNodes(hasContentDescription("Hour")).fetchSemanticsNodes(false).isEmpty()) tap("Time")
+    cord("Hour", hour); cord("Minute", minute)
 }

@@ -64,6 +64,9 @@ sealed interface Page : NavKey {
     @Serializable data class Settings(val section: String = "") : Page
     /** Which voice messages, groups or calls have: one of the kinds of Notifier. */
     @Serializable data class Sounds(val kind: String) : Page
+    /** Recorded calls: all of them, or those of one chat. */
+    @Serializable data class Recordings(val chat: String? = null) : Page
+    @Serializable data class Recorded(val id: String) : Page
     @Serializable data object Devices : Page
     @Serializable data object Backup : Page
     @Serializable data object Vault : Page
@@ -77,7 +80,7 @@ sealed interface Page : NavKey {
 
 /** The chat a page belongs to, if it is one of a chat's own. */
 val Page.ofChat: String? get() = when (this) {
-    is Page.Talk -> chat; is Page.Info -> chat; is Page.Gallery -> chat; is Page.Safety -> who; is Page.Viewer -> chat; is Page.EditGroup -> chat
+    is Page.Talk -> chat; is Page.Info -> chat; is Page.Gallery -> chat; is Page.Recordings -> chat; is Page.Safety -> who; is Page.Viewer -> chat; is Page.EditGroup -> chat
     is Page.Together -> chat; is Page.Nudge -> chat; is Page.Waiting -> chat; is Page.PickPlace -> chat; is Page.GiveCard -> chat; is Page.Meeting -> chat
     is Page.Sketch -> chat; is Page.Camera -> chat; is Page.HeadToHead -> with; is Page.NewGame -> chat
     else -> null

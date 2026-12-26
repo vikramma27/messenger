@@ -170,6 +170,14 @@ class RoomPageTest {
     }
     private fun scroll(text: String) { rule.see(text).performScrollTo(); rule.waitForIdle() }
 
+    /** The titles of the settings are read to their last letter, also on a narrow phone with the largest letters. */
+    @Config(qualifiers = "w360dp-h740dp-xhdpi", fontScale = 2f) @Test fun everyTitleIsReadToItsEnd() {
+        enter(); rule.work { e.save { it.copy(textScale = 1.3f) } }
+        val cut = listOf("storage" to "Storage and data", "look" to "Text size and look", "recording" to "Recording calls", "notifications" to "Notifications").filter { (at, title) ->
+            rule.runOnUiThread { nav.home(); nav.go(Page.Settings(at)) }; rule.waitForIdle(); rule.shot("title-$at"); !rule.uncut(title)
+        }
+        assertEquals(emptyList<Pair<String, String>>(), cut)
+    }
     @Test fun byDay() = looks("day")
     @Test fun byNight() = looks("night", dark = true)
     @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun onASmallPhone() = looks("small")

@@ -32,6 +32,16 @@ Each file has its own random key and is encrypted while it is written. The servi
 
 DTLS-SRTP between the phones. The fingerprints that decide who is at the other end travel inside encrypted messages, so the service cannot put itself in between. "Hide my internet address in calls" sends the packets through Cloudflare's TURN relay, so the other person does not see your address; the relay sees only encrypted packets. That needs the Maintainer's optional TURN secrets. The app forces relayed routes when this is on. When the service has no relay, the option is greyed out, and a call with it switched on is not made at all and says why, rather than giving the address away.
 
+## Recorded calls
+
+A person can record calls on their own phone (Decision 44). The others in the call are not told: not by a signal, not by a sign. The app and the website say so.
+
+The file lies in shared storage (`Documents/Wagtongue/Recordings`) so that it outlives the app, therefore nothing in it can be read there. Each file has a random key of 256 bits. Everything is written in records of about a second, each sealed with AES-256-GCM before it reaches the storage; the number of the record and the file's own mark are part of the seal, so records can neither be changed nor moved, nor taken from another file. A damaged record is left out and stays silent. The name of the file says only day and time.
+
+The key of a file stands in the encrypted database and, sealed with a key made from the recovery key (HKDF-SHA-256), in the file itself. So a new installation with the recovery key finds and opens the recordings again. Without a recovery key only this installation can open them, and the page says so. When a recovery key is made or changed, each file gets a further sealed copy of its key; an older recovery key goes on opening the files it opened before.
+
+Nothing about a recording is sent to the service, to Google Drive or to the people in the call. "Save as ordinary file" and "Share" unseal while they write, straight to the place the person chose, after a warning.
+
 ## Vault
 
 The vault opens only with its PIN *and* this phone's security chip: copying the files to a computer and trying all PINs there does not work. The first four wrong PINs are free, after that the waiting time starts at 30 seconds and doubles. A second PIN can open a second, separate vault; both always exist on the storage and look the same, so the files do not tell whether a second one is in use. This hides. It is not stronger encryption, and it does not help against somebody who watches you use it.

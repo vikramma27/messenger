@@ -51,7 +51,7 @@ Verdicts: RIGHT, WRONG (repaired unless said), BETTER (a better way exists), OPE
 
 | Case | What happens now | Verdict | What was done (test) |
 |---|---|---|---|
-| More than 30 files shared in | The rest dropped without a word | WRONG | Told how many were taken (MediaEdgesTest.sharedFilesAboveTheMostAreNotLeftOutSilently) |
+| More than 30 files shared in | The rest dropped without a word | WRONG | Told how many were taken (SharesTest.sharedFilesAboveTheMostAreNotLeftOutSilently) |
 | Styled text shared in | getStringExtra gave nothing: text lost | WRONG | read as text of any kind (not tested); `ProofsAppTest.wordsWithAStyleAreSharedAsWords` |
 | A lent file breaks off (vault locked, file gone) while another app reads | IllegalStateException in the lending thread: the app crashed; or the other app kept a cut file as whole | WRONG | The pipe ends with an error (MediaEdgesTest.aLentFileThatBreaksOffEndsWithAnError) |
 | Another app shares this app's own private files | Refused (MainActivity foreign()) | RIGHT | `ProofsAppTest.thisAppsOwnFilesAreNeverTakenFromOutside` |
