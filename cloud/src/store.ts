@@ -487,6 +487,20 @@ export class Store {
     this.run("UPDATE devices SET seen_day=?, here_day=? WHERE account=? AND id=? AND here_day<>?", Math.floor(Date.now() / DAY_MS), day, account, device, day);
   }
 
+  /** What the app on this phone can do. Written down only when it is something else than before. */
+  can(account: string, device: number, can: number): void {
+    this.run("UPDATE devices SET can=? WHERE account=? AND id=? AND can<>?", can, account, device, can);
+  }
+
+  /**
+   * Those of [accounts] with a phone whose app cannot do as much as [can]. A phone that was not in touch for thirty days does not count:
+   * nothing is kept longer for it, so it has missed what came in between anyway, and it must not stand in everybody's way for ever.
+   */
+  older(accounts: string[], can: number): string[] {
+    const since = this.countedDay() - MESSAGE_TTL_MS / DAY_MS;
+    return accounts.filter((a) => this.one("SELECT id FROM devices WHERE account=? AND can<? AND here_day>=? LIMIT 1", a, can, since) !== undefined);
+  }
+
   numbers(): { today: number; now: Sums; days: Day[]; left: number } {
     const all = this.all.bind(this);
     const today = this.countedDay();

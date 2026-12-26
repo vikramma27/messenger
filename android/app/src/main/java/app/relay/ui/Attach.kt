@@ -15,7 +15,6 @@ import android.webkit.MimeTypeMap
 import app.relay.core.Engine
 import app.relay.core.FileKind
 import app.relay.core.FileRow
-import app.relay.core.Settings
 import app.relay.core.Straight
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -29,7 +28,7 @@ import java.io.IOException
  * smaller and leaves out the place, time and camera that phones write into them.
  */
 object Attach {
-    class Picked(val uri: Uri, val kind: Int, val mime: String, val name: String, val size: Long)
+    class Picked(val uri: Uri, val kind: Int, val mime: String, val name: String, val size: Long, /** A picture made of several. */ val moves: Boolean = false)
 
     /** The largest file in a chat: above what the service takes it goes straight from phone to phone. */
     const val LIMIT = Straight.LARGEST
@@ -70,8 +69,11 @@ object Attach {
         else c.contentResolver.query(u, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { if (it.moveToFirst()) { name = it.getString(0).orEmpty(); if (!it.isNull(1)) size = it.getLong(1) } }
         val mime = (if (u.scheme == "file") null else c.contentResolver.getType(u)) ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase()) ?: "application/octet-stream"
         val kind = when { mime.startsWith("image/") && mime != "image/svg+xml" -> FileKind.IMAGE; mime.startsWith("video/") -> FileKind.VIDEO; mime.startsWith("audio/") -> FileKind.AUDIO; else -> FileKind.FILE }
-        return Picked(u, kind, mime, name.take(120), size)
+        return Picked(u, kind, mime, name.take(120), size, mime == "image/gif" || mime == WEBP && runCatching { c.contentResolver.openInputStream(u)?.use { s -> moves(ByteArray(21).also { b -> var n = 0; while (n < b.size) { val k = s.read(b, n, b.size - n); if (k < 0) break; n += k } }) } }.getOrNull() == true)
     }
+
+    /** What the head of a WebP file says: whether it holds several pictures that follow each other. */
+    internal fun moves(head: ByteArray) = head.size > 20 && head.decodeToString(0, 4) == "RIFF" && head.decodeToString(8, 16) == "WEBPVP8X" && head[20].toInt() and 2 != 0
 
     /**
      * Whether the file itself tells where it was taken, as cameras write it into photos and videos. Photos and videos that the
@@ -87,25 +89,92 @@ object Attach {
     fun placedWords(many: Boolean) = if (many) "Some of these go exactly as they are, with the place where they were taken." else "It goes exactly as it is, with the place where it was taken."
 
     /** True for pictures that are sent as they are, frames and all. */
-    fun moving(p: Picked) = p.kind == FileKind.IMAGE && p.mime == "image/gif"
+    fun moving(p: Picked) = p.kind == FileKind.IMAGE && p.moves
 
     suspend fun file(
         c: Context, e: Engine, p: Picked, asDocument: Boolean = false, once: Boolean = false, edits: Edits = Edits(),
-        cut: Shrink.Cut = Shrink.Cut(), most: Long = if (once) BY_SERVICE else LIMIT, share: (Float) -> Unit = {},
+        cut: Shrink.Cut = Shrink.Cut(), hd: Boolean = e.settings.value.bestQuality, most: Long = if (once) BY_SERVICE else LIMIT, share: (Float) -> Unit = {},
     ): FileRow = when {
         asDocument || p.kind == FileKind.FILE -> raw(c, e, p, FileKind.FILE, most = most)
         moving(p) -> raw(c, e, p, FileKind.IMAGE, once, most)
         p.kind == FileKind.IMAGE -> {
-            val b = try { bitmap(c, p.uri, side(e.settings.value)) } catch (x: IOException) { if (words(x) != null) throw x else null } // a format this phone cannot draw
-            if (b != null) image(e, b, e.settings.value, once, edits, c)
+            val b = try { bitmap(c, p.uri, side(hd), least(hd)) } catch (x: IOException) { if (words(x) != null) throw x else null } // a format this phone cannot draw
+            if (b != null) image(e, b, hd, once, edits, c, exact = p.mime in SCREENS)
             else if (once) throw Unsendable(NO_ONCE)
             else raw(c, e, p, FileKind.FILE, most = most)
         }
-        p.kind == FileKind.VIDEO -> video(c, e, p.uri, p.name, once, cut, most, share)
+        p.kind == FileKind.VIDEO -> video(c, e, p.uri, p.name, once, cut, hd, most, share)
         else -> raw(c, e, p, FileKind.AUDIO, most = most)
     }.also { share(1f) }
 
-    private fun side(s: Settings) = if (s.bestQuality) 4096 else 2048
+    private fun side(hd: Boolean) = if (hd) 4096 else 2048
+    private fun least(hd: Boolean) = if (hd) 1440 else 1080
+
+    /**
+     * How large a picture of [w] x [h] goes: [side] on its longer side. A very long one (a page of the screen taken by scrolling, a panorama) keeps
+     * [least] on its shorter side, or nobody could read it; but never more dots than the other phone opens as they are ([CLOSE]), and never longer than the format can be.
+     */
+    internal fun fit(w: Int, h: Int, side: Int, least: Int = 0): Pair<Int, Int> {
+        val long = maxOf(w, h).toDouble(); val short = minOf(w, h).toDouble()
+        val k = minOf(1.0, maxOf(side / long, minOf(least / short, LONGEST / long, kotlin.math.sqrt(CLOSE / (long * short)))))
+        return (w * k).toInt().coerceAtLeast(1) to (h * k).toInt().coerceAtLeast(1)
+    }
+    private const val LONGEST = 16_383
+
+    private const val WEBP = "image/webp"
+    /**
+     * The type of a photo that stands still. Older versions of this app take "image/webp", spelled like that, for a picture that may move: it has no tiny
+     * copy before it is there, and is read anew each time it comes into sight. The spelling makes no difference to anybody else (RFC 2045), and they show it as a photo.
+     */
+    const val STILL = "image/WebP"
+    /** What phones make of their screen and programs draw: where the grounds are quite even it can be kept to the dot in less room than a photo takes. */
+    private val SCREENS = setOf("image/png", WEBP, "image/bmp")
+
+    // Measured with scripts/device/weigh.py on 17 real photos, 27 December 2026. WebP 80 takes 75 % of the room of JPEG 82, as it was before, at 2048 dots, and is as close
+    // to the plain picture (SSIM 0.966 and 0.960). Side by side at full size no difference was seen; three times as large the finest grain is a little smoother.
+    // 75 would take 62 %, but there fur and skin lose their lines. HD at 90 takes 80 % of JPEG 92. AVIF, made on a computer, saved little more for the same
+    // likeness, and phones before Android 12 cannot open it.
+    private const val STANDARD = 80
+    private const val HD = 90
+
+    /** A photo as it goes. [exact]: it is kept to the dot where that takes no more room, as with a code or a plain drawing; a page of the screen takes six times as much that way, and its letters stay sharp in the other. */
+    internal fun pressed(b: Bitmap, hd: Boolean, exact: Boolean = false): ByteArray {
+        fun press(f: Bitmap.CompressFormat, q: Int) = ByteArrayOutputStream().also { if (!b.compress(f, q, it)) throw IOException("the picture cannot be written") }.toByteArray()
+        @Suppress("DEPRECATION") val old = Bitmap.CompressFormat.WEBP
+        val soft = press(if (Build.VERSION.SDK_INT >= 30) Bitmap.CompressFormat.WEBP_LOSSY else old, if (hd) HD else STANDARD)
+        if (!exact || Build.VERSION.SDK_INT < 29) return soft // before Android 10 it could only be made with a loss
+        val same = if (Build.VERSION.SDK_INT >= 30) press(Bitmap.CompressFormat.WEBP_LOSSLESS, 50) else press(old, 100)
+        return if (same.size <= soft.size) same else soft
+    }
+
+    /** About how many bytes a photo has as it usually goes, and in HD. [of]: when only a [part] of it is kept. */
+    class Weight(val usual: Long, val best: Long) { fun of(hd: Boolean, part: Float = 1f) = ((if (hd) best else usual) * part.coerceIn(0f, 1f)).toLong() }
+
+    /**
+     * Found out with a few small pieces at the size they go in: opening a photo of 50 megapixels twice only to name a number would take longer than
+     * sending it, and a copy made small has lost the fine grain that takes most of the room.
+     */
+    suspend fun weigh(c: Context, p: Picked): Weight? = withContext(Dispatchers.IO) {
+        runCatching {
+            fun open() = c.contentResolver.openInputStream(p.uri) ?: throw FileNotFoundException("no file")
+            val whole = bounds(::open) ?: throw IOException("not an image"); val exact = p.mime in SCREENS
+            suspend fun of(hd: Boolean): Long {
+                val (w, h) = fit(whole.first, whole.second, side(hd), least(hd)); val dots = w.toLong() * h
+                val some = if (dots > SMALL) pieces(::open, w, h) else emptyList()
+                val all = some.ifEmpty { listOf(bitmap(c, p.uri, minOf(1024, side(hd)))) }.map(::paper)
+                val most = if (exact && w == whole.first && p.size > 0) p.size else Long.MAX_VALUE // kept to the dot it never takes more than it does now
+                return minOf(most, all.sumOf { pressed(it, hd, exact).size.toLong() } * dots / all.sumOf { it.width.toLong() * it.height })
+            }
+            Weight(of(false), of(true))
+        }.getOrNull()
+    }
+    /** Up to so many dots the whole picture is tried. */
+    private const val SMALL = 700_000L
+
+    /** How long a video is, in milliseconds; 0 when nobody can say. */
+    suspend fun length(c: Context, u: Uri): Long = withContext(Dispatchers.IO) {
+        runCatching { MediaMetadataRetriever().use { it.setDataSource(c, u); it.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLong() } }.getOrNull() ?: 0
+    }
 
     /** What the person drew, wrote, blurred, turned and cut on a photo. It stays in layers until it is sent. */
     class Edits(val look: PhotoEdit = PhotoEdit())
@@ -116,10 +185,12 @@ object Attach {
     /** On white, if parts of it are nothing: JPEG knows no "nothing" and makes it black. */
     fun paper(b: Bitmap): Bitmap = if (!b.hasAlpha()) b else Bitmap.createBitmap(b.width, b.height, Bitmap.Config.ARGB_8888).also { android.graphics.Canvas(it).apply { drawColor(android.graphics.Color.WHITE); drawBitmap(b, 0f, 0f, null) }; it.setHasAlpha(false) }
 
-    suspend fun image(e: Engine, source: Bitmap, s: Settings, once: Boolean = false, edits: Edits = Edits(), c: Context? = null): FileRow = withContext(Dispatchers.Default) {
+    /** [exact]: it may well be a page of a screen or a drawing, so it is tried whether it can stay as it is, to the dot. */
+    suspend fun image(e: Engine, source: Bitmap, hd: Boolean, once: Boolean = false, edits: Edits = Edits(), c: Context? = null, exact: Boolean = false): FileRow = withContext(Dispatchers.Default) {
         val flat = paper(flat(source, edits))
         c?.let { room(it, flat.width.toLong() * flat.height / 2) }
-        e.media.prepare(FileKind.IMAGE, "image/jpeg", width = flat.width, height = flat.height, thumb = thumb(flat), once = once) { flat.compress(Bitmap.CompressFormat.JPEG, if (s.bestQuality) 92 else 82, it) }
+        val made = pressed(flat, hd, exact)
+        e.media.prepare(FileKind.IMAGE, STILL, width = flat.width, height = flat.height, thumb = thumb(flat), once = once) { it.write(made) }
     }
 
     /** A square picture for a person or a group. */
@@ -130,17 +201,18 @@ object Attach {
         e.media.prepare(FileKind.IMAGE, "image/jpeg", width = 512, height = 512) { square.compress(Bitmap.CompressFormat.JPEG, 85, it) }
     }
 
-    /** Decoded at most [side] on its longer side: a big photo never lands in memory at full size. */
-    suspend fun bitmap(c: Context, u: Uri, side: Int): Bitmap = withContext(Dispatchers.IO) {
+    /** Decoded at most [side] on its longer side ([least]: see [fit]): a big photo never lands in memory at full size. */
+    suspend fun bitmap(c: Context, u: Uri, side: Int, least: Int = 0): Bitmap = withContext(Dispatchers.IO) {
         if (Build.VERSION.SDK_INT >= 28) ImageDecoder.decodeBitmap(ImageDecoder.createSource(c.contentResolver, u)) { d, info, _ ->
             d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-            val k = side.toFloat() / maxOf(info.size.width, info.size.height)
-            if (k < 1) d.setTargetSize((info.size.width * k).toInt().coerceAtLeast(1), (info.size.height * k).toInt().coerceAtLeast(1))
+            val (w, h) = fit(info.size.width, info.size.height, side, least)
+            if (w < info.size.width || h < info.size.height) d.setTargetSize(w, h)
         } else {
             fun open() = c.contentResolver.openInputStream(u) ?: throw FileNotFoundException("no file")
-            val b = decode(::open, side, CLOSE, longer = true) ?: throw IOException("not an image")
+            val (fw, fh) = bounds(::open)?.let { fit(it.first, it.second, side, least) } ?: throw IOException("not an image")
+            val b = decode(::open, maxOf(fw, fh), CLOSE, longer = true) ?: throw IOException("not an image")
             val turn = open().use { when (ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1)) { 3, 4 -> 180; 5, 6 -> 90; 7, 8 -> 270; else -> 0 } }
-            val k = minOf(1f, side.toFloat() / maxOf(b.width, b.height))
+            val k = minOf(1f, maxOf(fw, fh).toFloat() / maxOf(b.width, b.height))
             Bitmap.createBitmap(b, 0, 0, b.width, b.height, Matrix().apply { postScale(k, k); postRotate(turn.toFloat()) }, true)
         }
     }
@@ -181,9 +253,9 @@ object Attach {
     }
 
     /** Videos are made smaller first: 720p, without the place where they were taken. */
-    suspend fun video(c: Context, e: Engine, u: Uri, name: String, once: Boolean = false, cut: Shrink.Cut = Shrink.Cut(), most: Long = if (once) BY_SERVICE else LIMIT, share: (Float) -> Unit = {}): FileRow {
+    suspend fun video(c: Context, e: Engine, u: Uri, name: String, once: Boolean = false, cut: Shrink.Cut = Shrink.Cut(), hd: Boolean = e.settings.value.bestQuality, most: Long = if (once) BY_SERVICE else LIMIT, share: (Float) -> Unit = {}): FileRow {
         room(c, 0)
-        val small = try { Shrink.video(c, u, e.settings.value.bestQuality, cut) { share(it * 0.95f) } } catch (x: IOException) { throw Unsendable(words(x) ?: BAD_VIDEO, x) }
+        val small = try { Shrink.video(c, u, hd, cut) { share(it * 0.95f) } } catch (x: IOException) { throw Unsendable(words(x) ?: BAD_VIDEO, x) }
         try {
             tooLarge(c, small.length(), video = true, most = most)?.let { throw Unsendable(it) }
             return withContext(Dispatchers.IO) {

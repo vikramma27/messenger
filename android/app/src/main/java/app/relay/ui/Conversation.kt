@@ -629,7 +629,7 @@ fun rememberSaver(): Saver {
     val c = LocalContext.current
     var all by rememberSaveable { mutableStateOf(longArrayOf()) } // by number: the phone may be turned, or the app ended, while a place is chosen
     suspend fun rows(ids: LongArray) = a.engine.tx { ids.toList().mapNotNull { file(it) } }.filter { it.path != null }
-    fun fileName(f: FileRow) = f.name.ifEmpty { (when (f.kind) { FileKind.IMAGE -> "photo"; FileKind.VIDEO -> "video"; FileKind.VOICE -> "voice"; else -> "file" }) + "-${f.id}." + (android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(f.mime) ?: "bin") }
+    fun fileName(f: FileRow) = f.name.ifEmpty { (when (f.kind) { FileKind.IMAGE -> "photo"; FileKind.VIDEO -> "video"; FileKind.VOICE -> "voice"; else -> "file" }) + "-${f.id}." + (android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(f.mime.lowercase()) ?: "bin") }
     suspend fun write(f: FileRow, u: Uri) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { (c.contentResolver.openOutputStream(u, "w") ?: throw java.io.IOException()).use { o -> a.engine.media.open(f).use { it.copyTo(o, 1 shl 16) } } }
     fun unmake(u: Uri) { runCatching { android.provider.DocumentsContract.deleteDocument(c.contentResolver, u) } }
     val one = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { u ->
@@ -647,7 +647,7 @@ fun rememberSaver(): Saver {
         if (t != null) a.run {
             val folder = android.provider.DocumentsContract.buildDocumentUriUsingTree(t, android.provider.DocumentsContract.getTreeDocumentId(t))
             val list = rows(ids)
-            val n = saveAll(list, { f -> android.provider.DocumentsContract.createDocument(c.contentResolver, folder, f.mime, fileName(f)) }, { f, u -> write(f, u) }, { unmake(it) })
+            val n = saveAll(list, { f -> android.provider.DocumentsContract.createDocument(c.contentResolver, folder, f.mime.lowercase(), fileName(f)) }, { f, u -> write(f, u) }, { unmake(it) })
             say(savedWords(n, ids.size))
         }
     }
