@@ -12,19 +12,17 @@ import android.provider.Settings.EXTRA_CHANNEL_ID
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.ui.semantics.selected
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -38,6 +36,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.clickable
@@ -58,11 +59,15 @@ fun SettingsPage(section: String) {
     val nav = LocalNav.current
     val a = LocalActs.current
     val s by a.engine.settings.collectAsStateWithLifecycle()
+    val online by a.engine.online.collectAsStateWithLifecycle()
     fun set(f: (Settings) -> Settings) { a.run { engine.save(f) } }
     val title = when (section) { "privacy" -> "Privacy"; "chats" -> "Chats"; "notifications" -> "Notifications"; "calls" -> "Calls"; "recording" -> "Recording calls"; "delivery" -> "Connection"; "assistant" -> "Assistant"; "look" -> "Text size and look"; "storage" -> "Storage and data"; "about" -> "About"; else -> "Settings" }
-    val sign = when (section) { "privacy" -> R.drawable.ic_shield_person; "chats" -> R.drawable.ic_chat_bubble; "notifications" -> R.drawable.ic_notifications; "calls" -> R.drawable.ic_call; "recording" -> R.drawable.ic_record; "delivery" -> R.drawable.ic_sync; "assistant" -> R.drawable.ic_assist; "look" -> R.drawable.ic_access; "storage" -> R.drawable.ic_storage; "about" -> R.drawable.ic_info; else -> R.drawable.ic_settings }
-    PlaceStage(title, Ui.c.dyes[4], Figure.Icon(sign), onBack = { nav.back() }, woven = true) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = HEM_ROOM, bottom = 32.dp).safeBottom(), Arrangement.spacedBy(12.dp)) {
+    val sign = when (section) { "privacy" -> R.drawable.ic_shield_person; "chats" -> R.drawable.ic_chat_bubble; "notifications" -> if (s.notify) R.drawable.ic_notifications else R.drawable.ic_notifications_off; "calls" -> R.drawable.ic_call; "recording" -> R.drawable.ic_record; "delivery" -> if (online == Online.OFF) R.drawable.ic_wifi_off else R.drawable.ic_sync; "assistant" -> R.drawable.ic_assist; "look" -> R.drawable.ic_access; "storage" -> R.drawable.ic_storage; "about" -> R.drawable.ic_info; else -> R.drawable.ic_settings }
+    val cloth = rememberCloth(); val dye = Ui.c.dyes[4]
+    // What is switched off here is said by the sign in the cloth, too: a wave runs through it, and another one is woven in.
+    val known = remember { intArrayOf(sign) }; LaunchedEffect(sign) { if (known[0] != sign) { known[0] = sign; cloth.pluck() } }
+    PlaceStage(title, dye, Figure.Icon(sign), cloth = cloth, onBack = { nav.back() }, woven = true) {
+        Threaded(cloth, dye.solid, inside = PaddingValues(top = HEM_ROOM, bottom = 32.dp), gap = 12.dp) {
             when (section) {
                 "privacy" -> PrivacyPart(s, ::set)
                 "chats" -> ChatsPart(s, ::set)
@@ -92,13 +97,19 @@ private fun Overview(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     val light = rememberLightChange()
     me?.let { m -> Dyed(m.id) {
         val ink = Ui.dye.onCloth
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(Shape.l).cloth(Ui.dye.cloth).clickable(onClickLabel = "Change your profile") { nav.go(Page.Profile) }.padding(20.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
-            Avatar(m.id, m.name, m.picture, 64.dp)
-            Column(Modifier.weight(1f)) { Say(m.name, Type.title, color = ink, lines = 2); Say("@${m.handle}", Type.bodySmall, color = ink, lines = 1); Say("${Ui.dye.name} thread", Type.bodySmall, color = ink, lines = 1) }
-            Glyph(R.drawable.ic_edit, tint = ink)
+        val handle = "@${m.handle}"; val measure = rememberTextMeasurer(); val here = LocalDensity.current; val plain = Type.bodySmall
+        val long = remember(handle, here, plain) { with(here) { measure.measure(handle, plain, maxLines = 1, softWrap = false).size.width.toDp() } }
+        val words = @Composable { at: Modifier -> Column(at) { Say(m.name, Type.title, color = ink, lines = 2); Whole(handle, plain, color = ink); Say("${Ui.dye.name} thread", plain, color = ink, lines = 2) } }
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp).tied().clip(Shape.l).cloth(Ui.dye.cloth).clickable(onClickLabel = "Change your profile") { nav.go(Page.Profile) }.padding(20.dp)) {
+            // A handle is one word: where it has no room between the face and the pencil, these two stand above and the words take the whole card.
+            if (long < maxWidth - 64.dp - 24.dp - 32.dp) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) { Avatar(m.id, m.name, m.picture, 64.dp); words(Modifier.weight(1f)); Glyph(R.drawable.ic_edit, tint = ink) }
+            else Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
+                Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) { Avatar(m.id, m.name, m.picture, 64.dp); Glyph(R.drawable.ic_edit, tint = ink) }
+                words(Modifier.fillMaxWidth())
+            }
         }
     } }
-    Segment(listOf("Day", "Night", "Device"), when (s.theme) { Theme.LIGHT -> 0; Theme.SYSTEM -> 2; else -> 1 }, Modifier.padding(horizontal = 16.dp)) { i -> listOf(Theme.LIGHT, Theme.DARK, Theme.SYSTEM)[i].let { t -> light(t) { set { it.copy(theme = t) } } } }
+    Segment(listOf("Day", "Night", "Device"), when (s.theme) { Theme.LIGHT -> 0; Theme.SYSTEM -> 2; else -> 1 }, Modifier.padding(horizontal = 16.dp).tied(at = Dp.Unspecified)) { i -> listOf(Theme.LIGHT, Theme.DARK, Theme.SYSTEM)[i].let { t -> light(t) { set { it.copy(theme = t) } } } }
     Card {
         Item("Text size and look", if (s.textScale == 1f) "Movement, black screen, vibration" else "${(s.textScale * 100).toInt()} % text size", R.drawable.ic_access, onClick = go("look")); Line()
         Item("Chats", "Typing, stickers, disappearing messages", R.drawable.ic_chat_bubble, onClick = go("chats")); Line()
