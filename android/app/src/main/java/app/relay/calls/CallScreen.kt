@@ -615,14 +615,14 @@ private fun Everybody(c: Call, onClose: () -> Unit) = Sheet(onClose, own = true)
 
 /** Tells the call how large this picture of somebody is on the screen, as long as its page can be seen: nobody sends more than is shown. [most]: its size, when it only changes for moments. */
 @Composable
-internal fun Modifier.watching(track: Any?, most: Int = 0): Modifier {
-    val calls = LocalActs.current.graph.calls
+internal fun Modifier.watching(track: Any?, shows: ((Any, Any?, Int) -> Unit)?, most: Int = 0): Modifier {
+    if (shows == null) return this
     val me = remember { Any() }
     val seen = awake()
     var px by remember { mutableStateOf(0) }
     val size = if (most > 0) most else px
-    LaunchedEffect(track, seen, size) { calls.shows(me, if (seen) track else null, size) }
-    DisposableEffect(me) { onDispose { calls.shows(me, null, 0) } }
+    LaunchedEffect(track, seen, size) { shows(me, if (seen) track else null, size) }
+    DisposableEffect(me) { onDispose { shows(me, null, 0) } }
     return if (most > 0) this else onSizeChanged { px = maxOf(it.width, it.height) }
 }
 
@@ -633,6 +633,7 @@ internal fun Film(t: Any?, mirror: Boolean, modifier: Modifier) = AndroidView({ 
 @Composable
 private fun Films(c: Call, live: List<Seat>, wide: Boolean, under: Dp, head: Dp, foot: Dp, room: Dp, open: Boolean) {
     val mine = LocalActs.current.graph.calls.room?.self
+    val shows = LocalActs.current.graph.calls::shows
     val film = LocalFilm.current
     if (live.size <= 1) {
         val s = live.firstOrNull()
@@ -652,7 +653,7 @@ private fun Films(c: Call, live: List<Seat>, wide: Boolean, under: Dp, head: Dp,
                     if (!seen && free >= 190.dp) Say(pictureless(c, s), Type.body, color = Ui.dye.onCloth, align = TextAlign.Center)
                 }
             }
-            if (seen) film(s.picture, false, Modifier.watching(s.picture).fillMaxSize().semantics { contentDescription = "Video of ${s.name}" })
+            if (seen) film(s.picture, false, Modifier.watching(s.picture, shows).fillMaxSize().semantics { contentDescription = "Video of ${s.name}" })
             if (c.camera) Corner(under, head) {
                 film(mine, c.front, Modifier.fillMaxSize().semantics { contentDescription = if (s.unsent) "Your own video, paused for the others" else "Your own video" })
                 if (s.unsent) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)).testTag("own-paused"), Alignment.Center) { Glyph(R.drawable.ic_videocam_off, size = 28.dp, tint = Color.White) }
@@ -677,7 +678,7 @@ private fun Films(c: Call, live: List<Seat>, wide: Boolean, under: Dp, head: Dp,
         val voice = s?.voice ?: c.voice; val dye = filmDye(s?.who ?: "me")
         Box(Modifier.weight(1f).fillMaxHeight().background(Color(0xFF1B1A20)).voiceFrame(voice, dye, 0.dp, 3.dp), Alignment.Center) {
             val on = if (s == null) c.camera else s.camera && s.picture != null
-            if (on) film(if (s == null) mine else s.picture, s == null && c.front, (if (s != null) Modifier.watching(s.picture, most) else Modifier).fillMaxSize())
+            if (on) film(if (s == null) mine else s.picture, s == null && c.front, (if (s != null) Modifier.watching(s.picture, shows, most) else Modifier).fillMaxSize())
             else { // a face stands whole in what can be seen of its part, between the name of the call and the buttons; where that is too little, the name alone says who it is
                 val above = if (n == 0 && !tight) head else 0.dp; val below = if (tight) 30.dp + (if (n == rows.lastIndex) lift - 8.dp else 0.dp) else if (n == rows.lastIndex) (lift - 8.dp).coerceAtLeast(0.dp) else 0.dp
                 val free = tall / rows.size - above - below
@@ -843,7 +844,7 @@ internal fun Small(c: Call) = Box(Modifier.fillMaxSize().background(Ui.dye.cloth
     val loud = filmed.firstOrNull { it.voice.speaks }?.who
     LaunchedEffect(loud) { if (loud != null && filmed.none { it.who == last && it.voice.speaks }) last = loud }
     val s = filmed.firstOrNull { it.who == last } ?: filmed.firstOrNull()
-    if (s != null) Film(s.picture, false, Modifier.watching(s.picture).fillMaxSize())
+    if (s != null) Film(s.picture, false, Modifier.watching(s.picture, LocalActs.current.graph.calls::shows).fillMaxSize())
     else Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) { Avatar(c.key, c.name, c.face, 56.dp, group = c.group); Text(if (c.sharing) "Sharing your screen" else status(c).substringBefore(" ·"), color = Color.White, style = Type.caption) }
     c.table?.takeIf { !it.mine && c.atTable != it.room }?.let { Text("Asked to play", Modifier.align(Alignment.BottomCenter).padding(6.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.5f)).padding(horizontal = 8.dp, vertical = 2.dp), color = Color.White, style = Type.caption) }
     if (c.sharing && s != null) Box(Modifier.align(Alignment.TopStart).padding(6.dp).size(10.dp).clip(Shape.full).background(Ui.c.danger).semantics { contentDescription = "Sharing your screen" })

@@ -117,6 +117,8 @@ class RoomActs(
     val page: () -> Unit = {},
     val resume: () -> Unit = {},
     val fit: (Int) -> Unit = {},
+    /** Hears of every picture of somebody that is on the screen ([Calls.shows]). */
+    val shows: ((Any, Any?, Int) -> Unit)? = null,
     /** The sound comes from the loudspeaker. */
     val loud: Boolean = false,
     val unshare: () -> Unit = {},
@@ -357,7 +359,7 @@ private fun Tile(c: Call, s: Seat?, me: Me, card: RoomCard?, controls: Boolean, 
             },
             Alignment.Center,
         ) { Avatar(who, name, s?.avatar ?: me.avatar.takeIf { s == null }, small * 0.62f, Modifier.testTag("tile-face").semantics { hideFromAccessibility() }) }
-        if (filmed) LocalFilm.current(picture, s == null && c.front, (if (s != null) Modifier.watching(picture) else Modifier).then(if (lift > 0.dp) Modifier.offset(y = -lift).fillMaxWidth().requiredHeight(tileH + lift * 2) else Modifier.fillMaxSize())) // higher than its place, so that nothing is empty below
+        if (filmed) LocalFilm.current(picture, s == null && c.front, (if (s != null) Modifier.watching(picture, acts.shows) else Modifier).then(if (lift > 0.dp) Modifier.offset(y = -lift).fillMaxWidth().requiredHeight(tileH + lift * 2) else Modifier.fillMaxSize())) // higher than its place, so that nothing is empty below
         // The light of whose turn it is falls in from the top of their picture.
         if (active) Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(color.copy(alpha = 0.30f), Color.Transparent), 0f, with(androidx.compose.ui.platform.LocalDensity.current) { (tileH * 0.35f).toPx() })))
         if (state != null) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (filmed) 0.45f else 0.18f)), Alignment.Center) {
