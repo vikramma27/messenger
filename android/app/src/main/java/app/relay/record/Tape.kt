@@ -46,11 +46,12 @@ class Now(val call: String, val taping: Taping) {
 
 /** Records calls on this phone: decides when, keeps the list and the files together, closes what an ended app left open. [look], [hand] and [end] are for the main thread. */
 class Tape(private val graph: Graph, private val shelf: Shelf = PhoneShelf(graph.app), private val coder: () -> SoundCoder = ::AacCoder,
-    private val films: (ReelWriter, () -> Long, () -> Boolean, () -> Unit) -> Film? = { w, time, rests, failed -> GlFilm.of(graph.app, w, time, rests, failed) }) {
+    private val films: (ReelWriter, () -> Long, () -> Boolean, () -> Unit) -> Film? = { w, time, rests, failed -> GlFilm.of(graph.app, w, time, rests, failed) },
+    private val listens: (Graph) -> Listen = { Listen(it) }) {
     val now = MutableStateFlow<Now?>(null)
     val lasting get() = shelf.lasting
     /** Plays them. */
-    val listen by lazy { Listen(graph) }
+    val listen by lazy { listens(graph) }
     private val scope = graph.scope
     private val e: Engine get() = graph.engine
     /** What the person chose with the key in the call: counts for this call, over the settings. */

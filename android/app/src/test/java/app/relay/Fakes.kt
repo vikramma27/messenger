@@ -146,3 +146,20 @@ class FakeFilm(private val w: app.relay.record.ReelWriter, private val time: () 
     override fun show(all: List<app.relay.record.Shown>) { shown = all }
     override fun stop() { stopped = true }
 }
+
+/** Plays a recording as far as a test needs it: it knows its length and goes where it is told. */
+class ReelPlayback(open: () -> java.nio.channels.SeekableByteChannel) : app.relay.ui.Playback() {
+    val seeks = ArrayList<Long>()
+    @Volatile var released = false
+    init { open().use { x -> check(x.size() > 0) }; ready = true; aspect = 9f / 16; length = 0 }
+    fun long(ms: Long) { length = ms }
+    fun to(ms: Long) { at = ms }
+    override fun play() { playing = true; ended = false }
+    override fun pause() { playing = false }
+    override fun seek(to: Long) { at = to; seeks += to }
+    override fun speed(x: Float) { speed = x }
+    override fun loop(on: Boolean) { loop = on }
+    override fun mute(on: Boolean) { muted = on }
+    override fun surface(s: android.view.Surface?) = Unit
+    override fun release() { released = true; playing = false }
+}

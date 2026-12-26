@@ -133,7 +133,7 @@ open class BenchGraph(app: Application, val phone: Phone, private val studio: Fa
     val reels = RecordShelf(File(phone.root, "recordings"))
     val films = java.util.concurrent.CopyOnWriteArrayList<FakeFilm>()
     @Volatile var canFilm = true
-    override val tape by lazy { Tape(this, reels, ::PlainCoder) { w, time, rests, failed -> if (canFilm) FakeFilm(w, time, rests, failed).also { films += it } else null } }
+    override val tape by lazy { Tape(this, reels, ::PlainCoder, { w, time, rests, failed -> if (canFilm) FakeFilm(w, time, rests, failed).also { films += it } else null }, { g -> app.relay.record.Listen(g) { _, open -> ReelPlayback(open) } }) }
     /** Google's wake-up signal, played by a test: off unless a test switches it on (then the app behaves as with Google services). */
     override val pusher = FakePush()
     /** The person's Google Drive is a folder of this computer. A test says whether this phone has Google at all. */
