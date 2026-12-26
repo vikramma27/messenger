@@ -108,6 +108,8 @@ internal class WonThread(val from: Offset, val to: Offset, val dye: Color) { val
 internal class Flights {
     var stage: LayoutCoordinates? = null
     var board: LayoutCoordinates? = null
+    /** What of the board's place the board itself takes, in pixels, where it does not fill it: the picture of the finished board shows only that. */
+    var framed by mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
     val posts = HashMap<Int, LayoutCoordinates>()
     val now = mutableStateListOf<WonThread>()
 

@@ -113,3 +113,5 @@ are in `MomentsTest`; the clock itself is in `RingTest`, the free board after th
 | The end of four, a high board | the ribbons give way, a board higher than wide is shown smaller in its frame, and it is whole; nothing fades over it | atTheEndTheGameComesFirst |
 | Many facts beside the finished board | what is higher than the board is left out; the scene has said it | theWayOnIsInSight |
 | The low row at the end | plates and buttons keep to the upper and the lower third of a picture | atTheEndTheGameComesFirst |
+| A board that does not fill its place (Twofold on a tablet) | the picture of the finished board shows the tray alone, not the empty page around it | aTrayFillsItsPicture |
+| Homeward on the smallest phone, letters at 200 %, a piece to choose | both lines on the card of the die are whole | homewardHasABoardOnTheSmallestPhoneWithTheLargestLetters |

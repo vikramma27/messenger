@@ -499,6 +499,7 @@ private fun androidx.compose.foundation.layout.BoxScope.LowPlate(
     c: Call, s: Seat?, called: String, card: RoomCard?, color: Color, active: Boolean, high: Dp, across: Dp, wide: Dp, controls: Boolean, timed: Boolean, more: Int, flagged: Boolean, corner: Boolean, acts: RoomActs,
 ) {
     val p = Ui.c; val here = LocalDensity.current; val ruler = rememberTextMeasurer(16)
+    val bar = !controls && across < 84.dp // on the narrowest pictures the plate is a bar across the whole foot: only so a longer name is whole
     val seat = card?.seat ?: -1; val ink = if (active) Color.White else p.text; val ground = if (active) color else p.surface.copy(alpha = 0.92f)
     val muted = s?.muted == true || s == null && c.muted
     val text = answerWords(c).takeIf { controls && !timed } ?: called
@@ -512,12 +513,11 @@ private fun androidx.compose.foundation.layout.BoxScope.LowPlate(
     val mark = if (seat >= 0) minOf(high - 4.dp, 20.dp) else 0.dp
     val probe = app.relay.games.digitsOf(20.dp); val score = card?.points
     fun number(h: Dp) = h * (app.relay.games.places(score!!) * probe.step / probe.high)
-    val sizes = listOf(24.dp, 20.dp, 17.dp, 15.dp, 13.dp).filter { it * 1.35f <= high }
+    val sizes = listOf(24.dp, 20.dp, 17.dp, 15.dp, 13.dp).filter { it * 1.35f <= high - if (bar) 2.dp else 0.dp }
     // What stands on the plate beside the name, and what of the picture is left for it.
     val said = remember(now, note) { with(here) { ruler.measure(note, Type.meta, softWrap = false, maxLines = 1, density = now).size.width.toDp() } }
     val named = remember(now, text) { with(here) { ruler.measure(text, name.copy(fontSize = name.fontSize * least), softWrap = false, maxLines = 1, density = now).size.width.toDp() } }
-    val bar = !controls && across < 84.dp // on the narrowest pictures the plate is a bar across the whole foot: only so a longer name is whole
-    val plain = wide - (if (bar) 6.dp else 13.dp) - if (muted) 16.dp else 0.dp
+    val plain = wide - (if (bar) 8.dp else 13.dp) - if (muted) 16.dp else 0.dp
     fun fits(free: Dp): Dp? = if (score != null) sizes.firstOrNull { number(it) <= free } else if (note.isNotEmpty() && said <= free) 0.dp else null
     // The sign alone hides least: it goes up into the corner where that lets the name and the number stand together, or the name be whole.
     // On all narrow pictures alike, so that four of them side by side look the same.
@@ -540,7 +540,7 @@ private fun androidx.compose.foundation.layout.BoxScope.LowPlate(
         Row(
             (if (bar) Modifier.align(Alignment.BottomStart).fillMaxWidth() else Modifier.align(Alignment.BottomStart).padding(horizontal = 5.dp, vertical = minOf(5.dp, high / 5)).widthIn(max = wide)).height(high).testTag("tile-plate").clip(if (bar) androidx.compose.ui.graphics.RectangleShape else Shape.s).background(ground)
                 .then(if (controls && !timed) Modifier.clickable(onClickLabel = "Open the call page", onClick = acts.page) else Modifier)
-                .padding(start = if (seat >= 0 && !up || bar) 3.dp else 7.dp, end = if (bar) 3.dp else 6.dp),
+                .padding(start = if (seat >= 0 && !up || bar) if (bar) 4.dp else 3.dp else 7.dp, end = if (bar) 4.dp else 6.dp, bottom = if (bar) 2.dp else 0.dp), // the frame of a turn and of the winner lies on its foot
             if (bar) Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally) else Arrangement.spacedBy(4.dp), Alignment.CenterVertically,
         ) {
             if (seat >= 0 && !up) sign()

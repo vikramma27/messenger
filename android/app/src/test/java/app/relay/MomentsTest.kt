@@ -500,6 +500,13 @@ class MomentsTest {
     @Config(qualifiers = "w360dp-h740dp-xhdpi") @Test fun fourNamesAreWholeOnANarrowPhone() = named()
     @Config(qualifiers = "w412dp-h892dp-xhdpi") @Test fun fourNamesAreWholeWithLargeLetters() { on.letters = 1.3f; named() }
 
+    /** The tray of Twofold keeps to the middle of its place on a tablet: its picture at the end was a small tray on a large white sheet. */
+    @Config(qualifiers = "w800dp-h1280dp-mdpi") @Test fun aTrayFillsItsPicture() {
+        begin(); sit(ends.toMap().getValue("pairs-draw")); shot("tray"); val b = box("board-small"); val page = load("tray")
+        fun wood(x: Float, y: Float) = page.getPixel((b.left + b.width * x).toInt(), (b.top + b.height * y).toInt()).let { android.graphics.Color.red(it) - android.graphics.Color.blue(it) > 40 }
+        for ((x, y) in listOf(0.5f to 0.07f, 0.5f to 0.93f, 0.15f to 0.5f, 0.85f to 0.5f)) assertTrue("no wood at $x, $y of the picture", wood(x, y))
+    }
+
     private fun wayOn() {
         val wrong = ArrayList<String>()
         for ((name, t) in ends + ("homeward-four" to fourHome)) {
@@ -625,6 +632,12 @@ class MomentsTest {
     @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun homewardHasABoardOnTheSmallestPhoneWithTheLargestLetters() {
         on.letters = 2f; begin(); fun high() = rule.onNodeWithTag("board", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.height / rule.density.density
         sit(homes(3, 1, 0, 2)); shot("b-largest-homeward-free"); val free = high()
+        // The second line on the card of the die was cut at its lower edge.
+        for (n in rule.onAllNodes(hasAnyAncestor(hasTestTag("controls")), useUnmergedTree = true).fetchSemanticsNodes(false).filter { SemanticsActions.GetTextLayoutResult in it.config }) {
+            val laid = ArrayList<androidx.compose.ui.text.TextLayoutResult>().also { n.config[SemanticsActions.GetTextLayoutResult].action?.invoke(it) }.first(); val said = n.config[SemanticsProperties.Text].joinToString { it.text }
+            val size = with(laid.layoutInput.density) { laid.layoutInput.style.fontSize.toPx() } / rule.density.density
+            assertTrue("\"$said\" is cut", !laid.didOverflowHeight && laid.multiParagraph.height <= n.size.height + 2 && n.boundsInRoot.height >= n.size.height - 1); assertTrue("\"$said\" has letters of $size dp", size >= 11f)
+        }
         start(20_000); shot("b-largest-homeward-clock"); val timed = high()
         assertTrue("the board is $free dp high, with a clock $timed", free >= 170f && timed >= 170f)
     }

@@ -2,6 +2,7 @@ package app.relay.games
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -142,12 +143,15 @@ fun TurnClock(now: ClockNow, kind: String, modifier: Modifier) {
             weave(kind, whole, rest, light, c.lineStrong, c.text2, mine, still, CLOCK_SIDE.toPx() * fs)
         }
         // The seconds, at the end of the weft, in their ring: words for those who need them, not colour alone.
-        Box(Modifier.width(CLOCK_SIDE * fs).fillMaxHeight().align(Alignment.CenterEnd).testTag("seconds"), Alignment.Center) {
+        BoxWithConstraints(Modifier.width(CLOCK_SIDE * fs).fillMaxHeight().align(Alignment.CenterEnd).testTag("seconds"), Alignment.Center) {
             val rush = phase == Phase.RUSH
-            Canvas(Modifier.fillMaxSize()) { val rest = clock.rest(clock.frame); ring(if (phase == Phase.COUNT) 1f else rest.toFloat() / whole, light, c.lineStrong, if (rush) 0.22f else if (phase == Phase.UP) 0.12f else 0f, mine) }
+            // In a low line the ring is small: the seconds stay inside it, and the word stands there without it.
+            val inner = minOf(maxWidth, maxHeight) - 6.dp; val word = phase == Phase.UP && inner < 32.dp * LocalDensity.current.fontScale
+            val most = with(LocalDensity.current) { (inner * 0.62f).coerceAtLeast(11.dp).toSp() }
+            if (!word) Canvas(Modifier.fillMaxSize()) { val rest = clock.rest(clock.frame); ring(if (phase == Phase.COUNT) 1f else rest.toFloat() / whole, light, c.lineStrong, if (rush) 0.22f else if (phase == Phase.UP) 0.12f else 0f, mine) }
             Whole(
                 if (phase == Phase.UP) "Time" else "$secs",
-                (if (phase == Phase.UP) Type.meta else Type.label).copy(fontWeight = FontWeight.Bold, textAlign = TextAlign.Center),
+                (if (phase == Phase.UP) Type.meta else Type.label.let { if (it.fontSize > most) it.copy(fontSize = most) else it }).copy(fontWeight = FontWeight.Bold, textAlign = TextAlign.Center),
                 Modifier.padding(horizontal = 6.dp).graphicsLayer {
                     if (still || !rush) return@graphicsLayer
                     val f = 1f - ((clock.rest(clock.frame) % 1000 + 1000) % 1000) / 1000f // 0 at a second's start

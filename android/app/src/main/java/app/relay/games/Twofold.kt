@@ -483,8 +483,9 @@ fun Twofold(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
                         val plum = gameDye("pairs")
                         val geo = remember(w, h, n, rotation) { TrayGeo(w, h, n, density.density, rotation) }
                         val cloths = remember(geo.cardW, geo.cardH, c.dark, plum) { Cloths(geo.cardW, geo.cardH, density.density, plum.cloth, plum.onCloth, c.dark) }
-                        val here = remember(geo, cloths) { Tray(geo, cloths) }
-                        SideEffect { if (tray !== here) tray = here }
+                        val here = remember(geo, cloths) { Tray(geo, cloths) }; val flights = LocalFlights.current
+                        // The tray keeps to the middle of its place: the picture of it at the end shows the tray with its shadow and no empty page around it.
+                        SideEffect { if (tray !== here) tray = here; flights?.framed = geo.area.inflate(geo.rim * 2f) }
                         Wood(geo, found, dyes)
                         LaunchedEffect(cloths, dealt) { if (dealt) withContext(Dispatchers.Default) { cloths.all() } }
                         // The cloths that lie still: drawn again only when the table changes or a hand takes one.

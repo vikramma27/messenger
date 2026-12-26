@@ -49,6 +49,8 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
@@ -97,8 +99,17 @@ internal val LocalEndFeet = compositionLocalOf<(@Composable (Color) -> Unit)?> {
 /** The great scene still plays over it: what turns over there waits. */
 internal val LocalEndHeld = compositionLocalOf { false }
 
-/** What the board looked like when the game was over: drawn again from the same drawing, [size] pixels large, on the [ground] of the page. */
-internal class BoardPrint(val layer: GraphicsLayer, val size: IntSize, val ground: Color)
+/** What the board looked like when the game was over: drawn again from the same drawing, [size] pixels large from the point [from] of it, on the [ground] of the page. */
+internal class BoardPrint(val layer: GraphicsLayer, val size: IntSize, val ground: Color, private val from: Offset = Offset.Zero) {
+    fun draw(on: DrawScope, at: Offset, by: Float) = with(on) {
+        translate(at.x, at.y) { scale(by, by, Offset.Zero) { clipRect(0f, 0f, this@BoardPrint.size.width.toFloat(), this@BoardPrint.size.height.toFloat()) { translate(-from.x, -from.y) { drawLayer(layer) } } } }
+    }
+}
+/** [whole] is the place of the board, [part] what the board itself takes of it, if it does not fill it. */
+internal fun boardPrint(layer: GraphicsLayer, whole: IntSize, ground: Color, part: Rect?): BoardPrint {
+    val cut = part?.intersect(Rect(0f, 0f, whole.width.toFloat(), whole.height.toFloat()))?.takeIf { it.width >= 1f && it.height >= 1f } ?: return BoardPrint(layer, whole, ground)
+    return BoardPrint(layer, IntSize(cut.width.toInt(), cut.height.toInt()), ground, cut.topLeft)
+}
 
 /** Plays the end once if [play], calls [done] when it is over, and stands there from then on. [part] draws what the page has to say, one [EndPart] at a time. */
 @Composable
@@ -154,7 +165,7 @@ internal fun EndStage(end: Ending, e: Finish, play: Boolean, photo: BoardPrint, 
                         val small = minOf(from.width / photo.size.width, from.height / photo.size.height); val half = Offset(photo.size.width * small / 2, photo.size.height * small / 2)
                         val now = androidx.compose.ui.geometry.lerp(Rect(from.center - half, from.center + half), to, k)
                         drawRoundRect(photo.ground, now.topLeft - Offset(edge / 2, edge / 2), Size(now.width + edge, now.height + edge), CornerRadius(edge))
-                        translate(now.left, now.top) { scale(now.width / photo.size.width, now.height / photo.size.height, Offset.Zero) { drawLayer(photo.layer) } }
+                        photo.draw(this, now.topLeft, now.width / photo.size.width)
                     },
             )
         }
@@ -297,12 +308,12 @@ private fun Moved(places: Places?, loom: (@Composable () -> Unit)?, first: Int, 
             layout(w, maxOf(total, view)) {
                 var y = (view - total).coerceAtLeast(0) / 2; var end = 0
                 if (ribbons != null) { ribbons.place(0, y); y += high + gap }
-                others.forEachIndexed { i, p -> if (p.height > 0) { p.place(0, y); y += p.height; if (i < first && y <= view) end = y; y += gap } }
+                others.forEachIndexed { i, p -> if (p.height > 0) { p.place(0, y); y += p.height; if (i < first && y <= view + 2.dp.roundToPx()) end = minOf(y, view); y += gap } }
                 ends.intValue = end
             }
         }
     }
-    val edge = 30.dp; fun faded(px: Float): Float { val free = view - ends.intValue + roll.value; return if (!roll.canScrollForward) 0f else if (free <= 0) px else minOf(px, free.toFloat()) }
+    val edge = 30.dp; fun faded(px: Float): Float { val free = view - ends.intValue + roll.value; return if (!roll.canScrollForward) 0f else minOf(px, free.toFloat()) }
     Spacer(Modifier.align(Alignment.BottomCenter).fillMaxWidth().layout { m, c -> val p = m.measure(Constraints.fixed(c.maxWidth, faded(edge.toPx()).toInt())); layout(p.width, p.height) { p.place(0, 0) } }.testTag("more-below").drawBehind {
         if (size.height > 0f) drawRect(Brush.verticalGradient(listOf(Color.Transparent, DARKNESS), 0f, size.height))
     })
@@ -313,7 +324,7 @@ private fun Moved(places: Places?, loom: (@Composable () -> Unit)?, first: Int, 
 private fun Board(photo: BoardPrint, places: Places, own: DpSize, look: () -> Unit, modifier: Modifier) = Spacer(
     modifier.size(own).at { places.picture = it }.testTag("board-small").clip(Shape.s).background(photo.ground)
         .clickable(onClickLabel = "See it large", onClick = look).clearAndSetSemantics { contentDescription = "The finished board"; onClick("See it large") { look(); true } }
-        .drawBehind { if (photo.size.width > 0 && photo.size.height > 0) { val f = minOf(size.width / photo.size.width, size.height / photo.size.height); translate((size.width - photo.size.width * f) / 2, (size.height - photo.size.height * f) / 2) { scale(f, f, Offset.Zero) { drawLayer(photo.layer) } } } }.border(1.5.dp, CHALK.copy(alpha = 0.55f), Shape.s),
+        .drawBehind { if (photo.size.width > 0 && photo.size.height > 0) { val f = minOf(size.width / photo.size.width, size.height / photo.size.height); photo.draw(this, Offset((size.width - photo.size.width * f) / 2, (size.height - photo.size.height * f) / 2), f) } }.border(1.5.dp, CHALK.copy(alpha = 0.55f), Shape.s),
 )
 
 /** The finished board and beside it what the game was made of; one below the other where the letters are too large for that. */

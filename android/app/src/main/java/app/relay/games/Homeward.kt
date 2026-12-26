@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -624,7 +625,9 @@ private fun TurnCard(t: Table, act: Table, plan: Plan, reel: Reel, names: List<S
                 if (x > 0f) drawLine(c.danger, Offset(at.x - h * 1.3f, at.y + h * 1.1f), Offset(at.x - h * 1.3f + h * 2.6f * x, at.y + h * 1.1f - h * 2.2f * x), 3.dp.toPx(), StrokeCap.Round)
             } else if (ms == REST && act.events.orEmpty().any { it.type == "tripleSix" }) drawLine(c.danger, Offset(at.x - h * 1.3f, at.y + h * 1.1f), Offset(at.x + h * 1.3f, at.y - h * 1.1f), 3.dp.toPx(), StrokeCap.Round)
         }
-        Column(Modifier.weight(1f)) {
+        // On the lowest card both lines are whole: there the largest letters give way.
+        val here = LocalDensity.current
+        CompositionLocalProvider(LocalDensity provides if (news != null) androidx.compose.ui.unit.Density(here.density, minOf(here.fontScale, 1.2f)) else here, app.relay.ui.LocalLetters provides if (news != null) minOf(here.fontScale, 1.2f) else app.relay.ui.LocalLetters.current) { Column(Modifier.weight(1f)) {
             Whole(
                 when {
                     moves.isNotEmpty() -> "You rolled $dice"
@@ -641,7 +644,7 @@ private fun TurnCard(t: Table, act: Table, plan: Plan, reel: Reel, names: List<S
             else if (moves.isNotEmpty()) line(if (moves.size == 1) "Tap the ring to move $dice." else if (slim) "Tap one, then its ring." else "Tap a $shape, then its ring.")
             else if (rolling) line(if (choices.isNotEmpty()) "Throw, or choose your number." else if (slim) "Tap it or throw below." else "Throw the die below, or tap it.")
             else if (turn >= 0 && turn != me && dice in 1..6 && roller != me) line("${nameAt(names, roller)} rolled $dice.")
-        }
+        } }
         end?.invoke()
     }
 }
