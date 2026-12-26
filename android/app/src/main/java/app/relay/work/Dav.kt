@@ -152,7 +152,7 @@ class Dav(
 
     override suspend fun get(item: Shelf.Item, to: File, coming: (Long) -> Unit) {
         val w = whole(item.id) ?: throw ShelfTrouble(ShelfTrouble.Why.GONE)
-        var have = to.length().let { if (it > w.size) 0 else it }
+        var have = to.length().let { if (it > w.size) 0L else it }
         if (have == w.size && have > 0) return
         withContext(Dispatchers.IO) {
             FileOutputStream(to, have > 0).use { out ->
@@ -161,7 +161,7 @@ class Dav(
                     val skip = have - w.from(k)
                     ask({ r -> r.url(at(w.part(k))).header("Accept-Encoding", "identity").apply { if (skip > 0) header("Range", "bytes=$skip-") } }) { a ->
                         val b = ByteArray(64 shl 10); val s = a.body.byteStream()
-                        var over = if (a.code == 206) 0 else skip // a place that does not know how to begin in the middle
+                        var over = if (a.code == 206) 0L else skip // a place that does not know how to begin in the middle
                         while (true) {
                             val x = s.read(b); if (x < 0) break
                             val pass = minOf(over, x.toLong()).toInt(); over -= pass
@@ -229,7 +229,7 @@ class Dav(
         var tries = 0
         while (true) {
             val r = http.newCall(make(Request.Builder().header("Authorization", pass)).build()).answer()
-            val said = withContext(Dispatchers.IO) { r.use { if (it.isSuccessful || fine(it.code)) Result.success(read(it)) else Result.failure(trouble(it.code)) } }
+            val said = withContext(Dispatchers.IO) { r.use { if (it.isSuccessful || fine(it.code)) Result.success(read(it)) else Result.failure<T>(trouble(it.code)) } }
             val x = said.exceptionOrNull() ?: return said.getOrThrow()
             if ((x as? ShelfTrouble)?.why != ShelfTrouble.Why.BUSY || ++tries > TRIES) throw x
             delay((nap shl tries) + (0..nap).random())
