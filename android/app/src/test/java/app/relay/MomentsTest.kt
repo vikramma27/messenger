@@ -460,6 +460,46 @@ class MomentsTest {
     @Config(qualifiers = "w800dp-h1280dp-mdpi") @Test fun theStageThatStaysOnATablet() { begin(); stays("tablet") }
 
     /** The way on is whole on the page without moving it, in every game, and the ribbons, the title and the finished board are there with it. */
+    private fun nodes(tag: String) = rule.onAllNodes(hasTestTag(tag), useUnmergedTree = true).fetchSemanticsNodes(false)
+    /** The finished board is whole and nothing fades over it, and so is the card of the score between two people: all of it, or its one line. Only the smallest phone with the largest letters has no height for the card below the board. */
+    private fun clear(what: String, dp: Float, wrong: MutableList<String>) {
+        val fade = nodes("more-below").singleOrNull()?.boundsInRoot ?: androidx.compose.ui.geometry.Rect.Zero; val page = box("stage")
+        for (tag in listOf("board-small", "end-score")) for (one in nodes(tag)) {
+            if (tag == "end-score" && page.height / dp < 560 && on.letters > 1.5f) continue
+            val seen = one.boundsInRoot; val name = if (tag == "end-score") "the card of the score" else "the board"
+            if (seen.height < one.size.height - 1 || seen.width < one.size.width - 1) wrong += "$what: of $name ${seen.height / dp} dp are seen, of ${one.size.height / dp}"
+            if (fade.height > 0f && fade.top < seen.bottom - 1) wrong += "$what: ${(seen.bottom - fade.top) / dp} dp of $name fade out"
+        }
+    }
+    private fun tiles() = nodes("tile-face").map { one -> generateSequence(one) { it.parent }.first { n -> n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { "in the call" in it } } }
+    /** At the end the middle of every picture, two fifths of its height, is free of plates and of the call's buttons; only the smallest phone has no room for that. */
+    private fun free(what: String, dp: Float, wrong: MutableList<String>) {
+        val stage = box("stage"); if (stage.width / dp <= 330) return
+        val keys = rule.onAllNodes(hasAnyAncestor(hasTestTag("call-room")), useUnmergedTree = true).fetchSemanticsNodes(false).filter { it.config.getOrNull(SemanticsActions.OnClick)?.label in setOf("Mute", "Stop video", "Sound from the phone", "End the call") }
+        for (tile in tiles()) { val t = tile.boundsInRoot; val from = t.top + t.height * 0.3f; val to = t.bottom - t.height * 0.3f
+            for (n in nodes("tile-plate") + keys) { val b = n.boundsInRoot; if (b.overlaps(t) && b.top < to - 1 && b.bottom > from + 1) wrong += "$what: on a picture of ${t.height / dp} dp ${n.config.getOrNull(SemanticsActions.OnClick)?.label ?: "a plate"} has ${(b.top - t.top) / dp} to ${(b.bottom - t.top) / dp}" }
+        }
+    }
+    /** Four in a call, in the middle of a game: every name on a picture is whole and can be read, and where there is a number it stands there instead of words. */
+    private fun named() {
+        on.inCall = true; begin(); val wrong = ArrayList<String>(); val dp = rule.density.density; on.people = 4
+        for ((name, play, end) in called(4)) for ((part, t) in listOf("playing" to play, "at the end" to end)) {
+            sit(t); val what = "$name $part"; val names = ArrayList<String>()
+            for (n in rule.onAllNodes(hasAnyAncestor(hasTestTag("call-room")), useUnmergedTree = true).fetchSemanticsNodes(false).filter { SemanticsActions.GetTextLayoutResult in it.config }) {
+                val said = n.config[SemanticsProperties.Text].joinToString { it.text }; val laid = ArrayList<androidx.compose.ui.text.TextLayoutResult>().also { n.config[SemanticsActions.GetTextLayoutResult].action?.invoke(it) }.first(); names += said
+                if ((0 until laid.lineCount).any { laid.isLineEllipsized(it) }) wrong += "$what: \"$said\" is cut"
+                for (i in 0 until laid.lineCount - 1) { val at = laid.getLineEnd(i); if (at in 1 until said.length && said[at - 1] != ' ' && said[at] != ' ') wrong += "$what: \"$said\" is broken in the middle of a word" }
+                val size = with(laid.layoutInput.density) { laid.layoutInput.style.fontSize.toPx() } / dp; if (size < 10.9f) wrong += "$what: \"$said\" has letters of $size"
+                if (Regex("\\d+ (points|home|pairs).*").matches(said)) wrong += "$what: words instead of the number: \"$said\""
+            }
+            for (seat in t.seats!!.indices) { val who = if (seat == t.you) "You" else on.names[seat]; if (who !in names) wrong += "$what: $who has no name on the picture, there are $names" }
+        }
+        assertTrue(wrong.joinToString("\n"), wrong.isEmpty())
+    }
+    @Config(qualifiers = "w384dp-h800dp-xhdpi") @Test fun fourNamesAreWholeOnTheirPictures() = named()
+    @Config(qualifiers = "w360dp-h740dp-xhdpi") @Test fun fourNamesAreWholeOnANarrowPhone() = named()
+    @Config(qualifiers = "w412dp-h892dp-xhdpi") @Test fun fourNamesAreWholeWithLargeLetters() { on.letters = 1.3f; named() }
+
     private fun wayOn() {
         val wrong = ArrayList<String>()
         for ((name, t) in ends + ("homeward-four" to fourHome)) {
@@ -468,7 +508,7 @@ class MomentsTest {
             if (again == null || again.boundsInRoot.height < again.size.height - 1 || again.boundsInRoot.width < again.size.width - 1 || again.boundsInRoot.bottom > page.bottom + 1) wrong += "$name: the way on is ${again?.boundsInRoot} in $page"
             val ribbons = rule.onNodeWithTag("ribbons-stay", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
             if (ribbons.height < 90 * rule.density.density) wrong += "$name: the ribbons have $ribbons"
-            val board = rule.onNodeWithTag("board-small", useUnmergedTree = true).fetchSemanticsNode(); if (board.boundsInRoot.height < board.size.height * 0.6f) wrong += "$name: of the board only ${board.boundsInRoot} is seen"
+            val board = rule.onNodeWithTag("board-small", useUnmergedTree = true).fetchSemanticsNode(); clear(name, rule.density.density, wrong)
             if (said().any { it == "First game together" || it == "Head to head" || Regex("\\d\\. .* \u00b7 .*").matches(it) }) wrong += "$name: the plain list is back: ${said()}"
         }
         assertEquals(emptyList<String>(), wrong)
@@ -503,7 +543,8 @@ class MomentsTest {
             val board = box("board-small"); val whole = rule.onNodeWithTag("board-small", useUnmergedTree = true).fetchSemanticsNode().size
             told += "$what: board ${whole.width / dp} x ${whole.height / dp} dp, seen ${board.height / dp}; faces ${faces.height / dp} dp; page ${page / dp}"
             if (!lying && whole.width < page * 0.55f) wrong += "$what: the board is ${whole.width / dp} dp wide on a page of ${page / dp}"
-            if (board.height < whole.height * 0.6f) wrong += "$what: of the board ${board.height / dp} dp are seen, of ${whole.height / dp}"
+            clear(what, dp, wrong)
+            free(what, dp, wrong)
             if (!lying) { val all = stage.bottom - faces.top; val most = maxOf(all * 0.18f, 122 * dp); if (faces.height < 95 * dp || faces.height > most + dp) wrong += "$what: the faces have ${faces.height / dp} dp of ${all / dp}" }
             fun touched(label: String) = rule.onAllNodes(SemanticsMatcher(label) { SemanticsActions.OnClick in it.config && (it.config[SemanticsActions.OnClick].label == label || it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().contains(label)) }).fetchSemanticsNodes(false)
             val keys = listOf("Mute", "Stop video", "Sound from the phone", "End the call").map { l -> touched(l).singleOrNull()?.boundsInRoot.also { if (it == null) wrong += "$what: no $l" } }.filterNotNull()
