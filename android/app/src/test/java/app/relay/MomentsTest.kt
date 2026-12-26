@@ -468,7 +468,7 @@ class MomentsTest {
             if (again == null || again.boundsInRoot.height < again.size.height - 1 || again.boundsInRoot.width < again.size.width - 1 || again.boundsInRoot.bottom > page.bottom + 1) wrong += "$name: the way on is ${again?.boundsInRoot} in $page"
             val ribbons = rule.onNodeWithTag("ribbons-stay", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
             if (ribbons.height < 90 * rule.density.density) wrong += "$name: the ribbons have $ribbons"
-            if (!has("board-small")) wrong += "$name: no board"
+            val board = rule.onNodeWithTag("board-small", useUnmergedTree = true).fetchSemanticsNode(); if (board.boundsInRoot.height < board.size.height * 0.6f) wrong += "$name: of the board only ${board.boundsInRoot} is seen"
             if (said().any { it == "First game together" || it == "Head to head" || Regex("\\d\\. .* \u00b7 .*").matches(it) }) wrong += "$name: the plain list is back: ${said()}"
         }
         assertEquals(emptyList<String>(), wrong)

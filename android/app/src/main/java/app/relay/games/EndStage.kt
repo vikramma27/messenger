@@ -160,7 +160,10 @@ internal fun EndStage(end: Ending, e: Finish, play: Boolean, photo: BoardPrint, 
  * How the stage that stays is laid out in its room, [wide] by [room]. The finished [board] is never a stamp: more than half as wide as an upright page, and lying down as high
  * as the page. One or two ribbons stand at its [sides], as high as itself; more of them stand together, over it, or lying down [beside] it.
  */
-private class Form(val wide: Dp, val room: Dp, val column: Dp, val beside: Boolean, val board: Dp, val high: Dp, val sides: Sides?, val snug: Boolean)
+private class Form(val wide: Dp, val room: Dp, val column: Dp, val beside: Boolean, val board: Dp, val high: Dp, val sides: Sides?, val snug: Boolean) {
+    /** Many people and no height for their ribbons over the board: they stand beside it. */
+    fun tight(n: Int, letters: Float) = n > 2 && !beside && (room < 480.dp || room < 640.dp && letters >= 1.5f)
+}
 
 @Composable
 private fun formOf(end: Ending, wide: Dp, room: Dp, low: Boolean, letters: Float, photo: BoardPrint): Form {
@@ -183,7 +186,8 @@ private const val BOARD = 0.58f
 private fun Stays(end: Ending, e: Finish, places: Places, cut: TitleCut?, form: Form, low: Boolean, photo: BoardPrint, look: () -> Unit, part: @Composable () -> Unit) {
     val density = LocalDensity.current; val letters = density.fontScale
     val beside = form.beside; val sides = form.sides; val n = end.lanes.size
-    val line = !form.snug
+    val once = n > 1 || e.line != end.lanes[0].words // alone, the number and the word under the ribbon have said it
+    val line = once && !form.snug
     val title: @Composable () -> Unit = {
         Column(Modifier.widthIn(max = 640.dp).fillMaxWidth(), Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally) {
             val said = Modifier.clearAndSetSemantics { text = AnnotatedString(e.title); heading(); liveRegion = LiveRegionMode.Polite }
@@ -204,10 +208,10 @@ private fun Stays(end: Ending, e: Finish, places: Places, cut: TitleCut?, form: 
     }
     val feet: @Composable (Color) -> Unit = { ink ->
         // Many people on a very low page: the names alone, since the numbers stand over the ribbons already; what is saved is the board's.
-        if (sides == null && !beside && form.room < 480.dp) CompositionLocalProvider(LocalDensity provides Density(density.density, minOf(letters, 1.3f))) { Feet(end, { EndPlan.WHOLE }, true, false, ink) }
+        if (form.tight(n, letters)) CompositionLocalProvider(LocalDensity provides Density(density.density, minOf(letters, 1.3f))) { Feet(end, { EndPlan.WHOLE }, true, false, ink) }
         else if (sides == null) Feet(end, { EndPlan.WHOLE }, low, true, ink) else Corners(end, sides.side, low, ink)
     }
-    val told = (if (line) emptyList() else listOf(e.line)) + end.facts
+    val told = (if (line || !once) emptyList() else listOf(e.line)) + end.facts
     val card: @Composable (Boolean) -> Unit = { carries -> CompositionLocalProvider(LocalEndPart provides EndPart.KNOT, LocalEndFeet provides if (carries) feet else null) { part() } }
     val more: @Composable () -> Unit = { Box { CompositionLocalProvider(LocalEndPart provides EndPart.MORE) { part() } } }
     val way: @Composable () -> Unit = { Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().testTag("way-on"), Arrangement.spacedBy(6.dp)) { CompositionLocalProvider(LocalEndPart provides EndPart.WAY) { part() } } }
@@ -220,7 +224,7 @@ private fun Stays(end: Ending, e: Finish, places: Places, cut: TitleCut?, form: 
     } else Column(Modifier.fillMaxSize().navigationBarsPadding().padding(horizontal = 14.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
         title()
         if (sides != null) Moved(places, null, { Box(Modifier, Alignment.TopCenter) { flanked() }; Box { if (end.knot) card(true) else feet(CHALK) }; Facts(told); more() }, low, Modifier.weight(1f).widthIn(max = 760.dp))
-        else if (form.room < 480.dp) Moved(places, null, {
+        else if (form.tight(n, letters)) Moved(places, null, {
             // No height for the ribbons over the board: they stand beside it, each on its sign, and the names in one row below.
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
                 board(Modifier)
