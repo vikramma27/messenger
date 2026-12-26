@@ -25,8 +25,10 @@
     "MAIL_QUOTA_BYTES": "400000000",
     "FILE_SHARDS": "16",
     "TURN_MONTHLY_GRANTS": "300",
-    "TURN_TTL_SECONDS": "3600"
+    "TURN_TTL_SECONDS": "3600",
+    "EXPRESS_MONTHLY_GRANTS": "5000",
+    "RESERVE_MONTHLY_GRANTS": "100"
   },
   "observability": { "enabled": false }
-  // Secrets, set with `wrangler secret put`: ADMIN_TOKEN, TURN_KEY_ID, TURN_KEY_TOKEN (all optional)
+  // Secrets, set with `wrangler secret put`: ADMIN_TOKEN, TURN_KEY_ID, TURN_KEY_TOKEN, EXPRESSTURN_USERNAME, EXPRESSTURN_PASSWORD, METERED_SECRET_KEY (all optional)
 }

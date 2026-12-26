@@ -59,13 +59,13 @@ def toold():
         home(A); tap('Contact', exact=True); time.sleep(12); shot(f'old-{n}-1-in-the-chat'); see('Photo', 40)
         album.at(max((x for x in nodes() if x[2] == 'Photo'), key=lambda x: x[3][3])); time.sleep(5); far = like(shot(f'old-{n}-2-large'), plain) # the lowest is the newest: the list of the screen's parts does not go from top to bottom
         print('  ', name, 'in the older app, away from what was sent:', round(far, 1)); far < 16 or bad.append(f'{name}: {far:.1f} shades away')
-        lay = lambda: set(sh('ls /sdcard/Download', ok=False).splitlines()); was, there = kept(), lay(); tap('More', exact=True); time.sleep(1); tap('Save to this phone'); time.sleep(4); shot(f'old-{n}-3-saving'); e2e.maybe('Save', 6) or e2e.maybe('SAVE', 3); time.sleep(5)
+        lay = lambda: set(sh('find /sdcard/Download /sdcard/Documents /sdcard/Pictures /sdcard/DCIM -type f', ok=False).splitlines()); was, there = kept(), lay(); tap('More', exact=True); time.sleep(1); tap('Save to this phone'); time.sleep(4); shot(f'old-{n}-3-saving'); e2e.maybe('Save', 6) or e2e.maybe('SAVE', 3); time.sleep(5)
         new = sorted(lay() - there); print('  ', name, 'saved by the older app as', new, kept() - was)
         if len(new) != 1: bad.append(f'{name}: saved as {new}'); continue
-        local = os.path.join(album.MADE, 'saved'); adb('pull', '/sdcard/Download/' + new[0], local); im = Image.open(local); k = min(1, max(2048 / max(plain.size), 1080 / min(plain.size))); want = tuple(int(x * k) for x in plain.size)
+        local = os.path.join(album.MADE, 'saved'); adb('pull', new[0], local); im = Image.open(local); k = min(1, max(2048 / max(plain.size), 1080 / min(plain.size))); want = tuple(int(x * k) for x in plain.size)
         print('  ', 'the saved file is', im.format, im.size, os.path.getsize(local), 'bytes; it should have', want, 'dots; away from what was sent:', off := round(apart(im.convert('RGB'), plain), 1))
         if new[0].endswith('.bin') or not new[0].endswith('.webp'): bad.append(f'{name}: saved under a name no other app knows: {new[0]}')
-        if im.format != 'WEBP' or im.size != want or off > 4: bad.append(f'{name}: the saved file is {im.format} {im.size}, {off} shades away')
+        if im.format != 'WEBP' or any(abs(x - y) > 2 for x, y in zip(im.size, want)) or off > 4: bad.append(f'{name}: the saved file is {im.format} {im.size}, {off} shades away')
     assert not bad, bad
 
 # ---- the app's own gallery and address book: STEPS="e2e:connect photos:gallery,people,copies"

@@ -34,6 +34,14 @@ data class Settings(
     val missedLocked: Boolean = false, // a call came while the phone was not allowed to show it
     val callSaver: Int = 0, // calls use less data: 0 never, 1 on mobile data, 2 always
     val groupRing: Int = 0, // who rings this phone in groups: 0 everybody in the group, 1 only contacts
+    // recording calls, on this phone only
+    val recordVoice: Int = Recorded.NEVER,
+    val recordVideo: Int = Recorded.NEVER,
+    val recordVoiceOf: Map<String, Boolean> = emptyMap(), // by chat: true always, false never, not there: as above
+    val recordVideoOf: Map<String, Boolean> = emptyMap(),
+    val recordTold: Boolean = false, // the card about the law was read
+    val recordKeep: Int = 0, // days; 0 for ever. Those with a star always stay
+    val recordFolder: String = "", // on a new installation: the folder of the old recordings, as Android gave it
     // look
     val theme: Int = Theme.SYSTEM,
     val textScale: Float = 1f,
@@ -74,5 +82,7 @@ data class Settings(
     val introDone: Boolean = false,
 )
 
+/** Which calls are recorded by themselves. */
+object Recorded { const val NEVER = 0; const val EVERY = 1; const val CHOSEN = 2 }
 object Preview { const val ALL = 0; const val NAME = 1; const val NOTHING = 2 }
 object Theme { const val SYSTEM = 0; const val LIGHT = 1; const val DARK = 2; const val BLACK = 3 }

@@ -19,6 +19,8 @@
     <!-- Calls -->
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <uses-permission android:name="android.permission.CAMERA"/>
+    <!-- Android 8 and 9 only: recordings of calls in the shared Documents, so that they stay when the app is removed; asked for in the settings of recording -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28"/>
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
     <uses-permission android:name="android.permission.MANAGE_OWN_CALLS"/>
@@ -129,6 +131,7 @@
         <service android:name=".calls.CallService" android:exported="false" android:foregroundServiceType="phoneCall|microphone|camera|mediaProjection"/>
         <service android:name=".work.PlaceService" android:exported="false" android:foregroundServiceType="location"/>
         <service android:name=".work.VoiceService" android:exported="false" android:foregroundServiceType="mediaPlayback"/>
+        <service android:name=".work.ReelService" android:exported="false" android:foregroundServiceType="mediaPlayback"/>
         <service android:name=".work.SendService" android:exported="false" android:foregroundServiceType="dataSync"/>
         <!-- Google's wake-up signal: it says nothing; the app opens its own line and fetches (builds with Google only). -->
         <service android:name=".work.WakeService" android:exported="false">
