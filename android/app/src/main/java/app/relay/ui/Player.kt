@@ -150,7 +150,7 @@ abstract class Playback {
 }
 
 /** Plays an encrypted film straight from its file; nothing readable is written anywhere. */
-class DevicePlayback(private val open: () -> SeekableByteChannel, w: Int = 0, h: Int = 0) : Playback() {
+class DevicePlayback(private val open: () -> SeekableByteChannel, w: Int = 0, h: Int = 0, /** Given: it goes on with the screen off. */ awake: Context? = null) : Playback() {
     private val p = MediaPlayer()
     private val src = ChannelSource(open)
     private val main = Handler(Looper.getMainLooper())
@@ -169,6 +169,7 @@ class DevicePlayback(private val open: () -> SeekableByteChannel, w: Int = 0, h:
         p.setOnErrorListener { _, _, _ -> failed = true; playing = false; true }
         runCatching {
             p.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MOVIE).build())
+            if (awake != null) p.setWakeMode(awake, android.os.PowerManager.PARTIAL_WAKE_LOCK)
             p.setDataSource(src); p.prepareAsync()
         }.onFailure { failed = true }
     }
@@ -637,7 +638,7 @@ private fun Context.host(): android.app.Activity? { var x: Context? = this; whil
 
 /** The whole screen for the film, turned the way the film is, and back when it is left. */
 @Composable
-private fun FullScreen(on: Boolean, aspect: Float) {
+internal fun FullScreen(on: Boolean, aspect: Float) {
     val c = LocalContext.current
     DisposableEffect(on, aspect > 1f) {
         val a = c.host()
@@ -713,7 +714,7 @@ private class Hooks(private val c: Context, private val pb: Playback, title: Str
  * Returns true while it is in that window: then nothing but the film is drawn.
  */
 @Composable
-private fun rememberPip(pb: Playback, allowed: Boolean): Boolean {
+internal fun rememberPip(pb: Playback, allowed: Boolean): Boolean {
     val host = LocalHost.current ?: return false
     var small by remember { mutableStateOf(host.isInPictureInPictureMode) }
     DisposableEffect(host) {
