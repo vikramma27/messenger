@@ -13,6 +13,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import app.relay.R
 import app.relay.core.Diary
 import app.relay.core.Engine
 import app.relay.core.Shelf
@@ -52,7 +53,7 @@ object NoGrant : Grant {
 }
 
 /** When the copy in the person's Drive is brought up to date, and the way there. */
-class Attics(private val app: Context, val grant: Grant, private val to: (suspend (String?) -> String) -> Shelf = { Drive(File(app.noBackupFilesDir, "drive"), app.getString(app.relay.R.string.app_name), token = it) }) {
+class Attics(private val app: Context, val grant: Grant, private val to: (suspend (String?) -> String) -> Shelf = { Drive(File(app.noBackupFilesDir, "drive"), app.getString(R.string.app_name), token = it) }) {
     /** The person's Drive. Whoever is not allowed there (any more) hears [ShelfTrouble.Why.ASK] at the first question. */
     val shelf: Shelf by lazy { to(::pass) }
 
