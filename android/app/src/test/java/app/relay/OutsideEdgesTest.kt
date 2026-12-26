@@ -115,6 +115,29 @@ class OutsideEdgesTest {
         }
     }
 
+    /**
+     * Android 12 and later refuse the look of a call (IllegalArgumentException) for a notification that neither belongs to a running service nor can fill
+     * the screen: the note of a second call never appeared there, and could be answered only from the page of the first one.
+     */
+    @Test fun androidTakesTheNoteOfASecondCall() {
+        val out = PhoneOutside(bench.graph); val second = call("taken", Stage.ASKING)
+        rule.runOnUiThread { bench.graph.calls.waiting.value = second; out.waiting(second) }
+        waitFor("the second call") { shade.activeNotifications.any { "Calling while you are in a call" in said(it.notification) } }
+        val n = shade.activeNotifications.first { "Calling while you are in a call" in said(it.notification) }.notification
+        for (x in listOf(n, n.publicVersion)) assertTrue("the look of a call needs a service or the way to a full page", x.extras.getString(Notification.EXTRA_TEMPLATE)?.contains("CallStyle") != true || x.fullScreenIntent != null || x.flags and Notification.FLAG_FOREGROUND_SERVICE != 0)
+        assertEquals("quiet: it fills nothing while the first call runs", Notifier.ONGOING, n.channelId)
+    }
+
+    /** The page says "On hold" while an ordinary call of the phone goes before; the notification said "Call in progress", and its clock ran on. */
+    @Test fun aHeldCallSaysSoOutsideTheApp() {
+        val c = call("held", Stage.ON).also { it.answeredAt = System.currentTimeMillis() - 60_000 }
+        val out = PhoneOutside(bench.graph)
+        assertTrue("Call in progress" in said(rule.work { out.notification(c) }))
+        rule.runOnUiThread { c.held = true }
+        val n = rule.work { out.notification(c) }
+        assertTrue(said(n), "On hold" in said(n)); assertFalse("no clock while it waits", n.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER))
+    }
+
     /** Android wants the call's sign at once, before the app can ask its database: until then it names nobody. A hidden chat stays unnamed. */
     @Test fun theFirstSignOfACallNamesNobody() {
         rule.work { bench.graph.code.set("2580") }

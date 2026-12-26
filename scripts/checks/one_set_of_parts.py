@@ -4,7 +4,7 @@ import re
 from common import lines, tracked
 
 OWN = "android/app/src/main/java/app/relay/ui/Parts.kt"
-LIBRARY = re.compile(r"^import androidx\.compose\.material3?\.(\w*Button|Switch|Card|\w+Card|TopAppBar|\w+TopAppBar|NavigationBar|NavigationRail|\w*Chip|TextField|OutlinedTextField|AlertDialog|ModalBottomSheet|TabRow|ListItem)\b")
+LIBRARY = re.compile(r"^import androidx\.compose\.material3?\.(\w*Button|Switch|Checkbox|Card|\w+Card|TopAppBar|\w+TopAppBar|NavigationBar|NavigationRail|\w*Chip|TextField|OutlinedTextField|AlertDialog|ModalBottomSheet|TabRow|ListItem)\b")
 
 
 def check():
