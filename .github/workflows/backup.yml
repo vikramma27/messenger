@@ -1,8 +1,9 @@
 # Every day a backup of the service, locked by the service to the owner's key before it leaves Cloudflare.
-# GitHub keeps only the locked file (90 days). Needs the secrets ADMIN_TOKEN and, on the service, BACKUP_KEY.
-# Only in a private repository: from a public one anybody could fetch the locked files. There it does nothing, and the
-# same run belongs into a private repository of the owner (docs/DEPLOYMENT_GUIDE.md).
-# Open or restore it on your own computer: node cloud/recovery.mjs open|restore FILE backup-private.jwk [HOST]
+# The locked file goes into a private repository of its own and stays there for 90 days. It is never kept here: this
+# repository may be public, and then anybody could fetch it.
+# Needs: the secret ADMIN_TOKEN; on the service BACKUP_KEY; the variable BACKUP_REPO (owner/name of the private repository)
+# and the secret BACKUP_DEPLOY_KEY (a deploy key with write access to that repository and to nothing else).
+# Open or restore a file on your own computer: node cloud/recovery.mjs open|restore FILE backup-private.jwk [HOST]
 name: Backup
 on:
   schedule: [{ cron: "17 2 * * *" }]
@@ -15,25 +16,51 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Is the token there?
+      - name: Is everything there?
         id: ready
-        env: { ADMIN_TOKEN: "${{ secrets.ADMIN_TOKEN }}", GH_TOKEN: "${{ github.token }}" }
+        env: { ADMIN_TOKEN: "${{ secrets.ADMIN_TOKEN }}", KEY: "${{ secrets.BACKUP_DEPLOY_KEY }}", BACKUP_REPO: "${{ vars.BACKUP_REPO }}" }
         run: |
-          if [ "$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)" != true ]; then echo "::notice::This repository is public, so no backup is kept here."
-          elif [ -n "$ADMIN_TOKEN" ]; then echo "yes=1" >> "$GITHUB_OUTPUT"
-          else echo "::warning::The secret ADMIN_TOKEN is not set, so no backup was made."; fi
+          if [ -n "$ADMIN_TOKEN" ] && [ -n "$KEY" ] && [ -n "$BACKUP_REPO" ]; then echo "yes=1" >> "$GITHUB_OUTPUT"
+          else echo "::warning::ADMIN_TOKEN, BACKUP_DEPLOY_KEY or BACKUP_REPO is not set, so no backup was made."; fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         if: steps.ready.outputs.yes
+        with: { persist-credentials: false }
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         if: steps.ready.outputs.yes
         with: { node-version: 24 }
-      - name: Backup
+      - name: Fetch the locked backup
         if: steps.ready.outputs.yes
         env: { ADMIN_TOKEN: "${{ secrets.ADMIN_TOKEN }}" }
         run: |
           HOST=$(sed -n 's/^server=//p' brand.properties)
           [ -n "$HOST" ] || { echo "::error::brand.properties has no server address yet: deploy the service first."; exit 1; }
-          node cloud/recovery.mjs fetch "$HOST" "backup-$(date -u +%Y-%m-%d).json"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+          for i in 1 2 3; do node cloud/recovery.mjs fetch "$HOST" "$RUNNER_TEMP/new.json" && exit 0; sleep 20; done
+          echo "::error::The service gave no backup."; exit 1
+      - name: Keep it in the private repository
         if: steps.ready.outputs.yes
-        with: { name: "backup-${{ github.run_number }}", path: "backup-*.json", if-no-files-found: error, retention-days: 90 }
+        env: { KEY: "${{ secrets.BACKUP_DEPLOY_KEY }}", BACKUP_REPO: "${{ vars.BACKUP_REPO }}", SSH_USER: git }
+        run: |
+          cd "$RUNNER_TEMP"; umask 077; printf '%s\n' "$KEY" > key
+          # GitHub's own host key, as https://api.github.com/meta gives it
+          echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" > hosts
+          export GIT_SSH_COMMAND="ssh -F /dev/null -i $RUNNER_TEMP/key -o IdentitiesOnly=yes -o UserKnownHostsFile=$RUNNER_TEMP/hosts -o StrictHostKeyChecking=yes"
+          git clone -q --depth 1 --branch main "ssh://${SSH_USER}@github.com/$BACKUP_REPO.git" kept
+          said=0; python3 "$GITHUB_WORKSPACE/scripts/keep_backup.py" new.json kept || said=$?
+          [ "$said" = 0 ] || [ "$said" = 3 ] || { echo "::error::Nothing was kept."; exit 1; }
+          cd kept; before=$(git rev-parse HEAD)
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # one commit only, so that a deleted file is not kept in a history
+          git checkout -q --orphan next; git add -A; git commit -q -m "Locked safety copies"
+          git push -q --force-with-lease="main:$before" origin next:main
+          [ "$(git ls-remote origin refs/heads/main | cut -f1)" = "$(git rev-parse HEAD)" ] || { echo "::error::The backup did not arrive."; exit 1; }
+          echo "The backup has arrived."; rm -f ../key
+          [ "$said" = 0 ] || { echo "::error::The new backup is much smaller than the last ones. Look whether the service has lost something."; exit 1; }
+
+  # GitHub stops the scheduled runs of a public repository after 60 days without a change. Switching the workflow on again counts anew.
+  awake:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: { actions: write }
+    steps:
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/backup.yml/enable"
