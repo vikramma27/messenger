@@ -689,11 +689,12 @@ class MomentsTest {
     @Test fun theFactsAreTrue() {
         val boxes = ends.toMap().getValue("boxes-won"); val edges = boxes.game!!.getValue("edges").jsonArray.map { it.toString().toInt() }
         assertTrue(endingOf(boxes, on.names)!!.facts.toString(), endingOf(boxes, on.names)!!.facts.any { "You sewed ${edges.count { e -> e == 0 }} lines, Contact ${edges.count { e -> e == 1 }}." == it })
-        val hush = ends.toMap().getValue("hush-nobody"); assertEquals(listOf("The word was SNOOP."), endingOf(hush, on.names)!!.facts)
+        val hush = ends.toMap().getValue("hush-nobody")
         assertEquals(listOf("not found", "not found"), endingOf(hush, on.names)!!.lanes.map { it.words })
-        fun gaveUp(used: Int) = hush.copy(game = kotlinx.serialization.json.Json.parseToJsonElement(hush.game.toString().replace("\"out\":false", "\"out\":true").replace("\"used\":0", "\"used\":$used")).jsonObject)
-        assertEquals("who gave up reads it", listOf("The word was SNOOP.", "You stopped here."), endingOf(gaveUp(0), on.names)!!.facts)
-        assertEquals("and how far they had come", listOf("The word was SNOOP.", "You stopped here, after 1 row."), endingOf(gaveUp(1), on.names)!!.facts)
+        fun after(used: Int) = endingOf(hush.copy(game = kotlinx.serialization.json.Json.parseToJsonElement(hush.game.toString().replace("\"used\":0", "\"used\":$used")).jsonObject), on.names)!!.facts
+        assertEquals("all eight rows were used", listOf("The word was SNOOP."), after(8))
+        assertEquals("who gave up reads it", listOf("The word was SNOOP.", "You stopped here."), after(0))
+        assertEquals("and how far they had come", listOf("The word was SNOOP.", "You stopped here, after 1 row."), after(1))
         assertEquals("a running game has no end", null, endingOf(boxes.running(), on.names))
     }
 
