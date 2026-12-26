@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.first
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -88,9 +89,20 @@ class ProofsVaultTest {
         assertTrue("nothing readable lies in the vault", stored.none { "VERYPRIVATEWORDS" in it.readBytes().decodeToString() })
 
         val out = File(app.cacheDir, "copy.pdf")
-        rule.tap("notes.pdf"); rule.tap("More"); rule.tap("Save a readable copy"); answer(Uri.fromFile(out))
+        rule.tap("notes.pdf"); rule.tap("More"); rule.tap("Save a readable copy"); rule.tap("Another place"); answer(Uri.fromFile(out))
         rule.see("A readable copy is saved")
         assertArrayEquals("the copy is the document", doc.readBytes(), out.readBytes())
+    }
+
+    /** The vault waits for the person only if they really go to the other app: whoever closes the question leaves it as any other time. */
+    @Test fun aDocumentIsOpenedWithAnotherApp() {
+        neighbour(app, "org.cork", "Cork", Intent.ACTION_VIEW); neighbour(app, "org.wool", "Wool", Intent.ACTION_VIEW)
+        add("Documents", words("deed.pdf"))
+        rule.tap("deed.pdf"); rule.tap("More"); rule.tap("Open with another app"); rule.see("Open with"); rule.see("Wool")
+        assertFalse(app.graph.vaultStays)
+        rule.tap("Close"); rule.gone("Wool"); assertFalse("nobody left", app.graph.vaultStays)
+        rule.tap("deed.pdf"); rule.tap("More"); rule.tap("Open with another app"); rule.tap("Wool")
+        waitFor("it is opened") { app.graph.vaultStays }
     }
 
     /** 187: folders are made, filled, renamed and removed; removing one keeps what was in it. */
@@ -203,7 +215,7 @@ class ProofsVaultTest {
     @Test fun aReadableCopyIntoALockedVaultLeavesNoEmptyFile() {
         val s = shelf()
         add("Documents", words("deed.pdf"))
-        rule.tap("deed.pdf"); rule.tap("More"); rule.tap("Save a readable copy")
+        rule.tap("deed.pdf"); rule.tap("More"); rule.tap("Save a readable copy"); rule.tap("Another place")
         val i = chosen()
         rule.work { vault.close() }
         rule.see("digits entered")
@@ -216,7 +228,7 @@ class ProofsVaultTest {
     @Test fun aReadableCopyThatFailsHalfWayIsRemoved() {
         val s = shelf(); s.broken = true
         add("Documents", words("deed.pdf"))
-        rule.tap("deed.pdf"); rule.tap("More"); rule.tap("Save a readable copy")
+        rule.tap("deed.pdf"); rule.tap("More"); rule.tap("Save a readable copy"); rule.tap("Another place")
         val i = chosen()
         s.files += "deed.pdf"
         comes(i, Uri.parse("content://shelf.test/deed.pdf"))

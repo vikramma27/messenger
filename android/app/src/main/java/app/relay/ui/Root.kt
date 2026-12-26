@@ -131,8 +131,11 @@ fun Root(host: MainActivity, state: Graph.State) {
                     val shut = remember { booleanArrayOf(locked) }; var parts by remember { mutableStateOf(false) }
                     if (shut[0] != locked) { parts = shut[0]; shut[0] = locked }
                     if (parts && !locked) Parting(Ui.c.dyes[LOCK_DYE]) { parts = false }
+                    LaunchedEffect(locked) { if (locked) host.graph.passing.value = null }
+                    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) { if (!host.isChangingConfigurations) host.graph.passing.value = null } // like the pages of a hidden chat, which close now too
                     if (!locked) {
                         AskCode(host)
+                        Passes(host.graph.passing)
                         Notes(acts) // not over the lock: a message such as "... is blocked" says something about the person. It shows after unlocking.
                     }
                     if (cover != null) Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black)) { cover() }

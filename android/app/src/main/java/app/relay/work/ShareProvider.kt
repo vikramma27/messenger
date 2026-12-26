@@ -7,7 +7,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
-import app.relay.graph
+import app.relay.ui.pass
 import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.ConcurrentHashMap
@@ -75,8 +75,9 @@ class ShareProvider : ContentProvider() {
             return Uri.Builder().scheme("content").authority("${c.packageName}.share").appendPath(id).appendPath(name).build()
         }
 
-        fun view(c: Context, name: String, mime: String, open: () -> InputStream) =
-            c.startActivity(Intent.createChooser(Intent(Intent.ACTION_VIEW).setDataAndType(lend(c, name, mime, open), mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        /** [out]: see [app.relay.ui.Passing]. */
+        fun view(c: Context, name: String, mime: String, out: (Boolean) -> Unit = {}, open: () -> InputStream) =
+            c.pass(Intent(Intent.ACTION_VIEW).setDataAndType(lend(c, name, mime, open), mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Open with", out)
 
         fun send(c: Context, files: List<Triple<String, String, () -> InputStream>>, text: String = "") {
             val uris = ArrayList(files.map { lend(c, it.first, it.second, it.third) })
@@ -84,7 +85,7 @@ class ShareProvider : ContentProvider() {
             i.type = files.map { it.second }.distinct().singleOrNull() ?: if (files.isEmpty()) "text/plain" else "*/*"
             if (text.isNotEmpty()) i.putExtra(Intent.EXTRA_TEXT, text)
             if (uris.isNotEmpty()) i.clipData = android.content.ClipData.newUri(c.contentResolver, "file", uris[0]).apply { uris.drop(1).forEach { addItem(android.content.ClipData.Item(it)) } }
-            c.startActivity(Intent.createChooser(i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            c.pass(i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
         }
     }
 }

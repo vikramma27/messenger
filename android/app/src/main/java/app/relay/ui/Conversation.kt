@@ -272,7 +272,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
             f.state != FileState.READY -> a.run { if (load(f) && f.once) nav.go(Page.Viewer(f.id, null)) }
             f.kind == FileKind.IMAGE || f.kind == FileKind.VIDEO -> nav.go(Page.Viewer(f.id, if (f.once) null else chat))
             ownLook(f.kind, f.mime) -> nav.go(Page.Look(f.id))
-            else -> try { openOutside(context, f) } catch (_: android.content.ActivityNotFoundException) { a.say("No app on this phone opens this kind of file.") }
+            else -> openOutside(context, f)
         }
     }
     fun play(m: MessageItem, f: FileRow) {
@@ -603,9 +603,8 @@ private fun RemindSheet(m: Message, chat: String, onClose: () -> Unit) {
     }
 }
 
-/** Saves decrypted copies where the person chooses. */
 /** Writes each file; one that fails is removed again, never left cut. Returns how many are whole. */
-internal suspend fun saveAll(all: List<FileRow>, create: (FileRow) -> Uri?, write: suspend (FileRow, Uri) -> Unit, unmake: (Uri) -> Unit): Int {
+internal suspend fun saveAll(all: List<FileRow>, create: suspend (FileRow) -> Uri?, write: suspend (FileRow, Uri) -> Unit, unmake: (Uri) -> Unit): Int {
     var n = 0
     for (f in all) {
         val u = runCatching { create(f) }.getOrNull() ?: continue
@@ -614,13 +613,18 @@ internal suspend fun saveAll(all: List<FileRow>, create: (FileRow) -> Uri?, writ
     return n
 }
 
-internal fun savedWords(n: Int, of: Int) = when {
-    n == of -> "Saved ${plural(n, "file")}"
+internal fun savedWords(n: Int, of: Int, downloads: Boolean = false) = when {
+    n == of -> placed("Saved ${plural(n, "file")}", downloads)
     n == 0 -> "Nothing could be saved. The phone may be full, or the files are not on it."
     else -> "Saved $n of $of files. The others could not be written."
 }
 
-class Saver(private val one: (FileRow) -> Unit, private val many: (List<FileRow>) -> Unit) { fun save(all: List<FileRow>) = if (all.size == 1) one(all[0]) else many(all) }
+/** Saves decrypted copies where the person chooses. */
+class Saver(private val one: (FileRow) -> Unit, private val many: (List<FileRow>) -> Unit, private val asks: () -> Boolean) {
+    /** The question where to stands on the page. */
+    val asking get() = asks()
+    fun save(all: List<FileRow>) = if (all.size == 1) one(all[0]) else many(all)
+}
 
 @Composable
 fun rememberSaver(): Saver {
@@ -629,20 +633,24 @@ fun rememberSaver(): Saver {
     var all by remember { mutableStateOf(emptyList<FileRow>()) }
     fun fileName(f: FileRow) = f.name.ifEmpty { (when (f.kind) { FileKind.IMAGE -> "photo"; FileKind.VIDEO -> "video"; FileKind.VOICE -> "voice"; else -> "file" }) + "-${f.id}." + (android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(f.mime) ?: "bin") }
     suspend fun write(f: FileRow, u: Uri) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { (c.contentResolver.openOutputStream(u, "w") ?: throw java.io.IOException()).use { o -> a.engine.media.open(f).use { it.copyTo(o, 1 shl 16) } } }
-    fun unmake(u: Uri) { runCatching { android.provider.DocumentsContract.deleteDocument(c.contentResolver, u) } }
-    val one = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { u -> a.graph.lock.returned(u != null); all.firstOrNull()?.let { f -> if (u != null) a.run { say(if (saveAll(listOf(f), { u }, { f, u -> write(f, u) }, { unmake(it) }) == 1) "Saved" else "It could not be saved.") } } }
+    val asked = remember { mutableStateOf<String?>(null) }; var where by remember { mutableStateOf(false) }
+    val one = rememberPlace("*/*", asked = asked) { u, down -> all.firstOrNull().let { f -> if (f == null) { unmake(c, u); a.say("It could not be saved. Try it once more.") } /* the page was made anew meanwhile */ else a.run { say(if (saveAll(listOf(f), { u }, { f, u -> write(f, u) }, { unmake(c, it) }) == 1) placed("Saved", down) else "It could not be saved.") } } }
     val many = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { t ->
         a.graph.lock.returned(t != null)
         if (t != null) a.run {
             val folder = android.provider.DocumentsContract.buildDocumentUriUsingTree(t, android.provider.DocumentsContract.getTreeDocumentId(t))
             val list = all
-            val n = saveAll(list, { f -> android.provider.DocumentsContract.createDocument(c.contentResolver, folder, f.mime, fileName(f)) }, { f, u -> write(f, u) }, { unmake(it) })
+            val n = saveAll(list, { f -> android.provider.DocumentsContract.createDocument(c.contentResolver, folder, f.mime, fileName(f)) }, { f, u -> write(f, u) }, { unmake(c, it) })
             say(savedWords(n, list.size))
         }
     }
     // Choosing where to is a trip out and back: neither the lock nor the closing of a hidden chat may come between.
-    fun away(go: () -> Unit) { a.graph.lock.trip(); try { go() } catch (x: android.content.ActivityNotFoundException) { a.graph.lock.stayed(); a.say("This phone has no app to choose a place for files.") } }
-    return remember { Saver({ all = listOf(it); away { one.launch(fileName(it)) } }, { all = it; away { many.launch(null) } }) }
+    fun away(go: () -> Unit) { a.graph.lock.trip(); try { go() } catch (x: android.content.ActivityNotFoundException) { a.graph.lock.stayed(); a.say(NO_PLACE) } }
+    if (where) WhereTo({ where = false }, { away { many.launch(null) } }) {
+        val list = all
+        if (android.os.Build.VERSION.SDK_INT >= 29) a.run { say(savedWords(saveAll(list, { f -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Downloads.make(c, fileName(f), f.mime) } }, { f, u -> write(f, u) }, { unmake(c, it) }), list.size, true)) }
+    }
+    return remember { Saver({ all = listOf(it); one(fileName(it)) }, { all = it; if (Downloads.there) where = true else away { many.launch(null) } }, { asked.value != null || where }) }
 }
 
 /** The app's own small sounds, only if the phone is not on silent. */

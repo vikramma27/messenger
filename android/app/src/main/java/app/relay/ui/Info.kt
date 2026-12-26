@@ -368,7 +368,7 @@ private fun FileEntry(f: FileItem) {
             f.file.kind == FileKind.AUDIO -> nav.go(Page.Look(f.file.id)) // a song or a recording gets its own room; voice messages play here
             sound -> a.graph.voice.play(a.engine, f.file, f.chat, name)
             ownLook(f.file.kind, f.file.mime) -> nav.go(Page.Look(f.file.id))
-            else -> try { openOutside(c, f.file) } catch (_: android.content.ActivityNotFoundException) { a.say("No app on this phone opens this kind of file.") }
+            else -> openOutside(c, f.file)
         }
     }
 }

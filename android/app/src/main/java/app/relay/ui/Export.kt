@@ -1,8 +1,6 @@
 package app.relay.ui
 
 import android.webkit.MimeTypeMap
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -93,17 +91,17 @@ internal fun ExportItem(chat: String) {
     val c = LocalContext.current
     val host = LocalHost.current
     val item by remember(chat) { a.dao.chatFlow(chat) }.collectAsStateWithLifecycle(null)
-    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { u ->
-        a.graph.lock.returned(u != null)
-        if (u != null) a.run {
+    val save = rememberPlace("application/zip") { u, down ->
+        a.run {
             say("The chat is being exported.")
             val left = try { withContext(Dispatchers.IO) { c.contentResolver.openOutputStream(u)!!.use { Export.write(engine, chat, it) } } }
-                catch (x: Exception) { withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { runCatching { android.provider.DocumentsContract.deleteDocument(c.contentResolver, u) } }; throw x } // half a zip helps nobody
-            say(if (left == 0) "The chat was exported." else "The chat was exported. $left files were not on this phone and are not in it.")
+                catch (x: Exception) { withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { unmake(c, u) }; throw x } // half a zip helps nobody
+            val done = if (down) "The chat was exported to Downloads." else "The chat was exported."
+            say(if (left == 0) done else "$done $left files were not on this phone and are not in it.")
         }
     }
     Item("Export the chat", "A zip file with the messages and files, saved where you choose. Anyone with the file can read it.", R.drawable.ic_download) {
-        fun go() { a.graph.lock.trip(); save.launch((item?.title ?: "Chat").replace(Regex("[^\\p{L}\\p{N} ._-]"), "_").take(40) + " chat.zip") }
+        fun go() { save((item?.title ?: "Chat").replace(Regex("[^\\p{L}\\p{N} ._-]"), "_").take(40) + " chat.zip") }
         when {
             item?.chat?.locked != true || host == null -> go()
             host.canLock() -> host.confirm("Export a hidden chat") { go() }

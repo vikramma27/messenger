@@ -1,0 +1,120 @@
+package app.relay
+
+import android.app.Activity
+import android.content.ContentProvider
+import android.content.ContentValues
+import android.content.Intent
+import android.net.Uri
+import android.os.ParcelFileDescriptor
+import android.provider.MediaStore
+import android.webkit.MimeTypeMap
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.test.core.app.ApplicationProvider
+import app.relay.core.FileKind
+import app.relay.core.Relay
+import app.relay.core.Theme
+import app.relay.ui.AppTheme
+import app.relay.ui.Page
+import app.relay.ui.WhereTo
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.io.File
+import java.util.concurrent.ConcurrentHashMap
+
+/** Saving asks in our own sheet and writes into the downloads by itself; Android's window comes only for another place. */
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w412dp-h892dp-xhdpi")
+class SavingTest {
+    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+    private val app get() = ApplicationProvider.getApplicationContext<BenchApp>()
+    private val e get() = app.phone.e
+    private val me get() = e.me.value!!.id
+    private lateinit var relay: Relay
+    private lateinit var other: Phone
+
+    @Before fun setUp() {
+        relay = Relay(); other = rule.work { relay.join("Contact", "contact_one") }
+        rule.work { e.wanted.value = true; e.account.join(relay.door(), "local_user", "Local User"); e.save { it.copy(introDone = true) }; befriend(app.phone, other) }
+        shadowOf(MimeTypeMap.getSingleton()).addExtensionMimeTypeMapping("pdf", "application/pdf")
+        Robolectric.setupContentProvider(Drawer::class.java, MediaStore.AUTHORITY); Drawer.files.clear(); Drawer.broken = false
+        rule.see("Chats")
+    }
+    @After fun tearDown() { other.close(); app.phone.close(); relay.close() }
+
+    private fun comes(text: String, vararg names: String) {
+        val g = rule.work { other.e.chats.send(me, text, names.map { n -> other.e.media.prepare(FileKind.FILE, "application/pdf", n) { it.write("paper $n".encodeToByteArray()) } }) }
+        rule.work { until("the files are here") { e.dao.files(g).let { all -> all.size == names.size && all.all { f -> f.path != null || run { e.media.fetch(f.id); false } } } } }
+        rule.runOnUiThread { rule.activity.nav!!.talk(other.id) }; rule.see(text)
+    }
+    private fun menu(text: String, deed: String) { rule.see(text).performTouchInput { longClick() }; rule.tap(deed) }
+    private fun asked(): Intent { var i: Intent? = null; rule.holds("Android asks for a place") { i = shadowOf(rule.activity).nextStartedActivityForResult?.intent ?: i; i != null }; return i!! }
+
+    @Test fun aFileGoesToTheDownloads() {
+        comes("Here is the deed", "deed.pdf"); menu("Here is the deed", "Save to this phone")
+        rule.see("Where should it be saved?"); assertEquals(emptyList<String>(), rule.stumbles()); assertTrue("nothing is made before the answer", Drawer.files.isEmpty())
+        rule.tap("In Downloads"); rule.see("Saved in Downloads")
+        val (v, f) = Drawer.files.values.single()
+        assertEquals("deed.pdf", v.getAsString(MediaStore.MediaColumns.DISPLAY_NAME)); assertEquals("application/pdf", v.getAsString(MediaStore.MediaColumns.MIME_TYPE))
+        assertEquals("Download/${app.getString(R.string.app_name)}", v.getAsString(MediaStore.MediaColumns.RELATIVE_PATH)); assertEquals("paper deed.pdf", f.readText())
+    }
+
+    /** Android's window answers when the menu of the message is long gone. */
+    @Test fun aFileGoesToAnotherPlace() {
+        comes("Here is the deed", "deed.pdf"); menu("Here is the deed", "Save to this phone"); rule.tap("Another place")
+        val i = asked(); assertEquals(Intent.ACTION_CREATE_DOCUMENT, i.action); assertEquals("deed.pdf", i.getStringExtra(Intent.EXTRA_TITLE)); assertTrue("the lock knows", app.graph.lock.tripping)
+        val to = File(app.cacheDir, "copy.pdf")
+        rule.runOnUiThread { shadowOf(rule.activity).receiveResult(i, Activity.RESULT_OK, Intent().setData(Uri.fromFile(to))) }
+        rule.holds("it is written") { to.exists() && to.readText() == "paper deed.pdf" }; rule.see("Saved"); assertFalse(app.graph.lock.tripping); assertTrue(Drawer.files.isEmpty())
+    }
+
+    @Test fun severalFilesGoTogether() {
+        comes("Both papers", "one.pdf", "two.pdf"); menu("Both papers", "Save 2 files"); rule.tap("In Downloads"); rule.see("Saved 2 files in Downloads")
+        assertEquals(setOf("paper one.pdf", "paper two.pdf"), Drawer.files.values.map { it.second.readText() }.toSet())
+    }
+
+    @Test fun whatDoesNotBecomeWholeIsTakenAway() {
+        comes("Here is the deed", "deed.pdf"); Drawer.broken = true; menu("Here is the deed", "Save to this phone"); rule.tap("In Downloads")
+        rule.see("It could not be saved."); assertTrue("no half file stays", Drawer.files.isEmpty()); assertFalse("Saved in Downloads" in rule.words())
+    }
+
+    @Test fun aChatIsExportedToTheDownloads() {
+        comes("Here is the deed", "deed.pdf"); rule.runOnUiThread { rule.activity.nav!!.go(Page.Info(other.id)) }
+        rule.tap("Export the chat"); rule.tap("In Downloads"); rule.see("The chat was exported to Downloads.")
+        val (v, f) = Drawer.files.values.single(); assertTrue(v.getAsString(MediaStore.MediaColumns.DISPLAY_NAME).endsWith(" chat.zip"))
+        assertTrue("a whole zip", java.util.zip.ZipFile(f).use { z -> z.entries().asSequence().any { it.name == "chat.txt" } })
+    }
+
+    private fun look(name: String, theme: Theme) {
+        rule.runOnUiThread { rule.activity.setContentView(androidx.compose.ui.platform.ComposeView(rule.activity).apply { setContent { AppTheme(theme) { WhereTo({}, {}) {} } } }) }
+        rule.see("Where should it be saved?"); rule.shot("saving/$name"); assertEquals(emptyList<String>(), rule.stumbles()); assertEquals(emptyList<String>(), rule.crooked())
+    }
+    @Test fun looksByDay() = look("day", Theme.LIGHT)
+    @Test fun looksByNight() = look("night", Theme.DARK)
+    @Config(qualifiers = "w320dp-h568dp-xhdpi", fontScale = 2f) @Test fun looksSmallWithLargeText() = look("small-large", Theme.LIGHT)
+    @Config(qualifiers = "w892dp-h412dp-land-xhdpi") @Test fun looksLyingDown() = look("lying", Theme.DARK)
+    @Config(qualifiers = "w1280dp-h800dp-land-mdpi") @Test fun looksOnATablet() = look("tablet", Theme.LIGHT)
+}
+
+/** Stands in for Android's list of files. */
+class Drawer : ContentProvider() {
+    companion object { val files = ConcurrentHashMap<String, Pair<ContentValues, File>>(); @Volatile var broken = false }
+    override fun onCreate() = true
+    override fun query(u: Uri, p: Array<String>?, s: String?, a: Array<String>?, o: String?): android.database.Cursor? = null
+    override fun getType(u: Uri): String? = files[u.lastPathSegment]?.first?.getAsString(MediaStore.MediaColumns.MIME_TYPE)
+    override fun insert(u: Uri, v: ContentValues?): Uri { val id = (files.size + 1).toString(); files[id] = v!! to File(context!!.cacheDir, "drawer-$id").apply { delete(); createNewFile() }; return Uri.withAppendedPath(u, id) }
+    override fun openFile(u: Uri, mode: String): ParcelFileDescriptor = ParcelFileDescriptor.open(files[u.lastPathSegment]!!.second, if (broken) ParcelFileDescriptor.MODE_READ_ONLY else ParcelFileDescriptor.MODE_READ_WRITE)
+    override fun delete(u: Uri, s: String?, a: Array<String>?) = if (files.remove(u.lastPathSegment) != null) 1 else 0
+    override fun update(u: Uri, v: ContentValues?, s: String?, a: Array<String>?) = 1
+}
