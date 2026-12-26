@@ -256,7 +256,7 @@ class ViewerLooksTest {
     private fun sheet(w: Int, h: Int) = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { b ->
         val c = Canvas(b); val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 34f; color = 0xFF1E1E1E.toInt() }
         c.drawColor(0xFFFAF7F0.toInt())
-        for ((i, y) in (80 until h - 30 step 60).withIndex()) c.drawText("${i + 1}. The boat leaves at half past seven, bring a coat, and the keys", 40f, y.toFloat(), p)
+        for ((i, y) in (80 until h - 30 step 60).withIndex()) for (x in 40 until w step 1080) c.drawText("${i + 1}. The boat leaves at half past seven, bring a coat, and the keys", x.toFloat(), y.toFloat(), p)
         p.color = STRIP_TOP; c.drawRect(0f, 0f, w.toFloat(), 24f, p); p.color = STRIP_LOW; c.drawRect(0f, h - 24f, w.toFloat(), h.toFloat(), p)
     }
 
