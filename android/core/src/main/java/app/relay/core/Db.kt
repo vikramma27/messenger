@@ -320,6 +320,7 @@ interface Dao {
 
     @Upsert fun put(x: Member)
     @Query("SELECT who FROM Member WHERE chat=:chat") fun members(chat: String): List<String>
+    @Query("SELECT COUNT(*) FROM Member WHERE chat=:chat") fun countFlow(chat: String): Flow<Int>
     @Query("SELECT * FROM Member WHERE chat=:chat AND who=:who") fun member(chat: String, who: String): Member?
     @Query("SELECT COUNT(*) FROM Member m JOIN Chat c ON c.id=m.chat WHERE m.who=:who AND c.`left`=0") fun sharedGroups(who: String): Int
     @Query("SELECT c.*, m.admin admin FROM Member m JOIN Contact c ON c.id=m.who WHERE m.chat=:chat ORDER BY m.admin DESC, $NAME COLLATE NOCASE") fun peopleFlow(chat: String): Flow<List<Person2>>
@@ -367,6 +368,9 @@ interface Dao {
     // The other phone may confirm a message before the server's [first] answer is written down: the state then stays, but the times are the server's all the same.
     @Query("""UPDATE Message SET at=CASE WHEN :first OR state IN (0,4) THEN :at ELSE at END, expiresAt=CASE WHEN timer>0 AND expiresAt=0 THEN :at+timer*1000 ELSE expiresAt END,
         state=CASE WHEN state IN (0,4) THEN 1 ELSE state END WHERE guid=:guid AND mine=1""") fun sentAt(guid: String, at: Long, first: Boolean)
+    /** What was written after [guid] in the same chat and still waits stays below it: this phone's clock may lag a little behind the service's [at], which [guid] has now. */
+    @Query("""UPDATE Message SET at=:at+id-(SELECT id FROM Message WHERE guid=:guid) WHERE chat=(SELECT chat FROM Message WHERE guid=:guid) AND id>(SELECT id FROM Message WHERE guid=:guid)
+        AND mine=1 AND state=0 AND at<=:at AND guid IN (SELECT guid FROM Outbox WHERE shows=1)""") fun keepBelow(guid: String, at: Long)
     @Query("SELECT * FROM Message WHERE expiresAt>0 AND expiresAt<=:now") fun expired(now: Long): List<Message>
     @Query("SELECT MIN(expiresAt) FROM Message WHERE expiresAt>0") fun nextExpiry(): Long?
     @Query("DELETE FROM Message WHERE guid=:guid") fun dropMessage(guid: String)
@@ -433,6 +437,7 @@ interface Dao {
     /** What came and went since [after], as far as it belongs into the copy in the cloud. */
     @Query("SELECT COALESCE(SUM(f.size),0) FROM FileRow f JOIN Message m ON m.guid=f.message WHERE f.once=0 AND m.deleted=0 AND m.timer=0 AND m.at>:after AND (:all OR m.mine=1)") fun grown(after: Long, all: Boolean): Long
     @Query("SELECT MIN(at) FROM Message") fun first(): Long?
+    @Query("DELETE FROM Kv WHERE substr(k, 1, 7)='${Straight.GOT}' AND substr(k, 8, 22) NOT IN (SELECT guid FROM Message)") fun dropGotten()
     @Query("DELETE FROM Kv WHERE substr(k, 1, 8)='${Space.CLEARED}' AND substr(k, 9) NOT IN (SELECT hash FROM FileRow WHERE state!=2)") fun dropCleared()
     /** What should have loaded by itself but did not, for example because the network went away. Not what was taken off this phone to make room. */
     @Query("SELECT f.id FROM FileRow f JOIN Message m ON m.guid=f.message WHERE f.state IN (0,3) AND f.once=0 AND m.deleted=0 AND m.at>:after AND f.hash NOT IN (SELECT substr(k, 9) FROM Kv WHERE substr(k, 1, 8)='${Space.CLEARED}') ORDER BY m.at DESC LIMIT 40") fun missing(after: Long): List<Long>
@@ -478,6 +483,7 @@ interface Dao {
     @Query("UPDATE Outbox SET nextAt=0 WHERE ready=1 AND targets LIKE '%' || :who || '%'") fun release(who: String)
     @Query("SELECT * FROM Outbox WHERE guid=:guid AND shows=1") fun outboxOf(guid: String): Outbox?
     @Query("DELETE FROM Outbox WHERE id=:id") fun dropOutbox(id: Long)
+    @Query("SELECT COUNT(*) FROM Outbox WHERE guid=:guid") fun stillWaits(guid: String): Int
     /** Positions of a live location that have not gone yet. */
     @Query("SELECT id FROM Outbox WHERE packet LIKE '%\"placeMove\"%' AND packet LIKE '%' || :target || '%'") fun outboxMoves(target: String): List<Long>
     /** Changes of groups that wait to be sent; what a person wrote cannot look like this, its quotes are written differently. */

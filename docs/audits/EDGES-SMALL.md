@@ -83,3 +83,4 @@ Small things people know from other messengers (27 December 2026). A row is clos
 | "Less movement", or animations switched off in Android | thread and knots stand there from the first picture; a touch moves nothing | `withLessMovementItStandsThereAtOnce` |
 | Notifications are switched off | the bell in the cloth becomes the crossed bell | `theSignInTheClothGoesWithTheSwitch` |
 | The narrowest phone, the largest text, lying down, a tablet, at night | the thread stays in the margin, no word is cut or covered | `ThreadedTest.onTheSmallestPhoneWithTheLargestLetters`, `ThreadedTest.lyingDown`, `ThreadedTest.onATablet` |
+| The handle has no room beside the face: large letters, a narrow phone, 24 characters | face and pencil stand above, the words take the whole card; the handle stays on one line | `theHandleOnTheCardStaysInOnePiece` |

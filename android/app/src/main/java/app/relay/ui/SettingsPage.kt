@@ -12,6 +12,7 @@ import android.provider.Settings.EXTRA_CHANNEL_ID
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -35,6 +36,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -94,10 +97,16 @@ private fun Overview(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     val light = rememberLightChange()
     me?.let { m -> Dyed(m.id) {
         val ink = Ui.dye.onCloth
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).tied().clip(Shape.l).cloth(Ui.dye.cloth).clickable(onClickLabel = "Change your profile") { nav.go(Page.Profile) }.padding(20.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
-            Avatar(m.id, m.name, m.picture, 64.dp)
-            Column(Modifier.weight(1f)) { Say(m.name, Type.title, color = ink, lines = 2); Say("@${m.handle}", Type.bodySmall, color = ink, lines = 2); Say("${Ui.dye.name} thread", Type.bodySmall, color = ink, lines = 2) }
-            Glyph(R.drawable.ic_edit, tint = ink)
+        val handle = "@${m.handle}"; val measure = rememberTextMeasurer(); val here = LocalDensity.current; val plain = Type.bodySmall
+        val long = remember(handle, here, plain) { with(here) { measure.measure(handle, plain, maxLines = 1, softWrap = false).size.width.toDp() } }
+        val words = @Composable { at: Modifier -> Column(at) { Say(m.name, Type.title, color = ink, lines = 2); Whole(handle, plain, color = ink); Say("${Ui.dye.name} thread", plain, color = ink, lines = 2) } }
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp).tied().clip(Shape.l).cloth(Ui.dye.cloth).clickable(onClickLabel = "Change your profile") { nav.go(Page.Profile) }.padding(20.dp)) {
+            // A handle is one word: where it has no room between the face and the pencil, these two stand above and the words take the whole card.
+            if (long < maxWidth - 64.dp - 24.dp - 32.dp) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) { Avatar(m.id, m.name, m.picture, 64.dp); words(Modifier.weight(1f)); Glyph(R.drawable.ic_edit, tint = ink) }
+            else Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
+                Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) { Avatar(m.id, m.name, m.picture, 64.dp); Glyph(R.drawable.ic_edit, tint = ink) }
+                words(Modifier.fillMaxWidth())
+            }
         }
     } }
     Segment(listOf("Day", "Night", "Device"), when (s.theme) { Theme.LIGHT -> 0; Theme.SYSTEM -> 2; else -> 1 }, Modifier.padding(horizontal = 16.dp).tied(at = Dp.Unspecified)) { i -> listOf(Theme.LIGHT, Theme.DARK, Theme.SYSTEM)[i].let { t -> light(t) { set { it.copy(theme = t) } } } }

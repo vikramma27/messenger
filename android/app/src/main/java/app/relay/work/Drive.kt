@@ -202,24 +202,6 @@ class Drive(private val half: File, private val name: String, private val base: 
         }
     }
 
-    private suspend fun Call.answer(): Response = suspendCancellableCoroutine { c ->
-        c.invokeOnCancellation { cancel() }
-        enqueue(object : Callback {
-            override fun onFailure(call: Call, e: IOException) = c.resumeWithException(e)
-            override fun onResponse(call: Call, response: Response) = c.resume(response) { _, r, _ -> r.close() }
-        })
-    }
-
-    /** A piece of a file, and how much of it has gone out. */
-    private class Part(private val file: File, private val from: Long, private val n: Long, private val going: (Long) -> Unit) : RequestBody() {
-        override fun contentType() = BYTES
-        override fun contentLength() = n
-        override fun writeTo(sink: BufferedSink) = RandomAccessFile(file, "r").use { f ->
-            f.seek(from); val part = ByteArray(64 shl 10); var gone = 0L
-            while (gone < n) { val k = f.read(part, 0, minOf(part.size.toLong(), n - gone).toInt()); if (k < 0) throw IOException("the file became shorter"); sink.write(part, 0, k); gone += k; going(gone) }
-        }
-    }
-
     companion object {
         private const val SMALL = 4L shl 20
         /** Google wants a multiple of 256 KB. */
@@ -230,8 +212,29 @@ class Drive(private val half: File, private val name: String, private val base: 
         /** What is ours carries this, for this app alone to read. */
         private const val MARK = "kept"
         private val JSON = "application/json; charset=UTF-8".toMediaType()
-        private val BYTES = "application/octet-stream".toMediaType()
+        private val BYTES get() = OCTETS
         private val NOT_ALLOWED = setOf("insufficientPermissions", "insufficientFilePermissions", "appNotAuthorizedToFile", "authError", "forbidden")
         private val client by lazy { OkHttpClient.Builder().connectTimeout(20, TimeUnit.SECONDS).readTimeout(90, TimeUnit.SECONDS).writeTimeout(90, TimeUnit.SECONDS).build() }
     }
 }
+
+/** Sends it, and waits without holding a thread. */
+internal suspend fun Call.answer(): Response = suspendCancellableCoroutine { c ->
+    c.invokeOnCancellation { cancel() }
+    enqueue(object : Callback {
+        override fun onFailure(call: Call, e: IOException) = c.resumeWithException(e)
+        override fun onResponse(call: Call, response: Response) = c.resume(response) { _, r, _ -> r.close() }
+    })
+}
+
+/** A piece of a file, and how much of it has gone out. */
+internal class Part(private val file: File, private val from: Long, private val n: Long, private val going: (Long) -> Unit) : RequestBody() {
+    override fun contentType() = OCTETS
+    override fun contentLength() = n
+    override fun writeTo(sink: BufferedSink) = RandomAccessFile(file, "r").use { f ->
+        f.seek(from); val part = ByteArray(64 shl 10); var gone = 0L
+        while (gone < n) { val k = f.read(part, 0, minOf(part.size.toLong(), n - gone).toInt()); if (k < 0) throw IOException("the file became shorter"); sink.write(part, 0, k); gone += k; going(gone) }
+    }
+}
+
+private val OCTETS = "application/octet-stream".toMediaType()

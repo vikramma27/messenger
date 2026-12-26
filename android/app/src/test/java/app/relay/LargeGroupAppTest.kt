@@ -1,7 +1,10 @@
 package app.relay
 
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.core.app.ApplicationProvider
 import app.relay.core.Asking
 import app.relay.core.Bond
@@ -124,13 +127,19 @@ class LargeGroupAppTest {
     @Test @Config(qualifiers = "w320dp-h568dp-xhdpi") fun theFiftyFirstOnTheSmallestPhone() = fiftyFirst("small")
     @Test @Config(qualifiers = "w360dp-h740dp-xhdpi") fun theFiftyFirstWithLargeLetters() = fiftyFirst("letters", 1.6f)
 
-    /** Many came with the link: they are let in together, and only some of them are shown at once. */
-    @Test @Config(qualifiers = "w320dp-h568dp-xhdpi") fun manyWhoAskAreLetInAtOnce() {
-        begin(3)
+    /** Many came with the link: they are let in together, and only some of them are shown at once. Whom to let in is read whole, name and handle. */
+    private fun asking(name: String, scale: Float = 1f) {
+        begin(3, scale)
         rule.work { e.joins.make(g) }
         rule.work { e.tx { for (i in 30..54) put(Kv("gask/$g/${id(i)}", json.encodeToString(Asking.serializer(), Asking(id(i), "Guest $i", "guest_$i", "", e.now() + i)).encodeToByteArray())) } }
-        go(Page.Info(g)); rule.tap("Link"); rule.see("Let all 25 in"); rule.shot("hundred-link"); rule.see("Let all 25 in").performScrollTo(); rule.shot("hundred-asking"); rule.see("5 more are waiting.").performScrollTo(); rule.shot("hundred-asking-end")
+        go(Page.Info(g)); rule.tap("Link"); rule.see("Let all 25 in"); rule.shot("hundred-$name-link"); rule.see("Let all 25 in").performScrollTo(); rule.shot("hundred-$name-asking")
+        rule.see("5 more are waiting.").performScrollTo(); rule.shot("hundred-$name-asking-end")
+        for (i in listOf(30, 49)) { assertTrue("the name is read to its end", rule.uncut("Guest $i")); assertEquals("the handle stands in one line", listOf(1), lines("@guest_$i")) }
+        assertEquals(emptyList<String>(), rule.crooked()); assertEquals(emptyList<String>(), rule.stumbles())
         rule.tap("Let all 25 in"); rule.see("Nobody was found.") // the service knows none of these
         rule.gone("Let all 25 in")
     }
+    private fun lines(text: String) = rule.onAllNodes(hasText(text), useUnmergedTree = true).fetchSemanticsNodes().map { n -> ArrayList<TextLayoutResult>().also { n.config[SemanticsActions.GetTextLayoutResult].action?.invoke(it) }.first().lineCount }
+    @Test @Config(qualifiers = "w320dp-h568dp-xhdpi") fun manyWhoAskAreLetInAtOnce() = asking("small")
+    @Test @Config(qualifiers = "w360dp-h740dp-xhdpi") fun manyWhoAskWithLargeLetters() = asking("letters", 1.6f)
 }

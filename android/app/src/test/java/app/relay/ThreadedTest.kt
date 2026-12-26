@@ -2,6 +2,9 @@ package app.relay
 
 import android.provider.Settings.Global
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -109,6 +112,18 @@ class ThreadedTest {
     @Test fun theSignInTheClothGoesWithTheSwitch() {
         moving(); go(Page.Settings("notifications"), "Messages, missed calls"); pass(3_000); rule.shot("film/2-sign-on"); all("Messages, missed calls").onLast().performClick()
         for ((i, t) in listOf(80L, 160L, 300L).withIndex()) { pass(t); rule.shot("film/2-sign-$i") }; pass(3_000); rule.shot("film/2-sign-off")
+    }
+
+    /** A handle is one word: it stays in one piece where it has no room beside the face, and the longest one is read to its end. */
+    @Test @Config(qualifiers = "w320dp-h568dp-xhdpi", fontScale = 2f) fun theHandleOnTheCardStaysInOnePiece() {
+        for (h in listOf("local_user", "a_handle_of_24_letters_x")) {
+            rule.work { if (e.me.value?.handle != h) e.account.setHandle(h, false) }; go(Page.Settings(), "Text size and look"); rule.shot("film/2-card-${h.length}")
+            val lines = rule.onAllNodes(hasText("@$h"), useUnmergedTree = true).fetchSemanticsNodes().flatMap { n -> ArrayList<TextLayoutResult>().also { n.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(it) } }
+            val dp = rule.activity.resources.displayMetrics.density; assertTrue("it is there", lines.isNotEmpty())
+            assertEquals("$h stands on one line", listOf(1), lines.map { it.lineCount }.distinct()); assertTrue("$h is not cut", rule.uncut("@$h"))
+            assertTrue("beside the face it would have had no room: ${lines[0].getLineRight(0) / dp} dp", lines[0].getLineRight(0) / dp > 320 - 2 * 16 - 2 * 20 - 64 - 24 - 2 * 16)
+            assertEquals(emptyList<String>(), rule.stumbles() + rule.crooked())
+        }
     }
 
     // ---- pictures

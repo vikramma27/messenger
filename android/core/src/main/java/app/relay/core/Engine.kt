@@ -147,6 +147,7 @@ class Engine(
     /** The copy in the person's own cloud. */
     val attic = Attic(this)
     val space = Space(this)
+    val straight = Straight(this)
     private val inbox = Inbox(this)
     internal val finder = Finder(this)
     internal val mirror = Mirror(this)
@@ -207,6 +208,7 @@ class Engine(
         scope.launch { upkeepLoop() }
         scope.launch { presenceLoop() }
         media.start()
+        straight.look()
     }
 
     fun stop() = scope.cancel()
@@ -407,6 +409,7 @@ class Engine(
         media.resume()
         media.tell()
         attempt { account.syncDevices() }
+        straight.look()
         media.catchUp() // now that this person's other phones are known, which may have a file
         attempt { topUpKeys() }
         attempt { account.syncAccount() }
@@ -560,7 +563,7 @@ class Engine(
                 dropKv(WHY + row.guid)
                 if (packet.group == null && lost.isNotEmpty()) { failed(row.guid); because(row.guid, WHY_GONE) }
                 else if (first && late(ts)) leftAside()
-                else if (held.isEmpty() || packet.group != null) sentAt(row.guid, ts, first) else failed(row.guid)
+                else if (held.isEmpty() || packet.group != null) { sentAt(row.guid, ts, first); if (first) keepBelow(row.guid, ts) } else failed(row.guid)
                 message(row.guid)?.let { refresh(it.chat); if (it.timer > 0) after { upkeep() } }
             }
             // Bad keys: tried again after pauses that grow to hours, see [drain].
