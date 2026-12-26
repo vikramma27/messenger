@@ -43,6 +43,10 @@ def like(path, plain):
     small = lambda im: list(im.resize((16, 16), Image.BOX).crop((2, 3, 14, 13)).tobytes()) # without the edges, where the app has its own words
     a, b = small(s.crop((x, y, x + w, y + h))), small(plain); return sum(abs(p - q) for p, q in zip(a, b)) / len(a)
 
+def apart(a, b):
+    """How far two pictures are from each other, in shades out of 255, looked at in 24 x 48 places."""
+    p, q = (list(im.resize((24, 48), Image.BOX).tobytes()) for im in (a, b)); return sum(abs(x - y) for x, y in zip(p, q)) / len(p)
+
 def kept():
     """What the phone knows about its pictures: name, type and bytes."""
     return set(re.findall(r'_display_name=(.*?), mime_type=(.*?), _size=(\d+)', sh('content query --uri content://media/external/images/media --projection _display_name:mime_type:_size', ok=False)))
@@ -52,11 +56,16 @@ def toold():
     for n, name in enumerate(MADE):
         plain = put(name); home(B); tap('Local User', exact=True); time.sleep(1.5); tap('Attach', exact=True); time.sleep(1.2); album.press('Gallery'); time.sleep(2); pick(name)
         see('Add words', 40); time.sleep(4); shot(f'old-{n}-0-before-it-goes'); print('  ', name, 'the button says:', [w for w in words() if w.startswith(('Standard', 'HD'))]); tap('Send', exact=True); time.sleep(6)
-        home(A); tap('Contact', exact=True); time.sleep(12); shot(f'old-{n}-1-in-the-chat'); see('Photo', 40); tap('Photo'); time.sleep(5); far = like(shot(f'old-{n}-2-large'), plain)
+        home(A); tap('Contact', exact=True); time.sleep(12); shot(f'old-{n}-1-in-the-chat'); see('Photo', 40)
+        album.at(max((x for x in nodes() if x[2] == 'Photo'), key=lambda x: x[3][3])); time.sleep(5); far = like(shot(f'old-{n}-2-large'), plain) # the lowest is the newest: the list of the screen's parts does not go from top to bottom
         print('  ', name, 'in the older app, away from what was sent:', round(far, 1)); far < 16 or bad.append(f'{name}: {far:.1f} shades away')
-        was = kept(); tap('More', exact=True); time.sleep(1); tap('Save to this phone'); time.sleep(4); shot(f'old-{n}-3-saving'); e2e.maybe('Save', 6) or e2e.maybe('SAVE', 3); time.sleep(5); new = kept() - was; files = sh('ls -la /sdcard/Download /sdcard/Documents', ok=False)
-        print('  ', name, 'saved by the older app as', new, '|', [l for l in files.splitlines() if 'photo-' in l]); new or 'photo-' in files or bad.append(f'{name}: not saved')
-        if '.bin' in files: bad.append(f'{name}: saved under a name no other app knows'); sh('rm -f /sdcard/Download/photo-*.bin')
+        lay = lambda: set(sh('ls /sdcard/Download', ok=False).splitlines()); was, there = kept(), lay(); tap('More', exact=True); time.sleep(1); tap('Save to this phone'); time.sleep(4); shot(f'old-{n}-3-saving'); e2e.maybe('Save', 6) or e2e.maybe('SAVE', 3); time.sleep(5)
+        new = sorted(lay() - there); print('  ', name, 'saved by the older app as', new, kept() - was)
+        if len(new) != 1: bad.append(f'{name}: saved as {new}'); continue
+        local = os.path.join(album.MADE, 'saved'); adb('pull', '/sdcard/Download/' + new[0], local); im = Image.open(local); k = min(1, max(2048 / max(plain.size), 1080 / min(plain.size))); want = tuple(int(x * k) for x in plain.size)
+        print('  ', 'the saved file is', im.format, im.size, os.path.getsize(local), 'bytes; it should have', want, 'dots; away from what was sent:', off := round(apart(im.convert('RGB'), plain), 1))
+        if new[0].endswith('.bin') or not new[0].endswith('.webp'): bad.append(f'{name}: saved under a name no other app knows: {new[0]}')
+        if im.format != 'WEBP' or im.size != want or off > 4: bad.append(f'{name}: the saved file is {im.format} {im.size}, {off} shades away')
     assert not bad, bad
 
 # ---- the app's own gallery and address book: STEPS="e2e:connect photos:gallery,people,copies"

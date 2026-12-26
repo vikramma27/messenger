@@ -385,7 +385,7 @@ private fun Reach(s: Story, t: Turns) {
         Later("Microphone and camera", "For a voice message, a photo or a call.", "Later")
         Later("Location", "Only when you choose to share where you are.", "Later")
         Later("Nearby devices", "For a Bluetooth headset during calls.", "Later")
-        Later("Contacts and photos", "You pick one at a time. The app never reads the whole list.", "Not needed")
+        Later("Photos and contacts", "Shown in the app while you choose. Only what you choose is sent.", "Later")
         val yes = REASONS.indices.filter { s.allowed[it] }.map { REASONS[it].first }
         val no = REASONS.indices.filter { !s.allowed[it] }.map { REASONS[it].first }
         if (no.isNotEmpty()) Say("Not allowed yet: ${no.joinToString(", ")}. Messages still arrive while the app is open.", Type.bodySmall, Modifier.padding(top = 8.dp), c.text2)
