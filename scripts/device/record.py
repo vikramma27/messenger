@@ -27,11 +27,14 @@ def A(): return main().A
 def choose():
     """Both kinds of calls are recorded by themselves, after the one card was read."""
     on(1); sh('setprop log.tag.calls DEBUG'); e2e.section(A(), 'Calls'); e2e.down('Recording calls'); tap('Recording calls'); see('Voice calls'); emu.shot('rec-1-choices')
-    tap('Every call', exact=True); see('Before you record'); emu.shot('rec-2-card'); tap('I have read this'); time.sleep(1); emu.shot('rec-3-chosen')
+    every(0); see('Before you record'); emu.shot('rec-2-card'); tap('I have read this'); time.sleep(1); emu.shot('rec-3-chosen')
     e2e.down('Your recordings', 1) if find('Your recordings') else None
+def every(which):
+    """"Every call" stands twice on the page: 0 for voice calls, -1 for video calls."""
+    b = sorted((n[3] for n in nodes() if (n[0] or '').startswith('Every call') or n[1] == 'Every call'), key=lambda b: b[1])[which]; sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(1)
 def videos():
     on(1); e2e.section(A(), 'Calls'); e2e.down('Recording calls'); tap('Recording calls'); see('Voice calls'); emu.swipe(540, 1700, 540, 900); time.sleep(1)
-    every = [n for n in nodes() if n[0] and n[0].startswith('Every call') or n[1] == 'Every call']; b = every[-1][3]; sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(1); emu.shot('rec-3-videos')
+    every(-1); emu.shot('rec-3-videos')
 
 def ring(kind):
     a = A(); main().both(lambda n: [sh(f'pm grant {a} android.permission.{r}', ok=False) for r in ('RECORD_AUDIO', 'CAMERA')])
