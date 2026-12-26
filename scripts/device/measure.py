@@ -89,7 +89,7 @@ def cloth():
             swipe(540, 1900, 540, 700, 120); time.sleep(0.5)
             swipe(540, 700, 540, 1900, 120); time.sleep(0.5)
     sh('am start -W -a android.settings.SETTINGS', t=60); time.sleep(3); flung(); own, n, a = frames('com.android.settings', flung); back()
-    e2e.home(A); tap('You', exact=True); time.sleep(1); swipe(540, 1900, 540, 700, 300); time.sleep(1.2); tap('Settings', exact=True); time.sleep(2); flung(); shot('m-cloth')
+    e2e.home(A); tap('You', exact=True); time.sleep(1); e2e.down('Settings', exact=True); time.sleep(1.2); tap('Settings', exact=True); time.sleep(2); flung(); shot('m-cloth')
     here, m, b = frames(A, flung); assert min(n, m) >= 100, f'only {n} and {m} frames: nothing was scrolled'
     e2e.home(A); at = [find(t, exact=True)[3] for t in ('Calls', 'Chats')]
     def turned():

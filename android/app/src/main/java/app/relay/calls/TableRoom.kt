@@ -207,7 +207,7 @@ private fun OnHold(cards: List<RoomCard>, acts: RoomActs) {
             Column(m, Arrangement.spacedBy(2.dp), side) {
                 val lines = if (beside) TextAlign.Start else TextAlign.Center
                 Say("On\u00a0hold", Type.titleSmall, whole.semantics { liveRegion = LiveRegionMode.Polite }, p.text, align = lines)
-                if (sentence) Say("Another call is active. The game goes on.", Type.caption, color = p.text2, align = lines)
+                if (sentence) Say("Another call is active.", Type.caption, color = p.text2, align = lines)
             }
         }
         val points: @Composable (Alignment.Horizontal) -> Unit = { side -> if (cards.isNotEmpty()) FlowRow(Modifier, Arrangement.spacedBy(6.dp, side), Arrangement.spacedBy(4.dp)) { cards.forEach { Has(it, whole) } } }

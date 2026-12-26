@@ -557,6 +557,8 @@ private fun Reel(d: Draft, front: Boolean, status: Boolean = false) {
     // Android shows nothing of a video before it is played: until its own first picture is there, this one stands in its place.
     var first by remember(d) { mutableStateOf<Bitmap?>(null) }
     var film by remember(d) { mutableStateOf(false) }
+    // Android reports a change of the still empty surface too: only once the video was started or moved does a change bring its own picture.
+    var asked by remember(d) { mutableStateOf(false) }
     LaunchedEffect(d) { first = Attach.frame(c, d.p.uri, 1080, d.from) }
     LaunchedEffect(d) {
         if (d.small == null) d.small = Attach.frame(c, d.p.uri, 192)
@@ -573,7 +575,7 @@ private fun Reel(d: Draft, front: Boolean, status: Boolean = false) {
     }
     fun play(yes: Boolean) {
         if (!ready) return
-        if (yes) { if (at < d.from || d.to > 0 && at >= d.to - 150) p.seekTo(d.from.toInt()); p.start() } else p.pause()
+        if (yes) { if (at < d.from || d.to > 0 && at >= d.to - 150) p.seekTo(d.from.toInt()); asked = true; p.start() } else p.pause()
         on = yes
     }
     DisposableEffect(d) {
@@ -593,7 +595,7 @@ private fun Reel(d: Draft, front: Boolean, status: Boolean = false) {
                 override fun onSurfaceTextureAvailable(t: android.graphics.SurfaceTexture, w: Int, h: Int) { runCatching { p.setSurface(android.view.Surface(t)) } }
                 override fun onSurfaceTextureSizeChanged(t: android.graphics.SurfaceTexture, w: Int, h: Int) = Unit
                 override fun onSurfaceTextureDestroyed(t: android.graphics.SurfaceTexture): Boolean { runCatching { p.setSurface(null) }; return true }
-                override fun onSurfaceTextureUpdated(t: android.graphics.SurfaceTexture) { film = true }
+                override fun onSurfaceTextureUpdated(t: android.graphics.SurfaceTexture) { if (asked) film = true }
             } } }, Modifier.aspectRatio(shape))
             first?.takeIf { !film }?.let { b -> Image(remember(b) { b.asImageBitmap() }, null, Modifier.aspectRatio(shape).testTag("first-picture"), contentScale = ContentScale.Fit) }
             val look = d.steps.now
@@ -614,7 +616,7 @@ private fun Reel(d: Draft, front: Boolean, status: Boolean = false) {
                 val most = if (d.window > 0 && !d.split) d.window else Long.MAX_VALUE // a status keeps at most this much in one part
                 if (b - a > most) { if (a != was) b = a + most else a = b - most }
                 d.from = a.coerceIn(0, d.millis - least); d.to = b.coerceIn(d.from + least, d.millis)
-                if (ready) { val here = if (d.from != was) d.from else d.to; p.seekTo(here.toInt()); at = here }
+                if (ready) { val here = if (d.from != was) d.from else d.to; asked = true; p.seekTo(here.toInt()); at = here }
             }, Modifier.fillMaxWidth().semantics { contentDescription = "Part to send" }, valueRange = 0f..d.millis.toFloat(),
                 colors = SliderDefaults.colors(Color.White, Color.White, inactiveTrackColor = Color.White.copy(alpha = 0.3f)))
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {

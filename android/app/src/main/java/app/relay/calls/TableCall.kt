@@ -233,7 +233,7 @@ fun TableCall(room: String, content: @Composable () -> Unit) {
     val stage = now?.stage
     LaunchedEffect(stage) {
         val x = calls.now.value ?: return@LaunchedEffect
-        if (stage == Stage.OVER && x.atTable == room) { acts.say(x.note.ifEmpty { "Call ended. The game goes on." }); delay(1_500); calls.close() }
+        if (stage == Stage.OVER && x.atTable == room) { acts.say(x.note.ifEmpty { if (graph.tables.rooms.value[room]?.status == "playing") "Call ended. The game goes on." else "Call ended" }); delay(1_500); calls.close() }
     }
     val meNow = graph.engine.me.collectAsStateWithLifecycle().value
     val me = meNow?.id

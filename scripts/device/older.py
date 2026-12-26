@@ -12,8 +12,11 @@ FOLDER = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__))
 
 def fetch(run):
     """Called before anything is installed: the apps of the older build take the place of the newest ones."""
-    for part in ('app', 'app-second'): subprocess.run(['gh', 'run', 'download', run, '-n', part, '-D', os.path.join(FOLDER, part)], check=True, timeout=300)
-    e2e.REL, e2e.DBG = os.path.join(FOLDER, 'app', 'app-x86_64.apk'), os.path.join(FOLDER, 'app-second', 'app-x86_64-debug.apk')
+    got = [subprocess.run(['gh', 'run', 'download', run, '-n', part, '-D', os.path.join(FOLDER, part)], timeout=300).returncode == 0 for part in ('app', 'app-second')]
+    assert got[0], f'the app of the build {run} is no longer there'
+    e2e.REL = os.path.join(FOLDER, 'app', 'app-x86_64.apk')
+    if got[1]: e2e.DBG = os.path.join(FOLDER, 'app-second', 'app-x86_64-debug.apk')
+    else: print('the second app of that build is no longer there: B has the newest one from the start') # old and new still talk to each other, before the update
     print('the older apps are of the build', run)
 
 def over(pkg, file):

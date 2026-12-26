@@ -132,7 +132,7 @@ object WebCard {
     private const val SIDE = 480
 
     private suspend fun upload(url: String, media: Media): String? {
-        val b = fetch(url) ?: return null
+        val b = Attach.paper(fetch(url) ?: return null)
         val r = media.linkPicture(b.width, b.height, Attach.thumb(b, 48)) { b.compress(Bitmap.CompressFormat.JPEG, 80, it) }
         return json.encodeToString(FileRef.serializer(), r)
     }
