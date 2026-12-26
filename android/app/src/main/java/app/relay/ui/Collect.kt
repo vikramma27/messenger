@@ -446,7 +446,7 @@ fun ForwardPage(guids: List<String>) {
                         val missing = forwardWords(r)
                         val refused = if (r.refused == 0) null else if (r.refused == to.size) "You are no longer in ${if (to.size == 1) "this chat" else "these chats"} or connected, so nothing went." else "${plural(r.refused, "chat")} could not take it: you are no longer in it or connected."
                         if (r.sent == 0) return@run say(refused ?: missing ?: "Nothing could be forwarded.")
-                        if (to.size == 1) nav.talkFrom(here, to.first()) else nav.done(here)
+                        if (to.size == 1) nav.talk(to.first()) else nav.done(here)
                         say(refused ?: missing ?: if (to.size == 1) "Forwarded" else "Forwarded to ${to.size} chats")
                     } finally { getting = -1 }
                 }
