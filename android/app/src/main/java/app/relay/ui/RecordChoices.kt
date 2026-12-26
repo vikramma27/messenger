@@ -6,8 +6,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -88,7 +86,7 @@ fun RecordItem(chat: String) {
     fun say(x: Boolean?) = when (x) { null -> "as in settings"; true -> "always"; false -> "never" }
     Item("Record calls", if (voice == video) say(voice).replaceFirstChar(Char::uppercase) else "Voice: ${say(voice)} · Video: ${say(video)}", R.drawable.ic_record) { open = true }
     if (open) Sheet({ open = false }) {
-        Column(Modifier.verticalScroll(rememberScrollState())) {
+        Column { // the sheet itself scrolls
             Say("Record calls", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp).semantics { heading() })
             @Composable fun kind(title: String, now: Boolean?, general: Int, film: Boolean) {
                 Section(title)

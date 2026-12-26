@@ -54,6 +54,7 @@ import app.relay.ui.AppTheme
 import app.relay.ui.LocalActs
 import app.relay.ui.LocalHaptics
 import app.relay.ui.Page
+import app.relay.ui.taping
 import kotlin.math.sin
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -175,8 +176,8 @@ class ReelPagesTest {
                 show(theme, scale, film) { CallScreen(film, false, false, {}, {}) }; assertEquals(name, 1, signs().size); rule.shot("sign-film-$name")
                 val with = signs().single(); rule.mainClock.advanceTimeBy(10_000); rule.waitForIdle(); val alone = signs().single(); rule.shot("sign-film-alone-$name")
                 assertTrue("it is small and at the edge: $with $alone", listOf(with, alone).all { it.top < 200 && it.width < 120 })
-                show(theme, scale, voice) { Box(Modifier.width(360.dp).height(40.dp)) { TableStrip(voice, RoomActs(route = {})) } }; assertEquals(name, 1, signs().size); rule.shot("sign-table-$name")
-                show(theme, scale, voice) { Box(Modifier.width(230.dp).height(40.dp)) { TableStrip(voice, RoomActs(route = {})) } }; assertEquals(name, 1, signs().size); rule.shot("sign-table-narrow-$name")
+                show(theme, scale, voice) { Box(Modifier.width(360.dp).height(40.dp)) { TableStrip(voice, RoomActs(route = {}, reel = taping(voice))) } }; assertEquals(name, 1, signs().size); rule.shot("sign-table-$name")
+                show(theme, scale, voice) { Box(Modifier.width(230.dp).height(40.dp)) { TableStrip(voice, RoomActs(route = {}, reel = taping(voice))) } }; assertEquals(name, 1, signs().size); rule.shot("sign-table-narrow-$name")
                 show(theme, scale, voice) { Column { CallStrip(graph) } }; assertEquals(name, 1, signs().size); rule.shot("sign-line-$name")
                 voice.held = true; rule.waitForIdle(); assertEquals("on hold it says that it rests", 1, rule.onAllNodes(hasContentDescription("The recording rests")).fetchSemanticsNodes(false).size); rule.shot("sign-held-$name")
             }
