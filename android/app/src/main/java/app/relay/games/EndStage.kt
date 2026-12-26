@@ -92,11 +92,11 @@ internal val LocalEndFeet = compositionLocalOf<(@Composable (Color) -> Unit)?> {
 internal val LocalEndHeld = compositionLocalOf { false }
 
 /** What the board looked like when the game was over: drawn again from the same drawing, [size] pixels large, on the [ground] of the page. */
-internal class Photo(val layer: GraphicsLayer, val size: IntSize, val ground: Color)
+internal class BoardPrint(val layer: GraphicsLayer, val size: IntSize, val ground: Color)
 
 /** Plays the end once if [play], calls [done] when it is over, and stands there from then on. [part] draws what the page has to say, one [EndPart] at a time. */
 @Composable
-internal fun EndStage(end: Ending, e: Finish, play: Boolean, photo: Photo, done: () -> Unit, part: @Composable () -> Unit) {
+internal fun EndStage(end: Ending, e: Finish, play: Boolean, photo: BoardPrint, done: () -> Unit, part: @Composable () -> Unit) {
     val still = Ui.still
     val at = remember { Animatable(if (play) 0f else EndPlan.WHOLE.toFloat()) }
     val plays = rememberUpdatedState(play); val finish = rememberUpdatedState(done)
@@ -155,7 +155,7 @@ internal fun EndStage(end: Ending, e: Finish, play: Boolean, photo: Photo, done:
 }
 
 @Composable
-private fun Stays(end: Ending, e: Finish, places: Places, cut: TitleCut?, beside: Boolean, low: Boolean, room: Dp, wide: Dp, photo: Photo, look: () -> Unit, part: @Composable () -> Unit) {
+private fun Stays(end: Ending, e: Finish, places: Places, cut: TitleCut?, beside: Boolean, low: Boolean, room: Dp, wide: Dp, photo: BoardPrint, look: () -> Unit, part: @Composable () -> Unit) {
     val density = LocalDensity.current; val letters = density.fontScale
     val knot = end.knot && !beside
     val column = if (beside) (wide - 60.dp) / 2 else min(wide - 28.dp, 640.dp)
@@ -218,7 +218,7 @@ private fun Moved(places: Places, loom: (@Composable () -> Unit)?, rest: @Compos
 
 /** The finished board as a photograph, and beside it what the game was made of; one below the other where the letters are too large for that. */
 @Composable
-private fun Told(facts: List<String>, photo: Photo, places: Places, beside: Boolean, high: Dp, look: () -> Unit) = BoxWithConstraints(Modifier.fillMaxWidth()) {
+private fun Told(facts: List<String>, photo: BoardPrint, places: Places, beside: Boolean, high: Dp, look: () -> Unit) = BoxWithConstraints(Modifier.fillMaxWidth()) {
     val ratio = if (photo.size.height > 0 && photo.size.width > 0) photo.size.width.toFloat() / photo.size.height else 0f
     val most = maxWidth * if (beside) 0.46f else 0.8f
     val across = min(high * ratio, most)

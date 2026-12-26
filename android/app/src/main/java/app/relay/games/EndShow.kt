@@ -113,20 +113,20 @@ private val LAMP = Color(0xFFFFD9A0)
 internal fun settled(ms: Long) = inOut(span(ms, EndPlan.OUT, EndPlan.WHOLE))
 
 /** Where a lamp looks: the middle of its light and half its width, as shares of the width in which the ribbons stand. */
-internal class Aim(val x: Float, val half: Float)
+internal class Beam(val x: Float, val half: Float)
 
 /**
  * Two lamps look for the winner. They sweep over everybody, against each other, and until the last moment their way is the same whoever wins;
  * then both stop on the winning ribbon. In a draw each of them stops on its own.
  */
-internal fun aim(end: Ending, lamp: Int, ms: Long): Aim {
+internal fun aim(end: Ending, lamp: Int, ms: Long): Beam {
     val n = end.lanes.size
     val best = end.lanes.indices.filter { end.lanes[it].won }.ifEmpty { end.lanes.indices.filter { end.lanes[it].place == 1 } }.ifEmpty { listOf(0) }
     val mine = if (best.size == 1) best else if (lamp == 0) best.take((best.size + 1) / 2) else best.takeLast((best.size + 1) / 2)
     val x = (mine.first() + mine.last() + 1) / 2f / n; val half = ((mine.last() - mine.first() + 1.3f) / 2f / n).coerceAtMost(0.32f)
     val t = minOf(ms, EndPlan.SHOOT) / 430f; val way = 0.36f * if (lamp == 0) sin(t) else -sin(t + 0.7f)
     val e = out3(span(ms, EndPlan.SHOOT, EndPlan.SHOOT + 320))
-    return Aim(mix(0.5f + way, x, e), mix(0.12f, half, e))
+    return Beam(mix(0.5f + way, x, e), mix(0.12f, half, e))
 }
 
 /** Where things stand on the page, first large (A) and then in the stage that stays (B). Read only while drawing: a finger that moves the page moves the ribbons with it. */

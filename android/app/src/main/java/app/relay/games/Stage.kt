@@ -631,7 +631,7 @@ fun GameStage(
     }
     if (!ended) RoomLight(burn, fire, beside)
     Box(Modifier.fillMaxSize().onGloballyPositioned { flights.stage = it }) { InFlight(flights) }
-    if (told) EndStage(story!!, ending!!, !past, Photo(film, boardIs, Ui.c.bg), { past = true }, header)
+    if (told) EndStage(story!!, ending!!, !past, BoardPrint(film, boardIs, Ui.c.bg), { past = true }, header)
     if (cast.isNotEmpty()) Cheers(cast.map { it.first }, cast.firstOrNull { it.second == "You" }?.first ?: -1) { s -> cast.firstOrNull { it.first == s }?.second ?: "Player" }
     if (ending != null && story == null) Finale(ending, ready, closing) { Box(Modifier.onSizeChanged { card = it.height }) { header() } }
     if (opening != null && kind.isNotEmpty()) Opening(kind, opening, cast)
