@@ -61,8 +61,8 @@ export function tryRelay(host, port, user, password, wait = 8000) {
       data = data.subarray(m.end);
       if (m.type === DONE) return end(m.found.has(RELAYED) ? "ok" : "silent");
       const realm = m.found.get(REALM), nonce = m.found.get(NONCE);
-      // ExpressTURN answers a wrong password with 438, as if only our question were old: it is asked once more, and a second 438 is a no.
-      if (asked < 2 && m.code === (asked ? 438 : 401) && realm && nonce) {
+      // 438 means that our question is old. ExpressTURN says it to a wrong password, but now and then to the right one too: so it is asked three times more.
+      if (asked < 4 && m.code === (asked ? 438 : 401) && realm && nonce) {
         asked++;
         s.write(message(ALLOCATE, [attribute(USER, Buffer.from(user)), attribute(REALM, realm), attribute(NONCE, nonce), udp], signingKey(user, realm.toString(), password)));
       } else end(asked && [401, 403, 438].includes(m.code) ? "refused" : asked && m.code === 486 ? "ok" : "silent"); // 486: this name has as many places as it may have, so it is known
@@ -70,8 +70,15 @@ export function tryRelay(host, port, user, password, wait = 8000) {
   });
 }
 
-/** The first relay with the secrets of the environment, tried for real. */
+/** The first relay with the secrets of the environment, tried for real. Only three lines that all end with a no are a no. */
 export async function express() {
   const user = process.env.EXPRESSTURN_USERNAME, password = process.env.EXPRESSTURN_PASSWORD;
-  return checkExpress(user, password, user && password ? await tryRelay("free.expressturn.com", 3478, user, password) : undefined);
+  if (!user || !password) return checkExpress(user, password);
+  let said = "silent";
+  for (let n = 0; n < 3; n++) {
+    if (n) await new Promise((r) => setTimeout(r, 1500));
+    said = await tryRelay("free.expressturn.com", 3478, user, password, 5000);
+    if (said === "ok") break;
+  }
+  return checkExpress(user, password, said);
 }

@@ -206,16 +206,18 @@ export class TurnSource {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ expiryInSeconds: RESERVE_LIFE_MS / 1000, label: "calls" }),
       });
-      const j = (res.ok ? await res.json() : {}) as { username?: string; password?: string; apiKey?: string };
-      // Where its relays stand it says itself; its documents name another host.
+      const j = (res.ok ? await res.json() : {}) as { apiKey?: string };
+      // Its list says where its relays stand, and with which name and password they open: those of the first answer open nothing (tried on 27 December 2026).
       const list = j.apiKey ? await fetch(this.metered("credentials", "apiKey", j.apiKey)) : res;
-      const all = (j.apiKey && list.ok ? await list.json() : []) as { urls?: string | string[] }[];
-      const urls = (Array.isArray(all) ? all : []).flatMap((x) => x.urls ?? []).filter((u) => /^turns?:[a-z0-9.-]+:\d+(\?transport=(udp|tcp))?$/.test(u)).slice(0, 4);
-      if (!j.username || !j.password || !urls.length) {
+      const all = (j.apiKey && list.ok ? await list.json() : []) as { urls?: string | string[]; username?: string; credential?: string }[];
+      const open = (Array.isArray(all) ? all : []).filter((x) => x.username && x.credential);
+      const { username, credential } = open[0] ?? {};
+      const urls = open.filter((x) => x.username === username && x.credential === credential).flatMap((x) => x.urls ?? []).filter((u) => /^turns?:[a-z0-9.-]+:\d+(\?transport=(udp|tcp))?$/.test(u)).slice(0, 4);
+      if (!username || !credential || !urls.length) {
         this.refused(`reserve ${list.status}`, this.stun());
         return null;
       }
-      const r: Ready = { at: Date.now(), urls, username: j.username, credential: j.password };
+      const r: Ready = { at: Date.now(), urls, username, credential };
       this.store.setSetting("reserve_ready", utf8(JSON.stringify(r)));
       if (turnFault(this.store).includes("reserve")) this.store.setSetting("turn_fault", utf8(""));
       return r;
