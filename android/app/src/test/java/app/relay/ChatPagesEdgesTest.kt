@@ -1,8 +1,6 @@
 package app.relay
 
 import android.app.AlarmManager
-import android.app.DatePickerDialog
-import android.app.TimePickerDialog
 import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.compose.ui.test.hasSetTextAction
@@ -41,7 +39,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
-import org.robolectric.shadows.ShadowDialog
 import java.io.ByteArrayOutputStream
 import java.io.File
 
@@ -106,7 +103,7 @@ class ChatPagesEdgesTest {
         assertEquals("still one", 1, rule.work { e.tx { remindersOf(g) } }.size)
     }
 
-    /** With Android's own pages for the day and the time, as a person sets it. */
+    /** With the calendar and the two cords, as a person sets it. */
     @Test fun aMissedReminderGivenAnotherTimeRingsThen() {
         rule.work { e.tx { put(Reminder(text = "Call the Host", at = System.currentTimeMillis() - 3_600_000, missed = Missed.TOLD)) } }
         go(Page.Reminders)
@@ -114,20 +111,11 @@ class ChatPagesEdgesTest {
         assertNull("nothing is planned for it", rule.work { e.tx { nextReminder() } })
         rule.tap("Another time")
         val tomorrow = java.util.Calendar.getInstance().apply { add(java.util.Calendar.DAY_OF_YEAR, 1); set(java.util.Calendar.HOUR_OF_DAY, 9); set(java.util.Calendar.MINUTE, 30); set(java.util.Calendar.SECOND, 0) }
-        rule.runOnUiThread {
-            val day = ShadowDialog.getLatestDialog() as DatePickerDialog
-            day.updateDate(tomorrow[java.util.Calendar.YEAR], tomorrow[java.util.Calendar.MONTH], tomorrow[java.util.Calendar.DAY_OF_MONTH])
-            day.getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick()
-        }
-        rule.waitForIdle()
-        rule.runOnUiThread {
-            val time = ShadowDialog.getLatestDialog() as TimePickerDialog
-            time.updateTime(9, 30)
-            time.getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick()
-        }
+        rule.pick(java.time.LocalDate.now().plusDays(1), 9, 30)
+        rule.tap("Remind me tomorrow at")
         rule.work { until("planned") { e.tx { nextReminder() } != null } }
         val at = rule.work { e.tx { nextReminder() } }!!
-        assertTrue("tomorrow at half past nine", kotlin.math.abs(at - tomorrow.timeInMillis) < 1_000)
+        assertTrue("tomorrow at half past nine", at / 1_000 == tomorrow.timeInMillis / 1_000)
         rule.gone("Missed")
         rule.waitUntil(10_000) { shadowOf(bench.getSystemService(AlarmManager::class.java)).scheduledAlarms.any { it.triggerAtMs == at } }
     }
