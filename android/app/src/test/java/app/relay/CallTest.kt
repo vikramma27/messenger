@@ -393,6 +393,44 @@ class CallTest {
         }
     }
 
+    /** Addresses are found in bursts: one that is found while the last ones are just being sent goes out after them, and does not wait for a next one that may never come. */
+    @Test fun anAddressFoundWhileOthersAreSentIsToldToo() {
+        a.ring(b.phone.id, false)
+        wait("ringing") { b.call?.stage == Stage.ASKING }
+        b.calls.answer(false)
+        wait("the two talk") { a.call?.stage == Stage.ON && b.call?.stage == Stage.ON }
+        val here = a.studio.wires.last { !it.closed }; val there = b.studio.wires.last { !it.closed }
+        wait("the first ones are told") { there.got.isNotEmpty() }
+        repeat(6) { tick(50) }
+        val held = java.util.concurrent.CountDownLatch(1) // nothing leaves the phone meanwhile
+        CoroutineScope(Dispatchers.IO).launch { a.phone.e.tx { held.await(20, java.util.concurrent.TimeUnit.SECONDS) } }
+        Thread.sleep(200)
+        here.finds("one"); repeat(6) { tick(50) }
+        assertFalse("it is still on its way", "one" in there.got)
+        here.finds("two"); repeat(6) { tick(50) }
+        held.countDown()
+        wait("both are told") { there.got.takeLast(2) == listOf("one", "two") }
+    }
+
+    /** An address of the connection before is of no use to the one that took its place, and is not told as one of its own. */
+    @Test fun anAddressOfTheLastConnectionIsNotToldAsOneOfTheNext() = three { c, g ->
+        a.ring(g, false)
+        wait("both ring") { listOf(b, c).all { it.call?.stage == Stage.ASKING } }
+        b.calls.answer(false); c.calls.answer(false)
+        wait("all three", 30) { talking(a, b, c) }
+        val before = a.studio.wires.filter { !it.closed }
+        c.calls.hangUp()
+        wait("C is out") { c.free() && a.call?.others?.size == 1 && b.call?.others?.size == 1 }
+        val old = before.single { it.closed }
+        c.ring(g, false)
+        wait("C is back", 30) { talking(a, b, c) }
+        repeat(6) { tick(50) }
+        old.finds("too late"); a.studio.wires.last { !it.closed }.finds("in time")
+        wait("the new one is told") { c.studio.wires.any { "in time" in it.got } }
+        repeat(10) { tick(50) }
+        assertTrue("the old one is not", c.studio.wires.none { "too late" in it.got })
+    }
+
     /** Who calls has a second phone that lies idle: it hears the answer too, and does not end the call. */
     @Test fun whoCallsMayHaveASecondPhone() = second(b) { n ->
         b.ring(a.phone.id, false)
