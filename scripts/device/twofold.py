@@ -20,7 +20,16 @@ def look():
         if m: tray[int(m[1]), int(m[2])] = (m[3], x[3])
     return tray, ' | '.join(x[0] for x in n if x[0])
 def said(w): return re.findall(r'(?:Both are folded back|Not the same|A draught: )[^|]*', w)
-def touch(b): sh(f'input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}')
+CALL = [] # during a call: the small window of the other phone, which is this same phone, can lie over a cloth
+def touch(b):
+    x, y = (b[0] + b[2]) // 2, (b[1] + b[3]) // 2
+    for ms in (700, 400, 250) if CALL else ():
+        r = re.search(r'mBounds=Rect\((\d+), (\d+) - (\d+), (\d+)\)', ' '.join(CALL[0]()))
+        if not r: break
+        l, t, rr, bb = map(int, r.groups())
+        if not (l - 12 <= x <= rr + 12 and t - 12 <= y <= bb + 12): break
+        w = int(re.search(r'(\d+)x\d+', sh('wm size')).group(1)); sh(f'input swipe {(l + rr) // 2} {(t + bb) // 2} {w * 5 // 6 if x < w // 2 else w // 6} {(t + bb) // 2} {ms}'); time.sleep(1.8) # to the other side, as a person does
+    sh(f'input tap {x} {y}')
 def hidden(tray): return sorted(p for p, (w, _) in tray.items() if w == 'hidden')
 def over(w): return 'Play again' in w or 'another round' in w
 
@@ -142,7 +151,8 @@ def pair():
 
 def call():
     """Twofold out of a video call: the tray stands under the two faces, and cloths are turned on both phones."""
-    from proofs import aside # the small window of the other phone lies over the tray: pushed aside with a finger
+    from proofs import aside, _pinned # the small window of the other phone lies over the tray: pushed aside with a finger
+    CALL[:] = [_pinned]
     for p in (A, B):
         for r in ('RECORD_AUDIO', 'CAMERA'): sh(f'pm grant {p} android.permission.{r}', ok=False)
     home(A); tap('Contact', exact=True); time.sleep(1.5); see('Video call')
@@ -159,6 +169,7 @@ def call():
         assert done >= 2, 'no cloth was turned in the call'
         faces = [w for w in words() if 'in the call' in w]; print('at the table:', faces); assert len(faces) >= 2, 'a face is missing'
     finally:
+        CALL.clear()
         for n in range(3): # both calls are on this one phone: Android lets only one of them run
             front(A); time.sleep(1); aside()
             if e2e.maybe('Back to this call', 2): time.sleep(3); aside()
