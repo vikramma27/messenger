@@ -352,7 +352,7 @@ private fun Month(month: YearMonth, chosen: LocalDate, least: LocalDate, today: 
             for (d in 1..n) {
                 val o = w.at(d) + Offset(0f, down)
                 if (d <= gone) for (s in 0..1) { val x = 2.6.dp.toPx(); val y = if (s == 0) x else -x; drawLine(pale, o - Offset(x, y), o + Offset(x, y), 1.4.dp.toPx(), StrokeCap.Round, alpha = 0.8f) } // over: crossed out with two stitches
-                else if (d != now) drawLine(dye.onCloth, o - Offset(5.dp.toPx(), 0f), o + Offset(5.dp.toPx(), 0f), 2.dp.toPx(), StrokeCap.Round, alpha = 0.6f)
+                else if (d != now && d != on) drawLine(dye.onCloth, o - Offset(5.dp.toPx(), 0f), o + Offset(5.dp.toPx(), 0f), 2.dp.toPx(), StrokeCap.Round, alpha = 0.6f)
             }
             if (now > 0) drawCircle(dye.onCloth, w.r * 0.86f, w.at(now), style = Stroke(1.8.dp.toPx(), cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.5.dp.toPx()))))
         })

@@ -30,6 +30,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -96,18 +97,20 @@ fun Strung(
     value: Float, onChange: (Float) -> Unit, label: String, modifier: Modifier = Modifier, range: ClosedFloatingPointRange<Float> = 0f..1f, steps: Int = 0,
     said: ((Float) -> String)? = null, ink: Color = Ui.c.ink, soft: Color = Ui.c.lineStrong, onDone: () -> Unit = {},
 ) {
-    val now by rememberUpdatedState(value); val tell by rememberUpdatedState(onChange); val end by rememberUpdatedState(onDone)
+    // What was told last, also before the page has been drawn with it: two quick keys are two steps.
+    val here = remember { floatArrayOf(value) }; SideEffect { here[0] = value }
+    val tell by rememberUpdatedState(onChange); val end by rememberUpdatedState(onDone)
     val pull = rememberPull(); val tap = haptics(); val span = range.endInclusive - range.start
     fun set(x: Float) {
         val v = (if (steps > 0) range.start + (((x - range.start) / span) * (steps + 1)).roundToInt() * span / (steps + 1) else x).coerceIn(range)
-        if (v != now) { if (steps > 0) tap.play(Tap.PICK); tell(v) }
+        if (v != here[0]) { here[0] = v; if (steps > 0) tap.play(Tap.PICK); tell(v) }
     }
     Canvas(
         modifier.fillMaxWidth().height(48.dp).pulled(pull, { x, w -> set(range.start + x / w * span) }) { end() }
             .onKeyEvent { k ->
                 val by = when (k.key) { Key.DirectionRight -> 1; Key.DirectionLeft -> -1; else -> 0 }
                 if (by == 0) return@onKeyEvent false
-                if (k.type == KeyEventType.KeyDown) set(now + by * span / if (steps > 0) steps + 1 else 20) else end()
+                if (k.type == KeyEventType.KeyDown) set(here[0] + by * span / if (steps > 0) steps + 1 else 20) else end()
                 true
             }.focusable()
             .semantics {
@@ -240,7 +243,7 @@ fun Sewing(share: Float, modifier: Modifier = Modifier, ink: Color = Ui.c.ink, s
 
 // ---- a menu
 
-private val AIR = 14.dp // around the cloth, for its shadow and its swing
+private val AIR = 20.dp // around the cloth, for its shadow and its swing
 
 /** Beside what was touched, on the side where there is room, and never over the edge of the page. */
 private class Beside(private val air: Int, private val rim: Int) : PopupPositionProvider {
@@ -269,7 +272,7 @@ internal fun MenuCloth(open: Boolean, onClose: () -> Unit, content: @Composable 
             alpha = (fall.value * 4f).coerceAtMost(1f); translationY = -16.dp.toPx() * (1f - k); scaleY = 0.9f + 0.1f * k; transformOrigin = TransformOrigin(0.5f, 0f)
         }.padding(AIR).drawBehind {
             val o = Path().apply { addRoundRect(RoundRect(Rect(Offset.Zero, size), CornerRadius(16.dp.toPx()))) }
-            shade(o, 9.dp.toPx()); drawPath(o, c.surface)
+            shade(o, 7.dp.toPx()); drawPath(o, c.surface)
             val e = 4.dp.toPx(); drawRoundRect(line, Offset(e, e), Size(size.width - 2 * e, size.height - 2 * e), CornerRadius(12.dp.toPx()), Stroke(1.4.dp.toPx(), cap = StrokeCap.Round, pathEffect = seam()), 0.8f)
         }.pointerInput(Unit) { detectTapGestures { } }) {
             Column(Modifier.clip(Shape.m).width(IntrinsicSize.Max).verticalScroll(rememberScrollState()).padding(vertical = 8.dp), content = content)
