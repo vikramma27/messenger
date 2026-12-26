@@ -175,8 +175,11 @@ def pair():
     finally: alone_again() # the rest with the whole phone for each
     again(B); again(A); play_out('pair'); sums = []
     for p in (A, B):
-        front(p); see('Play again' if p == A else 'another round', 30); time.sleep(3); shot(f'f-pair-end-{"a" if p == A else "b"}'); s = ' | '.join(words()); print(s[:900]); sums.append(sorted(int(x) for x in re.findall(r'(?:\| |^)(\d+) points?(?= \||$)', s))[-2:])
+        front(p); see('Play again' if p == A else 'another round', 30); time.sleep(3); shot(f'f-pair-end-{"a" if p == A else "b"}'); s = ' | '.join(words()); print(s[:900]); sums.append(standing(s))
     assert sums[0] == sums[1] and sums[0], f'both count the same: {sums}'
+def standing(s):
+    """The points at the end, as the page says them for all: 1. Contact, 37 points. 2. You, 30 points"""
+    return sorted(int(x) for x in re.findall(r'\d+\. [^,|]+, (\d+) points?', s))
 def play_out(step):
     """Both play, one after the other, until the last word is done."""
     done = False
@@ -207,7 +210,7 @@ def three():
     again(B); again(A); play_out('three'); sums = []
     for p in (A, B):
         front(p); see('Play again' if p == A else 'another round', 30); time.sleep(3); shot(f'f-three-end-{"a" if p == A else "b"}')
-        s = ' | '.join(x[2] or '' for x in nodes()); sums.append(sorted(int(x) for x in re.findall(r': (\d+) points?\. ', s)))
+        s = ' | '.join(x[2] or '' for x in nodes()); sums.append(standing(s))
     assert len(sums[0]) == 3 and sums[0] == sums[1], f'all count the same: {sums}'
 def crowd():
     side(); front(B); see('Word 1: ', 20); time.sleep(3); write('cra'); shot('f-three-typing')
