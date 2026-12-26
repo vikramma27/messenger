@@ -84,6 +84,7 @@ function spoken(g, t, o = {}) {
   const now = groups.find(x => x.includes(k)) || [k], size = o.size || 92, y = o.y ?? H * .68, max = o.max || 860, rows = [[]]; let long = 0; face(g, { size, weight: 700 }); const gap = size * .26;
   for (const i of now) { const w = g.measureText(words[i].w).width; if (long && long + w > max) { rows.push([]); long = 0; } rows[rows.length - 1].push([i, w]); long += w + gap; }
   const born = l.at + words[now[0]].a, pop = over(part(t, born - .04, born + .16));
+  if (o.plate) { const wide = Math.max(...rows.map(r => r.reduce((s, [, w]) => s + w + gap, -gap))) + size * 1.1, high = rows.length * size * 1.12 + size * .5; g.save(); g.translate(o.x ?? W / 2 - 30, y - size * .9); g.scale(mix(.9, 1, pop), mix(.9, 1, pop)); card(g, -wide / 2, -size * .32, wide, high, size * .34, "#14130F", .3); g.restore(); } // where something is written behind it
   rows.forEach((row, r) => { let x = (o.x ?? W / 2 - 30) - (row.reduce((s, [, w]) => s + w + gap, -gap)) / 2; for (const [i, w] of row) { g.save(); g.translate(x + w / 2, y + r * size * 1.12); g.scale(mix(.8, 1, pop), mix(.8, 1, pop)); g.lineWidth = size * .2; g.lineJoin = "round"; g.strokeStyle = "rgba(10,8,6,.82)"; face(g, { size, weight: 700 }); g.textAlign = "center"; if (!o.paper) g.strokeText(words[i].w, 0, 0); g.fillStyle = i === k && t < l.end ? (o.paper ? "#BF3D24" : GOLD) : o.paper ? (i <= k ? INK : "rgba(23,21,15,.32)") : i <= k ? CREAM : "rgba(248,246,241,.55)"; g.fillText(words[i].w, 0, 0); g.restore(); x += w + gap; } });
 }
 

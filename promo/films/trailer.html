@@ -18,6 +18,7 @@ film({ name: "trailer", make(s) {
     if (t < light0) { // cold light from above
       const f = g.createRadialGradient(W / 2, -100, 60, W / 2, 300, 1500); f.addColorStop(0, "rgba(120,150,200,.55)"); f.addColorStop(.5, "rgba(50,62,92,.28)"); f.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = f; g.fillRect(-60, -60, W + 120, H + 120);
       for (let i = 0; i < 4; i++) { const x = W * (.2 + i * .2) + Math.sin(t * .3 + i) * 40; g.fillStyle = `rgba(160,190,240,${.035 + .015 * Math.sin(t + i)})`; g.beginPath(); g.moveTo(x - 30, -20); g.lineTo(x + 30, -20); g.lineTo(x + 330, H); g.lineTo(x - 130, H); g.fill(); }
+      const early = 1 - part(t, s.world.at + 1.1, s.world.at + 1.5); if (early > 0) { say(g, "NOW SHOWING", W / 2, 700, { size: 104, alpha: early, color: "#E9E3D6", scale: 1 + t * .02 }); say(g, "on a phone near you", W / 2, 790, { size: 52, wide: false, weight: 540, alpha: early, color: "#B9B4A8" }); }
       for (let i = 0; i < slabs.length; i++) slab(g, t, i);
     } else { // one warm light, and a thread
       const u = t - light0, warm = soft(part(u, 0, 1.4)); g.save(); g.globalAlpha = warm; ground(g, "madder", t * .6, { x: .5, y: .3 }); g.fillStyle = "rgba(5,5,6,.35)"; g.fillRect(-60, -60, W + 120, H + 120); g.restore();

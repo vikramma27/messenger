@@ -2,7 +2,7 @@
 // The till of a very small shop. Whatever is said is printed.
 film({ name: "receipt", make(s) {
   const M = "'Liberation Mono', Consolas, 'Courier New', monospace", w = (l, i) => s[l].at + (s[l].words[i]?.a ?? 0);
-  const rows = [[.25, "WAGTONGUE", "", 78], [.45, "a messenger, for people", "", 36], [.6, "- - - - - - - - - - - - - - -", "", 36], [s.one.at + .2, "1x messenger", "0.00"], [w("phone", 2), "   phone number", "NOT TAKEN"], [w("mail", 1), "   e-mail", "NOT TAKEN"], [w("mail", 3), "   password", "NOT TAKEN"], [w("ads", 1), "   adverts", "SOLD OUT"], [w("ads", 3), "   tracking", "SOLD OUT"], [w("games", 1), "7x games", "INCLUDED"], [s.sum.at, "- - - - - - - - - - - - - - -", "", 36], [s.sum.at + s.sum.seconds * .62, "TOTAL", "0.00", 84]];
+  const rows = [[.25, "WAGTONGUE", "", 78], [.45, "a messenger, for people", "", 36], [.6, "- - - - - - - - - - - - - - -", "", 36], [s.one.at + .2, "1x messenger", "0.00"], [w("phone", 2), "   phone", "NOT TAKEN"], [w("mail", 1), "   e-mail", "NOT TAKEN"], [w("mail", 3), "   password", "NOT TAKEN"], [w("ads", 1), "   adverts", "SOLD OUT"], [w("ads", 3), "   tracking", "SOLD OUT"], [w("games", 1), "7x games", "INCLUDED"], [s.sum.at, "- - - - - - - - - - - - - - -", "", 36], [s.sum.at + s.sum.seconds * .62, "TOTAL", "0.00", 84]];
   const long = s.want.at + s.want.seconds * .55, end = s.late.end + 1.1, joke = ["THANK YOU", "please come again", "or do not", "we will not know", "we do not track you", "", "* * *", "", "this space left blank", "", "still going", "", "are you all right", "", "say hi to someone"];
   const Y0 = 470, step = 82, tall = rows.length * step + 60, seconds = end + 3.6;
   const cues = rows.map(([at]) => ({ at, fx: "printer", long: .26, gain: .9 })).concat([{ at: .02, fx: "ding", gain: .4 }, { at: rows[11][0] + .3, fx: "gong", gain: .22, pitch: 4 }, { at: rows[11][0] + .3, fx: "ding", gain: .9 }, { at: long, fx: "printer", long: end - long, gain: .8 }, { at: end - .08, fx: "tear", gain: 1 }, { at: end, fx: "whoosh" }, { at: end + 1.05, fx: "pluck" }]);
@@ -21,7 +21,7 @@ film({ name: "receipt", make(s) {
     g.restore();
     // the till
     const m = g.createLinearGradient(0, 150, 0, slot + 30); m.addColorStop(0, "#3A3936"); m.addColorStop(1, "#1A1917"); card(g, 110, 150, 860, 210, 34, m, .6); g.fillStyle = "#000"; g.beginPath(); g.roundRect(160, slot - 16, 760, 22, 11); g.fill(); card(g, 160, 190, 520, 100, 16, "#0C2A1A", 0); const total = t > rows[11][0] ? "0.00" : t > .6 ? "...".slice(0, 1 + Math.floor(t * 4) % 3) : ""; say(g, total, 655, 264, { size: 76, font: M, wide: false, align: "right", color: "#7CFFB0" }); for (let i = 0; i < 3; i++) { g.fillStyle = [`#E1715A`, GOLD, "#7BD69C"][i]; g.globalAlpha = Math.floor(t * 5) % 3 === i ? 1 : .35; g.beginPath(); g.arc(750 + i * 66, 240, 20, 0, TAU); g.fill(); g.globalAlpha = 1; }
-    spoken(g, t, { y: 1500, size: 82, words: 5 }); closing(g, t, end, { dye: "spruce" });
+    spoken(g, t, { y: 1500, size: 82, words: 5, plate: t > s.want.at - .1 }); closing(g, t, end, { dye: "spruce" });
   } };
 } });
 </script>

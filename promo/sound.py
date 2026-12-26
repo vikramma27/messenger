@@ -156,7 +156,7 @@ def main(cues, voices, target):
     # While somebody speaks, everything else steps back.
     env = np.abs(talk); k = int(.12 * R); env = np.convolve(env, np.ones(k) / k, 'same') if env.any() else env; mix *= (1 - .55 * np.minimum(1, env / .06))[:, None]
     a = (mix + talk[:, None])[:n]; a[-int(.4 * R):] *= np.linspace(1, 0, int(.4 * R))[:, None]
-    loud = np.sqrt(np.mean(a[np.abs(a).max(1) > .01] ** 2)) if (np.abs(a) > .01).any() else 1; a *= min(6, .16 / (loud + 1e-9)); a = np.tanh(a * 1.05) * .92
+    loud = np.sqrt(np.mean(a[np.abs(a).max(1) > .01] ** 2)) if (np.abs(a) > .01).any() else 1; a *= min(6, .16 / (loud + 1e-9)); a = np.tanh(a * 1.05) * .82 # the AAC coder adds a little on top
     import wave
     with wave.open(target, 'wb') as w: w.setnchannels(2); w.setsampwidth(2); w.setframerate(R); w.writeframes((np.clip(a, -1, 1) * 32767).astype('<i2').tobytes())
     print(f"{target}: {n / R:.1f} s, {len(c['cues'])} cues, loudest {np.abs(a).max():.2f}")
