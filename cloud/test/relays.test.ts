@@ -42,7 +42,7 @@ function metered(use: { quotaInGB: number; usageInGB: number } | null = { quotaI
       if (u.pathname === "/api/v1/turn/current_usage") return use ? Response.json({ ...use, overageInGB: 0 }) : new Response("no", { status: 500 });
       if (!answers.ok) return new Response("no", { status: 500 });
       answers.n++; // as tried on 27 December 2026: this name and this password open no relay, those of the list do
-      return Response.json({ username: "opens-nothing", password: "opens-nothing", expiryInSeconds: 172800, label: "calls", apiKey: "one-key" });
+      return Response.json({ username: pretend("nothing"), password: pretend("nothing"), expiryInSeconds: 172800, label: "calls", apiKey: "one-key" });
     },
   };
 }
