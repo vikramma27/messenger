@@ -22,6 +22,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -69,7 +70,7 @@ internal fun PlacePage(attics: Attics, typed: Way?, google: Boolean, now: String
     var busy by remember { mutableStateOf(false) }
     var good by remember { mutableStateOf<Pair<Way, Shelf.Room?>?>(null) }
     var wrong by remember { mutableStateOf<String?>(null) }
-    val all = remember { known(c.getString(R.string.app_name)) }
+    val app = stringResource(R.string.app_name); val all = remember(app) { known(app) }
     val at = all.firstOrNull { it.place == place }
     fun choose(p: String?) { place = p; address = ""; user = ""; if (p != null && p == typed?.place) { address = typed.address; user = typed.user }; word = ""; seen = false; good = null; wrong = null }
     val back = { if (busy) Unit else if (at == null || at.place == typed?.place) onClose() else choose(null) }

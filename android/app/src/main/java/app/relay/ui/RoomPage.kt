@@ -204,7 +204,7 @@ private fun FreeNow(onClose: () -> Unit) = Sheet(onClose, own = true) {
     var stays by remember { mutableStateOf(emptySet<Long>()) }
     var busy by remember { mutableStateOf(false) }
     var again by remember { mutableStateOf(0) }
-    val place = a.engine.settings.value.atticPlace
+    val set by a.engine.settings.collectAsStateWithLifecycle(); val place = set.atticPlace
     fun said(x: Exception) = if (x is Attic.NoCopy) noCopy(x.why, place) else explain(x)
     LaunchedEffect(photos, again) {
         all = null; wrong = null
