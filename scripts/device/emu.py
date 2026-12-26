@@ -114,15 +114,17 @@ def checked(name):
     s = [x for x in n if x[8] is not None and x[3][0] <= at[0] <= x[3][2] and x[3][1] <= at[1] <= x[3][3]]; assert s, f'{name}: no switch around it'
     return s[-1][8], s[-1][5], at
 def switch(name, on):
-    """Turns a switch and looks whether it stands so. A touch without effect is a fault: the log then says what the switch was like and what Android did."""
+    """Turns a switch and looks whether it stands so. The virtual phone does not hand every touch to the app (9 of 660 in a count of their own): one without effect is written down and sent once more. Twice without effect is a fault."""
     def look(): return checked(name)
     end = time.time() + 20
     while not (was := look())[1] and time.time() < end: time.sleep(1)
     if was[0] == on: return
-    sh(f'input tap {was[2][0]} {was[2][1]}'); time.sleep(1.5); now = look()
-    if now[0] != on:
-        shot('FAIL-switch'); touches(); time.sleep(3); late = look(); sh(f'input tap {late[2][0]} {late[2][1]}'); time.sleep(1.5)
-        raise AssertionError(f'{name}: touched, and it did not change. Before {was}, after {now}, three seconds later {late}, after a second touch {look()}')
+    for n in (1, 2):
+        sh(f'input tap {was[2][0]} {was[2][1]}'); time.sleep(1.5); now = look()
+        if now[0] == on: return
+        print(f'touch not delivered: the switch "{name}", before {was}, after {now}', flush=True); shot(f'touch-switch-{n}'); touches(); time.sleep(3)
+        assert look()[0] != on, f'{name}: it turned only seconds after the touch'
+    raise AssertionError(f'{name}: touched twice, and it did not change: {was}, {now}')
 def crashes(pkg='app.relay'): return [l for l in adb('logcat', '-d', '-b', 'crash').splitlines() if l.strip()][-40:]
 def calm(most=240):
     """A phone that has just started is busy with itself for minutes. What is measured before that says nothing about the app."""

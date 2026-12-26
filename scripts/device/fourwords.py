@@ -24,7 +24,7 @@ def marks(w, answer):
     return ''.join(m)
 def look(n=None):
     """The loom, the four cloths with their places on the glass, and all words of the screen ([n]: as it was read already)."""
-    n = n or nodes(); loom = next((x[2] for x in n if ' on the loom. ' in (x[2] or '')), ''); cloths = {}
+    n = n or nodes(); loom = next((x[2] for x in n if ' on the loom. ' in (x[2] or '') or (x[2] or '').startswith('Your cloth: ')), ''); cloths = {}
     for x in n:
         m = re.match(r'Word (\d): (.*)', x[2] or '', re.S)
         if m: cloths[int(m[1])] = (m[2], x[3])
@@ -44,32 +44,37 @@ def over(w): return 'Play again' in w or 'another round' in w
 def take(n): loom, c, w = look(); touch(c[n][1]); time.sleep(.6)
 def touch(b): sh(f'input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}')
 def hand(loom): m = re.match(r'Word (\d)', loom); return int(m[1]) if m else 0
-def typing(loom): t = re.search(r'You are typing: (.*?)\.', loom); return '' if not t or t[1] == 'nothing yet' else t[1].replace(' ', '').lower()
+def typing(loom): t = re.search(r'(?:You are|Row \d+,) typing: (.*?)\.', loom); return '' if not t or t[1] == 'nothing yet' else t[1].replace(' ', '').lower()
 KEYS = {} # where the keys stood when the last word was typed
-LOST = [] # touches that had no effect: the step goes on, so that all of it is seen, and is red at its end
 def letters_away(n): b = KEYS['Delete the last letter']; sh('; '.join([f'input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}'] * n)); time.sleep(.3)
 def write(w, before=None):
-    """Letters in one go on the phone, as quick as a person types; they must all be there. What stood there goes first. False: the word was done meanwhile."""
+    """Letters in one go on the phone, as quick as a person types. What stood there goes first. False: the word was done meanwhile."""
     n = nodes(); KEYS.clear(); KEYS.update({(x[2] or x[1]).split(',')[0]: x[3] for x in n if x[2]}); loom = look(n)[0]
     if 'Send the guess' not in KEYS or before and hand(loom) != hand(before): return False
     if typing(loom): letters_away(len(typing(loom)))
-    began = time.time(); sh('; '.join(f'input tap {(KEYS[c][0] + KEYS[c][2]) // 2} {(KEYS[c][1] + KEYS[c][3]) // 2}' for c in w.upper())); took = time.time() - began; time.sleep(.4)
-    was, loom = hand(before or ''), look()[0]
-    if ' is typing' not in loom and ('Found by' in loom or 'Closed.' in loom) or was and hand(loom) != was: return False # somebody else was quicker: the letters went with the word
-    have = typing(loom)
-    if have != w: # did the touch reach the app, and does the key work now?
-        shot(f'LOST-letters-{len(LOST)}'); emu.touches(); LOST.append(f'typed {w} in {took:.1f} s, there was {have!r}'); print('LOST', LOST[-1], flush=True)
-        for _ in range(4): # slowly once more, so that the game goes on; each loss is counted, and the step is red at its end
-            if have: letters_away(len(have))
-            [(at(KEYS[c]), time.sleep(.2)) for c in w.upper()]; time.sleep(.4); loom = look()[0]; have = typing(loom)
-            if have == w: break
-            if 'Send the guess' not in keys() or was and hand(loom) != was: return False
-            LOST.append(f'typed {w} slowly, there was {have!r}'); print('LOST', LOST[-1], flush=True)
-        assert have == w, f'the word cannot be typed at all: {LOST}'
-    return have == w
+    sh('; '.join(f'input tap {(KEYS[c][0] + KEYS[c][2]) // 2} {(KEYS[c][1] + KEYS[c][3]) // 2}' for c in w.upper())); time.sleep(.4)
+    return mended(w, hand(before or ''))
+def mended(w, was=0):
+    """
+    The word as it stands, and what is missing in it touched once more. The virtual phone does not hand every touch to the app: 9 of 660 in a count of
+    their own, and the app counted all that reached its window. So each such touch is written down and sent again; one that has no effect twice is a fault.
+    """
+    failed = {}; last = None
+    while True:
+        n = nodes(); loom = look(n)[0]; have = typing(loom)
+        if not any((x[2] or '').startswith('Send the guess') for x in n) or was and hand(loom) != was: return False # somebody else was quicker: the letters went with the word
+        if ' is typing' not in loom and ('Found by' in loom or 'Closed.' in loom): return False
+        if have == w: return True
+        same = next((i for i in range(len(w)) if i >= len(have) or have[i] != w[i]), len(w)); key = w[same].upper() if len(have) == same else 'Delete the last letter'
+        if last is None: print(f'touch not delivered: {w} was typed, and there is {have!r}', flush=True); shot('touch-letters'); failed[w[same:same + 1].upper(), have[:same]] = 1
+        elif last[1] == have: print(f'touch not delivered: {last[0]}, there is still {have!r}', flush=True); failed[last] = failed.get(last, 0) + 1
+        assert all(x < 2 for x in failed.values()), f'touched twice, without effect: {failed}'
+        last = key, have; at(KEYS[key]); time.sleep(.5)
 def go(): at(KEYS['Send the guess'])
-def send(): at(keys()['Send the guess'])
-def nothing_lost(): l = list(LOST); LOST.clear(); assert not l, f'touches without effect: {l}'
+def send():
+    """The guess leaves the row; when it stays, the touch is sent once more."""
+    w = typing(look()[0]); go(); time.sleep(.6)
+    if len(w) == 5 and typing(look()[0]) == w: print('touch not delivered: Send the guess', flush=True); go(); time.sleep(.6); assert typing(look()[0]) != w, 'Send the guess: touched twice, without effect'
 def choose(p, k=0, seen=None):
     """The word that is looked for, and what this person guesses. None: a word is done and the next has not begun, or all of it is over."""
     loom, c, w = seen or look()
@@ -137,7 +142,7 @@ def bot():
     assert last == 4, f'the game ended with word {last}'
     for i in range(6): shot(f'f-end-{i}')
     see('Play again', 60); time.sleep(3); shot('f-end'); s = ' | '.join(words()); print(s[:900]); assert 'placed' in s, s
-    tap('Play again'); see('Start the game', 20); time.sleep(1); assert find('Four words in a row'), words(); shot('f-next'); nothing_lost()
+    tap('Play again'); see('Start the game', 20); time.sleep(1); assert find('Four words in a row'), words(); shot('f-next')
 
 def alone():
     """A whole game alone: the same four words, the next one by itself, the lamp once for each word, one end for all four."""
@@ -152,7 +157,6 @@ def alone():
         if write(word, before): go(); time.sleep(3)
     assert seen == [1, 2, 3, 4], f'words that were played: {seen}'
     see('Play again', 60); time.sleep(3); shot('f-alone-end'); s = ' | '.join(words()); print(s[:900]); assert re.search('four (words )?found|No word found', s) and 'placed' in s, s
-    nothing_lost()
 
 def together():
     """Both at one table, side by side on a wide screen: an app behind another one is asleep and tells nobody anything."""
@@ -162,7 +166,7 @@ def together():
     # Both type: two rows of letters, the first who sends takes the row, the other keeps their letters.
     write('light'); shot('f-pair-both'); send(); time.sleep(3.5); shot('f-pair-both-sent'); front(B); time.sleep(1.5); loom, c, w = look(); shot('f-pair-both-b'); assert typing(loom) == 'cra', loom; assert rows(loom)[0][0] == 'light', loom
     # What was tried there is refused for everybody.
-    write('light'); send(); time.sleep(.8); see('tried LIGHT here already', 5); shot('f-pair-tried'); letters_away(5)
+    write('light'); go(); time.sleep(.8); see('tried LIGHT here already', 5); shot('f-pair-tried'); letters_away(5)
 
 def pair():
     """Two people: letters are seen while they are typed, both work at once, both count the same, and the last word ends it for both."""
@@ -172,7 +176,7 @@ def pair():
     again(B); again(A); play_out('pair'); sums = []
     for p in (A, B):
         front(p); see('Play again' if p == A else 'another round', 30); time.sleep(3); shot(f'f-pair-end-{"a" if p == A else "b"}'); s = ' | '.join(words()); print(s[:900]); sums.append(sorted(int(x) for x in re.findall(r'(?:\| |^)(\d+) points?(?= \||$)', s))[-2:])
-    assert sums[0] == sums[1] and sums[0], f'both count the same: {sums}'; nothing_lost()
+    assert sums[0] == sums[1] and sums[0], f'both count the same: {sums}'
 def play_out(step):
     """Both play, one after the other, until the last word is done."""
     done = False
@@ -204,7 +208,7 @@ def three():
     for p in (A, B):
         front(p); see('Play again' if p == A else 'another round', 30); time.sleep(3); shot(f'f-three-end-{"a" if p == A else "b"}')
         s = ' | '.join(x[2] or '' for x in nodes()); sums.append(sorted(int(x) for x in re.findall(r': (\d+) points?\. ', s)))
-    assert len(sums[0]) == 3 and sums[0] == sums[1], f'all count the same: {sums}'; nothing_lost()
+    assert len(sums[0]) == 3 and sums[0] == sums[1], f'all count the same: {sums}'
 def crowd():
     side(); front(B); see('Word 1: ', 20); time.sleep(3); write('cra'); shot('f-three-typing')
     front(A); time.sleep(1); s = strips(); loom = look()[0]; assert set(s) == {'You', 'Contact', 'Computer 3'} and s['Contact'][1] == 'cra', s; assert 'of 8 shared rows left' in loom, loom
@@ -224,7 +228,7 @@ def cut_off():
     """The part with both apps side by side: only so can one hear the other type."""
     side(); front(B); see('Word 1: ', 20); time.sleep(2); write('sto'); front(A); time.sleep(1); c = look()[1]; assert 'is typing' in c[1][0], c
     sh('svc wifi disable; svc data disable'); time.sleep(4); c = look()[1]; shot('f-line-cut'); assert not any('is typing' in x[0] for x in c.values()), f'letters stand there although nothing is heard: {c}'
-    write('house'); send(); time.sleep(2); shot('f-line-sent'); sh('svc wifi enable; svc data enable'); end = time.time() + 60; ok = False
+    write('house'); go(); time.sleep(2); shot('f-line-sent'); sh('svc wifi enable; svc data enable'); end = time.time() + 60; ok = False
     while time.time() < end and not ok:
         time.sleep(1.5); loom, c, w = look()
         if typing(loom) == 'house' and find('Send the guess'): send(); time.sleep(1.5) # it came back to the hand: nothing was lost
@@ -233,24 +237,54 @@ def cut_off():
     while 'is typing' not in look()[1][1][0]: assert time.time() < end, f'the letters of the other one do not come back: {look()[1]}'; time.sleep(1)
     # One stops, the other goes on; then the other leaves and it is over.
     tap('Stop looking for the words'); time.sleep(.6); shot('f-stop'); tap('Stop', exact=True); time.sleep(2); see('You have stopped. Contact goes on', 10); shot('f-stopped')
-    front(B); time.sleep(1.5); see('Word 1: ', 10); assert find('Send the guess'); shot('f-other-stopped'); tap('Stop looking for the words'); time.sleep(.6); tap('Stop', exact=True); see('another round', 30); time.sleep(3); shot('f-both-stopped'); assert words().count('Left open') >= 3; nothing_lost()
+    front(B); time.sleep(1.5); see('Word 1: ', 10); assert find('Send the guess'); shot('f-other-stopped'); tap('Stop looking for the words'); time.sleep(.6); tap('Stop', exact=True); see('another round', 30); time.sleep(3); shot('f-both-stopped'); assert words().count('Left open') >= 3
 
 def one():
     """The host turns four words off: the same table plays today's game, each on their own rows."""
     table('Contact'); down('Four words in a row')
-    try: emu.switch('Four words in a row', False)
-    except AssertionError as x: LOST.append(str(x)); print('LOST', x, flush=True); assert not emu.checked('Four words in a row')[0], x # the second touch has turned it off: the rest is seen as well
-    shot('f-one-lobby')
+    emu.switch('Four words in a row', False); shot('f-one-lobby')
     home(B); tap('Local User', exact=True); time.sleep(2); tap('Join', exact=True); time.sleep(2); down('One word'); shot('f-one-guest'); front(A); start_game(); time.sleep(4); see('Send the guess'); w = look()[2]; assert 'Word 1: ' not in w, w; shot('f-one')
-    k = keys(); [at(k[c]) for c in 'CRANE']; shot('f-one-typed'); at(k['Send the guess'])
+    write('crane'); shot('f-one-typed'); go()
     for i in range(10): shot(f'f-one-reveal-{i}')
-    if not find('Row 2 of 8'): # a letter was missing: the guess never went
-        LOST.append('typed CRANE for the one word, and the guess did not go: see f-one-typed'); print('LOST', LOST[-1], flush=True); emu.touches()
-        [at(k['Delete the last letter']) for _ in range(6)]; [(at(k[c]), time.sleep(.3)) for c in 'CRANE']; at(k['Send the guess'])
-        for i in range(10): shot(f'f-one-reveal-{i}')
-        see('Row 2 of 8', 10)
+    if not find('Row 2 of 8'): send(); see('Row 2 of 8', 10)
     for p in (A, B): front(p); maybe('Give up'); tap('Give up', exact=True); time.sleep(2)
-    time.sleep(2); shot('f-one-end'); nothing_lost()
+    time.sleep(2); shot('f-one-end')
+
+def timer():
+    """Thirty seconds for each guess: it is seen running down, it runs out once, the app guesses for whoever let it, and the next guess has a whole new time."""
+    table('Play against the app'); down('Nobody is hurried'); emu.switch('Turn timer', True); time.sleep(1.5); see('30 seconds a turn', 5); shot('f-timer-lobby'); start_game(); see('Word 1: ', 20)
+    def mine(loom): return len(re.findall(r'Row \d+: You\b', loom))
+    began = time.time(); told = []; at_ = 0; took = None
+    while time.time() - began < 75:
+        n = nodes(); loom = look(n)[0]; said = [x[2] for x in n if re.search(r'seconds|Time is up|Get ready', x[2] or '')]; now = time.time() - began
+        if said and (not told or told[-1][1] != said): told.append((round(now), said)); shot(f'f-timer-{len(told)}')
+        if mine(loom): took = now; break
+        if now > at_: at_ += 8; shot(f'f-timer-at-{round(now)}')
+    print('the timer said', told, 'and the app guessed after', took, flush=True); shot('f-timer-out'); assert took, f'nobody guessed for whoever let the time run out: {told}'
+    assert 24 < took < 50, f'the app guessed after {took:.0f} seconds'
+    assert any('10 seconds left' in x for t in told for x in t[1]) or any('5 seconds left' in x for t in told for x in t[1]), f'the end of the time was not told: {told}'
+    time.sleep(3); loom, c, w = look(); print('after it:', w[:500], flush=True); shot('f-timer-after'); before = mine(loom); got = choose(A)
+    if got and write(got[1], got[2]):
+        send(); time.sleep(3); n = nodes(); loom = look(n)[0]; print('my own guess:', loom[:400], [x[2] for x in n if 'seconds' in (x[2] or '')], flush=True); shot('f-timer-mine')
+        assert mine(loom) > before or hand(loom) != hand(got[2]) or not hand(loom), loom
+
+def tablet():
+    """A large screen, upright and lying down (started with a screen such as 1600x2560/320): two at the table play a whole game, the letters are large, the end is seen both ways."""
+    invite('Hushword'); time.sleep(4); w0, h0 = map(int, sh('wm size').split()[-1].split('x')); dp = int(sh('wm density').split()[-1]) / 160
+    try:
+        for turned, name in ((0, 'up'), (1, 'side')):
+            sh(f'settings put system user_rotation {turned}'); time.sleep(4); wide, high = (h0, w0) if turned else (w0, h0)
+            for p, who in ((B, 'b'), (A, 'a')):
+                front(p); time.sleep(1); got = choose(p, turned * 3 + (p == B)); shot(f'f-tablet-{name}-{who}')
+                if not got: continue
+                k = keys(); n = nodes(); loom = next(x[3] for x in n if ' on the loom. ' in (x[2] or '')); q = k['Q']
+                print(name, who, 'screen', wide / dp, high / dp, 'loom', [v / dp for v in loom], 'a key', (q[2] - q[0]) / dp, (q[3] - q[1]) / dp, flush=True)
+                assert all(b[2] <= wide and b[3] <= high for b in k.values()), f'a key ends outside: {k}'; assert loom[3] - loom[1] > high * .4, f'the loom is small on a large screen: {loom} of {high}'
+                if write(got[1], got[2]): shot(f'f-tablet-{name}-{who}-typed'); send(); time.sleep(3)
+        play_out('tablet')
+        for p, who in ((A, 'a'), (B, 'b')): front(p); see('Play again' if p == A else 'another round', 30); time.sleep(3); shot(f'f-tablet-end-side-{who}')
+        sh('settings put system user_rotation 0'); time.sleep(4); front(A); time.sleep(1); shot('f-tablet-end-up'); s = ' | '.join(words()); print(s[:900]); assert 'placed' in s, s
+    finally: sh('settings put system user_rotation 0'); time.sleep(3)
 
 def touches():
     """Every touch counts: the switch before the start turned again and again, and words typed and deleted as quickly as a person does it. For each touch: did Android hand it to the app, and did it do something?"""
@@ -260,7 +294,8 @@ def touches():
         for n in range(4):
             was, can, at_ = emu.checked(name); got = emu.handed(A, lambda: sh(f'input tap {at_[0]} {at_[1]}')); now = emu.checked(name)[0]
             time.sleep(1.5); late = emu.checked(name)[0]; print(f'switch, {against}, touch {n + 1}: {was} -> {now} -> {late}, usable {can}, {got}', flush=True)
-            if now == was: lost.append(f'{against} {n + 1}'); shot(f'FAIL-touch-{len(lost)}'); emu.touches()
+            if now == was and got['to the window'] < 2: print('touch not delivered: the switch', flush=True) # the virtual phone never handed it to the app
+            elif now == was: lost.append(f'{against} {n + 1}'); shot(f'FAIL-touch-{len(lost)}'); emu.touches()
     table('Play against the app'); start_game(); see('Word 1: ', 20); time.sleep(4)
     for w in ('crane', 'light', 'stomp', 'juicy', 'fable', 'vodka', 'winds', 'hazel', 'proxy', 'quilt'):
         loom = look()[0]; k = keys()
@@ -270,7 +305,8 @@ def touches():
         b = k['Delete the last letter']; back = emu.handed(A, lambda: sh('; '.join([f'input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}'] * 5))); then = look()[0]
         if hand(then) != hand(loom): time.sleep(5); continue # the computer has found the word meanwhile: the letters went with it
         print(f'{w}: {typing(there)!r} {got}, deleted: {typing(then)!r} {back}', flush=True)
-        if typing(there) != w or typing(then): lost.append(w); shot(f'FAIL-touch-{len(lost)}'); emu.touches(); [at(b) for _ in range(5)]
+        if got['to the window'] < 10 or back['to the window'] < 10: print('touch not delivered: in', w, flush=True); [at(b) for _ in range(5)] # two for each touch, down and up
+        elif typing(there) != w or typing(then): lost.append(w); shot(f'FAIL-touch-{len(lost)}'); emu.touches(); [at(b) for _ in range(5)]
     assert not lost, f'touches without effect: {lost}'
 
 def call():
@@ -288,7 +324,7 @@ def call():
                 front(p); time.sleep(1); aside(); got = choose(p, k)
                 if got and write(got[1], got[2]): send(); time.sleep(.6); shot(f'f-call-{k}{"a" if p == A else "b"}'); time.sleep(2.2)
         faces = [w for w in words() if 'in the call' in w]; print('at the table:', faces); assert len(faces) >= 2, 'a face is missing'
-        loom, c, w = look(); high = emu.high(); assert len(c) == 4 and all(x[1][3] <= high for x in c.values()), c; nothing_lost()
+        loom, c, w = look(); high = emu.high(); assert len(c) == 4 and all(x[1][3] <= high for x in c.values()), c
     finally:
         for n in range(3): # both calls are on this one phone: Android lets only one of them run
             front(A); time.sleep(1); aside()
