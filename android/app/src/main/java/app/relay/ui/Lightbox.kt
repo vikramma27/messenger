@@ -67,6 +67,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.center
 import androidx.compose.ui.graphics.Brush
@@ -177,6 +178,13 @@ class Frame internal constructor(private val close: () -> Unit, private val enou
     var keys: ((KeyEvent) -> Boolean)? = null
     /** Height in pixels of what the light box shows below the picture (words, the thread), so a film's controls sit above it. */
     var below by mutableStateOf(0)
+    /** How much of the screen the bar takes at the top, and the thread at the bottom, in pixels; words between them are not counted, or a picture would change its size from one to the next. */
+    internal var above by mutableFloatStateOf(0f)
+    internal var under by mutableFloatStateOf(0f)
+    /** Whether the bar and the thread are asked for; they stay in place for a picture that is being pulled away. */
+    internal val barred get() = bars && !immersed
+    /** How far the picture has come out of its bubble, 0 to 1: only there it takes its place between the bars. */
+    internal var arrival: androidx.compose.runtime.State<Float>? = null
     private var back: Job? = null
 
     fun tap() { bars = !bars }
@@ -189,6 +197,19 @@ class Frame internal constructor(private val close: () -> Unit, private val enou
         if (still) { pull = Offset.Zero; return }
         animate(Offset.VectorConverter, pull, Offset.Zero, animationSpec = spring(0.78f, 520f)) { o, _ -> pull = o }
     }
+}
+
+/** A page of a screen or of a book, no photo: much taller than wide, and as tall as the [box] or taller. */
+internal fun tallPage(box: Size, aspect: Float) = aspect > 0f && box.height > 0f && aspect <= minOf(0.6f, box.width / box.height * 1.02f)
+
+/**
+ * A page that is as tall as the screen or taller begins below the bar and ends above the thread, as long as they are shown: how much smaller it is then, and how far
+ * its middle moves. Any other picture leaves room there by itself. Lying down a phone has too little height for that: the page stays large, and a touch takes the bars away.
+ */
+internal fun between(box: Size, aspect: Float, above: Float, under: Float): Pair<Float, Float> {
+    val room = box.height - above - under
+    if (!tallPage(box, aspect) || room < box.height * 0.6f) return 1f to 0f
+    return minOf(room / box.height, box.width / (box.height * aspect)) to (above - under) / 2
 }
 
 /**
@@ -237,6 +258,10 @@ fun Lightbox(
     fun go(by: Int) { val to = (pager.currentPage + by).coerceIn(0, count - 1); scope.launch { if (still) pager.scrollToPage(to) else pager.animateScrollToPage(to) } }
     val shown = frame.bars && !frame.immersed && frame.pull == Offset.Zero
     val there = rememberArrival()
+    frame.arrival = there
+    val edge = with(density) { VEIL.toPx() }
+    // The thread has the same height for every picture, with the edge of the screen below it.
+    val hem = WindowInsets.safeDrawing.getBottom(density); frame.under = if (thumb != null && count > 1) with(density) { STRIP.toPx() } + hem else 0f
 
     CompositionLocalProvider(LocalDarkRoom provides dark, LocalContentColor provides ink) {
         Box(
@@ -296,9 +321,11 @@ fun Lightbox(
 
             Fade(shown, Modifier.align(Alignment.TopCenter)) {
                 Row(
-                    Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(top.copy(alpha = 0.92f), top.copy(alpha = 0f))))
+                    // A ground of its own, as deep as the words and signs are: whatever lies below is not seen through it. Only its last edge is a veil.
+                    Modifier.fillMaxWidth().onSizeChanged { frame.above = it.height - edge / 2 }
+                        .drawBehind { drawRect(Brush.verticalGradient(listOf(top, top.copy(alpha = 0f)), size.height - edge, size.height)) }
                         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                        .padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 20.dp),
+                        .padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = VEIL),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     IconBtn(app.relay.R.drawable.ic_arrow_back, "Back", tint = ink) { close() }
@@ -308,9 +335,9 @@ fun Lightbox(
             }
             Fade(shown, Modifier.align(Alignment.BottomCenter)) {
                 Column(
-                    Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(low.copy(alpha = 0f), low.copy(alpha = 0.94f), low)))
+                    Modifier.fillMaxWidth().drawBehind { drawRect(Brush.verticalGradient(listOf(low.copy(alpha = 0f), low), 0f, edge)) }
                         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
-                        .padding(top = 28.dp)
+                        .padding(top = VEIL)
                         .onSizeChanged { frame.below = it.height },
                 ) {
                     foot(now)
@@ -321,9 +348,16 @@ fun Lightbox(
     }
 }
 
+/** How long the bars take to come or go, in milliseconds. */
+private const val BARS = 160
+/** Where the ground of the bars ends: over so much it goes from nothing to whole. */
+private val VEIL = 20.dp
+/** The height of the thread with the small pictures. */
+private val STRIP = 80.dp
+
 @Composable
 private fun Fade(on: Boolean, modifier: Modifier, content: @Composable () -> Unit) {
-    val t = if (Ui.still) 0 else 160
+    val t = if (Ui.still) 0 else BARS
     AnimatedVisibility(on, modifier, enter = fadeIn(tween(t)), exit = fadeOut(tween(t))) { content() }
 }
 
@@ -345,7 +379,7 @@ private fun Strip(pager: PagerState, count: Int, thumb: @Composable (Int) -> Uni
     val pitch = 50.dp
     val now = pager.currentPage
     BoxWithConstraints(
-        Modifier.fillMaxWidth().height(80.dp)
+        Modifier.fillMaxWidth().height(STRIP)
             .pointerInput(count) {
                 detectTapGestures { o ->
                     val pos = pager.currentPage + pager.currentPageOffsetFraction
@@ -408,49 +442,69 @@ class Zoom(scale: Float = 1f, fx: Float = 0f, fy: Float = 0f) {
     /** Width by height of the picture; 0 while it is not known. */
     var aspect by mutableFloatStateOf(0f)
     internal var job: Job? = null
+    /** The light box around it; its bars take room from a tall page. */
+    internal var frame: Frame? = null
+    /** 1 while the bars are shown, 0 when they are gone. */
+    var seat by mutableFloatStateOf(1f)
+        private set
+    private val above get() = frame?.above ?: 0f
+    private val under get() = frame?.under ?: 0f
+    /** How much smaller the whole picture is between the bars, and how far its middle moves, with [t] of the way gone. */
+    internal fun shrink(t: Float = seat) = mix(1f, between(box, aspect, above, under).first, t)
+    internal fun shift(t: Float = seat) = between(box, aspect, above, under).second * t
+    /** Where the middle of the whole picture lies. */
+    val mid: Offset get() = box.center + Offset(0f, shift())
 
     val zoomed get() = scale > 1.02f
     val pan: Offset get() = Offset(fx * box.width, fy * box.height)
     private fun place(p: Offset) { fx = if (box.width > 0) p.x / box.width else 0f; fy = if (box.height > 0) p.y / box.height else 0f }
 
-    fun fit(s: Size = box, a: Float = aspect): Size {
+    private fun whole(): Size {
+        val s = box; val a = aspect
         if (a <= 0f || s.width <= 0f || s.height <= 0f) return s
         return if (a > s.width / s.height) Size(s.width, s.width / a) else Size(s.height * a, s.height)
     }
+    /** The picture as it is shown when nobody looks closer. */
+    fun fit(): Size = whole() * shrink()
 
-    /** How far the picture may move each way at [s] before an edge comes into the screen. */
-    fun reach(s: Float = scale): Offset { val f = fit(); return Offset(max(0f, (f.width * s - box.width) / 2), max(0f, (f.height * s - box.height) / 2)) }
-    private fun held(p: Offset, s: Float): Offset { val r = reach(s); return Offset(p.x.coerceIn(-r.x, r.x), p.y.coerceIn(-r.y, r.y)) }
+    /** How far the picture may move at [s] before an edge comes into the screen: each way alike to the sides, but up and down only until its edge comes out from under a bar. */
+    fun reach(s: Float = scale): Rect {
+        val f = fit() * s; val x = max(0f, (f.width - box.width) / 2); val c = mid.y
+        return Rect(-x, minOf(0f, box.height - under * seat - (c + f.height / 2)), x, max(0f, above * seat - (c - f.height / 2)))
+    }
+    private fun held(p: Offset, s: Float): Offset { val r = reach(s); return Offset(p.x.coerceIn(r.left, r.right), p.y.coerceIn(r.top, r.bottom)) }
+    /** As close as one can look: so close, too, that a very long or very wide picture fills the screen across. */
+    private val most: Float get() = max(MAX, fill())
+    private fun fill(): Float { val f = fit(); return if (f.width > 0 && f.height > 0) max(box.width / f.width, box.height / f.height) else 1f }
 
     /** The screen changed size (the phone turned): the same part of the picture stays in the middle, as close as before. */
     fun resize(s: Size) { if (s == box) return; box = s; place(held(pan, scale)) }
 
     /** Where a point of the screen lies on the picture, as shares of the fitted picture, -0.5 to 0.5 from its middle. */
-    fun onPicture(at: Offset): Offset { val f = fit(); val q = (at - box.center - pan) / scale; return Offset(q.x / f.width.coerceAtLeast(1f), q.y / f.height.coerceAtLeast(1f)) }
+    fun onPicture(at: Offset): Offset { val f = fit(); val q = (at - mid - pan) / scale; return Offset(q.x / f.width.coerceAtLeast(1f), q.y / f.height.coerceAtLeast(1f)) }
 
     /** Two fingers moved: the point between them stays under them. The edges give softly when pushed further. */
     fun move(centroid: Offset, by: Offset, factor: Float) {
         val s0 = scale
-        val s1 = (s0 * factor).coerceIn(MIN * 0.8f, MAX * 1.25f)
+        val s1 = (s0 * factor).coerceIn(MIN * 0.8f, most * 1.25f)
         val k = s1 / s0
-        val c = centroid - box.center
+        val c = centroid - mid
         val p = (pan - c) * k + c
         val r = reach(s1)
-        fun soft(v: Float, d: Float, lim: Float): Float { val q = v + d; return if (abs(q) > lim && abs(q) > abs(v)) v + d * 0.3f else q }
+        fun soft(v: Float, d: Float, low: Float, high: Float): Float { val q = v + d; return if (q > high && q > v || q < low && q < v) v + d * 0.3f else q }
         scale = s1
-        place(Offset(soft(p.x, by.x, r.x), soft(p.y, by.y, r.y)))
+        place(Offset(soft(p.x, by.x, r.left, r.right), soft(p.y, by.y, r.top, r.bottom)))
     }
 
     /** True when moving by [dx] would only push the picture against its side: then the finger turns the page instead. */
-    fun stuck(dx: Float): Boolean { val r = reach(); return dx < 0 && pan.x <= -r.x + 0.5f || dx > 0 && pan.x >= r.x - 0.5f }
+    fun stuck(dx: Float): Boolean { val r = reach(); return dx < 0 && pan.x <= r.left + 0.5f || dx > 0 && pan.x >= r.right - 0.5f }
 
-    /** Two taps: close in on that very point, or back to the whole picture. */
+    /** Two taps: close in on that very point, or back to the whole picture. A page taller than the screen comes to the width of the screen, so that its lines can be read from end to end. */
     suspend fun toggle(at: Offset, still: Boolean) {
         if (zoomed) return to(1f, Offset.Zero, still)
-        val f = fit()
-        val fill = if (f.width > 0 && f.height > 0) max(box.width / f.width, box.height / f.height) else 1f
-        val s1 = max(2.5f, fill).coerceAtMost(MAX)
-        val c = at - box.center
+        val fill = fill()
+        val s1 = if (tallPage(box, aspect) && fill > 1.15f) fill else max(2.5f, fill)
+        val c = at - mid
         to(s1, held(c - (c - pan) * (s1 / scale), s1), still)
     }
 
@@ -460,9 +514,19 @@ class Zoom(scale: Float = 1f, fx: Float = 0f, fy: Float = 0f) {
         animate(0f, 1f, animationSpec = spring(0.9f, 420f)) { t, _ -> scale = mix(s0, s1, t); place(Offset(mix(p0.x, p1.x, t), mix(p0.y, p1.y, t))) }
     }
 
+    /** The bars come or go. A whole page takes the room they had; one that is looked at closely stays as it is, and only its edges are let go or caught. */
+    internal suspend fun bars(on: Boolean, still: Boolean) {
+        val t1 = if (on) 1f else 0f
+        if (t1 == seat) return
+        if (!zoomed) { if (still) seat = t1 else animate(seat, t1, animationSpec = tween(BARS)) { v, _ -> seat = v }; return }
+        val k = shrink() / shrink(t1); val m = mid; val s1 = scale * k; val p = pan
+        seat = t1; scale = s1; place(p + m - mid)
+        if (s1 <= 1.02f) to(1f, Offset.Zero, still) else to(s1, held(pan, s1), still)
+    }
+
     /** The fingers let go: an overstretched picture comes back, a moving one glides on and comes to rest softly at its edge. */
     suspend fun settle(v: Velocity, d: androidx.compose.ui.unit.Density, still: Boolean) {
-        val s1 = scale.coerceIn(MIN, MAX)
+        val s1 = scale.coerceIn(MIN, most)
         if (s1 != scale || !zoomed) return to(s1, if (s1 <= 1.01f) Offset.Zero else held(pan, s1), still)
         val decay = splineBasedDecay<Float>(d)
         val goal = held(Offset(decay.calculateTargetValue(pan.x, v.x), decay.calculateTargetValue(pan.y, v.y)), scale)
@@ -491,10 +555,15 @@ fun Photo(
     key: Any, load: suspend (Int) -> Bitmap?, frame: Frame?, label: String = "Photo", small: ImageBitmap? = null,
     onGlow: (Glow) -> Unit = {}, zoom: Zoom = rememberZoom(key), damaged: String = DAMAGED,
     /** Draws the picture itself where it moves; what [load] makes only says how large it is. */ live: (@Composable (Modifier) -> Unit)? = null,
+    /** The page around it has left the room for the bars already. */ placed: Boolean = false,
 ) {
     val scope = rememberCoroutineScope()
     val still = Ui.still
     val f by rememberUpdatedState(frame)
+    zoom.frame = frame.takeUnless { placed }
+    if (zoom.aspect == 0f && small != null && small.height > 0) zoom.aspect = small.width.toFloat() / small.height // its tiny copy tells the shape before the picture is read
+    val barred = zoom.frame?.barred ?: true
+    LaunchedEffect(zoom, barred) { zoom.bars(barred, still) }
     var side by remember(key) { mutableStateOf(0) }
     var bad by remember(key) { mutableStateOf(false) }
     val sharp = zoom.scale > 1.8f
@@ -515,7 +584,7 @@ fun Photo(
                 contentDescription = label
                 if (zoom.zoomed) stateDescription = "Close up, ${(zoom.scale * 100).roundToInt()} %"
                 customActions = listOf(
-                    CustomAccessibilityAction(if (zoom.zoomed) "Show the whole picture" else "Look closer") { scope.launch { zoom.toggle(zoom.box.center + zoom.pan, still) }; true },
+                    CustomAccessibilityAction(if (zoom.zoomed) "Show the whole picture" else "Look closer") { scope.launch { zoom.toggle(zoom.mid + zoom.pan, still) }; true },
                 )
             }
             .pointerInput(Unit) {
@@ -542,7 +611,7 @@ fun Photo(
                                 if (fingers == 1 && !zoom.zoomed) mode = 3
                                 else if (fingers == 1 && abs(d.x) > abs(d.y) && zoom.stuck(d.x)) mode = 3
                                 else {
-                                    val c = ev.calculateCentroid(useCurrent = false).takeIf { it != Offset.Unspecified } ?: zoom.box.center
+                                    val c = ev.calculateCentroid(useCurrent = false).takeIf { it != Offset.Unspecified } ?: zoom.mid
                                     zoom.move(c, d, k)
                                     ev.changes.forEach { if (it.positionChanged()) it.consume() }
                                 }
@@ -560,7 +629,10 @@ fun Photo(
         Alignment.Center,
     ) {
         val b = shown ?: small
-        val close = Modifier.fillMaxSize().graphicsLayer { scaleX = zoom.scale; scaleY = zoom.scale; translationX = zoom.pan.x; translationY = zoom.pan.y }
+        val close = Modifier.fillMaxSize().graphicsLayer {
+            val t = zoom.seat * (f?.arrival?.value ?: 1f); val s = zoom.scale * zoom.shrink(t); val k = if (zoom.box.height > 0) size.height / zoom.box.height else 1f // smaller while it is pulled away
+            scaleX = s; scaleY = s; translationX = zoom.pan.x; translationY = zoom.pan.y + zoom.shift(t) * k
+        }
         if (live != null && shown != null) live(close) else if (b != null) Image(b, null, close, contentScale = ContentScale.Fit)
         if (bad) Trouble(damaged)
         else if (shown == null) Spinner(40.dp, LocalContentColor.current)

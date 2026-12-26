@@ -441,7 +441,7 @@ private fun LargeLook(list: List<Shot>, mark: Long, most: Int, picked: List<Long
         ) { i, front ->
             val s = list.getOrNull(i) ?: return@Lightbox
             if (s.film) FilmPlayer(s.mark, { android.os.ParcelFileDescriptor.AutoCloseInputStream(c.contentResolver.openFileDescriptor(s.uri, "r") ?: throw java.io.FileNotFoundException("no file")).channel }, 0, 0, front, this, window = false)
-            else Photo(s.mark, { side -> Attach.bitmap(c, s.uri, side.coerceAtMost(4096)) }, this)
+            else Photo(s.mark, { side -> Attach.bitmap(c, s.uri, side.coerceAtMost(4096), minOf(side, 1440)) }, this) // a very long page keeps the width that lets one read it
         }
     }
 }
