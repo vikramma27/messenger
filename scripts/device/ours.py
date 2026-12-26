@@ -35,8 +35,8 @@ def _lay(): return set(sh('find /sdcard/Download /sdcard/Documents /sdcard/Pictu
 def _got(was):
     """The one new file, as it lies on the phone."""
     end = time.time() + 20
-    while not (new := _lay() - was) and time.time() < end: time.sleep(1)
-    print('   new on the phone:', new, flush=True); assert len(new) == 1, new; far = new.pop(); near = os.path.join(album.MADE, 'got'); os.makedirs(album.MADE, exist_ok=True); adb('pull', far, near); return far, near
+    while not (more := _lay() - was) and time.time() < end: time.sleep(1)
+    print('   new on the phone:', more, flush=True); assert len(more) == 1, more; far = more.pop(); near = os.path.join(album.MADE, 'got'); os.makedirs(album.MADE, exist_ok=True); adb('pull', far, near); return far, near
 
 def when():
     """A reminder for a message at a day and a time of one's own: the calendar, the cords, typing."""
@@ -90,7 +90,7 @@ def save():
 
 def kept():
     """Below Android 10: a document and a picture out of a chat are saved whole; the document opens, and the phone knows the picture."""
-    album.push('paper'); sent = open(os.path.join(album.MADE, 'Plan for the weekend.pdf'), 'rb').read(); album.attach('Document'); _file('Plan for the weekend'); album.maybe('Send', 5); time.sleep(5); sh('rm -f /sdcard/Download/Plan*'); shot('old-document')
+    album.push('paper'); sent = open(os.path.join(album.MADE, album.THINGS['paper'][1]), 'rb').read(); album.attach('Document'); _file('Plan for the weekend'); album.maybe('Send', 5); time.sleep(5); sh('rm -f /sdcard/Download/Plan*'); shot('old-document')
     was = _lay(); hold('Plan for the weekend'); press('Save to this phone'); _store('old-document-where'); see('Saved', 30); shot('old-document-saved'); far, near = _got(was); assert open(near, 'rb').read() == sent, 'the saved document is not the one that was sent'
     print('   apps for a document:', sh('cmd package query-activities --brief -a android.intent.action.VIEW -t application/pdf -d content://a/b', ok=False).split()); sh('am start -a android.intent.action.VIEW_DOWNLOADS', ok=False); time.sleep(4); shot('old-downloads'); print('   the downloads:', words()[:20], flush=True)
     if find('Plan for the weekend'): album.named('Plan for the weekend'); time.sleep(5); shot('old-document-open'); print('   the document is opened by:', sh('dumpsys activity activities | grep -m1 mResumedActivity', ok=False).strip(), words()[:12], flush=True)
