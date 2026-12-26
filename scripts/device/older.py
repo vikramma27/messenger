@@ -8,6 +8,7 @@ from emu import adb, sh, shot, words, tap, see, find, write, back, nodes
 from e2e import A, B, front, home, pid
 
 NEW = e2e.REL
+OLD_SECOND = False # whether B really has an older app
 FOLDER = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'older'))
 
 def fetch(run):
@@ -15,16 +16,21 @@ def fetch(run):
     got = [subprocess.run(['gh', 'run', 'download', run, '-n', part, '-D', os.path.join(FOLDER, part)], timeout=300).returncode == 0 for part in ('app', 'app-second')]
     assert got[0], f'the app of the build {run} is no longer there'
     e2e.REL = os.path.join(FOLDER, 'app', 'app-x86_64.apk')
+    global OLD_SECOND; OLD_SECOND = got[1]
     if got[1]: e2e.DBG = os.path.join(FOLDER, 'app-second', 'app-x86_64-debug.apk')
     else: print('the second app of that build is no longer there: B has the newest one from the start') # old and new still talk to each other, before the update
     print('the older apps are of the build', run)
+
+def both():
+    """For a step that needs an older app on B as well: a build of a push to main has none, and the visit would say nothing about older ones."""
+    assert e2e.DBG.startswith(FOLDER), 'B has the newest app: take an older build that was started by hand, it has a second app'
 
 def over(pkg, file):
     """Over the older one, nothing taken away: Android refuses it when the key is another one."""
     said = adb('install', '-r', '-t', file, t=300).splitlines()[-1]; print(pkg, 'newest over older:', said); assert 'Success' in said, said
 
 def update():
-    home(A); shot('up-0-before'); print('before:', words()[:20]); sh('input keyevent 3'); time.sleep(1); over(A, NEW)
+    both(); home(A); shot('up-0-before'); print('before:', words()[:20]); sh('input keyevent 3'); time.sleep(1); over(A, NEW)
     # Nobody opens the app after an update: Android tells it, and a message still comes.
     time.sleep(8); e2e.heartbeat(); e2e.say(B, 'Local User', 'Sent while nobody had opened the new app'); sh('input keyevent 3')
     end = time.time() + 90
@@ -64,6 +70,34 @@ def small():
     # The older one has the group now, and goes on with it.
     write('Message', 'I keep the group'); e2e.hide(); tap('Send', exact=True); see('I keep the group', 10); tap('Rope makers', exact=True); time.sleep(2); shot('os-14-old-info'); print('members in the older one:', words()[:40]); assert not find('Local User', exact=True), 'whoever left still stands in the list of the older app'
     e2e.say(B, 'Local User', 'And we still talk'); home(A); tap('Contact', exact=True); see('And we still talk', 60); shot('os-15-new-end')
+
+def group():
+    """A group with an older app in it: STEPS="older:RUN e2e:connect older:first,group". The newest app makes it, both write and read, and who is taken out hears nothing more."""
+    both(); home(A); tap('New chat'); time.sleep(1); tap('New group', exact=True); time.sleep(1.5); write('Name', 'Kites'); e2e.hide(); e2e.down('Contact', exact=True); tap('Contact', exact=True)
+    tap('Create', exact=True); time.sleep(4); see('Message'); e2e.say(A, 'Kites', 'From the new app to everybody'); shot('og-1-new')
+    home(B); see('Kites', 60); tap('Kites', exact=True); see('From the new app to everybody', 60); shot('og-2-old')
+    e2e.say(B, 'Kites', 'From the old one to everybody'); home(A); tap('Kites', exact=True); see('From the old one to everybody', 60); shot('og-3-both-ways')
+    tap('Kites'); time.sleep(1.5); e2e.down('Contact', exact=True); tap('Contact', exact=True); see('Remove from the group'); shot('og-4-member'); tap('Remove from the group'); time.sleep(3)
+    home(B); tap('Kites', exact=True); see('removed you from the group', 60); shot('og-5-out')
+    e2e.say(A, 'Kites', 'Only for who is still in'); time.sleep(10); home(B); tap('Kites', exact=True); time.sleep(2); assert not find('Only for who is still in'), 'the older app reads on after it was removed'
+
+def first():
+    """Only A gets the newest app: from here on a new and an older one talk to each other."""
+    both(); home(A); over(A, NEW); home(A); see('Contact', 60)
+
+def far():
+    """After update: the new app sends a file that only goes straight from phone to phone. The older app cannot do that: it reads what to do, in
+    plain words, and shows no file that would never come. Both go on talking."""
+    assert OLD_SECOND, 'B has no older app: take a build that still has its second app (app-second), this visit would prove nothing'
+    size = 120_000_000
+    sh(f'head -c {size} /dev/urandom > /sdcard/Download/archive.zip; content call --uri content://media --method scan_volume --arg external_primary', t=300)
+    home(A); tap('Contact', exact=True); time.sleep(1.5); tap('Attach', exact=True); time.sleep(1.2); e2e.down('Document', exact=True); tap('Document', exact=True); time.sleep(3)
+    if not find('archive.zip'):
+        for t in ('Show roots', 'Downloads'):
+            if find(t): tap(t); time.sleep(2)
+    tap('archive.zip'); see('Add words', 60); write('Add words', 'Here is the archive'); e2e.hide(); tap('Send', exact=True); see('Goes when both phones are online', 120); shot('up-far-1-new')
+    home(B); tap('Local User', exact=True); see('Something this large goes straight from phone to phone', 90); see('Update the app'); see('Here is the archive'); shot('up-far-2-old'); print('the older app says:', [w for w in words() if 'this large' in w], flush=True)
+    e2e.say(B, 'Local User', 'I will update the app'); home(A); tap('Contact', exact=True); see('I will update the app', 60); shot('up-far-3-new'); back()
 
 def __getattr__(name):
     if name.isdigit(): return lambda: None # fetched already, before the two signed up

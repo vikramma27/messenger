@@ -77,6 +77,7 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -621,15 +622,21 @@ private fun Pictures(x: MessageItem, all: List<FileRow>, t: Thread, bare: Boolea
         if (f.state != FileState.READY || busy) Box(Modifier.size(56.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.5f)), Alignment.Center) { Loading(f, busy) }
         if (busy) Stop(x.message.guid) // a cross over the share: takes it back while it has not left this phone
         val word = when (f.state) { FileState.ASKED -> FILE_ASKED; FileState.GONE -> FILE_GONE; else -> null }
-        if (word != null && all.size < 3) Text(word, Modifier.align(Alignment.BottomCenter).padding(8.dp, 8.dp, 8.dp, 36.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 10.dp, vertical = 4.dp).clearAndSetSemantics { }, color = Color.White, style = Type.meta)
+        if (word != null && all.size < 3 && !LocalActs.current.engine.straight.far(f.size)) Text(word, Modifier.align(Alignment.BottomCenter).padding(8.dp, 8.dp, 8.dp, 36.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 10.dp, vertical = 4.dp).clearAndSetSemantics { }, color = Color.White, style = Type.meta)
         if (f.state == FileState.READY && !busy && f.kind == FileKind.VIDEO) Box(Modifier.size(52.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.5f)), Alignment.Center) { Glyph(R.drawable.ic_play_arrow, tint = Color.White, label = "Play") }
         if (f.kind == FileKind.VIDEO) Text(length(f.millis), Modifier.align(Alignment.TopStart).padding(8.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.5f)).padding(horizontal = 8.dp, vertical = 2.dp), color = Color.White, style = Type.meta)
         if (i == 3 && all.size > 4) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)), Alignment.Center) { Text("+${all.size - 4}", color = Color.White, style = Type.headline) }
     }
-    Box(Modifier.layoutId(FRAME).padding(4.dp)) {
-        if (shown.size == 1) { val f = shown[0]; val r = if (f.width > 0 && f.height > 0) (f.width.toFloat() / f.height).coerceIn(0.56f, 1.9f) else 1.3f; one(f, 0, Modifier.width(if (r >= 1) 280.dp else (330 * r).dp).aspectRatio(r)) }
-        else Column(Modifier.width(280.dp), Arrangement.spacedBy(3.dp)) { shown.chunked(2).forEachIndexed { row, two -> Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) { two.forEachIndexed { i, f -> one(f, row * 2 + i, Modifier.weight(1f).aspectRatio(if (two.size == 1) 2f else 1f)) } } } }
-        if (bare) Meta(x, t, Modifier.align(Alignment.BottomEnd).padding(8.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.5f)).padding(horizontal = 8.dp, vertical = 2.dp), over = true)
+    Column(Modifier.layoutId(FRAME).padding(4.dp)) {
+        val f = shown[0]; val r = if (f.width > 0 && f.height > 0) (f.width.toFloat() / f.height).coerceIn(0.56f, 1.9f) else 1.3f
+        val wide = if (shown.size > 1 || r >= 1) 280.dp else (330 * r).dp
+        Box {
+            if (shown.size == 1) { one(f, 0, Modifier.width(wide).aspectRatio(r)) }
+            else Column(Modifier.width(280.dp), Arrangement.spacedBy(3.dp)) { shown.chunked(2).forEachIndexed { row, two -> Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) { two.forEachIndexed { i, f -> one(f, row * 2 + i, Modifier.weight(1f).aspectRatio(if (two.size == 1) 2f else 1f)) } } } }
+            if (bare) Meta(x, t, Modifier.align(Alignment.BottomEnd).padding(8.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.5f)).padding(horizontal = 8.dp, vertical = 2.dp), over = true)
+        }
+        // Below the picture, not on it: there the sign for loading, the length and the time have their places.
+        if (all.size < 3) all.forEach { FarLine(x.message, it, if (x.message.mine) Ui.c.bubbleOutMeta else Ui.c.text2, Modifier.width(wide).padding(horizontal = 10.dp)) }
     }
 }
 
@@ -650,16 +657,23 @@ private fun OncePiece(x: MessageItem, f: FileRow, t: Thread, time: (@Composable 
 private fun FilePiece(x: MessageItem, f: FileRow, t: Thread, time: (@Composable () -> Unit)?) {
     val c = LocalContext.current
     val mine = x.message.mine
-    Row(Modifier.asCard().clickable(onClickLabel = "Open") { t.onFile(x, f) }.padding(12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+    val card = Modifier.asCard().clickable(onClickLabel = "Open") { t.onFile(x, f) }.padding(12.dp)
+    val sign = @Composable {
         Box(Modifier.size(44.dp).clip(Shape.s).background(if (mine) Ui.c.onBubbleOut.copy(alpha = 0.12f) else Ui.c.surface.copy(alpha = 0.7f)), Alignment.Center) {
             val busy = mine && x.message.state == SendState.WAITING
             if (f.state != FileState.READY || busy) Loading(f, busy, LocalTint()) else Glyph(R.drawable.ic_description)
         }
-        Column(Modifier.weight(1f)) {
+    }
+    val words: @Composable (Modifier) -> Unit = { m ->
+        Column(m) {
             Say(f.name.ifEmpty { "Document" }, Type.titleSmall, lines = 2)
-            Timed(time) { Say(listOf(f.name.substringAfterLast('.', "").uppercase(), size(c, f.size), when (f.state) { FileState.ASKED -> FILE_ASKED; FileState.GONE -> FILE_GONE; else -> "" }).filter { it.isNotEmpty() }.joinToString(" · "), Type.bodySmall, color = if (mine) Ui.c.bubbleOutMeta else Ui.c.text2) }
+            Timed(time) { Say(listOf(f.name.substringAfterLast('.', "").uppercase(), size(c, f.size), when (f.state) { FileState.ASKED -> if (LocalActs.current.engine.straight.far(f.size)) "" else FILE_ASKED; FileState.GONE -> FILE_GONE; else -> "" }).filter { it.isNotEmpty() }.joinToString(" · "), Type.bodySmall, color = if (mine) Ui.c.bubbleOutMeta else Ui.c.text2) }
+            FarLine(x.message, f, if (mine) Ui.c.bubbleOutMeta else Ui.c.text2)
         }
     }
+    // Beside the sign, very large letters have no room even for a short name.
+    if ((LocalLetters.current ?: LocalDensity.current.fontScale) > 1.5f) Column(card, Arrangement.spacedBy(8.dp)) { sign(); words(Modifier) }
+    else Row(card, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { sign(); words(Modifier.weight(1f)) }
 }
 
 @Composable

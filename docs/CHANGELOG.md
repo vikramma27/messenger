@@ -12,6 +12,12 @@ Photos: they take about a quarter less room at the same look. HD can be chosen f
 
 Chats: a sign shows that a voice message was listened to; words of one's own can go along with a forward; a bar for bold, italic and lists stands over marked words; a group can be left quietly; polls can end by themselves; a missed call can be called back from its line.
 
+Groups: up to 100 people. Above 50 everybody needs this version or a newer one; the app says who does not have it yet and can send them the way to it. Long lists of members have a search.
+
+Recorded calls play inside the app: the head of the file now says how long it is, which newer Android versions insist on. Videos that carry no length play too.
+
+Large files: up to 2 GB go straight from phone to phone, encrypted like every file, when both are online. A break costs nothing, it goes on where it stopped. An app from before says in plain words that it needs an update for that.
+
 Calls of two: when no direct way exists, a relay passes the encrypted call on. Two free ones, no card; the service hands out short-lived access.
 
 ## 1.1.0, 26 December 2026

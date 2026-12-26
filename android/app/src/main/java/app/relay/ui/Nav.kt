@@ -26,6 +26,7 @@ sealed interface Page : NavKey {
     @Serializable data object Home : Page
     @Serializable data class Talk(val chat: String, val jump: String? = null, /** With the keyboard open, as for a quick note. */ val write: Boolean = false, /** The words the message was found by: they are marked. */ val find: String? = null) : Page
     @Serializable data class Info(val chat: String) : Page
+    @Serializable data class Members(val chat: String) : Page
     @Serializable data class Gallery(val chat: String?) : Page
     @Serializable data class Safety(val who: String) : Page
     @Serializable data class Viewer(val file: Long, val chat: String?) : Page
@@ -80,7 +81,7 @@ sealed interface Page : NavKey {
 
 /** The chat a page belongs to, if it is one of a chat's own. */
 val Page.ofChat: String? get() = when (this) {
-    is Page.Talk -> chat; is Page.Info -> chat; is Page.Gallery -> chat; is Page.Recordings -> chat; is Page.Safety -> who; is Page.Viewer -> chat; is Page.EditGroup -> chat
+    is Page.Talk -> chat; is Page.Info -> chat; is Page.Members -> chat; is Page.Gallery -> chat; is Page.Recordings -> chat; is Page.Safety -> who; is Page.Viewer -> chat; is Page.EditGroup -> chat
     is Page.Together -> chat; is Page.Nudge -> chat; is Page.Waiting -> chat; is Page.PickPlace -> chat; is Page.GiveCard -> chat; is Page.Meeting -> chat
     is Page.Sketch -> chat; is Page.Camera -> chat; is Page.HeadToHead -> with; is Page.NewGame -> chat
     else -> null
@@ -137,14 +138,20 @@ class Acts(val graph: Graph, private val scope: CoroutineScope) {
         try { block(); onDone() } catch (x: CancellationException) { throw x } catch (x: Exception) { fault(x) }
     }
 
+    /** People whose app is too old for the group they were to be in: see [OldAppsAsk]. */
+    var old by mutableStateOf<app.relay.core.OldApps?>(null)
+
     /** What went wrong, and the way to more room when that is what is missing. [before]: how much of it went well. */
-    fun fault(x: Exception, before: String = "") = if (app.relay.core.Trouble.of(x) == app.relay.core.Trouble.FULL) say(before + explain(x), "Free up space") { freeSpace(graph.app) } else say(before + explain(x))
+    fun fault(x: Exception, before: String = "") {
+        if (x is app.relay.core.OldApps) old = x
+        else if (app.relay.core.Trouble.of(x) == app.relay.core.Trouble.FULL) say(before + explain(x), "Free up space") { freeSpace(graph.app) } else say(before + explain(x))
+    }
 
     /** Gets a file that is not on this phone and says what happens when it is not here at once. */
     suspend fun load(f: FileRow): Boolean {
         when (engine.media.fetch(f.id)) {
             FileState.READY -> return true
-            FileState.ASKED -> say(when (val who = engine.media.source(f.id)) {
+            FileState.ASKED -> say(if (engine.straight.far(f.size)) "A file this large goes straight from phone to phone. It comes by itself when both are online." else when (val who = engine.media.source(f.id)) {
                 null -> "The other phones of this chat were asked. It loads by itself as soon as one that has it is online."
                 engine.me.value?.id -> "Your other phone has it and sends it as soon as it can."
                 else -> "The phone of ${engine.tx { contact(who) }?.shown ?: "somebody in this chat"} has it and sends it as soon as it can."

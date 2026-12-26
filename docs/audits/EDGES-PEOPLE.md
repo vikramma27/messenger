@@ -53,7 +53,7 @@ Verdict: right / wrong / better (possible improvement). Paths are under `android
 |---|---|---|---|
 | Last admin leaves | every phone picks the same new admin (core/Chats.kt memberLeft) | right | PeopleEdgesTest.whenTheLastAdminLeavesEveryPhoneNamesTheSameNewOne |
 | Removed while writing | the next news marks the chat left; writing fails with "You are no longer in this group." | right | PeopleEdgesTest.whoWasRemovedWhileWritingReachesNobody |
-| More than 50 | refused with "A group can have up to 50 people." in all three ways (create, add, let in) | right | PeopleEdgesTest.aGroupHoldsFiftyPeopleAndNotOneMore |
+| More than 100 | refused with "A group can have up to 100 people." in all three ways (create, add, let in) | right | PeopleEdgesTest.aGroupHoldsAHundredPeopleAndNotOneMore |
 | Two admins change at once | Each phone takes both changes together (core/Groups.kt); no two admins make the same revision | repaired: at the same millisecond each phone kept its own name | GroupsAtOnceTest.savingAtTheSameMomentEndsWithOneNameEverywhere |
 | Join link renewed or switched off | old asks are ignored (core/Joins.kt asked) | right | JoinTest.aNewLinkEndsTheOldOneAndALinkCanBeSwitchedOff |
 | Only admins write | not there | better | switch "Only admins write" for admins (ui/Info.kt); the others see why; every receiving phone leaves new messages from others aside; reactions and votes stay (core/Chats.kt setQuiet, core/Inbox.kt) - GroupEdgesTest.onlyAdminsWriteAndEveryPhoneKeepsToIt |

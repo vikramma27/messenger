@@ -187,6 +187,30 @@ class ReelTest {
         assertEquals((0 until 7 * 47).toList(), sounds.map { String(it.third).removePrefix("sample-").toInt() }); assertEquals(100L * 1024, sounds[100].first)
     }
 
+    /** Android's player takes the length from the head of the file and of each track. Without one it cannot jump, and it gave up as soon as it was started. */
+    @Test fun theHeadSaysHowLongItIs() {
+        for (picture in listOf(false, true)) {
+            val f = folder.newFile(); write(f, 7, picture = picture)
+            val b = FileDisk(f).use { all(Mp4(Reel.open(it, key)!!)) }
+            fun int(at: Int) = ByteBuffer.wrap(b, at, 4).getInt()
+            val moov = boxes(b, 0, b.size).one("moov"); val inside = boxes(b, moov.from, moov.to)
+            val whole = int(inside.one("mvhd").from + 16)
+            assertTrue("the file says $whole ms", whole in 6_900..7_200)
+            for (t in inside.filter { it.name == "trak" }) assertEquals("what a track says, with a picture: $picture", whole, int(boxes(b, t.from, t.to).one("tkhd").from + 20))
+            // The last picture stands to the end, not for a thousandth of a second.
+            if (picture) boxes(b, inside.first { it.name == "trak" }.from, inside.first { it.name == "trak" }.to).one("mdia").let { m -> val long = int(boxes(b, m.from, m.to).one("mdhd").from + 16); assertTrue("the pictures last $long ms", long in whole - 60..whole) }
+        }
+    }
+
+    /** A film without a length, as some programs write them: it starts where it stands. Jumping to its beginning is an error for Android, after which nothing plays. */
+    @Test fun aFilmWithoutALengthIsNotWoundBack() {
+        assertFalse(app.relay.ui.windsBack(ended = false, at = 0, length = 0))
+        assertFalse(app.relay.ui.windsBack(ended = false, at = 900_000, length = 0))
+        assertTrue(app.relay.ui.windsBack(ended = false, at = 6_900, length = 7_000))
+        assertFalse(app.relay.ui.windsBack(ended = false, at = 3_000, length = 7_000))
+        assertTrue(app.relay.ui.windsBack(ended = true, at = 7_000, length = 7_000))
+    }
+
     @Test fun readingAnywhereGivesTheSameBytes() {
         val f = folder.newFile(); write(f, 6, picture = true)
         FileDisk(f).use { d ->
@@ -273,6 +297,18 @@ class ReelTest {
         p.turn(p.long() * 48 / 1_000_000); assertTrue(w.end())
         val r = Reel.open(FileDisk(f), key)!!
         assertTrue("${r.meta!!.millis}", r.meta!!.millis in 4_900..5_000); assertEquals(1, r.meta!!.rests.size); assertEquals(3_000L, r.meta!!.rests[0]); assertEquals(listOf("me", "c"), r.meta!!.people.map { it.id })
+    }
+
+    /** A phone that is busy to its limits: when the call ends, the last seconds of the voices are still on their way into the file. They are waited for as long as something arrives. */
+    @Test fun aBusyPhoneLosesNoSoundAtTheEnd() {
+        val f = folder.newFile(); val w = ReelWriter(FileDisk(f), key, null, meta.copy(people = emptyList())); val t = java.util.concurrent.atomic.AtomicLong(1)
+        val plain = PlainCoder()
+        val slow = object : app.relay.record.SoundCoder { override val track get() = plain.track; override fun put(pcm: ShortArray, out: (ByteArray) -> Unit) { Thread.sleep(20); plain.put(pcm, out) }; override fun end(out: (ByteArray) -> Unit) = Unit }
+        val p = Taping(w, slow, { t.get() }); p.person("me", "Local User"); p.start()
+        t.set(8_000_000_000L)
+        assertTrue(p.stop())
+        val n = Reel.open(FileDisk(f), key)!!.pieces.sumOf { it.sounds.size }
+        assertEquals("blocks of sound for eight seconds", 8 * 48_000 / 1024, n)
     }
 
     // ---- who is recorded, and what is cleared

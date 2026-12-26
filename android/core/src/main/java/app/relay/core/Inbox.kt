@@ -134,6 +134,7 @@ internal class Inbox(private val e: Engine) {
             is Resend -> resend(d, b)
             is Want -> with(e.finder) { wanted(m.id, d.fromDevice, null, null, b) }
             is Have -> with(e.finder) { found(m.id, d.fromDevice, b) }
+            is Hand -> with(e.straight) { heard(m.id, d.fromDevice, null, null, b) }
             is GroupState -> groupState(m, d.from, true, p.group ?: return, b, d.ts)
             else -> p.chat?.let { chat ->
                 if (p.group == null && contact(chat) == null && chat != m.id) return
@@ -156,7 +157,8 @@ internal class Inbox(private val e: Engine) {
             val x = Message(guid = p.id, chat = chat, sender = from, mine = mine, at = ts, kind = kind, body = body, extra = extra, reply = reply,
                 state = if (aside) SendState.FAILED else if (mine) SendState.SENT else SendState.DELIVERED, read = mine, timer = timer, forwarded = forwarded,
                 expiresAt = if (mine && !aside && timer > 0) ts + timer * 1000L else 0)
-            if (!mine && kind != MessageKind.NOTICE) owed.getOrPut(from to p.group) { ArrayList() } += p.id
+            // In a large group nobody hears from each phone that it came, only, gathered, that it was read (see [Chats.tellReads]).
+            if (!mine && kind != MessageKind.NOTICE && (p.group == null || memberCount(p.group) <= Engine.SMALL_GROUP)) owed.getOrPut(from to p.group) { ArrayList() } += p.id
             if (add(x) < 0) {
                 // The other phone sent it again, and now it went; or it still waited there when the chats were copied to this one.
                 if (mine && !aside) message(p.id)?.takeIf { it.mine && !it.deleted && (it.state == SendState.FAILED || it.state == SendState.WAITING) }?.let { update(it.copy(state = SendState.SENT, at = ts, expiresAt = x.expiresAt)); dropKv(Engine.WHY + p.id); refresh(chat) }
@@ -186,7 +188,7 @@ internal class Inbox(private val e: Engine) {
                 val extra = if (b.mentions.isEmpty() && link == null) "" else json.encodeToString(Extra.serializer(), Extra(b.mentions, link))
                 if (insert(MessageKind.TEXT, b.text, extra, b.reply?.let { json.encodeToString(Quote.serializer(), it) }.orEmpty(), b.timer, b.forwarded, mention)) {
                     b.files.take(MAX_FILES).forEach { f ->
-                        val id = add(f.row(p.id))
+                        val id = add(f.row(p.id).let { if (Straight.marked(it.blob)) it.copy(blob = Straight.mark(from, device)) else it })
                         if (mine && f.once) with(e.media) { letGo(f.blob) } else after { e.media.offer(id) } // what one sent to be seen once is not seen on one's other phones
                     }
                 }
@@ -295,6 +297,7 @@ internal class Inbox(private val e: Engine) {
             is GroupDoor -> with(e.joins) { door(chat, from, b) }
             is Want -> with(e.finder) { wanted(from, device, chat, p.group, b) }
             is Have -> with(e.finder) { found(from, device, b) }
+            is Hand -> with(e.straight) { heard(from, device, chat, p.group, b) }
             else -> Unit // belongs elsewhere, or a trick
         }
     }
