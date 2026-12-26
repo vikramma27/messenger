@@ -118,7 +118,7 @@ fun PageStage(stack: List<NavKey>, onBack: () -> Unit, entries: (NavKey) -> NavE
     val still = Ui.still
     val way = remember { Course() }
     val touch = LocalTouch.current
-    remember(stack.lastOrNull(), stack.size) { way.top(stack.lastOrNull(), stack.size, if (still) null else touch) }
+    remember(stack.lastOrNull(), stack.size) { way.apply { top(stack.lastOrNull(), stack.size, if (still) null else touch) } }
     SharedTransitionLayout(Modifier.onPlaced { way.stage = it }) {
         CompositionLocalProvider(LocalStage provides this, LocalCourse provides way) {
             NavDisplay(

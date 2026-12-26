@@ -226,8 +226,8 @@ class PlacesTest {
         begin(); moving()
         fun picture(name: String): Int { val shot = java.io.File("build/shots/film/rest-$name.png"); captureScreenRoboImage(shot.path); val b = android.graphics.BitmapFactory.decodeFile(shot.path); val a = IntArray(b.width * b.height); b.getPixels(a, 0, b.width, 0, 0, b.width, b.height); return a.contentHashCode() }
         for (s in Spot.entries.filter { it != Spot.ASSISTANT }) {
-            rule.runOnUiThread { nav.tab = s }; pass(1_000); if (s == Spot.PLAY) rule.waitUntil(20_000) { pass(16); Thread.sleep(20); app.graph.tables.fresh.value } // until the answer comes the page shows that it waits
-            pass(4_000); val a = picture("$s-1"); pass(2_000); assertEquals("$s", a, picture("$s-2")) }
+            rule.runOnUiThread { nav.tab = s }; pass(1_000); if (s == Spot.PLAY) rule.waitUntil(20_000) { pass(16); Thread.sleep(20); app.graph.tables.fresh.value } // until the answer comes the page shows that it waits; then ten small scenes play on the cloths, and it is quiet
+            pass(if (s == Spot.PLAY) 45_000 else 4_000); val a = picture("$s-1"); pass(2_000); assertEquals("$s", a, picture("$s-2")) }
     }
     private fun every(name: String) {
         begin()
