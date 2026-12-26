@@ -144,11 +144,11 @@ fun Duel.score() = Score(won, lost, drawn, past.filter { it == 'w' || it == 'l' 
 
 private fun count(n: Int, one: String, many: String = one + "s") = if (n == 1) "1 $one" else "$n $many"
 
-/** Who leads and by how much, in three or four words. */
+/** Who leads and by how many games: said with the word, for it stands under the points of the game that just ended. */
 fun lead(s: Score, them: String) = when {
     s.games == 0 -> "No games yet"
-    s.won > s.lost -> "You lead by ${s.won - s.lost}"
-    s.lost > s.won -> "$them leads by ${s.lost - s.won}"
+    s.won > s.lost -> "You lead by ${count(s.won - s.lost, "game")}"
+    s.lost > s.won -> "$them leads by ${count(s.lost - s.won, "game")}"
     else -> "Level"
 }
 
