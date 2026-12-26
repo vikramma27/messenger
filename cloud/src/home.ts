@@ -14,9 +14,9 @@ import {
   type Delivery, type Envelope, type NewDevice, type Passed, type Prekey,
   phone,
 } from "./store.ts";
-import { TurnSource, relayOpen, turnFault, turnGrants } from "./turn.ts";
+import { TurnSource, expressGrants, relayOpen, reserveGrants, turnFault, turnGrants } from "./turn.ts";
 import { fault } from "./log.ts";
-import { anyBad, checkAdmin, checkBackupKey, checkTurn } from "./checks.ts";
+import { anyBad, checkAdmin, checkBackupKey, checkExpress, checkMetered, checkTurn } from "./checks.ts";
 import { exportKept, importKept, type Plain } from "./backup.ts";
 import { lock } from "./lock.ts";
 import { migrations } from "./schema.ts";
@@ -161,7 +161,7 @@ export class Home extends DurableObject<Env> implements RoomHost {
     if (this.cfg.testHooks) this.store.clockShift = Number(new TextDecoder().decode(this.store.setting("test_clock") ?? utf8("0")));
     this.limiter = new Limiter(this.cfg.noLimits);
     this.rooms = new Rooms(this);
-    this.turnSource = new TurnSource(env, this.cfg, this.store);
+    this.turnSource = new TurnSource(env, this.cfg, this.store, (p) => ctx.waitUntil(p));
     this.waker = new Waker(readKey(env.FCM_KEY), this.store, (p) => ctx.waitUntil(p));
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
     this.routes = this.buildRoutes();
@@ -716,7 +716,8 @@ export class Home extends DurableObject<Env> implements RoomHost {
   }
 
   private async turn(r: Req): Promise<Response> {
-    return json(200, await this.turnSource.credentials(r.account));
+    // ?reserve=1: a voice call that found no way asks for the small reserve. Older apps never ask for it.
+    return json(200, await (r.url.searchParams.get("reserve") === "1" ? this.turnSource.reserve(r.account) : this.turnSource.credentials(r.account)));
   }
 
   // ---- wake-ups through Google
@@ -1250,6 +1251,8 @@ export class Home extends DurableObject<Env> implements RoomHost {
       const g = turnGrants(this.store);
       return json(200, {
         ...s, turnGrants: g.count, turnMonth: g.month, turnMonthlyGrants: this.cfg.turnMonthlyGrants,
+        expressGrants: expressGrants(this.store).count, expressMonthlyGrants: this.cfg.expressMonthlyGrants,
+        reserveGrants: reserveGrants(this.store).count, reserveMonthlyGrants: this.cfg.reserveMonthlyGrants,
         accountCeiling: this.cfg.accountCeiling, blobQuotaBytes: this.cfg.blobQuotaBytes,
         wakeOn: this.waker.on, wakePhones: this.store.wakeCount(), wakeSends: this.waker.sends, wakeLast: this.waker.last,
       });
@@ -1266,7 +1269,8 @@ export class Home extends DurableObject<Env> implements RoomHost {
     }
     if (req.method === "GET" && p === "/admin/integrations") {
       // Each optional part is tried for real; a bad key is said, never quietly replaced.
-      const all = [checkAdmin(this.env.ADMIN_TOKEN), await checkTurn(this.env.TURN_KEY_ID, this.env.TURN_KEY_TOKEN, (u, i) => fetch(u, i)), checkBackupKey(this.env.BACKUP_KEY)];
+      const all = [checkAdmin(this.env.ADMIN_TOKEN), await checkTurn(this.env.TURN_KEY_ID, this.env.TURN_KEY_TOKEN, (u, i) => fetch(u, i)),
+        checkExpress(this.env.EXPRESSTURN_USERNAME, this.env.EXPRESSTURN_PASSWORD), await checkMetered(this.cfg.meteredHost, this.env.METERED_SECRET_KEY, (u, i) => fetch(u, i)), checkBackupKey(this.env.BACKUP_KEY)];
       // The steps of the stored part: every step the code knows must have been taken.
       const sv = this.store.setting("schema");
       const schema = { stored: sv ? Number(new TextDecoder().decode(sv)) : 0, code: migrations.length };

@@ -9,6 +9,9 @@ export interface Env {
   ADMIN_TOKEN?: string;
   TURN_KEY_ID?: string;
   TURN_KEY_TOKEN?: string;
+  EXPRESSTURN_USERNAME?: string;
+  EXPRESSTURN_PASSWORD?: string;
+  METERED_SECRET_KEY?: string;
   BACKUP_KEY?: string; // the owner's public key (JSON Web Key): backups are locked to it
   /** The key file of a Firebase service account: wake-up signals through Google. Optional. */
   FCM_KEY?: string;
@@ -34,6 +37,9 @@ export interface Env {
   FILE_SHARDS?: string;
   TURN_MONTHLY_GRANTS?: string;
   TURN_TTL_SECONDS?: string;
+  EXPRESS_MONTHLY_GRANTS?: string;
+  RESERVE_MONTHLY_GRANTS?: string;
+  METERED_HOST?: string; // the address of our app at Metered; without it that relay is off
   STUN_URLS?: string;
   CLOCK_SECOND_MS?: string;
   CLOCK_ALLOWANCE_MS?: string;
@@ -75,6 +81,9 @@ export interface Config {
   fileShards: number;
   turnMonthlyGrants: number;
   turnTtlSeconds: number;
+  expressMonthlyGrants: number;
+  reserveMonthlyGrants: number;
+  meteredHost: string;
   stunUrls: string[];
   clockSecondMs: number;
   clockAllowanceMs: number;
@@ -126,6 +135,11 @@ export function loadConfig(env: Env): Config {
     fileShards: Math.min(64, Math.max(1, Math.floor(num(env.FILE_SHARDS, 16, 1)))),
     turnMonthlyGrants: Math.floor(num(env.TURN_MONTHLY_GRANTS, 300)),
     turnTtlSeconds: Math.min(172800, Math.max(60, Math.floor(num(env.TURN_TTL_SECONDS, 3600)))),
+    // 1,000 GB a month: 200 MB for every phone that begins or answers a call, and most calls never use a relay.
+    expressMonthlyGrants: Math.floor(num(env.EXPRESS_MONTHLY_GRANTS, 5000)),
+    // 500 MB a month: 5 MB for every phone whose voice call finds no other way, about ten minutes of talking. Metered stops by itself at the end.
+    reserveMonthlyGrants: Math.floor(num(env.RESERVE_MONTHLY_GRANTS, 100)),
+    meteredHost: /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(env.METERED_HOST ?? "") ? env.METERED_HOST! : "",
     stunUrls: (env.STUN_URLS || "stun:stun.cloudflare.com:3478").split(",").map((s) => s.trim()).filter(Boolean),
     // The turn timer: a second of it (tests make it short), the moment in which the last move is shown before the time starts,
     // the grace for a move on its way, how long a phone may stay away at the start of its turn, and when the others may nudge.
