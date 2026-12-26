@@ -33,11 +33,11 @@ import kotlinx.coroutines.launch
 
 /** Something from outside that the interface should act on, once. */
 sealed interface Door {
+    /** Rings [chat] again, see [app.relay.calls.CallBack]. */
+    data class Call(val chat: String, val video: Boolean) : Door
     data class Link(val text: String) : Door
     data class Open(val target: String) : Door
     data class Share(val text: String, val files: List<Uri>, val chat: String? = null) : Door
-    /** Rings [chat] again, see [app.relay.calls.CallBack]. */
-    data class Call(val chat: String, val video: Boolean) : Door
 }
 
 class MainActivity : FragmentActivity() {

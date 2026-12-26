@@ -177,6 +177,8 @@ private fun Pages(host: MainActivity, door: Door?, opens: Boolean) {
     LaunchedEffect(door) {
         when (door) {
             null -> return@LaunchedEffect
+            // "Call back" outside the app: the chat with the missed call opens, and the call goes out from there.
+            is Door.Call -> acts.engine.tx { chat(door.chat) }?.let { c -> fun go() { nav.talk(c.id); ring = door }; if (!c.locked) go() else { nav.home(); host.confirm("Open a hidden chat", ::go) } } ?: run { nav.home(); acts.say("This chat is no longer on this phone.") }
             is Door.Link -> Invite.parse(door.text, app.relay.BuildConfig.SCHEME)?.let { link = it } ?: acts.say(if (app.relay.core.Accounts.LinkCode.parse(door.text, app.relay.BuildConfig.SCHEME) != null) "This code links a device. Open it on the new phone, not here." else "This link is not an invitation, or it is damaged.")
             is Door.Open -> door.target.split('/', limit = 2).let { t ->
                 when (t[0]) {
@@ -195,8 +197,6 @@ private fun Pages(host: MainActivity, door: Door?, opens: Boolean) {
                 }
             }
             is Door.Share -> { nav.home(); nav.go(Page.Share(Outside.keep(door.text, door.files, door.chat))) }
-            // "Call back" outside the app: the chat with the missed call opens, and the call goes out from there.
-            is Door.Call -> acts.engine.tx { chat(door.chat) }?.let { c -> fun go() { nav.talk(c.id); ring = door }; if (!c.locked) go() else { nav.home(); host.confirm("Open a hidden chat", ::go) } } ?: run { nav.home(); acts.say("This chat is no longer on this phone.") }
         }
         host.door.compareAndSet(door, null) // only this one: another may stand at the door already
     }
