@@ -114,6 +114,10 @@ SOUNDS = {
     "stitch": mix((0, swish(0.12, 0.5)), (0.085, pluck(G4, 0.34, 0.34, 0.972)), (0.085, drum(196, 0.2, 0.3))),
     "patch": mix((0, swish(0.09, 0.42)), (0.07, swish(0.11, 0.5)), (0.13, drum(165, 0.24, 0.26)), (0.14, pluck(C5, 0.5, 0.24, 0.988)), (0.16, pluck(G5, 0.45, 0.16, 0.986))),
     "hoop": mix((0, knock(380, 0.2, 0.42)), (0.09, knock(300, 0.2, 0.3)), (0.16, swish(0.62, 0.55)), (0.62, drum(120, 0.3, 0.3))),
+    # the last seconds: the room beats like a heart, a numeral of cloth strikes the board, the thread snaps and "Time!" is stamped
+    "heart": mix((0, drum(112, 0.24, 0.6, 0.12)), (0, drum(224, 0.12, 0.16, 0.05)), (0.23, drum(98, 0.26, 0.4, 0.1))),
+    "strike": [x * 0.72 for x in mix((0, drum(104, 0.5, 0.6, 0.5)), (0, knock(208, 0.22, 0.34)), (0.004, pluck(C4, 0.6, 0.24, 0.985)), (0.03, swish(0.2, 0.22)))],
+    "snap": [x * 0.74 for x in mix((0, knock(2300, 0.05, 0.5)), (0, pluck(G5, 0.3, 0.42, 0.95)), (0.02, swish(0.2, 0.6)), (0.23, drum(86, 0.6, 0.62, 0.6)), (0.23, knock(160, 0.3, 0.34)))],
     "won": mix((0, pluck(C5, 1.3, 0.34)), (0.1, pluck(E5, 1.3, 0.34)), (0.2, pluck(G5, 1.3, 0.34)), (0.32, pluck(C5 * 2, 1.6, 0.36))),
     "ended": mix((0, pluck(E4, 0.5, 0.3)), (0.15, pluck(C4, 0.7, 0.3))),
     # what a letter of Hushword is: tied in its place (thread pulled tight, wood, a clear string), laid in a loop (two soft strings, the second open), or its thread runs out

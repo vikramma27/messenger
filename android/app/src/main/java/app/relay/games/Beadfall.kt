@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -91,6 +92,17 @@ private val WOOD_DAY = Color(0xFF8A6446)
 private val WOOD_NIGHT = Color(0xFF5A4232)
 
 /** Where everything sits on the frame; [p] is the distance between two cords. */
+/** How far somebody has come: the most beads of theirs among four places in a row that the other can no longer, or not yet, spoil. */
+internal fun longest(cells: List<Int>, cols: Int, rows: Int, seat: Int): Int {
+    var best = 0
+    for (y in 0 until rows) for (x in 0 until cols) for ((dx, dy) in listOf(1 to 0, 0 to 1, 1 to 1, 1 to -1)) {
+        if (x + 3 * dx >= cols || y + 3 * dy !in 0 until rows) continue
+        val four = (0..3).map { cells[(y + it * dy) * cols + x + it * dx] }
+        if (four.all { it == seat || it < 0 }) best = maxOf(best, four.count { it == seat })
+    }
+    return best
+}
+
 private class BeadGeo(size: Size, val cols: Int, val rows: Int) {
     val p = minOf(size.width / (cols + 1.8f), size.height / (rows * 0.92f + 2.7f))
     val q = p * 0.92f
@@ -315,6 +327,8 @@ fun Beadfall(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
     val tieWhole = remember { Path() }
     val measure = remember { PathMeasure() }
 
+    val fallen by remember(plan, reel) { derivedStateOf { plan.landAt < 0 || reel.ms >= plan.landAt } }
+
     GameStage(
         kind = "beads",
         light = if (!over && shownTurn >= 0) dye(shownTurn) else c.text2,
@@ -329,7 +343,9 @@ fun Beadfall(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
             SeatRow(players.map { pl ->
                 val seat = pl.int("seat")
                 val bits = listOf(if (twist) (if (pl.flag("pull")) "Pull left" else "Pull used") else "", t.presence(seat).ifEmpty { if (pl.flag("out")) "Left" else "" })
-                SeatChip(seat, nameAt(names, seat), bits.filter { it.isNotEmpty() }.joinToString(" · "), seat == shownTurn && !over)
+                val now = if (fallen) longest(cells, cols, rows, seat) else longest(if (plan.dropTo in cells.indices) cells.toMutableList().also { it[plan.dropTo] = -1 } else cells, cols, rows, seat)
+                SeatChip(seat, nameAt(names, seat), bits.filter { it.isNotEmpty() }.joinToString(" · "), seat == shownTurn && !over,
+                    Points(now, 4, Stuff.BEAD, near = !over && now == 3) { size -> BeadGeo(size, cols, rows).let { g -> if (last in cells.indices) Offset(g.x(last % cols), g.y(last / cols)) else Offset(size.width / 2, size.height / 2) } })
             }, t.seats.orEmpty().map { it.account }, reel)
         },
         status = { StatusLine(status, color = if (look >= 0) c.danger else c.text2) },

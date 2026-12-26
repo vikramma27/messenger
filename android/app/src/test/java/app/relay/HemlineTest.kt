@@ -716,8 +716,9 @@ class HemlineTest {
         begin(moving = true)
         fun open(t: Table) { shown = null; pass(50); shown = t; pass(64) }
         open(HemScenes.row(1).table())
-        assertTrue("the point is there before the patch: ${words()}", "0 points" in words() && "1 point" !in words())
-        pass(3000); assertTrue("the point never came: ${words()}", "1 point" in words())
+        fun mine() = words().first { it.startsWith("You, circle") } // the number itself is drawn; this is what is read aloud
+        assertTrue("the point is there before the patch: ${mine()}", "0 points" in mine())
+        pass(3000); assertTrue("the point never came: ${mine()}", "1 point" in mine())
         open(Quilt(2).table()); quiet("is looking for a line"); says("Touch between two pins")
         open(HemScenes.early(theirs = true).table()); says("Contact's turn"); quiet("Your turn")
         open(HemScenes.end(2, true).table()); pass(9000); says("You won")

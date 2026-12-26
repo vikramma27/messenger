@@ -226,11 +226,11 @@ internal class RosePlan(t: Table) {
             x = maxOf(x, hung)
         }
         if (slide < 0) slide = backAt.filter { it >= 0 }.minOrNull() ?: 0L
+        val last = (0 until ROSE_COINS).filter { fallAt[it] >= 0 }.maxByOrNull { fallAt[it] }
+        if (last != null) { val o = Spot(); hole(last, o); lastX = o.x; lastY = o.y }
         events.firstOrNull { it.type == "run" }?.let { e ->
             run = e.d.int("count", 2).coerceIn(2, 999)
-            val last = (0 until ROSE_COINS).filter { fallAt[it] >= 0 }.maxByOrNull { fallAt[it] }
             runAt = maxOf(goAt, if (last != null) fallAt[last] else x) + 60
-            if (last != null) { val o = Spot(); hole(last, o); lastX = o.x; lastY = o.y }
             for (n in 0 until minOf(run, MOST_CORDS)) beats += Beat(runAt + 70L * n, R.raw.pluck, 1f + 0.17f * n, 0.75f, if (!mine) null else if (n == 0) Tap.THRESHOLD else Tap.PICK)
             beats += Beat(runAt + 170, R.raw.tie, 1.1f, 0.7f, if (mine) Tap.LOCK else null)
             x = maxOf(x, runAt + RUN_SHOWN)

@@ -113,6 +113,7 @@ import app.relay.ui.Tap
 import app.relay.ui.Type
 import app.relay.ui.Ui
 import app.relay.ui.Whole
+import app.relay.ui.forText
 import app.relay.ui.cloth
 import app.relay.ui.cord
 import app.relay.ui.future
@@ -335,7 +336,7 @@ fun Hushword(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
         val settled by remember(reveal, glory) { derivedStateOf { reveal.value >= TURNED && glory.value >= 1f } }
         // Nobody's own rows are worth half a look: when the word was not found, the card of the end tells it, and the loom under the cards steps back.
         val lost = mine != null && !found && ended && t.status == "done"
-        val stands by animateFloatAsState(if (lost && settled) 0f else 1f, tween(if (still) 0 else 420), label = "the loom steps back")
+        val stands by animateFloatAsState(if (lost && settled && LocalEnding.current == null) 0f else 1f, tween(if (still) 0 else 420), label = "the loom steps back")
         CompositionLocalProvider(LocalCallStrip provides LocalCallStrip.current.takeIf { !lying || beside.offer }) { GameStage(
             kind = "words",
             closing = lost,
@@ -345,7 +346,8 @@ fun Hushword(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                 ?.let { if (lying && !found && mine != null && answer.isNotEmpty()) Finish(it.mood, it.dye, it.other, it.title, "The word was ${answer.uppercase()}.") else it } else null,
             ready = settled,
             header = {
-                Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
+                if (LocalEndPart.current != EndPart.ALL) header() // the facts say the word
+                else Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
                     // On a phone lying down only one card is in sight: the one with the way on; the banner beside it says the word.
                     if (lying) header()
                     if (!found && mine != null) EndingCard(false, rows.size, par, gaveUp, answer, { 1f }, null)
@@ -686,8 +688,9 @@ internal fun oneSize(names: List<String>, style: TextStyle, room: Dp): TextStyle
     val d = LocalDensity.current
     return remember(names, style, room, d) {
         with(d) {
-            val widest = names.maxOfOrNull { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width } ?: 0
-            if (widest <= room.toPx()) style else style.copy(fontSize = (style.fontSize.toPx() * (room.toPx() / widest).coerceAtLeast(0.6f)).toSp(), lineHeight = TextUnit.Unspecified)
+            // Measured at each size: the room between the letters does not shrink with them.
+            fun widest(s: TextStyle) = names.maxOfOrNull { measurer.measure(it, s.forText(it), maxLines = 1, softWrap = false).size.width } ?: 0
+            if (widest(style) <= room.toPx()) style else generateSequence(0.98f) { it * 0.97f }.takeWhile { it > 0.6f }.plus(0.6f).map { style.copy(fontSize = (style.fontSize.toPx() * it).toSp(), lineHeight = TextUnit.Unspecified) }.let { all -> all.firstOrNull { widest(it) <= room.toPx() } ?: all.last() }
         }
     }
 }

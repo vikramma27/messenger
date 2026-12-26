@@ -288,6 +288,7 @@ fun Rosewood(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
     val live = reel.current && !reel.playing
     val turn = game.int("turn")
     val over = game.str("phase") == "over"
+    val framed = LocalEnding.current != null // the finished board stays in the page as a photograph: it is not left in the dark
     val twist = newest.flag("twist")
     // While a shot runs, the seats still show what was before it: the score is news only when the coins hang in their nets.
     val told = (if (reel.playing) reel.before?.game else null) ?: game
@@ -584,7 +585,11 @@ fun Rosewood(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                     else if (told.int("left", 99) in 0..12 || told.str("phase") == "over") listOfNotNull("$n of 9", points, owes)
                     else listOfNotNull(score, if (p.flag("queen")) "queen" else null, owes)).joinToString(" · ")
                 }
-                SeatChip(seat, nameAt(names, seat), note, seat == shownTurn && !over)
+                val worth = p.int("points", 0)
+                val from = { size: Size -> val k = size.width / (2 * WHOLE); Offset(size.width / 2 + rightOf(side, plan.lastX, plan.lastY) * k, size.height / 2 - aheadOf(side, plan.lastX, plan.lastY) * k) } // out of the pocket the last coin fell into
+                val living = if (seats == 2) Points(n, 9, Stuff.COIN, if (note.startsWith("$n of 9")) "$n of 9" else "${if (seat == 0) "Pale" else "Dark"} $n of 9", near = !over && n == 8, from = from)
+                    else Points(worth, 0, Stuff.COIN, "$worth points", from = from)
+                SeatChip(seat, nameAt(names, seat), note, seat == shownTurn && !over, living)
             }, t.seats.orEmpty().map { it.account }, reel)
         },
         status = { StatusLine(if (roomy.value) headline else words, color = if (cover == me && mineNow && hold == Hold.REST && target < 0) c.text else c.text2) },
@@ -671,7 +676,7 @@ fun Rosewood(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                         }
                     }
                     if (ms != REST && plan.shooter >= 0) { blow(ms, plan, side, dyes[plan.shooter]); if (plan.run >= 2) runLight(ms, plan, side, dyes[plan.shooter]) }
-                    if (over && wins in 0 until seats) lamp(ms, plan, (sideOf(wins, seats) - side + 4) % 4, ink)
+                    if (over && wins in 0 until seats) lamp(ms, plan, (sideOf(wins, seats) - side + 4) % 4, ink, if (framed) 0.12f else 0.34f)
                 }
             }
             ForceBar(whole, with(LocalDensity.current) { above.toDp() }, barLeft, dyes[forceSeat.coerceIn(0, 3)], if (mineNow && hold != Hold.REST) lastForce else 0, { reel.ms != REST || !theirs }, { force() }, { forceShine() })
@@ -924,10 +929,10 @@ private fun DrawScope.queenThread(ms: Long, plan: RosePlan, x: Float, y: Float, 
 }
 
 /** The end: the room grows dark and the lamp glides to the net of whoever has won. */
-private fun DrawScope.lamp(ms: Long, plan: RosePlan, side: Int, ink: RoseInk) {
+private fun DrawScope.lamp(ms: Long, plan: RosePlan, side: Int, ink: RoseInk, dark: Float) {
     val e = if (ms == REST || plan.overAt < 0) 1f else inOut(span(ms, plan.overAt, plan.length))
     if (e <= 0f) return
-    drawRoundRect(Color.Black.copy(alpha = 0.34f * e), Offset(-WHOLE, -WHOLE), Size(2 * WHOLE, 2 * WHOLE), CornerRadius(3600f))
+    drawRoundRect(Color.Black.copy(alpha = dark * e), Offset(-WHOLE, -WHOLE), Size(2 * WHOLE, 2 * WHOLE), CornerRadius(3600f))
     val far = NET * e
     val x = when (side) { 1 -> -far; 3 -> far; else -> 0f }; val y = when (side) { 0 -> far; 2 -> -far; else -> 0f }
     withTransform({ clipRect(-WHOLE, -WHOLE, WHOLE, WHOLE); translate(x, y); if (side % 2 == 0) scale(1.35f, 0.62f, Offset.Zero) else scale(0.62f, 1.35f, Offset.Zero) }) { drawCircle(ink.lamp, 26_000f, Offset.Zero, alpha = e) }

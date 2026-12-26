@@ -141,7 +141,11 @@ fun Mark(seat: Int, side: Dp = 16.dp) {
     Canvas(Modifier.size(side)) { seatShape(seat, center, size.minDimension * 0.4f, color) }
 }
 
-class SeatChip(val seat: Int, val name: String, val note: String, val active: Boolean)
+/** One seat as its game tells it. [points]: the living score, for a game that counts something. */
+class SeatChip(val seat: Int, val name: String, val note: String, val active: Boolean, val points: Points? = null) {
+    /** What the note says beside the score: that somebody left, or owes one. */
+    val rest: String get() = if (points == null) note else note.removePrefix(points.words).removePrefix(" \u00b7 ").removePrefix(", ")
+}
 
 @Composable
 fun SeatChips(list: List<SeatChip>) = Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
@@ -173,7 +177,7 @@ fun outcome(kind: String, result: JsonObject, names: List<String>): String {
     return when {
         kind == "pairs" && names.size == 1 -> "All pairs found"
         kind == FOUR && names.size == 1 -> "${pointsOf(result.ints("scores").firstOrNull() ?: 0)} with four words"
-        who.isEmpty() -> when (kind) { "words" -> "Nobody found it in six"; FOUR -> "Nobody found anything"; else -> "A draw" }
+        who.isEmpty() -> when (kind) { "words" -> "Nobody found it"; FOUR -> "Nobody found anything"; else -> "A draw" }
         who.size == 1 -> "${who[0]} won"
         else -> "${who.dropLast(1).joinToString(", ")} and ${within(who.last())} won"
     }

@@ -613,7 +613,9 @@ fun Hemline(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
         seats = {
             SeatRow(players.map { pl ->
                 val s = pl.int("seat")
-                SeatChip(s, who(s), listOf(hemlinePoints(pointsOf(pl)), t.presence(s).ifEmpty { if (pl.flag("out")) "Left" else "" }).filter { it.isNotEmpty() }.joinToString(" · "), s == shownTurn && !over)
+                val now = pointsOf(pl); val goal = if (players.size == 2) (n * n + 2 * gold.size) / 2 + 1 else 0 // a gold patch is worth three
+                SeatChip(s, who(s), listOf(hemlinePoints(now), t.presence(s).ifEmpty { if (pl.flag("out")) "Left" else "" }).filter { it.isNotEmpty() }.joinToString(" · "), s == shownTurn && !over,
+                    Points(now, goal, Stuff.PATCH, hemlinePoints(now), near = !over && now == goal - 1) { size -> plan.closed.lastOrNull()?.let { b -> HemGeo(size.minDimension, n).let { it.corner(b) + Offset(it.p / 2, it.p / 2) } } ?: Offset(size.width / 2, size.height / 2) })
             }, t.seats.orEmpty().map { it.account }, reel)
         },
         status = { StatusLine(status, color = if (risky) c.warn else c.text2) },

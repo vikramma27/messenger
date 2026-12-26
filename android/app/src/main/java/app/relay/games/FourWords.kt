@@ -431,11 +431,11 @@ fun FourWords(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -
         val fewest = if (cramped) 126.dp + side.news + (if (clock) 8.dp else 0.dp) + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else 250.dp + if (low && clock) statusHigh + 6.dp else 0.dp // with a timer the line of news is there too
         val asking = if (asked == 1 && lampOk || asked == 2 && playing) asked else 0
         var row by remember { mutableStateOf(Rect.Zero) } // where the places with the points stand, in the page
-        val chips = players.indices.map { i -> val n = shownPoints.getOrElse(i) { 0 }; SeatChip(i, nameAt(names, i), if (crowd && inCall && i != me && !live[i]?.word.isNullOrEmpty()) live[i]!!.word.uppercase().toList().joinToString(" ") else pointsOf(n) + if (players[i].flag("out")) ", left" else if (players[i].flag("done") && !over) ", stopped" else "", false) }
+        val chips = players.indices.map { i -> val n = shownPoints.getOrElse(i) { 0 }; SeatChip(i, nameAt(names, i), if (crowd && inCall && i != me && !live[i]?.word.isNullOrEmpty()) live[i]!!.word.uppercase().toList().joinToString(" ") else pointsOf(n) + if (players[i].flag("out")) ", left" else if (players[i].flag("done") && !over) ", stopped" else "", false, if (alone || crowd && inCall && i != me && !live[i]?.word.isNullOrEmpty()) null else Points(n, 0, Stuff.LETTER, pointsOf(n))) }
         val ended = over && t.status == "done"
         val keyFirst = maxHeight < 660.dp || players.size > 3 || LocalDensity.current.fontScale > 1.3f
         // The closing page tells all four words and who found what: the loom, half covered by its cards, steps back.
-        val stands by animateFloatAsState(if (ended && calm) 0f else 1f, tween(if (still) 0 else 420), label = "the loom steps back")
+        val stands by animateFloatAsState(if (ended && calm && LocalEnding.current == null) 0f else 1f, tween(if (still) 0 else 420), label = "the loom steps back")
         // Lower than that it does not get smaller any more: the page is moved with a finger.
         CompositionLocalProvider(LocalCallStrip provides LocalCallStrip.current.takeIf { !lying || side.offer }) { Box(if (maxHeight < fewest && !ended) Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).height(fewest) else Modifier.fillMaxSize()) { GameStage(
             kind = "words",
@@ -445,6 +445,9 @@ fun FourWords(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -
             ready = calm,
             // Where not all of it has room, the score and "Play again" come first: nobody has to look for the next round below the edge.
             header = {
+                val part = LocalEndPart.current
+                if (part == EndPart.MORE) return@GameStage Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) { header(); FourResult(words, players, names, LocalDensity.current.fontScale <= 1.3f, par) }
+                if (part != EndPart.ALL) return@GameStage header()
                 val table = (LocalLow.current || players.size > 2) && LocalDensity.current.fontScale <= 1.3f
                 Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) { if (keyFirst) header(); FourResult(words, players, names, table, par); if (!keyFirst) header() }
             },
@@ -803,7 +806,7 @@ private fun handsHigh(n: Int, wide: Dp): Dp { val cols = abreast(n, wide); val l
 private fun Hands(people: List<SeatChip>, names: List<String>, points: List<Int>, letters: (Int) -> String, finder: (Int) -> Dye) = BoxWithConstraints(Modifier.fillMaxWidth().testTag("hands")) {
     val c = Ui.c
     val cols = abreast(people.size, maxWidth)
-    val style = handStyle(); val digits = with(LocalDensity.current) { style.fontSize.toDp() } * 1.5f
+    val style = handStyle(); val probe = digitsOf(20.dp); val digits = with(LocalDensity.current) { style.fontSize.toDp() } * (0.78f * maxOf(2, points.maxOfOrNull { "$it".length } ?: 0) * probe.step / probe.high) + 1.dp
     val called = oneSize(people.map { it.name }, style, (maxWidth - 6.dp * (cols - 1)) / cols - 12.dp - 24.dp - digits)
     Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
         people.chunked(cols).forEach { line ->
@@ -818,7 +821,8 @@ private fun Hands(people: List<SeatChip>, names: List<String>, points: List<Int>
                         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) {
                             Mark(p.seat, 12.dp)
                             Text(p.name, Modifier.weight(1f), c.text, style = called.forText(p.name), maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
-                            Say("${points.getOrElse(p.seat) { 0 }}", style.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = c.text, lines = 1)
+                            val now = Points(points.getOrElse(p.seat) { 0 }, 0, Stuff.LETTER)
+                            ScoreNumber(now, tallyOf(p.seat, now, dye.solid), dye.solid, with(LocalDensity.current) { style.fontSize.toDp() } * 0.78f)
                         }
                         BoxWithConstraints { Spelling(word, minOf((maxWidth - 8.dp) / FIVE, HAND_TILE), dye) }
                     }

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -19,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -30,9 +32,10 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
@@ -236,8 +239,7 @@ internal fun runWords(n: Int, name: String?): String {
 /** The number of a run: it strikes in over the whole board, stands for a breath, and rises away. [name]: whose it is, null: mine. */
 @Composable
 internal fun RunNumber(plan: RosePlan, dye: Color, name: String?, whole: Dp, at: () -> Long) {
-    val size = with(LocalDensity.current) { (whole * 0.5f).toSp() }
-    val style = remember(size) { Type.display.copy(fontSize = size, lineHeight = size, textAlign = TextAlign.Center) }
+    val context = LocalContext.current
     Box(
         Modifier.fillMaxSize().testTag("run").clearAndSetSemantics { }.graphicsLayer {
             val ms = at()
@@ -254,11 +256,11 @@ internal fun RunNumber(plan: RosePlan, dye: Color, name: String?, whole: Dp, at:
         Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(contentAlignment = Alignment.Center) {
-                // Thick as cut out of cloth: its side in the dye of the seat, its face light.
-                for (k in 5 downTo 1) Whole("${plan.run}", style, Modifier.offset(y = 1.6.dp * k), lerp(dye, Color.Black, 0.12f * k))
-                Whole("${plan.run}", style, color = CREAM)
-            }
+            // Cut out of cloth and sewn, as every large numeral of the games.
+            Spacer(Modifier.width(whole * 0.8f).height(whole * 0.56f).drawWithCache {
+                val cut = cutOut(context, "${plan.run}", this.size.height * 0.92f, this); val cloth = weave(dye, this)
+                onDrawBehind { translate(this.size.width / 2, this.size.height / 2) { cutCloth(cut, cloth, dye) } }
+            })
             Box(Modifier.clip(Shape.s).background(CREAM).padding(horizontal = 16.dp, vertical = 5.dp)) { Whole(runWords(plan.run, name), Type.title, color = NIGHT) }
         }
     }
