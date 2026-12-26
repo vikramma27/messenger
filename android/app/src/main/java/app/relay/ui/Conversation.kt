@@ -627,7 +627,7 @@ fun rememberSaver(): Saver {
     val a = LocalActs.current
     val c = LocalContext.current
     var all by remember { mutableStateOf(emptyList<FileRow>()) }
-    fun fileName(f: FileRow) = f.name.ifEmpty { (when (f.kind) { FileKind.IMAGE -> "photo"; FileKind.VIDEO -> "video"; FileKind.VOICE -> "voice"; else -> "file" }) + "-${f.id}." + (android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(f.mime) ?: "bin") }
+    fun fileName(f: FileRow) = f.name.ifEmpty { (when (f.kind) { FileKind.IMAGE -> "photo"; FileKind.VIDEO -> "video"; FileKind.VOICE -> "voice"; else -> "file" }) + "-${f.id}." + (android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(f.mime.lowercase()) ?: "bin") }
     suspend fun write(f: FileRow, u: Uri) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { (c.contentResolver.openOutputStream(u, "w") ?: throw java.io.IOException()).use { o -> a.engine.media.open(f).use { it.copyTo(o, 1 shl 16) } } }
     fun unmake(u: Uri) { runCatching { android.provider.DocumentsContract.deleteDocument(c.contentResolver, u) } }
     val one = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { u -> a.graph.lock.returned(u != null); all.firstOrNull()?.let { f -> if (u != null) a.run { say(if (saveAll(listOf(f), { u }, { f, u -> write(f, u) }, { unmake(it) }) == 1) "Saved" else "It could not be saved.") } } }
@@ -636,7 +636,7 @@ fun rememberSaver(): Saver {
         if (t != null) a.run {
             val folder = android.provider.DocumentsContract.buildDocumentUriUsingTree(t, android.provider.DocumentsContract.getTreeDocumentId(t))
             val list = all
-            val n = saveAll(list, { f -> android.provider.DocumentsContract.createDocument(c.contentResolver, folder, f.mime, fileName(f)) }, { f, u -> write(f, u) }, { unmake(it) })
+            val n = saveAll(list, { f -> android.provider.DocumentsContract.createDocument(c.contentResolver, folder, f.mime.lowercase(), fileName(f)) }, { f, u -> write(f, u) }, { unmake(it) })
             say(savedWords(n, list.size))
         }
     }

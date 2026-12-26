@@ -721,9 +721,11 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         if (x.from == me.id) return own(x, c)
         if (s.what == "ring" || s.what == "again") return rung(x, s.what == "again")
         if (s.what == "missed") return wasMissed(x, c)
-        if (c == null) { if (s.what == "accept" || s.what == "offer") express(x, "hangup"); return }
-        if (s.device != 0L && s.device != me.device.toLong()) return
+        if (s.device != 0L && s.device != me.device.toLong()) return // meant for another phone of this person
+        // Over here already: they hear it. A phone that never had this call says nothing, for another phone of this person may be in it.
+        if (c == null) { if ((s.what == "accept" || s.what == "offer") && (s.device != 0L || e.tx { call(s.call) } != null)) express(x, "hangup"); return }
         val seat = c.seats.find { it.who == x.from } ?: newcomer(c, x) ?: return
+        if (s.what in ENDS && seat.device != 0 && x.device != seat.device) return // another phone of theirs, which is not the one in this call
         when (s.what) {
             "ringing" -> if (seat.place == Place.ASKED) seat.place = Place.RINGING
             "accept", "here" -> {
@@ -801,7 +803,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         if (x.from == me.id) { if (s.what == "accept" || s.what == "reject" || s.what == "busy") { stopWaiting(); record(w, if (s.what == "accept") CallEnd.ELSEWHERE else CallEnd.DECLINED, false) }; return }
         val seat = w.seats.find { it.who == x.from } ?: return
         when (s.what) {
-            "accept", "here" -> seat.device = x.device
+            "accept", "here", "ring", "again" -> seat.device = x.device
             "hangup", "missed" -> if (x.from == w.caller || w.seats.none { it.here && it.who != x.from }) { stopWaiting(); record(w, CallEnd.MISSED, true) }
         }
     }
@@ -824,7 +826,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         val old = now.value?.takeIf { it.stage != Stage.OVER }
         if (e.now() - x.at > RING) return if (known) Unit else record(c, CallEnd.MISSED, true)
         if (old != null) {
-            if (old.id == c.id) return
+            if (old.id == c.id) { if (old.stage == Stage.ASKING) old.seats.find { it.who == x.from }?.device = x.device; return } // rung again, perhaps from their other phone: its end counts now
             if (old.stage == Stage.CALLING && !group && old.chat == chat) { // both call each other at the same moment
                 if (me.id < x.from) return
                 val camera = old.camera
@@ -1100,6 +1102,8 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         /** On the small relay: how often a better way is looked for, and how long it has to hold before the pictures come back. */
         const val SEEK = 60_000L
         const val HOLDS = 5_000L
+        /** With these somebody leaves a call. */
+        private val ENDS = setOf("hangup", "unreachable", "reject", "busy")
         /** How long the one who set a table reads who comes to it. */
         const val NEWS = 8_000L
         const val PEOPLE = 6 // each phone sends to every other one, so more would drown a mobile connection

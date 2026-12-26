@@ -102,7 +102,7 @@ Updated with every step of the work. Three columns, because they are different t
 
 | | State |
 |---|---|
-| Service code and its tests | done; <!--n:service-->391<!--/n--> tests, see Test status |
+| Service code and its tests | done; <!--n:service-->397<!--/n--> tests, see Test status |
 | Open sign-up with proof of work, limits per account | in the code and in tests; proof of work not measured on a phone |
 | Deployment workflow `service.yml` and `cloud/deploy.mjs` | in use since 24 December 2026; checks after each deployment that the stored part answers |
 | Real Cloudflare: billing of rows, hibernation timing, TURN interface, CPU time with 100 MB uploads | not verified |
@@ -119,7 +119,7 @@ Updated with every step of the work. Three columns, because they are different t
 | Website | built by `scripts/site.py`, with pictures from the emulator; published since 25 December 2026, with the installer to download |
 | Product name | Wagtongue; on 24 December 2026 no same or similar app on Google Play or the App Store |
 | Test versions | `test-1` to `test-3` are releases with their installer |
-| Release 1.0.0 | 26 December 2026 |
+| Releases | 1.0.0 and 1.1.0, both 26 December 2026 |
 
 ## Requirements, line by line
 
@@ -205,10 +205,10 @@ Written tests, counted from the source by `scripts/counts.py`; the rule check `t
 
 | Suite | Tests | Where |
 |---|---|---|
-| Service | <!--n:service-->391<!--/n--> | `cloud/test`, `npm test` |
+| Service | <!--n:service-->397<!--/n--> | `cloud/test`, `npm test` |
 | Engine | <!--n:engine-->323<!--/n--> | `android/core/src/test` |
-| Screens and flows of the app | <!--n:app-->1622<!--/n--> | `android/app/src/test` |
-| All | <!--n:all-->2336<!--/n--> | |
+| Screens and flows of the app | <!--n:app-->1638<!--/n--> | `android/app/src/test` |
+| All | <!--n:all-->2358<!--/n--> | |
 
 The engine and app tests run the real Android client (Robolectric) against the real service through `cloud/dev-server.mjs` (Node 22 or newer, `npm ci` in `cloud/`).
 
