@@ -166,6 +166,20 @@ class MoreProofsTest {
         } finally { ShadowMediaPlayer.resetStaticState() }
     }
 
+    /** Before it is played, the page of a video was black: now its first picture stands there. */
+    @Test fun aVideoShowsItsFirstPictureBeforeItIsPlayed() {
+        val uri = Uri.fromFile(File(app.cacheDir, "first.mp4").apply { writeBytes(ByteArray(4000) { it.toByte() }) })
+        val source = DataSource.toDataSource(app, uri)
+        ShadowMediaMetadataRetriever.addMetadata(source, MediaMetadataRetriever.METADATA_KEY_DURATION, "30000")
+        ShadowMediaMetadataRetriever.addScaledFrame(source, 0, 1080, 1080, Bitmap.createBitmap(1080, 810, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.GREEN) })
+        ShadowMediaPlayer.setMediaInfoProvider { ShadowMediaPlayer.MediaInfo(30_000, 0) }
+        try {
+            talk()
+            pick(uri)
+            waitFor("its first picture") { rule.onAllNodes(androidx.compose.ui.test.hasTestTag("first-picture"), useUnmergedTree = true).fetchSemanticsNodes(false).isNotEmpty() }
+        } finally { ShadowMediaPlayer.resetStaticState() }
+    }
+
     /** One of the chosen files cannot be read any more: it is said, the others stay. None can: there is a way out. */
     @Test fun aFileThatCannotBeReadIsLeftOutAndSaid() {
         Robolectric.buildContentProvider(ClosedShelf::class.java).create("closed.shelf")

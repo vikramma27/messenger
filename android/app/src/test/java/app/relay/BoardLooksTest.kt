@@ -313,6 +313,23 @@ class BoardLooksTest {
         tap(); assertEquals(listOf("""{"type":"drop","col":3}"""), sent)
     }
 
+    /** The ring of the colour in force ran through "Marigold · clockwise", and the cards of the other one's fan stood behind their name. */
+    @Config(qualifiers = "w360dp-h780dp-xhdpi") @Test fun nothingRunsThroughTheWordsOnTheTableOfShades() {
+        rule.setContent { Stage(true) }
+        fun look(name: String): android.graphics.Bitmap { rule.waitForIdle(); val f = "build/shots/boards/$name.png"; captureScreenRoboImage(f); return android.graphics.BitmapFactory.decodeFile(f) }
+        fun count(b: android.graphics.Bitmap, l: Float, t: Float, r: Float, u: Float, ok: (Int) -> Boolean) = (l.toInt() until r.toInt()).sumOf { x -> (t.toInt() until u.toInt()).count { y -> ok(b.getPixel(x, y)) } }
+        val set = shadesSet().toMap()
+        shown = set.getValue("shades-penalty") to false
+        val a = look("shades-words-ring")
+        val at = rule.onNode(hasText("clockwise", substring = true), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertEquals("points of the marigold ring in the words", 0, count(a, at.left, at.top, at.right, at.bottom) { android.graphics.Color.red(it) - android.graphics.Color.blue(it) > 60 })
+        shown = null; rule.waitForIdle(); shown = set.getValue("shades-deal") to false
+        val b = look("shades-words-fan")
+        val seat = rule.onAllNodes(hasContentDescription("7 cards", substring = true)).fetchSemanticsNodes().first().boundsInRoot
+        val row = with(rule.density) { 22.dp.toPx() }
+        assertEquals("points of cards behind the name", 0, count(b, seat.left, seat.bottom - row, seat.right, seat.bottom) { p -> listOf(android.graphics.Color.red(p) - 0x26, android.graphics.Color.green(p) - 0x25, android.graphics.Color.blue(p) - 0x4A).all { kotlin.math.abs(it) < 10 } })
+    }
+
     /** While the start or a move is on its way the board takes nothing, so it must not offer anything either (a screen reader would say it is done). */
     @Test fun aBusyBoardOffersNothing() {
         fun offers() = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.CustomActions)).fetchSemanticsNodes(false)
