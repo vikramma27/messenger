@@ -79,7 +79,7 @@ class StraightTest {
     /** What was handed to a line and lost with it is not held against the other phone either, or a long file never comes to its end. */
     @Test fun whatIsLostOnTheWayIsNotCountedAsGiven() = runBlocking {
         val a = person("Host"); val b = person("Guest"); befriend(a, b); val long = ByteArray(24_000_000) { (it * 5 + it / 253).toByte() }
-        between.each = 3_900_000; between.arrives = 700_000; between.often = 32
+        between.each = 3_900_000; between.arrives = 600_000; between.often = 32 // the rest is longer than one line carries until the last of them has broken
         val g = a.e.chats.send(b.id, "", listOf(a.film(content = long))); b.has(g, 180)
         assertArrayEquals(long, b.content(g)); assertEquals(0, between.often)
     }
