@@ -121,6 +121,20 @@ class WovenTest {
         assertEquals("the locked screen", listOf("New message"), n.publicVersion.contentView.open(bench).said())
     }
 
+    /** What Android itself makes of the note, not only what the app gave it: from Android 12 on its frame around an own content leaves out the row of buttons. */
+    private fun answered() {
+        rule.work { b.e.chats.send(bench.phone.id, "Lunch at one?"); until("it came") { e.dao.latest(b.id, 9).any { !it.message.mine } } }
+        rule.holds("it is shown") { shown(b.id) != null }
+        val n = shown(b.id)!!; val m = Notification.Builder.recoverBuilder(bench, n)
+        for ((where, v) in listOf("large" to m.createBigContentView(), "coming down" to m.createHeadsUpContentView())) {
+            val said = v?.open(bench)?.said().orEmpty()
+            for (word in listOf("Reply", "Mark as read")) assertTrue("$where, $word: $said", said.any { it.equals(word, true) })
+        }
+        assertEquals("a conversation", 1, NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(n)!!.messages.size)
+    }
+    @Test fun aMessageIsAnsweredFromItsNote() = answered()
+    @Config(sdk = [30], qualifiers = "w412dp-h892dp-xhdpi") @Test fun aMessageIsAnsweredFromItsNoteOnAndroid11() = answered()
+
     /** The title is drawn beforehand: letters that are made larger, or a night that begins up to Android 11, reach a message that stands only because it is drawn anew. */
     private fun follows(change: android.content.res.Configuration.() -> Unit, look: (Notification) -> Any) {
         rule.work { b.e.chats.send(bench.phone.id, "Lunch at one?"); until("it came") { e.dao.latest(b.id, 9).any { !it.message.mine } } }
