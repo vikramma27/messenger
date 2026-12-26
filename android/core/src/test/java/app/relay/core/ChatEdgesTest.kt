@@ -150,12 +150,12 @@ class ChatEdgesTest {
         val (a, b) = pair()
         fun voice() = runBlocking { b.e.media.prepare(FileKind.VOICE, "audio/ogg", millis = 3000) { it.write(ByteArray(500)) } }
         val first = b.e.chats.send(a.id, "", listOf(voice()))
-        until("a moment later") { b.e.now() > b.e.dao.message(first)!!.at + 50 } // the service's clock may be set in between, a few milliseconds back
         val second = b.e.chats.send(a.id, "", listOf(voice()))
         repeat(200) { b.e.chats.send(a.id, "line $it") }
         until("all here", 60) { a.e.dao.message(second) != null && a.text(b.id).size >= 200 }
         val at = a.e.dao.message(first)!!.at
-        assertEquals(second, a.e.tx { saidAfter(b.id, b.id, at, 200) }.first { it.files.isNotEmpty() }.message.guid)
+        val after = a.e.tx { saidAfter(b.id, b.id, at, 200) }
+        assertEquals("the first at $at, there ${b.e.dao.message(first)?.at}; the second here ${a.e.dao.message(second)?.at}, there ${b.e.dao.message(second)?.at}; found ${after.size}: ${after.take(3).map { "${it.message.at} ${it.message.body} ${it.files.size}" }}", second, after.firstOrNull { it.files.isNotEmpty() }?.message?.guid)
     }
 
     @Test fun aPlannedMessageWithoutAConnectionWaitsWhereTheTwelveHoursCount() = runBlocking {

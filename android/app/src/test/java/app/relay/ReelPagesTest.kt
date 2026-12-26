@@ -186,7 +186,7 @@ class ReelPagesTest {
 
     @Test fun whomToRecordOnTheirOwnPage() {
         rule.runOnUiThread { nav.go(Page.Info(guest.id)) }; rule.see("Guest"); rule.onAllNodes(hasText("Record calls")).onLast().performScrollTo(); rule.shot("reel-person"); rule.tap("Record calls"); rule.see("VOICE CALLS"); rule.shot("reel-person-choice")
-        rule.onAllNodes(hasText("Never")).onFirst().performScrollTo(); rule.tap("Never"); rule.holds("only the voice calls with this person") { e.settings.value.let { it.recordVoiceOf[guest.id] == false && guest.id !in it.recordVideoOf && host.id !in it.recordVoiceOf } }
+        rule.onAllNodes(hasText("Never") and hasClickAction()).onFirst().performScrollTo().performClick(); rule.holds("only the voice calls with this person") { e.settings.value.let { it.recordVoiceOf[guest.id] == false && guest.id !in it.recordVideoOf && host.id !in it.recordVoiceOf } }
     }
 
     /** While it plays, sixty times a second, the thread is only moved: what is sewn stays sewn, and nothing heavy is given to the phone. */
