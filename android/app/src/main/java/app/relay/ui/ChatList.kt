@@ -77,6 +77,8 @@ import kotlinx.coroutines.delay
 
 /** The chat with oneself, by the same name everywhere. */
 const val NOTES = "Note to self"
+/** Under the name of a group this person has left or was taken out of: who is in it now, nobody tells this phone. */
+internal const val OUT = "Not a member any more"
 val ChatItem.shown: String get() = if (chat.kind == ChatKind.SELF) NOTES else title
 
 /** The time, refreshed every [every] milliseconds while the screen is visible. */

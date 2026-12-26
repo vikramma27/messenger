@@ -79,7 +79,7 @@ fun ChatInfo(chat: String) {
     val people by remember(chat) { a.dao.peopleFlow(chat) }.collectAsStateWithLifecycle(emptyList())
     val group = x?.chat?.kind == ChatKind.GROUP; val self = x?.chat?.kind == ChatKind.SELF
     val name = if (group) x!!.chat.title else if (self) NOTES else p?.shown.orEmpty()
-    val under = if (group) plural(people.size, "member") + (if (x!!.chat.until > 0) " \u00b7 ends ${dayAndTimeIn(c, x.chat.until)}" else "") else if (self) "Only on your devices"
+    val under = if (group && x!!.chat.left) OUT else if (group) plural(people.size, "member") + (if (x!!.chat.until > 0) " \u00b7 ends ${dayAndTimeIn(c, x.chat.until)}" else "") else if (self) "Only on your devices"
         else if (p != null) listOf("@${p.handle}".takeIf { p.handle.isNotEmpty() }.orEmpty(), if (p.bond == Bond.FRIEND && s.presence) seen(c, p, live[p.id]?.online == true) else "").filter { it.isNotEmpty() }.joinToString(" \u00b7 ") else ""
     // Their cloth: their colour, and the mark they drew for themselves woven in.
     PlaceStage(name, dyeOf(chat), Figure.Mark(chat), onBack = { nav.back() }, note = under, woven = true, face = {
@@ -222,7 +222,7 @@ private fun GroupInfo(x: ChatItem) {
         Line()
         Toggle("Only admins write", "The others read, react and vote. Every phone in the group keeps to it.", Everyone.quiet(x.chat.everyone), icon = R.drawable.ic_edit) { on -> a.run { chats.setQuiet(id, on) } }
     }
-    Section(plural(people.size, "member"))
+    Section(if (x.chat.left) "Members when you were last in it" else plural(people.size, "member"))
     Card {
         (if (people.size > FOLD) people.take(FEW) else people).forEachIndexed { i, p ->
             if (i > 0) Line()
