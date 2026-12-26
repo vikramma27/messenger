@@ -38,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -175,6 +176,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
     val ahead = if (next.isEmpty()) 0 else next.size + 1 + (if (later.size > next.size) 1 else 0) // rows below the NOW line
     val pluck = rememberPluck()
     val still = Ui.still
+    val stage = rememberTheatre()
     val density = androidx.compose.ui.platform.LocalDensity.current.density
     val call = rememberCaller()
     val admin = members.find { it.contact.id == me }?.admin == true
@@ -263,7 +265,8 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
     BackHandler(seeking && picked.isEmpty()) { unseek() }
 
     val dye = Ui.dye
-    Column(Modifier.fillMaxSize().background(dye.ground)) {
+    SideEffect { stage?.patch = self }
+    CompositionLocalProvider(LocalTheatre provides stage) { Column(Modifier.fillMaxSize().background(dye.ground)) {
         when {
             picked.isNotEmpty() -> PickBar(picked.values.toList(), x.chat.kind == ChatKind.SELF, admin || !group, group && admin, ::name) { picked = emptyMap() }
             seeking -> SeekBar(chat, members.map { it.contact }, sought, { sought = it }, stands, ::unseek, { dating = true }, { asking = it }) { g -> if (g == null) stands = null else jumpTo(g, found = true) }
@@ -310,12 +313,12 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
                     val newDay = older == null && i + 1 >= items.itemCount || older != null && day(older.at) != day(m.message.at)
                     fun near(o: Message?) = o != null && o.kind != MessageKind.NOTICE && o.sender == m.message.sender && kotlin.math.abs(o.at - m.message.at) < 180_000
                     val mark = m.message.guid == start.first
-                    val fresh = remember(m.message.guid) { i == 0 && m.message.at >= opened && woven.add(m.message.guid) }
-                    Column(woven().fillMaxWidth().arrive(m.message.mine, fresh)) { // the others make room without a jump; a taken-back one is unpicked
+                    val fresh = remember(m.message.guid) { (if (stage == null) i == 0 && m.message.at >= opened else placed && !away && i < 6 && m.message.id > start.top && (!m.message.mine || m.message.at > e.now() - 5_000)) && woven.add(m.message.guid) }
+                    Column(woven().fillMaxWidth().arrive(m.message.mine, fresh && stage == null)) { // the others make room without a jump; a taken-back one is unpicked
                         if (newDay) DayMark(m.message.at)
                         if (mark) NewMark(start.fresh, if (s.ai && !x.chat.locked && start.fresh >= MANY) { { a.graph.assistant.about(chat, x.shown, start.fresh); nav.home(); nav.tab = Spot.ASSISTANT } } else null)
                         if (m.message.kind == MessageKind.NOTICE) SystemLine(m.message, thread)
-                        else Bubble(m, if (self) Run(true, true) else Run(newDay || mark || !near(older), !near(newer) || newer != null && day(newer.at) != day(m.message.at)), thread, m.message.guid in picked, picked.isNotEmpty(), lit == m.message.guid, s.swipeReply, closed = !writable(x) || !admin && Everyone.quiet(x.chat.everyone))
+                        else Bubble(m, if (self) Run(true, true) else Run(newDay || mark || !near(older), !near(newer) || newer != null && day(newer.at) != day(m.message.at)), thread, m.message.guid in picked, picked.isNotEmpty(), lit == m.message.guid, s.swipeReply, closed = !writable(x) || !admin && Everyone.quiet(x.chat.everyone), came = fresh && stage != null, place = i)
                     }
                 }
             }
@@ -337,7 +340,8 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
                 Composer(chat, w, members.map { it.contact }.filter { it.id != me }, ::name, embedded, { all, docs -> files = all; asDocs = docs }, { f -> val r = w.reply; w.reply = null; try { a.chats.send(chat, "", listOf(f), r) } catch (x: Exception) { if (w.reply == null) w.reply = r; throw x } }, onCamera = { camera = true }, hint = if (x.chat.kind == ChatKind.SELF) "Note" else "Message") { if (s.sounds) Sounds.sent(context) }
             } else Closed(x)
         }
-    }
+    } }
+    stage?.let { Stagecloth(it) }
     if (dating) {
         val days by produceState<Set<Long>?>(null, chat) { value = runCatching { a.chats.days(chat) }.getOrDefault(emptySet()) }
         DaySheet(days, { dating = false }) { d -> dating = false; a.run { chats.firstFrom(chat, d.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli())?.let { g -> jumpTo(g, day = true) } ?: say("Nothing was written from that day on.") } }

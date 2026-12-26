@@ -1,34 +1,10 @@
 package app.relay.ui
 
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.semantics.heading
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.content.TransferableContent
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentSize
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.onClick
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
-import app.relay.core.Writes
-import app.relay.core.Rhythm
-import app.relay.core.Extra
-import app.relay.core.FileKind
-import app.relay.core.json
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.emoji2.emojipicker.EmojiPickerView
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.graphics.luminance
-import android.view.ContextThemeWrapper
 import android.Manifest
 import android.net.Uri
+import android.view.ContextThemeWrapper
 import android.view.inputmethod.EditorInfo
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -45,11 +21,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.content.MediaType
 import androidx.compose.foundation.content.ReceiveContentListener
+import androidx.compose.foundation.content.TransferableContent
 import androidx.compose.foundation.content.consume
 import androidx.compose.foundation.content.contentReceiver
 import androidx.compose.foundation.content.hasMediaType
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -60,8 +38,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -70,6 +51,7 @@ import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.delete
 import androidx.compose.foundation.text.input.insert
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -77,30 +59,46 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.PlatformTextInputMethodRequest
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.TextRange
@@ -108,28 +106,37 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.emoji2.emojipicker.EmojiPickerView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.ui.draw.drawBehind
-import app.relay.games.Emblem
-import app.relay.games.about
-import app.relay.games.crowd
-import app.relay.games.gameDye
-import app.relay.games.gameKinds
 import app.relay.R
 import app.relay.core.Contact
+import app.relay.core.Extra
+import app.relay.core.FileKind
 import app.relay.core.FileRow
 import app.relay.core.LinkCard
 import app.relay.core.Mention
 import app.relay.core.Message
 import app.relay.core.Quote
+import app.relay.core.Rhythm
+import app.relay.core.Writes
+import app.relay.core.json
+import app.relay.games.Emblem
+import app.relay.games.about
+import app.relay.games.crowd
+import app.relay.games.gameDye
+import app.relay.games.gameKinds
+import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlin.math.roundToInt
+import kotlinx.coroutines.withContext
 
 private val FIELD = androidx.compose.foundation.shape.RoundedCornerShape(26.dp)
 
@@ -263,6 +270,7 @@ fun Composer(chat: String, w: Writing, people: List<Contact>, name: (String) -> 
     val here = LocalContext.current
     val keys = LocalSoftwareKeyboardController.current
     val rec = rememberRecording(chat, onVoice)
+    val stage = LocalTheatre.current
     val text = w.text.text.toString()
     var closed by androidx.compose.runtime.saveable.rememberSaveable(chat) { mutableStateOf(emptySet<String>()) } // cards taken away by hand
     val looked = linkCard(text, s.linkPreviews && w.edit == null, closed)
@@ -293,6 +301,7 @@ fun Composer(chat: String, w: Writing, people: List<Contact>, name: (String) -> 
         val reply = w.reply
         val shown = looked?.takeIf { t.contains(it.first.url) }
         if (edit == null) a.graph.going.put(chat, t)
+        if (edit == null && at == null) stage?.thrown(t)
         w.done()
         tap.play(Tap.SEND)
         a.chats.typing(chat, false)
@@ -334,7 +343,7 @@ fun Composer(chat: String, w: Writing, people: List<Contact>, name: (String) -> 
             else -> Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 10.dp), Arrangement.spacedBy(6.dp), Alignment.Bottom) {
                 if (!rec.active && !embedded && w.edit == null) IconBtn(R.drawable.ic_add, "Attach", Modifier.padding(vertical = 2.dp), c.text, size = 26.dp) { keys?.hide(); attach = true }
                 if (rec.active) RecordingHint(rec, Modifier.weight(1f))
-                else Row(Modifier.weight(1f).heightIn(min = 52.dp).clip(FIELD).background(c.surface).border(1.dp, c.line, FIELD), verticalAlignment = Alignment.Bottom) {
+                else Row(Modifier.weight(1f).heightIn(min = 52.dp).onPlaced { stage?.field = it }.clip(FIELD).background(c.surface).border(1.dp, c.line, FIELD), verticalAlignment = Alignment.Bottom) {
                     Box(Modifier.size(18.dp))
                     PrivateKeys(s.privateKeyboard) {
                         BasicTextField(
@@ -403,7 +412,12 @@ private fun MainButton(writes: Boolean, edits: Boolean, rec: Recording, onLater:
     // Held, the button swells a little, as a bead picked up from the cloth.
     val big by androidx.compose.animation.core.animateFloatAsState(if (holding) 1.16f else 1f, Motion.tie(still), label = "hold")
     val ground = Ui.dye.ground
-    Box(Modifier.size(52.dp).then(if (writes) Modifier.clip(Shape.full).combinedClickable(onClickLabel = if (edits) "Save" else "Send", onLongClickLabel = if (onLater != null) "Send later" else null, onLongClick = onLater?.let { { tap.play(Tap.LONG); it() } }, onClick = onSend).then(if (onLater == null) Modifier else Modifier.draggable(androidx.compose.foundation.gestures.rememberDraggableState { d -> val was = pull.value; val next = (was + d).coerceIn(0f, far * 1.2f); if (was < far && next >= far) tap.play(Tap.THRESHOLD); scope.launch { pull.snapTo(next) } }, androidx.compose.foundation.gestures.Orientation.Vertical, onDragStopped = { if (pull.value >= far) onLater(); pull.animateTo(0f, Motion.tie()) }))
+    val stage = LocalTheatre.current
+    // While there is something to send the button is the shuttle, drawn back; sent, it is gone for a moment, and a new one grows.
+    val loaded by androidx.compose.animation.core.animateFloatAsState(if (writes && !edits) 1f else 0f, if (writes) Motion.tie(still) else androidx.compose.animation.core.snap(), label = "shuttle")
+    val new = remember { androidx.compose.animation.core.Animatable(1f) }
+    val yarn = Ui.dye.solid
+    Box(Modifier.size(52.dp).onPlaced { stage?.button = it }.then(if (writes) Modifier.clip(Shape.full).combinedClickable(onClickLabel = if (edits) "Save" else "Send", onLongClickLabel = if (onLater != null) "Send later" else null, onLongClick = onLater?.let { { tap.play(Tap.LONG); it() } }, onClick = { onSend(); if (!still && !edits) scope.launch { new.snapTo(0f); delay(120); new.animateTo(1f, Motion.tie()) } }).then(if (onLater == null) Modifier else Modifier.draggable(androidx.compose.foundation.gestures.rememberDraggableState { d -> val was = pull.value; val next = (was + d).coerceIn(0f, far * 1.2f); if (was < far && next >= far) tap.play(Tap.THRESHOLD); scope.launch { pull.snapTo(next) } }, androidx.compose.foundation.gestures.Orientation.Vertical, onDragStopped = { if (pull.value >= far) onLater(); pull.animateTo(0f, Motion.tie()) }))
         else Modifier.recordOnHold(rec, androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl)).semantics {
         if (writes) contentDescription = if (edits) "Save" else "Send"
         else { contentDescription = "Record a voice message"; onClick("Record hands free") { rec.start(lock = true); true } }
@@ -424,9 +438,26 @@ private fun MainButton(writes: Boolean, edits: Boolean, rec: Recording, onLater:
         }
         if (rec.active) Canvas(Modifier.size(52.dp)) { drawCircle(c.ink, size.minDimension / 2 + (grow + 6.dp).toPx(), alpha = 0.35f, style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx())); drawCircle(c.ink, size.minDimension / 2 + (grow / 2).toPx(), alpha = 0.3f) }
         if (pull.value > 0f) Canvas(Modifier.size(52.dp)) { drawLine(c.ink, center, Offset(center.x, center.y + pull.value), 2.4.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round, future()) }
-        Box(Modifier.offset { IntOffset(0, pull.value.roundToInt()) }.graphicsLayer { scaleX = big; scaleY = big }.size(52.dp).clip(Shape.full).background(c.ink), Alignment.Center) {
-            AnimatedContent(writes to edits, transitionSpec = { fadeIn(Motion.fast()) togetherWith fadeOut(Motion.fast()) }, label = "send") { (w, e) -> Glyph(if (!w) R.drawable.ic_mic else if (e) R.drawable.ic_check else R.drawable.ic_arrow_upward, tint = c.onInk) }
+        Box(Modifier.offset { IntOffset(0, pull.value.roundToInt()) }.graphicsLayer { scaleX = big * new.value; scaleY = scaleX; rotationZ = -14f * loaded }.size(52.dp).drawBehind { button(loaded, c.ink, yarn, c.onInk) }, Alignment.Center) {
+            AnimatedContent(writes to edits, transitionSpec = { fadeIn(Motion.fast()) togetherWith fadeOut(Motion.fast()) }, label = "send") { (w, e) -> if (w && !e) Box(Modifier.size(24.dp)) else Glyph(if (!w) R.drawable.ic_mic else R.drawable.ic_check, tint = c.onInk) }
         }
+    }
+}
+
+/** The round button; with something to send ([k] = 1) it is a shuttle, its nose toward the messages, the thread of the chat wound on it like arrows. */
+private fun DrawScope.button(k: Float, ink: Color, thread: Color, mark: Color) {
+    val r = size.minDimension / 2; val m = center
+    val h = r; val w = r * (1f - 0.30f * k); val a = 0.5523f // from a circle to a pointed boat
+    val nose = w * a * (1f - 0.82f * k.coerceAtMost(1f))
+    val p = Path().apply {
+        moveTo(m.x, m.y - h); cubicTo(m.x + nose, m.y - h, m.x + w, m.y - h * a, m.x + w, m.y); cubicTo(m.x + w, m.y + h * a, m.x + nose, m.y + h, m.x, m.y + h)
+        cubicTo(m.x - nose, m.y + h, m.x - w, m.y + h * a, m.x - w, m.y); cubicTo(m.x - w, m.y - h * a, m.x - nose, m.y - h, m.x, m.y - h); close()
+    }
+    drawPath(p, ink)
+    if (k <= 0.05f) return
+    for (i in 0..4) {
+        val y = m.y - 9.dp.toPx() + i * 5.2.dp.toPx(); val s = (if (i == 0) 6.5f else 8.5f).dp.toPx() * k.coerceAtMost(1f)
+        drawPath(Path().apply { moveTo(m.x - s, y + s * 0.62f); lineTo(m.x, y); lineTo(m.x + s, y + s * 0.62f) }, if (i == 0) mark else thread, k.coerceIn(0f, 1f), Stroke((if (i == 0) 3f else 2.6f).dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
 }
 

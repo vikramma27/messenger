@@ -4,6 +4,7 @@ import android.graphics.drawable.AnimatedImageDrawable
 import android.os.Build
 import android.widget.ImageView
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -38,6 +39,7 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -55,10 +57,18 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -118,6 +128,7 @@ import app.relay.work.ShareProvider
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -163,7 +174,7 @@ fun SystemLine(m: Message, t: Thread) {
 
 /** One message: the bubble, what hangs on it, and the gestures. */
 @Composable
-fun Bubble(x: MessageItem, run: Run, t: Thread, picked: Boolean, picking: Boolean, lit: Boolean, swipe: Boolean, /** Nothing can be written here: a message can still be sent on. */ closed: Boolean = false) {
+fun Bubble(x: MessageItem, run: Run, t: Thread, picked: Boolean, picking: Boolean, lit: Boolean, swipe: Boolean, /** Nothing can be written here: a message can still be sent on. */ closed: Boolean = false, /** It comes just now, before the eyes of the reader. */ came: Boolean = false, /** Its place, counted from the newest. */ place: Int = 0) {
     val m = x.message
     val c = Ui.c
     val tap = haptics()
@@ -193,10 +204,23 @@ fun Bubble(x: MessageItem, run: Run, t: Thread, picked: Boolean, picking: Boolea
     val tieAt = if (named) maxOf(28f, 19f * density.fontScale).dp / 2 - 3.dp else 14.dp // the tie meets the face in a group, the bubble elsewhere
     val tie = if (named) senderColor(m.sender) else Ui.dye.solid
     val ground = Ui.dye.ground
+    val stage = LocalTheatre.current
     val fresh = remember(m.guid) { !still && t.fresh(m) }
     val tied = remember(m.guid) { fresh && !m.mine && t.tied(m) } // it was being sewn: it is pulled tight where it is, it does not swing in
-    val hang = remember(m.guid) { Animatable(if (fresh && !tied) (if (kept != null) -2.5f else if (m.mine) 3f else -6f) else 0f) }
+    val hang = remember(m.guid) { Animatable(if (fresh && !tied && stage == null) (if (kept != null) -2.5f else if (m.mine) 3f else -6f) else 0f) }
     val grow = remember(m.guid) { Animatable(if (fresh && !tied) 0f else 1f) }
+    val cloth = if (stage == null) null else rememberFabric(m.guid, came && m.mine)
+    // What others wrote is woven while one looks; what one wrote oneself flies in from the field.
+    val woven = remember(m.guid) { Animatable(if (came && !m.mine && stage != null) 0f else 1f) }
+    if (stage != null && cloth != null && came) {
+        if (m.mine) DisposableEffect(cloth) { stage.land(cloth); onDispose { } }
+        else LaunchedEffect(cloth) {
+            if (woven.value >= 1f) return@LaunchedEffect
+            if (!tied) { delay(stage.turn().toLong()); stage.play(Lasso(cloth, tie, with(density) { (if (named) 0.dp else tieAt).toPx() }) { woven.value }) }
+            stage.kick(1.8f)
+            woven.animateTo(1f, tween(if (tied) 260 else 380, easing = LinearEasing))
+        }
+    }
     LaunchedEffect(m.guid) { if (fresh) { launch { grow.animateTo(1f, Motion.tie()) }; hang.animateTo(0f, Motion.tie()) } }
     Box(
         Modifier.fillMaxWidth().background(if (picked) Ui.dye.solid.copy(alpha = 0.14f) else Ui.dye.solid.copy(alpha = maxOf(0.18f * wash.value, if (stands) 0.12f else 0f))).then(if (picking) Modifier.pickOnTap { t.onPick(x) }.clickable { t.onPick(x) } else Modifier)
@@ -220,7 +244,7 @@ fun Bubble(x: MessageItem, run: Run, t: Thread, picked: Boolean, picking: Boolea
         Row(Modifier.fillMaxWidth().padding(start = if (kept != null) 48.dp else 0.dp).offset { IntOffset(shift.floatValue.roundToInt(), 0) }, if (m.mine && kept == null) Arrangement.End else Arrangement.Start, Alignment.Bottom) {
             BoxWithConstraints(Modifier.weight(1f, false)) {
                 val room = if (kept != null) minOf(maxWidth, 560.dp) else minOf(maxWidth * 0.86f, 480.dp)
-                Column(Modifier.graphicsLayer { rotationZ = hang.value; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(if (m.mine && kept == null) 1f else 0f, 0f) }, horizontalAlignment = if (m.mine && kept == null) Alignment.End else Alignment.Start) {
+                Column(Modifier.graphicsLayer { rotationZ = hang.value + (stage?.swing(place) ?: 0f) * (if (m.mine && kept == null) -1f else 1f); transformOrigin = androidx.compose.ui.graphics.TransformOrigin(if (m.mine && kept == null) 1f else 0f, 0f) }, horizontalAlignment = if (m.mine && kept == null) Alignment.End else Alignment.Start) {
                     if (named && run.first) Row(Modifier.clip(Shape.s).clickable(onClickLabel = "Who is this") { t.onWho(m.sender) }.heightIn(min = 28.dp).padding(end = 8.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) {
                         Avatar(m.sender, t.name(m.sender), t.picture(m.sender), 22.dp); Say(t.name(m.sender), Type.captionBold, color = tie, lines = 1)
                     }
@@ -231,7 +255,7 @@ fun Bubble(x: MessageItem, run: Run, t: Thread, picked: Boolean, picking: Boolea
                         val base = if (sticker) Modifier else if (kept != null) Modifier.clip(shape).background(c.surface).sewn(seam, 14.dp, fresh, done).padding(3.dp).then(if (x.files.isEmpty()) Modifier else Modifier.clip(RoundedCornerShape(11.dp))) else if (m.mine) Modifier.clip(shape).background(c.bubbleOut) else Modifier.clip(shape).background(if (named) dyeOf(m.sender).tint else Ui.dye.tint)
                         Tint(if (m.mine && !sticker) c.onBubbleOut else c.text) {
                             Pieces(
-                                Modifier.widthIn(max = room).pulledTight(tied && !sticker, shape, tie).then(base).onHold { if (!picking) { tap.play(Tap.LONG); t.onLong(x) } }.combinedClickable(onClickLabel = null, onDoubleClick = if (picking || !canReply) null else { { t.onLong(x) } }) { if (picking) t.onPick(x) }
+                                Modifier.widthIn(max = room).pulledTight(tied && !sticker, shape, tie).then(if (cloth == null) Modifier else Modifier.fabric(cloth) { l -> comes(l, woven.value, tied, if (sticker) null else shape, tie, ground) }).then(base).onHold { if (!picking) { tap.play(Tap.LONG); t.onLong(x) } }.combinedClickable(onClickLabel = null, onDoubleClick = if (picking || !canReply) null else { { t.onLong(x) } }) { if (picking) t.onPick(x) }
                                     .semantics(mergeDescendants = false) { contentDescription = said; onLongClick("More") { t.onLong(x); true }; customActions = listOfNotNull(if (answers) CustomAccessibilityAction("Reply") { t.onReply(m); true } else null, if (sends) CustomAccessibilityAction("Forward") { t.onForward(m); true } else null, CustomAccessibilityAction("More") { t.onLong(x); true }) },
                             ) {
                                 if (kept != null) Paper { Inside(x, t); kept.rings(m.guid)?.let { RingsAt(it) } } else Inside(x, t)
@@ -244,6 +268,14 @@ fun Bubble(x: MessageItem, run: Run, t: Thread, picked: Boolean, picking: Boolea
             }
         }
     }
+}
+
+/** A message that comes: woven row by row; where somebody was seen writing, the cloth of the writing sign itself grows into it. */
+private fun ContentDrawScope.comes(l: GraphicsLayer, v: Float, tied: Boolean, shape: androidx.compose.ui.graphics.Shape?, thread: Color, bed: Color) {
+    if (v >= 1f) return drawLayer(l)
+    val s = if (tied) { val k = gentle(v * 1.4f); Size(mid(minOf(size.width, 72.dp.toPx()), size.width, k), mid(minOf(size.height, 38.dp.toPx()), size.height, k)) } else size
+    val form = Path().apply { if (shape == null) addRect(Rect(Offset.Zero, s)) else addOutline(shape.createOutline(s, layoutDirection, this@comes)) }
+    if (tied) clipPath(form) { weaving(l, 0.3f + 0.7f * v, form, thread, bed) } else weaving(l, v, form, thread, bed)
 }
 
 /** When the phone will ring for this note. */
