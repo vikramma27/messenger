@@ -314,7 +314,8 @@ class WhenTest {
         Global.putFloat(app.contentResolver, Global.ANIMATOR_DURATION_SCALE, 1f)
         rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED); rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED); rule.waitForIdle()
         rule.mainClock.autoAdvance = false; pass(1_500)
-        moments("month", { node("Later month").performClick() }, 48, 112, 192); pass(1_000)
+        moments("month", { node("Later month").performClick() }, 48, 112, 192); pass(1_000); shot("month-rest")
+        rule.onAllNodes(hasContentDescription(rule.dayName(LocalDate.of(2030, 3, 30)))).fetchSemanticsNodes(false).forEach { assertTrue("nothing of the month before looks in at the edge: ${it.boundsInRoot}", it.boundsInRoot.width <= 0f) }
         node("Earlier month").performClick(); pass(1_000)
         moments("button", { node(rule.dayName(LocalDate.of(2030, 3, 26))).performClick() }, 64, 144, 240, 400); pass(1_000)
         moments("cord", { node("Minute").performTouchInput { down(center); repeat(5) { moveBy(Offset(0f, -30.dp.toPx())) }; up() } }, 32, 96, 240, 640); pass(2_000)

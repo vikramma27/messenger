@@ -87,10 +87,13 @@ internal fun rememberPlace(mime: String = "application/octet-stream", trip: Bool
     return { if (Downloads.there) asked.value = it else elsewhere(it) }
 }
 
-/** Says that it is saved. From the downloads it can be opened at once: the file [u], or the place itself if there are several. */
+/** Says that it is saved. From the downloads it can be opened at once: the file [u], or the place itself if there are several or no app opens this one. */
 internal fun Acts.saved(c: Context, text: String, u: Uri? = null) = say(text, "Open", stays = false) {
-    if (u != null) c.pass(Intent(Intent.ACTION_VIEW).setDataAndType(u, c.contentResolver.getType(u)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Open with")
-    else try { c.startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: ActivityNotFoundException) { say("This phone has no app that shows the downloads.") }
+    run {
+        val look = u?.let { withContext(Dispatchers.IO) { Intent(Intent.ACTION_VIEW).setDataAndType(it, c.contentResolver.getType(it)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).takeIf { i -> Takers.of(c, i).isNotEmpty() } } }
+        if (look != null) c.pass(look, "Open with")
+        else try { c.startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: ActivityNotFoundException) { say("This phone has no app that shows the downloads.") }
+    }
 }
 
 /** "Saved", and where it lies if it was not the person who chose the folder. */

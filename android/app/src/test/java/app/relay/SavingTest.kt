@@ -1,6 +1,7 @@
 package app.relay
 
 import android.app.Activity
+import android.app.DownloadManager
 import android.content.ContentProvider
 import android.content.ContentValues
 import android.content.Intent
@@ -78,6 +79,12 @@ class SavingTest {
     }
 
     private fun opened(): Intent { var i: Intent? = null; rule.holds("an app is opened") { i = shadowOf(rule.activity).nextStartedActivity ?: i; i != null }; return i!! }
+
+    /** A zip, for example, has no app of its own on many phones: then "Open" shows where it lies. */
+    @Test fun whatNoAppOpensIsShownInTheDownloads() {
+        comes("Here is the deed", "deed.pdf"); menu("Here is the deed", "Save to this phone"); rule.tap("In Downloads"); rule.see("Saved in Downloads"); rule.tap("Open")
+        assertEquals(DownloadManager.ACTION_VIEW_DOWNLOADS, opened().action); rule.gone("No app on this phone opens this kind of file.")
+    }
 
     /** The notice offers to open the file. */
     @Test fun whatWasSavedIsOpenedAtOnce() {
