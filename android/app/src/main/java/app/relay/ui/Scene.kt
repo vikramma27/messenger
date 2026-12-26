@@ -237,9 +237,12 @@ internal class Hang(
     val roof: Float = Float.MAX_VALUE,
 )
 
+/** Tests look at the cloth of the older phones with it. */
+internal var plain = false
+
 /** Large cloth in pleats over the upper part of the page, with its shadow on what lies below it. Below Android 13 the same picture is put together from a woven tile and lines. */
 internal class Drapery(private val dye: Dye, private val light: Daylight, private val stitches: ImageBitmap) {
-    private val loom: Any? = if (Build.VERSION.SDK_INT >= 33) runCatching { Loomed().also { it.shader.setInputShader("uFigure", BitmapShader(stitches.asAndroidBitmap(), Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)) } }.getOrNull() else null
+    private val loom: Any? = if (Build.VERSION.SDK_INT >= 33 && !plain) runCatching { Loomed().also { it.shader.setInputShader("uFigure", BitmapShader(stitches.asAndroidBitmap(), Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)) } }.getOrNull() else null
     private val tile by lazy { ShaderBrush(ImageShader(tile(dye.cloth, 3), TileMode.Repeated, TileMode.Repeated)) }
 
     fun DrawScope.draw(h: Hang) {

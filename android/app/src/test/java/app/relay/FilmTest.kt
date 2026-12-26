@@ -1,5 +1,6 @@
 package app.relay
 
+import app.relay.ui.plain
 import androidx.compose.ui.test.performScrollTo
 import android.provider.Settings.Global
 import androidx.compose.ui.geometry.Offset
@@ -47,7 +48,7 @@ class FilmTest {
     private val others = ArrayList<Phone>()
 
     @Before fun setUp() { relay = Relay(); Daylight.held = 10f }
-    @After fun tearDown() { Daylight.held = null; others.forEach { it.close() }; app.phone.close(); relay.close() }
+    @After fun tearDown() { Daylight.held = null; plain = false; others.forEach { it.close() }; app.phone.close(); relay.close() }
 
     private fun begin(people: Int = 4) {
         rule.work { e.wanted.value = true; e.account.join(relay.door(), "local_user", "Local User"); e.save { it.copy(introDone = true, backupNoted = true, theme = Theme.LIGHT) } }
@@ -90,6 +91,18 @@ class FilmTest {
             rule.runOnUiThread { nav.home() }; rule.activityRule.scenario.recreate(); rule.clock(24); rule.see("Chats")
             for (s in Spot.entries) { rule.runOnUiThread { nav.home(); nav.tab = s }; rule.waitForIdle(); rule.shot("film/1-place-${s.name.lowercase()}-$t") }
             for ((p, n) in listOf(Page.You to "you", Page.Settings() to "settings", Page.Settings("privacy") to "privacy", Page.Info(others[0].id) to "contact", Page.Info(others[2].id) to "contact2", Page.Profile to "profile")) { rule.runOnUiThread { nav.home(); nav.go(p) }; rule.waitForIdle(); rule.shot("film/1-page-$n-$t") }
+        }
+    }
+
+    /** 1. The same cloth on phones before Android 13, which have no shader: hanging, gathered, drawn aside, and as the two cloths of the vault. */
+    @Test fun theClothOfAnOlderPhone() {
+        plain = true
+        begin(); calls(); rule.work { app.graph.vault.create("258025"); app.graph.vault.close() }; moving()
+        bothWays { t ->
+            rule.runOnUiThread { nav.home(); nav.tab = Spot.CHATS }; pass(1_500); shot("1-old-chats-$t")
+            touch("Calls"); moments("1-old-turn-$t", 112); pass(1_000)
+            rule.runOnUiThread { nav.go(Page.Info(others[0].id)) }; pass(1_500); shot("1-old-contact-$t")
+            rule.runOnUiThread { nav.home(); nav.go(Page.Vault) }; pass(1_500); shot("1-old-vault-$t")
         }
     }
 

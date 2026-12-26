@@ -32,6 +32,7 @@ import app.relay.ui.Dawns
 import app.relay.ui.Daylight
 import app.relay.ui.Film
 import app.relay.ui.Met
+import app.relay.ui.Outside
 import app.relay.ui.Page
 import app.relay.ui.Spot
 import app.relay.ui.spanOf
@@ -100,6 +101,18 @@ class PlacesTest {
         rule.work { e.chats.change(other.id) { it.copy(archived = true) } }; pass(200); rule.runOnUiThread { nav.back() }; pass(1_000); assertTrue(top() is Page.Home); assertTrue(there("Archived"))
     }
     @Test fun aPageThatNobodyTouchedForComesToo() { begin(); moving(); pass(3_000); rule.runOnUiThread { nav.go(Page.Info(other.id)) }; pass(1_000); soon("Safety code"); rule.runOnUiThread { nav.back() }; pass(1_000); assertTrue(top() is Page.Home) }
+
+    /** Something is shared from another app while a chat is open: the page to choose from takes the place of the chat, and nothing of the chat stays above it. */
+    @Test @Config(qualifiers = "w412dp-h892dp-xhdpi") fun aPageThatTakesThePlaceOfAnotherIsAloneThere() {
+        begin(); moving()
+        for (i in 1..3) {
+            rule.runOnUiThread { nav.talk(other.id) }; pass(1_500); soon("Message")
+            rule.runOnUiThread { nav.home(); nav.go(Page.Share(Outside.keep("Number $i", emptyList(), null))) }; pass(1_500); soon("Send to"); pass(600)
+            assertFalse("$i, the chat is gone: ${rule.words()}", there("Voice call")); touch("Contact"); pass(64); soon("Chosen")
+            rule.onAllNodes(hasText("Send")).onLast().performClick(); rule.waitUntil(20_000) { pass(16); top() is Page.Talk }
+            rule.waitUntil(20_000) { pass(16); app.phone.text(other.id).any { it.body == "Number $i" } }
+        }
+    }
 
     // ---- from place to place
 

@@ -4,10 +4,10 @@ Written 26 December 2026 on branch `places`. The cloth over each place, the open
 
 | Case | What happened before, or what holds | Closed by |
 |---|---|---|
-| A touch while a row still grows into its page | It reaches the new page: back closes it at once | `PlacesTest.aTouchWhileThePageGrowsReachesThePage` |
+| A touch while a row still grows into its page | It was lost when the button moved away under the finger. The growth is only drawn now: the page takes touches where its parts will stand, and back closes it at once | `PlacesTest.aTouchWhileThePageGrowsReachesThePage` |
 | Back with the finger, half way, and let go | The page grows back and stays; the second time, let go to the end, it is gone | `PlacesTest.halfWayBackAndLetGoTheChatStays` |
 | The row a page came from is gone when one goes back (archived meanwhile) | The page goes back to where the row was | `PlacesTest.aRowThatIsGoneStillLetsItsPageGo` |
-| A page that opens without a touch (notification, link) | It comes from the side as before; there is no row it could grow from | `PlacesTest.aPageThatNobodyTouchedForComesToo` |
+| A page that opens without a touch (notification, link) | It comes out of the seam at the foot of the screen, and goes back into its row where the list shows one | `PlacesTest.aPageThatNobodyTouchedForComesToo` |
 | Another place is chosen while the room still turns | The last choice counts, nothing of the place between stays | `PlacesTest.theNextPlaceIsChosenWhileTheRoomStillTurns` |
 | To a place and back again within a tenth of a second | The first place is there and takes touches | `PlacesTest.thereAndBackWhileItTurns` |
 | A touch on a place that is still coming in | It is reached before the movement is over | `PlacesTest.aTouchOnThePlaceThatIsJustComingIn` |
@@ -38,5 +38,5 @@ Written 26 December 2026 on branch `places`. The cloth over each place, the open
 | A tablet, with the rail | The same | `PlacesTest.nothingIsCutOnATablet` |
 | Letters twice as large | The same | `PlacesTest.nothingIsCutWithLargeLetters` |
 | The first steps on a small phone with the cloth above them | "Invite someone" still ends above the bar | `QuietPagesTest.theFirstStepIsSeenOnTheSmallestPhone` |
-| Below Android 13 there is no shader | The same cloth is put together from a woven tile and lines | PHONE: pictures here are drawn with Android 16 |
+| Below Android 13 there is no shader | The same cloth is put together from a woven tile and lines | `FilmTest.theClothOfAnOlderPhone` draws it; how fast it is there, only such a phone can tell (PHONE) |
 | Sixty frames on a middle phone | Only the drawing changes while something moves | PHONE: the virtual phone has no graphics chip |
