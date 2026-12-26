@@ -37,6 +37,7 @@ import app.relay.calls.Call
 import app.relay.calls.CallActivity
 import app.relay.calls.CallChoices
 import app.relay.calls.CallScreen
+import app.relay.calls.Calls
 import app.relay.calls.CallStrip
 import app.relay.calls.Place
 import app.relay.calls.Seat
@@ -329,7 +330,7 @@ class CallLooksTest {
 
     /** Nobody answered in a large group: "Call again" asks whom to ring; it does not just close. */
     @Test fun callAgainInALargeGroupAsksWhomToRing() {
-        val all = (1..app.relay.calls.Calls.PEOPLE).map { "g$it" }
+        val all = (1..Calls.PEOPLE).map { "g$it" }
         rule.work { e.tx {
             put(Chat("big", ChatKind.GROUP, "Circle"))
             all.forEachIndexed { i, id -> put(Contact(id, "Guest ${i + 1}", bond = Bond.FRIEND)); put(Member("big", id, false)) }
