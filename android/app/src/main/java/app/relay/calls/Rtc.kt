@@ -263,6 +263,7 @@ private class RtcWire(factory: PeerConnectionFactory, voice: AudioTrack, look: V
             override fun onRemoveStream(s: MediaStream) = Unit
             override fun onDataChannel(d: org.webrtc.DataChannel) = Unit
             override fun onRenegotiationNeeded() = Unit
+            override fun onSelectedCandidatePairChanged(e: org.webrtc.CandidatePairChangeEvent) = on.turned()
             override fun onAddTrack(r: RtpReceiver, s: Array<out MediaStream>) = Unit
         }) ?: error("no connection")
         // Both kinds from the start, so that turning a camera on later needs no new agreement.
@@ -272,7 +273,27 @@ private class RtcWire(factory: PeerConnectionFactory, voice: AudioTrack, look: V
 
     private fun server(t: Turn) = PeerConnection.IceServer.builder(t.urls).setUsername(t.username).setPassword(t.credential).createIceServer()
 
-    override fun relay(t: Turn) { if (closed) return; cfg.iceServers = cfg.iceServers + server(t); pc.setConfiguration(cfg) }
+    /** Where the small relay stands; it comes last in the list, so every other way is taken first. */
+    private var narrow: Set<String> = emptySet()
+    private var films = true
+    private fun host(address: String) = address.substringAfter(':').substringBefore('?').substringBeforeLast(':')
+    override fun relay(t: Turn) { if (closed) return; narrow = t.urls.map(::host).toSet(); cfg.iceServers = cfg.iceServers + server(t); pc.setConfiguration(cfg) }
+
+    override fun films(on: Boolean) {
+        if (closed || on == films) return
+        films = on
+        pc.transceivers.filter { it.mediaType == MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO }.forEach { it.setDirection(if (on) RtpTransceiver.RtpTransceiverDirection.SEND_RECV else RtpTransceiver.RtpTransceiverDirection.INACTIVE) }
+        share(people, thrift)
+    }
+
+    /** Whether sound goes over the small relay now. When it does not say which relay it is, it counts as the small one. */
+    private fun small(all: Collection<org.webrtc.RTCStats>): Boolean? {
+        if (narrow.isEmpty()) return null
+        val by = all.associateBy { it.id }
+        val pair = (all.firstOrNull { it.type == "transport" }?.members?.get("selectedCandidatePairId") as? String)?.let { by[it] } ?: return null
+        val mine = (pair.members["localCandidateId"] as? String)?.let { by[it] }?.members ?: return null
+        return mine["candidateType"] == "relay" && (mine["url"] as? String)?.let { host(it) in narrow } != false
+    }
 
     private suspend fun make(block: (SdpObserver) -> Unit): SessionDescription = suspendCancellableCoroutine { k ->
         block(object : SdpObserver { override fun onCreateSuccess(d: SessionDescription) = k.resume(d); override fun onCreateFailure(s: String?) = k.resumeWithException(IllegalStateException("sdp")); override fun onSetSuccess() = Unit; override fun onSetFailure(s: String?) = Unit })
@@ -335,7 +356,7 @@ private class RtcWire(factory: PeerConnectionFactory, voice: AudioTrack, look: V
         pc.senders.forEach { s ->
             val kind = s.track()?.kind() ?: return@forEach
             val p = s.parameters
-            if (kind == MediaStreamTrack.VIDEO_TRACK_KIND) p.encodings.forEach { it.active = step < WeakLine.REST; it.maxBitrateBps = r.video; it.scaleResolutionDownBy = r.scale }
+            if (kind == MediaStreamTrack.VIDEO_TRACK_KIND) p.encodings.forEach { it.active = step < WeakLine.REST && films; it.maxBitrateBps = r.video; it.scaleResolutionDownBy = r.scale }
             else p.encodings.forEach { it.maxBitrateBps = r.sound }
             runCatching { s.setParameters(p) }
         }
@@ -362,7 +383,7 @@ private class RtcWire(factory: PeerConnectionFactory, voice: AudioTrack, look: V
                 Log.d(COUNTS, "frames {\"ms\":$t,\"got\":${of("inbound-rtp", "framesDecoded")},\"sent\":${of("outbound-rtp", "framesEncoded")},\"stood\":${of("inbound-rtp", "freezeCount")}}")
             }
         }
-        return Wire.Health((sound?.get("audioLevel") as? Number)?.toFloat() ?: 0f, weak, reach)
+        return Wire.Health((sound?.get("audioLevel") as? Number)?.toFloat() ?: 0f, weak, reach, small(all))
     }
 
     /** What the other phone last told of what it got from this one: of the voice when that is news, else of the picture. Null while it told nothing new. */

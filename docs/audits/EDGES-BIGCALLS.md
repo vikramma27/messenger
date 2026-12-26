@@ -44,7 +44,7 @@ A list from an earlier project (26 December 2026). What other lists cover alread
 | 1.2 The way breaks after minutes | looked for anew for 30 seconds; the call stays open | right | `CallTest.lostConnectionComesBack`; `CallTest.lostConnectionEndsAfterAWhile` |
 | 1.3 One phone has only the newer kind of address, the other only the older | WebRTC offers both kinds by itself, the relay stands between them | right | PHONE: needs a network that only has the newer kind |
 | 1.4 A network that lets no UDP through | the relay also answers over TCP | right | PHONE: needs such a network; the relay gave a place over TCP on 27 December 2026 |
-| 1.4 A network that only lets port 443 through | voice calls get the small relay there; a video call finds no way and says so | better possible | `CallTest.aVoiceCallThatFindsNoWayGetsTheSmallRelay`; `CallTest.aVideoCallNeverAsksForTheSmallRelay` |
+| 1.4 A network that only lets port 443 through | the small relay answers there; it only carries voices, so a video call goes on with them and says why | new | `CallTest.aVoiceCallThatFindsNoWayGetsTheSmallRelay`; `CallTest.aVideoCallWithoutAnotherWayGoesOnWithTheVoices` |
 | 2.1 The app was swiped away, or the phone slept for days | Google's wake-up brings the call | right | e2e:asleep |
 | 2.1 The app was ended by force | Android lets nothing of it run until it is opened | right | CANNOT: Android itself forbids it, and the app promises nothing else |
 | 2.2 The phone is locked during a call | the call goes on: its service is announced to Android for phone, microphone and camera | right | leaving the app in a video call: two:states; PHONE: whether every maker keeps the camera running under a locked screen |
@@ -75,7 +75,10 @@ A list from an earlier project (26 December 2026). What other lists cover alread
 | Several relays are set up | ExpressTURN first, then Cloudflare; the answer keeps the form that version 1.1.0 reads | new | `relays.test.ts: gives ExpressTURN first, in the form the installed apps read, and counts it` |
 | Somebody without an account asks, or only one half of the secrets is set | nothing is given out; no page of the operator repeats the password | right | `relays.test.ts: gives nothing to who is not signed in, and nothing when only one half is set` |
 | A voice call finds no way, not even through the first relay | after nine seconds the small relay is asked for, once; the call then carries only voices and says so | new | `CallTest.aVoiceCallThatFindsNoWayGetsTheSmallRelay` |
-| A video call finds no way | it never uses the small relay, whose month would be gone with it | new | `CallTest.aVideoCallNeverAsksForTheSmallRelay` |
+| A video call finds no way but the small relay | it goes on with the voices, both are told why; no picture goes over it in either direction, whatever the other app is | new | `CallTest.aVideoCallWithoutAnotherWayGoesOnWithTheVoices`; `CallWordsTest.aPausedPictureIsSaid` |
+| A better way appears during such a call | looked for every minute; when it has held for five seconds the pictures come back by themselves | new | `CallTest.thePicturesComeBackOnABetterWay` |
+| The better way is gone again | the pictures rest again | new | `CallTest.thePicturesComeBackOnABetterWay` |
+| The camera is touched while it waits | it stays off, also on a better way | new | `CallTest.aVideoCallWithoutAnotherWayGoesOnWithTheVoices` |
 | A call that connects | asks for nothing more | right | `CallTest.aCallThatConnectsNeverAsksForTheSmallRelay` |
 | The key of the small relay works only minutes after it was made | it is made ahead on every new day and lasts two days, longer than any call | new | `relays.test.ts: on a new day the reserve is made before anybody calls`; `relays.test.ts: the reserve is only given when it is asked for, was made ahead, and is not made anew for every call` |
 | The small relay's month is used up, or its provider does not answer | the call goes on looking for the direct ways; nobody is asked again and again | new | `relays.test.ts: the reserve stops at its count, when Metered says the month is nearly used up, and when Metered fails` |

@@ -119,7 +119,7 @@ Updated with every step of the work. Three columns, because they are different t
 | Website | built by `scripts/site.py`, with pictures from the emulator; published since 25 December 2026, with the installer to download |
 | Product name | Wagtongue; on 24 December 2026 no same or similar app on Google Play or the App Store |
 | Test versions | `test-1` to `test-3` are releases with their installer |
-| Releases | 1.0.0 and 1.1.0, both 26 December 2026 |
+| Release 1.0.0 | 26 December 2026 |
 
 ## Requirements, line by line
 
@@ -207,8 +207,8 @@ Written tests, counted from the source by `scripts/counts.py`; the rule check `t
 |---|---|---|
 | Service | <!--n:service-->391<!--/n--> | `cloud/test`, `npm test` |
 | Engine | <!--n:engine-->323<!--/n--> | `android/core/src/test` |
-| Screens and flows of the app | <!--n:app-->1621<!--/n--> | `android/app/src/test` |
-| All | <!--n:all-->2335<!--/n--> | |
+| Screens and flows of the app | <!--n:app-->1622<!--/n--> | `android/app/src/test` |
+| All | <!--n:all-->2336<!--/n--> | |
 
 The engine and app tests run the real Android client (Robolectric) against the real service through `cloud/dev-server.mjs` (Node 22 or newer, `npm ci` in `cloud/`).
 

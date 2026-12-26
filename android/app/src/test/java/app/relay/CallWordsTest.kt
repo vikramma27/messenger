@@ -27,6 +27,7 @@ import app.relay.calls.CallActivity
 import app.relay.calls.CallScreen
 import app.relay.calls.LocalFilm
 import app.relay.calls.ON_WIFI
+import app.relay.calls.VOICES_ONLY
 import app.relay.calls.unseenWords
 import app.relay.calls.Place
 import app.relay.calls.QUICK
@@ -326,6 +327,9 @@ class CallWordsTest {
             // both on mobile data: no camera at all
             val w = call().also { it.camera = false; it.offWifi = true; it.note = ON_WIFI; it.seats[0].camera = false }
             show(w, theme, scale); rule.see(ON_WIFI); rule.see("End"); rule.shot("paused-wifi-$name-$look"); good("$name $look Wi-Fi")
+            // only the small relay is left: voices, and why
+            val v = call().also { it.camera = false; it.seats[0].voices = true; it.note = VOICES_ONLY; it.seats[0].camera = false }
+            show(v, theme, scale); rule.see(VOICES_ONLY); rule.see("End"); rule.shot("paused-voices-$name-$look"); good("$name $look voices")
             val g = call(group = true, more = 2).also { it.seats[1].camera = false; it.seats[1].rests = true; it.seats[2].unsent = true; it.note = unseenWords(it) }
             show(g, theme, scale); val note = rule.see("Weak connection. Host hears you, but your picture is paused.").fetchSemanticsNode().boundsInRoot.top; rule.shot("paused-group-$name-$look"); good("$name $look group")
             for (who in listOf("Host", "You")) rule.onAllNodes(hasText(who), true).fetchSemanticsNodes().let { all -> assertTrue("$who stands whole above the buttons, $name: ${all.map { it.boundsInRoot }}, the notice at $note", all.isNotEmpty() && all.all { it.boundsInRoot.bottom <= note - 20 }) }

@@ -37,6 +37,10 @@ class FakeWire(private val on: Wire.Events) : Wire {
     /** The step the picture was set to, and whether the relay for voices was added. */
     @Volatile var step = 0
     @Volatile var relayed = false
+    /** Whether the way goes over the small relay, and whether pictures are allowed at all; [filmed]: they were, while the way was that one. */
+    @Volatile var small: Boolean? = null
+    @Volatile var films = true
+    @Volatile var filmed = false
     /** What the calls asked this connection to send at most: (people, less data). */
     var shared: Pair<Int, Boolean>? = null
 
@@ -53,13 +57,14 @@ class FakeWire(private val on: Wire.Events) : Wire {
     override suspend fun answer(offer: String): String { peer = Air.wires[offer.removePrefix("offer ")]; open = false; on.ice(Ice("0", 0, "route of $id")); return "answer $id" }
     override suspend fun accept(answer: String) { peer = Air.wires[answer.removePrefix("answer ")]; go() }
     override fun add(x: Ice) { routes++; go() }
-    override suspend fun health(): Wire.Health { if (Air.slow > 0) { Air.asked = true; kotlinx.coroutines.delay(Air.slow); Air.asked = false }; return Wire.Health(0.3f, weak, reach) }
+    override suspend fun health(): Wire.Health { if (Air.slow > 0) { Air.asked = true; kotlinx.coroutines.delay(Air.slow); Air.asked = false }; if (open && small == true && films) filmed = true; return Wire.Health(0.3f, weak, reach, small) }
     override fun share(people: Int, thrift: Boolean) { shared = people to thrift }
     /** The size the other phone said it shows this one at; -1 until it says. */
     var fitted = -1
     override fun fit(px: Int) { fitted = px }
     override fun step(n: Int) { step = n }
-    override fun relay(t: Turn) { relayed = true }
+    override fun relay(t: Turn) { relayed = true; small = true }
+    override fun films(on: Boolean) { films = on }
     override fun close() { closed = true; Air.wires.remove(id) }
 
     fun cut() { open = false; on.lost() }
