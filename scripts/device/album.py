@@ -887,6 +887,26 @@ def site3():
     do('site-found', found)
 
 
-STEPS = {'setup': setup, 'site': site, 'site2': site2, 'site3': site3, 'onboarding': onboarding, 'connect': connect, 'chats': chats, 'media': media, 'attach': attach_more, 'groups': groups, 'status': status, 'later': later, 'notify': notify,
+def site4():
+    """Beadfall against the app, with beads on most threads and nobody at four yet."""
+    sh('settings put global heads_up_notifications_enabled 0', ok=False)
+    import beadfall
+    def beads():
+        for _ in range(3): # a game can be lost before there is something to see
+            _start('Beadfall', 'Play against the app'); games.start_game(); time.sleep(2); hung = 0
+            while 'site-beadfall' not in TAKEN or hung < 18:
+                threads = beadfall.turn()
+                if threads is None: break
+                hung = sum(map(len, threads)); print('beads:', hung, threads, flush=True)
+                if hung >= 10: take('site-beadfall', 'Your turn', pause=2.5) # the last one of these is used
+                col = beadfall.choose(threads)
+                if col is None: break
+                beadfall.drop(col, threads)
+            if 'site-beadfall' in TAKEN: return
+        assert 'site-beadfall' in TAKEN, 'over before the picture'
+    do('site-beadfall', beads)
+
+
+STEPS = {'setup': setup, 'site': site, 'site2': site2, 'site3': site3, 'site4': site4, 'onboarding': onboarding, 'connect': connect, 'chats': chats, 'media': media, 'attach': attach_more, 'groups': groups, 'status': status, 'later': later, 'notify': notify,
          'calls': calls, 'vault': vault, 'devices': devices, 'games': games_, 'assistant': assistant, 'settings': settings, 'lock': lock}
 run = types.SimpleNamespace(**STEPS)  # run.py looks a step up by its name
