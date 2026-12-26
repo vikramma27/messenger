@@ -68,7 +68,7 @@ class PhotoWeightTest {
         c.drawPaint(Paint().apply { shader = LinearGradient(0f, 0f, w * 0.3f, h.toFloat(), 0xFF7FA8C9.toInt(), 0xFF3C5A34.toInt(), Shader.TileMode.CLAMP) })
         repeat(400) { p.color = Color.rgb(60 + r.nextInt(150), 60 + r.nextInt(120), 40 + r.nextInt(100)); val x = r.nextFloat() * w; val y = r.nextFloat() * h; c.drawOval(x, y, x + w * 0.05f * r.nextFloat(), y + h * 0.05f * r.nextFloat(), p) }
         val dots = IntArray(w * h).also { b.getPixels(it, 0, w, 0, 0, w, h) }
-        for (i in dots.indices) { val n = (r.nextGaussian() * 3).toInt(); val d = dots[i]; fun one(at: Int) = ((d shr at and 255) + n).coerceIn(0, 255) shl at; dots[i] = Color.BLACK or one(16) or one(8) or one(0) }
+        for (i in dots.indices) { val n = (r.nextGaussian() * 3).toInt(); val d = dots[i]; dots[i] = Color.rgb((Color.red(d) + n).coerceIn(0, 255), (Color.green(d) + n).coerceIn(0, 255), (Color.blue(d) + n).coerceIn(0, 255)) }
         b.setPixels(dots, 0, w, 0, 0, w, h); b.setHasAlpha(false)
     }
     /** Like a page of a screen: even ground and letters. */
