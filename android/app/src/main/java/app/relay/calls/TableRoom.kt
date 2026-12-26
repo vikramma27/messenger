@@ -513,7 +513,7 @@ private fun androidx.compose.foundation.layout.BoxScope.LowPlate(
     val mark = if (seat >= 0) minOf(high - 4.dp, 20.dp) else 0.dp
     val probe = app.relay.games.digitsOf(20.dp); val score = card?.points
     fun number(h: Dp) = h * (app.relay.games.places(score!!) * probe.step / probe.high)
-    val sizes = listOf(24.dp, 20.dp, 17.dp, 15.dp, 13.dp).filter { it * 1.35f <= high - if (bar) 2.dp else 0.dp }
+    val sizes = listOf(24.dp, 20.dp, 17.dp, 15.dp, 13.dp).filter { it * 1.35f <= high }
     // What stands on the plate beside the name, and what of the picture is left for it.
     val said = remember(now, note) { with(here) { ruler.measure(note, Type.meta, softWrap = false, maxLines = 1, density = now).size.width.toDp() } }
     val named = remember(now, text) { with(here) { ruler.measure(text, name.copy(fontSize = name.fontSize * least), softWrap = false, maxLines = 1, density = now).size.width.toDp() } }

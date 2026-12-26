@@ -492,12 +492,14 @@ class MomentsTest {
                 val size = with(laid.layoutInput.density) { laid.layoutInput.style.fontSize.toPx() } / dp; if (size < 10.9f) wrong += "$what: \"$said\" has letters of $size"
                 if (Regex("\\d+ (points|home|pairs).*").matches(said)) wrong += "$what: words instead of the number: \"$said\""
             }
+            for (tile in tiles()) if (rule.onAllNodes(hasAnyAncestor(hasTestTag("call-room")) and hasTestTag("score"), useUnmergedTree = true).fetchSemanticsNodes(false).none { tile.boundsInRoot.contains(it.boundsInRoot.center) }) wrong += "$what: a picture without a number"
             for (seat in t.seats!!.indices) { val who = if (seat == t.you) "You" else on.names[seat]; if (who !in names) wrong += "$what: $who has no name on the picture, there are $names" }
         }
         assertTrue(wrong.joinToString("\n"), wrong.isEmpty())
     }
     @Config(qualifiers = "w384dp-h800dp-xhdpi") @Test fun fourNamesAreWholeOnTheirPictures() = named()
     @Config(qualifiers = "w360dp-h740dp-xhdpi") @Test fun fourNamesAreWholeOnANarrowPhone() = named()
+    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun fourNamesAreWholeOnTheSmallestPhone() = named()
     @Config(qualifiers = "w412dp-h892dp-xhdpi") @Test fun fourNamesAreWholeWithLargeLetters() { on.letters = 1.3f; named() }
 
     /** The tray of Twofold keeps to the middle of its place on a tablet: its picture at the end was a small tray on a large white sheet. */
