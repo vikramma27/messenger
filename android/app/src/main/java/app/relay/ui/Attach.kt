@@ -113,14 +113,15 @@ object Attach {
 
     /**
      * How large a picture of [w] x [h] goes: [side] on its longer side. A very long one (a page of the screen taken by scrolling, a panorama) keeps
-     * [least] on its shorter side, or nobody could read it; but never more dots than the other phone opens as they are ([CLOSE]), and never longer than the format can be.
+     * [least] on its shorter side, or nobody could read it; but never more dots than the other phone opens as they are ([CLOSE]), and never
+     * longer than [LONGEST]: version 1.1.0 draws a picture in one piece, and on Android 8 most graphics chips take no more than that at once; the page stayed blank.
      */
     internal fun fit(w: Int, h: Int, side: Int, least: Int = 0): Pair<Int, Int> {
         val long = maxOf(w, h).toDouble(); val short = minOf(w, h).toDouble()
         val k = minOf(1.0, maxOf(side / long, minOf(least / short, LONGEST / long, kotlin.math.sqrt(CLOSE / (long * short)))))
         return (w * k).toInt().coerceAtLeast(1) to (h * k).toInt().coerceAtLeast(1)
     }
-    private const val LONGEST = 16_383
+    private const val LONGEST = 8_192
 
     private const val WEBP = "image/webp"
     /**

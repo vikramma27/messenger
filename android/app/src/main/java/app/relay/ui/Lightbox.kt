@@ -75,7 +75,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.key.Key
@@ -568,13 +569,14 @@ fun Photo(
     var bad by remember(key) { mutableStateOf(false) }
     val sharp = zoom.scale > 1.8f
     val want = if (sharp) (side * 5 / 2).coerceAtMost(4096) else side
-    var shown by remember(key) { mutableStateOf<ImageBitmap?>(null) }
+    var shown by remember(key) { mutableStateOf<Painter?>(null) }
+    val first = remember(small) { small?.let { BitmapPainter(it) } }
     LaunchedEffect(key, want) {
         if (want <= 0) return@LaunchedEffect
-        val b = withContext(Dispatchers.IO) { runCatching { load(want) }.getOrNull() }
+        val (b, look) = withContext(Dispatchers.IO) { runCatching { load(want)?.let { it to painted(it) } }.getOrNull() } ?: (null to null)
         if (b == null) { if (shown == null) bad = true; return@LaunchedEffect }
         if (b.width > 0 && b.height > 0) zoom.aspect = b.width.toFloat() / b.height
-        shown = b.asImageBitmap()
+        shown = look
         if (Glow.known(key) == null) withContext(Dispatchers.Default) { Glow.of(b) }?.let { Glow.keep(key, it); onGlow(it) }
     }
     Box(
@@ -628,7 +630,7 @@ fun Photo(
             },
         Alignment.Center,
     ) {
-        val b = shown ?: small
+        val b = shown ?: first
         val close = Modifier.fillMaxSize().graphicsLayer {
             val t = zoom.seat * (f?.arrival?.value ?: 1f); val s = zoom.scale * zoom.shrink(t); val k = if (zoom.box.height > 0) size.height / zoom.box.height else 1f // smaller while it is pulled away
             scaleX = s; scaleY = s; translationX = zoom.pan.x; translationY = zoom.pan.y + zoom.shift(t) * k

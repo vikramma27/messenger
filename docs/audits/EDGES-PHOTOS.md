@@ -10,7 +10,10 @@ Tests: `PhotoWeightTest` (size and kind), `GalleryTest` (choosing), `CopiesTest`
 | A photo of a camera | `ui/Attach.kt` image(): 2048 dots on the longer side as WebP; in HD up to 4096 | right | `howLargeAPictureGoes`, `aPhotoTakesClearlyLessRoomThanBefore` |
 | A photo that lies on its side in the file | stands upright, and says no place | right | `aTurnedPhotoStandsUprightAndSaysNoPlace` |
 | A page of the screen, a drawing | keeps every dot where that takes no more room than a photo | right | `aPageOfTheScreenStaysAsItIsToTheDot` |
-| A very long page | the shorter side keeps 1080 (HD 1440) dots, never more than 16 million altogether: the version before opens no more | right | `howLargeAPictureGoes`; step `photos:toold` |
+| A very long page | the shorter side keeps 1080 (HD 1440) dots, never more than 16 million altogether and never more than 8192 on the longer side: the version before opens and draws no more | right | `howLargeAPictureGoes`; step `photos:toold` |
+| A very long page on Android 8, looked at closely | the graphics chip leaves out a picture longer than it takes, without a word: the page had arrived and was saved right, and the large look stayed blank | wrong | repaired: divided into pieces that lie over each other, no line is seen where they meet; `aPageLongerThanTheChipTakesIsThereAndWithoutALine`; step `photos:toold` |
+| The same page in the chat on Android 8 | opened with every dot when it is narrow, longer than some chips take | wrong | repaired: thinned out until it goes in one piece; `noPictureOfAPageIsLongerThanThePhoneDraws` |
+| The other phone has Android 8, a weak chip (4096 dots) and still version 1.1.0, and the page is longer than 4096 | the page arrives and can be saved, and its large look stays blank there until that phone has the new version | better possible | left open: to avoid it, every phone would have to get such a page at half its width |
 | GIF, WebP that moves | goes as it is, untouched | right | `aWebpThatMovesGoesAsItIsAndAStillOneAsAPhoto` |
 | Parts of the picture are nothing | on white, as before | right | `whatIsNothingInAPictureIsWhite` |
 | 100 megapixels | opened at the size it is sent in, never whole | right | step `photos:huge` |
