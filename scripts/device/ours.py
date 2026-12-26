@@ -15,13 +15,12 @@ def _stock():
 def when():
     """A reminder for a message at a day and a time of one's own: the calendar, the cords, typing."""
     home(A); tap('Contact', exact=True); see('Message', 15); emu.write('Message', 'Bring the ladder back'); tap('Send', exact=True); time.sleep(1.5); e2e.hide()
-    hold('Bring the ladder back'); press('Remind me'); time.sleep(1); shot('when-choices'); tap('Another time', exact=True); see('Later month', 10); time.sleep(1.2); _stock(); shot('when-open')
+    hold('Bring the ladder back'); press('Remind me'); time.sleep(1); shot('when-choices'); tap('Type a time', exact=True); see('Show the calendar', 10); time.sleep(1.5); _stock(); shot('when-typed'); e2e.hide(); tap('Show the calendar', exact=True); see('Later month', 10); time.sleep(1.2); shot('when-open')
     tap('Later month', exact=True); time.sleep(.25); shot('when-month-moves'); time.sleep(1); shot('when-month')
     d = next(n for n in nodes() if any(' 15' in w or '15 ' in w for w in (n[1], n[2]) if len(w) > 8)); b = d[3]; sh(f'input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}'); time.sleep(.2); shot('when-day-sewn'); time.sleep(1); shot('when-day')
     if not find('Hour'): tap('Time', exact=True); time.sleep(1)
     b = _box('Hour'); x = (b[0] + b[2]) // 2; y = (b[1] + b[3]) // 2; sh(f'input swipe {x} {y} {x} {y - (b[3] - b[1]) // 3} 700'); time.sleep(1); shot('when-hour')
     b = _box('Minute'); x = (b[0] + b[2]) // 2; y = (b[1] + b[3]) // 2; sh(f'input swipe {x} {y} {x} {y - (b[3] - b[1]) // 2} 120'); time.sleep(.25); shot('when-minute-runs'); time.sleep(2); shot('when-minute')
-    tap('Type it', exact=True); time.sleep(1.5); shot('when-typed'); e2e.hide(); tap('Show the calendar', exact=True) if find('Show the calendar') else None; time.sleep(1)
     said = [w for w in words() if w.startswith('Remind me ')]; print('the button says:', said); tap(said[-1], exact=True); see('Reminder set for', 10); shot('when-set'); print([w for w in words() if 'Reminder set' in w])
 
 def sounds():
@@ -33,8 +32,7 @@ def sounds():
 
 def share():
     """The invitation goes to another app: ours is the question, Android's window stays shut."""
-    e2e.myself(A); shot('own-you'); e2e.down('Invite') if not find('Your invitation') else None
-    tap('Your invitation') if find('Your invitation') else tap('Invite'); e2e.down('Send as a link'); tap('Send as a link', exact=True); see('Send the link with', 15); time.sleep(1.5); _stock(); shot('share-apps')
+    home(A); e2e.down('Bring somebody in'); tap('Bring somebody in'); see('Your invitation', 15); e2e.down('Send as a link'); tap('Send as a link', exact=True); see('Send the link with', 15); time.sleep(1.5); _stock(); shot('share-apps')
     print('apps:', words()[:30]); tap('Close', exact=True); time.sleep(1); assert not find('Send the link with')
     tap('Send as a link', exact=True); see('Send the link with', 15); time.sleep(1); skip = {'Send the link with', 'Close'}
     app = next(n for n in nodes() if n[0] and n[0] not in skip and n[3][1] > _box('Send the link with')[3]); print('taken:', app[0]); b = app[3]; sh(f'input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}'); time.sleep(4); shot('share-other-app')
