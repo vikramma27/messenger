@@ -703,7 +703,7 @@ private fun Controls(c: Call, words: Words, onCamera: (Boolean) -> Unit, onShare
         c.table?.takeIf { it.mine }?.let { t -> Item("Back to the ${app.relay.ui.gameName(t.kind)} table", "The call goes on at the table", R.drawable.ic_casino) { more = false; onTable(t.room) } }
             ?: Item("Play a game together", "Everybody in the call is asked to sit down. The call goes on at the table.", R.drawable.ic_casino) { more = false; games = true }
         if (c.many && c.seats.any { !it.here }) Item("Ring the others again", c.seats.filter { !it.here }.joinToString(", ") { it.name }, R.drawable.ic_group_add) { more = false; calls.ringAgain() }
-        if (c.others.size < Calls.PEOPLE - 1) Item("Add somebody", if (c.group) "Somebody from the group" else "One of your contacts joins the call", R.drawable.ic_person_add) { more = false; a.run { adding = calls.candidates() } }
+        if (c.others.size < c.most - 1) Item("Add somebody", if (c.group) "Somebody from the group" else "One of your contacts joins the call", R.drawable.ic_person_add) { more = false; a.run { adding = calls.candidates() } }
         if (c.sharing) Item("Stop sharing your screen", null, R.drawable.ic_screen_share) { more = false; onShare(false) }
         if (c.many) c.others.forEach { s -> Item(s.name, if (s.rests) "Weak connection, picture paused" else if (s.weak) "Weak connection" else if (s.muted) "Muted" else "In the call", R.drawable.ic_person) }
     }
@@ -714,7 +714,7 @@ private fun Controls(c: Call, words: Words, onCamera: (Boolean) -> Unit, onShare
                 app.relay.ui.gameName(k), app.relay.games.about(k), end = { app.relay.games.Emblem(k, 36.dp, app.relay.games.gameDye(k).solid) }) { games = false; a.run { onTable(graph.setTable(k)) } } }
         }
     }
-    adding?.let { list -> Add(list, Calls.PEOPLE - 1 - c.others.size, { adding = null }) { who -> adding = null; calls.add(who) } }
+    adding?.let { list -> Add(list, c.most - 1 - c.others.size, { adding = null }) { who -> adding = null; calls.add(who) } }
 }
 
 /** Whom to add to the running call. */

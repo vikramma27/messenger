@@ -108,3 +108,21 @@ A list from an earlier project (26 December 2026). What other lists cover alread
 | One line is much slower than the others | the rate follows it down to half of the best, not further | new | `OnceTest.theRateFollowsTheSlowerLineButNotBelowHalf` |
 | People come and go while it films | everybody gets pictures they can read, and there is no second encoder left over | new | `OnceTest.peopleComeAndGoWhileItFilms` |
 | Heat and battery in a long call of many | less work than an encoder for each | better possible | PHONE: a virtual phone has neither a chip for pictures nor a battery |
+
+## Up to 32 voices, up to 8 pictures
+
+| Case | What should happen | Before | Proof |
+|---|---|---|---|
+| Thirty-two people talk | every phone has a connection to every other one, whoever makes the offer | not possible, six at most | `ManyTest.thirtyTwoPeopleTalk`; `ManyTest.thirtyTwoPeopleTalkAlsoWhenTheOthersBegin` |
+| One more wants to come in | they hear that the call is full, the others notice nothing; when somebody leaves there is room | right with six | `ManyTest.theThirtyThirdHearsThatItIsFull` |
+| An app of version 1.1.0 is in the call | it stays at six people, for that app sends the seventh away; without it there is room again | new | `ManyTest.withAnOlderAppItStaysAtSix` |
+| An app of version 1.1.0 answers a call that is larger already | it hears "full"; its own "full" throws nobody out | new | `ManyTest.anOlderAppCannotBreakALargeCall` |
+| This phone is the one too many | it says so, and whoever began to connect hears that it left | better possible: the others waited half a minute | `ManyTest.whoComesTooLateHearsIt` |
+| Eight people with pictures | each films, and nobody's picture is held back | not possible, four at most | `ManyTest.eightPeopleSeeEachOther` |
+| A ninth person comes into a call with pictures | the cameras wait and say why, the voices go on, the pictures come back by themselves when there are fewer | new | `ManyTest.withTheNinthPersonThePicturesWait` |
+| An app of version 1.1.0 is the fifth in a call with pictures | pictures of up to four, as before, and the page says why | new | `ManyTest.withAnOlderAppPicturesStayAtFour` |
+| A group is told of a call that goes on | whoever is not in it can join while there is room, also when an older app in the call keeps it to six | new | `ManyTest.aCallThatGoesOnSaysHowManyItHolds` |
+| Most people in a large call are silent | their phones ask each other to send almost nothing in that time | new | `ManyTest.theSilentAreAskedToSendNothing` |
+| Too many people for sharing a screen | the page says how many it works with, and names an older app as the reason | better possible | `OutsideEdgesTest.sharingThatCannotBeginIsSaid` |
+| More people | nobody gets more bits than with fewer people, and all pictures together stay below 1.8 Mbit/s | new | `WeakLineTest.everyStepIsLessAndTheVoiceIsNeverTouched` |
+| Thirty-two real phones in one call | the same | new | PHONE: nobody has 32 phones here; the logic is tried with pretended members |

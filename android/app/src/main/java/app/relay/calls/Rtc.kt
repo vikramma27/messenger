@@ -348,7 +348,7 @@ private class RtcWire(private val factory: PeerConnectionFactory, voice: AudioTr
 
     override suspend fun answer(offer: String): String {
         described = false
-        set { pc.setRemoteDescription(it, SessionDescription(SessionDescription.Type.OFFER, offer)) }
+        set { pc.setRemoteDescription(it, SessionDescription(SessionDescription.Type.OFFER, if (many()) sparse(offer) else offer)) }
         flush()
         val d = make { pc.createAnswer(it, MediaConstraints()) }
         set { pc.setLocalDescription(it, d) }
@@ -357,7 +357,7 @@ private class RtcWire(private val factory: PeerConnectionFactory, voice: AudioTr
 
     override suspend fun accept(answer: String) {
         if (pc.signalingState() != PeerConnection.SignalingState.HAVE_LOCAL_OFFER) return
-        set { pc.setRemoteDescription(it, SessionDescription(SessionDescription.Type.ANSWER, answer)) }
+        set { pc.setRemoteDescription(it, SessionDescription(SessionDescription.Type.ANSWER, if (many()) sparse(answer) else answer)) }
         flush()
     }
 
@@ -437,12 +437,22 @@ private class RtcWire(private val factory: PeerConnectionFactory, voice: AudioTr
     override fun close() { if (closed) return; closed = true; onClose(this); runCatching { heard?.removeSink(meter); heard?.removeSink(sound) }; pc.dispose() }
 }
 
+/**
+ * What the other phone says of the voice it takes, with one word more: whoever is silent sends almost nothing (Opus calls it "usedtx", one small
+ * packet in 400 ms instead of fifty in a second). In a call of many only the few who speak cost anything. Nothing else is touched.
+ */
+internal fun sparse(sdp: String): String {
+    val kind = Regex("a=rtpmap:(\\d+) opus/48000").find(sdp)?.groupValues?.get(1) ?: return sdp
+    val line = Regex("a=fmtp:$kind [^\r\n]*").find(sdp) ?: return sdp
+    return if ("usedtx=" in line.value) sdp else sdp.replaceRange(line.range, line.value + ";usedtx=1")
+}
+
 /** What one connection may send. [sound] null leaves the voice to WebRTC (about 32 kbit/s). */
 class Rates(val video: Int, val scale: Double, val sound: Int?)
 
 /** The picture gets less for each person when there are more; "less data" also halves the voice and quarters the picture. */
-fun rates(people: Int, thrift: Boolean): Rates = if (!thrift) when (people) { 0, 1 -> Rates(1_800_000, 1.0, null); 2 -> Rates(700_000, 1.5, null); else -> Rates(400_000, 2.0, null) }
-    else when (people) { 0, 1 -> Rates(350_000, 2.0, 16_000); 2 -> Rates(200_000, 2.5, 16_000); else -> Rates(120_000, 3.0, 12_000) }
+fun rates(people: Int, thrift: Boolean): Rates = if (!thrift) when (people) { 0, 1 -> Rates(1_800_000, 1.0, null); 2 -> Rates(700_000, 1.5, null); 3 -> Rates(400_000, 2.0, null); 4, 5 -> Rates(250_000, 2.5, null); 6, 7 -> Rates(180_000, 3.0, null); else -> Rates(180_000, 3.0, 16_000) }
+    else when (people) { 0, 1 -> Rates(350_000, 2.0, 16_000); 2 -> Rates(200_000, 2.5, 16_000); 3 -> Rates(120_000, 3.0, 12_000); else -> Rates(90_000, 4.0, 12_000) }
 
 /**
  * No more picture than the other phone shows: a picture [want] pixels on its longer side, filled from a camera whose short side

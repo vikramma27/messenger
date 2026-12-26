@@ -99,5 +99,6 @@ internal fun pictureless(c: Call, s: Seat) = when {
     s.rests -> "Weak connection, picture paused"
     c.offWifi && c.video -> "Video only on Wi-Fi"
     c.reserve && c.video -> "Only room for voices"
+    c.crowded && c.video -> "Too many people for pictures"
     else -> "Camera off"
 }

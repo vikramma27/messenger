@@ -1,0 +1,272 @@
+package app.relay
+
+import android.app.Application
+import android.os.Looper
+import androidx.test.core.app.ApplicationProvider
+import app.relay.calls.Calls
+import app.relay.calls.Live
+import app.relay.calls.Place
+import app.relay.calls.Stage
+import app.relay.calls.WeakLine
+import app.relay.calls.Wire
+import app.relay.calls.sparse
+import app.relay.core.CallSignal
+import app.relay.core.Event
+import app.relay.core.Ice
+import app.relay.core.Phone
+import app.relay.core.Relay
+import app.relay.core.befriend
+import app.relay.core.join
+import app.relay.core.newId
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.util.concurrent.CopyOnWriteArrayList
+
+/**
+ * Calls of many: one real phone, and up to forty others that are pretended. They speak the signals of a call as an app does, of today or of
+ * version 1.1.0, and [Air] plays the connections. So the numbers of [Calls] are tried without forty engines.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class)
+class ManyTest {
+    private lateinit var relay: Relay
+    private lateinit var phone: Phone
+    private lateinit var friend: Phone
+    private lateinit var graph: BenchGraph
+    private lateinit var group: String
+    private val studio = FakeStudio()
+    private val id = newId()
+    /** What comes in is taken one after another, as from the service. */
+    private val line = Channel<Event.Call>(Channel.UNLIMITED)
+    private val all = LinkedHashMap<String, Member>()
+    /** Everything this phone said, and to whom. */
+    private val sent = CopyOnWriteArrayList<Pair<String, CallSignal>>()
+    private val call get() = graph.calls.now.value
+
+    /** Somebody else in the call. [can]: 0 for an app of version 1.1.0, which sends the seventh person away by itself. */
+    private inner class Member(val who: String, val can: Int) {
+        val got = CopyOnWriteArrayList<CallSignal>()
+        var wire: FakeWire? = null
+        var inside = false
+        /** How many others are in the call as this one sees it, besides the phone under test. */
+        var others = 0
+        private val leads get() = "$who/1" < "${phone.id}/${phone.e.me.value!!.device}"
+        fun say(what: String, sdp: String = "", ice: List<Ice> = emptyList(), people: List<String> = emptyList(), camera: Boolean = false) {
+            line.trySend(Event.Call(who, 1, group, CallSignal(id, what, false, sdp, ice, people, camera = camera, can = can), phone.e.now()))
+        }
+        private fun connect() = FakeWire(object : Wire.Events {
+            override fun ice(x: Ice) { say("ice", ice = listOf(x)) }
+            override fun up() = Unit
+            override fun lost() = Unit
+            override fun picture(track: Any?) = Unit
+            override fun loud(v: Float) = Unit
+        }).also { wire?.close(); wire = it }
+        /** Answers the ring, or comes in later. */
+        fun come() { inside = true; say("accept") }
+        fun go() { inside = false; wire?.close(); wire = null; say("hangup") }
+        suspend fun take(x: CallSignal) {
+            got += x
+            if (!inside) return
+            when (x.what) {
+                "accept", "here" -> {
+                    if (can < 1 && others + 1 >= Calls.OLD_PEOPLE) return say("full")
+                    val w = connect()
+                    if (leads) say("offer", w.offer(false)) else if (x.what == "accept") say("here")
+                }
+                "offer" -> { val w = connect(); say("answer", w.answer(x.sdp)) }
+                "answer" -> wire?.accept(x.sdp)
+                "ice" -> x.ice.forEach { wire?.add(it) }
+                "hangup", "full" -> { inside = false; wire?.close(); wire = null }
+            }
+        }
+    }
+
+    private fun <T> work(block: suspend CoroutineScope.() -> T): T {
+        val x = CoroutineScope(Dispatchers.IO).async(block = block)
+        val end = System.currentTimeMillis() + 60_000
+        while (!x.isCompleted) { tick(5); check(System.currentTimeMillis() < end) { "work takes too long" } }
+        return x.getCompleted()
+    }
+    private fun tick(real: Long, moved: Long = real) { Thread.sleep(real); shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(moved)) }
+    private fun wait(what: String, seconds: Int = 30, ok: () -> Boolean) {
+        val end = System.currentTimeMillis() + seconds * 1000
+        while (!ok()) { tick(5); check(System.currentTimeMillis() < end) { "timed out: $what; ${call?.stage}, in the call ${on()}, ${graph.outside.log}, says \"${call?.note}\"" } }
+    }
+    private fun on() = call?.others?.count { it.place == Place.ON } ?: 0
+
+    @Before fun setUp() {
+        Air.down = false; Air.slow = 0; Air.asked = false; Air.wires.clear()
+        relay = Relay()
+        phone = work { relay.join("Host", "host_one") }
+        friend = work { relay.join("Guest", "guest_one") }
+        work { befriend(phone, friend) }
+        group = work { phone.e.chats.createGroup("Circle", listOf(friend.id)) }
+        graph = BenchGraph(ApplicationProvider.getApplicationContext(), phone, studio)
+        graph.state.value = Graph.State.Open(phone.e)
+        graph.calls.start(phone.e)
+        graph.outside.post = { to, x -> to.forEach { sent += it to x; all[it]?.take(x) } }
+        graph.scope.launch { for (x in line) graph.calls.take(x) }
+    }
+
+    @After fun tearDown() { line.close(); phone.close(); friend.close(); relay.close() }
+
+    /**
+     * [n] others, of whom the last [old] have version 1.1.0; the first one rings all of them and this phone. The smaller name makes the offer
+     * and speaks for the call in its group: with '~' before the names of the others that is this phone, with '!' it is them.
+     */
+    private fun rung(n: Int, old: Int = 0, video: Boolean = false, sign: Char = '~') {
+        repeat(n) { k -> val who = "$sign%02d".format(k); all[who] = Member(who, if (k >= n - old) 0 else 1) }
+        val first = all.values.first(); first.inside = true
+        line.trySend(Event.Call(first.who, 1, group, CallSignal(id, "ring", video, people = all.keys.toList() + phone.id, can = first.can), phone.e.now()))
+        wait("it rings") { call?.stage == Stage.ASKING }
+    }
+    /** This phone answers, and so do the first [n] others. */
+    private fun together(n: Int, video: Boolean = false) {
+        all.values.take(n).drop(1).forEach { it.come() }
+        tick(50)
+        graph.calls.answer(video)
+        wait("$n others are in the call") { on() == n }
+    }
+
+    @Test fun thirtyTwoPeopleTalk() {
+        rung(31); together(31)
+        assertEquals("one connection for each", 31, studio.wires.count { !it.closed })
+        assertEquals("nobody was sent away", 0, all.values.sumOf { m -> m.got.count { it.what == "full" } })
+        assertTrue("every signal says what this app can do", all.values.all { m -> m.got.all { it.can == Calls.CAN } })
+        assertTrue("silent ones send almost nothing, so all connections know that they are many", studio.many)
+        assertEquals(31 to false, studio.wires.last { !it.closed }.shared)
+        assertFalse("the camera stays off with so many", studio.camera)
+    }
+
+    @Test fun thirtyTwoPeopleTalkAlsoWhenTheOthersBegin() {
+        rung(31, sign = '!'); together(31)
+        assertEquals(31, studio.wires.count { !it.closed })
+        assertTrue("they made the offers", sent.none { it.second.what == "offer" } && sent.count { it.second.what == "answer" } >= 31)
+    }
+
+    /** One more does not get in, hears why, and nobody notices anything. */
+    @Test fun theThirtyThirdHearsThatItIsFull() {
+        rung(32); together(31)
+        val late = all.values.last()
+        late.come()
+        wait("they are told") { late.got.any { it.what == "full" } }
+        tick(100)
+        assertEquals(31, on()); assertEquals(Stage.ON, call?.stage)
+        all.values.first { it.inside && it !== late }.go()
+        wait("one left") { on() == 30 }
+        late.come()
+        wait("now there is room") { on() == 31 }
+    }
+
+    /** An app of version 1.1.0 is in the call: it stays at six people, as that app has it. */
+    @Test fun withAnOlderAppItStaysAtSix() {
+        rung(9, old = 1)
+        val old = all.values.last()
+        all.values.drop(1).take(3).forEach { it.come() }; old.come()
+        tick(50)
+        graph.calls.answer(false)
+        wait("four of today and one older") { on() == 5 }
+        assertTrue(call!!.old); assertEquals(6, call!!.most)
+        val late = all.values.first { !it.inside }
+        late.come()
+        wait("the seventh is told") { late.got.any { it.what == "full" } }
+        tick(100)
+        assertEquals(5, on()); assertEquals(Stage.ON, call?.stage)
+        old.go()
+        wait("without the older app") { on() == 4 }
+        late.come()
+        wait("there is room again") { on() == 5 }
+        assertEquals(32, call!!.most)
+    }
+
+    /** An app of version 1.1.0 answers when the call is larger than it can hold: it is sent away, and it cannot send anybody of the others away. */
+    @Test fun anOlderAppCannotBreakALargeCall() {
+        rung(12, old = 1); together(11)
+        val old = all.values.last(); old.others = 11
+        old.come()
+        wait("it is told") { old.got.any { it.what == "full" } }
+        old.say("full")
+        tick(200)
+        assertEquals("all others are still there", 11, on()); assertEquals(Stage.ON, call?.stage)
+        assertFalse(call!!.old)
+    }
+
+    /** This phone is the one too many: it says so, and tells whoever began to connect. */
+    @Test fun whoComesTooLateHearsIt() {
+        rung(3); all.values.forEach { it.inside = false }
+        graph.calls.answer(false)
+        all.values.first().say("full")
+        wait("it is over") { graph.outside.notes.any { it == "The call is full" } }
+        wait("whoever was connecting hears it") { all.values.first().got.any { it.what == "hangup" } }
+    }
+
+    @Test fun eightPeopleSeeEachOther() {
+        rung(7, video = true); together(7, video = true)
+        wait("this phone films") { studio.camera && call!!.camera }
+        assertFalse(call!!.crowded)
+        assertTrue("its picture goes to all", studio.wires.filter { !it.closed }.let { w -> w.size == 7 && w.all { it.step == WeakLine.FULL } })
+    }
+
+    /** The ninth person comes: the cameras wait, the voices go on; when somebody leaves the pictures come back by themselves. */
+    @Test fun withTheNinthPersonThePicturesWait() {
+        graph.calls.watched = true
+        rung(9, video = true); together(7, video = true)
+        assertFalse("nine were rung, so the camera does not start by itself", studio.camera)
+        graph.calls.camera(true)
+        wait("it films for seven") { studio.camera }
+        val ninth = all.values.first { !it.inside }
+        ninth.come()
+        wait("the camera waits") { on() == 8 && !studio.camera }
+        assertEquals("Video works with up to 8 people. It comes back when there are fewer.", call!!.note)
+        assertTrue("the voices go on", studio.mic && call!!.stage == Stage.ON)
+        ninth.go()
+        wait("it films again") { on() == 7 && studio.camera }
+        assertEquals("", call!!.note)
+    }
+
+    /** With an older app in the call there are pictures of up to four people, as before. */
+    @Test fun withAnOlderAppPicturesStayAtFour() {
+        graph.calls.watched = true
+        rung(4, old = 1, video = true); together(3, video = true)
+        wait("four people of today") { studio.camera }
+        all.values.last().come()
+        wait("the older one is the fifth") { on() == 4 && !studio.camera }
+        assertEquals("Video works with up to 4 people, because somebody here has an older version of the app.", call!!.note)
+        all.values.last().go()
+        wait("it films again") { studio.camera }
+    }
+
+    /** A call in the group is offered to who is not in it only while there is room, and an older app's word means six. */
+    @Test fun aCallThatGoesOnSaysHowManyItHolds() {
+        fun live(n: Int, can: Int) = Live("x", "g", "Circle", null, List(n) { "p$it" }, false, 0, 1, can)
+        assertFalse(live(31, 1).full); assertTrue(live(32, 1).full)
+        assertFalse(live(5, 0).full); assertTrue(live(6, 0).full)
+        rung(5, old = 1); together(5)
+        fun told(people: Int, can: Int) = sent.any { (to, x) -> to == friend.id && x.what == "live" && x.people.size == people && x.can == can }
+        wait("who is not in it hears that it holds six") { told(6, 0) }
+        all.values.last().go()
+        wait("and thirty-two once the older app has left") { told(5, 1) }
+    }
+
+    /** Whoever is silent sends almost nothing; nothing else of what the other phone says is changed, and an app that says it already is left alone. */
+    @Test fun theSilentAreAskedToSendNothing() {
+        val sdp = "v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111 63\r\na=rtpmap:111 opus/48000/2\r\na=rtcp-fb:111 transport-cc\r\na=fmtp:111 minptime=10;useinbandfec=1\r\na=rtpmap:63 red/48000/2\r\na=fmtp:63 111/111\r\nm=video 9 UDP/TLS/RTP/SAVPF 96\r\na=rtpmap:96 VP8/90000\r\n"
+        val out = sparse(sdp)
+        assertEquals(sdp.replace("useinbandfec=1", "useinbandfec=1;usedtx=1"), out)
+        assertEquals(out, sparse(out))
+        assertEquals("no voice in it", "v=0\r\n", sparse("v=0\r\n"))
+    }
+}

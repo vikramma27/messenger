@@ -75,5 +75,10 @@ class WeakLineTest {
             assertTrue("a picture of ${short / all.last().scale} lines is none", short / all.last().scale >= 143 || all.last().scale == r.scale)
         }
         assertTrue(stepped(rates(1, false), 2, 720).video < 400_000)
+        // more people: never more for each, and all together no more than a good mobile line gives
+        for (thrift in listOf(false, true)) for (n in 1..31) {
+            assertTrue("$n", rates(n + 1, thrift).video <= rates(n, thrift).video && rates(n + 1, thrift).scale >= rates(n, thrift).scale)
+            if (n < 8) assertTrue("$n: ${rates(n, thrift).video * n}", rates(n, thrift).video * n <= 1_800_000)
+        }
     }
 }

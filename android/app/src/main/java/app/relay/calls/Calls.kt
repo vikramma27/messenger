@@ -76,6 +76,9 @@ class Seat(val who: String, val name: String, val avatar: String?) {
     var small by mutableStateOf(false)
     /** The size, in pixels of its longer side, of the largest picture of this phone that they show; 0: as large as it comes. */
     internal var want = 0
+    /** What their app can do in a call, as their signals say it ([CallSignal.can]). */
+    var can by mutableIntStateOf(0)
+        internal set
     val here get() = device != 0 && place != Place.GONE
 }
 
@@ -132,7 +135,15 @@ class Call(val id: String, val chat: String, val group: Boolean, val mine: Boole
     /** The small relay, once it was asked for, and when a better way was last looked for. */
     internal var extra: Turn? = null
     internal var sought = 0L
-    internal val filmless get() = offWifi || reserve
+    /** More people than a call with pictures may have: everybody's camera waits, and the voices go on. */
+    var crowded by mutableStateOf(false)
+        internal set
+    internal val filmless get() = offWifi || reserve || crowded
+    /** Somebody in the call has an older app: then its limits hold for all. */
+    val old get() = others.any { it.can < 1 }
+    /** How many people it may hold, and with how many of them there are pictures. */
+    val most get() = if (old) Calls.OLD_PEOPLE else Calls.PEOPLE
+    val films get() = if (old) Calls.OLD_VIDEO else Calls.VIDEO_PEOPLE
     /** What the note says of who does not see this phone. */
     internal var blind = ""
     /** It filmed when the call was put on hold, and films again afterwards. */
@@ -174,8 +185,9 @@ class TableAsk(val room: String, val secret: String, val kind: String, val by: S
 
 /** A call that goes on in a group without this phone: it can be joined. */
 @Immutable
-class Live(val call: String, val chat: String, val title: String, val avatar: String?, val people: List<String>, val video: Boolean, val at: Long, val until: Long) {
-    val full get() = people.size >= Calls.PEOPLE
+class Live(val call: String, val chat: String, val title: String, val avatar: String?, val people: List<String>, val video: Boolean, val at: Long, val until: Long, /** What the oldest app in it can do ([CallSignal.can]). */ val can: Int = 0) {
+    val most get() = if (can < 1) Calls.OLD_PEOPLE else Calls.PEOPLE
+    val full get() = people.size >= most
 }
 
 /** What a group may do: everybody in it rings this phone, or only contacts. */
@@ -247,7 +259,7 @@ interface Wire {
  * events is the order they came in. Signals travel as encrypted messages; the keys for sound and
  * pictures are part of them, which makes the media end-to-end encrypted as well.
  */
-class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { RtcStudio(it.app) }, private val outside: Outside = PhoneOutside(graph), private val relays: suspend (Engine, Boolean) -> Turn = { e, reserve -> e.net().turn(reserve) }) {
+class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { RtcStudio(it.app) }, private val outside: Outside = PhoneOutside(graph), private val relays: suspend (Engine, Boolean) -> Turn = { e, reserve -> e.net().turn(reserve) }, /** The way out for signals: to whom, what, in which group, how long it may wait, and the chat for one's own other phones. */ private val post: suspend (Engine, List<String>, CallSignal, String?, Long, String?) -> Unit = { e, to, x, group, ttl, sync -> e.express(to, x, group, ttl, sync) }) {
     /** What a call does to the rest of the phone: ringing, notifications, sound devices, the service. */
     interface Outside {
         val route: Route
@@ -311,7 +323,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         val open = e.tx { openCalls() }.filter { it.id != now.value?.id } // those of hidden chats too
         for (r in open) {
             e.chats.saveCall(r.copy(endedAt = maxOf(r.answeredAt, r.startedAt), end = if (r.answeredAt > 0) CallEnd.DONE else CallEnd.FAILED))
-            if (e.tx { chat(r.chat) }?.kind != ChatKind.GROUP) runCatching { e.express(listOf(r.chat), CallSignal(r.id, "hangup")) }
+            if (e.tx { chat(r.chat) }?.kind != ChatKind.GROUP) runCatching { post(e, listOf(r.chat), CallSignal(r.id, "hangup"), null, 60, null) }
         }
     }
 
@@ -321,12 +333,12 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
     private fun signal(c: Call, what: String, s: Seat? = null, sdp: String = "", ice: List<Ice> = emptyList(), people: List<String> = emptyList()): CallSignal {
         // A call from a game table rings with the table, so that the answering phone goes straight to its seat.
         val t = c.table?.takeIf { it.mine && it.seated && (what == "ring" || what == "again") }
-        return CallSignal(c.id, what, c.video, if (t != null) "seated" else sdp, ice, people, (s?.device ?: 0).toLong(), c.muted || c.held, (c.camera || c.sharing) && s?.unsent != true, t?.let { GameInvite(it.room, it.kind, it.secret) })
+        return CallSignal(c.id, what, c.video, if (t != null) "seated" else sdp, ice, people, (s?.device ?: 0).toLong(), c.muted || c.held, (c.camera || c.sharing) && s?.unsent != true, t?.let { GameInvite(it.room, it.kind, it.secret) }, CAN)
     }
 
     /** Sends and says whether it worked. A lost signal is repaired by the next attempt to connect. */
     private suspend fun send(c: Call, to: List<String>, x: CallSignal, ttl: Long = 60, sync: Boolean = false): Boolean = try {
-        if (to.isNotEmpty()) e.express(to, x, c.chat.takeIf { c.group }, ttl, c.chat.takeIf { sync })
+        if (to.isNotEmpty()) post(e, to, x, c.chat.takeIf { c.group }, ttl, c.chat.takeIf { sync })
         true
     } catch (x: CancellationException) { throw x } catch (_: Exception) { false }
 
@@ -361,7 +373,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
 
     /** Comes into a group call that goes on: those in it are asked to connect, as if this phone had answered a ring. */
     private suspend fun enter(l: Live, video: Boolean): String? {
-        if (l.full) return "This call is full. Up to $PEOPLE people can talk in one call."
+        if (l.full) return full(l.most, l.can < 1)
         val (item, names) = e.tx { chat(l.chat) to members(l.chat).filter { it != me.id }.map { it to contact(it) } }
         if (item == null || item.left) { forget(l.chat); return "You are no longer in this group." }
         val c = Call(l.call, l.chat, true, false, l.people.first(), item.title, item.avatar, e.now(), l.video)
@@ -403,8 +415,8 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
     /** Adds people to a running call: those in it are told, then the new ones ring. */
     fun add(who: List<String>) {
         val c = now.value?.takeIf { it.stage != Stage.OVER && it.stage != Stage.ASKING } ?: return
-        val room = PEOPLE - 1 - c.others.size
-        if (room <= 0) { c.note = "The call is full. Up to $PEOPLE people can talk in one call."; return }
+        val room = c.most - 1 - c.others.size
+        if (room <= 0) { c.note = full(c.most, c.old); return }
         val new = who.filter { it != me.id }.take(room)
         scope.launch {
             val names = e.tx { new.map { it to contact(it) } }
@@ -429,7 +441,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         val c = now.value?.takeIf { it.stage == Stage.ASKING } ?: return
         c.stage = Stage.JOINING
         val asked = c.seats.filter { it.place != Place.GONE }
-        c.camera = video && asked.size < VIDEO_PEOPLE
+        c.camera = video && asked.size < c.films
         alarm?.cancel()
         begin(c)
         outside.answered(c)
@@ -510,10 +522,10 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
     fun resume() { val c = now.value?.takeIf { it.held } ?: return; outside.resume(c) { hold(false) } }
     fun camera(on: Boolean) {
         val c = now.value ?: return
-        if (on && c.others.size >= VIDEO_PEOPLE) { c.note = "Video works with up to $VIDEO_PEOPLE people"; return }
         if (on && c.sharing) share(null)
         c.wanted = false
         if (c.held) { c.filmed = on; c.note = if (on) "The camera starts when the call goes on." else ""; return }
+        crowd(c)
         if (on && c.filmless) { c.filmed = !c.filmed; c.note = if (c.filmed) later(c) else ""; tell(c); return }
         val ok = room?.camera(on, c.front) != false
         c.camera = on && ok
@@ -527,7 +539,8 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
     /** False, and the page says why, when no screen can be shared now: asked before Android asks its own question. */
     fun mayShare(): Boolean {
         val c = now.value ?: return false
-        if (c.filmless) c.note = if (c.offWifi) SHARE_ON_WIFI else SHARE_LATER
+        crowd(c)
+        if (c.filmless) c.note = if (c.offWifi) SHARE_ON_WIFI else if (c.reserve) SHARE_LATER else tooMany("Sharing", c.films, c.old)
         return !c.filmless
     }
 
@@ -543,7 +556,6 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
             return tell(c).let {}
         }
         if (!mayShare()) return
-        if (c.others.size >= VIDEO_PEOPLE) { c.note = "Sharing works with up to $VIDEO_PEOPLE people"; return }
         if (c.camera) { room?.camera(false, c.front); c.camera = false }
         val ok = room?.screen(grant) { scope.launch { share(null) } } == true
         c.sharing = ok
@@ -595,18 +607,26 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
     }
 
     /** Why the camera waits, and what brings it back. */
-    private fun later(c: Call) = if (c.offWifi) ON_WIFI else VOICES_ONLY
+    private fun later(c: Call) = if (c.offWifi) ON_WIFI else if (c.reserve) VOICES_ONLY else tooMany("Video", c.films, c.old)
+
+    /** Somebody came or left: with too many people the cameras wait, and they come back by themselves when there are fewer. */
+    private fun crowd(c: Call) {
+        val on = c.others.size >= c.films
+        if (on == c.crowded || c.stage == Stage.OVER) return
+        c.crowded = on
+        if (c.stage != Stage.ASKING) pictures(c)
+    }
 
     /** Whether this phone may film has changed, or why it may not. */
     private fun pictures(c: Call) {
         if (c.filmless) {
-            if (c.sharing) { share(null); c.note = "Your screen is no longer shared: " + if (c.offWifi) "video only on Wi-Fi." else "this connection only has room for voices." }
+            if (c.sharing) { share(null); c.note = "Your screen is no longer shared: " + if (c.offWifi) "video only on Wi-Fi." else if (c.reserve) "this connection only has room for voices." else "there are too many people for pictures." }
             if (c.camera) { room?.camera(false, c.front); c.camera = false; c.filmed = true; c.note = later(c) }
-            else if (c.filmed && c.note in WAITING) c.note = later(c)
+            else if (c.filmed && waits(c.note)) c.note = later(c)
             unseen(c)
             tell(c)
         } else {
-            if (c.note in WAITING) c.note = ""
+            if (waits(c.note)) c.note = ""
             if (!c.filmed || c.held) return
             c.filmed = false
             // Nobody looks at the page: the camera waits until somebody does.
@@ -715,7 +735,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
 
     // ---- signals
 
-    private suspend fun take(x: Event.Call) {
+    internal suspend fun take(x: Event.Call) {
         val s = x.signal
         if (s.what == "live") return heardLive(x)
         waiting.value?.takeIf { it.id == s.call }?.let { return waitingSignal(x, it) }
@@ -728,11 +748,14 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         if (c == null) { if ((s.what == "accept" || s.what == "offer") && (s.device != 0L || e.tx { call(s.call) } != null)) express(x, "hangup"); return }
         val seat = c.seats.find { it.who == x.from } ?: newcomer(c, x) ?: return
         if (s.what in ENDS && seat.device != 0 && x.device != seat.device) return // another phone of theirs, which is not the one in this call
+        seat.can = s.can
         when (s.what) {
             "ringing" -> if (seat.place == Place.ASKED) seat.place = Place.RINGING
             "accept", "here" -> {
                 if (c.stage == Stage.ASKING) { seat.device = x.device; return } // they are in; this phone has not answered yet
-                if (c.others.count { it.who != x.from } >= PEOPLE - 1) return express(x, "full")
+                val rest = c.others.filter { it.who != x.from }
+                // An older app in the call, or this one that comes, keeps it to six: it would send the seventh away by itself.
+                if (rest.size >= (if (s.can < 1 || rest.any { it.can < 1 }) OLD_PEOPLE else PEOPLE) - 1) return express(x, "full")
                 seat.camera = s.camera; seat.muted = s.muted
                 join(c, seat, x.device)
                 if (leads(seat)) offer(c, seat, false) else if (s.what == "accept") send(c, listOf(seat.who), signal(c, "here", seat))
@@ -777,7 +800,8 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
             "unreachable" -> { leave(seat); settle(c, CallEnd.FAILED, apart(c)) }
             "reject" -> { leave(seat); settle(c, CallEnd.DECLINED, if (c.many) "Nobody could join" else "Declined") }
             "busy" -> { leave(seat); settle(c, CallEnd.UNANSWERED, if (c.many) "Nobody could join" else "On another call") }
-            "full" -> end(c, CallEnd.FAILED, "The call is full")
+            // Only who is just coming is sent away. Whoever is in the call already stays, whatever an older app that comes thinks of the number.
+            "full" -> if (c.since == 0L) { val there = c.others.map { it.who }; scope.launch { send(c, there, signal(c, "hangup")) }; end(c, CallEnd.FAILED, "The call is full") } else if (seat.place == Place.JOINING) { leave(seat); crowd(c) }
         }
     }
 
@@ -788,7 +812,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         return Seat(x.from, p.shown, p.avatar).also { c.seats += it }
     }
 
-    private suspend fun express(x: Event.Call, what: String) { runCatching { e.express(listOf(x.from), CallSignal(x.signal.call, what, device = x.device.toLong()), x.chat.takeIf { it != x.from }) } }
+    private suspend fun express(x: Event.Call, what: String) { runCatching { post(e, listOf(x.from), CallSignal(x.signal.call, what, device = x.device.toLong(), can = CAN), x.chat.takeIf { it != x.from }, 60, null) } }
 
     /** Another phone of this person took part. */
     private fun own(x: Event.Call, c: Call?) {
@@ -805,7 +829,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         if (x.from == me.id) { if (s.what == "accept" || s.what == "reject" || s.what == "busy") { stopWaiting(); record(w, if (s.what == "accept") CallEnd.ELSEWHERE else CallEnd.DECLINED, false) }; return }
         val seat = w.seats.find { it.who == x.from } ?: return
         when (s.what) {
-            "accept", "here", "ring", "again" -> seat.device = x.device
+            "accept", "here", "ring", "again" -> { seat.device = x.device; seat.can = s.can }
             "hangup", "missed" -> if (x.from == w.caller || w.seats.none { it.here && it.who != x.from }) { stopWaiting(); record(w, CallEnd.MISSED, true) }
         }
     }
@@ -823,7 +847,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         if (group && e.settings.value.groupRing == GroupRing.CONTACTS && who?.bond != Bond.FRIEND) return // the bar in the chat still shows the call
         val c = Call(s.call, chat, group, false, x.from, if (group) item!!.title else who?.shown ?: "Somebody", if (group) item!!.avatar else who?.avatar, x.at, s.video)
         names.forEach { (id, p) -> c.seats += Seat(id, p?.shown ?: "Somebody", p?.avatar) }
-        c.seats.find { it.who == x.from }?.device = x.device
+        c.seats.find { it.who == x.from }?.let { it.device = x.device; it.can = s.can }
         s.table?.let { t -> c.table = TableAsk(t.room, t.secret, t.game, c.seats.find { it.who == x.from }?.name ?: "Somebody", false, s.sdp == "seated") }
         val old = now.value?.takeIf { it.stage != Stage.OVER }
         if (e.now() - x.at > RING) return if (known) Unit else record(c, CallEnd.MISSED, true)
@@ -896,7 +920,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         told = key; toldAt = t
         scope.launch {
             val out = runCatching { e.tx { members(c.chat) } }.getOrDefault(emptyList()).filter { it != me.id && it !in inside }
-            send(c, out, signal(c, "live", people = inside), LIVE / 1000)
+            send(c, out, signal(c, "live", people = inside).copy(can = if (c.old) 0 else CAN), LIVE / 1000)
         }
     }
 
@@ -908,7 +932,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         if (old != null && old.call == s.call && old.at > x.at) return // an older word came late
         if (s.people.isEmpty()) { over += s.call; if (old?.call == s.call) forget(x.chat); return }
         if (s.call in over) return
-        live.value = live.value + (x.chat to Live(s.call, x.chat, item.title, item.avatar, s.people, s.video, x.at, SystemClock.elapsedRealtime() + LIVE + 30_000))
+        live.value = live.value + (x.chat to Live(s.call, x.chat, item.title, item.avatar, s.people, s.video, x.at, SystemClock.elapsedRealtime() + LIVE + 30_000, s.can))
         scope.launch { delay(LIVE + 31_000); prune() }
     }
 
@@ -1010,6 +1034,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         c.extra?.let { s.wire?.relay(it) }
         if (c.small) s.wire?.films(false)
         c.seats.forEach { it.wire?.fit(it.want); it.wire?.share(c.others.size, c.saving) }
+        crowd(c)
     }
 
     /** The caller waits as long for a connection as the answering phone, and then knows why it did not come. */
@@ -1051,6 +1076,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
 
     /** Ends the call when nobody is left who is in it or could still come. */
     private fun settle(c: Call, end: Int, note: String) {
+        crowd(c)
         if (c.others.isNotEmpty() || c.stage != Stage.ASKING && c.seats.any { it.place == Place.ASKED || it.place == Place.RINGING }) { restage(c); return tellLive(c) }
         end(c, if (c.answeredAt > 0) CallEnd.DONE else end, note)
     }
@@ -1109,8 +1135,19 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         private val ENDS = setOf("hangup", "unreachable", "reject", "busy")
         /** How long the one who set a table reads who comes to it. */
         const val NEWS = 8_000L
-        const val PEOPLE = 6 // each phone sends to every other one, so more would drown a mobile connection
-        const val VIDEO_PEOPLE = 4
+        /** How many people a call holds, and with how many of them there are pictures. Each phone sends to every other one: whoever is silent sends almost nothing, and a picture is made once for all. */
+        const val PEOPLE = 32
+        const val VIDEO_PEOPLE = 8
+        /** The same while an app of version 1.1.0 or older is in the call. */
+        const val OLD_PEOPLE = 6
+        const val OLD_VIDEO = 4
+        /** What this app can do in a call ([CallSignal.can]). */
+        const val CAN = 1
+        private const val OLDER = "somebody here has an older version of the app"
+        private fun full(most: Int, old: Boolean) = "This call is full. " + if (old) "Up to $most people can talk, because $OLDER." else "Up to $most people can talk in one call."
+        internal fun tooMany(what: String, most: Int, old: Boolean) = "$what works with up to $most people" + if (old) ", because $OLDER." else if (what == "Video") ". It comes back when there are fewer." else "."
+        /** The page only says why the camera waits: it goes when the camera may film again. */
+        internal fun waits(note: String) = note in WAITING || " works with up to " in note
         /** How long word of a group call is good for, and how often it is repeated. */
         const val LIVE = 300_000L
         const val LIVE_EVERY = 240_000L

@@ -258,7 +258,12 @@ class OutsideEdgesTest {
         assertFalse(c.sharing)
         repeat(4) { n -> c.seats += Seat("guest-$n", "Guest $n", null).also { it.place = Place.ON; it.device = 1 } }
         rule.runOnUiThread { bench.graph.calls.share("yes") }
-        assertEquals("Sharing works with up to 4 people", c.note)
+        assertEquals("Sharing works with up to 4 people, because somebody here has an older version of the app.", c.note)
+        assertFalse(c.sharing)
+        c.seats.forEach { it.can = 1 }
+        repeat(3) { n -> c.seats += Seat("late-$n", "Guest $n", null).also { it.place = Place.ON; it.device = 1; it.can = 1 } }
+        rule.runOnUiThread { bench.graph.calls.share("yes") }
+        assertEquals("Sharing works with up to 8 people.", c.note)
         assertFalse(c.sharing)
         assertEquals(Stage.ON, c.stage)
     }

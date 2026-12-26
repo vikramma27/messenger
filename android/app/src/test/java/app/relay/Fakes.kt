@@ -106,6 +106,8 @@ class FakeOutside : Calls.Outside {
     /** What the service answers when a call asks for a relay (true: for the small one); null: the service of the tests is asked. */
     @Volatile var relays: ((Boolean) -> Turn)? = null
     val asked = java.util.concurrent.CopyOnWriteArrayList<Boolean>()
+    /** Takes the signals of the calls instead of the service: for calls with people who are only pretended. */
+    @Volatile var post: (suspend (List<String>, app.relay.core.CallSignal) -> Unit)? = null
     override val route = Route()
     val log = ArrayList<String>()
     override var sim = false
