@@ -24,6 +24,7 @@ def home(pkg):
     for _ in range(4):
         if find('Assistant', exact=True) and not find('Back', exact=True):
             n = [x for x in nodes() if x[3][3] > emu.high() * 0.88 and x[3][1] > emu.high() * 0.75 and (x[1].startswith('Chats') or x[2].startswith('Chats'))]
+            if not n: wide = max(x[3][2] for x in nodes()); n = [x for x in nodes() if x[3][2] < wide * 0.2 and (x[1].startswith('Chats') or x[2].startswith('Chats'))] # on a tablet the pages stand in a bar at the left
             if n: b = n[-1][3]; sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(0.8)
             return
         back(); front(pkg)

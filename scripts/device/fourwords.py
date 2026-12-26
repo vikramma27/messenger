@@ -263,10 +263,14 @@ def timer():
     print('the timer said', told, 'and the app guessed after', took, flush=True); shot('f-timer-out'); assert took, f'nobody guessed for whoever let the time run out: {told}'
     assert 24 < took < 50, f'the app guessed after {took:.0f} seconds'
     assert any('10 seconds left' in x for t in told for x in t[1]) or any('5 seconds left' in x for t in told for x in t[1]), f'the end of the time was not told: {told}'
-    time.sleep(3); loom, c, w = look(); print('after it:', w[:500], flush=True); shot('f-timer-after'); before = mine(loom); got = choose(A)
-    if got and write(got[1], got[2]):
-        send(); time.sleep(3); n = nodes(); loom = look(n)[0]; print('my own guess:', loom[:400], [x[2] for x in n if 'seconds' in (x[2] or '')], flush=True); shot('f-timer-mine')
-        assert mine(loom) > before or hand(loom) != hand(got[2]) or not hand(loom), loom
+    time.sleep(3); loom, c, w = look(); print('after it:', w[:500], flush=True); shot('f-timer-after')
+    for k in range(12): # the computer may be quicker, and between two words nobody can guess
+        loom, c, w = seen = look(); assert not over(w), 'the computer had all four words before one guess of mine'; got = choose(A, k, seen)
+        if not got or not write(got[1], got[2]): time.sleep(1.5); continue
+        before = mine(got[2]); send(); time.sleep(3); n = nodes(); loom = look(n)[0]; print('my own guess:', got[1], loom[:400], [x[2] for x in n if 'seconds' in (x[2] or '')], flush=True); shot('f-timer-mine')
+        assert mine(loom) > before or hand(loom) != hand(got[2]), loom; break
+    else: raise AssertionError('no guess of mine went out after the time had run out once')
+    time.sleep(8); shot('f-timer-quiet')
 
 def tablet():
     """A large screen, upright and lying down (started with a screen such as 1600x2560/320): two at the table play a whole game, the letters are large, the end is seen both ways."""
