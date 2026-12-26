@@ -63,6 +63,11 @@ export interface Game {
   shown?(): number;
   /** A sensible legal action (raw JSON text) for computer players and timeouts, or null. [late]: for a person whose time is up. */
   auto(seat: number, late?: boolean): string | null;
+  /**
+   * Only where a turn whose time is up goes to the next one without a move: what happens then. Without it [auto] moves for them.
+   * Throws when it is not their turn.
+   */
+  late?(seat: number): GameEvent[];
   /** Only where typing is seen: a computer player starts to type what auto will then send; the number of the sign, or null if it does already. */
   prepare?(seat: number): number | null;
   /** What a computer player is typing right now (the number of the sign), or null. */

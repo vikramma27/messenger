@@ -87,6 +87,7 @@ private const val BACK = 420L
 private const val NEXT = 160L
 internal const val QUEEN_TIE = 900L
 private const val LAMP = 900L
+private const val LATE = 450L
 
 internal class RosePlan(t: Table) {
     val after = RoseTable(t.game ?: JsonObject(emptyMap()))
@@ -205,6 +206,7 @@ internal class RosePlan(t: Table) {
             beats += Beat(tieAt + 100, R.raw.pluck, 1.2f, 0.6f, if (mine) Tap.LOCK else null)
             beats += Beat(tieAt + 420, R.raw.pluck, 1.6f, 0.5f)
         }
+        if (events.any { it.type == "time_up" }) x = maxOf(x, LATE) // nobody shot: a moment for the eye, then the turn walks on
         events.firstOrNull { it.type == "gameOver" }?.let {
             overAt = x; x += LAMP
             val won = t.game?.obj("result")?.let { r -> if ("winners" in r) t.you in r.ints("winners") else r.int("winner") == t.you } == true && t.you >= 0

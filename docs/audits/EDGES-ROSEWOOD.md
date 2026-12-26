@@ -33,7 +33,9 @@ seen, the hand, what is said, and the table with its people. App tests are in `R
 | A saved game contradicts itself (two coins in one place, a coin nowhere, a queen covered by nobody) | refused instead of played on | carrom.test.ts: a state that cannot be is refused |
 | The service starts anew at any moment | every state comes back as it was | carrom.test.ts: every state comes back as it was |
 | A shot takes six seconds to be seen, and the next has fifteen | the next time, and the app's own shot, begin when it has been seen | carrom.test.ts: the next turn's time and the computer's shot wait until the shot was seen; the live aim passes |
-| The time is up | the app shoots once in that name, and the table says so | carrom.test.ts: when the time is up the app shoots for them, once, and the table says so; `RosewoodTableTest.whenMyTimeIsUpTheAppShootsForMe` |
+| The time is up | nobody shoots, the turn goes to the next one at once; after three in a row the app plays | carrom.test.ts: when the time is up the turn goes to the next one at once, without a shot; who misses three in a row is played for; `RosewoodTableTest.whenMyTimeIsUpTheTurnPassesOn` |
+| The time is up while the queen waits for her cover | she goes back to the middle, the turn passes | carrom.test.ts: the time is up while the queen waits to be covered: she goes back, and the turn passes |
+| A coin falls with two seconds left on the clock | the clock stands full while the shot is seen, then the whole time runs | `RingTest.aNewTurnOfMineHasItsWholeTime`, `RingTest.aNewTurnOfTheOtherHasItsWholeTime`, `RingTest.aNewTurnHasItsWholeTimeWithoutMovement` |
 | A live aim with a number that means nothing | not passed on | carrom.test.ts: the next turn's time and the computer's shot wait until the shot was seen; the live aim passes |
 
 ## The shot as it is seen

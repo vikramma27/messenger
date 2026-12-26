@@ -180,12 +180,14 @@ class RosewoodTableTest {
     }
 
     /** The time is up in my turn: the app shoots in my name, and the table says so. */
-    @Test fun whenMyTimeIsUpTheAppShootsForMe() {
+    @Test fun whenMyTimeIsUpTheTurnPassesOn() {
         timers("CLOCK_SECOND_MS" to "100", "CLOCK_ALLOWANCE_MS" to "200", "COUNT_IN_MS" to "0")
         val t = game(clock = 15); go(Page.Game(t.id)); other.e.net().at(t.id)
-        until("a shot without a touch", 30) { table(t.id).rev > t.rev }
-        val shot = rule.work { e.net().room(t.id) }
-        assertTrue("shot in my name", shot.seats.orEmpty()[0].played > 0)
+        until("it is Contact's turn without a touch", 30) { table(t.id).rev > t.rev }
+        val g = table(t.id)
+        assertTrue("nobody shot", g.events.orEmpty().none { it.type == "shot" } && g.game!!.ints("lying").size == 57)
+        assertTrue("it passed on", g.seats.orEmpty()[0].played > 0)
+        until("said in words") { "time ran out" in rule.words() }
     }
 
     /** Somebody leaves a table of three: what they won stays in their net, the others play on. */

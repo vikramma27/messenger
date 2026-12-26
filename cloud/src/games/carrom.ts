@@ -228,6 +228,18 @@ export class CarromGame implements Game {
     return ev;
   }
 
+  /** The time is up: nobody shoots, and the turn passes at once. A queen that was still to be covered goes back to the middle. */
+  late(seat: number): GameEvent[] {
+    const s = this.s;
+    if (s.over) throw ErrOver;
+    if (seat !== s.turn) throw ErrNotYourTurn;
+    const ev: GameEvent[] = [{ type: "time_up", seat }];
+    if (s.at[QUEEN] === seat && !s.covered) this.back(QUEEN, "queen", seat, ev);
+    s.shown = 0;
+    this.pass();
+    return ev;
+  }
+
   private hasPowder(seat: number): boolean {
     return this.s.twist && !this.s.used[seat];
   }

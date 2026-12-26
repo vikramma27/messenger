@@ -352,6 +352,7 @@ fun Rosewood(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
     val my = doer == me && me >= 0
     val pocketed = events.filter { it.type == "pocket" }
     val said = if (reel.playing && !plan.quiet) (if (my) "The striker is on its way." else "$who ${if (plan.powder) "powders the board and shoots" else "shoots"}.") else buildList {
+        events.firstOrNull { it.type == "time_up" }?.let { add(if (it.seat == me) "Your time ran out." else "${nameAt(names, it.seat)}'s time ran out.") }
         val back = events.filter { it.type == "back" }.map { it.d.str("why") }
         val foul = events.any { it.type == "foul" }
         val own = pocketed.count { it.d.int("coin") != 0 && it.d.int("to") == doer }
@@ -703,7 +704,7 @@ private const val START = "Slide the striker, pull back, let go."
 internal fun rosewoodRules(twist: Boolean): List<String> = listOfNotNull(
     "Flick the large striker from your line and send your coins into the four pockets. Slide the striker along the line, pull it back like a sling and let go. The further you pull, the harder it shoots. Pull back to the start to change your mind.",
     "Two people: one has the pale coins, the other the dark ones. The first with all nine in the net wins. Three or four people: every coin counts for whoever pockets it, and the most points win when the board is empty.",
-    "Pocket a coin of your own and you shoot again. If not, the next one shoots.",
+    "Pocket a coin of your own and you shoot again, with the whole time anew. If not, the next one shoots. When the time is up, the turn passes on.",
     "The rose coin is the queen. She counts only when you cover her: a coin of your own must fall in the same shot or in your next one. If not, she goes back to the middle. The last coin does not count before the queen is covered.",
     "If the striker falls in, everything of yours from that shot comes back, and one more coin as well. Whoever has none yet owes one.",
     "A coin counts ten points and the covered queen thirty.",

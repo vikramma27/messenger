@@ -162,7 +162,7 @@ fun PlayTab() {
 /** The line under a table in the list when there is something to say about it. */
 @Composable
 private fun noteOf(t: Table): String? = closing(LocalContext.current, t)
-    ?: t.seats?.getOrNull(t.you)?.takeIf { it.played > 0 && t.status == "playing" }?.let { "The app played for you" }
+    ?: t.seats?.getOrNull(t.you)?.takeIf { it.played > 0 && t.status == "playing" }?.let { if (t.kind == "carrom" && !it.auto) "Your time ran out" else "The app played for you" }
 
 private fun asOfWords(c: android.content.Context, at: Long) =
     if (android.text.format.DateUtils.isToday(at)) app.relay.ui.clock(c, at) else app.relay.ui.dayAndTimeIn(c, at)

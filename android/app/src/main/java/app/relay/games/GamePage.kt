@@ -489,6 +489,7 @@ private fun clockNote(kind: String, seconds: Int) = when {
     seconds == 0 -> "Nobody is hurried and the app never plays for anyone. If the table waits a whole day for somebody, the others can nudge them and the host can let the app play that turn."
     kind == FOUR -> "Each guess has $seconds seconds, for everybody on their own. When the time is up, the app guesses any word for that person. After three in a row it leaves the shared rows to the one who plays."
     kind == "words" -> "Each guess has $seconds seconds, for everybody on their own. When the time is up, the app guesses for that person."
+    kind == "carrom" -> "Every shot has its own time, also the one after a coin has fallen. When the time is up, the turn goes to the next player at once. After three in a row, the app plays for that person until they shoot again. Somebody without a connection gets their time when they are back."
     else -> "When the time is up, the app makes a simple move for that person and the table says so. After three in a row, the app plays for them at once until they move again. Somebody without a connection gets their time when they are back."
 } + if (seconds > 0) " Computer players have no timer." else ""
 
@@ -502,6 +503,7 @@ private fun news(t: Table, names: List<String>): List<String> {
             seats[i].auto && t.fourWords -> if (you) "Your time ran out. Touch the table to go on." else "$n does not answer. You play on."
             seats[i].auto -> if (you) "The app plays for you. Touch the table to go on yourself." else "The app plays for $n."
             t.kind == "words" -> if (you) "Your time ran out, so the app guessed for you." else "$n's time ran out, so the app guessed for them."
+            t.kind == "carrom" -> if (you) "Your time ran out. The turn passed on." else "$n's time ran out. The turn passed on."
             you -> "The app played for you."
             else -> "The app played for $n."
         }

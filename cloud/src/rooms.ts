@@ -194,7 +194,11 @@ export class Rooms {
       if (this.settle(r, now)) continue;
       let ev: GameEvent[];
       try {
-        ev = [...this.playedFor(r, seat), ...r.game.apply(seat, r.game.auto(seat, !r.seats[seat]!.bot))];
+        const s = r.seats[seat]!;
+        const told = this.playedFor(r, seat);
+        // Where a missed turn simply passes, it does so; who has missed so many that the app plays for them gets a move.
+        const passes = !s.bot && !s.left && r.game.late !== undefined && (s.missed ?? 0) < MISSES;
+        ev = [...told, ...(passes ? r.game.late!(seat) : r.game.apply(seat, r.game.auto(seat, !s.bot)))];
       } catch (e) {
         fault("automatic move failed", e, r.kind);
         ev = r.game.forfeit(seat); // never leave a table stuck

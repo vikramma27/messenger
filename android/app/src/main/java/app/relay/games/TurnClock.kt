@@ -106,6 +106,7 @@ internal val CLOCK_SIDE = 46.dp
 
 private const val PLUCK = 5      // the rush: the last five seconds
 private const val UP_MS = 1400L  // how long "time is up" stays
+private const val SAME = 1500L   // a word from the service that differs by more than this is about another turn
 private const val MEND = 400f    // a correction from the service is mended in over this long, never a jump
 
 private enum class Phase { COUNT, CALM, CLOSE, RUSH, UP }
@@ -131,7 +132,8 @@ fun TurnClock(now: ClockNow, kind: String, modifier: Modifier) {
     val start by rememberUpdatedState(if (now.opens > 0) now.left - now.opens else Long.MAX_VALUE) // what is left when the count-in is over
     val clock = remember { Shuttle() }
     LaunchedEffect(now) { // each word from the service starts it again, also when the next turn has exactly the same time
-        clock.arrive(now.left)
+        // More than a turn is left: a new turn has begun, and its move is still being watched. That is never the old time mended.
+        clock.arrive(now.left, anew = now.left > total)
         if (now.left > total) {
             // The count-in, and the moment to watch the last move: nothing is woven yet, so no frame runs for it.
             var f = clock.frame
@@ -237,9 +239,10 @@ private class Shuttle {
     private var left0 = 0L
     private var off0 = 0L
     private var first = true
-    fun arrive(left: Long) {
+    /** [anew]: another turn. Else a word about the same one: a small difference is mended in, a large one is another turn too. */
+    fun arrive(left: Long, anew: Boolean = false) {
         val was = rest(frame)
-        off0 = if (t0 >= 0 && was > 0) was - left else 0 // only a running clock is mended: one that is up starts anew, or it would end at once
+        off0 = if (!anew && t0 >= 0 && was > 0 && kotlin.math.abs(was - left) <= SAME) was - left else 0 // one that is up starts anew, or it would end at once
         if (t0 >= 0) first = false
         left0 = left; t0 = -1
     }
