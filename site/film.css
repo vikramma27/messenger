@@ -196,7 +196,7 @@ summary { min-height: 48px; display: inline-flex; align-items: center; cursor: p
 .film .line i, .film .line b { display: block; }
 .film .line i { font-style: normal; transform-origin: 50% 100%; }
 .film .line b { position: absolute; left: 50%; bottom: 0; width: .17em; margin-left: -.085em; border-radius: .1em; transform: scaleY(0); transform-origin: 50% 100%; }
-.film .carried { position: absolute; inset: auto var(--gut) 9svh; margin: 0 auto; text-align: center; font-size: 17px; }
+.film .carried { position: absolute; inset: auto var(--gut) max(9svh, 92px); margin: 0 auto; text-align: center; font-size: 17px; }
 
 /* The reel: one phone, turned by the thread */
 .film .reel .hold { perspective: 1700px; }
@@ -220,6 +220,7 @@ summary { min-height: 48px; display: inline-flex; align-items: center; cursor: p
 .film .cloth-of svg { width: min(76%, 25svh); height: auto; margin-bottom: auto; }
 .film .hung .cloth-of { padding: 0; }
 .film .hung img { height: 100%; object-fit: cover; object-position: top; }
+/* A flag is as long as its width asks for (1.364, 1.152, .983): there the hem runs between the words of all seven pictures, not through one */
 /* A board whose pieces lie low in the picture: where the flag is short, the picture hangs higher, so that the hem never cuts the pieces */
 .film .low img { object-position: 0 calc(var(--w) * -.84 * var(--up, 0)); }
 .film .parade .copy { position: absolute; left: var(--gut); right: var(--gut); bottom: max(11svh, 92px); margin: 0; }
@@ -244,7 +245,7 @@ summary { min-height: 48px; display: inline-flex; align-items: center; cursor: p
 @media (min-aspect-ratio: 5/4) {
   .film .shot .copy { left: var(--gut); top: 50%; width: min(44vw, 640px); }
   .film .device { height: min(78svh, 820px); right: 13vw; top: 11svh; }
-  .film .cloth-of { height: min(46svh, 440px); }
+  .film .cloth-of { height: min(46svh, var(--w) * .983); }
   .film .low { --up: .2136; }
   .film .parade .copy { display: grid; grid-template-columns: 1.1fr 1fr; column-gap: 5vw; align-items: end; }
   .film .parade .copy > * { margin: 0; }
@@ -260,16 +261,23 @@ summary { min-height: 48px; display: inline-flex; align-items: center; cursor: p
   .film .shot h2 { font-size: min(9.6vw, 46px); }
   .film .device { width: min(60vw, 36svh); left: 50%; margin-left: calc(min(60vw, 36svh) / -2); bottom: -15svh; }
   .film .giant { font-size: 58vw; top: 66%; }
-  .film .cloth-of { height: min(43svh, 350px); }
+  .film .cloth-of { height: calc(var(--w) * 1.364); }
   .film .parade .copy > * + * { margin-top: 10px; }
   .film .parade .copy .big { font-size: 17px; }
   .film .parade .copy .fine { font-size: 15px; line-height: 1.4; }
   .film .float { min-height: 48px; padding-inline: 20px; font-size: 16px; }
   .bar nav a[href="#sealed"] { display: none; }
 }
-@media (max-height: 720px) and (max-aspect-ratio: 5/4) {
-  .film .cloth-of { height: 36svh; }
+@media (min-aspect-ratio: 5/4) and (max-aspect-ratio: 7/4), (min-aspect-ratio: 5/4) and (min-height: 860px) {
+  .film .cloth-of { height: min(46svh, var(--w) * 1.152); }
+}
+/* A phone whose browser keeps its address bar: shorter flags, so that the words below keep their room */
+@media (max-height: 800px) and (max-aspect-ratio: 5/4) {
+  .film .cloth-of { height: min(36svh, 230px); }
   .film .low { --up: .346; }
+  .film .device { bottom: -20svh; }
+}
+@media (max-height: 720px) and (max-aspect-ratio: 5/4) {
   .film .parade .copy { bottom: 82px; }
   .film .parade .copy h2 { font-size: 32px; }
   .film .overture .small { display: none; }
