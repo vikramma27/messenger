@@ -375,7 +375,8 @@ class PhoneOutside(private val graph: Graph) : Calls.Outside {
 
     private fun page(act: String) = PendingIntent.getActivity(app, act.hashCode(), Calls.intent(app, act), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     private fun tell(act: String) = PendingIntent.getService(app, act.hashCode(), Intent(app, CallService::class.java).setAction(act), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-    private fun person(name: String, look: Look) = Person.Builder().setName(name.ifBlank { "Contact" }).setIcon(look.icon).setImportant(true).build()
+    /** Without a face (the first note of a call, made before the database answers) it is the app's sign: Android would write a letter of its own. */
+    private fun person(name: String, look: Look) = Person.Builder().setName(name.ifBlank { "Contact" }).setIcon(look.icon ?: IconCompat.createWithResource(app, R.mipmap.launcher_round)).setImportant(true).build()
 
     /** Android's own look of a call, in the colours of the app as far as Android takes them: it is what keeps a call at the top, and from being swiped away. */
     private fun incoming(who: Person, no: String, yes: PendingIntent) = NotificationCompat.CallStyle.forIncomingCall(who, tell(no), yes).setAnswerButtonColorHint(Day.success.toArgb()).setDeclineButtonColorHint(Day.danger.toArgb())

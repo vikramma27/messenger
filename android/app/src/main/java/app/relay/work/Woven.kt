@@ -213,15 +213,14 @@ class Woven(private val app: Context, channel: String) : NotificationCompat.Buil
 
     private fun ring(all: List<Press>, layout: Int, tall: Boolean = false) = views(layout).apply {
         val small = layout == R.layout.woven_call_small
-        head(this, false, 84)
+        head(this, false, 84, grow = if (small) 1f else Drawn.MOST)
         setInt(R.id.woven_cloth, "setImageLevel", dye)
-        val room = !(small && scale > 1.35f)
         val from = since
-        // Letters larger than those of the name would leave no room for what the call is.
-        for (id in listOf(R.id.woven_words, R.id.woven_clock)) setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_PX, Drawn.fitted(app, "", 14f, 1.4f, 0))
+        // Letters larger than those of the name would leave no room for what the call is; in the small content there is room for both lines at their usual size only.
+        for (id in listOf(R.id.woven_words, R.id.woven_clock)) setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_PX, Drawn.fitted(app, "${words ?: ""}${if (from != null) " · 0:00:00" else ""}", 14f, if (small) 1f else 1.4f, room(84, false)))
         setInt(R.id.woven_words, "setMaxLines", if (tall && scale > 1.35f) 2 else 1)
-        show(R.id.woven_words, room && from == null && !words.isNullOrEmpty()); setTextViewText(R.id.woven_words, words ?: "")
-        show(R.id.woven_clock, room && from != null)
+        show(R.id.woven_words, from == null && !words.isNullOrEmpty()); setTextViewText(R.id.woven_words, words ?: "")
+        show(R.id.woven_clock, from != null)
         setChronometer(R.id.woven_clock, from ?: SystemClock.elapsedRealtime(), words?.let { it.toString().replace("%", "%%") + " · %s" }, from != null)
         keys(this, all)
     }

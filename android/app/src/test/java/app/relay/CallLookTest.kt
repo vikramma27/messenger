@@ -81,7 +81,7 @@ class CallLookTest {
         rings()
         val n = note(call(Stage.ASKING)); val runs = note(call(Stage.ON))
         for (x in listOf(n, runs)) { assertNull("Android would not show it", x.contentView); assertNull(x.bigContentView); assertNull(x.headsUpContentView) }
-        for (x in listOf(n, n.publicVersion)) assertNotNull("a sign of the app, not a letter from Android", x.extras.getParcelable<android.app.Person>(Notification.EXTRA_CALL_PERSON)?.icon)
+        for (x in listOf(n, n.publicVersion, out.build(call(Stage.ON), ""))) assertNotNull("a sign of the app, not a letter from Android", x.extras.getParcelable<android.app.Person>(Notification.EXTRA_CALL_PERSON)?.icon)
         assertFalse("nobody is named on a locked screen", n.publicVersion.drawn(bench).any { "Host" in it } || n.publicVersion.extras.getParcelable<android.app.Person>(Notification.EXTRA_CALL_PERSON)?.name != "Contact")
         assertEquals(Day.success.toArgb(), n.extras.getInt(Notification.EXTRA_ANSWER_COLOR)); assertEquals(Day.danger.toArgb(), n.extras.getInt(Notification.EXTRA_DECLINE_COLOR))
         assertTrue("the running call wears the colour of its caller", runs.extras.getBoolean(Notification.EXTRA_COLORIZED)); assertFalse("not the one that rings: Android allows it to a service only", n.extras.getBoolean(Notification.EXTRA_COLORIZED))
@@ -108,6 +108,7 @@ class CallLookTest {
     @Config(sdk = [30], qualifiers = "w320dp-h568dp-xhdpi") @Test fun onASmallPhoneWithLargeLetters() {
         val r = bench.resources; r.configuration.fontScale = 2f; r.updateConfiguration(r.configuration, r.displayMetrics)
         fits(); sheet(bench, every(), "calls-small-largest-letters", false, 2f, 304)
+        assertEquals("the small one says it too", listOf("Host", "On hold", "End"), note(call(Stage.ON).also { it.held = true }).contentView.open(bench).said())
     }
 
     /** 92 dp are all that Android 8 gives a small notification, 148 dp one that comes down. */
