@@ -2,8 +2,11 @@ package app.relay.ui
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.BitmapRegionDecoder
 import android.graphics.ImageDecoder
+import android.graphics.Rect
 import android.graphics.drawable.Drawable
+import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -45,6 +48,20 @@ internal fun decode(open: () -> InputStream, side: Int, dots: Int = DOTS, longer
     val o = BitmapFactory.Options().apply { inSampleSize = maxOf(Integer.highestOneBit(maxOf(1, (if (longer) maxOf(w, h) else minOf(w, h)) / side)), thinning(w, h, dots)) }
     return open().use { BitmapFactory.decodeStream(it, null, o) }
 }
+
+/** Six small pieces of a picture, spread over it, as they look when it is made [w] x [h]; empty where this phone cannot open only a part of it. */
+internal fun pieces(open: () -> InputStream, w: Int, h: Int): List<Bitmap> = runCatching {
+    @Suppress("DEPRECATION") val d = open().use { if (Build.VERSION.SDK_INT >= 31) BitmapRegionDecoder.newInstance(it) else BitmapRegionDecoder.newInstance(it, false) } ?: return emptyList()
+    try {
+        val upright = (d.width > d.height) == (w > h); val k = d.width.toFloat() / if (upright) w else h // the file may lie on its side
+        val own = (PIECE * k).toInt(); val o = BitmapFactory.Options().apply { inSampleSize = Integer.highestOneBit(maxOf(1, k.toInt())) }
+        (0 until 6).mapNotNull { i ->
+            val x = ((d.width - own) * (0.2f + 0.6f * (i % 2))).toInt().coerceAtLeast(0); val y = ((d.height - own) * (0.15f + 0.35f * (i / 2))).toInt().coerceAtLeast(0)
+            d.decodeRegion(Rect(x, y, minOf(d.width, x + own), minOf(d.height, y + own)), o)?.let { b -> if (k <= 1f) b else Bitmap.createScaledBitmap(b, minOf(PIECE, b.width), minOf(PIECE, b.height), true) }
+        }
+    } finally { d.recycle() }
+}.getOrDefault(emptyList())
+private const val PIECE = 320
 
 /** The same for a picture that is in memory already, as large as it is, up to [dots]. Null when it is none, or no memory is left for it. */
 internal fun decode(b: ByteArray?, dots: Int = TINY): Bitmap? = b?.let { runCatching { decode({ it.inputStream() }, Int.MAX_VALUE, dots) }.getOrNull() }

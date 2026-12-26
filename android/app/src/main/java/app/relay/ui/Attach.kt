@@ -144,24 +144,26 @@ object Attach {
     /** About how many bytes a photo has as it usually goes, and in HD. [of]: when only a [part] of it is kept. */
     class Weight(val usual: Long, val best: Long) { fun of(hd: Boolean, part: Float = 1f) = ((if (hd) best else usual) * part.coerceIn(0f, 1f)).toLong() }
 
-    /** Found out with a small copy: opening a photo of 50 megapixels twice only to name a number would take longer than sending it. */
+    /**
+     * Found out with a few small pieces at the size they go in: opening a photo of 50 megapixels twice only to name a number would take longer than
+     * sending it, and a copy made small has lost the fine grain that takes most of the room.
+     */
     suspend fun weigh(c: Context, p: Picked): Weight? = withContext(Dispatchers.IO) {
         runCatching {
-            var whole = 0 to 0
-            val b = paper(sample(c, p.uri) { w, h -> whole = w to h })
-            fun of(hd: Boolean): Long { val (w, h) = fit(whole.first, whole.second, side(hd), least(hd)); return (pressed(b, hd, p.mime in SCREENS).size * Math.pow(w.toDouble() * h / (b.width.toDouble() * b.height), GROWS)).toLong() }
+            fun open() = c.contentResolver.openInputStream(p.uri) ?: throw FileNotFoundException("no file")
+            val whole = bounds(::open) ?: throw IOException("not an image"); val exact = p.mime in SCREENS
+            suspend fun of(hd: Boolean): Long {
+                val (w, h) = fit(whole.first, whole.second, side(hd), least(hd)); val dots = w.toLong() * h
+                val some = if (dots > SMALL) pieces(::open, w, h) else emptyList()
+                val all = some.ifEmpty { listOf(bitmap(c, p.uri, minOf(1024, side(hd)))) }.map(::paper)
+                val most = if (exact && w == whole.first && p.size > 0) p.size else Long.MAX_VALUE // kept to the dot it never takes more than it does now
+                return minOf(most, all.sumOf { pressed(it, hd, exact).size.toLong() } * dots / all.sumOf { it.width.toLong() * it.height })
+            }
             Weight(of(false), of(true))
         }.getOrNull()
     }
-    /** Twice the dots are not twice the bytes: a larger picture of the same thing has more even ground. */
-    private const val GROWS = 0.8
-
-    /** A small copy of a picture, and through [whole] how large the picture itself is. */
-    private suspend fun sample(c: Context, u: Uri, whole: (Int, Int) -> Unit): Bitmap {
-        fun open() = c.contentResolver.openInputStream(u) ?: throw FileNotFoundException("no file")
-        bounds(::open)?.let { whole(it.first, it.second) } ?: throw IOException("not an image")
-        return bitmap(c, u, 1024)
-    }
+    /** Up to so many dots the whole picture is tried. */
+    private const val SMALL = 700_000L
 
     /** How long a video is, in milliseconds; 0 when nobody can say. */
     suspend fun length(c: Context, u: Uri): Long = withContext(Dispatchers.IO) {

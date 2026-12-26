@@ -188,7 +188,7 @@ class PhotoWeightTest {
         rule.tap("Send")
         assertEquals("in HD every dot goes", 3000, wide(1))
         assertFalse("the setting for all stays as it was", e.settings.value.bestQuality)
-        rule.see("Message"); pick(u)
+        rule.see("Message"); pick(keep("wide.jpg", scene(3000, 2000))) // a file is taken for a photo of the app's own camera, and goes once it is sent
         rule.holds("the next sending starts as usual") { chip("Standard").fetchSemanticsNodes(false).isNotEmpty() }
         rule.tap("Send")
         assertEquals("the usual size", 2048, wide(2))
@@ -208,10 +208,11 @@ class PhotoWeightTest {
 
     /** What the button says must be about true, or nobody can choose by it. */
     @Test fun theSizeOnTheButtonIsAboutRight() {
-        val u = keep("wide.jpg", scene(3000, 2000))
-        val said = rule.work { Attach.weigh(app, Attach.look(app, u)) }!!
-        for (hd in listOf(false, true)) { val real = goes(u, hd).second.size; assertTrue("said ${said.of(hd)}, it is $real (HD: $hd)", said.of(hd) in real / 2..real * 2) }
-        assertTrue("HD is the larger one", said.best > said.usual)
-        assertEquals("half of the picture, about half of the bytes", said.usual / 2, said.of(false, 0.5f))
+        for ((name, b) in listOf("wide.jpg" to scene(3000, 2000), "tall.jpg" to scene(1500, 2600), "small.jpg" to scene(600, 400), "page.png" to screen(1080, 2340))) {
+            val u = keep(name, b); val said = rule.work { Attach.weigh(app, Attach.look(app, u)) }!!
+            for (hd in listOf(false, true)) { val real = goes(u, hd).second.size; println("$name HD $hd: said ${said.of(hd)}, it is $real"); assertTrue("$name: said ${said.of(hd)}, it is $real (HD: $hd)", said.of(hd) in real / 2..real * 2) }
+            assertTrue("$name: HD is not the smaller one", said.best >= said.usual)
+            assertEquals("half of the picture, about half of the bytes", said.usual / 2, said.of(false, 0.5f))
+        }
     }
 }
