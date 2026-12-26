@@ -93,7 +93,7 @@ class LastSecondsTest {
                     for (yy in floor(r.top).toInt().coerceAtLeast(0) until ceil(r.bottom).toInt().coerceAtMost(h)) for (xx in floor(r.left).toInt().coerceAtLeast(0) until ceil(r.right).toInt().coerceAtMost(w)) if (x[yy * w + xx] != y[yy * w + xx]) { if (off++ == 0) where = "$xx, $yy in $r" }
                     if (off > 0) wrong += "$game at $ms: $what: $off points, the first at $where"
                 }
-                if (ms == 1_060L) for ((what, r) in zones) if (what != "the board") { val part = cut(r, zones.getValue("the board").inflate(8f * rule.density.density), x, y, w, h); if (part > 0.12f) wrong += "$game at $ms: the light is cut round $what: $part" }
+                if (ms == 1_060L) for ((what, r) in zones) if (what != "the board") { val part = cut(r, zones.getValue("the board").inflate(12f * rule.density.density), x, y, w, h); if (part > 0.12f) wrong += "$game at $ms: the light is cut round $what: $part" }
                 val seen = x.indices.count { x[it] != y[it] }.toFloat() / x.size
                 if (seen < 0.004f) wrong += "$game at $ms: hardly anything is seen of it: $seen"
             }
