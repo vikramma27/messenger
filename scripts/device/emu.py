@@ -39,20 +39,23 @@ def start(avd=None, port=5580, face=None, memory=3072, ear=None):
         time.sleep(4)
     print(open(log, encoding='utf-8', errors='replace').read()[-1500:])
     sys.exit('did not boot')
-calmed = False # the movement was switched off for this visit, see nodes()
-def restless():
-    """Which windows keep telling a screen reader that something changed: the reading waits until nobody does for a second, and gives up after ten."""
-    import collections; n = collections.Counter()
-    try: said = sh('timeout 6 uiautomator events', ok=False, t=25)
-    except Exception as x: return [f'nobody can say ({type(x).__name__})']
-    for l in said.splitlines():
-        m = [re.search(k + r': ([^;\]]*)', l) for k in ('EventType', 'PackageName', 'ContentChangeTypes', 'ClassName')]
-        if m[0]: n[' '.join(x.group(1).strip(' []') for x in m if x)] += 1
-    return [f'{k} x {w}' for w, k in n.most_common(6)] or ['nobody said anything in 6 s', said[:200]]
+_sdk = None
+def dump():
+    """The page as a screen reader gets it. The tool waits until nothing on it changes for a second, and Android 9 tells it of every blink of the cursor in a text field, twice a
+    second: it gives up. So there the app is held still for the three seconds of the reading. Nobody touches it meanwhile, and Android waits five before it calls an app stuck."""
+    global _sdk
+    if _sdk is None: _sdk = int(sh('getprop ro.build.version.sdk', ok=False) or 0)
+    read = lambda c: adb('exec-out', c, raw=True, ok=False).decode('utf-8', 'replace')
+    if _sdk != 28: return read('uiautomator dump /dev/tty')
+    x = read('timeout 5 uiautomator dump /dev/tty')
+    m = re.search(r'mResumedActivity.*? (app\.[\w.]+)/', sh('dumpsys activity activities | grep mResumedActivity', ok=False)) if '<?xml' not in x else None # only our own app
+    pid = m and sh(f'pidof {m.group(1)}', ok=False).split()
+    if not pid: return x
+    try: return read(f'su 0 kill -STOP {pid[0]}; (sleep 3; su 0 kill -CONT {pid[0]}) & uiautomator dump /dev/tty')
+    finally: sh(f'su 0 kill -CONT {pid[0]}', ok=False)
 def nodes():
-    global calmed
     for _ in range(4):
-        x = adb('exec-out', 'uiautomator dump /dev/tty', raw=True, ok=False).decode('utf-8', 'replace')
+        x = dump()
         i, j = x.find('<?xml'), x.rfind('</hierarchy>')
         if i >= 0 and j > 0:
             out = []
@@ -67,9 +70,6 @@ def nodes():
             return out
         time.sleep(0.6)
     print('   the screen could not be read:', x.strip()[:200] or 'no answer', flush=True)
-    if 'idle state' in x and not calmed and int(sh('getprop ro.build.version.sdk', ok=False) or 99) <= 28: # Android 9 cannot read a page on which something moves all the time. Said aloud, because from here on the visit says nothing about movement.
-        calmed = True; print('   never at rest:', restless(), '; from here on this visit goes on without movement', flush=True)
-        sh('settings put global animator_duration_scale 0'); time.sleep(1.5); return nodes()
     return []
 def words(): return [n[0] for n in nodes() if n[0]]
 def high():
