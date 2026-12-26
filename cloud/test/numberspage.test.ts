@@ -34,7 +34,7 @@ const LARGE = { status: 200, json: sums(120, 48213) };
 const FEW = { status: 200, json: [release("1.0.0", 13, "2026-12-26"), release("videos-1", 40, "2026-12-26", "clip.mp4")] };
 const MANY = { status: 200, json: [["2.1.0", 81234, "2026-12-20"], ["2.0.0", 40021, "2026-11-02"], ["1.2.0", 9120, "2026-09-14"], ["1.1.1", 800, "2026-08-30"], ["1.1.0", 12, "2026-08-29"], ["1.0.1", 0, "2026-08-02"], ["1.0.0", 3112, "2026-07-01"]].map(([v, n, d]) => release(String(v), Number(n), String(d))) };
 
-interface Answer { status: number; json: unknown }
+interface Answer { status: number; json: unknown; after?: number }
 
 describe("the numbers page in a browser", { skip: CHROME ? false : "no Chrome here" }, () => {
   let http: Http, chrome: ChildProcess, ws: WebSocket, base = "";
@@ -64,10 +64,9 @@ describe("the numbers page in a browser", { skip: CHROME ? false : "no Chrome he
   ]);
   /** Opens the page anew; with a hash it is the owner's link. */
   const open = async (hash = `#${KEY}`): Promise<void> => {
-    await run("window.before = true"); // the page that is left, and the empty one between, are complete and not busy too
     await cmd("Page.navigate", { url: "about:blank" });
     await cmd("Page.navigate", { url: `${base}/numbers${hash}` });
-    await until("!window.before && location.pathname === '/numbers' && document.readyState === 'complete' && !document.querySelector('[aria-busy]')");
+    await until("document.readyState === 'complete' && !document.querySelector('[aria-busy]')");
   };
   const fresh = async (hash?: string): Promise<void> => {
     await cmd("Storage.clearDataForOrigin", { origin: base, storageTypes: "all" });
@@ -105,7 +104,8 @@ describe("the numbers page in a browser", { skip: CHROME ? false : "no Chrome he
       if (q.url !== "/v1/numbers") return void r.writeHead(404).end();
       if (service === "off") return void q.socket.destroy();
       const ok = q.headers.authorization === `Bearer ${KEY}`;
-      r.writeHead(ok ? service.status : 401, { "Content-Type": "application/json" }).end(JSON.stringify(ok ? service.json : { error: "unauthorized" }));
+      const now = service;
+      setTimeout(() => r.writeHead(ok ? now.status : 401, { "Content-Type": "application/json" }).end(JSON.stringify(ok ? now.json : { error: "unauthorized" })), now.after ?? 0);
     });
     await new Promise<void>((r) => http.listen(0, "127.0.0.1", r));
     base = `http://127.0.0.1:${(http.address() as AddressInfo).port}`;
@@ -140,6 +140,17 @@ describe("the numbers page in a browser", { skip: CHROME ? false : "no Chrome he
     ws?.close();
     chrome?.kill("SIGKILL");
     http?.close();
+  });
+
+  it("says that it is at work until the numbers are there", async () => {
+    [service, github] = [{ ...SMALL, after: 700 }, FEW];
+    await cmd("Storage.clearDataForOrigin", { origin: base, storageTypes: "all" });
+    await cmd("Page.navigate", { url: "about:blank" });
+    await cmd("Page.navigate", { url: `${base}/numbers#${KEY}` });
+    await until("document.readyState === 'complete' && document.getElementById('gate-title')?.textContent === 'One moment'");
+    assert.equal(await run("document.getElementById('main').getAttribute('aria-busy')"), "true", "still being fetched");
+    await until("!document.querySelector('[aria-busy]')");
+    assert.equal(await run("document.getElementById('all').hidden"), false, "not at work any more: the numbers are there");
   });
 
   it("takes the key out of the address, remembers it on this device, and forgets it when asked", async () => {
