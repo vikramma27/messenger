@@ -1,0 +1,102 @@
+package app.relay.games
+
+import android.content.Context
+import androidx.compose.ui.draw.CacheDrawScope
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageShader
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.PathOperation
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.asAndroidPath
+import androidx.compose.ui.graphics.asComposePath
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.unit.dp
+import androidx.core.content.res.ResourcesCompat
+import app.relay.R
+
+// Letters and numerals cut out of cloth, for the great moments: the shape, a border it is sewn on, a running stitch along its edge,
+// and a weave one can see. Everything is worked out once for its size; drawing it is a few paths.
+
+internal val CREAM = Color(0xFFFFF4DF)
+private val NIGHT = Color(0xFF1A130D)
+
+/** What is written or sewn on [cloth]: cream on dark cloth, nearly black on light. */
+internal fun inkOn(cloth: Color) = if (cloth.luminance() > 0.36f) NIGHT else CREAM
+
+/** [text] as one shape, [high] tall and no wider than [most], with its middle at 0, 0. */
+internal fun glyphs(context: Context, text: String, high: Float, most: Float = Float.MAX_VALUE): Path {
+    val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = ResourcesCompat.getFont(context, R.font.anek_tamil); textSize = 400f; setFontVariationSettings("'wght' 800, 'wdth' 115")
+    }
+    val p = android.graphics.Path(); paint.getTextPath(text, 0, text.length, 0f, 0f, p)
+    p.op(android.graphics.Path(p), android.graphics.Path.Op.UNION) // the letters of a font lie over themselves in places
+    val b = android.graphics.RectF(); p.computeBounds(b, true)
+    if (b.isEmpty) return Path()
+    val k = minOf(high / b.height(), most / b.width())
+    p.transform(android.graphics.Matrix().apply { setTranslate(-b.centerX(), -b.centerY()); postScale(k, k) })
+    return p.asComposePath()
+}
+
+/** A shape cut out of cloth: [face], the [border] it is sewn on, and the line of its [stitches]. */
+internal class Cut(val face: Path, val border: Path, val hem: Path, val stitches: Path, val dash: Stroke, val thin: Stroke)
+
+internal fun cutOut(context: Context, text: String, high: Float, on: CacheDrawScope): Cut {
+    val rim = high * 0.032f
+    val face = glyphs(context, text, high - 2 * rim)
+    /** The line round [face], [wide] to both sides, as a shape. */
+    fun line(wide: Float) = android.graphics.Path().also { out ->
+        android.graphics.Paint().apply { style = android.graphics.Paint.Style.STROKE; strokeWidth = 2 * wide; strokeJoin = android.graphics.Paint.Join.ROUND }.getFillPath(face.asAndroidPath(), out)
+    }.asComposePath()
+    val border = Path().apply { op(face, line(rim), PathOperation.Union) }
+    val stitches = Path().apply { op(face, line(high * 0.04f), PathOperation.Difference) }
+    val hem = Path().apply { op(face, stitches, PathOperation.Difference) }
+    val w = with(on) { maxOf(high * 0.012f, 1.6f.dp.toPx()) }
+    return Cut(face, border, hem, stitches, Stroke(w, cap = StrokeCap.Round, join = StrokeJoin.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(w * 4f, w * 3.2f))), Stroke(w * 0.5f))
+}
+
+/** Draws [cut] with its middle at 0, 0, sewn in the ink that shows on [color]. */
+internal fun DrawScope.cutCloth(cut: Cut, cloth: Brush, color: Color) {
+    val ink = inkOn(color); val k = cut.dash.width
+    translate(k * 1.6f, k * 3.4f) { drawPath(cut.border, Color.Black.copy(alpha = 0.2f)) }
+    translate(k * 0.8f, k * 1.8f) { drawPath(cut.border, Color.Black.copy(alpha = 0.34f)) }
+    drawPath(cut.border, ink)
+    drawPath(cut.face, cloth)
+    drawPath(cut.hem, Color.Black.copy(alpha = 0.15f))
+    drawPath(cut.stitches, ink, style = cut.dash)
+}
+
+/** Woven cloth in [color], coarse enough to be seen from afar. */
+internal fun weave(color: Color, on: CacheDrawScope): Brush {
+    val k = with(on) { 1.25f.dp.toPx() }.toInt().coerceAtLeast(1)
+    val n = 8 * k // two threads by two
+    val b = android.graphics.Bitmap.createBitmap(n, n, android.graphics.Bitmap.Config.ARGB_8888)
+    fun shade(f: Float) = Color((color.red * f).coerceIn(0f, 1f), (color.green * f).coerceIn(0f, 1f), (color.blue * f).coerceIn(0f, 1f)).toArgb()
+    for (y in 0 until n) for (x in 0 until n) {
+        val over = (x / (4 * k) + y / (4 * k)) % 2 == 0
+        val across = (if (over) y else x) % (4 * k) / (4f * k) // 0 to 1 over the thread that lies on top
+        val round = 1f - 4f * (across - 0.5f) * (across - 0.5f)
+        b.setPixel(x, y, shade((if (over) 0.80f else 0.74f) + 0.28f * round))
+    }
+    return ShaderBrush(ImageShader(b.asImageBitmap(), TileMode.Repeated, TileMode.Repeated))
+}
+
+/** A label [a] wide and [b] high round 0, 0, its short sides cut with zigzag scissors of teeth [tooth] deep. */
+internal fun zigzag(a: Float, b: Float, tooth: Float): Path = Path().apply {
+    val n = (b / (tooth * 1.5f)).toInt().coerceAtLeast(3)
+    moveTo(-a / 2, -b / 2); lineTo(a / 2, -b / 2)
+    for (i in 0 until n) { lineTo(a / 2 - tooth, -b / 2 + b * (i + 0.5f) / n); lineTo(a / 2, -b / 2 + b * (i + 1f) / n) }
+    lineTo(-a / 2, b / 2)
+    for (i in 0 until n) { lineTo(-a / 2 + tooth, b / 2 - b * (i + 0.5f) / n); lineTo(-a / 2, b / 2 - b * (i + 1f) / n) }
+    close()
+}

@@ -1,9 +1,5 @@
 package app.relay.games
 
-import android.media.AudioAttributes
-import android.media.AudioManager
-import android.media.SoundPool
-import android.os.PowerManager
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -11,8 +7,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -20,7 +14,6 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -31,7 +24,6 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.isSpecified
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -41,24 +33,18 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import app.relay.R
 import app.relay.core.Room as Table
-import app.relay.ui.Tap
 import app.relay.ui.Type
 import app.relay.ui.Ui
 import app.relay.ui.Whole
-import app.relay.ui.haptics
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.sin
-import kotlinx.coroutines.delay
 
 // The turn clock: the shuttle. Each turn a shuttle crosses the loom along the seam over the words of the table, laying a weft
 // thread in the dye of whose turn it is, over and under the warp; every warp thread is a second. Calm while it glides; in the
 // last third the warp ahead draws tight and stands taller; the last five warp threads are plucked one by one as the shuttle
-// passes them (a pulse, and on my own turn a tick and a touch). Time up: the reed beats the row in, a flash along the whole
+// passes them. What the whole room does in those seconds, and all sounds, are in Burn.kt. Time up: the reed beats the row in, a flash along the whole
 // width, and the word "Time". The light then walks to the next seat as at any handover.
 
 /**
@@ -105,8 +91,8 @@ internal val LocalStageKind = compositionLocalOf { "" }
 internal val CLOCK_SIDE = 46.dp
 
 private const val PLUCK = 5      // the rush: the last five seconds
-private const val UP_MS = 1400L  // how long "time is up" stays
-private const val SAME = 1500L   // a word from the service that differs by more than this is about another turn
+internal const val UP_MS = 1400L  // how long "time is up" stays
+internal const val SAME = 1500L   // a word from the service that differs by more than this is about another turn
 private const val MEND = 400f    // a correction from the service is mended in over this long, never a jump
 
 private enum class Phase { COUNT, CALM, CLOSE, RUSH, UP }
@@ -122,34 +108,13 @@ fun TurnClock(now: ClockNow, kind: String, modifier: Modifier) {
     val mine = now.mine
     val who = now.who
     val c = Ui.c
-    val context = LocalContext.current
-    val saver = remember { context.getSystemService(PowerManager::class.java)?.isPowerSaveMode == true }
-    val still = Ui.still || saver
-    val life = LocalLifecycleOwner.current.lifecycle
-    val tap = haptics()
+    val still = Ui.still // battery saver too
     val light = LocalStageLight.current.takeIf { it.isSpecified } ?: c.ink
     val whole = total.coerceAtLeast(1000L)
     val start by rememberUpdatedState(if (now.opens > 0) now.left - now.opens else Long.MAX_VALUE) // what is left when the count-in is over
-    val clock = remember { Shuttle() }
-    LaunchedEffect(now) { // each word from the service starts it again, also when the next turn has exactly the same time
-        // More than a turn is left: a new turn has begun, and its move is still being watched. That is never the old time mended.
-        clock.arrive(now.left, anew = now.left > total)
-        if (now.left > total) {
-            // The count-in, and the moment to watch the last move: nothing is woven yet, so no frame runs for it.
-            var f = clock.frame
-            clock.tick(f)
-            while (clock.rest(f) > total) { val wait = ((clock.rest(f) - total - 1) % 1000) + 1; delay(wait); f += wait; clock.tick(f) }
-            clock.arrive(clock.rest(f))
-        }
-        if (still) {
-            // Plain: the seconds only, once a second.
-            var f = clock.frame
-            clock.tick(f)
-            while (clock.rest(f) > -UP_MS) { val wait = ((clock.rest(f) % 1000) + 1000) % 1000 + 1; delay(wait); f += wait; clock.tick(f) }
-        } else {
-            while (true) { withFrameMillis { clock.tick(it) }; if (clock.rest(clock.frame) <= -UP_MS) break }
-        }
-    }
+    // One clock drives the whole stage; words that stand without a stage have their own.
+    val burn = LocalBurn.current ?: remember { Burn() }.also { Drive(it) }
+    val clock = burn.clock
     val secs by remember(whole) { derivedStateOf { shownSeconds(clock.rest(clock.frame), whole, start) } }
     val phase by remember(whole) {
         derivedStateOf {
@@ -170,17 +135,6 @@ fun TurnClock(now: ClockNow, kind: String, modifier: Modifier) {
             }
         }
     }
-    // My own turn only: in the rush a soft tick and a touch on each second, and one at the end; following the app's switches.
-    val pool = remember(mine) { if (mine) SoundPool.Builder().setMaxStreams(1).setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()).build() else null }
-    val pluck = remember(pool) { pool?.load(context, R.raw.pluck, 1) ?: 0 }
-    DisposableEffect(pool) { onDispose { pool?.release() } }
-    LaunchedEffect(secs, phase, mine) {
-        if (!mine || !life.currentState.isAtLeast(Lifecycle.State.RESUMED) || clock.fresh()) return@LaunchedEffect
-        val loud = context.getSystemService(AudioManager::class.java)?.ringerMode == AudioManager.RINGER_MODE_NORMAL
-        if (phase == Phase.RUSH && secs in 1..PLUCK) { tap.play(Tap.THRESHOLD); if (loud) pool?.play(pluck, 0.18f, 0.18f, 1, 0, 2f) }
-        if (phase == Phase.UP && secs == 0) { tap.play(Tap.LOCK); if (loud) pool?.play(pluck, 0.3f, 0.3f, 1, 0, 0.75f) }
-    }
-
     val fs = LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
     Box(modifier.clearAndSetSemantics { contentDescription = said; liveRegion = LiveRegionMode.Polite }) {
         Canvas(Modifier.fillMaxSize()) {
@@ -233,7 +187,7 @@ private fun DrawScope.ring(part: Float, dye: Color, line: Color, glow: Float, mi
 }
 
 /** The clock's time on the frame clock; holds no state of its own but the frame, which only the draw phase reads. */
-private class Shuttle {
+internal class Shuttle {
     var frame by mutableLongStateOf(0L)
     private var t0 = -1L
     private var left0 = 0L

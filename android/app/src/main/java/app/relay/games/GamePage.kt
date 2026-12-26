@@ -250,6 +250,7 @@ fun GamePage(room: String, secret: String) {
         } else Modifier)) { CompositionLocalProvider(
             // the clock counts from when the news was heard (clockOf does that with got)
             LocalReel provides reel, LocalTurnClock provides clockOf(t, connected, (t?.clock ?: 0) * 1000L), LocalTurnSeconds provides (t?.takeIf { it.status == "playing" }?.clock ?: 0),
+            LocalTurnMark provides t?.let { TurnMark(it.rev, it.seats.orEmpty().sumOf { s -> s.played }) },
             // Live: who has the table open, and what their hands are doing; my own hand is told to them.
             LocalHere provides (if (connected && t != null && t.here.isNotEmpty()) atTable(t) else null),
             LocalSigns provides liveHere,
