@@ -96,7 +96,11 @@ data class FileRow(
 }
 
 /** A [FileRow] as far as [Attic] needs it. */
-class AtticFile(val id: Long, val hash: String, val path: String?, val size: Long, val state: Int)
+class AtticFile(val id: Long, val hash: String, val path: String?, val size: Long, val state: Int, /** Of an own message, or a sticker this person kept. */ val mine: Boolean)
+/** A file that may leave this phone, and the number of its message. */
+class SpaceFile(@Embedded val file: FileRow, val number: Long, val at: Long, val chat: String)
+/** How many files of a kind are on this phone, and how many bytes they take. */
+class KindSize(val kind: Int, val bytes: Long, val count: Int)
 
 /**
  * A question for file [file]. [asked]: accounts. [yes], [no]: phones ("account.device") that have it or do not.
@@ -407,17 +411,30 @@ interface Dao {
     @Query("SELECT * FROM FileRow WHERE id=:id") fun file(id: Long): FileRow?
     @Query("SELECT * FROM FileRow WHERE message=:m ORDER BY id") fun files(m: String): List<FileRow>
     @Query("SELECT * FROM FileRow WHERE message=:m ORDER BY id") fun filesFlow(m: String): Flow<List<FileRow>>
-    @Query("SELECT f.* FROM FileRow f JOIN Message m ON m.guid=f.message WHERE f.path IS NOT NULL AND f.kind IN (1,3,4) AND m.at<:before") fun bigFiles(before: Long): List<FileRow>
     @Query("UPDATE FileRow SET state=:state WHERE id=:id") fun fileState(id: Long, state: Int)
     @Query("UPDATE FileRow SET wave=:wave WHERE id=:id") fun fileWave(id: Long, wave: String)
     @Query("UPDATE FileRow SET state=0 WHERE state=1") fun resetLoading()
     @Query("SELECT path FROM FileRow WHERE path IS NOT NULL") fun filePaths(): List<String>
     /** What belongs into the copy in the person's own cloud: not what is seen once, nor what goes by itself after a while. */
-    @Query("""SELECT id, hash, path, size, state FROM FileRow WHERE hash!='' AND once=0
+    @Query("""SELECT id, hash, path, size, state, (message='$SHELF' OR EXISTS(SELECT 1 FROM Message m WHERE m.guid=FileRow.message AND m.mine=1)) AS mine FROM FileRow WHERE hash!='' AND once=0
         AND (message='$SHELF' OR message IN (SELECT guid FROM Message WHERE deleted=0 AND timer=0))""") fun atticFiles(): List<AtticFile>
     @Query("SELECT COALESCE(MAX(id), 0) FROM Message") fun newest(): Long
-    /** What should have loaded by itself but did not, for example because the network went away. */
-    @Query("SELECT f.id FROM FileRow f JOIN Message m ON m.guid=f.message WHERE f.state IN (0,3) AND f.once=0 AND m.deleted=0 AND m.at>:after ORDER BY m.at DESC LIMIT 40") fun missing(after: Long): List<Long>
+    /**
+     * What [Space] may take off this phone when its copy in the cloud is whole: nothing that is starred, passes by itself or is seen once,
+     * and nothing that is still to be sent, to somebody or once more.
+     */
+    @Query("""SELECT f.*, m.id AS number, m.at AS at, m.chat AS chat FROM FileRow f JOIN Message m ON m.guid=f.message WHERE f.path IS NOT NULL AND f.state=2 AND f.once=0 AND f.hash!=''
+        AND f.kind IN (:kinds) AND m.deleted=0 AND m.timer=0 AND m.starred=0 AND m.at<:before AND (m.mine=0 OR m.state NOT IN (0,4)) AND (:hidden OR m.chat $SHOWN)
+        AND m.guid NOT IN (SELECT guid FROM Outbox) AND m.guid NOT IN (SELECT guid FROM Later) ORDER BY f.size DESC, f.id""") fun leaving(kinds: List<Int>, before: Long, hidden: Boolean): List<SpaceFile>
+    @Query("""SELECT f.*, m.id AS number, m.at AS at, m.chat AS chat FROM FileRow f JOIN Message m ON m.guid=f.message WHERE f.id=:id AND f.path IS NOT NULL AND f.state=2 AND f.once=0 AND f.hash!=''
+        AND m.deleted=0 AND m.timer=0 AND (m.mine=0 OR m.state NOT IN (0,4)) AND m.guid NOT IN (SELECT guid FROM Outbox) AND m.guid NOT IN (SELECT guid FROM Later)""") fun leavingOne(id: Long): SpaceFile?
+    @Query("SELECT kind, SUM(size) bytes, COUNT(*) count FROM FileRow WHERE path IS NOT NULL AND state=2 GROUP BY kind") fun kindsFlow(): Flow<List<KindSize>>
+    /** What came and went since [after], as far as it belongs into the copy in the cloud. */
+    @Query("SELECT COALESCE(SUM(f.size),0) FROM FileRow f JOIN Message m ON m.guid=f.message WHERE f.once=0 AND m.deleted=0 AND m.timer=0 AND m.at>:after AND (:all OR m.mine=1)") fun grown(after: Long, all: Boolean): Long
+    @Query("SELECT MIN(at) FROM Message") fun first(): Long?
+    @Query("DELETE FROM Kv WHERE substr(k, 1, 8)='${Space.CLEARED}' AND substr(k, 9) NOT IN (SELECT hash FROM FileRow WHERE state!=2)") fun dropCleared()
+    /** What should have loaded by itself but did not, for example because the network went away. Not what was taken off this phone to make room. */
+    @Query("SELECT f.id FROM FileRow f JOIN Message m ON m.guid=f.message WHERE f.state IN (0,3) AND f.once=0 AND m.deleted=0 AND m.at>:after AND f.hash NOT IN (SELECT substr(k, 9) FROM Kv WHERE substr(k, 1, 8)='${Space.CLEARED}') ORDER BY m.at DESC LIMIT 40") fun missing(after: Long): List<Long>
     @Upsert fun put(x: Ask)
     @Query("SELECT * FROM Ask WHERE file=:file") fun question(file: Long): Ask?
     @Query("SELECT Ask.* FROM Ask JOIN FileRow f ON f.id=file WHERE f.state=5 AND source!='' AND since<:before LIMIT 50") fun slowAsks(before: Long): List<Ask>

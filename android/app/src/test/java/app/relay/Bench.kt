@@ -306,3 +306,29 @@ fun halfKeys(keys: List<androidx.compose.ui.semantics.SemanticsNode>, density: F
         .map { "${name(it)}: ${it.boundsInRoot.height / density} of ${it.size.height / density} dp" }
     return if (k.size == 28) bad else bad + "${k.size} keys of 28"
 }
+
+/** One of the two cords of the clock, pulled to a value. The hour counts from 0 to 23, whatever the phone shows. */
+fun Rule.cord(name: String, value: Int) {
+    val m = hasContentDescription(name) and SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress)
+    try { waitUntil(20_000) { onAllNodes(m).fetchSemanticsNodes(false).isNotEmpty() } } catch (x: Throwable) { throw AssertionError("no cord \"$name\". There is: ${words()}", x) }
+    runOnUiThread { onAllNodes(m).fetchSemanticsNodes(false).last().config[SemanticsActions.SetProgress].action!!.invoke(value.toFloat()) }
+    waitForIdle()
+}
+
+/** How a day is called in the calendar. */
+fun Rule.dayName(d: java.time.LocalDate): String = app.relay.ui.named("EEEEdMMMMyyyy", d)
+
+/** A day in the open calendar, some months on if need be. Where there is no room for both, the day and the time have a tag each. */
+fun Rule.pick(d: java.time.LocalDate) {
+    see("Close")
+    if (onAllNodes(hasContentDescription("Later month")).fetchSemanticsNodes(false).isEmpty()) tap("Day")
+    see("Later month")
+    for (i in 0..24) { if (onAllNodes(hasContentDescription(dayName(d), substring = true)).fetchSemanticsNodes(false).isNotEmpty()) break; tap("Later month") }
+    tap(dayName(d))
+}
+
+fun Rule.pick(d: java.time.LocalDate, hour: Int, minute: Int) {
+    pick(d)
+    if (onAllNodes(hasContentDescription("Hour")).fetchSemanticsNodes(false).isEmpty()) tap("Time")
+    cord("Hour", hour); cord("Minute", minute)
+}

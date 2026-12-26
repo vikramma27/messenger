@@ -1,7 +1,6 @@
 package app.relay
 
 import android.app.AlarmManager
-import android.app.DatePickerDialog
 import android.app.NotificationManager
 import android.content.Intent
 import android.os.Looper
@@ -37,7 +36,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
-import org.robolectric.shadows.ShadowDialog
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.TimeZone
@@ -226,8 +224,8 @@ class TogetherEdgesTest {
         rule.tap("New reminder")
         rule.write("Remind me of", "Call the dentist")
         rule.tap("Save")
-        rule.waitUntil(10_000) { rule.waitForIdle(); ShadowDialog.getLatestDialog() is DatePickerDialog }
-        rule.runOnUiThread { ShadowDialog.getLatestDialog().cancel() }
+        rule.see("Later month")
+        rule.tap("Close"); rule.gone("Later month")
         rule.see("Call the dentist")
         assertTrue(rule.work { e.dao.remindersFlow().first() }.isEmpty())
     }
