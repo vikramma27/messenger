@@ -85,7 +85,7 @@ private fun FarSheet(f: FileRow, now: Straight.Now?, words: String, onClose: () 
                 Button("Go all the same", Modifier.fillMaxWidth()) { a.run { engine.straight.allow(f.id) }; onClose() }
             }
             Step.FULL -> Button("Free up space", Modifier.fillMaxWidth()) { onClose(); freeSpace(c) }
-            Step.NO_WAY -> Say("Some networks let no phone through to another. It tries again by itself; in the same Wi-Fi it works.", Type.body, color = Ui.c.text2)
+            Step.NO_WAY -> Say("Some networks let no phone through to another. It tries again by itself. In the same Wi-Fi at home it usually works.", Type.body, color = Ui.c.text2)
             else -> Unit
         }
         if (f.state != FileState.READY) {

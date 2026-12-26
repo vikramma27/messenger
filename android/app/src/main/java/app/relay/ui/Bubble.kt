@@ -621,15 +621,20 @@ private fun Pictures(x: MessageItem, all: List<FileRow>, t: Thread, bare: Boolea
         if (busy) Stop(x.message.guid) // a cross over the share: takes it back while it has not left this phone
         val word = when (f.state) { FileState.ASKED -> FILE_ASKED; FileState.GONE -> FILE_GONE; else -> null }
         if (word != null && all.size < 3 && !LocalActs.current.engine.straight.far(f.size)) Text(word, Modifier.align(Alignment.BottomCenter).padding(8.dp, 8.dp, 8.dp, 36.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 10.dp, vertical = 4.dp).clearAndSetSemantics { }, color = Color.White, style = Type.meta)
-        if (!busy && all.size < 3) FarLine(x.message, f, Color.White, Modifier.align(Alignment.BottomStart).padding(8.dp, 8.dp, 8.dp, if (bare) 40.dp else 8.dp).clip(Shape.l).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 12.dp))
         if (f.state == FileState.READY && !busy && f.kind == FileKind.VIDEO) Box(Modifier.size(52.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.5f)), Alignment.Center) { Glyph(R.drawable.ic_play_arrow, tint = Color.White, label = "Play") }
         if (f.kind == FileKind.VIDEO) Text(length(f.millis), Modifier.align(Alignment.TopStart).padding(8.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.5f)).padding(horizontal = 8.dp, vertical = 2.dp), color = Color.White, style = Type.meta)
         if (i == 3 && all.size > 4) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)), Alignment.Center) { Text("+${all.size - 4}", color = Color.White, style = Type.headline) }
     }
-    Box(Modifier.layoutId(FRAME).padding(4.dp)) {
-        if (shown.size == 1) { val f = shown[0]; val r = if (f.width > 0 && f.height > 0) (f.width.toFloat() / f.height).coerceIn(0.56f, 1.9f) else 1.3f; one(f, 0, Modifier.width(if (r >= 1) 280.dp else (330 * r).dp).aspectRatio(r)) }
-        else Column(Modifier.width(280.dp), Arrangement.spacedBy(3.dp)) { shown.chunked(2).forEachIndexed { row, two -> Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) { two.forEachIndexed { i, f -> one(f, row * 2 + i, Modifier.weight(1f).aspectRatio(if (two.size == 1) 2f else 1f)) } } } }
-        if (bare) Meta(x, t, Modifier.align(Alignment.BottomEnd).padding(8.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.5f)).padding(horizontal = 8.dp, vertical = 2.dp), over = true)
+    Column(Modifier.layoutId(FRAME).padding(4.dp)) {
+        val f = shown[0]; val r = if (f.width > 0 && f.height > 0) (f.width.toFloat() / f.height).coerceIn(0.56f, 1.9f) else 1.3f
+        val wide = if (shown.size > 1 || r >= 1) 280.dp else (330 * r).dp
+        Box {
+            if (shown.size == 1) { one(f, 0, Modifier.width(wide).aspectRatio(r)) }
+            else Column(Modifier.width(280.dp), Arrangement.spacedBy(3.dp)) { shown.chunked(2).forEachIndexed { row, two -> Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) { two.forEachIndexed { i, f -> one(f, row * 2 + i, Modifier.weight(1f).aspectRatio(if (two.size == 1) 2f else 1f)) } } } }
+            if (bare) Meta(x, t, Modifier.align(Alignment.BottomEnd).padding(8.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.5f)).padding(horizontal = 8.dp, vertical = 2.dp), over = true)
+        }
+        // Below the picture, not on it: there the sign for loading, the length and the time have their places.
+        if (all.size < 3) all.forEach { FarLine(x.message, it, if (x.message.mine) Ui.c.bubbleOutMeta else Ui.c.text2, Modifier.width(wide).padding(horizontal = 10.dp)) }
     }
 }
 

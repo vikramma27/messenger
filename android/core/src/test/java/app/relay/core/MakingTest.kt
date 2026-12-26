@@ -52,6 +52,27 @@ class MakingTest {
         assertFalse("gone out: no taking back any more", a.e.media.cancel(g))
     }
 
+    /** The phone's clock lags two seconds behind the service's: what is still being made does not jump above what was sent before it. */
+    @Test fun whatIsStillBeingMadeStaysBelowWhatWentBeforeIt() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); befriend(a, b)
+        a.e.wanted.value = false
+        until("offline") { a.e.online.value == Online.OFF }
+        a.e.setServerTime(a.e.now() - 2_000)
+        val one = a.e.chats.send(b.id, "one")
+        val gate = CompletableDeferred<Unit>()
+        val two = a.e.media.sendMaking(b.id, "two", listOf(part)) { _, _ -> gate.await(); a.e.media.prepare(FileKind.IMAGE, "image/jpeg", width = 40, height = 30) { it.write(bytes) } }
+        val three = a.e.chats.send(b.id, "three")
+        val before = a.e.dao.message(two)!!.at
+        a.e.wanted.value = true
+        until("the first went") { a.e.dao.message(one)!!.state in SendState.SENT..SendState.READ }
+        assertTrue("the case this is about: the service's time is later than the one the second was written with", a.e.dao.message(one)!!.at > before)
+        assertEquals(listOf("one", "two", "three"), a.text(b.id).map { it.body })
+        gate.complete(Unit)
+        until("all went") { listOf(two, three).all { a.e.dao.message(it)!!.state in SendState.SENT..SendState.READ } }
+        until("all there") { b.text(a.id).size == 3 }
+        assertEquals("both phones show the same order", b.text(a.id).map { it.body }, a.text(b.id).map { it.body })
+    }
+
     @Test fun stoppingInTheMiddleLeavesNoFileAndNoMessage() = runBlocking {
         val a = person("Host"); val b = person("Guest"); befriend(a, b)
         val before = a.stored()

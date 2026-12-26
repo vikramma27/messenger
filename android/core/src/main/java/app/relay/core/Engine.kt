@@ -556,7 +556,7 @@ class Engine(
                 dropKv(WHY + row.guid)
                 if (packet.group == null && lost.isNotEmpty()) { failed(row.guid); because(row.guid, WHY_GONE) }
                 else if (first && late(ts)) leftAside()
-                else if (held.isEmpty() || packet.group != null) sentAt(row.guid, ts, first) else failed(row.guid)
+                else if (held.isEmpty() || packet.group != null) { sentAt(row.guid, ts, first); if (first) keepBelow(row.guid, ts) } else failed(row.guid)
                 message(row.guid)?.let { refresh(it.chat); if (it.timer > 0) after { upkeep() } }
             }
             if (held.isEmpty()) dropOutbox(row.id) else update(row.copy(targets = held.joinToString(","), nextAt = Outbox.NEVER, chat = null))

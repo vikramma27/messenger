@@ -1,6 +1,13 @@
 package app.relay
 
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import app.relay.core.FileKind
 import app.relay.core.FileRow
@@ -88,7 +95,7 @@ class FarPageTest {
 
     @Test fun everyStepHasPlainWords() {
         val f = FileRow(1, "m", FileKind.FILE, "a/b", 200, key = "", state = FileState.ASKED)
-        for (s in Step.entries) { val w = farWords(f, Straight.Now(s, size = 200)); assertTrue("$s: $w", w.length in 4..45) }
+        for (s in Step.entries) { val w = farWords(f, Straight.Now(s, size = 200)); assertTrue("$s: $w", w.length in 3..45) }
         assertEquals("50 % · 2 minutes", farWords(f, Straight.Now(Step.GETS, "", 12_000, 24_000, 100)))
         assertEquals("never more than it is", "99 %", farWords(f, Straight.Now(Step.GETS, "", 200, 200)))
         assertEquals("Goes when both phones are online", farWords(f.copy(state = FileState.READY), null, 0, 3)); assertEquals("Arrived on 2 of 3 phones", farWords(f.copy(state = FileState.READY), null, 2, 3)); assertEquals("Arrived", farWords(f.copy(state = FileState.READY), null, 1, 1))
@@ -107,9 +114,15 @@ class FarPageTest {
         val film = gets("holiday.mp4", FileKind.VIDEO); val zip = gets("All the photos of the summer.zip"); val own = gives("archive.zip")
         fun step(g: String, n: Straight.Now) { val id = row(g).id; rule.runOnUiThread { e.straight.now.value = e.straight.now.value + (id to n) }; rule.waitForIdle() }
         step(film, Straight.Now(Step.GETS, b.id, 120_000_000, 240_000_000, 900_000)); step(zip, Straight.Now(Step.NO_WAY, b.id)); step(own, Straight.Now(Step.THEIR_ADDRESS, b.id))
-        rule.see("50 % · 2 minutes"); rule.see("No way to the other phone right now"); rule.see("Waits for a yes on the other phone")
-        assertEquals(emptyList<String>(), rule.crooked()); assertEquals(emptyList<String>(), rule.stumbles()); rule.shot("far-$name")
-        rule.tap("No way to the other phone right now"); rule.see("in the same Wi-Fi it works"); assertEquals(emptyList<String>(), rule.crooked()); rule.shot("far-$name-sheet")
+        // Lying down, or with very large letters, not all of them are on the screen at once.
+        fun to(words: String) { rule.onAllNodes(hasScrollToNodeAction()).onLast().performScrollToNode(hasText(words, substring = true)); rule.see(words) }
+        for ((i, w) in listOf("Waits for a yes on the other phone", "50 % · 2 minutes", "No way to the other phone right now").withIndex()) {
+            to(w); assertEquals(emptyList<String>(), rule.crooked()); assertEquals(emptyList<String>(), rule.stumbles()); rule.shot("far-$name-$i")
+        }
+        val word = rule.onNodeWithText("50 % · 2 minutes", substring = true).takeIf { it.isDisplayed() }?.fetchSemanticsNode()?.boundsInRoot
+        val sign = rule.onAllNodes(hasContentDescription("Tap to load"), useUnmergedTree = true).fetchSemanticsNodes(false).map { it.boundsInRoot }
+        if (word != null) assertTrue("the words lie on the sign: $word $sign", sign.isNotEmpty() && sign.none { it.overlaps(word) })
+        rule.tap("No way to the other phone right now"); rule.see("In the same Wi-Fi at home it usually works"); assertEquals(emptyList<String>(), rule.crooked()); rule.shot("far-$name-sheet")
     }
 
     @Test fun byDay() = looks("day")

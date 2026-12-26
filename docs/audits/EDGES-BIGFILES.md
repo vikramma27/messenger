@@ -41,3 +41,4 @@ The clearing (`core/Space.kt`), the copy it relies on (`core/Attic.kt`), the pag
 | The other phone has an app from before this version (1.1.0) | it reads what the file is and that an update is needed, and shows no file that never comes | new | `StraightTest.anOlderAppReadsWhatToDo`, older:far |
 | The largest file, 250 MB | goes whole, with a break in the middle | new | `StraightTest.theLargestFileThatIsAllowed`, two:far |
 | Larger than that | refused before anything is copied, with the number | new | `FarPageTest.theLimitIsTheSizeThatIsCovered`, `ProofsAppTest.aFileWithoutASizeIsRefusedAtTheLimit` |
+| The phone's clock lags a little while a picture or a large file is still being made | it stays below what was sent before it | repaired | `MakingTest.whatIsStillBeingMadeStaysBelowWhatWentBeforeIt` |

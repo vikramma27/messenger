@@ -349,6 +349,9 @@ interface Dao {
     // The other phone may confirm a message before the server's [first] answer is written down: the state then stays, but the times are the server's all the same.
     @Query("""UPDATE Message SET at=CASE WHEN :first OR state IN (0,4) THEN :at ELSE at END, expiresAt=CASE WHEN timer>0 AND expiresAt=0 THEN :at+timer*1000 ELSE expiresAt END,
         state=CASE WHEN state IN (0,4) THEN 1 ELSE state END WHERE guid=:guid AND mine=1""") fun sentAt(guid: String, at: Long, first: Boolean)
+    /** What was written after [guid] in the same chat and still waits stays below it: this phone's clock may lag a little behind the service's [at], which [guid] has now. */
+    @Query("""UPDATE Message SET at=:at+id-(SELECT id FROM Message WHERE guid=:guid) WHERE chat=(SELECT chat FROM Message WHERE guid=:guid) AND id>(SELECT id FROM Message WHERE guid=:guid)
+        AND mine=1 AND state=0 AND at<=:at AND guid IN (SELECT guid FROM Outbox WHERE shows=1)""") fun keepBelow(guid: String, at: Long)
     @Query("SELECT * FROM Message WHERE expiresAt>0 AND expiresAt<=:now") fun expired(now: Long): List<Message>
     @Query("SELECT MIN(expiresAt) FROM Message WHERE expiresAt>0") fun nextExpiry(): Long?
     @Query("DELETE FROM Message WHERE guid=:guid") fun dropMessage(guid: String)
