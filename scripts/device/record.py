@@ -56,7 +56,8 @@ def A(): return main().A
 
 def choose():
     """Both kinds of calls are recorded by themselves, after the one card was read."""
-    on(1); sh('setprop log.tag.calls DEBUG'); e2e.section(A(), 'Calls'); e2e.down('Recording calls'); tap('Recording calls'); see('Voice calls'); emu.shot('rec-1-choices')
+    on(1); sh('setprop log.tag.calls DEBUG'); sh('settings put secure immersive_mode_confirmations confirmed') # Android's hint about the full screen, which comes once on a new phone
+    e2e.section(A(), 'Calls'); e2e.down('Recording calls'); tap('Recording calls'); see('Voice calls'); emu.shot('rec-1-choices')
     every(0); see('Before you record'); emu.shot('rec-2-card'); tap('I have read this'); time.sleep(1); emu.shot('rec-3-chosen')
     e2e.down('Your recordings', 1) if find('Your recordings') else None
 def every(which):
@@ -133,7 +134,11 @@ def player():
     print('THE PLAYER', *[l[6:260] for l in said[-70:]], sep='\n   ', flush=True)
 def listen():
     """It plays: the time runs, also with the screen off."""
-    openit(); emu.shot('rec-page'); a = clock(); tap('Play', exact=True); time.sleep(5); emu.shot('rec-plays'); b = clock(); print('time', a, '->', b, flush=True); b[0] < a[0] + 3 and player(); assert b[0] >= a[0] + 3, (a, b)
+    openit(); emu.shot('rec-page')
+    if find('Large picture'): # before it is played there is a picture already, no black cloth
+        b = next(n[3] for n in nodes() if 'The picture of the call' in (n[1] + '|' + n[2])); from PIL import Image
+        light = max(v for v, n in enumerate(Image.open(f'{emu.OUT}rec-page.png').convert('L').crop((b[0] + 9, b[1] + 9, b[2] - 9, b[1] + (b[3] - b[1]) // 2)).histogram()) if n > 50); print('the first picture', light, flush=True); assert light > 40, 'black before it is played'
+    a = clock(); tap('Play', exact=True); time.sleep(5); emu.shot('rec-plays'); b = clock(); print('time', a, '->', b, flush=True); b[0] < a[0] + 3 and player(); assert b[0] >= a[0] + 3, (a, b)
     sh('input keyevent 26'); time.sleep(8); sh('input keyevent 224; wm dismiss-keyguard'); time.sleep(2); c = clock(); print('after the dark', c, flush=True); assert c and c[0] >= b[0] + 6, (b, c); tapped = find('Pause', exact=True); tapped and tap('Pause', exact=True)
     if find('Large picture'): tap('Large picture'); time.sleep(2); emu.shot('rec-large'); back()
 def heard(p):

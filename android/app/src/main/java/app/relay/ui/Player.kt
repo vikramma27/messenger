@@ -158,6 +158,8 @@ class DevicePlayback(private val open: () -> SeekableByteChannel, w: Int = 0, h:
     private val src = ChannelSource(open)
     private val main = Handler(Looper.getMainLooper())
     private var wanted = false
+    /** A place was asked for before the player was ready: it goes there as soon as it is. That also brings the picture of that place, before anything plays. */
+    private var sought = false
     private var gone = false
     private val tick = object : Runnable { override fun run() { if (playing && !gone) { at = runCatching { p.currentPosition.toLong() }.getOrDefault(at); main.postDelayed(this, 100) } } }
     private val frames = Mutex()
@@ -166,7 +168,7 @@ class DevicePlayback(private val open: () -> SeekableByteChannel, w: Int = 0, h:
 
     init {
         if (w > 0 && h > 0) aspect = w.toFloat() / h
-        p.setOnPreparedListener { ready = true; length = it.duration.toLong().coerceAtLeast(0); if (wanted) play() }
+        p.setOnPreparedListener { ready = true; length = it.duration.toLong().coerceAtLeast(0); if (sought) seek(at); if (wanted) play() }
         p.setOnVideoSizeChangedListener { _, x, y -> if (x > 0 && y > 0) aspect = x.toFloat() / y }
         p.setOnCompletionListener { if (!loop) { playing = false; ended = true; at = length } }
         p.setOnErrorListener { _, what, more -> android.util.Log.w("play", "error $what $more"); failed = true; playing = false; true }
@@ -194,6 +196,7 @@ class DevicePlayback(private val open: () -> SeekableByteChannel, w: Int = 0, h:
         playing = false
     }
     override fun seek(to: Long) {
+        if (!ready) { at = to.coerceAtLeast(0L); sought = true; return } // how long it is, is not known yet
         val t = to.coerceIn(0L, length.coerceAtLeast(0L))
         at = t
         if (t < length) ended = false
