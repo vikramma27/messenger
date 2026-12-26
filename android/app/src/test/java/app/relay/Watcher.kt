@@ -42,7 +42,11 @@ internal class Watcher(wide: Int, high: Int) : Canvas(Bitmap.createBitmap(wide, 
         val near = Throwable().stackTrace.takeWhile { !it.className.startsWith("app.relay.") || it.className.startsWith("app.relay.Watcher") }; if (near.any { "Layer" in it.className && "Canvas" !in it.className }) return
         val who = from() ?: return; if (w == null || h == null || w * h > whole / 3) heavy += "$who a layer of ${w?.toInt()} by ${h?.toInt()}"
     }
-    private fun seen(b: Bitmap) { from()?.let { pictures[b] = it } }
+    /** Whose picture it is: not the place that lays every [app.relay.games.Swatch], but the one that asked for it. */
+    private fun seen(b: Bitmap) {
+        val mine = Throwable().stackTrace.filter { it.className.startsWith("app.relay.") && it.fileName in FILES }; val who = mine.firstOrNull { it.fileName != "Cut.kt" } ?: mine.firstOrNull() ?: return
+        pictures[b] = "${who.fileName}:${who.lineNumber}"
+    }
     override fun drawBitmap(bitmap: Bitmap, left: Float, top: Float, paint: Paint?) { seen(bitmap) }
     override fun drawBitmap(bitmap: Bitmap, src: Rect?, dst: Rect, paint: Paint?) { seen(bitmap) }
     override fun drawBitmap(bitmap: Bitmap, src: Rect?, dst: RectF, paint: Paint?) { seen(bitmap) }
