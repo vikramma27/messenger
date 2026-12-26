@@ -339,6 +339,11 @@ private class RtcWire(factory: PeerConnectionFactory, voice: AudioTrack, look: V
             val dl = lost - lastLost; val dg = got - lastGot
             weak = lastLook > 0 && dl + dg > 0 && dl.toDouble() / (dl + dg) > 0.08 || (delay?.toDouble() ?: 0.0) > 0.6
             lastLost = lost; lastGot = got; lastLook = t
+            // For measuring on a phone (setprop log.tag.calls DEBUG): how many pictures came and went, and how often they stood still. Nothing about who or what.
+            if (android.util.Log.isLoggable("calls", android.util.Log.DEBUG)) {
+                fun of(type: String, name: String) = (all.firstOrNull { it.type == type && it.members["kind"] == "video" }?.members?.get(name) as? Number)?.toLong() ?: 0
+                android.util.Log.d("calls", "frames {\"ms\":$t,\"got\":${of("inbound-rtp", "framesDecoded")},\"sent\":${of("outbound-rtp", "framesEncoded")},\"stood\":${of("inbound-rtp", "freezeCount")}}")
+            }
         }
         return Wire.Health((sound?.get("audioLevel") as? Number)?.toFloat() ?: 0f, weak)
     }

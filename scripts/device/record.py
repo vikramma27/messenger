@@ -1,0 +1,113 @@
+"""Recording calls, proven on two phones: STEPS="two:join,connect,choose,tape,listen,file,cut" (the finished app) and "two:join,connect,choose,bare,film,listen,file"
+(the test build, whose picture may be encoded in software: a virtual phone has no encoder of its own). Phone 1 records. Each phone hears its own voice: syllables of
+500 Hz before phone 1, of 820 Hz before phone 2, never at the same time. What the saved ordinary file holds is measured here, outside the app."""
+import array, glob, json, math, os, re, subprocess, time
+import emu, e2e
+from emu import sh, see, tap, words, find, back, nodes
+
+TONES = {1: 500, 2: 820}
+LONG = int(os.environ.get('LONG', '120'))
+FOLDER = f'/sdcard/Documents/{e2e.APP}/Recordings'
+seen = {}
+
+def voices():
+    """Two microphones that are not there, with a voice before each."""
+    subprocess.run(['pulseaudio', '--start', '--exit-idle-time=-1'], check=True); time.sleep(1)
+    for n, hz in TONES.items():
+        for name in (f'mouth{n}', f'ear{n}'): subprocess.run(['pactl', 'load-module', 'module-null-sink', f'sink_name={name}', 'rate=48000', 'channels=1'], check=True, stdout=subprocess.DEVNULL)
+        turn = f'lt(mod(t+{4 if n == 2 else 0},8),3.6)'; beat = 'pow(sin(PI*mod(t,0.4)/0.4),2)'
+        subprocess.Popen(['ffmpeg', '-loglevel', 'error', '-re', '-f', 'lavfi', '-i', f"aevalsrc='{turn}*{beat}*(0.4*sin(2*PI*{hz}*t)+0.12*sin(4*PI*{hz}*t))':s=48000", '-f', 'pulse', '-device', f'mouth{n}', f'voice{n}'], stdin=subprocess.DEVNULL)
+def ear(n): return {'PULSE_SOURCE': f'mouth{n}.monitor', 'PULSE_SINK': f'ear{n}'}
+
+def main(): import sys; return sys.modules['__main__']
+def on(n): main().on(n)
+def pair(name): main().pair(name)
+def A(): return main().A
+
+def choose():
+    """Both kinds of calls are recorded by themselves, after the one card was read."""
+    on(1); sh('setprop log.tag.calls DEBUG'); e2e.section(A(), 'Calls'); e2e.down('Recording calls'); tap('Recording calls'); see('Voice calls'); emu.shot('rec-1-choices')
+    tap('Every call', exact=True); see('Before you record'); emu.shot('rec-2-card'); tap('I have read this'); time.sleep(1); emu.shot('rec-3-chosen')
+    e2e.down('Your recordings', 1) if find('Your recordings') else None
+def videos():
+    on(1); e2e.section(A(), 'Calls'); e2e.down('Recording calls'); tap('Recording calls'); see('Voice calls'); emu.swipe(540, 1700, 540, 900); time.sleep(1)
+    every = [n for n in nodes() if n[0] and n[0].startswith('Every call') or n[1] == 'Every call']; b = every[-1][3]; sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(1); emu.shot('rec-3-videos')
+
+def ring(kind):
+    a = A(); main().both(lambda n: [sh(f'pm grant {a} android.permission.{r}', ok=False) for r in ('RECORD_AUDIO', 'CAMERA')])
+    on(2); e2e.home(a); on(1); sh('logcat -c'); e2e.home(a); tap('Contact', exact=True); time.sleep(1.5); tap(kind); on(2); end = time.time() + 40
+    while time.time() < end:
+        n = nodes(); k = next((x for x in n if x[0] == 'Accept'), None)
+        if k: b = k[3]; sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); return time.time()
+        time.sleep(.5)
+    raise AssertionError(f'nothing to answer with: {words()[:30]}')
+def hang():
+    on(1); w, h = map(int, sh('wm size').split()[-1].split('x'))
+    for _ in range(5):
+        n = find('End', exact=True) or find('End the call', exact=True)
+        if n: b = n[3]; sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(3); return
+        sh(f'input tap {w // 2} {h // 2}'); time.sleep(.6)
+    raise AssertionError(f'no way to end the call: {words()[:30]}')
+def smooth(name):
+    """How many pictures of the other one were decoded and shown in the call, by WebRTC's own count, and what the app and the phone had to do for it."""
+    on(1); said = [json.loads(l.split('frames ', 1)[1]) for l in sh('logcat -d -s calls:D', ok=False).splitlines() if 'frames {' in l]
+    if len(said) < 3: print(name, 'no counts', said); return
+    a, b = said[1], said[-1]; s = (b['ms'] - a['ms']) / 1000; r = {k: round((b[k] - a[k]) / s, 2) for k in ('got', 'sent')}; r['stood'] = b['stood'] - a['stood']; r['seconds'] = round(s); r['processor'] = sh(f'top -b -n 2 -d 3 -p $(pidof {A()}) | tail -1', ok=False).split()[8:9]
+    seen[name] = r; print('CALL', name, json.dumps(r), flush=True)
+
+def talk(name, kind, seconds, recorded):
+    ring(kind); time.sleep(8); on(1); sign = [w for w in words() if 'ecord' in w]; pair(f'rec-{name}-call'); print('the sign:', sign, flush=True)
+    assert bool(sign) == recorded, f'recorded: {recorded}, on the page: {words()[:40]}'
+    on(2); told = [w for w in words() if 'ecord' in w]; assert not told, f'the other phone knows of it: {told}'
+    time.sleep(max(0, seconds - 14)); smooth(name); hang(); time.sleep(4)
+def tape(): talk('voice', 'Voice call', LONG, True); sealed('voice')
+def bare():
+    """The same video call without a recording, to compare with."""
+    talk('bare', 'Video call', min(LONG, 75), False)
+def film(): videos(); talk('video', 'Video call', LONG, True); print(sh('logcat -d -s record', ok=False)[-1500:]); sealed('video')
+
+def sealed(name):
+    """The file as it lies on the phone: nothing in it can be read, its name says only when."""
+    on(1); f = sh(f'ls -t {FOLDER}').splitlines(); print('files:', f, flush=True); assert f and re.fullmatch(r'\d{4}-\d\d-\d\d \d\d\.\d\d\.\d\d\.sealed', f[0]), f
+    assert not [x for x in sh('find /sdcard -newer /sdcard/Android -type f', ok=False).splitlines() if x.endswith(('.mp4', '.m4a', '.aac', '.wav'))], 'a plain file'
+    p = f'{emu.OUT}{name}.sealed'; emu.adb('pull', f'{FOLDER}/{f[0]}', p); raw = open(p, 'rb').read(); os.remove(p)
+    for w in (b'ftyp', b'moov', b'mp4a', b'avc', b'Contact', b'contact_one', b'Local User'): assert w not in raw, w
+    assert len(set(raw[-65536:])) == 256; seen[name + '-bytes'] = len(raw); print('SEALED', name, len(raw), 'bytes', flush=True)
+
+def newest():
+    on(1); e2e.home(A()); n = [x for x in nodes() if (x[0] or '').startswith('Calls')][-1][3]; sh(f'input tap {(n[0]+n[2])//2} {(n[1]+n[3])//2}'); time.sleep(1.5); tap('Recordings', exact=True); see('Contact', 20); time.sleep(1.5); emu.shot('rec-list')
+def openit(): newest(); tap('Contact'); see('Place in the recording', 20); time.sleep(1.5)
+def where(): return next((n[0] for n in nodes() if re.search(r'\d+:\d\d', n[0] or '')), '')
+def clock():
+    t = [n[0] for n in nodes() if re.fullmatch(r'\d+:\d\d(:\d\d)?', n[0] or '')]; f = lambda x: sum(int(v) * 60 ** i for i, v in enumerate(reversed(x.split(':')))); return [f(x) for x in t]
+def listen():
+    """It plays: the time runs, also with the screen off."""
+    openit(); emu.shot('rec-page'); a = clock(); tap('Play', exact=True); time.sleep(5); emu.shot('rec-plays'); b = clock(); print('time', a, '->', b, flush=True); assert b[0] >= a[0] + 3, (a, b)
+    sh('input keyevent 26'); time.sleep(8); sh('input keyevent 224; wm dismiss-keyguard'); time.sleep(2); c = clock(); print('after the dark', c, flush=True); assert c and c[0] >= b[0] + 6, (b, c); tapped = find('Pause', exact=True); tapped and tap('Pause', exact=True)
+    if find('Large picture'): tap('Large picture'); time.sleep(2); emu.shot('rec-large'); back()
+def heard(p):
+    """Per quarter of a second how much of each voice is in the file."""
+    raw = subprocess.run(['ffmpeg', '-loglevel', 'error', '-i', p, '-vn', '-ac', '1', '-ar', '8000', '-f', 's16le', '-'], capture_output=True, check=True).stdout; x = array.array('h', raw); n = 2000; out = []
+    def part(s, hz):
+        w = 2 * math.cos(2 * math.pi * hz / 8000); a = b = 0.0
+        for v in s: a, b = v + w * a - b, a
+        return math.sqrt(max(0, a * a + b * b - w * a * b)) * 2 / len(s) / 32768
+    for i in range(0, len(x) - n, n): out.append((part(x[i:i+n], TONES[1]), part(x[i:i+n], TONES[2])))
+    return out
+def file(name='saved', least=0.8):
+    """Saved as an ordinary file through Android's own page, taken off the phone and measured with a tool that is not ours."""
+    openit(); tap('More', exact=True); tap('Save as ordinary file'); see('Then everybody'); emu.shot('rec-warning'); tap('Go on', exact=True); time.sleep(3); emu.shot('rec-save'); tap('SAVE' if find('SAVE', exact=True) else 'Save', exact=True); see('Saved', 40)
+    f = [l for l in sh('ls -t /sdcard/Download').splitlines() if l.startswith('Call ')][0]; p = f'{emu.OUT}{name}{os.path.splitext(f)[1]}'; emu.adb('pull', f'/sdcard/Download/{f}', p, t=300); print('ordinary file:', f, os.path.getsize(p), flush=True)
+    info = json.loads(subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration,size:stream=codec_name,width,height,avg_frame_rate,nb_frames,duration', '-of', 'json', p], capture_output=True, check=True, text=True).stdout); print('FILE', name, json.dumps(info), flush=True)
+    broken = subprocess.run(['ffmpeg', '-v', 'error', '-i', p, '-f', 'null', '-'], capture_output=True, text=True).stderr; assert not broken.strip(), broken[:500]
+    q = heard(p); s = float(info['format']['duration']); one = sum(a > .01 and a > 3 * b for a, b in q); other = sum(b > .01 and b > 3 * a for a, b in q); loud = lambda k: round(sorted(x[k] for x in q)[int(len(q) * .9)], 3)
+    print('HEARD', name, json.dumps(dict(seconds=round(s, 1), own=one, other=other, of=len(q), own_loud=loud(0), other_loud=loud(1), megabytes_an_hour=round(int(info['format']['size']) / s * 3600 / 1e6, 1))), flush=True)
+    if any('width' in x for x in info['streams']):
+        for at in (2, s / 2, s - 3): subprocess.run(['ffmpeg', '-loglevel', 'error', '-y', '-ss', str(at), '-i', p, '-frames:v', '1', f'{emu.OUT}{name}-{int(at)}.png'], check=True)
+    assert one > len(q) * .15 and other > len(q) * .15, 'one of the voices is missing'
+    sh(f"rm '/sdcard/Download/{f}'"); return s
+def cut():
+    """The app is killed in the middle of a recorded call. At its next start everything up to then is there."""
+    began = ring('Voice call'); time.sleep(45); on(1); assert any('ecord' in w for w in words()), words()[:30]
+    lasted = time.time() - began; sh(f'am force-stop {A()}'); print('ended after', round(lasted), 's', flush=True); time.sleep(3)
+    e2e.front(A()); time.sleep(6); openit(); see('The app ended during this call', 10); emu.shot('rec-cut'); back(); s = file('cut'); print('of', round(lasted), 'seconds of the call', round(s), 'are there', flush=True); assert lasted - 14 < s <= lasted + 2, (lasted, s)

@@ -23,12 +23,13 @@ def beside(p, port):
         said = subprocess.run('sudo -n dmesg | grep -iE "oom|killed|segfault|trap|qemu" | tail -12', shell=True, capture_output=True, text=True).stdout
         print('the emulator ended with', p.returncode, time.strftime('%H:%M:%S'), said, sep='\n', file=o, flush=True); print('!! the emulator itself ended with', p.returncode, said, flush=True)
 
-def start(avd=None, port=5580, face=None, memory=3072):
-    """[face]: what the front camera sees, for example videofile:/path.mp4."""
+def start(avd=None, port=5580, face=None, memory=3072, ear=None):
+    """[face]: what the front camera sees, for example videofile:/path.mp4. [ear]: where its microphone and loudspeaker are, as PulseAudio wants to be told; without it the phone is deaf and mute."""
     a = [SDK + 'emulator/emulator' + EXE, '-avd', avd or os.environ.get('AVD', 'relay_s26u'), '-port', str(port), '-no-window', '-no-audio', '-no-boot-anim', '-no-snapshot', '-dns-server', '1.1.1.1', '-gpu', 'swiftshader_indirect', '-memory', str(memory), '-cores', '4']
     if face: a += ['-camera-front', face]
+    if ear: a[a.index('-no-audio')] = '-allow-host-audio'
     os.makedirs(OUT, exist_ok=True); log = f'{OUT}emulator{"" if port == 5580 else port}.log'
-    p = subprocess.Popen(a, stdout=open(log, 'w'), stderr=subprocess.STDOUT, **QUIET)
+    p = subprocess.Popen(a, stdout=open(log, 'w'), stderr=subprocess.STDOUT, env={**os.environ, **(ear or {})}, **QUIET)
     end = time.time() + 600
     while time.time() < end:
         try:
