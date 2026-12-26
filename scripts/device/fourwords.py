@@ -314,14 +314,16 @@ def touches():
     assert not lost, f'touches without effect: {lost}'
 
 def call():
-    """Four words out of a video call: the board stands under the two faces, whole, and is played on both phones."""
+    """
+    Four words out of a video call: the table begins by itself when both sit, though the one who chose the game is not looking; the board stands
+    under the two faces, whole, and is played on both phones; the end is said on both, still in the call.
+    """
     clear()
     for p in (A, B):
         for r in ('RECORD_AUDIO', 'CAMERA'): sh(f'pm grant {p} android.permission.{r}', ok=False)
     home(A); tap('Contact', exact=True); time.sleep(1.5); see('Video call'); ring()
     callpage(A); press('More'); time.sleep(1); tap('Play a game together'); time.sleep(1); tap('Hushword'); time.sleep(4)
-    home(B); time.sleep(1); maybe('Join', 8); time.sleep(4); maybe('Back to this call', 3); front(A); time.sleep(1); aside() # who has the table open already is not asked to join; two accounts on one phone: Android puts one of the two calls on hold
-    if find('Start the game', exact=True): tap('Start the game', exact=True); time.sleep(4)
+    home(B); time.sleep(1); maybe('Join', 8); time.sleep(4); maybe('Back to this call', 3); see('Word 1: ', 30); front(A); time.sleep(1); aside() # who has the table open already is not asked to join; two accounts on one phone: Android puts one of the two calls on hold
     try:
         for k in range(4):
             for p in (A, B):
@@ -329,6 +331,8 @@ def call():
                 if got and write(got[1], got[2]): send(); time.sleep(.6); shot(f'f-call-{k}{"a" if p == A else "b"}'); time.sleep(2.2)
         faces = [w for w in words() if 'in the call' in w]; print('at the table:', faces); assert len(faces) >= 2, 'a face is missing'
         loom, c, w = look(); high = emu.high(); assert len(c) == 4 and all(x[1][3] <= high for x in c.values()), c
+        for p in (A, B): front(p); time.sleep(1); aside(); tap('Stop looking for the words'); time.sleep(.6); tap('Stop', exact=True); time.sleep(2)
+        for p in (A, B): front(p); time.sleep(1); aside(); see('Play again' if p == A else 'another round', 30); time.sleep(3); shot(f'f-call-end-{"a" if p == A else "b"}'); w = words(); assert any('placed' in x for x in w) and any('in the call' in x or 'On hold' in x for x in w), w
     finally:
         for n in range(3): # both calls are on this one phone: Android lets only one of them run
             front(A); time.sleep(1); aside()
