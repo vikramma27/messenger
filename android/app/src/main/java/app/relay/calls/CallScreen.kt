@@ -584,8 +584,11 @@ private fun Films(c: Call, live: List<Seat>, wide: Boolean, under: Dp, head: Dp,
             val from by androidx.compose.animation.core.animateDpAsState(foot.coerceIn(0.dp, room), Motion.snappy(true), label = "face")
             BoxWithConstraints(Modifier.fillMaxSize().cloth(Ui.dye.cloth).padding(top = head, bottom = from), Alignment.Center) {
                 val clear = if (c.camera) (maxWidth - 240.dp).coerceAtLeast(56.dp) else maxWidth // on a narrow phone it stays clear of one's own picture, 96 wide and 16 from the edge
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Avatar(c.key, c.name, c.face, minOf(clear, if (free < 150.dp) 56.dp else if (free < 260.dp) 88.dp else if (seen) 96.dp else 120.dp), Modifier.testTag("film-face"), group = c.group) // also until the first picture is there
+                val face = @Composable { Avatar(c.key, c.name, c.face, minOf(clear, if (free < 150.dp) 56.dp else if (free < 260.dp) 88.dp else if (seen) 96.dp else 120.dp), Modifier.testTag("film-face"), group = c.group) } // also until the first picture is there
+                // Why there is no picture stands under the face; on a phone lying down there is no room below, but beside it.
+                if (!seen && free < 190.dp && clear >= 320.dp) Row(Modifier.widthIn(max = clear), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) { face(); Say(pictureless(c, s), Type.body, Modifier.weight(1f, false), Ui.dye.onCloth, 2) }
+                else Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    face()
                     if (!seen && free >= 190.dp) Say(pictureless(c, s), Type.body, color = Ui.dye.onCloth, align = TextAlign.Center)
                 }
             }
@@ -601,7 +604,7 @@ private fun Films(c: Call, live: List<Seat>, wide: Boolean, under: Dp, head: Dp,
     val all: List<Seat?> = live + listOf(null) // the last one is this phone
     val rows = if (wide) listOf(all) else all.chunked(if (all.size > 3) 2 else 1)
     // The names of the lowest row stand above the buttons, and go down when those step aside.
-    val lift by androidx.compose.animation.core.animateDpAsState(foot.coerceAtMost(room / rows.size - 56.dp).coerceAtLeast(8.dp), Motion.snappy(true), label = "names")
+    val lift by androidx.compose.animation.core.animateDpAsState(foot.coerceAtMost(room / rows.size - 42.dp).coerceAtLeast(8.dp), Motion.snappy(true), label = "names")
     Column(Modifier.fillMaxSize(), Arrangement.spacedBy(2.dp)) { rows.forEachIndexed { n, row -> Row(Modifier.weight(1f).fillMaxWidth(), Arrangement.spacedBy(2.dp)) { row.forEach { s ->
         val voice = s?.voice ?: c.voice; val dye = filmDye(s?.who ?: "me")
         Box(Modifier.weight(1f).fillMaxHeight().background(Color(0xFF1B1A20)).voiceFrame(voice, dye, 0.dp, 3.dp), Alignment.Center) {

@@ -14,7 +14,7 @@ Reviewed 27 December 2026 on branch `bigcalls`. Paths are under `android/app/src
 | Little fits through although nothing is lost | the picture keeps to what fits; under 80 kbit/s it rests, so that the voice has the room | new | `WeakLineTest.aNarrowLineLeavesRoomForTheVoice` |
 | A line at the edge: good without the picture, bad with it | it is tried less and less often, at most once a minute, instead of coming and going | new | `WeakLineTest.onALineAtTheEdgeItDoesNotComeAndGoAllTheTime` |
 | My picture rests | my camera goes on, my small picture is darkened and a line says why; the other page says "Weak connection, picture paused" and keeps its buttons | new | `CallTest.onAWeakLineThePictureRestsAndTheVoiceStays`; `CallWordsTest.aPausedPictureIsSaid` |
-| The same on the narrowest phone, lying down, with large text, on a tablet | every word is whole | new | `CallWordsTest.aPausedPictureIsSaidOnTheNarrowestPhone`; `CallWordsTest.aPausedPictureIsSaidLyingDown`; `CallWordsTest.aPausedPictureIsSaidInLargeText`; `CallWordsTest.aPausedPictureIsSaidOnATablet` |
+| The same on the narrowest phone, lying down, with large text, on a tablet | every word is whole; lying down the reason stands beside the face; the names of a group stand above the buttons | new | `CallWordsTest.aPausedPictureIsSaidOnTheNarrowestPhone`; `CallWordsTest.aPausedPictureIsSaidLyingDown`; `CallWordsTest.aPausedPictureIsSaidInLargeText`; `CallWordsTest.aPausedPictureIsSaidOnATablet` |
 | Somebody mutes while their picture rests | it is not announced as "camera on" by that | new | `CallTest.onAWeakLineThePictureRestsAndTheVoiceStays` |
 | A voice call on a weak line, then the camera is turned on | it is tried at once and rests again if the line cannot carry it; turned off it is "camera off", not "paused" | new | `CallTest.aWeakLineInAVoiceCallChangesNoPicture`; `WeakLineTest.whoTurnsTheCameraOnIsTriedAtOnce` |
 | Three in a call, one has a weak line | only that one goes without the picture | new | `CallTest.inAGroupOnlyTheWeakLineRests` |
@@ -33,6 +33,40 @@ Reviewed 27 December 2026 on branch `bigcalls`. Paths are under `android/app/src
 | The screen is to be shared on mobile data | it is said before Android asks its own question | new | `CallTest.videoOnlyOnWifi` |
 | The other phone has version 1.1.0 | its picture still comes: that version does not know the word | better possible | CANNOT: an installed app cannot be taught; it goes with the next update |
 | The choice on every kind of screen | one switch with one sentence | new | `CallLooksTest.theChoicesAboutCalls`; `CallLooksTest.theChoicesAboutCallsOnTheNarrowestPhone`; `CallLooksTest.theChoicesAboutCallsInLargeText` |
+
+## A list of edge cases for calls from phone to phone, gone through line by line
+
+A list from an earlier project (26 December 2026). What other lists cover already is named here once more, with its test.
+
+| Case | What happens now | Verdict | What was done |
+|---|---|---|---|
+| 1.1 Both phones behind the address sharing of their providers | direct where it can be, else through the relay; without one it is said in plain words | right | `CallTest.networksThatCannotMeetAreNamed`; `relays.test.ts: gives ExpressTURN first, in the form the installed apps read, and counts it` |
+| 1.2 The way breaks after minutes | looked for anew for 30 seconds; the call stays open | right | `CallTest.lostConnectionComesBack`; `CallTest.lostConnectionEndsAfterAWhile` |
+| 1.3 One phone has only the newer kind of address, the other only the older | WebRTC offers both kinds by itself, the relay stands between them | right | PHONE: needs a network that only has the newer kind |
+| 1.4 A network that lets no UDP through | the relay also answers over TCP | right | PHONE: needs such a network; the relay gave a place over TCP on 27 December 2026 |
+| 1.4 A network that only lets port 443 through | voice calls get the small relay there; a video call finds no way and says so | better possible | `CallTest.aVoiceCallThatFindsNoWayGetsTheSmallRelay`; `CallTest.aVideoCallNeverAsksForTheSmallRelay` |
+| 2.1 The app was swiped away, or the phone slept for days | Google's wake-up brings the call | right | e2e:asleep |
+| 2.1 The app was ended by force | Android lets nothing of it run until it is opened | right | CANNOT: Android itself forbids it, and the app promises nothing else |
+| 2.2 The phone is locked during a call | the call goes on: its service is announced to Android for phone, microphone and camera | right | leaving the app in a video call: two:states; PHONE: whether every maker keeps the camera running under a locked screen |
+| 2.3 Battery saving, makers that end apps | the start asks to be left out of it | right | PHONE: shows only on phones of those makers |
+| 2.4 Another app takes the microphone | the call goes on, it is said, and the microphone is taken back when it is free | right | `CallTest.whoCannotBeHeardIsToldAndTheCallGoesOn`; `MicrophoneTest.aRefusedMicrophoneIsAskedForAgainAndRunsWhenItIsFree` |
+| 2.5 A headset comes or goes | the way of the sound follows it; one that was chosen by hand stays | right | `CallTest.theWayOfTheSoundThatWasChosenStays`; PHONE: a real headset |
+| 2.6 The camera is refused, taken or lost | the call goes on with the voice and says why | right | `CallTest.aWaitingVideoCallWithoutTheCameraSaysSo`; `CallTest.videoCallShowsBothPictures`; `CallLooksTest.aRefusedCameraOrMicrophoneIsSaidWithTheWayToTheSettings` |
+| 2.7 A call comes in during a call | it rings softly inside; end one and answer the other, or decline: the caller hears busy | right | `CallTest.aSecondCallWaits`; `CallTest.busyPhone`; `CallTest.aWaitingCallNotAnsweredIsBusy` |
+| 3.1 A slow line | smaller in steps, then only the voice, then "reconnecting" | new | `WeakLineTest.thePictureGetsSmallerInStepsThenRestsAndComesBack` |
+| 3.2 Loss while the connection stands | loss, delay and what still fits through decide. Uneven arrival, dropped pictures and patched sound are not looked at besides: they follow from these three, and only the other side sees them | right | `WeakLineTest.aVeryBadLineRestsAtOnce`; `WeakLineTest.aNarrowLineLeavesRoomForTheVoice` |
+| 3.3 Echo from the loudspeaker, noise, a low voice | the phone's own treatment where it has one, else that of WebRTC | right | PHONE: an echo needs a real loudspeaker and a real microphone |
+| 3.4 One has a fast line, the other a slow one | every connection is looked at by itself, in its own direction | new | `CallTest.inAGroupOnlyTheWeakLineRests` |
+| 3.5 Mobile data costs | less data, no camera, video only on Wi-Fi | new | `CallTest.lessDataLowersTheRates`; `CallTest.videoOnlyOnWifi` |
+| 4.1 Both call each other at the same moment | one call comes of it | right | `CallTest.bothCallAtOnce` |
+| 4.2 Nobody answers, or the caller gives up | it stops by itself and stands as missed | right | `CallTest.nobodyAnswers`; `CallTest.callerGivesUp` |
+| 4.3 Two phones of one person ring, one is answered | the other falls silent, with no missed call and no second connection | right | `CallTest.answeredOnOnePhoneTheOtherStopsRinging` |
+| 4.4 Words of a call arrive in the wrong order | they go out one after the other and need no numbers; only "missed" travels another way, and a ring after it stays silent | right | `CallTest.aRingThatComesAfterItsOwnEndRingsNowhere` |
+| 4.5 The service goes away during a call | the talk goes on; who is left alone after a hang-up notices within half a minute | right | `CallTest.theCallOutlivesTheService` |
+| 4.6 From Wi-Fi to mobile data in the middle of a call | the call stays open while the new way is found | right | two:wifi; `CallTest.lostConnectionComesBack` |
+| 5 The other phone sees the internet address | "Hide my internet address": only through the relay, or no call at all | right | `CallTest.aHiddenAddressNeverCallsWithoutARelay` |
+| 5 False calls, calls of strangers, a call played back later | every word of a call is encrypted and signed for one phone; only contacts ring; a known or old call rings no more | right | `CallTest.aBlockedPersonsCallRingsNowhere`; `CallTest.aRingThatComesAfterItsOwnEndRingsNowhere` |
+| 6 A relay is not there | the next one of the list; without any the direct way is tried and the reason is said | new | `relays.test.ts: the reserve stops at its count, when Metered says the month is nearly used up, and when Metered fails`; `CallTest.networksThatCannotMeetAreNamed` |
 
 ## Relays
 

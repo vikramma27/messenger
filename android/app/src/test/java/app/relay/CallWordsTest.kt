@@ -326,7 +326,8 @@ class CallWordsTest {
             val w = call().also { it.camera = false; it.offWifi = true; it.note = ON_WIFI; it.seats[0].camera = false }
             show(w, theme, scale); rule.see(ON_WIFI); rule.see("End"); rule.shot("paused-wifi-$name-$look"); good("$name $look Wi-Fi")
             val g = call(group = true, more = 2).also { it.seats[1].camera = false; it.seats[1].rests = true; it.seats[2].unsent = true; it.note = unseenWords(it) }
-            show(g, theme, scale); rule.see("Weak connection. Host hears you, but your picture is paused."); rule.shot("paused-group-$name-$look"); good("$name $look group")
+            show(g, theme, scale); val note = rule.see("Weak connection. Host hears you, but your picture is paused.").fetchSemanticsNode().boundsInRoot.top; rule.shot("paused-group-$name-$look"); good("$name $look group")
+            for (who in listOf("Host", "You")) rule.onAllNodes(hasText(who), true).fetchSemanticsNodes().let { all -> assertTrue("$who stands whole above the buttons, $name: ${all.map { it.boundsInRoot }}, the notice at $note", all.isNotEmpty() && all.all { it.boundsInRoot.bottom <= note - 20 }) }
         }
     }
     private fun good(at: String) = assertEquals(at, emptyList<String>(), rule.stumbles())

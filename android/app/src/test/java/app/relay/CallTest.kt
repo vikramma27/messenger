@@ -286,6 +286,55 @@ class CallTest {
         wait("everything off") { a.studio.closed && b.studio.closed }
     }
 
+    /** One person, two phones: both ring, one is answered, the other falls silent and keeps no missed call. */
+    @Test fun answeredOnOnePhoneTheOtherStopsRinging() {
+        val tablet = Phone("Tablet")
+        try {
+            work {
+                val code = b.phone.e.account.openLink()
+                val joining = async { tablet.e.account.link(code) {} }
+                b.phone.e.account.admit(code, b.phone.e.account.awaitNewcomer(code)!!, history = true)
+                joining.await()
+            }
+            wait("the second phone is there") { tablet.e.online.value == app.relay.core.Online.ON }
+            val n = Side(tablet)
+            a.ring(b.phone.id, false)
+            wait("both phones ring") { b.call?.stage == Stage.ASKING && n.call?.stage == Stage.ASKING }
+            n.calls.answer(false)
+            wait("the first phone is silent") { b.free() }
+            wait("the two talk") { a.call?.stage == Stage.ON && n.call?.stage == Stage.ON }
+            assertEquals("one connection, not two", 1, a.call!!.others.size)
+            wait("no missed call where it was not answered") { b.rows().singleOrNull()?.end == CallEnd.ELSEWHERE }
+        } finally { tablet.close() }
+    }
+
+    /** "You were called" travels another way than the ring and may be there first: then nothing rings for a call that is over. */
+    @Test fun aRingThatComesAfterItsOwnEndRingsNowhere() {
+        val id = app.relay.core.newId()
+        work { a.phone.e.express(listOf(b.phone.id), app.relay.core.CallSignal(id, "missed", people = listOf(System.currentTimeMillis().toString()))) }
+        wait("the missed call is kept") { b.rows().any { it.id == id && it.end == CallEnd.MISSED } }
+        work { a.phone.e.express(listOf(b.phone.id), app.relay.core.CallSignal(id, "ring", people = listOf(a.phone.id, b.phone.id))) }
+        // the next call comes after it on the same line: once that one rings, the late ring has been read
+        a.ring(b.phone.id, false)
+        wait("the next call rings") { b.call?.stage == Stage.ASKING }
+        assertTrue("it is the new one", b.call!!.id != id)
+        assertEquals(1, b.rows().count { it.id == id })
+    }
+
+    /** Sound goes from phone to phone: the service may go away meanwhile, and whoever hangs up then does not leave the other one hanging. */
+    @Test fun theCallOutlivesTheService() {
+        connect()
+        relay.down()
+        wait("both notice") { a.phone.e.online.value != app.relay.core.Online.ON && b.phone.e.online.value != app.relay.core.Online.ON }
+        repeat(60) { tick(5, 1_000) }
+        assertTrue("a minute later they still talk", a.call?.stage == Stage.ON && b.call?.stage == Stage.ON)
+        a.calls.hangUp()
+        assertTrue(a.free())
+        b.studio.wires.single().cut() // what WebRTC says when the other end is gone
+        pass("the other phone ends it by itself", 60) { b.free() }
+        relay.up()
+    }
+
     @Test fun bothCallAtOnce() {
         a.ring(b.phone.id, false); b.ring(a.phone.id, false)
         wait("one call", 30) { a.call?.stage == Stage.ON && b.call?.stage == Stage.ON }
