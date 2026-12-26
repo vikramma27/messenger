@@ -1,5 +1,6 @@
 package app.relay.ui
 
+import androidx.compose.ui.layout.layout
 import android.content.Intent
 import android.provider.Settings.ACTION_WIFI_SETTINGS
 import androidx.activity.compose.BackHandler
@@ -36,7 +37,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -58,7 +58,6 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -147,7 +146,6 @@ fun ChatList() {
     var folder by rememberSaveable { mutableStateOf<Long?>(null) } // 0: a new one
     val access = rememberAccess()
     val list = rememberLazyListState()
-    val lifted by remember { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0 } }
     val open = all.orEmpty().filter { !it.chat.archived && !it.chat.locked }
     // A folder and "Later" are chosen on purpose: their archived chats show there too.
     val shown = (if (filter is Filter.In || filter == Filter.Later) all.orEmpty().filter { !it.chat.locked } else open).filter { x ->
@@ -166,14 +164,15 @@ fun ChatList() {
     if (searching) return Search(all.orEmpty().filter { !it.chat.locked }) { searching = false }
 
     val few = filter == Filter.All && shown.size in 1..5 && picked.isEmpty() && room() == Room.COMPACT
+    val hold: (@Composable () -> Unit)? = if (picked.isNotEmpty()) ({ PickedBar(all.orEmpty().filter { it.chat.id in picked }) { picked = emptySet() } }) else null
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize()) {
-            if (picked.isNotEmpty()) PickedBar(all.orEmpty().filter { it.chat.id in picked }) { picked = emptySet() }
-            else TopRow(lifted) { searching = true }
-            ConnectionBanner()
+        HomeStage(Spot.CHATS, stringResource(R.string.app_name), named = if (s.vaultHidden) Modifier.combinedClickable(quiet(), null, onLongClick = { nav.go(Page.Vault) }) { } else Modifier, bar = hold,
+            actions = { IconBtn(R.drawable.ic_search, "Search") { searching = true } }) { Column(Modifier.fillMaxSize()) {
+            // Below the hem, and only where there is something to say.
+            Box(Modifier.layout { m, k -> val p = m.measure(k); val top = if (p.height > 0) HEM_ROOM.roundToPx() else 0; layout(p.width, p.height + top) { p.place(0, top) } }) { Column { ConnectionBanner() } }
             when {
-                all == null -> Skeleton()
-                else -> Box(Modifier.weight(1f)) { LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(bottom = 88.dp)) {
+                all == null -> Box(Modifier.padding(top = HEM_ROOM)) { Skeleton() }
+                else -> Box(Modifier.weight(1f)) { LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(top = HEM_ROOM, bottom = 88.dp)) {
                     item("chips") {
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 6.dp), Arrangement.spacedBy(8.dp)) {
                             Chip("All", filter == Filter.All) { filter = Filter.All }
@@ -197,7 +196,7 @@ fun ChatList() {
                     if (locked > 0) item("locked") { Shelf(R.drawable.ic_visibility_off, "Hidden chats", locked) { nav.go(Page.Archive(true)) } }
                     if (archived > 0) item("archived") { Shelf(R.drawable.ic_archive, "Archived", archived) { nav.go(Page.Archive()) } }
                     items(shown, { it.chat.id }) { x ->
-                        SwipeRow(Modifier.animateItem(), R.drawable.ic_archive, "Archive", picked.isEmpty(), { archive(a, x, true) }) {
+                        SwipeRow(Modifier.animateItem().leads("chat/${x.chat.id}"), R.drawable.ic_archive, "Archive", picked.isEmpty(), { archive(a, x, true) }) {
                             ChatRow(x, x.chat.id in picked, waiting[x.chat.id] ?: 0, { picked = if (x.chat.id in picked) picked - x.chat.id else picked + x.chat.id }) {
                                 if (picked.isEmpty()) nav.talk(x.chat.id) else picked = if (x.chat.id in picked) picked - x.chat.id else picked + x.chat.id
                             }
@@ -207,20 +206,20 @@ fun ChatList() {
                     if (shown.isEmpty()) item("empty") {
                         Box(Modifier.fillParentMaxWidth().padding(top = 10.dp).heightIn(min = 360.dp)) {
                             when (filter) {
-                                Filter.All -> if (archived > 0) Empty("All put away", "Your chats are in the archive. A new message brings its chat back here, unless the chat is muted.", Modifier.heightIn(max = emptyHigh(460.dp)), scene = Bare.SPOOL) else Dyed(a.engine.me.collectAsStateWithLifecycle().value?.id.orEmpty()) { Empty("No threads yet", "Every person you add gets a thread here, in a colour of their own. Send somebody your invitation, or scan theirs.", Modifier.heightIn(max = emptyHigh(560.dp)), "Invite someone", "Scan an invitation", { nav.go(Page.Scan(Scan.INVITE)) }) { nav.go(Page.Invite()) } }
-                                Filter.Unread -> Empty("All read", "New messages show up here until you open them.", Modifier.heightIn(max = emptyHigh(460.dp)))
+                                Filter.All -> if (archived > 0) Empty("All put away", "Your chats are in the archive. A new message brings its chat back here, unless the chat is muted.", Modifier.heightIn(max = placeHigh(460.dp)), scene = Bare.SPOOL) else Dyed(a.engine.me.collectAsStateWithLifecycle().value?.id.orEmpty()) { Empty("No threads yet", "Every person you add gets a thread here, in a colour of their own. Send somebody your invitation, or scan theirs.", Modifier.heightIn(max = placeHigh(560.dp)), "Invite someone", "Scan an invitation", { nav.go(Page.Scan(Scan.INVITE)) }) { nav.go(Page.Invite()) } }
+                                Filter.Unread -> Empty("All read", "New messages show up here until you open them.", Modifier.heightIn(max = placeHigh(460.dp)))
                                 Filter.Later -> Unit
-                                Filter.Groups -> Empty("No groups yet", "Bring up to 50 people together.", Modifier.heightIn(max = emptyHigh(520.dp)), "New group", scene = Bare.MEET) { nav.go(Page.NewGroup()) }
-                                is Filter.In -> Empty("This folder is empty", "Choose which chats belong here.", Modifier.heightIn(max = emptyHigh(520.dp)), "Choose chats") { folder = (filter as Filter.In).folder }
+                                Filter.Groups -> Empty("No groups yet", "Bring up to 50 people together.", Modifier.heightIn(max = placeHigh(520.dp)), "New group", scene = Bare.MEET) { nav.go(Page.NewGroup()) }
+                                is Filter.In -> Empty("This folder is empty", "Choose which chats belong here.", Modifier.heightIn(max = placeHigh(520.dp)), "Choose chats") { folder = (filter as Filter.In).folder }
                             }
                         }
                     }
                 }
                     // The threads of these few chats run on through the empty page to the pencil.
-                    if (few) LooseEnds(list, shown.last().chat.id, shown.map { dyeOf(it.chat.id).solid }, Modifier.matchParentSize())
+                    if (few) LooseEnds(list, shown.last().chat.id, shown.map { dyeOf(it.chat.id).solid }, Modifier.matchParentSize().padding(top = HEM_ROOM))
                 }
             }
-        }
+        } }
         if (picked.isEmpty() && (open.isNotEmpty() || archived > 0) && room() == Room.COMPACT) Fab(R.drawable.ic_edit, "New chat", Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = 16.dp)) { fresh.show() }
     }
     if (fresh.shown) Sheet({ fresh.close() }) {
@@ -237,18 +236,6 @@ fun ChatList() {
 private fun archive(a: Acts, x: ChatItem, on: Boolean) {
     a.run { chats.change(x.chat.id) { it.copy(archived = on, pinned = if (on) 0 else it.pinned) } }
     a.say(if (on) "Archived" else "Back in your chats", "Undo") { a.run { chats.change(x.chat.id) { it.copy(archived = !on, pinned = x.chat.pinned) } } }
-}
-
-@Composable
-private fun TopRow(line: Boolean, onSearch: () -> Unit) {
-    val s by LocalActs.current.engine.settings.collectAsStateWithLifecycle()
-    val nav = LocalNav.current
-    HomeBar("", line) {
-        Box(Modifier.weight(100f)) {
-            Text(stringResource(R.string.app_name), Modifier.then(if (s.vaultHidden) Modifier.combinedClickable(quiet(), null, onLongClick = { nav.go(Page.Vault) }) { } else Modifier).semantics { heading() }, style = Type.tab, maxLines = 1)
-        }
-        IconBtn(R.drawable.ic_search, "Search", onClick = onSearch)
-    }
 }
 
 /** What connection there is, in words, and only when something is wrong. */
@@ -437,12 +424,14 @@ private fun PickedBar(all: List<ChatItem>, onDone: () -> Unit) {
             MenuItem("Delete from this account", R.drawable.ic_delete, true) { delete = true },
         ))
     }
+    Papered {
     if (mute) MuteSheet({ mute = false }) { until -> each { it.copy(mutedUntil = until) } }
     code?.let { ids -> CodeFirst({ code = null }) { code = null; hide(a, ids, onDone) } }
     if (delete) Ask(if (all.size == 1) "Delete this chat?" else "Delete ${all.size} chats?", "The messages and files are erased on your devices. The other people keep theirs. Groups stay; leave them from the group's page.", "Delete", onNo = { delete = false }) {
         val ids = all.map { it.chat }
         delete = false; onDone()
         a.run { ids.forEach { chats.clear(it.id, it.kind != ChatKind.GROUP || it.left) } }
+    }
     }
 }
 

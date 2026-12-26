@@ -91,7 +91,9 @@ private fun low() = with(androidx.compose.ui.platform.LocalDensity.current) { Lo
 
 @Composable
 fun Root(host: MainActivity, state: Graph.State) {
-    Box(Modifier.fillMaxSize().background(Ui.c.bg)) {
+    val touched = remember { Touched() }
+    val scope = androidx.compose.runtime.rememberCoroutineScope(); val dusk = remember { Dusk(scope) }
+    CompositionLocalProvider(LocalTouch provides touched, LocalDusk provides dusk) { Box(Modifier.fillMaxSize().background(Ui.c.bg).noting(touched)) {
         Signed(host)
         when (state) {
             Graph.State.Opening -> Unit
@@ -110,6 +112,7 @@ fun Root(host: MainActivity, state: Graph.State) {
                     val kept = rememberSaveableStateHolder() // after unlocking, the person is where they left
                     var started by remember { mutableStateOf(false) }
                     val cover = host.cover
+                    val unlocked = remember { booleanArrayOf(false) }; if (locked) unlocked[0] = true // whoever comes through the lock has seen its cloths part already
                     val full = remember { arrayOfNulls<androidx.compose.ui.unit.Constraints>(1) }
                     // Behind the small window of a call the pages keep the size they had: a board is not made for the size of a stamp.
                     Box(Modifier.layout { page, room ->
@@ -122,9 +125,13 @@ fun Root(host: MainActivity, state: Graph.State) {
                         // The last picture of the start is the empty chat list: the real one takes its place without a cut.
                         else -> Crossfade(me == null || !s.introDone, animationSpec = if (Ui.still) snap() else tween(200), label = "start") { begins ->
                             if (begins) { SideEffect { started = true }; Onboarding(host.graph, (door as? Door.Link)?.text) { host.door.value = null } }
-                            else CompositionLocalProvider(LocalLanded provides started) { kept.SaveableStateProvider("pages") { Pages(host, door) } }
+                            else CompositionLocalProvider(LocalLanded provides started) { kept.SaveableStateProvider("pages") { Pages(host, door, !started && !unlocked[0]) } }
                         }
                     } }
+                    // The lock is cut open over the pages; they can be touched while its two cloths still fall.
+                    val shut = remember { booleanArrayOf(locked) }; var parts by remember { mutableStateOf(false) }
+                    if (shut[0] != locked) { parts = shut[0]; shut[0] = locked }
+                    if (parts && !locked) Parting(Ui.c.dyes[LOCK_DYE]) { parts = false }
                     if (!locked) {
                         AskCode(host)
                         Notes(acts) // not over the lock: a message such as "... is blocked" says something about the person. It shows after unlocking.
@@ -133,7 +140,8 @@ fun Root(host: MainActivity, state: Graph.State) {
                 }
             }
         }
-    }
+        DuskOver(dusk)
+    } }
 }
 
 /** Short messages at the bottom, above everything; on a game table under the title, where they cover no key and no board. */
@@ -158,7 +166,8 @@ fun Notes(acts: Acts, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun Pages(host: MainActivity, door: Door?) {
+private fun Pages(host: MainActivity, door: Door?, opens: Boolean) {
+    val dawn = rememberDawn(opens && door == null)
     val stack = rememberNavBackStack(Page.Home)
     val spot = rememberSaveable { mutableStateOf(Spot.CHATS) } // turning the phone must not lead back to the chats
     val nav = remember(stack) { Nav(stack, spot).also { host.nav = it } }
@@ -202,7 +211,7 @@ private fun Pages(host: MainActivity, door: Door?) {
         acts.say(if (untold == 1) "1 reminder while you were away" else "$untold reminders while you were away", "Show") { nav.go(Page.Reminders) }
         acts.engine.tx { told() }
     }
-    CompositionLocalProvider(LocalNav provides nav) {
+    CompositionLocalProvider(LocalNav provides nav, LocalDawn provides dawn) {
         val wide = room() == Room.WIDE
         val beside by rememberUpdatedState(wide)
         // A table has the whole window on a phone that lies down: beside the list a board had half of its size, too small for a finger.
@@ -227,9 +236,11 @@ private fun Pages(host: MainActivity, door: Door?) {
                 } else if (alone) Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) { pages() } // clear of the camera and of buttons at the side
                 else pages()
                 VoiceStrip()
+                if (dawn != null && room() == Room.COMPACT && stack.size == 1) Daybreak(dawn, firstBead())
             }
         }
         link?.let { FriendLink(it) { link = null } }
+        nav.met?.let { m -> MeetingOver(m) { if (nav.met === m) nav.met = null } }
     }
 }
 

@@ -1,5 +1,7 @@
 package app.relay.ui
 
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.WindowInsets
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -10,7 +12,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -68,26 +69,17 @@ fun YouPage() {
     val hidden = e.settings.collectAsStateWithLifecycle().value.vaultHidden
     val ring = rememberMyRing()
     val scroll = rememberScrollState()
-    Column(Modifier.fillMaxSize()) {
-        TopBar("You", { nav.back() }, line = scroll.value > 0)
-        Column(Modifier.weight(1f).verticalScroll(scroll).safeBottom()) {
-            me?.let { m ->
-                val up = ring?.up == true
-                // Your own cloth, as on the settings: whoever is you looks the same everywhere.
-                val dye = dyeOf(m.id)
-                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 10.dp).clip(Shape.l).cloth(dye.cloth).padding(horizontal = 14.dp, vertical = 14.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-                    Box(Modifier.size(88.dp), Alignment.Center) {
-                        Box(Modifier.size(76.dp).myRing(ring, dye.onCloth, 5.dp).clip(Shape.full)
-                            .combinedClickable(onClickLabel = if (up) "Show my status" else "Edit my profile", onLongClickLabel = if (up) "Edit my profile" else null, onLongClick = if (up) ({ nav.go(Page.Profile) }) else null) { nav.go(if (up) Page.Status(m.id) else Page.Profile) }
-                            .semantics { contentDescription = if (up) myRingWords(ring!!) else "Your picture" }) { Avatar(m.id, m.name, m.picture, 76.dp) }
-                    }
-                    Column(Modifier.weight(1f)) {
-                        Say(m.name, Type.title, color = dye.onCloth, lines = 2)
-                        Say("@${m.handle}", Type.bodySmall, color = dye.onCloth, lines = 1)
-                        Say("${dye.name} thread", Type.bodySmall, color = dye.onCloth, lines = 1)
-                    }
-                }
-            }
+    val m = me ?: return
+    val dye = dyeOf(m.id); val up = ring?.up == true
+    // Your own cloth, with your mark woven in: whoever is you looks the same everywhere.
+    PlaceStage(m.name, dye, Figure.Mark(m.id), onBack = { nav.back() }, note = "@${m.handle} \u00b7 ${dye.name} thread", woven = true, face = {
+        Box(Modifier.size(88.dp), Alignment.Center) {
+            Box(Modifier.size(76.dp).myRing(ring, dye.onCloth, 5.dp).clip(Shape.full)
+                .combinedClickable(onClickLabel = if (up) "Show my status" else "Edit my profile", onLongClickLabel = if (up) "Edit my profile" else null, onLongClick = if (up) ({ nav.go(Page.Profile) }) else null) { nav.go(if (up) Page.Status(m.id) else Page.Profile) }
+                .semantics { contentDescription = if (up) myRingWords(ring!!) else "Your picture" }) { Avatar(m.id, m.name, m.picture, 76.dp) }
+        }
+    }) {
+        Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(top = HEM_ROOM).safeBottom()) {
             Card {
                 Item("Edit profile", "Name, picture, mark and handle", R.drawable.ic_edit) { nav.go(Page.Profile) }
                 if (ring != null && ring.up) { Line(); Item("My status", if (ring.sending != null) "Being sent" else "${plural(ring.parts, "part")} \u00b7 ${leftWords(ring.ends, ring.now)}" + if (ring.viewers.isNotEmpty()) " \u00b7 seen by ${ring.viewers.size}" else "", R.drawable.ic_status) { me?.let { nav.go(Page.Status(it.id)) } } }
@@ -137,8 +129,9 @@ fun ProfilePage() {
     var drop by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     val changed = name.trim() != m.name || about.trim() != m.about || picture != null || drop || handle != m.handle || found != m.discoverable || redrawn
-    Column(Modifier.fillMaxSize().imePadding()) {
-        TopBar("Profile", { nav.back() }) {
+    val typing = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
+    // The cloth is yours as it will be: a colour that is chosen runs into it, and the mark is woven in while it is drawn.
+    CompositionLocalProvider(LocalLooks provides Looks(mapOf(m.id to mark))) { PlaceStage("Profile", dyeOf(m.id), Figure.Mark(m.id), Modifier.imePadding(), onBack = { nav.back() }, stand = if (typing) Stand.SLIM else Stand.FULL, woven = true, actions = {
             Button("Save", small = true, enabled = changed && name.isNotBlank() && handle.length >= 3, busy = busy, modifier = Modifier.padding(end = 12.dp)) {
                 busy = true
                 a.run {
@@ -149,16 +142,16 @@ fun ProfilePage() {
                     } finally { busy = false }
                 }
             }
-        }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).safeBottom()) {
-            CompositionLocalProvider(LocalLooks provides Looks(mapOf(m.id to mark))) { Dyed(m.id) {
+        }) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = HEM_ROOM).padding(horizontal = 20.dp).safeBottom()) {
+            Dyed(m.id) {
             PicturePick(m.id, name, picture?.let { "${it.path}:${it.key}" } ?: if (drop) null else m.picture, onPick = { picture = it; drop = false }, onDrop = { picture = null; drop = true })
             Refused("profile") // the service did not take the new picture: why, and try again
             Say("Your mark", Type.label, Modifier.padding(bottom = 8.dp), Ui.c.text2)
             MarkPad(drawn, dye) { drawn = it }
             Swatches(dye) { dye = it }
             Say(if (picture != null || m.picture != null && !drop) "Your picture is shown instead of the drawing. Your colour stays." else "Your drawing is shown wherever you have no picture.", Type.bodySmall, Modifier.padding(bottom = 16.dp), Ui.c.text2)
-            } }
+            }
             Field(name, { name = it.take(60) }, "Your name", keyboard = KeyboardOptions(KeyboardCapitalization.Words, imeAction = ImeAction.Next))
             Spacer(Modifier.height(16.dp))
             Field(about, { about = it.take(200) }, "About", hint = "A line for the people you know", single = false, lines = 3, keyboard = KeyboardOptions(KeyboardCapitalization.Sentences))
@@ -168,7 +161,7 @@ fun ProfilePage() {
             Box(Modifier.padding(top = 12.dp).clip(Shape.m)) { Toggle("Let people find me by handle", "Anybody on the service who types your exact handle can ask to connect. Off: only your invitation works.", found) { found = it } }
             Say("Your name, picture and this line go only to your contacts and groups, encrypted. The service knows your handle.", Type.bodySmall, Modifier.padding(vertical = 16.dp), Ui.c.text2)
         }
-    }
+    } }
 }
 
 /** A large round picture that can be changed. */

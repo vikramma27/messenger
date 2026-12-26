@@ -69,8 +69,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -432,7 +430,7 @@ fun Item(
 fun Toggle(title: String, note: String? = null, on: Boolean, enabled: Boolean = true, @DrawableRes icon: Int? = null, onChange: (Boolean) -> Unit) = Item(
     title, note, icon, Modifier.toggleable(on, enabled = enabled, role = Role.Switch, onValueChange = onChange), enabled = enabled,
     end = {
-        Switch(on, null, enabled = enabled, colors = SwitchDefaults.colors(checkedThumbColor = Ui.c.onInk, checkedTrackColor = Ui.c.ink, checkedBorderColor = Ui.c.ink, uncheckedThumbColor = Ui.c.lineStrong, uncheckedTrackColor = Ui.c.surface2, uncheckedBorderColor = Ui.c.lineStrong))
+        KnotSwitch(on, enabled)
     },
 )
 

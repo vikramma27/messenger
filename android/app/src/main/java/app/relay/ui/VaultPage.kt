@@ -1,5 +1,6 @@
 package app.relay.ui
 
+import androidx.compose.ui.draw.drawWithContent
 import android.content.Context
 import android.media.MediaMetadataRetriever
 import android.net.Uri
@@ -165,12 +166,13 @@ fun VaultPage() {
     val feel = haptics()
     LaunchedEffect(state) { if (state == Vault.State.OPEN) { if (!opened) feel.play(Tap.LOCK); opened = true } }
     val still = Ui.still
-    // Opening: the tied knot pulls tight and the vault comes up through it. Locking: the inside sinks away and the knot is open again.
+    // Opening: the seam is cut, and two heavy cloths fall away from the inside. Locking: the inside sinks away and they hang there again.
+    val was = remember { arrayOf(state) }; var parts by remember { mutableStateOf(false) }
+    if (was[0] != state) { was[0] = state; parts = state == Vault.State.OPEN }
     androidx.compose.animation.AnimatedContent(state, Modifier.fillMaxSize(), {
         val opening = targetState == Vault.State.OPEN
         if (still) androidx.compose.animation.fadeIn(tween(Film.STILL)) togetherWith androidx.compose.animation.fadeOut(tween(Film.STILL))
-        else if (opening) (androidx.compose.animation.scaleIn(tween(Film.LIFT, easing = Film.enter), 0.92f) + androidx.compose.animation.fadeIn(tween(Film.LIFT / 2, Film.LIFT / 4))) togetherWith
-            (androidx.compose.animation.scaleOut(tween(Film.LIFT, easing = Film.glide), 1.18f) + androidx.compose.animation.fadeOut(tween(Film.LIFT / 2)))
+        else if (opening) androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None // the two cloths fall away over it
         else (androidx.compose.animation.fadeIn(tween(Film.BACK)) + androidx.compose.animation.scaleIn(tween(Film.BACK, easing = Film.enter), 1.06f)) togetherWith
             (androidx.compose.animation.scaleOut(tween(Film.UNPICK, easing = Film.leave), 0.94f) + androidx.compose.animation.fadeOut(tween(Film.UNPICK)))
     }, label = "vault") { now ->
@@ -180,6 +182,7 @@ fun VaultPage() {
             Vault.State.OPEN -> Inside(v, trips)
         }
     }
+    if (parts) Parting(Ui.c.dyes[0]) { parts = false }
 }
 
 @Composable
@@ -222,14 +225,22 @@ private fun Keypad(v: Vault, auto: Boolean, onBack: () -> Unit) {
 /** The vault's own finger. */
 private fun vaultFinger(c: Context) = Finger(c, "vault.finger", "Use the PIN")
 
-/** A keypad that does not say how long the right PIN is. "wait n" as the error starts a countdown of n milliseconds. */
+/** Something sewn onto the cloth, so that words can be read over the seam. */
 @Composable
-fun PinPad(title: String, line: String, busy: Boolean, onBack: (() -> Unit)?, min: Int, onFinger: (() -> Unit)? = null, foot: String? = null, word: String = "PIN", note: String? = "Hidden from recent apps", max: Int = 16, help: Pair<String, () -> Unit>? = null, onPin: (String, (String) -> Unit) -> Unit) {
+internal fun Modifier.patch(): Modifier { val c = Ui.c; return clip(Shape.l).background(c.surface).drawWithContent {
+    drawContent(); val e = 5.dp.toPx()
+    drawRoundRect(c.lineStrong, androidx.compose.ui.geometry.Offset(e, e), androidx.compose.ui.geometry.Size(size.width - 2 * e, size.height - 2 * e), androidx.compose.ui.geometry.CornerRadius(17.dp.toPx()),
+        androidx.compose.ui.graphics.drawscope.Stroke(1.8.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 5.dp.toPx()))))
+} }
+
+/** A keypad on two heavy cloths that are laced together. It does not say how long the right PIN is. "wait n" as the error starts a countdown of n milliseconds. */
+@Composable
+fun PinPad(title: String, line: String, busy: Boolean, onBack: (() -> Unit)?, min: Int, onFinger: (() -> Unit)? = null, foot: String? = null, word: String = "PIN", note: String? = "Hidden from recent apps", max: Int = 16, help: Pair<String, () -> Unit>? = null, dye: Int = 0, onPin: (String, (String) -> Unit) -> Unit) {
     var pin by remember(title) { mutableStateOf("") }
     var bad by remember { mutableStateOf<String?>(null) }
     var until by remember { mutableLongStateOf(0) }
     var left by remember { mutableLongStateOf(0) }
-    val shake = remember { Animatable(0f) }
+    val shake = remember { Animatable(0f) }; val pull = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val feel = haptics()
     val still = Ui.still
@@ -240,12 +251,15 @@ fun PinPad(title: String, line: String, busy: Boolean, onBack: (() -> Unit)?, mi
         feel.play(Tap.ERROR)
         if (t.startsWith("wait ")) { until = System.currentTimeMillis() + t.substring(5).toLong(); bad = "Wrong $word" } else bad = t
         if (!still) scope.launch { repeat(3) { shake.animateTo(8f, tween(50)); shake.animateTo(-8f, tween(50)) }; shake.animateTo(0f, tween(40)) }
+        if (!still) scope.launch { pull.animateTo(1f, tween(70)); pull.animateTo(0f, androidx.compose.animation.core.spring(0.16f, 520f)) }
     }
     val wait = until > 0 && left > 0
-    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().background(Ui.c.bg).statusBarsPadding().navigationBarsPadding()) {
+    val cloth = Ui.c.dyes[dye]
+    LightBars()
+    OnCloth(cloth) { androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().laced(cloth) { pull.value }.statusBarsPadding().navigationBarsPadding()) {
     // The knot stands in the row of the cross, so that also a phone of 780 dp has room for it; the line at the foot is seen without scrolling.
     val large = (androidx.compose.ui.platform.LocalDensity.current.fontScale - 1f).coerceAtLeast(0f)
-    val knot = (maxHeight - ((if (foot != null) 652 else if (note != null) 586 else 560) + 150 * large).dp).coerceIn(0.dp, 210.dp)
+    val knot = (maxHeight - ((if (foot != null) 680 else if (note != null) 614 else 568) + 150 * large).dp).coerceIn(0.dp, 210.dp)
     val seen = knot >= 84.dp
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).heightIn(min = maxHeight), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.fillMaxWidth().heightIn(min = 56.dp), Alignment.TopCenter) {
@@ -253,11 +267,12 @@ fun PinPad(title: String, line: String, busy: Boolean, onBack: (() -> Unit)?, mi
             if (onBack != null) IconBtn(R.drawable.ic_close, "Close", Modifier.align(Alignment.TopStart).padding(4.dp), onClick = onBack)
         }
         if (!seen) Spacer(Modifier.height(12.dp))
-        Say(title, Type.headline, Modifier.padding(top = 8.dp))
+        Column(Modifier.padding(horizontal = 16.dp).widthIn(min = 260.dp).patch().padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Say(title, Type.headline, Modifier.padding(top = 8.dp, start = 16.dp, end = 16.dp), align = TextAlign.Center)
         Say(if (wait) "Try again in ${length(left + 999)}" else bad ?: line, Type.bodySmall, Modifier.padding(top = 6.dp, start = 24.dp, end = 24.dp).semantics { liveRegion = LiveRegionMode.Polite }, if (bad != null || wait) Ui.c.danger else Ui.c.text2, align = TextAlign.Center)
         Row(Modifier.height(56.dp).offset(x = shake.value.dp).semantics(mergeDescendants = true) { contentDescription = "${pin.length} digits entered" }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             if (busy) Spinner() else repeat(maxOf(6, pin.length).coerceAtMost(16)) { i -> Box(Modifier.size(12.dp).clip(Shape.full).then(if (i < pin.length) Modifier.background(Ui.c.ink) else Modifier.border(1.5.dp, Ui.c.lineStrong, Shape.full))) }
-        }
+        } }
         val keys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "finger", "0", "back")
         keys.chunked(3).forEach { row -> Row(Modifier.padding(vertical = 6.dp), Arrangement.spacedBy(28.dp)) { row.forEach { k ->
             when (k) {
@@ -268,10 +283,12 @@ fun PinPad(title: String, line: String, busy: Boolean, onBack: (() -> Unit)?, mi
         } } }
         Button("Continue", Modifier.widthIn(max = 480.dp).padding(start = 24.dp, end = 24.dp, top = 12.dp), enabled = pin.length >= min && !busy && !wait) { onPin(pin, ::wrong) }
         if (help != null) Button(help.first, kind = Btn.TEXT, small = true, enabled = !busy, onClick = help.second)
-        if (foot != null) Say(foot, Type.caption, Modifier.padding(start = 32.dp, end = 32.dp, top = 12.dp), Ui.c.text2, align = TextAlign.Center)
-        if (note != null) Say(note, Type.caption, Modifier.padding(start = 32.dp, end = 32.dp, top = 4.dp), Ui.c.text2, align = TextAlign.Center)
+        if (foot != null || note != null) Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp).patch().padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
+            if (foot != null) Say(foot, Type.caption, color = Ui.c.text2, align = TextAlign.Center)
+            if (note != null) Say(note, Type.caption, color = Ui.c.text2, align = TextAlign.Center)
+        }
         Spacer(Modifier.height(12.dp))
-    } }
+    } } }
 }
 
 /** Every digit ties one sixth of the knot. A wrong PIN lets it fall open again. */
@@ -279,7 +296,7 @@ fun PinPad(title: String, line: String, busy: Boolean, onBack: (() -> Unit)?, mi
 private fun TiedKnot(digits: Int, wrong: Boolean, modifier: Modifier) {
     val c = Ui.c
     val far by androidx.compose.animation.core.animateFloatAsState(digits.coerceAtMost(6).toFloat(), Motion.soft(), label = "knot")
-    val color = if (wrong && digits == 0) c.danger else c.dyes[0].solid
+    val color = c.ink // the light thread of the cloth it lies on
     val line = c.lineStrong
     // The knot is worked out once for its size; each frame only draws it.
     androidx.compose.foundation.layout.Spacer(modifier.drawWithCache {
