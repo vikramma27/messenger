@@ -31,6 +31,10 @@ export async function checkTurn(id: string | undefined, token: string | undefine
   return good ? { name, state: "ok", say: "Works: Cloudflare hands out relay credentials." } : { name, state: "bad", say: "Cloudflare answered, but without a relay credential. Make a new TURN key." };
 }
 
+/** Where the first relay listens, as the phones are given it: its dashboard names both ports. */
+export const EXPRESS_PORTS = [3478, 3480];
+export const EXPRESS_URLS = EXPRESS_PORTS.flatMap((port) => ["udp", "tcp"].map((by) => `turn:free.expressturn.com:${port}?transport=${by}`));
+
 /** The first relay: a fixed name and password. [tried]: what the relay itself said to them, where that could be asked (relaytry.mjs). Never "bad": a relay is no reason to hold a deployment back. */
 export function checkExpress(user: string | undefined, password: string | undefined, tried?: "ok" | "refused" | "silent"): Answer {
   const name = "first relay (EXPRESSTURN_USERNAME, EXPRESSTURN_PASSWORD)";

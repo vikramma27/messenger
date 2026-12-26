@@ -4,20 +4,23 @@ import assert from "node:assert/strict";
 import { createServer } from "node:net";
 import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { Server, joined } from "./harness.ts";
-import { EXPRESS_URLS, RESERVE_URLS } from "../src/turn.ts";
-import { checkExpress, checkMetered } from "../src/checks.ts";
+import { RESERVE_URLS } from "../src/turn.ts";
+import { EXPRESS_URLS, checkExpress, checkMetered } from "../src/checks.ts";
 
 // The try-out runs in plain Node, beside deploy.mjs: it has no types of its own.
 interface Said { type: number; found: Map<number, Buffer>; code: number; end: number }
 interface TryOut {
-  message(type: number, attributes: Buffer[], key?: Buffer): Buffer;
+  message(type: number, attributes: Buffer[], key?: Buffer, id?: Buffer): Buffer;
   read(data: Buffer): Said | null;
   signingKey(user: string, realm: string, password: string): Buffer;
   tryRelay(host: string, port: number, user: string, password: string, wait?: number): Promise<string>;
 }
 const { message, read, signingKey, tryRelay } = (await import(new URL("../relaytry.mjs", import.meta.url).href)) as TryOut;
 
+const here = dirname(fileURLToPath(import.meta.url));
 const pretend = (what: string): string => `fixed-${what}`; // no real name or password of any relay
 const EXPRESS = { EXPRESSTURN_USERNAME: pretend("name"), EXPRESSTURN_PASSWORD: pretend("password") };
 const METERED = { METERED_SECRET_KEY: "metered-secret" };
@@ -181,13 +184,13 @@ describe("the relays are tried before a deployment", () => {
     const no = [at(9, Buffer.from([0, 0, 4, 1])), at(0x14, Buffer.from("relay.test")), at(0x15, Buffer.from("nonce-1"))];
     const srv = createServer((c) => {
       c.on("error", () => undefined);
-      c.on("data", (d) => {
+      c.on("data", (d: Buffer) => {
         const m = read(d);
         const sign = m?.found.get(8);
         if (!m || !sign) return c.write(message(0x0113, no));
         const signed = Buffer.from(d.subarray(0, m.end - 24));
         const good = createHmac("sha1", signingKey(user, "relay.test", password)).update(signed).digest().equals(sign) && m.found.get(6)!.toString() === user;
-        c.write(good ? message(0x0103, []) : message(0x0113, no));
+        c.write(good ? message(0x0103, [at(0x16, Buffer.from([0, 1, 9, 9, 9, 9, 9, 9]))]) : message(0x0113, no));
       });
     });
     await new Promise<void>((r) => srv.listen(0, "127.0.0.1", r));
@@ -206,6 +209,10 @@ describe("the relays are tried before a deployment", () => {
     assert.equal(await tryRelay("127.0.0.1", r.port, "fixed-name", "right", 500), "silent");
   });
 
+  it("the phones are given both ports of the first relay, over UDP and TCP", () => {
+    assert.deepEqual(EXPRESS_URLS, ["3478?transport=udp", "3478?transport=tcp", "3480?transport=udp", "3480?transport=tcp"].map((x) => `turn:free.expressturn.com:${x}`));
+  });
+
   it("says what is wrong in plain words and never holds a deployment back", async () => {
     const answer = (status: number, body: unknown) => async () => ({ ok: status < 300, status, json: async () => body });
     assert.equal(checkExpress(undefined, undefined).state, "off");
@@ -222,8 +229,8 @@ describe("the relays are tried before a deployment", () => {
   });
 
   it("the secrets are handed through to the service", () => {
-    const flow = readFileSync(new URL("../../.github/workflows/service.yml", import.meta.url), "utf8");
-    const deploy = readFileSync(new URL("../deploy.mjs", import.meta.url), "utf8");
+    const flow = readFileSync(join(here, "../../.github/workflows/service.yml"), "utf8");
+    const deploy = readFileSync(join(here, "../deploy.mjs"), "utf8");
     for (const k of ["EXPRESSTURN_USERNAME", "EXPRESSTURN_PASSWORD", "METERED_SECRET_KEY"]) {
       assert.ok(flow.includes(`${k}: \${{ secrets.${k} }}`), k);
       assert.ok(deploy.includes(`"${k}"`), k);

@@ -3,12 +3,12 @@
 // It runs where the service is deployed from, not in the service, which has no TURN of its own to speak.
 import { connect } from "node:net";
 import { createHash, createHmac, randomBytes } from "node:crypto";
-import { checkExpress } from "./src/checks.ts";
+import { EXPRESS_PORTS, checkExpress } from "./src/checks.ts";
 
 const COOKIE = 0x2112a442;
 const ALLOCATE = 0x0003;
 const DONE = 0x0103;
-const USER = 0x0006, INTEGRITY = 0x0008, ERROR = 0x0009, REALM = 0x0014, NONCE = 0x0015, TRANSPORT = 0x0019;
+const USER = 0x0006, INTEGRITY = 0x0008, ERROR = 0x0009, REALM = 0x0014, NONCE = 0x0015, RELAYED = 0x0016, TRANSPORT = 0x0019;
 
 function attribute(type, value) {
   const head = Buffer.alloc(4);
@@ -59,7 +59,7 @@ export function tryRelay(host, port, user, password, wait = 8000) {
       const m = read(data);
       if (!m) return;
       data = data.subarray(m.end);
-      if (m.type === DONE) return end("ok");
+      if (m.type === DONE) return end(m.found.has(RELAYED) ? "ok" : "silent");
       const realm = m.found.get(REALM), nonce = m.found.get(NONCE);
       if (!asked && m.code === 401 && realm && nonce) {
         asked = true;
@@ -69,8 +69,11 @@ export function tryRelay(host, port, user, password, wait = 8000) {
   });
 }
 
-/** The first relay with the secrets of the environment, tried for real. */
+/** The first relay with the secrets of the environment, tried for real: the first port that says anything decides. */
 export async function express() {
   const user = process.env.EXPRESSTURN_USERNAME, password = process.env.EXPRESSTURN_PASSWORD;
-  return checkExpress(user, password, user && password ? await tryRelay("free.expressturn.com", 3478, user, password) : undefined);
+  if (!user || !password) return checkExpress(user, password);
+  let said = "silent";
+  for (const port of EXPRESS_PORTS) if ((said = await tryRelay("free.expressturn.com", port, user, password, 5000)) !== "silent") break;
+  return checkExpress(user, password, said);
 }

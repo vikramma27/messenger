@@ -5,7 +5,7 @@ import type { Config, Env } from "./config.ts";
 import type { Store } from "./store.ts";
 import { utf8 } from "./util.ts";
 import { fault } from "./log.ts";
-import { TURN_ENDPOINT } from "./checks.ts";
+import { EXPRESS_URLS, TURN_ENDPOINT } from "./checks.ts";
 
 /** One user name and one credential for the whole list: that is what the installed apps (1.1.0 and older) read. */
 export interface TurnAnswer {
@@ -27,7 +27,6 @@ interface Ready {
   credential: string;
 }
 
-export const EXPRESS_URLS = ["turn:free.expressturn.com:3478?transport=udp", "turn:free.expressturn.com:3478?transport=tcp"];
 const RESERVE_HOST = "standard.relay.metered.ca";
 export const RESERVE_URLS = [`turn:${RESERVE_HOST}:80`, `turn:${RESERVE_HOST}:80?transport=tcp`, `turn:${RESERVE_HOST}:443`, `turns:${RESERVE_HOST}:443?transport=tcp`];
 /** Metered ends a credential on the minute, also in the middle of a call: each lives two days and is given out during its first. */
