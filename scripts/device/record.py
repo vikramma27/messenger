@@ -97,9 +97,14 @@ def openit():
 def where(): return next((n[0] for n in nodes() if re.search(r'\d+:\d\d', n[0] or '')), '')
 def clock():
     t = [n[0] for n in nodes() if re.fullmatch(r'\d+:\d\d(:\d\d)?', n[0] or '')]; f = lambda x: sum(int(v) * 60 ** i for i, v in enumerate(reversed(x.split(':')))); return [f(x) for x in t]
+def player():
+    """What Android's player said about it, and the app beside it."""
+    own = sh(f'pidof {A()}', ok=False).split()[:1]; keys = ('MediaPlayer', 'NuPlayer', 'GenericSource', 'Extractor', 'MPEG4', 'CCodec', 'Codec2', 'MediaCodec', 'AudioTrack', 'DataSource', ' play ', 'IllegalState', 'Exception')
+    said = [l for l in sh('logcat -d', ok=False).splitlines() if any(k in l for k in keys) or own and f' {own[0]} ' in l[18:32] and (' W ' in l or ' E ' in l)]
+    print('THE PLAYER', *[l[6:260] for l in said[-70:]], sep='\n   ', flush=True)
 def listen():
     """It plays: the time runs, also with the screen off."""
-    openit(); emu.shot('rec-page'); a = clock(); tap('Play', exact=True); time.sleep(5); emu.shot('rec-plays'); b = clock(); print('time', a, '->', b, flush=True); b[0] < a[0] + 3 and print(sh('logcat -d -t 400', ok=False)[-6000:], flush=True); assert b[0] >= a[0] + 3, (a, b)
+    openit(); emu.shot('rec-page'); a = clock(); tap('Play', exact=True); time.sleep(5); emu.shot('rec-plays'); b = clock(); print('time', a, '->', b, flush=True); b[0] < a[0] + 3 and player(); assert b[0] >= a[0] + 3, (a, b)
     sh('input keyevent 26'); time.sleep(8); sh('input keyevent 224; wm dismiss-keyguard'); time.sleep(2); c = clock(); print('after the dark', c, flush=True); assert c and c[0] >= b[0] + 6, (b, c); tapped = find('Pause', exact=True); tapped and tap('Pause', exact=True)
     if find('Large picture'): tap('Large picture'); time.sleep(2); emu.shot('rec-large'); back()
 def heard(p):
