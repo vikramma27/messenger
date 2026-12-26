@@ -57,7 +57,7 @@ class Straight internal constructor(private val e: Engine) {
     @Volatile var room: () -> Long = { e.files.dir.usableSpace }
 
     /** Larger than this, a file does not fit through the service. Tests make it small. */
-    @Volatile internal var over = MOST_BY_SERVICE
+    @Volatile var over = MOST_BY_SERVICE
     fun far(size: Long) = size > over
 
     enum class Step {

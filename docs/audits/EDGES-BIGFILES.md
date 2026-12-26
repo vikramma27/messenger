@@ -1,0 +1,43 @@
+# Edge cases: room on the phone, and large files from phone to phone (27 December 2026)
+
+The clearing (`core/Space.kt`), the copy it relies on (`core/Attic.kt`), the page (`ui/RoomPage.kt`); the way from phone to phone (`core/Straight.kt`), its line (`work/RtcCables.kt`), what a chat says about it (`ui/FarPart.kt`). The largest file is 250 MB: the size these tests cover.
+
+| Case | What happens now | Verdict | What was done |
+|---|---|---|---|
+| Nobody switched the clearing on | nothing ever leaves by itself (Space.kt:34) | new | `SpaceTest.nothingLeavesWithoutTheChoice` |
+| The app is ended while a copy goes up, or half of it lies in the Drive | half a copy counts as none; the file stays here | new | `SpaceTest.halfACopyIsNoCopy`, `SpaceTest.anAppThatEndsInTheMiddleLosesNothing` |
+| The Drive is full | only what found room there may leave this phone | new | `SpaceTest.inAFullCloudOnlyWhatFoundRoomCounts` |
+| The Drive is full, and what the person no longer wants there would make room for the chats | that goes first, then the chats go up | new | `SpaceTest.aFullCloudIsRelievedBeforeTheChatsGoUp` |
+| Somebody deletes the copy by hand, also in the last moment | the file stays on this phone | new | `SpaceTest.deletedByHandThereAtTheLastMoment` |
+| Deleted there after it had left this phone | said on the page; it may still come from another phone of the chat | new | `SpaceTest.whatIsDeletedThereMayStillBeOnAnotherPhone` |
+| The account was disconnected, or the permission taken back | nothing leaves, and nothing is called lost only because the Drive cannot be read | fixed | `SpaceTest.withoutThePermissionNothingLeavesAndNothingIsCalledLost` |
+| The file on this phone is damaged | it is never taken for the original, and never called safe | fixed | `SpaceTest.aFileThatIsDamagedHereIsNeverCalledSafe` |
+| A place that tells no fingerprint | is never relied on: nothing leaves this phone for it | new | `SpaceTest.aPlaceThatDoesNotSayWhatItHoldsIsNotReliedOn` |
+| Two phones of one account | the second one never deletes what the first one put there | fixed | `SpaceTest.anotherPhoneOfThePersonNeverTakesAwayWhatLiesOnlyThere` |
+| A new recovery key | nothing leaves until the copy was made anew with it | new | `SpaceTest.withANewRecoveryKeyTheCopyHasToBeMadeAnewFirst` |
+| The photos lie there, but not the whole of the chats | nothing leaves: without the chats nobody could find them again | new | `SpaceTest.withoutAWholeCopyOfTheChatsNothingLeaves` |
+| Starred, seen once, disappearing, or not sent yet | never leaves by itself | new | `SpaceTest.whatIsMarkedPassingOrNotSentYetStays` |
+| Taken off this phone less than 30 days after it came | does not come back by itself | fixed | `SpaceTest.whatWasTakenOffDoesNotComeBackByItself` |
+| Photos and files are switched off in the copy, or the copy is deleted, while some lie only there | asked first, with their number and size; bringing them back is offered | fixed | `SpaceTest.whatLiesOnlyThereIsNotThrownAwayByAccident`, `RoomPageTest.deletingTheCopyAsksAboutWhatLiesOnlyThere` |
+| A copy an older version made | what nobody needs there is tidied once, nothing else | new | `SpaceTest.whatAnOlderVersionLeftThereIsTidiedOnce` |
+| Files picked by hand that are not in the Drive | a second question; "Keep" is the safe answer | new | `RoomPageTest.whatIsPickedByHandNeedsASecondWordWhenItIsNotInTheDrive` |
+| Clearing with a real Google account | the same rules, by the size and the fingerprint Google itself tells | new | PHONE: needs a person signed in to Google; the answers of Google are played back in `DriveTest` |
+| The line breaks in the middle of a large file | it goes on at the last whole piece | new | `StraightTest.whatBreaksOffGoesOnWhereItStopped`, two:far |
+| The app is ended in the middle | the same, after it was opened or woken | new | `StraightTest.anAppEndedInTheMiddleGoesOnAfterwards`, two:far |
+| The other phone is off | "Waits for the other phone"; it comes when both are online, within 14 days without another question | new | `StraightTest.itWaitsForThePhoneThatIsAwayAndForTheAppThatWasEnded` |
+| A byte arrives wrong | found by the fingerprint; only that piece comes again | new | `StraightTest.aWrongByteIsFoundAndOnlyItsPieceIsFetchedAgain` |
+| The sender's own file is no longer what the message describes | refused, and nothing of it stays | new | `StraightTest.aFileThatIsNotWhatTheMessageSaysIsNotTaken` |
+| No room on the phone, from the start or in the middle | said; what came stays; it goes on once there is room | new | `StraightTest.withoutRoomNothingBeginsAndItComesOnceThereIsSome`, `StraightTest.aPhoneThatRunsFullInTheMiddleStopsAndGoesOnLater` |
+| One of the phones is on mobile data | waits for Wi-Fi, or for the yes of that person, for this one file | new | `StraightTest.overMobileDataNothingGoesWithoutTheWordOfThatPerson`, `FarPageTest.overMobileDataThePersonDecides` |
+| Somebody hides their address in calls | asked first, because on this way the other phone sees it | new | `StraightTest.aHiddenAddressStaysHidden`, `FarPageTest.whoHidesTheirAddressIsAskedFirst` |
+| Two networks let no phone through to another | said so, tried again by itself; there is no relay for files, it would use up what is free | new | `StraightTest.phonesThatCannotReachEachOtherSaySoAndTryAgain` |
+| Which mobile networks let two phones through | not known | open | PHONE: two real phones in two real networks |
+| Somebody outside the chat asks for the file | gets the same answer as for a file that does not exist | new | `StraightTest.nobodyElseGetsItAndDeletedIsDeleted` |
+| The message is deleted while the other phone waits | the waiting ends there | new | `StraightTest.nobodyElseGetsItAndDeletedIsDeleted` |
+| A group | one after the other; whoever has it can give it on when the sender's phone no longer has it | new | `StraightTest.inAGroupItGoesToOneAfterTheOtherAndAnybodyWhoHasItHelps` |
+| Several phones of one person | each gets it | new | `StraightTest.aNewPhoneOfTheSamePersonGetsItToo` |
+| The clearing would take the sender's file before the others have it | it stays until everybody in the chat has it | new | `StraightTest.theSendersCopyStaysUntilTheOthersHaveIt` |
+| "Not now" | what came stays, nothing comes by itself, a touch goes on there | new | `StraightTest.whoStopsItKeepsWhatCameAndItDoesNotComeByItself`, `FarPageTest.notNowMeansNotNow` |
+| The other phone has an app from before this version (1.1.0) | it reads what the file is and that an update is needed, and shows no file that never comes | new | `StraightTest.anOlderAppReadsWhatToDo`, older:far |
+| The largest file, 250 MB | goes whole, with a break in the middle | new | `StraightTest.theLargestFileThatIsAllowed`, two:far |
+| Larger than that | refused before anything is copied, with the number | new | `FarPageTest.theLimitIsTheSizeThatIsCovered`, `ProofsAppTest.aFileWithoutASizeIsRefusedAtTheLimit` |

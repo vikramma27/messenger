@@ -37,6 +37,19 @@ def update():
     # What the older app did not have yet has its place in the older data too.
     home(A); tap('You', exact=True); time.sleep(1); tap('Note to self'); time.sleep(1.5); write('Message', 'First note after the update'); tap('Send', exact=True); time.sleep(1.5); e2e.hide(); see('First note after the update'); shot('up-6-note')
 
+def far():
+    """After update: the new app sends a file that only goes straight from phone to phone. The older app cannot do that: it reads what to do, in
+    plain words, and shows no file that would never come. Both go on talking."""
+    size = 120_000_000
+    sh(f'head -c {size} /dev/urandom > /sdcard/Download/archive.zip; content call --uri content://media --method scan_volume --arg external_primary', t=300)
+    home(A); tap('Contact', exact=True); time.sleep(1.5); tap('Attach', exact=True); time.sleep(1.2); e2e.down('Document', exact=True); tap('Document', exact=True); time.sleep(3)
+    if not find('archive.zip'):
+        for t in ('Show roots', 'Downloads'):
+            if find(t): tap(t); time.sleep(2)
+    tap('archive.zip'); see('Add words', 60); write('Add words', 'Here is the archive'); e2e.hide(); tap('Send', exact=True); see('Goes when both phones are online', 120); shot('up-far-1-new')
+    home(B); tap('Local User', exact=True); see('Something this large goes straight from phone to phone', 90); see('Update the app'); see('Here is the archive'); shot('up-far-2-old'); print('the older app says:', [w for w in words() if 'this large' in w], flush=True)
+    e2e.say(B, 'Local User', 'I will update the app'); home(A); tap('Contact', exact=True); see('I will update the app', 60); shot('up-far-3-new'); back()
+
 def __getattr__(name):
     if name.isdigit(): return lambda: None # fetched already, before the two signed up
     raise AttributeError(name)
