@@ -196,6 +196,8 @@ interface Studio {
     fun screen(grant: Any?, stopped: () -> Unit): Boolean
     /** Smaller pictures, fewer of them. */
     fun thrift(on: Boolean)
+    /** More than two people are in the call. */
+    var many: Boolean get() = false; set(_) {}
     val self: Any?
     /** Called when the camera fails or is taken away while it films. */
     var lost: () -> Unit
@@ -982,6 +984,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         s.device = device
         s.place = Place.JOINING
         s.tried = SystemClock.elapsedRealtime()
+        r.many = c.many // before the connection is made: it decides which encoder it gets
         if (c.stage == Stage.CALLING) { c.stage = Stage.JOINING; outside.answered(c); watch(c) } // who was called has said so already
         s.wire = r.wire(turn, e.settings.value.relayCalls, object : Wire.Events {
             override fun ice(x: Ice) { scope.launch { s.mine += x; if (s.flush?.isActive != true) s.flush = scope.launch { delay(120); val all = s.mine.toList(); s.mine.clear(); if (!send(c, listOf(s.who), signal(c, "ice", s, ice = all))) s.mine.addAll(0, all) } } }

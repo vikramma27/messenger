@@ -1,0 +1,172 @@
+package app.relay.calls
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.os.Process
+import android.util.Log
+import app.relay.core.Ice
+import app.relay.graph
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONArray
+import org.json.JSONObject
+import org.webrtc.DefaultVideoDecoderFactory
+import org.webrtc.EncodedImage
+import org.webrtc.JavaI420Buffer
+import org.webrtc.RTCStatsReport
+import org.webrtc.VideoCodecInfo
+import org.webrtc.VideoCodecStatus
+import org.webrtc.VideoDecoder
+import org.webrtc.VideoDecoderFactory
+import org.webrtc.VideoFrame
+import org.webrtc.audio.JavaAudioDeviceModule
+import java.io.File
+import java.nio.ByteBuffer
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.sin
+
+/**
+ * Only in the second app for the try-outs: one phone of a call of [people] in this process, with real connections, real encoders and real
+ * sealing; the other people are only the far ends of its lines. It measures what one phone has to do in such a call.
+ * See scripts/device/trial.py. Nothing of it touches the service.
+ */
+class Trial : BroadcastReceiver() {
+    override fun onReceive(c: Context, i: Intent) {
+        val g = c.graph
+        g.scope.launch(Dispatchers.Default) {
+            val said = runCatching { run(c.applicationContext, i) }.getOrElse { JSONObject().put("broken", it.toString()) }
+            Log.i(TAG, "result $said")
+        }
+    }
+
+    /** The far end counts the pictures that arrive; only the first [real] of them are decoded, so that the load of sending is seen alone. */
+    private class Far(private val real: Int) : VideoDecoderFactory {
+        private val own = DefaultVideoDecoderFactory(RtcStudio.egl.eglBaseContext)
+        private val n = AtomicInteger()
+        val got = AtomicLong(); val keys = AtomicLong()
+        override fun getSupportedCodecs(): Array<VideoCodecInfo> = own.supportedCodecs
+        override fun createDecoder(i: VideoCodecInfo): VideoDecoder? = if (n.getAndIncrement() < real) own.createDecoder(i) else object : VideoDecoder {
+            override fun initDecode(s: VideoDecoder.Settings?, back: VideoDecoder.Callback?) = VideoCodecStatus.OK
+            override fun release() = VideoCodecStatus.OK
+            override fun decode(f: EncodedImage, x: VideoDecoder.DecodeInfo?): VideoCodecStatus { got.incrementAndGet(); if (f.frameType == EncodedImage.FrameType.VideoFrameKey) keys.incrementAndGet(); return VideoCodecStatus.OK }
+            override fun getImplementationName() = "count"
+        }
+    }
+
+    private suspend fun run(app: Context, i: Intent): JSONObject {
+        val people = i.getIntExtra("people", 4); val seconds = i.getIntExtra("seconds", 20)
+        val video = i.getBooleanExtra("video", true); val once = i.getBooleanExtra("once", true); val talk = i.getBooleanExtra("talk", true)
+        val far = Far(i.getIntExtra("real", 0))
+        val lines = people - 1
+        var turn = 0.0
+        // A voice of three tones that swells and rests as talking does; with [talk] off the microphone hears nothing.
+        val mouth = JavaAudioDeviceModule.AudioBufferCallback { b, _, channels, rate, bytes, at ->
+            val s = b.duplicate().order(java.nio.ByteOrder.nativeOrder()); val n = bytes / 2
+            for (k in 0 until n) { if (k % channels == 0) turn += 1.0 / rate; s.putShort(k * 2, if (!talk) 0 else ((sin(turn * 1130) + sin(turn * 2890) * 0.6 + sin(turn * 6100) * 0.3) * 6000 * (0.5 + 0.5 * sin(turn * 9))).toInt().toShort()) }
+            at
+        }
+        val quiet = JavaAudioDeviceModule.AudioBufferCallback { b, _, _, _, bytes, at -> for (k in 0 until bytes / 2) b.putShort(k * 2, 0); at }
+        val a = RtcStudio(app, null, mouth); val b = RtcStudio(app, far, quiet)
+        a.open(); b.open(); a.many = once
+        val up = AtomicInteger(); val all = CompletableDeferred<Unit>()
+        class End : Wire.Events {
+            var other: Wire? = null; val early = ArrayList<Ice>()
+            @Synchronized override fun ice(x: Ice) { val o = other; if (o == null) early += x else o.add(x) }
+            @Synchronized fun to(w: Wire) { other = w; early.forEach(w::add); early.clear() }
+            var was = false
+            override fun up() { if (!was) { was = true; if (up.incrementAndGet() == lines * 2) all.complete(Unit) } }
+            override fun lost() = Unit
+            override fun picture(track: Any?) = Unit
+            override fun loud(v: Float) = Unit
+        }
+        val t0 = System.nanoTime()
+        val near = ArrayList<Wire>()
+        repeat(lines) {
+            val ea = End(); val eb = End()
+            val wa = a.wire(null, false, ea); val wb = b.wire(null, false, eb)
+            near += wa
+            val offer = wa.offer(false); val answer = wb.answer(offer); wa.accept(answer)
+            ea.to(wb); eb.to(wa)
+        }
+        val joined = withTimeoutOrNull(60_000) { all.await() } != null
+        val connect = (System.nanoTime() - t0) / 1_000_000
+        near.forEach { it.share(lines, false) }
+        val feed = if (video) feed(a) else null
+        delay(8_000) // the lines find their speed first
+        val before = totals(a.reports()); val got0 = far.got.get(); val keys0 = far.keys.get(); val made0 = a.once.made.get(); val k0 = a.once.keys.get(); val given0 = a.once.given.get()
+        val cpu0 = Process.getElapsedCpuTime(); val th0 = threads(); val w0 = System.nanoTime()
+        Log.i(TAG, "begin")
+        delay(seconds * 1000L)
+        val wall = (System.nanoTime() - w0) / 1e9
+        val cpu = Process.getElapsedCpuTime() - cpu0; val th = threads()
+        Log.i(TAG, "end")
+        val after = totals(a.reports()); val end = b.reports()
+        val out = JSONObject().put("people", people).put("once", once).put("video", video).put("talk", talk).put("real", i.getIntExtra("real", 0)).put("seconds", wall).put("joined", joined).put("up", up.get()).put("connect_ms", connect)
+            .put("cpu_percent", cpu / wall / 10).put("memory_mb", Runtime.getRuntime().let { (it.totalMemory() - it.freeMemory()) / 1_000_000 }).put("native_mb", android.os.Debug.getNativeHeapAllocatedSize() / 1_000_000)
+            .put("threads", JSONObject().apply { th.map { (k, v) -> k to v - (th0[k] ?: 0) }.sortedByDescending { it.second }.take(9).forEach { (k, v) -> put(k, Math.round(v * 10 / wall / 10 * 10) / 10.0) } })
+            .put("count", Thread.activeCount()).put("fed_fps", feed?.let { (it.first.get()) / (wall + 8) } ?: 0)
+            .put("encoded_fps", (after.frames - before.frames) / wall / lines).put("kbit_each", (after.bytes - before.bytes) * 8 / wall / 1000 / lines).put("sound_kbit_each", (after.sound - before.sound) * 8 / wall / 1000 / lines)
+            .put("size", after.size).put("by", after.by).put("codec", after.codec).put("limited", after.limited).put("encode_ms", if (after.frames > before.frames) (after.time - before.time) * 1000 / (after.frames - before.frames) else 0)
+            .put("asked_keys", after.pli - before.pli)
+            .put("got_fps_each", (far.got.get() - got0) / wall / maxOf(1, lines - i.getIntExtra("real", 0))).put("got_keys", far.keys.get() - keys0).put("made", a.once.made.get() - made0).put("made_keys", a.once.keys.get() - k0).put("given", a.once.given.get() - given0).put("encoders", a.once.running)
+        val inside = JSONArray()
+        end.forEach { r -> r.statsMap.values.filter { it.type == "inbound-rtp" && it.members["kind"] == "video" && ((it.members["framesDecoded"] as? Number)?.toLong() ?: 0) > 0 }.forEach { x -> inside.put(JSONObject().put("decoded", x.members["framesDecoded"]).put("dropped", x.members["framesDropped"]).put("froze", x.members["freezeCount"]).put("w", x.members["frameWidth"]).put("ms", ((x.members["totalDecodeTime"] as? Number)?.toDouble() ?: 0.0) * 1000 / ((x.members["framesDecoded"] as Number).toLong())).put("by", x.members["decoderImplementation"])) } }
+        out.put("decoded", inside)
+        feed?.second?.set(1)
+        a.close(); b.close()
+        return out
+    }
+
+    private class Totals { var frames = 0L; var bytes = 0L; var sound = 0L; var time = 0.0; var pli = 0L; var size = ""; var by = ""; var codec = ""; var limited = "" }
+    private fun totals(all: List<RTCStatsReport>) = Totals().apply {
+        all.forEach { r ->
+            r.statsMap.values.filter { it.type == "outbound-rtp" }.forEach { x ->
+                val m = x.members; fun n(k: String) = (m[k] as? Number)?.toDouble() ?: 0.0
+                if (m["kind"] == "audio") sound += n("bytesSent").toLong()
+                else { frames += n("framesEncoded").toLong(); bytes += n("bytesSent").toLong(); time += n("totalEncodeTime"); pli += n("pliCount").toLong(); size = "${m["frameWidth"]}x${m["frameHeight"]}"; by = "${m["encoderImplementation"]}"; limited = "${m["qualityLimitationReason"]}"; codec = "${r.statsMap[m["codecId"].toString()]?.members?.get("mimeType")}" }
+            }
+        }
+    }
+
+    /** Time of the processor in milliseconds, by the name of the thread without its number. */
+    private fun threads(): Map<String, Long> = File("/proc/self/task").listFiles().orEmpty().mapNotNull { t ->
+        runCatching { val s = File(t, "stat").readText(); val name = s.substringAfter('(').substringBeforeLast(')').replace(Regex("[0-9]+"), "#"); val f = s.substringAfterLast(") ").split(' '); name to (f[11].toLong() + f[12].toLong()) * 10 }.getOrNull()
+    }.groupBy({ it.first }, { it.second }).mapValues { it.value.sum() }
+
+    /** Thirty pictures a second, 1280 x 720, of a wall with grain and something that moves before it as a head does. */
+    private fun feed(a: RtcStudio): Pair<AtomicLong, AtomicInteger> {
+        val w = 1280; val h = 720; val n = 24
+        val r = java.util.Random(7)
+        val films = List(n) { k ->
+            val y = ByteBuffer.allocateDirect(w * h); val u = ByteBuffer.allocateDirect(w * h / 4); val v = ByteBuffer.allocateDirect(w * h / 4)
+            val cx = 640 + 60 * sin(k * 2 * Math.PI / n); val cy = 340 + 20 * sin(k * 4 * Math.PI / n)
+            for (py in 0 until h) for (px in 0 until w) {
+                val d = (px - cx) * (px - cx) / 32000 + (py - cy) * (py - cy) / 50000
+                val base = if (d < 1) 150 + 40 * sin(px / 9.0 + k * 0.26) * sin(py / 11.0) else 70 + px / 16 + 20 * (((px / 80) + (py / 90)) % 2)
+                y.put(py * w + px, (base + r.nextInt(5)).toInt().coerceIn(16, 235).toByte())
+            }
+            for (p in 0 until w * h / 4) { u.put(p, 120); v.put(p, 140.toByte()) }
+            Triple(y, u, v)
+        }
+        val count = AtomicLong(); val stop = AtomicInteger(); val to = a.feed()
+        to.onCapturerStarted(true)
+        Thread({
+            var at = System.nanoTime()
+            while (stop.get() == 0) {
+                val (y, u, v) = films[(count.get() % n).toInt()]
+                val f = VideoFrame(JavaI420Buffer.wrap(w, h, y, w, u, w / 2, v, w / 2, null), 0, System.nanoTime())
+                to.onFrameCaptured(f); f.release(); count.incrementAndGet()
+                at += 33_333_333; val left = at - System.nanoTime()
+                if (left > 0) Thread.sleep(left / 1_000_000, (left % 1_000_000).toInt()) else at = System.nanoTime()
+            }
+        }, "try-out-film").start()
+        return count to stop
+    }
+
+    private companion object { const val TAG = "trial" }
+}

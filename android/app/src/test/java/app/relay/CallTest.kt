@@ -863,6 +863,19 @@ class CallTest {
         pass("the better way is gone: the voices again", 20, 500) { !a.studio.camera && !b.studio.camera }
     }
 
+    /** One encoder for all is for calls of more than two; a call of two keeps its own. */
+    @Test fun onlyALargerCallSharesOneEncoder() = three { c, g ->
+        connect(true)
+        assertFalse(a.studio.many); assertFalse(b.studio.many)
+        a.calls.hangUp()
+        pass("over, and the pages are closed", 30, 500) { a.call == null && b.call == null }
+        a.ring(g, true)
+        wait("both ring") { b.call?.stage == Stage.ASKING && c.call?.stage == Stage.ASKING }
+        b.calls.answer(true); c.calls.answer(true)
+        wait("all three", 30) { talking(a, b, c) }
+        for (s in listOf(a, b, c)) assertTrue(s.studio.many)
+    }
+
     @Test fun aCallThatConnectsNeverAsksForTheSmallRelay() {
         connect()
         repeat(30) { tick(5) ; tick(0, 1_000) }

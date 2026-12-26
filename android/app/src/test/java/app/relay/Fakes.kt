@@ -83,6 +83,7 @@ class FakeStudio : Studio {
     var hasCamera = true
     var thrift = false
     var sharing = false
+    override var many = false
     override suspend fun open() { openTimes++; closed = false }
     override fun wire(turn: Turn?, relayOnly: Boolean, on: Wire.Events) = FakeWire(on).also { wires += it }
     override fun mic(on: Boolean) { mic = on }

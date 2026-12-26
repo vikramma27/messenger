@@ -20,6 +20,14 @@ import org.webrtc.DefaultVideoDecoderFactory
 import org.webrtc.DefaultVideoEncoderFactory
 import org.webrtc.EglBase
 import org.webrtc.EglRenderer
+import org.webrtc.HardwareVideoEncoderFactory
+import org.webrtc.PlainEncoders
+import org.webrtc.SoftwareVideoEncoderFactory
+import org.webrtc.VideoCodecInfo
+import org.webrtc.VideoDecoderFactory
+import org.webrtc.VideoEncoder
+import org.webrtc.VideoEncoderFactory
+import org.webrtc.VideoEncoderFallback
 import org.webrtc.GlRectDrawer
 import org.webrtc.IceCandidate
 import org.webrtc.MediaConstraints
@@ -45,8 +53,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-/** Sound and pictures through WebRTC. */
-class RtcStudio(private val app: Context) : Studio {
+/** Sound and pictures through WebRTC. [decoders] and [mouth]: only for measuring, instead of the phone's own decoders and microphone. */
+class RtcStudio(private val app: Context, private val decoders: VideoDecoderFactory? = null, private val mouth: JavaAudioDeviceModule.AudioBufferCallback? = null) : Studio {
     private lateinit var factory: PeerConnectionFactory
     private lateinit var voice: AudioTrack
     private lateinit var look: VideoTrack
@@ -80,20 +88,40 @@ class RtcStudio(private val app: Context) : Studio {
     private var closed = false
     override var self: Any? = null
         private set
+    /** More than two people: every picture is encoded once for all of them ([Once]). A call of two keeps an encoder of its own. */
+    @Volatile override var many = false
+    private val chips by lazy { HardwareVideoEncoderFactory(egl.eglBaseContext, true, false) }
+    internal val once = Once { info -> chips.createEncoder(info) ?: PlainEncoders.make(info, egl.eglBaseContext) }
+
+    /** Which encoder a new connection gets. */
+    private inner class Encoders : VideoEncoderFactory {
+        private val own = DefaultVideoEncoderFactory(egl.eglBaseContext, true, true)
+        private val soft = SoftwareVideoEncoderFactory()
+        override fun getSupportedCodecs(): Array<VideoCodecInfo> = own.supportedCodecs
+        override fun createEncoder(i: VideoCodecInfo): VideoEncoder? {
+            if (!many || i.name !in SHARED) return own.createEncoder(i)
+            val all = once.encoder(i)
+            return soft.createEncoder(i)?.let { VideoEncoderFallback(it, all) } ?: all
+        }
+    }
 
     override suspend fun open() = withContext(Dispatchers.Default) {
         synchronized(Companion) { if (!ready) { PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(app).createInitializationOptions()); ready = true } }
-        module = JavaAudioDeviceModule.builder(app).setUseHardwareAcousticEchoCanceler(JavaAudioDeviceModule.isBuiltInAcousticEchoCancelerSupported()).setUseHardwareNoiseSuppressor(JavaAudioDeviceModule.isBuiltInNoiseSuppressorSupported())
+        module = JavaAudioDeviceModule.builder(app).apply { if (mouth != null) setAudioBufferCallback(mouth) }.setUseHardwareAcousticEchoCanceler(JavaAudioDeviceModule.isBuiltInAcousticEchoCancelerSupported()).setUseHardwareNoiseSuppressor(JavaAudioDeviceModule.isBuiltInNoiseSuppressorSupported())
             .setAudioRecordErrorCallback(ear).setAudioRecordStateCallback(ear).setAudioTrackErrorCallback(ear)
             .setSamplesReadyCallback { if (it.audioFormat == android.media.AudioFormat.ENCODING_PCM_16BIT) { meter.bytes(it.data, it.sampleRate, it.channelCount); tap(it.data, it.sampleRate, it.channelCount) } }.createAudioDeviceModule()
         ear.module = module
-        factory = PeerConnectionFactory.builder().setAudioDeviceModule(module).setVideoEncoderFactory(DefaultVideoEncoderFactory(egl.eglBaseContext, true, true)).setVideoDecoderFactory(DefaultVideoDecoderFactory(egl.eglBaseContext)).createPeerConnectionFactory()
+        factory = PeerConnectionFactory.builder().setAudioDeviceModule(module).setVideoEncoderFactory(Encoders()).setVideoDecoderFactory(decoders ?: DefaultVideoDecoderFactory(egl.eglBaseContext)).createPeerConnectionFactory()
         voice = factory.createAudioTrack("voice", factory.createAudioSource(MediaConstraints()))
         film = factory.createVideoSource(false)
         look = factory.createVideoTrack("look", film).apply { setEnabled(false) }
     }
 
-    override fun wire(turn: Turn?, relayOnly: Boolean, on: Wire.Events): Wire = RtcWire(factory, voice, look, turn, relayOnly, listening, on) { wires -= it }.also { wires += it }
+    override fun wire(turn: Turn?, relayOnly: Boolean, on: Wire.Events): Wire = RtcWire(factory, voice, look, turn, relayOnly, listening, { many }, on) { wires -= it }.also { wires += it }
+
+    /** For measuring: pictures come from the try-out instead of the camera, and what each connection says about itself. */
+    internal fun feed(): org.webrtc.CapturerObserver { look.setEnabled(true); return film.capturerObserver }
+    internal suspend fun reports(): List<RTCStatsReport> = wires.toList().map { it.report() }
 
     private fun microphone(gone: Boolean) {
         if (closed || gone == missing) return
@@ -192,6 +220,8 @@ class RtcStudio(private val app: Context) : Studio {
 
     companion object {
         private var ready = false
+        /** The kinds of picture that one encoder makes for all: every phone has a chip for the first, and older apps speak the second. */
+        val SHARED = listOf("H264", "VP8")
         val egl: EglBase by lazy { EglBase.create() }
     }
 }
@@ -223,7 +253,7 @@ internal class Ear(private val gone: (Boolean) -> Unit, private val silent: () -
 
 private const val COUNTS = "calls"
 
-private class RtcWire(factory: PeerConnectionFactory, voice: AudioTrack, look: VideoTrack, turn: Turn?, relayOnly: Boolean, private var listening: Boolean, private val on: Wire.Events, private val onClose: (RtcWire) -> Unit) : Wire {
+private class RtcWire(private val factory: PeerConnectionFactory, voice: AudioTrack, look: VideoTrack, turn: Turn?, relayOnly: Boolean, private var listening: Boolean, private val many: () -> Boolean, private val on: Wire.Events, private val onClose: (RtcWire) -> Unit) : Wire {
     private val pc: PeerConnection
     private val waiting = ArrayList<Ice>()
     private var described = false
@@ -302,7 +332,15 @@ private class RtcWire(factory: PeerConnectionFactory, voice: AudioTrack, look: V
         block(object : SdpObserver { override fun onSetSuccess() = k.resume(Unit); override fun onSetFailure(s: String?) = k.resumeWithException(IllegalStateException("sdp")); override fun onCreateSuccess(d: SessionDescription) = Unit; override fun onCreateFailure(s: String?) = Unit })
     }
 
+    /** With several people all connections speak the same kind of picture, so that one encoder serves them; the answer follows the offer. */
+    private fun prefer() = runCatching {
+        val all = factory.getRtpReceiverCapabilities(MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO).codecs
+        val first = all.filter { it.name.equals(RtcStudio.SHARED.first(), true) }
+        if (first.isNotEmpty()) pc.transceivers.filter { it.mediaType == MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO }.forEach { it.setCodecPreferences(first + (all - first.toSet())) }
+    }.onFailure { Log.w("calls", "order of pictures: ${it.javaClass.simpleName}") }
+
     override suspend fun offer(restart: Boolean): String {
+        if (many()) prefer()
         val d = make { pc.createOffer(it, MediaConstraints().apply { if (restart) mandatory.add(MediaConstraints.KeyValuePair("IceRestart", "true")) }) }
         set { pc.setLocalDescription(it, d) }
         return d.description
@@ -362,10 +400,11 @@ private class RtcWire(factory: PeerConnectionFactory, voice: AudioTrack, look: V
         }
     }
 
+    suspend fun report(): RTCStatsReport = suspendCancellableCoroutine { k -> pc.getStats { if (k.isActive) k.resume(it) } }
+
     override suspend fun health(): Wire.Health {
         if (closed) return Wire.Health(0f, false)
-        val r = suspendCancellableCoroutine<RTCStatsReport> { k -> pc.getStats { if (k.isActive) k.resume(it) } }
-        val all = r.statsMap.values
+        val all = report().statsMap.values
         val sound = all.firstOrNull { it.type == "inbound-rtp" && it.members["kind"] == "audio" }?.members
         val t = System.currentTimeMillis()
         var reach: Reach? = null

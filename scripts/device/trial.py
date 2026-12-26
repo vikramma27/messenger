@@ -1,0 +1,69 @@
+"""What one phone has to do in a call of many, measured without the service: STEPS="trial:video,voice,see" python3 run.py.
+The second app carries a try-out (android/app/src/debug, Trial.kt) that is one phone of such a call with real connections and real encoders.
+The machine is weak and has no chip for pictures: read the numbers against each other and per person, not as those of a phone.
+Heat and battery cannot be measured here."""
+import json, os, re, time
+import emu, e2e
+from emu import sh, adb
+
+B = e2e.B
+rows = []
+
+def clocks():
+    """Processor time of every process so far, in hundredths of a second."""
+    out = {}
+    for l in sh('cat /proc/[0-9]*/stat 2>/dev/null', ok=False).splitlines():
+        m = re.match(r'(\d+) \((.*)\) \S (.*)', l)
+        if m: f = m.group(3).split(); out[m.group(2) + ' ' + m.group(1)] = int(f[10]) + int(f[11])
+    return out
+
+def lines(): return [l.split('trial   : ', 1)[-1].split('trial: ', 1)[-1] for l in adb('logcat', '-d', '-s', 'trial:I', ok=False).splitlines() if 'trial' in l]
+def until(word, s):
+    end = time.time() + s
+    while time.time() < end:
+        got = [l for l in lines() if l.startswith(word) or l.startswith('result')]
+        if got: return got[-1]
+        time.sleep(.4)
+    raise AssertionError(f'the try-out never said {word}: {lines()[-3:]} {emu.crashes()[-12:]}')
+
+def one(people, once=True, video=True, real=0, talk=True, seconds=15):
+    adb('logcat', '-c', ok=False)
+    b = lambda x: 'true' if x else 'false'
+    sh(f'am broadcast --receiver-foreground -n {B}/app.relay.calls.Trial --ei people {people} --ei seconds {seconds} --ei real {real} --ez once {b(once)} --ez video {b(video)} --ez talk {b(talk)}')
+    first = until('begin', 120); c0, t0 = clocks(), time.time()
+    if not first.startswith('result'): until('end', seconds + 60)
+    c1, t1 = clocks(), time.time()
+    said = until('result', 60); r = json.loads(said[len('result '):])
+    r['others_percent'] = {k: round((c1[k] - c0.get(k, 0)) / (t1 - t0), 1) for k in sorted(c1, key=lambda k: c0.get(k, 0) - c1[k])[:6] if c1[k] - c0.get(k, 0) > (t1 - t0)}
+    codec = sum(v for k, v in r['others_percent'].items() if 'codec' in k or 'c2' in k)
+    r['app_and_codec'] = round(r.get('cpu_percent', 0) + codec, 1)
+    rows.append(r); print(json.dumps(r), flush=True)
+    json.dump(rows, open(emu.OUT + 'trial.json', 'w'), indent=1); table(); time.sleep(3)
+    assert 'broken' not in r, r['broken']
+    return r
+
+def table():
+    with open(emu.OUT + 'trial.md', 'w') as f:
+        print('| people | encoded | picture | far end decodes | app + codec, % of one core | pictures/s made | reach each | ms a picture | kbit/s each | size, by | connected in |', file=f); print('|' + '---|' * 11, file=f)
+        for r in rows:
+            if 'broken' in r: print('| broken |', r['broken'], file=f); continue
+            print(f"| {r['people']} | {'once' if r['once'] else 'for each'} | {'video' if r['video'] else 'voice' + ('' if r['talk'] else ', silent')} | {r['real']} | {r['app_and_codec']} | {r['encoded_fps']:.1f} | {r['got_fps_each']:.1f} | {r['encode_ms']:.1f} | {r['kbit_each'] if r['video'] else r['sound_kbit_each']:.0f} | {r['size']} {r['codec']} {r['by']} | {r['connect_ms']} ms, {r['up']} of {2 * r['people'] - 2} |", file=f)
+
+def ready():
+    adb('root', ok=False); time.sleep(4)
+    sh(f'pm grant {B} android.permission.RECORD_AUDIO', ok=False); sh(f'pm grant {B} android.permission.CAMERA', ok=False)
+    sh(f'am start -n {B}{e2e.MAIN}'); time.sleep(5); print(sh('nproc'), 'cores')
+
+def video():
+    """Sending: every picture for each person, and once for all."""
+    for n in (2, 3, 4, 6, 8): one(n, once=False)
+    for n in (3, 4, 6, 8, 12, 16): one(n)
+def see():
+    """Receiving: the far end decodes what one phone of a call would get."""
+    for n in (4, 6, 8): one(n, real=n - 1)
+    one(4, once=False, real=3)
+def voice():
+    for n in (2, 6, 12, 20, 32): one(n, video=False)
+    one(32, video=False, talk=False)
+def short():
+    one(4, once=False, real=1); one(4, real=1); one(8, video=False)
