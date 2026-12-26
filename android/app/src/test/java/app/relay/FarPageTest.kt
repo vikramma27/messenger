@@ -158,6 +158,7 @@ class FarPageTest {
 
     private fun looks(name: String, scale: Float = 1f, dark: Boolean = false) {
         enter(mobile = true); rule.work { e.save { it.copy(textScale = scale, theme = if (dark) Theme.DARK else Theme.LIGHT) } }
+        b.e.media.metered = { true } // the other phone asks for nothing by itself: its question would write over what is pretended here
         val film = gets("holiday.mp4", FileKind.VIDEO); val zip = gets("All the photos of the summer.zip"); val own = gives("archive.zip")
         fun step(g: String, n: Straight.Now) { val id = row(g).id; rule.runOnUiThread { e.straight.now.value = e.straight.now.value + (id to n) }; rule.waitForIdle() }
         step(film, Straight.Now(Step.GETS, b.id, 120_000_000, 240_000_000, 900_000)); step(zip, Straight.Now(Step.NO_WAY, b.id)); step(own, Straight.Now(Step.THEIR_ADDRESS, b.id))
