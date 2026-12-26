@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- android:tint, not app:tint: a notification is drawn by Android itself, which knows nothing of the library. -->
 <!-- The whole notification up to Android 11, where Android draws nothing around it: paper, with the thread of the app at its edge. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:background="@color/cloth_paper"
@@ -8,7 +10,8 @@
     android:paddingBottom="8dp"
     android:paddingEnd="16dp"
     android:paddingStart="16dp"
-    android:paddingTop="6dp">
+    android:paddingTop="6dp"
+    tools:ignore="UseAppTint">
 
     <LinearLayout
         android:layout_width="match_parent"
