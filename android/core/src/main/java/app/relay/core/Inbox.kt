@@ -86,7 +86,7 @@ internal class Inbox(private val e: Engine) {
             // who were removed. A blocked person who ends the friendship is not a friend again after unblocking.
             if (p.group != null && (b is GroupState || b is Leave)) {
                 if (b is GroupState) return with(e.joins) { groupState(m, d.from, false, p.group, b, d.ts); joined(p.group) }
-                return with(e.chats) { memberLeft(p.group, d.from, p.id, d.ts) }
+                return with(e.chats) { memberLeft(p.group, d.from, p.id, d.ts, (b as Leave).quiet) }
             }
             if (b is Bye && p.group == null) dropKv(Chats.BLOCKED_FROM + d.from)
             return
@@ -291,7 +291,7 @@ internal class Inbox(private val e: Engine) {
                 val old = item(b.item)
                 if (old == null || old.list == b.list && old.at < b.at) put(ListItem(b.item, b.list, b.text.take(500), b.done, b.order, b.at, from, b.gone))
             }
-            is Leave -> with(e.chats) { memberLeft(chat, from, p.id, ts) }
+            is Leave -> with(e.chats) { memberLeft(chat, from, p.id, ts, b.quiet) }
             is GroupDoor -> with(e.joins) { door(chat, from, b) }
             is Want -> with(e.finder) { wanted(from, device, chat, p.group, b) }
             is Have -> with(e.finder) { found(from, device, b) }
@@ -478,6 +478,7 @@ internal class Inbox(private val e: Engine) {
     companion object {
         /** An event was called off, or is at another time or place. Both hold the event's message and, behind a space, its name. */
         const val OFF = "meetOff"; const val MOVED = "meetMoved"
+        /** The value of "left" when only admins are told. */ const val QUIETLY = "quietly"
     }
 }
 

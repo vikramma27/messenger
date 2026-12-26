@@ -248,7 +248,7 @@ private fun GroupInfo(x: ChatItem) {
         }
     } }
     if (add) PickPeople("Add people", people.map { it.contact.id }.toSet(), 50 - people.size, { add = false }) { all -> add = false; a.run { chats.addPeople(id, all) } }
-    if (leave) Ask("Leave ${x.chat.title}?", "The others see that you left. You keep what is on this phone.", "Leave", onNo = { leave = false }) { leave = false; a.run { chats.leave(id) } }
+    if (leave) LeaveAsk(x.chat.title, people.any { !it.admin && it.contact.id != me?.id }, { leave = false }) { quiet -> leave = false; a.run { chats.leave(id, quiet) } }
 }
 
 @Composable

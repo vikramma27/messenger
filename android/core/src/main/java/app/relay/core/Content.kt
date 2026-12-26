@@ -158,7 +158,8 @@ object Everyone {
     fun quiet(everyone: Int) = everyone and QUIET != 0
 }
 
-@Serializable @SerialName("leave") data object Leave : Content
+/** [quiet]: only the admins are to see a line about it. Every member's phone hears it all the same, or it would go on writing to somebody who left; apps before 1.2 do not know the word and show their usual line. */
+@Serializable @SerialName("leave") data class Leave(val quiet: Boolean = false) : Content
 /** [default]: the sender's choice for every new chat, sent when the chat began; where both sides have one, the shorter counts. */
 @Serializable @SerialName("timer") data class Timer(val seconds: Int, val default: Boolean = false) : Content
 

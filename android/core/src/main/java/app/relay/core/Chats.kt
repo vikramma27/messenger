@@ -813,7 +813,8 @@ class Chats internal constructor(private val e: Engine) {
         if (on) put(Kv(QUIET_AT + id, NOT_YET.encodeToByteArray())) else dropKv(QUIET_AT + id)
     }
 
-    suspend fun leave(id: String) = e.tx {
+    /** [quiet]: the others see it in the list of members only; the admins, who keep the group, get a line in the chat. */
+    suspend fun leave(id: String, quiet: Boolean = false) = e.tx {
         val c = chat(id) ?: return@tx
         if (c.left) return@tx
         // An admin who leaves hands the link and the waiting people on: to the other admins, or to whom every phone makes admin.
@@ -822,9 +823,9 @@ class Chats internal constructor(private val e: Engine) {
             val rest = members(id).filter { it != me }.sorted()
             with(e.joins) { handTo(id, rest.filter { member(id, it)?.admin == true }.ifEmpty { rest.take(1) }) }
         }
-        say(c, Leave)
+        say(c, Leave(quiet))
         dropMember(id, e.need().id)
-        notice(id, Notice("left", listOf(e.need().id)))
+        notice(id, parting(e.need().id, quiet))
         // No news written before this moment may put this phone back, nor what an admin writes who has not heard of it: only a new
         // addition. The others file the leaving under the service's time, which may be a little earlier than this phone's.
         chat(id)!!.let { x ->
@@ -834,15 +835,18 @@ class Chats internal constructor(private val e: Engine) {
         }
     }
 
-    internal fun Tx.memberLeft(chat: String, who: String, guid: String, at: Long) {
+    private fun parting(who: String, quiet: Boolean) = Notice("left", listOf(who), if (quiet) Notice.QUIETLY else "")
+
+    internal fun Tx.memberLeft(chat: String, who: String, guid: String, at: Long, quiet: Boolean = false) {
         if (chat(chat)?.kind != ChatKind.GROUP) return
         dropMember(chat, who)
-        notice(chat, Notice("left", listOf(who)), guid, at)
+        if (!quiet || who == e.need().id) notice(chat, parting(who, quiet), guid, at)
         val all = known(chat)
         if (who == e.need().id) return chat(chat)!!.let { keep(chat, all + Known(who, asItIs(it, at))); put(it.copy(left = true, rev = maxOf(it.rev, at))) }
         // A group must not be left without somebody who can change it. Every phone picks the same person.
         val left = members(chat).sorted()
         if (left.isNotEmpty() && left.none { member(chat, it)!!.admin }) put(Member(chat, left.first(), true))
+        if (quiet && member(chat, e.need().id)?.admin == true) notice(chat, parting(who, true), guid, at) // also whoever keeps the group only from now on
         // An admin who has not heard of it does not bring them back with the next change.
         val now = asItIs(chat(chat)!!)
         // A revision may be a little ahead of the clock (see [Groups.revision]), so a change of the group can have this very time already.
