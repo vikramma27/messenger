@@ -19,12 +19,16 @@ def fetch(run):
     else: print('the second app of that build is no longer there: B has the newest one from the start') # old and new still talk to each other, before the update
     print('the older apps are of the build', run)
 
+def both():
+    """For a step that needs an older app on B as well: a build of a push to main has none, and the visit would say nothing about older ones."""
+    assert e2e.DBG.startswith(FOLDER), 'B has the newest app: take an older build that was started by hand, it has a second app'
+
 def over(pkg, file):
     """Over the older one, nothing taken away: Android refuses it when the key is another one."""
     said = adb('install', '-r', '-t', file, t=300).splitlines()[-1]; print(pkg, 'newest over older:', said); assert 'Success' in said, said
 
 def update():
-    home(A); shot('up-0-before'); print('before:', words()[:20]); sh('input keyevent 3'); time.sleep(1); over(A, NEW)
+    both(); home(A); shot('up-0-before'); print('before:', words()[:20]); sh('input keyevent 3'); time.sleep(1); over(A, NEW)
     # Nobody opens the app after an update: Android tells it, and a message still comes.
     time.sleep(8); e2e.heartbeat(); e2e.say(B, 'Local User', 'Sent while nobody had opened the new app'); sh('input keyevent 3')
     end = time.time() + 90
