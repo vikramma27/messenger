@@ -85,3 +85,19 @@ A list from an earlier project (26 December 2026). What other lists cover alread
 | The small relay's month is used up, or its provider does not answer | the call goes on looking for the direct ways; nobody is asked again and again | new | `relays.test.ts: the reserve stops at its count, when Metered says the month is nearly used up, and when Metered fails` |
 | A wrong password is entered | every deployment tries it and says so; it holds nothing back | new | `relays.test.ts: knows a good password from a wrong one and from a relay that is silent` |
 | Two real networks that do not let phones reach each other | the first relay carries the call | new | PHONE: needs two such networks; the relay itself gave places over UDP and TCP on 27 December 2026 |
+
+## One picture, encoded once for all
+
+| Case | What should happen | Before | Proof |
+|---|---|---|---|
+| Seven people get the same picture | one encoder makes it once, and each connection gets the same bytes | better possible | `OnceTest.sevenPeopleOneEncoder` |
+| A call of two | it keeps an encoder of its own, exactly as before | right | `CallTest.onlyALargerCallSharesOneEncoder` |
+| Somebody joins while the others are talking | the first picture they get can be read; the others notice nothing | new | `OnceTest.whoComesLaterBeginsWithAPictureThatCanBeRead` |
+| Several lines lose something at the same time | one key picture helps them all; a line that keeps losing cannot ask for one with every picture | new | `OnceTest.whoLostSomethingIsHelpedOnceForAll` |
+| The encoder cannot keep up | pictures are left out for everybody, and nobody gets one that builds on a picture they never had | new | `OnceTest.aSlowEncoderLeavesPicturesOutForAll` |
+| Some get a small picture, some a large one, one speaks another kind | one encoder for each size and kind | new | `OnceTest.anotherSizeOrKindHasItsOwnEncoder` |
+| The last one leaves, or a connection changes its settings | the encoder is given back a moment after the last one; a change of settings does not start it anew | new | `OnceTest.theEncoderStaysWhileSomebodyNeedsItAndGoesWithTheLast` |
+| The chip does not work, or stops working | after two new starts each connection has an encoder of its own again | new | `OnceTest.whenItDoesNotWorkEachHasItsOwnAgain` |
+| One line is much slower than the others | the rate follows it down to half of the best, not further | new | `OnceTest.theRateFollowsTheSlowerLineButNotBelowHalf` |
+| People come and go while it films | everybody gets pictures they can read, and there is no second encoder left over | new | `OnceTest.peopleComeAndGoWhileItFilms` |
+| Heat and battery in a long call of many | less work than an encoder for each | better possible | PHONE: a virtual phone has neither a chip for pictures nor a battery |
