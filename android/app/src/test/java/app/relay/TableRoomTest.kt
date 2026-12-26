@@ -167,6 +167,8 @@ class TableRoomTest {
         }
     }
 
+    private var film by mutableStateOf(fakeFilm)
+
     /** Without a call: the line that offers one stands above the board instead of the faces; and the page as high as this many dp. */
     private var alone by mutableStateOf(false)
     private var high by mutableStateOf(0)
@@ -180,7 +182,7 @@ class TableRoomTest {
             val me = Me("a0", "Local User", null) { if (c.camera) "a0" else null }
             val ui = if (alone) null else CallRoomUi(setOf("a0", "a1"), grown, { cards, wide, m -> CallRoom(c, me, cards, wide, grown, acts, m) }) { true }
             val cards = remember(t.id) { mutableStateOf<List<SeatChip>>(emptyList()) }
-            CompositionLocalProvider(LocalHaptics provides false, LocalCallRoom provides ui, LocalCallStrip provides if (alone) ({ androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) }) else null, LocalFilm provides fakeFilm, LocalTurnClock provides clock, LocalRoomCards provides cards) {
+            CompositionLocalProvider(LocalHaptics provides false, LocalCallRoom provides ui, LocalCallStrip provides if (alone) ({ androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) }) else null, LocalFilm provides film, LocalTurnClock provides clock, LocalRoomCards provides cards) {
                 Column(Modifier.then(if (high > 0) Modifier.fillMaxWidth().height(high.dp) else Modifier.fillMaxSize()).background(Ui.c.bg)) {
                     TopBar(when (t.kind) { "words" -> "Hushword"; "beads" -> "Beadfall"; "ludo" -> "Homeward"; "carrom" -> "Rosewood"; else -> "Shades" }, {})
                     if (t.status == "playing") TurnStrip(t, names, true, false, {}, {}, {}, {})
@@ -298,6 +300,30 @@ class TableRoomTest {
         for (l in listOf("Mute", "Stop video", "End the call")) assertTrue("button $l", rule.onAllNodes(SemanticsMatcher(l) { it.config.getOrNull(SemanticsActions.OnClick)?.label == l }).fetchSemanticsNodes(false).isNotEmpty())
         println("ROOM WORDS: " + rule.onAllNodes(SemanticsMatcher("any") { true }).fetchSemanticsNodes(false).mapNotNull { it.config.getOrNull(SemanticsProperties.ContentDescription)?.firstOrNull() }.filter { "You" in it || "Contact" in it }.take(4))
     }
+
+    /** Seen on two virtual phones: from opening the table until the first picture came, both places were pure black. The mark lies under the film, where it stands without a camera. */
+    private fun beforeTheFirstPicture(name: String, night: Boolean = false) {
+        film = { _, _, m -> androidx.compose.foundation.layout.Box(m) }; rule.setContent { Page() }
+        val t = scenes().first { it.first == "homeward" }.second
+        call = newCall(true); show(t, night); shoot("first-$name")
+        fun inRoom() = rule.onAllNodes(androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.hasTestTag("call-room")), useUnmergedTree = true).fetchSemanticsNodes(false)
+        val tiles = inRoom().filter { n -> n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { ", in the call" in it } }.map { it.boundsInRoot }
+        assertEquals("$name: two in the room", 2, tiles.size)
+        val b = android.graphics.BitmapFactory.decodeFile("build/shots/faces/first-$name.png")
+        for (r in tiles) {
+            var black = 0; var all = 0
+            for (x in r.left.toInt() + 4 until r.right.toInt() - 4 step 3) for (y in r.top.toInt() + 4 until r.bottom.toInt() - 4 step 3) { all++; if (b.getPixel(x, y) == android.graphics.Color.BLACK) black++ }
+            assertTrue("$name: $black of $all points are pure black", black * 20 < all)
+        }
+        fun faces() = inRoom().filter { it.config.getOrNull(SemanticsProperties.TestTag) == "tile-face" }
+        val under = faces(); assertEquals("$name: the mark of each", 2, under.size); val places = under.map { it.boundsInRoot }
+        assertTrue("$name: a mark is read out beside the name", under.all { SemanticsProperties.HideFromAccessibility in it.config })
+        call = newCall(true, false, false); rule.mainClock.advanceTimeBy(600); rule.waitForIdle()
+        assertEquals("$name: as large and in the same place as without a camera", places, faces().map { it.boundsInRoot })
+    }
+    @Config(qualifiers = "w384dp-h832dp-xhdpi") @Test fun beforeTheFirstPictureTheMarkIsThere() = beforeTheFirstPicture("phone")
+    @Config(qualifiers = "w384dp-h832dp-xhdpi") @Test fun beforeTheFirstPictureInTheDark() = beforeTheFirstPicture("phone-dark", true)
+    @Config(qualifiers = "w892dp-h412dp-land-xhdpi") @Test fun beforeTheFirstPictureLyingDown() = beforeTheFirstPicture("land")
 
     /**
      * Seen on a virtual phone: "On hold" lay across the dimmed buttons, and names and points looked out from behind "Back to this call". While a call
