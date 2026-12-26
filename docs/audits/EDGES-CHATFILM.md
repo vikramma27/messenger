@@ -84,3 +84,13 @@ through time, sheets and questions). Part CHAT of the order for big movement.
 | Animations are switched off in the phone | everything is in place at once | `withoutMovementEverythingIsInPlaceAtOnce` |
 | Nothing happens in an open chat | nothing moves, no frame is asked for | `withMovementTheChatIsStillWhenNothingHappens` |
 | How the touch feedback feels in the hand | in step with the movement | PHONE: a virtual phone has no motor that can be felt |
+| A second text is shared while the first one is still being sent | its page stays, with its words and the chat that was chosen; both arrive | `aSecondTextThatComesWhileTheFirstIsBeingSentKeepsItsPage` |
+| A text is shared in the moment in which another way into the app ends | its page opens | `aSecondTextThatComesInTheMomentTheFirstDoorClosesIsNotForgotten` |
+| Send is touched twice on the page for shared things | it is sent once | `sendPressedTwiceSendsOnce` |
+| A chat is touched while the page for shared things still moves | it is chosen | `aTapWhileThePageStillMovesChooses` |
+| A shared text cannot go, and another page is open by then | it is told, and one touch opens the text again | `aTextThatCannotGoWhileAnotherPageIsOpenIsNotGone` |
+| The phone cannot write the message down | the words fall back into the field and can be sent later | `wordsThatCannotBeWrittenDownFallBackIntoTheField` |
+| New words stand in the field when the old ones come back | both are there | `newWordsInTheFieldStayBesideThoseThatComeBack` |
+| The connection ends while the words are in the air | they are in the field when it is there again | `wordsInTheAirWhenTheConnectionEndsAreKept` |
+| A message comes apart, or the days fly past, at the upper edge of the list | nothing is drawn over the title bar and the pinned line | `nothingOfTheListIsEverDrawnOverTheBars` |
+| A high message comes apart under another one | the other one stays where it is; the page closes up afterwards | `whileAClothComesApartTheOthersKeepTheirPlace` |

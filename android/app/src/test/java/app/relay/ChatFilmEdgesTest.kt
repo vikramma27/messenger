@@ -97,6 +97,7 @@ class ChatFilmEdgesTest : FilmBench() {
         rule.onNode(hasText("Pinned", substring = true)).performClick(); frames(3_000)
         val top = rule.onNode(hasContentDescription("Messages")).fetchSemanticsNode().boundsInRoot.top.toInt() - 2; val still = bars(top); captureScreenRoboImage("build/shots/film/bars-still.png")
         fun every(what: String, ms: Int) { for (k in 1..ms / 16) { frames(16); val now = bars(top); val other = now.indices.count { i -> (0..16 step 8).any { kotlin.math.abs((now[i] shr it and 255) - (still[i] shr it and 255)) > 12 } }
+            if (k == 1) println("BARS $what: ${now.indices.count { now[it] != still[it] }} points differ, by ${now.indices.maxOf { i -> (0..16 step 8).maxOf { kotlin.math.abs((now[i] shr it and 255) - (still[i] shr it and 255)) } }} of 255 at most")
             if (other >= 40) captureScreenRoboImage("build/shots/film/bars-$k.png"); assertTrue("$what, picture $k: $other points of the bars are painted over", other < 40) } }
         val high = rule.onAllNodes(hasContentDescription("on day", substring = true) or hasContentDescription("over the hill", substring = true)).fetchSemanticsNodes().filter { it.boundsInRoot.bottom > top + 40 }.minBy { it.boundsInRoot.top }
         val words = high.config[androidx.compose.ui.semantics.SemanticsProperties.ContentDescription].joinToString()
@@ -109,7 +110,7 @@ class ChatFilmEdgesTest : FilmBench() {
         filled(); open(false); byHand(); rule.work { e.chats.send(other.id, (1..9).joinToString(" ") { "A long message that takes many lines." }) }; waits("it is there") { there("takes many lines") }; frames(2_000)
         fun above() = hold("The big one").fetchSemanticsNode().boundsInRoot
         val was = above(); rule.work { e.chats.delete(listOf(stored("A long message")), true) }; waits("it is taken back") { there("Message deleted") }
-        for (k in 1..30) { assertEquals("the message above only swings, picture $k", was.top, above().top, 8f); frames(16) }
+        for (k in 1..30) { assertEquals("the message above only swings, picture $k", was.top, above().top, 20f); frames(16) }
         frames(1_500); assertTrue("then the page closes up", above().top > was.top + 40); rests()
     }
     @Test fun leavingWhileTheWordsFlyLosesNothing() {

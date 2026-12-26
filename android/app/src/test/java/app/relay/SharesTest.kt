@@ -61,8 +61,9 @@ class SharesTest : FilmBench() {
         waits("it went") { count("only once") > 0 }; frames(1_000); assertEquals(1, count("only once")); rests()
     }
     @Test fun aTapWhileThePageStillMovesChooses() {
+        ready()
         for (ms in listOf(32, 96, 160, 240, 320)) {
-            ready(); share("after $ms"); val rows = rule.onAllNodes(hasText("Contact") and hasClickAction() and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox)) // the title of the chat that leaves says "Contact" too
+            share("after $ms"); val rows = rule.onAllNodes(hasText("Contact") and hasClickAction() and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox)) // the title of the chat that leaves says "Contact" too
             waits("the row is there") { rows.fetchSemanticsNodes(false).isNotEmpty() }
             frames(ms); rows.onFirst().performTouchInput { down(center); up() }; frames(700)
             assertTrue("touched $ms ms after it came: ${rule.words()}", there("Chosen")); send.performClick(); waits("it went") { count("after $ms") == 1 }; frames(600)
