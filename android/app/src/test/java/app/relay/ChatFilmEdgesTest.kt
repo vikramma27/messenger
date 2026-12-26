@@ -63,7 +63,11 @@ class ChatFilmEdgesTest : FilmBench() {
         fun edge() = look().let { b -> (40..84 step 4).map { android.graphics.Color.luminance(b.getPixel(1, b.height * it / 100)) } }
         val still = edge(); val go = busy(); rule.onNode(hasContentDescription("Send")).performClick()
         for (k in 1..6) { frames(80); captureScreenRoboImage("build/shots/film/1-busy-${k * 80}.png"); still.zip(edge()).forEach { (x, y) -> assertEquals("only the words are in the air, not a cloth over the whole page ($k)", x, y, 0.03f) } }
-        frames(3_000); assertEquals("not written yet", 0, times("Short")); go(); waits("it is there") { times("Short") > 0 }; frames(2_000); rests()
+        frames(3_000); assertEquals("not written yet", 0, times("Short"))
+        fun dark() = look().let { b -> val p = IntArray(b.width * b.height); b.getPixels(p, 0, b.width, 0, 0, b.width, b.height); p.count { android.graphics.Color.luminance(it) < 0.05f } }
+        val waiting = dark(); go()
+        for (k in 1..14) { frames(16, 40); val d = dark(); assertTrue("the words are seen in every frame, also while the message takes over ($k): $d of $waiting", d > waiting * 0.94f) }
+        waits("it is there") { times("Short") > 0 }; frames(2_000); rests()
     }
     @Test fun leavingWhileTheWordsFlyLosesNothing() {
         filled(); open(false); byHand()

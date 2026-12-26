@@ -404,7 +404,7 @@ internal class Flight(private val corner: Offset, private val guess: Offset, pri
 
     override fun DrawScope.draw(s: Theatre, t: Float) {
         val p = s.paints ?: return
-        val f = cloth?.takeIf { it.alive }
+        val f = cloth?.takeIf { it.alive && it.size.width >= 1f } // not drawn yet: the words stay in the air so long
         val l = f?.layer ?: words ?: return
         val full = if (f != null) f.size else flat
         if (full.width < 1f) return
