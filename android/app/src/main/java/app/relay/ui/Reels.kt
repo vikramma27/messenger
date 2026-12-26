@@ -76,7 +76,7 @@ internal const val PLAIN = "An ordinary file is not locked: everybody who has it
 @Composable
 internal fun rememberReelSaver(): (List<Recording>) -> Unit {
     val a = LocalActs.current
-    val copies = rememberCopies<Recording>({ it.outside() }, { it.mime }) { a.plain(it) }
+    val copies = rememberCopies<Recording>({ it.id }, { id -> a.engine.tx { recording(id) } }, { it.outside() }, { it.mime }, { it.bytes }) { a.plain(it) }
     return { copies.save(it) }
 }
 

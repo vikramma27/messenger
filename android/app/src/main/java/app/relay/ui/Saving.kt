@@ -25,6 +25,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -59,7 +60,7 @@ internal const val NO_PLACE = "This phone has no app to choose a place for files
 /** Asks where a copy is to go. Another place than the downloads is shown by Android, because only Android can hand over a folder of another app. */
 @Composable
 internal fun WhereTo(onClose: () -> Unit, onOther: () -> Unit, onDownloads: () -> Unit) {
-    val brand = LocalContext.current.getString(R.string.app_name)
+    val brand = stringResource(R.string.app_name)
     Sheet(onClose) {
         Say("Where should it be saved?", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp).semantics { heading() })
         Item("In Downloads", "On this phone, in the folder $brand.", R.drawable.ic_download) { onClose(); onDownloads() }
@@ -87,7 +88,7 @@ internal fun rememberPlace(mime: String = "application/octet-stream", trip: Bool
 }
 
 /** Says that it is saved. From the downloads it can be opened at once: the file [u], or the place itself if there are several. */
-internal fun Acts.saved(c: Context, text: String, u: Uri? = null) = say(text, "Open", brief = true) {
+internal fun Acts.saved(c: Context, text: String, u: Uri? = null) = say(text, "Open", stays = false) {
     if (u != null) c.pass(Intent(Intent.ACTION_VIEW).setDataAndType(u, c.contentResolver.getType(u)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Open with")
     else try { c.startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: ActivityNotFoundException) { say("This phone has no app that shows the downloads.") }
 }
@@ -118,32 +119,41 @@ class Saver<T : Any>(private val go: (List<T>) -> Unit, private val asks: () -> 
     fun save(all: List<T>) = go(all)
 }
 
-/** One thing gets a file of its own at the chosen place, several go into a folder together. It belongs to a page that stays: the answer comes when a menu is long gone. */
+private const val LARGE = 100L shl 20
+
+/**
+ * One thing gets a file of its own at the chosen place, several go into a folder together. It belongs to a page that stays: the answer comes when a menu
+ * is long gone. What is to be saved is remembered by its [key] and looked up again with [find]: the phone may be turned, or the app ended, meanwhile.
+ */
 @Composable
-internal fun <T : Any> rememberCopies(name: (T) -> String, mime: (T) -> String, open: (T) -> InputStream): Saver<T> {
+internal fun <T : Any> rememberCopies(key: (T) -> String, find: suspend (String) -> T?, name: (T) -> String, mime: (T) -> String, size: (T) -> Long, open: (T) -> InputStream): Saver<T> {
     val a = LocalActs.current
     val c = LocalContext.current
-    var all by remember { mutableStateOf(emptyList<T>()) }
-    val asked = remember { mutableStateOf<String?>(null) }; var where by remember { mutableStateOf(false) }
+    var all by rememberSaveable { mutableStateOf(emptyArray<String>()) }
+    val asked = rememberSaveable { mutableStateOf<String?>(null) }; var where by rememberSaveable { mutableStateOf(false) }
     suspend fun write(x: T, u: Uri) = withContext(Dispatchers.IO) { (c.contentResolver.openOutputStream(u, "w") ?: throw IOException()).use { o -> open(x).use { it.copyTo(o, 1 shl 16) } } }
-    suspend fun put(list: List<T>, create: suspend (T) -> Uri?) = saveAll(list, { withContext(Dispatchers.IO) { create(it) } }, { x, u -> write(x, u) }, { unmake(c, it) })
+    /** How many became whole; what is not on this phone any more did not. */
+    suspend fun put(keys: Array<String>, create: suspend (T) -> Uri?): Int {
+        val list = keys.mapNotNull { find(it) }
+        val slow = if (list.sumOf { size(it) } > LARGE) { a.say("Saving. A large file takes a while.", stays = true); a.note } else null
+        try { return saveAll(list, { withContext(Dispatchers.IO) { create(it) } }, { x, u -> write(x, u) }, { unmake(c, it) }) } finally { if (slow != null && a.note === slow) a.clear() }
+    }
     val one = rememberPlace("*/*", asked = asked) { u, down ->
-        val x = all.firstOrNull()
-        if (x == null) { unmake(c, u); a.say("It could not be saved. Try it once more.") } // the page was made anew meanwhile
-        else a.run { if (put(listOf(x)) { u } == 0) say("It could not be saved.") else if (down) saved(c, placed("Saved", true), u) else say("Saved") }
+        val keys = all
+        a.run { if (put(keys) { u } == 0) { withContext(Dispatchers.IO) { unmake(c, u) }; say("It could not be saved.") } else if (down) saved(c, placed("Saved", true), u) else say("Saved") }
     }
     val many = rememberLauncherForActivityResult(OpenDocumentTree()) { t ->
-        a.graph.lock.returned(t != null); val list = all
+        a.graph.lock.returned(t != null); val keys = all
         if (t != null) a.run {
             val folder = DocumentsContract.buildDocumentUriUsingTree(t, DocumentsContract.getTreeDocumentId(t))
-            say(savedWords(put(list) { DocumentsContract.createDocument(c.contentResolver, folder, mime(it), name(it)) }, list.size))
+            say(savedWords(put(keys) { DocumentsContract.createDocument(c.contentResolver, folder, mime(it), name(it)) }, keys.size))
         }
     }
     // Choosing where to is a trip out and back: neither the lock nor the closing of a hidden chat may come between.
     fun folder() { a.graph.lock.trip(); try { many.launch(null) } catch (_: ActivityNotFoundException) { a.graph.lock.stayed(); a.say(NO_PLACE) } }
     if (where) WhereTo({ where = false }, ::folder) {
-        val list = all
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) a.run { val n = put(list) { Downloads.make(c, name(it), mime(it)) }; val words = savedWords(n, list.size, true); if (n > 0) saved(c, words) else say(words) }
+        val keys = all
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) a.run { val n = put(keys) { Downloads.make(c, name(it), mime(it)) }; val words = savedWords(n, keys.size, true); if (n > 0) saved(c, words) else say(words) }
     }
-    return remember { Saver({ all = it; if (it.size == 1) one(name(it[0])) else if (Downloads.there) where = true else folder() }, { asked.value != null || where }) }
+    return remember { Saver({ all = Array(it.size) { i -> key(it[i]) }; if (it.size == 1) one(name(it[0])) else if (Downloads.there) where = true else folder() }, { asked.value != null || where }) }
 }

@@ -122,7 +122,7 @@ class Acts(val graph: Graph, private val scope: CoroutineScope) {
     val chats get() = engine.chats
     val dao get() = engine.dao
 
-    class Note(val text: String, val action: String? = null, /** Its button is only an offer: the notice goes by itself. */ val brief: Boolean = false, val onAction: () -> Unit = {})
+    class Note(val text: String, val action: String? = null, /** It waits for an answer, or for the next notice; any other goes by itself. */ val stays: Boolean = action != null, val onAction: () -> Unit = {})
     /** People choose times by this phone's clock; messages are timed by the common one. */
     fun due(wall: Long) = wall + engine.now() - System.currentTimeMillis()
     fun wall(due: Long) = due - engine.now() + System.currentTimeMillis()
@@ -130,7 +130,7 @@ class Acts(val graph: Graph, private val scope: CoroutineScope) {
     var note by mutableStateOf<Note?>(null)
         private set
 
-    fun say(text: String, action: String? = null, brief: Boolean = false, onAction: () -> Unit = {}) { note = Note(text, action, brief, onAction) }
+    fun say(text: String, action: String? = null, stays: Boolean = action != null, onAction: () -> Unit = {}) { note = Note(text, action, stays, onAction) }
     fun clear() { note = null }
 
     fun run(onDone: () -> Unit = {}, block: suspend Acts.() -> Unit): Job = scope.launch {

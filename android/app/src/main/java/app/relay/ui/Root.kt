@@ -157,8 +157,8 @@ fun Notes(acts: Acts, modifier: Modifier = Modifier) {
     LaunchedEffect(n) {
         if (n == null) { if (last != null && !still) away.animateTo(1f, tween(160)); last = null; return@LaunchedEffect }
         away.snapTo(0f); last = n
-        if (n.action != null && !n.brief) return@LaunchedEffect // it waits for an answer, or for the next notice
-        val long = if (n.brief) 8_000L else 4_000L
+        if (n.stays) return@LaunchedEffect
+        val long = if (n.action != null) 8_000L else 4_000L
         kotlinx.coroutines.delay(reader?.calculateRecommendedTimeoutMillis(long, containsText = true, containsControls = n.action != null) ?: long) // longer for whoever asked Android for more time
         if (acts.note === n) acts.clear()
     }

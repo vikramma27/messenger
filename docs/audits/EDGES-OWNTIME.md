@@ -67,6 +67,8 @@ Area: choosing a day and a time, sliders, marks, menus, short notices, the list 
 | One file into the downloads | Without a window of Android, in the folder of the app | NEW | SavingTest.aFileGoesToTheDownloads |
 | It is opened from the notice; or the notice is left alone | With one app at once, with several our question; it goes after some seconds, later for whoever asked Android for more time | NEW | SavingTest.whatWasSavedIsOpenedAtOnce, SavingTest.theNoticeGoesByItself |
 | One file to another place, from the menu of a message | The menu was gone when Android's window answered, and nothing was saved | WRONG | SavingTest.aFileGoesToAnotherPlace |
+| The phone is turned, or the app ended, while the place is chosen | What is to be saved is remembered by its number | WRONG | SavingTest.whatIsToBeSavedIsRememberedWhileThePhoneIsTurned, SavingTest.theQuestionStaysWhileThePhoneIsTurned |
+| A file above 100 MB | "Saving. A large file takes a while." stays until it is saved or not | NEW | SavingTest.aLargeFileSaysThatItTakesAWhile |
 | Several files | Together, with one sentence | RIGHT | SavingTest.severalFilesGoTogether |
 | Writing fails half way | The half file is taken away, and nobody says it was saved | RIGHT | SavingTest.whatDoesNotBecomeWholeIsTakenAway |
 | A chat is exported | A whole zip in the downloads | RIGHT | SavingTest.aChatIsExportedToTheDownloads |

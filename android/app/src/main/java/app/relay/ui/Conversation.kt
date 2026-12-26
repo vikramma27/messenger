@@ -604,9 +604,9 @@ private fun RemindSheet(m: Message, chat: String, onClose: () -> Unit) {
 /** Decrypted copies of the files of a message. */
 @Composable
 fun rememberSaver(): Saver<FileRow> {
-    val media = LocalActs.current.engine.media
+    val e = LocalActs.current.engine
     fun fileName(f: FileRow) = f.name.ifEmpty { (when (f.kind) { FileKind.IMAGE -> "photo"; FileKind.VIDEO -> "video"; FileKind.VOICE -> "voice"; else -> "file" }) + "-${f.id}." + (android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(f.mime) ?: "bin") }
-    return rememberCopies(::fileName, { it.mime }) { media.open(it) }
+    return rememberCopies<FileRow>({ it.id.toString() }, { id -> e.tx { file(id.toLong()) }?.takeIf { it.path != null } }, ::fileName, { it.mime }, { it.size }) { e.media.open(it) }
 }
 
 /** The app's own small sounds, only if the phone is not on silent. */

@@ -37,6 +37,8 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /** Saving asks in our own sheet and writes into the downloads by itself; Android's window comes only for another place. */
 @RunWith(RobolectricTestRunner::class)
@@ -53,15 +55,15 @@ class SavingTest {
         relay = Relay(); other = rule.work { relay.join("Contact", "contact_one") }
         rule.work { e.wanted.value = true; e.account.join(relay.door(), "local_user", "Local User"); e.save { it.copy(introDone = true) }; befriend(app.phone, other) }
         shadowOf(MimeTypeMap.getSingleton()).addExtensionMimeTypeMapping("pdf", "application/pdf")
-        Robolectric.setupContentProvider(Drawer::class.java, MediaStore.AUTHORITY); Drawer.files.clear(); Drawer.broken = false
+        Robolectric.setupContentProvider(Drawer::class.java, MediaStore.AUTHORITY); Drawer.files.clear(); Drawer.broken = false; Drawer.gate = null
         rule.see("Chats")
     }
     @After fun tearDown() { other.close(); app.phone.close(); relay.close() }
 
-    private fun comes(text: String, vararg names: String) {
+    private fun comes(text: String, vararg names: String): String {
         val g = rule.work { other.e.chats.send(me, text, names.map { n -> other.e.media.prepare(FileKind.FILE, "application/pdf", n) { it.write("paper $n".encodeToByteArray()) } }) }
         rule.work { until("the files are here") { e.dao.files(g).let { all -> all.size == names.size && all.all { f -> f.path != null || run { e.media.fetch(f.id); false } } } } }
-        rule.runOnUiThread { rule.activity.nav!!.talk(other.id) }; rule.see(text)
+        rule.runOnUiThread { rule.activity.nav!!.talk(other.id) }; rule.see(text); return g
     }
     private fun menu(text: String, deed: String) { rule.see(text).performTouchInput { longClick() }; rule.tap(deed) }
     private fun asked(): Intent { var i: Intent? = null; rule.holds("Android asks for a place") { i = shadowOf(rule.activity).nextStartedActivityForResult?.intent ?: i; i != null }; return i!! }
@@ -100,6 +102,27 @@ class SavingTest {
         rule.holds("it is written") { to.exists() && to.readText() == "paper deed.pdf" }; rule.see("Saved"); assertFalse(app.graph.lock.tripping); assertTrue(Drawer.files.isEmpty())
     }
 
+    @Test fun whatIsToBeSavedIsRememberedWhileThePhoneIsTurned() {
+        comes("Here is the deed", "deed.pdf"); menu("Here is the deed", "Save to this phone"); rule.tap("Another place")
+        var code = -1; rule.holds("Android asks for a place") { shadowOf(rule.activity).nextStartedActivityForResult?.let { code = it.requestCode }; code >= 0 }
+        rule.activityRule.scenario.recreate(); rule.see("Here is the deed"); val to = File(app.cacheDir, "turned.pdf").apply { delete() }
+        rule.runOnUiThread { rule.activity.activityResultRegistry.dispatchResult(code, Activity.RESULT_OK, Intent().setData(Uri.fromFile(to))) }
+        rule.holds("it is written") { to.exists() && to.readText() == "paper deed.pdf" }; rule.see("Saved")
+    }
+
+    @Test fun theQuestionStaysWhileThePhoneIsTurned() {
+        comes("Here is the deed", "deed.pdf"); menu("Here is the deed", "Save to this phone"); rule.see("Where should it be saved?")
+        rule.activityRule.scenario.recreate(); rule.see("Where should it be saved?"); rule.tap("In Downloads"); rule.see("Saved in Downloads"); assertEquals("paper deed.pdf", Drawer.files.values.single().second.readText())
+    }
+
+    /** From the choice of the place to "Saved" it is never silent, however long it takes. */
+    @Test fun aLargeFileSaysThatItTakesAWhile() {
+        val g = comes("Here is the deed", "deed.pdf"); rule.work { e.tx { files(g).forEach { update(it.copy(size = 200L shl 20)) } } }
+        val gate = CountDownLatch(1); Drawer.gate = gate; menu("Here is the deed", "Save to this phone"); rule.tap("In Downloads"); rule.see("Saving. A large file takes a while.")
+        rule.mainClock.advanceTimeBy(30_000); rule.see("Saving. A large file takes a while."); rule.shot("saving/slow"); gate.countDown()
+        rule.see("Saved in Downloads"); rule.gone("Saving. A large file takes a while.")
+    }
+
     @Test fun severalFilesGoTogether() {
         comes("Both papers", "one.pdf", "two.pdf"); menu("Both papers", "Save 2 files"); rule.tap("In Downloads"); rule.see("Saved 2 files in Downloads")
         rule.tap("Open"); assertEquals("several are shown where they lie", android.app.DownloadManager.ACTION_VIEW_DOWNLOADS, opened().action)
@@ -131,12 +154,12 @@ class SavingTest {
 
 /** Stands in for Android's list of files. */
 class Drawer : ContentProvider() {
-    companion object { val files = ConcurrentHashMap<String, Pair<ContentValues, File>>(); @Volatile var broken = false }
+    companion object { val files = ConcurrentHashMap<String, Pair<ContentValues, File>>(); @Volatile var broken = false; /** Closed: nothing can be written yet. */ @Volatile var gate: CountDownLatch? = null }
     override fun onCreate() = true
     override fun query(u: Uri, p: Array<String>?, s: String?, a: Array<String>?, o: String?): android.database.Cursor? = null
     override fun getType(u: Uri): String? = files[u.lastPathSegment]?.first?.getAsString(MediaStore.MediaColumns.MIME_TYPE)
     override fun insert(u: Uri, v: ContentValues?): Uri { val id = (files.size + 1).toString(); files[id] = v!! to File(context!!.cacheDir, "drawer-$id").apply { delete(); createNewFile() }; return Uri.withAppendedPath(u, id) }
-    override fun openFile(u: Uri, mode: String): ParcelFileDescriptor = ParcelFileDescriptor.open(files[u.lastPathSegment]!!.second, if (broken) ParcelFileDescriptor.MODE_READ_ONLY else ParcelFileDescriptor.MODE_READ_WRITE)
+    override fun openFile(u: Uri, mode: String): ParcelFileDescriptor = gate?.await(60, TimeUnit.SECONDS).let { ParcelFileDescriptor.open(files[u.lastPathSegment]!!.second, if (broken) ParcelFileDescriptor.MODE_READ_ONLY else ParcelFileDescriptor.MODE_READ_WRITE) }
     override fun delete(u: Uri, s: String?, a: Array<String>?) = if (files.remove(u.lastPathSegment) != null) 1 else 0
     override fun update(u: Uri, v: ContentValues?, s: String?, a: Array<String>?) = 1
 }
