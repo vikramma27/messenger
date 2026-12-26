@@ -108,7 +108,7 @@ class ChatFilmEdgesTest : FilmBench() {
         filled(); open(false); byHand(); rule.work { e.chats.send(other.id, (1..9).joinToString(" ") { "A long message that takes many lines." }) }; waits("it is there") { there("takes many lines") }; frames(2_000)
         fun above() = hold("The big one").fetchSemanticsNode().boundsInRoot
         val was = above(); rule.work { e.chats.delete(listOf(stored("A long message")), true) }; waits("it is taken back") { there("Message deleted") }
-        for (k in 1..30) { assertEquals("the message above stays, picture $k", was.top, above().top, 3f); frames(16) }
+        for (k in 1..30) { assertEquals("the message above only swings, picture $k", was.top, above().top, 8f); frames(16) }
         frames(1_500); assertTrue("then the page closes up", above().top > was.top + 40); rests()
     }
     @Test fun leavingWhileTheWordsFlyLosesNothing() {

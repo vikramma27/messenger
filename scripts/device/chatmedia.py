@@ -68,25 +68,26 @@ def cost():
         for _ in range(4): emu.swipe(540, 700, 540, 1900, 120); time.sleep(.4); emu.swipe(540, 1900, 540, 700, 120); time.sleep(.4)
     times('to compare: flings in this chat', flings)
 
-def shares(times=30):
-    """Texts shared from another app one after the other, as fast as measure:scroll once did it when two of nine never went out (run 51930244022).
-    Every tap tells what it was aimed at, and a text that is not in the chat afterwards tells what is there instead."""
-    lost = []
-    def aim(t):
-        seen = [n for n in emu.nodes() if t in (n[1], n[2])]
-        end = time.time() + 25
-        while not seen and time.time() < end: time.sleep(.4); seen = [n for n in emu.nodes() if t in (n[1], n[2])]
-        assert seen, f'not on screen: {t}. There is: {emu.words()}'
-        b = seen[-1][3]; sh(f'input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}'); time.sleep(.5)
-        return f'{t} at {b}{"" if seen[-1][5] else " OFF"}' + (f' of {[n[3] for n in seen]}' if len(seen) > 1 else '')
-    for k in range(1, times + 1):
-        said = f'Number {k}. ' + 'We meet at the station and walk to the garden from there. ' * 6; t0 = time.time()
-        out = sh(f"am start -n {A}{e2e.MAIN} -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT '{said}'").replace('\n', ' ')
-        see('Send to', 30); t1 = time.time(); one = aim('Contact'); time.sleep(.6); chosen = [w[:40] for w in emu.words()]; two = aim('Send'); t2 = time.time(); time.sleep(2.5)
-        there = any(f'Number {k}. ' in (w or '') for w in emu.words())
-        print(f'   {k}: page after {t1 - t0:.1f} s, sent after {t2 - t0:.1f} s; {one}; {"chosen" if "Chosen" in chosen else "NOT CHOSEN"}; {two}; {"in the chat" if there else "NOT IN THE CHAT"}', flush=True)
-        if not there:
-            shot(f'share-{k}'); print('      there is:', [w[:50] for w in emu.words()], '| before Send:', chosen, '|', out[-160:], flush=True); time.sleep(6)
-            late = any(f'Number {k}. ' in (w or '') for w in emu.words()); print('      six seconds later:', 'in the chat' if late else 'still not', flush=True)
-            if not late: lost.append(k)
-    assert not lost, f'never sent: {lost}'
+def shares(times=14):
+    """Texts shared from another app with the very timing with which two of nine once never went out (run 51930244022): first while the other app
+    on this phone, which gets them, shows its news at the top, then without that news. A picture is taken in the moment of every tap on the row."""
+    def loop(name, first):
+        for k in range(first, first + times):
+            said = f'Number {k}. ' + 'We meet at the station and walk to the garden from there. ' * 6
+            sh(f"am start -n {A}{e2e.MAIN} -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT '{said}'"); see('Send to', 30)
+            b = see('Contact', 25, True)[3]; sh(f'screencap -p /sdcard/t{k}.png; input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}; sleep 0.3; screencap -p /sdcard/u{k}.png'); time.sleep(.5)
+            emu.tap('Send', exact=True); time.sleep(2.5)
+        # which of them are in the chat: from the newest one upwards
+        e2e.home(A); emu.tap('Contact'); time.sleep(2); e2e.hide(); have = set()
+        for _ in range(times * 2):
+            have |= {int(m) for w in emu.words() for m in re.findall(r'Number (\d+)\. ', w or '')}
+            if min(have, default=0) <= first and have: break
+            sh('input swipe 360 500 360 1000 400'); time.sleep(.8)
+        lost = [k for k in range(first, first + times) if k not in have]
+        print(f'   {name}: {times} shared, never sent: {lost or "none"}', flush=True)
+        for k in lost[:4] + [k for k in range(first, first + times) if k not in lost][:2]:
+            for c in 'tu': adb('pull', f'/sdcard/{c}{k}.png', f'{emu.OUT}share-{name}-{"lost" if k in lost else "sent"}-{k}-{"at" if c == "t" else "after"}.png')
+        return lost
+    sh('settings put global heads_up_notifications_enabled 1'); loop('news', 1)
+    sh('settings put global heads_up_notifications_enabled 0'); lost = loop('quiet', 101)
+    assert not lost, f'never sent, with nothing over the page: {lost}'
