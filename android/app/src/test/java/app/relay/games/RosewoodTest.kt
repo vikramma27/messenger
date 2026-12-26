@@ -247,6 +247,46 @@ class RosewoodTest {
         rose("lost").after.let { t -> val p = RosePlan.of(t); at("lost", t, p.overAt + 600, p.length + 2400, d = true) }
     }
 
+    /** Coins in a row and hard blows, by day and by night, mine and somebody else's, on the smallest phone too. */
+    private fun runs(prefix: String, d: Boolean) {
+        moving()
+        rule.setContent { Stage(false) }
+        open(rose("theirs").after); repeat(3) { pass(500) }
+        for (name in listOf("run-2", "run-3-by-other", "run-5")) {
+            val t = rose(name).after; val p = RosePlan.of(t)
+            open(t, d); var now = 0L
+            for ((i, m) in listOf(p.goAt - 40, p.hitAt + 90, p.runAt + 130, p.runAt + 420, p.runAt + 760, p.length + 700).withIndex()) { pass(m - now); now = m; picture("$prefix-$name-${i + 1}") }
+        }
+    }
+    @Config(qualifiers = "w412dp-h892dp-xhdpi") @Test fun coinsInARow() = runs("row", false)
+    @Config(qualifiers = "w320dp-h568dp-xhdpi", fontScale = 2f) @Test fun coinsInARowOnTheSmallestPhone() = runs("row-small", true)
+
+    private fun forceShows() = rule.onAllNodes(androidx.compose.ui.test.hasTestTag("force"), true).fetchSemanticsNodes(false).isNotEmpty()
+
+    /** The bar goes with the finger, says the number that is sent, and stands on the side the hand is not on. */
+    @Test fun theBarSaysWhatIsSent() = ready {
+        fun number() = rule.onAllNodes(hasText("", substring = true), true).fetchSemanticsNodes(false).flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }.mapNotNull { it.text.toIntOrNull() }.singleOrNull()
+        assertTrue("there", forceShows())
+        touch { down(line(placeOf())); moveBy(Offset(0f, dp(20f))); moveBy(Offset(0f, dp(30f))) }
+        val soft = number()
+        touch { moveBy(Offset(0f, dp(45f))) }
+        val hard = number()
+        assertTrue("$soft $hard", soft != null && hard != null && soft in 1..60 && hard > soft + 10)
+        touch { up() }
+        assertEquals("what stood there is what is sent", hard, sent.single().int("power"))
+    }
+
+    /** A blow never moves what a finger touches, only the picture; without movement not even that. */
+    @Test fun aRunIsToldInWordsAndCanBeSkipped() {
+        moving()
+        rule.setContent { Stage(false) }
+        open(rose("run-5").after); pass(300)
+        rule.onNodeWithTag("rosewood").performTouchInput { down(center); up() }
+        pass(400)
+        assertTrue(everything().filter { it.length > 12 }.toString(), sees("in a row"))
+        assertTrue("the hand is free again", has(androidx.compose.ui.test.hasTestTag("striker")))
+    }
+
     /** The rooms of the stage stay where they are while the turn goes round. */
     @Config(qualifiers = "w360dp-h640dp-xhdpi")
     @Test fun nothingOnTheStageMoves() {

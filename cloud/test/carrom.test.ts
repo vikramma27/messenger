@@ -515,6 +515,41 @@ describe("whole games", () => {
 });
 
 describe("at a table of the service", () => {
+  it("shots in a row are counted: each that earns the next one, from the second on they are told, a miss ends it", () => {
+    let runs = 0, longest = 0;
+    for (let seed = 1; seed <= 25; seed++) {
+      let g = newCarrom(2 + (seed % 3), new Splitmix(seed)) as CarromGame;
+      const best = g.s.out.map(() => 0);
+      let run = 0;
+      while (g.turn() >= 0) {
+        const seat = g.turn();
+        const ev = g.apply(seat, g.auto(seat));
+        const own = ev.some((e) => e.type === "pocket") && (g.turn() === seat || (g.s.over && !ev.some((e) => e.type === "quiet" || e.type === "foul") && g.s.at.some((_, i) => ev.some((e) => e.type === "pocket" && (e.data as any).coin === i && (e.data as any).to === seat))));
+        run = own ? run + 1 : 0;
+        best[seat] = Math.max(best[seat]!, run);
+        const told = ev.filter((e) => e.type === "run");
+        assert.deepEqual(told.map((e) => [e.seat, (e.data as any).count]), run >= 2 ? [[seat, run]] : [], `seed ${seed}`);
+        const v = g.view(0) as any;
+        assert.deepEqual([v.run, v.players.map((p: any) => p.best)], [run, best]);
+        if (told.length) { runs++; longest = Math.max(longest, run); assert.ok(g.shown() >= (ev[0]!.data as any).ms + 1320); }
+        g = restoreCarrom(g.snapshot(), new Splitmix(seed * 1000 + g.s.low)) as CarromGame; // the count outlives a restart of the service
+      }
+    }
+    assert.ok(runs > 20 && longest >= 3, `${runs} ${longest}`);
+  });
+
+  it("a game from before the runs were counted goes on; a count that cannot be is refused", () => {
+    const g = newCarrom(2, new Splitmix(1)) as CarromGame;
+    const old = JSON.parse(g.snapshot());
+    delete old.run;
+    delete old.best;
+    const v = restoreCarrom(JSON.stringify(old), null).view(0) as any;
+    assert.deepEqual([v.run, v.players[0].best], [0, 0]);
+    for (const bad of [{ run: -1 }, { run: 1.5 }, { run: "2" }, { run: 3 }, { best: [0] }, { best: [0, -1] }, { best: [0, "1"] }]) {
+      assert.throws(() => restoreCarrom(JSON.stringify({ ...JSON.parse(g.snapshot()), ...bad }), null), JSON.stringify(bad));
+    }
+  });
+
   it("the time is up while the queen waits to be covered: she goes back, and the turn passes", () => {
     const g = newCarrom(2, null) as CarromGame;
     g.s.at[0] = 0; g.s.xy[0] = 0; g.s.xy[1] = 0; g.s.at[1] = 0; g.s.xy[2] = 0; g.s.xy[3] = 0; g.s.low = 17; g.s.shown = 5000;

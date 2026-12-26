@@ -12,6 +12,7 @@ interface Sheet { name: string; seed: number; seats: number; you: number; done: 
 type Moment = { ev: GameEvent[]; g: CarromGame; seat: number; seats: number };
 const has = (m: Moment, type: string, why?: string): boolean => m.ev.some((e) => e.type === type && (why === undefined || (e.data as { why?: string } | undefined)?.why === why));
 const fell = (m: Moment): number => m.ev.filter((e) => e.type === "pocket").length;
+const runOf = (m: Moment): number => (m.ev.find((e) => e.type === "run")?.data as { count: number } | undefined)?.count ?? 0;
 const inNets = (m: Moment): number => m.g.s.at.filter((a) => a !== -1).length;
 
 /** What is looked for: how many sit there, from whose place it is seen ("me": who shot; "next": who is on turn; or a seat), and when it is that. */
@@ -29,6 +30,9 @@ const WANTED: [string, number, "me" | "next" | "other" | number, (m: Moment) => 
   ["covered-by-other", 2, "other", (m) => has(m, "covered") && m.seat === 1 && !m.g.s.over],
   ["uncovered", 2, "other", (m) => has(m, "back", "queen") && !has(m, "foul") && m.seat === 1],
   ["last", 2, "me", (m) => has(m, "back", "last") && m.seat === 0],
+  ["run-2", 2, "me", (m) => runOf(m) === 2 && m.seat === 0 && !m.g.s.over && !has(m, "covered")],
+  ["run-3-by-other", 2, "other", (m) => runOf(m) === 3 && m.seat === 1 && !m.g.s.over],
+  ["run-5", 2, "me", (m) => runOf(m) >= 5 && m.seat === 0 && !m.g.s.over],
   ["powder", 2, "me", (m) => (m.ev[0]!.data as { powder: boolean }).powder && m.seat === 0 && inNets(m) >= 2],
   ["powder-by-other", 2, "other", (m) => (m.ev[0]!.data as { powder: boolean }).powder && m.seat === 1],
   ["won", 2, 0, (m) => m.g.s.over && m.g.s.result!.winner === 0],
