@@ -21,7 +21,7 @@
     <uses-permission android:name="android.permission.CAMERA"/>
     <!-- Choosing photos and videos in the app itself. Asked when the gallery is opened; without it Android's own window does the choosing. -->
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>
-    <!-- Only Android 8 and 9 ask for this, before a received photo may be laid into the phone's gallery. -->
+    <!-- Android 8 and 9 only: recordings of calls in the shared Documents, so that they stay when the app is removed, and received photos in the phone's gallery; each is asked for where it is switched on -->
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28"/>
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>
     <uses-permission android:name="android.permission.READ_MEDIA_VIDEO"/>
@@ -138,6 +138,7 @@
         <service android:name=".calls.CallService" android:exported="false" android:foregroundServiceType="phoneCall|microphone|camera|mediaProjection"/>
         <service android:name=".work.PlaceService" android:exported="false" android:foregroundServiceType="location"/>
         <service android:name=".work.VoiceService" android:exported="false" android:foregroundServiceType="mediaPlayback"/>
+        <service android:name=".work.ReelService" android:exported="false" android:foregroundServiceType="mediaPlayback"/>
         <service android:name=".work.SendService" android:exported="false" android:foregroundServiceType="dataSync"/>
         <!-- Google's wake-up signal: it says nothing; the app opens its own line and fetches (builds with Google only). -->
         <service android:name=".work.WakeService" android:exported="false">

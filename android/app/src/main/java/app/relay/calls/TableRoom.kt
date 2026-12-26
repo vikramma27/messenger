@@ -120,6 +120,8 @@ class RoomActs(
     /** The sound comes from the loudspeaker. */
     val loud: Boolean = false,
     val unshare: () -> Unit = {},
+    /** This phone records the call: how that stands. */
+    val reel: app.relay.record.Now? = null,
 )
 
 /** How a live picture is shown: the call's own view; the pictures of the tests give a drawn one. */
