@@ -80,10 +80,11 @@ def call():
     time.sleep(14); pair('two-2-call'); on(2); bars(); on(1); bars(); pair('two-2-call-buttons')
     knob('More', 'Play a game together'); pair('two-3-more'); print('more:', words()[:16])
     time.sleep(6); pair('two-3-more-later'); see('Play a game together', 5, True) # it stays until it is closed
-def _until(n, text, seconds, there=True):
-    """Waits until phone [n] shows [text], or shows it no longer; says how long that took."""
+def _until(n, text, seconds, there=True, touch=False):
+    """Waits until phone [n] shows [text], or shows it no longer; says how long that took. [touch]: over a running video the buttons are called back for each look."""
     on(n); t = time.time()
     while time.time() - t < seconds:
+        if touch: bars()
         w = words()
         if any(text in x for x in w) == there: print(f'phone {n}: "{text}"', 'there' if there else 'gone', 'after', round(time.time() - t), 's', flush=True); return
         assert not any('Call ended' in x for x in w), f'the call itself ended: {w}'
@@ -95,7 +96,7 @@ def weak():
     loss = 'OUTPUT -p udp ! --dport 53 -m statistic --mode random --probability 0.25 -j DROP'
     try:
         sh(f'iptables -I {loss}; ip6tables -I {loss}'); print(sh('iptables -L OUTPUT -v -n | head -4'), flush=True)
-        _until(2, 'Weak connection, picture paused', 90); pair('two-weak-1-rests'); _until(1, 'but your picture is paused', 20); print(sh('iptables -L OUTPUT -v -n | head -4'), flush=True)
+        _until(2, 'Weak connection, picture paused', 90); pair('two-weak-1-rests'); _until(1, 'but your picture is paused', 30, touch=True); print(sh('iptables -L OUTPUT -v -n | head -4'), flush=True)
         time.sleep(20); pair('two-weak-2-stays'); _until(2, 'Weak connection, picture paused', 5)
     finally: on(1); sh(f'iptables -D {loss}; ip6tables -D {loss}', ok=False)
     _until(2, 'picture paused', 120, there=False); time.sleep(4); pair('two-weak-3-back'); time.sleep(25); pair('two-weak-4-whole')
