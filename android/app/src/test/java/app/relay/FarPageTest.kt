@@ -93,6 +93,23 @@ class FarPageTest {
         assertEquals(FileState.REMOTE, row(g).state); assertTrue(rule.work { e.dao.kvStarting("far/") }.isEmpty())
     }
 
+    /** What came of a file that nobody wants any more need not stay on the phone. */
+    @Test fun whatCameCanBeDeleted() {
+        enter(); between.breaks = 2_000_000; val g = gets("archive.zip")
+        rule.holds("it broke off") { between.breaks == Long.MAX_VALUE }; between.blocked = true
+        rule.tap("Looks for the other phone"); rule.tap("Not now"); rule.tap("Tap to load"); rule.see("Delete the "); rule.shot("far-sheet-came")
+        val part = e.files.part(row(g).path!!); assertTrue(part.length() > 500_000); rule.tap("Delete the ")
+        rule.holds("it is gone") { row(g).path == null && !part.exists() }; rule.see("Tap to load"); assertEquals(FileState.REMOTE, row(g).state)
+    }
+
+    @Test fun theSenderHoldsItBackAndLetsItGoOn() {
+        enter(); rule.work { b.e.wanted.value = false }; val g = gives("archive.zip")
+        rule.tap("Goes when both phones are online"); rule.tap("Not now"); rule.see("On hold")
+        rule.work { b.e.wanted.value = true; until("the other one reads it") { b.e.straight.now.value.values.any { it.step == Step.THEIR_HOLD } } }
+        assertEquals(0L, between.carried.get()); rule.tap("On hold"); rule.see("until you let it go on"); rule.shot("far-sheet-hold"); assertEquals(emptyList<String>(), rule.crooked())
+        rule.tap("Go on"); rule.see("Arrived"); assertEquals(FileState.READY, rule.work { b.e.dao.files(g).single().state })
+    }
+
     @Test fun everyStepHasPlainWords() {
         val f = FileRow(1, "m", FileKind.FILE, "a/b", 200, key = "", state = FileState.ASKED)
         for (s in Step.entries) { val w = farWords(f, Straight.Now(s, size = 200)); assertTrue("$s: $w", w.length in 3..45) }
@@ -104,8 +121,8 @@ class FarPageTest {
 
     /** The numbers people read about it: up to the size the tests cover in a chat, up to what the service takes elsewhere. */
     @Test fun theLimitIsTheSizeThatIsCovered() {
-        assertEquals(250_000_000L, Attach.LIMIT); assertEquals(100L * 1_048_576, Attach.BY_SERVICE)
-        assertNull(Attach.tooLarge(bench, 249_000_000)); assertTrue("250 MB" in Attach.tooLarge(bench, 251_000_000)!!)
+        assertEquals(2_000_000_000L, Attach.LIMIT); assertEquals(100L * 1_048_576, Attach.BY_SERVICE)
+        assertNull(Attach.tooLarge(bench, 1_999_000_000)); assertTrue("2.0 GB" in Attach.tooLarge(bench, 2_001_000_000)!!)
         assertTrue("make it shorter" in Attach.tooLarge(bench, 120_000_000, video = true, most = Attach.BY_SERVICE)!!)
     }
 

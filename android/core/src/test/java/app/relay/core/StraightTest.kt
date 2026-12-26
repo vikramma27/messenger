@@ -238,17 +238,45 @@ class StraightTest {
         assertEquals(1, a.e.space.byItself(cloud).files)
     }
 
-    /** The largest size the app lets anybody send, whole, with a break in the middle, and without needing much memory. */
-    @Test fun theLargestFileThatIsAllowed() = runBlocking {
+    /** A file of an ordinary size, larger than the service takes, whole and with a break in the middle. The largest ones: [TwoGigabytesTest]. */
+    @Test fun aFileOfAQuarterGigabyteGoesWhole() = runBlocking {
         val a = person("Host"); val b = person("Guest"); befriend(a, b); listOf(a, b).forEach { it.e.straight.over = Straight.MOST_BY_SERVICE }
         between.breaks = 140_000_000
         val piece = ByteArray(1_000_000) { (it * 13).toByte() }
-        val f = a.e.media.prepare(FileKind.FILE, "application/zip", "archive.zip") { o -> repeat((Straight.LARGEST / piece.size).toInt()) { i -> piece[0] = i.toByte(); o.write(piece) } }
-        assertTrue(f.size in Straight.LARGEST..Straight.MOST)
-        val t = System.nanoTime(); val g = a.e.chats.send(b.id, "", listOf(f)); b.has(g, 240)
-        println("MEASURED ${Straight.LARGEST} bytes in ${(System.nanoTime() - t) / 1_000_000} ms, carried ${between.carried.get()}, lines ${between.lines}")
+        val f = a.e.media.prepare(FileKind.FILE, "application/zip", "archive.zip") { o -> repeat(250) { i -> piece[0] = i.toByte(); o.write(piece) } }
+        val g = a.e.chats.send(b.id, "", listOf(f)); b.has(g, 240)
         assertEquals(a.file(g).hash, b.file(g).hash); assertEquals(f.size, b.e.files.file(b.file(g).path!!).length()); assertEquals(2, between.lines)
-        assertTrue(between.carried.get() < f.size + Straight.PIECE + 6_000_000)
+        assertTrue(between.carried.get() < f.size + Straight.PIECE + 6_000_000); assertTrue("never much on the way: ${between.most}", between.most < 5_000_000)
         assertFalse(b.e.files.part(b.file(g).path!!).exists()); assertEquals(0, relay.count("blobs"))
+    }
+
+    /** The sender holds it back in the middle; that holds also after their app was closed, and a yes for mobile data does not lift it. */
+    @Test fun theSenderHoldsItBackAndLetsItGoOn() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); befriend(a, b)
+        between.breaks = 3_400_000; b.e.straight.firstPause = 1_500
+        val g = a.e.chats.send(b.id, "", listOf(a.film())); until("broken") { between.breaks == Long.MAX_VALUE }
+        val id = a.file(g).id; a.e.straight.hold(id); b.step(g, Straight.Step.THEIR_HOLD); a.step(g, Straight.Step.HELD); val before = between.carried.get()
+        a.down(); a.up(); a.ready(); a.online(); a.step(g, Straight.Step.HELD); a.e.straight.allow(id); kotlinx.coroutines.delay(1_000)
+        assertEquals("nothing went meanwhile", before, between.carried.get()); assertEquals(FileState.ASKED, b.file(g).state)
+        a.e.straight.release(id); b.has(g); assertArrayEquals(bytes, b.content(g)); assertTrue("it went on where it stopped", between.carried.get() < a.file(g).size + Straight.PIECE + 1_500_000)
+        until("nothing is left over") { a.e.straight.now.value.isEmpty() && a.e.dao.kvStarting("farHold/").isEmpty() }
+    }
+
+    /** Held back while it goes: it stops at once, not at the next look. */
+    @Test fun heldBackWhileItGoesItStopsAtOnce() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); befriend(a, b); between.slow = 10
+        val g = a.e.chats.send(b.id, "", listOf(a.film(content = ByteArray(60_000_000) { (it * 3).toByte() })))
+        until("some of it is there") { between.carried.get() > 1_000_000 }; a.e.straight.hold(a.file(g).id)
+        b.step(g, Straight.Step.THEIR_HOLD); assertTrue("${between.carried.get()}", between.carried.get() < 60_000_000); between.slow = 0
+        a.e.straight.release(a.file(g).id); b.has(g)
+    }
+
+    @Test fun whatCameCanBeThrownAway() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); befriend(a, b)
+        between.breaks = 3_000_000; b.e.straight.firstPause = 60_000
+        val g = a.e.chats.send(b.id, "", listOf(a.film())); until("broken") { between.breaks == Long.MAX_VALUE && b.file(g).state == FileState.ASKED }
+        val f = b.file(g); assertTrue(b.e.straight.came(f) > 2_000_000)
+        b.e.straight.discard(f.id); assertNull(b.file(g).path); assertEquals(FileState.REMOTE, b.file(g).state); assertFalse(b.e.files.part(f.path!!).exists())
+        b.e.media.fetch(f.id); b.has(g); assertArrayEquals(bytes, b.content(g)); assertEquals("a whole file is not touched by it", FileState.READY, b.file(g).also { b.e.straight.discard(it.id) }.state); assertArrayEquals(bytes, b.content(g))
     }
 }

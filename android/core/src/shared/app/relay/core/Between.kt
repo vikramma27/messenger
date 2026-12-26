@@ -2,6 +2,8 @@ package app.relay.core
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ChannelResult
+import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
@@ -15,11 +17,19 @@ class Between : Cables {
     /** Turns one byte over at this place of all that was carried, once. */
     @Volatile var spoils = -1L
     @Volatile var blocked = false
+    /** So many milliseconds each piece takes. */
+    @Volatile var slow = 0L
+    /** So many bytes at most lay between the phones, sent and not yet taken. */
     @Volatile var most = 0L
     override fun cable(): Cable = End(this)
 
     class End(private val b: Between) : Cable {
-        override val got = Channel<ByteArray>(Channel.UNLIMITED)
+        private val line = Channel<ByteArray>(Channel.UNLIMITED)
+        override val got: ReceiveChannel<ByteArray> = object : ReceiveChannel<ByteArray> by line {
+            override suspend fun receiveCatching() = line.receiveCatching().also(::taken)
+            override fun tryReceive() = line.tryReceive().also(::taken)
+        }
+        private fun taken(r: ChannelResult<ByteArray>) { r.getOrNull()?.let { waits.addAndGet(-it.size.toLong()) } }
         private val up = CompletableDeferred<Unit>()
         @Volatile private var other: End? = null
         @Volatile private var closed = false
@@ -33,12 +43,14 @@ class Between : Cables {
             if (closed || o.closed) return false
             var x = b
             if (b[0] == 1.toByte()) {
+                if (this.b.slow > 0) Thread.sleep(this.b.slow)
                 val from = this.b.carried.getAndAdd(b.size - 1L)
                 if (from >= this.b.breaks) { this.b.breaks = Long.MAX_VALUE; close(); return false }
                 if (this.b.spoils in from until from + b.size - 1) { x = b.copyOf(); val i = (this.b.spoils - from).toInt() + 1; x[i] = (x[i] + 1).toByte(); this.b.spoils = -1 }
             }
-            return o.got.trySend(x).isSuccess
+            this.b.most = maxOf(this.b.most, o.waits.addAndGet(x.size.toLong()))
+            return o.line.trySend(x).isSuccess
         }
-        override fun close() { if (closed) return; closed = true; got.close(); other?.let { it.closed = true; it.got.close() } }
+        override fun close() { if (closed) return; closed = true; line.close(); other?.let { it.closed = true; it.line.close() } }
     }
 }

@@ -61,7 +61,7 @@ object Attach {
         if (bytes <= most) null else if (video) "This video would be about ${size(c, bytes)}. Up to ${size(c, most)} can go: make it shorter." else "This file is ${size(c, bytes)}. Files up to ${size(c, most)} can go."
 
     /** Some room is kept free, so that the phone itself keeps working. */
-    fun room(c: Context, need: Long) { if (need >= 0 && c.filesDir.usableSpace < need * 2 + (32L shl 20)) throw Unsendable(FULL) }
+    fun room(c: Context, need: Long) { if (need >= 0 && c.filesDir.usableSpace < need + minOf(need, 100L shl 20) + (32L shl 20)) throw Unsendable(FULL) }
 
     fun look(c: Context, u: Uri): Picked {
         var name = ""

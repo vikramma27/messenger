@@ -41,7 +41,8 @@ import kotlin.coroutines.resumeWithException
  */
 class RtcCables(private val app: Context) : Cables {
     private var factory: PeerConnectionFactory? = null
-    private var users = 0
+    @Volatile private var users = 0
+    private val moved = java.util.concurrent.atomic.AtomicLong()
     private val awake by lazy { app.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "app:straight").apply { setReferenceCounted(false) } }
     @Suppress("DEPRECATION") // what came after it works only while the app is on screen
     private val wifi by lazy { app.getSystemService(WifiManager::class.java).createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "app:straight").apply { setReferenceCounted(false) } }
@@ -57,6 +58,16 @@ class RtcCables(private val app: Context) : Cables {
         return f
     }
 
+    /**
+     * Something came through a line, so the phone stays awake for a while longer: two gigabytes may take hours. Never waits for the lock of
+     * this class, because the threads of WebRTC call it, and they are waited for when the last line is closed.
+     */
+    internal fun moves() {
+        val t = android.os.SystemClock.elapsedRealtime(); val before = moved.get()
+        if (t - before < LONGEST / 10 || !moved.compareAndSet(before, t)) return
+        runCatching { awake.acquire(LONGEST); if (users == 0) awake.release() }
+    }
+
     @Synchronized internal fun leave() {
         if (--users > 0) return
         factory?.dispose(); factory = null
@@ -65,7 +76,7 @@ class RtcCables(private val app: Context) : Cables {
 
     override fun cable(): Cable = RtcCable(this)
 
-    private companion object { const val LONGEST = 60 * 60_000L }
+    private companion object { /** So long at most the phone stays awake after the last byte. */ const val LONGEST = 10 * 60_000L }
 }
 
 private class RtcCable(private val home: RtcCables) : Cable {
@@ -109,7 +120,7 @@ private class RtcCable(private val home: RtcCables) : Cable {
         d.registerObserver(object : DataChannel.Observer {
             override fun onBufferedAmountChange(before: Long) = Unit
             override fun onStateChange() { when (d.state()) { DataChannel.State.OPEN -> up.complete(true); DataChannel.State.CLOSING, DataChannel.State.CLOSED -> lost(); else -> Unit } }
-            override fun onMessage(b: DataChannel.Buffer) { val a = ByteArray(b.data.remaining()); b.data.get(a); got.trySend(a) }
+            override fun onMessage(b: DataChannel.Buffer) { val a = ByteArray(b.data.remaining()); b.data.get(a); got.trySend(a); home.moves() }
         })
         if (d.state() == DataChannel.State.OPEN) up.complete(true)
     }

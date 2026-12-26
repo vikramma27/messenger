@@ -29,6 +29,8 @@ internal fun farWords(f: FileRow, now: Straight.Now?, had: Int = 0, people: Int 
     Step.THEIR_WIFI -> "Waits for Wi-Fi on the other phone"
     Step.ADDRESS -> "Waits for your yes"
     Step.THEIR_ADDRESS -> "Waits for a yes on the other phone"
+    Step.HELD -> "On hold"
+    Step.THEIR_HOLD -> "On hold on the other phone"
     Step.FULL -> "This phone is too full for it"
     Step.TURN -> "Waits for its turn"
     Step.MEETS -> "Looks for the other phone"
@@ -65,13 +67,14 @@ internal fun FarLine(m: Message, f: FileRow, color: Color, modifier: Modifier = 
     val people by remember(m.chat) { e.dao.countFlow(m.chat) }.collectAsStateWithLifecycle(0)
     val others = (people - 1).coerceAtLeast(1)
     var open by remember(f.id) { mutableStateOf(false) }
-    val words = farWords(f, now, (has - setOfNotNull(e.me.value?.id)).size, others)
+    val had = (has - setOfNotNull(e.me.value?.id)).size
+    val words = farWords(f, now, had, others)
     Say(words, Type.bodySmall, modifier.clickable(onClickLabel = "More about this") { open = true }.padding(vertical = 6.dp), color)
-    if (open) FarSheet(f, now, words) { open = false }
+    if (open) FarSheet(f, now, words, given && (now != null || had < others)) { open = false }
 }
 
 @Composable
-private fun FarSheet(f: FileRow, now: Straight.Now?, words: String, onClose: () -> Unit) = Sheet(onClose) {
+private fun FarSheet(f: FileRow, now: Straight.Now?, words: String, goes: Boolean, onClose: () -> Unit) = Sheet(onClose) {
     val a = LocalActs.current
     val c = LocalContext.current
     Column(Modifier.padding(horizontal = 20.dp).fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
@@ -86,11 +89,18 @@ private fun FarSheet(f: FileRow, now: Straight.Now?, words: String, onClose: () 
             }
             Step.FULL -> Button("Free up space", Modifier.fillMaxWidth()) { onClose(); freeSpace(c) }
             Step.NO_WAY -> Say("Some networks let no phone through to another. It tries again by itself. In the same Wi-Fi at home it usually works.", Type.body, color = Ui.c.text2)
+            Step.HELD -> {
+                Say("Nobody gets it from this phone until you let it go on. If you delete the message for everyone, it stops for good.", Type.body, color = Ui.c.text2)
+                Button("Go on", Modifier.fillMaxWidth()) { a.run { engine.straight.release(f.id) }; onClose() }
+            }
             else -> Unit
         }
+        if (goes && now?.step != Step.HELD) Button("Not now", Modifier.fillMaxWidth(), Btn.TONAL) { a.run { engine.straight.hold(f.id) }; onClose() }
         if (f.state != FileState.READY) {
             if (now == null && f.state != FileState.ASKED) Button("Load", Modifier.fillMaxWidth()) { onClose(); a.run { load(f) } }
             else Button("Not now", Modifier.fillMaxWidth(), Btn.TONAL) { a.run { engine.straight.stop(f.id) }; onClose() }
+            val came = remember(f.path, now == null) { a.engine.straight.came(f) }
+            if (now == null && came > 0) Button("Delete the ${size(c, came)} that came", Modifier.fillMaxWidth(), Btn.TEXT) { a.run { engine.straight.discard(f.id) }; onClose() }
         }
     }
 }

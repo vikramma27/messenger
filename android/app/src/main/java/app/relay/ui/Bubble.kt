@@ -77,6 +77,7 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -655,17 +656,23 @@ private fun OncePiece(x: MessageItem, f: FileRow, t: Thread, time: (@Composable 
 private fun FilePiece(x: MessageItem, f: FileRow, t: Thread, time: (@Composable () -> Unit)?) {
     val c = LocalContext.current
     val mine = x.message.mine
-    Row(Modifier.asCard().clickable(onClickLabel = "Open") { t.onFile(x, f) }.padding(12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+    val card = Modifier.asCard().clickable(onClickLabel = "Open") { t.onFile(x, f) }.padding(12.dp)
+    val sign = @Composable {
         Box(Modifier.size(44.dp).clip(Shape.s).background(if (mine) Ui.c.onBubbleOut.copy(alpha = 0.12f) else Ui.c.surface.copy(alpha = 0.7f)), Alignment.Center) {
             val busy = mine && x.message.state == SendState.WAITING
             if (f.state != FileState.READY || busy) Loading(f, busy, LocalTint()) else Glyph(R.drawable.ic_description)
         }
-        Column(Modifier.weight(1f)) {
+    }
+    val words: @Composable (Modifier) -> Unit = { m ->
+        Column(m) {
             Say(f.name.ifEmpty { "Document" }, Type.titleSmall, lines = 2)
             Timed(time) { Say(listOf(f.name.substringAfterLast('.', "").uppercase(), size(c, f.size), when (f.state) { FileState.ASKED -> if (LocalActs.current.engine.straight.far(f.size)) "" else FILE_ASKED; FileState.GONE -> FILE_GONE; else -> "" }).filter { it.isNotEmpty() }.joinToString(" · "), Type.bodySmall, color = if (mine) Ui.c.bubbleOutMeta else Ui.c.text2) }
             FarLine(x.message, f, if (mine) Ui.c.bubbleOutMeta else Ui.c.text2)
         }
     }
+    // Beside the sign, very large letters have no room even for a short name.
+    if ((LocalLetters.current ?: LocalDensity.current.fontScale) > 1.5f) Column(card, Arrangement.spacedBy(8.dp)) { sign(); words(Modifier) }
+    else Row(card, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { sign(); words(Modifier.weight(1f)) }
 }
 
 @Composable

@@ -39,6 +39,10 @@ The clearing (`core/Space.kt`), the copy it relies on (`core/Attic.kt`), the pag
 | The clearing would take the sender's file before the others have it | it stays until everybody in the chat has it | new | `StraightTest.theSendersCopyStaysUntilTheOthersHaveIt` |
 | "Not now" | what came stays, nothing comes by itself, a touch goes on there | new | `StraightTest.whoStopsItKeepsWhatCameAndItDoesNotComeByItself`, `FarPageTest.notNowMeansNotNow` |
 | The other phone has an app from before this version (1.1.0) | it reads what the file is and that an update is needed, and shows no file that never comes | new | `StraightTest.anOlderAppReadsWhatToDo`, older:far |
-| The largest file, 250 MB | goes whole, with a break in the middle | new | `StraightTest.theLargestFileThatIsAllowed`, two:far |
+| A file of 250 MB | goes whole, with a break in the middle, and never more than 5 MB of it are on the way | new | `StraightTest.aFileOfAQuarterGigabyteGoesWhole`, two:far |
+| The largest file, 2 GB, and a little more: a break and a wrong byte past the place where 32 bits run over; one byte too little room | goes on there, only the piece with the wrong byte comes again; nothing begins without room | new | `TwoGigabytesTest.theEndOfTheLargestFileGoesOnAfterABreakAndAWrongByteIsFoundThere` |
+| A film of 2 GB is locked and shown from any place | read there without what lies before | new | `TwoGigabytesTest.aFileThisLargeIsLockedAndReadAtAnyPlace` |
+| The sender wants to stop it for a while, in the middle, and closes the app | it stops at once, stays on hold, and goes on where it stopped | new | `StraightTest.theSenderHoldsItBackAndLetsItGoOn`, `StraightTest.heldBackWhileItGoesItStopsAtOnce`, `FarPageTest.theSenderHoldsItBackAndLetsItGoOn` |
+| Half a file lies there and nobody wants it any more | one touch deletes what came; a later wish begins anew | new | `StraightTest.whatCameCanBeThrownAway`, `FarPageTest.whatCameCanBeDeleted` |
 | Larger than that | refused before anything is copied, with the number | new | `FarPageTest.theLimitIsTheSizeThatIsCovered`, `ProofsAppTest.aFileWithoutASizeIsRefusedAtTheLimit` |
 | The phone's clock lags a little while a picture or a large file is still being made | it stays below what was sent before it | repaired | `MakingTest.whatIsStillBeingMadeStaysBelowWhatWentBeforeIt` |

@@ -64,6 +64,7 @@ class Straight internal constructor(private val e: Engine) {
         /** Nobody who has the file has answered yet: their phone is off or without a network. */ WAITS,
         /** This phone is on mobile data, or abroad. */ WIFI, /** The other phone is. */ THEIR_WIFI,
         /** The person hides their internet address in calls, and this way would show it. */ ADDRESS, /** The other person does. */ THEIR_ADDRESS,
+        /** The person holds the file back for now. */ HELD, /** The other person does. */ THEIR_HOLD,
         /** No room on this phone. */ FULL,
         /** The other phone sends something else at the moment, or this one gets something else. */ TURN,
         /** The phones look for a way to each other. */ MEETS, /** There is none from network to network at the moment. */ NO_WAY,
@@ -124,6 +125,22 @@ class Straight internal constructor(private val e: Engine) {
         say(id, null)
     }
 
+    /** What came of a file that does not come any more goes, too. A later wish begins anew. */
+    suspend fun discard(id: Long) {
+        stop(id)
+        e.tx { file(id)?.takeIf { it.state != FileState.READY && it.path != null }?.let { f -> update(f.copy(path = null)); after { e.files.drop(f.path) } } }
+    }
+    /** How much of a file lies here that has not come whole. */
+    fun came(f: FileRow): Long = if (f.state == FileState.READY) 0 else f.path?.let { e.files.part(it).length() } ?: 0
+
+    /** The person who sent it holds it back: nobody gets it from this phone until [release]. Who gets it at this moment keeps what came. */
+    suspend fun hold(id: Long) {
+        e.tx { if (file(id) != null) put(Kv(HOLD + id, ByteArray(0))) }
+        synchronized(giving) { giving.values.filter { it.file == id } }.forEach { it.job.cancel(); it.job.join() }
+        announce(true)
+    }
+    suspend fun release(id: Long) { e.tx { dropKv(HOLD + id) }; say(id, null); announce(true) }
+
     /** Takes the last question back: out of the outbox, or with a word when it has gone already. */
     private fun Tx.unask(f: FileRow) {
         val old = questions(f.id); dropKv(LAST + f.id)
@@ -167,6 +184,7 @@ class Straight internal constructor(private val e: Engine) {
     /** What keeps this phone from getting or giving [f] at the moment. */
     private suspend fun kept(f: FileRow, giving: Boolean): Step? {
         if (!giving && room() < f.size - (f.path?.let { e.files.part(it).length() } ?: 0) + SPARE) return Step.FULL
+        if (giving && e.tx { kv(HOLD + f.id) } != null) return Step.HELD
         if (e.tx { kv(YES + f.id) } != null) return null
         if (e.media.metered() || e.media.roaming()) return Step.WIFI
         return if (e.settings.value.relayCalls) Step.ADDRESS else null
@@ -184,7 +202,7 @@ class Straight internal constructor(private val e: Engine) {
             val hold = if (cables == null) Step.WAITS else kept(f, false)
             if (hold != null) { say(id, Now(hold, size = f.size)); withTimeoutOrNull(60_000) { inbox.receive() }; held = true; continue }
             if (held) { held = false; asked = 0 } // whoever said "here" before has long gone on
-            if (now.value[id]?.step != Step.NO_WAY) say(id, now.value[id]?.takeIf { it.step == Step.THEIR_WIFI || it.step == Step.THEIR_ADDRESS || it.step == Step.TURN } ?: Now(Step.WAITS, size = f.size))
+            if (now.value[id]?.step != Step.NO_WAY) say(id, now.value[id]?.takeIf { it.step == Step.THEIR_WIFI || it.step == Step.THEIR_ADDRESS || it.step == Step.THEIR_HOLD || it.step == Step.TURN } ?: Now(Step.WAITS, size = f.size))
             if (e.online.value != Online.ON) e.online.first { it == Online.ON }
             if (e.now() - asked > LONG) { asked = e.now(); no.clear(); ask(f, wide) }
             // Whoever has it says so; that can be in a second or in three days.
@@ -200,7 +218,7 @@ class Straight internal constructor(private val e: Engine) {
                     withTimeoutOrNull(pause) { while (inbox.receive().let { it.what != NET && it.what != NOW }) Unit }
                     asked = 0
                 }
-                LATER -> say(id, Now(when (n.why) { WHY_WIFI -> Step.THEIR_WIFI; WHY_ADDRESS -> Step.THEIR_ADDRESS; else -> Step.TURN }, n.who.substringBeforeLast('.'), size = f.size))
+                LATER -> say(id, Now(when (n.why) { WHY_WIFI -> Step.THEIR_WIFI; WHY_ADDRESS -> Step.THEIR_ADDRESS; WHY_HELD -> Step.THEIR_HOLD; else -> Step.TURN }, n.who.substringBeforeLast('.'), size = f.size))
                 NONE -> {
                     no += n.who
                     if (e.tx { with(e.finder) { near(f, wide) }.all { who -> devices(who).filter { who != e.need().id || it.device != e.need().device }.all { "$who.${it.device}" in no } } }) {
@@ -360,6 +378,8 @@ class Straight internal constructor(private val e: Engine) {
     /** Tells those who asked that this phone is there, or what it waits for. [now]: also those who were told a short while ago. */
     private suspend fun announce(now: Boolean) = announcing.withLock {
         if (cables == null || e.me.value == null) return@withLock
+        // What is held back says so also after the app was closed; a deleted file is held back no more.
+        for (k in e.tx { kvStarting(HOLD) }) k.k.removePrefix(HOLD).toLong().let { id -> if (e.tx { file(id).also { if (it == null) dropKv(k.k) } } != null) say(id, Now(Step.HELD)) }
         for (k in e.tx { kvStarting(ASKED) }) {
             val (target, hash, who) = k.k.removePrefix(ASKED).split('/').takeIf { it.size == 3 } ?: continue
             val said = k.v.decodeToString().split(' '); val t = e.now()
@@ -367,8 +387,8 @@ class Straight internal constructor(private val e: Engine) {
             val m = f?.let { e.tx { message(target) } }
             if (f == null || m == null) { e.tx { dropKv(k.k) }; continue }
             val busy = synchronized(giving) { giving.isNotEmpty() && who !in giving }
-            val why = when (kept(f, true)) { Step.WIFI -> WHY_WIFI; Step.ADDRESS -> WHY_ADDRESS; else -> if (busy) WHY_TURN else "" }
-            if (synchronized(giving) { giving.values.none { it.file == f.id } }) say(f.id, when (why) { WHY_WIFI -> Now(Step.WIFI, who.substringBeforeLast('.'), size = f.size); WHY_ADDRESS -> Now(Step.ADDRESS, who.substringBeforeLast('.'), size = f.size); else -> null })
+            val why = when (kept(f, true)) { Step.WIFI -> WHY_WIFI; Step.ADDRESS -> WHY_ADDRESS; Step.HELD -> WHY_HELD; else -> if (busy) WHY_TURN else "" }
+            if (synchronized(giving) { giving.values.none { it.file == f.id } }) say(f.id, when (why) { WHY_WIFI -> Now(Step.WIFI, who.substringBeforeLast('.'), size = f.size); WHY_ADDRESS -> Now(Step.ADDRESS, who.substringBeforeLast('.'), size = f.size); WHY_HELD -> Now(Step.HELD, size = f.size); else -> null })
             // The same again only after a while: each of these words can wake the other phone.
             if (!now && said.getOrNull(1) == why.ifEmpty { HERE } && t - (said[0].toLongOrNull() ?: 0) < askAgain) continue
             val h = if (why.isEmpty()) Hand(HERE, target, hash) else Hand(LATER, target, hash, why = why)
@@ -463,10 +483,10 @@ class Straight internal constructor(private val e: Engine) {
         val BUSY = setOf(Step.MEETS, Step.GETS, Step.GIVES, Step.CHECKS)
         /** The service takes files up to this size. */
         const val MOST_BY_SERVICE = 100L shl 20
-        /** The largest file that goes at all: the size the tests cover (StraightTest, and "far" on two phones). Not to be raised without a test of that size. */
-        const val LARGEST = 250_000_000L
-        /** With what the encryption adds. */
-        internal const val MOST = LARGEST + (LARGEST shr 10)
+        /** The largest file that goes at all: the size the tests cover (TwoGigabytesTest). Not to be raised without a test of that size. */
+        const val LARGEST = 2_000_000_000L
+        /** What this phone takes: a little more than anybody sends, for what the encryption adds. The tests go to the end of it, past the place where small numbers run over. */
+        internal const val MOST = 2_200_000_000L
         private const val SPARE = 200L shl 20
         private const val MARK = "far:"
         /** Stands where otherwise the place at the service stands. */
@@ -474,11 +494,11 @@ class Straight internal constructor(private val e: Engine) {
         internal fun marked(blob: String) = blob.startsWith(MARK)
 
         // Names in the small store: wanted by this person; allowed over any network; asked by another phone; who has it; the last question.
-        internal const val WISH = "far/"; private const val YES = "farYes/"; private const val ASKED = "farAsked/"; internal const val GOT = "farGot/"; private const val LAST = "farLast/"
+        internal const val WISH = "far/"; private const val YES = "farYes/"; private const val ASKED = "farAsked/"; internal const val GOT = "farGot/"; private const val LAST = "farLast/"; private const val HOLD = "farHold/"
 
         internal const val ASK = "ask"; internal const val HERE = "here"; private const val LATER = "later"; private const val NONE = "none"; private const val OFFER = "offer"; private const val ANSWER = "answer"; private const val GOTTEN = "got"
         private const val NET = "net"; private const val NOW = "now"
-        private const val WHY_WIFI = "wifi"; private const val WHY_ADDRESS = "address"; private const val WHY_TURN = "turn"
+        private const val WHY_WIFI = "wifi"; private const val WHY_ADDRESS = "address"; private const val WHY_TURN = "turn"; private const val WHY_HELD = "held"
         private const val GET = "get"; private const val OK = "ok"; private const val PRINTS = "prints"; private const val BYE = "bye"
         private const val WORDS: Byte = 0; private const val BYTES: Byte = 1
 
