@@ -472,6 +472,51 @@ class MomentsTest {
         pass(100); assertFalse(has("end-show")); assertTrue(has("finale")); pass(1_700); assertTrue(said().any { it == "Play again" })
     }
 
+    // ---- what a phone has to work out in each frame
+
+    private fun watched(): Watcher {
+        rule.waitForIdle(); val v = (rule.onAllNodes(androidx.compose.ui.test.isRoot()).fetchSemanticsNodes(false).first().root as androidx.compose.ui.node.RootForTest).let { it as android.view.View }
+        return Watcher(v.width, v.height).also { w -> rule.runOnUiThread { v.draw(w) } }
+    }
+    /** Two frames, one after the other: nothing in the second one may cost much, and it may show no picture that was made for it. [from]: the files that have to be seen at work. */
+    private fun light(what: String, wrong: MutableList<String>, vararg from: String) {
+        val a = watched(); pass(16); val b = watched()
+        for (h in b.heavy) wrong += "$what: $h"
+        for ((p, who) in b.pictures) if (p.width * p.height > 400 && p !in a.pictures && a.pictures.values.any { it == who }) wrong += "$what: $who a new picture of ${p.width} by ${p.height}"
+        for (f in from) if (b.pictures.values.none { it.startsWith(f) }) wrong += "$what: nothing sewn is seen from $f"
+    }
+    private fun lastSecondsAreLight(games: List<Pair<String, Table>>) {
+        val wrong = ArrayList<String>()
+        for ((i, one) in games.withIndex()) {
+            val (name, t) = one; on.dark = i % 2 == 1; sit(t); start(10_200)
+            for (left in listOf(9_800L, 7_000L, 4_900L, 3_500L, 2_700L, 2_300L, 1_600L, 800L, 300L, -100L, -420L, -900L, -1_100L)) { to(left); light("$name at $left", wrong, *(if (left in -900L..9_000L) arrayOf("Burn.kt") else emptyArray())); at -= 16 }
+        }
+        assertEquals("", wrong.distinct().joinToString("\n"))
+    }
+    @Config(qualifiers = "w412dp-h892dp-xhdpi") @Test fun nothingIsWorkedOutAnewInTheLastSeconds() { begin(); lastSecondsAreLight(Moment.games) }
+    @Config(qualifiers = "w412dp-h892dp-xhdpi") @Test fun nothingIsWorkedOutAnewInTheLastSecondsOfACall() { on.inCall = true; begin(); lastSecondsAreLight(Moment.games) }
+
+    private fun endIsLight(names: Set<String>) {
+        val wrong = ArrayList<String>()
+        for ((name, t) in ends.filter { it.first in names }.also { assertEquals(names.size, it.size) }) {
+            finish(t); var gone = 0L
+            for (ms in listOf(200L, 700L, 1_000L, 1_600L, 2_300L, 2_950L, 3_330L, 3_600L, 3_800L, 4_300L, 5_100L, 5_630L, 5_900L, 6_600L)) { pass(ms - gone); light("$name at $ms", wrong, *(if (ms in 1_000L..5_000L) arrayOf("EndShow.kt") else emptyArray())); gone = ms + 16 }
+        }
+        assertEquals("", wrong.distinct().joinToString("\n"))
+    }
+    @Config(qualifiers = "w412dp-h892dp-xhdpi") @Test fun nothingIsWorkedOutAnewAtTheEnd() { begin(); endIsLight(setOf("boxes-won", "boxes-four", "pairs-draw", "four-two") + ends.map { it.first }.filter { it.startsWith("rose") }.take(1)) }
+    @Config(qualifiers = "w412dp-h892dp-xhdpi") @Test fun nothingIsWorkedOutAnewAtTheEndOfACall() { on.inCall = true; begin(); endIsLight(setOf("boxes-won", "boxes-four")) }
+
+    /** What flies to a name, the number that rolls and is lit, and "+3" lifting off it. */
+    @Config(qualifiers = "w412dp-h892dp-xhdpi") @Test fun nothingIsWorkedOutAnewWhenAScoreFlies() {
+        begin(); val wrong = ArrayList<String>()
+        for ((name, first, then) in listOf(Triple("homeward", homes(1, 1, 0, 2), homes(3, 1, 0, 2)), Triple("hemline", patches(9, 8), patches(12, 8)))) {
+            sit(first.told()); on.shown = then.copy(rev = first.rev + 2); pass(16)
+            for (k in 1..12) { pass(100); light("$name after ${k}00", wrong, "ScorePlate.kt") }
+        }
+        assertEquals("", wrong.distinct().joinToString("\n"))
+    }
+
     // ---- the stage that stays
 
     private val fourHome by lazy {
