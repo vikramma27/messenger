@@ -167,6 +167,17 @@ class MoreProofsTest {
     }
 
     /** Before it is played, the page of a video was black: now its first picture stands there. */
+    private fun surface(v: android.view.View): android.view.TextureView? = v as? android.view.TextureView ?: (v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { surface(g.getChildAt(it)) } }
+
+    /** A drawing or a logo without a ground of its own: JPEG knows no "nothing" and made it black. */
+    @Test fun aPictureWithoutAGroundStandsOnWhite() {
+        val b = Bitmap.createBitmap(200, 100, Bitmap.Config.ARGB_8888).apply { for (x in 80 until 120) for (y in 30 until 70) setPixel(x, y, Color.RED) }
+        val f = rule.work { app.relay.ui.Attach.image(app.phone.e, b, app.phone.e.settings.value) }
+        val small = f.thumb!!.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+        val corner = small.getPixel(2, 2)
+        assertTrue("the ground is ${Integer.toHexString(corner)}", Color.red(corner) > 230 && Color.green(corner) > 230 && Color.blue(corner) > 230)
+    }
+
     @Test fun aVideoShowsItsFirstPictureBeforeItIsPlayed() {
         val uri = Uri.fromFile(File(app.cacheDir, "first.mp4").apply { writeBytes(ByteArray(4000) { it.toByte() }) })
         val source = DataSource.toDataSource(app, uri)
@@ -176,7 +187,16 @@ class MoreProofsTest {
         try {
             talk()
             pick(uri)
-            waitFor("its first picture") { rule.onAllNodes(androidx.compose.ui.test.hasTestTag("first-picture"), useUnmergedTree = true).fetchSemanticsNodes(false).isNotEmpty() }
+            fun there() = rule.onAllNodes(androidx.compose.ui.test.hasTestTag("first-picture"), useUnmergedTree = true).fetchSemanticsNodes(false).isNotEmpty()
+            waitFor("its first picture") { there() }
+            // Android reports a change of the still empty surface too, as soon as it is made.
+            val surface = surface(rule.activity.window.decorView)!!
+            fun change() { rule.runOnUiThread { surface.surfaceTextureListener!!.onSurfaceTextureUpdated(android.graphics.SurfaceTexture(0)) }; rule.waitForIdle() }
+            change()
+            assertTrue("it stays until the video itself draws", there())
+            waitFor("ready to play") { rule.onAllNodes(hasContentDescription("Play"), useUnmergedTree = true).fetchSemanticsNodes(false).isNotEmpty() }
+            rule.tap("Play"); change()
+            assertFalse("the video itself is seen now", there())
         } finally { ShadowMediaPlayer.resetStaticState() }
     }
 
