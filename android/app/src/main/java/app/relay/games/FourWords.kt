@@ -806,7 +806,7 @@ private fun handsHigh(n: Int, wide: Dp): Dp { val cols = abreast(n, wide); val l
 private fun Hands(people: List<SeatChip>, names: List<String>, points: List<Int>, letters: (Int) -> String, finder: (Int) -> Dye) = BoxWithConstraints(Modifier.fillMaxWidth().testTag("hands")) {
     val c = Ui.c
     val cols = abreast(people.size, maxWidth)
-    val style = handStyle(); val digits = with(LocalDensity.current) { style.fontSize.toDp() } * 1.5f
+    val style = handStyle(); val probe = digitsOf(20.dp); val digits = with(LocalDensity.current) { style.fontSize.toDp() } * (0.78f * maxOf(2, points.maxOfOrNull { "$it".length } ?: 0) * probe.step / probe.high) + 1.dp
     val called = oneSize(people.map { it.name }, style, (maxWidth - 6.dp * (cols - 1)) / cols - 12.dp - 24.dp - digits)
     Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
         people.chunked(cols).forEach { line ->

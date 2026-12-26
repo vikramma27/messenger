@@ -113,6 +113,7 @@ import app.relay.ui.Tap
 import app.relay.ui.Type
 import app.relay.ui.Ui
 import app.relay.ui.Whole
+import app.relay.ui.forText
 import app.relay.ui.cloth
 import app.relay.ui.cord
 import app.relay.ui.future
@@ -687,8 +688,9 @@ internal fun oneSize(names: List<String>, style: TextStyle, room: Dp): TextStyle
     val d = LocalDensity.current
     return remember(names, style, room, d) {
         with(d) {
-            val widest = names.maxOfOrNull { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width } ?: 0
-            if (widest <= room.toPx()) style else style.copy(fontSize = (style.fontSize.toPx() * (room.toPx() / widest).coerceAtLeast(0.6f)).toSp(), lineHeight = TextUnit.Unspecified)
+            // Measured at each size: the room between the letters does not shrink with them.
+            fun widest(s: TextStyle) = names.maxOfOrNull { measurer.measure(it, s.forText(it), maxLines = 1, softWrap = false).size.width } ?: 0
+            if (widest(style) <= room.toPx()) style else generateSequence(0.98f) { it * 0.97f }.takeWhile { it > 0.6f }.plus(0.6f).map { style.copy(fontSize = (style.fontSize.toPx() * it).toSp(), lineHeight = TextUnit.Unspecified) }.let { all -> all.firstOrNull { widest(it) <= room.toPx() } ?: all.last() }
         }
     }
 }

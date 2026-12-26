@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -428,7 +429,7 @@ private fun Chip(p: SeatChip, accounts: List<String>, reel: Reel?, face: Dp, mod
                 if (slim && tally != null) Mark(p.seat, 12.dp)
                 Whole(p.rest.ifEmpty { " " }, Type.meta, color = c.text2, least = if (LocalDensity.current.fontScale > 1.3f) 0.5f else 0.92f)
             }
-            else Row(Modifier.fillMaxWidth().height(lineHigh(Type.meta)), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+            else Row(Modifier.fillMaxWidth().heightIn(min = lineHigh(Type.meta)), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
                 if (slim) Mark(p.seat, 12.dp)
                 ScoreWay(pts, tally, most, color, Modifier.weight(1f).height(if (digit > 30.dp) 13.dp else 10.dp))
                 if (p.rest.isNotEmpty()) Whole(p.rest, Type.meta, color = c.text2, least = 0.92f)

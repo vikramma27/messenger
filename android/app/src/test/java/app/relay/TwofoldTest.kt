@@ -553,7 +553,7 @@ class TwofoldTest {
         val next = rest(20).first { it != a && it != Trays.twin(a, 20) }
         press(next); pass()
         assertEquals("not before the two have risen", emptyList<String>(), sent)
-        fun mine() = rule.onAllNodes(androidx.compose.ui.test.hasText("3 pairs", substring = true), useUnmergedTree = true).fetchSemanticsNodes(false).size
+        fun mine() = rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("3 pairs", substring = true) and androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.hasTestTag("seats")), useUnmergedTree = true).fetchSemanticsNodes(false).size
         assertEquals("a pair counts when it lies on the pile", 0, mine())
         pass(700)
         press(next); pass()
