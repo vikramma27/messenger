@@ -2,6 +2,7 @@ package app.relay
 
 import android.app.Activity
 import android.app.NotificationManager
+import android.content.ContentValues
 import android.content.Intent
 import android.media.MediaPlayer
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -29,11 +30,13 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowMediaPlayer
 import org.robolectric.shadows.util.DataSource
+import java.io.File
 
 /** The sounds of the phone in our own list, in place of Android's window. */
 @RunWith(RobolectricTestRunner::class)
@@ -51,10 +54,13 @@ class TunesTest {
     @Before fun setUp() {
         relay = Relay()
         ShadowMediaPlayer.setMediaInfoProvider { d -> if (lost.any { d == DataSource.toDataSource(it) }) null else ShadowMediaPlayer.MediaInfo(4_000, 0) }
+        // Behind each address lies a file: the app gives Android no sound it cannot read.
+        Robolectric.setupContentProvider(Drawer::class.java, "media"); Drawer.files.clear(); Drawer.broken = false
+        names.indices.forEach { i -> Drawer.files["${i + 1}"] = ContentValues() to File(app.cacheDir, "sound-$i").apply { writeText("sound") } }
         Tunes.source = { _, ring -> names.mapIndexed { i, n -> Tune(if (ring) "$n bell" else n, uri(i + if (ring) 100 else 1)) } }
         rule.work { e.wanted.value = true; e.account.join(relay.door(), "local_user", "Local User"); e.save { it.copy(introDone = true) } }
     }
-    @After fun tearDown() { Tunes.source = Tunes::read; ShadowMediaPlayer.resetStaticState(); app.phone.close(); relay.close() }
+    @After fun tearDown() { Tunes.source = Tunes::read; Drawer.files.clear(); ShadowMediaPlayer.resetStaticState(); app.phone.close(); relay.close() }
 
     private fun open(kind: String = "Messages") {
         rule.see("No threads yet"); rule.runOnUiThread { rule.activity.nav!!.go(Page.Sounds(Notifier.MESSAGES)) }
@@ -82,6 +88,12 @@ class TunesTest {
         rule.tap("Use Copper"); rule.gone("Sounds of this phone")
         rule.holds("Copper is the sound of messages") { e.settings.value.tone(Notifier.MESSAGES) == uri(4) && sound() == uri(4) }
         rule.tap("Pick a sound"); rule.see("Copper is in use"); assertTrue(chosen("Copper"))
+    }
+
+    /** Deleted between the choice and the channel: messages must not fall silent. */
+    @Test fun aSoundWithoutAFileLeavesNobodyInSilence() {
+        Drawer.files.remove("4"); open(); rule.tap("Copper"); rule.tap("Use Copper")
+        rule.holds("the voice of the app stands in") { sound() == "android.resource://${app.packageName}/raw/v_loom" && channels.any { it.id == "${Notifier.MESSAGES}.${e.settings.value.messageRound}" } && e.settings.value.messageRound > 0 }
     }
 
     @Test fun closingChangesNothing() {

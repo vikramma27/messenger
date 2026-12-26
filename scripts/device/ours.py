@@ -41,5 +41,5 @@ def share():
 def save():
     """A chat is exported into the downloads: no window of Android, and a whole file."""
     sh('rm -rf /sdcard/Download/*', ok=False); home(A); tap('Contact', exact=True); see('Message', 15); tap('Contact', exact=True); time.sleep(1.5); e2e.down('Export the chat'); tap('Export the chat'); see('Where should it be saved?', 10); time.sleep(1); shot('save-where')
-    tap('In Downloads'); see('The chat was exported to Downloads.', 30); _stock(); shot('save-done'); got = sh('ls -lR /sdcard/Download', ok=False); print(got); assert 'chat.zip' in got, got
+    tap('In Downloads'); see('The chat was exported to Downloads.', 30); _stock(); shot('save-done'); tap('Open', exact=True); time.sleep(3); shot('save-open'); print('open:', words()[:12]); tap('Close', exact=True) if find('Open with') else back(); time.sleep(1.5); e2e.front(A); see('Export the chat', 10); got = sh('ls -lR /sdcard/Download', ok=False); print(got); assert 'chat.zip' in got, got
     tap('Export the chat'); tap('Another place'); time.sleep(3); shot('save-another-place'); back(); time.sleep(1.5); see('Export the chat', 10)

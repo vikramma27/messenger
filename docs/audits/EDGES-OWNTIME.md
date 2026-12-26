@@ -43,6 +43,7 @@ Area: choosing a day and a time, sliders, marks, menus, short notices, the list 
 | A sound is heard, another, the same once more | Only the last one plays; a second touch stops it; nothing is taken before the button | NEW | TunesTest.aSoundIsHeardChosenAndUsed |
 | Closed without the button | Everything as before | RIGHT | TunesTest.closingChangesNothing |
 | A sound that cannot be read | A sentence; it is not chosen | RIGHT | TunesTest.aSoundThatCannotBeReadIsNotTaken |
+| The file of the chosen sound is gone before Android gets it | The voice of the app stands in, messages are not silent | RIGHT | TunesTest.aSoundWithoutAFileLeavesNobodyInSilence |
 | A sound in use that Android does not list | It stands first in the list | RIGHT | TunesTest.whatIsInUseIsAlwaysInTheList |
 | A phone without sounds | It says so, and a file of one's own is still possible | RIGHT | TunesTest.aPhoneWithoutSoundsSaysSo |
 | A file of one's own, and Android's window closed without one | Nothing changes | RIGHT | TunesTest.aFileOfOnesOwn |
