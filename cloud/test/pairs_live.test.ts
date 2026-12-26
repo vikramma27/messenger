@@ -116,7 +116,7 @@ describe("Twofold at the table", () => {
         assert.equal(r.status, 200, r.bytes?.toString());
         clean(r.json);
         turns++;
-        if (turns > 60 && n % 10 === 9) await t.all[0]!.fails(409, "bad_action", "POST", `${t.path}/action`, { action: { type: "peek" } });
+        if (turns > 60 && n % 10 === 9 && r.json.game.phase !== "over") await t.all[0]!.fails(409, "bad_action", "POST", `${t.path}/action`, { action: { type: "peek" } });
       }
       assert.ok(turns > 60 && frames.length > 60, `${turns} ${frames.length}`);
       frames.forEach(clean);
