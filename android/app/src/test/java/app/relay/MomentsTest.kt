@@ -150,7 +150,7 @@ internal class Moment {
                     TopBar(gameName(t.kind), {})
                     if (t.status == "playing") TurnStrip(t, who, true, false, {}, {}, {}, {})
                     Box(Modifier.weight(1f)) {
-                        TableWithRoom(ui, roomCardsOf(t, who, cards.value, reel.playing), t.kind, false) {
+                        TableWithRoom(ui, roomCardsOf(t, who, cards.value, reel.playing), t.kind, false, t.status == "done" && !reel.playing) {
                             val end: @Composable () -> Unit = { if (t.status == "done" && !reel.playing) Finished(t, who, false, {}, {}) }
                             val send: (kotlinx.serialization.json.JsonObject) -> Unit = { sent += it.toString() }
                             when (t.kind) {

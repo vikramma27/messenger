@@ -67,6 +67,7 @@ import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -117,15 +118,15 @@ internal fun EndStage(end: Ending, e: Finish, play: Boolean, photo: BoardPrint, 
         // How much stands there goes by the height and by the letters: first the ribbons, then the title, then one fact after the other. The stage that stays says all of it.
         val letters = LocalDensity.current.fontScale; val lines = room / letters
         val low = if (lying) room < 440.dp || lines < 300.dp else room < 560.dp || lines < 440.dp
-        val titleHigh = if (lying) (if (low) 84.dp else 150.dp) else min(room * 0.2f, 170.dp)
+        val titleHigh = if (lying) (if (low) 84.dp else 150.dp) else min(8.dp * (room * 0.2f / 8.dp).toInt(), 170.dp) // in steps: while the faces of a call give way, not every frame needs a title of its own
         val cut = titleCut(e, if (lying) (wide - 72.dp) * 0.46f else wide - 28.dp, titleHigh)
-        val beside = lying && wide >= 560.dp // two halves are worth it only where each of them can carry a line
-        EndCanvas(end, e, ms, places, cut, !began, end.knot && !beside)
+        val form = formOf(end, wide, room, low, letters, photo)
+        EndCanvas(end, e, ms, places, cut, !began, end.knot && form.sides != null && !form.beside, form.sides)
         if (play) EndWords(end, e, ms, places, cut, titleHigh, lying, low, if (lying) lines >= 220.dp else !low, if (lying) (if (lines < 220.dp) 1 else 3) else if (lines < 360.dp) 1 else if (low) 2 else 3)
         if (soon) Box(
             Modifier.fillMaxSize().testTag(if (play) "finale-soon" else "finale").graphicsLayer { alpha = span(ms(), EndPlan.OUT + 280, EndPlan.WHOLE) }.then(if (play) Modifier.clearAndSetSemantics { } else Modifier),
         ) {
-            CompositionLocalProvider(paperOf(Night), LocalContentColor provides Night.text, LocalEndHeld provides play, LocalLow provides (low || lowStage(wide, room))) { Stays(end, e, places, cut, beside, low, room, wide, photo, { look(true) }, part) }
+            CompositionLocalProvider(paperOf(Night), LocalContentColor provides Night.text, LocalEndHeld provides play, LocalLow provides form.snug) { Stays(end, e, places, cut, form, low, photo, { look(true) }, part) }
         }
         val told = e.title + ". " + end.byPlace.joinToString(". ") { "${it.name}, ${it.words}" } + ". " + end.facts.joinToString(" ")
         if (play) Box(
@@ -154,45 +155,98 @@ internal fun EndStage(end: Ending, e: Finish, play: Boolean, photo: BoardPrint, 
     }
 }
 
+/**
+ * How the stage that stays is laid out in its room, [wide] by [room]. The finished [board] is never a stamp: more than half as wide as an upright page, and lying down as high
+ * as the page. One or two ribbons stand at its [sides], as high as itself; more of them stand together, over it, or lying down [beside] it.
+ */
+private class Form(val wide: Dp, val room: Dp, val column: Dp, val beside: Boolean, val board: Dp, val high: Dp, val sides: Sides?, val snug: Boolean)
+
 @Composable
-private fun Stays(end: Ending, e: Finish, places: Places, cut: TitleCut?, beside: Boolean, low: Boolean, room: Dp, wide: Dp, photo: BoardPrint, look: () -> Unit, part: @Composable () -> Unit) {
+private fun formOf(end: Ending, wide: Dp, room: Dp, low: Boolean, letters: Float, photo: BoardPrint): Form {
+    val n = end.lanes.size; val ratio = if (photo.size.width > 0 && photo.size.height > 0) photo.size.width.toFloat() / photo.size.height else 1f
+    val beside = wide > room * 1.2f && wide >= 560.dp // two halves are worth it only where each of them can carry a line
+    val snug = low || room < 740.dp
+    if (!beside) {
+        val column = min(wide - 28.dp, 760.dp); val board = wide * BOARD
+        return Form(wide, room, column, false, board, board / ratio, if (n > 2) null else sidesOf(end, if (n == 1) min(column - board - 10.dp, 96.dp) else (column - board - 16.dp) / 2), snug)
+    }
+    val half = (wide - 60.dp) / 2; val tall = room - 24.dp
+    if (n > 2) { val high = min(tall - 64.dp * letters.coerceIn(1f, 1.5f), half * 0.62f / ratio).coerceAtLeast(120.dp); return Form(wide, room, half, true, high * ratio, high, null, snug) }
+    val sides = sidesOf(end, (wide * 0.075f).coerceIn(48.dp, 96.dp)); val high = min(tall - sides.over, (wide * 0.56f - (sides.side + 8.dp) * n) / ratio).coerceAtLeast(100.dp)
+    return Form(wide, room, wide - 60.dp - high * ratio - (sides.side + 8.dp) * n, true, high * ratio, high, sides, snug)
+}
+/** How much of an upright page the finished board is wide. */
+private const val BOARD = 0.58f
+
+@Composable
+private fun Stays(end: Ending, e: Finish, places: Places, cut: TitleCut?, form: Form, low: Boolean, photo: BoardPrint, look: () -> Unit, part: @Composable () -> Unit) {
     val density = LocalDensity.current; val letters = density.fontScale
-    val knot = end.knot && !beside
-    val column = if (beside) (wide - 60.dp) / 2 else min(wide - 28.dp, 640.dp)
-    val line = !low
+    val beside = form.beside; val sides = form.sides; val n = end.lanes.size
+    val line = !form.snug
     val title: @Composable () -> Unit = {
         Column(Modifier.widthIn(max = 640.dp).fillMaxWidth(), Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally) {
             val said = Modifier.clearAndSetSemantics { text = AnnotatedString(e.title); heading(); liveRegion = LiveRegionMode.Polite }
             // As much smaller as the page is: never wider than its column, and no higher than a tenth of the page.
-            if (cut != null) { val most = if (beside) room * 0.2f else room * 0.115f; val own = with(density) { cut.high.toDp() }; val full = if (beside) (wide - 72.dp) * 0.46f else wide - 28.dp; Spacer(said.fillMaxWidth().height(own * minOf(1f, most.coerceIn(40.dp, 104.dp) / own, column / full)).at { places.titleB = it }) }
-            else Whole(e.title, Type.headline.copy(textAlign = TextAlign.Center), said.fillMaxWidth(), CHALK, 0.5f, 2)
+            if (cut != null) {
+                val most = form.room * if (beside) 0.2f else 0.115f; val own = with(density) { cut.high.toDp() }; val full = if (beside) (form.wide - 72.dp) * 0.46f else form.wide - 28.dp
+                Spacer(said.fillMaxWidth().height(own * minOf(1f, most.coerceIn(40.dp, 104.dp) / own, form.column / full)).at { places.titleB = it })
+            } else Whole(e.title, Type.headline.copy(textAlign = TextAlign.Center), said.fillMaxWidth(), CHALK, 0.5f, 2)
             if (line) Whole(e.line, Type.bodySmall.copy(textAlign = TextAlign.Center), Modifier.fillMaxWidth(), CHALK.copy(alpha = 0.9f), 0.7f)
         }
     }
     val placed = end.byPlace.joinToString(". ") { "${it.place}. ${it.name}, ${if (it.left) "left, " else ""}${it.words}" }
-    val loom: @Composable () -> Unit = { Spacer(Modifier.fillMaxSize().padding(horizontal = if (knot) CARD_EDGE else 0.dp).testTag("ribbons-stay").clearAndSetSemantics { contentDescription = placed }.at { places.loomB = it }) }
-    val feet: @Composable (Color) -> Unit = { Feet(end, { EndPlan.WHOLE }, low, true, it) }
-    val told = (if (line) emptyList() else listOf(e.line)) + end.facts
-    val rest: @Composable () -> Unit = {
-        Box { when { knot -> CompositionLocalProvider(LocalEndPart provides EndPart.KNOT, LocalEndFeet provides feet) { part() }; beside && end.knot -> CompositionLocalProvider(LocalEndPart provides EndPart.KNOT) { part() }; !beside -> feet(CHALK) } }
-        Box { Told(told, photo, places, column / letters >= 270.dp, if (low) 104.dp else 128.dp, look) }
-        Box { CompositionLocalProvider(LocalEndPart provides EndPart.MORE) { part() } }
+    val ribbons = Modifier.testTag("ribbons-stay").clearAndSetSemantics { contentDescription = placed }.at { places.loomB = it }
+    val board: @Composable (Modifier) -> Unit = { m -> Board(photo, places, form, look, m) }
+    // The ribbons at the sides of the board, as high as itself, their bow and their numbers over it.
+    val flanked: @Composable () -> Unit = {
+        Box(Modifier.size(form.board + (sides!!.side + 8.dp) * n, form.high + sides.over)) { Spacer(Modifier.fillMaxSize().then(ribbons)); board(Modifier.align(if (n == 1) Alignment.BottomStart else Alignment.BottomCenter)) }
     }
+    val feet: @Composable (Color) -> Unit = { ink ->
+        // Many people on a very low page: the names alone, since the numbers stand over the ribbons already; what is saved is the board's.
+        if (sides == null && !beside && form.room < 480.dp) CompositionLocalProvider(LocalDensity provides Density(density.density, minOf(letters, 1.3f))) { Feet(end, { EndPlan.WHOLE }, true, false, ink) }
+        else if (sides == null) Feet(end, { EndPlan.WHOLE }, low, true, ink) else Corners(end, sides.side, low, ink)
+    }
+    val told = (if (line) emptyList() else listOf(e.line)) + end.facts
+    val card: @Composable (Boolean) -> Unit = { carries -> CompositionLocalProvider(LocalEndPart provides EndPart.KNOT, LocalEndFeet provides if (carries) feet else null) { part() } }
+    val more: @Composable () -> Unit = { Box { CompositionLocalProvider(LocalEndPart provides EndPart.MORE) { part() } } }
     val way: @Composable () -> Unit = { Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().testTag("way-on"), Arrangement.spacedBy(6.dp)) { CompositionLocalProvider(LocalEndPart provides EndPart.WAY) { part() } } }
-    if (beside) Row(Modifier.fillMaxSize().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 8.dp), Arrangement.spacedBy(20.dp)) {
-        Column(Modifier.weight(1f).fillMaxHeight(), Arrangement.spacedBy(6.dp)) { title(); Box(Modifier.weight(1f).fillMaxWidth()) { loom() }; feet(CHALK) }
-        Column(Modifier.weight(1f).fillMaxHeight(), Arrangement.spacedBy(8.dp)) { Moved(places, null, rest, low, Modifier.weight(1f)); way() }
+    if (beside && sides != null) Row(Modifier.fillMaxSize().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 8.dp), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) {
+        flanked()
+        Column(Modifier.weight(1f).fillMaxHeight(), Arrangement.spacedBy(8.dp)) { title(); Moved(null, null, { Box { if (end.knot) card(false) else Feet(end, { EndPlan.WHOLE }, low, true, CHALK) }; Facts(told); more() }, low, Modifier.weight(1f)); way() }
+    } else if (beside) Row(Modifier.fillMaxSize().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 8.dp), Arrangement.spacedBy(20.dp)) {
+        Column(Modifier.weight(1f).fillMaxHeight(), Arrangement.spacedBy(6.dp)) { title(); Spacer(Modifier.weight(1f).fillMaxWidth().then(ribbons)); feet(CHALK) }
+        Column(Modifier.weight(1f).fillMaxHeight(), Arrangement.spacedBy(8.dp)) { Moved(null, null, { Told(told, (form.column - form.board - 14.dp) / letters >= 110.dp, board); more() }, low, Modifier.weight(1f)); way() }
     } else Column(Modifier.fillMaxSize().navigationBarsPadding().padding(horizontal = 14.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
-        title(); Moved(places, loom, rest, low, Modifier.weight(1f).widthIn(max = 640.dp)); way()
+        title()
+        if (sides != null) Moved(places, null, { Box(Modifier, Alignment.TopCenter) { flanked() }; Box { if (end.knot) card(true) else feet(CHALK) }; Facts(told); more() }, low, Modifier.weight(1f).widthIn(max = 760.dp))
+        else Moved(places, { Spacer(Modifier.fillMaxSize().then(ribbons)) }, { Box { feet(CHALK) }; Told(told, (form.column - form.board - 14.dp) / letters >= 124.dp, board); more() }, low, Modifier.weight(1f).widthIn(max = 760.dp))
+        way()
     }
 }
 
-/** How far the words stand from the edge of the card with the score. */
-internal val CARD_EDGE = 18.dp
+/** Signs and names under one or two ribbons at the sides of the board: in the corners below them, with the whole width between them for a long name. */
+@Composable
+private fun Corners(end: Ending, side: Dp, small: Boolean, ink: Color) = Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+    if (end.lanes.size == 1) Spacer(Modifier.weight(1f))
+    end.lanes.forEachIndexed { i, lane ->
+        val to = if (i == 0 && end.lanes.size > 1) TextAlign.Start else TextAlign.End
+        Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp), if (to == TextAlign.Start) Alignment.Start else Alignment.End) {
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp, if (to == TextAlign.Start) Alignment.Start else Alignment.End), Alignment.CenterVertically) {
+                val sign: @Composable () -> Unit = { Mark(lane.seat, if (small) 14.dp else 18.dp) }; val name: @Composable () -> Unit = { Whole(lane.name, Type.label, Modifier.weight(1f, fill = false), ink, 0.5f) }
+                if (to == TextAlign.Start) { sign(); name() } else { name(); sign() }
+            }
+            Foot(if (lane.left) "Left" else lane.words, Type.meta, ink.copy(alpha = 0.85f), to = to)
+        }
+    }
+}
+
+/** What the game was made of, in the stage that stays. */
+@Composable
+private fun Facts(facts: List<String>) = Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(4.dp)) { facts.forEach { Say(it, Type.bodySmall, Modifier.fillMaxWidth(), CHALK, align = TextAlign.Center) } }
 
 /** What can be moved with a finger where it is higher than its place: the [loom] takes all the height the [rest] leaves, and never less than one can read. Its lower edge fades where there is more below. */
 @Composable
-private fun Moved(places: Places, loom: (@Composable () -> Unit)?, rest: @Composable () -> Unit, low: Boolean, modifier: Modifier) = BoxWithConstraints(modifier.fillMaxWidth().at { if (loom != null) places.view = it }) {
+private fun Moved(places: Places?, loom: (@Composable () -> Unit)?, rest: @Composable () -> Unit, low: Boolean, modifier: Modifier) = BoxWithConstraints(modifier.fillMaxWidth().at { places?.view = it }) {
     val roll = rememberScrollState(); val view = constraints.maxHeight
     val least = with(LocalDensity.current) { (if (low) maxHeight * 0.42f else 150.dp).coerceIn(92.dp, 150.dp).roundToPx() }
     Box(Modifier.fillMaxSize().drawWithContent {
@@ -204,7 +258,9 @@ private fun Moved(places: Places, loom: (@Composable () -> Unit)?, rest: @Compos
             val gap = 10.dp.roundToPx(); val w = room.maxWidth
             val others = all.drop(if (loom != null) 1 else 0).map { it.measure(Constraints(minWidth = w, maxWidth = w)) }
             val used = others.filter { it.height > 0 }.sumOf { it.height + gap }
-            val high = if (loom == null) 0 else (view - used).coerceIn(least, maxOf(least, 460.dp.roundToPx()))
+            // Where not everything fits, the names and the board below them come first; what is told after that can be moved into sight.
+            val first = others.take(2).filter { it.height > 0 }.sumOf { it.height + gap }
+            val high = if (loom == null) 0 else if (view - used >= least) (view - used).coerceAtMost(460.dp.roundToPx()) else (view - first).coerceIn(92.dp.roundToPx(), maxOf(least, 180.dp.roundToPx()))
             val ribbons = if (loom == null) null else all[0].measure(Constraints.fixed(w, high))
             val total = if (loom == null) (used - gap).coerceAtLeast(0) else high + used
             layout(w, maxOf(total, view)) {
@@ -216,20 +272,17 @@ private fun Moved(places: Places, loom: (@Composable () -> Unit)?, rest: @Compos
     }
 }
 
-/** The finished board as a photograph, and beside it what the game was made of; one below the other where the letters are too large for that. */
+/** The finished board as a photograph. A touch takes it into the hand. */
 @Composable
-private fun Told(facts: List<String>, photo: BoardPrint, places: Places, beside: Boolean, high: Dp, look: () -> Unit) = BoxWithConstraints(Modifier.fillMaxWidth()) {
-    val ratio = if (photo.size.height > 0 && photo.size.width > 0) photo.size.width.toFloat() / photo.size.height else 0f
-    val most = maxWidth * if (beside) 0.46f else 0.8f
-    val across = min(high * ratio, most)
-    val board: @Composable () -> Unit = {
-        if (ratio > 0f) Spacer(
-            Modifier.padding(3.dp).size(across, across / ratio).at { places.picture = it }.testTag("board-small").border(1.5.dp, CHALK.copy(alpha = 0.55f), Shape.xs).padding(1.5.dp).clip(Shape.xs).background(photo.ground)
-                .clickable(onClickLabel = "See it large", onClick = look).clearAndSetSemantics { contentDescription = "The finished board"; onClick("See it large") { look(); true } }
-                .drawBehind { val f = size.width / photo.size.width; scale(f, f, Offset.Zero) { drawLayer(photo.layer) } },
-        )
-    }
-    val words: @Composable (Modifier, TextAlign) -> Unit = { m, to -> Column(m, Arrangement.spacedBy(6.dp)) { facts.forEach { Say(it, Type.body, Modifier.fillMaxWidth(), CHALK, align = to) } } }
-    if (beside) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) { board(); words(Modifier.weight(1f), TextAlign.Start) }
-    else Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) { words(Modifier.fillMaxWidth(), TextAlign.Center); board() }
+private fun Board(photo: BoardPrint, places: Places, form: Form, look: () -> Unit, modifier: Modifier) = Spacer(
+    modifier.size(form.board, form.high).at { places.picture = it }.testTag("board-small").clip(Shape.s).background(photo.ground)
+        .clickable(onClickLabel = "See it large", onClick = look).clearAndSetSemantics { contentDescription = "The finished board"; onClick("See it large") { look(); true } }
+        .drawBehind { if (photo.size.width > 0) { val f = size.width / photo.size.width; scale(f, f, Offset.Zero) { drawLayer(photo.layer) } } }.border(1.5.dp, CHALK.copy(alpha = 0.55f), Shape.s),
+)
+
+/** The finished board and beside it what the game was made of; one below the other where the letters are too large for that. */
+@Composable
+private fun Told(facts: List<String>, beside: Boolean, board: @Composable (Modifier) -> Unit) {
+    if (beside) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) { board(Modifier); Column(Modifier.weight(1f), Arrangement.spacedBy(8.dp)) { facts.forEach { Say(it, Type.bodySmall, Modifier.fillMaxWidth(), CHALK) } } }
+    else Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) { board(Modifier); Facts(facts) }
 }

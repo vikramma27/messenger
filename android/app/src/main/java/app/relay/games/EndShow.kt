@@ -161,10 +161,22 @@ internal fun titleCut(e: Finish, wide: Dp, high: Dp): TitleCut? {
     }
 }
 
-/** The ribbons in one place of the page: from [left] on, each in [each] of width, standing on [foot], [high] at the most, [w] wide, with numbers as tall as [d]. */
-private class Loomed(val left: Float, val foot: Float, val each: Float, val high: Float, val w: Float, val d: Float)
+/** The ribbons in one place of the page: their middles [xs], each with [each] of width, standing on [foot], [high] at the most, [w] wide, with numbers as tall as [d]. */
+private class Loomed(val xs: List<Float>, val foot: Float, val each: Float, val high: Float, val w: Float, val d: Float) {
+    /** Where the place [p] is, counted in ribbons, also between two of them. */
+    fun x(p: Float): Float { if (xs.size == 1) return xs[0] + p * each; val i = p.toInt().coerceIn(0, xs.size - 2); return xs[i] + (p - i) * (xs[i + 1] - xs[i]) }
+}
 private fun mix(a: Loomed, b: Loomed, k: Float) = if (k <= 0f) a else if (k >= 1f) b
-    else Loomed(mix(a.left, b.left, k), mix(a.foot, b.foot, k), mix(a.each, b.each, k), mix(a.high, b.high, k), mix(a.w, b.w, k), mix(a.d, b.d, k))
+    else Loomed(a.xs.indices.map { mix(a.xs[it], b.xs[it], k) }, mix(a.foot, b.foot, k), mix(a.each, b.each, k), mix(a.high, b.high, k), mix(a.w, b.w, k), mix(a.d, b.d, k))
+
+/** One or two ribbons stand at the sides of the finished board, each in a place of the width [side]: how wide it is, and how tall its number, of [most] figures. */
+internal class Sides(val side: Dp, most: Int, step: Float) {
+    val w = min(side * 0.66f, 60.dp); val d = min(side * 0.92f / (most * step), 40.dp)
+    /** What stands over a ribbon as high as the board: the bow and the number. */
+    val over = d * 1.5f + w * 0.62f
+}
+@Composable
+internal fun sidesOf(end: Ending, side: Dp): Sides { val d = digitsOf(20.dp); return Sides(side, end.lanes.maxOf { it.value.toString().length }, d.step / d.high) }
 
 private val WIDE = 72.dp
 private val TALL = 44.dp
@@ -174,7 +186,7 @@ private val TALL = 44.dp
  * page, so that nothing is taken away and put up again when the great stage settles into the one that stays.
  */
 @Composable
-internal fun EndCanvas(end: Ending, e: Finish, ms: () -> Long, places: Places, cut: TitleCut?, instant: Boolean, into: Boolean) {
+internal fun EndCanvas(end: Ending, e: Finish, ms: () -> Long, places: Places, cut: TitleCut?, instant: Boolean, into: Boolean, sides: Sides?) {
     val context = LocalContext.current
     val dyes = end.lanes.map { if (it.seat < 4) seatDye(it.seat).let { d -> d.solid to d.cloth } else seatColor(it.seat) to seatColor(it.seat) }
     val sewn = if (end.even && e.mood == Mood.DRAW) LEAD_NIGHT else e.dye.solid // a draw is in nobody's dye
@@ -189,36 +201,38 @@ internal fun EndCanvas(end: Ending, e: Finish, ms: () -> Long, places: Places, c
         val seam = Stroke(1.6f.dp.toPx(), cap = StrokeCap.Round, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 6.dp.toPx())))
         val tie = bow(w * 0.52f)
         val cuts = cut?.parts.orEmpty().map { cutOut(context, it, cut!!.tall, this) }; val cloth = weave(sewn, this)
-        val light = Brush.verticalGradient(listOf(LAMP.copy(alpha = 0.30f), LAMP.copy(alpha = 0.13f)), 0f, size.height)
+        val light = Brush.verticalGradient(0f to LAMP.copy(alpha = 0.30f), 0.8f to LAMP.copy(alpha = 0.12f), 1f to Color.Transparent, startY = 0f, endY = 1000f) // drawn as high as the floor lies deep, and gone where it meets it
         val pool = Brush.radialGradient(listOf(LAMP.copy(alpha = 0.42f), Color.Transparent), Offset.Zero, 100f)
         val glow = Brush.radialGradient(listOf(LAMP.copy(alpha = 0.12f), Color.Transparent), Offset(size.width / 2, 0f), size.maxDimension * 0.7f)
         val cone = Path(); val cord = Path()
-        fun place(r: Rect): Loomed {
+        fun place(r: Rect, by: Sides?): Loomed {
+            if (by != null) { val side = by.side.toPx(); return Loomed(if (n == 1) listOf(r.right - side / 2) else listOf(r.left + side / 2, r.right - side / 2), r.bottom, side, r.height, by.w.toPx(), by.d.toPx()) }
             val each = r.width / n
-            return Loomed(r.left, r.bottom, each, r.height, minOf(each * 0.62f, 92.dp.toPx(), r.height * 0.24f), minOf(if (n > 4) 34.dp.toPx() else TALL.toPx(), each * 0.9f / (most * digit.step / digit.high), r.height * 0.18f).coerceAtLeast(12.dp.toPx()))
+            return Loomed(List(n) { r.left + each * (it + 0.5f) }, r.bottom, each, r.height, minOf(each * 0.62f, 92.dp.toPx(), r.height * 0.24f), minOf(if (n > 4) 34.dp.toPx() else TALL.toPx(), each * 0.9f / (most * digit.step / digit.high), r.height * 0.18f).coerceAtLeast(12.dp.toPx()))
         }
         onDrawBehind {
             val now = ms(); val k = settled(now)
             drawRect(DARKNESS.copy(alpha = if (instant) 1f else minOf(1f, 0.98f * span(now, 0, EndPlan.DARK) + 0.02f * k)))
             val a = places.here(places.loomA) ?: places.here(places.loomB) ?: return@onDrawBehind; val b = places.here(places.loomB) ?: a
-            val g = mix(place(a), place(b), k)
+            val first0 = place(a, if (places.loomA == null) sides else null); val g = if (places.loomA == null) first0 else mix(first0, place(b, sides), k)
             val top = g.d * 1.5f + g.w * 0.62f; val far = (g.high - top).coerceAtLeast(1f) // room for the number, and for the knot under it
             val lit = out3(span(now, 160, 700))
             val deep = if (into) 20.dp.toPx() * k else 0f // the ribbons go on into the card with the score between two people
             // At rest a part of the page can be moved: the ribbons go with it, and end where it ends.
             val view = places.here(places.view)
+            drawRect(glow, alpha = lit)
+            for (lamp in 0..1) {
+                val aim = aim(end, lamp, now); val x = g.x(aim.x * n - 0.5f); val half = aim.half * g.each * n; val from = size.width * (if (lamp == 0) 0.36f else 0.64f)
+                cone.rewind(); cone.moveTo(from - half * 0.16f, -10f); cone.lineTo(from + half * 0.16f, -10f); cone.lineTo(x + half, 1000f); cone.lineTo(x - half, 1000f); cone.close()
+                val floor = (g.foot + half * 0.2f).coerceAtLeast(1f)
+                withTransform({ scale(1f, floor / 1000f, Offset.Zero) }) { drawPath(cone, light, alpha = lit) }
+                withTransform({ translate(x, g.foot); scale(half * 1.7f / 100f, half * 0.5f / 100f, Offset.Zero) }) { drawCircle(pool, 100f, Offset.Zero, alpha = lit) }
+            }
             clipped(if (k >= 1f) view else null) {
-                drawRect(glow, alpha = lit)
-                for (lamp in 0..1) {
-                    val aim = aim(end, lamp, now); val x = g.left + aim.x * g.each * n; val half = aim.half * g.each * n; val from = size.width * (if (lamp == 0) 0.36f else 0.64f)
-                    cone.rewind(); cone.moveTo(from - half * 0.16f, -10f); cone.lineTo(from + half * 0.16f, -10f); cone.lineTo(x + half, g.foot); cone.lineTo(x - half, g.foot); cone.close()
-                    drawPath(cone, light, alpha = lit)
-                    withTransform({ translate(x, g.foot); scale(half * 1.7f / 100f, half * 0.5f / 100f, Offset.Zero) }) { drawCircle(pool, 100f, Offset.Zero, alpha = lit) }
-                }
                 if (now <= EndPlan.DARK / 2) return@clipped
                 val tied = span(now, EndPlan.KNOT, EndPlan.KNOT + 360); val s = g.w / w
                 end.lanes.forEachIndexed { i, lane ->
-                    val up = woven(end, lane, now); val h = far * up; val x = g.left + g.each * (i + 0.5f); val y = g.foot - h
+                    val up = woven(end, lane, now); val h = far * up; val x = g.xs[i]; val y = g.foot - h
                     val dim = if (lane.left) 0.45f else if (lane.won || end.even || n == 1 || now < EndPlan.SHOOT) 1f else 1f - 0.35f * span(now, EndPlan.SHOOT, EndPlan.SHOOT + 500)
                     withTransform({ translate(x - g.w / 2, y); scale(s, s, Offset.Zero) }) {
                         ribbon(w, (h + deep) / s, cloths[i], round, dyes[i].second, seam, dim, woven = now < EndPlan.WOVEN || lane.won && now < EndPlan.SHOOT + 420, ms = now, phase = i * 2f, ragged = lane.left)
@@ -233,15 +247,15 @@ internal fun EndCanvas(end: Ending, e: Finish, ms: () -> Long, places: Places, c
                 // Nobody is ahead: one knot ties the ribbons that stand level.
                 val same = end.lanes.indices.filter { end.lanes[it].place == 1 }
                 if (end.even && tied > 0f && same.size > 1) {
-                    val x0 = g.left + g.each * (same.first() + 0.5f); val x1 = g.left + g.each * (same.last() + 0.5f); val y = g.foot - far * end.lanes[same.first()].share + g.w * 0.45f; val mid = (x0 + x1) / 2
-                    cord.rewind(); cord.moveTo(x0, y); cord.quadraticTo((x0 + mid) / 2, y + g.w * 0.5f, mid, y); cord.quadraticTo((x1 + mid) / 2, y + g.w * 0.5f, x1, y)
+                    val x0 = g.xs[same.first()]; val x1 = g.xs[same.last()]; val y = g.foot - far * end.lanes[same.first()].share + g.w * 0.45f; val mid = (x0 + x1) / 2; val rise = if (sides == null) 0f else g.w * 0.75f * k // over the board that stands between them
+                    cord.rewind(); cord.moveTo(x0, y); cord.quadraticTo((x0 + mid) / 2, y + g.w * 0.5f - rise * 1.6f, mid, y - rise); cord.quadraticTo((x1 + mid) / 2, y + g.w * 0.5f - rise * 1.6f, x1, y)
                     drawPath(cord, Color.Black.copy(alpha = 0.4f), alpha = tied, style = Stroke(g.w * 0.2f, cap = StrokeCap.Round)); drawPath(cord, CHALK, alpha = tied, style = Stroke(g.w * 0.13f, cap = StrokeCap.Round))
-                    withTransform({ translate(mid, y); val by = s * tied * (1f + 0.4f * sin(PI.toFloat() * tied)); scale(by, by, Offset.Zero) }) { bow(tie, CHALK, w) }
+                    withTransform({ translate(mid, y - rise); val by = s * tied * (1f + 0.4f * sin(PI.toFloat() * tied)); scale(by, by, Offset.Zero) }) { bow(tie, CHALK, w) }
                 }
             }
             // The winner's threads burst out from where the knot is tied, and sink slowly, behind every word.
             val first = end.lanes.indexOfFirst { it.won }
-            if (threads.isNotEmpty() && first >= 0) fly(ends, threads, Offset(g.left + g.each * (first + 0.5f), g.foot - far * woven(end, end.lanes[first], maxOf(now, EndPlan.SHOOT + 420))), size, span(now, EndPlan.KNOT, EndPlan.WHOLE))
+            if (threads.isNotEmpty() && first >= 0) fly(ends, threads, Offset(g.xs[first], g.foot - far * woven(end, end.lanes[first], maxOf(now, EndPlan.SHOOT + 420))), size, span(now, EndPlan.KNOT, EndPlan.WHOLE))
             // Who won, cut out of cloth; it strikes in, and calmly where it is a defeat.
             if (cut == null) return@onDrawBehind
             val t0 = places.here(places.titleA) ?: places.here(places.titleB) ?: return@onDrawBehind; val t1 = places.here(places.titleB) ?: t0
@@ -300,7 +314,7 @@ internal fun Feet(end: Ending, ms: () -> Long, small: Boolean, counts: Boolean, 
 
 /** A word under a ribbon: as large as its longest part has room for, never below 11 dp, and broken only between words. */
 @Composable
-internal fun Foot(text: String, style: TextStyle, color: Color, modifier: Modifier = Modifier) = BoxWithConstraints(modifier.fillMaxWidth(), Alignment.Center) {
+internal fun Foot(text: String, style: TextStyle, color: Color, modifier: Modifier = Modifier, to: TextAlign = TextAlign.Center) = BoxWithConstraints(modifier.fillMaxWidth(), Alignment.Center) {
     val ruler = rememberTextMeasurer(4); val density = LocalDensity.current; val full = style.forText(text)
     val size = remember(text, density, constraints.maxWidth, full) {
         val least = with(density) { 11.dp.toPx() }; val parts = text.split(' ')
@@ -308,7 +322,7 @@ internal fun Foot(text: String, style: TextStyle, color: Color, modifier: Modifi
         val sizes = generateSequence(with(density) { full.fontSize.toPx() }) { it * 0.94f }.takeWhile { it > least }.map { with(density) { it.toSp() } }
         sizes.firstOrNull { s -> parts.all { ruler.measure(it, full.copy(fontSize = s), softWrap = false, maxLines = 1, density = density).size.width + 1 <= constraints.maxWidth } } ?: with(density) { least.toSp() }
     }
-    BasicText(text, style = full.copy(fontSize = size, lineHeight = 1.2.em, color = color, textAlign = TextAlign.Center), maxLines = 2, overflow = TextOverflow.Ellipsis)
+    BasicText(text, style = full.copy(fontSize = size, lineHeight = 1.2.em, color = color, textAlign = to), modifier = Modifier.fillMaxWidth(), maxLines = 2, overflow = TextOverflow.Ellipsis)
 }
 
 /** One ribbon of cloth, [w] wide and [h] long, from 0, 0 downwards; while it is [woven] its warp stands above it and the shuttle goes to and fro. */

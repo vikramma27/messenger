@@ -91,3 +91,17 @@ are in `MomentsTest`; the clock itself is in `RingTest`, the free board after th
 | The small board is too small to read | a touch takes it into the hand, another lays it back, and nothing is played by it | theFinishedBoardIsSeenLarge |
 | Somebody asks for another round while the scene plays | it goes on where it was | newsDuringTheSceneDoesNotBeginItAgain |
 | Homeward, four players, the smallest phone, letters at 200 % | the board has 170 dp or more, with a clock and without; what happened is said on the card of the die | homewardHasABoardOnTheSmallestPhoneWithTheLargestLetters |
+
+## The game and the faces of a call
+
+| Case | What holds | Closed by |
+|---|---|---|
+| Every game while it is played, two and four people in the call | the board is as wide as the phone, less three parts of a hundred | theBoardComesFirst |
+| The same on a small phone, the smallest, lying down, with large letters | each board has a size it never goes below | theBoardComesFirstOnTheSmallestPhone |
+| The game ends in a call | the faces slide together once into a low row, after the last move has been seen, and never open on the way | theFacesGiveWayAtTheEnd |
+| A face is touched at the end; the next game begins | it grows and the way on stays; the room opens again | theFacesGiveWayAtTheEnd |
+| The finished board | more than half as wide as the page, with the ribbons, the faces and the way on beside it and nothing over it | atTheEndTheGameComesFirst |
+| The end in a call on the smallest phone, letters at 200 % | the same, and every button of the call is whole | atTheEndTheGameComesFirstOnTheSmallestPhoneWithTheLargestLetters |
+| The end in a call, the phone lies down | faces beside the board, the way on in sight | atTheEndTheGameComesFirstLyingDown |
+| A low picture | the plate has one line, a quarter of the picture at the most; the face stands higher | aLowPictureKeepsItsFace |
+| A low picture with letters at 200 % | the same; letters give way, never below eleven of the usual size | aLowPictureKeepsItsFaceWithTheLargestLetters |
