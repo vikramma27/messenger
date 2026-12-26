@@ -69,7 +69,7 @@ class FilmTest {
         rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED); rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
         rule.waitForIdle(); afterwards(); rule.waitForIdle(); rule.clock(24); rule.mainClock.autoAdvance = false; pass(1_500)
     }
-    private fun pass(ms: Long) { rule.mainClock.advanceTimeBy(ms); rule.waitForIdle() }
+    private fun pass(ms: Long) { rule.waitForIdle(); rule.mainClock.advanceTimeBy(ms); rule.waitForIdle() }
     private fun shot(name: String) = captureScreenRoboImage("build/shots/film/$name.png")
     private fun moments(name: String, vararg at: Long) { var was = 0L; at.forEach { t -> pass(t - was); was = t; shot("$name-${t}ms") } }
     /** The store answers in its own time, which the paused clock does not know. */

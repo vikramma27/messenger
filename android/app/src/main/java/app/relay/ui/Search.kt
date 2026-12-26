@@ -83,7 +83,7 @@ fun Search(chats: List<ChatItem>, onClose: () -> Unit) {
             Field(text, { text = it }, "", Modifier.weight(1000f).padding(end = 12.dp).focusRequester(focus), hint = "Search chats and messages", keyboard = KeyboardOptions(imeAction = ImeAction.Search),
                 start = { Glyph(R.drawable.ic_search, size = 20.dp, tint = Ui.c.text3) }, end = if (text.isEmpty()) null else { { IconBtn(R.drawable.ic_close, "Clear", Modifier.size(32.dp), size = 20.dp) { text = "" } } })
         }) }) { Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().drawBehind { val v = tug.value; if (v < 1f && pulled != null) { val x = CORD.toPx(); cord(Path().apply { moveTo(x, -20.dp.toPx()); lineTo(x, size.height + 4.dp.toPx()) }, pulled.copy(alpha = ((1f - v) * 3.5f).coerceAtMost(1f)), (4f + 4f * (1f - v)).dp.toPx(), false) } }.padding(top = HEM_ROOM).horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().drawBehind { val v = tug.value; if (v < 1f && pulled != null) { val x = CORD.toPx(); cord(Path().apply { moveTo(x, -20.dp.toPx()); lineTo(x, size.height + 4.dp.toPx()) }, pulled.copy(alpha = ((0.62f - v) * 5f).coerceIn(0f, 1f)), (4f + 4f * (1f - v)).dp.toPx(), false) } }.padding(top = HEM_ROOM).horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
             listOf("All", "Chats", "Messages", "Files").forEachIndexed { i, x -> Chip(x, part == i) { part = i } }
         }
         // What is found hangs on threads that the letters pull out of the cloth above, each in the colour of its chat.

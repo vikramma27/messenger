@@ -152,7 +152,7 @@ class Course {
 
     /** Called with the page now on top, before the pages are drawn. [touch]: what was touched last is what a new page grows out of. */
     internal fun top(k: NavKey?, depth: Int, touch: Touched?) {
-        if (k != null && k != last && depth >= high) { val o = touch?.takeIf { it.fresh }?.let(::origin); if (o != null) origins[k] = o else origins.remove(k) }
+        if (k != null && k != last && depth >= high) { val o = touch?.let { t -> t.takeIf { it.fresh }?.let(::origin) ?: seam() }; if (o != null) origins[k] = o else origins.remove(k) }
         last = k; high = depth
     }
 
@@ -164,9 +164,11 @@ class Course {
         under?.let { rows[it] }?.get(0)?.takeIf { it.isAttached }?.let { r -> s.localBoundingBoxOf(r, false).let { if (it.contains(at)) return it } }
         return if (at.y < 96 * dp) Rect(at, 26 * dp) else Rect(12 * dp, at.y - 34 * dp, s.size.width - 12 * dp, at.y + 34 * dp)
     }
+    /** A page that nobody touched for, as from a notification, is let out of the seam at the foot of the stage. */
+    private fun seam(): Rect? = stage?.takeIf { it.isAttached && it.size.width > 0 }?.size?.let { Rect(28 * dp, it.height - 88 * dp, it.width - 28 * dp, it.height - 74 * dp) }
     internal fun touched(row: String) { under = row }
 
-    /** Where the page with this key came from, as it lies now; null for a page that came by itself. */
+    /** Where the page with this key came from, as it lies now; null for the first page of a start. */
     internal fun origin(key: Any?): Rect? {
         val k = pages[key] ?: return null; val was = origins[k] ?: return null
         val row = (k as? Page)?.let(::rowOf)?.let { rows[it] }?.get(0)?.takeIf { it.isAttached } ?: return was

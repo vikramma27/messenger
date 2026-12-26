@@ -365,10 +365,11 @@ internal fun Modifier.caught(dye: Color, n: Int, fresh: () -> Boolean): Modifier
     LaunchedEffect(Unit) { if (u.value < 1f) u.animateTo(1f, tween(620, 45 * minOf(n, 7), LinearEasing)) }
     return onPlaced { top[0] = it.positionInParent().y }.drawWithContent {
         val v = u.value; val x = CORD.toPx(); val tile = minOf(size.height / 2 - 26.dp.toPx(), 13.dp.toPx()).coerceAtLeast(2f)
-        if (v >= 1f) { drawContent(); return@drawWithContent cord(Path().apply { moveTo(x, 0f); lineTo(x, tile) }, dye, 4.dp.toPx(), false) }
-        val high = top[0] + size.height + 40.dp.toPx(); val hangs = Offset(x, -minOf(high, 260.dp.toPx()))
+        if (v >= 1f) return@drawWithContent drawContent()
+        val high = top[0] + size.height + 40.dp.toPx(); val hangs = Offset(x, -minOf(high, 260.dp.toPx())); val slack = part(v, 0.38f, 1f); val far = -high - 60.dp.toPx(); val end = far + (tile - far) * slack * slack
         withTransform({ translate(0f, -high * exp(-5.6f * v) * cos(7.2f * v)); rotate((if (n % 2 == 0) 9f else -9f) * exp(-4.2f * v) * sin(10f * v), hangs) }) {
-            cord(Path().apply { moveTo(x, -high - 200.dp.toPx()); lineTo(x, tile) }, dye.copy(alpha = ((1f - v) * 3.5f).coerceAtMost(1f)), (4f + 4f * (1f - v)).dp.toPx(), false)
+            // The thread is let go above and follows its row down.
+            cord(Path().apply { moveTo(x, end); lineTo(x, tile) }, dye, (4f + 4f * (1f - v)).dp.toPx(), false)
             this@drawWithContent.drawContent()
         }
     }

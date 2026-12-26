@@ -70,7 +70,7 @@ class PlacesTest {
         rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED); rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
         rule.waitForIdle(); rule.mainClock.autoAdvance = false; pass(1_500)
     }
-    private fun pass(ms: Long) { rule.mainClock.advanceTimeBy(ms); rule.waitForIdle() }
+    private fun pass(ms: Long) { rule.waitForIdle(); rule.mainClock.advanceTimeBy(ms); rule.waitForIdle() }
     private fun all(text: String) = rule.onAllNodes(hasText(text, substring = true) or hasContentDescription(text, substring = true))
     private fun touch(text: String) = all(text).onLast().performClick()
     private fun there(text: String) = all(text).fetchSemanticsNodes(false).isNotEmpty()
@@ -176,7 +176,7 @@ class PlacesTest {
 
     // ---- the vault
 
-    @Test fun whatTheClothsCoveredCanBeTouchedWhileTheyFall() {
+    @Test @Config(qualifiers = "w412dp-h892dp-xhdpi") fun whatTheClothsCoveredCanBeTouchedWhileTheyFall() {
         begin(false); rule.work { app.graph.vault.create("258025"); app.graph.vault.close() }; moving(); rule.runOnUiThread { nav.go(Page.Vault) }; pass(1_500)
         soon("Continue"); "258025".forEach { touch("$it"); pass(32) }; touch("Continue"); rule.waitUntil(20_000) { pass(16); app.graph.vault.space != null }; pass(64)
         touch("Add"); pass(400); assertTrue("the sheet of new things is open", there("Take a photo or video"))
@@ -224,11 +224,10 @@ class PlacesTest {
     /** Nothing moves for ever: two pictures two seconds apart are the same. */
     @Test fun atRestNothingIsDrawnAnew() {
         begin(); moving()
-        val shot = java.io.File("build/tmp/at-rest.png")
-        fun picture(): Int { captureScreenRoboImage(shot.path); val b = android.graphics.BitmapFactory.decodeFile(shot.path); val a = IntArray(b.width * b.height); b.getPixels(a, 0, b.width, 0, 0, b.width, b.height); return a.contentHashCode() }
+        fun picture(name: String): Int { val shot = java.io.File("build/shots/film/rest-$name.png"); captureScreenRoboImage(shot.path); val b = android.graphics.BitmapFactory.decodeFile(shot.path); val a = IntArray(b.width * b.height); b.getPixels(a, 0, b.width, 0, 0, b.width, b.height); return a.contentHashCode() }
         for (s in Spot.entries.filter { it != Spot.ASSISTANT }) {
             rule.runOnUiThread { nav.tab = s }; pass(1_000); if (s == Spot.PLAY) rule.waitUntil(20_000) { pass(16); Thread.sleep(20); app.graph.tables.fresh.value } // until the answer comes the page shows that it waits
-            pass(4_000); val a = picture(); pass(2_000); assertEquals("$s", a, picture()) }
+            pass(4_000); val a = picture("$s-1"); pass(2_000); assertEquals("$s", a, picture("$s-2")) }
     }
     private fun every(name: String) {
         begin()
