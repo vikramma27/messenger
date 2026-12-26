@@ -58,7 +58,11 @@ class FakeWire(private val on: Wire.Events) : Wire {
     override suspend fun offer(restart: Boolean): String { if (restart) { restarts++; open = false }; on.ice(Ice("0", 0, "route of $id")); return "offer $id" }
     override suspend fun answer(offer: String): String { peer = Air.wires[offer.removePrefix("offer ")]; open = false; on.ice(Ice("0", 0, "route of $id")); return "answer $id" }
     override suspend fun accept(answer: String) { peer = Air.wires[answer.removePrefix("answer ")]; go() }
-    override fun add(x: Ice) { routes++; go() }
+    override fun add(x: Ice) { got += x.sdp; routes++; go() }
+    /** The addresses the other phone told, in their order. */
+    val got = java.util.concurrent.CopyOnWriteArrayList<String>()
+    /** One more address is found at which this phone can be reached. */
+    fun finds(what: String) = on.ice(Ice("0", 0, what))
     override suspend fun health(): Wire.Health { if (Air.slow > 0) { Air.asked = true; kotlinx.coroutines.delay(Air.slow); Air.asked = false }; if (open && small == true && films) filmed = true; return Wire.Health(0.3f, weak, reach, small, passed, poor) }
     override fun share(people: Int, thrift: Boolean) { shared = people to thrift }
     /** The size the other phone said it shows this one at; -1 until it says. */

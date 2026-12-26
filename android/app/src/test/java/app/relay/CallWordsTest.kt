@@ -358,6 +358,12 @@ class CallWordsTest {
         c.stage = Stage.ON; c.camera = video
         bench.graph.calls.now.value = c
     }
+    /** What has the one tag does not touch what has the other, where both are there. */
+    private fun aside(what: String, one: String, two: String) {
+        val a = rule.onAllNodes(hasTestTag(one), true).fetchSemanticsNodes(false).map { it.boundsInRoot }; val b = rule.onAllNodes(hasTestTag(two), true).fetchSemanticsNodes(false).map { it.boundsInRoot }
+        for (x in a) for (y in b) assertFalse("$what: $x and $y", x.overlaps(y))
+    }
+
     /** A phone that does not keep up shows four pictures at a time: the others have their face and their name instead of a picture that stands still. */
     @Test fun whosePictureRestsHereHasAFace() {
         for ((look, theme) in listOf("light" to Theme.LIGHT, "dark" to Theme.DARK)) {
@@ -378,12 +384,15 @@ class CallWordsTest {
             val knob = rule.onAllNodes(hasText(" more", true) and hasClickAction()).onFirst()
             val low = knob.fetchSemanticsNode().boundsInRoot.bottom; val end = rule.see("End").fetchSemanticsNode().boundsInRoot.top
             assertTrue("$name: the names end at $low, the buttons begin at $end", low < end)
+            aside("$name: the face stands on the names", "people", "call-face")
             knob.performClick(); rule.see("In the call"); rule.see("31 people with you. Up to 32 can talk."); rule.shot("many-all-$name-$look"); good("$name $look everybody")
             for (n in listOf(5, 8)) {
                 val p = many(n - 1, true).also { it.note = "Somebody joined." }
                 show(p, theme, scale); val note = rule.see("Somebody joined.").fetchSemanticsNode().boundsInRoot.top
                 rule.mainClock.advanceTimeBy(600); rule.waitForIdle()
                 for (who in (0 until n - 1).map { "Player$it" } + "You") rule.onAllNodes(hasText(who), true).fetchSemanticsNodes(false).map { it.boundsInRoot }.let { all -> assertTrue("$n people, $name: $who stands whole above the buttons: $all, the notice at $note", all.isNotEmpty() && all.all { it.height > 0 && it.bottom <= note }) }
+                aside("$n people, $name: a face stands on a name", "name-player1", "face-player1")
+                if (n == 8) assertTrue("$name: a muted person's name is whole", rule.uncut("Player4"))
                 rule.shot("many-$n-$name-$look"); good("$name $look $n pictures")
                 rule.runOnUiThread { p.note = "" }; rule.mainClock.advanceTimeBy(9_000); rule.waitForIdle(); rule.gone("End")
                 for (who in (0 until n - 1).map { "Player$it" } + "You") assertTrue("$who is there without the buttons", shownText(who))
