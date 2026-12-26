@@ -3,8 +3,11 @@ package app.relay.games
 import android.content.Context
 import androidx.compose.ui.draw.CacheDrawScope
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ImageShader
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
@@ -16,6 +19,7 @@ import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
@@ -24,9 +28,12 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import androidx.core.content.res.ResourcesCompat
 import app.relay.R
+import kotlin.math.ceil
+import kotlin.math.floor
 
 // Letters and numerals cut out of cloth, for the great moments: the shape, a border it is sewn on, a running stitch along its edge,
-// and a weave one can see. Everything is worked out once for its size; drawing it is a few paths.
+// and a weave one can see. Everything is worked out once for its size and sewn once into a picture; after that the picture is moved.
+// The shapes have thousands of corners: given to the graphics chip anew in each frame they stopped a whole phone at the end of a game.
 
 internal val CHALK = Color(0xFFFFF4DF)
 private val NIGHT = Color(0xFF1A130D)
@@ -49,7 +56,26 @@ internal fun glyphs(context: Context, text: String, high: Float, most: Float = F
 }
 
 /** A shape cut out of cloth: [face], the [border] it is sewn on, and the line of its [stitches]. */
-internal class Cut(val face: Path, val border: Path, val hem: Path, val stitches: Path, val dash: Stroke, val thin: Stroke)
+internal class Cut(val face: Path, val border: Path, val hem: Path, val stitches: Path, val dash: Stroke, val thin: Stroke) {
+    private class Sewn(val cloth: Brush, val color: Color, val picture: ImageBitmap?, val at: Offset)
+    private var sewn: Sewn? = null
+
+    /** The picture of it in [cloth], and where its corner lies when its middle is at 0, 0. Null: there is nothing to see. */
+    fun picture(cloth: Brush, color: Color, on: DrawScope): Pair<ImageBitmap, Offset>? {
+        val s = sewn?.takeIf { it.cloth == cloth && it.color == color } ?: sew(cloth, color, on).also { sewn = it }
+        return s.picture?.let { it to s.at }
+    }
+    private fun sew(cloth: Brush, color: Color, on: DrawScope): Sewn {
+        val b = border.getBounds(); val room = ceil(dash.width * 5f) // for the shadow
+        if (b.width < 1f || b.height < 1f) return Sewn(cloth, color, null, Offset.Zero)
+        val at = Offset(floor(b.left) - room, floor(b.top) - room)
+        val w = ceil(b.right + room - at.x); val h = ceil(b.bottom + room - at.y)
+        val to = ImageBitmap(w.toInt(), h.toInt())
+        CanvasDrawScope().draw(on, on.layoutDirection, Canvas(to), Size(w, h)) { translate(-at.x, -at.y) { sewCloth(this@Cut, cloth, color) } }
+        to.prepareToDraw()
+        return Sewn(cloth, color, to, at)
+    }
+}
 
 internal fun cutOut(context: Context, text: String, high: Float, on: CacheDrawScope): Cut {
     val rim = high * 0.032f
@@ -66,7 +92,9 @@ internal fun cutOut(context: Context, text: String, high: Float, on: CacheDrawSc
 }
 
 /** Draws [cut] with its middle at 0, 0, sewn in the ink that shows on [color]. */
-internal fun DrawScope.cutCloth(cut: Cut, cloth: Brush, color: Color) {
+internal fun DrawScope.cutCloth(cut: Cut, cloth: Brush, color: Color) { cut.picture(cloth, color, this)?.let { (picture, at) -> drawImage(picture, at) } }
+
+private fun DrawScope.sewCloth(cut: Cut, cloth: Brush, color: Color) {
     val ink = inkOn(color); val k = cut.dash.width
     translate(k * 1.6f, k * 3.4f) { drawPath(cut.border, Color.Black.copy(alpha = 0.2f)) }
     translate(k * 0.8f, k * 1.8f) { drawPath(cut.border, Color.Black.copy(alpha = 0.34f)) }
