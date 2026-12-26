@@ -16,6 +16,7 @@ import app.relay.core.Engine
 import app.relay.core.FileKind
 import app.relay.core.FileRow
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -149,18 +150,24 @@ object Attach {
 
     /**
      * Found out with a few small pieces at the size they go in: opening a photo of 50 megapixels twice only to name a number would take longer than
-     * sending it, and a copy made small has lost the fine grain that takes most of the room.
+     * sending it, and a copy made small has lost the fine grain that takes most of the room. A page of the screen is made as a whole, just as it goes: its letters stand
+     * here and nothing there, so pieces say little about it, and it is no larger than a screen.
      */
     suspend fun weigh(c: Context, p: Picked): Weight? = withContext(Dispatchers.IO) {
         runCatching {
             fun open() = c.contentResolver.openInputStream(p.uri) ?: throw FileNotFoundException("no file")
-            val whole = bounds(::open) ?: throw IOException("not an image"); val exact = p.mime in SCREENS
+            val whole = bounds(::open) ?: throw IOException("not an image")
+            fun fits(hd: Boolean) = fit(whole.first, whole.second, side(hd), least(hd))
+            if (p.mime in SCREENS) {
+                suspend fun made(hd: Boolean) = paper(bitmap(c, p.uri, side(hd), least(hd)))
+                val b = made(false); val usual = pressed(b, false, true).size.toLong(); ensureActive()
+                return@runCatching Weight(usual, pressed(if (fits(true) == fits(false)) b else made(true), true, true).size.toLong())
+            }
             suspend fun of(hd: Boolean): Long {
-                val (w, h) = fit(whole.first, whole.second, side(hd), least(hd)); val dots = w.toLong() * h
+                val (w, h) = fits(hd); val dots = w.toLong() * h
                 val some = if (dots > SMALL) pieces(::open, w, h) else emptyList()
                 val all = some.ifEmpty { listOf(bitmap(c, p.uri, minOf(1024, side(hd)))) }.map(::paper)
-                val most = if (exact && w == whole.first && p.size > 0) p.size else Long.MAX_VALUE // kept to the dot it never takes more than it does now
-                return minOf(most, all.sumOf { pressed(it, hd, exact).size.toLong() } * dots / all.sumOf { it.width.toLong() * it.height })
+                return all.sumOf { pressed(it, hd).size.toLong() } * dots / all.sumOf { it.width.toLong() * it.height }
             }
             Weight(of(false), of(true))
         }.getOrNull()
