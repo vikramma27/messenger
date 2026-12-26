@@ -22,17 +22,18 @@ def get(url, to=None):
             b = urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'photo-measure/1.0 (automated test)'}), timeout=90).read()
             if to: open(to, 'wb').write(b)
             return b
-        except OSError as x: print('  again:', x, flush=True); time.sleep(10 * (n + 1))
+        except OSError as x: # a server that says how long to wait is obeyed
+            wait = getattr(x, 'headers', None) and x.headers.get('Retry-After') or ''; print('  again:', x, wait, flush=True); time.sleep(min(int(wait) + 1 if wait.isdigit() else 0, 180) or 20 * (n + 1))
     raise AssertionError(f'not to be had: {url[:80]}')
 
 def fetch(folder):
-    """The photos as they were taken. The licence of each is asked for once more: only CC0 is used."""
-    q = urllib.parse.urlencode({'action': 'query', 'format': 'json', 'pageids': '|'.join(map(str, PHOTOS.values())), 'prop': 'imageinfo', 'iiprop': 'url|size|extmetadata', 'iiextmetadatafilter': 'LicenseShortName'})
+    """The photos, 3840 dots wide where they are larger: Commons asks programs to take its usual sizes and not the originals, slowly. The licence of each is asked for once more: only CC0 is used."""
+    q = urllib.parse.urlencode({'action': 'query', 'format': 'json', 'pageids': '|'.join(map(str, PHOTOS.values())), 'prop': 'imageinfo', 'iiprop': 'url|size|extmetadata', 'iiurlwidth': 3840, 'iiextmetadatafilter': 'LicenseShortName'})
     pages = json.loads(get('https://commons.wikimedia.org/w/api.php?' + q))['query']['pages']; lines = []
     for name, page in PHOTOS.items():
         i = pages[str(page)]['imageinfo'][0]; licence = i['extmetadata']['LicenseShortName']['value']; assert licence == 'CC0', (name, licence)
-        get(i['url'], os.path.join(folder, name + '.jpg')); time.sleep(2)
-        lines.append(f"{name}: https://commons.wikimedia.org/?curid={page}, {licence}, {i['width']} x {i['height']}, {i['size'] / 1e6:.1f} MB")
+        get(i.get('thumburl') or i['url'], os.path.join(folder, name + '.jpg')); time.sleep(6)
+        lines.append(f"{name}: https://commons.wikimedia.org/?curid={page}, {licence}, {i['width']} x {i['height']}, taken {i.get('thumbwidth') or i['width']} wide")
     open(emu.OUT + 'photos-licences.txt', 'w').write('\n'.join(lines) + '\n'); print('\n'.join(lines), flush=True)
 
 def pages(folder):
@@ -97,7 +98,7 @@ def sheet(name, side, at, results, zoom, to):
     o.save(to)
 
 def measure():
-    os.makedirs(WORK + '/in', exist_ok=True); os.makedirs(emu.OUT, exist_ok=True); fetch(WORK + '/in'); pages(WORK + '/in'); lines = weigh(WORK + '/in'); rows = []
+    pages(WORK + '/in'); lines = weigh(WORK + '/in'); rows = []
     for f in sorted(glob.glob(WORK + '/out/*-2048-plain.png')): # AVIF as good as it gets, made on this machine: what the phone's own writer may leave on the table
         for q in (60, 70, 80):
             to = f.replace('plain.png', f'AVIF best {q}.avif'); subprocess.run(['avifenc', '-q', str(q), '-s', '6', f, to], check=True, stdout=subprocess.DEVNULL); w, h = Image.open(f).size
@@ -132,6 +133,7 @@ def table(rows):
     open(emu.OUT + 'photos.md', 'w').write('\n'.join(text) + '\n'); print('\n'.join(text), flush=True)
 
 if __name__ == '__main__':
+    os.makedirs(WORK + '/in', exist_ok=True); os.makedirs(emu.OUT, exist_ok=True); fetch(WORK + '/in') # before the phone is started: what cannot be had ends the run at once
     emu.start(memory=4096); sh('svc power stayon true; settings put system accelerometer_rotation 0; settings put global hide_error_dialogs 1; input keyevent 82'); emu.calm()
     try: measure()
     finally: emu.stop()
