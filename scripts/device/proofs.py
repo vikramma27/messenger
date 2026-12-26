@@ -247,10 +247,12 @@ OFFLINE = ('Waiting for the network', 'cannot be reached', 'has no internet')
 
 def _back(what, limit):
     """The line above the chat has gone, seconds after the network came back."""
-    t = time.time()
-    while any(find(x) for x in OFFLINE) and time.time() - t < limit: time.sleep(0.5)
-    took = time.time() - t; shot('p-line-' + what); print(f'{what}: the line is there again after {took:.0f} s')
-    assert took < limit, f'{what}: no line {limit} s after the network came back: {words()[:9]}'
+    t = time.time(); looks = []
+    while True: # one look at a time, by the clock before it: reading the screen takes seconds itself
+        at = time.time() - t; there = words(); looks.append(f'{at:.1f}')
+        if not any(x in w for x in OFFLINE for w in there) or at > limit: break
+    shot('p-line-' + what); print(f'{what}: the line is there again after {at:.1f} s; looked at {" ".join(looks)}')
+    assert at < limit, f'{what}: no line {limit} s after the network came back: {words()[:9]}'
 
 def _arrives(text): home(B); tap('Local User', exact=True); see(text, 40)
 
