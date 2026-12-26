@@ -9,6 +9,7 @@ import app.relay.ui.explain
 import app.relay.ui.forms
 import app.relay.ui.invitation
 import app.relay.ui.links
+import app.relay.ui.named
 import app.relay.ui.notSent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -30,9 +31,16 @@ class WordsTest {
             java.io.FileNotFoundException("/storage/x.jpg: open failed: ENOENT") to "This file cannot be read. It may have been moved or deleted.",
             java.net.UnknownHostException("service") to network,
             java.net.SocketTimeoutException() to network,
+            Refused(404, "small_groups") to "This service is not ready yet for groups of more than 50 people. Up to 50 can be in one.",
             Refused(507, "quota_exceeded") to "The free service has reached its limit for now. Try again later.",
             IllegalArgumentException("wrong_key") to "That key does not open this backup. Check each group. If the key is right, the file is damaged.",
         )) assertEquals(x.toString(), words, explain(x))
+    }
+
+    /** Who is meant, however many there are. */
+    @Test fun namesAreSaidShortly() {
+        assertEquals("", named(emptyList())); assertEquals("Player", named(listOf("Player"))); assertEquals("Player and Guest", named(listOf("Player", "Guest")))
+        assertEquals("Player, Guest and Host", named(listOf("Player", "Guest", "Host"))); assertEquals("Player, Guest and 98 others", named(List(100) { if (it == 0) "Player" else "Guest" }))
     }
 
     @Test fun everyReasonForANotSentMessageIsASentence() {

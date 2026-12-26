@@ -67,6 +67,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -196,7 +197,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
 
     LifecycleResumeEffect(chat) {
         (if (embedded) e.beside else e.open).value = chat
-        a.run { chats.read(chat); if (x.chat.kind == ChatKind.DIRECT) chats.hereIAm(listOf(chat)) else chats.hereIAm(engine.tx { members(chat) }.filter { it != me }.take(50)) }
+        a.run { chats.read(chat); if (x.chat.kind == ChatKind.DIRECT) chats.hereIAm(listOf(chat)) else chats.hereIAm(engine.tx { members(chat) }.takeIf { it.size <= app.relay.core.Engine.SMALL_GROUP }.orEmpty().filter { it != me }) }
         onPauseOrDispose { (if (embedded) e.beside else e.open).compareAndSet(chat, null) }
     }
     val looks = LocalLooks.current; val dyes = Ui.c.dyes; val ownInk = Ui.c.text
@@ -399,9 +400,12 @@ private fun TalkBar(x: ChatItem, notes: Int, members: List<Contact>, me: String,
     val status = when {
         x.chat.kind == ChatKind.SELF -> notes.let { if (it > 0) "${plural(it, "note")} · only on your devices" else "Only on your devices" }
         writing.isNotEmpty() -> writingLine(writing, group)
+        group && x.chat.left -> OUT
         group -> plural(members.size, "member") + (if (x.chat.until > 0) " · until ${moment(context, x.chat.until)}" else "") + " · Encrypted" // what matters most first: on a narrow phone the end is cut
         else -> (if (s.presence) seen(context, x.contact ?: Contact(""), live[x.chat.id]?.online == true) else "").replaceFirstChar(Char::uppercase).ifEmpty { "Encrypted" }
     }
+    val width = LocalConfiguration.current.screenWidthDp
+    var cut by remember(status, width) { mutableStateOf(false) } // then only how many there are, instead of half a word
     TopBar("", { nav.back() }, line = false, actions = {
         Row(Modifier.weight(1000f).clip(Shape.m).clickable(onClickLabel = "Chat details") { nav.go(Page.Info(x.chat.id)) }.padding(vertical = 6.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             if (x.chat.kind == ChatKind.SELF) ClothTile(40.dp) else if (!group) StatusRing(x.chat.id, 40.dp, Modifier.padding(start = 4.dp)) { Avatar(x.chat.id, x.shown, x.avatar, 40.dp, Modifier.shared(Travel.face(x.chat.id), Shape.full)) } // their ring while they have a status
@@ -410,7 +414,7 @@ private fun TalkBar(x: ChatItem, notes: Int, members: List<Contact>, me: String,
                 Text(x.shown, style = Type.title.copy(lineHeight = 23.sp).forText(x.shown), maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(15.sp, 19.sp, 0.5.sp)) // a long name gets smaller before it is cut
                 Row(verticalAlignment = Alignment.CenterVertically) { // the small strand at the name, in the writer's dye
                     writing.firstOrNull()?.let { StrandMark(it, if (group) dyeOf(it.id).solid else Ui.dye.solid, Modifier.padding(end = 5.dp)) }
-                    Whole(status, Type.caption, color = if (writing.isNotEmpty()) Ui.dye.solid else c.text2, least = 0.5f) // "45 notes · only on y…" with large text
+                    Whole(if (cut) status.removeSuffix(" · Encrypted") else status, Type.caption, color = if (writing.isNotEmpty()) Ui.dye.solid else c.text2, least = 0.5f, onCut = { cut = true }) // "45 notes · only on y…" with large text
                 }
             }
         }
@@ -522,13 +526,13 @@ private fun ActionSheet(x: MessageItem, chat: ChatItem, admin: Boolean, t: Threa
             add(Deed(if (m.starred) "Remove the star" else "Star", null, R.drawable.ic_star) { act { chats.star(listOf(m), !m.starred) } })
             if (s.ai && m.body.isNotBlank()) add(Deed("Translate, explain or summarise", "On this phone", R.drawable.ic_translate) { go("ai") })
             add(Deed("Remind me", null, R.drawable.ic_alarm) { go("remind") })
-            if (!self && forwards(m) && x.files.none { it.once }) add(Deed("Note to self", "A copy among your own notes", R.drawable.ic_edit_note) { end(); a.run { if (chats.forward(listOf(m), listOf(t.me)).sent > 0) say("Kept in your notes", "Open") { nav.talk(t.me) } else say("It could not be kept.") } })
+            if (!self && forwards(m) && m.kind != MessageKind.POLL && x.files.none { it.once }) add(Deed("Note to self", "A copy among your own notes", R.drawable.ic_edit_note) { end(); a.run { if (chats.forward(listOf(m), listOf(t.me)).sent > 0) say("Kept in your notes", "Open") { nav.talk(t.me) } else say("It could not be kept.") } })
             if (ready.isNotEmpty()) {
                 add(Deed(if (ready.size == 1) "Save to this phone" else "Save ${ready.size} files", null, R.drawable.ic_download) { saver.save(ready); end() })
                 add(Deed("Share outside the app", "A readable copy leaves the encryption", R.drawable.ic_share) { end(); ShareProvider.send(c, ready.map { f -> Triple(f.name.ifEmpty { "file" }, f.mime, { a.engine.media.open(f) }) }) })
             }
         }
-        if (m.mine && !self && m.kind != MessageKind.CALL) add(Deed("Details", "Who has received and read it", R.drawable.ic_info) { end(); nav.go(Page.MessageInfo(m.guid)) })
+        if (m.mine && !self && m.kind != MessageKind.CALL) add(Deed("Details", if (x.files.any { it.kind == FileKind.VOICE }) "Who received, read and played it" else "Who has received and read it", R.drawable.ic_info) { end(); nav.go(Page.MessageInfo(m.guid)) })
         else if (m.edited > 0 && !m.deleted) add(Deed("Earlier versions", null, R.drawable.ic_history) { end(); nav.go(Page.MessageInfo(m.guid)) })
         add(Deed("Select", null, R.drawable.ic_check_circle) { end(); onPick(x) })
     }
@@ -566,7 +570,7 @@ private fun DeleteAsk(all: List<MessageItem>, self: Boolean, may: Boolean, stage
     }
 }
 
-internal fun forwards(m: Message) = m.kind == MessageKind.TEXT || m.kind == MessageKind.PLACE || m.kind == MessageKind.CARD
+internal fun forwards(m: Message) = m.kind == MessageKind.TEXT || m.kind == MessageKind.PLACE || m.kind == MessageKind.CARD || m.kind == MessageKind.POLL
 
 @Composable
 private fun PickBar(stage: Theatre?, all: List<MessageItem>, self: Boolean, mayPin: Boolean, admin: Boolean, name: (String) -> String, onDone: () -> Unit) {

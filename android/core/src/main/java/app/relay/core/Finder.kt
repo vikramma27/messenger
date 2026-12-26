@@ -24,7 +24,10 @@ internal class Finder(private val e: Engine) {
         if (old != null && (f.state == FileState.ASKED || f.state == FileState.GONE) && (t - old.at < AGAIN || old.source.isNotEmpty() && t - old.since < PATIENCE)) return f.state
         val people = if (f.once || chat == null || chat.left) emptyList() else when (chat.kind) {
             ChatKind.DIRECT -> listOf(chat.id).filter { contact(it)?.bond == Bond.FRIEND }
-            ChatKind.GROUP -> members(chat.id).filter { it != e.need().id }
+            // Of a large group only a few are asked, or a hundred would answer: who sent it, then whoever was heard of last.
+            ChatKind.GROUP -> members(chat.id).filter { it != e.need().id }.let { all ->
+                if (all.size < Engine.SMALL_GROUP) all else (listOf(m.sender) + all.sortedByDescending { contact(it)?.seenAt ?: 0 }).filter { it in all }.distinct().take(MANY)
+            }
             else -> emptyList()
         }
         val own = !f.once && chat != null && devices(e.need().id).any { it.device != e.need().device }
@@ -136,6 +139,7 @@ internal class Finder(private val e: Engine) {
 
     private companion object {
         const val AGAIN = 10 * 60_000L
+        const val MANY = 10
         const val PATIENCE = Engine.HOUR
     }
 }

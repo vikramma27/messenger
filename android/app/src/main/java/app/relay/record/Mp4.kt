@@ -13,6 +13,8 @@ import java.util.Base64
 class Mp4(private val reel: Reel) : SeekableByteChannel {
     private val pieces = reel.pieces.filter { it.body > 0 }
     private val starts = LongArray(pieces.size + 1).also { for (i in pieces.indices) it[i + 1] = it[i] + pieces[i].body }
+    /** Before [top], which needs it: without it the file said it lasted no time at all, and Android's player refused it. */
+    private val total = maxOf(1L, reel.meta?.millis ?: 0, Reel.length(reel.pieces))
     private val top: ByteArray = head()
     private val length = top.size + starts.last()
     private var at = 0L
@@ -50,8 +52,6 @@ class Mp4(private val reel: Reel) : SeekableByteChannel {
         val base = f.size + size + 16L
         return f + moov(base) + ByteArrayOutputStream().apply { int(1); four("mdat"); long(starts.last() + 16) }.toByteArray()
     }
-
-    private val total = maxOf(1L, reel.meta?.millis ?: 0, Reel.length(reel.pieces))
 
     private fun moov(base: Long): ByteArray = box("moov") {
         val made = ((reel.meta?.startedAt ?: 0) / 1000 + 2_082_844_800L).toInt()
