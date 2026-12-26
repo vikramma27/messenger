@@ -22,17 +22,17 @@ def bare(t):
     return re.sub(r'^\W+|[^\w.!?%)…]+$', '', t)
 def there(word, s=8):
     """The place of a button in Android's own surface, waited for."""
-    end = time.time() + s
-    while time.time() < end:
-        m = [n for n in seen() if n[6] in ('com.android.systemui', A, B) if bare(n[0]).lower() == word.lower()]
+    t = time.time(); n = 0
+    while time.time() < t + s or n < 3: # one look takes some seconds on Android 15
+        m = [x for x in seen() if x[6] in ('com.android.systemui', A, B) if bare(x[0]).lower() == word.lower()]; n += 1
         if m: return m[0][3]
         time.sleep(.3)
-    return None
+    print(f'   {word} not seen: {n} looks in {time.time() - t:.0f} s', flush=True); return None
 def touch(b): sh(f'input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}')
 def press(word, then, what):
     """Touches the button once it stands still, and waits for what it does. The virtual phone loses about one touch in seventy before any app sees it: one without effect is written down and sent once more."""
     for n in (1, 2):
-        b = there(word, 6); end = time.time() + 8
+        b = there(word, 12); end = time.time() + 8
         while b and (c := there(word, 3)) != b and time.time() < end: b = c
         assert b or n == 2, f'{word} is not there: {[x[0] for x in seen() if x[0]][:40]}'
         if b: touch(b)
@@ -106,17 +106,17 @@ def away(name):
     """Pushed up, it goes into the panel and rings on; pushed aside there, it stays."""
     ring(name); b = there('Answer', 10); assert b, 'it does not come down'
     w = int(sh('wm size').split()[-1].split('x')[0]); sh(f'input swipe {w // 2} {b[1]} {w // 2} 5 120'); time.sleep(1.5); assert rings(), 'pushed up, it is lost'; shot('own-pushed-up')
-    panel(); b = there('Decline', 6); assert b, 'not in the panel'; aside(b); assert rings(), 'pushed aside, it is lost'; shot('own-pushed-aside')
+    panel(); b = there('Decline', 12); shot('own-pushed-up-panel'); assert b, 'not in the panel'; aside(b); assert rings(), 'pushed aside, it is lost'; shot('own-pushed-aside')
     panel(False); panel(); press('Answer', talks, name)
 def held(name):
     """The running call: it stays in the panel when it is pushed aside, counts, and is ended from there."""
     ring(name); panel()
     if not there('Decline', 4): o = there('Expand', 3); o and touch(o)
     # While its clock counts, the screen never rests for a second, and Android's reader gives nothing back. The one button of the running call stands where Decline stood.
-    b = there('Decline', 6); assert b, 'not in the panel'; press('Answer', talks, 'it runs'); sh('input keyevent 3'); time.sleep(1.5); shot('own-running-line')
-    panel(); time.sleep(1); shot('own-running'); aside(b); assert 'Call in progress' in note(), 'pushed aside, it is lost'; panel(False); panel(); ran = counts(); shot('own-running-pushed-aside')
+    b = there('Decline', 12); assert b, 'not in the panel'; press('Answer', talks, 'it runs'); sh('input keyevent 3'); time.sleep(1.5); shot('own-running-line')
+    panel(); time.sleep(1); shot('own-running'); fold = re.findall(r'\S*(?:ranker_group|Aggregate_)\S*', note()); assert not fold, f'Android folded it into a group: {fold[:2]}'; aside(b); assert 'Call in progress' in note(), 'pushed aside, it is lost'; panel(False); panel(); ran = counts(); shot('own-running-pushed-aside')
     for n in (1, 2):
-        touch(b)
+        touch(b if n == 1 else [b[0], b[1], (b[0] + b[2]) // 2, b[3]]) # a shorter button may stand more to the left
         try: until(name, gone, 20); break
         except AssertionError:
             if n == 2: raise

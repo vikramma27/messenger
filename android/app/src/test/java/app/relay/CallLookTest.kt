@@ -22,6 +22,7 @@ import app.relay.work.Notifier
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -109,6 +110,12 @@ class CallLookTest {
         val r = bench.resources; r.configuration.fontScale = 2f; r.updateConfiguration(r.configuration, r.displayMetrics)
         fits(); sheet(bench, every(), "calls-small-largest-letters", false, 2f, 304)
         assertEquals("the small one says it too", listOf("Host", "On hold", "End"), note(call(Stage.ON).also { it.held = true }).contentView.open(bench).said())
+    }
+
+    /** Android 15 folds notes that name no group into one line: the running call had no clock and no way to end it there. */
+    @Test fun aNoteOfACallIsNeverFoldedAway() {
+        for ((what, n) in every()) { assertNotNull(what, n.group); assertEquals(what, 0, n.flags and Notification.FLAG_GROUP_SUMMARY) }
+        val all = every().toMap(); assertNotEquals("each stands by itself", all["runs"]!!.group, all["a second one"]!!.group)
     }
 
     /** The page opens right after the note, before the database has answered it: it showed a stranger's face and colour for that moment. */
