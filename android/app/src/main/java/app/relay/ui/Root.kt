@@ -173,6 +173,7 @@ private fun Pages(host: MainActivity, door: Door?, opens: Boolean) {
     val nav = remember(stack) { Nav(stack, spot).also { host.nav = it } }
     val acts = LocalActs.current
     var link by remember { mutableStateOf<Invite?>(null) }
+    var ring by remember { mutableStateOf<Door.Call?>(null) }
     LaunchedEffect(door) {
         when (door) {
             null -> return@LaunchedEffect
@@ -194,6 +195,8 @@ private fun Pages(host: MainActivity, door: Door?, opens: Boolean) {
                 }
             }
             is Door.Share -> { nav.home(); nav.go(Page.Share(Outside.keep(door.text, door.files, door.chat))) }
+            // "Call back" outside the app: the chat with the missed call opens, and the call goes out from there.
+            is Door.Call -> acts.engine.tx { chat(door.chat) }?.let { c -> fun go() { nav.talk(c.id); ring = door }; if (!c.locked) go() else { nav.home(); host.confirm("Open a hidden chat", ::go) } } ?: run { nav.home(); acts.say("This chat is no longer on this phone.") }
         }
         host.door.compareAndSet(door, null) // only this one: another may stand at the door already
     }
@@ -240,6 +243,7 @@ private fun Pages(host: MainActivity, door: Door?, opens: Boolean) {
             }
         }
         link?.let { FriendLink(it) { link = null } }
+        val call = app.relay.calls.rememberCaller(); LaunchedEffect(ring) { ring?.let { call(it.chat, it.video); ring = null } }
         nav.met?.let { m -> MeetingOver(m) { if (nav.met === m) nav.met = null } }
     }
 }

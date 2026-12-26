@@ -258,7 +258,7 @@ fun Bubble(x: MessageItem, run: Run, t: Thread, picked: Boolean, picking: Boolea
                                 Modifier.widthIn(max = room).pulledTight(tied && !sticker, shape, tie).then(if (cloth == null) Modifier else Modifier.fabric(cloth) { l -> comes(l, woven.value, tied && m.edited == 0L, if (sticker) null else shape, tie, ground) }).then(base).then(if (stage == null || sticker) Modifier else Modifier.fuse(m) { s -> Path().apply { addOutline(shape.createOutline(s, androidx.compose.ui.unit.LayoutDirection.Ltr, density)) } }).onHold({ at, up -> if (cloth != null && !picking) stage?.finger(cloth, at, up) }) { if (!picking) { tap.play(Tap.LONG); t.onLong(x) } }.combinedClickable(onClickLabel = null, onDoubleClick = if (picking || !canReply) null else { { t.onLong(x) } }) { if (picking) t.onPick(x) }
                                     .semantics(mergeDescendants = false) { contentDescription = said; onLongClick("More") { t.onLong(x); true }; customActions = listOfNotNull(if (answers) CustomAccessibilityAction("Reply") { t.onReply(m); true } else null, if (sends) CustomAccessibilityAction("Forward") { t.onForward(m); true } else null, CustomAccessibilityAction("More") { t.onLong(x); true }) },
                             ) {
-                                CompositionLocalProvider(LocalComes provides (came && stage != null)) { if (kept != null) Paper { Inside(x, t); kept.rings(m.guid)?.let { RingsAt(it) } } else Inside(x, t) }
+                                CompositionLocalProvider(LocalComes provides (came && stage != null)) { if (kept != null) Paper { Inside(x, t); kept.rings(m.guid)?.let { RingsAt(it) } } else Inside(x, t, closed) }
                             }
                         }
                     }
@@ -327,14 +327,14 @@ private fun Reactions(x: MessageItem, t: Thread) {
 // ---- content
 
 @Composable
-private fun Inside(x: MessageItem, t: Thread) {
+private fun Inside(x: MessageItem, t: Thread, closed: Boolean = false) {
     val m = x.message
     val quiet = if (m.mine) Ui.c.bubbleOutMeta else Ui.c.text2
     if (m.deleted) return Words("Message deleted", x, t, italic = true)
     when (m.kind) {
         MessageKind.NEWER -> Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) { Say("A kind of message this app does not know yet", Type.bubble, color = quiet); Say("Update the app to see it.", Type.caption, color = quiet); Meta(x, t, Modifier.align(Alignment.End)) }
         MessageKind.LOST -> Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) { Say("Waiting for this message", Type.bubble, color = quiet); Say("It could not be opened, so this phone asked for it again. It comes when the sender is online.", Type.caption, color = quiet); Meta(x, t, Modifier.align(Alignment.End)) }
-        MessageKind.CALL -> CallPiece(x, t)
+        MessageKind.CALL -> CallPiece(x, t, closed)
         MessageKind.PLACE -> PlacePiece(x, t)
         MessageKind.POLL -> PollPiece(x, t)
         MessageKind.LIST -> ListPiece(x, t)
@@ -722,13 +722,16 @@ internal fun counted(p: Poll, all: List<app.relay.core.Ballot>): Map<String, Lis
 }
 
 @Composable
-private fun CallPiece(x: MessageItem, t: Thread) {
+private fun CallPiece(x: MessageItem, t: Thread, /** Nobody can be called from here any more. */ closed: Boolean) {
     val n = remember(x.message.extra) { json.decodeFromString(CallNote.serializer(), x.message.extra) }
     val missed = !x.message.mine && n.end == CallEnd.MISSED
-    Row(Modifier.asCard().clickable(onClickLabel = "Call back") { t.onCall(n.video) }.padding(12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+    val back = missed && !closed
+    Column(Modifier.asCard()) { Row(Modifier.clickable(onClickLabel = if (missed) "Call back" else "Call") { t.onCall(n.video) }.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = if (back) 4.dp else 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Box(Modifier.size(40.dp).clip(Shape.full).background(if (x.message.mine) Ui.c.onBubbleOut.copy(alpha = 0.12f) else Ui.c.surface.copy(alpha = 0.7f)), Alignment.Center) { Glyph(if (n.video) R.drawable.ic_videocam else R.drawable.ic_call, size = 20.dp, tint = if (missed) Ui.c.danger else LocalTint()) }
-        Column(Modifier.weight(1f)) { Say(callWords(n, x.message.mine), Type.titleSmall); Say(if (n.millis > 0) length(n.millis) else "Tap to call", Type.bodySmall, color = if (x.message.mine) Ui.c.bubbleOutMeta else Ui.c.text2) }
+        Column(Modifier.weight(1f)) { Say(callWords(n, x.message.mine), Type.titleSmall); if (!missed) Say(if (n.millis > 0) length(n.millis) else "Tap to call", Type.bodySmall, color = if (x.message.mine) Ui.c.bubbleOutMeta else Ui.c.text2) }
         Text(clock(LocalContext.current, x.message.at), Modifier.align(Alignment.Bottom).semantics { testTag = "time" }, color = if (x.message.mine) Ui.c.bubbleOutMeta else Ui.c.text2, style = Type.meta)
+    }
+        if (back) CallBackRow(Modifier.padding(end = 10.dp, bottom = 6.dp)) { t.onCall(n.video) }
     }
 }
 

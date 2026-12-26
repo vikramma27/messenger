@@ -36,6 +36,8 @@ sealed interface Door {
     data class Link(val text: String) : Door
     data class Open(val target: String) : Door
     data class Share(val text: String, val files: List<Uri>, val chat: String? = null) : Door
+    /** Rings [chat] again, see [app.relay.calls.CallBack]. */
+    data class Call(val chat: String, val video: Boolean) : Door
 }
 
 class MainActivity : FragmentActivity() {
@@ -90,7 +92,7 @@ class MainActivity : FragmentActivity() {
 
     private fun take(i: Intent) {
         val u = i.data
-        door.value = when (i.action) {
+        door.value = app.relay.calls.CallBack.from(this, i) ?: when (i.action) {
             Intent.ACTION_VIEW if u != null -> when (u.scheme) {
                 "open" -> Door.Open(u.schemeSpecificPart)
                 BuildConfig.SCHEME -> Door.Link(u.toString())
