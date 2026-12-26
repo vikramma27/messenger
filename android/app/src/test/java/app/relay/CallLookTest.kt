@@ -99,7 +99,7 @@ class CallLookTest {
         n.headsUpContentView.open(bench).press("Answer"); org.robolectric.shadows.ShadowLooper.idleMainLooper()
         rule.holds("Answer opens its page") { shadowOf(bench).nextStartedActivity?.component?.className?.endsWith("CallActivity") == true }
         val runs = note(call(Stage.ON)).bigContentView.open(bench)
-        assertEquals(listOf("End"), runs.presses()); assertTrue("${runs.said()}", runs.said().any { it.startsWith("Call in progress") && Regex("\\d+:\\d\\d").containsMatchIn(it) })
+        assertEquals(listOf("End"), runs.presses()); runs.all().filterIsInstance<android.widget.Chronometer>().single().let { assertEquals("Call in progress · %s", it.format); assertTrue(it.text.toString(), Regex("\\d+:\\d\\d").containsMatchIn(it.text)) }
         assertEquals(listOf("Host", "On hold", "End"), note(call(Stage.ON).also { it.held = true }).bigContentView.open(bench).said())
         assertEquals(listOf("Stop sharing", "End"), note(call(Stage.ON).also { it.sharing = true }).bigContentView.open(bench).presses())
         fits(); sheet(bench, every(), "calls", false); sheet(bench, every(), "calls", true)

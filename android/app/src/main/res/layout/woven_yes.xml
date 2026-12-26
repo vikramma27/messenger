@@ -4,4 +4,6 @@
     style="@style/Press"
     android:background="@drawable/woven_yes"
     android:drawableTint="@color/cloth_on_success"
+    android:paddingEnd="12dp"
+    android:paddingStart="12dp"
     android:textColor="@color/cloth_on_success" />
