@@ -25,7 +25,8 @@ def filmed(name, act, seconds=4, wide=216):
 def film():
     e2e.say(B, 'Local User', 'Are you coming on Saturday?')
     e2e.home(A); tap('Contact', exact=True); time.sleep(2)
-    write('Message', 'Yes, I take the early train'); x, y = middle('Send'); filmed('send', lambda: sh(f'input tap {x} {y}'), wide=432) # large: every letter must be clear in the air
+    write('Message', 'Good morning'); tap('Send', exact=True); time.sleep(6) # the very first flight stops this phone for seconds, and the film would end before it
+    write('Message', 'Yes, I take the early train'); x, y = middle('Send'); filmed('send', lambda: sh(f'input tap {x} {y}'), seconds=7, wide=432) # large: every letter must be clear in the air
     write('Message', 'And I bring the lamp'); e2e.hide(); x, y = middle('Send'); sh(f'input tap {x} {y}'); time.sleep(3)
     a, b = middle('early train')
     filmed('hold', lambda: sh(f'input swipe {a} {b} {a} {b} 900'))
