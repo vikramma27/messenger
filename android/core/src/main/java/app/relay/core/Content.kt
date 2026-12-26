@@ -60,6 +60,8 @@ fun LinkCard.safeIn(text: String): LinkCard? =
 @Serializable @SerialName("newer") data object Newer : Content
 /** A view-once photo or video was shown: to its sender, and to the other phones of the one who looked. Older apps leave it out. */
 @Serializable @SerialName("onceOpened") data class OnceOpened(val target: String) : Content
+/** Voice messages were listened to: to who sent them (with read receipts on), and to the other phones of the one who listened. Older apps leave it out. */
+@Serializable @SerialName("heard") data class Heard(val ids: List<String>) : Content
 /** A null emoji takes the reaction back. */
 /** Pinned for everybody in the chat. */
 @Serializable @SerialName("pin") data class Pin(val target: String, val on: Boolean, /** The pin ends by itself at this time; 0: never. */ val until: Long = 0) : Content

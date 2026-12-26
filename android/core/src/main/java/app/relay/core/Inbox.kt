@@ -130,6 +130,7 @@ internal class Inbox(private val e: Engine) {
                 if (b.state == Bond.FRIEND) with(e.chats) { ensure(b.person.id) }
             }
             is ProfileCard -> with(e) { saveMe(need().copy(name = b.name, handle = b.handle, about = b.about, avatar = b.avatar, mark = b.mark?.let(Mark::checked) ?: need().mark)); after { media.fetchAvatar(null, b.avatar) } }
+            is Heard -> b.ids.take(50).forEach { id -> message(id)?.takeIf { !it.mine && !it.deleted }?.let { with(e.chats) { heardBy(id, m.id, d.ts) } } }
             is Resend -> resend(d, b)
             is Want -> with(e.finder) { wanted(m.id, d.fromDevice, null, null, b) }
             is Have -> with(e.finder) { found(m.id, d.fromDevice, b) }
@@ -220,6 +221,10 @@ internal class Inbox(private val e: Engine) {
                 }
             }
             is Receipts -> b.ids.forEach { id -> message(id)?.takeIf { it.mine && it.chat == chat }?.let { receipt(it, from, b.read, ts) } }
+            // Whoever listened has read it too. Without own read receipts none of the others' are kept, as with reading.
+            is Heard -> if (!mine && e.settings.value.readReceipts && (chat == from || member(chat, from) != null)) b.ids.take(50).forEach { id ->
+                message(id)?.takeIf { it.mine && it.chat == chat && !it.deleted && files(id).any { f -> f.kind == FileKind.VOICE } }?.let { with(e.chats) { heardBy(id, from, ts) }; receipt(it, from, true, ts) }
+            }
             is Typing -> if (e.settings.value.typing) e.touch(if (chat == from) from else "$chat/$from") { l -> // both ways: who shows none sees none
                 if (b.on && p.at <= l.done) l // came after their message, on a slower way
                 else l.copy(typingUntil = if (b.on) e.now() + 6_000 else 0, voice = b.voice, kind = Writes.of(b), pace = b.pace.coerceIn(0, 4), undo = b.on && b.undo, stitched = if (b.on) e.now() else l.stitched) // "online" is only what the other phone says itself: it may have that switched off

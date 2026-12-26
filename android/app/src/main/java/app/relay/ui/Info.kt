@@ -416,6 +416,8 @@ fun MessageInfoPage(guid: String) {
                 val people by produceState(emptyList<String>()) { value = a.engine.tx { members(m.chat).filter { it != a.engine.me.value?.id }.ifEmpty { listOf(m.chat) } } }
                 val by = receipts.associateBy { it.who }
                 @Composable fun part(title: String, who: List<String>, at: (String) -> Long) { if (who.isNotEmpty()) { Section(title); Card { who.forEachIndexed { i, id -> if (i > 0) Line(); Reader(id, names[id], at(id).takeIf { it > 0 }?.let { dayAndTime(c, it) }) } } } }
+                val heard by remember { a.engine.chats.heardFlow(guid) }.collectAsStateWithLifecycle(emptyMap())
+                part("Played", people.filter { it in heard }) { heard.getValue(it) }
                 part("Read", people.filter { (by[it]?.read ?: 0) > 0 }) { by[it]!!.read }
                 part("Delivered", people.filter { by[it]?.let { r -> r.read == 0L && r.delivered > 0 } == true }) { by[it]!!.delivered }
                 part("Not delivered yet", people.filter { by[it] == null }) { 0 }

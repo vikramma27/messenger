@@ -695,8 +695,9 @@ private fun VoicePiece(x: MessageItem, f: FileRow, t: Thread, time: (@Composable
                 YarnLine(f.wave, long, at, on?.playing == true, on?.speed ?: 1f, if (mine) c.onBubbleOut else c.text, if (mine) c.bubbleOut else Ui.dye.tint, Modifier.unwinds(if (mine) c.onBubbleOut else Ui.dye.solid, if (mine) c.bubbleOut else Ui.dye.tint), lead = f.kind == FileKind.VOICE || f.name.isEmpty()) { share -> a.graph.voice.seek(f, share) }
             }
         }
-        Timed(if (text == null) time else null) { Row(Modifier.heightIn(min = 32.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        Timed(if (text == null) time else null) { androidx.compose.foundation.layout.FlowRow(Modifier.heightIn(min = 32.dp), Arrangement.spacedBy(8.dp), Arrangement.Center, Alignment.CenterVertically) {
             Text(if (at != null && at > 0) "${length(at)} / ${length(long)}" else length(long), color = quiet, style = Type.meta)
+            if (f.kind == FileKind.VOICE && !f.once) HeardMark(x.message, t.group, quiet, strong)
             if (on != null) Text(when (on.speed) { 1f -> "1×"; 1.5f -> "1.5×"; else -> "2×" }, Modifier.clip(Shape.full).clickable(onClickLabel = "Speed") { a.graph.voice.faster() }.padding(horizontal = 8.dp, vertical = 6.dp), color = strong, style = Type.captionBold)
             if (on?.ear == true) Glyph(R.drawable.ic_phone, size = 16.dp, tint = quiet, label = "Through the earpiece")
             if (can && f.kind == FileKind.VOICE && f.state == FileState.READY && text == null) Text(if (busy) "Listening…" else "Show text", Modifier.clip(Shape.full).clickable { hear() }.padding(horizontal = 6.dp, vertical = 6.dp), color = strong, style = Type.captionBold)

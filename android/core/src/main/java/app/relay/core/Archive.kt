@@ -60,7 +60,7 @@ internal class Archive(private val e: Engine) {
             for (t in TABLES) {
                 if (!messages && t in HISTORY || linked && t == "Later") continue
                 val where = when {
-                    t == "Kv" -> " WHERE k IN (${(if (linked) KV - Attic.KEY else KV).joinToString(",") { "'$it'" }})" + BESIDE.joinToString("") { " OR k LIKE '$it%'" }
+                    t == "Kv" -> " WHERE k IN (${(if (linked) KV - Attic.KEY else KV).joinToString(",") { "'$it'" }})" + (if (messages) BESIDE + Chats.HEARD else BESIDE).joinToString("") { " OR k LIKE '$it%'" }
                     linked && t == "FileRow" -> " WHERE message NOT IN (SELECT guid FROM Later)"
                     else -> ""
                 }

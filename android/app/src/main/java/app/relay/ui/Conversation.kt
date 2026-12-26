@@ -528,7 +528,7 @@ private fun ActionSheet(x: MessageItem, chat: ChatItem, admin: Boolean, t: Threa
                 add(Deed("Share outside the app", "A readable copy leaves the encryption", R.drawable.ic_share) { end(); ShareProvider.send(c, ready.map { f -> Triple(f.name.ifEmpty { "file" }, f.mime, { a.engine.media.open(f) }) }) })
             }
         }
-        if (m.mine && !self && m.kind != MessageKind.CALL) add(Deed("Details", "Who has received and read it", R.drawable.ic_info) { end(); nav.go(Page.MessageInfo(m.guid)) })
+        if (m.mine && !self && m.kind != MessageKind.CALL) add(Deed("Details", if (x.files.any { it.kind == FileKind.VOICE }) "Who received, read and played it" else "Who has received and read it", R.drawable.ic_info) { end(); nav.go(Page.MessageInfo(m.guid)) })
         else if (m.edited > 0 && !m.deleted) add(Deed("Earlier versions", null, R.drawable.ic_history) { end(); nav.go(Page.MessageInfo(m.guid)) })
         add(Deed("Select", null, R.drawable.ic_check_circle) { end(); onPick(x) })
     }
