@@ -167,7 +167,7 @@ fun IconBtn(@DrawableRes icon: Int, label: String, modifier: Modifier = Modifier
 enum class Btn { PRIMARY, OUTLINE, TONAL, TEXT, DANGER }
 
 @Composable
-fun Button(text: String, modifier: Modifier = Modifier, kind: Btn = Btn.PRIMARY, small: Boolean = false, enabled: Boolean = true, @DrawableRes icon: Int? = null, busy: Boolean = false, onClick: () -> Unit) {
+fun Button(text: String, modifier: Modifier = Modifier, kind: Btn = Btn.PRIMARY, small: Boolean = false, enabled: Boolean = true, @DrawableRes icon: Int? = null, busy: Boolean = false, /** In a place that cannot grow: one line, smaller rather than cut. */ tight: Boolean = false, onClick: () -> Unit) {
     val c = Ui.c
     val (bg, fg) = when (kind) { Btn.PRIMARY -> c.ink to c.onInk; Btn.OUTLINE -> Color.Transparent to c.text; Btn.TONAL -> (if (small) c.surface else c.surface2) to c.text; Btn.TEXT -> Color.Transparent to c.text; Btn.DANGER -> c.danger to c.onDanger }
     val shape = if (small) Shape.s else Shape.button
@@ -187,7 +187,8 @@ fun Button(text: String, modifier: Modifier = Modifier, kind: Btn = Btn.PRIMARY,
             Arrangement.Center, Alignment.CenterVertically,
         ) {
             if (busy) { Spinner(18.dp, words); Spacer(Modifier.size(10.dp)) } else if (icon != null) { Glyph(icon, size = if (small) 18.dp else 22.dp, tint = words); Spacer(Modifier.size(8.dp)) }
-            Say(text, (if (small) Type.label else Type.button).let { if (kind == Btn.TEXT) it.copy(textDecoration = TextDecoration.Underline) else it }, color = words, align = TextAlign.Center)
+            if (tight) Whole(text, if (small) Type.label else Type.button, color = words, least = 0.55f)
+            else Say(text, (if (small) Type.label else Type.button).let { if (kind == Btn.TEXT) it.copy(textDecoration = TextDecoration.Underline) else it }, color = words, align = TextAlign.Center)
         }
     }
 }
@@ -343,9 +344,9 @@ fun Rings(modifier: Modifier = Modifier, inner: Dp = 60.dp, count: Int = 4, peri
 
 /** One line, or a few ([lines]), that is read to its end: the letters get smaller before a word is cut. Only what is far too long ends in dots. */
 @Composable
-fun Whole(text: String, style: TextStyle, modifier: Modifier = Modifier, color: Color = LocalContentColor.current, least: Float = 0.6f, lines: Int = 1) =
+fun Whole(text: String, style: TextStyle, modifier: Modifier = Modifier, color: Color = LocalContentColor.current, least: Float = 0.6f, lines: Int = 1, dots: TextOverflow = TextOverflow.Ellipsis) =
     // Lines come closer with the letters. Android sets small letters larger than their share when somebody wants large ones: at a fixed height of a line, smaller letters needed more room, never fitted, and the second line was gone.
-    androidx.compose.foundation.text.BasicText(text, modifier, style.forText(text).let { if (lines > 1 && it.lineHeight.isSp) it.copy(color = color, lineHeight = (it.lineHeight.value / it.fontSize.value).em) else it.copy(color = color) }, overflow = TextOverflow.Ellipsis, maxLines = lines,
+    androidx.compose.foundation.text.BasicText(text, modifier, style.forText(text).let { if (lines > 1 && it.lineHeight.isSp) it.copy(color = color, lineHeight = (it.lineHeight.value / it.fontSize.value).em) else it.copy(color = color) }, overflow = dots, maxLines = lines,
         autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(style.fontSize * least, style.fontSize, 0.5.sp))
 
 /** Top bar: 64 dp, no fill of its own; a hairline shows when content is under it. */

@@ -457,6 +457,37 @@ class TableRoomTest {
     @Config(qualifiers = "w412dp-h915dp-xxhdpi", fontScale = 1.3f)
     @Test fun theBoardComesFirstWithLargeText() = boardFirst(380f, 330f)
 
+    /** With the largest letters in a call "Computer 4", "Other piece" and "Move here" ended in dots, and on the smallest phone the board was as large as a stamp. */
+    private fun noWordCut(name: String, least: Float) {
+        letters = 2f; rule.setContent { Page() }
+        val told = ArrayList<String>(); val wrong = ArrayList<String>()
+        for ((scene, t) in scenes()) if (t.status == "playing") {
+            show(t); shoot("cut-$name-$scene")
+            val side = minOf(bounds("board").width, bounds("board").height) / dens(); told += "$scene $side dp"
+            if (side < least && scene != "shades") wrong += "$scene: the board has $side dp"
+            for (n in rule.onAllNodes(SemanticsMatcher("words") { SemanticsActions.GetTextLayoutResult in it.config }, true).fetchSemanticsNodes(false)) {
+                val said = n.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString { it.text }
+                val laid = ArrayList<androidx.compose.ui.text.TextLayoutResult>().also { n.config[SemanticsActions.GetTextLayoutResult].action?.invoke(it) }.firstOrNull() ?: continue
+                if ((0 until laid.lineCount).any { laid.isLineEllipsized(it) }) wrong += "$scene: \"$said\" is cut"
+                val size = with(laid.layoutInput.density) { laid.layoutInput.style.fontSize.toPx() } / dens()
+                if (said.length > 1 && size < 10f) wrong += "$scene: \"$said\" has letters of $size dp"
+            }
+        }
+        println("CUT $name: " + told.joinToString()); assertTrue(name + "\n" + wrong.joinToString("\n"), wrong.isEmpty())
+    }
+    @Config(qualifiers = "w384dp-h832dp-xhdpi") @Test fun noWordIsCutWithTheLargestLetters() = noWordCut("phone", 200f)
+    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun noWordIsCutOnTheSmallestPhoneWithTheLargestLetters() = noWordCut("small", 96f)
+    @Config(qualifiers = "w892dp-h412dp-land-xhdpi") @Test fun noWordIsCutLyingDownWithTheLargestLetters() = noWordCut("land", 200f)
+
+    /** A name longer than its place keeps its end, so that two that begin alike can be told apart. */
+    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun aLongNameKeepsItsEnd() {
+        rule.setContent { AppTheme(Theme.LIGHT, 2f, true) { app.relay.games.SeatRow((0..2).map { SeatChip(it, "Somebody with a very long name $it", "0 home", it == 0) }, listOf("a", "b", "c")) } }
+        val names = rule.onAllNodes(SemanticsMatcher("a name") { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { "Somebody" in it.text } && SemanticsActions.GetTextLayoutResult in n.config }, true).fetchSemanticsNodes()
+        assertEquals(3, names.size)
+        for (n in names) { val l = ArrayList<androidx.compose.ui.text.TextLayoutResult>().also { n.config[SemanticsActions.GetTextLayoutResult].action?.invoke(it) }.single(); assertEquals(1, l.lineCount); assertTrue(l.isLineEllipsized(0)) }
+        shoot("cut-long-names")
+    }
+
     /** The call is over, its line stands above the board again: the keys must become slim before the board gives anything away. It became smaller than it was with two faces. */
     @Config(qualifiers = "w360dp-h836dp-xhdpi")
     @Test fun theBoardKeepsItsSizeWithoutACall() {

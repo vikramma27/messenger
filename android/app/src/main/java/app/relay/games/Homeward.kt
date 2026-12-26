@@ -361,7 +361,8 @@ fun Homeward(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
         ready = !reel.playing,
         givesWay = true,
         header = header,
-        controlsHeight = if (twist) 216.dp else 160.dp, slimHeight = slimControls("ludo"), seats = {
+        // The slim controls are the keys and a card of two lines: as high as those need, which is less than large letters would take all around.
+        controlsHeight = if (twist) 216.dp else 160.dp, slimHeight = minOf(slimControls("ludo"), (52.dp + 6.dp + maxOf(56.dp, lineHigh(Type.titleSmall) + lineHigh(Type.bodySmall) + 8.dp)) / LocalDensity.current.fontScale.coerceIn(1f, 1.5f)), seats = {
         SeatRow(players.map { p ->
             val seat = p.int("seat")
             val rank = p.int("rank", 0)
@@ -554,11 +555,11 @@ fun Homeward(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
             // Always the same row: Roll rests while it is not mine; with moves, it gives way to the two move buttons.
             Row(Modifier.fillMaxWidth().height(52.dp), Arrangement.spacedBy(8.dp)) {
                 if (moves.isNotEmpty()) {
-                    if (moves.size > 1) Button("Other piece", Modifier.weight(1f), Btn.TONAL, small = LocalDensity.current.fontScale >= 1.3f) {
+                    if (moves.size > 1) Button("Other piece", Modifier.weight(1f), Btn.TONAL, small = LocalDensity.current.fontScale >= 1.3f, tight = true) {
                         val i = moves.indexOfFirst { it.int("token") == pick }
                         pick = moves[(i + 1) % moves.size].int("token")
                     }
-                    Button("Move here", Modifier.weight(1f), enabled = !busy) { move(pick) }
+                    Button("Move here", Modifier.weight(1f), enabled = !busy, tight = true) { move(pick) }
                 } else {
                     val who = if (turn >= 0) turn else me.coerceAtLeast(0)
                     val shaking = turn >= 0 && turn != me && !reel.playing && signOf(turn, "shake")?.value == 1

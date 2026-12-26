@@ -272,7 +272,8 @@ fun SeatRow(all: List<SeatChip>, accounts: List<String>, reel: Reel? = null, mod
         // In a call the places become windows: the faces large enough to see a reaction, for the whole call.
         val call = LocalSeatVideo.current != null
         val face = if (call) (if (two) 48.dp else minOf(76.dp, each * 0.46f)) else if (two) 24.dp else 30.dp
-        val high = maxOf((if (two) 40.dp else 48.dp) * fs + (if (two && cols > 2 && fs >= 1.3f) 5.dp else 0.dp), seatHigh) // the note stays above the light of the turn, with the largest letters too
+        // In a call with large letters every bit of height is the board's: the place is as high as its two lines, and no higher.
+        val high = if (LocalCallRoom.current != null && fs >= 1.3f) maxOf(if (two) 40.dp else 48.dp, seatHigh + 5.dp) else maxOf((if (two) 40.dp else 48.dp) * fs + (if (two && cols > 2 && fs >= 1.3f) 5.dp else 0.dp), seatHigh) // the note stays above the light of the turn, with the largest letters too
         val h = if (call) maxOf(face + 10.dp, high) else high
         val colors = list.map { seatColor(it.seat) }
         val seats = list.map { it.seat }
@@ -355,8 +356,8 @@ private fun Chip(p: SeatChip, accounts: List<String>, reel: Reel?, face: Dp, mod
         SeatFace(accounts.getOrElse(p.seat) { "" }, Modifier.size(face), p.seat)
         // With the largest letters in a low seat the two lines stand closer: the tails of the lower one lay on the edge.
         Column(Modifier.weight(1f), Arrangement.spacedBy(if (close) (-6).dp else 0.dp)) {
-            // Where a name is cut, its end stays: "Computer 4" and "Computer 5" must not look the same.
-            Text(p.name, style = Type.labelSmall.forText(p.name), maxLines = 1, overflow = if (narrow) TextOverflow.MiddleEllipsis else TextOverflow.Ellipsis)
+            // Smaller rather than cut; where even that is not enough the end stays: "Computer 4" and "Computer 5" must not look the same.
+            Whole(p.name, Type.labelSmall, dots = if (narrow) TextOverflow.MiddleEllipsis else TextOverflow.Ellipsis)
             Say(p.note.ifEmpty { " " }, Type.meta, color = c.text2, lines = 1)
         }
     }
