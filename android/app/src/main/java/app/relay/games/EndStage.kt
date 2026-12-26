@@ -313,7 +313,7 @@ private fun Moved(places: Places?, loom: (@Composable () -> Unit)?, first: Int, 
             }
         }
     }
-    val edge = 30.dp; fun faded(px: Float): Float { val free = view - ends.intValue + roll.value; return if (!roll.canScrollForward) 0f else minOf(px, free.toFloat()) }
+    val edge = 30.dp; fun faded(px: Float): Float { val free = (view - ends.intValue + roll.value).coerceAtLeast(0); return if (!roll.canScrollForward) 0f else minOf(px, free.toFloat()) }
     Spacer(Modifier.align(Alignment.BottomCenter).fillMaxWidth().layout { m, c -> val p = m.measure(Constraints.fixed(c.maxWidth, faded(edge.toPx()).toInt())); layout(p.width, p.height) { p.place(0, 0) } }.testTag("more-below").drawBehind {
         if (size.height > 0f) drawRect(Brush.verticalGradient(listOf(Color.Transparent, DARKNESS), 0f, size.height))
     })
