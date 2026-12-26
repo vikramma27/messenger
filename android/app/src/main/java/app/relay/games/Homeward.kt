@@ -372,7 +372,7 @@ fun Homeward(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
         givesWay = true,
         header = header,
         // The slim controls are the keys and a card of two lines: as high as those need, which is less than large letters would take all around.
-        controlsHeight = if (twist) 216.dp else 160.dp, slimHeight = if (tight) 122.dp / LocalDensity.current.fontScale.coerceIn(1f, 1.5f) else minOf(slimControls("ludo"), (52.dp + 6.dp + maxOf(56.dp, lineHigh(Type.titleSmall) + lineHigh(Type.bodySmall) + 8.dp)) / LocalDensity.current.fontScale.coerceIn(1f, 1.5f)), seats = {
+        controlsHeight = if (twist) 216.dp else 160.dp, slimHeight = if (tight) 117.dp / LocalDensity.current.fontScale.coerceIn(1f, 1.5f) else minOf(slimControls("ludo"), (52.dp + 6.dp + maxOf(56.dp, lineHigh(Type.titleSmall) + lineHigh(Type.bodySmall) + 8.dp)) / LocalDensity.current.fontScale.coerceIn(1f, 1.5f)), seats = {
         SeatRow(players.map { p ->
             val seat = p.int("seat")
             val rank = p.int("rank", 0)
@@ -380,7 +380,7 @@ fun Homeward(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
             val home = p.int("home", 0) - if (arriving && plan.mover == seat) 1 else 0
             SeatChip(seat, nameAt(names, seat), note.filter { it.isNotEmpty() }.joinToString(" · "), seat == turn, Points(home.coerceAtLeast(0), 4, Stuff.TOKEN, note[0], near = home == 3 && !p.flag("out")))
         }, t.seats.orEmpty().map { it.account }, reel)
-    }, status = if (tight) { if (timed) { { StatusLine("", Modifier.height(34.dp)) } } else null } else { { StatusLine(if (live && moves.isNotEmpty()) outlookNow ?: said else said, color = if (live && outlookNow != null && moves.firstOrNull { it.int("token") == pick }?.ints("danger")?.isNotEmpty() == true) c.warn else c.text2) } }, board = {
+    }, status = if (tight) { if (timed) { { StatusLine("", Modifier.height(30.dp)) } } else null } else { { StatusLine(if (live && moves.isNotEmpty()) outlookNow ?: said else said, color = if (live && outlookNow != null && moves.firstOrNull { it.int("token") == pick }?.ints("danger")?.isNotEmpty() == true) c.warn else c.text2) } }, board = {
         val spoken = "Game board, your yard at the bottom left. " + finalSpots.joinToString(". ") { (s, i, _) -> "${whose(nameAt(names, s))} ${shapeNames[s]} piece ${i + 1}, ${placeWords(corner(s), steps(s, i))}" }
         Box(
             Modifier.fillMaxSize().graphicsLayer {

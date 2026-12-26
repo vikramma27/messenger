@@ -259,6 +259,8 @@ fun TableCall(room: String, content: @Composable () -> Unit) {
             page = { context.startActivity(Calls.intent(context)) },
             resume = { calls.resume() },
             fit = { px -> calls.fit(px) },
+            loud = way?.kind == Route.Kind.SPEAKER,
+            unshare = { calls.share(null) },
         )
         CallRoomUi(accounts, grown, { cards, wide, m -> Shown { CallRoom(c, self, cards, wide, grown, buttons, m) } }) { acc -> c.seats.any { it.who == acc && it.here && it.small } }
     }
@@ -292,30 +294,18 @@ private fun LiveFace(c: Call, s: Seat?, modifier: Modifier) {
     ) { Avatar(s?.who ?: "me", name, s?.avatar, minOf(maxWidth, maxHeight)) }
 }
 
-/** The call at the top of the table: time, microphone, camera, sound, the call page and hang up. */
+/** The call at the top of the table: time, microphone, camera, sound, the call page and hang up. It does what [acts] say and asks nothing else of the app. */
 @Composable
-internal fun TableStrip(c: Call) {
-    val graph = LocalActs.current.graph
-    val calls = graph.calls
-    val context = LocalContext.current
-    val ways by calls.route.ways.collectAsStateWithLifecycle()
-    val way by calls.route.now.collectAsStateWithLifecycle()
+internal fun TableStrip(c: Call, acts: RoomActs) {
     val p = Ui.c
     Row(Modifier.fillMaxSize().background(p.surface2).padding(horizontal = 8.dp), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
         Glyph(if (c.video) R.drawable.ic_videocam else R.drawable.ic_call_fill, size = 16.dp, tint = p.success)
-        Say(answerWords(c) ?: elapsed(c), Type.label, Modifier.padding(start = 6.dp).weight(1f).clickable(onClickLabel = "Open the call page") { context.startActivity(Calls.intent(context)) }.semantics { liveRegion = LiveRegionMode.Polite }, p.text, 1)
-        IconBtn(if (c.muted) R.drawable.ic_mic_off else R.drawable.ic_mic, if (c.muted) "Unmute" else "Mute", tint = if (c.muted) p.danger else p.text, size = 20.dp) { calls.mute(!c.muted) }
-        IconBtn(if (c.camera) R.drawable.ic_videocam else R.drawable.ic_videocam_off, if (c.camera) "Stop video" else "Video", size = 20.dp) {
-            // The question for the camera is asked on the call page, where the answer can be shown.
-            if (c.camera || context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) { calls.camera(!c.camera); CallService.refresh(context) }
-            else context.startActivity(Calls.intent(context))
-        }
-        if (ways.size > 1) IconBtn(when (way?.kind) { Route.Kind.BLUETOOTH -> R.drawable.ic_bluetooth; Route.Kind.WIRED -> R.drawable.ic_headphones; else -> R.drawable.ic_volume_up }, "Sound from ${way?.name ?: "the phone"}", tint = if (way?.kind == Route.Kind.SPEAKER) p.success else p.text, size = 20.dp) {
-            val i = ways.indexOfFirst { it == way }
-            calls.route.choose(ways[(i + 1).mod(ways.size)])
-        }
-        if (c.sharing) IconBtn(R.drawable.ic_screen_share, "Stop sharing your screen", tint = p.danger, size = 20.dp) { calls.share(null) } // stopping is never hidden
-        IconBtn(R.drawable.ic_call_end, "End the call", tint = p.danger, size = 20.dp) { calls.hangUp() }
+        Say(answerWords(c) ?: elapsed(c), Type.label, Modifier.padding(start = 6.dp).weight(1f).clickable(onClickLabel = "Open the call page", onClick = acts.page).semantics { liveRegion = LiveRegionMode.Polite }, p.text, 1)
+        IconBtn(if (c.muted) R.drawable.ic_mic_off else R.drawable.ic_mic, if (c.muted) "Unmute" else "Mute", tint = if (c.muted) p.danger else p.text, size = 20.dp) { acts.mute() }
+        IconBtn(if (c.camera) R.drawable.ic_videocam else R.drawable.ic_videocam_off, if (c.camera) "Stop video" else "Video", size = 20.dp) { acts.camera() }
+        acts.route?.let { IconBtn(acts.routeIcon, acts.routeWords, tint = if (acts.loud) p.success else p.text, size = 20.dp) { it() } }
+        if (c.sharing) IconBtn(R.drawable.ic_screen_share, "Stop sharing your screen", tint = p.danger, size = 20.dp) { acts.unshare() } // stopping is never hidden
+        IconBtn(R.drawable.ic_call_end, "End the call", tint = p.danger, size = 20.dp) { acts.end() }
     }
 }
 

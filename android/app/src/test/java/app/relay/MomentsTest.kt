@@ -496,17 +496,17 @@ class MomentsTest {
 
     /** The owner's rule for the end of a game in a call: one sees the game first, and still sees who one plays with. Measured, not looked at. */
     private fun together() {
-        on.inCall = true; begin(); val wrong = ArrayList<String>(); val told = ArrayList<String>(); val dp = rule.density.density
+        on.inCall = true; begin(); val wrong = ArrayList<String>(); val told = ArrayList<String>(); val dp = rule.density.density; var page = 0f
         for (n in listOf(2, 4)) for ((name, _, t) in called(n)) {
             on.people = n; on.grown.value = null; sit(t); val what = "$n in the call, $name"
-            val stage = box("stage"); val faces = box("call-room"); val page = stage.right.coerceAtLeast(faces.right); val lying = faces.left > stage.left + 1
+            val stage = box("stage"); val faces = box("call-room"); page = stage.right.coerceAtLeast(faces.right); val lying = faces.left > stage.left + 1
             val board = box("board-small"); val whole = rule.onNodeWithTag("board-small", useUnmergedTree = true).fetchSemanticsNode().size
             told += "$what: board ${whole.width / dp} x ${whole.height / dp} dp, seen ${board.height / dp}; faces ${faces.height / dp} dp; page ${page / dp}"
             if (!lying && whole.width < page * 0.55f) wrong += "$what: the board is ${whole.width / dp} dp wide on a page of ${page / dp}"
             if (board.height < whole.height * 0.6f) wrong += "$what: of the board ${board.height / dp} dp are seen, of ${whole.height / dp}"
             if (!lying) { val all = stage.bottom - faces.top; val most = maxOf(all * 0.18f, 122 * dp); if (faces.height < 95 * dp || faces.height > most + dp) wrong += "$what: the faces have ${faces.height / dp} dp of ${all / dp}" }
-            fun touched(label: String) = rule.onAllNodes(SemanticsMatcher(label) { it.config.getOrNull(SemanticsActions.OnClick)?.label == label }).fetchSemanticsNodes(false)
-            val keys = if (n == 2) listOf("Mute", "Stop video", "Sound from the phone", "End the call").map { l -> touched(l).singleOrNull()?.boundsInRoot.also { if (it == null) wrong += "$what: no $l" } }.filterNotNull() else emptyList()
+            fun touched(label: String) = rule.onAllNodes(SemanticsMatcher(label) { SemanticsActions.OnClick in it.config && (it.config[SemanticsActions.OnClick].label == label || it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().contains(label)) }).fetchSemanticsNodes(false)
+            val keys = listOf("Mute", "Stop video", "Sound from the phone", "End the call").map { l -> touched(l).singleOrNull()?.boundsInRoot.also { if (it == null) wrong += "$what: no $l" } }.filterNotNull()
             for ((i, k) in keys.withIndex()) {
                 if (k.width < 30 * dp || k.height < 30 * dp || k.left < faces.left - 1 || k.right > faces.right + 1 || k.top < faces.top - 1 || k.bottom > faces.bottom + 1) wrong += "$what: a button of the call has $k in $faces"
                 for (o in keys.drop(i + 1)) if (k.deflate(1f).overlaps(o.deflate(1f))) wrong += "$what: two buttons of the call lie on each other"
@@ -516,7 +516,7 @@ class MomentsTest {
             val parts = listOf("the faces" to faces, "the board" to board, "the way on" to box("way-on"))
             for ((i, a) in parts.withIndex()) for (b in parts.drop(i + 1)) if (a.second.deflate(1f).overlaps(b.second.deflate(1f))) wrong += "$what: ${a.first} and ${b.first} lie on each other"
         }
-        println("TOGETHER\n" + told.joinToString("\n")); assertTrue((wrong + told).joinToString("\n"), wrong.isEmpty())
+        "${(page / dp).toInt()}-${on.letters}".let { java.io.File("build/shots/moments").mkdirs(); java.io.File("build/shots/moments/TOGETHER-$it.txt").writeText((wrong + told).joinToString("\n")) }; assertTrue((wrong + told).joinToString("\n"), wrong.isEmpty())
     }
     @Config(qualifiers = "w384dp-h800dp-xhdpi") @Test fun atTheEndTheGameComesFirst() = together()
     @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun atTheEndTheGameComesFirstOnTheSmallestPhone() = together()

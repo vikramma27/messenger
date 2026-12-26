@@ -461,7 +461,7 @@ class TableRoomTest {
             whole("$name $scene", 96f)
         }
         call = newCall(true)
-        println("BOARD $name\n" + told.joinToString("\n"))
+        java.io.File("build/shots/faces/BOARD-$name.txt").writeText(told.joinToString("\n"))
         assertTrue(told.joinToString("\n"), told.none { it.startsWith("TOO") })
     }
 

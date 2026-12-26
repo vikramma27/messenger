@@ -112,6 +112,9 @@ class RoomActs(
     val page: () -> Unit = {},
     val resume: () -> Unit = {},
     val fit: (Int) -> Unit = {},
+    /** The sound comes from the loudspeaker. */
+    val loud: Boolean = false,
+    val unshare: () -> Unit = {},
 )
 
 /** How a live picture is shown: the call's own view; the pictures of the tests give a drawn one. */
@@ -143,7 +146,7 @@ fun CallRoom(c: Call, me: Me, cards: List<RoomCard>, wide: Boolean, grown: Mutab
     Box(modifier.testTag("call-room")) {
         if (c.held) OnHold(shown.mapNotNull { s -> cards.firstOrNull { it.account == (s?.who ?: me.id) } }.filter { it.seat >= 0 && it.note.isNotEmpty() && !it.waiting }, acts)
         else Column(Modifier.fillMaxSize(), Arrangement.spacedBy(6.dp)) {
-            if (!onTile) Box(Modifier.fillMaxWidth().height(40.dp).clip(Shape.s)) { TableStrip(c) }
+            if (!onTile) Box(Modifier.fillMaxWidth().height(40.dp).clip(Shape.s)) { TableStrip(c, acts) }
             val tiles: @Composable ((Float) -> Modifier, Int) -> Unit = { weigh, i ->
                 val s = shown[i]
                 val who = s?.who ?: me.id
