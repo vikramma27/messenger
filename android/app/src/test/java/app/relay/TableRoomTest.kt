@@ -143,10 +143,12 @@ class TableRoomTest {
     private var films = 0
     private var acts = RoomActs()
 
-    private fun newCall(video: Boolean, contactCamera: Boolean = video, myCamera: Boolean = video) =
+    /** [people] in the call, this person among them. */
+    private fun newCall(video: Boolean, contactCamera: Boolean = video, myCamera: Boolean = video, people: Int = 2) =
         Call("c", "chat", false, true, "a0", "Contact", null, 0, video).apply {
             stage = Stage.ON; camera = myCamera
             seats += CallSeat("a1", "Contact", null).apply { device = 1; place = Place.ON; camera = contactCamera; picture = if (contactCamera) "a1" else null; level = 0.5f }
+            for (i in 2 until people) seats += CallSeat("a$i", names[i], null).apply { device = 1; place = Place.ON; camera = true; picture = "a$i" }
         }
 
     // Stand-ins for the two live pictures: a head and shoulders of their own colours, easy to tell apart at arm's length.
@@ -180,7 +182,7 @@ class TableRoomTest {
         AppTheme(if (dark) Theme.DARK else Theme.LIGHT, letters, true) {
             val c = call
             val me = Me("a0", "Local User", null) { if (c.camera) "a0" else null }
-            val ui = if (alone) null else CallRoomUi(setOf("a0", "a1"), grown, { cards, wide, m -> CallRoom(c, me, cards, wide, grown, acts, m) }) { true }
+            val ui = if (alone) null else CallRoomUi(setOf("a0") + c.seats.map { it.who }, grown, { cards, wide, m -> CallRoom(c, me, cards, wide, grown, acts, m) }) { true }
             val cards = remember(t.id) { mutableStateOf<List<SeatChip>>(emptyList()) }
             CompositionLocalProvider(LocalHaptics provides false, LocalCallRoom provides ui, LocalCallStrip provides if (alone) ({ androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) }) else null, LocalFilm provides film, LocalTurnClock provides clock, LocalRoomCards provides cards) {
                 Column(Modifier.then(if (high > 0) Modifier.fillMaxWidth().height(high.dp) else Modifier.fillMaxSize()).background(Ui.c.bg)) {
@@ -417,19 +419,32 @@ class TableRoomTest {
     @Config(qualifiers = "w384dp-h832dp-xhdpi") @Test fun myNameIsWholeBesideALargeFace() = myName()
     @Config(qualifiers = "w360dp-h640dp-xhdpi") @Test fun myNameIsWholeBesideALargeFaceOnALowPhone() = myName()
 
+    /** Every game while it is played, and how many are in the call: of four at a table two can stand beside it, or all four are in it. */
+    private fun played(): List<Triple<String, Table, Int>> {
+        val quilt = HemScenes.early().table().human(); val tray = Trays.table(7, pairs = listOf(0 to 0, 1 to 1, 5 to 0)).human()
+        val four = listOf(
+            "hemline-four" to Quilt(4).play { edges.count { it >= 0 } >= 34 && turn == 0 }.table(id = "h4").human(), "twofold-four" to Trays.table(4, seats = 4, n = 24, pairs = listOf(0 to 0, 1 to 1, 5 to 2)).human(),
+            "words-four" to Woven.table(72, Woven.game(Woven.MIDDLE, people = 4), people = 4).human(),
+        )
+        val all = scenes().filter { it.second.status == "playing" } + listOf("hemline" to quilt, "twofold" to tray) + four
+        return all.flatMap { (name, t) -> if (t.seats!!.size > 3) listOf(Triple(name, t, 2), Triple("$name-in", t.copy(seats = t.seats!!.map { it.copy(bot = false) }), 4)) else listOf(Triple(name, t, 2)) }
+    }
+
     /**
      * The faces are liked, but the game must stay easy to see: in a call the board is as wide as the phone where the phone is high enough, and
-     * on a small one it still gets most of it. A face made large takes no more than a sixth of it, or the 28 dp in which the call's buttons still fit. [two]: Homeward for two, [four]: with two more beside the call.
+     * on a small one it still gets most of it. A face made large takes no more than a sixth of it, or the 28 dp in which the call's buttons still fit.
+     * [two]: any board while everybody at the table is in the call, [four]: with two more beside the call. A tray and a cloth of words are a little
+     * narrower than the board of a game, so they have [tray] and [cloth]; for the cards, whose table is no board, [cards].
      */
-    private fun boardFirst(two: Float, four: Float) {
+    private fun boardFirst(two: Float, four: Float, tray: Float = 0f, cloth: Float = 0f, cards: Float = 0f) {
         acts = RoomActs(route = {})
         rule.setContent { Page() }
         val m = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>().resources.displayMetrics
         val name = "${(m.widthPixels / m.density).toInt()}x${(m.heightPixels / m.density).toInt()}"
         val told = ArrayList<String>()
         fun side() = minOf(bounds("board").width, bounds("board").height) / dens()
-        for ((scene, t) in scenes()) if (t.status == "playing") {
-            grown.value = null; show(t)
+        for ((scene, t, people) in played()) {
+            grown.value = null; call = newCall(true, people = people); show(t)
             val plain = side(); val face = bounds("call-room").height / dens()
             shoot("board-$name-$scene")
             // The time of the call stood beside my name and left it nothing but three dots.
@@ -439,25 +454,50 @@ class TableRoomTest {
             val large = side()
             shoot("board-$name-$scene-large")
             told += "$scene: board $plain dp, faces $face dp; beside a large face $large dp"
-            val least = when (scene) { "homeward" -> two; "homeward-four" -> four; "beadfall" -> two; else -> 0f }
+            val least = when { t.kind == "words" -> cloth; t.kind == "vannam" -> cards; "four" in scene && people == 2 -> if (t.kind == "pairs") four * 0.95f else four; t.kind == "pairs" -> tray; else -> two }
+            assertTrue("$name $scene is asked for nothing", least > 0f)
             if (plain < least) told += "TOO SMALL: $scene wants $least dp"
             if (large < minOf(plain * 0.82f, plain - 29f)) told += "TOO SMALL beside a large face: $scene"
             whole("$name $scene", 96f)
         }
+        call = newCall(true)
         println("BOARD $name\n" + told.joinToString("\n"))
         assertTrue(told.joinToString("\n"), told.none { it.startsWith("TOO") })
     }
 
+    /**
+     * In a low picture, as with four people in the call, the plate with the name lay over the mouth. There it has one line, no more than a quarter of the
+     * picture (or as much as one line needs that can still be read), and the face stands higher than the middle.
+     */
+    private fun lowPlate() {
+        acts = RoomActs(route = {}); rule.setContent { Page() }; val wrong = ArrayList<String>()
+        for ((scene, t, people) in played()) {
+            call = newCall(true, people = people); show(t); shoot("plate-${letters}-$scene")
+            for (one in rule.onAllNodes(SemanticsMatcher("a face") { it.config.getOrNull(SemanticsProperties.TestTag) == "tile-face" }, true).fetchSemanticsNodes(false)) {
+                val tile = generateSequence(one) { it.parent }.first { n -> n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { "in the call" in it } }.boundsInRoot
+                if (tile.height >= 140 * dens()) continue
+                val plate = rule.onAllNodes(SemanticsMatcher("a plate") { it.config.getOrNull(SemanticsProperties.TestTag) == "tile-plate" }, true).fetchSemanticsNodes(false).map { it.boundsInRoot }.singleOrNull { tile.contains(it.center) }
+                if (plate == null) { wrong += "$scene: a face without a name"; continue }
+                val most = maxOf(tile.height / 4, 18.5f * dens())
+                if (plate.height > most + 1) wrong += "$scene: the plate is ${plate.height / dens()} dp high on a picture of ${tile.height / dens()}"
+                if (people > 2 && one.boundsInRoot.center.y > tile.center.y - 3 * dens()) wrong += "$scene: the face stands in the middle of its picture, behind the plate"
+            }
+        }
+        assertEquals(emptyList<String>(), wrong)
+    }
+    @Config(qualifiers = "w384dp-h800dp-xhdpi") @Test fun aLowPictureKeepsItsFace() = lowPlate()
+    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun aLowPictureKeepsItsFaceWithTheLargestLetters() { letters = 2f; lowPlate() }
+
     @Config(qualifiers = "w384dp-h800dp-xhdpi")
-    @Test fun theBoardComesFirst() = boardFirst(364f, 330f)
+    @Test fun theBoardComesFirst() = boardFirst(364f, 330f, 339f, 300f, 250f)
     @Config(qualifiers = "w360dp-h640dp-xhdpi")
-    @Test fun theBoardComesFirstOnASmallPhone() = boardFirst(255f, 200f)
+    @Test fun theBoardComesFirstOnASmallPhone() = boardFirst(255f, 200f, 240f, 200f, 150f)
     @Config(qualifiers = "w320dp-h568dp-xhdpi")
-    @Test fun theBoardComesFirstOnTheSmallestPhone() = boardFirst(180f, 130f)
+    @Test fun theBoardComesFirstOnTheSmallestPhone() = boardFirst(180f, 130f, 170f, 130f, 110f)
     @Config(qualifiers = "w892dp-h412dp-xhdpi")
-    @Test fun theBoardComesFirstLyingDown() = boardFirst(270f, 270f)
+    @Test fun theBoardComesFirstLyingDown() = boardFirst(270f, 270f, 260f, 250f, 250f)
     @Config(qualifiers = "w412dp-h915dp-xxhdpi", fontScale = 1.3f)
-    @Test fun theBoardComesFirstWithLargeText() = boardFirst(380f, 330f)
+    @Test fun theBoardComesFirstWithLargeText() = boardFirst(380f, 330f, 360f, 300f, 250f)
 
     /** With the largest letters in a call "Computer 4", "Other piece" and "Move here" ended in dots, and on the smallest phone the board was as large as a stamp. */
     private fun noWordCut(name: String, least: Float, scale: Float = 2f) {

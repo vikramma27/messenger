@@ -110,6 +110,9 @@ internal class Moment {
     var still by mutableStateOf(false)
     var letters by mutableStateOf(1f)
     var inCall by mutableStateOf(false)
+    /** How many are in the call, this person among them; with four a strip with the call's buttons stands above the faces. */
+    var people by mutableStateOf(2)
+    val grown = mutableStateOf<String?>(null)
     var clock by mutableStateOf<ClockNow?>(null)
     var mark by mutableStateOf<TurnMark?>(null)
     val sent = ArrayList<String>()
@@ -128,14 +131,14 @@ internal class Moment {
     fun Page() {
         val t = shown ?: return
         AppTheme(if (dark) Theme.DARK else Theme.LIGHT, letters, still) {
-            val grown = remember { mutableStateOf<String?>(null) }
-            val call = remember {
+            val call = remember(people) {
                 Call("c", "chat", false, true, "a0", "Contact", null, 0, true).apply {
                     stage = CallStage.ON; camera = true
                     seats += CallSeat("a1", "Contact", null).apply { device = 1; place = Place.ON; camera = true; picture = "a1"; level = 0.5f }
+                    for (i in 2 until people) seats += CallSeat("a$i", names[i], null).apply { device = 1; place = Place.ON; camera = true; picture = "a$i" }
                 }
             }
-            val ui = if (inCall) CallRoomUi(setOf("a0", "a1"), grown, { cards, wide, m -> CallRoom(call, Me("a0", "Local User", null) { "a0" }, cards, wide, grown, RoomActs(), m) }) { true } else null
+            val ui = if (inCall) CallRoomUi((0 until people).map { "a$it" }.toSet(), grown, { cards, wide, m -> CallRoom(call, Me("a0", "Local User", null) { "a0" }, cards, wide, grown, RoomActs(route = {}), m) }) { true } else null
             val cards = remember(t.id) { mutableStateOf<List<SeatChip>>(emptyList()) }
             val reel = rememberReel(t)
             CompositionLocalProvider(
@@ -213,6 +216,7 @@ class MomentsTest {
             java.io.File("build/shots/moments/sheets/${five[0]}.jpg").outputStream().use { sheet.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, it) }
         }
     }
+    private fun box(tag: String) = rule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
     private fun load(name: String) = android.graphics.BitmapFactory.decodeFile("build/shots/moments/$name.png")
     private fun has(tag: String) = rule.onAllNodes(hasTestTag(tag), useUnmergedTree = true).fetchSemanticsNodes(false).isNotEmpty()
     private fun said(): List<String> = rule.onAllNodes(SemanticsMatcher("any") { true }).fetchSemanticsNodes(false)
@@ -472,6 +476,73 @@ class MomentsTest {
     @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun theWayOnIsInSightOnTheSmallestPhoneWithTheLargestLetters() { on.letters = 2f; begin(); wayOn() }
     @Config(qualifiers = "w412dp-h892dp-xhdpi") @Test fun theWayOnIsInSight() { begin(); wayOn() }
     @Config(qualifiers = "w740dp-h360dp-xhdpi") @Test fun theWayOnIsInSightLyingDown() { on.letters = 1.3f; begin(); wayOn() }
+
+    // ---- the end in a call
+
+    /** Every game with [n] people in the call: in the middle of it, and at its end. */
+    private fun called(n: Int): List<Triple<String, Table, Table>> {
+        val m = Moment.games.toMap(); val e = ends.toMap(); fun roses(seats: Int) = ends.first { it.first.startsWith("rose") && it.second.seats!!.size == seats }.second
+        fun all(t: Table) = t.copy(seats = t.seats!!.mapIndexed { i, s -> s.copy(account = "a$i", bot = false, online = true) })
+        return if (n == 2) listOf(
+            Triple("homeward", all(BoardLooksTest().homeward().toMap().getValue("ludo-start")), ends.first { it.second.kind == "ludo" && it.second.seats!!.size == 2 }.second), Triple("beadfall", m.getValue("beadfall"), ends.first { it.second.kind == "beads" }.second),
+            Triple("rosewood", m.getValue("rosewood"), roses(2)), Triple("hemline", m.getValue("hemline"), e.getValue("boxes-won")), Triple("twofold", m.getValue("twofold"), e.getValue("pairs-draw")), Triple("words", m.getValue("fourwords"), e.getValue("four-two")),
+            Triple("shades", m.getValue("shades"), ends.first { it.second.kind == "vannam" }.second), Triple("hushword", m.getValue("hushword"), ends.first { it.second.kind == "words" && !it.second.fourWords }.second),
+        ) else listOf(
+            Triple("homeward", m.getValue("homeward"), fourHome), Triple("rosewood", all(rose("four").after), roses(4)), Triple("hemline", Quilt(4).play { edges.count { it >= 0 } >= 34 && turn == 0 }.table(id = "h4", bots = false), e.getValue("boxes-four")),
+            Triple("twofold", all(Trays.table(4, seats = 4, n = 24, pairs = listOf(0 to 0, 1 to 1, 5 to 2))), all(Trays.table(12, seats = 4, n = 24, pairs = Trays.shared(24, listOf(0, 1, 0, 2, 3)), over = true)).let { it.copy(duels = met(it)) }),
+            Triple("words", Woven.table(72, Woven.game(Woven.MIDDLE, people = 4), people = 4), all(Woven.table(504, Woven.game(Woven.END, over = true, people = 4), people = 4)).let { it.copy(duels = met(it)) }),
+        )
+    }
+
+    /** The owner's rule for the end of a game in a call: one sees the game first, and still sees who one plays with. Measured, not looked at. */
+    private fun together() {
+        on.inCall = true; begin(); val wrong = ArrayList<String>(); val told = ArrayList<String>(); val dp = rule.density.density
+        for (n in listOf(2, 4)) for ((name, _, t) in called(n)) {
+            on.people = n; on.grown.value = null; sit(t); val what = "$n in the call, $name"
+            val stage = box("stage"); val faces = box("call-room"); val page = stage.right.coerceAtLeast(faces.right); val lying = faces.left > stage.left + 1
+            val board = box("board-small"); val whole = rule.onNodeWithTag("board-small", useUnmergedTree = true).fetchSemanticsNode().size
+            told += "$what: board ${whole.width / dp} x ${whole.height / dp} dp, seen ${board.height / dp}; faces ${faces.height / dp} dp; page ${page / dp}"
+            if (!lying && whole.width < page * 0.55f) wrong += "$what: the board is ${whole.width / dp} dp wide on a page of ${page / dp}"
+            if (board.height < whole.height * 0.6f) wrong += "$what: of the board ${board.height / dp} dp are seen, of ${whole.height / dp}"
+            if (!lying) { val all = stage.bottom - faces.top; val most = maxOf(all * 0.18f, 122 * dp); if (faces.height < 95 * dp || faces.height > most + dp) wrong += "$what: the faces have ${faces.height / dp} dp of ${all / dp}" }
+            fun touched(label: String) = rule.onAllNodes(SemanticsMatcher(label) { it.config.getOrNull(SemanticsActions.OnClick)?.label == label }).fetchSemanticsNodes(false)
+            val keys = if (n == 2) listOf("Mute", "Stop video", "Sound from the phone", "End the call").map { l -> touched(l).singleOrNull()?.boundsInRoot.also { if (it == null) wrong += "$what: no $l" } }.filterNotNull() else emptyList()
+            for ((i, k) in keys.withIndex()) {
+                if (k.width < 30 * dp || k.height < 30 * dp || k.left < faces.left - 1 || k.right > faces.right + 1 || k.top < faces.top - 1 || k.bottom > faces.bottom + 1) wrong += "$what: a button of the call has $k in $faces"
+                for (o in keys.drop(i + 1)) if (k.deflate(1f).overlaps(o.deflate(1f))) wrong += "$what: two buttons of the call lie on each other"
+            }
+            val again = rule.onAllNodes(hasText("Play again"), useUnmergedTree = true).fetchSemanticsNodes(false).singleOrNull()
+            if (again == null || again.boundsInRoot.height < again.size.height - 1 || again.boundsInRoot.bottom > stage.bottom + 1) { wrong += "$what: the way on is ${again?.boundsInRoot}"; continue }
+            val parts = listOf("the faces" to faces, "the board" to board, "the way on" to box("way-on"))
+            for ((i, a) in parts.withIndex()) for (b in parts.drop(i + 1)) if (a.second.deflate(1f).overlaps(b.second.deflate(1f))) wrong += "$what: ${a.first} and ${b.first} lie on each other"
+        }
+        println("TOGETHER\n" + told.joinToString("\n")); assertTrue((wrong + told).joinToString("\n"), wrong.isEmpty())
+    }
+    @Config(qualifiers = "w384dp-h800dp-xhdpi") @Test fun atTheEndTheGameComesFirst() = together()
+    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun atTheEndTheGameComesFirstOnTheSmallestPhone() = together()
+    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun atTheEndTheGameComesFirstOnTheSmallestPhoneWithTheLargestLetters() { on.letters = 2f; together() }
+    @Config(qualifiers = "w892dp-h412dp-xhdpi") @Test fun atTheEndTheGameComesFirstLyingDown() = together()
+    @Config(qualifiers = "w800dp-h1280dp-mdpi") @Test fun atTheEndTheGameComesFirstOnATablet() = together()
+
+    /** The faces give way once, when the last move has been seen, without a jump; a touched face still grows, and the next game opens the room again. */
+    @Config(qualifiers = "w412dp-h915dp-xhdpi") @Test fun theFacesGiveWayAtTheEnd() {
+        on.inCall = true; begin(); val t = ends.toMap().getValue("boxes-won"); sit(t.running()); val high = { box("call-room").height / rule.density.density }; val open = high()
+        on.shown = t; val seen = ArrayList<Float>(); for (k in 0..900) { rule.waitForIdle(); rule.mainClock.advanceTimeByFrame(); seen += high(); if (!has("end-show")) assertEquals("the last move is still seen", open, high(), 0.6f) else if (seen.size > 40 && seen.takeLast(30).distinct().size == 1) break }
+        val low = high(); assertTrue("from $open to $low", low < open * 0.8f && low >= 96f)
+        assertTrue("it never opens on the way", seen.zipWithNext().all { (a, b) -> b <= a + 0.6f }); assertTrue("it slides: ${seen.distinct()}", seen.distinct().size > 8)
+        repeat(20) { pass(500) }; assertEquals("and stays", low, high(), 0.6f); val board = box("board-small").width
+        on.grown.value = "a1"; pass(900); assertTrue("a touched face grows", high() > low * 1.2f); assertTrue("the way on stays", box("way-on").bottom <= box("stage").bottom + 1)
+        on.grown.value = null; pass(900); assertEquals(low, high(), 0.6f); assertEquals(board, box("board-small").width, 1f)
+        on.shown = t.running().copy(id = "next"); pass(1_500); assertEquals("open for the next game", open, high(), 0.6f)
+    }
+
+    private fun faces(prefix: String, n: Int, only: Set<String>? = null) { on.people = n; for ((name, play, end) in called(n)) if (only == null || name in only) { sit(play); shot("e-$prefix-$n-$name-1-play"); sit(end); shot("e-$prefix-$n-$name-2-end") } }
+    @Config(qualifiers = "w412dp-h892dp-xhdpi") @Test fun everyGameInACallOfTwo() { on.inCall = true; begin(); faces("day", 2) }
+    @Config(qualifiers = "w412dp-h892dp-xhdpi") @Test fun everyGameInACallOfFour() { on.inCall = true; begin(); faces("day", 4) }
+    @Config(qualifiers = "w412dp-h892dp-xhdpi") @Test fun threeGamesInACallByNight() { on.inCall = true; on.dark = true; begin(); faces("night", 2, setOf("homeward", "words")); faces("night", 4, setOf("hemline")) }
+    @Config(qualifiers = "w892dp-h412dp-xhdpi") @Test fun aCallLyingDown() { on.inCall = true; begin(); faces("land", 2, setOf("rosewood")); faces("land", 4, setOf("hemline")) }
+    @Config(qualifiers = "w800dp-h1280dp-mdpi") @Test fun aCallOnATablet() { on.inCall = true; begin(); faces("tablet", 2, setOf("rosewood")); faces("tablet", 4, setOf("homeward")) }
+    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun aCallOnTheSmallestPhone() { on.inCall = true; begin(); faces("small", 2, setOf("homeward", "words")); faces("small", 4, setOf("hemline")) }
 
     /** Of three and more, only those one has played with before have a line, and there is nothing at all when nobody is. */
     @Test fun onlyWhoeverOneHasPlayedWithBeforeHasALine() {
