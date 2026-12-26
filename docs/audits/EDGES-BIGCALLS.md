@@ -108,3 +108,42 @@ A list from an earlier project (26 December 2026). What other lists cover alread
 | One line is much slower than the others | the rate follows it down to half of the best, not further | new | `OnceTest.theRateFollowsTheSlowerLineButNotBelowHalf` |
 | People come and go while it films | everybody gets pictures they can read, and there is no second encoder left over | new | `OnceTest.peopleComeAndGoWhileItFilms` |
 | Heat and battery in a long call of many | less work than an encoder for each | better possible | PHONE: a virtual phone has neither a chip for pictures nor a battery |
+
+## A phone that passes on for two others
+
+The part by itself (`calls/Passer.kt`), with pretended phones and real UDP ports.
+
+| Case | What happens now | Verdict | What was done |
+|---|---|---|---|
+| Two people of a call find no way to each other, a third reaches both | the third passes their sealed packets on, byte for byte, in both directions; WebRTC only sees one more address | new | `PasserTest.whatOneSaysReachesTheOtherByteForByte` |
+| Both look for a way at the same moment, with five others who reach one or both of them | both end up with the same helper, and nobody else is kept busy | new | `PasserTest.bothSeekAtOnceAndMeetAtTheSamePhone` |
+| Only one of the two looks for a way | nothing is passed on until the other one looks too; then it goes at once | new | `PasserTest.oneWaitsUntilTheOtherSeeksToo` |
+| The questions or the answers are lost | asked again after half a second, one, then every two | new | `PasserTest.lostQuestionsAreAskedAgain` |
+| A line that loses every third packet | the way stays | new | `PasserTest.aLineThatLosesEveryThirdPacketIsEnough` |
+| Nobody answers for ten minutes | asked less and less often, at most once a minute | new | `PasserTest.withoutAnAnswerItIsAskedLessAndLess` |
+| Whoever passes on leaves the call | the next one takes over and WebRTC keeps its port; with nobody left the address is taken back after a few seconds | new | `PasserTest.whenWhoPassesOnLeavesTheNextTakesOver` |
+| Whoever passes on falls silent (the app hangs, the line is gone) | noticed after five seconds, the next one takes over | new | `PasserTest.whenWhoPassesOnFallsSilentTheNextTakesOver` |
+| Only one of the two loses the helper | the other one follows to the next helper | new | `PasserTest.whenOnlyOneOfTheTwoLosesItBothMove` |
+| A helper on mobile data or with a low battery | says no and is asked again later | new | `PasserTest.whoDoesNotWantToIsNotUsed` |
+| A helper gets a low battery while it helps | stops within a second and says so to both; the next one takes over | new | `PasserTest.whoNoLongerWantsToSaysSoToBoth` |
+| Nobody reaches both | no way and no address; as soon as somebody reaches both it goes | new | `PasserTest.withNobodyWhoReachesBothThereIsNoWay` |
+| Somebody is reached only through a third phone | never counts as reached: nothing is passed on twice | new | `PasserTest.whoIsReachedThroughSomebodyIsNotReached` |
+| More comes than 300 kbit/s | the rest is dropped, for each pair and each direction by itself | new | `PasserTest.theLimitHoldsInEachDirection` |
+| Voice and picture together are too much | the picture loses packets, the voice none | new | `PasserTest.whenItIsTooMuchTheVoiceGoesFirst` |
+| Three pairs ask the same phone | two are helped, the third hears no; when a place is free it gets it | new | `PasserTest.onePhoneHelpsTwoPairsAndNotAThird` |
+| Broken, foreign, forged or too large packets | dropped; nobody can speak for somebody else, and nothing of it reaches WebRTC | new | `PasserTest.brokenAndForgedPacketsChangeNothing` |
+| Somebody asks who is not in the call, or is asked for | gets no word, and nobody gets a way to them | new | `PasserTest.whoIsNotInTheCallIsNeverServed` |
+| Another device in the network sends to the port | dropped: only this phone's own addresses count | new | `PasserTest.aPacketFromAnotherAddressIsDropped` |
+| The phone has Wi-Fi and mobile data at once | WebRTC tries both; every answer goes to the port that asked, sound to the one in use | new | `PasserTest.anAnswerGoesToThePortThatAsked` |
+| The network changes and the address of the port is gone | a new port at the new address, the old one is closed; the other end notices nothing | new | `PasserTest.thePortFollowsTheNetwork` |
+| The phone has no address, or Android does not say it | the call is told that there is no way, and it is tried again | new | `PasserTest.aPhoneWithoutAnAddressSaysSo` |
+| Which address is taken | one of a network that is up, never the loopback one, the older kind first | new | `PasserTest.theAddressesOfThisComputer` |
+| WebRTC has no port of that kind of address | after ten seconds the other kind is taken | new | `PasserTest.whenWebrtcIsNotHeardTheOtherKindOfAddressIsTried` |
+| An app that does not know this is in the call | it gets a few hellos in two minutes and is asked for nothing | new | `PasserTest.anOlderAppIsNotPestered` |
+| A direct way is found, and later lost again | the port is closed and the helper is free; the next time there is a new address, also when both come in one breath | new | `PasserTest.whoIsDroppedCanBeSoughtAgain` |
+| The own name, none, or one that is too long | ignored | new | `PasserTest.namesThatCannotBeAreIgnored` |
+| The line breaks in the middle of sending | that packet is lost, the rest goes on | new | `PasserTest.aLineThatBreaksWhileSendingEndsNothing` |
+| Two hundred thousand packets at once | one thread and a fixed number of waiting packets, the rest is dropped; afterwards it works as before | new | `PasserTest.aFloodNeedsNoMoreRoomAndNoMoreThreads` |
+| The call ends | the others hear it, every port is free, the thread has ended, later calls do nothing | new | `PasserTest.closingGivesEverythingBackAndTellsTheOthers` |
+| Calls from many threads, and closed by several at once | nothing hangs, nothing is left over | new | `PasserTest.callsFromManyThreadsAtOnce` |
+| Two real networks that do not let phones reach each other, and a third phone | WebRTC takes the port as one more address of the other one | new | PHONE: needs such networks and the real WebRTC; here WebRTC is a pretended UDP port |
