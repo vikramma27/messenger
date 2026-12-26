@@ -124,7 +124,7 @@ class Call(val id: String, val chat: String, val group: Boolean, val mine: Boole
     internal var asked = false
     internal val filmless get() = offWifi || reserve
     /** What the note says of who does not see this phone. */
-    internal var unseen = ""
+    internal var blind = ""
     /** It filmed when the call was put on hold, and films again afterwards. */
     internal var filmed = false
     /** "Call again" was tapped on the last page: it stays until the new call begins or the person closes it (whom to ring may be asked first). */
@@ -564,8 +564,8 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
 
     private fun unseen(c: Call) {
         val words = unseenWords(c)
-        if (c.note.isEmpty() || c.note == c.unseen) c.note = words
-        c.unseen = words
+        if (c.note.isEmpty() || c.note == c.blind) c.note = words
+        c.blind = words
     }
 
     private fun onlyVoice() = e.settings.value.callWifi && runCatching { e.media.metered() }.getOrDefault(false)
