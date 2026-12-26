@@ -321,7 +321,8 @@ class CallWordsTest {
             show(c, theme, scale); rule.see("Weak connection, picture paused"); rule.shot("paused-theirs-$name-$look"); good("$name $look theirs")
             // my line is weak
             val d = call().also { it.seats[0].unsent = true; it.note = unseenWords(it) }
-            show(d, theme, scale); rule.see("Weak connection. Contact hears you, but your picture is paused."); rule.see("End")
+            show(d, theme, scale); val said = rule.see("Weak connection. Contact hears you, but your picture is paused.").fetchSemanticsNode().boundsInRoot.top; rule.see("End")
+            clear("own-small", said, name)
             assertTrue("my own picture says it too", shown("own-paused")); rule.shot("paused-mine-$name-$look"); good("$name $look mine")
             // both on mobile data: no camera at all
             val w = call().also { it.camera = false; it.offWifi = true; it.note = ON_WIFI; it.seats[0].camera = false }
@@ -329,8 +330,11 @@ class CallWordsTest {
             val g = call(group = true, more = 2).also { it.seats[1].camera = false; it.seats[1].rests = true; it.seats[2].unsent = true; it.note = unseenWords(it) }
             show(g, theme, scale); val note = rule.see("Weak connection. Host hears you, but your picture is paused.").fetchSemanticsNode().boundsInRoot.top; rule.shot("paused-group-$name-$look"); good("$name $look group")
             for (who in listOf("Host", "You")) rule.onAllNodes(hasText(who), true).fetchSemanticsNodes().let { all -> assertTrue("$who stands whole above the buttons, $name: ${all.map { it.boundsInRoot }}, the notice at $note", all.isNotEmpty() && all.all { it.boundsInRoot.bottom <= note - 20 }) }
+            clear("face-guest0", note, name)
         }
     }
+    /** What carries this [tag] is there, and ends above the panel whose first words stand at [note]. */
+    private fun clear(tag: String, note: Float, name: String) = rule.onAllNodes(hasTestTag(tag), true).fetchSemanticsNodes(false).map { it.boundsInRoot }.let { all -> assertTrue("$tag stands whole above the buttons, $name: $all, the notice at $note", all.isNotEmpty() && all.all { it.bottom <= note - 20 }) }
     private fun good(at: String) = assertEquals(at, emptyList<String>(), rule.stumbles())
 
     @Config(qualifiers = "w412dp-h892dp-xhdpi") @Test fun aPausedPictureIsSaid() = paused("phone")
