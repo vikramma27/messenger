@@ -7,7 +7,7 @@ from emu import sh, see, tap, tapif, shot, words, nodes, find
 from e2e import A, B, home, front, maybe, down, press, ring, callpage
 from games import play as page, start_game, at, keys, side, alone_again
 import games
-from proofs import aside
+from proofs import _pinned, _small, aside
 
 LIST = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'cloud', 'src', 'games', 'wordlist.ts'), encoding='utf-8').read()
 def cut(name): s = ''.join(re.findall(r'[a-z]+', re.search(name + r'\s*(?::[^=]*)?=(.*?);', LIST, re.S)[1])); return [s[i:i + 5] for i in range(0, len(s), 5)]
@@ -343,6 +343,15 @@ def call():
                 if got and write(got[1], got[2]): send(); time.sleep(.6); shot(f'f-call-{k}{"a" if p == A else "b"}'); time.sleep(2.2)
         faces = [w for w in words() if 'in the call' in w]; print('at the table:', faces); assert len(faces) >= 2, 'a face is missing'
         loom, c, w = look(); high = emu.high(); assert len(c) == 4 and all(x[1][3] <= high for x in c.values()), c
+        # Whose is the small window over the board? Never that of the app whose table is in sight; and with the other app's small window forbidden there is none.
+        for p, o in ((A, B), (B, A)):
+            front(p); time.sleep(2); print('small windows with', p, 'in front:', _pinned()); assert not _small(p), f'{p} shows its table and its own small window'
+        try:
+            for p, o in ((A, B), (B, A)):
+                sh(f'cmd appops set {o} PICTURE_IN_PICTURE ignore'); front(o); time.sleep(2); front(p); time.sleep(3); shot(f'f-call-alone-{"a" if p == A else "b"}'); assert not _pinned(), f'a small window that is not the other app\'s: {_pinned()}'
+                sh(f'cmd appops set {o} PICTURE_IN_PICTURE allow')
+        finally:
+            for o in (A, B): sh(f'cmd appops set {o} PICTURE_IN_PICTURE allow', ok=False)
         for p in (A, B): front(p); time.sleep(1); aside(); stop()
         for p in (A, B): front(p); time.sleep(1); aside(); see('Play again' if p == A else 'another round', 30); down('placed', 4); time.sleep(1); shot(f'f-call-end-{"a" if p == A else "b"}'); w = words(); assert any('placed' in x for x in w) and any(re.search(r'in the call|On\s+hold', x) for x in w), w # between the two words stands a space that does not break
     finally:
