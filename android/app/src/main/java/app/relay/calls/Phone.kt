@@ -150,7 +150,7 @@ class PhoneOutside(private val graph: Graph) : Calls.Outside {
         val b = begin(c, Notifier.ONGOING, name, look, public).setContentText("Calling while you are in a call")
         b.call(listOf(Press("Decline", tell(CallService.WAIT_DECLINE), Press.Kind.NO, R.drawable.ic_call_end), Press("Answer", swap, Press.Kind.YES, if (c.video) R.drawable.ic_videocam else R.drawable.ic_call_fill)))
             .setFullScreenIntent(page(""), false).setStyle(incoming(person(name, look), CallService.WAIT_DECLINE, swap))
-        if (!public) b.setPublicVersion(beside(c, "", Look(), true))
+        if (!public) b.setPublicVersion(beside(c, "", look.nobody ?: Look(), true))
         return b.build()
     }
 
@@ -359,11 +359,15 @@ class PhoneOutside(private val graph: Graph) : Calls.Outside {
         return build(c, name, look(c, hide), seen = seen)
     }
 
-    /** Colour and picture of a caller; [icon] is for the data that Android reads. Empty for somebody whose name is not said. */
-    internal class Look(val dye: Int = 0, val face: Face? = null, val icon: IconCompat? = null)
+    /** Colour and picture of a caller; [icon] is for the data that Android reads. [nobody]: the same for a locked screen, where it is not said who calls. */
+    internal class Look(val dye: Int = 0, val face: Face? = null, val icon: IconCompat? = null, val nobody: Look? = null)
     private suspend fun look(c: Call, hide: Boolean): Look {
-        val e = graph.engine; val id = if (hide) "" else c.chat; val ref = if (hide) null else c.avatar
-        return withContext(Dispatchers.IO) { Look(Looks.of(e.dao.looksFlow().first()).dye(id), graph.notifier.portrait(e, ref, id, c.group), graph.notifier.face(e, ref, id, c.group)) }
+        val e = graph.engine
+        return withContext(Dispatchers.IO) {
+            val looks = Looks.of(e.dao.looksFlow().first())
+            suspend fun of(ref: String?, id: String, nobody: Look?) = Look(looks.dye(id), graph.notifier.portrait(e, ref, id, c.group), graph.notifier.face(e, ref, id, c.group), nobody)
+            of(null, "", null).let { if (hide) Look(it.dye, it.face, it.icon, it) else of(c.avatar, c.chat, it) }
+        }
     }
 
     private fun page(act: String) = PendingIntent.getActivity(app, act.hashCode(), Calls.intent(app, act), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
@@ -396,10 +400,10 @@ class PhoneOutside(private val graph: Graph) : Calls.Outside {
             b.setColorized(true).setStyle(NotificationCompat.CallStyle.forOngoingCall(who, tell(CallService.END)).setDeclineButtonColorHint(Day.danger.toArgb()).setIsVideo(c.video))
             if (runs) b.setUsesChronometer(true).setWhen(c.answeredAt).setShowWhen(true)
             val end = Press("End", tell(CallService.END), Press.Kind.NO, R.drawable.ic_call_end)
-            b.call(if (c.sharing) listOf(Press("Stop sharing", tell(CallService.STOP_SHARING)), end) else listOf(end), if (runs) SystemClock.elapsedRealtime() - (System.currentTimeMillis() - c.answeredAt) else 0)
+            b.call(if (c.sharing) listOf(Press("Stop sharing", tell(CallService.STOP_SHARING)), end) else listOf(end), if (runs) SystemClock.elapsedRealtime() - (System.currentTimeMillis() - c.answeredAt) else null)
             if (c.sharing) b.addAction(R.drawable.ic_close, "Stop sharing", tell(CallService.STOP_SHARING))
         }
-        if (!public) b.setPublicVersion(build(c, "", Look(), true, seen))
+        if (!public) b.setPublicVersion(build(c, "", look.nobody ?: Look(), true, seen))
         return b.build()
     }
 }

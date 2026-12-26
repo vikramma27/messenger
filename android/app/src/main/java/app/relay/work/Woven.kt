@@ -71,7 +71,7 @@ class Woven(private val app: Context, channel: String) : NotificationCompat.Buil
     private var way = false
     private var talk = false
     private var call: List<Press>? = null
-    private var since = 0L
+    private var since: Long? = null
 
     override fun setContentTitle(title: CharSequence?): Woven { this.title = title ?: ""; super.setContentTitle(title); return this }
     override fun setContentText(text: CharSequence?): Woven { words = text; super.setContentText(text); return this }
@@ -102,8 +102,8 @@ class Woven(private val app: Context, channel: String) : NotificationCompat.Buil
     fun line(who: CharSequence?, words: CharSequence, dye: Int): Woven { lines += Line(who, words, dye); return this }
     fun picture(b: Bitmap?): Woven { picture = b; return this }
 
-    /** A call with its own buttons; [since]: the time by the phone's running clock at which it was answered. */
-    fun call(all: List<Press>, since: Long = 0): Woven { call = all; this.since = since; return this }
+    /** A call with its own buttons; [since]: the time by the phone's running clock at which it was answered, if its clock runs. */
+    fun call(all: List<Press>, since: Long? = null): Woven { call = all; this.since = since; return this }
 
     override fun build(): Notification {
         // The look must never cost the message: whatever fails here, Android's own look says the same.
@@ -129,7 +129,7 @@ class Woven(private val app: Context, channel: String) : NotificationCompat.Buil
         val keys = call
         if (keys != null) {
             if (Build.VERSION.SDK_INT >= 31) return // there Android draws calls itself and takes no other content
-            setCustomContentView(ring(keys, R.layout.woven_call_small)); setCustomBigContentView(ring(keys, R.layout.woven_call)); setCustomHeadsUpContentView(ring(keys, R.layout.woven_call))
+            setCustomContentView(ring(keys, R.layout.woven_call_small)); setCustomBigContentView(ring(keys, R.layout.woven_call, true)); setCustomHeadsUpContentView(ring(keys, R.layout.woven_call))
             return
         }
         setCustomContentView(paper(content(Size.SMALL))); setCustomBigContentView(paper(content(Size.LARGE))); setCustomHeadsUpContentView(paper(content(Size.DOWN)))
@@ -204,14 +204,17 @@ class Woven(private val app: Context, channel: String) : NotificationCompat.Buil
         for (x in all) addView(R.id.woven_presses, views(R.layout.woven_key).apply { setImageViewResource(R.id.woven_press, x.icon); setContentDescription(R.id.woven_press, x.word); setOnClickPendingIntent(R.id.woven_press, x.go) })
     }
 
-    private fun ring(all: List<Press>, layout: Int) = views(layout).apply {
+    private fun ring(all: List<Press>, layout: Int, tall: Boolean = false) = views(layout).apply {
         val small = layout == R.layout.woven_call_small
         head(this, null, false, 84)
         setInt(R.id.woven_cloth, "setImageLevel", dye)
         val room = !(small && scale > 1.35f)
-        show(R.id.woven_words, room && since == 0L && !words.isNullOrEmpty()); setTextViewText(R.id.woven_words, words ?: "")
-        show(R.id.woven_clock, room && since > 0)
-        setChronometer(R.id.woven_clock, if (since > 0) since else SystemClock.elapsedRealtime(), words?.let { it.toString().replace("%", "%%") + " · %s" }, since > 0)
+        val from = since
+        // Letters larger than those of the name would leave no room for what the call is.
+        if (scale > 1.35f) { for (id in listOf(R.id.woven_words, R.id.woven_clock)) setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_DIP, 20f); if (tall) setInt(R.id.woven_words, "setMaxLines", 2) }
+        show(R.id.woven_words, room && from == null && !words.isNullOrEmpty()); setTextViewText(R.id.woven_words, words ?: "")
+        show(R.id.woven_clock, room && from != null)
+        setChronometer(R.id.woven_clock, from ?: SystemClock.elapsedRealtime(), words?.let { it.toString().replace("%", "%%") + " · %s" }, from != null)
         keys(this, all)
     }
 

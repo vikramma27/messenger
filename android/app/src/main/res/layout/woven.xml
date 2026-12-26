@@ -152,6 +152,7 @@
     <!-- The edge of the first button stands under the edge of the face: the room around each button is taken back at both ends. -->
     <LinearLayout
         android:id="@+id/woven_presses"
+        android:baselineAligned="false"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginEnd="-4dp"
