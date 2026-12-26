@@ -9,6 +9,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.platform.app.InstrumentationRegistry
 import app.relay.core.Bond
@@ -77,5 +78,24 @@ class SharesTest : FilmBench() {
         waits("it is told, with a way back") { there("Open it again") }; assertTrue("the second one keeps its page", shown("the second text")); assertEquals(0, count("the first text"))
         rule.work { e.tx { put(contact(other.id)!!.copy(bond = Bond.FRIEND)) } }; rule.onNode(hasText("Open it again")).performClick()
         page("the first text"); rests()
+    }
+    // ---- the same for other work that ends late: it leads nowhere when another page is in front by then
+
+    private fun tick() = rule.onAllNodes(hasText("Contact") and hasClickAction() and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox)).onFirst().performTouchInput { down(center); up() }
+    /** Something is shared while the engine still works; then the work ends. */
+    private fun meanwhile(press: () -> Unit, done: () -> Boolean) {
+        val go = busy(); press(); frames(100); share("the second text"); page("the second text"); frames(500); go()
+        waits("the work is done") { done() }; frames(1_000)
+        assertTrue("the page that came meanwhile stays. There is: ${rule.words()}", there("Send to") && shown("the second text")); rests()
+    }
+    @Test fun forwardingThatEndsLateDoesNotTakeThePageThatCameMeanwhile() {
+        ready(); val guid = rule.work { stored("Yes!").guid }; rule.runOnUiThread { rule.activity.nav!!.go(app.relay.ui.Page.Forward(listOf(guid))) }
+        waits("the page to forward") { there("Forward to") }; frames(500); tick(); frames(64)
+        meanwhile({ rule.onNode(hasText("Forward") and hasClickAction()).performClick() }) { count("Yes! I take the early train.") == 2 }
+    }
+    @Test fun aGroupThatIsMadeLateDoesNotTakeThePageThatCameMeanwhile() {
+        ready(); rule.runOnUiThread { rule.activity.nav!!.go(app.relay.ui.Page.NewGroup()) }
+        waits("the page of a new group") { there("New group") }; frames(500); rule.onNode(hasSetTextAction()).performTextReplacement("Weekend"); frames(64); tick(); frames(64)
+        meanwhile({ rule.onNode(hasText("Create") and hasClickAction()).performClick() }) { rule.work { e.tx { chats() }.any { it.title == "Weekend" } } }
     }
 }
