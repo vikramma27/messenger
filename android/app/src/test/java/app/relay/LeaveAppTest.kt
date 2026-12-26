@@ -51,6 +51,16 @@ class LeaveAppTest {
         rule.runOnUiThread { rule.activity.nav!!.talk(g) }; rule.see("You left the group quietly. Only admins see this."); rule.shot("leave-line")
     }
 
+    /** Who is out hears nothing more of the group: how many are in it now, nobody told this phone. */
+    @Test fun whoIsOutIsNotToldHowManyAreInIt() {
+        val g = theirs(); rule.runOnUiThread { rule.activity.nav!!.talk(g) }; rule.see("3 members · Encrypted")
+        rule.work { other.e.chats.removePerson(g, app.phone.id); until("out") { e.dao.chat(g)?.left == true } }
+        rule.see("Not a member any more"); rule.shot("out-chat")
+        assertTrue("the chat: ${rule.words()}", rule.words().none { "2 members" in it || "3 members" in it })
+        rule.runOnUiThread { rule.activity.nav!!.home(); rule.activity.nav!!.go(Page.Info(g)) }; rule.see("Not a member any more"); rule.shot("out-info")
+        assertTrue("its page: ${rule.words()}", rule.words().none { "2 members" in it.lowercase() || "3 members" in it.lowercase() })
+    }
+
     @Test fun toldToEverybody() {
         val g = theirs(); ask(g); rule.tap("Leave quietly"); rule.see("Everybody sees a line in the chat."); rule.shot("leave-ask-loud"); rule.tap("Leave")
         rule.work { until("both have a line") { listOf(other, third).all { it.notices(g) == 1 } } }
