@@ -329,11 +329,11 @@ private class RtcWire(private val factory: PeerConnectionFactory, voice: AudioTr
         if (at != null && described) pc.addIceCandidate(candidate(at))
     }
     /** Whether sound goes that way now. */
-    private fun passed(all: Collection<org.webrtc.RTCStats>): Boolean {
+    private fun passed(all: Collection<org.webrtc.RTCStats>): Boolean? {
         val at = aside ?: return false
         val by = all.associateBy { it.id }
-        val pair = (all.firstOrNull { it.type == "transport" }?.members?.get("selectedCandidatePairId") as? String)?.let { by[it] } ?: return false
-        val theirs = (pair.members["remoteCandidateId"] as? String)?.let { by[it] }?.members ?: return false
+        val pair = (all.firstOrNull { it.type == "transport" }?.members?.get("selectedCandidatePairId") as? String)?.let { by[it] } ?: return null
+        val theirs = (pair.members["remoteCandidateId"] as? String)?.let { by[it] }?.members ?: return null
         return (theirs["port"] as? Number)?.toInt() == at.port && (theirs["ip"] ?: theirs["address"]).let { it == null || it == at.address.hostAddress?.substringBefore('%') }
     }
 
