@@ -108,7 +108,7 @@ Variables in `wrangler.jsonc` (strings). Secrets are set with `wrangler secret p
 | `PAIR_LIFE_MS`, `PAIR_WAIT_MS` | 300000, 25000 | Pairing box |
 | `NO_LIMITS`, `TEST_HOOKS` | false | Tests and the local dev server only |
 | secrets `ADMIN_TOKEN` | none | Admin door; absent means `/admin/*` is 404 |
-| secrets `EXPRESSTURN_USERNAME`, `EXPRESSTURN_PASSWORD` | none | The first relay (free.expressturn.com, ports 3478 and 3480, UDP and TCP). One fixed name and password: `/v1/turn` gives them to signed-in accounts only; they stand in no log. After a leak: a new password in its dashboard, the secret set again, the service deployed |
+| secrets `EXPRESSTURN_USERNAME`, `EXPRESSTURN_PASSWORD` | none | The first relay (free.expressturn.com, port 3478, UDP and TCP). One fixed name and password: `/v1/turn` gives them to signed-in accounts only; they stand in no log. After a leak: a new password in its dashboard, the secret set again, the service deployed |
 | secret `METERED_SECRET_KEY` | none | The reserve for voice calls that find no way: `/v1/turn?reserve=1`. The key itself never leaves the service; phones get a credential that ends after two days |
 | secrets `TURN_KEY_ID`, `TURN_KEY_TOKEN` | none | Cloudflare Realtime TURN, used when there is no ExpressTURN; without any relay `/v1/turn` returns STUN only |
 | secret `FCM_KEY` | none | Google's key for waking phones; without it `PUT /v1/wake` answers 409 |

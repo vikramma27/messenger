@@ -249,6 +249,7 @@ export class Home extends DurableObject<Env> implements RoomHost {
       return fault("new day", e); // tried again at the next call; until then the phones are counted on the old day
     }
     for (const ws of this.ctx.getWebSockets()) if (!this.closed.has(ws) && ws.readyState <= 1 && !this.quiet(ws)) this.hereOver(ws);
+    this.turnSource.prepare();
   }
 
   private inTouch(account: string, device: number): void {

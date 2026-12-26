@@ -3,7 +3,7 @@
 // It runs where the service is deployed from, not in the service, which has no TURN of its own to speak.
 import { connect } from "node:net";
 import { createHash, createHmac, randomBytes } from "node:crypto";
-import { EXPRESS_PORTS, checkExpress } from "./src/checks.ts";
+import { checkExpress } from "./src/checks.ts";
 
 const COOKIE = 0x2112a442;
 const ALLOCATE = 0x0003;
@@ -47,7 +47,7 @@ export const signingKey = (user, realm, password) => createHash("md5").update(`$
 export function tryRelay(host, port, user, password, wait = 8000) {
   return new Promise((resolve) => {
     const udp = attribute(TRANSPORT, Buffer.from([17, 0, 0, 0]));
-    let data = Buffer.alloc(0), asked = false;
+    let data = Buffer.alloc(0), asked = 0;
     const s = connect({ host, port });
     const end = (said) => { clearTimeout(clock); s.destroy(); resolve(said); };
     const clock = setTimeout(() => end("silent"), wait);
@@ -61,19 +61,17 @@ export function tryRelay(host, port, user, password, wait = 8000) {
       data = data.subarray(m.end);
       if (m.type === DONE) return end(m.found.has(RELAYED) ? "ok" : "silent");
       const realm = m.found.get(REALM), nonce = m.found.get(NONCE);
-      if (!asked && m.code === 401 && realm && nonce) {
-        asked = true;
+      // ExpressTURN answers a wrong password with 438, as if only our question were old: it is asked once more, and a second 438 is a no.
+      if (asked < 2 && m.code === (asked ? 438 : 401) && realm && nonce) {
+        asked++;
         s.write(message(ALLOCATE, [attribute(USER, Buffer.from(user)), attribute(REALM, realm), attribute(NONCE, nonce), udp], signingKey(user, realm.toString(), password)));
-      } else end(asked && (m.code === 401 || m.code === 403) ? "refused" : asked && m.code === 486 ? "ok" : "silent"); // 486: this name has as many places as it may have, so it is known
+      } else end(asked && [401, 403, 438].includes(m.code) ? "refused" : asked && m.code === 486 ? "ok" : "silent"); // 486: this name has as many places as it may have, so it is known
     });
   });
 }
 
-/** The first relay with the secrets of the environment, tried for real: the first port that says anything decides. */
+/** The first relay with the secrets of the environment, tried for real. */
 export async function express() {
   const user = process.env.EXPRESSTURN_USERNAME, password = process.env.EXPRESSTURN_PASSWORD;
-  if (!user || !password) return checkExpress(user, password);
-  let said = "silent";
-  for (const port of EXPRESS_PORTS) if ((said = await tryRelay("free.expressturn.com", port, user, password, 5000)) !== "silent") break;
-  return checkExpress(user, password, said);
+  return checkExpress(user, password, user && password ? await tryRelay("free.expressturn.com", 3478, user, password) : undefined);
 }

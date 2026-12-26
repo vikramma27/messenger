@@ -23,15 +23,14 @@ interface Cached {
 /** A credential of the reserve, made ahead of the calls: a new one takes up to two minutes until it works. */
 interface Ready {
   at: number;
+  urls: string[];
   username: string;
   credential: string;
 }
 
-const RESERVE_HOST = "standard.relay.metered.ca";
-export const RESERVE_URLS = [`turn:${RESERVE_HOST}:80`, `turn:${RESERVE_HOST}:80?transport=tcp`, `turn:${RESERVE_HOST}:443`, `turns:${RESERVE_HOST}:443?transport=tcp`];
-/** Metered ends a credential on the minute, also in the middle of a call: each lives two days and is given out during its first. */
+/** Metered ends a credential on the minute, also in the middle of a call: each lives two days, and on every new day there is a new one. */
 const RESERVE_LIFE_MS = 2 * 86400000;
-const RESERVE_FRESH_MS = 86400000;
+const RESERVE_FRESH_MS = 20 * 3600000;
 /** The older one is given out until then, while a new one is being made. */
 const RESERVE_LAST_MS = 1.5 * 86400000;
 const RESERVE_TRY_MS = 10 * 60000;
@@ -159,7 +158,7 @@ export class TurnSource {
       count(this.store, "reserve_grants");
       this.reserves.set(account, Date.now());
     }
-    return { urls: [...stun.urls, ...RESERVE_URLS], username: r.username, credential: r.credential, ttl: Math.floor((r.at + RESERVE_LIFE_MS - Date.now()) / 1000) };
+    return { urls: [...stun.urls, ...r.urls], username: r.username, credential: r.credential, ttl: Math.floor((r.at + RESERVE_LIFE_MS - Date.now()) / 1000) };
   }
 
   private reserveSet(): boolean {
@@ -169,14 +168,14 @@ export class TurnSource {
   private stored(): Ready | null {
     try {
       const r = JSON.parse(text(this.store.setting("reserve_ready")) || "null") as Ready | null;
-      return r && r.username && r.credential && Date.now() - r.at < RESERVE_LAST_MS ? r : null;
+      return r && r.username && r.credential && r.urls?.length && Date.now() - r.at < RESERVE_LAST_MS ? r : null;
     } catch {
       return null;
     }
   }
 
-  /** Every call that begins sees to it that the reserve could be used some minutes later. */
-  private prepare(): void {
+  /** On every new day, and whenever a call begins: so the reserve can be used some minutes later. */
+  prepare(): void {
     if (!this.reserveSet()) return;
     const r = this.stored();
     if (!r || Date.now() - r.at > RESERVE_FRESH_MS) this.later(this.make());
@@ -207,12 +206,16 @@ export class TurnSource {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ expiryInSeconds: RESERVE_LIFE_MS / 1000, label: "calls" }),
       });
-      const j = (res.ok ? await res.json() : {}) as { username?: string; password?: string };
-      if (!j.username || !j.password) {
-        this.refused(`reserve ${res.status}`, this.stun());
+      const j = (res.ok ? await res.json() : {}) as { username?: string; password?: string; apiKey?: string };
+      // Where its relays stand it says itself; its documents name another host.
+      const list = j.apiKey ? await fetch(this.metered("credentials", "apiKey", j.apiKey)) : res;
+      const all = (j.apiKey && list.ok ? await list.json() : []) as { urls?: string | string[] }[];
+      const urls = (Array.isArray(all) ? all : []).flatMap((x) => x.urls ?? []).filter((u) => /^turns?:[a-z0-9.-]+:\d+(\?transport=(udp|tcp))?$/.test(u)).slice(0, 4);
+      if (!j.username || !j.password || !urls.length) {
+        this.refused(`reserve ${list.status}`, this.stun());
         return null;
       }
-      const r = { at: Date.now(), username: j.username, credential: j.password };
+      const r: Ready = { at: Date.now(), urls, username: j.username, credential: j.password };
       this.store.setSetting("reserve_ready", utf8(JSON.stringify(r)));
       if (turnFault(this.store).includes("reserve")) this.store.setSetting("turn_fault", utf8(""));
       return r;
@@ -236,8 +239,8 @@ export class TurnSource {
     return this.looked.full;
   }
 
-  private metered(what: string): string {
-    return `https://${this.cfg.meteredHost}/api/v1/turn/${what}?secretKey=${encodeURIComponent(this.env.METERED_SECRET_KEY!)}`;
+  private metered(what: string, by = "secretKey", key = this.env.METERED_SECRET_KEY!): string {
+    return `https://${this.cfg.meteredHost}/api/v1/turn/${what}?${by}=${encodeURIComponent(key)}`;
   }
 
   /** A refused key is said in the log and kept for /admin/integrations; the call still gets the direct ways. */

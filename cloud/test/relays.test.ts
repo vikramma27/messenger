@@ -7,7 +7,6 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Server, joined } from "./harness.ts";
-import { RESERVE_URLS } from "../src/turn.ts";
 import { EXPRESS_URLS, checkExpress, checkMetered } from "../src/checks.ts";
 
 // The try-out runs in plain Node, beside deploy.mjs: it has no types of its own.
@@ -25,6 +24,7 @@ const pretend = (what: string): string => `fixed-${what}`; // no real name or pa
 const EXPRESS = { EXPRESSTURN_USERNAME: pretend("name"), EXPRESSTURN_PASSWORD: pretend("password") };
 const METERED = { METERED_SECRET_KEY: "metered-secret" };
 const HOST = { METERED_HOST: "calls.metered.example" };
+const RESERVE_URLS = ["turn:relay.example:80", "turn:relay.example:80?transport=tcp", "turn:relay.example:443", "turns:relay.example:443?transport=tcp"];
 const STUN = ["stun:stun.cloudflare.com:3478"];
 
 /** Metered as its documents describe it. */
@@ -37,10 +37,11 @@ function metered(use: { quotaInGB: number; usageInGB: number } | null = { quotaI
     outbound: async (r: Request): Promise<Response> => {
       const u = new URL(r.url);
       asked.push({ method: r.method, url: r.url, body: await r.text() });
+      if (u.pathname === "/api/v1/turn/credentials" && u.searchParams.get("apiKey") === "one-key") return Response.json(["stun:stun.example:80", ...RESERVE_URLS].map((urls) => ({ urls, username: "x", credential: "y" })));
       if (u.searchParams.get("secretKey") !== "metered-secret") return Response.json({ error: "Invalid API Key" }, { status: 401 });
       if (u.pathname === "/api/v1/turn/current_usage") return use ? Response.json({ ...use, overageInGB: 0 }) : new Response("no", { status: 500 });
       if (!answers.ok) return new Response("no", { status: 500 });
-      return Response.json({ username: `m-${++answers.n}`, password: `p-${answers.n}`, expiryInSeconds: 172800, label: "calls", apiKey: "k" });
+      return Response.json({ username: `m-${++answers.n}`, password: `p-${answers.n}`, expiryInSeconds: 172800, label: "calls", apiKey: "one-key" });
     },
   };
 }
@@ -127,6 +128,23 @@ describe("relays for calls", () => {
     }
   });
 
+  it("on a new day the reserve is made before anybody calls", async () => {
+    const m = metered();
+    const s = await Server.start({ secrets: METERED, vars: HOST, outbound: m.outbound });
+    try {
+      const a = await joined(s, "guest_one");
+      assert.equal(m.made(), 0);
+      await s.admin("POST", "/admin/test/clock", { ms: 86400000 });
+      await a.do("GET", "/v1/accounts/me");
+      for (let i = 0; i < 50 && m.made() < 1; i++) await new Promise((r) => setTimeout(r, 20));
+      assert.equal(m.made(), 1);
+      assert.equal((await a.do("GET", "/v1/turn?reserve=1")).json.username, "m-1");
+      assert.equal(m.made(), 1);
+    } finally {
+      await s.stop();
+    }
+  });
+
   it("the reserve stops at its count, when Metered says the month is nearly used up, and when Metered fails", async () => {
     const m = metered();
     const s = await Server.start({ secrets: METERED, vars: { ...HOST, RESERVE_MONTHLY_GRANTS: "1" }, outbound: m.outbound });
@@ -179,18 +197,18 @@ describe("relays for calls", () => {
 
 describe("the relays are tried before a deployment", () => {
   /** A relay that does what RFC 8656 says for the first two steps. */
-  async function pretended(user: string, password: string): Promise<{ port: number; close: () => void }> {
+  async function pretended(user: string, password: string, wrong = 1): Promise<{ port: number; close: () => void }> {
     const at = (type: number, v: Buffer) => { const h = Buffer.alloc(4); h.writeUInt16BE(type, 0); h.writeUInt16BE(v.length, 2); return Buffer.concat([h, v, Buffer.alloc((4 - (v.length % 4)) % 4)]); };
-    const no = [at(9, Buffer.from([0, 0, 4, 1])), at(0x14, Buffer.from("relay.test")), at(0x15, Buffer.from("nonce-1"))];
+    const no = (code = 1) => [at(9, Buffer.from([0, 0, 4, code])), at(0x14, Buffer.from("relay.test")), at(0x15, Buffer.from("nonce-1"))];
     const srv = createServer((c) => {
       c.on("error", () => undefined);
       c.on("data", (d: Buffer) => {
         const m = read(d);
         const sign = m?.found.get(8);
-        if (!m || !sign) return c.write(message(0x0113, no));
+        if (!m || !sign) return c.write(message(0x0113, no()));
         const signed = Buffer.from(d.subarray(0, m.end - 24));
         const good = createHmac("sha1", signingKey(user, "relay.test", password)).update(signed).digest().equals(sign) && m.found.get(6)!.toString() === user;
-        c.write(good ? message(0x0103, [at(0x16, Buffer.from([0, 1, 9, 9, 9, 9, 9, 9]))]) : message(0x0113, no));
+        c.write(good ? message(0x0103, [at(0x16, Buffer.from([0, 1, 9, 9, 9, 9, 9, 9]))]) : message(0x0113, no(wrong)));
       });
     });
     await new Promise<void>((r) => srv.listen(0, "127.0.0.1", r));
@@ -207,10 +225,13 @@ describe("the relays are tried before a deployment", () => {
       r.close();
     }
     assert.equal(await tryRelay("127.0.0.1", r.port, "fixed-name", "right", 500), "silent");
-  });
-
-  it("the phones are given both ports of the first relay, over UDP and TCP", () => {
-    assert.deepEqual(EXPRESS_URLS, ["3478?transport=udp", "3478?transport=tcp", "3480?transport=udp", "3480?transport=tcp"].map((x) => `turn:free.expressturn.com:${x}`));
+    const e = await pretended("fixed-name", "right", 38); // what ExpressTURN really answers to a wrong password: 438
+    try {
+      assert.equal(await tryRelay("127.0.0.1", e.port, "fixed-name", "right", 2000), "ok");
+      assert.equal(await tryRelay("127.0.0.1", e.port, "fixed-name", "wrong", 2000), "refused");
+    } finally {
+      e.close();
+    }
   });
 
   it("says what is wrong in plain words and never holds a deployment back", async () => {
