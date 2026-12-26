@@ -56,6 +56,16 @@ class SwatchTest {
         assertTrue(first.contentEquals(shown { counter(47f, d, 20f, Color.Red) }))
         val blue = shown { counter(47f, d, 20f, Color.Blue) }; assertEquals("the same figures in another dye", first.count { it != 0 }, blue.count { it != 0 }); assertTrue(!first.contentEquals(blue))
     }
+    /** The rule by which the great moments are watched finds what is made anew, and leaves alone what is sewn when it is first seen. */
+    @Test fun whatIsMadeForEachFrameIsFound() {
+        fun picture() = android.graphics.Bitmap.createBitmap(30, 30, android.graphics.Bitmap.Config.ARGB_8888)
+        fun frame(vararg p: android.graphics.Bitmap) = app.relay.Watcher(9, 9).also { w -> p.forEach { w.pictures[it] = "Burn.kt:1" } }
+        val a = picture(); val b = picture(); val c = picture(); val same = List(6) { frame(a) }
+        assertEquals("it stays", emptySet<String>(), app.relay.Watcher.madeAnew(frame(a), frame(a), same))
+        assertEquals("two figures counted past", emptySet<String>(), app.relay.Watcher.madeAnew(frame(a), frame(a), listOf(frame(a), frame(b), frame(c), frame(c), frame(a), frame(b))))
+        assertEquals("one for each frame", setOf("Burn.kt:1 a new picture in each frame"), app.relay.Watcher.madeAnew(frame(a), frame(a), List(6) { frame(picture()) }))
+        assertEquals("one for the same moment", setOf("Burn.kt:1 a new picture of 30 by 30 for the same moment"), app.relay.Watcher.madeAnew(frame(a), frame(b), same))
+    }
     @Test fun whatIsAddedIsSewnOnce() {
         val p = box(16f); val s = gainCut(p, Color.Red, Color.White, 10f)
         val first = shown { lifted(s, Offset.Zero, 0.3f, true, 10f) }; assertTrue(first.any { it != 0 }); p.rewind()

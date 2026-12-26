@@ -478,19 +478,18 @@ class MomentsTest {
         rule.waitForIdle(); val v = (rule.onAllNodes(androidx.compose.ui.test.isRoot()).fetchSemanticsNodes(false).first().root as androidx.compose.ui.node.RootForTest).let { it as android.view.View }
         return Watcher(v.width, v.height).also { w -> rule.runOnUiThread { v.draw(w) } }
     }
-    /** Three frames, one after the other: nothing in them may cost much, and no place may make a new picture in one frame after the other (the first time it has to). [from]: the files that have to be seen at work. */
+    /** One moment drawn twice, and five frames after it: nothing in them may cost much, and no picture may be made anew for them ([Watcher.madeAnew]). Takes 80 ms. [from]: the files that have to be seen at work. */
     private fun light(what: String, wrong: MutableList<String>, vararg from: String) {
-        val a = watched(); pass(16); val b = watched(); pass(16); val c = watched()
-        for (h in b.heavy + c.heavy) wrong += "$what: $h"
-        fun made(now: Watcher, before: Watcher) = now.pictures.filter { (p, _) -> p.width * p.height > 400 && p !in before.pictures }.map { (p, who) -> "$who a new picture of ${p.width} by ${p.height}" }.toSet()
-        for (m in made(c, b) intersect made(b, a)) wrong += "$what: $m"
-        for (f in from) if (b.pictures.values.none { it.startsWith(f) }) wrong += "$what: nothing sewn is seen from $f"
+        val once = watched(); val again = watched(); val frames = listOf(again) + List(5) { pass(16); watched() }
+        for (h in frames.flatMap { it.heavy }) wrong += "$what: $h"
+        for (m in Watcher.madeAnew(once, again, frames)) wrong += "$what: $m"
+        for (f in from) if (again.pictures.values.none { it.startsWith(f) }) wrong += "$what: nothing sewn is seen from $f"
     }
     private fun lastSecondsAreLight(games: List<Pair<String, Table>>) {
         val wrong = ArrayList<String>()
         for ((i, one) in games.withIndex()) {
             val (name, t) = one; on.dark = i % 2 == 1; sit(t); start(10_200)
-            for (left in listOf(9_800L, 7_000L, 4_900L, 3_500L, 2_700L, 2_300L, 1_600L, 800L, 300L, -100L, -420L, -900L, -1_100L)) { to(left); light("$name at $left", wrong, *(if (left in -900L..9_000L) arrayOf("Burn.kt") else emptyArray())); at -= 32 }
+            for (left in listOf(9_800L, 7_000L, 4_900L, 3_500L, 2_700L, 2_300L, 1_600L, 800L, 300L, -100L, -420L, -900L, -1_100L)) { to(left); light("$name at $left", wrong, *(if (left in -900L..9_000L) arrayOf("Burn.kt") else emptyArray())); at -= 80 }
         }
         assertEquals("", wrong.distinct().joinToString("\n"))
     }
@@ -501,7 +500,7 @@ class MomentsTest {
         val wrong = ArrayList<String>()
         for ((name, t) in ends.filter { it.first in names }.also { assertEquals(names.size, it.size) }) {
             finish(t); var gone = 0L
-            for (ms in listOf(200L, 700L, 1_000L, 1_600L, 2_300L, 2_950L, 3_330L, 3_600L, 3_800L, 4_300L, 5_100L, 5_630L, 5_900L, 6_600L)) { pass(ms - gone); light("$name at $ms", wrong, *(if (ms in 1_000L..5_000L) arrayOf("EndShow.kt") else emptyArray())); gone = ms + 32 }
+            for (ms in listOf(200L, 700L, 1_000L, 1_600L, 2_300L, 2_950L, 3_330L, 3_600L, 3_800L, 4_300L, 5_100L, 5_630L, 5_900L, 6_600L)) { pass(ms - gone); light("$name at $ms", wrong, *(when (ms) { in 1_000L..2_300L, in 3_600L..5_000L -> arrayOf("EndShow.kt", "ScorePlate.kt"); in 2_301L..3_599L -> arrayOf("ScorePlate.kt"); else -> emptyArray() })); gone = ms + 80 }
         }
         assertEquals("", wrong.distinct().joinToString("\n"))
     }
@@ -513,7 +512,7 @@ class MomentsTest {
         begin(); val wrong = ArrayList<String>()
         for ((name, first, then) in listOf(Triple("homeward", homes(1, 1, 0, 2), homes(3, 1, 0, 2)), Triple("hemline", patches(9, 8), patches(12, 8)))) {
             sit(first.told()); on.shown = then.copy(rev = first.rev + 2); pass(16)
-            for (k in 1..12) { pass(100); light("$name after ${k}00", wrong, "ScorePlate.kt") }
+            for (k in 1..12) { pass(if (k == 1) 100 else 20); light("$name after ${k}00", wrong, "ScorePlate.kt") }
         }
         assertEquals("", wrong.distinct().joinToString("\n"))
     }

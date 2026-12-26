@@ -67,5 +67,14 @@ internal class Watcher(wide: Int, high: Int) : Canvas(Bitmap.createBitmap(wide, 
         /** The drawing of the great moments. */
         val FILES = setOf("Burn.kt", "Cut.kt", "EndShow.kt", "EndStage.kt", "ScorePlate.kt", "TurnClock.kt", "TableRoom.kt")
         const val CORNERS = 60
+
+        private fun made(now: Watcher, before: Watcher) = now.pictures.filter { (p, _) -> p.width * p.height > 400 && p !in before.pictures }
+        /**
+         * The places that make pictures again and again. [once] and [again] are the same moment drawn twice: the second time everything has been sewn. [frames] follow each other: a figure
+         * that is counted past is sewn when it is first seen, also in two frames running, but a place with a new picture in every single one of them makes it for the frame.
+         */
+        fun madeAnew(once: Watcher, again: Watcher, frames: List<Watcher>): Set<String> =
+            made(again, once).map { (p, who) -> "$who a new picture of ${p.width} by ${p.height} for the same moment" }.toSet() +
+                frames.zipWithNext { a, b -> made(b, a).values.toSet() }.reduce { a, b -> a intersect b }.map { "$it a new picture in each frame" }
     }
 }
