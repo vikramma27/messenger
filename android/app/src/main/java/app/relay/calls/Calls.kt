@@ -353,7 +353,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
     // ---- this person acts
 
     /**
-     * Rings a contact or a group; in a group of more than six only [only]. Where a call already goes on in the
+     * Rings a contact or a group; in a group larger than a call only [only]. Where a call already goes on in the
      * group, this phone joins it. Returns what to tell the person when nothing starts, else null.
      */
     suspend fun ring(chat: String, video: Boolean, only: List<String>? = null, table: TableAsk? = null): String? {
@@ -846,7 +846,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         }
     }
 
-    /** A member of the group who was not rung (a group of more than six) comes in. */
+    /** A member of the group who was not rung (a group larger than a call) comes in. */
     private suspend fun newcomer(c: Call, x: Event.Call): Seat? {
         if (!c.group || x.signal.what !in setOf("accept", "here", "offer")) return null
         val p = e.tx { if (x.from in members(c.chat)) contact(x.from) ?: app.relay.core.Contact(x.from) else null } ?: return null

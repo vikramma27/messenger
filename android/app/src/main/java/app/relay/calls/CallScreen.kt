@@ -127,7 +127,7 @@ private class Pick(val chat: String, val video: Boolean, val people: List<Pair<S
 
 /**
  * Starts a call from any page, after asking for the microphone and, with video, the camera. In a group where a call
- * goes on, this joins it; in a group of more than six, the person first chooses whom to ring.
+ * goes on, this joins it; in a group larger than a call, the person first chooses whom to ring.
  */
 @Composable
 fun rememberCaller(): (String, Boolean) -> Unit {
@@ -167,7 +167,7 @@ fun rememberCaller(): (String, Boolean) -> Unit {
     } }
 }
 
-/** A group of more than six: up to five others are rung; the rest see the call in the chat and can join while there is room. */
+/** A group larger than a call: as many as it holds are rung; the rest see the call in the chat and can join while there is room. */
 @Composable
 private fun Choose(p: Pick, onClose: () -> Unit, onRing: (List<String>) -> Unit) = Sheet(onClose, own = true) {
     var on by remember { mutableStateOf(setOf<String>()) }
