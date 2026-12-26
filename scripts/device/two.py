@@ -150,6 +150,9 @@ def far():
     if find('Tap to load'): tap('Tap to load'); time.sleep(1); tap('Load', exact=True)
     first = until('it comes', lambda: share_of(2), 180); t0 = time.time(); print('it comes, after', round(t0 - began), 's:', first, '%', flush=True); pair('far-2-comes')
     a = until('a quarter', lambda: (lambda x: x if x is not None and x >= 25 else None)(share_of(2)), 600); t1 = time.time(); print('at', a, '% after', round(t1 - t0), 's; the address finder was asked', len(ASKED), 'times', flush=True); memory()
+    # The sender holds it back, both phones say so, nothing comes meanwhile; then it goes on where it stopped.
+    on(1); tap('%'); tap('Not now', exact=True); until('both say that it is on hold', lambda: (on(2), find('On hold on the other phone'))[1], 60); pair('far-3-hold'); on(1); tap('On hold', exact=True); tap('Go on', exact=True)
+    h = until('it goes on after the hold', lambda: (lambda x: x if x is not None and x >= a else None)(share_of(2)), 120); print('held back and let go, goes on at', h, '%', flush=True)
     on(2); sh('cmd connectivity airplane-mode enable'); time.sleep(20); pair('far-3-no-network'); on(2); print('without a network:', words()[-8:], flush=True); sh('cmd connectivity airplane-mode disable'); back_on = time.time()
     b = until('it goes on after the break', lambda: (lambda x: x if x is not None and x >= a else None)(share_of(2)), 420); print('goes on at', b, '%,', round(time.time() - back_on), 's after the network was back', flush=True)
     c = until('more than half', lambda: (lambda x: x if x is not None and x >= 55 else None)(share_of(2)), 600)
