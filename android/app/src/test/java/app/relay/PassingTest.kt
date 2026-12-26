@@ -97,7 +97,7 @@ class PassingTest {
         send(); rule.runOnUiThread { app.graph.lock.shown.value = true }; rule.gone("Share with"); assertNull(app.graph.passing.value)
     }
 
-    private fun look(name: String, theme: Theme) {
+    private fun look(name: String, theme: Int) {
         for (n in NAMES) neighbour(app, "org." + n.filter(Char::isLetter).lowercase(), n, Intent.ACTION_SEND)
         neighbour(app, "org.cork", "Save to a drawer", Intent.ACTION_SEND, app = "Cork")
         rule.work { e.save { it.copy(theme = theme) } }

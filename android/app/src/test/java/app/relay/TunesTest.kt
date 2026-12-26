@@ -116,7 +116,7 @@ class TunesTest {
         rule.waitForIdle(); rule.see("Sounds of this phone"); assertEquals("loom", e.settings.value.tone(Notifier.MESSAGES))
     }
 
-    private fun look(name: String, theme: Theme) {
+    private fun look(name: String, theme: Int) {
         rule.work { e.save { it.copy(theme = theme).withTone(Notifier.MESSAGES, uri(6)) } }
         rule.see("No threads yet"); rule.runOnUiThread { rule.activity.nav!!.go(Page.Sounds(Notifier.MESSAGES)) }
         rule.onAllNodes(hasText("Pick a sound") and hasClickAction()).onLast().performScrollTo(); rule.tap("Pick a sound")

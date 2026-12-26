@@ -13,8 +13,12 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import app.relay.core.FileKind
+import app.relay.core.Phone
 import app.relay.core.Relay
 import app.relay.core.Theme
+import app.relay.core.befriend
+import app.relay.core.join
+import app.relay.core.until
 import app.relay.ui.AppTheme
 import app.relay.ui.Page
 import app.relay.ui.WhereTo
@@ -96,7 +100,7 @@ class SavingTest {
         assertTrue("a whole zip", java.util.zip.ZipFile(f).use { z -> z.entries().asSequence().any { it.name == "chat.txt" } })
     }
 
-    private fun look(name: String, theme: Theme) {
+    private fun look(name: String, theme: Int) {
         rule.runOnUiThread { rule.activity.setContentView(androidx.compose.ui.platform.ComposeView(rule.activity).apply { setContent { AppTheme(theme) { WhereTo({}, {}) {} } } }) }
         rule.see("Where should it be saved?"); rule.shot("saving/$name"); assertEquals(emptyList<String>(), rule.stumbles()); assertEquals(emptyList<String>(), rule.crooked())
     }
