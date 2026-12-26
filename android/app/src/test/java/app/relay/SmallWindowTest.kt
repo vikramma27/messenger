@@ -6,6 +6,7 @@ import android.os.SystemClock
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
 import app.relay.calls.Call
+import app.relay.calls.CallActivity
 import app.relay.calls.Place
 import app.relay.calls.Seat
 import app.relay.calls.Stage
@@ -17,14 +18,18 @@ import app.relay.core.online
 import app.relay.ui.Page
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
 
 /** Leaving the app from a game table during a video call: the other person stays in sight in a small window, as from the call page. */
 @RunWith(RobolectricTestRunner::class)
@@ -81,5 +86,50 @@ class SmallWindowTest {
         rule.runOnUiThread { calls.now.value = null }
         rule.waitForIdle()
         assertNull("the call is over: nothing is left of the small window", rule.activity.cover)
+    }
+
+    /** The call was made small, and the game is opened behind it: the same face stood in its tile and once more over the board. */
+    @Test fun theSmallCallGoesWhenItsTableIsInSight() {
+        val c = talk(video = true)
+        until("at the table") { c.atTable == room }
+        val ctl = Robolectric.buildActivity(CallActivity::class.java).setup()
+        val page = ctl.get()
+        until("the call page is in front") { c.atTable == null }
+        rule.runOnUiThread { page.onPictureInPictureModeChanged(true, Configuration(page.resources.configuration)) }
+        rule.waitForIdle()
+        assertFalse("over a chat or another app it stays", page.isFinishing)
+        rule.runOnUiThread { calls.sitAt(room); calls.watched = true } // what the table does when it comes into sight
+        until("the small call is gone, the tile shows the person") { page.isFinishing }
+        rule.runOnUiThread { ctl.pause().stop().destroy() }
+        rule.waitForIdle()
+        assertEquals("the call goes on", c, calls.now.value)
+        assertEquals("at the table", room, c.atTable)
+        assertTrue("and its voices are still followed for the rings", calls.watched)
+    }
+
+    /** The other way round: the table is small, and the call page is opened. */
+    @Test fun theSmallTableGoesWhenTheCallPageIsInFront() {
+        val c = talk(video = true)
+        until("at the table") { c.atTable == room && atTheTable() }
+        window(true)
+        assertNotNull(rule.activity.cover)
+        rule.runOnUiThread { calls.sitAt(null); calls.watched = true } // what the call page does when it comes into sight
+        rule.waitForIdle()
+        assertNull("the person is seen once, on the call page", rule.activity.cover)
+        assertTrue("the call page is still looked at", calls.watched)
+        assertFalse("the table is not in sight", atTheTable())
+    }
+
+    /** As on the call page: without a picture of somebody else there is nothing to show over other apps. */
+    @Test @Config(sdk = [30]) fun noSmallWindowFromTheTableWithoutAPictureOfTheOther() {
+        val c = talk(video = true)
+        until("at the table") { c.atTable == room }
+        assertNull("their camera is off", rule.activity.taken)
+        rule.runOnUiThread { c.seats[0].camera = true; c.seats[0].picture = "picture of Contact" }
+        rule.waitForIdle()
+        assertNotNull("they are seen", rule.activity.taken)
+        rule.runOnUiThread { c.seats[0].camera = false }
+        rule.waitForIdle()
+        assertNull("their camera is off again", rule.activity.taken)
     }
 }
