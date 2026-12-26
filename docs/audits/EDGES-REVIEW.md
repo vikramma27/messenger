@@ -209,4 +209,6 @@ Found on a virtual phone: before the open app the line was gone for more than ha
 | The network is said to be back, but the first attempt still fails | the long pause went on where it had stopped; it begins anew now, with a second | `WakeTest.whoeverAsksForALineBeginsAnew` |
 | An attempt gets no answer while somebody looks | it hung for 40 seconds; it is given up after 15 now | `WakeTest.anAttemptThatHangsIsGivenUpWhileSomebodyLooks` |
 | The service is there and says no (its free day is used up) while somebody looks | it is not asked every few seconds; the pause grows as before, "Retry" asks at once | `WakeTest.aServiceThatRefusesIsLeftInPeace` |
+| The line "The service cannot be reached" while the app tries again every few seconds | each attempt took it away for four seconds, it would have blinked; it stays until the line is there | `NetTest.theLineStaysWhileTheAppTriesAgain` |
+| The internet goes away before the open app and comes back; a network that swallows everything, as in a tunnel; the app is left and opened meanwhile | connects by itself within seconds, and what was written goes | phone: `proofs:line` |
 | A network so slow that an attempt needs more than 15 seconds | the second attempt may take 30, the third 45: it is not given up for ever | `WakeTest.aSlowNetworkIsNotGivenUpAgainAndAgain` |
