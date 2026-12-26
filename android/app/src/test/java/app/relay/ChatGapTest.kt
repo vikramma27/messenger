@@ -73,6 +73,12 @@ class ChatGapTest : FilmBench() {
     @Test fun theNewestDeletedForMeClosesSoftly() { page(below = false); forMe("The second one"); glides(watch(1_500), below = false); rests() }
     @Test fun theFirstOfADayDeletedForMeLeavesItsDayToTheNextWithoutAJump() { page(newDay = true); forMe("The long one"); glides(watch(1_500)); rests() }
 
+    @Test fun broughtBackWhileTheGapClosesEverythingStandsAsBefore() {
+        page(); val was = lines(); forMe("The long one"); waits("Undo is offered") { there("Undo") }; waits("the gap closes") { lines().getValue(1) > was.getValue(1) + 60 }
+        rule.onNode(hasText("Undo")).performClick(); waits("it is back") { there("The long one") }; frames(1_500)
+        val now = lines(); for (i in 0..5) assertEquals("mark $i", was.getValue(i), now.getValue(i), 2.5f); rests()
+    }
+
     @Test fun withoutMovementItIsClosedAtOnce() {
         page(moving = false); val was = lines().getValue(1); rule.work { e.chats.delete(listOf(e.tx { message("long") }!!), true) }
         val y = watch(800).map { it.getValue(1) }; assertTrue("it closed up", y.last() - was > 200)

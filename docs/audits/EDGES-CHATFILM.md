@@ -94,3 +94,14 @@ through time, sheets and questions). Part CHAT of the order for big movement.
 | The connection ends while the words are in the air | they are in the field when it is there again | `wordsInTheAirWhenTheConnectionEndsAreKept` |
 | A message comes apart, or the days fly past, at the upper edge of the list | nothing is drawn over the title bar and the pinned line | `nothingOfTheListIsEverDrawnOverTheBars` |
 | A high message comes apart under another one | the other one stays where it is; the page closes up afterwards | `whileAClothComesApartTheOthersKeepTheirPlace` |
+| Taken back for everybody, with older rows waiting above the page | first the cloth, then all rows over the gap glide down together, those that come in from above too | `takenBackForEverybodyThePageGlidesTogether` |
+| Several taken back at once | one glide | `severalTakenBackAtOnceGlideTogether` |
+| Deleted for me: the whole row goes | its room stays open until the cloth is gone, then it closes softly | `deletedForMeTheWholeRowClosesSoftly` |
+| Several deleted for me at once | one glide | `severalDeletedForMeCloseSoftly` |
+| The newest one is deleted for me: there is no message below it | the same | `theNewestDeletedForMeClosesSoftly` |
+| The first of a day is deleted for me: the next one gets the tag of the day | no row jumps by the height of the tag | `theFirstOfADayDeletedForMeLeavesItsDayToTheNextWithoutAJump` |
+| Undo is touched while the gap closes | every row stands where it stood | `broughtBackWhileTheGapClosesEverythingStandsAsBefore` |
+| Movement is switched off | the page is closed up in one step | `withoutMovementItIsClosedAtOnce` |
+| A forward ends when another page is in front | that page stays | `forwardingThatEndsLateDoesNotTakeThePageThatCameMeanwhile` |
+| A group is made when another page is in front by then | that page stays | `aGroupThatIsMadeLateDoesNotTakeThePageThatCameMeanwhile` |
+| Any movement over the chat, on a phone without a quick graphics chip | nothing complicated is given to the canvas anew in a frame | `wordsThatFly` and the other tests of ChatWorkTest |

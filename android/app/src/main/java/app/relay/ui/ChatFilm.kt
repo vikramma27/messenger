@@ -179,6 +179,28 @@ class Theatre internal constructor(private val context: GraphicsContext) {
     private val sewn = LinkedHashMap<Any, Flat>()
     /** The picture that is known by [key], made when it is asked for the first time. */
     internal fun once(key: Any, make: () -> Flat): Flat = sewn[key] ?: make().also { if (sewn.size >= 32) sewn.remove(sewn.keys.first()); sewn[key] = it }
+
+    // ---- the gap of what is gone
+
+    /** The rows of the list, the newest first. */
+    internal var rows: LazyListState? = null
+    /** Rows that are as high as they were together with what is gone there, by their key in the list. */
+    internal val holds = mutableStateMapOf<Any, Hold>()
+    /** A gap closes just now, frame by frame: so long no row moves by itself as well. */
+    var closing by mutableStateOf(false); private set
+    /** The room of what goes stays open until its cloth is gone, and closes then. [stays]: something else stands in the row itself; else the row below holds the room. */
+    internal fun hold(guids: Set<String>, stays: Boolean) {
+        val all = rows?.layoutInfo?.visibleItemsInfo?.sortedBy { it.index } ?: return
+        fun open(key: Any, h: Hold) { holds[key] = h; play(Closing(key, h)) }
+        if (stays) return all.filter { it.key in guids }.forEach { open(it.key, Hold(emptySet(), it.size)) }
+        var i = 0
+        while (i < all.size) {
+            val run = all.drop(i).takeWhile { it.key in guids }
+            // Without a row below, at the lower edge of the page, the others close up by themselves.
+            if (run.isNotEmpty() && i > 0) open(all[i - 1].key, Hold(run.mapTo(HashSet()) { it.key as String }, all[i - 1].size + run.sumOf { it.size }))
+            i += run.size + 1
+        }
+    }
     internal fun close() { acts.toList().forEach { it.over(this) }; acts.clear(); sewn.clear() }
     internal fun free(l: GraphicsLayer) { cloths.values.forEach { it.lent -= l }; if (!l.isReleased) context.releaseGraphicsLayer(l) }
 
