@@ -10,6 +10,10 @@ Room: the page "Storage and data" shows what takes how much, how long the own Dr
 
 Photos: they take about a quarter less room at the same look. HD can be chosen for one sending, and the button says how much each way weighs. Long pages of the screen stay readable, drawings and codes stay as they are to the dot.
 
+Chats: a sign shows that a voice message was listened to; words of one's own can go along with a forward; a bar for bold, italic and lists stands over marked words; a group can be left quietly; polls can end by themselves; a missed call can be called back from its line.
+
+Settings, one's own page and the details of a person or a group hang on a thread that comes out from under the cloth: it ties each card, swings where one touches, and stands still with "Less movement".
+
 Calls of two: when no direct way exists, a relay passes the encrypted call on. Two free ones, no card; the service hands out short-lived access.
 
 ## 1.1.0, 26 December 2026
