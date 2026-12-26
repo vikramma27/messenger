@@ -18,6 +18,7 @@ Reviewed 27 December 2026 on branch `bigcalls`. Paths are under `android/app/src
 | Somebody mutes while their picture rests | it is not announced as "camera on" by that | new | `CallTest.onAWeakLineThePictureRestsAndTheVoiceStays` |
 | A voice call on a weak line, then the camera is turned on | it is tried at once and rests again if the line cannot carry it; turned off it is "camera off", not "paused" | new | `CallTest.aWeakLineInAVoiceCallChangesNoPicture`; `WeakLineTest.whoTurnsTheCameraOnIsTriedAtOnce` |
 | Three in a call, one has a weak line | only that one goes without the picture | new | `CallTest.inAGroupOnlyTheWeakLineRests` |
+| One phone has this version, the other 1.1.0; either of them rings | they talk, with the voice and with a picture, as before | right | `e2e:bothways` after `older:update` |
 | An installed app of version 1.1.0 is in the call | it reads "camera off", for it knows no other word | right | the signal says camera off: `CallTest.onAWeakLineThePictureRestsAndTheVoiceStays` |
 | A phone in the street: Wi-Fi at its edge, a train | the steps as above | new | PHONE: a virtual phone has no antenna; the loss there is made (`two:weak`) |
 

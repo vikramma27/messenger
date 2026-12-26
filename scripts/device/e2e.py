@@ -211,6 +211,29 @@ def call(video=False):
     press('More'); time.sleep(1.4); shot(f'b-{kind}-more'); print('more:', words()); shut(); shot(f'b-{kind}-shut'); see('End', 10, True) # the sheet goes, the call page stays
     press('End'); time.sleep(3); shot(f'b-{kind}-ended'); print('ended:', words()[:14])
 def videocall(): call(True)
+def linked(where):
+    """The call page of the app in front shows a running call: its clock, or that Android holds it for the other app's call on this one phone. Both stand there only when the two have found each other."""
+    end = time.time() + 40
+    while True:
+        w = words()
+        if any(x == 'On hold' or re.fullmatch(r'\d+:\d\d(:\d\d)?', x) for x in w) and not any(x.startswith(('Connecting', 'Reconnecting', 'Calling', 'Ringing')) for x in w): print(where, 'is in the call:', w[:12], flush=True); return
+        assert time.time() < end, f'{where} is not in the call: {w[:20]}'
+        time.sleep(1)
+def bothways():
+    """Each rings the other, with the voice and with a picture, and both are in the call. After older:update this is a new app and an older one, in both directions."""
+    for p in (A, B):
+        for r in ('RECORD_AUDIO', 'CAMERA'): sh(f'pm grant {p} android.permission.{r}', ok=False)
+    for caller, other, who, name in ((A, B, 'Contact', 'a'), (B, A, 'Local User', 'b')):
+        for kind in ('Voice call', 'Video call'):
+            shotname = f'both-{name}-{kind.split()[0].lower()}'
+            home(caller); tap(who, exact=True); time.sleep(1.5); tap(kind); time.sleep(6); shot(shotname + '-calls')
+            sh('cmd statusbar expand-notifications'); time.sleep(2); answer(); time.sleep(5)
+            callpage(other); linked(f'{kind} from {name}: who was called'); shot(shotname + '-called')
+            callpage(caller); linked(f'{kind} from {name}: who calls'); shot(shotname + '-caller')
+            press('End'); time.sleep(4)
+            for p in (A, B):
+                front(p); end = time.time() + 20
+                while find('Make the call small'): assert time.time() < end, f'{p}: the call page is still there after the end'; time.sleep(1)
 def shut():
     """
     Back closes the open sheet, and only that. Says how long it took. Twice in all these days a sheet stayed, and it could not be brought back: 154 sheets
