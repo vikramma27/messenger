@@ -70,8 +70,24 @@ are in `MomentsTest`; the clock itself is in `RingTest`, the free board after th
 | Every number that is told | is counted from the table | theFactsAreTrue |
 | Five players and large text on the smallest phone | every name has two lines | theEndOnTheSmallestPhone |
 | Lying down, tablet, in a call | ribbons on one side, words on the other; the faces stay | theEndLyingDown |
-| The board afterwards | lies free between the cards | theWinnerIsSaidOnce |
+| The board afterwards | lies small beside the facts, whole | theWayOnIsInSight |
 | Somebody who never found the word | a dash stands there, no number that looks like a lead | theEndNeverShowsANumberThatMisleads |
 | Shades without points from the service | the cards in the hands are counted | theEndNeverShowsANumberThatMisleads |
 | A name that ends in a figure | a colon stands between it and its number | aNameWithAFigureIsToldApartFromItsNumber |
 | A tablet | larger places, and the board keeps its size | thePlacesAreLargerOnATabletAndTheBoardIsNot |
+
+## The stage that stays
+
+| Case | What holds | Closed by |
+|---|---|---|
+| The scene is over | the same ribbons, bow, numbers and title settle into the page; no list takes their place | theStageThatStays |
+| The smallest phone with letters at 200 % | "Play again" is whole on the page without moving it, with the ribbons over it | theWayOnIsInSightOnTheSmallestPhoneWithTheLargestLetters |
+| The phone lies down with larger letters | the same | theWayOnIsInSightLyingDown |
+| First game with everybody at the table | no row, no dash, no heading | onlyWhoeverOneHasPlayedWithBeforeHasALine |
+| One has played before with some of them only | a line for each of these and for nobody else | onlyWhoeverOneHasPlayedWithBeforeHasALine |
+| The light would tell who wins before the ribbons do | both lamps go the same way whoever wins, until the last moment | theLightFindsTheWinner |
+| The winner stands at the edge; or nobody has won | both lamps stop there; in a draw each on its own ribbon | theLightFindsTheWinner |
+| This person has the second seat | they stand on the left all the same, as in the score between the two | ofTwoYouStandOnTheLeft |
+| The small board is too small to read | a touch takes it into the hand, another lays it back, and nothing is played by it | theFinishedBoardIsSeenLarge |
+| Somebody asks for another round while the scene plays | it goes on where it was | newsDuringTheSceneDoesNotBeginItAgain |
+| Homeward, four players, the smallest phone, letters at 200 % | the board has 170 dp or more, with a clock and without; what happened is said on the card of the die | homewardHasABoardOnTheSmallestPhoneWithTheLargestLetters |

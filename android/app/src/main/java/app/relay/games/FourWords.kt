@@ -435,7 +435,7 @@ fun FourWords(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -
         val ended = over && t.status == "done"
         val keyFirst = maxHeight < 660.dp || players.size > 3 || LocalDensity.current.fontScale > 1.3f
         // The closing page tells all four words and who found what: the loom, half covered by its cards, steps back.
-        val stands by animateFloatAsState(if (ended && calm) 0f else 1f, tween(if (still) 0 else 420), label = "the loom steps back")
+        val stands by animateFloatAsState(if (ended && calm && LocalEnding.current == null) 0f else 1f, tween(if (still) 0 else 420), label = "the loom steps back")
         // Lower than that it does not get smaller any more: the page is moved with a finger.
         CompositionLocalProvider(LocalCallStrip provides LocalCallStrip.current.takeIf { !lying || side.offer }) { Box(if (maxHeight < fewest && !ended) Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).height(fewest) else Modifier.fillMaxSize()) { GameStage(
             kind = "words",
@@ -445,6 +445,9 @@ fun FourWords(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -
             ready = calm,
             // Where not all of it has room, the score and "Play again" come first: nobody has to look for the next round below the edge.
             header = {
+                val part = LocalEndPart.current
+                if (part == EndPart.MORE) return@GameStage Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) { header(); FourResult(words, players, names, LocalDensity.current.fontScale <= 1.3f, par) }
+                if (part != EndPart.ALL) return@GameStage header()
                 val table = (LocalLow.current || players.size > 2) && LocalDensity.current.fontScale <= 1.3f
                 Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) { if (keyFirst) header(); FourResult(words, players, names, table, par); if (!keyFirst) header() }
             },

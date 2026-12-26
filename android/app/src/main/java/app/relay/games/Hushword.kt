@@ -335,7 +335,7 @@ fun Hushword(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
         val settled by remember(reveal, glory) { derivedStateOf { reveal.value >= TURNED && glory.value >= 1f } }
         // Nobody's own rows are worth half a look: when the word was not found, the card of the end tells it, and the loom under the cards steps back.
         val lost = mine != null && !found && ended && t.status == "done"
-        val stands by animateFloatAsState(if (lost && settled) 0f else 1f, tween(if (still) 0 else 420), label = "the loom steps back")
+        val stands by animateFloatAsState(if (lost && settled && LocalEnding.current == null) 0f else 1f, tween(if (still) 0 else 420), label = "the loom steps back")
         CompositionLocalProvider(LocalCallStrip provides LocalCallStrip.current.takeIf { !lying || beside.offer }) { GameStage(
             kind = "words",
             closing = lost,
@@ -345,7 +345,8 @@ fun Hushword(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                 ?.let { if (lying && !found && mine != null && answer.isNotEmpty()) Finish(it.mood, it.dye, it.other, it.title, "The word was ${answer.uppercase()}.") else it } else null,
             ready = settled,
             header = {
-                Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
+                if (LocalEndPart.current != EndPart.ALL) header() // the facts say the word
+                else Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
                     // On a phone lying down only one card is in sight: the one with the way on; the banner beside it says the word.
                     if (lying) header()
                     if (!found && mine != null) EndingCard(false, rows.size, par, gaveUp, answer, { 1f }, null)

@@ -47,12 +47,15 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.relay.R
@@ -355,8 +358,12 @@ fun Homeward(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
     val toss = remember { Throw() }
     val over = game.str("phase") == "over"
     val arriving by remember(plan, reel) { derivedStateOf { plan.homeAt >= 0 && reel.ms < plan.homeAt } } // counted when it is seen to come home
+    // A low phone with the largest letters: the board gets every line that is not needed. What has just happened is then said on the card of the die.
+    val tight = LocalDensity.current.fontScale >= 1.5f && LocalCallRoom.current == null && LocalConfiguration.current.let { it.screenHeightDp < 700 && it.screenHeightDp > it.screenWidthDp }
+    val timed = LocalTurnSeconds.current > 0 || LocalTurnClock.current.let { it != null && it.total > 0 }
     GameStage(
         kind = "ludo",
+        tight = tight,
         light = if (shownTurn in players.indices) dyes[shownTurn and 3].solid else c.text2,
         opening = if (fresh) t.id else null,
         cast = players.map { it.int("seat") to nameAt(names, it.int("seat")) },
@@ -365,7 +372,7 @@ fun Homeward(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
         givesWay = true,
         header = header,
         // The slim controls are the keys and a card of two lines: as high as those need, which is less than large letters would take all around.
-        controlsHeight = if (twist) 216.dp else 160.dp, slimHeight = minOf(slimControls("ludo"), (52.dp + 6.dp + maxOf(56.dp, lineHigh(Type.titleSmall) + lineHigh(Type.bodySmall) + 8.dp)) / LocalDensity.current.fontScale.coerceIn(1f, 1.5f)), seats = {
+        controlsHeight = if (twist) 216.dp else 160.dp, slimHeight = if (tight) 122.dp / LocalDensity.current.fontScale.coerceIn(1f, 1.5f) else minOf(slimControls("ludo"), (52.dp + 6.dp + maxOf(56.dp, lineHigh(Type.titleSmall) + lineHigh(Type.bodySmall) + 8.dp)) / LocalDensity.current.fontScale.coerceIn(1f, 1.5f)), seats = {
         SeatRow(players.map { p ->
             val seat = p.int("seat")
             val rank = p.int("rank", 0)
@@ -373,7 +380,7 @@ fun Homeward(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
             val home = p.int("home", 0) - if (arriving && plan.mover == seat) 1 else 0
             SeatChip(seat, nameAt(names, seat), note.filter { it.isNotEmpty() }.joinToString(" · "), seat == turn, Points(home.coerceAtLeast(0), 4, Stuff.TOKEN, note[0], near = home == 3 && !p.flag("out")))
         }, t.seats.orEmpty().map { it.account }, reel)
-    }, status = { StatusLine(if (live && moves.isNotEmpty()) outlookNow ?: said else said, color = if (live && outlookNow != null && moves.firstOrNull { it.int("token") == pick }?.ints("danger")?.isNotEmpty() == true) c.warn else c.text2) }, board = {
+    }, status = if (tight) { if (timed) { { StatusLine("", Modifier.height(34.dp)) } } else null } else { { StatusLine(if (live && moves.isNotEmpty()) outlookNow ?: said else said, color = if (live && outlookNow != null && moves.firstOrNull { it.int("token") == pick }?.ints("danger")?.isNotEmpty() == true) c.warn else c.text2) } }, board = {
         val spoken = "Game board, your yard at the bottom left. " + finalSpots.joinToString(". ") { (s, i, _) -> "${whose(nameAt(names, s))} ${shapeNames[s]} piece ${i + 1}, ${placeWords(corner(s), steps(s, i))}" }
         Box(
             Modifier.fillMaxSize().graphicsLayer {
@@ -554,7 +561,7 @@ fun Homeward(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
             val patience: @Composable (Boolean) -> Unit = { alone -> Stitches(players[me].int("stitches", 0), choices, busy, reel, plan, act.events.orEmpty().any { it.seat == me }, alone) { n -> reel.skip(); send(action("choose") { put("dice", n) }) } }
             val tail: (@Composable () -> Unit)? = if (slim && twist) { { patience(true) } } else null
             // Slim: the die, its words and the stitches share one card, and the card gives way while a number can be chosen.
-            Box(Modifier.fillMaxWidth().weight(1f)) { if (slim && twist && choices.isNotEmpty()) patience(false) else TurnCard(t, act, plan, reel, names, moves, choices, hints, pick, busy, toss, send, slim, tail) }
+            Box(Modifier.fillMaxWidth().weight(1f)) { if (slim && twist && choices.isNotEmpty()) patience(false) else TurnCard(t, act, plan, reel, names, moves, choices, hints, pick, busy, toss, send, slim, tail, if (tight) (if (live && moves.isNotEmpty()) outlookNow.orEmpty() else said) else null) }
             if (twist && !slim) Box(Modifier.fillMaxWidth().height(50.dp)) { patience(false) }
             // Always the same row: Roll rests while it is not mine; with moves, it gives way to the two move buttons.
             Row(Modifier.fillMaxWidth().height(52.dp), Arrangement.spacedBy(8.dp)) {
@@ -578,7 +585,7 @@ fun Homeward(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
 
 /** The die and what it means: the roll of whoever rolled, in their colour. */
 @Composable
-private fun TurnCard(t: Table, act: Table, plan: Plan, reel: Reel, names: List<String>, moves: List<JsonObject>, choices: List<Int>, hints: Boolean, pick: Int, busy: Boolean, toss: Throw, send: (JsonObject) -> Unit, slim: Boolean = false, end: (@Composable () -> Unit)? = null) {
+private fun TurnCard(t: Table, act: Table, plan: Plan, reel: Reel, names: List<String>, moves: List<JsonObject>, choices: List<Int>, hints: Boolean, pick: Int, busy: Boolean, toss: Throw, send: (JsonObject) -> Unit, slim: Boolean = false, end: (@Composable () -> Unit)? = null, news: String? = null) {
     val c = Ui.c
     val game = t.game ?: return
     val me = t.you
@@ -630,7 +637,8 @@ private fun TurnCard(t: Table, act: Table, plan: Plan, reel: Reel, names: List<S
             val shape = shapeNames[me.coerceIn(0, 5)]
             // Never more than two short lines under the title, and smaller ones where they would not fit, so that the card holds them at any text size.
             val line: @Composable (String) -> Unit = { Whole(it, Type.bodySmall, color = c.text2, least = 0.5f, lines = 2) }
-            if (moves.isNotEmpty()) line(if (moves.size == 1) "Tap the ring to move $dice." else if (slim) "Tap one, then its ring." else "Tap a $shape, then its ring.")
+            if (!news.isNullOrEmpty()) Box(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) { line(news) }
+            else if (moves.isNotEmpty()) line(if (moves.size == 1) "Tap the ring to move $dice." else if (slim) "Tap one, then its ring." else "Tap a $shape, then its ring.")
             else if (rolling) line(if (choices.isNotEmpty()) "Throw, or choose your number." else if (slim) "Tap it or throw below." else "Throw the die below, or tap it.")
             else if (turn >= 0 && turn != me && dice in 1..6 && roller != me) line("${nameAt(names, roller)} rolled $dice.")
         }

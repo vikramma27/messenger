@@ -68,6 +68,7 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.geometry.isSpecified
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
@@ -144,6 +145,8 @@ private fun cordsHigh(low: Boolean) = if (low) 10.dp else 22.dp
 /** An upright stage so low that the cards of the end would hide the board between them (a phone up to about 360 x 740 dp): there they take their small form. */
 internal fun lowStage(w: Dp, h: Dp) = w <= h * 1.3f && h < 660.dp
 internal val LocalLow = compositionLocalOf { false }
+/** See [GameStage], tight. */
+internal val LocalTight = compositionLocalOf { false }
 
 /**
  * The cards of the finale lie over the board. A board that wants to be seen whole in the end
@@ -456,7 +459,7 @@ private class Sash(start: Int) {
 internal fun lineHigh(s: TextStyle): Dp = with(LocalDensity.current) { maxOf(s.lineHeight.toDp(), s.fontSize.toDp() * (s.lineHeight.value / s.fontSize.value)) }
 
 /** A low phone held upright, large letters, and the faces of a call above the table: there every bit of height is the board's. */
-internal val scarce: Boolean @Composable get() = LocalCallRoom.current != null && LocalDensity.current.fontScale >= 1.3f && LocalConfiguration.current.let { it.screenHeightDp < 700 && it.screenHeightDp > it.screenWidthDp }
+internal val scarce: Boolean @Composable get() = LocalTight.current || LocalCallRoom.current != null && LocalDensity.current.fontScale >= 1.3f && LocalConfiguration.current.let { it.screenHeightDp < 700 && it.screenHeightDp > it.screenWidthDp }
 
 /** What a seat needs for its name and the line under it, with the letters of this phone. */
 internal val seatHigh: Dp @Composable get() = lineHigh(Type.labelSmall) + lineHigh(Type.meta) + 7.dp
@@ -551,9 +554,10 @@ fun GameStage(
     ready: Boolean = true,
     givesWay: Boolean = false, // the finished board moves out from under the cards of the end by itself
     stacked: Boolean = false, // upright, the controls stay under the board also on a tablet: for a board that is higher than wide
+    tight: Boolean = false, // a low phone with large letters: every line around the board is as low as it can be read
     closing: Boolean = false, // the page of the end tells everything itself: the places step back everywhere, and its cards stand together in the middle
     header: @Composable () -> Unit = {},
-) = Box(Modifier.fillMaxSize()) { val burn = remember { Burn() }; val flights = remember { Flights() }; CompositionLocalProvider(LocalBurn provides burn, LocalFlights provides flights, LocalStageLight provides light, LocalStageKind provides kind, LocalMyCheer provides remember { mutableStateOf<Sign?>(null) }) {
+) = Box(Modifier.fillMaxSize()) { val burn = remember { Burn() }; val flights = remember { Flights() }; CompositionLocalProvider(LocalBurn provides burn, LocalFlights provides flights, LocalStageLight provides light, LocalStageKind provides kind, LocalTight provides tight, LocalMyCheer provides remember { mutableStateOf<Sign?>(null) }) {
     // The last seconds of a turn: one clock for the ring, the thread round the board, the light of the room and the seat.
     KeepTime(burn)
     val fire = if (light.isSpecified && light != Ui.c.text2) light else gameDye(kind).solid
@@ -568,6 +572,11 @@ fun GameStage(
     val ended = ending != null && ready && past
     val seen by animateFloatAsState(if (ended) 0f else 1f, tween(if (Ui.still || !ended) 0 else 240), label = "step back")
     val back = Modifier.graphicsLayer { alpha = seen }.then(if (ended) Modifier.clearAndSetSemantics { } else Modifier)
+    // The end is told on a stage of its own that stays; the finished board lies there small, drawn from what is recorded here.
+    val told = ending != null && ready && story != null
+    val film = androidx.compose.ui.graphics.rememberGraphicsLayer()
+    var boardIs by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+    val filmed = if (!told) Modifier else Modifier.onSizeChanged { boardIs = it }.drawWithContent { film.record { this@drawWithContent.drawContent() }; drawLayer(film) }
     // Where the board lies, and how high the result of the finale is, in pixels: a board that wants to be seen whole goes by it.
     var stageAt by remember { mutableFloatStateOf(0f) }
     var boardAt by remember { mutableFloatStateOf(0f) }
@@ -579,7 +588,7 @@ fun GameStage(
         val fs = LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
         val inCall = LocalCallRoom.current != null
         // Upright, the banner of the end hangs over the seats and the offer to talk: half of them looked out above it. The faces of a call stay.
-        val away = if (inCall) Modifier else back
+        val away = if (inCall && story == null) Modifier else back
         val sideWidth = sideColumn(maxWidth)
         // What an upright board cannot have: the line that offers a call, and Android's bar at the foot.
         val taken = (if (strip != null) STRIP + 6.dp else 0.dp) + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -598,11 +607,11 @@ fun GameStage(
                 val foot = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 16.dp
                 // On its side the banner hangs over the left half and the result stands in the right one: the board goes under the banner. An upright tablet has both cards in the middle.
                 val clear = if (!ended || across > high * 1.3f) under else if (!square) null else with(LocalDensity.current) { betweenCards(side, 8.dp + (maxHeight - side) / 2, bannerHigh(fs, lowStage(across, high)) + 8.dp, high - foot - card.toDp()) }
-                Box(Modifier.testTag("board").onGloballyPositioned { flights.board = it }.then(if (square) Modifier.size(side) else Modifier.fillMaxSize())) { CompositionLocalProvider(LocalClear provides under) { if (givesWay) GivesWay(clear.takeIf { ended }, board) else board() }; if (!ended) BoardBurn(burn, fire); Box(Modifier.fillMaxSize().padding(8.dp), Alignment.BottomCenter) { over() } }
+                Box(Modifier.testTag("board").onGloballyPositioned { flights.board = it }.then(filmed).then(if (square) Modifier.size(side) else Modifier.fillMaxSize())) { CompositionLocalProvider(LocalClear provides under.takeIf { story == null }) { if (givesWay) GivesWay(clear.takeIf { ended && story == null }, board) else board() }; if (!ended) BoardBurn(burn, fire); Box(Modifier.fillMaxSize().padding(8.dp), Alignment.BottomCenter) { over() } }
             }
             Column(Modifier.width(sideWidth).fillMaxHeight(), Arrangement.spacedBy(8.dp)) {
                 if (strip != null) Box(Modifier.fillMaxWidth().height(STRIP)) { strip() }
-                if (seats != null) Box(Modifier.fillMaxWidth().testTag("seats").then(if (high < 480.dp || closing) away else Modifier)) { CompositionLocalProvider(LocalRoomy provides roomy) { seats() } } // on a phone on its side the result covers them
+                if (seats != null) Box(Modifier.fillMaxWidth().testTag("seats").then(if (high < 480.dp || closing || story != null) away else Modifier)) { CompositionLocalProvider(LocalRoomy provides roomy) { seats() } } // on a phone on its side the result covers them
                 if (status != null) Box(back) { status() }
                 Spacer(Modifier.weight(1f))
                 Box(Modifier.fillMaxWidth().height(ctl).testTag("controls")) { Box(back.fillMaxSize()) { controls(slim) } }
@@ -613,8 +622,8 @@ fun GameStage(
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
                 val side = if (square) min(min(maxWidth, maxHeight), 640.dp) else maxWidth
                 val foot = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 16.dp
-                val clear = if (!square || !ended || across > high * 1.3f) null else with(LocalDensity.current) { betweenCards(side, (boardAt - stageAt).toDp(), bannerHigh(fs, lowStage(across, high)) + 8.dp, high - foot - card.toDp()) }
-                Box(Modifier.testTag("board").onGloballyPositioned { boardAt = it.positionInRoot().y; flights.board = it }.then(if (square) Modifier.size(side) else Modifier.fillMaxSize())) { CompositionLocalProvider(LocalClear provides clear) { if (givesWay) GivesWay(clear, board) else board() }; if (!ended) BoardBurn(burn, fire); Box(Modifier.fillMaxSize().padding(8.dp), Alignment.BottomCenter) { over() } }
+                val clear = if (!square || !ended || story != null || across > high * 1.3f) null else with(LocalDensity.current) { betweenCards(side, (boardAt - stageAt).toDp(), bannerHigh(fs, lowStage(across, high)) + 8.dp, high - foot - card.toDp()) }
+                Box(Modifier.testTag("board").onGloballyPositioned { boardAt = it.positionInRoot().y; flights.board = it }.then(filmed).then(if (square) Modifier.size(side) else Modifier.fillMaxSize())) { CompositionLocalProvider(LocalClear provides clear) { if (givesWay) GivesWay(clear, board) else board() }; if (!ended) BoardBurn(burn, fire); Box(Modifier.fillMaxSize().padding(8.dp), Alignment.BottomCenter) { over() } }
             }
             if (status != null) Box(Modifier.widthIn(max = 720.dp).then(back)) { status() }
             Box(Modifier.widthIn(max = 720.dp).fillMaxWidth().height(ctl).testTag("controls")) { Box(back.fillMaxSize()) { controls(slim) } }
@@ -622,9 +631,9 @@ fun GameStage(
     }
     if (!ended) RoomLight(burn, fire, beside)
     Box(Modifier.fillMaxSize().onGloballyPositioned { flights.stage = it }) { InFlight(flights) }
+    if (told) EndStage(story!!, ending!!, !past, Photo(film, boardIs, Ui.c.bg), { past = true }, header)
     if (cast.isNotEmpty()) Cheers(cast.map { it.first }, cast.firstOrNull { it.second == "You" }?.first ?: -1) { s -> cast.firstOrNull { it.first == s }?.second ?: "Player" }
-    if (ending != null && ready && !past && story != null) EndShow(story, ending) { past = true }
-    if (ending != null) Finale(ending, ready && past, closing, rained = ran[0] && story != null) { Box(Modifier.onSizeChanged { card = it.height }) { header() } }
+    if (ending != null && story == null) Finale(ending, ready, closing) { Box(Modifier.onSizeChanged { card = it.height }) { header() } }
     if (opening != null && kind.isNotEmpty()) Opening(kind, opening, cast)
 } }
 
@@ -832,7 +841,8 @@ private fun Opening(kind: String, key: Any, cast: List<Pair<Int, String>>) {
 private const val FINALE = 2000L
 
 /**
- * The finale: the table dims at its foot, a banner on two cords drops over the top of the stage, and the page's result
+ * The end of a table that has no story to tell ([LocalEnding] is empty): its result alone. Every finished game of the app has one, and ends on [EndStage].
+ * The table dims at its foot, a banner on two cords drops over the top of the stage, and the page's result
  * (with the score between two people, which turns over there) rises from below.
  * Won: the banner is cloth in the winner's dye; it swings once on its cords, a knot is tied on it and a ripple runs through the weave.
  * Lost: plain paper with the winner's dye along its hem; it is lowered straight and slowly, without a swing.
@@ -840,11 +850,11 @@ private const val FINALE = 2000L
  * A tap shows the end at once. Reduced motion: everything stands in its place at once.
  */
 @Composable
-private fun Finale(e: Finish, ready: Boolean, together: Boolean, rained: Boolean, header: @Composable () -> Unit) {
+private fun Finale(e: Finish, ready: Boolean, together: Boolean, header: @Composable () -> Unit) {
     val still = Ui.still
     val t = remember(e.title, e.mood) { Animatable(if (still) 1f else 0f) }
     LaunchedEffect(ready, e.title) { if (ready && t.value < 1f) t.animateTo(1f, tween(FINALE.toInt(), easing = LinearEasing)) }
-    val rain = remember(e.title, e.mood) { Animatable(if (still || rained || e.mood != Mood.WIN) 1f else 0f) } // after the show its threads have fallen already
+    val rain = remember(e.title, e.mood) { Animatable(if (still || e.mood != Mood.WIN) 1f else 0f) }
     LaunchedEffect(ready, e.title) { if (ready && rain.value < 1f) rain.animateTo(1f, tween(3200, 350, LinearEasing)) }
     if (!ready) return
     val scope = rememberCoroutineScope()

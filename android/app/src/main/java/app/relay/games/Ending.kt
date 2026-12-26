@@ -10,7 +10,8 @@ import kotlinx.serialization.json.JsonObject
 /** One player at the end; [found] is false for whoever never found the word: no number stands there. [value] is the number under which their ribbon stands, [share] how long the ribbon is: 1 for whoever won. */
 class Lane(val seat: Int, val name: String, val value: Int, val words: String, val share: Float, val place: Int, val won: Boolean, val left: Boolean, val found: Boolean = true)
 
-class Ending(val lanes: List<Lane>, val facts: List<String>) {
+/** [knot]: two people whose score between them is known; their ribbons run into it. */
+class Ending(val lanes: List<Lane>, val facts: List<String>, val knot: Boolean = false) {
     /** Nobody is ahead: everybody who shares the first place stands on one level. */
     val even: Boolean get() = lanes.size > 1 && lanes.none { it.won }
     val byPlace: List<Lane> get() = lanes.sortedBy { it.place }
@@ -64,7 +65,8 @@ fun endingOf(t: Table, names: List<String>): Ending? {
         }
     }
     val lanes = (0 until n).map { i -> Lane(i, nameAt(names, i), values[i], if (missed(i)) "not found" else tale.words(values[i]), shares[i], place(i), i in won, rows[i].flag("out"), !missed(i)) }
-    return Ending(lanes, factsOf(t, g, names))
+    // Of two, this person stands on the left, as in the score between them.
+    return Ending(if (n == 2 && t.you == 1) lanes.reversed() else lanes, factsOf(t, g, names), n == 2 && t.seats?.size == 2 && tableScores(t, names).singleOrNull()?.second?.let { it.games > 0 } == true)
 }
 
 /** Two or three honest things about the game that has just been played; what is mine and good comes first. */

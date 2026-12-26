@@ -435,6 +435,12 @@ internal fun Finished(t: Table, names: List<String>, busy: Boolean, ask: () -> U
     val scores = result.ints("scores")
     val host = t.you >= 0 && t.you == t.host
     val heads = tableScores(t, names)
+    when (LocalEndPart.current) {
+        EndPart.WAY -> return AnotherRound(t, names, host, busy, ask, again)
+        EndPart.KNOT -> { if (heads.size == 1 && t.seats?.size == 2 && heads[0].second.games > 0) EndScore(t, heads[0].first, heads[0].second); return }
+        EndPart.MORE -> { if ((t.seats?.size ?: 0) > 2) MetBefore(metBefore(t, names)); return }
+        EndPart.ALL -> {}
+    }
     if (heads.size == 1 && (t.seats?.size ?: 0) == 2) {
         // Two people: the board says who won; this card says what it does to the score between them.
         Column(Modifier.widthIn(max = 640.dp).fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
@@ -458,12 +464,7 @@ internal fun Finished(t: Table, names: List<String>, busy: Boolean, ask: () -> U
     val ranked = all.takeIf { l -> l.size > 2 || l.any { " · " in it } }.orEmpty() // of two, their names alone say no more than the banner
     if (ranked.isEmpty() && heads.isEmpty()) return Column(Modifier.widthIn(max = 640.dp).fillMaxWidth(), Arrangement.spacedBy(8.dp)) { AnotherRound(t, names, host, busy, ask, again) }
     Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().clip(Shape.l).background(Ui.c.surface).padding(16.dp), Arrangement.spacedBy(6.dp)) {
-        val end = remember(t.rev, names) { endingOf(t, names) }
-        ranked.forEachIndexed { at, line ->
-            Say(line, Type.body)
-            // The ribbon of the show, lying: how far each of them came, seen at a glance.
-            end?.lanes?.firstOrNull { it.seat == result.ints("ranks").getOrNull(at) }?.let { Band(it) }
-        }
+        ranked.forEach { Say(it, Type.body) }
         if (heads.isNotEmpty()) {
             Say("Head to head", Type.titleSmall, Modifier.padding(top = if (ranked.isEmpty()) 0.dp else 8.dp))
             heads.forEach { (them, s) -> ScoreLine(t.kind, them, s, 0.dp) }

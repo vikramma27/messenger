@@ -27,10 +27,12 @@ import app.relay.games.Finished
 import app.relay.games.FourWords
 import app.relay.games.Hemline
 import app.relay.games.Homeward
+import app.relay.games.LocalEnding
 import app.relay.games.Hushword
 import app.relay.games.Rosewood
 import app.relay.games.Shades
 import app.relay.games.Twofold
+import app.relay.games.endingOf
 import app.relay.games.outcome
 import app.relay.games.roseSheets
 import app.relay.ui.AppTheme
@@ -62,7 +64,7 @@ class EndsTest {
     private fun Page() {
         val t = shown ?: return; val who = names.take(t.seats.orEmpty().size)
         AppTheme(Theme.LIGHT, letters, true) {
-            CompositionLocalProvider(LocalHaptics provides false) {
+            CompositionLocalProvider(LocalHaptics provides false, LocalEnding provides endingOf(t, who)) {
                 Column(Modifier.fillMaxSize().background(Ui.c.bg)) {
                     TopBar(gameName(t.kind), {})
                     Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -123,8 +125,7 @@ class EndsTest {
                 assertTrue("$what: \"Play again\" is out of sight: ${again.boundsInRoot} of $high", again.boundsInRoot.height >= again.size.height - 1 && again.boundsInRoot.bottom <= high)
                 if (t.id == "nobody2") assertTrue("$what: the word is not said beside it: $said", said.any { it == "The word was SNOOP." })
             }
-            if (others > 1) assertEquals("$what: the score with each of the others: $said", people, "Head to head" in said)
-            else if (others == 1 && !people) assertTrue("$what: no score with a computer: $said", "Head to head" !in said)
+            assertTrue("$what: no row for anybody one has not played with before: $said", "First game together" !in said && "new" !in said && "Head to head" !in said)
         }
     }
 

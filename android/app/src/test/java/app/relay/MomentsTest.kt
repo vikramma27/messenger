@@ -24,6 +24,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
@@ -63,6 +64,7 @@ import app.relay.games.places
 import app.relay.games.longest
 import app.relay.games.rolls
 import app.relay.games.wheel
+import app.relay.games.aim
 import app.relay.games.EndPlan
 import app.relay.games.LocalEnding
 import app.relay.games.counted
@@ -98,6 +100,7 @@ import org.robolectric.annotation.Config
 import app.relay.calls.Seat as CallSeat
 import app.relay.calls.Stage as CallStage
 import app.relay.core.Room as Table
+import app.relay.core.Duel
 
 /** The page of a game around hand-written tables, for the great moments: every game, with a clock, in a call, still or moving, on a stopped clock. */
 internal class Moment {
@@ -404,7 +407,9 @@ class MomentsTest {
 
     // ---- C. the end
 
-    private val ends by lazy { EndsTest().ends().map { (n, t) -> n to t.copy(seats = t.seats.orEmpty().mapIndexed { i, s -> s.copy(account = "a$i", bot = false, online = true) }, duels = t.duels.orEmpty()) } }
+    /** Seat 1 and this person have played before and so have seat 3 and this person; the others have not. */
+    private fun met(t: Table): List<Duel> { val won = t.game!!.getValue("result").jsonObject["winner"]?.toString()?.toInt() ?: -1; return listOf(1 to Duel("a1", t.kind, 4, 2, 0, "wlwwl"), 3 to Duel("a3", t.kind, 1, 3, 0, "lwl")).filter { it.first < t.seats!!.size }.map { (i, d) -> d.copy(past = d.past + if (won == t.you) "w" else if (won == i) "l" else "d", drawn = if (won < 0) 1 else 0) } }
+    private val ends by lazy { EndsTest().ends().map { (n, t) -> n to t.copy(seats = t.seats.orEmpty().mapIndexed { i, s -> s.copy(account = "a$i", bot = false, online = true) }, duels = met(t)) } }
     /** The game as it ran a moment before its end. */
     private fun Table.running() = copy(status = "playing", rev = rev - 1, events = emptyList(), game = JsonObject(game!! + ("phase" to JsonPrimitive("play")) - "result"))
     /** Plays the last move and stops at the first picture of the scene. */
@@ -413,8 +418,8 @@ class MomentsTest {
         repeat(900) { if (has("end-show")) return; rule.waitForIdle(); rule.mainClock.advanceTimeBy(16) }
         throw AssertionError("${t.id} has no end")
     }
-    private val scene = listOf("1-woven" to 1_000L, "2-level" to 2_950L, "3-past" to 3_330L, "4-tied" to 3_800L, "5-told" to 5_100L, "6-result" to 8_600L)
-    private fun end(prefix: String, names: Set<String>, moments: Set<Char> = "123456".toSet()) = ends.filter { it.first in names }.also { assertEquals(names, it.map { x -> x.first }.toSet()) }.forEachIndexed { i, (name, t) ->
+    private val scene = listOf("1-woven" to 1_000L, "2-level" to 2_950L, "3-past" to 3_330L, "4-tied" to 3_800L, "5-told" to 5_100L, "7-settles" to 5_630L, "6-result" to 8_600L)
+    private fun end(prefix: String, names: Set<String>, moments: Set<Char> = "1234567".toSet()) = ends.filter { it.first in names }.also { assertEquals(names, it.map { x -> x.first }.toSet()) }.forEachIndexed { i, (name, t) ->
         on.dark = i % 2 == 1; finish(t); var gone = 0L
         for ((what, ms) in scene) { pass(ms - gone); gone = ms; if (what[0] in moments) shot("c-$prefix-$name-$what") }
         assertTrue("$name: the way on is there", said().any { it == "Play again" })
@@ -432,6 +437,84 @@ class MomentsTest {
         begin(); finish(ends.toMap().getValue("boxes-won")); pass(700)
         rule.onNodeWithTag("end-show").performTouchInput { down(center); up() }
         pass(100); assertFalse(has("end-show")); assertTrue(has("finale")); pass(1_700); assertTrue(said().any { it == "Play again" })
+    }
+
+    // ---- the stage that stays
+
+    private val fourHome by lazy {
+        val t = homes(4, 2, 1, 3); val g = t.game!!; val at = listOf("56,56,56,56", "56,56,20,-1", "56,44,-1,-1", "56,56,56,51")
+        val players = JsonArray(g.getValue("players").jsonArray.mapIndexed { i, p -> JsonObject(p.jsonObject + ("tokens" to JsonArray(at[i].split(",").map { JsonPrimitive(it.toInt()) }))) })
+        val done = t.copy(id = "four-home", status = "done", game = JsonObject(g + ("players" to players) + ("turn" to JsonPrimitive(-1)) + ("phase" to JsonPrimitive("over")) + ("legal" to JsonArray(emptyList())) + ("result" to kotlinx.serialization.json.Json.parseToJsonElement("""{"winner":0,"ranks":[0,3,1,2]}"""))))
+        done.copy(duels = met(done))
+    }
+    private val rests by lazy { val e = ends.toMap(); val rose = ends.first { it.first.startsWith("rose") && it.second.seats!!.size == 2 }.second
+        listOf("hemline-four" to e.getValue("boxes-four"), "rosewood" to rose, "homeward-four" to fourHome, "words-alone" to e.getValue("four-alone"), "words-two" to e.getValue("four-two"), "draw" to e.getValue("pairs-draw"), "lost" to e.getValue("boxes-lost")) }
+    private fun stays(prefix: String) { for (night in listOf(false, true)) { on.dark = night; for ((name, t) in rests) { sit(t); assertTrue(name, has("finale")); shot("d-$prefix-$name-${if (night) "night" else "day"}") } } }
+    @Config(qualifiers = "w412dp-h892dp-xhdpi") @Test fun theStageThatStays() { begin(); stays("phone") }
+    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun theStageThatStaysOnTheSmallestPhoneWithTheLargestLetters() { on.letters = 2f; begin(); stays("largest") }
+    @Config(qualifiers = "w892dp-h412dp-xhdpi") @Test fun theStageThatStaysLyingDown() { begin(); stays("land") }
+    @Config(qualifiers = "w800dp-h1280dp-mdpi") @Test fun theStageThatStaysOnATablet() { begin(); stays("tablet") }
+
+    /** The way on is whole on the page without moving it, in every game, and the ribbons, the title and the finished board are there with it. */
+    private fun wayOn() {
+        val wrong = ArrayList<String>()
+        for ((name, t) in ends + ("homeward-four" to fourHome)) {
+            sit(t); val page = rule.onNodeWithTag("stage", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            val again = rule.onAllNodes(hasText("Play again"), useUnmergedTree = true).fetchSemanticsNodes(false).singleOrNull()
+            if (again == null || again.boundsInRoot.height < again.size.height - 1 || again.boundsInRoot.width < again.size.width - 1 || again.boundsInRoot.bottom > page.bottom + 1) wrong += "$name: the way on is ${again?.boundsInRoot} in $page"
+            val ribbons = rule.onNodeWithTag("ribbons-stay", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            if (ribbons.height < 90 * rule.density.density) wrong += "$name: the ribbons have $ribbons"
+            if (!has("board-small")) wrong += "$name: no board"
+            if (said().any { it == "First game together" || it == "Head to head" || Regex("\\d\\. .* \u00b7 .*").matches(it) }) wrong += "$name: the plain list is back: ${said()}"
+        }
+        assertEquals(emptyList<String>(), wrong)
+    }
+    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun theWayOnIsInSightOnTheSmallestPhoneWithTheLargestLetters() { on.letters = 2f; begin(); wayOn() }
+    @Config(qualifiers = "w412dp-h892dp-xhdpi") @Test fun theWayOnIsInSight() { begin(); wayOn() }
+    @Config(qualifiers = "w740dp-h360dp-xhdpi") @Test fun theWayOnIsInSightLyingDown() { on.letters = 1.3f; begin(); wayOn() }
+
+    /** Of three and more, only those one has played with before have a line, and there is nothing at all when nobody is. */
+    @Test fun onlyWhoeverOneHasPlayedWithBeforeHasALine() {
+        begin(); val t = ends.toMap().getValue("boxes-four"); sit(t); val lines = said().filter { "lead" in it && "leads" !in it || "leads you" in it || "level at" in it }
+        assertEquals("$lines", 2, lines.size); assertTrue("${said()}", said().none { "Guest" in it && "to" in it.split(' ') && "lead" in it })
+        val won = t.game!!.getValue("result").jsonObject["winner"].toString().toInt(); val first = Duel("a1", t.kind, if (won == t.you) 1 else 0, if (won == 1) 1 else 0, 0, if (won == t.you) "w" else "l")
+        assertEquals("this game alone is no game before", emptyList<Any>(), app.relay.games.metBefore(t.copy(duels = listOf(first).filter { it.won + it.lost > 0 }), on.names))
+        sit(t.copy(id = "first", duels = emptyList())); assertFalse(has("met-before"))
+    }
+
+    /** The lamps go the same way whoever wins, until the last moment; then both stand on the winner, and in a draw each on its own. */
+    @Test fun theLightFindsTheWinner() {
+        for ((name, t) in ends) {
+            val end = endingOf(t, on.names.take(t.seats!!.size))!!; val n = end.lanes.size; val won = end.lanes.indices.filter { end.lanes[it].won }
+            if (won.size == 1) for (lamp in 0..1) assertEquals("$name, lamp $lamp", (won[0] + 0.5f) / n, aim(end, lamp, EndPlan.WHOLE).x, 0.001f)
+            if (won.isEmpty() && n > 1) assertTrue("$name: a draw has two lights", aim(end, 0, EndPlan.WHOLE).x < aim(end, 1, EndPlan.WHOLE).x)
+        }
+        val a = endingOf(ends.toMap().getValue("boxes-won"), on.names)!!; val b = endingOf(ends.toMap().getValue("pairs-draw"), on.names)!!
+        for (ms in 0L..EndPlan.SHOOT step 50) for (lamp in 0..1) assertEquals("nobody can tell at $ms", aim(a, lamp, ms).x, aim(b, lamp, ms).x, 0f)
+    }
+
+    /** Of two, this person stands on the left, as in the score between them. */
+    @Test fun ofTwoYouStandOnTheLeft() { val t = ends.toMap().getValue("boxes-won"); assertEquals(listOf(1, 0), endingOf(t.copy(you = 1), on.names)!!.lanes.map { it.seat }); assertEquals(listOf(0, 1), endingOf(t, on.names)!!.lanes.map { it.seat }) }
+
+    /** The finished board is taken into the hand and laid back; nothing of the table is touched by it. */
+    @Test fun theFinishedBoardIsSeenLarge() {
+        begin(); sit(ends.toMap().getValue("boxes-won")); rule.onNodeWithTag("board-small", useUnmergedTree = true).performTouchInput { down(center); up() }; pass(600)
+        assertTrue(has("board-large")); shot("d-large-board"); rule.onNodeWithTag("board-large", useUnmergedTree = true).performTouchInput { down(center); up() }; pass(600)
+        assertFalse(has("board-large")); assertEquals(emptyList<String>(), on.sent)
+    }
+
+    /** Somebody asks for another round while it still plays: it goes on where it was. */
+    @Test fun newsDuringTheSceneDoesNotBeginItAgain() {
+        begin(); val t = ends.toMap().getValue("boxes-won"); finish(t); pass(4_000); on.shown = t.copy(seats = t.seats!!.mapIndexed { i, s -> if (i == 1) s.copy(again = true) else s })
+        pass(16); pass(2_300); assertFalse(has("end-show")); assertTrue(has("finale"))
+    }
+
+    /** Coordinator, 26 December: "106 dp cannot be played on". With a clock and without one. */
+    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun homewardHasABoardOnTheSmallestPhoneWithTheLargestLetters() {
+        on.letters = 2f; begin(); fun high() = rule.onNodeWithTag("board", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.height / rule.density.density
+        sit(homes(3, 1, 0, 2)); shot("b-largest-homeward-free"); val free = high()
+        start(20_000); shot("b-largest-homeward-clock"); val timed = high()
+        assertTrue("the board is $free dp high, with a clock $timed", free >= 170f && timed >= 170f)
     }
 
     /** A finished table opened later, or a phone that was turned: it lies there as it ended. */
