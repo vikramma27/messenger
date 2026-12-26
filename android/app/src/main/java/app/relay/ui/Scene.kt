@@ -505,7 +505,7 @@ fun PlaceStage(
                     Box(Modifier.layoutId("back")) { if (onBack != null) IconBtn(R.drawable.ic_arrow_back, "Back", onClick = rememberOnce(onBack)) }
                     if (face != null) Box(Modifier.layoutId("face")) { face() }
                     Whole(title, Type.display, Modifier.layoutId("title").then(named).semantics { heading() }, dye.onCloth, least = if (face != null) 0.6f else 0.36f, lines = if (face != null) 2 else 1)
-                    if (!note.isNullOrEmpty()) Say(note, Type.bodySmall, Modifier.layoutId("note"), dye.onCloth, 2)
+                    if (!note.isNullOrEmpty()) Say(note, Type.bodySmall, Modifier.layoutId("note"), dye.onCloth, 4) // four: with the largest letters on the narrowest phone
                     Row(Modifier.layoutId("actions").heightIn(min = SLIM), verticalAlignment = Alignment.CenterVertically) { actions() }
                 }
             }

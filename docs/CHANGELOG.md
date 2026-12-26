@@ -16,6 +16,8 @@ Groups: up to 100 people. Above 50 everybody needs this version or a newer one; 
 
 Recorded calls play inside the app: the head of the file now says how long it is, which newer Android versions insist on. Videos that carry no length play too.
 
+Large files: up to 2 GB go straight from phone to phone, encrypted like every file, when both are online. A break costs nothing, it goes on where it stopped. An app from before says in plain words that it needs an update for that.
+
 Calls of two: when no direct way exists, a relay passes the encrypted call on. Two free ones, no card; the service hands out short-lived access.
 
 ## 1.1.0, 26 December 2026

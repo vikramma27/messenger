@@ -15,6 +15,7 @@ import android.webkit.MimeTypeMap
 import app.relay.core.Engine
 import app.relay.core.FileKind
 import app.relay.core.FileRow
+import app.relay.core.Straight
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -30,8 +31,10 @@ import java.io.IOException
 object Attach {
     class Picked(val uri: Uri, val kind: Int, val mime: String, val name: String, val size: Long, /** A picture made of several. */ val moves: Boolean = false)
 
-    /** The service takes files up to this size (its own limit, `MAX_BLOB_MB`). */
-    const val LIMIT = 100L * 1048576
+    /** The largest file in a chat: above what the service takes it goes straight from phone to phone. */
+    const val LIMIT = Straight.LARGEST
+    /** The service takes files up to this size (its own limit, `MAX_BLOB_MB`): the most for a status and for what is seen once. */
+    const val BY_SERVICE = Straight.MOST_BY_SERVICE
 
     /** Trouble on this phone, in the words a person sees. Not a network problem. */
     class Unsendable(val words: String, cause: Throwable? = null) : IOException(words, cause)
@@ -54,11 +57,11 @@ object Attach {
     }
 
     /** Said before anything goes: the size and the limit, in one sentence. */
-    fun tooLarge(c: Context, bytes: Long, video: Boolean = false): String? =
-        if (bytes <= LIMIT) null else if (video) "This video would be about ${size(c, bytes)}. The service takes up to ${size(c, LIMIT)}: make it shorter." else "This file is ${size(c, bytes)}. The service takes files up to ${size(c, LIMIT)}."
+    fun tooLarge(c: Context, bytes: Long, video: Boolean = false, most: Long = LIMIT): String? =
+        if (bytes <= most) null else if (video) "This video would be about ${size(c, bytes)}. Up to ${size(c, most)} can go: make it shorter." else "This file is ${size(c, bytes)}. Files up to ${size(c, most)} can go."
 
     /** Some room is kept free, so that the phone itself keeps working. */
-    fun room(c: Context, need: Long) { if (need >= 0 && c.filesDir.usableSpace < need * 2 + (32L shl 20)) throw Unsendable(FULL) }
+    fun room(c: Context, need: Long) { if (need >= 0 && c.filesDir.usableSpace < need + minOf(need, 100L shl 20) + (32L shl 20)) throw Unsendable(FULL) }
 
     fun look(c: Context, u: Uri): Picked {
         var name = ""
@@ -91,18 +94,18 @@ object Attach {
 
     suspend fun file(
         c: Context, e: Engine, p: Picked, asDocument: Boolean = false, once: Boolean = false, edits: Edits = Edits(),
-        cut: Shrink.Cut = Shrink.Cut(), hd: Boolean = e.settings.value.bestQuality, share: (Float) -> Unit = {},
+        cut: Shrink.Cut = Shrink.Cut(), hd: Boolean = e.settings.value.bestQuality, most: Long = if (once) BY_SERVICE else LIMIT, share: (Float) -> Unit = {},
     ): FileRow = when {
-        asDocument || p.kind == FileKind.FILE -> raw(c, e, p, FileKind.FILE)
-        moving(p) -> raw(c, e, p, FileKind.IMAGE, once)
+        asDocument || p.kind == FileKind.FILE -> raw(c, e, p, FileKind.FILE, most = most)
+        moving(p) -> raw(c, e, p, FileKind.IMAGE, once, most)
         p.kind == FileKind.IMAGE -> {
             val b = try { bitmap(c, p.uri, side(hd), least(hd)) } catch (x: IOException) { if (words(x) != null) throw x else null } // a format this phone cannot draw
             if (b != null) image(e, b, hd, once, edits, c, exact = p.mime in SCREENS)
             else if (once) throw Unsendable(NO_ONCE)
-            else raw(c, e, p, FileKind.FILE)
+            else raw(c, e, p, FileKind.FILE, most = most)
         }
-        p.kind == FileKind.VIDEO -> video(c, e, p.uri, p.name, once, cut, hd, share)
-        else -> raw(c, e, p, FileKind.AUDIO)
+        p.kind == FileKind.VIDEO -> video(c, e, p.uri, p.name, once, cut, hd, most, share)
+        else -> raw(c, e, p, FileKind.AUDIO, most = most)
     }.also { share(1f) }
 
     private fun side(hd: Boolean) = if (hd) 4096 else 2048
@@ -239,8 +242,8 @@ object Attach {
         return ByteArrayOutputStream().also { small.compress(Bitmap.CompressFormat.JPEG, 60, it) }.toByteArray()
     }
 
-    private suspend fun raw(c: Context, e: Engine, p: Picked, kind: Int, once: Boolean = false): FileRow = withContext(Dispatchers.IO) {
-        tooLarge(c, p.size)?.let { throw Unsendable(it) }
+    private suspend fun raw(c: Context, e: Engine, p: Picked, kind: Int, once: Boolean = false, most: Long): FileRow = withContext(Dispatchers.IO) {
+        tooLarge(c, p.size, most = most)?.let { throw Unsendable(it) }
         room(c, p.size)
         var w = 0; var h = 0; var small: ByteArray? = null; var millis = 0L
         if (kind == FileKind.IMAGE) runCatching { bitmap(c, p.uri, 640) }.getOrNull()?.let { w = it.width; h = it.height; small = thumb(it) }
@@ -250,18 +253,18 @@ object Attach {
             e.media.prepare(kind, p.mime, p.name, w, h, millis, thumb = small, once = once) { out -> stream.use { s ->
                 // Counted on the way: some apps tell no size or a wrong one, and what cannot go must not fill the phone first.
                 val part = ByteArray(1 shl 16); var all = 0L
-                while (true) { val n = s.read(part); if (n < 0) break; all += n; if (all > LIMIT) throw Unsendable("This file is larger than the ${size(c, LIMIT)} the service takes."); out.write(part, 0, n) }
+                while (true) { val n = s.read(part); if (n < 0) break; all += n; if (all > most) throw Unsendable("This file is larger than the ${size(c, most)} that can go."); out.write(part, 0, n) }
             } }
         } catch (x: IOException) { throw words(x)?.let { Unsendable(it, x) } ?: x }
         made
     }
 
     /** Videos are made smaller first: 720p, without the place where they were taken. */
-    suspend fun video(c: Context, e: Engine, u: Uri, name: String, once: Boolean = false, cut: Shrink.Cut = Shrink.Cut(), hd: Boolean = e.settings.value.bestQuality, share: (Float) -> Unit = {}): FileRow {
+    suspend fun video(c: Context, e: Engine, u: Uri, name: String, once: Boolean = false, cut: Shrink.Cut = Shrink.Cut(), hd: Boolean = e.settings.value.bestQuality, most: Long = if (once) BY_SERVICE else LIMIT, share: (Float) -> Unit = {}): FileRow {
         room(c, 0)
         val small = try { Shrink.video(c, u, hd, cut) { share(it * 0.95f) } } catch (x: IOException) { throw Unsendable(words(x) ?: BAD_VIDEO, x) }
         try {
-            tooLarge(c, small.length(), video = true)?.let { throw Unsendable(it) }
+            tooLarge(c, small.length(), video = true, most = most)?.let { throw Unsendable(it) }
             return withContext(Dispatchers.IO) {
                 var w = 0; var h = 0; var millis = 0L; var thumb: ByteArray? = null
                 MediaMetadataRetriever().use { m ->
