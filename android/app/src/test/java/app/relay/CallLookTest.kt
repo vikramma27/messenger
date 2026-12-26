@@ -111,6 +111,13 @@ class CallLookTest {
         assertEquals("the small one says it too", listOf("Host", "On hold", "End"), note(call(Stage.ON).also { it.held = true }).contentView.open(bench).said())
     }
 
+    /** The page opens right after the note, before the database has answered it: it showed a stranger's face and colour for that moment. */
+    @Test fun thePageBeginsWithTheFaceOfTheNote() {
+        val other = (app.relay.ui.Looks.natural(b.id) + 3) % 8
+        rule.work { e.chats.change(b.id) { it.copy(dye = other) } }
+        note(call(Stage.ASKING)); assertEquals(other, PhoneOutside.known.dye(b.id))
+    }
+
     /** 92 dp are all that Android 8 gives a small notification, 148 dp one that comes down. */
     private fun fits() {
         val d = bench.resources.displayMetrics.density; val w = (minOf(bench.resources.configuration.screenWidthDp, 412) - 16) * d

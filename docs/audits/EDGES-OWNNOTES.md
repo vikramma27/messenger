@@ -62,6 +62,7 @@ A row is closed by the named test, by a step on the virtual phone (`shade:...`),
 | Call on hold | the notification said "Call in progress" and its clock ran on | wrong | repaired: `aHeldCallSaysSoOutsideTheApp`, `shade:ringing` |
 | Both begin to hear each other after the note was made | the note never showed how long the call lasts | wrong | repaired: `theNoteOfTheCallHearsOfItsClockAndOfAHold`, `shade:ringing` |
 | Answered call whose note is made once more | is not announced again as one that rings | right | `shade:ringing` |
+| Page of a call opens before the database answers | began with a stranger's face and colour, seen on Android 15 | wrong | repaired: `thePageBeginsWithTheFaceOfTheNote`, `shade:locked` |
 | Rings for a while, nobody touches it | it stays over the other app | right | `shade:ringing` |
 | Pushed up or aside while it rings | rings on, stays in the panel | right | `shade:ringing` |
 | Running call pushed aside | stays | right | `shade:ringing` |

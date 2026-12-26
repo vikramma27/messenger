@@ -17,7 +17,9 @@ def seen():
             return [(n.get('text') or n.get('content-desc') or '', n.get('text') or '', n.get('content-desc') or '', list(map(int, re.findall(r'\d+', n.get('bounds')))), n.get('class'), n.get('enabled') == 'true', n.get('package')) for n in E.fromstring(x[i:j + 11]).iter('node')]
         time.sleep(.5)
     return []
-def bare(t): return re.sub('[\u2066-\u2069]', '', t).strip()
+def bare(t):
+    """The word of a button alone: Android puts its icon as a sign of its own, and marks of direction, around it."""
+    return re.sub(r'^\W+|[^\w.!?%)…]+$', '', t)
 def there(word, s=8):
     """The place of a button in Android's own surface, waited for."""
     end = time.time() + s
@@ -127,7 +129,7 @@ def hold(name):
     ring(name); panel(); press('Answer', talks, 'it runs'); panel(False); until('the clock runs', counts); adb('emu', 'gsm', 'call', '5550100')
     try:
         until('the phone itself rings', lambda: 'mCallState=1' in sh('dumpsys telephony.registry'), 20); time.sleep(2); sh('input keyevent 5')
-        until('the note says that it waits', lambda: 'On hold' in note() and not counts(), 25); panel(); shot('own-on-hold'); panel(False)
+        until('the note says that it waits', lambda: 'On hold' in note() and not counts(), 25); time.sleep(3); panel(); shot('own-on-hold'); panel(False)
     finally: adb('emu', 'gsm', 'cancel', '5550100', ok=False); time.sleep(4)
     if 'On hold' in note(): e2e.callpage(A); shot('own-on-hold-page'); tap('Back to this call')
     until('it goes on, with its clock', lambda: 'Call in progress' in note() and counts(), 25)

@@ -350,7 +350,11 @@ class PhoneOutside(private val graph: Graph) : Calls.Outside {
 
     // ---- notification
 
-    private companion object { const val WAITING = 31; const val TABLE = 32 }
+    internal companion object {
+        private const val WAITING = 31; private const val TABLE = 32
+        /** Colours and faces as the last note of a call had them: its page opens right after the note and begins with them, not with a stranger's. */
+        @Volatile var known = Looks()
+    }
 
     /** Android may refuse a notification: nothing else of the call may stop because of that. */
     private fun put(id: Int, n: Notification) = try { app.getSystemService(NotificationManager::class.java).notify(id, n) } catch (_: SecurityException) { } catch (x: IllegalArgumentException) { x.printStackTrace() }
@@ -370,7 +374,7 @@ class PhoneOutside(private val graph: Graph) : Calls.Outside {
     private suspend fun look(c: Call, hide: Boolean): Look {
         val e = graph.engine
         return withContext(Dispatchers.IO) {
-            val looks = Looks.of(e.dao.looksFlow().first())
+            val looks = Looks.of(e.dao.looksFlow().first()).also { known = it }
             // From Android 12 on Android draws the call and shows only the icon: nothing is drawn for nothing while a phone should ring.
             suspend fun of(ref: String?, id: String, nobody: Look?) = Look(looks.dye(id), if (Build.VERSION.SDK_INT < 31) graph.notifier.faces(e, ref, id, c.group) else null, graph.notifier.face(e, ref, id, c.group), nobody)
             of(null, "", null).let { if (hide) Look(it.dye, it.face, it.icon, it) else of(c.avatar, c.chat, it) }
