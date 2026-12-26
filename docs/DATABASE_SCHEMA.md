@@ -30,7 +30,7 @@ Two kinds of Durable Object, each with its own SQLite database (`cloud/src/store
 - **blobs** — Columns: `id`, `created`, `size`, `received`
 - **chunks** — the bytes in rows of at most 1 MiB. Columns: `id`, `idx`, `data`
 
-## App (version 3; Room makes the steps from version 1 and 2 by itself)
+## App (version 4; Room makes the steps from version 1, 2 and 3 by itself)
 
 - **Kv** — own account, settings, small notes of the app (among them `attic`: the lock and the names of the copy in the person's own cloud, also part of that copy, never given to a linked phone; `signup`: a sign-up whose answer has not come yet, `look/<chat>/<part>`: when a look of a chat was last changed, so that of two linked phones the later change wins part by part; `card`: when this phone last told its own name and picture; `left`: the account this phone was signed out of, whose chats are still here; `gapOf/<pairing>` and `gap/<pairing>/<number>`: what happened while another phone was being linked and has not reached it yet, deleted once it has): `k`, `v`. Key: k
 - **Contact** — people: name, key, state of the connection: `id`, `name`, `handle`, `about`, `avatar`, `alias`, `note`, `favourite`, `labels`, `bond`, `verified`, `changedAt`, `profileAt`, `seenAt`, `hello`, `hideStory`, `mark` (colour and hand-drawn sign). Key: id
@@ -63,6 +63,7 @@ Two kinds of Durable Object, each with its own SQLite database (`cloud/src/store
 - **Reminder** — reminders about messages: `id`, `text`, `at`, `chat`, `message`, `done`, `missed` (it was due while the phone could not show it). Key: id
 - **Nudge** — reminders of a chat that ring for the people in it: `id`, `chat`, `text`, `people`, `times`, `repeat`, `days`, `start`, `end`, `at`, `maker`, `who` (changed it last), `gone`, `made`; on this phone only: `next` (when it rings here), `slot` (for which time of day), `rang` (the last one that rang), `off`, `snooze`. Key: id
 - **NudgeSeen** — what the others' phones said about such a reminder: `nudge`, `who`, `seen`, `slot`, `state`, `stateAt`, `flags`, `zone`, `offset`, `at`. Key: nudge, who
+- **Recording** — recorded calls; the sealed file lies outside (`uri`, its name `file`), its key here (`secret`). Not in any copy, see decision 44: `id`, `call`, `chat`, `title`, `grouped`, `uri`, `file`, `secret`, `startedAt`, `millis`, `video`, `people`, `state`, `star`, `name`, `note`, `bytes`, `wave`, `heard`, `sealedFor`, `torn`. Key: id
 
 ## Vault (version 1)
 

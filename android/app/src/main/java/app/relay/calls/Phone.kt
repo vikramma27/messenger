@@ -368,7 +368,7 @@ class PhoneOutside(private val graph: Graph) : Calls.Outside {
         return withContext(Dispatchers.IO) {
             val looks = Looks.of(e.dao.looksFlow().first())
             // From Android 12 on Android draws the call and shows only the icon: nothing is drawn for nothing while a phone should ring.
-            suspend fun of(ref: String?, id: String, nobody: Look?) = Look(looks.dye(id), if (Build.VERSION.SDK_INT < 31) graph.notifier.portrait(e, ref, id, c.group) else null, graph.notifier.face(e, ref, id, c.group), nobody)
+            suspend fun of(ref: String?, id: String, nobody: Look?) = Look(looks.dye(id), if (Build.VERSION.SDK_INT < 31) graph.notifier.faces(e, ref, id, c.group) else null, graph.notifier.face(e, ref, id, c.group), nobody)
             of(null, "", null).let { if (hide) Look(it.dye, it.face, it.icon, it) else of(c.avatar, c.chat, it) }
         }
     }

@@ -68,7 +68,10 @@ import app.relay.ui.LocalHost
 import app.relay.ui.Say
 import app.relay.ui.Type
 import app.relay.ui.Ui
+import app.relay.ui.ReelSign
 import app.relay.ui.Whole
+import app.relay.ui.dyeOf
+import app.relay.ui.taping
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
@@ -251,6 +254,7 @@ fun TableCall(room: String, content: @Composable () -> Unit) {
         val accounts = remember(c, me, c.seats.map { it.who to it.place }) { (listOf(me) + c.seats.filter { it.place != Place.GONE }.map { it.who }).toSet() }
         val self = Me(me, meNow.name.ifEmpty { "You" }, meNow.picture) { calls.room?.self }
         val buttons = RoomActs(
+            reel = taping(c),
             mute = { calls.mute(!c.muted) },
             camera = {
                 // The question for the camera is asked on the call page, where the answer can be shown.
@@ -303,15 +307,19 @@ private fun LiveFace(c: Call, s: Seat?, modifier: Modifier) {
 @Composable
 internal fun TableStrip(c: Call, acts: RoomActs) = BoxWithConstraints(Modifier.fillMaxSize().background(Ui.c.surface2).padding(horizontal = 8.dp)) {
     val p = Ui.c
-    // In the narrow column beside a board every button stays whole: each is a little narrower, and the sign of the call gives way to its time.
+    // In the narrow column beside a board every button stays whole: each is a little narrower, and the sign of the call gives way to its time. The sign of a recording
+    // never gives way: it takes its room first, and the time stands whole beside it or not at all.
+    val reel = acts.reel
+    val sign = if (reel != null) 25.dp else 0.dp
     val count = 3 + (if (acts.route != null) 1 else 0) + if (c.sharing) 1 else 0
     val narrow = maxWidth < 90.dp + 50.dp * count
-    val each = if (narrow) minOf(48.dp, maxOf(32.dp, (maxWidth - 46.dp) / count)) else 48.dp
+    val each = if (narrow) minOf(48.dp, maxOf(32.dp, (maxWidth - 46.dp - sign) / count)) else 48.dp
     val one = Modifier.width(each)
-    val timed = !narrow || maxWidth - each * count >= 40.dp
+    val timed = !narrow || maxWidth - each * count - sign >= 40.dp
     Row(Modifier.fillMaxSize(), Arrangement.spacedBy(if (narrow) 0.dp else 2.dp), Alignment.CenterVertically) {
-        if (!narrow || !timed) Glyph(if (c.video) R.drawable.ic_videocam else R.drawable.ic_call_fill, size = 16.dp, tint = p.success)
-        Box(Modifier.padding(start = if (narrow) 0.dp else 6.dp).weight(1f).clickable(onClickLabel = "Open the call page", onClick = acts.page).semantics { liveRegion = LiveRegionMode.Polite }) {
+        if (reel != null) ReelSign(c, reel, p.text2, dyeOf("me").solid, dyeOf(c.key).solid, wide = 22.dp)
+        else if (!narrow || !timed) Glyph(if (c.video) R.drawable.ic_videocam else R.drawable.ic_call_fill, size = 16.dp, tint = p.success)
+        Box(Modifier.padding(start = if (!narrow) 6.dp else if (reel != null) 3.dp else 0.dp).weight(1f).clickable(onClickLabel = "Open the call page", onClick = acts.page).semantics { liveRegion = LiveRegionMode.Polite }) {
             if (timed) Whole(answerWords(c) ?: elapsed(c), Type.label, color = p.text)
         }
         IconBtn(if (c.muted) R.drawable.ic_mic_off else R.drawable.ic_mic, if (c.muted) "Unmute" else "Mute", one, tint = if (c.muted) p.danger else p.text, size = 20.dp) { acts.mute() }

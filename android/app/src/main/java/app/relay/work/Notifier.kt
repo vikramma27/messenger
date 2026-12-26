@@ -298,7 +298,7 @@ class Notifier(private val graph: Graph) {
     /** The colour and the picture of a person or a chat, as every page of the app shows them. Only where the notification says who it is. */
     internal suspend fun Woven.like(e: Engine, id: String, ref: String?, group: Boolean = false): Woven {
         val looks = Looks.of(e.dao.looksFlow().first())
-        return of(looks.dye(id), withContext(Dispatchers.IO) { portrait(e, ref, id, group) })
+        return of(looks.dye(id), withContext(Dispatchers.IO) { faces(e, ref, id, group) })
     }
 
     /** Whether the chat's notification is up now. */
@@ -392,7 +392,7 @@ class Notifier(private val graph: Graph) {
         }
         if (level == Preview.NOTHING) return b.setContentText(count).build()
         val looks = Looks.of(e.dao.looksFlow().first())
-        b.of(looks.dye(chat.id), portrait(e, if (group) chat.avatar else who.avatar, chat.id, group)).talk(list.size)
+        b.of(looks.dye(chat.id), faces(e, if (group) chat.avatar else who.avatar, chat.id, group)).talk(list.size)
         b.extras.putInt(DYE, looks.dye(chat.id))
         val me = Person.Builder().setName("You").setKey("me").build()
         val style = NotificationCompat.MessagingStyle(me).setConversationTitle(title.takeIf { group }).setGroupConversation(group)
@@ -466,16 +466,17 @@ class Notifier(private val graph: Graph) {
     }
 
     /** The picture of a person or a group for a notification. No [id]: somebody who shall not be recognised. */
-    suspend fun face(e: Engine?, ref: String?, id: String, group: Boolean = false): IconCompat = IconCompat.createWithBitmap(drawn(e, ref, id, group, 192, Day))
+    suspend fun face(e: Engine?, ref: String?, id: String, group: Boolean = false): IconCompat = IconCompat.createWithBitmap(portrait(e, ref, id, group))
 
     /** The same for the content the app draws itself: as large as it is shown, and by night in the colours of the night. A photo is a photo. */
-    internal suspend fun portrait(e: Engine?, ref: String?, id: String, group: Boolean = false): Face {
+    internal suspend fun faces(e: Engine?, ref: String?, id: String, group: Boolean = false): Face {
         val side = (40 * app.resources.displayMetrics.density).toInt().coerceIn(40, 160)
-        val day = drawn(e, ref, id, group, side, Day)
-        return if (ref != null || Build.VERSION.SDK_INT < 31) Face(day) else Face(day, drawn(e, null, id, group, side, Night))
+        val day = portrait(e, ref, id, group, side)
+        return if (ref != null || Build.VERSION.SDK_INT < 31) Face(day) else Face(day, portrait(e, null, id, group, side, Night))
     }
 
-    private suspend fun drawn(e: Engine?, ref: String?, id: String, group: Boolean, side: Int, colours: app.relay.ui.Palette): Bitmap {
+    /** The same as a round picture; the recording of a video call shows it where a camera is off. */
+    suspend fun portrait(e: Engine?, ref: String?, id: String, group: Boolean = false, side: Int = 192, colours: app.relay.ui.Palette = Day): Bitmap {
         val out = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
         val c = Canvas(out)
         val p = Paint(Paint.ANTI_ALIAS_FLAG)

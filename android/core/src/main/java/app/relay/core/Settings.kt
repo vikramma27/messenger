@@ -34,6 +34,14 @@ data class Settings(
     val missedLocked: Boolean = false, // a call came while the phone was not allowed to show it
     val callSaver: Int = 0, // calls use less data: 0 never, 1 on mobile data, 2 always
     val groupRing: Int = 0, // who rings this phone in groups: 0 everybody in the group, 1 only contacts
+    // recording calls, on this phone only
+    val recordVoice: Int = Recorded.NEVER,
+    val recordVideo: Int = Recorded.NEVER,
+    val recordVoiceOf: Map<String, Boolean> = emptyMap(), // by chat: true always, false never, not there: as above
+    val recordVideoOf: Map<String, Boolean> = emptyMap(),
+    val recordTold: Boolean = false, // the card about the law was read
+    val recordKeep: Int = 0, // days; 0 for ever. Those with a star always stay
+    val recordFolder: String = "", // on a new installation: the folder of the old recordings, as Android gave it
     // look
     val theme: Int = Theme.SYSTEM,
     val textScale: Float = 1f,
@@ -67,6 +75,11 @@ data class Settings(
     val atticLast: Long = 0,
     val atticMail: String = "", // whose cloud it is, as the person sees it at Google
     val atticError: String = "",
+    val atticKeep: Int = Keep.ALL, // which photos and files lie there
+    val atticFull: Boolean = false, // the person was told that the cloud is nearly full
+    // room on this phone, see Space
+    val clearAfter: Int = 0, // days after which videos and files leave this phone, once they lie whole in the person's own cloud; 0: never
+    val clearPhotos: Boolean = false, // photos, too
     val tongues: Map<String, String> = emptyMap(), // the language somebody speaks in voice messages, by contact; "me" is this person
     /** When the person was last told that backups do not run; see `Backups.warn` in the app. */
     val backupWarned: Long = 0,
@@ -74,5 +87,9 @@ data class Settings(
     val introDone: Boolean = false,
 )
 
+/** Which calls are recorded by themselves. */
+object Recorded { const val NEVER = 0; const val EVERY = 1; const val CHOSEN = 2 }
+/** Which photos and files go into the person's own cloud. */
+object Keep { const val ALL = 0; const val MINE = 1 }
 object Preview { const val ALL = 0; const val NAME = 1; const val NOTHING = 2 }
 object Theme { const val SYSTEM = 0; const val LIGHT = 1; const val DARK = 2; const val BLACK = 3 }

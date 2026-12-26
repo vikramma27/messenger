@@ -25,8 +25,6 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -39,7 +37,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -62,8 +59,8 @@ fun SettingsPage(section: String) {
     val a = LocalActs.current
     val s by a.engine.settings.collectAsStateWithLifecycle()
     fun set(f: (Settings) -> Settings) { a.run { engine.save(f) } }
-    val title = when (section) { "privacy" -> "Privacy"; "chats" -> "Chats"; "notifications" -> "Notifications"; "calls" -> "Calls"; "delivery" -> "Connection"; "assistant" -> "Assistant"; "look" -> "Text size and look"; "storage" -> "Storage and data"; "about" -> "About"; else -> "Settings" }
-    val sign = when (section) { "privacy" -> R.drawable.ic_shield_person; "chats" -> R.drawable.ic_chat_bubble; "notifications" -> R.drawable.ic_notifications; "calls" -> R.drawable.ic_call; "delivery" -> R.drawable.ic_sync; "assistant" -> R.drawable.ic_assist; "look" -> R.drawable.ic_access; "storage" -> R.drawable.ic_storage; "about" -> R.drawable.ic_info; else -> R.drawable.ic_settings }
+    val title = when (section) { "privacy" -> "Privacy"; "chats" -> "Chats"; "notifications" -> "Notifications"; "calls" -> "Calls"; "recording" -> "Recording calls"; "delivery" -> "Connection"; "assistant" -> "Assistant"; "look" -> "Text size and look"; "storage" -> "Storage and data"; "about" -> "About"; else -> "Settings" }
+    val sign = when (section) { "privacy" -> R.drawable.ic_shield_person; "chats" -> R.drawable.ic_chat_bubble; "notifications" -> R.drawable.ic_notifications; "calls" -> R.drawable.ic_call; "recording" -> R.drawable.ic_record; "delivery" -> R.drawable.ic_sync; "assistant" -> R.drawable.ic_assist; "look" -> R.drawable.ic_access; "storage" -> R.drawable.ic_storage; "about" -> R.drawable.ic_info; else -> R.drawable.ic_settings }
     PlaceStage(title, Ui.c.dyes[4], Figure.Icon(sign), onBack = { nav.back() }, woven = true) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = HEM_ROOM, bottom = 32.dp).safeBottom(), Arrangement.spacedBy(12.dp)) {
             when (section) {
@@ -71,6 +68,7 @@ fun SettingsPage(section: String) {
                 "chats" -> ChatsPart(s, ::set)
                 "notifications" -> NotificationsPart(s, ::set)
                 "calls" -> CallsPart(s, ::set)
+                "recording" -> RecordPart(s, ::set)
                 "delivery" -> DeliveryPart(s, ::set)
                 "assistant" -> AssistantPart(s, ::set)
                 "look" -> LookPart(s, ::set)
@@ -147,6 +145,8 @@ private fun PrivacyPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
         Toggle("Hide from screenshots", "Blocks screenshots and hides the app in the list of recent apps. The vault and keys are always hidden.", s.hideScreen, icon = R.drawable.ic_visibility_off) { on -> set { it.copy(hideScreen = on) } }; Line()
         Toggle("Private keyboard", "Asks the keyboard not to learn from what you type here. Not every keyboard listens.", s.privateKeyboard, icon = R.drawable.ic_keyboard) { on -> set { it.copy(privateKeyboard = on) } }
     }
+    Section("In calls")
+    Card { Item("People in a call can record it", RECORDABLE, R.drawable.ic_record) }
     Section("What asks the internet")
     Card { Toggle("Maps", "Pictures of streets and the search for places come from OpenStreetMap. It sees which area you look at and your internet address, not who you are or whom you write to. Off: you can still send your position, as numbers.", s.maps, icon = R.drawable.ic_location_on) { on -> set { it.copy(maps = on) } }; Line(); Toggle("Link previews", "Your phone opens the page when you write a link, so its owner sees your internet address. People who receive it never connect to it by themselves.", s.linkPreviews, icon = R.drawable.ic_link) { on -> set { it.copy(linkPreviews = on) } } }
     Section("Vault")
@@ -181,7 +181,7 @@ private fun DeleteAccount(onClose: () -> Unit) {
     /** [leave]: the copy in the person's Drive could not be removed, and they said to go on all the same. */
     fun go(leave: Boolean) { busy = true; stuck = null; a.run {
         try {
-            if (cloud && !leave) try { eraseCloud(a) } catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (x: Exception) { stuck = explain(x); return@run }
+            if (cloud && !leave) try { eraseCloud(a, lost = true) } catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (x: Exception) { stuck = explain(x); return@run }
             engine.account.deleteAccount(); graph.reset()
         } finally { busy = false }
     } }
@@ -268,6 +268,7 @@ private fun CallsPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     val relay by produceState<Boolean?>(null) { value = runCatching { a.engine.net().info().turn }.getOrNull() }
     val without = relay == false
     Card { Toggle("Hide my internet address", if (without) "The service has no relay at the moment. Without one, the person you call can see your internet address." else "Sends calls through a relay, so the person you call cannot see your internet address. They stay encrypted and may sound a little later.", s.relayCalls, enabled = !without || s.relayCalls, icon = R.drawable.ic_dns) { on -> set { it.copy(relayCalls = on) } } }
+    Card { Item("Recording calls", recordLine(s), R.drawable.ic_record, end = { Glyph(R.drawable.ic_chevron_right, tint = Ui.c.text3) }) { nav.go(Page.Settings("recording")) } }
     app.relay.calls.CallChoices(s, set, relay)
     Card { Item("Calls on the lock screen", if (full) "Allowed. A call fills the screen and rings." else "Not allowed. A call only shows as a notification while the phone is locked.", R.drawable.ic_call, end = { if (!full) Button("Allow", kind = Btn.TEXT, small = true) { access.askFullScreen() } }) { if (!full) access.askFullScreen() else access.openDetails() } }
     Card { Item("Ringtone", Tone.title(c, s.ringTone, true), R.drawable.ic_music_note, end = { Glyph(R.drawable.ic_chevron_right, tint = Ui.c.text3) }) { nav.go(Page.Sounds(Notifier.CALLS)) } }
@@ -327,7 +328,7 @@ private fun LookPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
         Column(Modifier.padding(16.dp)) {
             Box(Modifier.graphicsLayer { val v = breath.value; scaleX = 1f + v * 0.35f; scaleY = scaleX; transformOrigin = TransformOrigin(0f, 0.5f) }.clip(Shape.m).background(Ui.c.surface2).padding(horizontal = 14.dp, vertical = 10.dp)) { Say("Shall we meet at six? ஆறு மணிக்கு?", Type.body.copy(fontSize = Type.body.fontSize * (size / s.textScale), lineHeight = Type.body.lineHeight * (size / s.textScale)), color = Ui.c.text) }
             Spacer(Modifier.height(8.dp))
-            Slider(size, { size = it }, Modifier.semantics { contentDescription = "Text size" }, valueRange = 0.85f..1.5f, steps = 12, onValueChangeFinished = { val x = Math.round(size * 20) / 20f; set { it.copy(textScale = x) } }, colors = SliderDefaults.colors(Ui.c.ink, Ui.c.ink, inactiveTrackColor = Ui.c.surface2))
+            Strung(size, { size = it }, "Text size", range = 0.85f..1.5f, steps = 12, said = { "${Math.round(it * 100)} percent" }) { val x = Math.round(size * 20) / 20f; set { it.copy(textScale = x) } }
         }
     }
     Section("Accessibility")
@@ -340,24 +341,8 @@ private fun LookPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
 
 @Composable
 private fun StoragePart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
-    val a = LocalActs.current
-    val nav = LocalNav.current
-    val c = LocalContext.current
-    val used by remember { a.dao.storageFlow() }.collectAsStateWithLifecycle(0L)
     var which by remember { mutableStateOf<Boolean?>(null) }
-    var free by remember { mutableStateOf(false) }
-    var look by remember { mutableStateOf<StoreLook?>(null) }
-    val room = remember(used) { phoneFree(c) }
-    Card {
-        if (room != null) Room(used, room)
-        Item("Photos, videos and files", "${size(c, used)}, encrypted on this phone", R.drawable.ic_image) { nav.go(Page.Gallery(null)) }; Line()
-        Item("Free on this phone", if (room == null) "The phone does not say" else size(c, room), R.drawable.ic_storage); Line()
-        Item("By chat", "Which chats take the most room", R.drawable.ic_chat_bubble, enabled = used > 0) { look = StoreLook.Chats }; Line()
-        Item("Large files", "5 MB or more", R.drawable.ic_description, enabled = used > 0) { look = StoreLook.Files("Large files", null, BIG, 0) }; Line()
-        Item("Forwarded often", "Sent on five times or more", R.drawable.ic_forward, enabled = used > 0) { look = StoreLook.Files("Forwarded often", null, 0, OFTEN) }; Line()
-        Item("Free up space", "Takes videos and files older than 30 days off this phone. They can come back from another phone.", R.drawable.ic_delete, enabled = used > 0) { free = true }
-    }
-    look?.let { l -> StorageSheet(l, { look = it }) { look = null } }
+    RoomPart(s, set)
     Section("Load by itself")
     fun words(x: Set<Int>) = KINDS.filter { it.second.any(x::contains) }.joinToString(", ") { it.first }.ifEmpty { "Nothing" }
     Card { Item("On Wi-Fi", words(s.autoWifi), R.drawable.ic_download) { which = true }; Line(); Item("On mobile data", words(s.autoMobile), R.drawable.ic_download) { which = false } }
@@ -371,91 +356,7 @@ private fun StoragePart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
             KINDS.forEach { (n, kinds) -> Toggle(n, null, kinds.any(now::contains)) { on -> val next = if (on) now + kinds else now - kinds.toSet(); set { if (wifi) it.copy(autoWifi = next) else it.copy(autoMobile = next) } } }
         }
     }
-    if (free) Ask("Free up space?", "Videos and files older than 30 days leave this phone. The messages stay, and a tap gets a file back from another phone of its chat. The service does not keep them: a file that everybody has removed is lost.", "Free up space", onNo = { free = false }) {
-        free = false
-        a.run {
-            val before = engine.now() - 30 * 86_400_000L
-            val all = engine.tx { bigFiles(before) }
-            val gone = engine.media.free(all)
-            say(if (all.isEmpty()) "There is nothing older than 30 days." else if (gone == 0L) ONLY_HERE else "${size(c, gone)} freed")
-        }
-    }
 }
-
-/** What the storage sheet shows. */
-private sealed interface StoreLook {
-    data object Chats : StoreLook
-    data class Files(val title: String, val chat: String?, val least: Long, val forwards: Int) : StoreLook
-}
-
-private const val BIG = 5L * 1024 * 1024
-private const val OFTEN = 5
-
-/** Room left for the app's files, as Android counts it; null when it cannot tell. */
-private const val ONLY_HERE = "Nobody else has these files yet, so they stay on this phone."
-/** The room on this phone as one thread: whole as far as the files of the chats reach, dashed for what is free. The rows below say it in words. */
-@Composable
-private fun Room(used: Long, free: Long) {
-    val dye = Ui.dye.solid; val c = Ui.c
-    val share = (used / (used + free).coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
-    androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 24.dp)) {
-        val y = size.height * 0.62f; val r = 7.dp.toPx(); val at = r + (size.width - 2 * r) * share
-        thread(androidx.compose.ui.geometry.Offset(at, y), androidx.compose.ui.geometry.Offset(size.width, y), c.lineStrong, 2.dp.toPx(), effect = future())
-        if (used > 0) thread(androidx.compose.ui.geometry.Offset(0f, y), androidx.compose.ui.geometry.Offset(at, y), dye, 4.dp.toPx())
-        knot(androidx.compose.ui.geometry.Offset(at, y), dye, c.surface, r, open = used == 0L)
-    }
-}
-
-internal fun phoneFree(c: android.content.Context): Long? = runCatching { android.os.StatFs(c.filesDir.path).availableBytes }.getOrNull()
-
-/** Chats by the room they take, or files to choose and take off this phone. */
-@Composable
-private fun StorageSheet(l: StoreLook, go: (StoreLook) -> Unit, onClose: () -> Unit) = Sheet(onClose, own = true) {
-    val a = LocalActs.current
-    val c = LocalContext.current
-    when (l) {
-        StoreLook.Chats -> {
-            val all by remember { a.dao.sizesFlow(false) }.collectAsStateWithLifecycle(null)
-            val names = titles()
-            Say("By chat", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-            Say("Hidden chats are left out.", Type.caption, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
-            val list = all
-            if (list == null) Skeleton(4) else if (list.isEmpty()) Say("No files on this phone.", Type.body, Modifier.padding(20.dp), Ui.c.text2)
-            else LazyColumn(Modifier.weight(1f, false)) {
-                items(list, { it.chat }) { x -> Item(names[x.chat] ?: "Chat", "${size(c, x.bytes)} · ${plural(x.count, "file")}", end = { Glyph(R.drawable.ic_chevron_right, tint = Ui.c.text3) }) { go(StoreLook.Files(names[x.chat] ?: "Chat", x.chat, 0, 0)) } }
-            }
-        }
-        is StoreLook.Files -> {
-            val all by remember(l) { a.dao.heavyFlow(l.chat, l.least, l.forwards) }.collectAsStateWithLifecycle(null)
-            var picked by remember(l) { mutableStateOf(emptySet<Long>()) }
-            var ask by remember { mutableStateOf(false) }
-            val list = all
-            val chosen = list.orEmpty().filter { it.file.id in picked }
-            Say(l.title, Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-            if (l.chat == null) Say("Hidden chats are left out.", Type.caption, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
-            if (list == null) Skeleton(4) else if (list.isEmpty()) Say("Nothing here.", Type.body, Modifier.padding(20.dp), Ui.c.text2)
-            else LazyColumn(Modifier.weight(1f, false)) {
-                items(list, { it.file.id }) { x ->
-                    val on = x.file.id in picked
-                    Item(x.file.name.ifBlank { kindWord(x.file.kind) }, "${size(c, x.file.size)} · ${day(x.at)}", modifier = Modifier.semantics { selected = on }, end = { if (on) Glyph(R.drawable.ic_check_circle, tint = Ui.c.ink, label = "Chosen") }) {
-                        picked = if (on) picked - x.file.id else picked + x.file.id
-                    }
-                }
-            }
-            Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
-                Button(if (chosen.isEmpty()) "Choose files" else "Take ${plural(chosen.size, "file")} off this phone", Modifier.fillMaxWidth(), enabled = chosen.isNotEmpty()) { ask = true }
-            }
-            if (ask) Ask("Take ${plural(chosen.size, "file")} off this phone?", "${size(c, chosen.sumOf { it.file.size })} becomes free. The messages stay; a tap gets a file back from another phone of its chat, while one still has it.", "Take off", onNo = { ask = false }) {
-                ask = false
-                val files = chosen.map { it.file }
-                picked = emptySet()
-                a.run { val gone = engine.media.free(files); say(if (gone == 0L) ONLY_HERE else "${size(c, gone)} freed") }
-            }
-        }
-    }
-}
-
-private fun kindWord(k: Int) = when (k) { FileKind.IMAGE -> "Photo"; FileKind.VIDEO -> "Video"; FileKind.VOICE -> "Voice message"; FileKind.AUDIO -> "Sound"; FileKind.STICKER -> "Sticker"; else -> "File" }
 
 private val KINDS = listOf("Photos" to listOf(FileKind.IMAGE, FileKind.STICKER), "Voice messages" to listOf(FileKind.VOICE), "Videos" to listOf(FileKind.VIDEO), "Music and files" to listOf(FileKind.AUDIO, FileKind.FILE))
 
@@ -476,6 +377,7 @@ private fun AboutPart() {
     }
     if (record) EventRecord { record = false }
     Say("The service sees which accounts exchange data, when, how much, and from which internet address. It cannot read messages, files, names of groups or calls.", Type.bodySmall, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
+    Say(RECORDABLE, Type.bodySmall, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
     if (parts) Sheet({ parts = false }, full = true, own = true) {
         Say("Open-source parts", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
         val text = remember { c.assets.open("licences.txt").use { it.readBytes().decodeToString() } }

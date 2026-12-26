@@ -144,6 +144,7 @@ class Engine(
     val account = Accounts(this)
     /** The copy in the person's own cloud. */
     val attic = Attic(this)
+    val space = Space(this)
     private val inbox = Inbox(this)
     internal val finder = Finder(this)
     internal val mirror = Mirror(this)

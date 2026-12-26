@@ -96,7 +96,11 @@ data class FileRow(
 }
 
 /** A [FileRow] as far as [Attic] needs it. */
-class AtticFile(val id: Long, val hash: String, val path: String?, val size: Long, val state: Int)
+class AtticFile(val id: Long, val hash: String, val path: String?, val size: Long, val state: Int, /** Of an own message, or a sticker this person kept. */ val mine: Boolean)
+/** A file that may leave this phone, and the number of its message. */
+class SpaceFile(@Embedded val file: FileRow, val number: Long, val at: Long, val chat: String)
+/** How many files of a kind are on this phone, and how many bytes they take. */
+class KindSize(val kind: Int, val bytes: Long, val count: Int)
 
 /**
  * A question for file [file]. [asked]: accounts. [yes], [no]: phones ("account.device") that have it or do not.
@@ -145,6 +149,24 @@ object CallEnd { const val MISSED = 0; const val DONE = 1; const val DECLINED = 
 data class CallRow(
     @PrimaryKey val id: String, val chat: String, val caller: String, val mine: Boolean, val video: Boolean,
     val startedAt: Long, val answeredAt: Long = 0, val endedAt: Long = 0, val end: Int = CallEnd.MISSED, val seen: Boolean = true,
+)
+
+/** [RUNNING]: being written now, or left so by an app that was ended. [GONE]: the file is no longer where it was. */
+object RecordingState { const val RUNNING = 0; const val DONE = 1; const val GONE = 2 }
+
+/**
+ * A recorded call. The sound and the picture lie in a sealed file of its own ([uri]); [secret] is the key of that file. Never part of a backup or of
+ * what a linked phone gets (Archive leaves the table out on purpose): after a new installation the list is read from the files themselves.
+ */
+@Entity(indices = [Index("startedAt"), Index("chat")])
+data class Recording(
+    @PrimaryKey val id: String, val call: String, val chat: String, val title: String, val grouped: Boolean, val uri: String, val file: String, val secret: String,
+    val startedAt: Long, val millis: Long = 0, val video: Boolean = false, /** Accounts and names, in the order of the file; the first is this person. */ val people: String = "[]",
+    val state: Int = RecordingState.RUNNING, val star: Boolean = false, val name: String = "", val note: String = "", val bytes: Long = 0,
+    /** Who was loud when, in few steps, for the thread in the list. */
+    val wave: String = "", /** Where listening stopped, in milliseconds. */ val heard: Long = 0,
+    /** Which recovery key opens the file as well: a mark of it, never the key. Empty: none. */
+    val sealedFor: String = "", val torn: Boolean = false,
 )
 
 @Entity(indices = [Index("who"), Index("expiresAt")])
@@ -308,8 +330,8 @@ interface Dao {
     @Insert(onConflict = OnConflictStrategy.IGNORE) fun add(x: Message): Long
     @Update fun update(x: Message)
     @Query("SELECT * FROM Message WHERE guid=:guid") fun message(guid: String): Message?
-    /** What [who] said in [chat] after [at], oldest first: also far back in a long chat. */
-    @Transaction @Query("SELECT * FROM Message WHERE chat=:chat AND sender=:who AND at>:at AND $HERE ORDER BY at, id LIMIT :n") fun saidAfter(chat: String, who: String, at: Long, n: Int): List<MessageItem>
+    /** The voice messages of [who] in [chat] after [at], oldest first: also far back in a long chat, and however much was written in between. */
+    @Transaction @Query("SELECT * FROM Message WHERE chat=:chat AND sender=:who AND at>:at AND $HERE AND EXISTS (SELECT 1 FROM FileRow WHERE FileRow.message=Message.guid AND FileRow.kind=${FileKind.VOICE}) ORDER BY at, id LIMIT :n") fun saidAfter(chat: String, who: String, at: Long, n: Int): List<MessageItem>
     @Transaction @Query("SELECT * FROM Message WHERE guid=:guid") fun messageFlow(guid: String): Flow<MessageItem?>
     /** What was said in [chat] after the message [from], newest first: the words of a running call. Counted by arrival, for the other phone's clock may be wrong. */
     @Transaction @Query("SELECT * FROM Message WHERE chat=:chat AND id>:from AND deleted=0 AND $HERE AND kind NOT IN (${MessageKind.NOTICE},${MessageKind.CALL}) ORDER BY id DESC LIMIT 60") fun sinceFlow(chat: String, from: Long): Flow<List<MessageItem>>
@@ -389,17 +411,30 @@ interface Dao {
     @Query("SELECT * FROM FileRow WHERE id=:id") fun file(id: Long): FileRow?
     @Query("SELECT * FROM FileRow WHERE message=:m ORDER BY id") fun files(m: String): List<FileRow>
     @Query("SELECT * FROM FileRow WHERE message=:m ORDER BY id") fun filesFlow(m: String): Flow<List<FileRow>>
-    @Query("SELECT f.* FROM FileRow f JOIN Message m ON m.guid=f.message WHERE f.path IS NOT NULL AND f.kind IN (1,3,4) AND m.at<:before") fun bigFiles(before: Long): List<FileRow>
     @Query("UPDATE FileRow SET state=:state WHERE id=:id") fun fileState(id: Long, state: Int)
     @Query("UPDATE FileRow SET wave=:wave WHERE id=:id") fun fileWave(id: Long, wave: String)
     @Query("UPDATE FileRow SET state=0 WHERE state=1") fun resetLoading()
     @Query("SELECT path FROM FileRow WHERE path IS NOT NULL") fun filePaths(): List<String>
     /** What belongs into the copy in the person's own cloud: not what is seen once, nor what goes by itself after a while. */
-    @Query("""SELECT id, hash, path, size, state FROM FileRow WHERE hash!='' AND once=0
+    @Query("""SELECT id, hash, path, size, state, (message='$SHELF' OR EXISTS(SELECT 1 FROM Message m WHERE m.guid=FileRow.message AND m.mine=1)) AS mine FROM FileRow WHERE hash!='' AND once=0
         AND (message='$SHELF' OR message IN (SELECT guid FROM Message WHERE deleted=0 AND timer=0))""") fun atticFiles(): List<AtticFile>
     @Query("SELECT COALESCE(MAX(id), 0) FROM Message") fun newest(): Long
-    /** What should have loaded by itself but did not, for example because the network went away. */
-    @Query("SELECT f.id FROM FileRow f JOIN Message m ON m.guid=f.message WHERE f.state IN (0,3) AND f.once=0 AND m.deleted=0 AND m.at>:after ORDER BY m.at DESC LIMIT 40") fun missing(after: Long): List<Long>
+    /**
+     * What [Space] may take off this phone when its copy in the cloud is whole: nothing that is starred, passes by itself or is seen once,
+     * and nothing that is still to be sent, to somebody or once more.
+     */
+    @Query("""SELECT f.*, m.id AS number, m.at AS at, m.chat AS chat FROM FileRow f JOIN Message m ON m.guid=f.message WHERE f.path IS NOT NULL AND f.state=2 AND f.once=0 AND f.hash!=''
+        AND f.kind IN (:kinds) AND m.deleted=0 AND m.timer=0 AND m.starred=0 AND m.at<:before AND (m.mine=0 OR m.state NOT IN (0,4)) AND (:hidden OR m.chat $SHOWN)
+        AND m.guid NOT IN (SELECT guid FROM Outbox) AND m.guid NOT IN (SELECT guid FROM Later) ORDER BY f.size DESC, f.id""") fun leaving(kinds: List<Int>, before: Long, hidden: Boolean): List<SpaceFile>
+    @Query("""SELECT f.*, m.id AS number, m.at AS at, m.chat AS chat FROM FileRow f JOIN Message m ON m.guid=f.message WHERE f.id=:id AND f.path IS NOT NULL AND f.state=2 AND f.once=0 AND f.hash!=''
+        AND m.deleted=0 AND m.timer=0 AND (m.mine=0 OR m.state NOT IN (0,4)) AND m.guid NOT IN (SELECT guid FROM Outbox) AND m.guid NOT IN (SELECT guid FROM Later)""") fun leavingOne(id: Long): SpaceFile?
+    @Query("SELECT kind, SUM(size) bytes, COUNT(*) count FROM FileRow WHERE path IS NOT NULL AND state=2 GROUP BY kind") fun kindsFlow(): Flow<List<KindSize>>
+    /** What came and went since [after], as far as it belongs into the copy in the cloud. */
+    @Query("SELECT COALESCE(SUM(f.size),0) FROM FileRow f JOIN Message m ON m.guid=f.message WHERE f.once=0 AND m.deleted=0 AND m.timer=0 AND m.at>:after AND (:all OR m.mine=1)") fun grown(after: Long, all: Boolean): Long
+    @Query("SELECT MIN(at) FROM Message") fun first(): Long?
+    @Query("DELETE FROM Kv WHERE substr(k, 1, 8)='${Space.CLEARED}' AND substr(k, 9) NOT IN (SELECT hash FROM FileRow WHERE state!=2)") fun dropCleared()
+    /** What should have loaded by itself but did not, for example because the network went away. Not what was taken off this phone to make room. */
+    @Query("SELECT f.id FROM FileRow f JOIN Message m ON m.guid=f.message WHERE f.state IN (0,3) AND f.once=0 AND m.deleted=0 AND m.at>:after AND f.hash NOT IN (SELECT substr(k, 9) FROM Kv WHERE substr(k, 1, 8)='${Space.CLEARED}') ORDER BY m.at DESC LIMIT 40") fun missing(after: Long): List<Long>
     @Upsert fun put(x: Ask)
     @Query("SELECT * FROM Ask WHERE file=:file") fun question(file: Long): Ask?
     @Query("SELECT Ask.* FROM Ask JOIN FileRow f ON f.id=file WHERE f.state=5 AND source!='' AND since<:before LIMIT 50") fun slowAsks(before: Long): List<Ask>
@@ -487,6 +522,13 @@ interface Dao {
     @Query("SELECT COUNT(*) FROM CallRow WHERE seen=0 AND chat $SHOWN") fun missedFlow(): Flow<Int>
     @Query("UPDATE CallRow SET seen=1") fun callsSeen()
     @Query("DELETE FROM CallRow") fun dropCalls()
+
+    @Upsert fun put(x: Recording)
+    @Query("SELECT * FROM Recording WHERE id=:id") fun recording(id: String): Recording?
+    @Query("SELECT * FROM Recording WHERE id=:id") fun recordingFlow(id: String): Flow<Recording?>
+    @Query("SELECT * FROM Recording") fun recordings(): List<Recording>
+    @Query("SELECT * FROM Recording WHERE (:chat IS NULL AND chat $SHOWN OR chat=:chat) ORDER BY startedAt DESC") fun recordingsFlow(chat: String?): Flow<List<Recording>>
+    @Query("DELETE FROM Recording WHERE id=:id") fun dropRecording(id: String)
 
     @Insert(onConflict = OnConflictStrategy.IGNORE) fun add(x: Story): Long
     @Query("SELECT * FROM Story WHERE who=:who AND expiresAt>:now ORDER BY at") fun storiesFlow(who: String, now: Long): Flow<List<Story>>
@@ -595,16 +637,17 @@ interface Dao {
 }
 
 @Database(
-    version = 3, exportSchema = true,
+    version = 4, exportSchema = true,
     entities = [Kv::class, Contact::class, Chat::class, Member::class, Message::class, MessageText::class, FileRow::class, Reaction::class, Receipt::class,
         OldText::class, Ballot::class, Outbox::class, Sent::class, Parked::class, PeerDevice::class, SessionRow::class, KeyRow::class, IdentityRow::class, CallRow::class, Story::class,
         StoryViewer::class, Folder::class, ListRow::class, ListItem::class, Reminder::class, Later::class, Ask::class, Held::class, InFolder::class,
-        Nudge::class, NudgeSeen::class],
-    autoMigrations = [AutoMigration(from = 1, to = 2, spec = Db.Two::class), AutoMigration(from = 2, to = 3)],
+        Nudge::class, NudgeSeen::class, Recording::class],
+    autoMigrations = [AutoMigration(from = 1, to = 2, spec = Db.Two::class), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)],
 )
 abstract class Db : RoomDatabase() {
     abstract fun dao(): Dao
 
+    /** 4: recorded calls ([Recording]). */
     /** 3: notes, to-dos and bucket lists among the shared lists; reminders of a chat ([Nudge], [NudgeSeen]). */
     /** 2: several folders per chat, own sounds, the creator of a group, pins that end, deleting with a way back, missed reminders. */
     class Two : androidx.room.migration.AutoMigrationSpec {

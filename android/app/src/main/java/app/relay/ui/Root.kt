@@ -3,6 +3,7 @@ package app.relay.ui
 import android.Manifest
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -31,16 +32,13 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material3.Snackbar
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,6 +50,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -148,20 +147,20 @@ fun Root(host: MainActivity, state: Graph.State) {
 @Composable
 fun Notes(acts: Acts, modifier: Modifier = Modifier) {
     val playing = acts.engine.open.collectAsStateWithLifecycle().value?.startsWith("game/") == true
-    val host = remember { SnackbarHostState() }
+    val still = Ui.still; val reader = androidx.compose.ui.platform.LocalAccessibilityManager.current
+    var last by remember { mutableStateOf<Acts.Note?>(null) }; val away = remember { Animatable(0f) }
     LaunchedEffect(acts) { acts.graph.words.collect { acts.say(it) } }
     val n = acts.note
     LaunchedEffect(n) {
-        if (n == null) return@LaunchedEffect
-        if (host.showSnackbar(n.text, n.action) == SnackbarResult.ActionPerformed) n.onAction()
+        if (n == null) { if (last != null && !still) away.animateTo(1f, tween(160)); last = null; return@LaunchedEffect }
+        away.snapTo(0f); last = n
+        if (n.action != null) return@LaunchedEffect // it waits for an answer, or for the next notice
+        kotlinx.coroutines.delay(reader?.calculateRecommendedTimeoutMillis(4_000, containsText = true) ?: 4_000) // longer for whoever asked Android for more time
         if (acts.note === n) acts.clear()
     }
     Box(if (playing) modifier.fillMaxSize().statusBarsPadding().padding(top = 60.dp) else modifier.fillMaxSize().navigationBarsPadding().imePadding().padding(bottom = 76.dp), if (playing) Alignment.TopCenter else Alignment.BottomCenter) {
-        SnackbarHost(host) { d ->
-            // Only a message with a button takes touches; a plain one must not block what lies under it. A rim in the colour of the page keeps it apart from a black button below.
-            if (d.visuals.actionLabel == null) Box(Modifier.padding(horizontal = 14.dp, vertical = 12.dp).fillMaxWidth().letDown(Ui.dye.solid).background(Ui.c.text, Shape.s).border(2.dp, Ui.c.bg, Shape.s).padding(18.dp, 14.dp)) { Say(d.visuals.message, Type.body, color = Ui.c.bg) }
-            else Snackbar(d, Modifier.letDown(Ui.dye.solid), shape = Shape.s, containerColor = Ui.c.text, contentColor = Ui.c.bg, actionColor = if (Ui.c.dark) Ui.c.ink else Ui.c.bubbleOutMeta)
-        }
+        // Only its button takes touches; the notice itself must not block what lies under it. A rim in the colour of the page keeps it apart from a black button below.
+        (n ?: last)?.let { x -> key(x) { Told(x, Modifier.widthIn(max = 600.dp).padding(horizontal = 12.dp, vertical = 10.dp).graphicsLayer { alpha = 1f - away.value; translationY = -12.dp.toPx() * away.value }.letDown(Ui.dye.solid).border(2.dp, Ui.c.bg, Shape.s).padding(2.dp)) { if (acts.note === x) { acts.clear(); x.onAction() } } } }
     }
 }
 
@@ -189,11 +188,13 @@ private fun Pages(host: MainActivity, door: Door?, opens: Boolean) {
                     "asked" -> { nav.home(); nav.go(Page.Asked) }
                     "waiting" -> { nav.home(); nav.go(Page.Waiting(null)) }
                     "calls" -> { nav.home(); nav.tab = Spot.CALLS }
+                    // The recording that plays, from Android's media controls; that of a hidden chat behind the lock.
+                    "recording" -> acts.engine.tx { recording(t[1])?.let { it to (chat(it.chat)?.locked == true) } }?.let { (r, locked) -> nav.home(); if (!locked) nav.go(Page.Recorded(r.id)) else host.confirm("Open a hidden chat") { nav.go(Page.Recorded(r.id)) } } ?: nav.home()
                     "play" -> { nav.home(); nav.tab = Spot.PLAY }
                     else -> nav.home()
                 }
             }
-            is Door.Share -> { nav.home(); nav.go(Page.Share(Outside.keep(door.text, door.files, door.chat))) }
+            is Door.Share -> { nav.home(); nav.go(Page.Share(Outside.keep(door.text, door.files, door.chat))); if (door.left > 0) acts.say("Only the first ${door.files.size} of ${door.files.size + door.left} files were taken.") }
         }
         host.door.compareAndSet(door, null) // only this one: another may stand at the door already
     }
@@ -255,6 +256,8 @@ private fun pages(home: @Composable () -> Unit): (NavKey) -> androidx.navigation
             entry<Page.Talk> { Conversation(it.chat, it.jump, write = it.write, find = it.find) }
             entry<Page.Info> { ChatInfo(it.chat) }
             entry<Page.Gallery> { GalleryPage(it.chat) }
+            entry<Page.Recordings> { ReelsPage(it.chat) }
+            entry<Page.Recorded> { ReelPage(it.id) }
             entry<Page.Safety> { SafetyPage(it.who) }
             entry<Page.Viewer> { Viewer(it.file, it.chat) }
             entry<Page.Look> { FileLook(it.file) }

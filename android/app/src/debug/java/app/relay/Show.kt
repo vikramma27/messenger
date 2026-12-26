@@ -51,7 +51,7 @@ class Show : BroadcastReceiver() {
             fun go() = notes.open("home")
             val long = "Everybody who wants to walk around the lake on Sunday"
             val words = "The train leaves at seven, so we should be at the station by half past six at the latest. I will bring the tickets and something to eat."
-            val face = notes.portrait(e, null, who); val group = notes.portrait(e, null, "circle", true)
+            val face = notes.faces(e, null, who); val group = notes.faces(e, null, "circle", true)
             val shot = Bitmap.createBitmap(900, 600, Bitmap.Config.ARGB_8888).also { Canvas(it).apply { drawColor(0xFF7FA8C9.toInt()); drawRect(0f, 380f, 900f, 600f, Paint().apply { color = 0xFF5B7A4A.toInt() }) } }
             fun talk(title: String, n: Int, dye: Int, f: Face) = notes.base(Notifier.MESSAGES, title, "").of(dye, f).talk(n).also { it.addAction(NotificationCompat.Action.Builder(R.drawable.ic_reply, "Reply", go()).build()); it.addAction(R.drawable.ic_done_all, "Mark as read", go()) }
             return listOf(
@@ -71,6 +71,7 @@ class Show : BroadcastReceiver() {
                 "download" to notes.plain(Notifier.QUIET, "Downloading the assistant's model", R.drawable.ic_download).of(4).setContentText("Small, 40 %").setProgress(100, 40, false).addAction(0, "Stop", go()).build(),
                 "connection" to notes.link(),
                 "locked" to notes.base(Notifier.MISSED, "Missed call", "Host").build().publicVersion,
+                "a full Drive" to notes.base(Notifier.QUIET, "Your Google Drive is nearly full", "Under Storage and data you see what takes the room, and can keep only what you sent.", sign = R.drawable.ic_storage).build(),
             )
         }
     }

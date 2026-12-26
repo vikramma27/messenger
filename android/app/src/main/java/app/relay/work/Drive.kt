@@ -2,6 +2,7 @@ package app.relay.work
 
 import app.relay.core.Shelf
 import app.relay.core.ShelfTrouble
+import app.relay.core.b64
 import app.relay.core.json
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -65,8 +66,8 @@ class Drive(private val half: File, private val name: String, private val base: 
         var next: String? = null
         do {
             val o = ask({ r -> r.url(at("drive/v3/files") {
-                addQueryParameter("q", "${marked("copy")} and trashed = false"); addQueryParameter("pageSize", "1000"); addQueryParameter("orderBy", "modifiedTime desc")
-                addQueryParameter("fields", "nextPageToken,files(id,name,size)"); next?.let { addQueryParameter("pageToken", it) }
+                addQueryParameter("q", "(${marked("copy")} or ${marked("only")}) and trashed = false"); addQueryParameter("pageSize", "1000"); addQueryParameter("orderBy", "modifiedTime desc")
+                addQueryParameter("fields", "nextPageToken,files($FIELDS)"); next?.let { addQueryParameter("pageToken", it) }
             }) }) { it.tree() }
             (o["files"] as? JsonArray)?.forEach { all += item(it) }
             next = o.word("nextPageToken")
@@ -136,6 +137,13 @@ class Drive(private val half: File, private val name: String, private val base: 
         try { ask({ it.url(at("drive/v3/files/$id")).delete() }) { } } catch (x: ShelfTrouble) { if (x.why != ShelfTrouble.Why.GONE) throw x } // gone is what was wanted
     }
 
+    /** The mark changes with the first question: an older version of this app, on another phone, looks for "copy" alone and leaves this file in peace. */
+    override suspend fun pin(id: String): Shelf.Item? = try {
+        ask({ r -> r.url(at("drive/v3/files/$id") { addQueryParameter("fields", "$FIELDS,trashed") }).patch(buildJsonObject { put("appProperties", mark("only")) }.toString().toRequestBody(JSON)) }) { a -> a.tree().let { o -> if (o.word("trashed") == "false") item(o) else null } }
+    } catch (x: ShelfTrouble) { if (x.why != ShelfTrouble.Why.GONE) throw x; null }
+
+    override suspend fun room(): Shelf.Room = owner().let { Shelf.Room(it.used, it.room?.plus(it.used)) }
+
     // ----
 
     private fun at(path: String, more: okhttp3.HttpUrl.Builder.() -> Unit = {}) = "$base/$path".toHttpUrl().newBuilder().apply(more).build()
@@ -158,7 +166,9 @@ class Drive(private val half: File, private val name: String, private val base: 
         if (x.why != ShelfTrouble.Why.GONE) throw x
         folder = null; put(folder())
     }
-    private fun item(o: JsonElement) = o.jsonObject.let { Shelf.Item(it.word("id") ?: throw IOException("no id"), it.word("name").orEmpty(), it.number("size") ?: 0) }
+    private fun item(o: JsonElement) = o.jsonObject.let { Shelf.Item(it.word("id") ?: throw IOException("no id"), it.word("name").orEmpty(), it.number("size") ?: 0, it.word("sha256Checksum")?.let(::print).orEmpty()) }
+    /** Google writes the fingerprint in sixteens, this app in sixty-fours. */
+    private fun print(hex: String) = if (hex.length == 64 && hex.all { it.isDigit() || it in 'a'..'f' }) hex.chunked(2).map { it.toInt(16).toByte() }.toByteArray().b64() else ""
     private fun JsonObject?.word(k: String) = (this?.get(k) as? JsonPrimitive)?.contentOrNull
     private fun JsonObject?.number(k: String) = (this?.get(k) as? JsonPrimitive)?.longOrNull
     private fun Response.tree(): JsonObject = try { json.parseToJsonElement(body.string()).jsonObject } catch (x: IllegalArgumentException) { throw IOException("not understood", x) }
@@ -215,7 +225,7 @@ class Drive(private val half: File, private val name: String, private val base: 
         /** Google wants a multiple of 256 KB. */
         private const val PART = 8L shl 20
         private const val TRIES = 4
-        private const val FIELDS = "id,name,size"
+        private const val FIELDS = "id,name,size,sha256Checksum"
         private const val FOLDER = "application/vnd.google-apps.folder"
         /** What is ours carries this, for this app alone to read. */
         private const val MARK = "kept"

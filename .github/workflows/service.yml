@@ -50,6 +50,9 @@ jobs:
           ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
           TURN_KEY_ID: ${{ secrets.TURN_KEY_ID }}
           TURN_KEY_TOKEN: ${{ secrets.TURN_KEY_TOKEN }}
+          EXPRESSTURN_USERNAME: ${{ secrets.EXPRESSTURN_USERNAME }}
+          EXPRESSTURN_PASSWORD: ${{ secrets.EXPRESSTURN_PASSWORD }}
+          METERED_SECRET_KEY: ${{ secrets.METERED_SECRET_KEY }}
           BACKUP_KEY: ${{ secrets.BACKUP_KEY }}
           FCM_KEY: ${{ secrets.FCM_KEY }}
         run: node deploy.mjs

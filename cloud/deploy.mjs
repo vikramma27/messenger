@@ -1,5 +1,5 @@
 // Puts the service on Cloudflare: node deploy.mjs
-// Needs CLOUDFLARE_API_TOKEN (template "Edit Cloudflare Workers"). Optional: ADMIN_TOKEN, TURN_KEY_ID, TURN_KEY_TOKEN, BACKUP_KEY, FCM_KEY (wake-up signal).
+// Needs CLOUDFLARE_API_TOKEN (template "Edit Cloudflare Workers"). Optional: ADMIN_TOKEN, TURN_KEY_ID, TURN_KEY_TOKEN, EXPRESSTURN_USERNAME, EXPRESSTURN_PASSWORD, METERED_SECRET_KEY, BACKUP_KEY, FCM_KEY (wake-up signal).
 // The optional ones are tried first: a bad one stops the deploy with the reason, it is never quietly left out.
 // It gives the account a workers.dev name if it has none (or the one in ADDRESS, if no other Worker would move with it), deploys, stores the secrets, waits until the
 // service answers, and writes its address into brand.properties, from where the app is built.
@@ -7,7 +7,8 @@ import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { anyBad, checkAdmin, checkBackupKey, checkTurn, settled, words } from "./src/checks.ts";
+import { anyBad, checkAdmin, checkBackupKey, checkMetered, checkTurn, settled, words } from "./src/checks.ts";
+import { express } from "./relaytry.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const brandFile = fileURLToPath(new URL("../brand.properties", import.meta.url));
@@ -39,7 +40,7 @@ function wrangler(args, input) {
   if (r.status !== 0) stop(`wrangler ${args[0]} failed.`);
 }
 
-const optional = [checkAdmin(process.env.ADMIN_TOKEN), await checkTurn(process.env.TURN_KEY_ID, process.env.TURN_KEY_TOKEN, fetch), checkBackupKey(process.env.BACKUP_KEY)];
+const optional = [checkAdmin(process.env.ADMIN_TOKEN), await checkTurn(process.env.TURN_KEY_ID, process.env.TURN_KEY_TOKEN, fetch), await express(), await checkMetered(value("metered"), process.env.METERED_SECRET_KEY, fetch), checkBackupKey(process.env.BACKUP_KEY)];
 console.log(words(optional));
 if (anyBad(optional)) stop("A part above is BAD. Put it right (or remove that secret), then run this again. Nothing was deployed.");
 
@@ -80,9 +81,9 @@ if (wish && wish !== sub) {
 }
 const host = `${WORKER}.${sub}.workers.dev`;
 
-wrangler(["deploy", "--name", WORKER, "--var", `NAME:${value("name")}`, `VERSION:${value("version")}`, `SCHEME:${value("scheme")}`, `DOWNLOAD:${value("download")}`, `APP_ID:${value("id")}`, `APP_CERT:${value("cert")}`, `PUBLIC_HOST:${host}`]);
+wrangler(["deploy", "--name", WORKER, "--var", `NAME:${value("name")}`, `VERSION:${value("version")}`, `SCHEME:${value("scheme")}`, `DOWNLOAD:${value("download")}`, `APP_ID:${value("id")}`, `APP_CERT:${value("cert")}`, `PUBLIC_HOST:${host}`, `METERED_HOST:${value("metered")}`]);
 
-const secrets = Object.fromEntries(["ADMIN_TOKEN", "TURN_KEY_ID", "TURN_KEY_TOKEN", "BACKUP_KEY", "FCM_KEY"].filter((k) => process.env[k]).map((k) => [k, process.env[k]]));
+const secrets = Object.fromEntries(["ADMIN_TOKEN", "TURN_KEY_ID", "TURN_KEY_TOKEN", "EXPRESSTURN_USERNAME", "EXPRESSTURN_PASSWORD", "METERED_SECRET_KEY", "BACKUP_KEY", "FCM_KEY"].filter((k) => process.env[k]).map((k) => [k, process.env[k]]));
 if (Object.keys(secrets).length > 0) wrangler(["secret", "bulk", "--name", WORKER], JSON.stringify(secrets));
 
 // A new workers.dev name can take some minutes until every name server knows it.
