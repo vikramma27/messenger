@@ -374,7 +374,8 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
         val days by produceState<Set<Long>?>(null, chat) { value = runCatching { a.chats.days(chat) }.getOrDefault(emptySet()) }
         DaySheet(days, { dating = false }) { d -> dating = false; a.run { chats.firstFrom(chat, d.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli())?.let { g -> jumpTo(g, day = true) } ?: say("Nothing was written from that day on.") } }
     }
-    actions?.let { m -> ActionSheet(m, x, admin, thread, stage?.takeIf { !embedded }, { actions = null }, { w.change(it); w.focus.requestFocus() }, ::pick, w::insert) }
+    val saver = rememberSaver() // of the page and not of the menu: the menu is gone long before the answer comes
+    actions?.let { m -> ActionSheet(m, x, admin, thread, stage?.takeIf { !embedded }, saver, { actions = null }, { w.change(it); w.focus.requestFocus() }, ::pick, w::insert) }
     if (camera) Box(Modifier.fillMaxSize().background(Ui.c.bg)) { Shutter({ camera = false }) { u -> camera = false; asDocs = false; shot = true; files = listOf(u) } }
     files?.let { all -> SendPage(chat, all, asDocs, w.text.text.toString(), w.reply, { if (shot) all.forEach(::drop) else all.forEach { hold(context, it, false) }; shot = false; files = null }, onFailed = { t -> if (w.text.text.isBlank()) w.set(t) else w.set(w.text.text.toString().trimEnd() + " " + t) }) { if (!shot) all.forEach { hold(context, it, false) }; files = null; shot = false; w.done() } }
 }
@@ -486,7 +487,7 @@ private val QUICK = listOf("👍", "❤️", "😂", "😮", "😢", "🙏")
 
 /** What can be done with one message. Where the page moves, the message itself is lifted out of it ([HeldPage]); without movement, in a call and on a very low page it is a sheet. */
 @Composable
-private fun ActionSheet(x: MessageItem, chat: ChatItem, admin: Boolean, t: Thread, stage: Theatre?, onClose: () -> Unit, onEdit: (Message) -> Unit, onPick: (MessageItem) -> Unit, onInsert: (String) -> Unit) {
+private fun ActionSheet(x: MessageItem, chat: ChatItem, admin: Boolean, t: Thread, stage: Theatre?, saver: Saver, onClose: () -> Unit, onEdit: (Message) -> Unit, onPick: (MessageItem) -> Unit, onInsert: (String) -> Unit) {
     val a = LocalActs.current
     val nav = LocalNav.current
     val c = LocalContext.current
@@ -503,7 +504,6 @@ private fun ActionSheet(x: MessageItem, chat: ChatItem, admin: Boolean, t: Threa
     fun end() { if (held == null || part.isNotEmpty()) onClose() else held.close() }
     fun go(p: String) { part = p; held?.close() }
     fun act(block: suspend Acts.() -> Unit) { end(); a.run(block = block) }
-    val saver = rememberSaver()
     val alive = !m.deleted && m.kind != MessageKind.LOST
     val quick = if (open && !self && alive && m.kind != MessageKind.CALL) (listOfNotNull(mine?.takeIf { it !in QUICK }) + QUICK).take(6) else emptyList()
     val react = { e: String -> tap.play(Tap.PICK); act { chats.react(m, if (e == mine) null else e) } }
