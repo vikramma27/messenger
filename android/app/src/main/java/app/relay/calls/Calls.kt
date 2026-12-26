@@ -67,8 +67,6 @@ class Seat(val who: String, val name: String, val avatar: String?) {
     var picture by mutableStateOf<Any?>(null)
     internal var wire: Wire? = null
     internal val waiting = ArrayList<Ice>() // came before the connection was there
-    internal val mine = ArrayList<Ice>()
-    internal var flush: Job? = null
     internal var lostAt = 0L
     /** They are rung until then (elapsedRealtime); each ask begins its own time, so an older one never ends a newer. */
     internal var until = 0L
@@ -1087,8 +1085,26 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         s.told = ""; s.hid = 0; s.view = 0; s.unseen = false // a new connection knows nothing of the one before
         r.many = c.many // before the connection is made: it decides which encoder it gets
         if (c.stage == Stage.CALLING) { c.stage = Stage.JOINING; outside.answered(c); watch(c) } // who was called has said so already
-        s.wire = r.wire(turn, e.settings.value.relayCalls, object : Wire.Events {
-            override fun ice(x: Ice) { scope.launch { s.mine += x; if (s.flush?.isActive != true) s.flush = scope.launch { delay(120); val all = s.mine.toList(); s.mine.clear(); if (!send(c, listOf(s.who), signal(c, "ice", s, ice = all))) s.mine.addAll(0, all) } } }
+        // Where this connection can be reached: found in bursts, sent together. What is found while the last ones are on their way goes out after them,
+        // or the two phones wait for an address that is never told. Those of an earlier connection to the same person end with it.
+        var own: Wire? = null
+        val found = ArrayList<Ice>()
+        var telling: Job? = null
+        own = r.wire(turn, e.settings.value.relayCalls, object : Wire.Events {
+            override fun ice(x: Ice) {
+                scope.launch {
+                    found += x
+                    if (telling?.isActive != true) telling = scope.launch {
+                        var failed = 0
+                        while (found.isNotEmpty() && failed < 5) {
+                            delay(if (failed == 0) 120L else 1_000L)
+                            if (s.wire !== own) return@launch
+                            val all = found.toList(); found.clear()
+                            if (send(c, listOf(s.who), signal(c, "ice", s, ice = all))) failed = 0 else { found.addAll(0, all); failed++ }
+                        }
+                    }
+                }
+            }
             override fun up() {
                 scope.launch {
                     if (s.place == Place.GONE) return@launch
@@ -1105,6 +1121,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
             override fun loud(v: Float) { if (!c.held && s.place == Place.ON) s.voice.add(v) }
             override fun sound(x: java.nio.ByteBuffer, n: Int, rate: Int, channels: Int) { if (!c.held) graph.tape.other(s.who, x, n, rate, channels) }
         })
+        s.wire = own
         s.wire?.step(going(s))
         c.extra?.let { s.wire?.relay(it) }
         if (c.small) s.wire?.films(false)
@@ -1147,7 +1164,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         graph.tape.look(c)
     }
 
-    private fun leave(s: Seat) { s.place = Place.GONE; s.wire?.close(); s.wire = null; s.device = 0; s.picture = null; s.camera = false; s.rests = false; s.unsent = false; s.unwanted = false; s.voices = false; s.better = 0; s.line = WeakLine(); s.level = 0f; s.voice.rest(); s.waiting.clear(); s.mine.clear() }
+    private fun leave(s: Seat) { s.place = Place.GONE; s.wire?.close(); s.wire = null; s.device = 0; s.picture = null; s.camera = false; s.rests = false; s.unsent = false; s.unwanted = false; s.voices = false; s.better = 0; s.line = WeakLine(); s.level = 0f; s.voice.rest(); s.waiting.clear() }
 
     /** Ends the call when nobody is left who is in it or could still come. */
     private fun settle(c: Call, end: Int, note: String) {
