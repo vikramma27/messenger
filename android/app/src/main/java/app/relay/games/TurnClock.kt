@@ -189,9 +189,10 @@ private fun DrawScope.ring(part: Float, dye: Color, line: Color, glow: Float, mi
 /** The clock's time on the frame clock; holds no state of its own but the frame, which only the draw phase reads. */
 internal class Shuttle {
     var frame by mutableLongStateOf(0L)
-    private var t0 = -1L
-    private var left0 = 0L
-    private var off0 = 0L
+    // State as well: a new turn whose move is still being watched moves no frame, and what is derived from the rest must see it all the same.
+    private var t0 by mutableLongStateOf(-1L)
+    private var left0 by mutableLongStateOf(0L)
+    private var off0 by mutableLongStateOf(0L)
     private var first = true
     /** [anew]: another turn. Else a word about the same one: a small difference is mended in, a large one is another turn too. */
     fun arrive(left: Long, anew: Boolean = false) {

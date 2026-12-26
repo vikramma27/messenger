@@ -431,7 +431,7 @@ fun FourWords(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -
         val fewest = if (cramped) 126.dp + side.news + (if (clock) 8.dp else 0.dp) + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else 250.dp + if (low && clock) statusHigh + 6.dp else 0.dp // with a timer the line of news is there too
         val asking = if (asked == 1 && lampOk || asked == 2 && playing) asked else 0
         var row by remember { mutableStateOf(Rect.Zero) } // where the places with the points stand, in the page
-        val chips = players.indices.map { i -> val n = shownPoints.getOrElse(i) { 0 }; SeatChip(i, nameAt(names, i), if (crowd && inCall && i != me && !live[i]?.word.isNullOrEmpty()) live[i]!!.word.uppercase().toList().joinToString(" ") else pointsOf(n) + if (players[i].flag("out")) ", left" else if (players[i].flag("done") && !over) ", stopped" else "", false) }
+        val chips = players.indices.map { i -> val n = shownPoints.getOrElse(i) { 0 }; SeatChip(i, nameAt(names, i), if (crowd && inCall && i != me && !live[i]?.word.isNullOrEmpty()) live[i]!!.word.uppercase().toList().joinToString(" ") else pointsOf(n) + if (players[i].flag("out")) ", left" else if (players[i].flag("done") && !over) ", stopped" else "", false, if (alone || crowd && inCall && i != me && !live[i]?.word.isNullOrEmpty()) null else Points(n, 0, Stuff.LETTER, pointsOf(n))) }
         val ended = over && t.status == "done"
         val keyFirst = maxHeight < 660.dp || players.size > 3 || LocalDensity.current.fontScale > 1.3f
         // The closing page tells all four words and who found what: the loom, half covered by its cards, steps back.
@@ -818,7 +818,8 @@ private fun Hands(people: List<SeatChip>, names: List<String>, points: List<Int>
                         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) {
                             Mark(p.seat, 12.dp)
                             Text(p.name, Modifier.weight(1f), c.text, style = called.forText(p.name), maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
-                            Say("${points.getOrElse(p.seat) { 0 }}", style.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = c.text, lines = 1)
+                            val now = Points(points.getOrElse(p.seat) { 0 }, 0, Stuff.LETTER)
+                            ScoreNumber(now, tallyOf(p.seat, now, dye.solid), dye.solid, with(LocalDensity.current) { style.fontSize.toDp() } * 1.05f)
                         }
                         BoxWithConstraints { Spelling(word, minOf((maxWidth - 8.dp) / FIVE, HAND_TILE), dye) }
                     }

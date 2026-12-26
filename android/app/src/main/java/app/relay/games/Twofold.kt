@@ -470,7 +470,8 @@ fun Twofold(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
                         SeatRow(players.map { pl ->
                             val seat = pl.int("seat")
                             val note = listOf(pairsWords((pl.int("pairs", 0) - if (seat == coming) 1 else 0).coerceAtLeast(0)), if (alone) triesWords(pl.int("tries", 0)) else "", t.presence(seat).ifEmpty { if (pl.flag("out")) "Left" else "" })
-                            SeatChip(seat, nameAt(names, seat), note.filter { it.isNotEmpty() }.joinToString(" · "), seat == shownTurn && !over)
+                            val now = (pl.int("pairs", 0) - if (seat == coming) 1 else 0).coerceAtLeast(0); val goal = if (players.size == 2) n / 4 + 1 else if (alone) n / 2 else 0
+                            SeatChip(seat, nameAt(names, seat), note.filter { it.isNotEmpty() }.joinToString(" · "), seat == shownTurn && !over, Points(now, goal, Stuff.PAIR, note[0], near = !over && !alone && now == goal - 1))
                         }, t.seats.orEmpty().map { it.account }, reel, high = tallSeats(stageWide, stageHigh, density.fontScale))
                     }
                 },

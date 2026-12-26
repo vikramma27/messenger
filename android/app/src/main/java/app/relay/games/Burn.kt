@@ -286,10 +286,11 @@ internal fun RoomLight(burn: Burn, light: Color, wide: Boolean) {
         val clear = light.copy(alpha = 0f)
         val beam = if (wide) Brush.horizontalGradient(0f to clear, 0.75f to light.copy(alpha = 0.7f), 0.9f to Color.White, 1f to clear, startX = 0f, endX = band)
             else Brush.verticalGradient(0f to clear, 0.1f to Color.White, 0.25f to light.copy(alpha = 0.7f), 1f to clear, startY = 0f, endY = band)
+        val low = if (wide) 0.8f else 0.55f // the seats and the keys lie at the top and at the foot of an upright phone: they stay to be read
         fun DrawScope.edges(k: Float, a: Float) {
             if (a <= 0f) return
-            scale(1f, k, Offset(0f, 0f)) { drawRect(down, size = Size(w, reach), alpha = a) }
-            scale(1f, k, Offset(0f, h)) { drawRect(up, Offset(0f, h - reach), Size(w, reach), alpha = a) }
+            scale(1f, k, Offset(0f, 0f)) { drawRect(down, size = Size(w, reach), alpha = a * low) }
+            scale(1f, k, Offset(0f, h)) { drawRect(up, Offset(0f, h - reach), Size(w, reach), alpha = a * low) }
             scale(k, 1f, Offset(0f, 0f)) { drawRect(right, size = Size(reach, h), alpha = a) }
             scale(k, 1f, Offset(w, 0f)) { drawRect(left, Offset(w - reach, 0f), Size(reach, h), alpha = a) }
         }

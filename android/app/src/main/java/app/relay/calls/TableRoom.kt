@@ -222,8 +222,15 @@ private fun Has(card: RoomCard, modifier: Modifier) = Row(
     Arrangement.spacedBy(5.dp), Alignment.CenterVertically,
 ) {
     Box(Modifier.size(20.dp).clip(CircleShape).background(Color.White), Alignment.Center) { Mark(card.seat, 13.dp) }
-    Say(card.note.split(" \u00b7 ").joinToString(" \u00b7 ") { it.replace(' ', '\u00a0') }, Type.meta, color = if (card.active) Color.White else Ui.c.text)
+    val points = card.points
+    if (points != null) { app.relay.games.ScoreNumber(points, app.relay.games.tallyOf(card.seat, points, seatColor(card.seat), fly = false), if (card.active) Color.White else seatColor(card.seat), 16.dp); if (card.leads) Crown(card.active) }
+    val rest = if (points == null) card.note else card.note.removePrefix(points.words).removePrefix(" \u00b7 ")
+    if (rest.isNotEmpty()) Say(rest.split(" \u00b7 ").joinToString(" \u00b7 ") { it.replace(' ', '\u00a0') }, Type.meta, color = if (card.active) Color.White else Ui.c.text)
 }
+
+/** The sign of whoever leads. */
+@Composable
+private fun Crown(onDye: Boolean) { val gold = app.relay.games.goldNow; val edge = if (onDye) Color.Black.copy(alpha = 0.5f) else Ui.c.surface; Canvas(Modifier.size(16.dp, 12.dp)) { with(app.relay.games.LeadSign) { draw(gold, edge) } } }
 
 /** One person in the room. [controls]: the call's buttons, on my own picture. [w] the share it is given, for the words that fit. */
 @Composable
@@ -258,6 +265,7 @@ private fun Tile(c: Call, s: Seat?, me: Me, card: RoomCard?, controls: Boolean, 
         add(if (s == null) "You" else name)
         add("in the call")
         if (card?.note?.isNotEmpty() == true) add(card.note)
+        if (card?.leads == true) add("leads")
         if (active) add("playing now")
         if (card?.won == true) add("won")
         if (state != null) add(state.lowercase())
@@ -386,12 +394,18 @@ private fun Tile(c: Call, s: Seat?, me: Me, card: RoomCard?, controls: Boolean, 
                     if (beside) Since(c, "\u00b7 ", ink.copy(alpha = 0.85f))
                     if (s?.muted == true || (s == null && c.muted)) Glyph(R.drawable.ic_mic_off, size = 13.dp, tint = ink, label = null)
                 }
-                val note = card?.note.orEmpty().let { if (tight) it.substringBefore(" \u00b7 ") else it }.ifEmpty { if (card == null && s != null) "In the call" else "" }
+                val note = card?.let { if (it.points != null && tileW >= 104.dp) it.note.removePrefix(it.points.words).removePrefix(" \u00b7 ") else it.note }.orEmpty().let { if (tight) it.substringBefore(" \u00b7 ") else it }.ifEmpty { if (card == null && s != null) "In the call" else "" }
                 val told = answerWords(c).takeIf { controls && !timed }
                 if (slim || tight && note.isEmpty()) Since(c, "", ink.copy(alpha = 0.85f))
                 else if (told != null) Say(told, Type.meta, color = ink.copy(alpha = 0.85f), lines = 1)
                 else if (note.isNotEmpty() && tileH >= 88.dp) Whole(note + if (more > 0) " \u00b7 $more more" else "", Type.meta, color = ink.copy(alpha = 0.85f), least = 0.7f)
                 else if (more > 0) Say("$more more in the call", Type.meta, color = ink.copy(alpha = 0.85f), lines = 1)
+            }
+            // The living score, large beside the name, as at the table without a call.
+            val points = card?.points
+            if (points != null && !bare && !slim && tileW >= 104.dp) {
+                if (card.leads) Crown(active)
+                app.relay.games.ScoreNumber(points, app.relay.games.tallyOf(seat, points, color, fly = false), if (active) Color.White else color, if (tileH >= 88.dp) 24.dp else 17.dp)
             }
         } }
     }

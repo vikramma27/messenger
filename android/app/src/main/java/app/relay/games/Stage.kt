@@ -179,7 +179,7 @@ internal fun stageWish(kind: String, w: Dp, fs: Float, others: Boolean): Dp { va
 
 /** One person in the room of a call at the table: their seat (-1: in the call but not seated), name, score line, turn and win. [waiting]: not begun, the line only says who is host and who a guest. */
 @androidx.compose.runtime.Immutable
-class RoomCard(val account: String, val seat: Int, val name: String, val note: String, val active: Boolean, val won: Boolean = false, val waiting: Boolean = false)
+class RoomCard(val account: String, val seat: Int, val name: String, val note: String, val active: Boolean, val won: Boolean = false, val waiting: Boolean = false, val points: Points? = null, val leads: Boolean = false)
 
 /**
  * During a call the table is a room with everybody in the call in it: their live pictures (or faces with a ring that moves
@@ -205,7 +205,7 @@ val LocalRoomCards = compositionLocalOf<androidx.compose.runtime.MutableState<Li
 private fun Publish(list: List<SeatChip>) {
     val to = LocalRoomCards.current ?: return
     androidx.compose.runtime.SideEffect {
-        fun k(x: List<SeatChip>) = x.map { "${it.seat}|${it.name}|${it.note}|${it.active}" }
+        fun k(x: List<SeatChip>) = x.map { "${it.seat}|${it.name}|${it.note}|${it.active}|${it.points?.now}|${it.points?.near}" }
         if (k(to.value) != k(list)) to.value = list
     }
 }
@@ -260,10 +260,21 @@ fun CallFaces(accounts: List<String>, all: List<Int>, turn: Int, me: Int, names:
 @Composable
 fun SeatRow(all: List<SeatChip>, accounts: List<String>, reel: Reel? = null, modifier: Modifier = Modifier, high: Boolean = false) {
     Publish(all)
+    val tallies = all.map { p -> p.points?.let { tallyOf(p.seat, it, seatColor(p.seat)) } }
     // In a call the room above the table carries the faces, names and scores of everybody in it; the rest keep their places here.
     val out = outsideRoom(all.map { it.seat }, accounts)
     val list = all.filter { it.seat in out }
     if (list.isEmpty()) return
+    val tally = list.map { p -> tallies[all.indexOf(p)] }
+    val leads = leader(all.map { it.seat to it.points })
+    val most = all.maxOf { it.points?.now ?: 0 }
+    val gold = goldNow
+    // The leader's sign goes from one place to the next; the first time it is simply there.
+    val still = Ui.still
+    val round = LocalReel.current?.act?.id
+    val sign = remember(round) { Sash(leads) }
+    LaunchedEffect(sign, leads) { sign.goes(leads, still) }
+    val context = androidx.compose.ui.platform.LocalContext.current
     val c = Ui.c
     val fs = LocalDensity.current.fontScale.coerceIn(1f, 1.6f)
     val large = LocalDensity.current.fontScale > 1.6f // the seats grow no more, the letters do
@@ -278,7 +289,10 @@ fun SeatRow(all: List<SeatChip>, accounts: List<String>, reel: Reel? = null, mod
         val face = if (call) (if (two) 48.dp else minOf(76.dp, each * 0.46f)) else if (two) 24.dp else 30.dp
         // Where height is scarce the place is as high as its two lines, and no higher.
         val high = if (scarce) maxOf(if (two) 40.dp else 48.dp, seatHigh + 5.dp) else maxOf((if (two) 40.dp else 48.dp) * fs + (if (two && cols > 2 && fs >= 1.3f) 5.dp else 0.dp), seatHigh) // the note stays above the light of the turn, with the largest letters too
-        val h = if (call) maxOf(face + 10.dp, high) else high
+        // Where an upright phone has height to spare the places are taller, for a number one can read from across the room.
+        val spare = !call && !two && LocalConfiguration.current.let { it.screenHeightDp >= 780 && it.screenHeightDp > it.screenWidthDp } && list.any { it.points != null && it.points.stuff != Stuff.LETTER && it.points.stuff != Stuff.PAIR }
+        val h = if (call) maxOf(face + 10.dp, high) else if (spare) high + 14.dp else high
+        val digit = if (spare) 34.dp else if (two && cols > 2) 19.dp else 25.dp
         val colors = list.map { seatColor(it.seat) }
         val seats = list.map { it.seat }
         Column(
@@ -298,8 +312,20 @@ fun SeatRow(all: List<SeatChip>, accounts: List<String>, reel: Reel? = null, mod
                 val color = if (to >= 0) colors[to] else c.ink
                 val faint = Stroke(1.2f.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 4.dp.toPx())))
                 val r = 4.dp.toPx()
+                fun top(seat: Int) = seats.indexOf(seat).let { i -> if (i < 0) null else Offset((i % cols) * (w + gapPx) + 6.dp.toPx() + (if (narrow(two, cols)) 6.dp else face / 2).toPx(), (i / cols) * (hPx + gapPx) + (if (narrow(two, cols)) 5.dp.toPx() else (hPx - face.toPx()) / 2 - 1.dp.toPx())) }
+                val told = tally.map { t -> t?.takeIf { it.gain != 0 }?.let { glyphs(context, (if (it.gain > 0) "+" else "-") + kotlin.math.abs(it.gain), 15.dp.toPx()) } }
                 onDrawWithContent {
                     drawContent()
+                    // The leader's sign on the face, and on its way when the lead changes hands.
+                    val k = sign.x.value; val a0 = top(sign.from); val b0 = top(sign.to); val size0 = 7.5f.dp.toPx()
+                    if (k >= 1f || a0 == null) { if (b0 != null) crown(b0, size0, gold, c.surface, if (a0 == null) k else 1f) }
+                    else if (b0 == null) crown(a0, size0, gold, c.surface, 1f - k)
+                    else { val e = inOut(k); val high0 = sin(PI.toFloat() * k); crown(a0 + (b0 - a0) * e + Offset(0f, -high0 * 16.dp.toPx()), size0 * (1f + 0.9f * high0), gold, c.surface, 1f) }
+                    // "+10" lifts off the number it was added to.
+                    told.forEachIndexed { i, shape ->
+                        val t = tally[i]; val p = list[i].points
+                        if (shape != null && t != null && p != null) lifted(shape, Offset((i % cols) * (w + gapPx) + w - 24.dp.toPx(), (i / cols) * (hPx + gapPx) + hPx * 0.3f), t.lit.value, t.gain > 0, if ((t.gain < 0) == p.less) gold else c.danger, c.surface, 15.dp.toPx())
+                    }
                     val ms = reel?.ms ?: REST
                     if (ms == REST || pace == null || pace.handAt < 0 || !a.isSpecified || !b.isSpecified) return@onDrawWithContent
                     val x = span(ms, pace.handAt, pace.handAt + HANDOVER)
@@ -321,7 +347,7 @@ fun SeatRow(all: List<SeatChip>, accounts: List<String>, reel: Reel? = null, mod
         ) {
             list.chunked(cols).forEach { line ->
                 Row(Modifier.fillMaxWidth().height(h), Arrangement.spacedBy(gap), Alignment.CenterVertically) {
-                    line.forEach { p -> Chip(p, accounts, reel, face, Modifier.weight(1f), two && (cols > 2 || fs >= 1.3f), two && cols == 2 && large) }
+                    line.forEach { p -> Chip(p, accounts, reel, face, Modifier.weight(1f), two && (cols > 2 || fs >= 1.3f), two && cols == 2 && large, tally[list.indexOf(p)], digit, most, leads == p.seat, narrow(two, cols)) }
                     repeat(cols - line.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
@@ -330,18 +356,26 @@ fun SeatRow(all: List<SeatChip>, accounts: List<String>, reel: Reel? = null, mod
 }
 
 @Composable
-private fun Chip(p: SeatChip, accounts: List<String>, reel: Reel?, face: Dp, modifier: Modifier, narrow: Boolean, close: Boolean) {
+private fun Chip(p: SeatChip, accounts: List<String>, reel: Reel?, face: Dp, modifier: Modifier, narrow: Boolean, close: Boolean, tally: LiveScore? = null, digit: Dp = 25.dp, most: Int = 0, leads: Boolean = false, slim: Boolean = false) {
     val c = Ui.c
     val color = seatColor(p.seat)
     // Away: the person has left the table's screen; their place stays, dimmed, and lives again when they come back.
     val away = isAway(p.seat)
     val burn = LocalBurn.current
+    val flights = LocalFlights.current
+    val gold = goldNow
+    val near = p.points?.near == true
     Row(
         modifier.fillMaxHeight().graphicsLayer {
             alpha = if (away) 0.5f else 1f
             if (p.active && burn != null) { val s = 1f + 0.07f * burn.beat(); scaleX = s; scaleY = s } // the last seconds beat in the seat too
         }.clip(Shape.s).background(c.surface)
             .drawBehind {
+                // One step before the victory the place lies in gold: it stands still, and says so all the same.
+                if (near) drawRect(Brush.horizontalGradient(listOf(gold.copy(alpha = 0.08f), gold.copy(alpha = 0.42f))))
+                // What has just arrived lights the whole place for a moment.
+                val lit = tally?.lit?.value ?: 1f
+                if (lit < 1f && tally != null) drawRect((if ((tally.gain < 0) == p.points?.less) gold else c.danger).copy(alpha = 0.5f * (1f - lit) * (1f - lit)))
                 // The seat catches the light as the bead of the handover arrives, and the one before lets it go.
                 val ms = reel?.ms ?: REST
                 val hand = reel?.pace
@@ -358,17 +392,39 @@ private fun Chip(p: SeatChip, accounts: List<String>, reel: Reel?, face: Dp, mod
                     drawRoundRect(color.copy(alpha = minOf(1f, glow)), Offset(2.dp.toPx(), size.height - 4.dp.toPx()), Size((size.width - 4.dp.toPx()) * minOf(1f, glow), 2.5.dp.toPx()), CornerRadius(2.dp.toPx()))
                 }
             }
-            .border(1.dp, if (p.active) color else c.line, Shape.s).padding(horizontal = 6.dp)
-            .semantics(mergeDescendants = true) { contentDescription = "${p.name}, ${shapeNames[p.seat % 6]}" + (if (p.note.isNotEmpty()) ", ${p.note}" else "") + if (p.active) ", playing now" else "" },
+            .border(if (near) 1.5f.dp else 1.dp, if (near) gold else if (p.active) color else c.line, Shape.s).padding(horizontal = 6.dp)
+            .semantics(mergeDescendants = true) { contentDescription = "${p.name}, ${shapeNames[p.seat % 6]}" + (if (p.note.isNotEmpty()) ", ${p.note}" else "") + (if (leads) ", leads" else "") + if (p.active) ", playing now" else "" },
         Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
     ) {
-        SeatFace(accounts.getOrElse(p.seat) { "" }, Modifier.size(face), p.seat)
+        if (!slim || tally == null) SeatFace(accounts.getOrElse(p.seat) { "" }, Modifier.size(face), p.seat)
         // With the largest letters in a low seat the two lines stand closer: the tails of the lower one lay on the edge.
         Column(Modifier.weight(1f), Arrangement.spacedBy(if (close) (-6).dp else 0.dp)) {
             // Smaller rather than cut; where even that is not enough the end stays: "Computer 4" and "Computer 5" must not look the same.
             Whole(p.name, Type.labelSmall, dots = if (narrow) TextOverflow.MiddleEllipsis else TextOverflow.Ellipsis)
-            Say(p.note.ifEmpty { " " }, Type.meta, color = c.text2, lines = 1)
+            val pts = p.points
+            if (pts == null || tally == null || p.rest.isNotEmpty()) Say(p.rest.ifEmpty { " " }, Type.meta, color = c.text2, lines = 1)
+            else Row(Modifier.fillMaxWidth().height(lineHigh(Type.meta)), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+                if (slim) Mark(p.seat, 12.dp)
+                ScoreWay(pts, tally, most, color, Modifier.weight(1f).height(if (digit > 30.dp) 13.dp else 10.dp))
+            }
         }
+        if (p.points != null && tally != null) ScoreNumber(p.points, tally, color, digit, Modifier.onGloballyPositioned { flights?.posts?.put(p.seat, it) })
+    }
+}
+
+/** Three places side by side leave no room for a face beside the number: the sign of the seat stands small under the name. */
+private fun narrow(two: Boolean, cols: Int) = two && cols > 2
+
+/** Where the leader's sign is: on its way [from] one seat [to] another while [x] is below 1. -1: nobody leads. */
+private class Sash(start: Int) {
+    var from by mutableStateOf(-1); var to by mutableStateOf(start)
+    val x = androidx.compose.animation.core.Animatable(1f)
+    suspend fun goes(seat: Int, still: Boolean) {
+        if (seat == to) { x.snapTo(1f); return }
+        if (still) { from = -1; to = seat; x.snapTo(1f); return }
+        kotlinx.coroutines.delay(FLIGHT.toLong()) // the number that decides it arrives first
+        x.snapTo(0f); from = to; to = seat
+        x.animateTo(1f, tween(620))
     }
 }
 
@@ -474,7 +530,7 @@ fun GameStage(
     stacked: Boolean = false, // upright, the controls stay under the board also on a tablet: for a board that is higher than wide
     closing: Boolean = false, // the page of the end tells everything itself: the places step back everywhere, and its cards stand together in the middle
     header: @Composable () -> Unit = {},
-) = Box(Modifier.fillMaxSize()) { val burn = remember { Burn() }; CompositionLocalProvider(LocalBurn provides burn, LocalStageLight provides light, LocalStageKind provides kind, LocalMyCheer provides remember { mutableStateOf<Sign?>(null) }) {
+) = Box(Modifier.fillMaxSize()) { val burn = remember { Burn() }; val flights = remember { Flights() }; CompositionLocalProvider(LocalBurn provides burn, LocalFlights provides flights, LocalStageLight provides light, LocalStageKind provides kind, LocalMyCheer provides remember { mutableStateOf<Sign?>(null) }) {
     // The last seconds of a turn: one clock for the ring, the thread round the board, the light of the room and the seat.
     KeepTime(burn)
     val fire = if (light.isSpecified && light != Ui.c.text2) light else gameDye(kind).solid
@@ -511,7 +567,7 @@ fun GameStage(
                 val foot = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 16.dp
                 // On its side the banner hangs over the left half and the result stands in the right one: the board goes under the banner. An upright tablet has both cards in the middle.
                 val clear = if (!ended || across > high * 1.3f) under else if (!square) null else with(LocalDensity.current) { betweenCards(side, 8.dp + (maxHeight - side) / 2, bannerHigh(fs, lowStage(across, high)) + 8.dp, high - foot - card.toDp()) }
-                Box(Modifier.testTag("board").then(if (square) Modifier.size(side) else Modifier.fillMaxSize())) { CompositionLocalProvider(LocalClear provides under) { if (givesWay) GivesWay(clear.takeIf { ended }, board) else board() }; if (!ended) BoardBurn(burn, fire); Box(Modifier.fillMaxSize().padding(8.dp), Alignment.BottomCenter) { over() } }
+                Box(Modifier.testTag("board").onGloballyPositioned { flights.board = it }.then(if (square) Modifier.size(side) else Modifier.fillMaxSize())) { CompositionLocalProvider(LocalClear provides under) { if (givesWay) GivesWay(clear.takeIf { ended }, board) else board() }; if (!ended) BoardBurn(burn, fire); Box(Modifier.fillMaxSize().padding(8.dp), Alignment.BottomCenter) { over() } }
             }
             Column(Modifier.width(sideWidth).fillMaxHeight(), Arrangement.spacedBy(8.dp)) {
                 if (strip != null) Box(Modifier.fillMaxWidth().height(STRIP)) { strip() }
@@ -527,13 +583,14 @@ fun GameStage(
                 val side = if (square) min(min(maxWidth, maxHeight), 640.dp) else maxWidth
                 val foot = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 16.dp
                 val clear = if (!square || !ended || across > high * 1.3f) null else with(LocalDensity.current) { betweenCards(side, (boardAt - stageAt).toDp(), bannerHigh(fs, lowStage(across, high)) + 8.dp, high - foot - card.toDp()) }
-                Box(Modifier.testTag("board").onGloballyPositioned { boardAt = it.positionInRoot().y }.then(if (square) Modifier.size(side) else Modifier.fillMaxSize())) { CompositionLocalProvider(LocalClear provides clear) { if (givesWay) GivesWay(clear, board) else board() }; if (!ended) BoardBurn(burn, fire); Box(Modifier.fillMaxSize().padding(8.dp), Alignment.BottomCenter) { over() } }
+                Box(Modifier.testTag("board").onGloballyPositioned { boardAt = it.positionInRoot().y; flights.board = it }.then(if (square) Modifier.size(side) else Modifier.fillMaxSize())) { CompositionLocalProvider(LocalClear provides clear) { if (givesWay) GivesWay(clear, board) else board() }; if (!ended) BoardBurn(burn, fire); Box(Modifier.fillMaxSize().padding(8.dp), Alignment.BottomCenter) { over() } }
             }
             if (status != null) Box(Modifier.widthIn(max = 720.dp).then(back)) { status() }
             Box(Modifier.widthIn(max = 720.dp).fillMaxWidth().height(ctl).testTag("controls")) { Box(back.fillMaxSize()) { controls(slim) } }
         }
     }
     if (!ended) RoomLight(burn, fire, beside)
+    Box(Modifier.fillMaxSize().onGloballyPositioned { flights.stage = it }) { InFlight(flights) }
     if (cast.isNotEmpty()) Cheers(cast.map { it.first }, cast.firstOrNull { it.second == "You" }?.first ?: -1) { s -> cast.firstOrNull { it.first == s }?.second ?: "Player" }
     if (ending != null) Finale(ending, ready, closing) { Box(Modifier.onSizeChanged { card = it.height }) { header() } }
     if (opening != null && kind.isNotEmpty()) Opening(kind, opening, cast)

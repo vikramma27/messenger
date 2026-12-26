@@ -789,6 +789,10 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
                                     })
                                 }
                                 val chip = when { catchMe -> "Did not call"; p.flag("last") -> "Last card"; else -> null }
+                                // How many are left, large over the fan: the fewer the better, and one step before the end it stands in gold.
+                                val left = Points(count, 0, Stuff.CARD, near = count == 1, less = true)
+                                val tally = tallyOf(s, left, on)
+                                Box(Modifier.align(Alignment.Center).clip(Shape.full).background(if (left.near) goldNow else c.surface).padding(horizontal = 7.dp)) { ScoreNumber(left, tally, if (left.near) Color.Black else c.text, (fanH * 0.36f).coerceIn(15f, 26f).dp) }
                                 if (chip != null) Say(chip, Type.meta, Modifier.align(Alignment.BottomStart).clip(Shape.full).background(if (catchMe) c.warn else c.surface).padding(horizontal = 5.dp), if (catchMe) c.onInk else c.text, lines = 1)
                             }
                             Row(Modifier.height((22f * fs).dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {

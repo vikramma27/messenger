@@ -54,6 +54,12 @@ import app.relay.games.TurnMark
 import app.relay.games.TurnStrip
 import app.relay.games.Twofold
 import app.relay.games.burnsFrom
+import app.relay.games.Points
+import app.relay.games.Stuff
+import app.relay.games.leader
+import app.relay.games.longest
+import app.relay.games.rolls
+import app.relay.games.wheel
 import app.relay.games.heart
 import app.relay.games.lands
 import app.relay.games.rememberReel
@@ -67,6 +73,11 @@ import app.relay.ui.TopBar
 import app.relay.ui.Ui
 import app.relay.ui.gameName
 import com.github.takahirom.roborazzi.captureScreenRoboImage
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -175,7 +186,22 @@ class MomentsTest {
     }
     private fun pass(ms: Long) { rule.waitForIdle(); rule.mainClock.advanceTimeBy(ms); rule.waitForIdle() }
     private fun sit(t: Table) { on.clock = null; on.shown = null; pass(100); on.shown = t; repeat(16) { pass(500) } }
-    private fun shot(name: String) = captureScreenRoboImage("build/shots/moments/$name.png")
+    private val taken = ArrayList<String>()
+    private fun shot(name: String) { captureScreenRoboImage("build/shots/moments/$name.png"); taken += name }
+    /** Five moments side by side, small enough to be sent around: how a scene goes is seen better there than in single pictures. */
+    @org.junit.After fun sheets() {
+        val lying = rule.density.density > 0f && taken.isNotEmpty() && load(taken[0]).let { it.width > it.height }
+        taken.chunked(if (lying) 4 else 5).forEachIndexed { n, five ->
+            val all = five.map { load(it) }; val high = if (lying) 560 else 1000
+            val each = all.map { android.graphics.Bitmap.createScaledBitmap(it, it.width * high / it.height, high, true) }
+            val across = if (lying) 2 else 5
+            val sheet = android.graphics.Bitmap.createBitmap((each[0].width + 8) * minOf(across, each.size), (high + 8) * ((each.size + across - 1) / across), android.graphics.Bitmap.Config.ARGB_8888)
+            android.graphics.Canvas(sheet).apply { drawColor(android.graphics.Color.MAGENTA); each.forEachIndexed { i, b -> drawBitmap(b, (i % across) * (b.width + 8f), (i / across) * (high + 8f), null) } }
+            java.io.File("build/shots/moments/sheets").mkdirs()
+            java.io.File("build/shots/moments/sheets/${five[0]}.jpg").outputStream().use { sheet.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, it) }
+        }
+    }
+    private fun load(name: String) = android.graphics.BitmapFactory.decodeFile("build/shots/moments/$name.png")
     private fun has(tag: String) = rule.onAllNodes(hasTestTag(tag), useUnmergedTree = true).fetchSemanticsNodes(false).isNotEmpty()
     private fun said(): List<String> = rule.onAllNodes(SemanticsMatcher("any") { true }).fetchSemanticsNodes(false)
         .flatMap { it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() + it.config.getOrNull(SemanticsProperties.Text).orEmpty().map { x -> x.text } }
@@ -288,4 +314,72 @@ class MomentsTest {
     @Config(qualifiers = "w1280dp-h800dp-mdpi") @Test fun theLastSecondsOnATablet() { begin(); burn("tablet", Moment.games.filter { it.first in setOf("homeward", "rosewood") }, moments = "249".toSet()) }
     @Config(qualifiers = "w412dp-h892dp-xhdpi") @Test fun theLastSecondsInACall() { on.inCall = true; begin(); burn("call", Moment.games.filter { it.first in setOf("homeward", "beadfall") }, moments = "249".toSet()); burn("call-theirs", Moment.games.take(1), false, "49".toSet()) }
     @Config(qualifiers = "w412dp-h892dp-xhdpi") @Test fun theLastSecondsWithLargeText() { on.letters = 1.6f; begin(); burn("large", Moment.games.filter { it.first in setOf("homeward", "hushword") }, false, "249".toSet()) }
+
+    // ---- B. the living score
+
+    /** The same table a move later, with other numbers for some seats, and nothing else to be played. */
+    private fun Table.told(vararg what: Triple<Int, String, Int>): Table {
+        val g = game!!
+        val players = JsonArray(g["players"]!!.jsonArray.mapIndexed { i, p -> JsonObject(p.jsonObject + what.filter { it.first == i }.associate { it.second to JsonPrimitive(it.third) }) })
+        return copy(rev = rev + 1, events = emptyList(), game = JsonObject(g + ("players" to players)))
+    }
+    private fun score(name: String, night: Boolean, first: Table, then: Table, back: Table? = null) {
+        on.dark = night; sit(first.told()); shot("b-$name-1-rest")
+        on.shown = then.copy(rev = first.rev + 2)
+        pass(16); pass(270); assertTrue("$name flies", has("flight")); shot("b-$name-2-flies")
+        pass(330); shot("b-$name-3-strikes")
+        pass(420); shot("b-$name-4-counted")
+        pass(1_600); assertFalse("$name: nothing flies any more", has("flight")); shot("b-$name-5-after")
+        if (back != null) { on.shown = back.copy(rev = first.rev + 3); pass(16); pass(260); shot("b-$name-6-lost") }
+    }
+    private val byName get() = Moment.games.toMap()
+    private fun homes(vararg n: Int) = byName.getValue("homeward").let { t -> t.told(*n.mapIndexed { i, x -> Triple(i, "home", x) }.toTypedArray()) }
+    private fun patches(vararg n: Int) = byName.getValue("hemline").let { t -> t.told(*n.mapIndexed { i, x -> Triple(i, "points", x) }.toTypedArray()) }
+    private fun pairs(vararg n: Int) = byName.getValue("twofold").let { t -> t.told(*n.mapIndexed { i, x -> Triple(i, "pairs", x) }.toTypedArray()) }
+
+    @Config(qualifiers = "w412dp-h892dp-xhdpi") @Test fun whatIsWonFliesToTheName() {
+        begin()
+        score("homeward", false, homes(1, 1, 0, 2), homes(3, 1, 0, 2))
+        score("hemline", true, patches(9, 8), patches(12, 8), patches(12, 5))
+        score("twofold", false, pairs(3, 3), pairs(3, 4))
+        score("shades", true, byName.getValue("shades").told(), byName.getValue("shades").told(Triple(1, "count", 1)))
+    }
+    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun theScoreOnTheSmallestPhone() { begin(); score("small-homeward", true, homes(1, 1, 0, 2), homes(3, 1, 0, 2)); score("small-hemline", false, patches(9, 8), patches(12, 8)) }
+    @Config(qualifiers = "w892dp-h412dp-xhdpi") @Test fun theScoreLyingDown() { begin(); score("land-homeward", false, homes(1, 1, 0, 2), homes(3, 1, 0, 2)); score("land-hemline", true, patches(9, 8), patches(12, 8)) }
+    @Config(qualifiers = "w1280dp-h800dp-mdpi") @Test fun theScoreOnATablet() { begin(); score("tablet-hemline", false, patches(9, 8), patches(12, 8)) }
+    @Config(qualifiers = "w412dp-h892dp-xhdpi") @Test fun theScoreWithTheLargestText() { on.letters = 2f; begin(); score("large-homeward", false, homes(1, 1, 0, 2), homes(3, 1, 0, 2)); score("large-hemline", true, patches(9, 8), patches(12, 8)) }
+    @Config(qualifiers = "w412dp-h892dp-xhdpi") @Test fun theScoreInTheRoomOfACall() {
+        on.inCall = true; begin(); sit(patches(9, 8)); shot("b-call-1-rest")
+        on.shown = patches(12, 8).copy(rev = 900); pass(16); pass(700); shot("b-call-2-strikes"); pass(2_000); shot("b-call-3-after")
+        assertTrue("${said()}", said().any { "12 points" in it && "leads" in it })
+    }
+
+    /** Without movement the number is simply the new one. */
+    @Test fun theScoreStandsStillWhenNothingMayMove() {
+        begin(still = true); sit(homes(1, 1, 0, 2)); on.shown = homes(3, 1, 0, 2).copy(rev = 900); pass(50)
+        assertFalse(has("flight")); assertTrue("${said()}", said().any { "3 home" in it && "leads" in it })
+    }
+
+    /** A rematch, and a table opened in the middle: the numbers are there, nothing flies and nothing is taken away. */
+    @Test fun aNewGameBeginsWithoutAShow() {
+        begin(); sit(homes(3, 1, 0, 2)); on.shown = homes(0, 0, 0, 0).copy(id = "another", rev = 1); pass(100); assertFalse(has("flight"))
+        pass(400); assertFalse(has("flight")); assertFalse("${said()}", said().any { "leads" in it })
+    }
+
+    @Test fun whoLeads() {
+        fun p(vararg n: Int, less: Boolean = false) = n.mapIndexed { i, x -> i to Points(x, 0, Stuff.COIN, less = less) }
+        assertEquals("nobody at the start", -1, leader(p(0, 0, 0))); assertEquals("nobody when two have most", -1, leader(p(4, 4, 1)))
+        assertEquals(2, leader(p(4, 3, 5))); assertEquals("fewer cards are better", 1, leader(p(4, 1, 5, less = true))); assertEquals("alone nobody leads", -1, leader(p(4)))
+    }
+
+    /** A counter as in an old till: the tens turn only while the ones go from nine to nought. */
+    @Test fun theNumberRollsLikeACounter() {
+        assertEquals(9 to 0.5f, wheel(9.5f, 0)); assertEquals(0 to 0.5f, wheel(9.5f, 1)); assertEquals(1 to 0f, wheel(12.5f, 1)); assertEquals(3 to 0f, wheel(13f, 0))
+        assertTrue("a hundred points take no more than a breath", rolls(100) <= 900 && rolls(-1) < 400)
+    }
+
+    @Test fun theLongestLineThatCanStillBecomeFour() {
+        fun row(s: String) = List(42) { i -> s.getOrNull(i)?.let { if (it == 'a') 0 else if (it == 'b') 1 else -1 } ?: -1 }
+        assertEquals(3, longest(row("aaa"), 7, 6, 0)); assertEquals("a line that is shut does not count", 1, longest(row("baaab"), 7, 6, 0)); assertEquals(2, longest(row("a a"), 7, 6, 0)); assertEquals(0, longest(row(""), 7, 6, 1))
+    }
 }

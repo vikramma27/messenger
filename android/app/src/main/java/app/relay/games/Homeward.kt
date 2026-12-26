@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -353,6 +354,7 @@ fun Homeward(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
     val outlookNow = moves.firstOrNull { hints && it.int("token") == pick && "danger" in it }?.let { outlook(it, names) }
     val toss = remember { Throw() }
     val over = game.str("phase") == "over"
+    val arriving by remember(plan, reel) { derivedStateOf { plan.homeAt >= 0 && reel.ms < plan.homeAt } } // counted when it is seen to come home
     GameStage(
         kind = "ludo",
         light = if (shownTurn in players.indices) dyes[shownTurn and 3].solid else c.text2,
@@ -368,7 +370,8 @@ fun Homeward(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
             val seat = p.int("seat")
             val rank = p.int("rank", 0)
             val note = listOf(if (rank > 0) "Finished $rank" else "${p.int("home", 0)} home", t.presence(seat).ifEmpty { if (p.flag("out")) "Left" else "" })
-            SeatChip(seat, nameAt(names, seat), note.filter { it.isNotEmpty() }.joinToString(" · "), seat == turn)
+            val home = p.int("home", 0) - if (arriving && plan.mover == seat) 1 else 0
+            SeatChip(seat, nameAt(names, seat), note.filter { it.isNotEmpty() }.joinToString(" · "), seat == turn, Points(home.coerceAtLeast(0), 4, Stuff.TOKEN, note[0], near = home == 3 && !p.flag("out")))
         }, t.seats.orEmpty().map { it.account }, reel)
     }, status = { StatusLine(if (live && moves.isNotEmpty()) outlookNow ?: said else said, color = if (live && outlookNow != null && moves.firstOrNull { it.int("token") == pick }?.ints("danger")?.isNotEmpty() == true) c.warn else c.text2) }, board = {
         val spoken = "Game board, your yard at the bottom left. " + finalSpots.joinToString(". ") { (s, i, _) -> "${whose(nameAt(names, s))} ${shapeNames[s]} piece ${i + 1}, ${placeWords(corner(s), steps(s, i))}" }

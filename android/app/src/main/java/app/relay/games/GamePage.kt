@@ -820,7 +820,8 @@ internal fun roomCardsOf(t: Table, names: List<String>, shown: List<SeatChip>, p
     val result = t.game?.obj("result")?.takeIf { t.status == "done" && !playing }
     val won = when { result == null -> emptySet(); "winners" in result -> result.ints("winners").toSet(); else -> setOf(result.int("winner")) }
     if (t.status == "lobby" || shown.isEmpty()) return seats.mapIndexed { i, s -> RoomCard(s.account, i, nameAt(names, i), if (i == t.host) "Host" else if (s.bot) "Computer player" else "Guest", false, waiting = true) }
-    return shown.map { RoomCard(seats.getOrNull(it.seat)?.account.orEmpty(), it.seat, it.name, it.note, it.active && t.status == "playing", it.seat in won) }
+    val leads = leader(shown.map { it.seat to it.points })
+    return shown.map { RoomCard(seats.getOrNull(it.seat)?.account.orEmpty(), it.seat, it.name, it.note, it.active && t.status == "playing", it.seat in won, points = it.points, leads = it.seat == leads) }
 }
 
 /**
