@@ -52,7 +52,7 @@ object NoGrant : Grant {
 }
 
 /** When the copy in the person's Drive is brought up to date, and the way there. */
-class Attics(private val app: Context, val grant: Grant, private val to: (suspend (String?) -> String) -> Shelf = { Drive(File(app.noBackupFilesDir, "drive"), token = it) }) {
+class Attics(private val app: Context, val grant: Grant, private val to: (suspend (String?) -> String) -> Shelf = { Drive(File(app.noBackupFilesDir, "drive"), app.getString(app.relay.R.string.app_name), token = it) }) {
     /** The person's Drive. Whoever is not allowed there (any more) hears [ShelfTrouble.Why.ASK] at the first question. */
     val shelf: Shelf by lazy { to(::pass) }
 

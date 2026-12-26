@@ -44,7 +44,7 @@ import kotlin.coroutines.resumeWithException
  * [ShelfTrouble.Why.ASK] when the person has to say yes again. [half]: where a large file that broke off is remembered, so that it
  * goes on where it stopped, even after the app was ended.
  */
-class Drive(private val half: File, private val base: String = "https://www.googleapis.com", private val http: OkHttpClient = client, private val nap: Long = 1_000, private val token: suspend (old: String?) -> String) : Shelf {
+class Drive(private val half: File, private val name: String, private val base: String = "https://www.googleapis.com", private val http: OkHttpClient = client, private val nap: Long = 1_000, private val token: suspend (old: String?) -> String) : Shelf {
     /** Whose Drive it is, and how much room is left there. Null room: Google sets no limit. */
     data class Owner(val mail: String, val used: Long, val room: Long?)
 
