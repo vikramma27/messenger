@@ -39,9 +39,11 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.PathMeasure
@@ -194,6 +196,8 @@ internal class Burn {
     val spots = mutableStateMapOf<StageSpot, Rect>()
     /** The place of [what] on the stage, or null where it is not there. */
     fun spot(what: StageSpot): Rect? { val stage = spots[StageSpot.STAGE] ?: return null; return spots[what]?.takeIf { it.width > 0f && it.height > 0f }?.translate(-stage.left, -stage.top) }
+    /** The burning thread lies so close to the row of weaving in the clock's line that both would be one tangle: then only the thread is drawn. */
+    fun rimmed(dp: Float): Boolean { val board = spots[StageSpot.BOARD]; val news = spots[StageSpot.NEWS]; return hot && board != null && news != null && news.left < board.right && kotlin.math.abs(news.top - board.bottom - 6.5f * dp) < 10 * dp }
     /** What one needs for a move: not a point of it may change. */
     fun needed(): List<Rect> = listOf(StageSpot.BOARD, StageSpot.KEYS, StageSpot.WORDS).mapNotNull(::spot)
 
@@ -321,19 +325,39 @@ private class Edges(private val size: Size, dye: Color) {
 /** Draws everywhere but on [these]: whole points are left out, so that not even their edges change. */
 internal fun DrawScope.around(these: List<Rect>, draw: DrawScope.() -> Unit) = withTransform({ for (r in these) clipRect(floor(r.left), floor(r.top), ceil(r.right), ceil(r.bottom), ClipOp.Difference) }) { draw() }
 
+/** Takes a light away over [r] and lets it end softly within [by] of it: nothing stands in a box cut out of the glow. For a layer of its own. */
+private class Soft(r: Rect, by: Float) {
+    private val a = Rect(floor(r.left), floor(r.top), ceil(r.right), ceil(r.bottom)); private val n = ceil(by)
+    private val fall = arrayOf(0f to Color.Black, 0.3f to Color.Black.copy(alpha = 0.8f), 0.7f to Color.Black.copy(alpha = 0.24f), 1f to Color.Transparent)
+    private val sides = listOf(
+        Rect(a.left, a.top - n, a.right, a.top) to Brush.verticalGradient(*fall, startY = a.top, endY = a.top - n), Rect(a.left, a.bottom, a.right, a.bottom + n) to Brush.verticalGradient(*fall, startY = a.bottom, endY = a.bottom + n),
+        Rect(a.left - n, a.top, a.left, a.bottom) to Brush.horizontalGradient(*fall, startX = a.left, endX = a.left - n), Rect(a.right, a.top, a.right + n, a.bottom) to Brush.horizontalGradient(*fall, startX = a.right, endX = a.right + n),
+    ) + listOf(a.topLeft to Offset(-n, -n), a.topRight to Offset(0f, -n), a.bottomLeft to Offset(-n, 0f), a.bottomRight to Offset.Zero).map { (at, d) -> Rect(at + d, Size(n, n)) to Brush.radialGradient(*fall, center = at, radius = n) }
+    fun DrawScope.take() {
+        drawRect(Color.Black, a.topLeft, a.size, blendMode = BlendMode.DstOut)
+        for ((where, brush) in sides) drawRect(brush, where.topLeft, where.size, blendMode = BlendMode.DstOut)
+    }
+}
+
 /** Behind everything on the stage: the edges of the room glow in the dye of whose turn it is, stronger with each second. Where the game lies there is no glow. */
 @Composable
 internal fun Modifier.roomGlow(burn: Burn, light: Color): Modifier {
     val dark = Ui.c.dark
     val dye = if (burn.hot) light else burn.dye.takeOrElse { light }
     return drawWithCache {
-        val edges = Edges(size, dye)
+        val edges = Edges(size, dye); val room = Rect(Offset.Zero, size); val layer = Paint()
+        val soft = listOf(StageSpot.BOARD to 6.dp, StageSpot.KEYS to 8.dp, StageSpot.WORDS to 24.dp).mapNotNull { (what, by) -> burn.spot(what)?.let { Soft(it, by.toPx()) } }
         onDrawBehind {
             if (burn.still) return@onDrawBehind
             val (deep, strong) = if (burn.hot) { val on = 1f - burn.rest.toFloat() / burn.from; val b = burn.beat(); val n = burn.second
                 (0.55f + 0.35f * on + 0.45f * b) to burn.own * (0.16f + (if (dark) 0.36f else 0.42f) * on + (if (n in 1..5) 0.05f * (6 - n) else 0f) + 0.36f * b).coerceAtMost(1f)
             } else if (burn.show == Show.MEND) { val x = span(burn.showMs, 0, MEND_SHOW); (0.85f - 0.4f * out3(x)) to 0.4f * (1f - x) } else return@onDrawBehind
-            around(burn.needed()) { with(edges) { shine(deep, strong) } }
+            around(burn.needed()) {
+                drawContext.canvas.saveLayer(room, layer)
+                with(edges) { shine(deep, strong) }
+                for (s in soft) with(s) { take() }
+                drawContext.canvas.restore()
+            }
         }
     }
 }
@@ -515,7 +539,7 @@ internal fun Patch(burn: Burn, light: Color, wide: Boolean) {
         val edge = scallops(r); val cord = Cord(this, light)
         val numbers = (1..4).map { glyphs(context, "$it", r * 1.08f) }; val dyes = (1..4).map { heat(light, it.coerceAtMost(3)) }; val cloths = dyes.map { weave(it, this) }
         val w = maxOf(1.3f.dp.toPx(), r * 0.045f); val hem = Stroke(w, cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(w * 3.2f, w * 2.8f)))
-        val string = Path(); val halos = dyes.map { Brush.radialGradient(listOf(it.copy(alpha = 0.55f * own), it.copy(alpha = 0f)), Offset.Zero, r * 1.9f) }
+        val string = Path(); val halos = dyes.map { Brush.radialGradient(listOf(it.copy(alpha = 0.55f * own), it.copy(alpha = 0f)), Offset.Zero, r * 1.5f) }
         onDrawBehind {
             val n = burn.second; if (n !in 1..3 || burn.still) return@onDrawBehind
             val f = n * 1000L - burn.rest
@@ -526,11 +550,13 @@ internal fun Patch(burn: Burn, light: Color, wide: Boolean) {
             // Never so far that it would touch what lies beside it.
             val far = (at.y - hang.knot.y).coerceAtLeast(r); val most = minOf(9f, 57f * hang.large * 0.075f / far); val angle = most * own * swing(n, f) * out
             around(clear) {
+                // The blow comes out from behind the patch, in its own measure and within the page: the number itself is never covered.
+                if (own == 1f) dust(at, r * 0.9f, r * 1.5f, span(f, lands(n), lands(n) + 460), dye, n, (r / 64.dp.toPx()).coerceIn(0.3f, 1f), maxOf(r * 1.08f, minOf(at.x, size.width - at.x, r * 1.4f)))
                 rotate(angle, hang.knot) {
                     val top = at.y - r * k * 0.94f
                     if (top > hang.knot.y) { string.reset(); string.moveTo(hang.knot.x, hang.knot.y); string.quadraticTo(hang.knot.x, (hang.knot.y + top) / 2, at.x, top); with(cord) { thread(string, out, burn.beat()) } }
                     translate(at.x, at.y) {
-                        drawCircle(halos[face - 1], r * 1.9f, Offset.Zero, 0.35f + 0.65f * burn.beat())
+                        drawCircle(halos[face - 1], r * 1.5f, Offset.Zero, 0.35f + 0.65f * burn.beat())
                         scale(k * kotlin.math.abs(turn).coerceAtLeast(0.02f), k * (if (turn > 1f) turn else 1f), Offset.Zero) {
                             translate(0f, r * 0.07f) { drawPath(edge, Color.Black.copy(alpha = 0.32f)) }
                             drawPath(edge, paper); scale(0.95f, 0.95f, Offset.Zero) { drawPath(edge, cloths[face - 1]) }
@@ -541,7 +567,6 @@ internal fun Patch(burn: Burn, light: Color, wide: Boolean) {
                         }
                     }
                 }
-                if (own == 1f) dust(at, r * 0.95f, r * 1.75f, span(f, lands(n), lands(n) + 460), dye, n)
             }
         }
     })
@@ -582,20 +607,20 @@ private fun Snap(burn: Burn, dye: Color) = Spacer(Modifier.fillMaxSize().testTag
     }
 })
 
-/** Dust and torn ends of thread that are thrown out in a ring round [at], from [a] to [b], while [x] goes from 0 to 1. */
-private fun DrawScope.dust(at: Offset, a: Float, b: Float, x: Float, dye: Color, seed: Int) {
+/** Dust and torn ends of thread that are thrown out in a ring round [at], from [a] to [b], while [x] goes from 0 to 1. [fine]: how thick all of it is; [ring]: how far the ring itself goes. */
+private fun DrawScope.dust(at: Offset, a: Float, b: Float, x: Float, dye: Color, seed: Int, fine: Float = 1f, ring: Float = b) {
     if (x <= 0f || x >= 1f) return
     val e = out3(x); val fade = 1f - x
-    drawCircle(Color.White, mix(a, b, e), at, 0.5f * fade * fade, Stroke((16.dp.toPx() * fade).coerceAtLeast(1f)))
-    drawCircle(dye, mix(a, b * 0.94f, e), at, 0.55f * fade, Stroke((7.dp.toPx() * fade).coerceAtLeast(1f)))
+    drawCircle(Color.White, mix(a, ring, e), at, 0.5f * fade * fade, Stroke((16.dp.toPx() * fine * fade).coerceAtLeast(1f)))
+    drawCircle(dye, mix(a, ring * 0.94f, e), at, 0.55f * fade, Stroke((7.dp.toPx() * fine * fade).coerceAtLeast(1f)))
     for (i in 0 until 26) {
         val k = ((i * 37 + seed * 13) % 26) / 26f
         val turn = i / 26f * 2 * PI.toFloat() + k * 0.5f
         val d = mix(a * 0.85f, b * (0.85f + 0.4f * k), e)
-        val p = at + Offset(cos(turn) * d, sin(turn) * d + 26.dp.toPx() * x * x)
-        val t = turn + 5f * x * (if (i % 2 == 0) 1 else -1); val l = (3f + 7f * k).dp.toPx()
-        if (i % 3 == 0) drawCircle(Color.White, (1.5f + 3f * k).dp.toPx(), p, 0.8f * fade)
-        else drawLine(if (i % 3 == 1) dye else Color.White, p - Offset(cos(t), sin(t)) * l, p + Offset(cos(t), sin(t)) * l, 2.4f.dp.toPx(), StrokeCap.Round, alpha = fade)
+        val p = at + Offset(cos(turn) * d, sin(turn) * d + 26.dp.toPx() * fine * x * x)
+        val t = turn + 5f * x * (if (i % 2 == 0) 1 else -1); val l = (3f + 7f * k).dp.toPx() * fine
+        if (i % 3 == 0) drawCircle(Color.White, (1.5f + 3f * k).dp.toPx() * fine, p, 0.8f * fade)
+        else drawLine(if (i % 3 == 1) dye else Color.White, p - Offset(cos(t), sin(t)) * l, p + Offset(cos(t), sin(t)) * l, 2.4f.dp.toPx() * fine.coerceAtLeast(0.6f), StrokeCap.Round, alpha = fade)
     }
 }
 

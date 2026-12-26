@@ -141,6 +141,7 @@ fun TurnClock(now: ClockNow, kind: String, modifier: Modifier) {
     Box(modifier.clearAndSetSemantics { contentDescription = said; liveRegion = LiveRegionMode.Polite }) {
         Canvas(Modifier.fillMaxSize()) {
             val rest = clock.rest(clock.frame)
+            if (burn.rimmed(1.dp.toPx())) return@Canvas // here the thread that burns lies on the very same line, and tells the time
             // The row of weaving runs in the gap under the board: neither its shuttle nor what it plucks reaches over the board or into the words.
             val here = burn.spot(StageSpot.NEWS)
             around(if (here == null) emptyList() else burn.needed().map { it.translate(-here.left, -here.top) }) { weave(kind, whole, rest, light, c.lineStrong, c.text2, mine, still, CLOCK_SIDE.toPx() * fs) }

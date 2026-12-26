@@ -39,6 +39,7 @@ import app.relay.core.Theme
 import app.relay.games.Beadfall
 import app.relay.games.CallRoomUi
 import app.relay.games.ClockNow
+import app.relay.games.StageSpot
 import app.relay.games.Finished
 import app.relay.games.FourWords
 import app.relay.games.Hemline
@@ -269,6 +270,14 @@ class MomentsTest {
         assertEquals("no beat before the last five seconds", 0f, heart(5_001), 0f)
         val peaks = (5 downTo 1).map { n -> (0L..999L).maxOf { heart(n * 1000L - it) } }
         assertEquals("each second beats harder: $peaks", peaks.sorted(), peaks)
+    }
+
+    /** Where the board stands right above the clock's line, the burning thread and the row of weaving would be one tangle: the row gives way, and only while the thread burns. */
+    @Test fun theRowGivesWayToTheThread() {
+        val burn = app.relay.games.Burn(); burn.spots[StageSpot.BOARD] = Rect(8f, 100f, 404f, 600f)
+        fun time(left: Long, news: Rect): Boolean { burn.spots[StageSpot.NEWS] = news; burn.hear(ClockNow(30_000, left, true, "You"), null); burn.clock.arrive(left, anew = true); burn.clock.tick(0); return burn.rimmed(1f) }
+        assertTrue("on the same line", time(5_000, Rect(8f, 606f, 404f, 650f))); assertTrue("not before it burns", !time(20_000, Rect(8f, 606f, 404f, 650f)))
+        assertTrue("with room under the board both are seen", !time(5_000, Rect(8f, 640f, 404f, 684f))); assertTrue("beside the board too", !time(5_000, Rect(420f, 606f, 700f, 650f)))
     }
 
     /** The patch takes the largest free room beside the clock and covers nothing; where there is none it has the size and the place of the clock. */

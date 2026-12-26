@@ -124,4 +124,8 @@ are in `MomentsTest`; the clock itself is in `RingTest`, the free board after th
 | A touch at 2.9, 1.5 and 0.2 seconds | sends and shows what it would with much time left | aTouchDoesTheSameInTheLastSeconds |
 | Rosewood: a pull that begins at 2.9 seconds and is let go at 0.2 | the very shot it would have been | aWholePullThroughTheLastThreeSeconds |
 | Words of two lines beside the clock, a board that fills all the height | the patch takes the largest free room and touches neither board, words nor keys | thePatchHangsWhereThereIsRoom |
+| The glow of the room behind the words and the keys | it ends softly before them, no box is cut out of it | nothingLiesOnTheGame, nothingLiesOnTheGameInTheOtherLight |
+| The same game by day and by night, alone and in a call | the same in both lights | nothingLiesOnTheGameInTheOtherLight, nothingLiesOnTheGameInACallInTheOtherLight |
+| Three, four and six people at the table and in the call | as free as with two | nothingLiesOnTheGameOfThreeToSix, nothingLiesOnTheGameOfThreeToSixInACall, nothingLiesOnTheGameOfThreeToSixOnTheSmallestPhone |
+| The board stands right above the line of the clock | the row of weaving gives way while the thread burns there | theRowGivesWayToTheThread |
 | No movement is wanted, between two seconds | the picture is the very same | withoutMovementOnlyTheSecondsChange |
