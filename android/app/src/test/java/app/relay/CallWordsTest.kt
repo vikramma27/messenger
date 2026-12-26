@@ -27,6 +27,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.relay.calls.Call
 import app.relay.calls.CallActivity
 import app.relay.calls.CallScreen
+import app.relay.calls.FEWER
 import app.relay.calls.LocalFilm
 import app.relay.calls.ON_WIFI
 import app.relay.calls.VOICES_ONLY
@@ -356,6 +357,15 @@ class CallWordsTest {
         repeat(n) { i -> c.seats += Seat("player$i", "Player$i", null).also { it.device = 1; it.place = Place.ON; it.can = 1; it.muted = i % 5 == 4; if (video && i != 1) { it.camera = true; it.picture = "picture of ${it.name}" } } }
         c.stage = Stage.ON; c.camera = video
         bench.graph.calls.now.value = c
+    }
+    /** A phone that does not keep up shows four pictures at a time: the others have their face and their name instead of a picture that stands still. */
+    @Test fun whosePictureRestsHereHasAFace() {
+        for ((look, theme) in listOf("light" to Theme.LIGHT, "dark" to Theme.DARK)) {
+            val c = many(7, true).also { it.note = FEWER; it.seats[4].spared = true; it.seats[5].spared = true; it.seats[6].spared = true }
+            show(c, theme); rule.see(FEWER)
+            for (who in (0 until 7).map { "Player$it" } + "You") assertTrue("$who is there", shownText(who))
+            rule.shot("many-8-fewer-$look"); good("fewer $look")
+        }
     }
     /** Up to 32 voices: a few names, whoever speaks among them, and all of them one touch away. Up to eight pictures: every part whole between the name and the buttons. */
     private fun crowd(name: String, scale: Float = 1f) {

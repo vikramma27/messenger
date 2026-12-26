@@ -141,3 +141,17 @@ A list from an earlier project (26 December 2026). What other lists cover alread
 | Thirty-one names on the page | a few stand there, whoever speaks among them, and "more" shows all with what they are doing | they ran over the page | `CallWordsTest.manyPeopleHaveRoom`; `ManyTest.whoSpeaksStandsInFront` |
 | Five to eight pictures | every part is whole between the name and the buttons, and they take the page when the buttons step aside | the last row was behind the buttons | `CallWordsTest.manyPeopleHaveRoom` |
 | The same on the narrowest phone, lying down, with large text, on a tablet | the same, by day and by night | new | `CallWordsTest.manyPeopleHaveRoomOnTheNarrowestPhone`; `CallWordsTest.manyPeopleHaveRoomLyingDown`; `CallWordsTest.manyPeopleHaveRoomInLargeText`; `CallWordsTest.manyPeopleHaveRoomOnATablet` |
+
+## A phone that does not keep up with many pictures
+
+| Case | What should happen | Before | Proof |
+|---|---|---|---|
+| Most pictures stutter at the same moment though nothing is lost on the way, for two looks | it asks for half the size, then for a quarter | new | `ManyTest.aPhoneThatDoesNotKeepUpAsksForLess` |
+| That is not enough | four pictures at a time, whoever speaks among them; the page says why, the voices go on | new | `ManyTest.aPhoneThatDoesNotKeepUpAsksForLess` |
+| One picture of many stutters, or a single one | nothing changes: that is the doing of its sender, or of the line | new | `EffortTest.whoKeepsUpLosesNothing` |
+| One bad moment | nothing changes | new | `EffortTest.oneBadMomentIsNone` |
+| It keeps up again | step by step back to all pictures, later each time that it did not last | new | `EffortTest.backStepByStepAndLaterWhenItDoesNotLast` |
+| Android says that the phone is too hot | the same steps, whatever comes | new | `EffortTest.aHotPhoneAsksForLessWhateverComes` |
+| The page is left while pictures are small | nothing comes, so nothing is known: the step stays until pictures come again | new | `EffortTest.whileNothingComesNothingIsKnown` |
+| Somebody's picture rests because of this | their face and their name stand there, no picture that stands still | new | `CallWordsTest.whosePictureRestsHereHasAFace` |
+| Real decoders that are too slow, a phone that really gets hot | as above | new | PHONE: needs a weak phone and seven others |

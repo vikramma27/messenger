@@ -637,7 +637,7 @@ private fun Films(c: Call, live: List<Seat>, wide: Boolean, under: Dp, head: Dp,
     val film = LocalFilm.current
     if (live.size <= 1) {
         val s = live.firstOrNull()
-        val seen = s != null && s.camera && s.picture != null
+        val seen = s != null && s.shown
         // Once somebody has answered, the page is theirs: without their picture their cloth and their face, never one's own face with their sign on it.
         if (s != null && (seen || c.stage == Stage.ON)) {
             // Their face stands in the middle of what is left between the name and the panel below, also while somebody writes above the keyboard.
@@ -663,7 +663,7 @@ private fun Films(c: Call, live: List<Seat>, wide: Boolean, under: Dp, head: Dp,
         return
     }
     // Somebody more may stand here for the moment until everybody's camera rests: whoever films goes first.
-    val all: List<Seat?> = (if (live.size < Calls.VIDEO_PEOPLE) live else live.sortedByDescending { it.camera && it.picture != null }.take(Calls.VIDEO_PEOPLE - 1)) + listOf(null) // the last one is this phone
+    val all: List<Seat?> = (if (live.size < Calls.VIDEO_PEOPLE) live else live.sortedByDescending { it.shown }.take(Calls.VIDEO_PEOPLE - 1)) + listOf(null) // the last one is this phone
     val rows = if (wide) all.chunked(if (all.size > 4) (all.size + 1) / 2 else all.size) else all.chunked(if (all.size > 3) 2 else 1)
     // Many low parts: they stand between the name and the buttons, or a whole row would be behind those; they take the page when the buttons step aside.
     val tight = rows.size > if (wide) 1 else 2
@@ -677,7 +677,7 @@ private fun Films(c: Call, live: List<Seat>, wide: Boolean, under: Dp, head: Dp,
     Column(Modifier.fillMaxSize().padding(top = top, bottom = base), Arrangement.spacedBy(2.dp)) { rows.forEachIndexed { n, row -> Row(Modifier.weight(1f).fillMaxWidth(), Arrangement.spacedBy(2.dp)) { row.forEach { s ->
         val voice = s?.voice ?: c.voice; val dye = filmDye(s?.who ?: "me")
         Box(Modifier.weight(1f).fillMaxHeight().background(Color(0xFF1B1A20)).voiceFrame(voice, dye, 0.dp, 3.dp), Alignment.Center) {
-            val on = if (s == null) c.camera else s.camera && s.picture != null
+            val on = if (s == null) c.camera else s.shown
             if (on) film(if (s == null) mine else s.picture, s == null && c.front, (if (s != null) Modifier.watching(s.picture, shows, most) else Modifier).fillMaxSize())
             else { // a face stands whole in what can be seen of its part, between the name of the call and the buttons; where that is too little, the name alone says who it is
                 val above = if (n == 0 && !tight) head else 0.dp; val below = if (tight) 30.dp + (if (n == rows.lastIndex) lift - 8.dp else 0.dp) else if (n == rows.lastIndex) (lift - 8.dp).coerceAtLeast(0.dp) else 0.dp
@@ -839,7 +839,7 @@ private fun LetGo(c: Call, modifier: Modifier) {
 @Composable
 internal fun Small(c: Call) = Box(Modifier.fillMaxSize().background(Ui.dye.cloth), Alignment.Center) {
     // Of several people the one who speaks is shown, and stays until another one does.
-    val filmed = c.others.filter { it.camera && it.picture != null }
+    val filmed = c.others.filter { it.shown }
     var last by remember { mutableStateOf("") }
     val loud = filmed.firstOrNull { it.voice.speaks }?.who
     LaunchedEffect(loud) { if (loud != null && filmed.none { it.who == last && it.voice.speaks }) last = loud }

@@ -84,6 +84,12 @@ class Seat(val who: String, val name: String, val avatar: String?) {
     /** What this phone told them last of how it shows their picture, and since when it does not show it. */
     internal var told = ""
     internal var hid = 0L
+    /** Whether their picture stutters here though nothing is lost on the way; null: none comes, or it is not known. */
+    internal var poor: Boolean? = null
+    /** This phone does not keep up with so many pictures: theirs rests here, until they speak. */
+    var spared by mutableStateOf(false)
+        internal set
+    val shown get() = camera && picture != null && !spared
     /** What their app can do in a call, as their signals say it ([CallSignal.can]). */
     var can by mutableIntStateOf(0)
         internal set
@@ -177,6 +183,9 @@ class Call(val id: String, val chat: String, val group: Boolean, val mine: Boole
     /** The longer side, in pixels, of the largest picture the table shows now; 0 while nothing is measured. */
     internal var fit = 0
     internal var saving = false
+    internal val effort = Effort()
+    /** Whose pictures are shown when not all of them can be. */
+    internal var few = emptyList<String>()
     internal var saved: Job? = null
     val seats = mutableStateListOf<Seat>()
     val others get() = seats.filter { it.here }
@@ -244,7 +253,7 @@ interface Wire {
         fun sound(x: java.nio.ByteBuffer, n: Int, rate: Int, channels: Int) {}
     }
     /** [reach]: how what this phone sends gets there; null while there is nothing new. [small]: whether it goes over the small relay; null: there is none, or no way yet. */
-    class Health(val level: Float, val weak: Boolean, val reach: Reach? = null, val small: Boolean? = null)
+    class Health(val level: Float, val weak: Boolean, val reach: Reach? = null, val small: Boolean? = null, val poor: Boolean? = null)
     suspend fun offer(restart: Boolean): String
     suspend fun answer(offer: String): String
     suspend fun accept(answer: String)
@@ -288,6 +297,8 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         fun resume(c: Call, done: () -> Unit)
         /** Somebody in the call asks this phone to a game table; null: the ask is answered, taken back or over. */
         fun asked(c: Call, t: TableAsk?) {}
+        /** Android says that the phone is so hot that it has to do less. */
+        fun hot(): Boolean = false
         /** Something was written during the call: a small sound where the call is heard, also at the ear. */
         fun wrote() {}
     }
@@ -764,16 +775,28 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         if (!c.many || c.stage != Stage.ON) return
         val t = SystemClock.elapsedRealtime()
         val taped = graph.tape.now.value?.let { it.call == c.id && it.picture } == true // the recording shows everybody, whatever is on the screen
+        val film = c.others.filter { it.camera && it.picture != null && it.place == Place.ON }
+        c.few = if (c.effort.step < Effort.FEW || taped) emptyList() else inFront(c.few, film.map { it.who }, film.filter { it.voice.speaks }.map { it.who }, Effort.SOME) { who -> film.first { it.who == who }.voice.last }
+        for (s in c.others) s.spared = c.few.isNotEmpty() && s in film && s.who !in c.few
         for (s in c.others) {
             val track = s.picture
             if (s.can < 1 || !s.camera || track == null || s.place != Place.ON) { s.hid = 0; continue }
-            val px = maxOf(views.values.filter { it.track == track }.maxOfOrNull { it.px } ?: 0, if (taped) TAPED else 0)
+            val px = c.effort.of(maxOf(views.values.filter { it.track == track }.maxOfOrNull { it.px } ?: 0, if (taped) TAPED else 0))
             if (px > 0) s.hid = 0 else { if (s.hid == 0L) s.hid = t; if (t - s.hid < UNSEEN) continue }
             val words = "${(px + FIT_STEP - 1) / FIT_STEP * FIT_STEP}"
             if (words == s.told) continue
             s.told = words
             if (!send(c, listOf(s.who), signal(c, "seen", sdp = words))) s.told = ""
         }
+    }
+
+    /** This phone does not keep up with the pictures that come, or does again: they get smaller, then fewer, before the voices suffer. */
+    private suspend fun keepUp(c: Call, t: Long) {
+        if (!c.many || c.stage != Stage.ON) return
+        val come = c.others.filter { it.place == Place.ON && it.shown }.mapNotNull { it.poor }
+        if (!c.effort.look(t, come.size, come.count { it }, outside.hot())) return
+        if (c.effort.step == Effort.FEW) { if (c.note.isEmpty()) c.note = FEWER } else if (c.note == FEWER) c.note = ""
+        ask(c)
     }
 
     /** What "small" says: the size asked for, or "yes" (older apps read any word as small) while nothing is measured. */
@@ -1020,7 +1043,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
                     val w = s.wire ?: continue
                     val h = runCatching { w.health() }.getOrNull() ?: continue
                     s.level = s.level * 0.5f + h.level * 0.5f
-                    s.weak = h.weak
+                    s.weak = h.weak; s.poor = h.poor
                     if (s.place == Place.ON) h.small?.let { way(c, s, it, SystemClock.elapsedRealtime()) }
                     if (h.reach != null && (c.camera || c.sharing) && !s.unwanted && !s.unseen && s.place == Place.ON && s.line.look(SystemClock.elapsedRealtime(), h.reach)) picture(c, s)
                 }
@@ -1035,6 +1058,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
                     if (t - s.lostAt > PATIENCE) { leave(s); settle(c, if (c.answeredAt > 0) CallEnd.DONE else CallEnd.FAILED, "The connection was lost") } else mend(s)
                 }
                 rescue(c, t)
+                keepUp(c, t)
                 wifi(c)
                 val saving = saver()
                 if (saving != c.saving) { c.saving = saving; room?.thrift(saving); c.seats.forEach { it.wire?.share(c.others.size, saving) } }
@@ -1212,6 +1236,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
 
 /** Pictures at a table are asked for in steps of this many pixels. */
 internal const val FIT_STEP = 120
+internal const val FEWER = "This phone shows ${Effort.SOME} pictures at a time, so that the voices stay clear."
 
 internal const val UNHEARD = "Another app is using the microphone. The others cannot hear you yet."
 

@@ -414,15 +414,31 @@ private class RtcWire(private val factory: PeerConnectionFactory, voice: AudioTr
             val delay = all.firstOrNull { it.type == "candidate-pair" && it.members["nominated"] == true && it.members["state"] == "succeeded" }?.members?.get("currentRoundTripTime") as? Number
             val dl = lost - lastLost; val dg = got - lastGot
             weak = lastLook > 0 && dl + dg > 0 && dl.toDouble() / (dl + dg) > 0.08 || (delay?.toDouble() ?: 0.0) > 0.6
-            lastLost = lost; lastGot = got; lastLook = t
+            val before = lastLook; lastLost = lost; lastGot = got; lastLook = t
             reach = measured(all)
+            poor = stutters(all, t - before)
             // For measuring on a phone (setprop log.tag.calls DEBUG): how many pictures came and went, and how often they stood still. Nothing about who or what.
             if (Log.isLoggable(COUNTS, Log.DEBUG)) {
                 fun of(type: String, name: String) = (all.firstOrNull { it.type == type && it.members["kind"] == "video" }?.members?.get(name) as? Number)?.toLong() ?: 0
                 Log.d(COUNTS, "frames {\"ms\":$t,\"got\":${of("inbound-rtp", "framesDecoded")},\"sent\":${of("outbound-rtp", "framesEncoded")},\"stood\":${of("inbound-rtp", "freezeCount")}}")
             }
         }
-        return Wire.Health((sound?.get("audioLevel") as? Number)?.toFloat() ?: 0f, weak, reach, small(all))
+        return Wire.Health((sound?.get("audioLevel") as? Number)?.toFloat() ?: 0f, weak, reach, small(all), poor)
+    }
+
+    private var poor: Boolean? = null
+    private var came = 0L
+    private var decoded = 0L
+    private var dropped = 0L
+    private var stood = 0.0
+    /** Whether a quarter of their pictures of the last [ms] came too late to be shown, or stood still so long. Null when too few came to tell, or packets were lost: then it is the line. */
+    private fun stutters(all: Collection<org.webrtc.RTCStats>, ms: Long): Boolean? {
+        val m = all.firstOrNull { it.type == "inbound-rtp" && it.members["kind"] == "video" }?.members ?: return null
+        fun n(name: String) = (m[name] as? Number)?.toDouble() ?: 0.0
+        val c = n("framesReceived").toLong() - came; val d = n("framesDecoded").toLong() - decoded; val x = n("framesDropped").toLong() - dropped; val s = n("totalFreezesDuration") - stood
+        came += c; decoded += d; dropped += x; stood += s
+        if (weak || c < 10 || ms > 60_000) return null
+        return maxOf(c - d, x) * 4 > c || s * 4_000 > ms
     }
 
     /** What the other phone last told of what it got from this one: of the voice when that is news, else of the picture. Null while it told nothing new. */
