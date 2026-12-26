@@ -140,7 +140,7 @@ fun SketchPage(chat: String) {
         a.run({ kept.done(); nav.done(Page.Sketch(chat)) }) {
             try {
                 if (sticker) { val f = Cut.sticker(engine, out(false)) ?: return@run; chats.keepSticker(engine.media.copy(f)); chats.send(chat, "", listOf(f)) }
-                else chats.send(chat, "", listOf(Attach.image(engine, out(true), engine.settings.value)))
+                else chats.send(chat, "", listOf(Attach.image(engine, out(true), engine.settings.value.bestQuality, exact = true)))
             } finally { busy = false }
         }
     }

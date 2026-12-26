@@ -156,7 +156,7 @@ fun preview(m: Message, file: Int): String = when {
         "added" -> "Added you to the group"; "joinAsk" -> "Asks to join the group"; else -> ""
     } }
     m.kind == MessageKind.LOST -> "Waiting for this message"
-    m.body.isNotBlank() -> m.body.replace('\n', ' ')
+    m.body.isNotBlank() -> bare(m.body).replace('\n', ' ')
     else -> when (file) { FileKind.IMAGE -> "Photo"; FileKind.VIDEO -> "Video"; FileKind.VOICE -> "Voice message"; FileKind.AUDIO -> "Audio"; FileKind.STICKER -> "Sticker"; -1 -> ""; else -> "Document" }
 }
 
@@ -189,7 +189,7 @@ fun noticeWords(n: Notice, name: (String) -> String): String {
         "joinAsk" -> "$a asks to join with the group's link. Admins let people in under Link in the group's info."
         "removed" -> "$a removed ${rest()}"
         "removedMe" -> "$a removed you from the group"
-        "left" -> "$a left the group"
+        "left" -> if (n.value == Notice.QUIETLY) "$a left the group quietly. Only admins see this." else "$a left the group"
         "title" -> "$a renamed the group to \u201c${n.value}\u201d"
         "about" -> "$a changed the description"
         "timer" -> (n.value.toIntOrNull() ?: 0).let { if (it == 0) "$a turned off disappearing messages" else "$a set messages to disappear after ${span(it)}" }

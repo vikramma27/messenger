@@ -80,7 +80,7 @@ internal object Export {
     private fun what(f: FileRow) = when (f.kind) { FileKind.IMAGE -> "photo"; FileKind.VIDEO -> "video"; FileKind.VOICE -> "voice message"; FileKind.AUDIO -> "audio"; FileKind.STICKER -> "sticker"; else -> "file" }
 
     private fun safe(f: FileRow): String {
-        val ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(f.mime) ?: f.name.substringAfterLast('.', "bin")
+        val ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(f.mime.lowercase()) ?: f.name.substringAfterLast('.', "bin")
         val base = f.name.substringBeforeLast('.').ifBlank { what(f) }.replace(Regex("[^\\p{L}\\p{N} ._-]"), "_").take(60)
         return "$base.$ext"
     }
