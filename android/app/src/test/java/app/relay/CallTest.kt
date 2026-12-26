@@ -393,6 +393,19 @@ class CallTest {
         }
     }
 
+    /** A call of two sends its pictures as before, whatever is on the screen: nobody waits for one when they come back to the page. */
+    @Test fun aCallOfTwoIsNotAskedForLess() {
+        a.ring(b.phone.id, true)
+        wait("ringing") { b.call?.stage == Stage.ASKING }
+        b.calls.answer(true)
+        wait("both film") { talking(a, b) && a.call!!.seats[0].camera && a.call!!.seats[0].picture != null }
+        a.calls.shows("part", a.call!!.seats[0].picture, 200); tick(20)
+        a.calls.shows("part", null, 0)
+        repeat(20) { tick(20, 500) }
+        assertEquals(WeakLine.FULL, b.studio.wires.single().step); assertTrue("no size was asked for", b.studio.wires.single().fitted <= 0)
+        assertTrue(talking(a, b))
+    }
+
     /** Who calls has a second phone that lies idle: it hears the answer too, and does not end the call. */
     @Test fun whoCallsMayHaveASecondPhone() = second(b) { n ->
         b.ring(a.phone.id, false)

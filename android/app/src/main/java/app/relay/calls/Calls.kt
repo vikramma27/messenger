@@ -76,6 +76,14 @@ class Seat(val who: String, val name: String, val avatar: String?) {
     var small by mutableStateOf(false)
     /** The size, in pixels of its longer side, of the largest picture of this phone that they show; 0: as large as it comes. */
     internal var want = 0
+    /** The size at which they show this phone's picture now, as "seen" says it, and whether they do not show it at all. */
+    internal var view = 0
+    internal var unseen = false
+    /** The larger side of what this phone needs to send them; 0: as large as it comes. */
+    internal val ask get() = if (want > 0 && view > 0) minOf(want, view) else maxOf(want, view)
+    /** What this phone told them last of how it shows their picture, and since when it does not show it. */
+    internal var told = ""
+    internal var hid = 0L
     /** What their app can do in a call, as their signals say it ([CallSignal.can]). */
     var can by mutableIntStateOf(0)
         internal set
@@ -580,11 +588,13 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
 
     /** What of this phone's picture goes to one of them, after the line or their wish has changed. */
     private fun picture(c: Call, s: Seat) {
-        s.wire?.step(if (s.unwanted) WeakLine.REST else s.line.step)
+        s.wire?.step(going(s))
         val un = s.unwanted || s.line.step == WeakLine.REST
         if (un != s.unsent) { s.unsent = un; scope.launch { state(c, s) } }
         unseen(c)
     }
+
+    private fun going(s: Seat) = if (s.unwanted || s.unseen) WeakLine.REST else s.line.step
 
     /** The camera or the screen was just turned on: a picture that rested is tried again. */
     private fun retry(c: Call) { if (c.camera || c.sharing) c.seats.forEach { it.line.again(); picture(c, it) } else unseen(c) }
@@ -730,6 +740,36 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         scope.launch { send(c, c.others.map { it.who }, signal(c, "small", sdp = smallWords(c))) }
     }
 
+    // ---- only what is seen
+
+    private class View(val track: Any, val px: Int)
+    private val views = HashMap<Any, View>()
+
+    /** A picture of somebody is on the screen, [px] on its longer side; null: it is gone, or its page cannot be seen. The pages say it themselves ([watching]). */
+    fun shows(view: Any, track: Any?, px: Int) {
+        val was = views[view]?.track
+        if (track == null || px <= 0) { views.remove(view); return } // the clock of the call tells it, after a while
+        views[view] = View(track, px)
+        if (was != track) now.value?.let { c -> scope.launch { ask(c) } } // at once: whoever comes back to the page waits for the picture
+    }
+
+    /** In a call of more than two each of the others is asked for no more of their picture than this phone shows: its size, or none while it is not seen. Older apps go on as before. */
+    private suspend fun ask(c: Call) {
+        if (!c.many || c.stage != Stage.ON) return
+        val t = SystemClock.elapsedRealtime()
+        val taped = graph.tape.now.value?.let { it.call == c.id && it.picture } == true // the recording shows everybody, whatever is on the screen
+        for (s in c.others) {
+            val track = s.picture
+            if (s.can < 1 || !s.camera || track == null || s.place != Place.ON) { s.hid = 0; continue }
+            val px = maxOf(views.values.filter { it.track == track }.maxOfOrNull { it.px } ?: 0, if (taped) TAPED else 0)
+            if (px > 0) s.hid = 0 else { if (s.hid == 0L) s.hid = t; if (t - s.hid < UNSEEN) continue }
+            val words = "${(px + FIT_STEP - 1) / FIT_STEP * FIT_STEP}"
+            if (words == s.told) continue
+            s.told = words
+            if (!send(c, listOf(s.who), signal(c, "seen", sdp = words))) s.told = ""
+        }
+    }
+
     /** What "small" says: the size asked for, or "yes" (older apps read any word as small) while nothing is measured. */
     private fun smallWords(c: Call) = if (c.fit > 0) "${c.fit}" else "yes"
 
@@ -789,7 +829,8 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
                 c.saying = scope.launch { delay(NEWS); c.answered = false }
             }
             "table-gone" -> if (c.table?.mine == false && c.table?.room == s.sdp) asked(c, null)
-            "small" -> { seat.small = s.sdp.isNotEmpty(); seat.want = wantOf(s.sdp); seat.wire?.fit(seat.want); seat.wire?.share(c.others.size, c.saving) }
+            "small" -> { seat.small = s.sdp.isNotEmpty(); seat.want = wantOf(s.sdp); seat.wire?.fit(seat.ask); seat.wire?.share(c.others.size, c.saving) }
+            "seen" -> { seat.unseen = s.sdp == "0"; if (!seat.unseen) seat.view = wantOf(s.sdp); seat.wire?.fit(seat.ask); picture(c, seat) }
             "filmless" -> { seat.unwanted = s.sdp.isNotEmpty(); picture(c, seat); val was = c.reserve; seat.voices = s.sdp == VOICES; if (was != c.reserve) pictures(c) }
             "invite" -> {
                 val new = s.people.filter { id -> id != me.id && c.seats.none { it.who == id } }
@@ -975,11 +1016,12 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
                     s.level = s.level * 0.5f + h.level * 0.5f
                     s.weak = h.weak
                     if (s.place == Place.ON) h.small?.let { way(c, s, it, SystemClock.elapsedRealtime()) }
-                    if (h.reach != null && (c.camera || c.sharing) && !s.unwanted && s.place == Place.ON && s.line.look(SystemClock.elapsedRealtime(), h.reach)) picture(c, s)
+                    if (h.reach != null && (c.camera || c.sharing) && !s.unwanted && !s.unseen && s.place == Place.ON && s.line.look(SystemClock.elapsedRealtime(), h.reach)) picture(c, s)
                 }
                 c.seats.forEach { it.voice.look() }; c.voice.look()
                 c.echo = c.seats.any { it.voice.speaks }
                 graph.tape.look(c)
+                ask(c)
                 val t = SystemClock.elapsedRealtime()
                 if (t - looked < 4_000) continue
                 looked = t
@@ -1010,6 +1052,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         s.device = device
         s.place = Place.JOINING
         s.tried = SystemClock.elapsedRealtime()
+        s.told = ""; s.hid = 0; s.view = 0; s.unseen = false // a new connection knows nothing of the one before
         r.many = c.many // before the connection is made: it decides which encoder it gets
         if (c.stage == Stage.CALLING) { c.stage = Stage.JOINING; outside.answered(c); watch(c) } // who was called has said so already
         s.wire = r.wire(turn, e.settings.value.relayCalls, object : Wire.Events {
@@ -1030,10 +1073,10 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
             override fun loud(v: Float) { if (!c.held && s.place == Place.ON) s.voice.add(v) }
             override fun sound(x: java.nio.ByteBuffer, n: Int, rate: Int, channels: Int) { if (!c.held) graph.tape.other(s.who, x, n, rate, channels) }
         })
-        s.wire?.step(if (s.unwanted) WeakLine.REST else s.line.step)
+        s.wire?.step(going(s))
         c.extra?.let { s.wire?.relay(it) }
         if (c.small) s.wire?.films(false)
-        c.seats.forEach { it.wire?.fit(it.want); it.wire?.share(c.others.size, c.saving) }
+        c.seats.forEach { it.wire?.fit(it.ask); it.wire?.share(c.others.size, c.saving) }
         crowd(c)
     }
 
@@ -1141,6 +1184,10 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         /** The same while an app of version 1.1.0 or older is in the call. */
         const val OLD_PEOPLE = 6
         const val OLD_VIDEO = 4
+        /** A picture that is not on the screen is still sent for so long: a short look at another app changes nothing. */
+        private const val UNSEEN = 3_000L
+        /** What a recording needs of each picture. */
+        private const val TAPED = 480
         /** What this app can do in a call ([CallSignal.can]). */
         const val CAN = 1
         private const val OLDER = "somebody here has an older version of the app"

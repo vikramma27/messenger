@@ -18,7 +18,9 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -349,6 +351,57 @@ class CallWordsTest {
             clear("face-guest0", note, name)
         }
     }
+    /** A call of many: [n] others, all of them with today's app. */
+    private fun many(n: Int, video: Boolean) = Call("c2", b.id, true, false, b.id, "Weekend circle", null, e.now(), video).also { c ->
+        repeat(n) { i -> c.seats += Seat("player$i", "Player$i", null).also { it.device = 1; it.place = Place.ON; it.can = 1; it.muted = i % 5 == 4; if (video && i != 1) { it.camera = true; it.picture = "picture of ${it.name}" } } }
+        c.stage = Stage.ON; c.camera = video
+        bench.graph.calls.now.value = c
+    }
+    /** Up to 32 voices: a few names, whoever speaks among them, and all of them one touch away. Up to eight pictures: every part whole between the name and the buttons. */
+    private fun crowd(name: String, scale: Float = 1f) {
+        for ((look, theme) in listOf("light" to Theme.LIGHT, "dark" to Theme.DARK)) {
+            val v = many(31, false).also { it.seats[30].place = Place.RINGING }
+            show(v, theme, scale); rule.see("End")
+            assertFalse("not everybody has room", shownText("Player25"))
+            speak(v.seats[25].voice, 20); rule.mainClock.advanceTimeBy(400); rule.waitForIdle()
+            assertTrue("whoever speaks stands in front: ${rule.words()}", rule.words().contains("Player25")); rule.shot("many-voices-$name-$look"); good("$name $look voices")
+            val knob = rule.onAllNodes(hasText(" more", true) and hasClickAction()).onFirst()
+            val low = knob.fetchSemanticsNode().boundsInRoot.bottom; val end = rule.see("End").fetchSemanticsNode().boundsInRoot.top
+            assertTrue("$name: the names end at $low, the buttons begin at $end", low < end)
+            knob.performClick(); rule.see("In the call"); rule.see("31 people with you. Up to 32 can talk."); rule.shot("many-all-$name-$look"); good("$name $look everybody")
+            for (n in listOf(5, 8)) {
+                val p = many(n - 1, true).also { it.note = "Somebody joined." }
+                show(p, theme, scale); val note = rule.see("Somebody joined.").fetchSemanticsNode().boundsInRoot.top
+                rule.mainClock.advanceTimeBy(600); rule.waitForIdle()
+                for (who in (0 until n - 1).map { "Player$it" } + "You") rule.onAllNodes(hasText(who), true).fetchSemanticsNodes(false).map { it.boundsInRoot }.let { all -> assertTrue("$n people, $name: $who stands whole above the buttons: $all, the notice at $note", all.isNotEmpty() && all.all { it.height > 0 && it.bottom <= note }) }
+                rule.shot("many-$n-$name-$look"); good("$name $look $n pictures")
+                rule.runOnUiThread { p.note = "" }; rule.mainClock.advanceTimeBy(9_000); rule.waitForIdle(); rule.gone("End")
+                for (who in (0 until n - 1).map { "Player$it" } + "You") assertTrue("$who is there without the buttons", shownText(who))
+                rule.shot("many-$n-bare-$name-$look")
+            }
+        }
+    }
+    private fun shownText(text: String) = rule.onAllNodes(hasText(text), true).fetchSemanticsNodes(false).isNotEmpty()
+
+    @Config(qualifiers = "w412dp-h892dp-xhdpi") @Test fun manyPeopleHaveRoom() = crowd("phone")
+    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun manyPeopleHaveRoomOnTheNarrowestPhone() = crowd("narrow")
+    @Config(qualifiers = "w892dp-h412dp-xhdpi") @Test fun manyPeopleHaveRoomLyingDown() = crowd("flat")
+    @Config(qualifiers = "w360dp-h780dp-xhdpi") @Test fun manyPeopleHaveRoomInLargeText() = crowd("large", 1.6f)
+    @Config(qualifiers = "w840dp-h1000dp-xhdpi") @Test fun manyPeopleHaveRoomOnATablet() = crowd("tablet")
+
+    /** The page says how large each picture is, and that none is seen while it is covered. */
+    @Test fun thePageSaysWhatItShows() {
+        val c = many(3, true); val out = java.util.concurrent.CopyOnWriteArrayList<String>()
+        bench.graph.outside.post = { to, x -> if (x.what == "seen") out += to.single() + " " + x.sdp }
+        show(c)
+        rule.waitUntil(10_000) { rule.waitForIdle(); out.size >= 2 }
+        assertEquals("one films nothing", setOf("player0", "player2"), out.map { it.substringBefore(' ') }.toSet())
+        assertTrue("$out", out.all { it.substringAfter(' ').toInt() in 120..1_920 })
+        val n = out.size
+        rule.mainClock.advanceTimeBy(6_000); rule.waitForIdle()
+        assertEquals("the buttons step aside, and nothing is said again", n, out.size)
+    }
+
     /** What carries this [tag] is there, and ends above the panel whose first words stand at [note]. */
     private fun clear(tag: String, note: Float, name: String) = rule.onAllNodes(hasTestTag(tag), true).fetchSemanticsNodes(false).map { it.boundsInRoot }.let { all -> assertTrue("$tag stands whole above the buttons, $name: $all, the notice at $note", all.isNotEmpty() && all.all { it.bottom <= note - 20 }) }
     private fun good(at: String) = assertEquals(at, emptyList<String>(), rule.stumbles())

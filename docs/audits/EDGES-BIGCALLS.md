@@ -127,3 +127,16 @@ A list from an earlier project (26 December 2026). What other lists cover alread
 | Too many people for sharing a screen | the page says how many it works with, and names an older app as the reason | better possible | `OutsideEdgesTest.sharingThatCannotBeginIsSaid` |
 | More people | nobody gets more bits than with fewer people, and all pictures together stay below 1.8 Mbit/s | new | `WeakLineTest.everyStepIsLessAndTheVoiceIsNeverTouched` |
 | Thirty-two real phones in one call | the same | new | PHONE: nobody has 32 phones here; the logic is tried with pretended members |
+
+## Only what is seen, and the page of a call of many
+
+| Case | What should happen | Before | Proof |
+|---|---|---|---|
+| Somebody does not show my picture: their page is covered, or another one stands in its place | my phone sends them none, the others get it as before, and no page says anything about it | sent all the time | `ManyTest.aPictureThatIsNotSeenIsNotSent` |
+| My page is covered for more than three seconds | each of the others is asked for nothing; when I come back they are asked at once | new | `ManyTest.onlyWhatIsShownIsAskedFor` |
+| My page shows their picture small, or large | they are asked for that size, in steps, and nothing is said while the buttons come and go | only at a game table | `CallWordsTest.thePageSaysWhatItShows`; `ManyTest.onlyWhatIsShownIsAskedFor` |
+| An older app in the call | it is asked for nothing new and sends as before | right | `ManyTest.onlyWhatIsShownIsAskedFor` |
+| A call of two | nothing changes: the picture is there at once when somebody comes back to the page | right | `CallTest.aCallOfTwoIsNotAskedForLess` |
+| Thirty-one names on the page | a few stand there, whoever speaks among them, and "more" shows all with what they are doing | they ran over the page | `CallWordsTest.manyPeopleHaveRoom`; `ManyTest.whoSpeaksStandsInFront` |
+| Five to eight pictures | every part is whole between the name and the buttons, and they take the page when the buttons step aside | the last row was behind the buttons | `CallWordsTest.manyPeopleHaveRoom` |
+| The same on the narrowest phone, lying down, with large text, on a tablet | the same, by day and by night | new | `CallWordsTest.manyPeopleHaveRoomOnTheNarrowestPhone`; `CallWordsTest.manyPeopleHaveRoomLyingDown`; `CallWordsTest.manyPeopleHaveRoomInLargeText`; `CallWordsTest.manyPeopleHaveRoomOnATablet` |

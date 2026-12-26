@@ -82,6 +82,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.currentStateAsState
 import app.relay.Graph
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.ui.semantics.heading
@@ -449,7 +450,7 @@ private fun Talking(c: Call, filmed: Boolean, onCamera: (Boolean) -> Unit, onSha
         val voiceRoom = if (wide || writing) 48.dp else 84.dp // the thread of whoever speaks, between the buttons and what is written
         if (filmed) {
             val base = with(d) { WindowInsets.safeDrawing.getBottom(this).toDp() }
-            Films(c, live, wide, if (writing) maxHeight else low, head, (if (bars) low else base) + 8.dp, maxHeight) // while somebody writes, their own picture goes to the top and leaves the room to the words
+            Films(c, live, wide, if (writing) maxHeight else low, head, (if (bars) low else base) + 8.dp, maxHeight, bars) // while somebody writes, their own picture goes to the top and leaves the room to the words
             // One other person: their voice runs under their whole picture, just above the buttons, or at its foot when those have stepped aside.
             val foot by androidx.compose.animation.core.animateDpAsState(if (bars) low + 6.dp else 30.dp, Motion.snappy(true), label = "voice")
             live.singleOrNull()?.let { VoiceThread(it.voice, filmDye(c.key), Color.White, Modifier.align(Alignment.BottomCenter).padding(bottom = foot).fillMaxWidth().height(voiceRoom).testTag("call-voice"), who = c.name, thick = 3.5.dp) }
@@ -561,14 +562,68 @@ private fun Sharing(onStop: () -> Unit) = Row(Modifier.fillMaxWidth().clip(Shape
 private fun quality(c: Call) = when { c.stage != Stage.ON -> " "; c.held -> " "; c.others.isEmpty() -> "Waiting for the others"; c.others.any { it.rests } -> "Weak connection, picture paused"; c.weak -> "Weak connection"; else -> "Good connection · Encrypted" }
 
 @Composable
-private fun People(c: Call) = androidx.compose.foundation.layout.FlowRow(Modifier.padding(top = 12.dp), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Arrangement.spacedBy(6.dp)) {
+private fun People(c: Call) = androidx.compose.foundation.layout.FlowRow(Modifier.padding(top = 12.dp).testTag("people"), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Arrangement.spacedBy(6.dp)) {
     val ink = Ui.dye.onCloth
-    c.seats.forEach { s ->
+    // Of many only a few names have room: whoever speaks is among them, and a touch shows all.
+    val most = if (LocalConfiguration.current.screenHeightDp < 640 || androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f) 3 else 6
+    val seats = c.seats.toList()
+    val spoke = remember { HashMap<String, Long>() }
+    val stand = remember { arrayOf(emptyList<String>()) }
+    val here = seats.filter { it.place != Place.GONE }.map { it.who }
+    val speak = seats.filter { it.voice.speaks }.map { it.who }
+    val names = remember(here, speak, most) { val t = android.os.SystemClock.elapsedRealtime(); speak.forEach { spoke[it] = t }; inFront(stand[0], here, speak, most) { spoke[it] ?: 0L }.also { stand[0] = it } }
+    val few = if (seats.size <= most) seats else names.mapNotNull { n -> seats.find { it.who == n } }
+    var all by remember { mutableStateOf(false) }
+    few.forEach { s ->
         Row(Modifier.clip(Shape.full).background(ink.copy(alpha = 0.14f)).voiceFrame(s.voice, ink, 15.dp).padding(start = 4.dp, end = 10.dp, top = 3.dp, bottom = 3.dp).semantics(mergeDescendants = true) { if (s.voice.speaks) stateDescription = "Speaking" }, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
             Avatar(s.who, s.name, s.avatar, 22.dp)
-            Say(s.name.substringBefore(' ') + when (s.place) { Place.ASKED -> ", calling"; Place.RINGING -> ", ringing"; Place.JOINING -> ", connecting"; Place.ON -> if (s.muted) ", muted" else ""; Place.LOST -> ", reconnecting"; Place.GONE -> ", not in the call" }, Type.caption, color = ink, lines = 1)
+            Say(s.name.substringBefore(' ') + place(s).let { if (it.isEmpty()) "" else ", $it" }, Type.caption, color = ink, lines = 1)
         }
     }
+    if (few.size < seats.size) Row(Modifier.clip(Shape.full).background(ink.copy(alpha = 0.14f)).clickable(role = Role.Button, onClickLabel = "Show everybody in the call") { all = true }.heightIn(min = 28.dp).padding(horizontal = 12.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) { Say("${seats.size - few.size} more", Type.caption, color = ink, lines = 1) }
+    if (all) Everybody(c) { all = false }
+}
+
+private fun place(s: Seat) = when (s.place) { Place.ASKED -> "calling"; Place.RINGING -> "ringing"; Place.JOINING -> "connecting"; Place.ON -> if (s.muted) "muted" else ""; Place.LOST -> "reconnecting"; Place.GONE -> "not in the call" }
+
+/** Who of [all] stands in front, [most] of them: nobody moves until somebody else speaks, who then takes the place of the one who has been silent longest. */
+internal fun inFront(front: List<String>, all: List<String>, speak: List<String>, most: Int, spoke: (String) -> Long): List<String> {
+    val out = front.filter { it in all }.take(most).toMutableList()
+    for (who in speak) if (who in all && who !in out) {
+        if (out.size < most) out += who
+        else out.indices.filter { out[it] !in speak }.minByOrNull { spoke(out[it]) }?.let { out[it] = who }
+    }
+    all.filter { it !in out }.take(most - out.size).forEach { out += it }
+    return out
+}
+
+/** Everybody in a call of many, with what they are doing. */
+@Composable
+private fun Everybody(c: Call, onClose: () -> Unit) = Sheet(onClose, own = true) {
+    Say("In the call", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp).semantics { heading() })
+    val here = c.seats.count { it.place == Place.ON } + 1
+    Say("$here people with you. Up to ${c.most} can talk" + if (c.old) ", because somebody here has an older version of the app." else ".", Type.bodySmall, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
+    LazyColumn(Modifier.weight(1f, false).padding(top = 8.dp)) {
+        items(c.seats.sortedBy { it.place == Place.GONE }, { it.who }) { s ->
+            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp).semantics(mergeDescendants = true) { if (s.voice.speaks) stateDescription = "Speaking" }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                Box(Modifier.voiceFrame(s.voice, filmDye(s.who), 20.dp)) { Avatar(s.who, s.name, s.avatar, 40.dp) }
+                Column(Modifier.weight(1f)) { Say(s.name, Type.body, lines = 1); place(s).let { if (it.isNotEmpty()) Say(it.replaceFirstChar(Char::uppercase), Type.caption, color = Ui.c.text2, lines = 1) } }
+            }
+        }
+    }
+}
+
+/** Tells the call how large this picture of somebody is on the screen, as long as its page can be seen: nobody sends more than is shown. [most]: its size, when it only changes for moments. */
+@Composable
+internal fun Modifier.watching(track: Any?, most: Int = 0): Modifier {
+    val calls = LocalActs.current.graph.calls
+    val me = remember { Any() }
+    val seen = awake()
+    var px by remember { mutableStateOf(0) }
+    val size = if (most > 0) most else px
+    LaunchedEffect(track, seen, size) { calls.shows(me, if (seen) track else null, size) }
+    DisposableEffect(me) { onDispose { calls.shows(me, null, 0) } }
+    return if (most > 0) this else onSizeChanged { px = maxOf(it.width, it.height) }
 }
 
 @Composable
@@ -576,7 +631,7 @@ internal fun Film(t: Any?, mirror: Boolean, modifier: Modifier) = AndroidView({ 
 
 /** [under]: how high the buttons stand, for one's own small picture; [head]: how far down the name reaches; [foot]: what covers the lowest names in a [room] of this height. */
 @Composable
-private fun Films(c: Call, live: List<Seat>, wide: Boolean, under: Dp, head: Dp, foot: Dp, room: Dp) {
+private fun Films(c: Call, live: List<Seat>, wide: Boolean, under: Dp, head: Dp, foot: Dp, room: Dp, open: Boolean) {
     val mine = LocalActs.current.graph.calls.room?.self
     val film = LocalFilm.current
     if (live.size <= 1) {
@@ -597,7 +652,7 @@ private fun Films(c: Call, live: List<Seat>, wide: Boolean, under: Dp, head: Dp,
                     if (!seen && free >= 190.dp) Say(pictureless(c, s), Type.body, color = Ui.dye.onCloth, align = TextAlign.Center)
                 }
             }
-            if (seen) film(s.picture, false, Modifier.fillMaxSize().semantics { contentDescription = "Video of ${s.name}" })
+            if (seen) film(s.picture, false, Modifier.watching(s.picture).fillMaxSize().semantics { contentDescription = "Video of ${s.name}" })
             if (c.camera) Corner(under, head) {
                 film(mine, c.front, Modifier.fillMaxSize().semantics { contentDescription = if (s.unsent) "Your own video, paused for the others" else "Your own video" })
                 if (s.unsent) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)).testTag("own-paused"), Alignment.Center) { Glyph(R.drawable.ic_videocam_off, size = 28.dp, tint = Color.White) }
@@ -606,19 +661,27 @@ private fun Films(c: Call, live: List<Seat>, wide: Boolean, under: Dp, head: Dp,
         } else { film(mine, c.front, Modifier.fillMaxSize().semantics { contentDescription = "Your own video" }); Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)), Alignment.Center) { Avatar(c.key, c.name, c.face, 96.dp, group = c.group) } }
         return
     }
-    val all: List<Seat?> = live + listOf(null) // the last one is this phone
-    val rows = if (wide) listOf(all) else all.chunked(if (all.size > 3) 2 else 1)
+    // Somebody more may stand here for the moment until everybody's camera rests: whoever films goes first.
+    val all: List<Seat?> = (if (live.size < Calls.VIDEO_PEOPLE) live else live.sortedByDescending { it.camera && it.picture != null }.take(Calls.VIDEO_PEOPLE - 1)) + listOf(null) // the last one is this phone
+    val rows = if (wide) all.chunked(if (all.size > 4) (all.size + 1) / 2 else all.size) else all.chunked(if (all.size > 3) 2 else 1)
+    // Many low parts: they stand between the name and the buttons, or a whole row would be behind those; they take the page when the buttons step aside.
+    val tight = rows.size > if (wide) 1 else 2
+    val top by androidx.compose.animation.core.animateDpAsState(if (tight && open) head else 0.dp, Motion.snappy(true), label = "first row")
+    val base by androidx.compose.animation.core.animateDpAsState(if (tight && open) (foot - 8.dp).coerceIn(0.dp, room / 2) else 0.dp, Motion.snappy(true), label = "last row")
+    val tall = room - top - base
     // The names of the lowest row stand above the buttons, and go down when those step aside.
-    val lift by androidx.compose.animation.core.animateDpAsState(foot.coerceAtMost(room / rows.size - 42.dp).coerceAtLeast(8.dp), Motion.snappy(true), label = "names")
-    Column(Modifier.fillMaxSize(), Arrangement.spacedBy(2.dp)) { rows.forEachIndexed { n, row -> Row(Modifier.weight(1f).fillMaxWidth(), Arrangement.spacedBy(2.dp)) { row.forEach { s ->
+    val lift by androidx.compose.animation.core.animateDpAsState(if (tight && open) 8.dp else foot.coerceAtMost(room / rows.size - 42.dp).coerceAtLeast(8.dp), Motion.snappy(true), label = "names")
+    // What each part is at its largest: this much of a picture is asked for, and it stays the same while the buttons come and go.
+    val most = with(androidx.compose.ui.platform.LocalDensity.current) { maxOf((room / rows.size).roundToPx(), (LocalConfiguration.current.screenWidthDp.dp / rows[0].size).roundToPx()) }
+    Column(Modifier.fillMaxSize().padding(top = top, bottom = base), Arrangement.spacedBy(2.dp)) { rows.forEachIndexed { n, row -> Row(Modifier.weight(1f).fillMaxWidth(), Arrangement.spacedBy(2.dp)) { row.forEach { s ->
         val voice = s?.voice ?: c.voice; val dye = filmDye(s?.who ?: "me")
         Box(Modifier.weight(1f).fillMaxHeight().background(Color(0xFF1B1A20)).voiceFrame(voice, dye, 0.dp, 3.dp), Alignment.Center) {
             val on = if (s == null) c.camera else s.camera && s.picture != null
-            if (on) film(if (s == null) mine else s.picture, s == null && c.front, Modifier.fillMaxSize())
+            if (on) film(if (s == null) mine else s.picture, s == null && c.front, (if (s != null) Modifier.watching(s.picture, most) else Modifier).fillMaxSize())
             else { // a face stands whole in what can be seen of its part, between the name of the call and the buttons; where that is too little, the name alone says who it is
-                val above = if (n == 0) head else 0.dp; val below = if (n == rows.lastIndex) (lift - 8.dp).coerceAtLeast(0.dp) else 0.dp
-                val free = room / rows.size - above - below
-                if (free >= 52.dp) Box(Modifier.fillMaxSize().padding(top = above, bottom = below), Alignment.Center) { Avatar(s?.who ?: "me", s?.name ?: "You", s?.avatar, minOf(72.dp, free - 8.dp), Modifier.testTag("face-${s?.who ?: "me"}")) }
+                val above = if (n == 0 && !tight) head else 0.dp; val below = if (tight) 30.dp + (if (n == rows.lastIndex) lift - 8.dp else 0.dp) else if (n == rows.lastIndex) (lift - 8.dp).coerceAtLeast(0.dp) else 0.dp
+                val free = tall / rows.size - above - below
+                if (free >= if (tight) 36.dp else 52.dp) Box(Modifier.fillMaxSize().padding(top = above, bottom = below), Alignment.Center) { Avatar(s?.who ?: "me", s?.name ?: "You", s?.avatar, minOf(72.dp, free - 8.dp), Modifier.testTag("face-${s?.who ?: "me"}")) }
             }
             // The voice comes out of the name and runs to the edge of the picture.
             Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = if (n == rows.lastIndex) lift else 8.dp), verticalAlignment = Alignment.CenterVertically) { Row(Modifier.weight(3f, false).clip(Shape.full).background(Color.Black.copy(alpha = 0.5f)).padding(horizontal = 8.dp, vertical = 3.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) { if (s?.muted ?: c.muted) Glyph(R.drawable.ic_mic_off, size = 12.dp, tint = Color.White, label = "Muted"); if (s?.rests ?: unseenWords(c).isNotEmpty()) Glyph(R.drawable.ic_wifi_off, size = 12.dp, tint = Color.White, label = "Picture paused"); Say(s?.name ?: if (c.sharing) "You, sharing your screen" else "You", Type.caption, color = Color.White, lines = 1) }
@@ -780,7 +843,7 @@ internal fun Small(c: Call) = Box(Modifier.fillMaxSize().background(Ui.dye.cloth
     val loud = filmed.firstOrNull { it.voice.speaks }?.who
     LaunchedEffect(loud) { if (loud != null && filmed.none { it.who == last && it.voice.speaks }) last = loud }
     val s = filmed.firstOrNull { it.who == last } ?: filmed.firstOrNull()
-    if (s != null) Film(s.picture, false, Modifier.fillMaxSize())
+    if (s != null) Film(s.picture, false, Modifier.watching(s.picture).fillMaxSize())
     else Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) { Avatar(c.key, c.name, c.face, 56.dp, group = c.group); Text(if (c.sharing) "Sharing your screen" else status(c).substringBefore(" ·"), color = Color.White, style = Type.caption) }
     c.table?.takeIf { !it.mine && c.atTable != it.room }?.let { Text("Asked to play", Modifier.align(Alignment.BottomCenter).padding(6.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.5f)).padding(horizontal = 8.dp, vertical = 2.dp), color = Color.White, style = Type.caption) }
     if (c.sharing && s != null) Box(Modifier.align(Alignment.TopStart).padding(6.dp).size(10.dp).clip(Shape.full).background(Ui.c.danger).semantics { contentDescription = "Sharing your screen" })

@@ -9,6 +9,7 @@ import app.relay.calls.Place
 import app.relay.calls.Stage
 import app.relay.calls.WeakLine
 import app.relay.calls.Wire
+import app.relay.calls.inFront
 import app.relay.calls.sparse
 import app.relay.core.CallSignal
 import app.relay.core.Event
@@ -259,6 +260,55 @@ class ManyTest {
         wait("who is not in it hears that it holds six") { told(6, 0) }
         all.values.last().go()
         wait("and thirty-two once the older app has left") { told(5, 1) }
+    }
+
+    /** Whoever does not show this phone's picture gets none, without a word on the page; shown again it goes on, no larger than it is shown. */
+    @Test fun aPictureThatIsNotSeenIsNotSent() {
+        rung(3, video = true); together(3, video = true)
+        wait("it films") { studio.camera }
+        val one = all.values.first(); val wire = studio.wires.first { !it.closed && it.peer === one.wire }
+        one.say("seen", "0")
+        wait("it rests for them") { wire.step == WeakLine.REST }
+        assertTrue("and goes on for the others", studio.wires.filter { !it.closed && it !== wire }.all { it.step == WeakLine.FULL })
+        assertEquals("nobody needs to know", "", call!!.note); assertFalse(call!!.seats.any { it.unsent })
+        one.say("seen", "360")
+        wait("it goes on") { wire.step == WeakLine.FULL }
+        assertEquals(360, wire.fitted)
+        // the table asks for small pictures, the page for large ones: the smaller size counts
+        one.say("small", "240"); wait("small") { wire.fitted == 240 }
+        one.say("small", ""); wait("as the page says") { wire.fitted == 360 }
+    }
+
+    /** This phone asks each of the others for what it shows of them, and for nothing after a while when it shows nothing; an older app is left alone. */
+    @Test fun onlyWhatIsShownIsAskedFor() {
+        graph.calls.watched = true
+        rung(4, old = 1, video = true); together(4, video = false)
+        all.values.forEach { it.say("state", camera = true) }
+        wait("they film") { call!!.seats.all { it.camera && it.picture != null } }
+        fun asked(k: Int) = all.values.toList()[k].got.filter { it.what == "seen" }.map { it.sdp }
+        fun track(k: Int) = call!!.seats.first { it.who == all.keys.toList()[k] }.picture
+        graph.calls.shows("part 0", track(0), 500); graph.calls.shows("part 3", track(3), 500)
+        wait("the first is asked for its size") { asked(0) == listOf("600") }
+        assertEquals("a short look away changes nothing", emptyList<String>(), asked(1))
+        var n = 0; while (asked(1).isEmpty() || asked(2).isEmpty()) { tick(20, 500); check(++n < 40) { "never told: ${asked(1)} ${asked(2)}" } }
+        assertEquals(listOf("0"), asked(1)); assertEquals(listOf("0"), asked(2)); assertEquals(listOf("600"), asked(0))
+        assertEquals("an older app knows nothing of it", emptyList<String>(), asked(3))
+        graph.calls.shows("part 1", track(1), 100)
+        wait("seen again, at once") { asked(1) == listOf("0", "120") }
+        graph.calls.shows("part 0", null, 0); graph.calls.shows("large", track(0), 1_100)
+        wait("another part shows it larger") { asked(0) == listOf("600", "1200") }
+    }
+
+    /** Of many names a few stand on the page. Nobody moves until somebody else speaks, who takes the place of the one who has been silent longest. */
+    @Test fun whoSpeaksStandsInFront() {
+        val all = List(9) { "p$it" }; val spoke = mapOf("p0" to 50L, "p1" to 10L, "p2" to 90L)
+        fun next(front: List<String>, vararg speak: String, who: List<String> = all) = inFront(front, who, speak.toList(), 3) { spoke[it] ?: 0L }
+        assertEquals(listOf("p0", "p1", "p2"), next(emptyList()))
+        assertEquals(listOf("p0", "p7", "p2"), next(listOf("p0", "p1", "p2"), "p7"))
+        assertEquals("they stand there already", listOf("p0", "p1", "p2"), next(listOf("p0", "p1", "p2"), "p2", "p0"))
+        assertEquals("all three speak, a fourth waits", listOf("p0", "p1", "p2"), next(listOf("p0", "p1", "p2"), "p0", "p1", "p2", "p5"))
+        assertEquals("one left", listOf("p0", "p2", "p3"), next(listOf("p0", "p1", "p2"), who = all - "p1"))
+        assertEquals(listOf("p8", "p0", "p1"), next(emptyList(), "p8"))
     }
 
     /** Whoever is silent sends almost nothing; nothing else of what the other phone says is changed, and an app that says it already is left alone. */
