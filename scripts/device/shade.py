@@ -129,7 +129,7 @@ def hold(name):
     ring(name); panel(); press('Answer', talks, 'it runs'); panel(False); until('the clock runs', counts); adb('emu', 'gsm', 'call', '5550100')
     try:
         until('the phone itself rings', lambda: 'mCallState=1' in sh('dumpsys telephony.registry'), 20); time.sleep(2); sh('input keyevent 5')
-        until('the note says that it waits', lambda: 'On hold' in note() and not counts(), 25); time.sleep(3); panel(); shot('own-on-hold'); panel(False)
+        until('the note says that it waits', lambda: 'On hold' in note() and not counts(), 25); time.sleep(3); sh('input keyevent 3'); time.sleep(1.5); panel(); shot('own-on-hold'); panel(False)
     finally: adb('emu', 'gsm', 'cancel', '5550100', ok=False); time.sleep(4)
     if 'On hold' in note(): e2e.callpage(A); shot('own-on-hold-page'); tap('Back to this call')
     until('it goes on, with its clock', lambda: 'Call in progress' in note() and counts(), 25)
