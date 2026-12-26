@@ -48,7 +48,7 @@ jobs:
   film:
     needs: [list, voices]
     if: ${{ !cancelled() && needs.list.outputs.films != '[]' && needs.voices.result != 'failure' }}
-    strategy: { fail-fast: false, max-parallel: 5, matrix: { name: "${{ fromJSON(needs.list.outputs.films) }}" } }
+    strategy: { fail-fast: false, max-parallel: 10, matrix: { name: "${{ fromJSON(needs.list.outputs.films) }}" } }
     name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 45

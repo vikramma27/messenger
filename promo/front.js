@@ -4,7 +4,7 @@
   const shot = i => (i + HOLD * .45) / (shots - 1 + HOLD);
   const way = [["overture", 0, 0, 4.6], ["overture", .55, 2.4, .5], ["none", .1, 2.4, 0], ["none", .9, 3.6, .7], ["say", .12, 1.8, .9], ["say", .5, 2.2, 1.1], ["say", .92, 2.2, 1],
     ...Array.from({ length: shots }, (_, i) => ["reel", shot(i), i ? 1.7 : 2.2, 1.9]),
-    ["parade", .12, 2.2, .9], ["parade", .95, 7, .8], ["roll", .15, 1.8, .4], ["roll", .9, 5, .3], ["truth", .1, 1.8, 1.4], ["truth", .9, 2.6, 1], ["getting", .1, 1.8, 2.2], ["finale", 1, 3, 4]];
+    ["parade", .12, 2.2, .9], ["parade", .95, 10, .8], ["roll", .15, 1.8, .4], ["roll", .9, 5, .3], ["truth", .1, 1.8, 1.4], ["truth", .9, 2.6, 1], ["getting", .1, 1.8, 2.2], ["finale", 1, 3, 4]];
   const place = ([a, p]) => { const e = document.querySelector(`[data-act="${a}"]`), hold = e.querySelector(".hold"); return e.getBoundingClientRect().top + scrollY + p * Math.max(0, e.offsetHeight - (hold ? hold.offsetHeight : innerHeight)); };
   const STEP = 1000 / 60; let marks = [], done = 0;
   function measure() { let t = 0, y = 0; marks = []; for (const s of way) { const to = place(s); if (s[2]) marks.push({ t, y, till: t + s[2], to }); t += s[2]; marks.push({ t, y: to, till: t + s[3], to }); t += s[3]; y = to; } return t; }
