@@ -333,7 +333,7 @@ fun SeatRow(all: List<SeatChip>, accounts: List<String>, reel: Reel? = null, mod
                 val faint = Stroke(1.2f.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 4.dp.toPx())))
                 val r = 4.dp.toPx()
                 fun top(seat: Int) = seats.indexOf(seat).let { i -> if (i < 0) null else Offset((i % cols) * (w + gapPx) + (if (slim) w - 6.dp.toPx() - digit.toPx() * digits * probe.step / probe.high / 2 else (6.dp + face / 2).toPx()), (i / cols) * (hPx + gapPx) + (if (slim) 5.dp.toPx() else (hPx - face.toPx()) / 2 - 1.dp.toPx())) }
-                val told = tally.map { t -> t?.takeIf { it.gain != 0 }?.let { glyphs(context, (if (it.gain > 0) "+" else "-") + kotlin.math.abs(it.gain), 15.dp.toPx()) } }
+                val told = tally.mapIndexed { i, t -> t?.takeIf { it.gain != 0 }?.let { glyphs(context, (if (it.gain > 0) "+" else "-") + kotlin.math.abs(it.gain), 15.dp.toPx()).let { s -> s.getBounds().width to gainCut(s, if ((it.gain < 0) == (list[i].points?.less == true)) gold else c.danger, c.surface, 15.dp.toPx()) } } }
                 onDrawWithContent {
                     drawContent()
                     // The leader's sign on the face, or on the number where there is no face, and on its way when the lead changes hands.
@@ -342,9 +342,9 @@ fun SeatRow(all: List<SeatChip>, accounts: List<String>, reel: Reel? = null, mod
                     else if (b0 == null) crown(a0, size0, gold, c.surface, 1f - k)
                     else { val e = inOut(k); val high0 = sin(PI.toFloat() * k); crown(a0 + (b0 - a0) * e + Offset(0f, -high0 * 16.dp.toPx()), size0 * (1f + 0.9f * high0), gold, c.surface, 1f) }
                     // "+10" lifts off beside the number it was added to and stays in its own place: above it stands the name of the page.
-                    told.forEachIndexed { i, shape ->
+                    told.forEachIndexed { i, cut ->
                         val t = tally[i]; val p = list[i].points
-                        if (shape != null && t != null && p != null) lifted(shape, Offset((i % cols) * (w + gapPx) + w - 12.dp.toPx() - digit.toPx() * digits * probe.step / probe.high - shape.getBounds().width / 2, (i / cols) * (hPx + gapPx) + if (t.gain > 0) hPx else 0f), t.lit.value, t.gain > 0, if ((t.gain < 0) == p.less) gold else c.danger, c.surface, 15.dp.toPx())
+                        if (cut != null && t != null && p != null) lifted(cut.second, Offset((i % cols) * (w + gapPx) + w - 12.dp.toPx() - digit.toPx() * digits * probe.step / probe.high - cut.first / 2, (i / cols) * (hPx + gapPx) + if (t.gain > 0) hPx else 0f), t.lit.value, t.gain > 0, 15.dp.toPx())
                     }
                     val ms = reel?.ms ?: REST
                     if (ms == REST || pace == null || pace.handAt < 0 || !a.isSpecified || !b.isSpecified) return@onDrawWithContent
@@ -390,8 +390,8 @@ private fun Chip(p: SeatChip, accounts: List<String>, reel: Reel?, face: Dp, mod
     Row(
         modifier.fillMaxHeight().graphicsLayer {
             alpha = if (away) 0.5f else 1f
-            if (p.active && burn != null) { val s = 1f + 0.07f * burn.beat(); scaleX = s; scaleY = s } // the last seconds beat in the seat too
-        }.clip(Shape.s).background(c.surface)
+        }.then(if (p.active) Modifier.beats(burn) else Modifier).clip(Shape.s) // the last seconds beat in the seat too
+            .background(c.surface)
             .drawBehind {
                 // One step before the victory the place lies in gold: it stands still, and says so all the same.
                 if (near) drawRect(Brush.horizontalGradient(listOf(shine.copy(alpha = 0.10f), shine.copy(alpha = 0.45f))))
@@ -408,7 +408,7 @@ private fun Chip(p: SeatChip, accounts: List<String>, reel: Reel?, face: Dp, mod
                     glow = if (hand.handTo == p.seat) out3(y) else if (p.active || hand.handFrom == p.seat) 1f - x else 0f
                     if (hand.handTo == p.seat && y > 0f && y < 1f) drawCircle(color.copy(alpha = 0.3f * (1f - y)), size.width * (0.2f + 0.8f * out3(y)), Offset(size.width / 2, size.height))
                 }
-                if (p.active && burn != null && burn.hot) glow = maxOf(glow, 1f + 1.6f * burn.beat())
+                if (p.active && burn != null && burn.hot) glow = maxOf(glow, 1f + 2.2f * burn.beat() * burn.own)
                 if (glow > 0f) {
                     drawRoundRect(color.copy(alpha = 0.16f * glow), Offset.Zero, size, CornerRadius(12.dp.toPx()))
                     drawRoundRect(color.copy(alpha = minOf(1f, glow)), Offset(2.dp.toPx(), size.height - 4.dp.toPx()), Size((size.width - 4.dp.toPx()) * minOf(1f, glow), 2.5.dp.toPx()), CornerRadius(2.dp.toPx()))
@@ -497,9 +497,11 @@ fun StatusLine(text: String, modifier: Modifier = Modifier, color: Color = Ui.c.
     val h = statusHigh
     val fs = LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
     val now = LocalTurnClock.current
-    Box(modifier.fillMaxWidth().height(h).testTag("status"), Alignment.Center) {
+    val burn = LocalBurn.current
+    androidx.compose.runtime.DisposableEffect(burn) { onDispose { burn?.spots?.let { it.remove(StageSpot.NEWS); it.remove(StageSpot.WORDS); it.remove(StageSpot.CLOCK) } } }
+    Box(modifier.fillMaxWidth().height(h).testTag("status").spot(burn, StageSpot.NEWS), Alignment.Center) {
         // The words keep room at both sides for the turn clock's seconds, so they stand in the same place with a clock or without.
-        Whole(text, Type.bodySmall.copy(textAlign = TextAlign.Center), Modifier.padding(horizontal = CLOCK_SIDE * fs).semantics { liveRegion = LiveRegionMode.Polite }, color, if (scarce) 0.5f else 0.6f, 2)
+        Whole(text, Type.bodySmall.copy(textAlign = TextAlign.Center), Modifier.padding(horizontal = CLOCK_SIDE * fs).spot(burn, StageSpot.WORDS).semantics { liveRegion = LiveRegionMode.Polite }, color, if (scarce) 0.5f else 0.6f, 2)
         val each = LocalTurnSeconds.current
         if (now != null && now.total > 0) TurnClock(now, LocalStageKind.current, Modifier.matchParentSize())
         else if (each > 0) RestingClock(each, Modifier.align(Alignment.CenterEnd).height(h))
@@ -561,6 +563,7 @@ fun GameStage(
 ) = Box(Modifier.fillMaxSize()) { val burn = remember { Burn() }; val flights = remember { Flights() }; CompositionLocalProvider(LocalBurn provides burn, LocalFlights provides flights, LocalStageLight provides light, LocalStageKind provides kind, LocalTight provides tight, LocalMyCheer provides remember { mutableStateOf<Sign?>(null) }) {
     // The last seconds of a turn: one clock for the ring, the thread round the board, the light of the room and the seat.
     KeepTime(burn)
+    LocalBeat.current?.let { faces -> androidx.compose.runtime.SideEffect { if (faces.value !== burn) faces.value = burn } }
     val fire = if (light.isSpecified && light != Ui.c.text2) light else gameDye(kind).solid
     var beside by remember { mutableStateOf(false) }
     // When the result is there, the board's last words and its keys step back: else they shine through between its cards.
@@ -575,15 +578,15 @@ fun GameStage(
     val back = Modifier.graphicsLayer { alpha = seen }.then(if (ended) Modifier.clearAndSetSemantics { } else Modifier)
     // The end is told on a stage of its own that stays; the finished board lies there small, drawn from what is recorded here.
     val told = ending != null && ready && story != null
-    val film = androidx.compose.ui.graphics.rememberGraphicsLayer()
+    val film = androidx.compose.ui.graphics.rememberGraphicsLayer().also { it.compositingStrategy = androidx.compose.ui.graphics.layer.CompositingStrategy.Offscreen } // a picture that is made smaller, not the whole drawing of the board anew at each size
     var boardIs by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
     val filmed = if (!told) Modifier else Modifier.onSizeChanged { boardIs = it }.drawWithContent { film.record { this@drawWithContent.drawContent() }; drawLayer(film) }
     // Where the board lies, and how high the result of the finale is, in pixels: a board that wants to be seen whole goes by it.
     var stageAt by remember { mutableFloatStateOf(0f) }
     var boardAt by remember { mutableFloatStateOf(0f) }
     var card by remember { mutableIntStateOf(0) }
-    BoxWithConstraints(Modifier.fillMaxSize().testTag("stage").onGloballyPositioned { stageAt = it.positionInRoot().y }.then(if (light.isSpecified || kind.isNotEmpty()) Modifier.world(kind, light) else Modifier)
-        // What strikes the board is felt: everything on the table gives a little. Only the drawing moves, no place and no touch.
+    BoxWithConstraints(Modifier.fillMaxSize().testTag("stage").onGloballyPositioned { stageAt = it.positionInRoot().y }.spot(burn, StageSpot.STAGE).then(if (light.isSpecified || kind.isNotEmpty()) Modifier.world(kind, light) else Modifier).roomGlow(burn, fire)
+        // "Time!" strikes the board, and that is felt: everything on the table gives a little. Only the drawing moves, no place and no touch.
         .drawWithContent { val j = burn.jolt; if (j == 0f) drawContent() else translate(top = j.dp.toPx()) { this@drawWithContent.drawContent() } }.graphicsLayer { }) {
         val strip = LocalCallStrip.current
         val fs = LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
@@ -597,7 +600,7 @@ fun GameStage(
         // Under the faces of a call an upright tablet has no height for a column beside a large board: the keys go below where that makes the board larger.
         val below = inCall && square && maxHeight >= maxWidth * 0.8f && min(min(maxWidth - 16.dp, 640.dp), maxHeight - slimHeight * fs - AROUND * fs - taken) > min(maxWidth - sideWidth - 28.dp, maxHeight - 16.dp)
         val wide = maxWidth >= 720.dp && !below && (!stacked || maxWidth > maxHeight) || maxWidth > maxHeight && maxWidth - sideWidth - 28.dp >= least && min(maxWidth - sideWidth - 28.dp, maxHeight - 16.dp) > maxHeight - slimHeight * fs - AROUND * fs - taken
-        SideEffect { beside = wide }
+        SideEffect { beside = wide; if (strip == null) burn.spots.remove(StageSpot.OFFER); if (seats == null) burn.spots.remove(StageSpot.SEATS) }
         val slim = inCall || if (wide) maxHeight < 420.dp else maxHeight - controlsHeight * fs - AROUND * fs - PLACES * fs - taken < min(maxWidth - 16.dp, 640.dp) * 0.94f
         val across = maxWidth; val high = maxHeight
         val ctl = (if (slim) slimHeight else controlsHeight) * fs + if (wide && !slim && maxHeight >= 600.dp) 48.dp else 0.dp // a tall side column gives the words more room
@@ -610,29 +613,29 @@ fun GameStage(
                 val foot = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 16.dp
                 // On its side the banner hangs over the left half and the result stands in the right one: the board goes under the banner. An upright tablet has both cards in the middle.
                 val clear = if (!ended || across > high * 1.3f) under else if (!square) null else with(LocalDensity.current) { betweenCards(side, 8.dp + (maxHeight - side) / 2, bannerHigh(fs, lowStage(across, high)) + 8.dp, high - foot - card.toDp()) }
-                Box(Modifier.testTag("board").onGloballyPositioned { flights.board = it }.then(filmed).then(if (square) Modifier.size(side) else Modifier.fillMaxSize())) { CompositionLocalProvider(LocalClear provides under.takeIf { story == null }) { if (givesWay) GivesWay(clear.takeIf { ended && story == null }, board) else board() }; if (!ended) BoardBurn(burn, fire); Box(Modifier.fillMaxSize().padding(8.dp), Alignment.BottomCenter) { over() } }
+                Box(Modifier.testTag("board").spot(burn, StageSpot.BOARD).onGloballyPositioned { flights.board = it }.then(filmed).then(if (square) Modifier.size(side) else Modifier.fillMaxSize())) { CompositionLocalProvider(LocalClear provides under.takeIf { story == null }) { if (givesWay) GivesWay(clear.takeIf { ended && story == null }, board) else board() }; if (!ended) BoardBurn(burn); Box(Modifier.fillMaxSize().padding(8.dp), Alignment.BottomCenter) { over() } }
             }
             Column(Modifier.width(sideWidth).fillMaxHeight(), Arrangement.spacedBy(8.dp)) {
-                if (strip != null) Box(Modifier.fillMaxWidth().height(STRIP)) { strip() }
-                if (seats != null) Box(Modifier.fillMaxWidth().testTag("seats").then(if (high < 480.dp || closing || story != null) away else Modifier)) { CompositionLocalProvider(LocalRoomy provides roomy) { seats() } } // on a phone on its side the result covers them
+                if (strip != null) Box(Modifier.fillMaxWidth().height(STRIP).spot(burn, StageSpot.OFFER)) { strip() }
+                if (seats != null) Box(Modifier.fillMaxWidth().testTag("seats").spot(burn, StageSpot.SEATS).then(if (high < 480.dp || closing || story != null) away else Modifier)) { CompositionLocalProvider(LocalRoomy provides roomy) { seats() } } // on a phone on its side the result covers them
                 if (status != null) Box(back) { status() }
                 Spacer(Modifier.weight(1f))
-                Box(Modifier.fillMaxWidth().height(ctl).testTag("controls")) { Box(back.fillMaxSize()) { controls(slim) } }
+                Box(Modifier.fillMaxWidth().height(ctl).testTag("controls").spot(burn, StageSpot.KEYS)) { Box(back.fillMaxSize()) { controls(slim) } }
             }
         } else Column(Modifier.fillMaxSize().navigationBarsPadding().padding(horizontal = 8.dp, vertical = 4.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
-            if (strip != null) Box(Modifier.fillMaxWidth().height(STRIP).then(away)) { if (inCall || seen > 0f) strip() } // nobody calls by touching what is not there
-            if (seats != null) Box(Modifier.widthIn(max = 720.dp).testTag("seats").then(away)) { CompositionLocalProvider(LocalRoomy provides roomy) { seats() } }
+            if (strip != null) Box(Modifier.fillMaxWidth().height(STRIP).spot(burn, StageSpot.OFFER).then(away)) { if (inCall || seen > 0f) strip() } // nobody calls by touching what is not there
+            if (seats != null) Box(Modifier.widthIn(max = 720.dp).testTag("seats").spot(burn, StageSpot.SEATS).then(away)) { CompositionLocalProvider(LocalRoomy provides roomy) { seats() } }
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
                 val side = if (square) min(min(maxWidth, maxHeight), 640.dp) else maxWidth
                 val foot = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 16.dp
                 val clear = if (!square || !ended || story != null || across > high * 1.3f) null else with(LocalDensity.current) { betweenCards(side, (boardAt - stageAt).toDp(), bannerHigh(fs, lowStage(across, high)) + 8.dp, high - foot - card.toDp()) }
-                Box(Modifier.testTag("board").onGloballyPositioned { boardAt = it.positionInRoot().y; flights.board = it }.then(filmed).then(if (square) Modifier.size(side) else Modifier.fillMaxSize())) { CompositionLocalProvider(LocalClear provides clear) { if (givesWay) GivesWay(clear, board) else board() }; if (!ended) BoardBurn(burn, fire); Box(Modifier.fillMaxSize().padding(8.dp), Alignment.BottomCenter) { over() } }
+                Box(Modifier.testTag("board").spot(burn, StageSpot.BOARD).onGloballyPositioned { boardAt = it.positionInRoot().y; flights.board = it }.then(filmed).then(if (square) Modifier.size(side) else Modifier.fillMaxSize())) { CompositionLocalProvider(LocalClear provides clear) { if (givesWay) GivesWay(clear, board) else board() }; if (!ended) BoardBurn(burn); Box(Modifier.fillMaxSize().padding(8.dp), Alignment.BottomCenter) { over() } }
             }
             if (status != null) Box(Modifier.widthIn(max = 720.dp).then(back)) { status() }
-            Box(Modifier.widthIn(max = 720.dp).fillMaxWidth().height(ctl).testTag("controls")) { Box(back.fillMaxSize()) { controls(slim) } }
+            Box(Modifier.widthIn(max = 720.dp).fillMaxWidth().height(ctl).testTag("controls").spot(burn, StageSpot.KEYS)) { Box(back.fillMaxSize()) { controls(slim) } }
         }
     }
-    if (!ended) RoomLight(burn, fire, beside)
+    if (!ended) { Fuse(burn, fire); Patch(burn, fire, beside); RoomLight(burn, fire, beside) }
     Box(Modifier.fillMaxSize().onGloballyPositioned { flights.stage = it }) { InFlight(flights) }
     if (told) EndStage(story!!, ending!!, !past, boardPrint(film, boardIs, Ui.c.bg, flights.framed), { past = true }, header)
     if (cast.isNotEmpty()) Cheers(cast.map { it.first }, cast.firstOrNull { it.second == "You" }?.first ?: -1) { s -> cast.firstOrNull { it.first == s }?.second ?: "Player" }

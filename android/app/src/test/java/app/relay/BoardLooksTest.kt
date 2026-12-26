@@ -211,6 +211,8 @@ class BoardLooksTest {
     private val hand7 = listOf(3, 12, 27, 33, 47, 60, 101)
     private fun shadesLost() = "shades-lost" to table("vannam", 49, shades(listOf(3, 12, 27), 33, "", vp(0, 3) + "," + vp(1, 0) + "," + vp(2, 5), turn = -1, phase = "over", extra = ""","result":{"winner":1,"ranks":[1,0,2]}""").replace("\"result\":null", "\"r0\":null"),
         listOf(ev("play", 1, """{"card":${card(33)},"suit":"manjal"}"""), ev("gameOver", 1, """{"ranks":[1,0,2],"scores":[22,0,61]}""")), 3, done = true, past = "wlwl")
+    /** Shades with six at the table. */
+    internal fun shadesSix() = table("vannam", 49, shades(listOf(3, 12, 27, 47, 60, 101), 9, plays(3, 12, 101) + """,{"type":"draw"}""", (0 until 6).joinToString(",") { vp(it, 6 - it % 4) }), seats = 6)
     internal fun shadesSet(): List<Pair<String, Table>> = listOf(
         "shades-deal" to table("vannam", 41, shades(hand7, 5, plays(3, 101) + """,{"type":"draw"}""", vp(0, 7) + "," + vp(1, 7) + "," + vp(2, 7), discard = 1), seats = 3),
         "shades-middle" to table("vannam", 42, shades(listOf(3, 12, 27, 47, 60, 101), 9, plays(3, 12, 101) + """,{"type":"draw"}""", vp(0, 6) + "," + vp(1, 4) + "," + vp(2, 5)),

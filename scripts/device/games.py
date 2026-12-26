@@ -149,7 +149,7 @@ def beads():
         front(A); thread(a); shot(f'g-beads-a{i}'); front(B); thread(b); shot(f'g-beads-b{i}')
     front(A); thread(4); time.sleep(2); shot('g-beads-won'); print(words()[:12]); front(B); time.sleep(1.5); shot('g-beads-lost'); print(words()[:12])
 def bot():
-    play(A); tap('Beadfall'); time.sleep(1); tap('Play against the app'); down('do not see your hints'); tap('Hints', exact=True); time.sleep(1); shot('g-beads-table'); start_game(); time.sleep(2)
+    play(A); down('Beadfall'); tap('Beadfall'); time.sleep(1); tap('Play against the app'); down('do not see your hints'); tap('Hints', exact=True); time.sleep(1); shot('g-beads-table'); start_game(); time.sleep(2)
     for i in range(24):
         w = ' | '.join(words())
         if 'Play again' in w: break
@@ -157,7 +157,7 @@ def bot():
         thread(random.choice((3, 4, 5, 2, 6))); time.sleep(1.5)
     shot('g-bot-end'); print(words()[:14])
 def ludo():
-    play(A); tap('Homeward'); time.sleep(1.5)
+    play(A); down('Homeward'); tap('Homeward'); time.sleep(1.5)
     if find('Play against the app'): tap('Play against the app')
     if not find('Roll', exact=True): see('Patience'); shot('g-ludo-table'); start_game(); time.sleep(2)
     shot('g-ludo-start')
