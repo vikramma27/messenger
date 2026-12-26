@@ -136,7 +136,8 @@ class Woven(private val app: Context, channel: String) : NotificationCompat.Buil
     }
 
     private fun content(size: Size) = views(R.layout.woven).apply {
-        val bar = way || most > 0; val pressed = !talk && size != Size.SMALL && presses.isNotEmpty()
+        val pressed = !talk && size != Size.SMALL && presses.isNotEmpty()
+        val bar = (way || most > 0) && !(pressed && size == Size.DOWN) // while it comes down there is no room for both, and the words say how far it is
         // two lines of large letters are higher than what Android leaves, and sooner with a bar or buttons under them
         val tight = size != Size.LARGE && (scale > 1.35f || scale > 1.1f && (bar || pressed))
         val last = lines.lastOrNull()
@@ -162,9 +163,9 @@ class Woven(private val app: Context, channel: String) : NotificationCompat.Buil
         show(R.id.woven_picture, size == Size.LARGE && picture != null)
         if (size == Size.LARGE) picture?.let { setImageViewBitmap(R.id.woven_picture, it) }
         show(R.id.woven_air, bar && size == Size.LARGE)
-        show(R.id.woven_bar, most > 0 && !way)
-        if (most > 0 && !way) setProgressBar(R.id.woven_bar, most, done, false)
-        show(R.id.woven_way, way)
+        show(R.id.woven_bar, bar && !way)
+        if (bar && !way) setProgressBar(R.id.woven_bar, most, done, false)
+        show(R.id.woven_way, bar && way)
         show(R.id.woven_room, pressed && size == Size.LARGE)
         keys(this, if (pressed) presses else emptyList())
     }
@@ -241,8 +242,8 @@ object Drawn {
 
     /**
      * A title in the app's typeface, in white: Android gives it its colour by day and by night. Null when the words hold a picture (it would lose
-     * its colours) or the typeface cannot be had: then it is written by Android. [room]: how wide it may be, in dp. What is too long gets a little
-     * smaller, then takes a second line where there is one, and only then ends in dots.
+     * its colours) or the typeface cannot be had: then it is written by Android. [room]: how wide it may be, in dp. What is too long gets narrower
+     * letters, then a little smaller ones, then a second line where there is one, and only then ends in dots.
      */
     fun name(app: Context, words: CharSequence, room: Int, most: Int = 1): Name? {
         val s = words.toString().replace('\n', ' ').trim()
@@ -252,10 +253,12 @@ object Drawn {
         val p = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
             typeface = face; color = Color.WHITE
             textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, LETTERS, m).coerceAtMost(LETTERS * 1.5f * m.density)
-            fontVariationSettings = "'wght' 640, 'wdth' ${if (app.resources.configuration.fontScale > 1.15f) 100 else 110}"
         }
-        val broad = room * m.density; val long = p.measureText(s)
-        if (long > broad) p.textSize *= (broad / long * 0.995f).coerceAtLeast(0.85f)
+        fun wide(share: Int) { p.fontVariationSettings = "'wght' 640, 'wdth' $share" }
+        wide(if (app.resources.configuration.fontScale > 1.15f) 100 else 110)
+        val broad = room * m.density
+        if (p.measureText(s) > broad) wide(88)
+        p.measureText(s).let { if (it > broad) p.textSize *= (broad / it * 0.995f).coerceAtLeast(0.85f) }
         val lines = if (p.measureText(s) <= broad) 1 else most
         val cut = if (lines > 1) s else TextUtils.ellipsize(s, p, broad, TextUtils.TruncateAt.END)
         fun lay(wide: Int) = StaticLayout.Builder.obtain(cut, 0, cut.length, p, wide).setMaxLines(lines).setEllipsize(TextUtils.TruncateAt.END).setIncludePad(false)
