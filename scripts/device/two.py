@@ -169,7 +169,10 @@ def far():
     b = until('it goes on after the break', lambda: (lambda x: x if x is not None and x >= a else None)(share_of(2)), 420); print('goes on at', b, '%,', round(time.time() - back_on), 's after the network was back', flush=True)
     c = until('more than half', lambda: (lambda x: x if x is not None and x >= 55 else None)(share_of(2)), 600)
     on(2); sh(f'am force-stop {A}'); time.sleep(8); left = came(); e2e.front(A); grows('after the app was opened again', 420); e2e.home(A); tap('Local User', exact=True); again = time.time()
-    d = until('it goes on after the app was ended', lambda: share_of(2), 420); print('ended at', c, '%, goes on at', d, '%,', round(time.time() - again), 's after it was opened', flush=True); assert d >= c - 3 and left >= MOST * (c - 3) // 100, f'began anew: {d} % after {c} %, {left} bytes were there'
+    def there():
+        """The rest may be there before anybody has looked at the screen."""
+        x = share_of(2); return x if x is not None else 100 if (on(1), find('Arrived'))[1] else None
+    d = until('it goes on after the app was ended', there, 420); print('ended at', c, '%, goes on at', d, '%,', round(time.time() - again), 's after it was opened', flush=True); assert d >= c - 3 and left >= MOST * (c - 3) // 100, f'began anew: {d} % after {c} %, {left} bytes were there'
     pair('far-4-goes-on'); memory()
     until('the sender hears of it', lambda: (on(1), find('Arrived'))[1], 900); print('arrived,', round(time.time() - began), 's after Send, with both breaks', flush=True); time.sleep(2); pair('far-5-arrived')
     on(2); x = see(FILE)[3]; x, y = (x[0] + x[2]) // 2, (x[1] + x[3]) // 2; sh(f'input swipe {x} {y} {x} {y} 900'); time.sleep(1.5); shot('far-6-held')
