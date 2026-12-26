@@ -151,7 +151,7 @@ export function loadConfig(env: Env): Config {
     pairLifeMs: num(env.PAIR_LIFE_MS, 300000, 1),
     pairWaitMs: num(env.PAIR_WAIT_MS, 25000, 1),
     handMs: num(env.HAND_MS, 2500, 1), // how long a connected phone may take to confirm before a message is stored for it
-    circleMax: Math.min(1000, Math.floor(num(env.CIRCLE_MAX, 500))), // people in one group; 0: this service knows no circles
+    circleMax: Math.min(1000, Math.floor(num(env.CIRCLE_MAX, 0))), // people in one group with one copy for all (500 is what it was made for); 0: switched off, every group goes the old way
     circleWaitMs: num(env.CIRCLE_WAIT_MS, 5000, 1), // how long a connected phone may take to say that it has a message for many
     circleFlushMs: num(env.CIRCLE_FLUSH_MS, 5000, 1), // how long the places of phones are collected before they are written down
     circleWakes: Math.floor(num(env.CIRCLE_WAKES, 1500, 1)), // the allowance of wake-ups of one large group; ten come back each minute

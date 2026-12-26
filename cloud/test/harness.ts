@@ -33,7 +33,7 @@ export function bundle(src?: string): Promise<string> {
 export const defaultVars: Record<string, string> = {
   NAME: "Test relay", VERSION: "test", OPEN_SIGNUP: "true", NO_LIMITS: "true", POW_DIFFICULTY: "0", TEST_HOOKS: "true",
   MAX_BLOB_MB: "1", BOT_DELAY_MS: "1", FILE_SHARDS: "4", HAND_MS: "200",
-  CIRCLE_WAIT_MS: "400", CIRCLE_FLUSH_MS: "100",
+  CIRCLE_MAX: "500", CIRCLE_WAIT_MS: "400", CIRCLE_FLUSH_MS: "100",
 };
 
 /** Turn timers that run out at once: a game whose people do nothing is finished by the app. */

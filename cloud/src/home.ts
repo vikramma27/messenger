@@ -499,9 +499,12 @@ export class Home extends DurableObject<Env> implements RoomHost, CircleHost {
       auth("GET", "/v1/keys", 60, (r) => this.keyCounts(r)),
       auth("PUT", "/v1/keys", 30, (r) => this.putKeys(r)),
       auth("GET", "/v1/keys/{account}", 120, (r) => this.bundles(r)),
-      auth("POST", "/v1/keys", 30, (r) => this.manyBundles(r)),
-      auth("GET", "/v1/circles/{id}", 120, (r) => json(200, this.circles.see(r.account, r.params.id!))),
-      auth("POST", "/v1/circles/{id}", 60, async (r) => json(200, this.circles.change(r.account, r.params.id!, await readJson(r.req, 256 << 10)))),
+      // Only while circles are switched on (CIRCLE_MAX).
+      ...(this.cfg.circleMax === 0 ? [] : [
+        auth("POST", "/v1/keys", 30, (r) => this.manyBundles(r)),
+        auth("GET", "/v1/circles/{id}", 120, (r) => json(200, this.circles.see(r.account, r.params.id!))),
+        auth("POST", "/v1/circles/{id}", 60, async (r) => json(200, this.circles.change(r.account, r.params.id!, await readJson(r.req, 256 << 10)))),
+      ]),
 
       auth("POST", "/v1/messages", 1200, (r) => this.sendMessages(r)),
       auth("GET", "/v1/ws", 60, (r) => this.socket(r)),

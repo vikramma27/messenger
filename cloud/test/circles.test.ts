@@ -361,10 +361,21 @@ describe("an app or a service that does not know circles", () => {
     assert.equal((await q.next("wake")).raw.circles, 500);
   }));
 
-  it("switched off, the service says so by saying nothing", () => served({ CIRCLE_MAX: "0" }, async (s) => {
-    const q = await joined(s, "newer_app");
-    q.can = true;
-    await q.connect();
-    assert.equal((await q.next("wake")).raw.circles, undefined);
+  it("as delivered they are switched off: nothing is announced, nothing taken, nothing written, and a group goes the old way", () => served({ CIRCLE_MAX: "" }, async (s) => {
+    const [a, b] = (await people(s, 2)) as [Phone, Phone];
+    a.close(); await a.closed();
+    await a.connect();
+    assert.equal((await a.next("wake")).raw.circles, undefined);
+    assert.equal((await a.circle(ROUND, { add: [b] })).status, 404);
+    assert.equal((await a.do("GET", `/v1/circles/${ROUND}`)).status, 404);
+    assert.notEqual((await a.do("POST", "/v1/keys", { accounts: [b.account] })).status, 200);
+    assert.equal((await a.cast(ROUND, "guid-of-cast-1", "x")).error, "envelopes");
+    a.placed(ROUND, 1);
+    a.frame({ t: "marks", c: ROUND });
+    assert.deepEqual((await a.next("marks")).raw.got, {});
+    assert.equal((await a.live([a.env("guid-the-old-way", b, "as ever")])).t, "sent");
+    await until("the copy", () => b.texts().length === 1);
+    const n = (await s.stats()) as unknown as { circles: number; casts: number };
+    assert.deepEqual([n.circles, n.casts], [0, 0]);
   }));
 });
