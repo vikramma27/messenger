@@ -3,7 +3,6 @@ package app.relay.ui
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.provider.DocumentsContract
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -76,20 +75,9 @@ internal const val PLAIN = "An ordinary file is not locked: everybody who has it
 /** Saves recordings as ordinary files where the person chooses. */
 @Composable
 internal fun rememberReelSaver(): (List<Recording>) -> Unit {
-    val a = LocalActs.current; val c = LocalContext.current
-    var all by remember { mutableStateOf(emptyList<Recording>()) }
-    suspend fun save(to: List<Pair<Recording, Uri?>>) {
-        var n = 0
-        for ((r, u) in to) if (u != null) withContext(Dispatchers.IO) { try { (c.contentResolver.openOutputStream(u, "w") ?: throw java.io.IOException()).use { o -> a.plain(r).use { it.copyTo(o, 1 shl 16) } }; n++ } catch (x: Exception) { runCatching { DocumentsContract.deleteDocument(c.contentResolver, u) }; if (x is kotlinx.coroutines.CancellationException) throw x } }
-        a.say(savedWords(n, to.size))
-    }
-    val one = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { u -> a.graph.lock.returned(u != null); if (u != null) all.firstOrNull()?.let { r -> a.run { save(listOf(r to u)) } } }
-    val many = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { t ->
-        a.graph.lock.returned(t != null); val list = all
-        if (t != null) a.run { val folder = DocumentsContract.buildDocumentUriUsingTree(t, DocumentsContract.getTreeDocumentId(t)); save(list.map { r -> r to withContext(Dispatchers.IO) { runCatching { DocumentsContract.createDocument(c.contentResolver, folder, r.mime, r.outside()) }.getOrNull() } }) }
-    }
-    fun away(go: () -> Unit) { a.graph.lock.trip(); try { go() } catch (_: android.content.ActivityNotFoundException) { a.graph.lock.stayed(); a.say("This phone has no app to choose a place for files.") } }
-    return { list -> all = list; if (list.size == 1) away { one.launch(list[0].outside()) } else if (list.isNotEmpty()) away { many.launch(null) } }
+    val a = LocalActs.current
+    val copies = rememberCopies<Recording>({ it.id }, { id -> a.engine.tx { recording(id) } }, { it.outside() }, { it.mime }, { it.bytes }) { a.plain(it) }
+    return { copies.save(it) }
 }
 
 internal fun Acts.share(c: Context, list: List<Recording>) = ShareProvider.send(c, list.map { r -> Triple(r.outside(), r.mime, { plain(r) }) })

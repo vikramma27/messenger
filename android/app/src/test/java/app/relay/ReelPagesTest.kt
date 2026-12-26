@@ -56,6 +56,7 @@ import app.relay.ui.AppTheme
 import app.relay.ui.LocalActs
 import app.relay.ui.LocalHaptics
 import app.relay.ui.Page
+import app.relay.ui.outside
 import app.relay.ui.taping
 import kotlin.math.sin
 import org.junit.After
@@ -136,6 +137,15 @@ class ReelPagesTest {
     }
 
     @Test fun nothingLeavesTheEncryptionWithoutAWord() { val r = fill()[1]; play(r); rule.tap("More"); rule.tap("Save as ordinary file"); rule.see("everybody who has it, or this phone, can open it"); rule.shot("reel-leave"); rule.tap("Cancel"); rule.gone("Leave the encryption?") }
+
+    /** The question where to is our own; the ordinary file is whole and can be read without the key. */
+    @Test fun aRecordingIsSavedToTheDownloads() {
+        org.robolectric.Robolectric.setupContentProvider(Drawer::class.java, android.provider.MediaStore.AUTHORITY); Drawer.files.clear(); Drawer.broken = false
+        val r = fill()[1]; play(r); rule.tap("More"); rule.tap("Save as ordinary file"); rule.see("Leave the encryption?"); rule.tap("Go on"); rule.see("Where should it be saved?")
+        assertTrue("nothing is made before the answer", Drawer.files.isEmpty()); rule.tap("In Downloads"); rule.see("Saved in Downloads")
+        val (v, f) = Drawer.files.values.single(); assertEquals(r.outside(), v.getAsString(android.provider.MediaStore.MediaColumns.DISPLAY_NAME))
+        assertEquals("an ordinary film or sound begins with these letters", "ftyp", f.readBytes().copyOfRange(4, 8).decodeToString())
+    }
 
     @Test fun thePlayerOfAVoiceCall() {
         val r = fill()[2]; val p = play(r); rule.see("Plans for the garden"); rule.see("The bench goes under the tree"); both("reel-play"); assertEquals(emptyList<String>(), rule.stumbles())

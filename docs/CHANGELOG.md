@@ -20,6 +20,8 @@ Recorded calls play inside the app: the head of the file now says how long it is
 
 Large files: up to 2 GB go straight from phone to phone, encrypted like every file, when both are online. A break costs nothing, it goes on where it stopped. An app from before says in plain words that it needs an update for that.
 
+Sounds, passing on, saving: the sounds of the phone, the apps something can be passed on to, and the place where a file is saved are chosen in our own windows. Android's own come only for what Android hands out itself.
+
 Calls of two: when no direct way exists, a relay passes the encrypted call on. Two free ones, no card; the service hands out short-lived access.
 
 ## 1.1.0, 26 December 2026

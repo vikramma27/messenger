@@ -54,6 +54,10 @@
     <queries>
         <intent><action android:name="android.intent.action.VIEW"/><data android:scheme="https"/></intent>
         <intent><action android:name="android.intent.action.VIEW"/><data android:scheme="geo"/></intent>
+        <!-- The apps that can take what is shared or opened: the app shows them itself. -->
+        <intent><action android:name="android.intent.action.SEND"/><data android:mimeType="*/*"/></intent>
+        <intent><action android:name="android.intent.action.SEND_MULTIPLE"/><data android:mimeType="*/*"/></intent>
+        <intent><action android:name="android.intent.action.VIEW"/><data android:scheme="content" android:mimeType="*/*"/></intent>
         <package android:name="com.google.android.aicore"/>
     </queries>
 

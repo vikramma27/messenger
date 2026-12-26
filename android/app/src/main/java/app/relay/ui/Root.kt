@@ -131,8 +131,11 @@ fun Root(host: MainActivity, state: Graph.State) {
                     val shut = remember { booleanArrayOf(locked) }; var parts by remember { mutableStateOf(false) }
                     if (shut[0] != locked) { parts = shut[0]; shut[0] = locked }
                     if (parts && !locked) Parting(Ui.c.dyes[LOCK_DYE]) { parts = false }
+                    LaunchedEffect(locked) { if (locked) host.graph.passing.value = null }
+                    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) { if (!host.isChangingConfigurations) host.graph.passing.value = null } // like the pages of a hidden chat, which close now too
                     if (!locked) {
                         AskCode(host)
+                        Passes(host.graph.passing)
                         OldAppsAsk(acts)
                         Notes(acts) // not over the lock: a message such as "... is blocked" says something about the person. It shows after unlocking.
                     }
@@ -155,8 +158,9 @@ fun Notes(acts: Acts, modifier: Modifier = Modifier) {
     LaunchedEffect(n) {
         if (n == null) { if (last != null && !still) away.animateTo(1f, tween(160)); last = null; return@LaunchedEffect }
         away.snapTo(0f); last = n
-        if (n.action != null) return@LaunchedEffect // it waits for an answer, or for the next notice
-        kotlinx.coroutines.delay(reader?.calculateRecommendedTimeoutMillis(4_000, containsText = true) ?: 4_000) // longer for whoever asked Android for more time
+        if (n.stays) return@LaunchedEffect
+        val long = if (n.action != null) 8_000L else 4_000L
+        kotlinx.coroutines.delay(reader?.calculateRecommendedTimeoutMillis(long, containsText = true, containsControls = n.action != null) ?: long) // longer for whoever asked Android for more time
         if (acts.note === n) acts.clear()
     }
     Box(if (playing) modifier.fillMaxSize().statusBarsPadding().padding(top = 60.dp) else modifier.fillMaxSize().navigationBarsPadding().imePadding().padding(bottom = 76.dp), if (playing) Alignment.TopCenter else Alignment.BottomCenter) {

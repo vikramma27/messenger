@@ -305,7 +305,7 @@ class ReelTest {
         val plain = PlainCoder()
         val slow = object : app.relay.record.SoundCoder { override val track get() = plain.track; override fun put(pcm: ShortArray, out: (ByteArray) -> Unit) { Thread.sleep(20); plain.put(pcm, out) }; override fun end(out: (ByteArray) -> Unit) = Unit }
         val p = Taping(w, slow, { t.get() }); p.person("me", "Local User"); p.start()
-        t.set(8_000_000_000L)
+        t.set(8_000_000_001L) // it began at 1
         assertTrue(p.stop())
         val n = Reel.open(FileDisk(f), key)!!.pieces.sumOf { it.sounds.size }
         assertEquals("blocks of sound for eight seconds", 8 * 48_000 / 1024, n)

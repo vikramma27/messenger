@@ -74,7 +74,9 @@ class FarPageTest {
 
     /** Holds the message, saves its file, and returns what Android was asked for. */
     private fun saves(name: String): Int {
-        rule.see(name).performTouchInput { longClick() }; rule.tap("Save to this phone"); rule.gone("Save to this phone")
+        // The file has only just come: a press at the moment the message is drawn anew does not count, so it is held once more.
+        repeat(3) { if ("Save to this phone" !in rule.words()) { rule.see(name).performTouchInput { longClick() }; rule.waitForIdle() } }
+        rule.tap("Save to this phone"); rule.gone("Save to this phone")
         if ("Another place" in rule.words()) rule.tap("Another place") // where the app asks first by itself
         var x: ShadowActivity.IntentForResult? = null
         rule.holds("Android asks for a place") { generateSequence { shadowOf(rule.activity).nextStartedActivityForResult }.firstOrNull { it.intent.action == Intent.ACTION_CREATE_DOCUMENT }?.let { x = it }; x != null }

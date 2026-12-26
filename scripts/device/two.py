@@ -180,7 +180,7 @@ if __name__ == '__main__':
     wanted = os.environ.get('STEPS', '').partition(':')[2].split(',')
     if 'choose' in wanted: # recording calls: the phones have ears, and a voice before each
         import record
-        for k in ('choose', 'tape', 'bare', 'film', 'listen', 'file', 'cut'): globals()[k] = getattr(record, k)
+        for k in ('choose', 'inside', 'tape', 'bare', 'film', 'listen', 'file', 'cut'): globals()[k] = getattr(record, k)
         if 'quiet' not in wanted: record.voices()
         if 'film' in wanted: A = e2e.A = e2e.ID + '.debug'; e2e.REL = e2e.DBG
     def step(name, f):

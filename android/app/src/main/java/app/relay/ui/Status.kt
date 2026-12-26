@@ -227,7 +227,8 @@ fun StatusPage(who: String, seenFirst: Boolean = false) {
     val share = remember { Animatable(0f) }
     val length = SHOWN + (s?.text?.length ?: 0) * 40
     val reader = (c.getSystemService(android.content.Context.ACCESSIBILITY_SERVICE) as android.view.accessibility.AccessibilityManager).isTouchExplorationEnabled
-    val paused = hold || sheet || feel || away || words.isNotEmpty() || typing || dropping
+    val saver = rememberSaver()
+    val paused = hold || sheet || feel || away || saver.asking || words.isNotEmpty() || typing || dropping
     LaunchedEffect(s?.guid) { share.snapTo(0f) }
     LaunchedEffect(s?.guid, paused, ready, video) {
         if (s == null || paused || !ready || reader || video) return@LaunchedEffect // a screen reader needs its own time; a video counts itself
@@ -275,7 +276,6 @@ fun StatusPage(who: String, seenFirst: Boolean = false) {
             val seen by remember(s.guid) { a.dao.viewersFlow(s.guid) }.collectAsStateWithLifecycle(emptyList())
             val felt by androidx.compose.runtime.produceState(emptyMap<String, Pair<Long, String?>>(), seen) { value = a.engine.tx { Stories.viewers(this, s.guid, seen.map { it.contact.id }) } }
             Row(Modifier.clip(Shape.full).clickable(enabled = seen.isNotEmpty()) { seenList.show() }.padding(horizontal = 14.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Glyph(R.drawable.ic_visibility, tint = Color.White, size = 20.dp); Say(if (seen.isEmpty()) "Nobody has seen it yet" else "Seen by ${seen.size}", Type.label, color = Color.White) }
-            val saver = rememberSaver()
             if (f?.path != null) IconBtn(R.drawable.ic_download, "Save to the phone", tint = Color.White) { saver.save(listOf(f)) }
             IconBtn(R.drawable.ic_delete, "Delete this part for everybody", tint = Color.White) { dropping = true }
             if (dropping) Ask("Delete this part?", "Nobody can see it any more, also those who have not seen it yet.", "Delete", onNo = { dropping = false }) { dropping = false; a.run { chats.deleteStory(s) } }
