@@ -176,8 +176,8 @@ fun BackupPage() {
             a.run({ a.say("Backup finished") }) { try { engine.save { it.copy(backupFolder = u.toString(), backupError = "") }; Backups.plan(c); Backups.run(c, engine) } finally { busy = false } }
         }
     }
-    val file = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { u ->
-        if (u != null) { busy = true; a.run({ a.say("The copy is saved") }) { try { Backups.single(c, u) { engine.account.backup(it, engine.settings.value.backupMedia) } } finally { busy = false } } }
+    val file = rememberPlace(trip = false) { u, down ->
+        run { busy = true; a.run({ a.say(placed("The copy is saved", down)) }) { try { Backups.single(c, u) { engine.account.backup(it, engine.settings.value.backupMedia) } } finally { busy = false } } }
     }
     /** The place a new code is chosen for. Where the choice of a place was lost with the app, the page begins anew. */
     var code by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
@@ -216,7 +216,7 @@ fun BackupPage() {
                 Toggle("With photos, videos and files", "Without them the backup is small, and media has to be asked for again.", s.backupMedia, enabled = !busy, icon = R.drawable.ic_image) { x -> a.run { engine.save { it.copy(backupMedia = x) } } }
             }
             if (on) Button("Back up now", Modifier.fillMaxWidth(), busy = busy) { busy = true; a.run({ a.say("Backup finished") }) { try { Backups.run(c, engine) } finally { busy = false } } }
-            Button("Save one copy elsewhere", Modifier.fillMaxWidth(), Btn.TONAL, enabled = !busy) { file.launch(Backups.name(System.currentTimeMillis())) }
+            Button("Save one copy elsewhere", Modifier.fillMaxWidth(), Btn.TONAL, enabled = !busy) { file(Backups.name(System.currentTimeMillis())) }
             Card(out = 0.dp) {
                 Item("Show the recovery key", "Without it nobody can open a backup, you included.", R.drawable.ic_key) { if (host?.canLock() == true) host.confirm("Show the recovery key") { show = true } else show = true }; Line()
                 Item("Make a new key", "Older backup files keep needing the old one. The copy in your cloud takes the new one by itself.", R.drawable.ic_restart_alt, enabled = !busy) { make = true }

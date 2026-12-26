@@ -223,7 +223,7 @@ fun InvitePage() {
     val high = with(near) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp() / fontScale.coerceIn(1f, 1.35f) }
     val low = high < 780.dp
     val brand = stringResource(R.string.app_name)
-    val link: @Composable (Modifier) -> Unit = { m -> Button("Send as a link", m, icon = R.drawable.ic_share, enabled = x != null) { x?.let { c.startActivity(Intent.createChooser(invitation(it, brand), null)) } } }
+    val link: @Composable (Modifier) -> Unit = { m -> Button("Send as a link", m, icon = R.drawable.ic_share, enabled = x != null) { x?.let { c.pass(invitation(it, brand), "Send the link with") } } }
     val others: @Composable () -> Unit = {
         Button("Copy", kind = Btn.TEXT, enabled = x != null) { x?.let { copy(c, it.web(), true); a.say("Copied. Send it only to the person it is for.") } }
         Button("New code", kind = Btn.TEXT) { again++ }

@@ -385,8 +385,11 @@ internal fun Pair2(one: @Composable (Modifier) -> Unit, two: @Composable (Modifi
 
 /** A group of rows on one quiet card. */
 @Composable
-fun Card(modifier: Modifier = Modifier, out: Dp = 16.dp, content: @Composable ColumnScope.() -> Unit) = Column(modifier.fillMaxWidth().padding(horizontal = out).clip(Shape.l).background(Ui.c.surface).border(1.dp, Ui.c.line, Shape.l)) {
-    CompositionLocalProvider(LocalInCard provides true) { content() }
+fun Card(modifier: Modifier = Modifier, out: Dp = 16.dp, content: @Composable ColumnScope.() -> Unit) {
+    val board = if (out == 16.dp) rememberBoard() else null // on a page with a thread it is tied to it
+    Column(modifier.fillMaxWidth().padding(horizontal = out).tied(board).clip(Shape.l).background(Ui.c.surface).border(1.dp, Ui.c.line, Shape.l).plucks(board)) {
+        CompositionLocalProvider(LocalInCard provides true, LocalBoard provides board) { content() }
+    }
 }
 
 /** A page that explains something and asks for one big button: on a tablet it is one column as wide as the button, with one left edge under its name, and no line of text runs over the whole pane. */
@@ -395,7 +398,7 @@ internal fun Modifier.oneColumn() = wrapContentWidth(Alignment.Start).widthIn(ma
 /** Inside a card a row keeps to the edge of the card; on the bare page or a sheet a row without a sign begins where the headings begin. */
 private val LocalInCard = androidx.compose.runtime.staticCompositionLocalOf { false }
 
-@Composable fun Line(modifier: Modifier = Modifier) = Box(modifier.fillMaxWidth().height(1.dp).background(Ui.c.line))
+@Composable fun Line(modifier: Modifier = Modifier) { val b = LocalBoard.current; if (b == null || b.chain.still) Box(modifier.fillMaxWidth().height(1.dp).background(Ui.c.line)) else Strung(b, modifier) }
 
 @Composable
 fun Item(
@@ -552,7 +555,7 @@ internal fun Waits(window: @Composable (waits: @Composable (@Composable () -> Un
     val page = LocalSaveableStateRegistry.current
     window { inside ->
         val here = LocalDensity.current; val letters = LocalLetters.current ?: here.fontScale // a new window forgets the size of text chosen in the app
-        CompositionLocalProvider(LocalSaveableStateRegistry provides page, LocalInCard provides false, LocalDensity provides if (kotlin.math.abs(here.fontScale - letters) < 0.01f) here else Density(here.density, letters), content = inside) // nor does it stand in the card it was opened from
+        CompositionLocalProvider(LocalSaveableStateRegistry provides page, LocalInCard provides false, LocalChain provides null, LocalBoard provides null, LocalDensity provides if (kotlin.math.abs(here.fontScale - letters) < 0.01f) here else Density(here.density, letters), content = inside) // nor does it stand in the card it was opened from
     }
 }
 

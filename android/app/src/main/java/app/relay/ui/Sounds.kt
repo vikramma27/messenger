@@ -5,13 +5,9 @@ import android.content.Intent
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.MediaPlayer
-import android.media.RingtoneManager
-import android.net.Uri
 import android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS
 import android.provider.Settings.EXTRA_APP_PACKAGE
 import android.provider.Settings.EXTRA_CHANNEL_ID
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -129,26 +125,12 @@ private fun rememberListen(): Listen {
     return listen
 }
 
-/** Android's list of sounds; [use] gets what was picked, once it could be heard. */
+/** Our own list of the phone's sounds; [use] gets what was picked. */
 @Composable
 private fun rememberPicker(listen: Listen, ring: Boolean, use: (String) -> Unit): (String) -> Unit {
-    val a = LocalActs.current
-    val pick = rememberLauncherForActivityResult(StartActivityForResult()) { r ->
-        @Suppress("DEPRECATION") val uri = r.data?.getParcelableExtra<Uri>(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
-        a.graph.lock.returned(uri != null)
-        if (uri != null) if (listen.play(uri.toString(), ring)) use(uri.toString()) else a.say("This sound cannot be read. Pick another one.")
-    }
-    return { tone ->
-        listen.stop()
-        val now = tone.takeIf { it.startsWith("content:") }?.let(Uri::parse)
-        runCatching {
-            a.graph.lock.trip()
-            pick.launch(Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
-                .putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, if (ring) RingtoneManager.TYPE_RINGTONE else RingtoneManager.TYPE_NOTIFICATION)
-                .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, false).putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
-                .putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, now))
-        }.onFailure { a.say("This phone has no list of sounds.") }
-    }
+    var now by rememberSaveable { mutableStateOf<String?>(null) }
+    now?.let { x -> TuneSheet(x, ring, listen, { now = null }, use) }
+    return { listen.stop(); now = it }
 }
 
 private fun channelSettings(c: Context, channel: String) = runCatching { c.startActivity(Intent(ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(EXTRA_APP_PACKAGE, c.packageName).putExtra(EXTRA_CHANNEL_ID, channel)) }
@@ -225,7 +207,7 @@ fun ColumnScope.SoundsBody(s: Settings, at: Int, listen: Listen, changed: Boolea
     Card {
         Choice(Tone.title(c, Tone.PHONE, ring), if (ring) "Rings like every other call on this phone." else "The same sound as other apps.", now == Tone.PHONE) { onUse(Tone.PHONE); listen.play(Tone.PHONE, ring) }; Line()
         val own = now.startsWith("content:")
-        Choice("Pick a sound", if (own) Tone.title(c, now, ring) else "Everything Android can offer, your own files too.", own) { onPick() }; Line()
+        Choice("Pick a sound", if (own) Tone.title(c, now, ring) else "The sounds of this phone, your own files too.", own) { onPick() }; Line()
         Choice("Silent", if (ring) "Calls still shake the phone and fill the screen." else "The notification still shows.", now == Tone.SILENT) { listen.stop(); onUse(Tone.SILENT) }
     }
     Card(Modifier.padding(top = 16.dp)) { Item(if (ring) "Importance, set in Android" else "Vibration and importance, set in Android", null, R.drawable.ic_notifications, end = { Glyph(R.drawable.ic_open_in_new, size = 18.dp, tint = Ui.c.text3) }) { onSystem() } }
