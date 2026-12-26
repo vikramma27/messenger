@@ -347,11 +347,11 @@ fun Composer(chat: String, w: Writing, people: List<Contact>, name: (String) -> 
                     Box(Modifier.size(18.dp))
                     PrivateKeys(s.privateKeyboard) {
                         BasicTextField(
-                            w.text, Modifier.weight(1f).padding(vertical = 14.dp).focusRequester(w.focus).semantics { contentDescription = "Message" }
+                            w.text, Modifier.weight(1f).padding(vertical = 14.dp).focusRequester(w.focus).dressKeys(w.text).semantics { contentDescription = "Message" }
                                 .pointerInput(Unit) { awaitEachGesture { awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial); emoji = false } } // a tap in the field brings the keyboard, not both
                                 .contentReceiver(object : ReceiveContentListener { override fun onReceive(transferableContent: TransferableContent) = pictures(transferableContent, w.edit == null) { files(it, false) } }),
                             textStyle = Type.body.forText(text).written().copy(color = c.text), cursorBrush = SolidColor(Ui.dye.solid), lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
-                            keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = if (s.enterSends) ImeAction.Send else ImeAction.Default), onKeyboardAction = if (s.enterSends) { { send() } } else null,
+                            keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = if (s.enterSends) ImeAction.Send else ImeAction.Default), onKeyboardAction = if (s.enterSends) { { send() } } else null, outputTransformation = rememberDressing(),
                             decorator = { inner -> Box { if (text.isEmpty()) Whole(hint, Type.body, color = c.text2, least = 0.5f); inner() } },
                         )
                     }
@@ -363,6 +363,7 @@ fun Composer(chat: String, w: Writing, people: List<Contact>, name: (String) -> 
                 MainButton(writes, w.edit != null, rec, if (w.edit == null && !embedded) { { keys?.hide(); later = true } } else null) { send() }
             }
         }
+        if (!rec.active && (rec.step != Recording.Step.DRAFT || w.edit != null)) FormBar(w.text)
         if (emoji) {
             if (!embedded) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp)) { Chip("Emoji", !shelf) { shelf = false }; Chip("Stickers", shelf) { shelf = true } }
             if (shelf && !embedded) StickerShelf(chat, { w.reply.also { w.reply = null } }, Modifier.fillMaxWidth().height(280.dp), onSent) else EmojiPad(Modifier.fillMaxWidth().height(280.dp)) { e -> w.text.edit { insert(selection.end, e) } }

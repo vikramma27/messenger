@@ -414,12 +414,6 @@ internal fun Timed(time: (@Composable () -> Unit)?, line: @Composable () -> Unit
 private val WEB = Regex("""\bhttps?://[^\s<>"]+[^\s<>".,;:!?)\]}']""", RegexOption.IGNORE_CASE)
 fun links(text: String) = WEB.findAll(text)
 
-private fun form(sign: String) = Regex("""(?<![\p{L}\p{N}$sign])$sign(?=\S)[^$sign\n]+(?<=\S)$sign(?![\p{L}\p{N}$sign])""")
-private val FORMS = listOf(form("""\*""") to SpanStyle(fontWeight = FontWeight.Bold), form("_") to SpanStyle(fontStyle = FontStyle.Italic), form("~") to SpanStyle(textDecoration = TextDecoration.LineThrough), form("`") to SpanStyle(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace))
-private val HIDDEN = SpanStyle(Color.Transparent, 0.sp)
-/** Where a text is bold, slanted, struck or code, never inside one of its addresses ([web]). A long text can hold thousands of each: it is read through once for the addresses, not once for every bold word. */
-internal fun forms(text: String, web: List<IntRange>): List<Pair<IntRange, SpanStyle>> = FORMS.flatMap { (form, look) -> form.findAll(text).map { it.range to look }.filter { (r, _) -> web.none { it.first < r.last && r.first < it.last } } }
-
 /** The text of a message with its links and mentions; time and state sit at the end of the last line. */
 @Composable
 private fun Words(text: String, x: MessageItem, t: Thread, mentions: List<Mention> = emptyList(), italic: Boolean = false) {
@@ -431,7 +425,10 @@ private fun Words(text: String, x: MessageItem, t: Thread, mentions: List<Mentio
     val sought = LocalSought.current
     val here = sought?.at == x.message.guid
     val marks = remember(text, sought?.words) { if (sought == null || italic) emptyList() else found(text, sought.words) }
-    val shown = remember(text, mentions, strong, marks, here) {
+    // Quoted lines hang on a thread at the side, lines of a list have a knot there. The whole message makes room for them, so that all its lines begin in one column.
+    val rows = remember(text) { if (italic) emptyList() else lined(text) }
+    val quiet = if (mine && kept == null) c.bubbleOutMeta else c.text2
+    val shown = remember(text, mentions, strong, marks, here, quiet) {
         buildAnnotatedString {
             var at = 0
             val web = links(text).toList(); val taken = web.map { it.range }
@@ -444,6 +441,7 @@ private fun Words(text: String, x: MessageItem, t: Thread, mentions: List<Mentio
             append(text.substring(at))
             mentions.filter { it.from in 0 until it.to && it.to <= text.length }.forEach { addStyle(SpanStyle(strong, fontWeight = FontWeight.Bold), it.from, it.to) }
             for ((f, look) in forms(text, taken)) { addStyle(look, f.first + 1, f.last); addStyle(HIDDEN, f.first, f.first + 1); addStyle(HIDDEN, f.last, f.last + 1) }
+            for (r in rows) { addStyle(HIDDEN, r.from, r.from + 2); if (r.dress == Dress.QUOTE) addStyle(SpanStyle(quiet), r.from + 2, r.to) }
             if (kept != null) {
                 val head = text.indexOf('\n') // the first line of a longer note is its name
                 if (head in 1..60 && text.length > head + 1) addStyle(SpanStyle(fontWeight = FontWeight(680)), 0, head)
@@ -463,10 +461,13 @@ private fun Words(text: String, x: MessageItem, t: Thread, mentions: List<Mentio
         if (!here || at == null || r == null || r.layoutInput.text.text != text) return@LaunchedEffect
         if (!whole && r.hasVisualOverflow && at >= r.getLineEnd(r.lineCount - 1, true)) whole = true else view.bringIntoView(r.getBoundingBox(at).inflate(48f))
     }
+    val side = if (rows.isEmpty()) 0.dp else 14.dp
+    val back = remember(text) { rows.isNotEmpty() && android.text.TextDirectionHeuristics.FIRSTSTRONG_LTR.isRtl(text, 0, text.length) } // written from the right: the thread is there
     Layout({
-        Text(shown, Modifier.bringIntoViewRequester(view).clearAndSetSemantics { }.drawWithContent { // a thread through what is done
+        Text(shown, Modifier.bringIntoViewRequester(view).clearAndSetSemantics { }.padding(start = if (back) 0.dp else side, end = if (back) side else 0.dp).drawWithContent { // a thread through what is done
             drawContent()
             val r = lines
+            if (r != null && r.layoutInput.text.text == text) sideThread(r, rows, if (back) size.width + 8.dp.toPx() else -8.dp.toPx(), strong)
             if (struck > 0f && r != null) for (i in 0 until r.lineCount) { val k = (struck * r.lineCount - i).coerceIn(0f, 1f); val a = r.getLineLeft(i); val z = r.getLineRight(i); val y = r.getLineTop(i) + (r.getLineBottom(i) - r.getLineTop(i)) * 0.54f; if (k > 0f && z > a) drawLine(c.text2, Offset(a, y), Offset(a + (z - a) * k, y), 1.6.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round) }
         }, color = if (italic) (if (mine) c.bubbleOutMeta else c.text2) else Color.Unspecified,
             style = (if (onlyEmoji) Type.display else Type.bubble).forText(text).written().let { if (italic) it.copy(fontStyle = FontStyle.Italic) else it }, maxLines = if (whole) Int.MAX_VALUE else 24, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, onTextLayout = { lines = it })
@@ -476,7 +477,7 @@ private fun Words(text: String, x: MessageItem, t: Thread, mentions: List<Mentio
         val meta = m[1].measure(k.copy(minWidth = 0, minHeight = 0))
         val gap = 10.dp.roundToPx()
         val r = lines
-        val last = r?.let { if (it.layoutInput.text.text == text) it.getLineRight(it.lineCount - 1).roundToInt() else null } ?: body.width
+        val last = r?.let { if (it.layoutInput.text.text == text) it.getLineRight(it.lineCount - 1).roundToInt() + side.roundToPx() else null } ?: body.width
         val same = last + gap + meta.width <= k.maxWidth
         val w = maxOf(body.width, if (same) last + gap + meta.width else meta.width, k.minWidth)
         val h = if (same) maxOf(body.height, meta.height) else body.height + meta.height
@@ -548,7 +549,7 @@ fun QuoteBlock(q: Quote, mine: Boolean, name: (String) -> String, modifier: Modi
         Box(Modifier.width(3.dp).fillMaxHeight().background(rule))
         Column(Modifier.weight(1f, full).padding(horizontal = 8.dp, vertical = 5.dp)) {
             Say(name(q.who), Type.captionBold, color = if (mine) c.onBubbleOut else rule, lines = 1)
-            Say(q.text.replace('\n', ' ').ifEmpty { when (q.kind) { FileKind.IMAGE -> "Photo"; FileKind.VIDEO -> "Video"; FileKind.VOICE -> "Voice message"; FileKind.AUDIO -> "Audio"; FileKind.STICKER -> "Sticker"; -1 -> "Message"; else -> "Document" } }, Type.bodySmall, color = if (mine) c.bubbleOutMeta else c.text2, lines = 1)
+            Say(bare(q.text).replace('\n', ' ').ifEmpty { when (q.kind) { FileKind.IMAGE -> "Photo"; FileKind.VIDEO -> "Video"; FileKind.VOICE -> "Voice message"; FileKind.AUDIO -> "Audio"; FileKind.STICKER -> "Sticker"; -1 -> "Message"; else -> "Document" } }, Type.bodySmall, color = if (mine) c.bubbleOutMeta else c.text2, lines = 1)
         }
         QuoteThumb(q)
     }

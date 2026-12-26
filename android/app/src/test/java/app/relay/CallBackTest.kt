@@ -4,7 +4,10 @@ import android.Manifest
 import android.content.Intent
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
 import app.relay.calls.CallBack
@@ -93,7 +96,8 @@ class CallBackTest {
         rule.work { e.chats.saveCall(missed(other)); e.chats.saveCall(missed(third, 5_000_000, true)) }
         for ((n, t) in listOf("day" to Theme.LIGHT, "night" to Theme.DARK)) {
             rule.work { e.save { it.copy(theme = t) } }
-            rule.runOnUiThread { nav.home(); nav.tab = Spot.CALLS }; rule.see("Missed voice call"); rule.shot("callback-list-$name-$n")
+            rule.runOnUiThread { nav.home(); nav.tab = Spot.CALLS }; rule.see("Calls cannot show")
+            rule.onAllNodes(hasScrollToNodeAction()).onLast().performScrollToNode(hasText("Missed voice call", substring = true)); rule.see("Missed voice call"); rule.shot("callback-list-$name-$n")
             assertTrue("the words are read to their end", rule.uncut("Missed voice call")); assertEquals(emptyList<String>(), rule.stumbles())
             rule.runOnUiThread { nav.talk(other.id) }; rule.see("Call back"); rule.shot("callback-chat-$name-$n")
             assertTrue("the button is read to its end", rule.uncut("Call back")); assertEquals(emptyList<String>(), rule.stumbles())

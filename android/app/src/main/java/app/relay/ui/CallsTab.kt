@@ -137,7 +137,7 @@ private fun CallLine(x: CallItem, time: String, drawn: () -> Float, modifier: Mo
         }
     }
     // With room for it the button says what it is for; a narrow row or large letters leave the sign alone.
-    if (owed && LocalDensity.current.fontScale <= 1.15f && androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 360) Button("Call back", Modifier.padding(end = 8.dp), small = true) { mend.tie(); onCall() }
+    if (owed && LocalDensity.current.fontScale <= 1.15f && androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 360) Button("Call back", Modifier.padding(end = 8.dp), Btn.TONAL, true) { mend.tie(); onCall() }
     else IconBtn(if (k.video) R.drawable.ic_videocam else R.drawable.ic_call, if (owed) "Call back" else if (k.video) "Video call" else "Voice call", tint = if (owed) Ui.c.danger else Ui.c.ink) { if (owed) mend.tie(); onCall() }
 } }
 
