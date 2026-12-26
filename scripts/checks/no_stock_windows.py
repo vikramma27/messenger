@@ -15,30 +15,26 @@ STOCK = re.compile(
     r"|CreateDocument|OpenDocument|OpenDocumentTree|OpenMultipleDocuments|GetContent|GetMultipleContents|PickVisualMedia|PickMultipleVisualMedia|PickContact|TakePicture|TakeVideo)\b"
 )
 
-GALLERY = "the gallery is built on the branch photos"
+GALLERY = "only for whoever does not let the app see the photos: the app's own gallery is in the same file"
 PLACE = "a folder outside the app: only Android can hand it over"
 LATER = "sharing, saving and the sound list come next on the branch owntime"
 # file: {what: why it is still there}. An entry that is not needed any more is a fault too: it is to be taken out.
 LEFT = {
-    "ui/Cards.kt": {"ACTION_PICK": "the contacts are built on the branch photos"},
-    "ui/Codes.kt": {"PickVisualMedia": GALLERY},
-    "ui/Composer.kt": {"PickMultipleVisualMedia": GALLERY, "PickVisualMedia": GALLERY, "OpenMultipleDocuments": "files of other apps: only Android can hand them over"},
+    "ui/Cards.kt": {"ACTION_PICK": "only for whoever keeps the address book closed to the app: its own list is in ui/PhoneBook.kt"},
+    "ui/Composer.kt": {"OpenMultipleDocuments": "files of other apps: only Android can hand them over"},
     "ui/Conversation.kt": {"CreateDocument": LATER, "OpenDocumentTree": PLACE},
     "ui/Devices.kt": {"CreateDocument": LATER, "OpenDocumentTree": PLACE},
     "ui/EventRecord.kt": {"createChooser": LATER},
     "ui/Export.kt": {"CreateDocument": LATER},
+    "ui/Gallery.kt": {"PickMultipleVisualMedia": GALLERY, "PickVisualMedia": GALLERY},
     "ui/GroupLink.kt": {"createChooser": LATER},
     "ui/Onboarding.kt": {"OpenDocument": "a file of another place: only Android can hand it over"},
     "ui/Parts.kt": {"ModalBottomSheet": "only the frame that holds a sheet; its cloth, thread and handle are our own", "rememberModalBottomSheetState": "belongs to that frame"},
     "ui/People.kt": {"createChooser": LATER},
     "ui/Reels.kt": {"CreateDocument": LATER, "OpenDocumentTree": PLACE},
     "ui/Sounds.kt": {"ACTION_RINGTONE_PICKER": LATER},
-    "ui/Status.kt": {"PickMultipleVisualMedia": GALLERY, "PickVisualMedia": GALLERY},
-    "ui/StatusTab.kt": {"PickMultipleVisualMedia": GALLERY, "PickVisualMedia": GALLERY},
     "ui/Trouble.kt": {"CreateDocument": LATER},
     "ui/VaultPage.kt": {"CreateDocument": LATER, "OpenMultipleDocuments": "files of other apps: only Android can hand them over"},
-    "ui/Wallpaper.kt": {"PickVisualMedia": GALLERY},
-    "ui/You.kt": {"PickVisualMedia": GALLERY},
     "work/ShareProvider.kt": {"createChooser": LATER},
 }
 

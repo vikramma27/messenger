@@ -37,6 +37,7 @@ import app.relay.ui.PhoneBook
 import app.relay.ui.PhonePictures
 import app.relay.ui.Shot
 import app.relay.ui.Thumbs
+import app.relay.ui.day
 import app.relay.ui.Ways
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -237,6 +238,20 @@ class GalleryTest {
         rule.activityRule.scenario.recreate(); rule.waitForIdle(); Thread.sleep(1_500); rule.waitForIdle()
         same("a new start")
     }
+
+    /** In an album, too: the album, the choice and the place come back, and another album begins at its top. */
+    @Test fun anAlbumAndItsChoiceComeBackAfterANewStart() {
+        for (i in 10L..600L) shelf.rows += PhoneShelf.Row(i, 1, 320, if (i % 2 == 0L) "Screens" else "Camera", 0)
+        allowPhotos(); gallery(); rule.holds("pictures are there") { count() > 6 }
+        rule.tap("All photos and videos"); rule.tap("Screens"); rule.holds("the album") { count() > 6 }
+        rule.onNode(hasScrollToIndexAction() and hasAnyDescendant(hasContentDescription("Photo, ", substring = true))).performScrollToIndex(200); rule.waitForIdle()
+        pictures()[4].performClick(); rule.see("1 of 20"); val before = days()
+        rule.activityRule.scenario.recreate(); rule.waitForIdle(); Thread.sleep(1_000); rule.waitForIdle()
+        rule.see("Screens"); rule.see("1 of 20"); assertTrue("$before were seen, and now ${days()}", days().count { it in before } >= 6)
+        rule.tap("Screens"); rule.tap("Camera"); rule.holds("the top of the other album") { days().firstOrNull().let { it != null && it !in before && it == newest("Camera") } }
+        rule.see("1 of 20")
+    }
+    private fun newest(folder: String) = "Photo, " + day(1_700_000_000_000L + shelf.rows.filter { it.folder == folder }.maxOf { it.id } * 86_400_000L)
     private fun days() = pictures().fetchSemanticsNodes(false).map { it.config[SemanticsProperties.ContentDescription].first() }
 
     /** The phone is turned while a small picture is still on its way: the threads that make them are gone, and nothing falls over. */

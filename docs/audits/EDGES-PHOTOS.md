@@ -17,6 +17,8 @@ Tests: `PhotoWeightTest` (size and kind), `GalleryTest` (choosing), `CopiesTest`
 | The older app gets it | the type is written "image/WebP": it takes "image/webp" for one that moves | right | step `photos:toold` with the released 1.1.0 |
 | HD for one sending | the button goes back to what the setting says for the next one | right | `hdIsChosenForOneSendingAndTheNextStartsAsUsual`, `whoAlwaysSendsInHdStartsWithIt` |
 | The size on the button | was far too low for a photo with fine grain (253 kB said, 803 kB sent) | wrong | repaired: weighed from small pieces at their real size; `theSizeOnTheButtonIsAboutRight` |
+| Android starts the page anew while the gallery is open | it opened again at its top, with nothing chosen | wrong | repaired: the choice, the album and the place are remembered with the page; `aNewPictureLeavesTheChosenOneAndThePlaceAmongTenThousand`, `anAlbumAndItsChoiceComeBackAfterANewStart` |
+| Turned while small pictures are on their way | the threads that make them were gone, and the app fell over | wrong | repaired; `aSmallPictureAskedForTooLateIsNoCrash` |
 | Somebody just added, whom the phone has not sorted in yet | two of them stood under one name, with the numbers of both | wrong | repaired; `oneNumberOfTheAddressBookIsChosenInTheApp` |
 | Letters twice as large | the number in the circle was cut below | wrong | repaired: the circle grows with the letters; `howItLooks` measures it |
 | The size comes a moment after the page | the button grew and pushed "View once" from under the finger | wrong | repaired: its room is kept; `theOtherButtonsStayWhereTheyAreWhenTheSizeComes` |

@@ -52,7 +52,6 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -230,8 +229,27 @@ fun rememberGallery(most: Int = 1, films: Boolean = false, onCamera: (() -> Unit
     }
     if (asks) AskSight(Bare.FRAMES, "Show your photos here?", "Then you choose in this app: with albums, in your order, and a large look when you hold one. Your photos stay on this phone; only what you send leaves it. Android asks you next.",
         "Show my photos", { asks = false; none() }, { asks = false; Ways.refuse(c, Ways.PHOTOS, true); androids() }) { asks = false; lock.trip(); right.launch(Ways.photoRights) }
-    if (shown) GallerySheet(most, films, shoot?.let { s -> { shown = false; s() } }, { shown = false; none() }) { shown = false; got(it) }
+    if (shown) { val hand = rememberSaveable(saver = Hand.Saver) { Hand() }; GallerySheet(hand, most, films, shoot?.let { s -> { shown = false; s() } }, { shown = false; none() }) { shown = false; got(it) } }
     return remember { Gallery({ if (Ways.refused(c, Ways.PHOTOS)) androids() else if (Ways.sight(c) == PhotoSight.NONE) asks = true else shown = true }, { asks || shown }) }
+}
+
+/**
+ * What is chosen, the album, and how far down the pictures are. It is remembered with the page and not in the sheet: when Android starts the page anew,
+ * a sheet opens again but has forgotten what was in it. [known]: all pictures were shown once, and from then on never only the first ones, or the place
+ * and the choice far down would be gone.
+ */
+@Stable
+internal class Hand(picked: List<Long> = emptyList(), album: Long? = null, known: Boolean = false, val grid: LazyGridState = LazyGridState()) {
+    /** Pictures and films, by their [mark], in the order they were touched. */
+    val picked = picked.toMutableStateList()
+    var album by mutableStateOf(album)
+    var known by mutableStateOf(known)
+
+    companion object {
+        val Saver = listSaver<Hand, Any>({ listOf(it.known, it.album != null, it.album ?: 0L, it.grid.firstVisibleItemIndex, it.grid.firstVisibleItemScrollOffset) + it.picked.toList() }) { l ->
+            Hand(l.drop(5).map { it as Long }, (l[2] as Long).takeIf { l[1] as Boolean }, l[0] as Boolean, LazyGridState(l[3] as Int, l[4] as Int))
+        }
+    }
 }
 
 /** Our own words before Android's question: what for, what stays here, and the other way. */
@@ -247,26 +265,24 @@ internal fun AskSight(sign: Bare, title: String, words: String, yes: String, onC
 }
 
 @Composable
-private fun GallerySheet(most: Int, films: Boolean, onCamera: (() -> Unit)?, onClose: () -> Unit, onPicked: (List<Uri>) -> Unit) = Sheet(onClose, own = true, flush = true) {
-    GalleryOwn(most, films, onCamera, onClose, onPicked)
+private fun GallerySheet(hand: Hand, most: Int, films: Boolean, onCamera: (() -> Unit)?, onClose: () -> Unit, onPicked: (List<Uri>) -> Unit) = Sheet(onClose, own = true, flush = true) {
+    GalleryOwn(hand, most, films, onCamera, onClose, onPicked)
 }
 
 @Composable
-internal fun GalleryOwn(most: Int, films: Boolean, onCamera: (() -> Unit)?, onClose: () -> Unit, onPicked: (List<Uri>) -> Unit) {
+internal fun GalleryOwn(hand: Hand, most: Int, films: Boolean, onCamera: (() -> Unit)?, onClose: () -> Unit, onPicked: (List<Uri>) -> Unit) {
     val c = LocalContext.current
     val acts = LocalActs.current
     var again by remember { mutableStateOf(0) } // Android shows more, or less, than before
-    var known by rememberSaveable { mutableStateOf(false) } // all of them were shown once: from then on never only the first ones, or the place and the choice far down would be gone
-    val seen by produceState<Shots?>(null, films, again) { PhonePictures.watch(c, films, !known).collect { value = it } }
+    val seen by produceState<Shots?>(null, films, again) { PhonePictures.watch(c, films, !hand.known).collect { value = it } }
     val some = remember(again) { Ways.sight(c) == PhotoSight.SOME }
     val more = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { acts.graph.lock.returned(true); if (Ways.sight(c) == PhotoSight.NONE) onClose() else again++ }
-    var album by rememberSaveable { mutableStateOf<Long?>(null) }
+    val album = hand.album; val picked = hand.picked
     var folders by rememberSaveable { mutableStateOf(false) }
-    val picked = rememberSaveable(saver = listSaver<MutableList<Long>, Long>({ it.toList() }, { it.toMutableStateList() })) { mutableStateListOf() } // films below zero: pictures and films have numbers of their own
     var look by rememberSaveable { mutableStateOf<Long?>(null) }
     val all = seen?.all.orEmpty()
     val list = remember(seen, album) { album?.let { a -> all.filter { it.album == a } } ?: all }
-    LaunchedEffect(seen) { val s = seen?.takeIf { it.whole } ?: return@LaunchedEffect; known = true; if (picked.isNotEmpty()) { val there = s.all.mapTo(HashSet()) { it.mark }; picked.retainAll { it in there } }; if (album != null && s.albums.none { it.id == album }) album = null }
+    LaunchedEffect(seen) { val s = seen?.takeIf { it.whole } ?: return@LaunchedEffect; hand.known = true; if (picked.isNotEmpty()) { val there = s.all.mapTo(HashSet()) { it.mark }; picked.retainAll { it in there } }; if (hand.album != null && s.albums.none { it.id == hand.album }) hand.album = null }
     val name = album?.let { a -> seen?.albums?.find { it.id == a }?.name } ?: if (films) "All photos and videos" else "All photos"
     fun give(marks: List<Long>) { val by = all.associateBy { it.mark }; marks.mapNotNull(by::get).map { it.uri }.takeIf { it.isNotEmpty() }?.let(onPicked) }
     fun touch(s: Shot) {
@@ -292,10 +308,10 @@ internal fun GalleryOwn(most: Int, films: Boolean, onCamera: (() -> Unit)?, onCl
                 Button("Choose more", kind = Btn.TONAL, small = true) { acts.graph.lock.trip(); more.launch(Ways.photoRights) }
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                if (folders) Folders(seen?.albums.orEmpty(), all, if (films) "All photos and videos" else "All photos", thumbs) { album = it; folders = false }
+                if (folders) Folders(seen?.albums.orEmpty(), all, if (films) "All photos and videos" else "All photos", thumbs) { hand.album = it; folders = false; hand.grid.requestScrollToItem(0) }
                 else if (seen != null && list.isEmpty() && onCamera == null) Empty("Nothing here yet", if (some) "None of the photos you let the app see is still on this phone." else if (films) "The photos and videos of this phone appear here." else "The photos of this phone appear here.", scene = Bare.FRAMES)
-                else if (seen == null && known) Unit // opened again, by a new start of the page: a moment of nothing keeps the place
-                else Woven(list, across, most, picked, thumbs, seen == null, onCamera, album, { look = it.mark }, ::touch)
+                else if (seen == null && hand.known) Unit // opened again, by a new start of the page: a moment of nothing keeps the place
+                else Woven(hand.grid, list, across, most, picked, thumbs, seen == null, onCamera, { look = it.mark }, ::touch)
             }
             if (most > 1 && picked.isNotEmpty() && !folders) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 Say("${picked.size} of $most", Type.label, Modifier.weight(1f), Ui.c.text2)
@@ -312,8 +328,7 @@ internal val Shot.mark get() = if (film) -id else id
 
 /** The pictures lie between threads: down the whole page they are drawn once, across they belong to their row and go over one thread and under the next. */
 @Composable
-private fun Woven(list: List<Shot>, across: Int, most: Int, picked: List<Long>, thumbs: Thumbs, loading: Boolean, onCamera: (() -> Unit)?, album: Long?, onHold: (Shot) -> Unit, onTap: (Shot) -> Unit) {
-    val grid = rememberSaveable(album, saver = LazyGridState.Saver) { LazyGridState() }
+private fun Woven(grid: LazyGridState, list: List<Shot>, across: Int, most: Int, picked: List<Long>, thumbs: Thumbs, loading: Boolean, onCamera: (() -> Unit)?, onHold: (Shot) -> Unit, onTap: (Shot) -> Unit) {
     val line = Ui.c.lineStrong; val gap = 6.dp; val first = if (onCamera != null) 1 else 0
     val top = list.firstOrNull()?.mark
     LaunchedEffect(top) { if (onCamera == null && grid.firstVisibleItemIndex <= 1 && !grid.isScrollInProgress) grid.requestScrollToItem(0) } // a new one is seen, not hidden above the edge
