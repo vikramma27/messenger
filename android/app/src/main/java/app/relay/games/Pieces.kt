@@ -177,7 +177,7 @@ fun outcome(kind: String, result: JsonObject, names: List<String>): String {
     return when {
         kind == "pairs" && names.size == 1 -> "All pairs found"
         kind == FOUR && names.size == 1 -> "${pointsOf(result.ints("scores").firstOrNull() ?: 0)} with four words"
-        who.isEmpty() -> when (kind) { "words" -> "Nobody found it in six"; FOUR -> "Nobody found anything"; else -> "A draw" }
+        who.isEmpty() -> when (kind) { "words" -> "Nobody found it"; FOUR -> "Nobody found anything"; else -> "A draw" }
         who.size == 1 -> "${who[0]} won"
         else -> "${who.dropLast(1).joinToString(", ")} and ${within(who.last())} won"
     }
