@@ -1,8 +1,10 @@
 package app.relay.ui
 
+import android.app.DownloadManager
 import android.content.ActivityNotFoundException
 import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -84,6 +86,12 @@ internal fun rememberPlace(mime: String = "application/octet-stream", trip: Bool
     return { if (Downloads.there) asked.value = it else elsewhere(it) }
 }
 
+/** Says that it is saved. From the downloads it can be opened at once: the file [u], or the place itself if there are several. */
+internal fun Acts.saved(c: Context, text: String, u: Uri? = null) = say(text, "Open", brief = true) {
+    if (u != null) c.pass(Intent(Intent.ACTION_VIEW).setDataAndType(u, c.contentResolver.getType(u)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Open with")
+    else try { c.startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: ActivityNotFoundException) { say("This phone has no app that shows the downloads.") }
+}
+
 /** "Saved", and where it lies if it was not the person who chose the folder. */
 internal fun placed(text: String, downloads: Boolean) = if (downloads) "$text in Downloads" else text
 
@@ -122,7 +130,7 @@ internal fun <T : Any> rememberCopies(name: (T) -> String, mime: (T) -> String, 
     val one = rememberPlace("*/*", asked = asked) { u, down ->
         val x = all.firstOrNull()
         if (x == null) { unmake(c, u); a.say("It could not be saved. Try it once more.") } // the page was made anew meanwhile
-        else a.run { say(if (put(listOf(x)) { u } == 1) placed("Saved", down) else "It could not be saved.") }
+        else a.run { if (put(listOf(x)) { u } == 0) say("It could not be saved.") else if (down) saved(c, placed("Saved", true), u) else say("Saved") }
     }
     val many = rememberLauncherForActivityResult(OpenDocumentTree()) { t ->
         a.graph.lock.returned(t != null); val list = all
@@ -135,7 +143,7 @@ internal fun <T : Any> rememberCopies(name: (T) -> String, mime: (T) -> String, 
     fun folder() { a.graph.lock.trip(); try { many.launch(null) } catch (_: ActivityNotFoundException) { a.graph.lock.stayed(); a.say(NO_PLACE) } }
     if (where) WhereTo({ where = false }, ::folder) {
         val list = all
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) a.run { say(savedWords(put(list) { Downloads.make(c, name(it), mime(it)) }, list.size, true)) }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) a.run { val n = put(list) { Downloads.make(c, name(it), mime(it)) }; val words = savedWords(n, list.size, true); if (n > 0) saved(c, words) else say(words) }
     }
     return remember { Saver({ all = it; if (it.size == 1) one(name(it[0])) else if (Downloads.there) where = true else folder() }, { asked.value != null || where }) }
 }

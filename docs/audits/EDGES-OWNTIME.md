@@ -10,6 +10,7 @@ Area: choosing a day and a time, sliders, marks, menus, short notices, the list 
 | Closed by the cross or by Back after days and hours were moved | Nothing is changed, and the next opening begins with the old time | RIGHT | WhenTest.whoClosesItChangesNothing |
 | A time that is over | Days before today cannot be touched; an hour that is over is refused with a sentence, the sheet stays | RIGHT | WhenTest.whatIsOverIsNotTaken |
 | Open over midnight | "Today" becomes the new day; the old one can no longer be chosen | RIGHT | WhenTest.openOverMidnight |
+| The phone changes to another time zone while the sheet is open | The time on the new clock counts | RIGHT | WhenTest.anotherTimeZoneWhileItIsOpen |
 | Months: by the arrows, by a swipe, only looking | The choice stays until a day is touched | RIGHT | WhenTest.theMonthsPass |
 | The cord pulled slowly, touched beside its knot, at its end | One step for each value; after 59 comes 0 | NEW | WhenTest.aCordIsPulledAndTouched |
 | The button touched twice quickly | One reminder | RIGHT | WhenTest.touchedTwiceItIsOne |
@@ -63,6 +64,7 @@ Area: choosing a day and a time, sliders, marks, menus, short notices, the list 
 | Case | What happens now | Verdict | What was done |
 |---|---|---|---|
 | One file into the downloads | Without a window of Android, in the folder of the app | NEW | SavingTest.aFileGoesToTheDownloads |
+| It is opened from the notice; or the notice is left alone | With one app at once, with several our question; it goes after some seconds, later for whoever asked Android for more time | NEW | SavingTest.whatWasSavedIsOpenedAtOnce, SavingTest.theNoticeGoesByItself |
 | One file to another place, from the menu of a message | The menu was gone when Android's window answered, and nothing was saved | WRONG | SavingTest.aFileGoesToAnotherPlace |
 | Several files | Together, with one sentence | RIGHT | SavingTest.severalFilesGoTogether |
 | Writing fails half way | The half file is taken away, and nobody says it was saved | RIGHT | SavingTest.whatDoesNotBecomeWholeIsTakenAway |

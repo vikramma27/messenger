@@ -25,6 +25,7 @@ import app.relay.ui.WhereTo
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -74,6 +75,22 @@ class SavingTest {
         assertEquals("Download/${app.getString(R.string.app_name)}", v.getAsString(MediaStore.MediaColumns.RELATIVE_PATH)); assertEquals("paper deed.pdf", f.readText())
     }
 
+    private fun opened(): Intent { var i: Intent? = null; rule.holds("an app is opened") { i = shadowOf(rule.activity).nextStartedActivity ?: i; i != null }; return i!! }
+
+    /** The notice offers to open the file. */
+    @Test fun whatWasSavedIsOpenedAtOnce() {
+        neighbour(app, "org.cork", "Cork", Intent.ACTION_VIEW, type = "application/pdf")
+        comes("Here is the deed", "deed.pdf"); menu("Here is the deed", "Save to this phone"); rule.tap("In Downloads"); rule.see("Saved in Downloads"); rule.shot("saving/notice"); rule.tap("Open")
+        val i = opened(); assertEquals("org.cork", i.component!!.packageName); assertEquals("application/pdf", i.type); assertTrue("it may read the file", i.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
+        assertEquals("paper deed.pdf", app.contentResolver.openInputStream(i.data!!)!!.use { it.readBytes().decodeToString() }); rule.gone("Saved in Downloads")
+    }
+
+    /** Opening it is only an offer. */
+    @Test fun theNoticeGoesByItself() {
+        comes("Here is the deed", "deed.pdf"); menu("Here is the deed", "Save to this phone"); rule.tap("In Downloads"); rule.see("Saved in Downloads")
+        rule.mainClock.advanceTimeBy(6_000); rule.see("Saved in Downloads"); rule.mainClock.advanceTimeBy(3_000); rule.gone("Saved in Downloads"); assertNull(shadowOf(rule.activity).nextStartedActivity)
+    }
+
     /** Android's window answers when the menu of the message is long gone. */
     @Test fun aFileGoesToAnotherPlace() {
         comes("Here is the deed", "deed.pdf"); menu("Here is the deed", "Save to this phone"); rule.tap("Another place")
@@ -85,6 +102,7 @@ class SavingTest {
 
     @Test fun severalFilesGoTogether() {
         comes("Both papers", "one.pdf", "two.pdf"); menu("Both papers", "Save 2 files"); rule.tap("In Downloads"); rule.see("Saved 2 files in Downloads")
+        rule.tap("Open"); assertEquals("several are shown where they lie", android.app.DownloadManager.ACTION_VIEW_DOWNLOADS, opened().action)
         assertEquals(setOf("paper one.pdf", "paper two.pdf"), Drawer.files.values.map { it.second.readText() }.toSet())
     }
 

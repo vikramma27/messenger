@@ -132,6 +132,15 @@ class WhenTest {
         rule.work { until("planned") { e.tx { nextReminder() } == at(today.plusDays(1), 0, 30) } }
     }
 
+    /** Whoever travels with the sheet open means the time on the clock before them. */
+    @Test fun anotherTimeZoneWhileItIsOpen() {
+        val day = today.plusDays(3); ask(); rule.pick(day, 18, 45)
+        val berlin = at(day, 18, 45); rule.runOnUiThread { TimeZone.setDefault(TimeZone.getTimeZone("Asia/Kolkata")) }
+        rule.tap("Remind me "); rule.gone("When?"); val there = at(day, 18, 45)
+        assertEquals("three hours and a half, or four and a half", 4 * 3_600_000L + 1_800_000L, berlin - there)
+        rule.work { until("planned") { e.tx { nextReminder() } == there } }
+    }
+
     @Test fun theMonthsPass() {
         ask()
         rule.see(named("LLLLyyyy", today))

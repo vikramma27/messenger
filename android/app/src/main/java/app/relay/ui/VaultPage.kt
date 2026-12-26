@@ -368,7 +368,7 @@ private fun Inside(v: Vault, trips: Trips) {
     fun write(u: Uri, down: Boolean) {
         val x = out; out = null
         if (x == null || v.space == null) { unmake(c, u); a.say(LOCKED_MEANWHILE) } // locked and opened again, or the page was made anew meanwhile
-        else { busy = "Writing the copy…"; a.run({ a.say(placed("A readable copy is saved", down)) }) { try { withContext(Dispatchers.IO) { local { (c.contentResolver.openOutputStream(u, "w") ?: throw IOException()).use { o -> if (x.path != null) v.open(x).use { it.copyTo(o) } else o.write((x.title + "\n\n" + x.body).trim().encodeToByteArray()) } } } } catch (t: Exception) { if (t !is kotlinx.coroutines.CancellationException) withContext(Dispatchers.IO) { unmake(c, u) }; throw t } finally { busy = "" } } }
+        else { busy = "Writing the copy…"; a.run({ placed("A readable copy is saved", down).let { if (down) a.saved(c, it, u) else a.say(it) } }) { try { withContext(Dispatchers.IO) { local { (c.contentResolver.openOutputStream(u, "w") ?: throw IOException()).use { o -> if (x.path != null) v.open(x).use { it.copyTo(o) } else o.write((x.title + "\n\n" + x.body).trim().encodeToByteArray()) } } } } catch (t: Exception) { if (t !is kotlinx.coroutines.CancellationException) withContext(Dispatchers.IO) { unmake(c, u) }; throw t } finally { busy = "" } } }
     }
     DisposableEffect(trips) {
         val picked = { all: List<Uri> -> if (v.space != null) bring(all, false) else a.say(LOCKED_MEANWHILE) }; val made = ::write
