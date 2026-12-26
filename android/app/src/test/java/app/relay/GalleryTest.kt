@@ -28,6 +28,7 @@ import app.relay.core.Phone
 import app.relay.core.Relay
 import app.relay.core.befriend
 import app.relay.core.join
+import app.relay.ui.Page
 import app.relay.ui.PhoneBook
 import app.relay.ui.PhonePictures
 import app.relay.ui.Ways
@@ -167,6 +168,33 @@ class GalleryTest {
         rule.holds("the way to the camera") { shadowOf(rule.activity).nextStartedActivityForResult?.intent?.action in listOf(MediaStore.ACTION_IMAGE_CAPTURE, MediaStore.ACTION_VIDEO_CAPTURE) }
     }
 
+    @Test fun theTwentyFirstIsRefusedInWords() {
+        for (i in 10L..30L) shelf.put(i, 320, "Camera")
+        RuntimeEnvironment.setQualifiers("w800dp-h1280dp-notnight"); rule.activityRule.scenario.recreate()
+        allowPhotos(); gallery(); rule.holds("all of them") { count() >= 21 }
+        for (i in 0 until 21) pictures()[i].performClick()
+        rule.see("Up to 20 at once."); rule.see("20 of 20")
+    }
+
+    @Test fun aFileThatIsNoPictureGoesAsAFile() {
+        shelf.rows.clear(); shelf.rows += PhoneShelf.Row(1, 1, 0, "Camera", 0)
+        allowPhotos(); gallery(); rule.holds("it is listed") { count() == 1 }
+        pictures()[0].performClick(); rule.tap("Next")
+        rule.see("This phone cannot show this picture.")
+    }
+
+    @Test fun aPhoneWithoutPicturesOffersTheCamera() {
+        shelf.rows.clear(); allowPhotos(); gallery()
+        rule.see("Camera"); assertEquals(0, count())
+        rule.tap("Close"); rule.see("Message")
+    }
+
+    @Test fun aRightThatWasTakenAwayIsAskedForAgain() {
+        allowPhotos(); gallery(); rule.holds("nine") { count() == 9 }; rule.tap("Close")
+        shadowOf(app).denyPermissions(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO)
+        rule.tap("Attach"); rule.tap("Gallery"); rule.see("Show your photos here?")
+    }
+
     /** Ten thousand: the first ones are there at once, and only what is seen is made. */
     @Test fun tenThousandPicturesAreNotTenThousandLoads() {
         for (i in 10L..10_000L) shelf.rows += PhoneShelf.Row(i, 1, 320, "Camera", 0)
@@ -197,12 +225,12 @@ class GalleryTest {
     // ---- the address book
 
     @Test fun oneNumberOfTheAddressBookIsChosenInTheApp() {
-        rule.runOnUiThread { rule.activity.nav!!.go(app.relay.ui.Page.GiveCard(other.id)) }
+        rule.runOnUiThread { rule.activity.nav!!.go(Page.GiveCard(other.id)) }
         rule.tap("From your address book"); rule.see("Show your address book here?")
         assertNull(shadowOf(rule.activity).lastRequestedPermission)
         rule.shot("book-question")
         rule.tap("Show my address book"); answer(true)
-        rule.see("Guest"); rule.see("Player"); rule.shot("book-list")
+        rule.see("Guest"); rule.see("Player"); assertFalse("nothing to give", "Host" in rule.words()); rule.shot("book-list")
         rule.write("Name or number", "555 010"); rule.gone("Player"); rule.see("Guest")
         rule.tap("Guest"); rule.see("+1 555 0100"); rule.tap("+1 555 0102")
         rule.see("Check before sending"); rule.see("+1 555 0102")
@@ -212,7 +240,7 @@ class GalleryTest {
     }
 
     @Test fun whoKeepsTheAddressBookClosedGetsAndroidsWindow() {
-        rule.runOnUiThread { rule.activity.nav!!.go(app.relay.ui.Page.GiveCard(other.id)) }
+        rule.runOnUiThread { rule.activity.nav!!.go(Page.GiveCard(other.id)) }
         rule.tap("From your address book"); rule.tap("Use Android's window")
         rule.holds("Android's list") { shadowOf(rule.activity).nextStartedActivityForResult?.intent?.action == android.content.Intent.ACTION_PICK }
     }
@@ -225,7 +253,7 @@ class PhoneShelf : ContentProvider() {
     val made = AtomicInteger()
     lateinit var dir: File
     fun put(id: Long, width: Int, folder: String) { rows += Row(id, 1, width, folder, 0); file(width) }
-    private fun file(width: Int) = File(dir, "$width.jpg").also { f -> if (!f.exists()) f.outputStream().use { o -> Bitmap.createBitmap(width, 300, Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.HSVToColor(floatArrayOf(width * 7f % 360, 0.45f, 0.75f))) }.compress(Bitmap.CompressFormat.JPEG, 90, o) }
+    private fun file(width: Int): File = if (width == 0) File(dir, "none.jpg").apply { writeText("not a picture") } else File(dir, "$width.jpg").also { f -> if (!f.exists()) f.outputStream().use { o -> Bitmap.createBitmap(width, 300, Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.HSVToColor(floatArrayOf(width * 7f % 360, 0.45f, 0.75f))) }.compress(Bitmap.CompressFormat.JPEG, 90, o) }
         ImageDecoder.decodeBitmap(ImageDecoder.createSource(f)) } }
     override fun onCreate() = true
     override fun query(uri: Uri, projection: Array<out String>?, selection: String?, args: Array<out String>?, order: String?): Cursor {
@@ -246,11 +274,11 @@ class PhoneShelf : ContentProvider() {
     override fun update(uri: Uri, values: ContentValues?, selection: String?, args: Array<out String>?) = 0
 }
 
-/** The phone's address book: Guest has two numbers, one of them twice. */
+/** The phone's address book: Guest has two numbers, one of them twice; Host has none. */
 class PhoneNames : ContentProvider() {
     override fun onCreate() = true
     override fun query(uri: Uri, projection: Array<out String>?, selection: String?, args: Array<out String>?, order: String?): Cursor = MatrixCursor(projection ?: arrayOf("lookup", "display_name", "data1")).apply {
-        addRow(arrayOf("k1", "Guest", "+1 555 0100")); addRow(arrayOf("k1", "Guest", "+15550100")); addRow(arrayOf("k1", "Guest", "+1 555 0102")); addRow(arrayOf("k2", "Player", "+1 555 0177"))
+        addRow(arrayOf("k1", "Guest", "+1 555 0100")); addRow(arrayOf("k1", "Guest", "+15550100")); addRow(arrayOf("k1", "Guest", "+1 555 0102")); addRow(arrayOf("k2", "Player", "+1 555 0177")); addRow(arrayOf("k3", "Host", null))
     }
     override fun getType(uri: Uri): String? = null
     override fun insert(uri: Uri, values: ContentValues?): Uri? = null

@@ -28,7 +28,8 @@ def put(name):
     sh(f"am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d 'file://{far.replace(' ', '%20')}'", ok=False); time.sleep(3); return Image.open(local).convert('RGB')
 
 def pick(name):
-    """In Android's window: the newest one, or on phones without that window the file by its name."""
+    """The newest one in the app's own gallery, or in Android's window (the versions before the gallery); there on old phones the file by its name."""
+    if find('Show my photos') or any(re.match(r'Photo, ', n[2] or '') for n in nodes()): return album.chosen()
     end = time.time() + 25
     while time.time() < end:
         if any(re.match(r'(Photo|Media) taken', n[2] or '') for n in nodes()): return album.chosen()
@@ -57,3 +58,82 @@ def toold():
         print('  ', name, 'saved by the older app as', new, '|', [l for l in files.splitlines() if 'photo-' in l]); new or 'photo-' in files or bad.append(f'{name}: not saved')
         if '.bin' in files: bad.append(f'{name}: saved under a name no other app knows'); sh('rm -f /sdcard/Download/photo-*.bin')
     assert not bad, bad
+
+# ---- the app's own gallery and address book: STEPS="e2e:connect photos:gallery,people,copies"
+
+def many(n=10_000):
+    """[n] small pictures from three years, as a full phone has them: made here in forty kinds, and unpacked there with their days."""
+    import io, tarfile
+    kinds = []
+    for k in range(40):
+        im = Image.new('RGB', (640, 480), ((k * 53) % 200 + 30, (k * 97) % 180 + 40, (k * 31) % 190 + 30)); d = ImageDraw.Draw(im); r = random.Random(k)
+        for _ in range(14): x, y, s = r.randrange(640), r.randrange(480), r.randrange(40, 220); d.ellipse([x, y, x + s, y + s], fill=(r.randrange(256), r.randrange(256), r.randrange(256)))
+        b = io.BytesIO(); im.save(b, 'JPEG', quality=80); kinds.append(b.getvalue())
+    os.makedirs(album.MADE, exist_ok=True); pack = os.path.join(album.MADE, 'many.tar'); now = int(time.time())
+    with tarfile.open(pack, 'w') as t:
+        for i in range(n):
+            x = tarfile.TarInfo(f'{"Camera" if i % 5 else "Holiday"}/P{i:05}.jpg'); x.size = len(kinds[i % 40]); x.mtime = now - 3600 - i * 9400; t.addfile(x, io.BytesIO(kinds[i % 40]))
+    print('  ', n, 'pictures,', os.path.getsize(pack) // 1_000_000, 'MB'); adb('push', pack, '/data/local/tmp/many.tar', t=300); t0 = time.time()
+    sh('mkdir -p /sdcard/DCIM && cd /sdcard/DCIM && tar -xf /data/local/tmp/many.tar; rm /data/local/tmp/many.tar', t=900); scan(); end = time.time() + 900
+    while time.time() < end and (there := len(kept_names())) < n: print('  ', there, 'known to the phone', flush=True); time.sleep(10)
+    print('  ', len(kept_names()), 'pictures lie there after', round(time.time() - t0), 's')
+def kept_names(): return re.findall(r'_display_name=([^,\s]+)', sh('content query --uri content://media/external/images/media --projection _display_name', ok=False, t=120))
+def scan(): sh('content call --uri content://media --method scan_volume --arg external_primary', ok=False, t=900)
+
+def tiles(): return [n for n in nodes() if re.match(r'(Photo|Video, [\d:]+), ', n[2] or '')]
+def way(pkg, who):
+    home(pkg); tap(who, exact=True); time.sleep(1.5); tap('Attach', exact=True); time.sleep(1.2); album.press('Gallery'); time.sleep(1.5)
+
+def gallery():
+    """Ten thousand pictures in the app people get (A): asked in our own words, there at once, smooth under the finger, and sent in the order they were touched."""
+    many(); level = int(sh('getprop ro.build.version.sdk')); way(A, 'Contact'); see('Show your photos here?'); shot('own-1-our-words'); tap('Show my photos', exact=True); time.sleep(2); shot('own-2-androids-question')
+    assert e2e.maybe('Allow all', 6) or e2e.maybe('Allow', 3) or e2e.maybe('ALLOW', 3), words(); t = time.time()
+    while not tiles(): assert time.time() - t < 20, words()
+    print('   pictures are there after', round(time.time() - t, 1), 's (each look at the screen takes about one of them)'); time.sleep(3); shot('own-3-pictures')
+    def missed(pkg, act):
+        sh(f'dumpsys gfxinfo {pkg} reset'); act(); g = sh(f'dumpsys gfxinfo {pkg}'); n = int(re.search(r'Total frames rendered: (\d+)', g).group(1)); assert n >= 100, f'only {n} frames in {pkg}'
+        return 100 * int(re.search(r'Janky frames: (\d+)', g).group(1)) / n, n, re.search(r'50th percentile: (\S+)', g).group(1), re.search(r'95th percentile: (\S+)', g).group(1)
+    def flung():
+        for _ in range(8): emu.swipe(540, 1900, 540, 700, 120); time.sleep(.5)
+        for _ in range(8): emu.swipe(540, 700, 540, 1900, 120); time.sleep(.5)
+    flung(); here = missed(A, flung); shot('own-4-after-flinging'); sh('am start -W -a android.settings.SETTINGS', t=60); time.sleep(3); flung(); own = missed('com.android.settings', flung)
+    print('   frames missed in the gallery', here, 'in the settings of Android', own); emu.back(); e2e.front(A); time.sleep(2)
+    if not tiles(): way(A, 'Contact')
+    emu.swipe(540, 1900, 540, 700, 120); time.sleep(.3); knot = find('Through all pictures'); print('   the knot at the edge:', knot and knot[3])
+    if knot:
+        b = knot[3]; x, y = (b[0] + b[2]) // 2, (b[1] + b[3]) // 2; h = emu.high(); sh(f'input swipe {x} {y} {x} {int(h * .8)} 2500 & sleep 2; screencap -p /data/local/tmp/knot.png; wait'); adb('pull', '/data/local/tmp/knot.png', emu.OUT + 'own-5-the-knot.png'); time.sleep(2); shot('own-6-far-down')
+    way(A, 'Contact'); time.sleep(2); tap('All photos and videos'); time.sleep(2); shot('own-7-albums'); tap('Holiday'); time.sleep(3); shot('own-8-one-album')
+    for k in (4, 0, 2): album.at(tiles()[k])
+    see('3 of 20'); time.sleep(1); shot('own-9-chosen'); b = tiles()[1][3]; x, y = (b[0] + b[2]) // 2, (b[1] + b[3]) // 2; sh(f'input swipe {x} {y} {x} {y} 900'); time.sleep(3); shot('own-10-large'); see('Choose this one'); emu.back(); time.sleep(1)
+    see('3 of 20'); tap('Next', exact=True); see('1 of 3', 20); time.sleep(4); shot('own-11-send-page'); tap('Send', exact=True); time.sleep(8); shot('own-12-sent')
+    way(A, 'Contact'); time.sleep(2); new = '/sdcard/DCIM/Camera/new.png'; local = os.path.join(album.MADE, 'new.png'); Image.new('RGB', (900, 900), (250, 0, 250)).save(local); adb('push', local, new); scan(); time.sleep(6); p = Image.open(shot('own-13-a-new-one')).convert('RGB')
+    assert any(p.getpixel(((n[3][0] + n[3][2]) // 2, (n[3][1] + n[3][3]) // 2))[1] < 60 for n in tiles()[:3]), 'the picture taken a moment ago is not seen'
+    if level >= 34:
+        for r in ('READ_MEDIA_IMAGES', 'READ_MEDIA_VIDEO'): sh(f'pm revoke {A} android.permission.{r}')
+        sh(f'pm grant {A} android.permission.READ_MEDIA_VISUAL_USER_SELECTED'); time.sleep(1); way(A, 'Contact'); see('You let the app see some photos only.'); shot('own-14-only-some'); tap('Choose more', exact=True); time.sleep(3); shot('own-15-androids-choice'); emu.back(); time.sleep(1)
+    way(B, 'Local User'); see('Show your photos here?'); tap('Show my photos', exact=True); time.sleep(2); assert e2e.maybe('Don’t allow', 5) or e2e.maybe('Deny', 2) or e2e.maybe('DENY', 2), words(); time.sleep(3); shot('own-16-refused-androids-window')
+    assert not find('Show your photos here?') and not tiles(), words(); emu.back(); time.sleep(1); worst = max(0, here[0] - own[0]); assert worst <= 10, f'{worst:.1f} points more frames missed than in a list of Android itself'
+
+def people():
+    """A number from the phone's address book, chosen in the app."""
+    for i, (name, numbers) in enumerate({'Guest': ['+1 555 0100', '+1 555 0102'], 'Host': ['+1 555 0144'], 'Player': ['+1 555 0177']}.items()):
+        sh('content insert --uri content://com.android.contacts/raw_contacts --bind account_type:n: --bind account_name:n:'); own = max(map(int, re.findall(r' _id=(\d+)', sh('content query --uri content://com.android.contacts/raw_contacts --projection _id'))))
+        sh(f"content insert --uri content://com.android.contacts/data --bind raw_contact_id:i:{own} --bind mimetype:s:vnd.android.cursor.item/name --bind data1:s:'{name}'")
+        for x in numbers: sh(f"content insert --uri content://com.android.contacts/data --bind raw_contact_id:i:{own} --bind mimetype:s:vnd.android.cursor.item/phone_v2 --bind data1:s:'{x}' --bind data2:i:2")
+    home(A); tap('Contact', exact=True); time.sleep(1.5); tap('Attach', exact=True); time.sleep(1.2); album.press('Contact'); time.sleep(1.5); tap('From your address book'); see('Show your address book here?'); shot('book-1-our-words')
+    tap('Show my address book', exact=True); time.sleep(2); shot('book-2-androids-question'); assert e2e.maybe('Allow', 5) or e2e.maybe('ALLOW', 3), words(); see('Your address book'); see('Player'); shot('book-3-list')
+    tap('Guest', exact=True); time.sleep(1); shot('book-4-two-numbers'); tap('+1 555 0102'); see('Check before sending'); see('+1 555 0102'); shot('book-5-check'); tap('Send'); time.sleep(4); shot('book-6-sent')
+
+def copies():
+    """What arrives is laid into the phone's gallery, once it is switched on."""
+    e2e.myself(A); album.press('Settings'); time.sleep(1); album.press('Storage and data'); time.sleep(1.2); album.reach("Save to the phone's gallery"); shot('copies-1-off'); tap("Save to the phone's gallery", exact=True); time.sleep(1.5); e2e.maybe('Allow', 3) or e2e.maybe('ALLOW', 2); time.sleep(1); shot('copies-2-on')
+    was = kept(); put('Photo one.jpg'); mine = kept() - was; way(B, 'Local User'); pick('Photo one.jpg'); see('Add words', 40); time.sleep(2); tap('Send', exact=True); end = time.time() + 60
+    while time.time() < end and not (new := kept() - was - mine): time.sleep(2)
+    print('   laid there:', new, '|', sh("ls -l /sdcard/Pictures/*/", ok=False).splitlines()[-3:]); assert len(new) == 1 and 'webp' in next(iter(new))[1].lower(), new
+    home(A); tap('Contact', exact=True); time.sleep(4); tap('Photo'); time.sleep(3); tap('More', exact=True); time.sleep(1); shot('copies-3-large-menu'); tap('Reply', exact=True); time.sleep(3); shot('copies-4-reply')
+
+def huge():
+    """A picture of 100 megapixels, as the newest phones take them: it goes, and nothing runs out of memory."""
+    im = _photo().resize((12240, 8160)); os.makedirs(album.MADE, exist_ok=True); local = os.path.join(album.MADE, 'huge.jpg'); im.save(local, quality=88); print('  ', os.path.getsize(local) // 1_000_000, 'MB'); adb('push', local, '/sdcard/Pictures/huge.jpg', t=300); scan(); time.sleep(3)
+    way(A, 'Contact'); album.chosen(); see('Add words', 60); time.sleep(5); shot('huge-1-before-it-goes'); print('   the button says', [w for w in words() if w.startswith(('Standard', 'HD'))]); t = time.time(); tap('Send', exact=True); time.sleep(3)
+    home(B); tap('Local User', exact=True); see('Photo', 90); print('   it has arrived', round(time.time() - t), 's after the touch'); time.sleep(4); shot('huge-2-arrived')

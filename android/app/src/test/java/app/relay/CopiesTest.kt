@@ -110,6 +110,21 @@ class CopiesTest {
         assertTrue("only the one from before, once the chat is no longer hidden", album.rows.size <= 1)
     }
 
+    @Test fun aCopyStaysWhenItsMessageIsDeleted() {
+        rule.work { e.save { it.copy(saveMedia = e.now()) } }; val g = comes(colour(Color.RED))
+        rule.holds("laid there") { album.rows.size == 1 && !album.rows[0].pending }
+        rule.work { e.chats.delete(listOf(e.dao.message(g)!!), false) }; quiet()
+        assertEquals("the setting says so", 1, album.rows.size)
+    }
+
+    /** A backup brings the old pictures and the old setting: what lies in the phone's gallery already must not come a second time. */
+    @Test fun whatIsOlderThanTheAppHereIsNotCopied() {
+        val g = comes(colour(Color.RED))
+        rule.work { e.tx { message(g)!!.let { update(it.copy(at = it.at - 86_400_000)) } }; e.save { it.copy(saveMedia = e.now() - 2 * 86_400_000) } }; quiet()
+        assertEquals(0, album.rows.size)
+        comes(colour(Color.BLUE)); rule.holds("what is new goes") { album.rows.size == 1 }
+    }
+
     @Test fun aFullPhoneLeavesNothingCut() {
         rule.work { e.save { it.copy(saveMedia = e.now()) } }; album.full = true
         comes(colour(Color.RED)); quiet()

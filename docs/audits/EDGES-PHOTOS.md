@@ -1,0 +1,51 @@
+# Edge cases: photos, videos and contacts that are chosen, sent, saved and looked at
+
+Written on 27 December 2026 on branch `photos`. Paths are under `android/app/src/main/java/app/relay/`. Verdict: right / wrong / better possible.
+Tests: `PhotoWeightTest` (size and kind), `GalleryTest` (choosing), `CopiesTest` (saving, large look); phone steps in `scripts/device/photos.py`.
+
+## How a photo goes
+
+| Case | What happens now | Verdict | What was done |
+|---|---|---|---|
+| A photo of a camera | `ui/Attach.kt` image(): 2048 dots on the longer side as WebP; in HD up to 4096 | right | `howLargeAPictureGoes`, `aPhotoTakesClearlyLessRoomThanBefore` |
+| A photo that lies on its side in the file | stands upright, and says no place | right | `aTurnedPhotoStandsUprightAndSaysNoPlace` |
+| A page of the screen, a drawing | keeps every dot where that takes no more room than a photo | right | `aPageOfTheScreenStaysAsItIsToTheDot` |
+| A very long page | the shorter side keeps 1080 (HD 1440) dots, never more than 16 million altogether: the version before opens no more | right | `howLargeAPictureGoes`; step `photos:toold` |
+| GIF, WebP that moves | goes as it is, untouched | right | `aWebpThatMovesGoesAsItIsAndAStillOneAsAPhoto` |
+| Parts of the picture are nothing | on white, as before | right | `whatIsNothingInAPictureIsWhite` |
+| 100 megapixels | opened at the size it is sent in, never whole | right | step `photos:huge` |
+| The older app gets it | the type is written "image/WebP": it takes "image/webp" for one that moves | right | step `photos:toold` with the released 1.1.0 |
+| HD for one sending | the button goes back to what the setting says for the next one | right | `hdIsChosenForOneSendingAndTheNextStartsAsUsual`, `whoAlwaysSendsInHdStartsWithIt` |
+| The size on the button | was far too low for a photo with fine grain (253 kB said, 803 kB sent) | wrong | repaired: weighed from small pieces at their real size; `theSizeOnTheButtonIsAboutRight` |
+| Brighter lights of new phones (Ultra HDR) | the extra layer is not kept, as before | better possible | PHONE: only a phone that takes and shows such pictures could prove it |
+
+## Choosing
+
+| Case | What happens now | Verdict | What was done |
+|---|---|---|---|
+| First time | our own words, then Android's question | right | `ourOwnWordsComeBeforeAndroidsQuestion` |
+| Refused, to us or to Android | Android's window at once, now and later; the way back is in Settings, Storage and data | right | `whoSaysNoGetsAndroidsWindowNowAndLater` |
+| Only some photos (Android 14 and later) | a line says so, "Choose more" opens Android's choice | right | `onlySomePhotosWithAWayToMore` |
+| The right is taken away while the app is closed | asked again in our words | right | `aRightThatWasTakenAwayIsAskedForAgain` |
+| A picture taken while the gallery is open | appears by itself, the choice stays | right | `aNewPictureAppearsByItselfAndADeletedOneGoes` |
+| A chosen picture is deleted elsewhere | leaves the choice, the numbers close up | right | `aNewPictureAppearsByItselfAndADeletedOneGoes` |
+| More than twenty | the twenty-first is refused in words | right | `theTwentyFirstIsRefusedInWords` |
+| Ten thousand pictures | the first three hundred are shown at once, small pictures only for what is seen | right | `tenThousandPicturesAreNotTenThousandLoads`; step `photos:gallery` |
+| A file the phone lists and cannot open | a sign instead of the picture; the send page says it goes as a file | right | `aFileThatIsNoPictureGoesAsAFile` |
+| The phone has no pictures | says so; with a camera the tile alone | right | `aPhoneWithoutPicturesOffersTheCamera` |
+| A number twice in the address book, from two accounts | stands there once | right | `oneNumberOfTheAddressBookIsChosenInTheApp` |
+| A contact with several numbers | unfolds, and one is chosen | right | `oneNumberOfTheAddressBookIsChosenInTheApp` |
+| A contact without a number | is not listed: there is nothing to give | right | `oneNumberOfTheAddressBookIsChosenInTheApp` |
+
+## Saving what arrives, and the large look
+
+| Case | What happens now | Verdict | What was done |
+|---|---|---|---|
+| Not switched on | nothing leaves the app | right | `nothingIsLaidThereUnlessItIsWanted` |
+| View once, disappearing | never copied | right | `whatArrivesFromNowOnIsLaidThereOnce`, `aHiddenChatAndWhatDisappearsStayInTheApp` |
+| Hidden chat | only when switched on for that chat itself | right | `aHiddenChatAndWhatDisappearsStayInTheApp` |
+| The phone is full while it is written | nothing cut stays; it is not tried again before the next start | right | `aFullPhoneLeavesNothingCut` |
+| A backup brings old pictures back | not copied again: only what is newer than the app on this phone | right | `whatIsOlderThanTheAppHereIsNotCopied` |
+| The message is deleted later | the copy stays, and the setting says so | right | `aCopyStaysWhenItsMessageIsDeleted` |
+| Reply from the large look | the chat opens with the picture quoted; not offered where nothing can be written | right | `aPictureIsAnsweredFromItsLargeLook` |
+| GIF in the large look | moves, unless less movement is wanted | right | `aGifMovesInItsLargeLook` |

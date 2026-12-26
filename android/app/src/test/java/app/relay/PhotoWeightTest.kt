@@ -160,6 +160,13 @@ class PhotoWeightTest {
         assertEquals("image/WebP", goes(Uri.fromFile(still)).first.mime)
     }
 
+    @Test fun whatIsNothingInAPictureIsWhite() {
+        val b = Bitmap.createBitmap(300, 200, Bitmap.Config.ARGB_8888).apply { Canvas(this).drawRect(0f, 0f, 100f, 200f, Paint().apply { color = Color.RED }) }
+        val seen = open(goes(keep("cut.png", b)).second)
+        assertEquals("on white, never on black", Color.WHITE, seen.getPixel(200, 100) or 0x030303)
+        assertTrue("what is there stays", Color.red(seen.getPixel(50, 100)) > 240 && Color.blue(seen.getPixel(50, 100)) < 16)
+    }
+
     // ---- HD for one sending
 
     private fun pick(u: Uri) {

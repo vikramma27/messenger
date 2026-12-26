@@ -226,7 +226,7 @@ fun rememberGallery(most: Int = 1, films: Boolean = false, onCamera: (() -> Unit
         lock.returned(true) // the question belongs to this app, whatever the answer is
         if (Ways.sight(c) != PhotoSight.NONE) shown = true else { Ways.refuse(c, Ways.PHOTOS, true); androids() }
     }
-    if (asks) AskSight(Bare.FRAMES, "Show your photos here?", "Then you choose in this app: with albums, in your order, and a large look when you hold one. Your photos stay on this phone; only what you send leaves it, encrypted. Android asks you next.",
+    if (asks) AskSight(Bare.FRAMES, "Show your photos here?", "Then you choose in this app: with albums, in your order, and a large look when you hold one. Your photos stay on this phone; only what you send leaves it. Android asks you next.",
         "Show my photos", { asks = false; none() }, { asks = false; Ways.refuse(c, Ways.PHOTOS, true); androids() }) { asks = false; lock.trip(); right.launch(Ways.photoRights) }
     if (shown) GallerySheet(most, films, shoot?.let { s -> { shown = false; s() } }, { shown = false; none() }) { shown = false; got(it) }
     return remember { Gallery({ if (Ways.refused(c, Ways.PHOTOS)) androids() else if (Ways.sight(c) == PhotoSight.NONE) asks = true else shown = true }, { asks || shown }) }
