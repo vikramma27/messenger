@@ -8,6 +8,7 @@ from emu import adb, sh, shot, words, tap, see, find, write, back
 from e2e import A, B, front, home, pid
 
 NEW = e2e.REL
+OLD_SECOND = False # whether B really has an older app
 FOLDER = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'older'))
 
 def fetch(run):
@@ -15,6 +16,7 @@ def fetch(run):
     got = [subprocess.run(['gh', 'run', 'download', run, '-n', part, '-D', os.path.join(FOLDER, part)], timeout=300).returncode == 0 for part in ('app', 'app-second')]
     assert got[0], f'the app of the build {run} is no longer there'
     e2e.REL = os.path.join(FOLDER, 'app', 'app-x86_64.apk')
+    global OLD_SECOND; OLD_SECOND = got[1]
     if got[1]: e2e.DBG = os.path.join(FOLDER, 'app-second', 'app-x86_64-debug.apk')
     else: print('the second app of that build is no longer there: B has the newest one from the start') # old and new still talk to each other, before the update
     print('the older apps are of the build', run)
@@ -40,6 +42,7 @@ def update():
 def far():
     """After update: the new app sends a file that only goes straight from phone to phone. The older app cannot do that: it reads what to do, in
     plain words, and shows no file that would never come. Both go on talking."""
+    assert OLD_SECOND, 'B has no older app: take a build that still has its second app (app-second), this visit would prove nothing'
     size = 120_000_000
     sh(f'head -c {size} /dev/urandom > /sdcard/Download/archive.zip; content call --uri content://media --method scan_volume --arg external_primary', t=300)
     home(A); tap('Contact', exact=True); time.sleep(1.5); tap('Attach', exact=True); time.sleep(1.2); e2e.down('Document', exact=True); tap('Document', exact=True); time.sleep(3)
