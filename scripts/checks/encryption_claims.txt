@@ -6,6 +6,7 @@ Incoming voice call · Encrypted | the same
 Encrypted \u00b7  | the same
 Good connection · Encrypted | the same
 Voice and video calls go straight from phone to phone, encrypted. | the same; a relay passes on what it cannot read
+when two phones cannot reach each other directly, or when you hide your internet address, the call goes through a relay. ExpressTURN is asked at every call, so it sees your internet address and when you call, also when the call then goes straight from phone to phone. Metered only helps voice calls that find no other way. What is said and shown stays encrypted between the phones: a relay passes on what it cannot read. | DTLS-SRTP between the phones, keys through the encrypted chat; a relay gets sealed packets (CallTest, run 52006652456)
  · Encrypted | the head of a chat: the Signal protocol (SessionsTest, SafetyTest)
 Encrypted | the same
 A readable copy leaves the encryption | a warning: saving outside

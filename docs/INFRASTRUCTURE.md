@@ -8,6 +8,7 @@
 | Map pictures and place search | OpenStreetMap, only when "Maps" is on | nothing |
 | A person's own encrypted copy | Google Drive, only when that person switches it on | that person's Google account |
 | Waking a phone | Google's Firebase Cloud Messaging, only an empty signal | the Maintainer's free Firebase project (secrets `FCM_KEY`, `GOOGLE_SERVICES`) |
+| Calls between phones that cannot reach each other | ExpressTURN (free plan, 1,000 GB a month), and for voice calls a small reserve at Metered (free plan, 500 MB a month) | the Maintainer's free accounts, no card (secrets `EXPRESSTURN_USERNAME`, `EXPRESSTURN_PASSWORD`, `METERED_SECRET_KEY`) |
 
 There is no other server: no machine at home, no database server, no media server, no domain needed. The service answers on a `workers.dev` address that is written into `brand.properties` and built into the app.
 
