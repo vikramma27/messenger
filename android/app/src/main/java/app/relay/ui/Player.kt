@@ -166,12 +166,12 @@ class DevicePlayback(private val open: () -> SeekableByteChannel, w: Int = 0, h:
         p.setOnPreparedListener { ready = true; length = it.duration.toLong().coerceAtLeast(0); if (wanted) play() }
         p.setOnVideoSizeChangedListener { _, x, y -> if (x > 0 && y > 0) aspect = x.toFloat() / y }
         p.setOnCompletionListener { if (!loop) { playing = false; ended = true; at = length } }
-        p.setOnErrorListener { _, _, _ -> failed = true; playing = false; true }
+        p.setOnErrorListener { _, what, more -> android.util.Log.w("play", "error $what $more"); failed = true; playing = false; true }
         runCatching {
             p.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MOVIE).build())
             if (awake != null) p.setWakeMode(awake, android.os.PowerManager.PARTIAL_WAKE_LOCK)
             p.setDataSource(src); p.prepareAsync()
-        }.onFailure { failed = true }
+        }.onFailure { android.util.Log.w("play", "not opened: ${it.javaClass.simpleName}"); failed = true }
     }
 
     override fun play() {
