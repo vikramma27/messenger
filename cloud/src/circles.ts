@@ -88,8 +88,8 @@ export interface Cast {
   parts: Record<string, [string, string]>;
   /** Seated, but not in the group as the sender knows it: they get nothing. */
   skip: Set<string>;
-  /** Who is named or answered: woken at once. */
-  call: Set<string>;
+  /** Whether it may wake a sleeping phone, as with every other message (0 never). Whom it names, only the phones know. */
+  wake: number;
   /** Sent before, and no answer came. */
   again: boolean;
 }
@@ -259,7 +259,7 @@ export class Circles {
     }
     const c: Cast = {
       circle: o.str("c"), version: o.int("v"), guid, body: o.bytes("body"), parts,
-      skip: new Set(names(o.arr("skip"), this.h.cfg.circleMax)), call: new Set(names(o.arr("call"), this.h.cfg.circleMax)), again: o.bool("again"),
+      skip: new Set(names(o.arr("skip"), this.h.cfg.circleMax)), wake: o.has("wake") ? o.int("wake") : 1, again: o.bool("again"),
     };
     if (!ID.test(c.circle) || c.body.length === 0 || c.body.length > 256 << 10 || guid.length < 8 || guid.length > 64) throw bad("cast");
     return c;
@@ -328,13 +328,13 @@ export class Circles {
       if (!this.h.tell(ws, part ? whole(part) : text) || this.h.quiet(ws)) away.push(k);
       else given.push({ k, ws });
     }
-    this.wake(c, away, x.call, account);
+    if (x.wake > 0) this.wake(c, away, account);
     if (given.length === 0) return null;
     return new Promise((done) => setTimeout(() => {
       try {
         const late = given.filter(({ k }) => c.place(k) < ts);
         for (const { ws } of late) this.h.dead(ws);
-        this.wake(c, late.map((g) => g.k), x.call, account);
+        if (x.wake > 0) this.wake(c, late.map((g) => g.k), account);
       } catch (e) {
         fault("circle", e);
       }
@@ -440,15 +440,15 @@ export class Circles {
 
   // ---- waking
 
-  private wake(c: Circle, away: string[], call: Set<string>, sender: string): void {
+  private wake(c: Circle, away: string[], sender: string): void {
     if (!this.h.waker.on || away.length === 0) return;
-    const named = away.filter((k) => call.has(owner(k))).slice(0, AT_ONCE);
-    const rest = away.filter((k) => !named.includes(k));
-    const now = named.length + rest.length <= AT_ONCE ? away : named;
-    for (const k of now) this.h.waker.want(...split(k), 1, sender);
-    if (now === away || c.wakeAt > 0) return; // a wave that is on its way looks once more at its end
+    if (away.length <= AT_ONCE) {
+      for (const k of away) this.h.waker.want(...split(k), 1, sender);
+      return;
+    }
+    if (c.wakeAt > 0) return; // a wave that is on its way looks once more at its end
     this.refill(c);
-    this.next(c, rest.length);
+    this.next(c, away.length);
   }
 
   private refill(c: Circle): void {

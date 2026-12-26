@@ -107,9 +107,9 @@ describe("a message in a large group, one copy for all", () => {
           await each(away, async (p) => { await p.connect(); await p.next("idle"); read(p, ts); p.close(); await p.closed(); });
           sender.frame({ t: "marks", c: ROUND });
           assert.equal(Object.keys((await sender.next("marks")).raw.read).length, n - 1);
-          await new Promise((r) => setTimeout(r, 2500));
+          // Counted to the end: also that its place is written down and the one copy deleted.
+          for (const end = Date.now() + 40_000; (await s.stats() as unknown as { casts: number }).casts > 0; ) { assert.ok(Date.now() < end, "it was not deleted"); await new Promise((r) => setTimeout(r, 200)); }
         }));
-        assert.equal((await s.stats() as unknown as { casts: number }).casts, 0);
         console.log("GROUPMETER", JSON.stringify({ name: `circle of ${n}: all of it`, ...sum }));
         assert.ok(sum.rowsWritten <= 40, `${sum.rowsWritten} rows written`);
         g.wakes.length = 0;

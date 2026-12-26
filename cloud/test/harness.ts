@@ -188,6 +188,8 @@ export class Phone {
   header = new Headers();
   ws?: WebSocket;
   private frames: any[] = [];
+  /** Every frame with messages for many since it connected: [next] takes away what came before the frame it waits for. */
+  private many: any[] = [];
   private waiting: (() => void)[] = [];
   closeCode: number | null = null;
   /** Confirms every message at once, as the app does. */
@@ -291,6 +293,7 @@ export class Phone {
     const ws = new (WebSocket as unknown as new (u: string, o: unknown) => WebSocket)(url, { headers: { Authorization: `Bearer ${this.tok}` } });
     this.ws = ws;
     this.frames = [];
+    this.many = [];
     this.closeCode = null;
     ws.addEventListener("message", (e) => {
       if (this.ws !== ws) return;
@@ -301,6 +304,7 @@ export class Phone {
         return; // "pong"
       }
       if (this.eager && f.t === "msgs") this.ack(f.msgs.filter((m: any) => m.id));
+      if (f.t === "casts") this.many.push(f);
       if (this.eager && f.t === "casts") this.placed(f.c, f.to);
       this.frames.push(f);
       this.waiting.splice(0).forEach((f) => f());
@@ -376,11 +380,11 @@ export class Phone {
   }
 
   /** One message for all in a circle, over the live connection when there is one. */
-  async cast(circle: string, guid: string, text: string, o: { parts?: Record<string, string>; skip?: Phone[]; call?: Phone[]; again?: boolean; envelopes?: unknown[]; blobs?: string[]; version?: number } = {}): Promise<any> {
+  async cast(circle: string, guid: string, text: string, o: { parts?: Record<string, string>; skip?: Phone[]; wake?: number; again?: boolean; envelopes?: unknown[]; blobs?: string[]; version?: number } = {}): Promise<any> {
     const q = {
       guid, envelopes: o.envelopes ?? [], blobs: o.blobs ?? [],
       cast: {
-        c: circle, v: o.version ?? this.versions[circle] ?? 0, body: b64(Buffer.from(text)), skip: (o.skip ?? []).map((p) => p.account), call: (o.call ?? []).map((p) => p.account), again: o.again ?? false,
+        c: circle, v: o.version ?? this.versions[circle] ?? 0, body: b64(Buffer.from(text)), skip: (o.skip ?? []).map((p) => p.account), wake: o.wake ?? 1, again: o.again ?? false,
         parts: Object.fromEntries(Object.entries(o.parts ?? {}).map(([k, v]) => [k, ["msg", b64(Buffer.from(v))]])),
       },
     };
@@ -394,9 +398,9 @@ export class Phone {
     return a;
   }
 
-  /** What came for all in a circle so far, as "text" or "text+part", without waiting. */
+  /** What came for all in a circle since it connected, as "text" or "text+part", without waiting. */
   casts(circle: string): string[] {
-    return this.frames.filter((f) => f.t === "casts" && f.c === circle).flatMap((f) => f.list).map((m: any) => Buffer.from(m.body, "base64").toString() + (m.part ? `+${Buffer.from(m.part[1], "base64").toString()}` : ""));
+    return this.many.filter((f) => f.c === circle).flatMap((f) => f.list).map((m: any) => Buffer.from(m.body, "base64").toString() + (m.part ? `+${Buffer.from(m.part[1], "base64").toString()}` : ""));
   }
 
   /** What has arrived so far, as text, without waiting. */

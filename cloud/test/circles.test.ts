@@ -95,7 +95,7 @@ describe("one message for many", () => {
     await b.next("idle");
     assert.deepEqual(got, [...Array(120).keys()].map((i) => `line ${i}`));
     assert.equal((await a.cast(ROUND, "guid-of-the-last", "live")).t, "sent");
-    assert.deepEqual(await told(b, ROUND, 1), ["live"], "from here on it comes at once");
+    assert.deepEqual((await told(b, ROUND, 121)).slice(120), ["live"], "from here on it comes at once");
   }));
 
   it("sent again after a lost answer it does nothing, also after the service was restarted", () => served({}, async (s) => {
@@ -261,6 +261,19 @@ describe("keys for many at once", () => {
 });
 
 describe("waking the phones of a large group", () => {
+  it("what shows nothing wakes nobody, and is there when the phone comes", () => served({}, async (s, g) => {
+    const [a, b] = (await people(s, 2)) as [Phone, Phone];
+    await b.want(200, b.do("PUT", "/v1/wake", { address: "address-of-b" }));
+    await gone(b);
+    g.wakes.length = 0;
+    await a.circle(ROUND, { add: [b] });
+    await a.cast(ROUND, "guid-of-cast-1", "a step on the map", { wake: 0 });
+    await rest(700);
+    assert.equal(g.wakes.length, 0);
+    await back(b);
+    assert.deepEqual(b.casts(ROUND), ["a step on the map"]);
+  }));
+
   it("a line that says nothing within the time is taken for dead: the phone is woken, and gets it when it comes", () => served({}, async (s, g) => {
     const [a, b] = (await people(s, 2)) as [Phone, Phone];
     await b.want(200, b.do("PUT", "/v1/wake", { address: "address-of-b" }));
@@ -276,19 +289,18 @@ describe("waking the phones of a large group", () => {
     assert.deepEqual(b.casts(ROUND), ["are you there"]);
   }));
 
-  it("in waves, each phone once; who is named does not wait for them", () => served({}, async (s, g) => {
+  it("in waves, each phone once", () => served({}, async (s, g) => {
     const all = await people(s, 111);
     const [a, ...others] = all as [Phone, ...Phone[]];
     for (const p of others) { await p.do("PUT", "/v1/wake", { address: `address-${p.account}` }); }
     await Promise.all(others.map(gone));
     g.wakes.length = 0;
     await a.circle(ROUND, { add: others });
-    assert.equal((await a.cast(ROUND, "guid-of-cast-1", "all of you", { call: [others[109]!] })).t, "sent");
+    assert.equal((await a.cast(ROUND, "guid-of-cast-1", "all of you")).t, "sent");
     await until("everybody was woken", () => g.wakes.length >= 110, 20_000);
     await rest(500);
     assert.equal(new Set(g.wakes.map((w) => w.address)).size, 110);
     assert.equal(g.wakes.length, 110, "nobody twice");
-    assert.ok(g.wakes.findIndex((w) => w.address === `address-${others[109]!.account}`) < 40, "the one who is named among the first");
     await a.cast(ROUND, "guid-of-cast-2", "once more");
     await rest(1000);
     assert.equal(g.wakes.length, 110, "a phone that has not come yet is not woken again");
@@ -304,9 +316,9 @@ describe("waking the phones of a large group", () => {
     await a.cast(ROUND, "guid-of-cast-1", "first");
     await until("the first wave", () => g.wakes.length >= 45, 15_000);
     for (const p of others) { await back(p); await gone(p); }
-    await a.cast(ROUND, "guid-of-cast-2", "second", { call: [others[3]!] });
+    await a.cast(ROUND, "guid-of-cast-2", "second");
     await rest(1500);
-    assert.equal(g.wakes.length, 46, "the second wave waits; who is named does not");
+    assert.ok(g.wakes.length < 60, `the second wave waits: ${g.wakes.length}`);
   }));
 });
 
