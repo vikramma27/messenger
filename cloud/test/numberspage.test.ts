@@ -64,9 +64,10 @@ describe("the numbers page in a browser", { skip: CHROME ? false : "no Chrome he
   ]);
   /** Opens the page anew; with a hash it is the owner's link. */
   const open = async (hash = `#${KEY}`): Promise<void> => {
+    await run("window.before = true"); // the page that is left, and the empty one between, are complete and not busy too
     await cmd("Page.navigate", { url: "about:blank" });
     await cmd("Page.navigate", { url: `${base}/numbers${hash}` });
-    await until("document.readyState === 'complete' && !document.querySelector('[aria-busy]')");
+    await until("!window.before && location.pathname === '/numbers' && document.readyState === 'complete' && !document.querySelector('[aria-busy]')");
   };
   const fresh = async (hash?: string): Promise<void> => {
     await cmd("Storage.clearDataForOrigin", { origin: base, storageTypes: "all" });
