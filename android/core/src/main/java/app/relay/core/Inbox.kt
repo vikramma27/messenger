@@ -134,6 +134,7 @@ internal class Inbox(private val e: Engine) {
             is Resend -> resend(d, b)
             is Want -> with(e.finder) { wanted(m.id, d.fromDevice, null, null, b) }
             is Have -> with(e.finder) { found(m.id, d.fromDevice, b) }
+            is Hand -> with(e.straight) { heard(m.id, d.fromDevice, null, null, b) }
             is GroupState -> groupState(m, d.from, true, p.group ?: return, b, d.ts)
             else -> p.chat?.let { chat ->
                 if (p.group == null && contact(chat) == null && chat != m.id) return
@@ -187,7 +188,7 @@ internal class Inbox(private val e: Engine) {
                 val extra = if (b.mentions.isEmpty() && link == null) "" else json.encodeToString(Extra.serializer(), Extra(b.mentions, link))
                 if (insert(MessageKind.TEXT, b.text, extra, b.reply?.let { json.encodeToString(Quote.serializer(), it) }.orEmpty(), b.timer, b.forwarded, mention)) {
                     b.files.take(MAX_FILES).forEach { f ->
-                        val id = add(f.row(p.id))
+                        val id = add(f.row(p.id).let { if (Straight.marked(it.blob)) it.copy(blob = Straight.mark(from, device)) else it })
                         if (mine && f.once) with(e.media) { letGo(f.blob) } else after { e.media.offer(id) } // what one sent to be seen once is not seen on one's other phones
                     }
                 }
@@ -296,6 +297,7 @@ internal class Inbox(private val e: Engine) {
             is GroupDoor -> with(e.joins) { door(chat, from, b) }
             is Want -> with(e.finder) { wanted(from, device, chat, p.group, b) }
             is Have -> with(e.finder) { found(from, device, b) }
+            is Hand -> with(e.straight) { heard(from, device, chat, p.group, b) }
             else -> Unit // belongs elsewhere, or a trick
         }
     }

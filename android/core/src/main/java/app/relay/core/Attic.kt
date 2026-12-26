@@ -23,7 +23,7 @@ import javax.crypto.spec.SecretKeySpec
 
 /** A place of the person's own in the cloud: files that nobody but this app sees there. Google Drive on a phone, a plain folder in the tests. */
 interface Shelf {
-    /** [print]: the fingerprint of the bytes that lie there, SHA-256 as in [FileRow.hash], worked out by the place itself. Empty: it says none, and nobody relies on the file. */
+    /** [print]: the fingerprint of the bytes that lie there, SHA-256 as in [FileRow.hash], worked out by the place itself or from what was read back from there. Empty: nobody knows it, and nobody relies on the file. */
     data class Item(val id: String, val name: String, val size: Long, val print: String = "")
     /** Bytes in use there, by everything the person keeps there, and how many there may be. Null: no limit is known. */
     data class Room(val used: Long, val all: Long?)
@@ -39,6 +39,8 @@ interface Shelf {
      * lies there at this moment, asked anew; null when it is gone or was thrown away.
      */
     suspend fun pin(id: String): Item?
+    /** What lies there, when [list] could not say its fingerprint: that can mean to read all of it. Null: it is gone. A place that has nothing to add gives [item] back. */
+    suspend fun read(item: Item): Item? = item
     /** How full the place is, or null when it does not say. */
     suspend fun room(): Room? = null
 }
@@ -225,6 +227,12 @@ class Attic(private val e: Engine) {
             good[f.hash] = up
             e.tx { put(Kv(HAS + f.hash, n.encodeToByteArray())) }
             plan.lying.named(n).filter { it.id != up.id }.forEach { s.drop(it.id) } // the damaged one it takes the place of
+        }
+        // What nobody knows the fingerprint of may be damaged there. It is read once; if it is not what it should be, it is laid down anew the next time.
+        for ((hash, i) in good.filterValues { it.print.isEmpty() }) {
+            if (!more()) { stopped = true; break }
+            val now = s.read(i)
+            if (now?.print == hash) good[hash] = now else if (now == null || now.print.isNotEmpty()) { good -= hash; stopped = true }
         }
         there = Lying(good.values.toList()); looked = e.now()
         val room = try { s.room() } catch (x: CancellationException) { throw x } catch (_: IOException) { null }
