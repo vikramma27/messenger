@@ -1,5 +1,5 @@
 """Two people on two phones: two emulators on one computer, the same app on both, each with its own person before the camera.
-STEPS="two:call,table,play,states,end" python3 two.py. On one phone Android holds one of two calls, so only this shows a call as it is."""
+STEPS="two:call,table,play,states,end" python3 two.py; two:spare,call,weak,wifi for "Video only on Wi-Fi" and a weak line. On one phone Android holds one of two calls, so only this shows a call as it is."""
 import os, sys, threading, time, traceback
 import emu, e2e
 from emu import sh, see, tap, shot, words, find, back, nodes
@@ -80,6 +80,41 @@ def call():
     time.sleep(14); pair('two-2-call'); on(2); bars(); on(1); bars(); pair('two-2-call-buttons')
     knob('More', 'Play a game together'); pair('two-3-more'); print('more:', words()[:16])
     time.sleep(6); pair('two-3-more-later'); see('Play a game together', 5, True) # it stays until it is closed
+def _until(n, text, seconds, there=True):
+    """Waits until phone [n] shows [text], or shows it no longer; says how long that took."""
+    on(n); t = time.time()
+    while time.time() - t < seconds:
+        w = words()
+        if any(text in x for x in w) == there: print(f'phone {n}: "{text}"', 'there' if there else 'gone', 'after', round(time.time() - t), 's', flush=True); return
+        assert not any('Call ended' in x for x in w), f'the call itself ended: {w}'
+        time.sleep(1)
+    raise AssertionError(f'phone {n}, {seconds} s: "{text}" {"never came" if there else "stayed"}: {words()}')
+def weak():
+    """A quarter of what the first phone sends in the call is lost on the way: its picture rests, both are told, the voices go on; on a good line it comes back by itself."""
+    on(1); back(); emu.adb('root', ok=False); time.sleep(4); assert 'uid=0' in sh('id', ok=False), 'no root here: no weak line can be made'
+    loss = 'OUTPUT -p udp ! --dport 53 -m statistic --mode random --probability 0.25 -j DROP'
+    try:
+        sh(f'iptables -I {loss}; ip6tables -I {loss}'); print(sh('iptables -L OUTPUT -v -n | head -4'), flush=True)
+        _until(2, 'Weak connection, picture paused', 90); pair('two-weak-1-rests'); _until(1, 'but your picture is paused', 20); print(sh('iptables -L OUTPUT -v -n | head -4'), flush=True)
+        time.sleep(20); pair('two-weak-2-stays'); _until(2, 'Weak connection, picture paused', 5)
+    finally: on(1); sh(f'iptables -D {loss}; ip6tables -D {loss}', ok=False)
+    _until(2, 'picture paused', 120, there=False); time.sleep(4); pair('two-weak-3-back'); time.sleep(25); pair('two-weak-4-whole')
+def spare():
+    """The first phone wants video only on Wi-Fi; chosen before the call."""
+    on(1); e2e.section(A, 'Calls'); e2e.down('Video only on Wi-Fi'); tap('Video only on Wi-Fi'); time.sleep(1); pair('two-wifi-1-chosen')
+def wifi():
+    """Off the Wi-Fi the call goes on with the voices, back on it both pictures come by themselves."""
+    on(1)
+    try:
+        sh('svc wifi disable'); end = time.time() + 60
+        while time.time() < end and not any('Video only on Wi-Fi' in x for x in words()): time.sleep(1)
+        pair('two-wifi-2-mobile'); time.sleep(12); pair('two-wifi-3-voices'); assert any('Video only on Wi-Fi' in x for x in words()), words(); assert not any('Call ended' in x for x in words()), 'the call broke'
+        _until(2, 'without video now', 30)
+    finally: on(1); sh('svc wifi enable')
+    end = time.time() + 90
+    while time.time() < end and any('Video only on Wi-Fi' in x for x in words()): time.sleep(1)
+    _until(2, 'without video now', 60, there=False); time.sleep(6); pair('two-wifi-4-back'); on(1); assert not any('Video only on Wi-Fi' in x or 'Call ended' in x for x in words()), words()
+
 def table():
     on(1); tap('Play a game together'); time.sleep(1.2); pair('two-4-choice'); tap('Homeward', exact=True); time.sleep(3); pair('two-5-asked')
     on(2); see('Join', 40, True); tap('Join', exact=True); time.sleep(1.5); pair('two-6-sits'); time.sleep(5); pair('two-7-table'); faces('at the table')

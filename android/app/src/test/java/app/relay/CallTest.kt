@@ -731,6 +731,27 @@ class CallTest {
         assertTrue(a.studio.camera && a.call!!.camera)
     }
 
+    @Test fun theCameraComesBackOnlyAfterTheHoldAndOnWifi() {
+        runBlocking { a.phone.e.save { it.copy(callWifi = true) } }
+        connect(video = true)
+        a.calls.watched = true
+        a.phone.e.media.metered = { true }
+        pass("the camera stops", 30, 500) { !a.studio.camera }
+        a.calls.hold(true)
+        a.phone.e.media.metered = { false }
+        pass("Wi-Fi is noticed", 30, 500) { !a.call!!.offWifi }
+        assertFalse("on hold nobody is filmed", a.studio.camera)
+        a.calls.hold(false)
+        assertTrue(a.studio.camera && a.call!!.camera)
+        a.calls.hold(true)
+        a.phone.e.media.metered = { true }
+        pass("mobile data is noticed", 30, 500) { a.call!!.offWifi }
+        a.calls.hold(false)
+        assertFalse(a.studio.camera); assertEquals(ON_WIFI, a.call!!.note)
+        a.phone.e.media.metered = { false }
+        pass("and on Wi-Fi it is there again", 30, 500) { a.studio.camera }
+    }
+
     private val small = app.relay.core.Turn(listOf("turn:reserve.test:443"), "name", "word", 3600)
     private val none = app.relay.core.Turn(listOf("stun:relay.test"))
 
