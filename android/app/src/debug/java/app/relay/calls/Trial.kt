@@ -212,7 +212,7 @@ class Trial : BroadcastReceiver() {
             val cx = 640 + 60 * sin(k * 2 * Math.PI / n); val cy = 340 + 20 * sin(k * 4 * Math.PI / n)
             for (py in 0 until h) for (px in 0 until w) {
                 val d = (px - cx) * (px - cx) / 32000 + (py - cy) * (py - cy) / 50000
-                val base = if (d < 1) 150 + 40 * sin(px / 9.0 + k * 0.26) * sin(py / 11.0) else 70 + px / 16 + 20 * (((px / 80) + (py / 90)) % 2)
+                val base = if (d < 1) 150 + 40 * sin(px / 9.0 + k * 0.26) * sin(py / 11.0) else 70.0 + px / 16 + 20 * (((px / 80) + (py / 90)) % 2)
                 y.put(py * w + px, (base + r.nextInt(5)).toInt().coerceIn(16, 235).toByte())
             }
             for (p in 0 until w * h / 4) { u.put(p, 120); v.put(p, 140.toByte()) }
