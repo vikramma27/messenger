@@ -39,9 +39,24 @@ def start(avd=None, port=5580, face=None, memory=3072, ear=None):
         time.sleep(4)
     print(open(log, encoding='utf-8', errors='replace').read()[-1500:])
     sys.exit('did not boot')
+_sdk = None
+def dump():
+    """The page as a screen reader gets it. The tool waits until nothing on it changes for a second, and Android 9 tells it of every blink of the cursor in a text field, twice a
+    second: it gives up. So there, when it has not got the page after three seconds, our app is held still for the next two and a half, and goes on. Not from the start: first
+    Android has to connect the reader with the app. Nobody touches it meanwhile, and Android waits five seconds before it calls an app stuck."""
+    global _sdk
+    if _sdk is None: _sdk = int(sh('getprop ro.build.version.sdk', ok=False) or 0)
+    read = lambda c: adb('exec-out', c, raw=True, ok=False).decode('utf-8', 'replace')
+    m = re.search(r'mResumedActivity.*? (app\.[\w.]+)/', sh('dumpsys activity activities | grep mResumedActivity', ok=False)) if _sdk == 28 else None
+    pid = m and sh(f'pidof {m.group(1)}', ok=False).split()
+    if not pid: return read('uiautomator dump /dev/tty')
+    at = '/data/local/tmp/page'
+    try: return read(f'rm -f {at}.xml; uiautomator dump {at}.xml > {at}.txt 2>&1 & u=$!; for i in 1 2 3 4 5 6 7 8 9 10; do sleep .3; kill -0 $u 2>/dev/null || break; done; '
+                     f'if kill -0 $u 2>/dev/null; then su 0 kill -STOP {pid[0]}; sleep 2.5; su 0 kill -CONT {pid[0]}; fi; wait $u; cat {at}.xml 2>/dev/null || cat {at}.txt')
+    finally: sh(f'su 0 kill -CONT {pid[0]}', ok=False)
 def nodes():
     for _ in range(4):
-        x = adb('exec-out', 'uiautomator dump /dev/tty', raw=True, ok=False).decode('utf-8', 'replace')
+        x = dump()
         i, j = x.find('<?xml'), x.rfind('</hierarchy>')
         if i >= 0 and j > 0:
             out = []

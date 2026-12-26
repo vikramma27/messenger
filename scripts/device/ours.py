@@ -1,9 +1,9 @@
 """What the app opens and shows is its own: a day and a time, the sounds of the phone, passing on, saving. On the installed app, after e2e:connect."""
-import time
-import emu, e2e, album
+import os, time, zipfile
+import emu, e2e, album, photos
 from album import hold, press
 from e2e import A, B, home
-from emu import back, find, nodes, see, sh, shot, tap, words
+from emu import adb, back, find, nodes, see, sh, shot, tap, tapif, words
 
 def _box(name):
     """Where the thing with this name lies."""
@@ -11,6 +11,32 @@ def _box(name):
 def _stock():
     """No window of Android lies over the app."""
     top = sh('dumpsys activity activities | grep -m1 -E "topResumedActivity|mResumedActivity"', ok=False); assert e2e.A in top or e2e.B in top, f'another window is in front: {top}'
+
+def _api(): return int(sh('getprop ro.build.version.sdk'))
+def _tell(far):
+    """An old phone takes a file into its lists only when it is told to."""
+    for to in ('', ' -n com.android.providers.media/.MediaScannerReceiver'): sh(f"am broadcast{to} -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d 'file://{far.replace(' ', '%20')}'", ok=False)
+    time.sleep(3)
+def _file(name):
+    """A file in Android's own window. On Android 8 its downloads show only what a browser has fetched: the way goes through the memory of the phone."""
+    time.sleep(3); print('   the window for files:', words()[:20], flush=True)
+    if not find(name):
+        if tapif('More options', True): time.sleep(1); tapif('Show internal storage', True) or back(); time.sleep(1.5)
+        tapif('Show roots', True); time.sleep(1.5); there = words(); print('   its places:', there, flush=True)
+        own = [w for w in (sh('settings get global device_name', ok=False).strip(), sh('getprop ro.product.model').strip(), 'Internal storage', 'Internal shared storage') if w in there]
+        tap(own[0] if own else 'Downloads', exact=True); time.sleep(2)
+        if not find(name): album.reach('Download', 4, True); tap('Download', exact=True); time.sleep(2)
+        album.reach(name, 4)
+    shot('old-file-' + name.split()[0]); album.named(name); time.sleep(3)
+def _store(name):
+    """Android's own window for a new file: what it offers is taken."""
+    time.sleep(3); shot(name); print('   the window for a new file:', words()[:20], flush=True); assert e2e.maybe('Save', 5) or e2e.maybe('SAVE', 3), words()
+def _lay(): return set(sh('find /sdcard/Download /sdcard/Documents /sdcard/Pictures -type f', ok=False).splitlines())
+def _got(was):
+    """The one new file, as it lies on the phone."""
+    end = time.time() + 20
+    while not (new := _lay() - was) and time.time() < end: time.sleep(1)
+    print('   new on the phone:', new, flush=True); assert len(new) == 1, new; far = new.pop(); near = os.path.join(album.MADE, 'got'); os.makedirs(album.MADE, exist_ok=True); adb('pull', far, near); return far, near
 
 def when():
     """A reminder for a message at a day and a time of one's own: the calendar, the cords, typing."""
@@ -30,6 +56,20 @@ def sounds():
     b = rows[1][3]; sh(f'input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}'); time.sleep(.6); shot('sounds-playing'); time.sleep(1); use = [w for w in words() if w.startswith('Use ')]; assert use and use[-1] != 'Use this sound', words()
     tap(use[-1], exact=True); time.sleep(1.5); shot('sounds-used'); assert find(use[-1][4:]), words()
 
+def ownsound():
+    """Below Android 10: a file of one's own by way of Android's list, and it is the sound of calls afterwards."""
+    album.push('tune'); _tell('/sdcard/Download/Morning tune.wav'); e2e.section(A, 'Notifications and sounds'); e2e.down('Loom'); tap('Loom', exact=True); time.sleep(1.5); tap('Calls', exact=True); time.sleep(1); e2e.down('Pick a sound'); tap('Pick a sound'); see('of this phone', 10); time.sleep(2)
+    tap('A file of your own', exact=True); time.sleep(3); shot('old-androids-sounds'); print('   the list of Android:', words()[:30], flush=True)
+    for _ in range(12):
+        if find('Add ringtone'): break
+        emu.swipe(540, 1500, 540, 700, 200); time.sleep(.6)
+    tap('Add ringtone', 5); _file('Morning tune'); time.sleep(3); shot('old-androids-sounds-own'); print('   the list of Android now:', words()[:30], flush=True)
+    for _ in range(12):
+        if find('Morning tune'): break
+        emu.swipe(540, 700, 540, 1500, 200); time.sleep(.6)
+    tap('Morning tune', 5); time.sleep(1); tap('OK', 5); time.sleep(1); shot('old-own-sound'); print('   back in the app:', words(), flush=True)
+    tap('Use Morning tune', 8, True); time.sleep(1.5); shot('old-own-sound-used'); assert find('Morning tune'), words()
+
 def share():
     """A document and the invitation go to another app: ours is the question, Android's window stays shut."""
     album.push('paper'); album.attach('Document'); album.file_of('Plan for the weekend'); album.maybe('Send', 5); time.sleep(5); hold('Plan for the weekend'); press('Share outside the app'); see('Share with', 15); time.sleep(1.5); _stock(); shot('share-document'); tap('Close', exact=True); time.sleep(1); assert not find('Share with')
@@ -41,6 +81,20 @@ def share():
 
 def save():
     """A chat is exported into the downloads: no window of Android, and a whole file."""
-    sh('rm -rf /sdcard/Download/*', ok=False); home(A); tap('Contact', exact=True); see('Message', 15); tap('Contact', exact=True); time.sleep(1.5); e2e.down('Export the chat'); tap('Export the chat'); see('Where should it be saved?', 10); time.sleep(1); shot('save-where')
+    sh('rm -rf /sdcard/Download/*', ok=False); home(A); tap('Contact', exact=True); see('Message', 15); tap('Contact', exact=True); time.sleep(1.5); e2e.down('Export the chat'); tap('Export the chat')
+    if _api() < 29: # only Android's window can make a file there
+        was = _lay(); _store('old-save-where'); see('The chat was exported.', 30); shot('old-save-done'); assert not find('Open', True), words(); far, near = _got(was); names = zipfile.ZipFile(near).namelist(); print('   in it:', names); assert far.endswith('chat.zip') and 'chat.txt' in names; return
+    see('Where should it be saved?', 10); time.sleep(1); shot('save-where')
     tap('In Downloads'); see('The chat was exported to Downloads.', 30); _stock(); shot('save-done'); tap('Open', exact=True); time.sleep(3); shot('save-open'); print('open:', words()[:12]); tap('Close', exact=True) if find('Open with') else None; time.sleep(1.5); e2e.front(A); see('Export the chat', 10); got = sh('ls -lR /sdcard/Download', ok=False); print(got); assert 'chat.zip' in got, got
     tap('Export the chat'); tap('Another place'); time.sleep(3); shot('save-another-place'); back(); time.sleep(1.5); see('Export the chat', 10)
+
+def kept():
+    """Below Android 10: a document and a picture out of a chat are saved whole; the document opens, and the phone knows the picture."""
+    album.push('paper'); sent = open(os.path.join(album.MADE, 'Plan for the weekend.pdf'), 'rb').read(); album.attach('Document'); _file('Plan for the weekend'); album.maybe('Send', 5); time.sleep(5); sh('rm -f /sdcard/Download/Plan*'); shot('old-document')
+    was = _lay(); hold('Plan for the weekend'); press('Save to this phone'); _store('old-document-where'); see('Saved', 30); shot('old-document-saved'); far, near = _got(was); assert open(near, 'rb').read() == sent, 'the saved document is not the one that was sent'
+    print('   apps for a document:', sh('cmd package query-activities --brief -a android.intent.action.VIEW -t application/pdf -d content://a/b', ok=False).split()); sh('am start -a android.intent.action.VIEW_DOWNLOADS', ok=False); time.sleep(4); shot('old-downloads'); print('   the downloads:', words()[:20], flush=True)
+    if find('Plan for the weekend'): album.named('Plan for the weekend'); time.sleep(5); shot('old-document-open'); print('   the document is opened by:', sh('dumpsys activity activities | grep -m1 mResumedActivity', ok=False).strip(), words()[:12], flush=True)
+    album.push('lake'); _tell('/sdcard/Pictures/Lake.png'); album.attach('Gallery'); time.sleep(2); print('   the window for pictures:', words()[:20], flush=True); photos.pick('Lake.png'); see('Add words', 30); time.sleep(2); tap('Send', exact=True); time.sleep(6); shot('old-picture')
+    was = _lay(); hold('Photo'); press('Save to this phone'); _store('old-picture-where'); see('Saved', 30); far, near = _got(was); print('   its first bytes:', open(near, 'rb').read(12)); name = far.split('/')[-1]; end = time.time() + 60; known = ''
+    while name not in known and time.time() < end: time.sleep(3); known = sh('content query --uri content://media/external/images/media --projection _display_name:mime_type:_size', ok=False)
+    print('   pictures the phone knows:', known); sh('am start -a android.intent.action.MAIN -c android.intent.category.APP_GALLERY', ok=False); time.sleep(6); shot('old-gallery'); print('   the gallery:', words()[:20]); assert name in known, 'no gallery finds the saved picture'
