@@ -1,14 +1,22 @@
 # Changelog
 
-Version 1.0.0 is not released yet.
+## 1.1.0
 
-## 1.0.0
+Games: Rosewood gives a fresh turn time for each coin, passes the turn at once when the time is up, shows the power while pulling back and celebrates a run of pockets. The last three seconds are told around the board, never over it. The ends and the points are drawn anew and move.
+
+Calls: the balance of faces and board during a game; nobody is seen twice, at the table and in the small window.
+
+Chats: the movements of messages, reactions and deleting are drawn anew; a video shows its first picture before it is sent.
+
+Drive: the encrypted copy lies in a folder "Wagtongue" that the person sees in their Google Drive. Whoever had connected it in 1.0.0 is asked once more.
+
+The owner's numbers: a private page at the service's address (`/numbers`) with downloads, accounts and active accounts as sums, day by day, without the accounts of our own tests.
+
+## 1.0.0, 26 December 2026
 
 First version: private chats and groups, voice and video calls, files, voice messages, status for 24 hours, polls, shared lists, events with answers, contact cards, audio files, drawings, stickers, drawn profile marks, formatted text (*bold*, _slanted_, ~struck~, `code`), reactions, one-touch sheet with twelve kinds of attachment, scheduled messages (sent by the phone), location pins and live location on OpenStreetMap pictures with place search (setting "Maps"), four games (Hushword, a hidden word everybody looks for at once; Beadfall, four in a row; Homeward, a race home by the classic Ludo rules; Shades, a card game with X-ray, gift and trade cards), with hints that are off at first and that only the person who turns them on can see, a twist in every game that the host can switch off, and a head-to-head score for every game and every two people, an assistant that runs on the phone, a vault, encrypted backup, up to five phones for each account.
 
 Service: no server to host. A cloud service on Cloudflare's free plan (Workers and Durable Objects), deployed by a GitHub workflow; open sign-up with proof of work (16 bits, 20 accounts per address and day, ceiling 2,000 accounts); messages pass straight to connected phones without being stored; files up to 100 MB, which the service forgets as soon as everybody has them, and which the phones of a chat send each other again later, however old they are; limits that stop the service instead of charging (6,000 stored messages per account and day, ten times as many handed over directly, 400,000,000 bytes of messages, a quarter of the file store per account); STUN always, TURN only if the Maintainer adds two secrets (300 credentials a month at most).
-
-The owner's numbers: a private page at the service's address (`/numbers`) with downloads, accounts and active accounts as sums, day by day, without the accounts of our own tests.
 
 Design: "Loom" (docs/design/v2/DESIGN.md) replaces the first design.
 
