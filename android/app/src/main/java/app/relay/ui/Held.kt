@@ -140,7 +140,6 @@ internal fun HeldPage(h: Held, quick: List<String>, mine: String?, onReact: (Str
     val keys = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current; val here = LocalDensity.current
     LaunchedEffect(h) { if ((h.stage.page?.size?.height ?: 0) - insets.getBottom(here) < with(here) { 600.dp.toPx() }) keys?.hide() } // over the keyboard there is no room for all of it
     val start = remember(h) { h.stage.at(h.cloth.place) } ?: return
-    val full = h.cloth.size
     Layout({
         // the message itself
         Box(Modifier.clearAndSetSemantics { }.graphicsLayer {
@@ -154,7 +153,8 @@ internal fun HeldPage(h: Held, quick: List<String>, mine: String?, onReact: (Str
         }.drawBehind {
             val k = h.share(0f, 0.8f)
             shade(piece(size, 20.dp.toPx() * h.big, 6.dp.toPx() * h.big, h.mine), 26.dp.toPx() * k, 1.5f)
-            scale(size.width / full.width.coerceAtLeast(1f), size.height / full.height.coerceAtLeast(1f), Offset.Zero) { if (!h.cloth.layer.isReleased) drawLayer(h.cloth.layer) }
+            val l = h.cloth.layer; val full = h.cloth.size // asked for now: when the room opens, the picture may not have been made yet
+            if (!l.isReleased && full.width > 0f && full.height > 0f) scale(size.width / full.width, size.height / full.height, Offset.Zero) { drawLayer(l) }
         })
         Box { if (quick.isNotEmpty()) Garland(h, quick, mine, onReact, onMore) }
         Column(Modifier.drawBehind {
@@ -164,14 +164,16 @@ internal fun HeldPage(h: Held, quick: List<String>, mine: String?, onReact: (Str
             val s = Size(size.width, size.height * k.coerceAtMost(1f)); val r = CornerRadius(20.dp.toPx())
             if (s.height > 1f) { val o = Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(androidx.compose.ui.geometry.Rect(Offset.Zero, s), r)) }; shade(o, 10.dp.toPx() * a); drawPath(o, c.surface); drawPath(o, dye.solid, a, Stroke(1.6.dp.toPx(), pathEffect = seam())) }
         }.clip(Shape.l).verticalScroll(rememberScrollState()).padding(vertical = 10.dp)) {
-            if (beads.isNotEmpty()) Row(Modifier.fold(h, 0).fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp)) {
-                beads.forEach { b ->
+            val inRow = if (LocalDensity.current.fontScale > 1.25f) 2 else 4 // in large letters a name does not fit into a quarter
+            beads.chunked(inRow).forEach { row -> Row(Modifier.fold(h, 0).fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp)) {
+                row.forEach { b ->
                     val on = h.over == b.name; val color = if (b.danger) c.danger else c.text
                     Column(Modifier.weight(1f).spot(h, b.name, b.go).clip(Shape.m).background(if (on) dye.solid.copy(alpha = 0.22f) else androidx.compose.ui.graphics.Color.Transparent).clickable(!h.leaving, role = Role.Button, onClick = b.go).padding(vertical = 8.dp), Arrangement.spacedBy(5.dp), Alignment.CenterHorizontally) {
                         Glyph(b.icon, size = 24.dp, tint = color); Say(b.name, Type.caption, color = color, align = androidx.compose.ui.text.style.TextAlign.Center)
                     }
                 }
-            }
+                repeat(if (beads.size > inRow) inRow - row.size else 0) { androidx.compose.foundation.layout.Spacer(Modifier.weight(1f)) }
+            } }
             deeds.forEachIndexed { i, d ->
                 Box(Modifier.fold(h, i + 1).spot(h, d.title, d.go).background(if (h.over == d.title) dye.solid.copy(alpha = 0.22f) else androidx.compose.ui.graphics.Color.Transparent)) { Item(d.title, d.note, d.icon, enabled = !h.leaving, onClick = d.go) }
             }

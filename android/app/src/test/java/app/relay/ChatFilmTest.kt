@@ -47,7 +47,7 @@ abstract class FilmBench {
         rule.work { e.account.join(relay.door(), "local_user", "Local User"); e.save { it.copy(introDone = true) }; befriend(bench.phone, other) }
         rule.see("Chats")
     }
-    @After fun tearDownFilm() { other.close(); bench.phone.close(); relay.close() }
+    @After fun tearDownFilm() { screen?.close(); other.close(); bench.phone.close(); relay.close() }
 
     protected fun filled() {
         rule.work {
@@ -66,7 +66,9 @@ abstract class FilmBench {
     }
     protected fun there(text: String) = rule.onAllNodes(hasText(text, substring = true) or hasContentDescription(text, substring = true)).fetchSemanticsNodes(false).isNotEmpty()
     /** One frame after the other, with a little real time for what is stored and sent meanwhile. */
-    protected fun frames(ms: Int, real: Long = 12) { repeat((ms + 8) / 16) { rule.mainClock.advanceTimeByFrame(); Thread.sleep(real); rule.waitForIdle() } }
+    protected fun frames(ms: Int, real: Long = 12) { repeat((ms + 8) / 16) { rule.mainClock.advanceTimeByFrame(); Thread.sleep(real); rule.waitForIdle(); screen?.draw(rule.activity) } }
+    /** A screen that shows every frame, as on a phone. */
+    protected var screen: Screen? = null
     protected fun waits(what: String, ok: () -> Boolean) { val end = System.currentTimeMillis() + 20_000; while (!ok()) { if (System.currentTimeMillis() > end) throw AssertionError("not so: $what. There is: ${rule.words()}"); frames(16, 20) } }
     /** Pictures of the whole screen at these moments, counted from now. */
     protected fun film(name: String, vararg at: Int) { var t = 0; at.forEach { m -> frames(m - t); t = m; captureScreenRoboImage("build/shots/film/$name-${"%04d".format(m)}.png") } }
@@ -90,8 +92,26 @@ abstract class FilmBench {
     protected fun look(): android.graphics.Bitmap { rule.waitForIdle(); val f = java.io.File.createTempFile("look", ".png"); captureScreenRoboImage(f.path); return android.graphics.BitmapFactory.decodeFile(f.path).also { f.delete() } }
 }
 
+/**
+ * Robolectric draws a window only when a picture is taken, and drops everything that was drawn right after it. A phone draws each frame and
+ * keeps it: a cloth that is taken off the page is the one that was seen last. This screen does the same.
+ */
+class Screen : AutoCloseable {
+    private val paper = android.media.ImageReader.newInstance(16, 16, android.graphics.PixelFormat.RGBA_8888, 2)
+    private val root = android.graphics.RenderNode("screen").apply { setPosition(0, 0, 16, 16) }
+    private val pen = android.graphics.HardwareRenderer().apply { setSurface(paper.surface); setContentRoot(root) }
+    fun draw(a: android.app.Activity) = a.runOnUiThread {
+        val view = a.window.decorView
+        val node = android.view.View::class.java.getMethod("updateDisplayListIfDirty").invoke(view) as android.graphics.RenderNode
+        root.beginRecording().drawRenderNode(node); root.endRecording()
+        pen.createRenderRequest().setWaitForPresent(true).syncAndDraw(); paper.acquireLatestImage()?.close()
+    }
+    override fun close() { pen.destroy(); paper.close() }
+}
+
 /** The film of a chat: pictures at several moments of each movement, by day and by night. */
 class ChatFilmTest : FilmBench() {
+    @Before fun withAScreen() { screen = Screen() }
     private fun sending(dark: Boolean) {
         filled(); open(dark)
         rule.write("Message", "Then I bring the big one, and the lamp for the evening"); rule.waitForIdle()

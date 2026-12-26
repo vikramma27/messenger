@@ -124,7 +124,7 @@ class ChatFilmEdgesTest : FilmBench() {
     @Test fun turningThePhoneWhileOneIsHeldLeavesAWholePage() {
         filled(); open(false); byHand()
         lift("The big one"); letGo(); frames(300); rule.mainClock.autoAdvance = true
-        rule.activityRule.scenario.recreate(); rule.waitForIdle(); rule.see("Message"); assertEquals(1, times("The big one"))
+        rule.activityRule.scenario.recreate(); rule.waitForIdle(); rule.see("The big one", 30); assertEquals(1, times("The big one"))
     }
     @Test fun aScreenReaderHasEveryActionAndNotThePageBehind() {
         filled(); open(false)
@@ -145,7 +145,9 @@ class ChatFilmEdgesTest : FilmBench() {
     }
     @Test @Config(qualifiers = "w840dp-h1100dp-xhdpi") fun onATabletTheRoomStaysAtTheMessage() {
         filled(); open(true); hold("The big one").performSemanticsAction(SemanticsActions.OnLongClick); rule.waitForIdle(); rule.shot("film/3-hold-tablet")
-        val bead = rule.onNode(hasClickLabel("React with \uD83D\uDC4D")).fetchSemanticsNode().boundsInRoot; assertTrue("beside the message, not across the page", bead.left < 400 * rule.density.density)
+        fun at(e: String) = rule.onNode(e.let { if (it == "+") hasContentDescription("More reactions") else hasClickLabel("React with $it") }).fetchSemanticsNode().boundsInRoot
+        val d = rule.density.density; val from = at("\uD83D\uDC4D").left; val to = at("+").right
+        assertTrue("on the chat, not on the list beside it", from > 400 * d); assertTrue("not across the whole page", to - from <= 440 * d)
     }
 
     // ---- reactions
@@ -180,12 +182,12 @@ class ChatFilmEdgesTest : FilmBench() {
     }
     @Test fun aMessageWhoseTimeRunsOutBurnsAndIsGone() {
         filled(); open(false); val m = rule.work { stored("The big one") }; byHand()
-        rule.work { e.tx { update(message(m.guid)!!.copy(timer = 4, expiresAt = System.currentTimeMillis() + 3_000)) } }
-        frames(1_200, 25); captureFuse("5-fuse"); var n = 0
-        val end = System.currentTimeMillis() + 5_000; while (System.currentTimeMillis() < end) { frames(48, 16); if (System.currentTimeMillis() > end - 4_100 && n < 12) captureFuse("5-burn-${"%02d".format(n++)}") }
-        rests()
+        screen = Screen(); val end = System.currentTimeMillis() + 15_000
+        rule.work { e.tx { update(message(m.guid)!!.copy(timer = 15, expiresAt = end)) } }
+        frames(600); captureScreenRoboImage("build/shots/film/5-fuse.png")
+        rule.mainClock.advanceTimeBy(maxOf(0L, end - System.currentTimeMillis() - 760 - 200)); film("5-burn", 160, 304, 448, 592, 736, 880, 1040)
+        waits("it is gone") { frames(16); times("The big one") == 0 }; frames(900); rests()
     }
-    private fun captureFuse(n: String) = captureScreenRoboImage("build/shots/film/$n.png")
 
     // ---- through time
 
@@ -237,8 +239,10 @@ class ChatFilmEdgesTest : FilmBench() {
 
     @Test fun withoutMovementEverythingIsInPlaceAtOnce() {
         filled(); open(false, moving = false); assertEquals(0f, Global.getFloat(bench.contentResolver, Global.ANIMATOR_DURATION_SCALE, 1f))
-        byHand(); send("quiet words"); waits("it is there") { times("quiet words") == 1 }; frames(300)
-        val a = look(); frames(320); assertTrue("nothing flies", a.sameAs(look())); rests()
+        byHand(); send("quiet words"); waits("it is there") { times("quiet words") == 1 }; frames(48)
+        // the sign that it is on its way may change; the page above the messages, where the words would fly, may not
+        fun above() = look().let { android.graphics.Bitmap.createBitmap(it, 0, 0, it.width, it.height * 2 / 5) }
+        val a = above(); frames(160); assertTrue("nothing flies", a.sameAs(above())); frames(160); assertTrue("nothing flies", a.sameAs(above())); rests()
     }
     @Test fun withMovementTheChatIsStillWhenNothingHappens() { filled(); open(true); byHand(); frames(600); val a = look(); frames(600); assertTrue(a.sameAs(look())); rests() }
 }

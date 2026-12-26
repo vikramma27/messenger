@@ -255,8 +255,10 @@ internal class Flyby(private val days: List<String>, private val up: Boolean) : 
         val way = gentle(v) * (n + 1.2f)
         days.forEachIndexed { i, d ->
             val k = way - i - 0.6f; if (k < -1f || k > 1f) return@forEachIndexed // each crosses the page once
-            val y = size.height * (0.45f + (if (up) 0.62f else -0.62f) * k); val m = p.measure.measure(d.uppercase(), Type.title.copy(color = p.dye.onCloth), maxLines = 1)
-            rotate((if (up) -1 else 1) * (16f + 6f * k), Offset(x, y)) { val w = m.size.width + 64.dp.toPx(); val h = m.size.height + 22.dp.toPx(); tag(Offset(x, y - h / 2), Size(w, h), p.dye); drawText(m, topLeft = Offset(x + 44.dp.toPx(), y - m.size.height / 2f)) }
+            // as large as the page allows: they are read in passing
+            val y = size.height * (0.45f + (if (up) 0.62f else -0.62f) * k); val m = p.measure.measure(d.uppercase(), Type.title.copy(color = p.dye.onCloth), maxLines = 1, softWrap = false)
+            val w = m.size.width + 64.dp.toPx(); val h = m.size.height + 22.dp.toPx(); val big = ((size.width - 56.dp.toPx()) / w).coerceIn(0.5f, 2f)
+            rotate((if (up) -1 else 1) * (13f + 9f * k), Offset(x, y)) { scale(big, Offset(x, y)) { tag(Offset(x, y - h / 2), Size(w, h), p.dye); drawText(m, topLeft = Offset(x + 44.dp.toPx(), y - m.size.height / 2f)) } }
         }
     }
     companion object { const val LONG = 460f }
@@ -271,7 +273,7 @@ internal class Lamp(private val f: Fabric) : Act(1_300f) {
         drawRect(p.c.scrim, alpha = 0.66f * a)
         val o = Path().apply { addRoundRect(RoundRect(r.inflate(9.dp.toPx() * a), CornerRadius(26.dp.toPx()))) }
         drawPath(o, p.dye.solid, 0.35f * a); drawPath(o, p.dye.solid, a, Stroke(2.6.dp.toPx(), pathEffect = seam()))
-        translate(r.left - r.width * (k - 1) / 2, r.top - r.height * (k - 1) / 2) { scale(k, Offset.Zero) { drawLayer(f.layer) } }
+        translate(r.left - r.width * (k - 1) / 2, r.top - r.height * (k - 1) / 2) { scale(k, Offset.Zero) { if (!f.layer.isReleased) drawLayer(f.layer) } }
     }
 }
 
