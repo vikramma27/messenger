@@ -91,18 +91,18 @@ object Attach {
 
     suspend fun file(
         c: Context, e: Engine, p: Picked, asDocument: Boolean = false, once: Boolean = false, edits: Edits = Edits(),
-        cut: Shrink.Cut = Shrink.Cut(), share: (Float) -> Unit = {},
+        cut: Shrink.Cut = Shrink.Cut(), most: Long = if (once) BY_SERVICE else LIMIT, share: (Float) -> Unit = {},
     ): FileRow = when {
-        asDocument || p.kind == FileKind.FILE -> raw(c, e, p, FileKind.FILE)
-        moving(p) -> raw(c, e, p, FileKind.IMAGE, once)
+        asDocument || p.kind == FileKind.FILE -> raw(c, e, p, FileKind.FILE, most = most)
+        moving(p) -> raw(c, e, p, FileKind.IMAGE, once, most)
         p.kind == FileKind.IMAGE -> {
             val b = try { bitmap(c, p.uri, side(e.settings.value)) } catch (x: IOException) { if (words(x) != null) throw x else null } // a format this phone cannot draw
             if (b != null) image(e, b, e.settings.value, once, edits, c)
             else if (once) throw Unsendable(NO_ONCE)
-            else raw(c, e, p, FileKind.FILE)
+            else raw(c, e, p, FileKind.FILE, most = most)
         }
-        p.kind == FileKind.VIDEO -> video(c, e, p.uri, p.name, once, cut, share)
-        else -> raw(c, e, p, FileKind.AUDIO)
+        p.kind == FileKind.VIDEO -> video(c, e, p.uri, p.name, once, cut, most, share)
+        else -> raw(c, e, p, FileKind.AUDIO, most = most)
     }.also { share(1f) }
 
     private fun side(s: Settings) = if (s.bestQuality) 4096 else 2048
@@ -163,8 +163,7 @@ object Attach {
         return ByteArrayOutputStream().also { small.compress(Bitmap.CompressFormat.JPEG, 60, it) }.toByteArray()
     }
 
-    private suspend fun raw(c: Context, e: Engine, p: Picked, kind: Int, once: Boolean = false): FileRow = withContext(Dispatchers.IO) {
-        val most = if (once) BY_SERVICE else LIMIT
+    private suspend fun raw(c: Context, e: Engine, p: Picked, kind: Int, once: Boolean = false, most: Long): FileRow = withContext(Dispatchers.IO) {
         tooLarge(c, p.size, most = most)?.let { throw Unsendable(it) }
         room(c, p.size)
         var w = 0; var h = 0; var small: ByteArray? = null; var millis = 0L
@@ -182,11 +181,11 @@ object Attach {
     }
 
     /** Videos are made smaller first: 720p, without the place where they were taken. */
-    suspend fun video(c: Context, e: Engine, u: Uri, name: String, once: Boolean = false, cut: Shrink.Cut = Shrink.Cut(), share: (Float) -> Unit = {}): FileRow {
+    suspend fun video(c: Context, e: Engine, u: Uri, name: String, once: Boolean = false, cut: Shrink.Cut = Shrink.Cut(), most: Long = if (once) BY_SERVICE else LIMIT, share: (Float) -> Unit = {}): FileRow {
         room(c, 0)
         val small = try { Shrink.video(c, u, e.settings.value.bestQuality, cut) { share(it * 0.95f) } } catch (x: IOException) { throw Unsendable(words(x) ?: BAD_VIDEO, x) }
         try {
-            tooLarge(c, small.length(), video = true, most = if (once) BY_SERVICE else LIMIT)?.let { throw Unsendable(it) }
+            tooLarge(c, small.length(), video = true, most = most)?.let { throw Unsendable(it) }
             return withContext(Dispatchers.IO) {
                 var w = 0; var h = 0; var millis = 0L; var thumb: ByteArray? = null
                 MediaMetadataRetriever().use { m ->

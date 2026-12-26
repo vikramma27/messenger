@@ -67,6 +67,15 @@ class StraightTest {
         assertTrue("at most the last piece and what was under way came twice: ${between.carried.get()}", between.carried.get() < a.file(g).size + Straight.PIECE + 700_000)
     }
 
+    /** Wanted, stopped and wanted again, first without a network and then with one: it comes, and the other phone keeps no question of before. */
+    @Test fun aChangeOfMindIsNotAskedTwice() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); befriend(a, b); b.e.media.metered = { true }
+        val g = a.e.chats.send(b.id, "", listOf(a.film())); until("the message is there") { b.e.dao.files(g).isNotEmpty() }
+        val id = b.file(g).id; b.away(); repeat(2) { b.e.media.fetch(id); b.e.straight.stop(id) }; b.e.media.fetch(id); assertEquals(FileState.ASKED, b.file(g).state)
+        b.again(); b.step(g, Straight.Step.WIFI); repeat(2) { b.e.straight.stop(id); b.e.media.fetch(id) }; b.e.straight.allow(id)
+        b.has(g); assertArrayEquals(bytes, b.content(g)); assertEquals(1, between.lines); until("nothing is left") { a.e.dao.kvStarting("farAsked/").isEmpty() }
+    }
+
     @Test fun itWaitsForThePhoneThatIsAwayAndForTheAppThatWasEnded() = runBlocking {
         val a = person("Host"); val b = person("Guest"); befriend(a, b)
         b.away(); val g = a.e.chats.send(b.id, "", listOf(a.film())); until("the words have gone") { a.e.dao.outboxFlow().first() == 0 }
@@ -152,6 +161,7 @@ class StraightTest {
         val g = a.e.chats.send(b.id, "", listOf(a.film())); until("broken") { between.breaks == Long.MAX_VALUE && b.file(g).state == FileState.ASKED }
         b.e.straight.stop(b.file(g).id); assertEquals(FileState.REMOTE, b.file(g).state)
         b.away(); b.again(); kotlinx.coroutines.delay(1_000); assertEquals(FileState.REMOTE, b.file(g).state)
+        until("the other phone does not wait for it any more") { a.e.dao.kvStarting("farAsked/").isEmpty() }
         b.e.media.fetch(b.file(g).id); b.has(g); assertArrayEquals(bytes, b.content(g))
     }
 
@@ -181,6 +191,14 @@ class StraightTest {
         a.away(); b.e.media.fetch(b.file(g).id); b.step(g, Straight.Step.WAITS)
         a.e.chats.delete(listOf(a.e.dao.message(g)!!), true); a.again(); until("it is gone there") { b.e.dao.files(g).isEmpty() }
         until("and nobody waits any more") { b.e.straight.now.value.isEmpty() && b.e.dao.kvStarting("far/").isEmpty() }; assertEquals(0L, between.carried.get())
+    }
+
+    /** Nobody could ask for them later: they go to the service, which says openly when they are too large. */
+    @Test fun aStatusAndWhatIsSeenOnceNeverWaitForAPhone() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); befriend(a, b)
+        a.e.chats.postStory("", 0, a.film(), 24, emptySet()); until("the status lies at the service") { relay.count("blobs") == 1 }
+        val g = a.e.chats.send(b.id, "", listOf(a.film(once = true))); until("the other one, too") { relay.count("blobs") == 2 }
+        assertFalse(Straight.marked(a.file(g).blob)); assertEquals(0, between.lines)
     }
 
     /** What an app of before 1.2 reads: words that say what to do, and no file it could never get. */

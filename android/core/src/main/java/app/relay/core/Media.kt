@@ -289,7 +289,8 @@ class Media internal constructor(private val e: Engine) {
         val brought = ArrayList<String>()
         for (f in e.tx { files(row.guid) }) {
             val file = e.files.file(f.path ?: continue)
-            if (e.straight.far(file.length())) { // stays here: the others get it from this phone
+            // Stays here: the others get it from this phone. A status, or what is seen once, cannot be asked for later: the service says that it is too large.
+            if (e.straight.far(file.length()) && !f.once && e.tx { message(row.guid) } != null) {
                 e.tx { file(f.id)?.let { update(it.copy(blob = Straight.mark(e.need().id, e.need().device))) } }
                 continue
             }

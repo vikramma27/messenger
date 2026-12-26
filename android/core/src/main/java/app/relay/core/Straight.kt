@@ -99,13 +99,15 @@ class Straight internal constructor(private val e: Engine) {
 
     /** Called by [Media]: the file is wanted. It comes by itself, whenever the other phone is there. */
     internal suspend fun want(id: Long): Int {
+        var again = false
         val ok = e.tx {
             val f = file(id)
             if (f == null || f.once || f.opened || f.size !in 1..MOST || with(e.finder) { near(f, true) }.isEmpty()) false
-            else { if (kv(WISH + id) == null) put(Kv(WISH + id, ByteArray(0))); if (f.state != FileState.LOADING) fileState(id, FileState.ASKED); true }
+            else { if (kv(WISH + id) == null) put(Kv(WISH + id, ByteArray(0))) else again = true; if (f.state != FileState.LOADING) fileState(id, FileState.ASKED); true }
         }
         if (!ok) return FileState.GONE.also { e.tx { fileState(id, it) } }
         run(id)
+        if (again) tell(id, News(NOW)) // touched once more, or allowed over this network: not only at the next turn
         return FileState.ASKED
     }
 
@@ -117,9 +119,27 @@ class Straight internal constructor(private val e: Engine) {
 
     /** The person does not want it now. What came stays, and it goes on there when they touch it again. */
     suspend fun stop(id: Long) {
-        e.tx { file(id)?.let { f -> dropKv(WISH + id); dropKv(YES + id); if (f.state != FileState.READY) { fileState(id, FileState.REMOTE); put(Kv(Space.CLEARED + f.hash, ByteArray(0))) } } }
-        synchronized(jobs) { jobs.remove(id) }?.cancel()
+        synchronized(jobs) { jobs.remove(id) }?.let { it.cancel(); it.join() } // first: it would only ask once more
+        e.tx { file(id)?.let { f -> dropKv(WISH + id); dropKv(YES + id); unask(f); if (f.state != FileState.READY) { fileState(id, FileState.REMOTE); put(Kv(Space.CLEARED + f.hash, ByteArray(0))) } } }
         say(id, null)
+    }
+
+    /** Takes the last question back: out of the outbox, or with a word when it has gone already. */
+    private fun Tx.unask(f: FileRow) {
+        val old = questions(f.id); dropKv(LAST + f.id)
+        val gone = old.count { stillWaits(it) == 0 }; old.forEach { dropOutboxOf(it) }
+        if (gone > 0) tellAll(f, BYE, false)
+    }
+    private fun Tx.questions(id: Long) = kv(LAST + id)?.decodeToString()?.split(' ')?.drop(1).orEmpty()
+
+    /** Says it to everybody who may have the file, by a way that waits for them; the marks of these words. */
+    private fun Tx.tellAll(f: FileRow, what: String, wide: Boolean): List<String> {
+        val chat = message(f.message)?.chat ?: return emptyList()
+        val me = e.need().id; val to = with(e.finder) { near(f, wide) }; val group = chat.takeIf { chat(it)?.kind == ChatKind.GROUP }
+        val marks = ArrayList<String>()
+        fun say(who: List<String>, group: String?) { if (who.isNotEmpty()) newId().let { g -> marks += g; with(e) { post(Hand(what, f.message, f.hash), who, guid = g, group = group, ttl = WAIT) } } }
+        say(to - me, group); say(to.filter { it == me }, null)
+        return marks
     }
 
     /** A new network, a new line to the service, or a person's yes: what waited looks again. */
@@ -135,7 +155,11 @@ class Straight internal constructor(private val e: Engine) {
     private fun run(id: Long) = synchronized(jobs) {
         if (jobs[id]?.isActive == true) return@synchronized
         news[id] = Channel(Channel.UNLIMITED)
-        val job = e.scope.launch(start = CoroutineStart.LAZY) { try { bring(id) } finally { say(id, null); e.media.progress.update { it - id } } }
+        val job = e.scope.launch(start = CoroutineStart.LAZY) {
+            // The message is deleted, or the file came on another way: whoever waits for it stops at once.
+            val watch = launch { e.dao.fileFlow(id).first { it == null || it.opened || it.state == FileState.READY }; tell(id, News(NET)) }
+            try { bring(id) } finally { watch.cancel(); say(id, null); e.media.progress.update { it - id } }
+        }
         jobs[id] = job; job.start()
     }
     private fun tell(id: Long, n: News) { synchronized(jobs) { news[id] }?.trySend(n) }
@@ -153,12 +177,13 @@ class Straight internal constructor(private val e: Engine) {
         var pause = firstPause
         // The last question may still lie at the service for a phone that is away: asked anew only after a while, or once that phone was there.
         var asked = e.tx { kv(LAST + id) }?.decodeToString()?.substringBefore(' ')?.toLongOrNull()?.takeIf { e.now() - it in 0..Engine.HOUR } ?: 0L
-        var wide = false
+        var wide = false; var held = false
         val no = HashSet<String>()
         while (true) {
             val f = e.tx { if (kv(WISH + id) == null) null else file(id)?.takeIf { it.state != FileState.READY && !it.opened && message(it.message)?.deleted == false } } ?: return e.tx { dropKv(WISH + id) }
             val hold = if (cables == null) Step.WAITS else kept(f, false)
-            if (hold != null) { say(id, Now(hold, size = f.size)); withTimeoutOrNull(60_000) { inbox.receive() }; continue }
+            if (hold != null) { say(id, Now(hold, size = f.size)); withTimeoutOrNull(60_000) { inbox.receive() }; held = true; continue }
+            if (held) { held = false; asked = 0 } // whoever said "here" before has long gone on
             if (now.value[id]?.step != Step.NO_WAY) say(id, now.value[id]?.takeIf { it.step == Step.THEIR_WIFI || it.step == Step.THEIR_ADDRESS || it.step == Step.TURN } ?: Now(Step.WAITS, size = f.size))
             if (e.online.value != Online.ON) e.online.first { it == Online.ON }
             if (e.now() - asked > LONG) { asked = e.now(); no.clear(); ask(f, wide) }
@@ -192,15 +217,8 @@ class Straight internal constructor(private val e: Engine) {
     }
 
     private suspend fun ask(f: FileRow, wide: Boolean) = e.tx {
-        val chat = message(f.message)?.chat ?: return@tx
-        val to = with(e.finder) { near(f, wide) }; val me = e.need().id; val group = chat.takeIf { chat(it)?.kind == ChatKind.GROUP }
-        val h = Hand(ASK, f.message, f.hash)
-        // The question of before that still waits here would only be asked twice.
-        kv(LAST + f.id)?.decodeToString()?.split(' ')?.drop(1)?.forEach { g -> outboxOf(g)?.let { dropOutbox(it.id) } }
-        val mark = arrayListOf(e.now().toString())
-        (to - me).ifEmpty { null }?.let { newId().let { g -> mark += g; with(e) { post(h, it, guid = g, group = group, ttl = WAIT) } } }
-        if (me in to) newId().let { g -> mark += g; with(e) { post(h, listOf(me), guid = g, ttl = WAIT) } }
-        put(Kv(LAST + f.id, mark.joinToString(" ").encodeToByteArray()))
+        questions(f.id).forEach { dropOutboxOf(it) } // the question of before that still waits here would only be asked twice
+        put(Kv(LAST + f.id, (listOf(e.now().toString()) + tellAll(f, ASK, wide)).joinToString(" ").encodeToByteArray()))
     }
 
     private enum class End { DONE, /** Broke off, but something came. */ MOVED, STOPPED, NO_WAY }
