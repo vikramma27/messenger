@@ -1,7 +1,8 @@
 """Beadfall on the emulator, by touch only. The frame is read as a screen reader reads it:
 "Thread 1: empty. Thread 2: Your plaited disc, Computer 1's plain ring." from the bottom up."""
 import re, time
-from emu import at, nodes, shot
+from emu import nodes, shot
+from games import at
 
 COLS, ROWS = 7, 6
 
