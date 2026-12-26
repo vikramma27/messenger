@@ -49,14 +49,6 @@ describe("an upgrade of the service in use", () => {
       const got: string[] = [];
       while (got.length < 2) for (const m of (await b.next("msgs")).msgs) got.push(Buffer.from(m.body, "base64").toString());
       assert.deepEqual(got, ["text before", "text after"]);
-      // Both apps are updated as well: the group they had goes on with one copy for all.
-      a.can = b.can = a.eager = true;
-      for (const p of [a, b]) { p.close(); await p.connect(); await p.next("idle"); }
-      const round = "circle-after-the-upgrade";
-      await a.want(200, a.circle(round, { add: [b] }));
-      assert.equal((await a.cast(round, "after-upgrade-cast", "one for all")).t, "sent");
-      for (let i = 0; b.casts(round).length < 1; i++) { assert.ok(i < 100, "it did not come"); await new Promise((r) => setTimeout(r, 20)); }
-      assert.deepEqual(b.casts(round), ["one for all"]);
     } finally {
       await s.stop();
     }

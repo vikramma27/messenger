@@ -103,19 +103,19 @@ export class Waker {
 
   /**
    * Something waits for this phone and its line is not open. [level]: 0 never wakes (signals that show nothing),
-   * 1 a message, 2 urgent (a call). At most one wake-up until the phone has come. [sender]: whose message it is. True when one went.
+   * 1 a message, 2 urgent (a call). At most one wake-up until the phone has come. [sender]: whose message it is.
    */
-  want(account: string, device: number, level: number, sender = ""): boolean {
-    if (!this.key || level <= 0) return false;
+  want(account: string, device: number, level: number, sender = ""): void {
+    if (!this.key || level <= 0) return;
     const k = `${account}|${device}`;
     const now = Date.now();
     const left = sender && sender !== account ? this.left(`${k}|${sender}`, now) : null;
-    if (left && left.all < 1) return false;
+    if (left && left.all < 1) return;
     if (left && left.urgent < 1) level = 1;
     const last = this.woken.get(k);
-    if (last && now - last.at < pause(last.n, level)) return false;
+    if (last && now - last.at < pause(last.n, level)) return;
     const address = this.store.wakeAddress(account, device);
-    if (!address) return false;
+    if (!address) return;
     if (this.woken.size > 10_000) for (const [x, t] of this.woken) if (now - t.at > LONGEST_REWAKE_MS) this.woken.delete(x);
     if (left) {
       left.all--;
@@ -123,7 +123,6 @@ export class Waker {
     }
     this.woken.set(k, { at: now, n: (last?.n ?? 0) + 1 });
     this.later(this.wake(k, account, device, address).catch((e: unknown) => fault("wake", e)));
-    return true;
   }
 
   /** What this sender has left for this phone now; it fills up again with time. */

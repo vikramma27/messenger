@@ -3,11 +3,10 @@
 The rule (owner, 25 December 2026): every feature is tried in all its edge cases and rare situations, each one is triggered and tested, and what
 goes wrong is repaired. It holds until the app is finished.
 
-**1436 cases, 4 of them open.**
+**1416 cases, 0 of them open.**
 
 | List | What it covers | Cases | Open |
 |---|---|---|---|
-| EDGES-BIGGROUPS.md | groups of 50 people, and the way for larger ones (switched off) | 20 | 4 |
 | EDGES-CALLS.md | calls, notifications, sounds, background, permissions, app lock | 92 | 0 |
 | EDGES-CHAT.md | writing, sending, changing, deleting, search, planned messages, polls | 92 | 0 |
 | EDGES-CHATFILM.md | how a chat moves: sending, arriving, holding, reactions, deleting, pictures, time, sheets | 60 | 0 |

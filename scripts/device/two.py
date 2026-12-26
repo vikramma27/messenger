@@ -117,7 +117,7 @@ if __name__ == '__main__':
             try: pair('FAIL-' + name)
             except Exception: pass
             both(lambda n: print('   phone', n, words()[:36], flush=True)); return False
-    for n, (avd, port, who) in PHONES.items(): on(n); emu.start(avd, port, f'videofile:{PEOPLE}/{who}.mp4' if PEOPLE else None, ear=record.ear(n) if 'choose' in wanted else None)
+    for n, (avd, port, who) in PHONES.items(): on(n); emu.start(avd, port, f'videofile:{PEOPLE}/{who}.mp4' if PEOPLE else None, ear=record.ear(n) if 'choose' in wanted else None); 'choose' in wanted and record.hears(port)
     size, _, dpi = os.environ.get('SIZE', '720x1560/300').partition('/')
     def ready(n):
         sh(f"wm size {size}; wm density {dpi or 300}; cmd uimode night {'yes' if os.environ.get('DARK') == 'true' else 'no'}; svc power stayon true; settings put system accelerometer_rotation 0; settings put global hide_error_dialogs 1; settings put global window_animation_scale 0; settings put global transition_animation_scale 0")

@@ -33,7 +33,6 @@ export function bundle(src?: string): Promise<string> {
 export const defaultVars: Record<string, string> = {
   NAME: "Test relay", VERSION: "test", OPEN_SIGNUP: "true", NO_LIMITS: "true", POW_DIFFICULTY: "0", TEST_HOOKS: "true",
   MAX_BLOB_MB: "1", BOT_DELAY_MS: "1", FILE_SHARDS: "4", HAND_MS: "200",
-  CIRCLE_MAX: "500", CIRCLE_WAIT_MS: "400", CIRCLE_FLUSH_MS: "100",
 };
 
 /** Turn timers that run out at once: a game whose people do nothing is finished by the app. */
@@ -188,17 +187,10 @@ export class Phone {
   header = new Headers();
   ws?: WebSocket;
   private frames: any[] = [];
-  /** Every frame with messages for many since it connected: [next] takes away what came before the frame it waits for. */
-  private many: any[] = [];
   private waiting: (() => void)[] = [];
   closeCode: number | null = null;
   /** Confirms every message at once, as the app does. */
   eager = false;
-  /** The app on this phone knows circles. */
-  can = false;
-  /** How far it is in each circle, and the version of the circle it knows. */
-  places: Record<string, number> = {};
-  versions: Record<string, number> = {};
   private seq = 0;
 
   w: Server;
@@ -288,12 +280,11 @@ export class Phone {
   }
 
   connect(): Promise<void> {
-    const url = this.w.url.replace(/^http/, "ws") + "/v1/ws" + (this.can ? "?can=1" : "");
+    const url = this.w.url.replace(/^http/, "ws") + "/v1/ws";
     // Node's WebSocket accepts request headers as an extension of the standard options.
     const ws = new (WebSocket as unknown as new (u: string, o: unknown) => WebSocket)(url, { headers: { Authorization: `Bearer ${this.tok}` } });
     this.ws = ws;
     this.frames = [];
-    this.many = [];
     this.closeCode = null;
     ws.addEventListener("message", (e) => {
       if (this.ws !== ws) return;
@@ -304,8 +295,6 @@ export class Phone {
         return; // "pong"
       }
       if (this.eager && f.t === "msgs") this.ack(f.msgs.filter((m: any) => m.id));
-      if (f.t === "casts") this.many.push(f);
-      if (this.eager && f.t === "casts") this.placed(f.c, f.to);
       this.frames.push(f);
       this.waiting.splice(0).forEach((f) => f());
     });
@@ -355,9 +344,9 @@ export class Phone {
   }
 
   /** Sends over the live connection and returns the answer to exactly this message. */
-  async live(envelopes: unknown[], blobs: string[] = [], more: Record<string, unknown> = {}): Promise<any> {
+  async live(envelopes: unknown[], blobs: string[] = []): Promise<any> {
     const n = ++this.seq;
-    this.ws!.send(JSON.stringify({ t: "send", n, envelopes, blobs, ...more }));
+    this.ws!.send(JSON.stringify({ t: "send", n, envelopes, blobs }));
     const end = Date.now() + 8000;
     for (;;) {
       const i = this.frames.findIndex((f) => f.n === n);
@@ -365,42 +354,6 @@ export class Phone {
       if (Date.now() > end || this.closeCode !== null) throw new Error("no answer");
       await new Promise((r) => setTimeout(r, 5));
     }
-  }
-
-  placed(circle: string, id: number, mark?: string): void {
-    this.places[circle] = Math.max(id, this.places[circle] ?? 0);
-    this.ws!.send(JSON.stringify({ t: "place", p: { [circle]: mark ? [id, mark] : [id] } }));
-  }
-
-  /** Opens a circle or changes it. */
-  async circle(id: string, q: { add?: Phone[]; drop?: Phone[]; leads?: Phone[] }): Promise<Reply> {
-    const r = await this.do("POST", `/v1/circles/${id}`, { add: (q.add ?? []).map((p) => p.account), drop: (q.drop ?? []).map((p) => p.account), ...(q.leads ? { leads: q.leads.map((p) => p.account) } : {}) });
-    if (r.status === 200) this.versions[id] = r.json.version;
-    return r;
-  }
-
-  /** One message for all in a circle, over the live connection when there is one. */
-  async cast(circle: string, guid: string, text: string, o: { parts?: Record<string, string>; skip?: Phone[]; wake?: number; again?: boolean; envelopes?: unknown[]; blobs?: string[]; version?: number } = {}): Promise<any> {
-    const q = {
-      guid, envelopes: o.envelopes ?? [], blobs: o.blobs ?? [],
-      cast: {
-        c: circle, v: o.version ?? this.versions[circle] ?? 0, body: b64(Buffer.from(text)), skip: (o.skip ?? []).map((p) => p.account), wake: o.wake ?? 1, again: o.again ?? false,
-        parts: Object.fromEntries(Object.entries(o.parts ?? {}).map(([k, v]) => [k, ["msg", b64(Buffer.from(v))]])),
-      },
-    };
-    let a: any;
-    if (this.ws?.readyState === 1 && JSON.stringify(q).length < 400_000) a = await this.live(q.envelopes, q.blobs, { guid, cast: q.cast });
-    else {
-      const r = await this.do("POST", "/v1/messages", q);
-      a = r.status === 200 ? { t: "sent", ts: r.json.ts } : { t: "no", status: r.status, ...r.json };
-    }
-    if (a.error === "circle_changed") this.versions[circle] = a.detail.version;
-    return a;
-  }
-
-  /** What came for all in a circle since it connected, as "text" or "text+part", without waiting. */
-  casts(circle: string): string[] {
-    return this.many.filter((f) => f.c === circle).flatMap((f) => f.list).map((m: any) => Buffer.from(m.body, "base64").toString() + (m.part ? `+${Buffer.from(m.part[1], "base64").toString()}` : ""));
   }
 
   /** What has arrived so far, as text, without waiting. */

@@ -9,6 +9,9 @@ export interface Env {
   ADMIN_TOKEN?: string;
   TURN_KEY_ID?: string;
   TURN_KEY_TOKEN?: string;
+  EXPRESSTURN_USERNAME?: string;
+  EXPRESSTURN_PASSWORD?: string;
+  METERED_SECRET_KEY?: string;
   BACKUP_KEY?: string; // the owner's public key (JSON Web Key): backups are locked to it
   /** The key file of a Firebase service account: wake-up signals through Google. Optional. */
   FCM_KEY?: string;
@@ -34,6 +37,9 @@ export interface Env {
   FILE_SHARDS?: string;
   TURN_MONTHLY_GRANTS?: string;
   TURN_TTL_SECONDS?: string;
+  EXPRESS_MONTHLY_GRANTS?: string;
+  RESERVE_MONTHLY_GRANTS?: string;
+  METERED_HOST?: string; // the address of our app at Metered; without it that relay is off
   STUN_URLS?: string;
   CLOCK_SECOND_MS?: string;
   CLOCK_ALLOWANCE_MS?: string;
@@ -46,10 +52,6 @@ export interface Env {
   PAIR_LIFE_MS?: string;
   PAIR_WAIT_MS?: string;
   HAND_MS?: string;
-  CIRCLE_MAX?: string;
-  CIRCLE_WAIT_MS?: string;
-  CIRCLE_FLUSH_MS?: string;
-  CIRCLE_WAKES?: string;
   NO_LIMITS?: string;
   TEST_HOOKS?: string;
   /** What the service says it speaks; only tests of older apps change it. */
@@ -79,6 +81,9 @@ export interface Config {
   fileShards: number;
   turnMonthlyGrants: number;
   turnTtlSeconds: number;
+  expressMonthlyGrants: number;
+  reserveMonthlyGrants: number;
+  meteredHost: string;
   stunUrls: string[];
   clockSecondMs: number;
   clockAllowanceMs: number;
@@ -91,10 +96,6 @@ export interface Config {
   pairLifeMs: number;
   pairWaitMs: number;
   handMs: number;
-  circleMax: number;
-  circleWaitMs: number;
-  circleFlushMs: number;
-  circleWakes: number;
   noLimits: boolean;
   testHooks: boolean;
   protocol: number;
@@ -134,6 +135,11 @@ export function loadConfig(env: Env): Config {
     fileShards: Math.min(64, Math.max(1, Math.floor(num(env.FILE_SHARDS, 16, 1)))),
     turnMonthlyGrants: Math.floor(num(env.TURN_MONTHLY_GRANTS, 300)),
     turnTtlSeconds: Math.min(172800, Math.max(60, Math.floor(num(env.TURN_TTL_SECONDS, 3600)))),
+    // 1,000 GB a month: 200 MB for every phone that begins or answers a call, and most calls never use a relay.
+    expressMonthlyGrants: Math.floor(num(env.EXPRESS_MONTHLY_GRANTS, 5000)),
+    // 500 MB a month: 5 MB for every phone whose voice call finds no other way, about ten minutes of talking. Metered stops by itself at the end.
+    reserveMonthlyGrants: Math.floor(num(env.RESERVE_MONTHLY_GRANTS, 100)),
+    meteredHost: /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(env.METERED_HOST ?? "") ? env.METERED_HOST! : "",
     stunUrls: (env.STUN_URLS || "stun:stun.cloudflare.com:3478").split(",").map((s) => s.trim()).filter(Boolean),
     // The turn timer: a second of it (tests make it short), the moment in which the last move is shown before the time starts,
     // the grace for a move on its way, how long a phone may stay away at the start of its turn, and when the others may nudge.
@@ -151,11 +157,6 @@ export function loadConfig(env: Env): Config {
     pairLifeMs: num(env.PAIR_LIFE_MS, 300000, 1),
     pairWaitMs: num(env.PAIR_WAIT_MS, 25000, 1),
     handMs: num(env.HAND_MS, 2500, 1), // how long a connected phone may take to confirm before a message is stored for it
-    // People in one group with one copy for all. 0: switched off, every group goes the old way. Never more than the tests cover (test/circles.test.ts, test/groupmeter.test.ts).
-    circleMax: Math.min(500, Math.floor(num(env.CIRCLE_MAX, 0))),
-    circleWaitMs: num(env.CIRCLE_WAIT_MS, 5000, 1), // how long a connected phone may take to say that it has a message for many
-    circleFlushMs: num(env.CIRCLE_FLUSH_MS, 5000, 1), // how long the places of phones are collected before they are written down
-    circleWakes: Math.floor(num(env.CIRCLE_WAKES, 1500, 1)), // the allowance of wake-ups of one large group; ten come back each minute
     noLimits: flag(env.NO_LIMITS, false),
     testHooks: flag(env.TEST_HOOKS, false),
     protocol: Math.floor(num(env.PROTOCOL, 1, 1)),

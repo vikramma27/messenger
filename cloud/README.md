@@ -100,12 +100,17 @@ Variables in `wrangler.jsonc` (strings). Secrets are set with `wrangler secret p
 | `FILE_SHARDS` | 16 | Number of `Files` objects |
 | `TURN_MONTHLY_GRANTS` | 300 | Cloudflare TURN credentials per month at most |
 | `TURN_TTL_SECONDS` | 3600 | Credential life |
+| `EXPRESS_MONTHLY_GRANTS` | 5000 | How often ExpressTURN is handed out in a month at most (1,000 GB, no card: 200 MB for each time) |
+| `RESERVE_MONTHLY_GRANTS` | 100 | How often the reserve at Metered is handed out in a month at most (500 MB) |
+| `METERED_HOST` | from `metered=` in `brand.properties` | The address of our app at Metered |
 | `STUN_URLS` | `stun:stun.cloudflare.com:3478` | Always returned |
 | `TURN_TIMEOUT_MS`, `AWAY_TIMEOUT_MS`, `BOT_DELAY_MS` | 60000, 20000, 900 | Game timing |
 | `PAIR_LIFE_MS`, `PAIR_WAIT_MS` | 300000, 25000 | Pairing box |
 | `NO_LIMITS`, `TEST_HOOKS` | false | Tests and the local dev server only |
 | secrets `ADMIN_TOKEN` | none | Admin door; absent means `/admin/*` is 404 |
-| secrets `TURN_KEY_ID`, `TURN_KEY_TOKEN` | none | Cloudflare Realtime TURN; without them `/v1/turn` returns STUN only |
+| secrets `EXPRESSTURN_USERNAME`, `EXPRESSTURN_PASSWORD` | none | The first relay (free.expressturn.com, port 3478, UDP and TCP). One fixed name and password: `/v1/turn` gives them to signed-in accounts only; they stand in no log. After a leak: a new password in its dashboard, the secret set again, the service deployed |
+| secret `METERED_SECRET_KEY` | none | The reserve for voice calls that find no way: `/v1/turn?reserve=1`. The key itself never leaves the service; phones get a credential that ends after two days |
+| secrets `TURN_KEY_ID`, `TURN_KEY_TOKEN` | none | Cloudflare Realtime TURN, used when there is no ExpressTURN; without any relay `/v1/turn` returns STUN only |
 | secret `FCM_KEY` | none | Google's key for waking phones; without it `PUT /v1/wake` answers 409 |
 | secret `BACKUP_KEY` | none | The owner's public key; without it there is no backup of the service |
 
@@ -115,7 +120,7 @@ Admin (bearer `ADMIN_TOKEN`): `POST /admin/invite {uses,days,admin}`, `GET /admi
 
 ## Deploying (needs a Cloudflare account)
 
-Normally the workflow `.github/workflows/service.yml` does it: on a push to `main` that changes `cloud/**`, and by hand. It needs the repository secret `CLOUDFLARE_API_TOKEN` (template "Edit Cloudflare Workers"), runs `npm run check` and `npm test`, then `node deploy.mjs`. `deploy.mjs` finds the account, creates a `workers.dev` name if there is none, deploys the Worker `private-relay` with the name, version and scheme from `brand.properties`, stores the optional secrets `ADMIN_TOKEN`, `TURN_KEY_ID` and `TURN_KEY_TOKEN` if they are set as repository secrets, waits until `/healthz` answers, and writes the address into `server=` of `brand.properties`. If that changed, the workflow commits it and starts the app build. Steps: [DEPLOYMENT_GUIDE](../docs/DEPLOYMENT_GUIDE.md).
+Normally the workflow `.github/workflows/service.yml` does it: on a push to `main` that changes `cloud/**`, and by hand. It needs the repository secret `CLOUDFLARE_API_TOKEN` (template "Edit Cloudflare Workers"), runs `npm run check` and `npm test`, then `node deploy.mjs`. `deploy.mjs` finds the account, creates a `workers.dev` name if there is none, deploys the Worker `private-relay` with the name, version and scheme from `brand.properties`, stores the optional secrets `ADMIN_TOKEN`, `EXPRESSTURN_USERNAME`, `EXPRESSTURN_PASSWORD`, `METERED_SECRET_KEY`, `TURN_KEY_ID` and `TURN_KEY_TOKEN` if they are set as repository secrets, waits until `/healthz` answers, and writes the address into `server=` of `brand.properties`. If that changed, the workflow commits it and starts the app build. Steps: [DEPLOYMENT_GUIDE](../docs/DEPLOYMENT_GUIDE.md).
 
 By hand, from this folder:
 
@@ -130,7 +135,7 @@ The deployed Worker has a normal certificate; the app trusts public certificates
 
 ## Tests
 
-`npm run check` (types), `npm test` (<!--n:service-->411<!--/n--> tests; one process, runs the bundled Worker in Miniflare/workerd, nothing leaves the machine), `npm run dry-run` (wrangler bundle check, no upload). Set `WRANGLER_SEND_METRICS=false`. The Android tests (`:core`, `:app`) start the real service through `dev-server.mjs`; that needs Node 22 or newer and `npm ci` in this folder.
+`npm run check` (types), `npm test` (<!--n:service-->392<!--/n--> tests; one process, runs the bundled Worker in Miniflare/workerd, nothing leaves the machine), `npm run dry-run` (wrangler bundle check, no upload). Set `WRANGLER_SEND_METRICS=false`. The Android tests (`:core`, `:app`) start the real service through `dev-server.mjs`; that needs Node 22 or newer and `npm ci` in this folder.
 
 `node dev-server.mjs serve --data DIR` reads `DIR/config.json` (`name`, `listen`, `publicHost`, `maxAttachmentMB`, `attachmentDays`), serves TLS with a self-signed certificate on `listen`, keeps data in `DIR/state`, and stops on SIGINT/SIGTERM. `node dev-server.mjs invite --data DIR [-uses 1] [-days 7] [-admin]` prints an invitation link (`relayapp://join?c=&h=&n=&p=`, `p` the key pin of the self-signed certificate) and needs the server running. Dev settings: proof of work off unless `DIR/config.json` sets `"powDifficulty"`, no per-address limits. A test build of the app names it with `-Pserver=host:port -PserverPin=<key>`.
 
@@ -145,7 +150,8 @@ The deployed Worker has a normal certificate; the app trusts public certificates
 - Deleting an account removes its files asynchronously.
 - No server keepalive: the client's own pings keep the socket; per-minute limits restart when the object is evicted.
 - Pairing long polls keep the object awake while waiting (up to 25 s), so the box is cheap but not free.
-- `GET /v1/server` says `turn: true` only when both TURN secrets are set; without them `GET /v1/turn` returns STUN only, and the app offers no hidden-address calls.
+- `GET /v1/server` says `turn: true` only when the secrets of ExpressTURN or of Cloudflare's relay are set and its month is not used up; else `GET /v1/turn` returns STUN only, and the app offers no hidden-address calls. The reserve does not count as a relay there: it is for voice calls only.
+- A deployment tries ExpressTURN's name and password for real (`relaytry.mjs`) and asks Metered how much of the month is used. What is wrong there is said ("WEAK") and does not hold the deployment back.
 - Tokens are `account.device.secret`; clients treat them as opaque.
 
 ## The real service
