@@ -40,7 +40,16 @@ def fits(loom):
     rs = rows(loom); return [w for w in EVERYDAY if all(w[r[1]] == r[2] if r[0] is None else marks(r[0], w) == r[1] for r in rs)]
 def state(c): return 'found' if 'found by' in c else 'closed' if 'closed, it was' in c else 'coming' if 'still to come' in c else 'open'
 ORDER = {'coming': 0, 'open': 1, 'closed': 2, 'found': 2}
-def over(w): return 'Play again' in w or 'another round' in w
+def over(w):
+    """The end is there, or it is being told: then one sentence says all of it, and the buttons come a moment later."""
+    return 'Play again' in w or 'another round' in w or bool(re.search(r' won\. .*points?\.', w))
+def stop():
+    """Gives up, in both touches; a touch the virtual phone swallowed is written down and sent once more."""
+    for n in range(3):
+        tap('Stop looking for the words'); time.sleep(.6); tap('Stop', exact=True); time.sleep(2)
+        if not find('Stop looking for the words'): return
+        print('touch not delivered: Stop', flush=True)
+    raise AssertionError('Stop: touched three times, without effect')
 def take(n): loom, c, w = look(); touch(c[n][1]); time.sleep(.6)
 def touch(b): sh(f'input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}')
 def hand(loom): m = re.match(r'Word (\d)', loom); return int(m[1]) if m else 0
@@ -334,7 +343,7 @@ def call():
                 if got and write(got[1], got[2]): send(); time.sleep(.6); shot(f'f-call-{k}{"a" if p == A else "b"}'); time.sleep(2.2)
         faces = [w for w in words() if 'in the call' in w]; print('at the table:', faces); assert len(faces) >= 2, 'a face is missing'
         loom, c, w = look(); high = emu.high(); assert len(c) == 4 and all(x[1][3] <= high for x in c.values()), c
-        for p in (A, B): front(p); time.sleep(1); aside(); tap('Stop looking for the words'); time.sleep(.6); tap('Stop', exact=True); time.sleep(2)
+        for p in (A, B): front(p); time.sleep(1); aside(); stop()
         for p in (A, B): front(p); time.sleep(1); aside(); see('Play again' if p == A else 'another round', 30); time.sleep(3); shot(f'f-call-end-{"a" if p == A else "b"}'); w = words(); assert any('placed' in x for x in w) and any(re.search(r'in the call|On\s+hold', x) for x in w), w # between the two words stands a space that does not break
     finally:
         for n in range(3): # both calls are on this one phone: Android lets only one of them run
