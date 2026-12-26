@@ -31,25 +31,25 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-/** The film of a chat, on the real page with a clock that is moved by hand: pictures at several moments of each movement, by day and by night. */
+/** The real page of a chat with two people in it, and a clock that is moved by hand. */
 @RunWith(RobolectricTestRunner::class)
-class ChatFilmTest {
+abstract class FilmBench {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
-    private val bench get() = ApplicationProvider.getApplicationContext<BenchApp>()
-    private val e get() = bench.phone.e
-    private val me get() = e.me.value!!.id
-    private lateinit var relay: Relay
-    private lateinit var other: Phone
+    protected val bench get() = ApplicationProvider.getApplicationContext<BenchApp>()
+    protected val e get() = bench.phone.e
+    protected val me get() = e.me.value!!.id
+    protected lateinit var relay: Relay
+    protected lateinit var other: Phone
 
-    @Before fun setUp() {
+    @Before fun setUpFilm() {
         relay = Relay()
         other = rule.work { relay.join("Contact", "contact_one") }
         rule.work { e.account.join(relay.door(), "local_user", "Local User"); e.save { it.copy(introDone = true) }; befriend(bench.phone, other) }
         rule.see("Chats")
     }
-    @After fun tearDown() { other.close(); bench.phone.close(); relay.close() }
+    @After fun tearDownFilm() { other.close(); bench.phone.close(); relay.close() }
 
-    private fun filled() {
+    protected fun filled() {
         rule.work {
             other.e.chats.send(me, "Are you coming on Saturday?"); until("first") { e.tx { latest(other.id, 9) }.any { it.message.body.startsWith("Are you") } }
             e.chats.send(other.id, "Yes! I take the early train."); e.chats.send(other.id, "Shall I bring the big tent or the small one?")
@@ -57,21 +57,41 @@ class ChatFilmTest {
             other.e.chats.send(me, "The big one. There will be five of us, and it may rain in the night."); until("last") { e.tx { latest(other.id, 9) }.any { it.message.body.startsWith("The big") } }
         }
     }
-    private fun open(dark: Boolean, moving: Boolean = true) {
+    protected fun open(dark: Boolean, moving: Boolean = true) {
         rule.work { e.save { it.copy(theme = if (dark) Theme.DARK else Theme.LIGHT) } }
         if (moving) { Global.putFloat(bench.contentResolver, Global.ANIMATOR_DURATION_SCALE, 1f); rule.activityRule.scenario.recreate(); rule.waitForIdle() }
         rule.runOnUiThread { rule.activity.nav!!.talk(other.id) }; rule.see("The big one", 30)
         rule.work { other.e.chats.hereIAm(listOf(me)); until("both there") { other.e.live.value[me]?.online == true && e.live.value[other.id]?.online == true } }
         rule.waitForIdle()
     }
-    private fun there(text: String) = rule.onAllNodes(hasText(text, substring = true) or hasContentDescription(text, substring = true)).fetchSemanticsNodes(false).isNotEmpty()
+    protected fun there(text: String) = rule.onAllNodes(hasText(text, substring = true) or hasContentDescription(text, substring = true)).fetchSemanticsNodes(false).isNotEmpty()
     /** One frame after the other, with a little real time for what is stored and sent meanwhile. */
-    private fun frames(ms: Int, real: Long = 12) { repeat((ms + 8) / 16) { rule.mainClock.advanceTimeByFrame(); Thread.sleep(real); rule.waitForIdle() } }
-    private fun waits(what: String, ok: () -> Boolean) { val end = System.currentTimeMillis() + 20_000; while (!ok()) { if (System.currentTimeMillis() > end) throw AssertionError("not so: $what. There is: ${rule.words()}"); frames(16, 20) } }
+    protected fun frames(ms: Int, real: Long = 12) { repeat((ms + 8) / 16) { rule.mainClock.advanceTimeByFrame(); Thread.sleep(real); rule.waitForIdle() } }
+    protected fun waits(what: String, ok: () -> Boolean) { val end = System.currentTimeMillis() + 20_000; while (!ok()) { if (System.currentTimeMillis() > end) throw AssertionError("not so: $what. There is: ${rule.words()}"); frames(16, 20) } }
     /** Pictures of the whole screen at these moments, counted from now. */
-    private fun film(name: String, vararg at: Int) { var t = 0; at.forEach { m -> frames(m - t); t = m; captureScreenRoboImage("build/shots/film/$name-${"%04d".format(m)}.png") } }
-    private fun side(dark: Boolean) = if (dark) "night" else "day"
+    protected fun film(name: String, vararg at: Int) { var t = 0; at.forEach { m -> frames(m - t); t = m; captureScreenRoboImage("build/shots/film/$name-${"%04d".format(m)}.png") } }
+    protected fun side(dark: Boolean) = if (dark) "night" else "day"
+    protected suspend fun stored(text: String) = e.tx { latest(other.id, 20) }.first { it.message.body.startsWith(text) }.message
+    protected fun hold(text: String) = rule.onAllNodes(hasContentDescription(text, substring = true)).onFirst()
+    protected fun jpg() = java.io.ByteArrayOutputStream().also { o -> android.graphics.Bitmap.createBitmap(900, 660, android.graphics.Bitmap.Config.ARGB_8888).apply {
+        val c = android.graphics.Canvas(this); val p = android.graphics.Paint(1)
+        c.drawColor(0xFFBFD6E0.toInt()); p.color = 0xFFF0C46A.toInt(); c.drawCircle(690f, 160f, 74f, p); p.color = 0xFF6F8F86.toInt(); c.drawPath(android.graphics.Path().apply { moveTo(0f, 430f); lineTo(260f, 190f); lineTo(480f, 400f); lineTo(700f, 260f); lineTo(900f, 430f); lineTo(900f, 660f); lineTo(0f, 660f) }, p)
+        p.color = 0xFF39584E.toInt(); c.drawRect(0f, 520f, 900f, 660f, p); p.color = 0xFFC4462F.toInt(); c.drawPath(android.graphics.Path().apply { moveTo(180f, 560f); lineTo(290f, 390f); lineTo(400f, 560f) }, p)
+    }.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, o) }.toByteArray()
+    /** Three weeks of messages, three on each day. */
+    protected fun old() {
+        rule.work {
+            val now = System.currentTimeMillis()
+            for (d in 24 downTo 1) for (n in 0..2) e.tx { add(Message(guid = "old-$d-$n", chat = other.id, sender = if (n == 1) e.me.value!!.id else other.id, mine = n == 1, at = now - d * 86_400_000L + n * 60_000, kind = MessageKind.TEXT, body = listOf("The path along the river was wet on day $d", "Then we go over the hill", "Good, I bring bread and apples")[n], state = SendState.READ, read = true)) }
+        }
+    }
+    protected suspend fun oldOne(day: Int) = e.tx { latest(other.id, 200) }.first { it.message.body == "The path along the river was wet on day $day" }.message
+    /** What is on the screen. */
+    protected fun look(): android.graphics.Bitmap { rule.waitForIdle(); val f = java.io.File.createTempFile("look", ".png"); captureScreenRoboImage(f.path); return android.graphics.BitmapFactory.decodeFile(f.path).also { f.delete() } }
+}
 
+/** The film of a chat: pictures at several moments of each movement, by day and by night. */
+class ChatFilmTest : FilmBench() {
     private fun sending(dark: Boolean) {
         filled(); open(dark)
         rule.write("Message", "Then I bring the big one, and the lamp for the evening"); rule.waitForIdle()
@@ -96,7 +116,6 @@ class ChatFilmTest {
     @Test fun arrivingByDay() = arriving(false)
     @Test fun arrivingByNight() = arriving(true)
 
-    private fun hold(text: String) = rule.onAllNodes(hasContentDescription(text, substring = true)).onFirst()
     private fun holding(dark: Boolean) {
         filled(); open(dark)
         rule.mainClock.autoAdvance = false
@@ -124,7 +143,7 @@ class ChatFilmTest {
         rule.mainClock.autoAdvance = false
         for ((name, e) in listOf("heart" to "\u2764\uFE0F", "laugh" to "\uD83D\uDE02", "thumb" to "\uD83D\uDC4D", "wonder" to "\uD83D\uDE2E", "tears" to "\uD83D\uDE22", "thanks" to "\uD83D\uDE4F", "party" to "\uD83C\uDF89")) {
             rule.work { other.e.chats.react(mine, e) }
-            waits("$name came") { runBlocking { this@ChatFilmTest.e.tx { message(mine.guid) != null && latest(other.id, 9).any { x -> x.reactions.any { it.emoji == e } } } } }
+            waits("$name came") { runBlocking { bench.phone.e.tx { message(mine.guid) != null && latest(other.id, 9).any { x -> x.reactions.any { it.emoji == e } } } } }
             film("4-$name-${side(dark)}", 112, 224, 368, 560, 800, 1700)
         }
         rule.mainClock.autoAdvance = true; rule.waitForIdle()
@@ -132,7 +151,6 @@ class ChatFilmTest {
     @Test fun feelingsByDay() = feelings(false)
     @Test fun feelingsByNight() = feelings(true)
 
-    private suspend fun stored(text: String) = e.tx { latest(other.id, 20) }.first { it.message.body.startsWith(text) }.message
 
     private fun fates(dark: Boolean) {
         filled(); open(dark)
@@ -153,10 +171,7 @@ class ChatFilmTest {
     @Test fun fatesByNight() = fates(true)
 
     private fun time(dark: Boolean) {
-        rule.work {
-            val now = System.currentTimeMillis()
-            for (d in 24 downTo 1) for (n in 0..2) e.tx { add(Message(guid = "old-$d-$n", chat = other.id, sender = if (n == 1) this@ChatFilmTest.me else other.id, mine = n == 1, at = now - d * 86_400_000L + n * 60_000, kind = MessageKind.TEXT, body = listOf("The path along the river was wet on day $d", "Then we go over the hill", "Good, I bring bread and apples")[n], state = SendState.READ, read = true)) }
-        }
+        old()
         filled(); open(dark)
         rule.mainClock.autoAdvance = false
         val list = rule.onNode(hasContentDescription("Messages"))
@@ -164,7 +179,7 @@ class ChatFilmTest {
         film("7-scroll-${side(dark)}", 48, 160, 400, 1000)
         waits("at rest") { !there("no such words") }; frames(1200)
         // The pinned strip leads to a message of three weeks ago: the page flies there.
-        rule.work { e.chats.pin(stored20("The path along the river was wet on day 21"), true) }
+        rule.work { e.chats.pin(oldOne(21), true) }
         waits("the strip") { there("Pinned") }; frames(1300)
         rule.onNode(hasContentDescription("Newest message")).performClick(); frames(2500)
         rule.onNode(hasText("Pinned", substring = true)).performClick()
@@ -172,7 +187,6 @@ class ChatFilmTest {
         assertTrue("it is on the page", rule.onAllNodes(hasContentDescription("wet on day 21", substring = true)).fetchSemanticsNodes(false).isNotEmpty())
         rule.mainClock.autoAdvance = true; rule.waitForIdle()
     }
-    private suspend fun stored20(text: String) = e.tx { latest(other.id, 200) }.first { it.message.body == text }.message
     @Test fun timeByDay() = time(false)
     @Test fun timeByNight() = time(true)
 
@@ -219,11 +233,6 @@ class ChatFilmTest {
     @Test fun aQuestionIsTornByDay() = question(false)
     @Test fun aQuestionIsTornByNight() = question(true)
 
-    private fun jpg() = java.io.ByteArrayOutputStream().also { o -> android.graphics.Bitmap.createBitmap(900, 660, android.graphics.Bitmap.Config.ARGB_8888).apply {
-        val c = android.graphics.Canvas(this); val p = android.graphics.Paint(1)
-        c.drawColor(0xFFBFD6E0.toInt()); p.color = 0xFFF0C46A.toInt(); c.drawCircle(690f, 160f, 74f, p); p.color = 0xFF6F8F86.toInt(); c.drawPath(android.graphics.Path().apply { moveTo(0f, 430f); lineTo(260f, 190f); lineTo(480f, 400f); lineTo(700f, 260f); lineTo(900f, 430f); lineTo(900f, 660f); lineTo(0f, 660f) }, p)
-        p.color = 0xFF39584E.toInt(); c.drawRect(0f, 520f, 900f, 660f, p); p.color = 0xFFC4462F.toInt(); c.drawPath(android.graphics.Path().apply { moveTo(180f, 560f); lineTo(290f, 390f); lineTo(400f, 560f) }, p)
-    }.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, o) }.toByteArray()
 
     private fun things(dark: Boolean) {
         filled(); open(dark)
@@ -246,4 +255,4 @@ class ChatFilmTest {
     @Test fun thingsByNight() = things(true)
 }
 
-private fun hasClickLabel(label: String) = androidx.compose.ui.test.SemanticsMatcher("click label $label") { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.OnClick)?.label == label }
+internal fun hasClickLabel(label: String) = androidx.compose.ui.test.SemanticsMatcher("click label $label") { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.OnClick)?.label == label }

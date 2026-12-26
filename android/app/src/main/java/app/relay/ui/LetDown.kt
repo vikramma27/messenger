@@ -61,6 +61,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
@@ -81,7 +83,7 @@ import kotlin.math.sin
 /** Something is let down: 0 it is still above the page, 1 it hangs. */
 internal class Drop(val run: Animatable<Float, *>) {
     /** How far it still is above its place, in shares of the way; a little below zero while the threads stretch. */
-    fun above(): Float { val t = run.value * LONG; return if (t < FALL) 1f - (t / FALL).let { it * it } else -0.035f * exp(-(t - FALL) / 95f) * sin((t - FALL) / 46f) }
+    fun above(): Float { val t = run.value * LONG; return if (t < FALL) 1f - (t / FALL).let { 0.35f * it + 0.65f * it * it } else -0.035f * exp(-(t - FALL) / 95f) * sin((t - FALL) / 46f) }
     /** How it swings, in degrees. */
     fun swing(): Float { val t = run.value * LONG; return if (t < FALL) -3.2f * (t / FALL) else if (run.value >= 1f) 0f else -3.2f * exp(-(t - FALL) / 170f) * kotlin.math.cos((t - FALL) / 88f) * (1f - run.value.let { it * it * it }) }
     suspend fun go() { run.animateTo(1f, tween(LONG.toInt(), easing = LinearEasing)) }
@@ -124,14 +126,15 @@ private object Sudden : MotionScheme {
 
 /** A sheet that is let down. [edge]: where its upper edge is now, null as long as nobody knows. */
 @Composable
-internal fun Modifier.letDown(d: Drop, thread: Color, cloth: Color, edge: () -> Float?): Modifier = graphicsLayer {
+internal fun Modifier.letDown(d: Drop, thread: Color, cloth: Color, edge: () -> Float?): Modifier { val page = LocalWindowInfo.current.containerSize.width; return graphicsLayer {
     val y = edge() ?: 0f
     translationY = -(y + size.height) * d.above(); rotationZ = d.swing() * 0.55f; transformOrigin = TransformOrigin(0.5f, 0f)
 }.drawBehind {
     val y = edge() ?: return@drawBehind
     threads(size.width, y, -size.height - y, thread)
-    if (d.run.value < 1f && d.above() < 0.03f) drawRect(cloth, Offset(-20.dp.toPx(), y + size.height - 1f), Size(size.width + 40.dp.toPx(), 90.dp.toPx())) // while it bounces nothing is seen below it
-}
+    // While it bounces and swings no gap is seen below it, nor beside it where it is as wide as the page.
+    if (d.run.value < 1f && d.above() < 0.03f) { val more = if (size.width >= page - 1) 24.dp.toPx() else 0f; val low = y + 40.dp.toPx(); drawRect(cloth, Offset(-more, low), Size(size.width + 2 * more, size.height + 90.dp.toPx() - 40.dp.toPx())) }
+} }
 
 /** A notice comes down from the top of the page to its place; its threads are drawn up again when it hangs. */
 @Composable
@@ -155,6 +158,8 @@ internal fun Modifier.unrolls(): Modifier {
     }
 }
 
+private val TOP = 26.dp
+
 /**
  * A question on a cloth in the middle of the page. [danger]: red threads, and a seam to tear it at. [buttons] gets the way to say yes: it tears
  * the cloth first where there is something to tear, and answers once, however often it is touched.
@@ -168,7 +173,8 @@ internal fun Hanging(title: String, danger: Boolean, onNo: () -> Unit, onYes: ()
         val c = Ui.c; val still = Ui.still; val d = rememberDrop(); val scope = rememberCoroutineScope(); val tap = haptics()
         val thread = if (danger) c.danger else (LocalDye.current?.solid ?: c.lineStrong)
         val rip = remember { Animatable(0f) }; val fall = remember { Animatable(0f) }
-        val layer = rememberGraphicsLayer(); var seamY by remember { mutableFloatStateOf(0f) }
+        val layer = rememberGraphicsLayer(); var seamY by remember { mutableFloatStateOf(0f) }; var way by remember { mutableFloatStateOf(1_600f) }
+        val pad = with(LocalDensity.current) { TOP.toPx() }
         fun done() { if (!said[1]) { said[1] = true; yes() } }
         fun tear() {
             if (said[0]) return
@@ -181,7 +187,8 @@ internal fun Hanging(title: String, danger: Boolean, onNo: () -> Unit, onYes: ()
         Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { if (!said[0]) no() } }.imePadding().padding(horizontal = 24.dp, vertical = 24.dp), Alignment.Center) {
             Column(
                 Modifier.widthIn(max = 460.dp).fillMaxWidth().semantics { paneTitle = title }.pointerInput(Unit) { detectTapGestures { } }
-                    .graphicsLayer { translationY = -(2 * size.height + 500.dp.toPx()) * d.above(); rotationZ = d.swing(); transformOrigin = TransformOrigin(0.5f, -1f) }
+                    .onPlaced { if (it.isAttached) way = it.positionInRoot().y + it.size.height }
+                    .graphicsLayer { translationY = -way * d.above(); rotationZ = d.swing(); transformOrigin = TransformOrigin(0.5f, -1f) }
                     .drawWithContent {
                         val q = rip.value; val down = fall.value
                         threads(size.width, 0f, -size.height * 4, thread)
@@ -202,11 +209,11 @@ internal fun Hanging(title: String, danger: Boolean, onNo: () -> Unit, onYes: ()
                         shade(o, 16.dp.toPx()); drawPath(o, c.surface)
                         val i = Path().apply { addRoundRect(RoundRect(Rect(Offset.Zero, size).deflate(6.dp.toPx()), CornerRadius(23.dp.toPx()))) }
                         drawPath(i, thread, 0.85f, Stroke(1.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round, pathEffect = seam()))
-                    }.padding(top = 26.dp, bottom = 14.dp),
+                    }.padding(top = TOP, bottom = 14.dp),
             ) {
                 Say(title, Type.title, Modifier.padding(horizontal = 24.dp).semantics { heading() })
                 Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 10.dp), Arrangement.spacedBy(12.dp), content = body)
-                if (danger) Box(Modifier.fillMaxWidth().height(34.dp).onPlaced { seamY = it.positionInParent().y + it.size.height / 2 }.clearAndSetSemantics { }.then(if (still) Modifier else Modifier.pointerInput(Unit) {
+                if (danger) Box(Modifier.fillMaxWidth().height(34.dp).onPlaced { seamY = pad + it.positionInParent().y + it.size.height / 2 }.clearAndSetSemantics { }.then(if (still) Modifier else Modifier.pointerInput(Unit) {
                     detectHorizontalDragGestures(onDragEnd = { if (rip.value > 0.6f) tear() else scope.launch { rip.animateTo(0f, Motion.tie()) } }, onDragCancel = { if (!said[0]) scope.launch { rip.animateTo(0f, Motion.soft()) } }) { ch, _ -> ch.consume(); if (!said[0]) { val to = (ch.position.x / size.width).coerceIn(0f, 1f); scope.launch { rip.snapTo(to) } } }
                 }).drawBehind {
                     val y = size.height / 2
