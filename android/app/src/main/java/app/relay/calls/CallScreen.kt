@@ -43,7 +43,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -170,7 +169,7 @@ private fun Choose(p: Pick, onClose: () -> Unit, onRing: (List<String>) -> Unit)
     LazyColumn(Modifier.weight(1f, false)) {
         items(p.people, { it.first }) { (id, name) ->
             val chosen = id in on
-            Item(name, null, enabled = chosen || on.size < most, end = { Checkbox(chosen, null) }) { on = if (chosen) on - id else if (on.size < most) on + id else on }
+            Item(name, null, enabled = chosen || on.size < most, end = { if (chosen) Glyph(R.drawable.ic_check_circle, tint = Ui.c.ink, label = "Chosen") }) { on = if (chosen) on - id else if (on.size < most) on + id else on }
         }
     }
     Button(if (on.isEmpty()) "Choose who to ring" else "Ring ${on.size} ${if (on.size == 1) "person" else "people"}", Modifier.fillMaxWidth().padding(16.dp), enabled = on.isNotEmpty(), icon = if (p.video) R.drawable.ic_videocam else R.drawable.ic_call) { onRing(on.toList()) }
@@ -703,7 +702,7 @@ private fun Add(people: List<Pair<String, String>>, room: Int, onClose: () -> Un
         LazyColumn(Modifier.weight(1f, false)) {
             items(people, { it.first }) { (id, name) ->
                 val chosen = id in on
-                Item(name, null, enabled = chosen || on.size < room, end = { Checkbox(chosen, null) }) { on = if (chosen) on - id else if (on.size < room) on + id else on }
+                Item(name, null, enabled = chosen || on.size < room, end = { if (chosen) Glyph(R.drawable.ic_check_circle, tint = Ui.c.ink, label = "Chosen") }) { on = if (chosen) on - id else if (on.size < room) on + id else on }
             }
         }
         Button(if (on.isEmpty()) "Choose who to ring" else "Ring ${on.size} ${if (on.size == 1) "person" else "people"}", Modifier.fillMaxWidth().padding(16.dp), enabled = on.isNotEmpty(), icon = R.drawable.ic_call) { onAdd(on.toList()) }

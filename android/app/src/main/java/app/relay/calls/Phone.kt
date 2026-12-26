@@ -108,7 +108,7 @@ class PhoneOutside(private val graph: Graph) : Calls.Outside {
             if (!seen && before && !app.getSystemService(PowerManager::class.java).isInteractive) return@collect
             before = seen || before
             val note = notification(c, seen)
-            if (rings()) try { app.getSystemService(NotificationManager::class.java).notify(Notifier.CALL, note) } catch (_: SecurityException) { }
+            if (rings()) put(Notifier.CALL, note)
         }
     }
 
@@ -130,13 +130,16 @@ class PhoneOutside(private val graph: Graph) : Calls.Outside {
             val face = withContext(Dispatchers.IO) { graph.notifier.face(e, if (hide) null else c.avatar, if (hide) "" else c.chat, c.group) }
             fun tell(act: String) = PendingIntent.getService(app, act.hashCode(), Intent(app, CallService::class.java).setAction(act), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             val who = Person.Builder().setName(if (hide) "Contact" else c.title.ifBlank { "Contact" }).setIcon(face).setImportant(true).build()
+            // From Android 12 on Android refuses the look of a call for everything that is neither a running service nor able to fill the screen: without the way
+            // to the full page nobody saw this note there. It fills nothing all the same, because its channel is a quiet one.
             // On a locked phone that hides private content Android shows the public version: a call, not whose.
             fun note(who: Person, public: Boolean) = NotificationCompat.Builder(app, Notifier.ONGOING).setSmallIcon(if (c.video) R.drawable.ic_videocam else R.drawable.ic_call).setColor(Notifier.COLOR)
                 .setContentIntent(PendingIntent.getActivity(app, 7, Calls.intent(app), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
                 .setCategory(NotificationCompat.CATEGORY_CALL).setVisibility(if (public) NotificationCompat.VISIBILITY_PUBLIC else NotificationCompat.VISIBILITY_PRIVATE).setOngoing(true).setContentText("Calling while you are in a call")
+                .setFullScreenIntent(PendingIntent.getActivity(app, 7, Calls.intent(app), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE), false)
                 .setStyle(NotificationCompat.CallStyle.forIncomingCall(who, tell(CallService.WAIT_DECLINE), PendingIntent.getActivity(app, 8, Calls.intent(app, CallActivity.SWAP), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)))
             val n = note(who, false).setPublicVersion(note(Person.Builder().setName("Contact").setImportant(true).build(), true).build()).build()
-            if (graph.calls.waiting.value === c) try { m.notify(WAITING, n) } catch (_: SecurityException) { }
+            if (graph.calls.waiting.value === c) put(WAITING, n)
         }
     }
 
@@ -330,6 +333,9 @@ class PhoneOutside(private val graph: Graph) : Calls.Outside {
 
     private companion object { const val WAITING = 31; const val TABLE = 32 }
 
+    /** Android may refuse a notification: nothing else of the call may stop because of that. */
+    private fun put(id: Int, n: Notification) = try { app.getSystemService(NotificationManager::class.java).notify(id, n) } catch (_: SecurityException) { } catch (x: IllegalArgumentException) { x.printStackTrace() }
+
     /** A call in a hidden chat never says outside the app whose it is. */
     private suspend fun secret(c: Call) = graph.engine.tx { chat(c.chat) }?.locked == true
 
@@ -349,10 +355,10 @@ class PhoneOutside(private val graph: Graph) : Calls.Outside {
         val asking = c.stage == Stage.ASKING; val loud = asking && !seen
         val b = NotificationCompat.Builder(app, if (loud) Notifier.CALLS else Notifier.ONGOING).setSmallIcon(if (c.video) R.drawable.ic_videocam else R.drawable.ic_call).setColor(Notifier.COLOR)
             .setContentIntent(page("")).setOngoing(true).setCategory(NotificationCompat.CATEGORY_CALL).setVisibility(if (public) NotificationCompat.VISIBILITY_PUBLIC else NotificationCompat.VISIBILITY_PRIVATE).setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-            .setContentText(if (asking) (if (c.video) "Incoming video call" else "Incoming voice call") else "Call in progress").setPriority(if (loud) NotificationCompat.PRIORITY_MAX else NotificationCompat.PRIORITY_LOW)
+            .setContentText(if (asking) (if (c.video) "Incoming video call" else "Incoming voice call") else if (c.held) "On hold" else "Call in progress").setPriority(if (loud) NotificationCompat.PRIORITY_MAX else NotificationCompat.PRIORITY_LOW)
         if (asking) b.setFullScreenIntent(page(""), loud).setStyle(NotificationCompat.CallStyle.forIncomingCall(who, tell(CallService.DECLINE), page(CallActivity.ANSWER)).setIsVideo(c.video))
         else {
-            b.setStyle(NotificationCompat.CallStyle.forOngoingCall(who, tell(CallService.END)).setIsVideo(c.video)); if (c.answeredAt > 0) b.setUsesChronometer(true).setWhen(c.answeredAt).setShowWhen(true)
+            b.setStyle(NotificationCompat.CallStyle.forOngoingCall(who, tell(CallService.END)).setIsVideo(c.video)); if (c.answeredAt > 0 && !c.held) b.setUsesChronometer(true).setWhen(c.answeredAt).setShowWhen(true)
             if (c.sharing) b.setContentText("Sharing your screen").addAction(R.drawable.ic_close, "Stop sharing", tell(CallService.STOP_SHARING))
         }
         if (!public) b.setPublicVersion(build(c, "", null, true, seen))
@@ -414,6 +420,8 @@ class CallService : Service() {
         fun start(c: Context) { coming = true; try { c.startForegroundService(Intent(c, CallService::class.java)) } catch (_: IllegalStateException) { coming = false } }
         /** The camera was turned on, or the clock starts. */
         fun refresh(c: Context) { if (running) start(c) }
+        /** The words of the notification changed (on hold, or back): nothing of the service itself. */
+        fun retell(g: Graph, c: Call) { if (running) g.scope.launch { val n = PhoneOutside(g).notification(c); if (running && g.calls.now.value === c) g.app.getSystemService(NotificationManager::class.java).notify(Notifier.CALL, n) } }
         fun stop(c: Context) { if (!coming) c.stopService(Intent(c, CallService::class.java)) }
     }
 }

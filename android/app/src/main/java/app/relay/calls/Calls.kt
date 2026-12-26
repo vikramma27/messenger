@@ -454,6 +454,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         val c = now.value ?: return
         if (c.held == on) return
         c.held = on; if (on) { c.voice.rest(); c.seats.forEach { it.voice.rest() } }; room?.mic(!on && !c.muted); room?.sound(!on)
+        CallService.retell(graph, c)
         if (on) {
             c.filmed = c.camera
             if (c.camera) { room?.camera(false, c.front); c.camera = false }
