@@ -291,9 +291,9 @@ class SpaceTest {
     @Test fun whatAnOlderVersionLeftThereIsTidiedOnce() = runBlocking {
         val (a, all) = keeper(2)
         a.e.tx { dropKvStarting(Attic.HAS) }; a.state { it.copy(listed = false) } // as an older version leaves it
-        a.e.chats.delete(listOf(a.e.dao.message(all[0])!!), false); a.e.attic.save(cloud)
+        a.forgets(all[0]); a.e.attic.save(cloud)
         assertEquals(1, cloud.names("f-").size); assertEquals(1, a.e.space.byItself(cloud).files)
-        a.e.chats.delete(listOf(a.e.dao.message(all[1])!!), false); a.e.attic.save(cloud); assertEquals("deleted here, gone there", 0, cloud.names("f-").size)
+        a.forgets(all[1]); a.e.attic.save(cloud); assertEquals("deleted here, gone there", 0, cloud.names("f-").size)
     }
 
     @Test fun howLongTheRoomLasts() = runBlocking {
