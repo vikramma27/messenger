@@ -2,6 +2,8 @@ package app.relay
 
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
+import app.relay.core.Bond
+import app.relay.core.Contact
 import app.relay.core.Phone
 import app.relay.core.Relay
 import app.relay.core.Theme
@@ -87,7 +89,7 @@ class LeaveAppTest {
     /** The line under a name says since when somebody was not here: read to its end, also with the largest letters. */
     @Config(qualifiers = "w320dp-h568dp-xhdpi", fontScale = 2f) @Test fun theLineUnderANameIsReadToItsEnd() {
         val id = "guest-9".padEnd(26, 'x')
-        rule.work { e.tx { put(app.relay.core.Contact(id, "Player", "player_one", bond = app.relay.core.Bond.FRIEND, seenAt = e.now() - 60_000)) } }
+        rule.work { e.tx { put(Contact(id, "Player", "player_one", bond = Bond.FRIEND, seenAt = e.now() - 60_000)) } }
         rule.runOnUiThread { rule.activity.nav!!.home(); rule.activity.nav!!.go(Page.Info(id)) }; rule.see("last here"); rule.shot("under-a-name")
         assertTrue("the line is cut: ${rule.words().filter { "last here" in it }}", rule.uncut("last here"))
     }
