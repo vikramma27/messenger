@@ -17,6 +17,7 @@ Tests: `PhotoWeightTest` (size and kind), `GalleryTest` (choosing), `CopiesTest`
 | The older app gets it | the type is written "image/WebP": it takes "image/webp" for one that moves | right | step `photos:toold` with the released 1.1.0 |
 | HD for one sending | the button goes back to what the setting says for the next one | right | `hdIsChosenForOneSendingAndTheNextStartsAsUsual`, `whoAlwaysSendsInHdStartsWithIt` |
 | The size on the button | was far too low for a photo with fine grain (253 kB said, 803 kB sent) | wrong | repaired: weighed from small pieces at their real size; `theSizeOnTheButtonIsAboutRight` |
+| The size comes a moment after the page | the button grew and pushed "View once" from under the finger | wrong | repaired: its room is kept; `theOtherButtonsStayWhereTheyAreWhenTheSizeComes` |
 | Brighter lights of new phones (Ultra HDR) | the extra layer is not kept, as before | better possible | PHONE: only a phone that takes and shows such pictures could prove it |
 
 ## Choosing
@@ -48,4 +49,4 @@ Tests: `PhotoWeightTest` (size and kind), `GalleryTest` (choosing), `CopiesTest`
 | A backup brings old pictures back | not copied again: only what is newer than the app on this phone | right | `whatIsOlderThanTheAppHereIsNotCopied` |
 | The message is deleted later | the copy stays, and the setting says so | right | `aCopyStaysWhenItsMessageIsDeleted` |
 | Reply from the large look | the chat opens with the picture quoted; not offered where nothing can be written | right | `aPictureIsAnsweredFromItsLargeLook` |
-| GIF in the large look | moves, unless less movement is wanted | right | `aGifMovesInItsLargeLook` |
+| GIF in the large look | moves, unless less movement is wanted | right | `aGifMovesInItsLargeLook`, `aGifStandsStillWhereNoMovementIsWanted` |

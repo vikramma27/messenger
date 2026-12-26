@@ -83,6 +83,9 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
@@ -310,7 +313,7 @@ fun SendPage(chat: String, uris: List<Uri>, asDocs: Boolean, text: String, reply
                     if (here == from) scope.launch { pager.scrollToPage(to) }
                 }
                 if (visual) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp)) {
-                    if (drafts.any { it.photo && !it.unreadable || it.video }) Chip(quality(c, drafts, hd), hd, R.drawable.ic_hd) { hd = !hd }
+                    if (drafts.any { it.photo && !it.unreadable || it.video }) Weighed(quality(c, drafts, hd), hd) { hd = !hd }
                     if (drafts.size > 1) Chip(if (each) "Words for each" else "Words for all", each, R.drawable.ic_text_fields) { each = !each }
                     if (drafts.size > 1 && now != null) Chip("Take this one out", false, R.drawable.ic_delete) { picked = -1; drafts.remove(now) }
                     if (status == null && drafts.size == 1 && now != null && now.visual && !now.unreadable) Chip("View once", once, R.drawable.ic_looks_one) { once = !once }
@@ -337,6 +340,14 @@ fun SendPage(chat: String, uris: List<Uri>, asDocs: Boolean, text: String, reply
             }
         }
     } }
+}
+
+/** How the photos go, and how much that is. Until it is known its room is kept: a button beside it that jumps aside would be missed by the finger. */
+@Composable
+private fun Weighed(said: String, hd: Boolean, onClick: () -> Unit) {
+    val by = rememberTextMeasurer(2); val d = LocalDensity.current
+    val room = remember(hd, d) { with(d) { by.measure(if (hd) "HD · about 9.9 MB" else "Standard · about 240 kB", Type.label).size.width.toDp() } + 49.dp } // the sign and the edges of a chip
+    Box(if ("about" in said) Modifier else Modifier.widthIn(min = room)) { Chip(said, hd, R.drawable.ic_hd, onClick = onClick) }
 }
 
 /** How the pictures go, and about what they weigh together once that is known of every one: what is touched here is seen at once in the number. */

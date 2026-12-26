@@ -213,6 +213,19 @@ class PhotoWeightTest {
         assertTrue("the setting for all stays as it was", e.settings.value.bestQuality)
     }
 
+    /** The size comes a moment after the page. A finger that is on its way to "View once" must still find it there. */
+    @Test fun theOtherButtonsStayWhereTheyAreWhenTheSizeComes() {
+        val shelf = org.robolectric.Robolectric.buildContentProvider(PhoneShelf::class.java).create("media").get().also { it.dir = File(app.cacheDir, "shelf").apply { mkdirs() }; it.put(1, 1200, "Camera") }
+        val gate = java.util.concurrent.CountDownLatch(1); shelf.gate = gate
+        fun left() = rule.onAllNodes(hasText("View once")).onFirst().fetchSemanticsNode().boundsInRoot.left / app.resources.displayMetrics.density
+        rule.runOnUiThread { rule.activity.nav!!.talk(other.id) }; rule.see("Message")
+        pick(android.content.ContentUris.withAppendedId(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, 1)); rule.see("View once")
+        assertTrue("not weighed yet", chip("about").fetchSemanticsNodes(false).isEmpty())
+        val before = left(); gate.countDown()
+        rule.holds("the size is there") { chip("Standard · about").fetchSemanticsNodes(false).isNotEmpty() }
+        assertEquals("it stays under the finger", before, left(), 24f)
+    }
+
     /** What the button says must be about true, or nobody can choose by it. */
     @Test fun theSizeOnTheButtonIsAboutRight() {
         for ((name, b) in listOf("wide.jpg" to scene(3000, 2000), "tall.jpg" to scene(1500, 2600), "small.jpg" to scene(600, 400), "page.png" to screen(1080, 2340))) {

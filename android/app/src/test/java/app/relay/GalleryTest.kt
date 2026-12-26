@@ -108,6 +108,17 @@ class GalleryTest {
         rule.gone("Show your photos here?")
     }
 
+    @Test fun theWayBackIsInTheSettings() {
+        Ways.refuse(app, Ways.PHOTOS, true); Ways.refuse(app, Ways.PEOPLE, true)
+        rule.runOnUiThread { rule.activity.nav!!.go(Page.Settings("storage")) }
+        rule.see("Address book in the app"); rule.tap("Photos in the app's own gallery"); answer(true)
+        rule.holds("the app's own gallery again") { !Ways.refused(app, Ways.PHOTOS) }
+        rule.tap("Address book in the app"); answer(false)
+        rule.see("Android does not allow it."); assertTrue("Android said no: it stays as it was", Ways.refused(app, Ways.PEOPLE))
+        rule.shot("settings-choosing")
+        rule.tap("Photos in the app's own gallery"); rule.holds("and off by choice") { Ways.refused(app, Ways.PHOTOS) }
+    }
+
     @Test fun picturesGoInTheOrderTheyWereTouched() {
         allowPhotos(); gallery()
         rule.holds("nine pictures") { count() == 9 }
@@ -252,6 +263,7 @@ class PhoneShelf : ContentProvider() {
     val rows = java.util.Collections.synchronizedList(ArrayList<Row>())
     val made = AtomicInteger()
     lateinit var dir: File
+    /** Holds back whoever weighs a photo, until a test lets go. */ @Volatile var gate: java.util.concurrent.CountDownLatch? = null
     fun put(id: Long, width: Int, folder: String) { rows += Row(id, 1, width, folder, 0); file(width) }
     private fun file(width: Int): File = if (width == 0) File(dir, "none.jpg").apply { writeText("not a picture") } else File(dir, "$width.jpg").also { f -> if (!f.exists()) f.outputStream().use { o -> Bitmap.createBitmap(width, 300, Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.HSVToColor(floatArrayOf(width * 7f % 360, 0.45f, 0.75f))) }.compress(Bitmap.CompressFormat.JPEG, 90, o) }
         ImageDecoder.decodeBitmap(ImageDecoder.createSource(f)) }
@@ -266,7 +278,10 @@ class PhoneShelf : ContentProvider() {
         return c
     }
     private fun of(uri: Uri): File { val id = ContentUris.parseId(uri); return file(rows.first { it.id == id }.width) }
-    override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor = ParcelFileDescriptor.open(of(uri), ParcelFileDescriptor.MODE_READ_ONLY)
+    override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
+        gate?.let { g -> if (Thread.currentThread().stackTrace.any { "weigh" in it.className || "weigh" in it.methodName }) g.await(30, java.util.concurrent.TimeUnit.SECONDS) }
+        return ParcelFileDescriptor.open(of(uri), ParcelFileDescriptor.MODE_READ_ONLY)
+    }
     override fun openTypedAssetFile(uri: Uri, mimeTypeFilter: String, opts: Bundle?, signal: CancellationSignal?): AssetFileDescriptor { made.incrementAndGet(); return AssetFileDescriptor(openFile(uri, "r"), 0, AssetFileDescriptor.UNKNOWN_LENGTH) }
     override fun getType(uri: Uri) = "image/jpeg"
     override fun insert(uri: Uri, values: ContentValues?): Uri? = null

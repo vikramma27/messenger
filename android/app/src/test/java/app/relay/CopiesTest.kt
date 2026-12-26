@@ -143,11 +143,20 @@ class CopiesTest {
     }
 
     private fun pictures(v: View): List<ImageView> = if (v is ImageView) listOf(v) else if (v is ViewGroup) (0 until v.childCount).flatMap { pictures(v.getChildAt(it)) } else emptyList()
+    private fun moving(): Boolean { var ok = false; rule.runOnUiThread { ok = pictures(rule.activity.window.decorView).any { it.isShown && it.drawable is AnimatedImageDrawable } }; return ok }
+    private fun large(bytes: ByteArray) {
+        val f = e.dao.files(comes(bytes, "image/gif")).single()
+        rule.runOnUiThread { ImageDecoder.decodeDrawable(ImageDecoder.createSource(java.nio.ByteBuffer.wrap(bytes))); rule.activity.nav!!.go(Page.Viewer(f.id, other.id)) } // its first use loads parts of Java, which only the main thread finds here
+    }
     @Test fun aGifMovesInItsLargeLook() {
-        val f = e.dao.files(comes(GIF, "image/gif")).single()
-        rule.runOnUiThread { ImageDecoder.decodeDrawable(ImageDecoder.createSource(java.nio.ByteBuffer.wrap(GIF))); rule.activity.nav!!.go(Page.Viewer(f.id, other.id)) }
-        rule.holds("it is shown as one that moves") { var ok = false; rule.runOnUiThread { ok = pictures(rule.activity.window.decorView).any { it.isShown && it.drawable is AnimatedImageDrawable } }; ok }
+        android.provider.Settings.Global.putFloat(app.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f); rule.activityRule.scenario.recreate() // with movement, as on most phones
+        large(GIF)
+        rule.holds("it is shown as one that moves") { moving() }
         rule.shot("viewer-gif")
+    }
+    @Test fun aGifStandsStillWhereNoMovementIsWanted() {
+        large(GIF); rule.see("Photo"); quiet()
+        assertTrue("it is shown", "Photo" in rule.words()); org.junit.Assert.assertFalse("and does not move", moving())
     }
 }
 
