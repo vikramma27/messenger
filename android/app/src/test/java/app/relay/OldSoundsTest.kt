@@ -34,6 +34,7 @@ import app.relay.work.tone
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -113,6 +114,10 @@ class OldSoundsTest {
         assertTrue("the app can read it", Tone.readable(app, e.settings.value.ringTone))
         made.clear(); PhoneOutside(app.graph).sing()
         assertEquals("the call rings with it", listOf("$LIST/1"), made.filter { it.isReallyPlaying }.map { it.sourceUri.toString() })
+        // The right is taken away again in the settings: a call must be heard all the same, and the choice stays, for Android itself still plays the sound.
+        shadowOf(app).denyPermissions(WRITE_EXTERNAL_STORAGE); made.clear(); PhoneOutside(app.graph).sing()
+        assertEquals("the voice of the app stands in", listOf("android.resource://${app.packageName}/${R.raw.r_loom}"), made.filter { it.isReallyPlaying }.map { it.sourceUri.toString() })
+        assertFalse(Tone.gone(app, "$LIST/1"))
     }
 
     @Test fun aFileOfOnesOwnSoundsForAMessage() {
@@ -150,6 +155,16 @@ class OldSoundsTest {
         give("Morning tune.wav") { object : InputStream() { var n = 0; override fun read(): Int = if (n++ < 70_000) 1 else throw IOException("torn") } }
         rule.see("This file cannot be read.")
         assertEquals("nothing is left of it", emptyList<File>(), rings); assertEquals(0, OldList.rows.size); assertEquals("loom", e.settings.value.ringTone)
+    }
+
+    /** What Android 8 takes for a sound it tells by the ending; and some names no folder takes. */
+    @Test fun namesThatAPhoneCanKeep() {
+        fun called(name: String, type: String = "audio/x-wav") = Tunes.called(name, type)
+        assertEquals("Morning tune.wav", called("Morning tune.wav")); assertEquals("Morning tune.WAV", called("Morning tune.WAV"))
+        assertEquals("without an ending", "Morning tune.wav", called("Morning tune")); assertEquals("an ending of something else", "Morning tune.pdf.wav", called("Morning tune.pdf"))
+        assertEquals("a type nobody knows", "Bell.x.mp3", called("Bell.x", "audio/unheard-of")); assertEquals("a_b_c_.wav", called("a/b:c?.wav"))
+        assertEquals("not hidden", "bell.wav", called(".bell.wav")); assertEquals("Sound.wav", called("  ")); assertEquals("Bell.null.wav", called("Bell.null"))
+        assertEquals(64, called("\u0b85".repeat(300) + ".wav").length); assertEquals("no half letter at the cut", "a".repeat(59) + ".wav", called("a".repeat(59) + "\ud83c\udfb5.wav"))
     }
 
     private fun refused(name: String, theme: Int) {

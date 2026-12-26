@@ -49,6 +49,14 @@ Area: choosing a day and a time, sliders, marks, menus, short notices, the list 
 | A sound in use that Android does not list | It stands first in the list | RIGHT | TunesTest.whatIsInUseIsAlwaysInTheList |
 | A phone without sounds | It says so, and a file of one's own is still possible | RIGHT | TunesTest.aPhoneWithoutSoundsSaysSo |
 | A file of one's own, and Android's window closed without one | Nothing changes | RIGHT | TunesTest.aFileOfOnesOwn |
+| Android 8 and 9: a file of one's own for calls | It could never be taken: the app had no right to read it. Now Android is asked for access at the touch, the file is copied, and a call rings with it | WRONG (repaired) | OldSoundsTest.aFileOfOnesOwnRingsForACall |
+| Android 8 and 9: a file of one's own for messages | The channel gets the copy, not the voice of the app | WRONG (repaired) | OldSoundsTest.aFileOfOnesOwnSoundsForAMessage |
+| Android 8 and 9: a call and a message on a real screen, after a new start of the app | The player of the phone has the chosen file open | NEW | ours:ownsound |
+| Access refused once, refused for good, given later in the settings | A sentence with "Ask again"; a sentence with "Open settings"; back from there the row is there again. The sound stays what it was | NEW | OldSoundsTest.whoSaysNoIsToldWhatIsMissing |
+| Access taken away again after the choice | A call rings with the voice of the app, the choice stays | RIGHT | OldSoundsTest.aFileOfOnesOwnRingsForACall |
+| Android 8 and 9: the same file chosen twice; another file of the same name | It lies there once; the other gets a number | NEW | OldSoundsTest.theSameSoundLiesThereOnlyOnce |
+| Android 8 and 9: the copy breaks off | Nothing stays behind, and it is said that the file cannot be read | NEW | OldSoundsTest.halfASoundIsTakenAway |
+| Android 8 and 9: a name without an ending, with signs no folder takes, or very long | A name the phone can keep, with an ending that stands for a sound | NEW | OldSoundsTest.namesThatAPhoneCanKeep |
 
 ## Passing on (ui/Passing.kt)
 

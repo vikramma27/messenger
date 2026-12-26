@@ -29,7 +29,7 @@ LEFT = {
     "ui/Saving.kt": {"CreateDocument": "only for whoever wants another place than the downloads, and on Android 8 and 9: only Android can hand it over", "OpenDocumentTree": PLACE},
     "ui/Status.kt": {"PickMultipleVisualMedia": GALLERY, "PickVisualMedia": GALLERY},
     "ui/StatusTab.kt": {"PickMultipleVisualMedia": GALLERY, "PickVisualMedia": GALLERY},
-    "ui/Tunes.kt": {"OpenDocument": "a file of another place: only Android can hand it over", "ACTION_RINGTONE_PICKER": "only on Android 8 and 9, which let no app add a sound, and only for a file of one's own"},
+    "ui/Tunes.kt": {"OpenDocument": "a file of another place: only Android can hand it over"},
     "ui/VaultPage.kt": {"OpenMultipleDocuments": "files of other apps: only Android can hand them over"},
     "ui/Wallpaper.kt": {"PickVisualMedia": GALLERY},
     "ui/You.kt": {"PickVisualMedia": GALLERY},

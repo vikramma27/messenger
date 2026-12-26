@@ -2,7 +2,7 @@
 import os, time, zipfile
 import emu, e2e, album, photos
 from album import hold, press
-from e2e import A, B, home
+from e2e import A, B, front, home
 from emu import adb, back, find, nodes, see, sh, shot, tap, tapif, words
 
 def _box(name):
@@ -56,19 +56,40 @@ def sounds():
     b = rows[1][3]; sh(f'input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}'); time.sleep(.6); shot('sounds-playing'); time.sleep(1); use = [w for w in words() if w.startswith('Use ')]; assert use and use[-1] != 'Use this sound', words()
     tap(use[-1], exact=True); time.sleep(1.5); shot('sounds-used'); assert find(use[-1][4:]), words()
 
+def _playing():
+    """The files the player of the phone holds open at this moment, as Android itself tells it."""
+    said = sh("dumpsys media.player | grep -E '/(storage|mnt|data|system)/'; for p in $(pidof mediaserver); do su 0 ls -l /proc/$p/fd; done 2>/dev/null | grep -E ' -> /(storage|mnt|data|system)/'", ok=False)
+    return {l.split(' -> ')[-1].strip() for l in said.splitlines()}
+def _heard(folder, what, s):
+    end = time.time() + s; open_ = set()
+    while time.time() < end:
+        now = _playing(); open_ |= now; hit = [l for l in now if f'/{folder}/Morning tune' in l]
+        if hit: print(f'   {what} plays', hit, flush=True); return True
+    print(f'   {what}: not heard yet. The player had open:', sorted(open_), flush=True)
+def _no():
+    """No to Android's question."""
+    assert e2e.maybe('DENY', 8) or e2e.maybe('Deny', 3), words(); time.sleep(1.5)
+
 def ownsound():
-    """Below Android 10: a file of one's own by way of Android's list, and it is the sound of calls afterwards."""
-    album.push('tune'); _tell('/sdcard/Download/Morning tune.wav'); e2e.section(A, 'Notifications and sounds'); e2e.down('Loom'); tap('Loom', exact=True); time.sleep(1.5); tap('Calls', exact=True); time.sleep(1); e2e.down('Pick a sound'); tap('Pick a sound'); see('of this phone', 10); time.sleep(2)
-    tap('A file of your own', exact=True); time.sleep(3); shot('old-androids-sounds'); print('   the list of Android:', words()[:30], flush=True)
-    for _ in range(12):
-        if find('Add ringtone'): break
-        emu.swipe(540, 1500, 540, 700, 200); time.sleep(.6)
-    tap('Add ringtone', 5); _file('Morning tune'); time.sleep(3); shot('old-androids-sounds-own'); print('   the list of Android now:', words()[:30], flush=True)
-    for _ in range(12):
-        if find('Morning tune'): break
-        emu.swipe(540, 700, 540, 1500, 200); time.sleep(.6)
-    tap('Morning tune', 5); time.sleep(1); tap('OK', 5); time.sleep(1); shot('old-own-sound'); print('   back in the app:', words(), flush=True)
-    tap('Use Morning tune', 8, True); time.sleep(1.5); shot('old-own-sound-used'); assert find('Morning tune'), words()
+    """Below Android 10: a file of one's own for calls and for messages. Android asks for access only at the touch, a no is told; after a new start of the app a message and a call really play the file."""
+    assert _api() < 29; album.push('tune'); sent = open(os.path.join(album.MADE, album.THINGS['tune'][1]), 'rb').read()
+    def sheet(kind): tap(kind, exact=True); time.sleep(1); e2e.down('Pick a sound'); tap('Pick a sound'); see('of this phone', 10); time.sleep(1.5)
+    e2e.section(A, 'Notifications and sounds'); e2e.down('Loom'); tap('Loom', exact=True); time.sleep(1.5); sheet('Calls'); _stock(); shot('old-own-before')
+    tap('A file of your own'); time.sleep(2); shot('old-own-asked'); print('   Android asks:', words(), flush=True); _no()
+    see('allow access to files when Android asks', 10); shot('old-own-no'); tap('Ask again', exact=True); time.sleep(2); tap('ask again'); time.sleep(.8); shot('old-own-asked-again'); _no()
+    see('switch on Storage under Permissions', 10); shot('old-own-no-for-good'); tap('Open settings', exact=True); time.sleep(3); e2e.down('Permissions'); tap('Permissions', exact=True); time.sleep(2); tap('Storage', exact=True); time.sleep(1.5); shot('old-own-allowed'); back(); time.sleep(1); back(); time.sleep(2)
+    tap('A file of your own'); _file('Morning tune'); see('Use Morning tune', 15); _stock(); shot('old-own-sound'); tap('Use Morning tune', exact=True); time.sleep(1.5); shot('old-own-sound-used'); assert find('Morning tune'), words()
+    for _ in range(3): emu.swipe(540, 800, 540, 1700, 300); time.sleep(.5)
+    sheet('Messages'); tap('A file of your own'); _file('Morning tune'); tap('Use Morning tune', 15, True); time.sleep(2); shot('old-own-sound-messages')
+    print('   on the phone:', sh('ls -l /sdcard/Ringtones /sdcard/Notifications', ok=False), sh('content query --uri content://media/external/audio/media --projection _id:_data:mime_type:is_ringtone:is_notification', ok=False), sep='\n', flush=True)
+    for folder in ('Ringtones', 'Notifications'):
+        near = os.path.join(album.MADE, 'got'); adb('pull', f'/sdcard/{folder}/Morning tune.wav', near); assert open(near, 'rb').read() == sent, f'{folder}: the copy is not whole'
+    sh(f'am force-stop {A}'); time.sleep(2); home(A); time.sleep(4); sh('input keyevent 3'); time.sleep(2) # everything from here on is the app started anew, and out of sight
+    print('   what Android has for the messages:', sh("dumpsys notification --noredact | grep -oE \"mId='messages[^']*'|mSound=content://media/external[^, ]*\"", ok=False).split(), sh("dumpsys audio | grep -iE 'ringer mode|mode \\(ext'", ok=False).split('\n')[:3], flush=True)
+    home(B); tap('Local User', exact=True); see('Message', 15); emu.write('Message', 'The kettle is on'); e2e.hide(); tap('Send', exact=True); heard = _heard('Notifications', 'the message', 25); sh('cmd statusbar expand-notifications'); time.sleep(1.5); shot('old-own-message'); sh('cmd statusbar collapse'); time.sleep(1); assert heard, 'the message did not play the chosen sound'
+    tap('Voice call'); heard = _heard('Ringtones', 'the call', 20); shot('old-own-call')
+    if not heard: front(A); heard = _heard('Ringtones', 'the call with the app in front', 15); shot('old-own-call-front')
+    e2e.callpage(B); e2e.press('End'); assert heard, 'the call did not ring with the chosen sound'
 
 def share():
     """A document and the invitation go to another app: ours is the question, Android's window stays shut."""

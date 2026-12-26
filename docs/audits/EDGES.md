@@ -3,7 +3,7 @@
 The rule (owner, 25 December 2026): every feature is tried in all its edge cases and rare situations, each one is triggered and tested, and what
 goes wrong is repaired. It holds until the app is finished.
 
-**1592 cases, 0 of them open.**
+**1600 cases, 0 of them open.**
 
 | List | What it covers | Cases | Open |
 |---|---|---|---|
@@ -29,7 +29,7 @@ goes wrong is repaired. It holds until the app is finished.
 | EDGES-SMALL.md | calling back, played, words with a forward, the bar for bold, leaving quietly, polls with an end, the thread through Settings, profile and details | 48 | 0 |
 | EDGES-BIGGROUPS.md | groups of up to a hundred people, and apps from before | 23 | 0 |
 | EDGES-BIGFILES.md | room on the phone, and large files from phone to phone | 53 | 0 |
-| EDGES-OWNTIME.md | our own windows: day and time, sliders, menus, notices, sounds of the phone, passing on, saving | 52 | 0 |
+| EDGES-OWNTIME.md | our own windows: day and time, sliders, menus, notices, sounds of the phone, passing on, saving | 60 | 0 |
 
 ## What closes a case
 
