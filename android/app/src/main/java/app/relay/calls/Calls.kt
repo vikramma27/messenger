@@ -256,8 +256,8 @@ interface Wire {
         /** Their voice itself, [n] bytes of 16-bit samples, on the thread of the sound: only for a recording on this phone. */
         fun sound(x: java.nio.ByteBuffer, n: Int, rate: Int, channels: Int) {}
     }
-    /** [reach]: how what this phone sends gets there; null while there is nothing new. [small]: whether it goes over the small relay; null: there is none, or no way yet. [passed]: a third phone of the call passes it on. */
-    class Health(val level: Float, val weak: Boolean, val reach: Reach? = null, val small: Boolean? = null, val passed: Boolean = false)
+    /** [reach]: how what this phone sends gets there; null while there is nothing new. [small]: whether it goes over the small relay; null: there is none, or no way yet. [passed]: a third phone of the call passes it on; null: not known yet. */
+    class Health(val level: Float, val weak: Boolean, val reach: Reach? = null, val small: Boolean? = null, val passed: Boolean? = false)
     suspend fun offer(restart: Boolean): String
     suspend fun answer(offer: String): String
     suspend fun accept(answer: String)
@@ -1094,7 +1094,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
                     s.level = s.level * 0.5f + h.level * 0.5f
                     s.weak = h.weak
                     if (s.place == Place.ON) h.small?.let { way(c, s, it, SystemClock.elapsedRealtime()) }
-                    if (s.place == Place.ON) straight(s, h.passed, SystemClock.elapsedRealtime())
+                    if (s.place == Place.ON) straight(s, h.passed == true, SystemClock.elapsedRealtime())
                     if (h.reach != null && (c.camera || c.sharing) && !s.unwanted && !s.unseen && s.place == Place.ON && s.line.look(SystemClock.elapsedRealtime(), h.reach)) picture(c, s)
                 }
                 c.seats.forEach { it.voice.look() }; c.voice.look()

@@ -67,7 +67,7 @@ class FakeWire(private val on: Wire.Events) : Wire {
     override fun films(on: Boolean) { films = on }
     /** The port of the passage at which the other one is reached, whether sound goes that way, and what was sent straight. */
     @Volatile var way: java.net.InetSocketAddress? = null
-    @Volatile var passed = false
+    @Volatile var passed: Boolean? = false
     val aside = java.util.concurrent.CopyOnWriteArrayList<Int>()
     override val beside get() = open
     override fun side(packet: java.nio.ByteBuffer): Boolean { aside += packet.remaining(); return open }

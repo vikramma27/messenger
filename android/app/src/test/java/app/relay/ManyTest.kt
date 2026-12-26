@@ -6,11 +6,13 @@ import androidx.test.core.app.ApplicationProvider
 import app.relay.calls.Calls
 import app.relay.calls.Live
 import app.relay.calls.Passage
+import app.relay.calls.Passer
 import app.relay.calls.Place
 import app.relay.calls.Stage
 import app.relay.calls.WeakLine
 import app.relay.calls.Wire
 import app.relay.calls.inFront
+import app.relay.calls.rates
 import app.relay.calls.sparse
 import app.relay.core.CallSignal
 import app.relay.core.Event
@@ -40,6 +42,7 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.nio.ByteBuffer
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Calls of many: one real phone, and up to forty others that are pretended. They speak the signals of a call as an app does, of today or of
@@ -328,7 +331,9 @@ class ManyTest {
         override fun drop(who: String) { told += "drop $who" }
         override fun arrived(from: String, packet: ByteBuffer) { told += "arrived $from ${packet.remaining()}" }
         override fun changed(who: String) { told += "changed $who" }
-        override fun close() { told += "close" }
+        /** What happens while the goodbyes are said. */
+        var closing: () -> Unit = {}
+        override fun close() { closing(); told += "close" }
         init { graph.outside.passage = { host = it; this } }
     }
     private fun until(what: String, ok: () -> Boolean) { var n = 0; while (!ok()) { tick(20, 500); check(++n < 80) { "never: $what" } } }
@@ -363,6 +368,57 @@ class ManyTest {
         graph.calls.hangUp(); until("closed") { "close" in by.told }
     }
 
+    /** Three others, of whom the last is only reached through the first. [known]: what WebRTC says about that way. */
+    private fun through(by: Between, known: Boolean?): Pair<Member, Member> {
+        graph.calls.watched = true
+        rung(3); val (near, _, far) = all.values.toList(); far.apart = true
+        all.values.drop(1).forEach { it.come() }; tick(50)
+        graph.calls.answer(false)
+        until("looked for") { "seek ${far.who}" in by.told }
+        val wire = studio.wires.first { !it.closed && it.peer == null }
+        wire.passed = known; by.carried.value = mapOf(far.who to near.who)
+        by.host.way(far.who, InetSocketAddress(InetAddress.getLoopbackAddress(), 4_000))
+        wait("it has the port") { wire.way != null }
+        far.apart = false; val offer = far.got.last { it.what == "offer" }; val routes = far.got.filter { it.what == "ice" }; work { far.take(offer); routes.forEach { far.take(it) } }
+        wait("all three") { on() == 3 }
+        return near to far
+    }
+    private fun lineTo(m: Member) = studio.wires.first { !it.closed && it.peer === m.wire }
+
+    /** WebRTC does not always say at once which way it took. Until it does, nobody is let go and nothing goes over that line for others: it could be the only way there is. */
+    @Test fun aWayThatIsNotKnownYetCutsNothing() {
+        val by = Between(); val (_, far) = through(by, null); val wire = lineTo(far)
+        assertFalse("just connected", by.host.reaches(far.who))
+        repeat(40) { tick(20, 500) }
+        assertTrue("let go though nobody knows: ${by.told}", "drop ${far.who}" !in by.told); assertFalse(by.host.reaches(far.who))
+        wire.passed = true; repeat(8) { tick(20, 500) }
+        wire.passed = null; repeat(40) { tick(20, 500) }
+        assertTrue("let go though it was passed on a moment ago: ${by.told}", "drop ${far.who}" !in by.told); assertFalse(by.host.reaches(far.who))
+        wire.passed = false; until("let go") { "drop ${far.who}" in by.told }
+        assertTrue(by.host.reaches(far.who)); assertEquals(3, on())
+    }
+
+    /** Whoever is reached through somebody else gets a picture that fits through there, beside the voice; everybody else keeps theirs, and so do they afterwards. */
+    @Test fun thePictureFitsThroughThePhoneBetween() {
+        val by = Between(); val (near, far) = through(by, true)
+        until("a picture that fits") { rates(lineTo(far).shared!!.first, false).video + 60_000 <= Passer.RATE * 8 }
+        assertEquals("the others lose nothing", 3, lineTo(near).shared!!.first)
+        by.carried.value = emptyMap()
+        until("as before") { lineTo(far).shared!!.first == 3 }
+    }
+
+    /** Whoever hangs up tells the phone between them first, over lines that are still there; the microphone is off from the first moment. */
+    @Test fun theGoodbyesAreSaidBeforeTheLinesClose() {
+        val by = Between(); val (near, _) = through(by, true); val line = lineTo(near); val lines = studio.wires.filter { !it.closed }
+        val said = AtomicBoolean(); val open = AtomicBoolean()
+        by.closing = { Thread.sleep(150); said.set(by.host.send(near.who, ByteBuffer.wrap(ByteArray(9)))); open.set(lines.none { it.closed }) }
+        val c = call!!
+        graph.calls.hangUp(); wait("it is over") { c.stage == Stage.OVER }
+        assertFalse("nobody hears this phone any more", studio.mic)
+        until("closed") { "close" in by.told && lines.all { it.closed } && studio.closed }
+        assertTrue("the goodbye had no line", said.get() && 9 in line.aside); assertTrue("a line was closed before", open.get())
+    }
+
     /** Only a phone that loses nothing by it passes on: no mobile data, enough battery, and not one that hides its address behind the relay. */
     @Test fun onlyAPhoneThatLosesNothingPassesOn() {
         phone.e.media.metered = { false }
@@ -385,6 +441,8 @@ class ManyTest {
         wait("it rings") { call?.stage == Stage.ASKING }
         graph.calls.answer(false); wait("both talk") { on() == 1 }
         repeat(30) { tick(5, 500) }
+        val c = call!!; graph.calls.hangUp(); wait("it is over") { c.stage == Stage.OVER }
+        assertTrue("its line closes at once", studio.wires.all { it.closed })
         assertEquals(emptyList<String>(), by.told)
     }
 
