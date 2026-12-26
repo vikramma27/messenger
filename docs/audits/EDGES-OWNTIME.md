@@ -67,4 +67,5 @@ Area: choosing a day and a time, sliders, marks, menus, short notices, the list 
 | Several files | Together, with one sentence | RIGHT | SavingTest.severalFilesGoTogether |
 | Writing fails half way | The half file is taken away, and nobody says it was saved | RIGHT | SavingTest.whatDoesNotBecomeWholeIsTakenAway |
 | A chat is exported | A whole zip in the downloads | RIGHT | SavingTest.aChatIsExportedToTheDownloads |
+| A recording of a call is saved | Our own question after the warning, then a whole ordinary file in the downloads | NEW | ReelPagesTest.aRecordingIsSavedToTheDownloads |
 | Android 8 and 9 have no downloads without a permission | Android's window, as before | CANNOT: | CANNOT: the tests run on the newest Android only; the branch is one line in rememberPlace |

@@ -3,6 +3,7 @@ package app.relay
 import android.app.Activity
 import android.app.NotificationManager
 import android.content.Intent
+import android.media.MediaPlayer
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
@@ -32,6 +33,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowMediaPlayer
+import org.robolectric.shadows.util.DataSource
 
 /** The sounds of the phone in our own list, in place of Android's window. */
 @RunWith(RobolectricTestRunner::class)
@@ -48,7 +50,7 @@ class TunesTest {
 
     @Before fun setUp() {
         relay = Relay()
-        ShadowMediaPlayer.setMediaInfoProvider { d -> if (lost.any { it in d.toString() }) null else ShadowMediaPlayer.MediaInfo(4_000, 0) }
+        ShadowMediaPlayer.setMediaInfoProvider { d -> if (lost.any { d == DataSource.toDataSource(it) }) null else ShadowMediaPlayer.MediaInfo(4_000, 0) }
         Tunes.source = { _, ring -> names.mapIndexed { i, n -> Tune(if (ring) "$n bell" else n, uri(i + if (ring) 100 else 1)) } }
         rule.work { e.wanted.value = true; e.account.join(relay.door(), "local_user", "Local User"); e.save { it.copy(introDone = true) } }
     }
@@ -63,14 +65,18 @@ class TunesTest {
     private fun chosen(name: String) = rule.onAllNodes(hasText(name) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Selected)).fetchSemanticsNodes(false).last().config[SemanticsProperties.Selected]
     private fun plays() = rule.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Playing")).fetchSemanticsNodes(false).size
 
+    /** A touch while the clock of the test stands: a sound ends by itself after twelve seconds, and a test that waits runs past them. */
+    private fun touch(name: String, millis: Long = 160) { rule.mainClock.autoAdvance = false; rule.tap(name); rule.mainClock.advanceTimeBy(millis); rule.waitForIdle() }
+
     @Test fun aSoundIsHeardChosenAndUsed() {
         open()
         rule.see("Sounds of this phone"); rule.see("Anthill")
         assertNull("Android's window stays shut", shadowOf(rule.activity).nextStartedActivityForResult)
         assertFalse("by name", chosen("Anthill"))
-        rule.tap("Birch"); rule.holds("it plays") { plays() == 1 && chosen("Birch") }
-        rule.tap("Copper"); rule.holds("only the last one plays") { plays() == 1 && chosen("Copper") && !chosen("Birch") }
-        rule.tap("Copper"); rule.holds("a second touch stops it, and it stays chosen") { plays() == 0 && chosen("Copper") }
+        touch("Birch"); assertEquals("it plays", 1, plays()); assertTrue(chosen("Birch"))
+        touch("Copper"); assertEquals("only the last one plays", 1, plays()); assertTrue(chosen("Copper")); assertFalse(chosen("Birch"))
+        touch("Copper"); assertEquals("a second touch stops it", 0, plays()); assertTrue("and it stays chosen", chosen("Copper"))
+        touch("Copper"); assertEquals("and a third plays it again", 1, plays()); rule.mainClock.autoAdvance = true; rule.holds("it ends by itself") { plays() == 0 }
         assertEquals("nothing is taken before the button", "loom", e.settings.value.tone(Notifier.MESSAGES))
         assertEquals(emptyList<String>(), rule.stumbles())
         rule.tap("Use Copper"); rule.gone("Sounds of this phone")
@@ -79,8 +85,11 @@ class TunesTest {
     }
 
     @Test fun closingChangesNothing() {
-        open(); rule.tap("Birch"); rule.holds("it plays") { plays() == 1 }
-        rule.tap("Close"); rule.gone("Sounds of this phone")
+        val made = java.util.concurrent.CopyOnWriteArrayList<MediaPlayer>(); ShadowMediaPlayer.setCreateListener { p, _ -> made += p }
+        fun heard() = made.count { p -> runCatching { p.isPlaying }.getOrDefault(false) }
+        open(); touch("Birch"); assertEquals("it plays", 1, heard())
+        touch("Close", 1_000); assertEquals("it is quiet with the sheet", 0, heard())
+        rule.mainClock.autoAdvance = true; rule.gone("Sounds of this phone")
         assertEquals("loom", e.settings.value.tone(Notifier.MESSAGES))
     }
 
@@ -121,7 +130,7 @@ class TunesTest {
         rule.see("No threads yet"); rule.runOnUiThread { rule.activity.nav!!.go(Page.Sounds(Notifier.MESSAGES)) }
         rule.onAllNodes(hasText("Pick a sound") and hasClickAction()).onLast().performScrollTo(); rule.tap("Pick a sound")
         rule.see("Ember is in use"); rule.shot("tunes/$name")
-        rule.onAllNodes(hasText("Dune")).onLast().performScrollTo(); rule.tap("Dune"); rule.see("Use Dune"); rule.shot("tunes/$name-playing")
+        rule.onAllNodes(hasText("Dune")).onLast().performScrollTo(); touch("Dune"); rule.see("Use Dune"); assertEquals(1, plays()); rule.shot("tunes/$name-playing"); rule.mainClock.autoAdvance = true
         assertEquals(emptyList<String>(), rule.stumbles()); assertEquals(emptyList<String>(), rule.crooked())
     }
     @Test fun looksByDay() = look("day", Theme.LIGHT)

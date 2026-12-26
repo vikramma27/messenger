@@ -101,7 +101,7 @@ class ProofsVaultTest {
         rule.tap("deed.pdf"); rule.tap("More"); rule.tap("Open with another app"); rule.see("Open with"); rule.see("Wool")
         assertFalse(app.graph.vaultStays)
         rule.tap("Close"); rule.gone("Wool"); assertFalse("nobody left", app.graph.vaultStays)
-        rule.tap("deed.pdf"); rule.tap("More"); rule.tap("Open with another app"); rule.tap("Wool")
+        rule.tap("More"); rule.tap("Open with another app"); rule.tap("Wool") // the document stayed open
         waitFor("it is opened") { app.graph.vaultStays }
     }
 

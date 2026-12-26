@@ -11,22 +11,28 @@ import android.provider.MediaStore
 import android.webkit.MimeTypeMap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
+import androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.relay.R
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
 
 /** The folder of this app among the person's downloads. It needs no permission from Android 10 on, and no window of Android at all. */
 internal object Downloads {
@@ -80,3 +86,56 @@ internal fun rememberPlace(mime: String = "application/octet-stream", trip: Bool
 
 /** "Saved", and where it lies if it was not the person who chose the folder. */
 internal fun placed(text: String, downloads: Boolean) = if (downloads) "$text in Downloads" else text
+
+/** Writes each one; one that fails is removed again, never left cut. Returns how many are whole. */
+internal suspend fun <T> saveAll(all: List<T>, create: suspend (T) -> Uri?, write: suspend (T, Uri) -> Unit, unmake: (Uri) -> Unit): Int {
+    var n = 0
+    for (x in all) {
+        val u = runCatching { create(x) }.getOrNull() ?: continue
+        try { write(x, u); n++ } catch (e: Exception) { unmake(u); if (e is CancellationException) throw e }
+    }
+    return n
+}
+
+internal fun savedWords(n: Int, of: Int, downloads: Boolean = false) = when {
+    n == of -> placed("Saved ${plural(n, "file")}", downloads)
+    n == 0 -> "Nothing could be saved. The phone may be full, or the files are not on it."
+    else -> "Saved $n of $of files. The others could not be written."
+}
+
+/** Saves readable copies where the person chooses. */
+class Saver<T : Any>(private val go: (List<T>) -> Unit, private val asks: () -> Boolean) {
+    /** The question where to stands on the page. */
+    val asking get() = asks()
+    fun save(all: List<T>) = go(all)
+}
+
+/** One thing gets a file of its own at the chosen place, several go into a folder together. It belongs to a page that stays: the answer comes when a menu is long gone. */
+@Composable
+internal fun <T : Any> rememberCopies(name: (T) -> String, mime: (T) -> String, open: (T) -> InputStream): Saver<T> {
+    val a = LocalActs.current
+    val c = LocalContext.current
+    var all by remember { mutableStateOf(emptyList<T>()) }
+    val asked = remember { mutableStateOf<String?>(null) }; var where by remember { mutableStateOf(false) }
+    suspend fun write(x: T, u: Uri) = withContext(Dispatchers.IO) { (c.contentResolver.openOutputStream(u, "w") ?: throw IOException()).use { o -> open(x).use { it.copyTo(o, 1 shl 16) } } }
+    suspend fun put(list: List<T>, create: suspend (T) -> Uri?) = saveAll(list, { withContext(Dispatchers.IO) { create(it) } }, { x, u -> write(x, u) }, { unmake(c, it) })
+    val one = rememberPlace("*/*", asked = asked) { u, down ->
+        val x = all.firstOrNull()
+        if (x == null) { unmake(c, u); a.say("It could not be saved. Try it once more.") } // the page was made anew meanwhile
+        else a.run { say(if (put(listOf(x)) { u } == 1) placed("Saved", down) else "It could not be saved.") }
+    }
+    val many = rememberLauncherForActivityResult(OpenDocumentTree()) { t ->
+        a.graph.lock.returned(t != null); val list = all
+        if (t != null) a.run {
+            val folder = DocumentsContract.buildDocumentUriUsingTree(t, DocumentsContract.getTreeDocumentId(t))
+            say(savedWords(put(list) { DocumentsContract.createDocument(c.contentResolver, folder, mime(it), name(it)) }, list.size))
+        }
+    }
+    // Choosing where to is a trip out and back: neither the lock nor the closing of a hidden chat may come between.
+    fun folder() { a.graph.lock.trip(); try { many.launch(null) } catch (_: ActivityNotFoundException) { a.graph.lock.stayed(); a.say(NO_PLACE) } }
+    if (where) WhereTo({ where = false }, ::folder) {
+        val list = all
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) a.run { say(savedWords(put(list) { Downloads.make(c, name(it), mime(it)) }, list.size, true)) }
+    }
+    return remember { Saver({ all = it; if (it.size == 1) one(name(it[0])) else if (Downloads.there) where = true else folder() }, { asked.value != null || where }) }
+}

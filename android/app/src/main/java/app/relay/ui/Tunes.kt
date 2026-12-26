@@ -139,6 +139,7 @@ internal fun TuneSheet(now: String, ring: Boolean, listen: Listen, onClose: () -
                 Item(t.title, null, modifier = Modifier.selectable(on, role = Role.RadioButton) { if (plays) listen.stop() else hear(t.uri) }.semantics { if (plays) stateDescription = "Playing" }, end = { if (plays) Humming(listen); Tied(on) })
             }
         }
+        Line() // the list runs under it
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) Item("A file of your own", "It is copied to the sounds of this phone.", R.drawable.ic_add) { away { file.launch(arrayOf("audio/*")) } }
         else Item("A file of your own", "Android shows its own list for that.", R.drawable.ic_add) { away { old.launch(Intent(RingtoneManager.ACTION_RINGTONE_PICKER).putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, if (ring) RingtoneManager.TYPE_RINGTONE else RingtoneManager.TYPE_NOTIFICATION).putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, false).putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)) } }
         val name = here?.find { Tunes.same(it.uri, at) }?.title
