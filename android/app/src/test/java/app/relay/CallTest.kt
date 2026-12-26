@@ -375,7 +375,7 @@ class CallTest {
             (a.studio.wires + b.studio.wires + c.studio.wires).filter { !it.closed }.forEach { it.cut() }
             wait("noticed") { listOf(a, b, c).all { s -> s.call!!.seats.any { it.place == Place.LOST } } }
             Air.down = false
-            pass("back again", 40) { talking(a, b, c) }
+            pass("back again", 100, 250, 50) { talking(a, b, c) } // three connections over the real service: thirty seconds of the call are six real ones here
             c.calls.hangUp()
             wait("C is out") { c.free() && out() }
             c.ring(g, false)
