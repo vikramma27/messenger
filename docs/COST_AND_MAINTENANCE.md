@@ -147,7 +147,7 @@ Not used, because they cost money or see data: the rest of Firebase, Twilio, Ago
 | monthly, or when the build warns | look at the `weaknesses` job, update libraries, let the tests run | 30 min |
 | yearly | raise `targetSdk` to the current Android, test; check that Cloudflare's free limits are still the ones in [cloud/README.md](../cloud/README.md) | half a day |
 
-Backups of the service are made by the workflow Backup every day in a private repository, once two secrets are set (about 30 of the 2,000 free minutes a month); without them there are none, and if the service is lost, accounts are lost with it. What people wrote is on their phones either way. See [INFRASTRUCTURE](INFRASTRUCTURE.md#backups).
+Backups of the service are made by the workflow Backup every day and kept in a private repository, once its secrets are set. The run belongs to the code repository: free without a limit while that is public, about 60 of the 2,000 free minutes a month when it is private. Without the secrets there are none, and if the service is lost, accounts are lost with it. What people wrote is on their phones either way. See [INFRASTRUCTURE](INFRASTRUCTURE.md#backups).
 
 ## Things with a date
 
