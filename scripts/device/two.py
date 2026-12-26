@@ -113,12 +113,31 @@ def until(what, f, s):
         if x is not None and x is not False: return x
         time.sleep(1)
     pair('FAIL-far-' + what.replace(' ', '-')); raise AssertionError(f'not within {s} s: {what}. There is: {words()[:30]}')
+ASKED = []
+def finder(host=''):
+    """Answers "how do I look from outside?" (STUN) for both phones. Each emulator stands behind its own address translation on this computer, and the
+    outer address of the computer leads nowhere from inside: so this tells each phone where the other one reaches it here, 10.0.2.2 and the port of its
+    translation. The app asks its usual address and knows nothing of it; the way itself, through two translations, is a real one. No relay."""
+    import socket, struct
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.bind((host, 3478 if not host else 0))
+    def answer():
+        while True:
+            try: d, a = s.recvfrom(2048)
+            except OSError: continue
+            if len(d) < 20 or struct.unpack('>H', d[:2])[0] != 1: continue
+            ASKED.append(a); where = struct.pack('>BBHI', 0, 1, a[1] ^ 0x2112, 0x0A000202 ^ 0x2112A442)
+            s.sendto(struct.pack('>HH', 0x0101, 12) + d[4:20] + struct.pack('>HH', 0x0020, 8) + where, a)
+    threading.Thread(target=answer, daemon=True).start(); return s.getsockname()[1]
 def far():
     """A file far too large for the service goes from phone to phone. The line breaks twice: no network at all, and the app is ended. Then it is
     saved there with Android's own window, and the prints of both files are compared outside of the app."""
     def memory():
         for n in (1, 2):
             on(n); m = [l.split() for l in sh(f'dumpsys meminfo {A}', ok=False).splitlines() if 'TOTAL PSS' in l or l.strip().startswith('TOTAL ')]; print('   memory of the app on phone', n, 'in KB:', next((x for x in (m[0] if m else []) if x.isdigit()), '?'), flush=True)
+    finder()
+    for n in (1, 2):
+        on(n); emu.adb('root', ok=False); time.sleep(4); emu.adb('wait-for-device', ok=False); time.sleep(2)
+        sh('iptables -w -t nat -I OUTPUT -p udp --dport 3478 -j DNAT --to-destination 10.0.2.2:3478')
     on(1); sh(f'head -c {MOST} /dev/urandom > /sdcard/Download/{FILE}; content call --uri content://media --method scan_volume --arg external_primary', t=400)
     want = sh(f'sha256sum /sdcard/Download/{FILE}', t=120).split()[0]; print('made:', sh(f'stat -c %s /sdcard/Download/{FILE}'), 'bytes', want[:12], flush=True)
     on(2); e2e.home(A); tap('Local User', exact=True)
@@ -130,7 +149,7 @@ def far():
     until('the message is there', lambda: (on(2), find(FILE))[1], 240); print('the message is there after', round(time.time() - began), 's', flush=True)
     if find('Tap to load'): tap('Tap to load'); time.sleep(1); tap('Load', exact=True)
     first = until('it comes', lambda: share_of(2), 180); t0 = time.time(); print('it comes, after', round(t0 - began), 's:', first, '%', flush=True); pair('far-2-comes')
-    a = until('a quarter', lambda: (lambda x: x if x is not None and x >= 25 else None)(share_of(2)), 600); t1 = time.time(); print('at', a, '% after', round(t1 - t0), 's', flush=True); memory()
+    a = until('a quarter', lambda: (lambda x: x if x is not None and x >= 25 else None)(share_of(2)), 600); t1 = time.time(); print('at', a, '% after', round(t1 - t0), 's; the address finder was asked', len(ASKED), 'times', flush=True); memory()
     on(2); sh('cmd connectivity airplane-mode enable'); time.sleep(20); pair('far-3-no-network'); on(2); print('without a network:', words()[-8:], flush=True); sh('cmd connectivity airplane-mode disable'); back_on = time.time()
     b = until('it goes on after the break', lambda: (lambda x: x if x is not None and x >= a else None)(share_of(2)), 420); print('goes on at', b, '%,', round(time.time() - back_on), 's after the network was back', flush=True)
     c = until('more than half', lambda: (lambda x: x if x is not None and x >= 55 else None)(share_of(2)), 600)
