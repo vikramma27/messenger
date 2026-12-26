@@ -76,6 +76,8 @@ class CallActivity : ComponentActivity() {
                     if (x == null) LaunchedEffect(Unit) { finishAndRemoveTask() }
                     else {
                         LaunchedEffect(x.stage, x.muted, floats(x)) { shape(x) }
+                        // The table is in sight and shows everybody itself: over it the small window would show the same person once more.
+                        LaunchedEffect(small, x.atTable) { if (small && x.atTable != null) finishAndRemoveTask() }
                         // Whose call it is stays hidden over a locked phone, as in the notification, until it is unlocked.
                         val locked by lock.collectAsState()
                         val w by calls.waiting.collectAsState()
@@ -162,7 +164,8 @@ class CallActivity : ComponentActivity() {
     override fun onResume() { super.onResume(); lock.value = keyguard.isKeyguardLocked; CallService.refresh(this); if (graph.state.value is Graph.State.Open) graph.calls.wake() } // now the microphone may be named
     override fun onStart() { super.onStart(); follow(); watched(true); if (graph.state.value is Graph.State.Open) graph.calls.sitAt(null) } // the call page is in front, not the table
     override fun onStop() { unfollow(); watched(false); super.onStop() }
-    private fun watched(on: Boolean) { if (graph.state.value is Graph.State.Open) graph.calls.watched = on && !small }
+    /** Closing over the table changes nothing: the table looks at the call then. */
+    private fun watched(on: Boolean) { if (graph.state.value is Graph.State.Open && (on || graph.calls.now.value?.atTable == null)) graph.calls.watched = on && !small }
     override fun onUserLeaveHint() { super.onUserLeaveHint(); if (Build.VERSION.SDK_INT < 31) shrink() }
     override fun onPictureInPictureModeChanged(on: Boolean, c: Configuration) { super.onPictureInPictureModeChanged(on, c); small = on; watched(!on) }
 

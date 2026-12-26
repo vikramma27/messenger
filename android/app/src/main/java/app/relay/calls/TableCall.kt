@@ -156,7 +156,7 @@ private tailrec fun Context.activity(): Activity? = this as? Activity ?: (this a
  * from the call page. The table itself is not in sight then, and the others are told so; the call's end closes the window.
  */
 @Composable
-private fun SmallWindow(c: Call?) {
+private fun SmallWindow(c: Call?, room: String) {
     val host = LocalHost.current ?: return
     val graph = LocalActs.current.graph
     val can = remember(host) { host.packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE) }
@@ -168,24 +168,27 @@ private fun SmallWindow(c: Call?) {
         onDispose { host.removeOnPictureInPictureModeChangedListener(l) }
     }
     val call by rememberUpdatedState(c)
-    val on = c?.video == true
+    val on = c != null && floats(c) // as from the call page: only while somebody else is seen
     fun shape(auto: Boolean) { call?.let { runCatching { host.setPictureInPictureParams(host.callWindow(it, auto)) } } }
     LaunchedEffect(c, on, c?.muted) { shape(on) }
     DisposableEffect(on) {
         if (on && Build.VERSION.SDK_INT < 31) host.taken = { call?.let { runCatching { host.enterPictureInPictureMode(host.callWindow(it, false)) } } }
         onDispose { if (on) { host.taken = null; if (Build.VERSION.SDK_INT >= 31) runCatching { host.setPictureInPictureParams(PictureInPictureParams.Builder().setAutoEnterEnabled(false).build()) } } }
     }
-    val covered = small && c != null
+    val away = c != null && c.atTable != room // the call page is in front: whoever is seen there is not shown a second time here
+    val still by rememberUpdatedState(small)
+    val covered = small && c != null && !away
     DisposableEffect(covered) {
         if (covered) { host.cover = { call?.let { Small(it) } }; graph.tables.shown(false); graph.calls.watched = false }
         onDispose {
             if (!covered) return@onDispose
             host.cover = null
-            val back = host.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) // the window was made large again, not closed
+            if (call?.let { it.atTable != room } == true) return@onDispose // the call page looks after the call now, and the table stays out of sight
+            val back = !still && host.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) // the window was made large again, not closed
             graph.tables.shown(back); graph.calls.watched = back && call != null
         }
     }
-    LaunchedEffect(small, c == null) { if (small && c == null) host.moveTaskToBack(true) }
+    LaunchedEffect(small, c == null || away) { if (small && (c == null || away)) host.moveTaskToBack(true) }
 }
 
 /** The tables whose page is there now, by room: how often. */
@@ -225,7 +228,7 @@ fun TableCall(room: String, content: @Composable () -> Unit) {
             if (x.stage != Stage.OVER && x.stage != Stage.ASKING && a?.isFinishing != true) context.startActivity(Calls.intent(context))
         }
     }
-    SmallWindow(c)
+    SmallWindow(c, room)
     // The call ends at the table: the table goes on without it.
     val stage = now?.stage
     LaunchedEffect(stage) {
