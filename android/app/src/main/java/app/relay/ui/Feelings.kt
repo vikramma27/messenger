@@ -112,7 +112,7 @@ internal class Feeling(private val e: String, private val f: Fabric, private val
 
     // ---- laughter: the thread of the page itself laughs, and everything on it shakes
     private fun DrawScope.laugh(p: Paints, o: Offset, t: Float, a: Float) {
-        val gold = p.c.warn; val rope = if (p.c.dark) lerp(gold, Color.White, 0.15f) else gold
+        val rope = GOLD
         veil(p.c.bg, t, a, 0.45f)
         val k = springy(t / 420f); val ha = abs(sin(t * 0.0125f)) // ha, ha, ha
         val m = Offset(size.width / 2, size.height * 0.43f + 16.dp.toPx() * ha)
@@ -160,14 +160,14 @@ internal class Feeling(private val e: String, private val f: Fabric, private val
     private fun DrawScope.wonder(p: Paints, o: Offset, t: Float, a: Float) {
         val m = Offset(mid(o.x, size.width / 2, swift(t / 300f)), mid(o.y, size.height * 0.44f, swift(t / 300f)))
         veil(p.c.bg, t, a, 0.40f)
-        for (i in 0..5) { val k = (t - 60f - i * 105f) / 760f; if (k > 0f && k < 1f) drawCircle(if (i % 2 == 0) p.dye.solid else p.c.warn, 40.dp.toPx() + size.height * 0.62f * swift(k), m, a * (1 - k), Stroke((16f * (1 - k) + 2f).dp.toPx())) }
+        for (i in 0..5) { val k = (t - 60f - i * 105f) / 760f; if (k > 0f && k < 1f) drawCircle(if (i % 2 == 0) p.dye.solid else GOLD, 40.dp.toPx() + size.height * 0.62f * swift(k), m, a * (1 - k), Stroke((16f * (1 - k) + 2f).dp.toPx())) }
         val k = springy((t - 40f) / 520f); val w = minOf(size.width * 0.19f, 100.dp.toPx()) * k; val h = w * (1.15f + 0.35f * gentle(t / 700f))
         val c = m + Offset(0f, 58.dp.toPx())
-        drawOval(Color(0xFF3A0F0C), Offset(c.x - w, c.y - h), Size(w * 2, h * 2), a); rope(Path().apply { addOval(Rect(c.x - w, c.y - h, c.x + w, c.y + h)) }, p.c.warn, 14.dp.toPx() * k.coerceAtLeast(0f), a)
+        drawOval(Color(0xFF3A0F0C), Offset(c.x - w, c.y - h), Size(w * 2, h * 2), a); rope(Path().apply { addOval(Rect(c.x - w, c.y - h, c.x + w, c.y + h)) }, GOLD, 14.dp.toPx() * k.coerceAtLeast(0f), a)
         for (x in intArrayOf(-1, 1)) {
             val e = Offset(m.x + x * w * 1.35f, m.y - w * 1.15f - 10.dp.toPx() * k); val r = w * 0.52f
-            drawCircle(Color(0xFFFBF7EF), r, e, a); drawCircle(p.c.warn, r, e, a, Stroke(8.dp.toPx() * k.coerceAtLeast(0f))); drawCircle(Color(0xFF1C1A17), r * 0.38f, e, a)
-            rope(Path().apply { moveTo(e.x - r, e.y - r * 1.5f); quadraticTo(e.x, e.y - r * 2.35f, e.x + r, e.y - r * 1.5f) }, p.c.warn, 9.dp.toPx() * k.coerceAtLeast(0f), a)
+            drawCircle(Color(0xFFFBF7EF), r, e, a); drawCircle(GOLD, r, e, a, Stroke(8.dp.toPx() * k.coerceAtLeast(0f))); drawCircle(Color(0xFF1C1A17), r * 0.38f, e, a)
+            rope(Path().apply { moveTo(e.x - r, e.y - r * 1.5f); quadraticTo(e.x, e.y - r * 2.35f, e.x + r, e.y - r * 1.5f) }, GOLD, 9.dp.toPx() * k.coerceAtLeast(0f), a)
         }
     }
 
@@ -187,7 +187,7 @@ internal class Feeling(private val e: String, private val f: Fabric, private val
         val m = Offset(size.width / 2, size.height * 0.42f); val h = minOf(size.height * 0.30f, 250.dp.toPx()); val on = t - MEET
         veil(p.c.scrim, t, a, 0.42f)
         if (on > 0) for (i in 0 until 28) { val an = -PI.toFloat() / 2 + (i - 13.5f) / 28f * 2 * PI.toFloat(); val k = swift(on / 380f); val r0 = h * (0.66f + 0.12f * (i % 2)); val r1 = r0 + size.height * (if (i % 2 == 0) 0.40f else 0.24f) * k; val back = r0 + (r1 - r0) * gentle((on - 260f) / 420f)
-            drawLine(if (i % 2 == 0) p.c.warn else p.dye.solid, Offset(m.x + cos(an) * back, m.y + sin(an) * back), Offset(m.x + cos(an) * r1, m.y + sin(an) * r1), (if (i % 2 == 0) 6f else 4f).dp.toPx(), StrokeCap.Round, alpha = a) }
+            drawLine(if (i % 2 == 0) GOLD else p.dye.solid, Offset(m.x + cos(an) * back, m.y + sin(an) * back), Offset(m.x + cos(an) * r1, m.y + sin(an) * r1), (if (i % 2 == 0) 6f else 4f).dp.toPx(), StrokeCap.Round, alpha = a) }
         val away = size.width * 0.62f * (1 - gentle(t / MEET)) + if (on > 0) 7.dp.toPx() * exp(-on / 90f) * abs(sin(on / 38f)) else 0f
         for (side in intArrayOf(-1, 1)) translate(m.x + side * away, m.y - h / 2) { scale(side * h / 100f, h / 100f, Offset.Zero) { rotate(11f * (away / size.width) * 2, Offset(0f, 100f)) {
             translate(1.6f, 2.6f) { drawPath(PALM, Color.Black, 0.22f * a) }
@@ -209,6 +209,7 @@ internal class Feeling(private val e: String, private val f: Fabric, private val
     }
 
     private companion object {
+        val GOLD = Color(0xFFEBA91F)
         const val DOWN = 170f; const val MEET = 260f
         val THUMB = Path().apply { moveTo(32f, 50f); cubicTo(41f, 43f, 46f, 31f, 47f, 17f); cubicTo(48f, 6f, 63f, 7f, 63f, 21f); cubicTo(63f, 31f, 60f, 38f, 58f, 43f); lineTo(83f, 43f); cubicTo(93f, 43f, 96f, 54f, 88f, 58f); cubicTo(95f, 61f, 94f, 70f, 87f, 72f); cubicTo(92f, 75f, 90f, 83f, 83f, 84f); cubicTo(86f, 90f, 81f, 95f, 73f, 95f); lineTo(48f, 95f); cubicTo(41f, 95f, 36f, 92f, 32f, 88f); close() }
         val CUFF = Path().apply { addRoundRect(RoundRect(Rect(6f, 46f, 26f, 94f), CornerRadius(5f))) }

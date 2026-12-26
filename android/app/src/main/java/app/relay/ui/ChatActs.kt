@@ -146,8 +146,8 @@ internal class Pinning(private val f: Fabric, private val mine: Boolean) : Act(9
     override fun DrawScope.draw(s: Theatre, t: Float) {
         val p = s.paints ?: return; val r = s.at(f.place) ?: return
         val goal = Offset(if (mine) r.right - 24.dp.toPx() else r.left + 24.dp.toPx(), r.top + 12.dp.toPx()); val top = Offset(size.width / 2, -20f)
-        val lean = if (mine) 24f else -24f; val on = t - IN; val long0 = 210.dp.toPx()
-        val from = Offset(goal.x + (if (mine) -1 else 1) * -120.dp.toPx(), goal.y - size.height * 0.8f)
+        val lean = if (mine) -24f else 24f; val on = t - IN; val long0 = 210.dp.toPx()
+        val from = Offset(goal.x + (if (mine) -1 else 1) * 160.dp.toPx(), goal.y - size.height * 0.8f)
         val out = gentle((on - 420f) / 260f)
         val at = if (on < 0) mid(from, goal, (t / IN).let { it * it }) else goal + Offset(0f, 14.dp.toPx() * swift(on / 90f)) - Offset((goal.x - top.x) * out, (goal.y - top.y + long0) * out)
         val shake = if (on > 0) 11f * exp(-on / 150f) * sin(on / 17f) else 0f
@@ -282,16 +282,15 @@ internal class FirstKnot(private val own: Color) : Act(1_500f) {
     private var knot: Knot? = null; private var wide = 0f
     override fun step(s: Theatre, t: Float) { if (t in 900f..930f) s.kick(3f) }
     override fun DrawScope.draw(s: Theatre, t: Float) {
-        val p = s.paints ?: return; val w = 15.dp.toPx(); val y = size.height * 0.36f
-        val k = knot?.takeIf { wide == size.width } ?: Knot.running(size.width / 2, y, minOf(size.width * 0.30f, 170.dp.toPx()), w, -w, size.width + w).also { knot = it; wide = size.width }
+        val p = s.paints ?: return; val w = 11.dp.toPx(); val y = size.height * 0.34f
+        val k = knot?.takeIf { wide == size.width } ?: Knot.running(size.width / 2, y, minOf(size.width * 0.135f, 84.dp.toPx()), w, -w, size.width + w).also { knot = it; wide = size.width }
         val a = gentle((long - t) / 260f); drawRect(p.c.bg, alpha = 0.55f * a * gentle(t / 160f))
         val v = gentle(t / 860f); val tight = springy((t - 860f) / 420f)
-        rotate(2.5f * sin(t * 0.006f) * (1 - v), Offset(size.width / 2, y)) {
+        rotate(5f * sin(t * 0.006f) * (1 - v), Offset(size.width / 2, y)) { scale(1f + 0.16f * v * (1 - tight), Offset(size.width / 2, y)) {
             val line = k.upTo(v); val half = k.upTo(minOf(v, 0.5f))
-            line.forEach { drawPath(it, Color.Black, 0.2f * a, Stroke(w * 1.5f, cap = StrokeCap.Round, join = StrokeJoin.Round)) }
-            line.forEach { drawPath(it, p.dye.solid, a, Stroke(w * (1f + 0.18f * tight), cap = StrokeCap.Round, join = StrokeJoin.Round)) }
-            half.forEach { drawPath(it, own, a, Stroke(w * (1f + 0.18f * tight), cap = StrokeCap.Round, join = StrokeJoin.Round)) }
-        }
+            translate(2.dp.toPx(), 5.dp.toPx()) { line.forEach { drawPath(it, Color.Black, 0.16f * a, Stroke(w, cap = StrokeCap.Butt, join = StrokeJoin.Round)) } }
+            for ((some, color) in listOf(line to p.dye.solid, half to own)) some.forEach { if (a > 0.98f) cord(it, color, w, false) else drawPath(it, color, a, Stroke(w, cap = StrokeCap.Butt, join = StrokeJoin.Round)) }
+        } }
         if (t > 860f) for (i in 0 until 20) { val an = i / 20f * 2 * PI.toFloat(); val q = swift((t - 860f) / 420f); val r = 130.dp.toPx() + 170.dp.toPx() * q; drawLine(if (i % 2 == 0) own else p.dye.solid, Offset(size.width / 2 + cos(an) * r, y + sin(an) * r), Offset(size.width / 2 + cos(an) * (r + 34.dp.toPx() * (1 - q)), y + sin(an) * (r + 34.dp.toPx() * (1 - q))), 5.dp.toPx() * (1 - 0.5f * q), StrokeCap.Round, alpha = a * (1 - q)) }
     }
 }

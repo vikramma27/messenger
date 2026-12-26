@@ -85,14 +85,16 @@ internal class Held(val stage: Theatre, val cloth: Fabric, val mine: Boolean) {
     /** Where the finger is, as a share of the page from its middle, -0.5 to 0.5. */
     var lean by mutableStateOf(Offset.Zero)
     val spots = HashMap<String, Pair<LayoutCoordinates, () -> Unit>>()
-    private var began = Offset.Unspecified
+    private var began = stage.touched
     private var slid = false
     var lies = IntOffset.Zero
     var big = 1f
+    /** Where the thread with the beads is tied to the message, left and right, in its own room. */
+    var ties = 0f to 0f
     /** The room of the thread with the beads. */
     var garland = Size.Zero
 
-    fun close() { leaving = true; over = null }
+    fun close() { leaving = true; over = null; stage.room = false }
     fun share(from: Float, long: Float) = if (leaving) gentle(p.value) else springy((p.value - from) / long)
 
     /** The finger that lifted the message went to [at] on the page, or was lifted there. */
@@ -127,10 +129,11 @@ internal fun HeldPage(h: Held, quick: List<String>, mine: String?, onReact: (Str
     val gone by rememberUpdatedState(onGone)
     val slop = with(LocalDensity.current) { 18.dp.toPx() }
     DisposableEffect(h) {
-        h.cloth.away = true
+        h.cloth.away = true; h.stage.room = true
         h.stage.onFinger = { at, up -> h.finger(at, up, slop) { tap.play(Tap.PICK) } }
-        onDispose { h.stage.onFinger = null; h.cloth.away = false }
+        onDispose { h.stage.onFinger = null; h.stage.room = false; h.cloth.away = false }
     }
+    LaunchedEffect(h) { androidx.compose.runtime.snapshotFlow { h.cloth.gone }.collect { if (it) gone() } } // it went while it was held: its time ran out, or it was deleted elsewhere
     LaunchedEffect(h.leaving) { if (h.leaving) { h.p.animateTo(0f, tween(210, easing = LinearEasing)); h.cloth.away = false; gone() } else h.p.animateTo(1f, tween(620, easing = LinearEasing)) }
     BackHandler(!h.leaving) { h.close() }
     val insets = WindowInsets.safeDrawing
@@ -151,7 +154,7 @@ internal fun HeldPage(h: Held, quick: List<String>, mine: String?, onReact: (Str
         }.drawBehind {
             val k = h.share(0f, 0.8f)
             shade(piece(size, 20.dp.toPx() * h.big, 6.dp.toPx() * h.big, h.mine), 26.dp.toPx() * k, 1.5f)
-            scale(size.width / full.width.coerceAtLeast(1f), size.height / full.height.coerceAtLeast(1f), Offset.Zero) { drawLayer(h.cloth.layer) }
+            scale(size.width / full.width.coerceAtLeast(1f), size.height / full.height.coerceAtLeast(1f), Offset.Zero) { if (!h.cloth.layer.isReleased) drawLayer(h.cloth.layer) }
         })
         Box { if (quick.isNotEmpty()) Garland(h, quick, mine, onReact, onMore) }
         Column(Modifier.drawBehind {
@@ -190,7 +193,8 @@ internal fun HeldPage(h: Held, quick: List<String>, mine: String?, onReact: (Str
         layout(w, high) {
             val edge = if (h.mine) (x + mw + side / 2).coerceAtMost(w - side) else (x - side / 2).coerceAtLeast(side)
             cloth.place(if (h.mine) (edge - cloth.width).coerceAtLeast(side) else edge.coerceAtMost(w - side - cloth.width), y + mh + gap)
-            garland.place(if (h.mine) (edge - aw).coerceAtLeast(side) else edge.coerceAtMost(w - side - aw), y - arc)
+            val gx = if (h.mine) (edge - aw).coerceAtLeast(side) else edge.coerceAtMost(w - side - aw)
+            h.ties = (x - gx).toFloat() to (x + mw - gx).toFloat(); garland.place(gx, y - arc)
             body.place(x, y)
         }
     }
@@ -216,7 +220,7 @@ private fun Garland(h: Held, quick: List<String>, mine: String?, onReact: (Strin
     }
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().drawBehind {
         val p = Path(); val d = density; val w = size.width; val a = gentle(h.p.value * 5f)
-        val l = Offset(14f * d, size.height + 10f * d); val r = Offset(w - 14f * d, size.height + 10f * d)
+        val l = Offset(h.ties.first + 18f * d, size.height + 12f * d); val r = Offset(h.ties.second - 18f * d, size.height + 12f * d)
         p.moveTo(l.x, l.y); var was = l
         for (i in 0 until n) { val at = now(i, w, size.height, d); p.quadraticTo(was.x, was.y, (was.x + at.x) / 2, (was.y + at.y) / 2); was = at }
         p.quadraticTo(was.x, was.y, r.x, r.y)

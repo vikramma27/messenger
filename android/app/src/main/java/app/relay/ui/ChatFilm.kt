@@ -87,11 +87,17 @@ internal class Fabric(private val context: GraphicsContext) : RememberObserver {
     var place: LayoutCoordinates? = null
     /** It is not drawn in its place: the stage holds it. */
     var away by mutableStateOf(false)
-    private var gone = false
+    /** The message has left the page for good, or the page itself is gone. */
+    var gone by mutableStateOf(false); private set
     val size: Size get() = layer.size.let { Size(it.width.toFloat(), it.height.toFloat()) }
 
     /** Gives the picture as it was drawn last out of hand; a new one is begun. Whoever takes it gives it back with [Theatre.free]. */
-    fun take(): GraphicsLayer = layer.also { layer = context.createGraphicsLayer() }
+    fun take(): GraphicsLayer = layer.also { layer = context.createGraphicsLayer(); lent += it }
+    /**
+     * Pictures the stage has now. Android throws a picture away in the moment in which nothing draws it, and would then make it again from
+     * what the message looks like today. So they are drawn here as well, far beside the page, until the stage gives them back.
+     */
+    val lent = mutableStateListOf<GraphicsLayer>()
     override fun onRemembered() = Unit
     override fun onForgotten() { if (!gone) { gone = true; context.releaseGraphicsLayer(layer) } }
     override fun onAbandoned() = onForgotten()
@@ -114,7 +120,11 @@ class Theatre internal constructor(private val context: GraphicsContext) {
     internal val cloths = HashMap<String, Fabric>()
     /** Who wants to know where the finger is that has lifted a message: its place on the page, and whether it was taken away. */
     internal var onFinger: ((Offset, Boolean) -> Unit)? = null
-    internal fun finger(f: Fabric, at: Offset, up: Boolean) { val c = f.place; val p = page; if (c != null && p != null && c.isAttached && p.isAttached) onFinger?.invoke(p.localPositionOf(c, at), up) }
+    internal fun finger(f: Fabric, at: Offset, up: Boolean) { val c = f.place; val p = page; if (c != null && p != null && c.isAttached && p.isAttached) { val q = p.localPositionOf(c, at); onFinger.let { if (it == null) touched = q else it(q, up) } } }
+    /** Where the finger was when it lifted the message. */
+    internal var touched = Offset.Unspecified
+    /** A message is held: nothing behind it is there for a screen reader. */
+    var room by mutableStateOf(false); internal set
     private val acts = mutableStateListOf<Act>()
     internal var now by mutableLongStateOf(0L); private set
     /** Something plays: only then frames are asked for. */
@@ -133,7 +143,7 @@ class Theatre internal constructor(private val context: GraphicsContext) {
     internal fun age(a: Act) = if (a.from < 0) 0f else (now - a.from).toFloat()
     internal fun draw(d: DrawScope) { acts.forEach { a -> with(a) { d.draw(this@Theatre, age(this)) } } }
     internal fun close() { acts.toList().forEach { it.over(this) }; acts.clear() }
-    internal fun free(l: GraphicsLayer) { if (!l.isReleased) context.releaseGraphicsLayer(l) }
+    internal fun free(l: GraphicsLayer) { cloths.values.forEach { it.lent -= l }; if (!l.isReleased) context.releaseGraphicsLayer(l) }
 
     /** Where a part of the page lies on the stage; null when it is not there any more. */
     internal fun at(c: LayoutCoordinates?): Rect? { val p = page; return if (p == null || c == null || !p.isAttached || !c.isAttached) null else p.localBoundingBoxOf(c, false) }
@@ -241,8 +251,11 @@ internal fun rememberFabric(guid: String, away: Boolean = false): Fabric {
 internal fun Modifier.fabric(f: Fabric, show: ContentDrawScope.(GraphicsLayer) -> Unit = { drawLayer(it) }) = onPlaced { f.place = it }.drawWithContent {
     val l = f.layer
     l.record { this@drawWithContent.drawContent() }
-    if (!f.away) show(l)
+    if (!f.away) show(l) else beside(l)
+    f.lent.forEach { beside(it) }
 }
+
+private fun DrawScope.beside(l: GraphicsLayer) = translate(-30_000f) { if (!l.isReleased) drawLayer(l) }
 
 // ---- hands
 
@@ -267,7 +280,8 @@ internal fun piece(s: Size, r: Float, tie: Float, mine: Boolean, at: Offset = Of
 /** A soft shadow under something that is lifted off the page; no blur, so it costs nothing. */
 internal fun DrawScope.shade(p: Path, lift: Float, strength: Float = 1f) {
     if (lift <= 0.5f) return
-    translate(lift * 0.25f, lift) { for (k in 0..3) drawPath(p, Color.Black, 0.055f * strength, Stroke(lift * (0.25f + 0.55f * k), join = StrokeJoin.Round)); drawPath(p, Color.Black, 0.14f * strength) }
+    // Many faint edges over each other: no single one of them is seen.
+    translate(lift * 0.2f, lift * 0.8f) { for (k in 1..11) drawPath(p, Color.Black, 0.019f * strength * (1.25f - k / 16f), Stroke(lift * 0.17f * k, join = StrokeJoin.Round)); drawPath(p, Color.Black, 0.12f * strength) }
 }
 
 /** Yarn that was knitted keeps its curls: from [a] over [b] to [c], the curls [curl] high. */
@@ -365,7 +379,7 @@ internal class Flight(private val corner: Offset, private val guess: Offset, pri
         val full = if (f != null) f.size else size
         if (full.width < 1f) return
         val to = if (goal == Offset.Unspecified) target(s, full.width) else goal
-        val lift = 96.dp.toPx() + minOf(60.dp.toPx(), abs(to.y - corner.y) * 0.25f)
+        val lift = (this.size.height * 0.30f).coerceIn(90.dp.toPx(), 300.dp.toPx())
         fun way(x: Float): Offset { val k = (x / FLY).coerceIn(0f, 1f); return Offset(mid(corner.x, to.x, swift(k)), mid(corner.y, to.y, gentle(k * 1.1f)) - lift * sin(PI.toFloat() * k.pow(0.85f))) }
         fun high(x: Float) = sin(PI.toFloat() * (x / FLY).coerceIn(0f, 1f))
 

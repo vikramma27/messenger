@@ -104,11 +104,11 @@ class ChatFilmTest {
         frames(560) // the finger stays down
         film("3-hold-${side(dark)}", 32, 80, 144, 240, 400, 720)
         assertTrue("what can be done is there", there("More reactions"))
+        assertTrue("the page behind is not there for a screen reader", !there("Contact: The big one"))
         val bead = rule.onNode(hasClickLabel("React with \u2764\uFE0F")).fetchSemanticsNode().boundsInRoot.center
-        val from = hold("Shall I bring the big tent").fetchSemanticsNode().boundsInRoot
-        hold("Shall I bring the big tent").performTouchInput { moveTo(bead - from.topLeft) }
+        rule.onRoot().performTouchInput { moveTo(bead) }
         film("3-slide-${side(dark)}", 64, 240)
-        hold("Shall I bring the big tent").performTouchInput { up() }
+        rule.onRoot().performTouchInput { up() }
         waits("the heart is given") { bench.phone.let { runBlocking { e.tx { latest(other.id, 9) }.any { x -> x.reactions.isNotEmpty() } } } }
         film("4-heart-given-${side(dark)}", 96, 240, 416, 640, 880, 1500)
         rule.mainClock.autoAdvance = true; rule.waitForIdle()
@@ -166,6 +166,7 @@ class ChatFilmTest {
         // The pinned strip leads to a message of three weeks ago: the page flies there.
         rule.work { e.chats.pin(stored20("The path along the river was wet on day 21"), true) }
         waits("the strip") { there("Pinned") }; frames(1300)
+        rule.onNode(hasContentDescription("Newest message")).performClick(); frames(2500)
         rule.onNode(hasText("Pinned", substring = true)).performClick()
         film("7-fly-${side(dark)}", 80, 176, 272, 368, 480, 640, 880, 2600)
         assertTrue("it is on the page", rule.onAllNodes(hasContentDescription("wet on day 21", substring = true)).fetchSemanticsNodes(false).isNotEmpty())
@@ -204,7 +205,7 @@ class ChatFilmTest {
         filled(); open(dark)
         val train = rule.work { stored("Yes!") }
         rule.mainClock.autoAdvance = false
-        hold("Yes! I take").performTouchInput { down(center); }; frames(560); hold("Yes! I take").performTouchInput { up() }; frames(800)
+        hold("Yes! I take").performTouchInput { down(center); }; frames(560); rule.onRoot().performTouchInput { up() }; frames(800)
         rule.onNode(hasText("Edit")).performClick(); frames(700)
         rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextReplacement(""); frames(100)
         rule.onNode(hasContentDescription("Save")).performClick()

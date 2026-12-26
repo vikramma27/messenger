@@ -130,7 +130,7 @@ internal fun Modifier.letDown(d: Drop, thread: Color, cloth: Color, edge: () -> 
 }.drawBehind {
     val y = edge() ?: return@drawBehind
     threads(size.width, y, -size.height - y, thread)
-    if (d.run.value < 1f) drawRect(cloth, Offset(-20.dp.toPx(), y + size.height - 30.dp.toPx()), Size(size.width + 40.dp.toPx(), 90.dp.toPx())) // while it bounces nothing is seen below it
+    if (d.run.value < 1f && d.above() < 0.03f) drawRect(cloth, Offset(-20.dp.toPx(), y + size.height - 1f), Size(size.width + 40.dp.toPx(), 90.dp.toPx())) // while it bounces nothing is seen below it
 }
 
 /** A notice comes down from the top of the page to its place; its threads are drawn up again when it hangs. */

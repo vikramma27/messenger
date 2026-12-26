@@ -67,6 +67,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -290,7 +291,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
 
     val dye = Ui.dye
     SideEffect { stage?.patch = self }
-    CompositionLocalProvider(LocalTheatre provides stage) { Column(Modifier.fillMaxSize().background(dye.ground)) {
+    CompositionLocalProvider(LocalTheatre provides stage) { Column(Modifier.fillMaxSize().then(if (stage?.room == true) Modifier.clearAndSetSemantics { } else Modifier).background(dye.ground)) {
         when {
             picked.isNotEmpty() -> PickBar(stage, picked.values.toList(), x.chat.kind == ChatKind.SELF, admin || !group, group && admin, ::name) { picked = emptyMap() }
             seeking -> SeekBar(chat, members.map { it.contact }, sought, { sought = it }, stands, ::unseek, { dating = true }, { asking = it }) { g -> if (g == null) stands = null else jumpTo(g, found = true) }

@@ -533,7 +533,7 @@ private fun Modifier.onHold(/** Where the finger goes afterwards, and that it wa
                 } while (still)
             }
             if (short == null) {
-                now()
+                then(down.position, false); now()
                 do { val e = awaitPointerEvent(PointerEventPass.Initial); e.changes.find { it.id == down.id }?.let { then(it.position, !it.pressed) }; e.changes.forEach { it.consume() } } while (e.changes.any { it.pressed })
             }
         }
