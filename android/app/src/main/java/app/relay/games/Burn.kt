@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
@@ -410,6 +411,9 @@ internal val EMBER = Color(0xFFE8431C)
 /** How hot the numeral [n] is: three wears the dye of the turn, one is nearly ember. */
 private fun heat(dye: Color, n: Int) = lerp(dye, EMBER, floatArrayOf(0.92f, 0.5f, 0f)[n - 1])
 
+/** Draws only above [foot]. */
+private inline fun DrawScope.above(foot: Float, draw: DrawScope.() -> Unit) { if (foot >= size.height) draw() else clipRect(-size.width, -size.height, 2 * size.width, foot) { draw() } }
+
 /** What the thread is made of, for the thread that burns and for its ends when it snaps. */
 private class Cord(on: CacheDrawScope, val dye: Color) {
     val thick = with(on) { 4.5f.dp.toPx() }
@@ -419,8 +423,9 @@ private class Cord(on: CacheDrawScope, val dye: Color) {
     val fire = Brush.radialGradient(0f to SPARK, 0.12f to FLAME.copy(alpha = 0.95f), 0.4f to EMBER.copy(alpha = 0.42f), 1f to EMBER.copy(alpha = 0f), center = Offset.Zero, radius = halo)
     val light = if (dye.red + dye.green + dye.blue > 1.6f) Color.Black.copy(alpha = 0.3f) else Color.White.copy(alpha = 0.42f)
 
-    fun DrawScope.thread(path: Path, alpha: Float, hot: Float) {
-        if (hot > 0f) drawPath(path, dye, (alpha * 0.35f * hot).coerceAtMost(1f), glow)
+    /** [foot]: where the shimmer round the thread ends below, so that it ends in one line and not in steps round the words. */
+    fun DrawScope.thread(path: Path, alpha: Float, hot: Float, foot: Float = Float.MAX_VALUE) {
+        if (hot > 0f) above(foot) { drawPath(path, dye, (alpha * 0.35f * hot).coerceAtMost(1f), glow) }
         translate(0f, 1.2f.dp.toPx()) { drawPath(path, Color.Black, alpha * 0.3f, shade) }
         drawPath(path, dye, alpha, cord); drawPath(path, light, alpha, ply)
     }
@@ -461,12 +466,14 @@ internal fun Fuse(burn: Burn, light: Color) {
         val burnt = Stroke(1.6f.dp.toPx(), cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 7.dp.toPx())))
         val core = Stroke(3.dp.toPx(), cap = StrokeCap.Round); val wide = Stroke(9.dp.toPx(), cap = StrokeCap.Round)
         val clear = burn.needed() + listOfNotNull(burn.spot(StageSpot.SEATS), burn.spot(StageSpot.OFFER))
+        // Words, keys that begin right under the board: the shimmer of the lower rim ends above them, all along.
+        val foot = burn.needed().filter { it.top >= board.bottom && it.top < board.bottom + 14.dp.toPx() && it.left < board.right && it.right > board.left }.minOfOrNull { floor(it.top) } ?: Float.MAX_VALUE
 
-        fun DrawScope.lay(from: Float, to: Float, alpha: Float, hot: Float) { if (to - from < 1f) return; bit.reset(); way.getSegment(from, to, bit, true); with(cord) { thread(bit, alpha, hot) } }
+        fun DrawScope.lay(from: Float, to: Float, alpha: Float, hot: Float) { if (to - from < 1f) return; bit.reset(); way.getSegment(from, to, bit, true); with(cord) { thread(bit, alpha, hot, foot) } }
         fun DrawScope.both(draw: DrawScope.(Int) -> Unit) { draw(0); scale(-1f, 1f, Offset(mid, b.center.y)) { draw(1) } }
         /** A piece of the whole round, from [from] to [to] of it, on both halves where it lies on both. */
         fun DrawScope.gleam(from: Float, to: Float, alpha: Float) {
-            fun DrawScope.piece(a: Float, z: Float) { if (z - a < 1f) return; bit.reset(); way.getSegment(a, z, bit, true); drawPath(bit, dye, alpha * 0.8f, wide); drawPath(bit, Color.White, alpha, core) }
+            fun DrawScope.piece(a: Float, z: Float) { if (z - a < 1f) return; bit.reset(); way.getSegment(a, z, bit, true); above(foot) { drawPath(bit, dye, alpha * 0.8f, wide) }; drawPath(bit, Color.White, alpha, core) }
             // The round begins in the middle of the lower rim, where the patch hangs: up the left side, over the top, down the right side.
             val a = from * 2 * long; val z = to * 2 * long
             if (a < long) scale(-1f, 1f, Offset(mid, b.center.y)) { piece(long - minOf(z, long), long - maxOf(a, 0f)) }

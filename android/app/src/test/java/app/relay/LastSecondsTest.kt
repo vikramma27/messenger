@@ -62,13 +62,13 @@ class LastSecondsTest {
 
     private fun games(people: Int): List<Pair<String, Table>> { on.inCall = people > 0; if (people > 0) on.people = people; return Moment.games }
 
-    /** How much of the outline of [r], two points outside it, differs strongly between two pictures, from 0 to 1: a light that is cut there stands as a box round the words. */
-    private fun cut(r: Rect, x: IntArray, y: IntArray, w: Int, h: Int): Float {
+    /** How much of the outline of [r], two points outside it and where the [thread] does not lie, differs strongly between two pictures, from 0 to 1: a light that is cut there stands as a box round the words. */
+    private fun cut(r: Rect, thread: Rect, x: IntArray, y: IntArray, w: Int, h: Int): Float {
         fun far(i: Int): Int { val a = x[i]; val b = y[i]; return listOf(16, 8, 0).maxOf { kotlin.math.abs((a shr it and 255) - (b shr it and 255)) } }
         val left = floor(r.left).toInt() - 2; val right = ceil(r.right).toInt() + 1; val top = floor(r.top).toInt() - 2; val foot = ceil(r.bottom).toInt() + 1
         val line = (left..right).flatMap { listOf(it to top, it to foot) } + (top..foot).flatMap { listOf(left to it, right to it) }
-        val on = line.filter { (a, b) -> a in 0 until w && b in 0 until h }
-        return on.count { (a, b) -> far(b * w + a) > 40 }.toFloat() / on.size
+        val on = line.filter { (a, b) -> a in 0 until w && b in 0 until h && !thread.contains(Offset(a.toFloat(), b.toFloat())) }
+        return on.count { (a, b) -> far(b * w + a) > 40 }.toFloat() / on.size.coerceAtLeast(1)
     }
 
     /** Before the blow, on it and after it, for three, two and one; the very end too. In ms that are left. */
@@ -93,7 +93,7 @@ class LastSecondsTest {
                     for (yy in floor(r.top).toInt().coerceAtLeast(0) until ceil(r.bottom).toInt().coerceAtMost(h)) for (xx in floor(r.left).toInt().coerceAtLeast(0) until ceil(r.right).toInt().coerceAtMost(w)) if (x[yy * w + xx] != y[yy * w + xx]) { if (off++ == 0) where = "$xx, $yy in $r" }
                     if (off > 0) wrong += "$game at $ms: $what: $off points, the first at $where"
                 }
-                if (ms == 1_060L) for ((what, r) in zones) if (what != "the board") { val part = cut(r, x, y, w, h); if (part > 0.12f) wrong += "$game at $ms: the light is cut round $what: $part" }
+                if (ms == 1_060L) for ((what, r) in zones) if (what != "the board") { val part = cut(r, zones.getValue("the board").inflate(8f * rule.density.density), x, y, w, h); if (part > 0.12f) wrong += "$game at $ms: the light is cut round $what: $part" }
                 val seen = x.indices.count { x[it] != y[it] }.toFloat() / x.size
                 if (seen < 0.004f) wrong += "$game at $ms: hardly anything is seen of it: $seen"
             }
