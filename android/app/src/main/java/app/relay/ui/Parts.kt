@@ -104,6 +104,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
@@ -512,13 +513,17 @@ fun Sheet(onClose: () -> Unit, full: Boolean = true, own: Boolean = false, flush
     dragHandle = {
         // The sheet hangs from its handle: as it comes to rest the thread takes its weight, sags and swings once.
         val c = Ui.c.lineStrong; val pluck = rememberPluck(); val still = Ui.still
+        val does = if (state.currentValue == androidx.compose.material3.SheetValue.PartiallyExpanded) "Show all of it" else "Close the sheet" // a touch on the handle does this: whoever hears the screen is told
         LaunchedEffect(Unit) { if (!still) { kotlinx.coroutines.delay(Film.PAGE.toLong() - 60); pluck.go() } }
-        Canvas(Modifier.padding(top = 10.dp).size(80.dp, 24.dp)) { val w = size.width; val y = 5.dp.toPx(); val low = 11.dp.toPx() + 4.dp.toPx() * pluck.at(0.5f, 1f); drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(w * 0.1f, y); cubicTo(w * 0.35f, y, w * 0.36f, low, w * 0.5f, low); cubicTo(w * 0.64f, low, w * 0.65f, y, w * 0.9f, y) }, c, style = Stroke(1.6.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)); drawCircle(c, 3.dp.toPx(), Offset(w / 2, low)) }
+        Canvas(Modifier.padding(top = 10.dp).size(80.dp, 24.dp).semantics { contentDescription = does }) { val w = size.width; val y = 5.dp.toPx(); val low = 11.dp.toPx() + 4.dp.toPx() * pluck.at(0.5f, 1f); drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(w * 0.1f, y); cubicTo(w * 0.35f, y, w * 0.36f, low, w * 0.5f, low); cubicTo(w * 0.64f, low, w * 0.65f, y, w * 0.9f, y) }, c, style = Stroke(1.6.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)); drawCircle(c, 3.dp.toPx(), Offset(w / 2, low)) }
     },
 ) { waits { Column(Modifier.navigationBarsPadding().padding(bottom = if (flush) 0.dp else 12.dp)) {
     Column(Modifier.weight(1f, false).then(if (own) Modifier else Modifier.verticalScroll(rememberScrollState())), content = content)
     Said()
 } } } } }
+
+/** As wide as what it stands in, although everything there is set in by [side]: for a row that sets its words in by itself. */
+internal fun Modifier.outBy(side: Dp) = layout { m, c -> val p = side.roundToPx(); val x = m.measure(c.copy(minWidth = 0, maxWidth = c.maxWidth + 2 * p)); layout(c.maxWidth, x.height) { x.place(-p, 0) } }
 
 /** What the app says while the sheet is open: the page's own place for it lies behind the sheet. */
 @Composable

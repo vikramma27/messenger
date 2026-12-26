@@ -6,8 +6,12 @@ import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import app.relay.core.MessageKind
 import app.relay.core.Phone
@@ -73,7 +77,7 @@ class SmallThingsTest {
     private fun looks(name: String) {
         rule.work { other.e.chats.sendPoll(app.phone.id, Poll("Which boat?", listOf("The early one", "The late one"), until = other.e.now() + 7 * 24 * 3_600_000L)); until("here") { e.dao.latest(other.id, 9).any { it.message.kind == MessageKind.POLL } } }
         for ((n, t) in listOf("day" to Theme.LIGHT, "night" to Theme.DARK)) {
-            rule.work { e.save { it.copy(theme = t) } }; rule.runOnUiThread { rule.activity.nav!!.home() }; talk(); rule.see("Choose one, until"); rule.shot("poll-end-$name-$n"); rule.tap("Attach"); rule.tap("Poll"); rule.see("Closes by itself"); rule.shot("poll-end-sheet-$name-$n")
+            rule.work { e.save { it.copy(theme = t) } }; rule.runOnUiThread { rule.activity.nav!!.home() }; talk(); rule.see("Choose one, until"); rule.shot("poll-end-$name-$n"); rule.tap("Attach"); rule.tap("Poll"); rule.see("Question"); rule.onAllNodes(hasScrollToNodeAction()).onLast().performScrollToNode(hasText("Closes by itself")); rule.see("Closes by itself"); rule.shot("poll-end-sheet-$name-$n")
             assertEquals(emptyList<String>(), rule.stumbles()); rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; rule.waitForIdle()
         }
     }

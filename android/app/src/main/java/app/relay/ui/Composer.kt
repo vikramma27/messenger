@@ -825,7 +825,7 @@ private fun PollSheet(chat: String, onClose: () -> Unit) = Sheet(onClose, own = 
         item { Say("Poll", Type.title) }
         item { Field(q, { k.value = k.value.copy(q = it.take(200)) }, "Question", single = false, lines = 3, keyboard = KeyboardOptions(KeyboardCapitalization.Sentences)) }
         items(options.size) { i -> Field(options[i], { t -> val o = k.value.options.toMutableList().also { it[i] = t.take(100) }; if (i == o.lastIndex && t.isNotEmpty() && o.size < 12) o += ""; k.value = k.value.copy(options = o) }, "", hint = "Choice ${i + 1}", keyboard = KeyboardOptions(KeyboardCapitalization.Sentences)) }
-        item { Box(Modifier.clip(Shape.m)) { Toggle("Several choices", null, many) { k.value = k.value.copy(many = it) } } }
+        item { Box(Modifier.outBy(20.dp)) { Toggle("Several choices", null, many) { k.value = k.value.copy(many = it) } } }
         item { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Say("Closes by itself", Type.label, color = Ui.c.text2)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { POLL_ENDS.forEach { (name, ms) -> Chip(name, d.lasts == ms) { k.value = k.value.copy(lasts = ms) } } }
