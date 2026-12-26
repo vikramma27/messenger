@@ -143,9 +143,9 @@ fun ReelsPage(chat: String?) {
     val sum = done.orEmpty().let { x -> if (x.isEmpty()) null else "${plural(x.size, "recording")}, ${size(c, x.sumOf { it.bytes })}" }
     PlaceStage(if (picked.isEmpty()) "Recordings" else "${picked.size} chosen", if (chat != null) dyeOf(chat) else Ui.c.dyes[2], if (chat != null) Figure.Mark(chat) else Figure.Icon(R.drawable.ic_record), onBack = { if (picked.isNotEmpty()) picked = emptySet() else nav.back() }, note = listOfNotNull(who.ifEmpty { null }, sum).joinToString(" \u00b7 "), woven = true, actions = {
         if (picked.isNotEmpty()) {
-            IconBtn(R.drawable.ic_star, "Star", tint = Ui.c.text) { val on = !chosen.all { it.star }; val ids = picked; picked = emptySet(); a.run { ids.forEach { id -> graph.tape.change(id) { it.copy(star = on) } } } }
             IconBtn(R.drawable.ic_delete, "Delete", tint = Ui.c.text) { kill = true }
-            Menu(listOf(MenuItem("Share", R.drawable.ic_share) { val x = chosen; out = { a.share(c, x) } }, MenuItem("Save as ordinary ${if (picked.size == 1) "file" else "files"}", R.drawable.ic_save) { val x = chosen; out = { save(x) } }), tint = Ui.c.text)
+            val on = !chosen.all { it.star }
+            Menu(listOf(MenuItem(if (on) "Star" else "Take the star away", R.drawable.ic_star) { val ids = picked; picked = emptySet(); a.run { ids.forEach { id -> graph.tape.change(id) { it.copy(star = on) } } } }, MenuItem("Share", R.drawable.ic_share) { val x = chosen; out = { a.share(c, x) } }, MenuItem("Save as ordinary ${if (picked.size == 1) "file" else "files"}", R.drawable.ic_save) { val x = chosen; out = { save(x) } }), tint = Ui.c.text)
         } else {
             if (!done.isNullOrEmpty()) IconBtn(R.drawable.ic_search, "Search recordings", tint = Ui.c.text) { words = if (words == null) "" else null }
             Menu(listOf(MenuItem("Choices for recording", R.drawable.ic_settings) { nav.go(Page.Settings("recording")) }, MenuItem("Find older recordings", R.drawable.ic_folder) { find() }), tint = Ui.c.text)

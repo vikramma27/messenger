@@ -317,7 +317,7 @@ internal fun TableStrip(c: Call, acts: RoomActs) = BoxWithConstraints(Modifier.f
         val reel = acts.reel
         if (reel != null) ReelSign(c, reel, p.text2, dyeOf("me").solid, dyeOf(c.key).solid, wide = 22.dp)
         else if (!narrow || !timed) Glyph(if (c.video) R.drawable.ic_videocam else R.drawable.ic_call_fill, size = 16.dp, tint = p.success)
-        Box(Modifier.padding(start = if (narrow) 0.dp else 6.dp).weight(1f).clickable(onClickLabel = "Open the call page", onClick = acts.page).semantics { liveRegion = LiveRegionMode.Polite }) {
+        Box(Modifier.padding(start = if (!narrow) 6.dp else if (reel != null) 3.dp else 0.dp).weight(1f).clickable(onClickLabel = "Open the call page", onClick = acts.page).semantics { liveRegion = LiveRegionMode.Polite }) {
             if (timed) Whole(answerWords(c) ?: elapsed(c), Type.label, color = p.text)
         }
         IconBtn(if (c.muted) R.drawable.ic_mic_off else R.drawable.ic_mic, if (c.muted) "Unmute" else "Mute", one, tint = if (c.muted) p.danger else p.text, size = 20.dp) { acts.mute() }
