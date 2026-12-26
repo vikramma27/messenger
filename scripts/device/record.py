@@ -1,7 +1,7 @@
 """Recording calls, proven on two phones: STEPS="two:join,connect,choose,tape,listen,file,cut" (the finished app) and "two:join,connect,choose,bare,film,listen,file"
 (the test build, whose picture may be encoded in software: a virtual phone has no encoder of its own). Phone 1 records. Each phone hears its own voice: syllables of
 500 Hz before phone 1, of 820 Hz before phone 2, never at the same time. What the saved ordinary file holds is measured here, outside the app."""
-import array, glob, json, math, os, re, subprocess, time
+import array, glob, json, math, os, re, subprocess, tempfile, time
 import emu, e2e
 from emu import sh, see, tap, words, find, back, nodes
 
@@ -13,7 +13,7 @@ seen = {}
 def voices():
     """Two microphones that are not there, with a voice before each."""
     # The emulator asks for the sound server only where it is told to, or where XDG_RUNTIME_DIR names a running one. On GitHub's machine there is neither: the phones were deaf, and nobody said so.
-    run = os.path.join(os.environ.get('RUNNER_TEMP', '/tmp'), 'sound'); os.makedirs(run, mode=0o700, exist_ok=True); os.chmod(run, 0o700); os.environ['XDG_RUNTIME_DIR'] = run
+    run = os.path.join(tempfile.gettempdir(), 'sound'); os.makedirs(run, mode=0o700, exist_ok=True); os.chmod(run, 0o700); os.environ['XDG_RUNTIME_DIR'] = run
     subprocess.run(['pulseaudio', '--start', '--exit-idle-time=-1'], check=True); time.sleep(1)
     subprocess.run(['pactl', 'load-module', 'module-native-protocol-tcp', 'listen=127.0.0.1', 'port=4713', 'auth-anonymous=1'], check=True, stdout=subprocess.DEVNULL)
     for n, hz in TONES.items():
