@@ -488,7 +488,7 @@ describe("whole games", () => {
     });
   }
 
-  const USUAL = 2; // ms for the sum below, at GitHub
+  const USUAL = 4; // ms for the sum below, at GitHub (3.7 measured, with 0.5 ms for a move)
 
   /** How long this machine needs for the same small sum: the best of a few. A machine shared with others can be five times slower for minutes, and then so is everything on it. */
   function sum(): number {
