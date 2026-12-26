@@ -14,7 +14,7 @@ no paid feature, no card. On the free plan the limits stop the service until 00:
 | `Files` (`src/files.ts`) | Attachments in rows of at most 1 MiB. 16 objects, chosen by the file id, so none nears 1 GB. |
 
 - WebSocket Hibernation API only (`ctx.acceptWebSocket`, `webSocketMessage`, `setWebSocketAutoResponse` for a text `ping`). Per-socket state (account, device, position, frames in flight) lives in the socket attachment. No timers keep an object awake; computer moves, game timeouts and housekeeping use one alarm.
-- Few writes: tables are `WITHOUT ROWID`, the only secondary index is the unique handle; no "last seen" writes; tokens hold the account id so no token index exists; one-time keys are one list row per device and kind.
+- Few writes: tables are `WITHOUT ROWID`, the only secondary index is the unique handle; who was in touch is written once a day for each phone; tokens hold the account id so no token index exists; one-time keys are one list row per device and kind.
 - Rate limits are in object memory (per minute). Lost when the object is evicted; accepted. The sign-up count per address, used login nonces and the TURN counter are stored.
 - Three limits protect the free allowance. All answer `507 quota_exceeded`, and the app shows "The free service has reached its limit for now":
 
@@ -39,6 +39,8 @@ Measured in workerd with the real code (`test/meter.test.ts`; rows are SQL curso
 | 5 MB photo with its message: sent, fetched, forgotten by the service | 3 | 7 | 3 | 53 | 21 |
 | 100 MB video, the same way | 15 | 31 | 3 | 294 | 223 |
 | One game move (two players online) | 1 | 1 | 0 | 1 | 1 |
+| The first contact of a phone on a new day (India's), on top of what it does | 0 | 0 | 0 | 0 | 1 |
+| A new day begins: the sums of the ended one are kept (every account and phone is read once) | 0 | 1 | 0 | 2 for each phone | 3 |
 | Connecting and disconnecting, however long in between | 0 | 2 | 0 | 2 | 2 |
 
 Pings cost nothing: Cloudflare charges neither for outgoing WebSocket messages nor for incoming protocol pings, which are what the app sends (Durable Objects pricing page, read on 24 December 2026).
@@ -59,7 +61,7 @@ Daily limits: 100,000 requests (WebSocket messages 20:1), 100,000 rows written, 
 
 - These share one allowance: a day of 2,000 photos leaves a little over half of it for messages.
 - Nothing fills up over the years. Messages leave when they are delivered, files when everybody has them; what stays for good is a few small rows for each account.
-- 2,000 accounts (the ceiling) that connect ten times a day use 40,000 requests and 40,000 rows written. That leaves about 100 messages between connected phones, or 30 to phones that are away, for each account and day.
+- 2,000 accounts (the ceiling) that connect ten times a day use 40,000 requests and 40,000 rows written, and one row more for each phone, once a day. That leaves about 100 messages between connected phones, or 30 to phones that are away, for each account and day.
 - `Home` may be awake all day: 86,400 s with 128 MB are 11,059 GB-s of the 13,000 a day.
 - Only files that somebody has not fetched take up space: 4.5 GB, about 900 photos of 5 MB, for up to 30 days.
 
@@ -107,6 +109,8 @@ Variables in `wrangler.jsonc` (strings). Secrets are set with `wrangler secret p
 | secret `FCM_KEY` | none | Google's key for waking phones; without it `PUT /v1/wake` answers 409 |
 | secret `BACKUP_KEY` | none | The owner's public key; without it there is no backup of the service |
 
+The owner's numbers (`src/numbers.ts`, page in `src/numberspage.ts`): `GET /numbers`, `GET /v1/numbers`; `node recovery.mjs numbers HOST` makes the private link.
+
 Admin (bearer `ADMIN_TOKEN`): `POST /admin/invite {uses,days,admin}`, `GET /admin/accounts`, `DELETE /admin/accounts/{id|handle}`, `GET /admin/stats`, `GET /admin/files`, `GET /admin/meter`, `POST /admin/meter/reset`. `/admin/test/forget` exists only with `TEST_HOOKS`.
 
 ## Deploying (needs a Cloudflare account)
@@ -126,7 +130,7 @@ The deployed Worker has a normal certificate; the app trusts public certificates
 
 ## Tests
 
-`npm run check` (types), `npm test` (<!--n:service-->359<!--/n--> tests; one process, runs the bundled Worker in Miniflare/workerd, nothing leaves the machine), `npm run dry-run` (wrangler bundle check, no upload). Set `WRANGLER_SEND_METRICS=false`. The Android tests (`:core`, `:app`) start the real service through `dev-server.mjs`; that needs Node 22 or newer and `npm ci` in this folder.
+`npm run check` (types), `npm test` (<!--n:service-->381<!--/n--> tests; one process, runs the bundled Worker in Miniflare/workerd, nothing leaves the machine), `npm run dry-run` (wrangler bundle check, no upload). Set `WRANGLER_SEND_METRICS=false`. The Android tests (`:core`, `:app`) start the real service through `dev-server.mjs`; that needs Node 22 or newer and `npm ci` in this folder.
 
 `node dev-server.mjs serve --data DIR` reads `DIR/config.json` (`name`, `listen`, `publicHost`, `maxAttachmentMB`, `attachmentDays`), serves TLS with a self-signed certificate on `listen`, keeps data in `DIR/state`, and stops on SIGINT/SIGTERM. `node dev-server.mjs invite --data DIR [-uses 1] [-days 7] [-admin]` prints an invitation link (`relayapp://join?c=&h=&n=&p=`, `p` the key pin of the self-signed certificate) and needs the server running. Dev settings: proof of work off unless `DIR/config.json` sets `"powDifficulty"`, no per-address limits. A test build of the app names it with `-Pserver=host:port -PserverPin=<key>`.
 

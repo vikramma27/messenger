@@ -5,7 +5,8 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { Server, joined } from "./harness.ts";
+import { ADMIN, Server, joined } from "./harness.ts";
+import { numbersKey } from "../src/numbers.ts";
 import { standInGoogle } from "./standin.ts";
 
 /** The `src` folder of the version in use, taken from git; null when this checkout has no way to it. */
@@ -37,6 +38,8 @@ describe("an upgrade of the service in use", () => {
       const b = await joined(s, "guest_one");
       await a.want(200, a.do("POST", "/v1/messages", { envelopes: [a.env("before-upgrade-guid", b, "text before")] }));
       await s.upgrade();
+      const n = (await fetch(`${s.url}/v1/numbers`, { headers: { Authorization: `Bearer ${await numbersKey(ADMIN)}` } }).then((r) => r.json())) as { now: Record<string, number> };
+      assert.deepEqual([n.now.accounts, n.now.week, n.now.phones], [2, 2, 2], "the numbers know who was there before the upgrade");
       await b.want(200, b.do("PUT", "/v1/wake", { address: "address-of-b-upgrade" }));
       await a.want(200, a.do("POST", "/v1/messages", { envelopes: [a.env("after-upgrade-guid", b, "text after")] }));
       await new Promise((r) => setTimeout(r, 150));

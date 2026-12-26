@@ -18,7 +18,7 @@ describe("the stored data", () => {
   // that happened on 24 December 2026. New steps go to the end, and their fingerprint goes to the end of this list.
   it("database steps that are in use never change", () => {
     const now = migrations.map((s) => createHash("sha256").update(s).digest("hex").slice(0, 16));
-    assert.deepEqual(now, ["da8747db8412c24f", "3a01dc32df7ea206", "5918db4a9b5d7650", "f6c36b9f9e536f5a", "fc6ba113f9ca7a26", "5cdb822a7f6ed0fc"]);
+    assert.deepEqual(now, ["da8747db8412c24f", "3a01dc32df7ea206", "5918db4a9b5d7650", "f6c36b9f9e536f5a", "fc6ba113f9ca7a26", "5cdb822a7f6ed0fc", "48e626ae9f1727a9"]);
   });
 });
 

@@ -95,6 +95,16 @@ On the free plan Cloudflare stops the service until 00:00 UTC; nothing is charge
 | "The service takes no new accounts" | 2,000 accounts, or `OPEN_SIGNUP` is off | raise `ACCOUNT_CEILING` (and watch the daily allowance) |
 | "Too many tries" at sign-up | 20 accounts from one internet address today, or too many tries in a minute | wait; the day limit ends at 00:00 UTC |
 
+### Optional: the owner's numbers
+
+Downloads, accounts and active accounts stand on a private page of the service. It needs an `ADMIN_TOKEN` of 24 characters or more. On your own computer, in `cloud/`, with `ADMIN_TOKEN` set in the environment:
+
+```
+node recovery.mjs numbers <address>
+```
+
+This writes `numbers-link.html` into your home folder (or the file you name as the second word): the link to open on the computer and a square code for the phone's camera. Each device remembers the link. Whoever has it sees the sums and can do nothing else; a new `ADMIN_TOKEN` ends it. Accounts whose handle is one that `scripts/device` makes are left out and their number is shown.
+
 ### Optional: backups of the service
 
 1. On your own computer, in `cloud/`: `node recovery.mjs key` makes `backup-public.jwk` and `backup-private.jwk`.
