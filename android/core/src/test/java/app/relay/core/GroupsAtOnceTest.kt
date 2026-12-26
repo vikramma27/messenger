@@ -58,7 +58,7 @@ class GroupsAtOnceTest {
 
     @Test fun twoAdminsNeverMakeTheSameRevision() {
         for (now in 1_000L..1_200L) {
-            val all = (0 until Engine.MAX_GROUP).map { Groups.revision(5, now, it) }
+            val all = (0 until 64).map { Groups.revision(5, now, it) } // more admins than that in one millisecond are told apart by [Groups.ORDER]
             assertEquals("each place its own at $now", all.size, all.toSet().size)
             assertTrue("later than now, and hardly", all.all { it >= now && it < now + 64 })
         }

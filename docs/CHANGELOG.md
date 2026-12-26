@@ -14,6 +14,10 @@ Chats: a sign shows that a voice message was listened to; words of one's own can
 
 Settings, one's own page and the details of a person or a group hang on a thread that comes out from under the cloth: it ties each card, swings where one touches, and stands still with "Less movement".
 
+Groups: up to 100 people. Above 50 everybody needs this version or a newer one; the app says who does not have it yet and can send them the way to it. Long lists of members have a search.
+
+Recorded calls play inside the app: the head of the file now says how long it is, which newer Android versions insist on. Videos that carry no length play too.
+
 Calls of two: when no direct way exists, a relay passes the encrypted call on. Two free ones, no card; the service hands out short-lived access.
 
 ## 1.1.0, 26 December 2026

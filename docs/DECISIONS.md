@@ -6,7 +6,7 @@ Short records: what, why, what it costs. Newest last. A record that was replaced
 2. **One server program, SQLite.** Nobody should need to administer it. Cost: one circle for each server, no federation. *Replaced by 21: nobody runs a server.*
 3. **Pinned key in the invitation instead of a domain.** Works at home, costs nothing, stricter than web certificates. Cost: a server that was set up anew needs new invitations. *Replaced by 21: the service has a public certificate and the app pins nothing by default.*
 4. **libsignal, therefore AGPL-3.0 for the app.** The best reviewed encryption is worth the licence. Cost: whoever receives the app may ask for its source.
-5. **Groups by sending to each person.** No group secrets on the service, and every message has full forward secrecy. Cost: 50 people at most, more upload.
+5. **Groups by sending to each person.** No group secrets on the service, and every message has full forward secrecy. Cost: 100 people at most, more upload.
 6. **No sealed sender.** The host is part of the circle; the gain is small, the complexity large. Said openly in the threat model.
 7. **No push service** (replaced by 39). Google would learn when messages arrive, and a project would have to be kept. Cost: a quiet notification while connected, or messages after up to 15 minutes. The person chooses.
 8. **Mesh calls.** End-to-end encryption without a trick, and no media server. Cost: 6 people, 4 with video.
