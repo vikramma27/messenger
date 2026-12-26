@@ -132,6 +132,9 @@ internal fun factsOf(t: Table, g: JsonObject, names: List<String>): List<String>
             if (lamps > 0) out += if (lamps == 1) "The lamp burned once." else "The lamp burned $lamps times."
         } else {
             g.str("answer").takeIf { it.isNotEmpty() }?.let { out += "The word was ${it.uppercase()}." }
+            // Whoever gave up reads that it was their own doing, and how far they had come.
+            val used = of(me, "used")
+            if (rows.getOrNull(me)?.flag("out") == true && !rows[me].flag("found")) out += "${who(me)} stopped here" + (if (used > 0) ", after ${one(used, "row")}." else ".")
             val first = rows.getOrNull(me)?.objs("rows").orEmpty().firstOrNull { it.str("word").isNotEmpty() }
             val hit = first?.str("marks").orEmpty().count { it == 'g' }
             if (first != null && hit in 1..4) out += "${whose(who(me)).replaceFirstChar { it.uppercase() }} first word had ${one(hit, "letter")} in place."

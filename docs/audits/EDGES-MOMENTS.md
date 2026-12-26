@@ -115,3 +115,4 @@ are in `MomentsTest`; the clock itself is in `RingTest`, the free board after th
 | The low row at the end | plates and buttons keep to the upper and the lower third of a picture | atTheEndTheGameComesFirst |
 | A board that does not fill its place (Twofold on a tablet) | the picture of the finished board shows the tray alone, not the empty page around it | aTrayFillsItsPicture |
 | Homeward on the smallest phone, letters at 200 %, a piece to choose | both lines on the card of the die are whole | homewardHasABoardOnTheSmallestPhoneWithTheLargestLetters |
+| Hushword where one gave up | the facts say the word, that you stopped, and after how many rows | theFactsAreTrue |
