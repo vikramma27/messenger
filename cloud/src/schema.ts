@@ -70,4 +70,6 @@ export const migrations: string[] = [
   UPDATE devices SET here_day = seen_day;
   CREATE TABLE days (day INTEGER PRIMARY KEY, accounts INTEGER NOT NULL, fresh INTEGER NOT NULL, today INTEGER NOT NULL,
     week INTEGER NOT NULL, month INTEGER NOT NULL, phones INTEGER NOT NULL) WITHOUT ROWID;`,
+  // can: what the app on this phone says it can do when it connects. 1: groups of more than fifty people. An app from before says nothing: 0.
+  `ALTER TABLE devices ADD COLUMN can INTEGER NOT NULL DEFAULT 0;`,
 ];

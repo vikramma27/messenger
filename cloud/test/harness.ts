@@ -191,6 +191,8 @@ export class Phone {
   closeCode: number | null = null;
   /** Confirms every message at once, as the app does. */
   eager = false;
+  /** Its app says that it can take groups of more than fifty people; an app from before says nothing. */
+  can = false;
   private seq = 0;
 
   w: Server;
@@ -280,7 +282,7 @@ export class Phone {
   }
 
   connect(): Promise<void> {
-    const url = this.w.url.replace(/^http/, "ws") + "/v1/ws";
+    const url = this.w.url.replace(/^http/, "ws") + "/v1/ws" + (this.can ? "?can=1" : "");
     // Node's WebSocket accepts request headers as an extension of the standard options.
     const ws = new (WebSocket as unknown as new (u: string, o: unknown) => WebSocket)(url, { headers: { Authorization: `Bearer ${this.tok}` } });
     this.ws = ws;

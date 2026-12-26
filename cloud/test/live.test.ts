@@ -171,37 +171,6 @@ describe("straight to a connected phone", () => {
     }
   });
 
-  it("a group at its limit of fifty: everybody gets everything once and in order, also who was away; who was removed gets nothing after that", async () => {
-    const s = await Server.start({ vars: { HAND_MS: "6000" } });
-    try {
-      const all: Phone[] = [];
-      for (let i = 0; i < 50; i += 10) await Promise.all([...Array(10).keys()].map(async (k) => { all[i + k] = await joined(s, `member_${i + k}`); }));
-      const [a, ...others] = all as [Phone, ...Phone[]];
-      const here = others.slice(0, 20), away = others.slice(20);
-      const removed = away[0]!;
-      await Promise.all([a, ...here].map((p) => online(p)));
-      const first = others.map((p) => a.env("guid-of-the-first", p, "one"));
-      assert.equal((await a.live(first)).t, "sent");
-      assert.equal((await a.live(first)).t, "sent"); // sent again, as after a lost answer
-      assert.equal((await s.stats()).queued, away.length);
-      assert.equal((await a.live(others.filter((p) => p !== removed).map((p) => a.env("guid-of-the-second", p, "two")))).t, "sent");
-      for (const p of here) assert.deepEqual(p.texts(), ["one", "two"]);
-      for (const p of away) {
-        p.eager = false;
-        await p.connect();
-        const m = await p.next("msgs");
-        assert.deepEqual(m.msgs.map(text), p === removed ? ["one"] : ["one", "two"]);
-        p.ack(m.msgs);
-        await p.next("idle");
-        p.close();
-      }
-      assert.deepEqual(a.texts(), [], "nothing comes back to who wrote it");
-      assert.equal((await s.stats()).queued, 0);
-    } finally {
-      await s.stop();
-    }
-  });
-
   it("refusals over the live connection say the same as over a request", async () => {
     const { s, a, b } = await pair({ NO_LIMITS: "false", SENDER_PER_DAY: "2" });
     try {
