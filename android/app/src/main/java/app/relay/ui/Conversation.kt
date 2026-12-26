@@ -67,6 +67,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -196,7 +197,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
 
     LifecycleResumeEffect(chat) {
         (if (embedded) e.beside else e.open).value = chat
-        a.run { chats.read(chat); if (x.chat.kind == ChatKind.DIRECT) chats.hereIAm(listOf(chat)) else chats.hereIAm(engine.tx { members(chat) }.filter { it != me }.take(50)) }
+        a.run { chats.read(chat); if (x.chat.kind == ChatKind.DIRECT) chats.hereIAm(listOf(chat)) else chats.hereIAm(engine.tx { members(chat) }.takeIf { it.size <= app.relay.core.Engine.SMALL_GROUP }.orEmpty().filter { it != me }) }
         onPauseOrDispose { (if (embedded) e.beside else e.open).compareAndSet(chat, null) }
     }
     val looks = LocalLooks.current; val dyes = Ui.c.dyes; val ownInk = Ui.c.text
@@ -401,6 +402,8 @@ private fun TalkBar(x: ChatItem, notes: Int, members: List<Contact>, me: String,
         group -> plural(members.size, "member") + (if (x.chat.until > 0) " · until ${moment(context, x.chat.until)}" else "") + " · Encrypted" // what matters most first: on a narrow phone the end is cut
         else -> (if (s.presence) seen(context, x.contact ?: Contact(""), live[x.chat.id]?.online == true) else "").replaceFirstChar(Char::uppercase).ifEmpty { "Encrypted" }
     }
+    val width = LocalConfiguration.current.screenWidthDp
+    var cut by remember(status, width) { mutableStateOf(false) } // then only how many there are, instead of half a word
     TopBar("", { nav.back() }, line = false, actions = {
         Row(Modifier.weight(1000f).clip(Shape.m).clickable(onClickLabel = "Chat details") { nav.go(Page.Info(x.chat.id)) }.padding(vertical = 6.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             if (x.chat.kind == ChatKind.SELF) ClothTile(40.dp) else if (!group) StatusRing(x.chat.id, 40.dp, Modifier.padding(start = 4.dp)) { Avatar(x.chat.id, x.shown, x.avatar, 40.dp, Modifier.shared(Travel.face(x.chat.id), Shape.full)) } // their ring while they have a status
@@ -409,7 +412,7 @@ private fun TalkBar(x: ChatItem, notes: Int, members: List<Contact>, me: String,
                 Text(x.shown, style = Type.title.copy(lineHeight = 23.sp).forText(x.shown), maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(15.sp, 19.sp, 0.5.sp)) // a long name gets smaller before it is cut
                 Row(verticalAlignment = Alignment.CenterVertically) { // the small strand at the name, in the writer's dye
                     writing.firstOrNull()?.let { StrandMark(it, if (group) dyeOf(it.id).solid else Ui.dye.solid, Modifier.padding(end = 5.dp)) }
-                    Whole(status, Type.caption, color = if (writing.isNotEmpty()) Ui.dye.solid else c.text2, least = 0.5f) // "45 notes · only on y…" with large text
+                    Whole(if (cut) status.removeSuffix(" · Encrypted") else status, Type.caption, color = if (writing.isNotEmpty()) Ui.dye.solid else c.text2, least = 0.5f, onCut = { cut = true }) // "45 notes · only on y…" with large text
                 }
             }
         }

@@ -209,7 +209,7 @@ fun ChatList() {
                                 Filter.All -> if (archived > 0) Empty("All put away", "Your chats are in the archive. A new message brings its chat back here, unless the chat is muted.", Modifier.heightIn(max = placeHigh(460.dp)), scene = Bare.SPOOL) else Dyed(a.engine.me.collectAsStateWithLifecycle().value?.id.orEmpty()) { Empty("No threads yet", "Every person you add gets a thread here, in a colour of their own. Send somebody your invitation, or scan theirs.", Modifier.heightIn(max = placeHigh(560.dp)), "Invite someone", "Scan an invitation", { nav.go(Page.Scan(Scan.INVITE)) }) { nav.go(Page.Invite()) } }
                                 Filter.Unread -> Empty("All read", "New messages show up here until you open them.", Modifier.heightIn(max = placeHigh(460.dp)))
                                 Filter.Later -> Unit
-                                Filter.Groups -> Empty("No groups yet", "Bring up to 50 people together.", Modifier.heightIn(max = placeHigh(520.dp)), "New group", scene = Bare.MEET) { nav.go(Page.NewGroup()) }
+                                Filter.Groups -> Empty("No groups yet", "Bring up to ${app.relay.core.Engine.MAX_GROUP} people together.", Modifier.heightIn(max = placeHigh(520.dp)), "New group", scene = Bare.MEET) { nav.go(Page.NewGroup()) }
                                 is Filter.In -> Empty("This folder is empty", "Choose which chats belong here.", Modifier.heightIn(max = placeHigh(520.dp)), "Choose chats") { folder = (filter as Filter.In).folder }
                             }
                         }
@@ -225,7 +225,7 @@ fun ChatList() {
     if (fresh.shown) Sheet({ fresh.close() }) {
         fun go(p: Page) = fresh.go(nav, p)
         Item("New chat", "With somebody in your circle", R.drawable.ic_chat_bubble) { go(Page.NewChat) }
-        Item("New group", "Up to 50 people", R.drawable.ic_group_add) { go(Page.NewGroup()) }
+        Item("New group", "Up to ${app.relay.core.Engine.MAX_GROUP} people", R.drawable.ic_group_add) { go(Page.NewGroup()) }
         Item("Temporary chat", "A group that erases itself on every phone when its time is up", R.drawable.ic_timer) { go(Page.NewGroup(temporary = true)) }
         Item("Show my invitation", "A code for one person", R.drawable.ic_qr_code) { go(Page.Invite()) }
         Item("Scan an invitation", null, R.drawable.ic_qr_code_scanner) { go(Page.Scan(Scan.INVITE)) }

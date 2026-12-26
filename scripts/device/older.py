@@ -19,12 +19,16 @@ def fetch(run):
     else: print('the second app of that build is no longer there: B has the newest one from the start') # old and new still talk to each other, before the update
     print('the older apps are of the build', run)
 
+def both():
+    """For a step that needs an older app on B as well: a build of a push to main has none, and the visit would say nothing about older ones."""
+    assert e2e.DBG.startswith(FOLDER), 'B has the newest app: take an older build that was started by hand, it has a second app'
+
 def over(pkg, file):
     """Over the older one, nothing taken away: Android refuses it when the key is another one."""
     said = adb('install', '-r', '-t', file, t=300).splitlines()[-1]; print(pkg, 'newest over older:', said); assert 'Success' in said, said
 
 def update():
-    home(A); shot('up-0-before'); print('before:', words()[:20]); sh('input keyevent 3'); time.sleep(1); over(A, NEW)
+    both(); home(A); shot('up-0-before'); print('before:', words()[:20]); sh('input keyevent 3'); time.sleep(1); over(A, NEW)
     # Nobody opens the app after an update: Android tells it, and a message still comes.
     time.sleep(8); e2e.heartbeat(); e2e.say(B, 'Local User', 'Sent while nobody had opened the new app'); sh('input keyevent 3')
     end = time.time() + 90
@@ -64,6 +68,20 @@ def small():
     # The older one has the group now, and goes on with it.
     write('Message', 'I keep the group'); e2e.hide(); tap('Send', exact=True); see('I keep the group', 10); tap('Rope makers', exact=True); time.sleep(2); shot('os-14-old-info'); print('members in the older one:', words()[:40]); assert not find('Local User', exact=True), 'whoever left still stands in the list of the older app'
     e2e.say(B, 'Local User', 'And we still talk'); home(A); tap('Contact', exact=True); see('And we still talk', 60); shot('os-15-new-end')
+
+def group():
+    """A group with an older app in it: STEPS="older:RUN e2e:connect older:first,group". The newest app makes it, both write and read, and who is taken out hears nothing more."""
+    both(); home(A); tap('New chat'); time.sleep(1); tap('New group', exact=True); time.sleep(1.5); write('Name', 'Kites'); e2e.hide(); e2e.down('Contact', exact=True); tap('Contact', exact=True)
+    tap('Create', exact=True); time.sleep(4); see('Message'); e2e.say(A, 'Kites', 'From the new app to everybody'); shot('og-1-new')
+    home(B); see('Kites', 60); tap('Kites', exact=True); see('From the new app to everybody', 60); shot('og-2-old')
+    e2e.say(B, 'Kites', 'From the old one to everybody'); home(A); tap('Kites', exact=True); see('From the old one to everybody', 60); shot('og-3-both-ways')
+    tap('Kites'); time.sleep(1.5); e2e.down('Contact', exact=True); tap('Contact', exact=True); see('Remove from the group'); shot('og-4-member'); tap('Remove from the group'); time.sleep(3)
+    home(B); tap('Kites', exact=True); see('removed you from the group', 60); shot('og-5-out')
+    e2e.say(A, 'Kites', 'Only for who is still in'); time.sleep(10); home(B); tap('Kites', exact=True); time.sleep(2); assert not find('Only for who is still in'), 'the older app reads on after it was removed'
+
+def first():
+    """Only A gets the newest app: from here on a new and an older one talk to each other."""
+    both(); home(A); over(A, NEW); home(A); see('Contact', 60)
 
 def __getattr__(name):
     if name.isdigit(): return lambda: None # fetched already, before the two signed up

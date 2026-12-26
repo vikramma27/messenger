@@ -323,6 +323,7 @@ interface Dao {
     @Query("SELECT * FROM Member WHERE chat=:chat AND who=:who") fun member(chat: String, who: String): Member?
     @Query("SELECT COUNT(*) FROM Member m JOIN Chat c ON c.id=m.chat WHERE m.who=:who AND c.`left`=0") fun sharedGroups(who: String): Int
     @Query("SELECT c.*, m.admin admin FROM Member m JOIN Contact c ON c.id=m.who WHERE m.chat=:chat ORDER BY m.admin DESC, $NAME COLLATE NOCASE") fun peopleFlow(chat: String): Flow<List<Person2>>
+    @Query("SELECT COUNT(*) FROM Member WHERE chat=:chat") fun memberCount(chat: String): Int
     @Query("DELETE FROM Member WHERE chat=:chat") fun dropMembers(chat: String)
     @Query("DELETE FROM Member WHERE chat=:chat AND who=:who") fun dropMember(chat: String, who: String)
 

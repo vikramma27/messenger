@@ -156,7 +156,8 @@ internal class Inbox(private val e: Engine) {
             val x = Message(guid = p.id, chat = chat, sender = from, mine = mine, at = ts, kind = kind, body = body, extra = extra, reply = reply,
                 state = if (aside) SendState.FAILED else if (mine) SendState.SENT else SendState.DELIVERED, read = mine, timer = timer, forwarded = forwarded,
                 expiresAt = if (mine && !aside && timer > 0) ts + timer * 1000L else 0)
-            if (!mine && kind != MessageKind.NOTICE) owed.getOrPut(from to p.group) { ArrayList() } += p.id
+            // In a large group nobody hears from each phone that it came, only, gathered, that it was read (see [Chats.tellReads]).
+            if (!mine && kind != MessageKind.NOTICE && (p.group == null || memberCount(p.group) <= Engine.SMALL_GROUP)) owed.getOrPut(from to p.group) { ArrayList() } += p.id
             if (add(x) < 0) {
                 // The other phone sent it again, and now it went; or it still waited there when the chats were copied to this one.
                 if (mine && !aside) message(p.id)?.takeIf { it.mine && !it.deleted && (it.state == SendState.FAILED || it.state == SendState.WAITING) }?.let { update(it.copy(state = SendState.SENT, at = ts, expiresAt = x.expiresAt)); dropKv(Engine.WHY + p.id); refresh(chat) }
