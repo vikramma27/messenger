@@ -24,7 +24,10 @@ internal class Finder(private val e: Engine) {
         if (old != null && (f.state == FileState.ASKED || f.state == FileState.GONE) && (t - old.at < AGAIN || old.source.isNotEmpty() && t - old.since < PATIENCE)) return f.state
         val people = if (f.once || chat == null || chat.left) emptyList() else when (chat.kind) {
             ChatKind.DIRECT -> listOf(chat.id).filter { contact(it)?.bond == Bond.FRIEND }
-            ChatKind.GROUP -> members(chat.id).filter { it != e.need().id }
+            // Of a large group only a few are asked, or a hundred would answer: who sent it, then whoever was heard of last.
+            ChatKind.GROUP -> members(chat.id).filter { it != e.need().id }.let { all ->
+                if (all.size < Engine.SMALL_GROUP) all else (listOf(m.sender) + all.sortedByDescending { contact(it)?.seenAt ?: 0 }).filter { it in all }.distinct().take(MANY)
+            }
             else -> emptyList()
         }
         val own = !f.once && chat != null && devices(e.need().id).any { it.device != e.need().device }
@@ -36,6 +39,19 @@ internal class Finder(private val e: Engine) {
         if (people.isNotEmpty()) with(e) { post(q, people, group = chat!!.id.takeIf { chat.kind == ChatKind.GROUP }) }
         if (own) with(e) { post(q, listOf(e.need().id)) }
         return FileState.ASKED
+    }
+
+    /** Whose phones may have [f]: the sender's and this person's own other ones; with [wide] those of everybody in the chat. */
+    fun Tx.near(f: FileRow, wide: Boolean): List<String> {
+        val m = message(f.message)?.takeIf { !it.deleted } ?: return emptyList()
+        val chat = chat(m.chat) ?: return emptyList()
+        val me = e.need()
+        val people = when (chat.kind) {
+            ChatKind.DIRECT -> listOf(chat.id).filter { contact(it)?.bond == Bond.FRIEND }
+            ChatKind.GROUP -> if (chat.left) emptyList() else members(chat.id).filter { it != me.id }.let { all -> if (wide || m.sender !in all) all else listOf(m.sender) }
+            else -> emptyList()
+        }
+        return if (devices(me.id).any { it.device != me.device }) people + me.id else people
     }
 
     fun Tx.found(from: String, device: Int, b: Have) {
@@ -95,7 +111,7 @@ internal class Finder(private val e: Engine) {
     fun Tx.wanted(from: String, device: Int, chat: String?, group: String?, b: Want) {
         val me = e.need()
         if (device == 0 || b.device != 0 && b.device != me.device) return
-        val f = held(b.target, b.hash)?.takeIf { chat == null || message(b.target)?.chat == chat }
+        val f = held(b.target, b.hash)?.takeIf { (chat == null || message(b.target)?.chat == chat) && !e.straight.far(it.size) } // that does not fit through the service
         val answer = Have(b.target, b.hash, device, f != null)
         if (b.device == 0 || f == null) return with(e) { post(answer, listOf(from), group = group) }
         val same = againRows().any { it.targets == from && (json.decodeFromString(Packet.serializer(), it.packet).body as? Have)?.copy(blob = "") == answer }
@@ -123,6 +139,7 @@ internal class Finder(private val e: Engine) {
 
     private companion object {
         const val AGAIN = 10 * 60_000L
+        const val MANY = 10
         const val PATIENCE = Engine.HOUR
     }
 }

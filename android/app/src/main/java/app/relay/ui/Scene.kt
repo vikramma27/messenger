@@ -505,7 +505,7 @@ fun PlaceStage(
                     Box(Modifier.layoutId("back")) { if (onBack != null) IconBtn(R.drawable.ic_arrow_back, "Back", onClick = rememberOnce(onBack)) }
                     if (face != null) Box(Modifier.layoutId("face")) { face() }
                     Whole(title, Type.display, Modifier.layoutId("title").then(named).semantics { heading() }, dye.onCloth, least = if (face != null) 0.6f else 0.36f, lines = if (face != null) 2 else 1)
-                    if (!note.isNullOrEmpty()) Say(note, Type.bodySmall, Modifier.layoutId("note"), dye.onCloth, 2)
+                    if (!note.isNullOrEmpty()) Say(note, Type.bodySmall, Modifier.layoutId("note"), dye.onCloth, 4) // four: with the largest letters on the narrowest phone
                     Row(Modifier.layoutId("actions").heightIn(min = SLIM), verticalAlignment = Alignment.CenterVertically) { actions() }
                 }
             }
@@ -522,6 +522,8 @@ fun PlaceStage(
         val wideX = left + edge + if (pic != null) pic.width + gap else 0
         val room = minOf((w - right - edge - wideX).toFloat(), (w - right - slimX - (acts?.width ?: 0) - 8.dp.toPx()) / small).toInt().coerceAtLeast(1)
         val name = of("title")?.measure(Constraints(maxWidth = room)); val line = of("note")?.measure(Constraints(maxWidth = (w - right - edge - wideX).coerceAtLeast(1)))
+        // In the slim bar a title of two lines, or of large letters, becomes smaller still: it stands above the seam, never on it.
+        val clear = bar - 15.dp.roundToPx(); val less = minOf(small, (clear - 2.dp.toPx()) / (name?.height ?: 1).coerceAtLeast(1))
         val text = (name?.height ?: 0) + (line?.let { it.height + 2.dp.roundToPx() } ?: 0); val low = 28.dp.roundToPx()
         val more = if (stand == Stand.NONE || fall == 0.dp || row != null && tight) 0 else maxOf(fall.roundToPx(), maxOf(text, pic?.height ?: 0) + low)
         cloth.fall = more.toFloat()
@@ -544,7 +546,7 @@ fun PlaceStage(
                 pic.placeWithLayer(IntOffset(x.roundToInt(), y.roundToInt())) { transformOrigin = TransformOrigin(0f, 0f); scaleX = k; scaleY = k; ride(turn, opening, x.roundToInt(), w) }
             }
             if (name != null) {
-                val k = mix(1f, small); val y = mix(foot - (maxOf(text, pic?.height ?: 0) + text) / 2f, clock + (bar - name.height * small) / 2f)
+                val k = mix(1f, less); val y = mix(foot - (maxOf(text, pic?.height ?: 0) + text) / 2f, clock + minOf((bar - name.height * less) / 2f, clear - name.height * less))
                 val nameX = mix(wideX.toFloat(), slimX.toFloat()).roundToInt(); cloth.roof = y
                 name.placeWithLayer(IntOffset(nameX, y.roundToInt())) { transformOrigin = TransformOrigin(0f, 0f); scaleX = k; scaleY = k; ride(turn, opening, nameX, w) }
                 line?.placeWithLayer(IntOffset(nameX, (y + name.height * k + 2.dp.toPx()).roundToInt())) { alpha = (1f - 2.6f * g).coerceIn(0f, 1f); if (turn != null || opening != null) { val own = alpha; alpha = 1f; ride(turn, opening, nameX, w); alpha *= own } }

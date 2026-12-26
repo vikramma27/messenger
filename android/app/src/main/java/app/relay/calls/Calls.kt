@@ -990,7 +990,9 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         told = key; toldAt = t
         scope.launch {
             val out = runCatching { e.tx { members(c.chat) } }.getOrDefault(emptyList()).filter { it != me.id && it !in inside }
-            send(c, out, signal(c, "live", people = inside).copy(can = if (c.old) 0 else CAN), LIVE / 1000)
+            val word = signal(c, "live", people = inside).copy(can = if (c.old) 0 else CAN)
+            // In a large group only those who are connected at this moment hear it: kept for the others, it would be a hundred letters every few minutes.
+            if (out.size >= Engine.SMALL_GROUP) e.whisper(out, word, c.chat) else send(c, out, word, LIVE / 1000)
         }
     }
 

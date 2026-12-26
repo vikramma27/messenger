@@ -74,6 +74,8 @@ class Taping(private val writer: ReelWriter, private val coder: SoundCoder, priv
     @Volatile private var rested = 0L
     @Volatile private var restFrom = 0L
     @Volatile private var going = true
+    /** Blocks of sound that went through the encoder. */
+    @Volatile private var made = 0L
     private val disk = Executors.newSingleThreadExecutor { Thread(it, "reel disk") }
     private val writing = AtomicBoolean()
     private val told = AtomicBoolean()
@@ -110,7 +112,7 @@ class Taping(private val writer: ReelWriter, private val coder: SoundCoder, priv
     /** What has come so far goes through the mixer. Tests call it themselves. */
     internal fun turn(until: Long) {
         for (v in voices.values) { val l = mixer.lane(v.who, v.own); v.intake.take { x, n, rate, channels, at -> mixer.put(l, x, n, rate, channels, sample(at)) } }
-        mixer.mix(until, { coder.put(it, ::coded) }, writer::loud)
+        mixer.mix(until, { coder.put(it, ::coded); made++ }, writer::loud)
     }
     private fun coded(x: ByteArray) { coder.track?.let(writer::track); writer.sound(x) }
 
@@ -135,7 +137,10 @@ class Taping(private val writer: ReelWriter, private val coder: SoundCoder, priv
     /** Closes the file. Waits for the threads: not on the main thread. False when nothing was recorded. */
     fun stop(): Boolean {
         synchronized(this) { going = false; (this as Object).notifyAll() }
-        mix.join(5_000)
+        // On a phone that is busy to its limits the last seconds are still on their way: they are waited for as long as something arrives.
+        var before = -1L
+        while (mix.isAlive && made != before) { before = made; mix.join(5_000) }
+        if (dropped > 0 || mix.isAlive) android.util.Log.w("record", "sound: $dropped blocks left out" + if (mix.isAlive) ", and the end" else "")
         val done = disk.submit<Boolean> { runCatching { writer.end() }.onFailure { x -> android.util.Log.w("record", "closing: ${x.javaClass.simpleName}") }.getOrDefault(false) }
         disk.shutdown()
         return runCatching { done.get(20, TimeUnit.SECONDS) }.getOrDefault(false)

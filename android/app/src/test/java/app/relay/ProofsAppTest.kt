@@ -238,9 +238,9 @@ class ProofsAppTest {
 
     /** A quarter of an hour of film is more than the service takes: said before anything goes, with what to do, and the page stays. */
     @Test fun aVideoAboveTheLimitIsRefusedBeforeItGoes() {
-        val f = File(app.cacheDir, "long.mp4").apply { java.io.RandomAccessFile(this, "rw").use { it.setLength(600_000_000) } }
+        val f = File(app.cacheDir, "long.mp4").apply { java.io.RandomAccessFile(this, "rw").use { it.setLength(3_000_000_000) } } // two hours: about 2.5 GB as it would go
         val uri = Uri.fromFile(f)
-        ShadowMediaMetadataRetriever.addMetadata(DataSource.toDataSource(app, uri), MediaMetadataRetriever.METADATA_KEY_DURATION, "900000")
+        ShadowMediaMetadataRetriever.addMetadata(DataSource.toDataSource(app, uri), MediaMetadataRetriever.METADATA_KEY_DURATION, "7200000")
         talk()
         pick(uri)
         rule.see("Sound off")

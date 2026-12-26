@@ -8,6 +8,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -145,6 +147,7 @@ class Engine(
     /** The copy in the person's own cloud. */
     val attic = Attic(this)
     val space = Space(this)
+    val straight = Straight(this)
     private val inbox = Inbox(this)
     internal val finder = Finder(this)
     internal val mirror = Mirror(this)
@@ -196,6 +199,7 @@ class Engine(
         signedOut.value = tx { kv(OUT) }?.decodeToString()?.toLongOrNull() ?: 0
         unsure.value = tx { outboxGroups() }.toSet()
         m?.let(::use)
+        if (m != null) tx { with(chats) { tellReads() } } // what was read in a large group just before the app ended
         account.resumeGaps()
         ready.value = true
         scope.launch { db.invalidationTracker.createFlow("Message", "FileRow", "Reaction", "Ballot", emitInitialState = false).collect { shown.update { n -> n + 1 } } }
@@ -204,6 +208,7 @@ class Engine(
         scope.launch { upkeepLoop() }
         scope.launch { presenceLoop() }
         media.start()
+        straight.look()
     }
 
     fun stop() = scope.cancel()
@@ -404,6 +409,7 @@ class Engine(
         media.resume()
         media.tell()
         attempt { account.syncDevices() }
+        straight.look()
         media.catchUp() // now that this person's other phones are known, which may have a file
         attempt { topUpKeys() }
         attempt { account.syncAccount() }
@@ -489,6 +495,10 @@ class Engine(
                     pausedUntil = mono() + (5_000L shl row.tries.coerceAtMost(4))
                     return
                 }
+            } catch (x: BadKeys) {
+                fault("keys of somebody", x)
+                // What is for others goes on. The rest of a message that the others have is given up after a hundred tries; one for this person alone goes on waiting.
+                tx { if (row.chat == null && row.tries >= BAD_TRIES) dropOutbox(row.id) else update(row.copy(tries = row.tries + 1, nextAt = now() + (5_000L shl row.tries.coerceAtMost(12)))) }
             } catch (_: IOException) {
                 tx { later(row) }
                 return // no network: everything else waits as well
@@ -553,15 +563,21 @@ class Engine(
                 dropKv(WHY + row.guid)
                 if (packet.group == null && lost.isNotEmpty()) { failed(row.guid); because(row.guid, WHY_GONE) }
                 else if (first && late(ts)) leftAside()
-                else if (held.isEmpty() || packet.group != null) sentAt(row.guid, ts, first) else failed(row.guid)
+                else if (held.isEmpty() || packet.group != null) { sentAt(row.guid, ts, first); if (first) keepBelow(row.guid, ts) } else failed(row.guid)
                 message(row.guid)?.let { refresh(it.chat); if (it.timer > 0) after { upkeep() } }
             }
-            if (held.isEmpty()) dropOutbox(row.id) else update(row.copy(targets = held.joinToString(","), nextAt = Outbox.NEVER, chat = null))
+            // Bad keys: tried again after pauses that grow to hours, see [drain].
+            val bad = if (row.tries < BAD_TRIES) pushed.bad else emptySet()
+            if (held.isEmpty() && bad.isEmpty()) dropOutbox(row.id)
+            else update(row.copy(targets = (held + bad).joinToString(","), nextAt = if (bad.isEmpty()) Outbox.NEVER else now() + (5_000L shl row.tries.coerceAtMost(12)), tries = if (bad.isEmpty()) row.tries else row.tries + 1, chat = null))
         }
     }
 
-    /** [gone]: accounts that the service no longer has; nothing can reach them. */
-    private class Pushed(val ts: Long, val held: List<String>, val gone: List<String> = emptyList())
+    /** [gone]: accounts that the service no longer has; nothing can reach them. [bad]: whose keys are no good at the moment; they are tried again later. */
+    private class Pushed(val ts: Long, val held: List<String>, val gone: List<String> = emptyList(), val bad: Set<String> = emptySet())
+
+    /** What the service has as the keys of somebody does not fit together, so nothing can be encrypted for them. The others get their message. */
+    internal class BadKeys(cause: Throwable) : Exception(cause)
 
     /** Why a message of this person did not go, or waits; see [WHY]. Gone once it went. */
     internal fun Tx.because(guid: String, why: String) = put(Kv(WHY + guid, why.encodeToByteArray()))
@@ -586,14 +602,20 @@ class Engine(
         val a = net()
         var people = to
         val gone = ArrayList<String>()
+        val bad = LinkedHashSet<String>()
         // A phone that was just linked, or was away while another one was: that one gets its copy as well.
         if ((chat != null || m.id in to) && !account.known && tx { devices(m.id).none { it.device != m.device } }) account.knowDevices()
         repeat(6) {
-            val asked = people
-            people = people.filter { reach(it) }
-            gone += asked - people.toSet()
-            val all = if (chat == null) people else (people + m.id).distinct()
-            if (chat != null) reach(m.id)
+            // Whom nothing can be sent to yet: several are asked for at a time, for a hundred one after the other would take ten seconds.
+            val lacking = tx { people.filter { devices(it).isEmpty() && it != m.id || cold(it).isNotEmpty() } }
+            val lost = lacking.chunked(8).flatMap { part ->
+                coroutineScope { part.map { who -> async { try { who.takeUnless { reach(it) } } catch (x: BadKeys) { if (people.size == 1) throw x; fault("keys of somebody", x); synchronized(bad) { bad += who }; null } } }.awaitAll() }
+            }.filterNotNull()
+            gone += lost
+            people = people - lost.toSet() - bad
+            // Another phone of this person whose keys are no good does not hold the others up either.
+            val mine = chat != null && m.id !in bad && try { reach(m.id) } catch (x: BadKeys) { fault("keys of an own phone", x); false }
+            val all = if (mine) (people + m.id).distinct() else people
             var held = emptyList<String>()
             val envelopes = tx {
                 if (all.any { cold(it).isNotEmpty() }) return@tx null // a session ended in this very moment
@@ -603,19 +625,19 @@ class Engine(
                     val s = crypto.seal(m.id, m.device, who, it.device, bytes)
                     Envelope(wire, who, it.device, it.registration, s.kind, s.body.std(), ttl = ttl, wake = Wake.of(packet.body))
                 }
-                (people - held.toSet()).flatMap { copies(it, plain) } + if (chat == null) emptyList() else copies(m.id, packet.copy(chat = chat).toBytes())
+                (people - held.toSet()).flatMap { copies(it, plain) } + if (!mine) emptyList() else copies(m.id, packet.copy(chat = chat).toBytes())
             } ?: return@repeat
-            if (envelopes.isEmpty()) return Pushed(now(), held, gone)
+            if (envelopes.isEmpty()) return Pushed(now(), held, gone, bad - m.id)
             try {
                 beforeSend(envelopes)
                 // While somebody is held back the service must not forget the files after the others: they stay their thirty days.
-                return Pushed(a.send(envelopes, if (held.isEmpty()) files else emptyList()), held, gone)
+                return Pushed(a.send(envelopes, if (held.isEmpty() && bad.isEmpty()) files else emptyList()), held, gone, bad - m.id)
             } catch (e: Refused) {
                 if (e.code != "device_mismatch") throw e
                 for (x in Api.mismatches(e)) {
                     tx { (if (x.gone) devices(x.account).map { it.device } else x.extra + x.stale).forEach { crypto.forget(x.account, it) } }
                     if (x.gone) { people = people - x.account; gone += x.account }
-                    else if (x.missing.isNotEmpty() || x.stale.isNotEmpty()) meet(x.account, x.missing + x.stale)
+                    else if (x.missing.isNotEmpty() || x.stale.isNotEmpty()) try { meet(x.account, x.missing + x.stale) } catch (b: BadKeys) { if (people.size == 1 && x.account != m.id) throw b; fault("keys of somebody", b); bad += x.account; people = people - x.account }
                 }
             }
         }
@@ -644,7 +666,7 @@ class Engine(
         }
         tx {
             val m = need()
-            crypto.meet(m.id, m.device, who, b)
+            try { crypto.meet(m.id, m.device, who, b) } catch (x: Exception) { throw if (Trouble.storage(x)) x else BadKeys(x) }
             val there = b.devices.orEmpty().map { it.device }.toSet() // asked for and not there any more: removed meanwhile
             devices.ifEmpty { this.devices(who).map { it.device } }.filter { it !in there && (who != m.id || it != m.device) }.forEach { crypto.forget(who, it) }
         }
@@ -781,7 +803,11 @@ class Engine(
         /** An attempt to connect that is older than this and still waits is not merely slow. */
         const val HUNG = 10_000L
         const val DAY = 24 * HOUR
-        const val MAX_GROUP = 50
+        /** So many people a group can have when everybody's app is new enough, see [Chats.together]. */
+        const val MAX_GROUP = 100
+        /** So many it can always have: an app from before takes no news of a larger one. Above it no phone says that somebody types, and receipts are gathered. */
+        const val SMALL_GROUP = 50
+        private const val BAD_TRIES = 100
         /** Before a message id: why it did not go. */
         const val WHY = "why/"
         const val WHY_ADMINS = "admins"

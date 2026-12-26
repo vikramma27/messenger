@@ -27,6 +27,7 @@ ALLOWED = {
     "periodic work Copy": (1, "every 6 hours, only when the person switched on the copy in their own Google Drive, and only when something is new"),
     "one-time work Copy": (1, "photos and files that are still missing in that copy, as soon as there is Wi-Fi"),
     "one-time work ModelWork": (1, "downloads a model the person asked for"),
+    "one-time work StraightWork": (1, "a file too large for the service that the person wants, and that waits for Wi-Fi; only while one waits"),
     "one-time work Check": (1, "sends what is due when the alarm rings"),
     "alarm Timers.kt": (3, "one alarm for the next thing due: exact, or not exact when that is not allowed"),
     "start service LinkService": (1, "the connection"),

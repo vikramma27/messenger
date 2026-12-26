@@ -31,6 +31,7 @@ import androidx.work.testing.WorkManagerTestInitHelper
 import app.relay.ai.Assistant
 import app.relay.ai.Catalogue
 import app.relay.calls.Calls
+import app.relay.core.Between
 import app.relay.core.Engine
 import app.relay.core.FolderShelf
 import app.relay.core.Phone
@@ -131,6 +132,9 @@ open class BenchGraph(app: Application, val phone: Phone, private val studio: Fa
     override fun openEngine(): Engine = phone.e
     override fun openVault() = Vault(File(phone.root, "vault"), secrets, { name, _ -> Room.databaseBuilder(app, VaultDb::class.java, File(phone.root, name).path).allowMainThreadQueries().build() }, { File(phone.root, it).delete() })
     override val calls by lazy { Calls(this, { studio }, outside, { e, reserve -> outside.asked += reserve; outside.relays?.invoke(reserve) ?: e.net().turn(reserve) }) { e, to, x, group, ttl, sync -> outside.post?.invoke(to, x) ?: e.express(to, x, group, ttl, sync) } }
+    /** Large files meet the other phones of a test here, without a network in between. */
+    val between = Between()
+    override val cables get() = between
     val reels = RecordShelf(File(phone.root, "recordings"))
     val films = java.util.concurrent.CopyOnWriteArrayList<FakeFilm>()
     @Volatile var canFilm = true
