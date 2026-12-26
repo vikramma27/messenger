@@ -70,7 +70,7 @@ fun CallsTab() {
     val still = Ui.still; val drawn = remember { Animatable(if (still) 1f else 0f) }
     LaunchedEffect(list != null) { if (list != null && drawn.value < 1f) drawn.animateTo(1f, tween(760, 80, LinearEasing)) }
     Box(Modifier.fillMaxSize()) {
-        HomeStage(Spot.CALLS, actions = { if (all?.isNotEmpty() == true) Menu(listOf(MenuItem("Delete the call history", R.drawable.ic_delete, true) { clear = true })) }) {
+        HomeStage(Spot.CALLS, actions = { IconBtn(R.drawable.ic_record, "Recordings", tint = Ui.c.text) { nav.go(Page.Recordings()) }; if (all?.isNotEmpty() == true) Menu(listOf(MenuItem("Delete the call history", R.drawable.ic_delete, true) { clear = true }), tint = Ui.c.text) }) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = HEM_ROOM, bottom = 96.dp)) {
                 if (!full) item("screen") { Nudge(R.drawable.ic_call, "Calls cannot show when locked", "Android does not allow it at the moment. Allow it, so a call fills the screen while the phone is locked.") { access.askFullScreen() } }
                 items(open, { "live" + it.chat }) { l -> Going(l) { call(l.chat, false) } }

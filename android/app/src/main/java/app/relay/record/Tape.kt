@@ -32,6 +32,8 @@ class Now(val call: String, val taping: Taping, /** The picture is recorded too.
 class Tape(private val graph: Graph, private val shelf: Shelf = PhoneShelf(graph.app), private val coder: () -> SoundCoder = ::AacCoder) {
     val now = MutableStateFlow<Now?>(null)
     val lasting get() = shelf.lasting
+    /** Plays them. */
+    val listen by lazy { Listen(graph) }
     private val scope = graph.scope
     private val e: Engine get() = graph.engine
     /** What the person chose with the key in the call: counts for this call, over the settings. */
@@ -159,7 +161,7 @@ class Tape(private val graph: Graph, private val shelf: Shelf = PhoneShelf(graph
     /** What the person wanted cleared after 30 or 90 days goes, file and line. */
     internal suspend fun clear() { val s = e.settings.value; if (s.recordKeep == 0) return; e.tx { recordings() }.filter { it.state != RecordingState.RUNNING && s.clears(it.startedAt, it.star, e.now()) }.forEach { delete(it) } }
 
-    suspend fun delete(r: Recording) = withContext(Dispatchers.IO) { one.withLock { if (r.uri.isNotEmpty()) shelf.delete(r.uri); e.tx { dropRecording(r.id) } } }
+    suspend fun delete(r: Recording) = withContext(Dispatchers.IO) { withContext(Dispatchers.Main.immediate) { listen.stop(r.id) }; one.withLock { if (r.uri.isNotEmpty()) shelf.delete(r.uri); e.tx { dropRecording(r.id) } } }
 
     /** Star, name and note: into the list at once, and into the file, so that a new installation has them too. */
     suspend fun change(id: String, f: (Recording) -> Recording) = withContext(Dispatchers.IO) {

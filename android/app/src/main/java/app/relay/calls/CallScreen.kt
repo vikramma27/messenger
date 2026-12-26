@@ -110,7 +110,10 @@ import app.relay.ui.Sheet
 import app.relay.ui.Type
 import app.relay.ui.Ui
 import app.relay.ui.length
+import app.relay.ui.ReelSign
+import app.relay.ui.rememberTold
 import app.relay.ui.safeBottom
+import app.relay.ui.taping
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.webrtc.VideoTrack
@@ -238,6 +241,8 @@ fun CallStrip(graph: Graph) {
     Row(Modifier.fillMaxWidth().background(Ui.c.success).clickable(onClickLabel = "Return to the call") { context.startActivity(Calls.intent(context)) }.statusBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         Glyph(if (x.sharing) R.drawable.ic_screen_share else if (x.video) R.drawable.ic_videocam else R.drawable.ic_call_fill, size = 18.dp, tint = Ui.c.onSuccess)
         Say(x.name, Type.label, Modifier.weight(1f), Ui.c.onSuccess, 1)
+        val reel by graph.tape.now.collectAsStateWithLifecycle()
+        reel?.takeIf { it.call == x.id }?.let { ReelSign(x, it, Ui.c.onSuccess, Ui.c.onSuccess, Ui.c.onSuccess.copy(alpha = 0.55f), wide = 24.dp) }
         Say(if (x.sharing) "Sharing your screen" else status(x).substringBefore(" ·"), Type.caption, color = Ui.c.onSuccess, lines = 1)
     }
 }
@@ -448,10 +453,13 @@ private fun Talking(c: Call, filmed: Boolean, onCamera: (Boolean) -> Unit, onSha
         AnimatedVisibility(bars, Modifier.align(Alignment.TopCenter), enter = fadeIn(Motion.fast()), exit = fadeOut(Motion.fast())) {
             Row(Modifier.fillMaxWidth().onSizeChanged { head = with(d) { it.height.toDp() } }.background(if (filmed) Color.Black.copy(alpha = 0.35f) else Color.Transparent).statusBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconBtn(R.drawable.ic_keyboard_arrow_down, "Make the call small", tint = ink, onClick = onShrink)
+                taping(c)?.let { ReelSign(c, it, ink, if (filmed) filmDye("me") else ink, if (filmed) filmDye(c.key) else ink.copy(alpha = 0.55f), Modifier.padding(start = 2.dp, end = 10.dp)) }
                 if (filmed) Column(Modifier.weight(1f)) { Say(c.name, Type.titleSmall, color = ink, lines = 1); Say(status(c) + if (c.weak) " · Weak connection" else "", Type.caption, color = ink.copy(alpha = 0.85f)) } else Spacer(Modifier.weight(1f))
                 if (c.camera) IconBtn(R.drawable.ic_cameraswitch, "Switch camera", tint = ink) { a.graph.calls.flip() }
             }
         }
+        // The buttons and the name have stepped aside: the sign of the recording stays, small, at the edge.
+        if (filmed && !bars) taping(c)?.let { ReelSign(c, it, Color.White, filmDye("me"), filmDye(c.key), Modifier.align(Alignment.TopStart).statusBarsPadding().padding(8.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.35f)).padding(horizontal = 8.dp, vertical = 5.dp), wide = 20.dp) }
         val half = wide && !filmed // lying down: the face and the words keep the right half
         Column(Modifier.align(if (half) Alignment.TopStart else Alignment.TopCenter).statusBarsPadding().then(if (half) Modifier.fillMaxWidth(0.5f) else Modifier).padding(top = 56.dp, start = 12.dp, end = 12.dp).widthIn(max = 520.dp).fillMaxWidth().onSizeChanged { high = with(d) { it.height.toDp() } }, Arrangement.spacedBy(8.dp)) {
             Waiting()
@@ -639,6 +647,7 @@ private fun Controls(c: Call, words: Words, onCamera: (Boolean) -> Unit, onShare
     var games by remember { mutableStateOf(false) }
     var seen by remember { mutableStateOf(false) } // what the others see: front, back, or the screen
     val tick = app.relay.ui.haptics()
+    val told = rememberTold()
     val open = pick || more || games || seen || adding != null // every sheet below
     LaunchedEffect(open) { onBusy(open) }
     val p = Ui.c
@@ -674,6 +683,7 @@ private fun Controls(c: Call, words: Words, onCamera: (Boolean) -> Unit, onShare
     }
     if (pick) Sheet({ pick = false }) { Say("Sound from", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp)); ways.forEach { w -> Choice(w.name, null, w == way) { pick = false; calls.route.choose(w) } } }
     if (more) Sheet({ more = false }) {
+        if (c.since > 0) { val runs = taping(c) != null; Item(if (runs) "Stop recording" else "Record this call", if (runs) "The call goes on. What is recorded stays." else "Only on this phone. The others are not told.", if (runs) R.drawable.ic_stop else R.drawable.ic_record) { more = false; if (runs) a.graph.tape.hand(c, false) else told { a.graph.tape.hand(c, true) } } }
         Item("Open the chat", "The call goes on", R.drawable.ic_chat_bubble) { more = false; home("chat/${c.chat}") }
         c.table?.takeIf { it.mine }?.let { t -> Item("Back to the ${app.relay.ui.gameName(t.kind)} table", "The call goes on at the table", R.drawable.ic_casino) { more = false; onTable(t.room) } }
             ?: Item("Play a game together", "Everybody in the call is asked to sit down. The call goes on at the table.", R.drawable.ic_casino) { more = false; games = true }

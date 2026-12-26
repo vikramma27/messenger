@@ -68,7 +68,10 @@ import app.relay.ui.LocalHost
 import app.relay.ui.Say
 import app.relay.ui.Type
 import app.relay.ui.Ui
+import app.relay.ui.ReelSign
 import app.relay.ui.Whole
+import app.relay.ui.dyeOf
+import app.relay.ui.taping
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
@@ -310,7 +313,9 @@ internal fun TableStrip(c: Call, acts: RoomActs) = BoxWithConstraints(Modifier.f
     val one = Modifier.width(each)
     val timed = !narrow || maxWidth - each * count >= 40.dp
     Row(Modifier.fillMaxSize(), Arrangement.spacedBy(if (narrow) 0.dp else 2.dp), Alignment.CenterVertically) {
-        if (!narrow || !timed) Glyph(if (c.video) R.drawable.ic_videocam else R.drawable.ic_call_fill, size = 16.dp, tint = p.success)
+        val reel = taping(c)
+        if (reel != null) ReelSign(c, reel, p.text2, dyeOf("me").solid, dyeOf(c.key).solid, wide = 22.dp)
+        else if (!narrow || !timed) Glyph(if (c.video) R.drawable.ic_videocam else R.drawable.ic_call_fill, size = 16.dp, tint = p.success)
         Box(Modifier.padding(start = if (narrow) 0.dp else 6.dp).weight(1f).clickable(onClickLabel = "Open the call page", onClick = acts.page).semantics { liveRegion = LiveRegionMode.Polite }) {
             if (timed) Whole(answerWords(c) ?: elapsed(c), Type.label, color = p.text)
         }

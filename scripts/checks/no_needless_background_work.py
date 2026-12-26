@@ -14,6 +14,7 @@ ALLOWED = {
     "manifest .calls.CallService": (1, "a call goes on when the app is left"),
     "manifest .work.PlaceService": (1, "live location, only while the person shares it"),
     "manifest .work.VoiceService": (1, "a voice message goes on with the screen off"),
+    "manifest .work.ReelService": (1, "a recorded call goes on playing with the screen off"),
     "manifest androidx.work.impl.foreground.SystemForegroundService": (1, "the model download, told to Android as data sync"),
     "manifest .work.SendService": (1, "finishes sending files after the app was left; only while something is sent"),
     "manifest .work.WakeService": (1, "takes the wake-up signal, so that the own connection need not stay open"),
@@ -33,11 +34,13 @@ ALLOWED = {
     "start service SendService": (1, "files on their way when the app is left"),
     "start service PlaceService": (2, "live location: started and refreshed"),
     "start service VoiceService": (1, "playing a voice message"),
+    "start service ReelService": (1, "playing a recorded call"),
     "foreground Phone.kt": (1, "CallService shows its notification"),
     "foreground LinkService.kt": (1, "LinkService shows its notification"),
     "foreground Delivery.kt": (1, "SendService shows its notification"),
     "foreground PlaceService.kt": (1, "PlaceService shows its notification"),
     "foreground VoiceService.kt": (1, "VoiceService shows its notification"),
+    "foreground ReelService.kt": (1, "ReelService shows its notification"),
 }
 CODE = [
     (r"\bPeriodicWorkRequest(?:Builder)?\s*<\s*(\w+)", "periodic work {0}"),
