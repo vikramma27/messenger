@@ -1,5 +1,7 @@
 # Every day a backup of the service, locked by the service to the owner's key before it leaves Cloudflare.
 # GitHub keeps only the locked file (90 days). Needs the secrets ADMIN_TOKEN and, on the service, BACKUP_KEY.
+# Only in a private repository: from a public one anybody could fetch the locked files. There it does nothing, and the
+# same run belongs into a private repository of the owner (docs/DEPLOYMENT_GUIDE.md).
 # Open or restore it on your own computer: node cloud/recovery.mjs open|restore FILE backup-private.jwk [HOST]
 name: Backup
 on:
@@ -15,9 +17,10 @@ jobs:
     steps:
       - name: Is the token there?
         id: ready
-        env: { ADMIN_TOKEN: "${{ secrets.ADMIN_TOKEN }}" }
+        env: { ADMIN_TOKEN: "${{ secrets.ADMIN_TOKEN }}", GH_TOKEN: "${{ github.token }}" }
         run: |
-          if [ -n "$ADMIN_TOKEN" ]; then echo "yes=1" >> "$GITHUB_OUTPUT"
+          if [ "$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)" != true ]; then echo "::notice::This repository is public, so no backup is kept here."
+          elif [ -n "$ADMIN_TOKEN" ]; then echo "yes=1" >> "$GITHUB_OUTPUT"
           else echo "::warning::The secret ADMIN_TOKEN is not set, so no backup was made."; fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         if: steps.ready.outputs.yes

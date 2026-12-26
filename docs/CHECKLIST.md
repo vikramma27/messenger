@@ -175,7 +175,7 @@ Done once by the Maintainer, each described in [DEPLOYMENT_GUIDE](DEPLOYMENT_GUI
 | Signing key (`SIGN_KEYSTORE`, `SIGN_PASSWORD`, `SIGN_ALIAS`) | GitHub secrets, a copy kept safe | no installer that updates the app |
 | Firebase project (`FCM_KEY`, `GOOGLE_SERVICES`) | GitHub secrets | the app keeps its own line |
 | TURN key (`TURN_KEY_ID`, `TURN_KEY_TOKEN`), optional | GitHub secrets | some calls between strict mobile networks fail |
-| Backups (`ADMIN_TOKEN`, `BACKUP_KEY`) | GitHub secrets | **there is no copy of the accounts**: the workflow Backup has never run |
+| Backups (`ADMIN_TOKEN`, `BACKUP_KEY`) | GitHub secrets; the daily run is in a private repository | no copy of the accounts: a lost service loses them |
 | Words that must not appear (`PERSONAL_WORDS`), optional | GitHub secret | the check for personal names knows only its own list |
 
 ## Known faults
