@@ -67,6 +67,11 @@ data class Settings(
     val atticLast: Long = 0,
     val atticMail: String = "", // whose cloud it is, as the person sees it at Google
     val atticError: String = "",
+    val atticKeep: Int = Keep.ALL, // which photos and files lie there
+    val atticFull: Boolean = false, // the person was told that the cloud is nearly full
+    // room on this phone, see Space
+    val clearAfter: Int = 0, // days after which videos and files leave this phone, once they lie whole in the person's own cloud; 0: never
+    val clearPhotos: Boolean = false, // photos, too
     val tongues: Map<String, String> = emptyMap(), // the language somebody speaks in voice messages, by contact; "me" is this person
     /** When the person was last told that backups do not run; see `Backups.warn` in the app. */
     val backupWarned: Long = 0,
@@ -74,5 +79,7 @@ data class Settings(
     val introDone: Boolean = false,
 )
 
+/** Which photos and files go into the person's own cloud. */
+object Keep { const val ALL = 0; const val MINE = 1 }
 object Preview { const val ALL = 0; const val NAME = 1; const val NOTHING = 2 }
 object Theme { const val SYSTEM = 0; const val LIGHT = 1; const val DARK = 2; const val BLACK = 3 }
