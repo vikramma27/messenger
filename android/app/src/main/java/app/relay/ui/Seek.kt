@@ -215,7 +215,7 @@ internal fun DaySheet(days: Set<Long>?, onClose: () -> Unit, onGo: (LocalDate) -
     Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 8.dp), Arrangement.Center) { Button("The very first message", kind = Btn.TEXT) { onGo(all.first()) } }
 }
 
-private fun named(p: String, d: LocalDate) = Locale.getDefault().let { d.format(DateTimeFormatter.ofPattern(android.text.format.DateFormat.getBestDateTimePattern(it, p), it)) }
+internal fun named(p: String, d: LocalDate) = Locale.getDefault().let { d.format(DateTimeFormatter.ofPattern(android.text.format.DateFormat.getBestDateTimePattern(it, p), it)) }
 
 /** The names of the seven days, all in one size: the longest of them decides how large they can be. The days themselves say their names to a screen reader. */
 @Composable
