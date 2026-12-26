@@ -71,12 +71,17 @@ fun GroupLinkSheet(group: String, onClose: () -> Unit) = Sheet(onClose) {
                     if (i > 0) Line()
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                         Avatar(p.who, p.name, null, 40.dp)
-                        Column(Modifier.weight(1f)) {
-                            Say(p.name.ifEmpty { "Somebody" }, Type.titleSmall, lines = 1)
-                            Say(p.note.ifEmpty { "@${p.handle}" }, Type.bodySmall, color = Ui.c.text2, lines = 2)
+                        // On a narrow phone the two buttons stand below: whom to let in has to be read whole.
+                        FlowRow(Modifier.weight(1f), Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.padding(end = 12.dp)) {
+                                Say(p.name.ifEmpty { "Somebody" }, Type.titleSmall, lines = 1)
+                                Say(p.note.ifEmpty { "@${p.handle}" }, Type.bodySmall, color = Ui.c.text2, lines = 2)
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Button("No", kind = Btn.TEXT, small = true) { a.run { engine.joins.decline(group, p.who) } }
+                                Button("Let in", kind = Btn.TONAL, small = true) { letIn(listOf(p)) }
+                            }
                         }
-                        Button("No", kind = Btn.TEXT, small = true) { a.run { engine.joins.decline(group, p.who) } }
-                        Button("Let in", kind = Btn.TONAL, small = true) { letIn(listOf(p)) }
                     }
                 }
             }
