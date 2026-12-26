@@ -60,6 +60,8 @@ fun LinkCard.safeIn(text: String): LinkCard? =
 @Serializable @SerialName("newer") data object Newer : Content
 /** A view-once photo or video was shown: to its sender, and to the other phones of the one who looked. Older apps leave it out. */
 @Serializable @SerialName("onceOpened") data class OnceOpened(val target: String) : Content
+/** Voice messages were listened to: to who sent them (with read receipts on), and to the other phones of the one who listened. Older apps leave it out. */
+@Serializable @SerialName("heard") data class Heard(val ids: List<String>) : Content
 /** A null emoji takes the reaction back. */
 /** Pinned for everybody in the chat. */
 @Serializable @SerialName("pin") data class Pin(val target: String, val on: Boolean, /** The pin ends by itself at this time; 0: never. */ val until: Long = 0) : Content
@@ -156,7 +158,8 @@ object Everyone {
     fun quiet(everyone: Int) = everyone and QUIET != 0
 }
 
-@Serializable @SerialName("leave") data object Leave : Content
+/** [quiet]: only the admins are to see a line about it. Every member's phone hears it all the same, or it would go on writing to somebody who left; apps before 1.2 do not know the word and show their usual line. */
+@Serializable @SerialName("leave") data class Leave(val quiet: Boolean = false) : Content
 /** [default]: the sender's choice for every new chat, sent when the chat began; where both sides have one, the shorter counts. */
 @Serializable @SerialName("timer") data class Timer(val seconds: Int, val default: Boolean = false) : Content
 
@@ -192,7 +195,10 @@ data class Meet(val title: String, val from: Long, val to: Long = 0, val where: 
 
 /** [clock]: seconds for a turn when the invitation was made, 0 no timer, -1 not told (older apps). */
 @Serializable @SerialName("game") data class GameInvite(val room: String, val game: String, val secret: String, val clock: Int = -1) : Content
-@Serializable @SerialName("poll") data class Poll(val question: String, val options: List<String>, val many: Boolean = false, /** Set on the phones when the poll was closed; never sent. */ val closed: Boolean = false) : Content
+@Serializable @SerialName("poll") data class Poll(val question: String, val options: List<String>, val many: Boolean = false, /** Set on the phones when the poll was closed; never sent. */ val closed: Boolean = false, /** When it closes by itself, 0 never. An older app does not know it: a choice made there afterwards does not count here. */ val until: Long = 0) : Content {
+    /** Whether nobody can choose any more at this moment. */
+    fun over(at: Long) = closed || until in 1..at
+}
 @Serializable @SerialName("vote") data class Vote(val target: String, val picks: List<Int>) : Content
 /** The one who asked closes the poll: no more votes count. */
 @Serializable @SerialName("pollEnd") data class PollEnd(val target: String) : Content

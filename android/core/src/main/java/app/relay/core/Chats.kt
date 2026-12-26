@@ -85,7 +85,7 @@ class Chats internal constructor(private val e: Engine) {
 
     internal fun Tx.erase(guid: String) {
         forget(guid)
-        dropReactions(guid); dropReceipts(guid); dropOldText(guid); dropBallots(guid); dropOutboxOf(guid); dropSent(guid); dropMessage(guid); dropKv(Engine.WHY + guid)
+        dropReactions(guid); dropReceipts(guid); dropOldText(guid); dropBallots(guid); dropOutboxOf(guid); dropSent(guid); dropMessage(guid); dropKv(Engine.WHY + guid); dropKv(HEARD + guid)
         unremind(guid)
     }
 
@@ -95,7 +95,7 @@ class Chats internal constructor(private val e: Engine) {
     /** "This message was deleted": the place stays, the content goes. */
     internal fun Tx.tombstone(m: Message) {
         forget(m.guid, m.mine)
-        dropReactions(m.guid); dropOldText(m.guid); dropBallots(m.guid); dropSent(m.guid)
+        dropReactions(m.guid); dropOldText(m.guid); dropBallots(m.guid); dropSent(m.guid); dropKv(HEARD + m.guid)
         update(m.copy(body = "", extra = "", reply = "", deleted = true, starred = false, pinned = 0, pinUntil = 0, read = true, kind = MessageKind.TEXT))
         unremind(m.guid)
         refresh(m.chat)
@@ -382,8 +382,9 @@ class Chats internal constructor(private val e: Engine) {
     /**
      * Forwards messages, with their files, to several chats. Files that are not on this phone are fetched first;
      * [getting] tells how many are still on their way. What cannot be had is counted, never sent as if it were there.
+     * [words] of one's own go before it as a message of their own, and only where something follows them.
      */
-    suspend fun forward(all: List<Message>, to: List<String>, getting: (Int) -> Unit = {}): Forwarded {
+    suspend fun forward(all: List<Message>, to: List<String>, words: String = "", getting: (Int) -> Unit = {}): Forwarded {
         val list = e.tx { all.mapNotNull { message(it.guid) } }.filter { !it.deleted }.sortedBy { it.at } // as they are now: deleted or run out meanwhile, they stay here
         // first everything that has to come from elsewhere, once for all chats
         val wanted = e.tx { list.filter { it.kind == MessageKind.TEXT }.flatMap { files(it.guid) } }.filter { !it.once && it.state != FileState.READY }
@@ -401,9 +402,11 @@ class Chats internal constructor(private val e: Engine) {
         var sent = 0
         var empty = 0
         var refused = 0
-        for (chat in to) try { for (m in list) {
+        val own = words.trim().take(MAX_TEXT).takeIf { it.isNotEmpty() && e.tx { list.any { m -> m.kind == MessageKind.PLACE || m.kind == MessageKind.CARD || m.kind == MessageKind.POLL || m.kind == MessageKind.TEXT && (m.body.isNotBlank() || files(m.guid).any { f -> f.state == FileState.READY && !f.once }) } } }
+        for (chat in to) try { if (own != null) send(chat, own); for (m in list) {
             if (m.kind == MessageKind.PLACE) { val p = json.decodeFromString(Content.serializer(), m.extra) as Place; sendPlace(chat, p.copy(until = 0)); sent++; continue } // where it was, not a live share
             if (m.kind == MessageKind.CARD) { sendCard(chat, json.decodeFromString(Content.serializer(), m.extra) as PersonCard); sent++; continue }
+            if (m.kind == MessageKind.POLL) { val p = json.decodeFromString(Content.serializer(), m.extra) as Poll; sendPoll(chat, p.copy(closed = false, until = if (p.over(e.now())) 0 else p.until)); sent++; continue } // the question anew: who chose what stays where it was asked
             if (m.kind != MessageKind.TEXT) continue
             val files = e.tx { files(m.guid) }.filter { it.state == FileState.READY && !it.once }.map { e.media.copy(it) }
             if (m.body.isBlank() && files.isEmpty()) { if (chat == to.first()) empty++; continue }
@@ -460,6 +463,23 @@ class Chats internal constructor(private val e: Engine) {
         }
         sync(SyncRead(chat, upTo))
         after { e.upkeep(); e.emit(Event.Quiet(chat, seen = true)) }
+    }
+
+    /** Who has listened to a voice message, and when: on the phone of the sender everybody who said so, on another phone only its own person. */
+    fun heardFlow(guid: String): kotlinx.coroutines.flow.Flow<Map<String, Long>> = e.dao.kvFlow(HEARD + guid).map(::heardIn)
+    private fun heardIn(v: ByteArray?): Map<String, Long> = v?.let { runCatching { json.decodeFromString(HEARERS, it.decodeToString()) }.getOrNull() }.orEmpty()
+
+    /** The first time counts. */
+    internal fun Tx.heardBy(guid: String, who: String, at: Long) { val old = heardIn(kv(HEARD + guid)); if (who !in old) put(Kv(HEARD + guid, json.encodeToString(HEARERS, old + (who to at)).encodeToByteArray())) }
+
+    /** A voice message begins to play here. Its sender hears so once, if this person sends read receipts; their other phones always, so that it is not marked as new there. */
+    suspend fun heard(guid: String) = e.tx {
+        val m = message(guid)?.takeIf { !it.mine && !it.deleted } ?: return@tx
+        if (kv(HEARD + guid) != null || files(guid).none { it.kind == FileKind.VOICE && !it.once }) return@tx
+        heardBy(guid, e.need().id, e.now())
+        val c = chat(m.chat); val group = c?.takeIf { it.kind == ChatKind.GROUP }
+        val near = contact(m.sender)?.bond.let { if (group == null) it == Bond.FRIEND else it != Bond.BLOCKED && !group.left && member(group.id, m.sender) != null }
+        if (e.settings.value.readReceipts && near) with(e) { post(Heard(listOf(guid)), listOf(m.sender), group = group?.id, chat = m.chat) } else sync(Heard(listOf(guid)))
     }
 
     /** News for this person's other phones only. */
@@ -794,7 +814,8 @@ class Chats internal constructor(private val e: Engine) {
         if (on) put(Kv(QUIET_AT + id, NOT_YET.encodeToByteArray())) else dropKv(QUIET_AT + id)
     }
 
-    suspend fun leave(id: String) = e.tx {
+    /** [quiet]: the others see it in the list of members only; the admins, who keep the group, get a line in the chat. */
+    suspend fun leave(id: String, quiet: Boolean = false) = e.tx {
         val c = chat(id) ?: return@tx
         if (c.left) return@tx
         // An admin who leaves hands the link and the waiting people on: to the other admins, or to whom every phone makes admin.
@@ -803,9 +824,9 @@ class Chats internal constructor(private val e: Engine) {
             val rest = members(id).filter { it != me }.sorted()
             with(e.joins) { handTo(id, rest.filter { member(id, it)?.admin == true }.ifEmpty { rest.take(1) }) }
         }
-        say(c, Leave)
+        say(c, Leave(quiet))
         dropMember(id, e.need().id)
-        notice(id, Notice("left", listOf(e.need().id)))
+        notice(id, parting(e.need().id, quiet))
         // No news written before this moment may put this phone back, nor what an admin writes who has not heard of it: only a new
         // addition. The others file the leaving under the service's time, which may be a little earlier than this phone's.
         chat(id)!!.let { x ->
@@ -815,15 +836,18 @@ class Chats internal constructor(private val e: Engine) {
         }
     }
 
-    internal fun Tx.memberLeft(chat: String, who: String, guid: String, at: Long) {
+    private fun parting(who: String, quiet: Boolean) = Notice("left", listOf(who), if (quiet) Notice.QUIETLY else "")
+
+    internal fun Tx.memberLeft(chat: String, who: String, guid: String, at: Long, quiet: Boolean = false) {
         if (chat(chat)?.kind != ChatKind.GROUP) return
         dropMember(chat, who)
-        notice(chat, Notice("left", listOf(who)), guid, at)
+        if (!quiet || who == e.need().id) notice(chat, parting(who, quiet), guid, at)
         val all = known(chat)
         if (who == e.need().id) return chat(chat)!!.let { keep(chat, all + Known(who, asItIs(it, at))); put(it.copy(left = true, rev = maxOf(it.rev, at))) }
         // A group must not be left without somebody who can change it. Every phone picks the same person.
         val left = members(chat).sorted()
         if (left.isNotEmpty() && left.none { member(chat, it)!!.admin }) put(Member(chat, left.first(), true))
+        if (quiet && member(chat, e.need().id)?.admin == true) notice(chat, parting(who, true), guid, at) // also whoever keeps the group only from now on
         // An admin who has not heard of it does not bring them back with the next change.
         val now = asItIs(chat(chat)!!)
         // A revision may be a little ahead of the clock (see [Groups.revision]), so a change of the group can have this very time already.
@@ -976,7 +1000,7 @@ class Chats internal constructor(private val e: Engine) {
         update(m.copy(extra = json.encodeToString(Content.serializer(), p.copy(closed = true))))
     }
 
-    internal fun closed(m: Message) = m.kind == MessageKind.POLL && (runCatching { json.decodeFromString(Content.serializer(), m.extra) }.getOrNull() as? Poll)?.closed == true
+    internal fun closed(m: Message, at: Long = e.now()) = m.kind == MessageKind.POLL && (runCatching { json.decodeFromString(Content.serializer(), m.extra) }.getOrNull() as? Poll)?.over(at) == true
 
     suspend fun inviteToGame(chat: String, r: Room) = e.tx {
         val c = speakable(chat)
@@ -1041,6 +1065,9 @@ class Chats internal constructor(private val e: Engine) {
         const val OFFLINE = "offline"
         /** Before an account id: what the person was before they were blocked. */
         internal const val BLOCKED_FROM = "blockedFrom/"
+        /** Who has listened to a voice message, under the name of the message. */
+        internal const val HEARD = "heard/"
+        private val HEARERS = kotlinx.serialization.builtins.MapSerializer(kotlinx.serialization.serializer<String>(), kotlinx.serialization.serializer<Long>())
         private const val TOO_LATE = 12 * 3_600_000L
         /** How long "Delete for me" can be taken back. */
         const val UNDO = 6_000L

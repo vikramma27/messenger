@@ -248,7 +248,7 @@ private fun GroupInfo(x: ChatItem) {
         }
     } }
     if (add) PickPeople("Add people", people.map { it.contact.id }.toSet(), 50 - people.size, { add = false }) { all -> add = false; a.run { chats.addPeople(id, all) } }
-    if (leave) Ask("Leave ${x.chat.title}?", "The others see that you left. You keep what is on this phone.", "Leave", onNo = { leave = false }) { leave = false; a.run { chats.leave(id) } }
+    if (leave) LeaveAsk(x.chat.title, people.any { !it.admin && it.contact.id != me?.id }, { leave = false }) { quiet -> leave = false; a.run { chats.leave(id, quiet) } }
 }
 
 @Composable
@@ -311,7 +311,7 @@ private fun ChatSettings(x: ChatItem, mayTimer: Boolean) {
         Line()
         Item("Sound", if (x.chat.tone.isEmpty()) "The same as all chats" else app.relay.work.Tone.title(c, x.chat.tone, false), R.drawable.ic_music_note, end = { Glyph(R.drawable.ic_chevron_right, tint = Ui.c.text3) }) { nav.go(Page.Sounds(CHAT_SOUND + x.chat.id)) }
         Line()
-        Toggle("Lock this chat", "Hidden from the list and from notifications. It opens with whatever locks the app, or with the phone's lock.", x.chat.locked, icon = R.drawable.ic_fingerprint) { on ->
+        Toggle("Lock this chat", "Hidden from the list, from notifications and from screenshots. It opens with whatever locks the app, or with the phone's lock.", x.chat.locked, icon = R.drawable.ic_fingerprint) { on ->
             if (host == null || host.canLock()) { if (host == null) a.run { chats.change(x.chat.id) { it.copy(locked = on) } } else host.confirm(if (on) "Lock this chat" else "Unlock this chat") { a.run { chats.change(x.chat.id) { it.copy(locked = on) } } } }
             else if (on) code = true else a.run { chats.change(x.chat.id) { it.copy(locked = false) } }
         }
@@ -417,6 +417,8 @@ fun MessageInfoPage(guid: String) {
                 val people by produceState(emptyList<String>()) { value = a.engine.tx { members(m.chat).filter { it != a.engine.me.value?.id }.ifEmpty { listOf(m.chat) } } }
                 val by = receipts.associateBy { it.who }
                 @Composable fun part(title: String, who: List<String>, at: (String) -> Long) { if (who.isNotEmpty()) { Section(title); Card { who.forEachIndexed { i, id -> if (i > 0) Line(); Reader(id, names[id], at(id).takeIf { it > 0 }?.let { dayAndTime(c, it) }) } } } }
+                val heard by remember { a.engine.chats.heardFlow(guid) }.collectAsStateWithLifecycle(emptyMap())
+                part("Played", people.filter { it in heard }) { heard.getValue(it) }
                 part("Read", people.filter { (by[it]?.read ?: 0) > 0 }) { by[it]!!.read }
                 part("Delivered", people.filter { by[it]?.let { r -> r.read == 0L && r.delivered > 0 } == true }) { by[it]!!.delivered }
                 part("Not delivered yet", people.filter { by[it] == null }) { 0 }

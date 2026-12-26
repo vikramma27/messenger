@@ -172,7 +172,7 @@ class Voice(private val c: Context, private val scope: CoroutineScope) {
     data class Now(val file: FileRow, val chat: String, val name: String, val playing: Boolean, val at: Long, val speed: Float, val ear: Boolean = false, val more: Boolean = false, /** How often somebody moved the place by hand. */ val jumps: Int = 0)
 
     /** [gone]: true once the message or its file went, deleted here or by the sender; it stops then. */
-    private class Track(val file: FileRow, val chat: String, val name: String, val open: () -> MediaDataSource, val gone: kotlinx.coroutines.flow.Flow<Boolean>? = null, val next: suspend (FileRow) -> Track?)
+    private class Track(val file: FileRow, val chat: String, val name: String, val open: () -> MediaDataSource, val gone: kotlinx.coroutines.flow.Flow<Boolean>? = null, /** Told once, when its sound really begins. */ var heard: (suspend () -> Unit)? = null, val next: suspend (FileRow) -> Track?)
 
     val now = MutableStateFlow<Now?>(null)
     /** Where a message that is not playing goes on from, by file id: paused there, or dragged there before the first play. */
@@ -180,6 +180,8 @@ class Voice(private val c: Context, private val scope: CoroutineScope) {
     val drafts by lazy { VoiceDrafts(File(c.filesDir, "voice-drafts"), c.graph.secrets).also { d -> scope.launch { d.load() } } }
 
     private val prefs = c.getSharedPreferences("voice", Context.MODE_PRIVATE)
+    /** Voice messages from before the app knew who has listened are not marked as new: nobody can say whether they are. */
+    val since: Long = prefs.getLong("since", -1).takeIf { it >= 0 } ?: runCatching { c.packageManager.getPackageInfo(c.packageName, 0).lastUpdateTime }.getOrDefault(0L).also { prefs.edit().putLong("since", it).apply() }
     /** Kept for every message after this one, and after the app was closed. */
     var speed = prefs.getFloat("speed", 1f).takeIf { it in SPEEDS } ?: 1f
         private set
@@ -201,7 +203,7 @@ class Voice(private val c: Context, private val scope: CoroutineScope) {
     /** Plays [f], or pauses it when it plays. [next] names what follows the one that just ended, to be played on its own. */
     fun play(e: Engine, f: FileRow, chat: String, name: String, next: suspend (FileRow) -> Triple<FileRow, String, String>? = { null }) {
         fun track(x: FileRow, ch: String, who: String): Track = Track(x, ch, who, { ChannelSource { e.media.seek(x) } },
-            kotlinx.coroutines.flow.combine(e.dao.fileFlow(x.id), e.dao.messageFlow(x.message)) { f, x -> val m = x?.message; f?.path == null || m == null || m.deleted || m.away > 0 }) { done -> next(done)?.let { (g, h, n) -> track(g, h, n) } }
+            kotlinx.coroutines.flow.combine(e.dao.fileFlow(x.id), e.dao.messageFlow(x.message)) { f, x -> val m = x?.message; f?.path == null || m == null || m.deleted || m.away > 0 }, if (x.kind == FileKind.VOICE) ({ e.chats.heard(x.message) }) else null) { done -> next(done)?.let { (g, h, n) -> track(g, h, n) } }
         go(track(f, chat, name))
     }
 
@@ -337,6 +339,7 @@ class Voice(private val c: Context, private val scope: CoroutineScope) {
     fun stop(file: FileRow) { if (now.value?.file?.id == file.id) stop(); marks.value -= file.id }
 
     private fun follow() {
+        track?.let { t -> t.heard?.let { told -> t.heard = null; c.graph.scope.launch { runCatching { told() } } } }
         tick?.cancel()
         tick = scope.launch { while (isActive) { val s = sound; if (s != null && ready) now.value = now.value?.copy(at = s.at); delay(80) } }
     }
