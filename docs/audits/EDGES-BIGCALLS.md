@@ -19,7 +19,8 @@ Reviewed 27 December 2026 on branch `bigcalls`. Paths are under `android/app/src
 | Somebody mutes while their picture rests | it is not announced as "camera on" by that | new | `CallTest.onAWeakLineThePictureRestsAndTheVoiceStays` |
 | A voice call on a weak line, then the camera is turned on | it is tried at once and rests again if the line cannot carry it; turned off it is "camera off", not "paused" | new | `CallTest.aWeakLineInAVoiceCallChangesNoPicture`; `WeakLineTest.whoTurnsTheCameraOnIsTriedAtOnce` |
 | Three in a call, one has a weak line | only that one goes without the picture | new | `CallTest.inAGroupOnlyTheWeakLineRests` |
-| One phone has this version, the other 1.1.0; either of them rings | they talk, with the voice and with a picture, as before | right | `e2e:bothways` after `older:update` |
+| One phone has this version, the other 1.1.0; either of them rings, for the voice or with a picture | the other one rings, answers, and they are connected | right | `e2e:bothways` after `older:update`; both apps share one virtual phone there, so Android holds one of the calls and no picture is seen to run |
+| The same on two phones, each with one of the versions | both pictures run, whoever rings | right | two:old, as `two:older51980190964,old` |
 | Who is called has two phones and answers on one | the other falls silent; it no longer ends the call with a "hangup" of its own | wrong, also in 1.1.0 | `CallTest.answeredOnOnePhoneTheOtherStopsRinging` |
 | Declined on one of two phones | the other falls silent too, whoever calls is told "Declined", and no missed call is left | right | `CallTest.declinedOnOnePhoneItRingsOnNeither` |
 | Whoever calls hangs up while both phones ring | both fall silent, each keeps a missed call | right | `CallTest.hungUpWhileItRingsBothPhonesFallSilent` |
