@@ -1,5 +1,5 @@
 """Beadfall on the emulator, by touch only. The frame is read as a screen reader reads it:
-"Thread 1: empty. Thread 2: Your plaited disc, Computer 1's plain ring." from the bottom up."""
+"Thread 1: your circle. Thread 2: empty. Thread 4: Computer 2's square." from the bottom up."""
 import re, time
 from emu import nodes, shot
 from games import at
@@ -12,7 +12,7 @@ def look():
     n = nodes(); threads = None
     for x in n:
         if 'filled from the bottom' in (x[2] or ''):
-            threads = [[] if m == 'empty' else [b.startswith('Your ') for b in m.split(', ')] for m in re.findall(r'Thread \d+: ([^.]*)\.', x[2])[:COLS]]
+            threads = [[] if m == 'empty' else [b.lower().startswith('your ') for b in m.split(', ')] for m in re.findall(r'Thread \d+: ([^.]*)\.', x[2])[:COLS]]
     return threads, ' | '.join(x[0] for x in n if x[0]).replace('\xa0', ' ')
 
 
