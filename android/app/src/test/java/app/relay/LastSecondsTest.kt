@@ -62,6 +62,15 @@ class LastSecondsTest {
 
     private fun games(people: Int): List<Pair<String, Table>> { on.inCall = people > 0; if (people > 0) on.people = people; return Moment.games }
 
+    /** How much of the outline of [r], two points outside it, differs strongly between two pictures, from 0 to 1: a light that is cut there stands as a box round the words. */
+    private fun cut(r: Rect, x: IntArray, y: IntArray, w: Int, h: Int): Float {
+        fun far(i: Int): Int { val a = x[i]; val b = y[i]; return listOf(16, 8, 0).maxOf { kotlin.math.abs((a shr it and 255) - (b shr it and 255)) } }
+        val left = floor(r.left).toInt() - 2; val right = ceil(r.right).toInt() + 1; val top = floor(r.top).toInt() - 2; val foot = ceil(r.bottom).toInt() + 1
+        val line = (left..right).flatMap { listOf(it to top, it to foot) } + (top..foot).flatMap { listOf(left to it, right to it) }
+        val on = line.filter { (a, b) -> a in 0 until w && b in 0 until h }
+        return on.count { (a, b) -> far(b * w + a) > 40 }.toFloat() / on.size
+    }
+
     /** Before the blow, on it and after it, for three, two and one; the very end too. In ms that are left. */
     private val moments = listOf(2_960L, 2_840L, 2_500L, 1_860L, 1_600L, 1_060L, 890L, 700L, 60L)
 
@@ -69,10 +78,10 @@ class LastSecondsTest {
      * Two times the same game at the same moment of its life: once with these last seconds, once with a long time left. All other movement is the same in both, so
      * whatever differs is the countdown. On what is needed for a move not one point may differ; outside it the countdown has to be seen.
      */
-    private fun free(name: String, people: Int, only: Set<String>? = null, mine: Boolean = true) {
+    private fun free(name: String, people: Int, tables: List<Pair<String, Table>>? = null, mine: Boolean = true, turned: Boolean = false) {
         val wrong = ArrayList<String>()
-        for ((i, one) in games(people).filter { only == null || it.first in only }.withIndex()) {
-            val (game, t) = one; on.dark = (i + people / 2) % 2 == 1
+        for ((i, one) in games(people).let { tables ?: it }.withIndex()) {
+            val (game, t) = one; on.dark = ((i + people / 2) % 2 == 1) != turned
             fun run(left: Long, part: String): Pair<List<Bitmap>, List<Any>> { sit(t); start(left, mine); var at = left; val places = ArrayList<Any>(); val seen = moments.map { m -> val to = left - 4_000 + m; pass(at - to); at = to; places.add(targets()); look("$name-$game-$part-$m") }; return seen to places }
             val (calm, stood) = run(24_000, "calm"); val zones = needed(); val (last, stand) = run(4_000, "last")
             for ((k, ms) in moments.withIndex()) {
@@ -84,6 +93,7 @@ class LastSecondsTest {
                     for (yy in floor(r.top).toInt().coerceAtLeast(0) until ceil(r.bottom).toInt().coerceAtMost(h)) for (xx in floor(r.left).toInt().coerceAtLeast(0) until ceil(r.right).toInt().coerceAtMost(w)) if (x[yy * w + xx] != y[yy * w + xx]) { if (off++ == 0) where = "$xx, $yy in $r" }
                     if (off > 0) wrong += "$game at $ms: $what: $off points, the first at $where"
                 }
+                if (ms == 1_060L) for ((what, r) in zones) if (what != "the board") { val part = cut(r, x, y, w, h); if (part > 0.12f) wrong += "$game at $ms: the light is cut round $what: $part" }
                 val seen = x.indices.count { x[it] != y[it] }.toFloat() / x.size
                 if (seen < 0.004f) wrong += "$game at $ms: hardly anything is seen of it: $seen"
             }
@@ -95,6 +105,11 @@ class LastSecondsTest {
     @Config(qualifiers = "w384dp-h800dp-xhdpi") @Test fun nothingLiesOnTheGame() { begin(); free("phone", 0) }
     @Config(qualifiers = "w384dp-h800dp-xhdpi") @Test fun nothingLiesOnTheGameInACallOfTwo() { begin(); free("call", 2) }
     @Config(qualifiers = "w384dp-h800dp-xhdpi") @Test fun nothingLiesOnTheGameInACallOfFour() { begin(); free("call4", 4) }
+    @Config(qualifiers = "w384dp-h800dp-xhdpi") @Test fun nothingLiesOnTheGameInTheOtherLight() { begin(); free("turned", 0, turned = true) }
+    @Config(qualifiers = "w384dp-h800dp-xhdpi") @Test fun nothingLiesOnTheGameInACallInTheOtherLight() { begin(); free("turned-call", 2, turned = true) }
+    @Config(qualifiers = "w384dp-h800dp-xhdpi") @Test fun nothingLiesOnTheGameOfThreeToSix() { begin(); free("full", 0, Moment.full) }
+    @Config(qualifiers = "w384dp-h800dp-xhdpi") @Test fun nothingLiesOnTheGameOfThreeToSixInACall() { begin(); free("full-call3", 3, Moment.full.take(1)); free("full-call4", 4, Moment.full.drop(1).take(1)); free("full-call6", 6, Moment.full.drop(2)) }
+    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun nothingLiesOnTheGameOfThreeToSixOnTheSmallestPhone() { begin(); free("full-small", 0, Moment.full) }
     @Config(qualifiers = "w384dp-h800dp-xhdpi") @Test fun nothingLiesOnTheGameOfWhoWatches() { begin(); free("theirs", 0, mine = false) }
     @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun nothingLiesOnTheGameOnTheSmallestPhone() { begin(); free("small", 0) }
     @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun nothingLiesOnTheGameInACallOnTheSmallestPhone() { begin(); free("small-call", 2) }

@@ -187,6 +187,16 @@ internal class Moment {
                 "fourwords" to Woven.table(71, Woven.game(Woven.MIDDLE)),
             ).map { (n, t) -> n to t.human() }
         }
+        /** The games that three to six can play, as full as they can be. */
+        val full: List<Pair<String, Table>> by lazy {
+            listOf(
+                "hemline-three" to Quilt(3).play { edges.count { it >= 0 } >= 24 && turn == 0 }.table(id = "h3", bots = false),
+                "rosewood-four" to rose("four").after,
+                "twofold-six" to Trays.table(4, seats = 6, n = 24, pairs = listOf(0 to 0, 1 to 1, 2 to 1, 5 to 0)),
+                "shades-six" to fx.shadesSix(),
+                "fourwords-six" to Woven.table(73, Woven.game(Woven.MIDDLE, people = 6), people = 6),
+            ).map { (n, t) -> n to t.copy(seats = t.seats.orEmpty().mapIndexed { i, s -> s.copy(account = "a$i", bot = false, online = true) }) }
+        }
     }
 }
 

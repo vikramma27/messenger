@@ -1,5 +1,5 @@
 """Drives an emulator (port 5580 only) by what is written on the screen. No window is ever opened."""
-import os, re, subprocess, sys, time, xml.etree.ElementTree as E
+import os, re, subprocess, sys, threading, time, xml.etree.ElementTree as E
 SDK = (os.environ.get('ANDROID_HOME') or os.environ.get('ANDROID_SDK_ROOT') or '').replace('\\', '/').rstrip('/') + '/'
 OUT = os.environ.get('OUT', 'build/device') + '/'
 QUIET = {'creationflags': 0x08000000} if os.name == 'nt' else {}
@@ -10,6 +10,19 @@ def adb(*a, raw=False, ok=True, t=60):
     if ok and r.returncode: raise RuntimeError(f"adb {a}: {(r.stderr or r.stdout)[:300]}")
     return r.stdout if raw else r.stdout.decode('utf-8', 'replace').strip()
 def sh(c, **k): return adb('shell', c, **k)
+def beside(p, port):
+    """Writes down every 15 s how much memory the emulator takes and what the machine has left; when it ends by itself, with what number, and what the machine says about it."""
+    if os.name == 'nt': return
+    def read(f, *keys):
+        try: return ' '.join(l.replace(' ', '').strip() for l in open(f) if l.startswith(keys)).replace('\t', '')
+        except OSError: return '-'
+    with open(f'{OUT}memory{port}.txt', 'w') as o:
+        while p.poll() is None:
+            kids = subprocess.run(['pgrep', '-f', f'qemu-system.*-port {port}'], capture_output=True, text=True).stdout.split() or [str(p.pid)]
+            print(time.strftime('%H:%M:%S'), ' | '.join(read(f'/proc/{k}/status', 'VmRSS', 'Threads') for k in kids), read('/proc/meminfo', 'MemAvailable', 'SwapFree'), file=o, flush=True); time.sleep(15)
+        said = subprocess.run('sudo -n dmesg | grep -iE "oom|killed|segfault|trap|qemu" | tail -12', shell=True, capture_output=True, text=True).stdout
+        print('the emulator ended with', p.returncode, time.strftime('%H:%M:%S'), said, sep='\n', file=o, flush=True); print('!! the emulator itself ended with', p.returncode, said, flush=True)
+
 def start(avd=None, port=5580, face=None, memory=3072):
     """[face]: what the front camera sees, for example videofile:/path.mp4."""
     a = [SDK + 'emulator/emulator' + EXE, '-avd', avd or os.environ.get('AVD', 'relay_s26u'), '-port', str(port), '-no-window', '-no-audio', '-no-boot-anim', '-no-snapshot', '-dns-server', '1.1.1.1', '-gpu', 'swiftshader_indirect', '-memory', str(memory), '-cores', '4']
@@ -19,7 +32,7 @@ def start(avd=None, port=5580, face=None, memory=3072):
     end = time.time() + 600
     while time.time() < end:
         try:
-            if sh('getprop sys.boot_completed', ok=False, t=10) == '1': return print('booted')
+            if sh('getprop sys.boot_completed', ok=False, t=10) == '1': threading.Thread(target=beside, args=(p, port), daemon=True).start(); return print('booted')
         except Exception: pass
         if p.poll() is not None: break
         time.sleep(4)
