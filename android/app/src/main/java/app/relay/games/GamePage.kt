@@ -258,6 +258,7 @@ fun GamePage(room: String, secret: String) {
             LocalDrafts provides (if (connected) drafts else emptyMap()),
             LocalSkipped provides skipped,
             LocalRoomCards provides roomCards,
+            LocalEnding provides remember(t) { t?.let { endingOf(it, seatNames(it)) } },
         ) { TableWithRoom(callRoom, t?.let { roomCardsOf(it, seatNames(it), roomCards.value, reel?.playing == true) }.orEmpty(), t?.kind.orEmpty(), t == null || t.status == "lobby") {
             val why = failed
             when {
@@ -457,7 +458,12 @@ internal fun Finished(t: Table, names: List<String>, busy: Boolean, ask: () -> U
     val ranked = all.takeIf { l -> l.size > 2 || l.any { " · " in it } }.orEmpty() // of two, their names alone say no more than the banner
     if (ranked.isEmpty() && heads.isEmpty()) return Column(Modifier.widthIn(max = 640.dp).fillMaxWidth(), Arrangement.spacedBy(8.dp)) { AnotherRound(t, names, host, busy, ask, again) }
     Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().clip(Shape.l).background(Ui.c.surface).padding(16.dp), Arrangement.spacedBy(6.dp)) {
-        ranked.forEach { Say(it, Type.body) }
+        val end = remember(t.rev, names) { endingOf(t, names) }
+        ranked.forEachIndexed { at, line ->
+            Say(line, Type.body)
+            // The ribbon of the show, lying: how far each of them came, seen at a glance.
+            end?.lanes?.firstOrNull { it.seat == result.ints("ranks").getOrNull(at) }?.let { Band(it) }
+        }
         if (heads.isNotEmpty()) {
             Say("Head to head", Type.titleSmall, Modifier.padding(top = if (ranked.isEmpty()) 0.dp else 8.dp))
             heads.forEach { (them, s) -> ScoreLine(t.kind, them, s, 0.dp) }

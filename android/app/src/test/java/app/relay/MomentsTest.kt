@@ -57,9 +57,16 @@ import app.relay.games.burnsFrom
 import app.relay.games.Points
 import app.relay.games.Stuff
 import app.relay.games.leader
+import app.relay.games.places
 import app.relay.games.longest
 import app.relay.games.rolls
 import app.relay.games.wheel
+import app.relay.games.EndPlan
+import app.relay.games.LocalEnding
+import app.relay.games.counted
+import app.relay.games.endingOf
+import app.relay.games.tick
+import app.relay.games.woven
 import app.relay.games.heart
 import app.relay.games.lands
 import app.relay.games.rememberReel
@@ -128,7 +135,7 @@ internal class Moment {
             val reel = rememberReel(t)
             CompositionLocalProvider(
                 LocalHaptics provides false, LocalTurnClock provides clock, LocalTurnMark provides mark, LocalTurnSeconds provides (if (clock != null) 30 else 0), LocalReel provides reel,
-                LocalCallRoom provides ui, LocalFilm provides film, LocalRoomCards provides cards,
+                LocalCallRoom provides ui, LocalFilm provides film, LocalRoomCards provides cards, LocalEnding provides remember(t) { endingOf(t, names) },
             ) {
                 val who = names.take(t.seats!!.size)
                 Column(Modifier.fillMaxSize().background(Ui.c.bg)) {
@@ -381,5 +388,143 @@ class MomentsTest {
     @Test fun theLongestLineThatCanStillBecomeFour() {
         fun row(s: String) = List(42) { i -> s.getOrNull(i)?.let { if (it == 'a') 0 else if (it == 'b') 1 else -1 } ?: -1 }
         assertEquals(3, longest(row("aaa"), 7, 6, 0)); assertEquals("a line that is shut does not count", 1, longest(row("baaab"), 7, 6, 0)); assertEquals(2, longest(row("a a"), 7, 6, 0)); assertEquals(0, longest(row(""), 7, 6, 1))
+    }
+
+    // ---- C. the end
+
+    private val ends by lazy { EndsTest().ends().map { (n, t) -> n to t.copy(seats = t.seats.orEmpty().mapIndexed { i, s -> s.copy(account = "a$i", bot = false, online = true) }, duels = t.duels.orEmpty()) } }
+    /** The game as it ran a moment before its end. */
+    private fun Table.running() = copy(status = "playing", rev = rev - 1, events = emptyList(), game = JsonObject(game!! + ("phase" to JsonPrimitive("play")) - "result"))
+    /** Plays the last move and stops at the first picture of the scene. */
+    private fun finish(t: Table, sit: Boolean = true) {
+        if (sit) sit(t.running()); on.shown = t
+        repeat(900) { if (has("end-show")) return; rule.waitForIdle(); rule.mainClock.advanceTimeBy(16) }
+        throw AssertionError("${t.id} has no end")
+    }
+    private val scene = listOf("1-woven" to 1_000L, "2-level" to 2_950L, "3-past" to 3_330L, "4-tied" to 3_800L, "5-told" to 5_100L, "6-result" to 8_600L)
+    private fun end(prefix: String, names: Set<String>, moments: Set<Char> = "123456".toSet()) = ends.filter { it.first in names }.also { assertEquals(names, it.map { x -> x.first }.toSet()) }.forEachIndexed { i, (name, t) ->
+        on.dark = i % 2 == 1; finish(t); var gone = 0L
+        for ((what, ms) in scene) { pass(ms - gone); gone = ms; if (what[0] in moments) shot("c-$prefix-$name-$what") }
+        assertTrue("$name: the way on is there", said().any { it == "Play again" })
+    }
+
+    @Config(qualifiers = "w412dp-h892dp-xhdpi") @Test fun theEndOfEveryGame() { begin(); end("phone", setOf("boxes-won", "boxes-lost", "boxes-four", "pairs-draw", "four-two", "four-alone")) }
+    @Config(qualifiers = "w412dp-h892dp-xhdpi") @Test fun theEndOfTheOtherGames() { begin(); val rest = ends.map { it.first }.filter { !it.startsWith("boxes") && !it.startsWith("four") && it != "pairs-draw" }.toSet(); end("phone", rest, "35".toSet()) }
+    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun theEndOnTheSmallestPhone() { on.letters = 1.6f; begin(); end("small", setOf("boxes-won", "four-five"), "356".toSet()) }
+    @Config(qualifiers = "w892dp-h412dp-xhdpi") @Test fun theEndLyingDown() { begin(); end("land", setOf("boxes-won", "boxes-four"), "2356".toSet()) }
+    @Config(qualifiers = "w1280dp-h800dp-mdpi") @Test fun theEndOnATablet() { begin(); end("tablet", setOf("boxes-lost", "four-five"), "356".toSet()) }
+    @Config(qualifiers = "w412dp-h892dp-xhdpi") @Test fun theEndInACall() { on.inCall = true; begin(); end("call", setOf("boxes-won", "boxes-four"), "2456".toSet()) }
+
+    /** A touch goes to the end of it at once, and the way on is there. */
+    @Test fun aTouchEndsTheScene() {
+        begin(); finish(ends.toMap().getValue("boxes-won")); pass(700)
+        rule.onNodeWithTag("end-show").performTouchInput { down(center); up() }
+        pass(100); assertFalse(has("end-show")); assertTrue(has("finale")); pass(1_700); assertTrue(said().any { it == "Play again" })
+    }
+
+    /** A finished table opened later, or a phone that was turned: it lies there as it ended. */
+    @Test fun openedLaterThereIsNoScene() {
+        begin(); on.shown = ends.toMap().getValue("boxes-won")
+        repeat(40) { pass(100); assertFalse(has("end-show")) }; assertTrue(has("finale"))
+    }
+
+    @Test fun withoutMovementTheResultIsThereAtOnce() {
+        begin(still = true); val t = ends.toMap().getValue("boxes-lost"); sit(t.running()); on.shown = t
+        repeat(20) { pass(100); assertFalse(has("end-show")) }; assertTrue(said().any { it == "Play again" })
+    }
+
+    /** Another round at the same table has its own end again. */
+    @Test fun theNextRoundHasItsOwnEnd() {
+        begin(); val t = ends.toMap().getValue("boxes-won"); finish(t); pass(8_000); assertFalse(has("end-show"))
+        on.shown = t.running().copy(id = "next"); pass(3_000); assertFalse(has("finale")); finish(t.copy(id = "next"), sit = false)
+    }
+
+    /** The screen reader hears the whole result with the first word of the scene, and can go on. */
+    @Test fun theSceneIsReadAloud() {
+        begin(); val t = ends.toMap().getValue("boxes-won"); finish(t); val end = endingOf(t, on.names.take(2))!!
+        val heard = said().single { it.startsWith("You won") }
+        for (l in end.lanes) assertTrue(heard, l.words in heard); for (f in end.facts) assertTrue(heard, f in heard)
+    }
+
+    /** Until the last moment nobody can see who wins: the winner's ribbon is never above the best of the others, and then it passes them all. */
+    @Test fun itStaysOpenUntilTheLastMoment() {
+        for ((name, t) in ends) {
+            val end = endingOf(t, on.names.take(t.seats!!.size))!!
+            assertEquals("$name has everybody", t.seats!!.size, end.lanes.size)
+            assertTrue("$name: ${end.facts}", end.facts.size <= 3 && end.facts.all { it.endsWith(".") && "-1" !in it })
+            for (l in end.lanes) { assertTrue("$name $l", l.share in 0f..1f); assertEquals("$name counts to its number", l.value.toFloat(), counted(l, woven(end, l, EndPlan.WHOLE)), 0.01f) }
+            val won = end.lanes.filter { it.won }; val others = end.lanes - won.toSet()
+            if (won.isEmpty() || others.isEmpty()) continue
+            for (ms in 0L..EndPlan.SHOOT step 50) assertTrue("$name at $ms", won.all { woven(end, it, ms) <= maxOf(0.551f, others.maxOf { o -> o.share } + 0.001f) })
+            assertTrue("$name: the winner passes all", won.all { w -> others.all { woven(end, w, EndPlan.KNOT + 200) > woven(end, it, EndPlan.KNOT + 200) } })
+        }
+        assertEquals("the ticks come slower and slower", (1..13).map { tick(it + 1) - tick(it) }.sorted(), (1..13).map { tick(it + 1) - tick(it) })
+    }
+
+    /** The facts are counted from the table and from nothing else. */
+    @Test fun theFactsAreTrue() {
+        val boxes = ends.toMap().getValue("boxes-won"); val edges = boxes.game!!.getValue("edges").jsonArray.map { it.toString().toInt() }
+        assertTrue(endingOf(boxes, on.names)!!.facts.toString(), endingOf(boxes, on.names)!!.facts.any { "You sewed ${edges.count { e -> e == 0 }} lines, Contact ${edges.count { e -> e == 1 }}." == it })
+        val hush = ends.toMap().getValue("hush-nobody"); assertEquals(listOf("The word was SNOOP."), endingOf(hush, on.names)!!.facts)
+        assertEquals(listOf("not found", "not found"), endingOf(hush, on.names)!!.lanes.map { it.words })
+        assertEquals("a running game has no end", null, endingOf(boxes.running(), on.names))
+    }
+
+    // ---- the edges of all three
+
+    /** Nothing moves for ever: with a leader, a place in gold and nobody touching, the phone draws no frame. */
+    private fun rests(why: String) { val before = rule.mainClock.currentTime; rule.mainClock.autoAdvance = true; rule.waitForIdle(); rule.mainClock.autoAdvance = false; assertTrue("$why: frames for ${rule.mainClock.currentTime - before} ms", rule.mainClock.currentTime - before < 200) }
+    @Test fun atRestNoFrameIsDrawn() {
+        begin(); sit(homes(3, 1, 0, 2)); pass(3_000); rests("a leader and a place in gold")
+        val t = ends.toMap().getValue("boxes-won"); finish(t); pass(12_000); rests("after the end")
+    }
+
+    /** Two are won in quick succession: the number ends at the newest, and nothing stays in the air. */
+    @Test fun twoWinsInARowEndAtTheNewest() {
+        begin(); sit(patches(4, 8)); on.shown = patches(6, 8).copy(rev = 900); pass(16); pass(200); on.shown = patches(9, 8).copy(rev = 901); pass(16); pass(150)
+        assertTrue(rule.onAllNodes(hasTestTag("flight"), useUnmergedTree = true).fetchSemanticsNodes(false).size <= 1); pass(3_000)
+        assertFalse(has("flight")); assertTrue("${said()}", said().any { "9 points" in it && "leads" in it })
+    }
+
+    /** The lead is shared: the sign goes, and nobody is called the leader. */
+    @Test fun aSharedLeadHasNoSign() {
+        begin(); sit(patches(9, 8)); assertTrue(said().any { it.startsWith("You") && "leads" in it }); on.shown = patches(9, 9).copy(rev = 900); pass(16); pass(2_500)
+        assertFalse("${said()}", said().any { "leads" in it })
+    }
+
+    /** What a seat says beside its score is still written there: that somebody left, or owes one. */
+    @Test fun theNoteBesideTheScoreIsKept() {
+        val p = Points(3, 9, Stuff.COIN, "Pale 3 of 9")
+        assertEquals("owes 1", SeatChip(0, "You", "Pale 3 of 9 \u00b7 owes 1", true, p).rest); assertEquals("Left", SeatChip(0, "You", "Left", false, p).rest); assertEquals("", SeatChip(0, "You", "Pale 3 of 9", true, p).rest)
+        assertEquals("a seat without a score says all of it", "Pull left", SeatChip(0, "You", "Pull left", true).rest)
+    }
+
+    @Test fun roomForEveryNumber() { assertEquals(1, places(Points(3, 4, Stuff.TOKEN))); assertEquals(2, places(Points(3, 13, Stuff.PATCH))); assertEquals(3, places(Points(120, 0, Stuff.COIN))); assertEquals("a debt has its sign", 3, places(Points(-10, 0, Stuff.COIN))) }
+
+    /** Six at a table, on the smallest phone and with large letters: everybody has a number. */
+    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun sixSeatsOnTheSmallestPhone() {
+        begin(); val six = Trays.table(4, seats = 6, n = 24, pairs = listOf(0 to 0, 1 to 1, 2 to 1, 5 to 0)); sit(six); shot("b-six-small"); assertEquals(6, rule.onAllNodes(hasTestTag("score"), useUnmergedTree = true).fetchSemanticsNodes(false).size)
+        on.letters = 1.6f; pass(500); shot("b-six-small-large")
+    }
+
+    /** A second touch during the end, and one long after it: the result stands, and "Play again" is not pressed by it. */
+    @Test fun twoTouchesDoNotPressWhatComesAfter() {
+        begin(); finish(ends.toMap().getValue("boxes-won")); pass(300)
+        repeat(2) { rule.onNodeWithTag("board", useUnmergedTree = true).performTouchInput { down(center); up() }; pass(30) }
+        assertEquals("nothing was sent", emptyList<String>(), on.sent); assertTrue(has("finale"))
+    }
+
+    /** Somebody who left stands in the end with the place the service gave them, and never above the winner. */
+    @Test fun whoeverLeftIsNeverAboveTheWinner() {
+        val t = ends.toMap().getValue("boxes-four"); val g = t.game!!; val r = g.getValue("result").jsonObject; val won = endingOf(t, on.names)!!.lanes.single { it.won }.seat; val gone = (0..3).first { it != won }
+        val scores = JsonArray(List(4) { JsonPrimitive(if (it == gone) 30 else if (it == won) 5 else 1) }); val players = JsonArray(g.getValue("players").jsonArray.mapIndexed { i, p -> JsonObject(p.jsonObject + ("out" to JsonPrimitive(i == gone))) })
+        val end = endingOf(t.copy(game = JsonObject(g + ("players" to players) + ("result" to JsonObject(r + ("scores" to scores))))), on.names)!!
+        assertTrue(end.lanes[gone].left && end.lanes[gone].share < end.lanes[won].share)
+    }
+
+    /** What the scene needs and the table does not say: then there is no scene, and nothing falls over. */
+    @Test fun aTableWithoutAResultHasNoScene() {
+        val t = ends.toMap().getValue("boxes-won"); assertEquals(null, endingOf(t.copy(game = null), on.names)); assertEquals(null, endingOf(t.copy(game = JsonObject(t.game!! - "result")), on.names)); assertEquals(null, endingOf(t.copy(game = JsonObject(t.game!! - "players")), on.names)); assertEquals(null, endingOf(t.copy(kind = "another"), on.names))
+        for ((name, x) in ends) endingOf(x.copy(game = JsonObject(x.game!! - "edges" - "boxes" - "cells" - "cloths" - "gold" - "lying")), on.names).let { assertTrue(name, it != null) }
     }
 }

@@ -90,7 +90,7 @@ class EndsTest {
         return Table("nobody$people", "words", "", 0, "done", 900L + people, List(people) { app.relay.core.Seat("a$it", online = true) }, 0, 1, 6, 0, game = Json.parseToJsonElement(game).jsonObject, events = listOf(GameEvent("gameOver", -1, Json.parseToJsonElement("{}"))))
     }
 
-    private fun ends(): List<Pair<String, Table>> {
+    internal fun ends(): List<Pair<String, Table>> {
         val d = BoardLooksTest()
         val all = (d.bead() + d.homeward() + d.shadesSet() + d.hush()).filter { it.second.status == "done" } +
             roseSheets.filter { it.done }.distinctBy { it.seats to it.you }.map { "rose-${it.name}" to it.after } +

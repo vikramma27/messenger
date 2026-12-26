@@ -536,7 +536,13 @@ fun GameStage(
     val fire = if (light.isSpecified && light != Ui.c.text2) light else gameDye(kind).solid
     var beside by remember { mutableStateOf(false) }
     // When the result is there, the board's last words and its keys step back: else they shine through between its cards.
-    val ended = ending != null && ready
+    // The end is a scene of its own, for whoever has seen the game run on this page. A table opened later is there as it ended.
+    val story = LocalEnding.current
+    val ran = remember { booleanArrayOf(false) }
+    if (ending == null) ran[0] = true
+    val calm = Ui.still
+    var past by remember(ending != null) { mutableStateOf(!ran[0] || calm || story == null) }
+    val ended = ending != null && ready && past
     val seen by animateFloatAsState(if (ended) 0f else 1f, tween(if (Ui.still || !ended) 0 else 240), label = "step back")
     val back = Modifier.graphicsLayer { alpha = seen }.then(if (ended) Modifier.clearAndSetSemantics { } else Modifier)
     // Where the board lies, and how high the result of the finale is, in pixels: a board that wants to be seen whole goes by it.
@@ -592,7 +598,8 @@ fun GameStage(
     if (!ended) RoomLight(burn, fire, beside)
     Box(Modifier.fillMaxSize().onGloballyPositioned { flights.stage = it }) { InFlight(flights) }
     if (cast.isNotEmpty()) Cheers(cast.map { it.first }, cast.firstOrNull { it.second == "You" }?.first ?: -1) { s -> cast.firstOrNull { it.first == s }?.second ?: "Player" }
-    if (ending != null) Finale(ending, ready, closing) { Box(Modifier.onSizeChanged { card = it.height }) { header() } }
+    if (ending != null && ready && !past && story != null) EndShow(story, ending) { past = true }
+    if (ending != null) Finale(ending, ready && past, closing, rained = ran[0] && story != null) { Box(Modifier.onSizeChanged { card = it.height }) { header() } }
     if (opening != null && kind.isNotEmpty()) Opening(kind, opening, cast)
 } }
 
@@ -808,11 +815,11 @@ private const val FINALE = 2000L
  * A tap shows the end at once. Reduced motion: everything stands in its place at once.
  */
 @Composable
-private fun Finale(e: Finish, ready: Boolean, together: Boolean, header: @Composable () -> Unit) {
+private fun Finale(e: Finish, ready: Boolean, together: Boolean, rained: Boolean, header: @Composable () -> Unit) {
     val still = Ui.still
     val t = remember(e.title, e.mood) { Animatable(if (still) 1f else 0f) }
     LaunchedEffect(ready, e.title) { if (ready && t.value < 1f) t.animateTo(1f, tween(FINALE.toInt(), easing = LinearEasing)) }
-    val rain = remember(e.title, e.mood) { Animatable(if (still || e.mood != Mood.WIN) 1f else 0f) }
+    val rain = remember(e.title, e.mood) { Animatable(if (still || rained || e.mood != Mood.WIN) 1f else 0f) } // after the show its threads have fallen already
     LaunchedEffect(ready, e.title) { if (ready && rain.value < 1f) rain.animateTo(1f, tween(3200, 350, LinearEasing)) }
     if (!ready) return
     val scope = rememberCoroutineScope()
