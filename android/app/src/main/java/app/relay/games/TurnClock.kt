@@ -116,6 +116,7 @@ fun TurnClock(now: ClockNow, kind: String, modifier: Modifier) {
     // One clock drives the whole stage; words that stand without a stage have their own.
     val burn = LocalBurn.current ?: remember { Burn() }.also { KeepTime(it) }
     val clock = burn.clock
+    val patches = LocalBurn.current != null // on a stage three, two and one stand on the patch that hangs in this place
     val secs by remember(whole) { derivedStateOf { shownSeconds(clock.rest(clock.frame), whole, start) } }
     val phase by remember(whole) {
         derivedStateOf {
@@ -140,10 +141,12 @@ fun TurnClock(now: ClockNow, kind: String, modifier: Modifier) {
     Box(modifier.clearAndSetSemantics { contentDescription = said; liveRegion = LiveRegionMode.Polite }) {
         Canvas(Modifier.fillMaxSize()) {
             val rest = clock.rest(clock.frame)
-            weave(kind, whole, rest, light, c.lineStrong, c.text2, mine, still, CLOCK_SIDE.toPx() * fs)
+            // The row of weaving runs in the gap under the board: neither its shuttle nor what it plucks reaches over the board or into the words.
+            val here = burn.spot(StageSpot.NEWS)
+            around(if (here == null) emptyList() else burn.needed().map { it.translate(-here.left, -here.top) }) { weave(kind, whole, rest, light, c.lineStrong, c.text2, mine, still, CLOCK_SIDE.toPx() * fs) }
         }
         // The seconds, at the end of the weft, in their ring: words for those who need them, not colour alone.
-        BoxWithConstraints(Modifier.width(CLOCK_SIDE * fs).fillMaxHeight().align(Alignment.CenterEnd).testTag("seconds"), Alignment.Center) {
+        BoxWithConstraints(Modifier.width(CLOCK_SIDE * fs).fillMaxHeight().align(Alignment.CenterEnd).testTag("seconds").spot(LocalBurn.current, StageSpot.CLOCK).graphicsLayer { alpha = if (patches && burn.patched) 0f else 1f }, Alignment.Center) {
             val rush = phase == Phase.RUSH
             // In a low line the ring is small: the seconds stay inside it, and the word stands there without it.
             val inner = minOf(maxWidth, maxHeight) - 6.dp; val word = phase == Phase.UP && inner < 32.dp * LocalDensity.current.fontScale

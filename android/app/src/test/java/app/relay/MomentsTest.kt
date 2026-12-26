@@ -14,6 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -71,13 +72,14 @@ import app.relay.games.counted
 import app.relay.games.endingOf
 import app.relay.games.tick
 import app.relay.games.woven
+import app.relay.games.hangs
 import app.relay.games.heart
 import app.relay.games.lands
 import app.relay.games.rememberReel
 import app.relay.games.roomCardsOf
 import app.relay.games.rose
-import app.relay.games.strikeAlpha
-import app.relay.games.strikeScale
+import app.relay.games.swing
+import app.relay.games.turnScale
 import app.relay.ui.AppTheme
 import app.relay.ui.LocalHaptics
 import app.relay.ui.TopBar
@@ -240,19 +242,18 @@ class MomentsTest {
     }
 
     @Config(qualifiers = "w412dp-h892dp-xhdpi") @Test fun theLastSecondsOfEveryGame() { begin(); burn("phone", Moment.games) }
-    @Config(qualifiers = "w412dp-h892dp-xhdpi") @Test fun whoWatchesSeesThemSmaller() { begin(); burn("theirs", Moment.games.filter { it.first in setOf("homeward", "rosewood", "shades") }, false, "2459".toSet()) }
+    @Config(qualifiers = "w412dp-h892dp-xhdpi") @Test fun whoWatchesSeesItQuieter() { begin(); burn("theirs", Moment.games.filter { it.first in setOf("homeward", "rosewood", "shades") }, false, "2459".toSet()) }
 
     @Test fun theThreadIsLaidInTheLastThird() {
         assertEquals(listOf(6_000L, 6_000L, 10_000L, 20_000L), listOf(10_000L, 15_000L, 30_000L, 60_000L).map { burnsFrom(it) })
     }
 
-    /** The rule of the owner: the game must be seen. A numeral that hides something is gone before half a second is over. */
-    @Test fun aNumeralHidesNothingForLong() {
+    /** Each number turns over like a coin, strikes, swings and hangs still again before the next one comes. */
+    @Test fun thePatchTurnsStrikesAndRests() {
         for (n in 1..3) {
-            assertTrue("$n strikes in from above", strikeScale(n, 0, true) > 2f)
-            assertEquals("$n stands when it has landed", 1f, strikeScale(n, lands(n) + 80, true), 0.06f)
-            assertTrue("$n is seen at all", strikeAlpha(n, lands(n)) == 1f)
-            for (f in lands(n) + 230..999L step 10) assertTrue("$n is out of the way $f ms into its second", strikeAlpha(n, f) <= 0.15f)
+            assertEquals("the number before $n is still seen", -1f, turnScale(n, 0), 0f); assertTrue("then $n", turnScale(n, lands(n) * 2 / 3) > 0f)
+            assertTrue("$n strikes", (lands(n)..lands(n) + 60).maxOf { turnScale(n, it) } > 1.08f); assertEquals("and stands", 1f, turnScale(n, 900), 0.001f)
+            assertTrue("$n swings", (0L..999L).maxOf { kotlin.math.abs(swing(n, it)) } > 0.4f); assertEquals("and hangs still", 0f, swing(n, 999), 0.12f); assertEquals(0f, swing(n, 0), 0f)
         }
         assertTrue("each falls faster", lands(1) < lands(2) && lands(2) < lands(3))
         assertEquals("no beat before the last five seconds", 0f, heart(5_001), 0f)
@@ -260,29 +261,38 @@ class MomentsTest {
         assertEquals("each second beats harder: $peaks", peaks.sorted(), peaks)
     }
 
-    /** Owner's rule: in the last three seconds one can still move. A bead dropped in the very frame a numeral falls, on its blow, and after it is sent, each time. */
-    @Test fun aTouchGoesThroughTheNumeral() {
+    /** The patch takes the largest free room beside the clock and covers nothing; where there is none it has the size and the place of the clock. */
+    @Test fun thePatchHangsWhereThereIsRoom() {
+        val stage = Size(412f, 780f); val keys = Rect(8f, 690f, 404f, 776f)
+        fun at(board: Rect, words: Rect?, wide: Boolean = false, news: Rect = Rect(8f, 640f, 404f, 684f), most: Float = 148f) = hangs(stage, board, keys, news, words, Rect(news.right - 46f, news.top, news.right, news.bottom), wide, 40f, most, 1f)
+        fun Rect.free(x: app.relay.games.Hang) = !overlaps(Rect(x.middle, x.large / 2))
+        for (foot in listOf(634f, 600f, 560f, 480f)) for (half in listOf(20f, 60f, 110f, 152f)) {
+            val board = Rect(8f, 160f, 404f, foot); val words = Rect(206f - half, 646f, 206f + half, 678f); val x = at(board, words); val what = "board to $foot, words $half to each side"
+            assertTrue("$what: on the board", board.free(x)); assertTrue("$what: on the keys", keys.free(x)); assertTrue("$what: on the words", words.free(x)); assertTrue("$what: ${x.large}", x.large in 40f..148f)
+            assertTrue("$what: off the page", x.middle.x + x.large / 2 <= stage.width)
+        }
+        assertEquals("no room: the clock's own size", 40f, at(Rect(8f, 160f, 404f, 634f), Rect(54f, 642f, 358f, 682f)).large, 0f)
+        assertTrue("room above the words", at(Rect(8f, 160f, 404f, 480f), Rect(54f, 642f, 358f, 682f)).large > 120f)
+        assertTrue("a column beside the board", at(Rect(8f, 160f, 200f, 776f), Rect(220f, 210f, 400f, 240f), true, Rect(210f, 200f, 404f, 244f)).large > 120f)
+    }
+
+    /** Owner's rule: in the last three seconds one can still move. A bead dropped in the very frame a number turns, on its blow, and after it is sent, each time. */
+    @Test fun aTouchGoesThroughTheLastSeconds() {
         begin(); sit(Moment.games.toMap().getValue("beadfall")); start(7_400); var moves = 0
         for (n in 3 downTo 1) for (f in listOf(20L, lands(n), lands(n) + 300)) {
-            to(n * 1000L - f); assertTrue("the $n is there after $f ms", has("strike-$n"))
+            to(n * 1000L - f); assertTrue("the $n is there after $f ms", has("patch"))
             rule.onNodeWithTag("board", useUnmergedTree = true).performTouchInput { down(center); up() }
             rule.waitForIdle(); moves++
             assertEquals("a move $f ms into $n is sent", moves, on.sent.count { "drop" in it })
         }
     }
 
-    /** What the board looks like 300 ms after each blow: every piece can be read. */
-    @Config(qualifiers = "w412dp-h892dp-xhdpi") @Test fun afterTheBlowTheBoardIsFree() {
-        begin()
-        for ((i, name) in listOf("beadfall", "homeward", "hemline", "rosewood").withIndex()) { on.dark = i % 2 == 1; sit(byName.getValue(name)); start(7_400); for (n in 3 downTo 1) { to(n * 1000L - lands(n) - 300); shot("a-free-$name-$n") } }
-    }
-
     /** A move in the last second ends all of it at once, and the new turn inherits nothing. */
     @Test fun aMoveInTheLastSecondEndsItAll() {
         begin(); on.mark = TurnMark(1, 0); sit(Moment.games.toMap().getValue("beadfall")); start(7_400)
-        to(600); assertTrue(has("strike-1") && has("room-light"))
+        to(600); assertTrue(has("patch") && has("burning"))
         on.mark = TurnMark(2, 0); start(32_000, mine = false); pass(34)
-        assertFalse("no numeral is left", has("strike-1")); assertFalse("and no \"Time!\"", has("time-up"))
+        assertFalse("no number is left", has("patch")); assertFalse("and no \"Time!\"", has("time-up"))
         pass(200); assertTrue("the thread mends", has("burning")); shot("a-mends")
         pass(600); assertFalse("then all is quiet", has("burning") || has("room-light"))
     }
@@ -291,7 +301,7 @@ class MomentsTest {
     @Test fun timeUpIsSeenAlsoWhenTheNextTurnHasBegun() {
         begin(); on.mark = TurnMark(1, 0); sit(Moment.games.toMap().getValue("beadfall")); start(7_400)
         to(-60); on.mark = TurnMark(2, 1); start(32_000, mine = false)
-        pass(300); assertTrue("it is stamped", has("time-up")); assertFalse("nothing burns", has("strike-3"))
+        pass(300); assertTrue("it is stamped", has("time-up")); assertFalse("nothing burns", has("patch") || has("burning"))
         pass(1_300); assertFalse("and gone", has("time-up") || has("room-light"))
     }
 
@@ -318,10 +328,10 @@ class MomentsTest {
         pass(4_600); assertTrue(has("time-up"))
     }
 
-    /** Without movement: one large quiet numeral for each second, a clear "Time!", and nothing shakes. */
+    /** Without movement: the number changes in the clock, the rim shortens, a clear "Time!", and nothing shakes. */
     @Config(qualifiers = "w412dp-h892dp-xhdpi") @Test fun stillItIsPlain() {
         begin(still = true); sit(Moment.games.toMap().getValue("homeward")); start(7_400)
-        for ((what, left) in listOf("thread" to 6_500L, "three" to 2_500L, "one" to 500L, "time" to -500L)) { to(left); shot("a-still-$what") }
+        for ((what, left) in listOf("thread" to 6_500L, "three" to 2_500L, "one" to 500L, "time" to -500L)) { to(left); shot("a-still-$what"); assertFalse(has("patch")) }
         assertTrue(has("time-up")); pass(1_500); assertFalse("it goes", has("time-up"))
     }
 

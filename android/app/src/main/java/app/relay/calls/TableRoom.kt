@@ -51,6 +51,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathMeasure
@@ -75,6 +76,7 @@ import app.relay.R
 import app.relay.games.LocalTurnClock
 import app.relay.games.Mark
 import app.relay.games.RoomCard
+import app.relay.games.beats
 import app.relay.games.cheer
 import app.relay.games.seatColor
 import app.relay.games.signOf
@@ -239,6 +241,9 @@ private fun Crown(onDye: Boolean) { val gold = if (onDye) app.relay.games.LEAD_N
 /** The game is over: the faces' row is low, and what lies on a picture keeps to its upper and lower third. */
 internal val LocalRoomLow = staticCompositionLocalOf { false }
 
+/** A plate stands in the lower corner of its picture, and grows out of it. */
+private val PLATE: (Size) -> Offset = { Offset(0f, it.height) }
+
 /** One person in the room. [controls]: the call's buttons, on my own picture. [w] the share it is given, for the words that fit. */
 @Composable
 private fun Tile(c: Call, s: Seat?, me: Me, card: RoomCard?, controls: Boolean, acts: RoomActs, more: Int, large: Boolean, onTap: () -> Unit, modifier: Modifier, w: Float) {
@@ -264,6 +269,7 @@ private fun Tile(c: Call, s: Seat?, me: Me, card: RoomCard?, controls: Boolean, 
     val clock = LocalTurnClock.current?.takeIf { active && it.total > 0 }
     val ms = remember { mutableLongStateOf(app.relay.core.mono()) }
     if (clock != null) LaunchedEffect(clock) { while (true) { if (still) delay(1_000) else withFrameMillis { }; ms.longValue = app.relay.core.mono() } }
+    val burn = app.relay.games.LocalBeat.current?.value?.takeIf { active } // the last seconds beat in the plate and in the thread round the picture
     // The win: a thread is thrown once round the winner's picture and tied at the top.
     val win = remember(who) { Animatable(if (card?.won == true) 1f else 0f) }
     LaunchedEffect(card?.won) { if (card?.won == true && win.value < 1f) { if (still) win.snapTo(1f) else win.animateTo(1f, tween(1_400, easing = LinearEasing)) } else if (card?.won != true) win.snapTo(0f) }
@@ -289,11 +295,12 @@ private fun Tile(c: Call, s: Seat?, me: Me, card: RoomCard?, controls: Boolean, 
                 val r = 16.dp.toPx()
                 val path = Path().apply { addRoundRect(RoundRect(inset, inset, size.width - inset, size.height - inset, CornerRadius(r - inset))) }
                 if (!active && win.value <= 0f) { drawPath(path, p.line, style = Stroke(1.dp.toPx())); return@drawWithContent }
-                val thick = Stroke(3.5f.dp.toPx(), cap = StrokeCap.Round)
+                val beat = burn?.let { it.beat() * it.own } ?: 0f
+                val thick = Stroke((3.5f + 3f * beat).dp.toPx(), cap = StrokeCap.Round)
                 if (active) {
                     val left = clock?.let { ((it.left - (ms.longValue - it.at)).toFloat() / it.total).coerceIn(0f, 1f) } ?: 1f
                     if (left >= 1f) drawPath(path, color, style = thick) else {
-                        drawPath(path, color.copy(alpha = 0.28f), style = Stroke(3.5f.dp.toPx()))
+                        drawPath(path, color.copy(alpha = 0.28f + 0.6f * beat), style = Stroke((3.5f + 3f * beat).dp.toPx()))
                         val m = PathMeasure().apply { setPath(path, false) }
                         val part = Path(); m.getSegment(0f, m.length * left, part, true)
                         drawPath(part, color, style = thick)
@@ -401,7 +408,7 @@ private fun Tile(c: Call, s: Seat?, me: Me, card: RoomCard?, controls: Boolean, 
             }
         }
         CompositionLocalProvider(LocalDensity provides Density(here.density, grown), LocalLetters provides grown) { Row(
-            Modifier.align(Alignment.BottomStart).padding(6.dp).padding(bottom = if (raised) 42.dp else 0.dp).widthIn(max = wide).testTag("tile-plate").clip(Shape.s)
+            Modifier.align(Alignment.BottomStart).padding(6.dp).padding(bottom = if (raised) 42.dp else 0.dp).widthIn(max = wide).testTag("tile-plate").beats(burn, from = PLATE).clip(Shape.s)
                 .background(if (active) color else p.surface.copy(alpha = 0.92f))
                 .then(if (controls && !timed) Modifier.clickable(onClickLabel = "Open the call page", onClick = acts.page) else Modifier)
                 .padding(start = if (seat >= 0) 4.dp else 8.dp, end = if (bare) 4.dp else 8.dp, top = 3.dp, bottom = 3.dp),
@@ -470,7 +477,7 @@ private fun androidx.compose.foundation.layout.BoxScope.TallPlate(called: String
     fun wide(h: Dp) = h * (app.relay.games.places(score!!) * probe.step / probe.high)
     CompositionLocalProvider(LocalDensity provides now, LocalLetters provides scale.first) {
         Column(
-            Modifier.align(Alignment.BottomStart).padding(4.dp).widthIn(max = across - 8.dp).testTag("tile-plate").clip(Shape.s).background(if (active) color else p.surface.copy(alpha = 0.92f)).padding(horizontal = 4.dp, vertical = 3.dp),
+            Modifier.align(Alignment.BottomStart).padding(4.dp).widthIn(max = across - 8.dp).testTag("tile-plate").beats(app.relay.games.LocalBeat.current?.value?.takeIf { active }, from = PLATE).clip(Shape.s).background(if (active) color else p.surface.copy(alpha = 0.92f)).padding(horizontal = 4.dp, vertical = 3.dp),
             Arrangement.spacedBy(1.dp),
         ) {
             Row(Modifier.heightIn(min = 18.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
@@ -538,7 +545,7 @@ private fun androidx.compose.foundation.layout.BoxScope.LowPlate(
     val sign: @Composable () -> Unit = { Box(Modifier.size(mark).clip(CircleShape).background(Color.White), Alignment.Center) { Mark(seat, mark * 0.65f) } }
     CompositionLocalProvider(LocalDensity provides now, LocalLetters provides scale) {
         Row(
-            (if (bar) Modifier.align(Alignment.BottomStart).fillMaxWidth() else Modifier.align(Alignment.BottomStart).padding(horizontal = 5.dp, vertical = minOf(5.dp, high / 5)).widthIn(max = wide)).height(high).testTag("tile-plate").clip(if (bar) androidx.compose.ui.graphics.RectangleShape else Shape.s).background(ground)
+            (if (bar) Modifier.align(Alignment.BottomStart).fillMaxWidth() else Modifier.align(Alignment.BottomStart).padding(horizontal = 5.dp, vertical = minOf(5.dp, high / 5)).widthIn(max = wide)).height(high).testTag("tile-plate").beats(app.relay.games.LocalBeat.current?.value?.takeIf { active }, from = PLATE).clip(if (bar) androidx.compose.ui.graphics.RectangleShape else Shape.s).background(ground)
                 .then(if (controls && !timed) Modifier.clickable(onClickLabel = "Open the call page", onClick = acts.page) else Modifier)
                 .padding(start = if (seat >= 0 && !up || bar) if (bar) 4.dp else 3.dp else 7.dp, end = if (bar) 4.dp else 6.dp, bottom = if (bar) 2.dp else 0.dp), // the frame of a turn and of the winner lies on its foot
             if (bar) Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally) else Arrangement.spacedBy(4.dp), Alignment.CenterVertically,

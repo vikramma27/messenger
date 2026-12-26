@@ -8,20 +8,20 @@ are in `MomentsTest`; the clock itself is in `RingTest`, the free board after th
 | Case | What holds | Closed by |
 |---|---|---|
 | A turn is short, or a minute long | the thread is laid in the last third, never for less than six seconds or more than the time itself | theThreadIsLaidInTheLastThird |
-| A numeral lies over the piece one wants to touch | the move is sent, in the first frame of the numeral, on its blow and after it | aTouchGoesThroughTheNumeral |
-| A numeral hides the board | from 230 ms after its blow it is 15 % or less of itself, and every piece can be read | afterTheBlowTheBoardIsFree |
-| A move in the last second | numeral and light are gone with it, the thread mends in half a second | aMoveInTheLastSecondEndsItAll |
+| A touch in the very frame a number turns, on its blow and after it | the move is sent, each time | aTouchGoesThroughTheLastSeconds |
+| The countdown over the board, the cards, the letters, the keys, the die or the words | not one point of them changes; it is seen around them | nothingLiesOnTheGame |
+| A move in the last second | patch and glow are gone with it, the thread mends in half a second | aMoveInTheLastSecondEndsItAll |
 | A new turn begins while the old one burned | it stands full and inherits nothing | aNewTurnOfMineHasItsWholeTime |
 | The new turn waits until the last move has been watched, and no frame runs for it | what is derived from the clock sees the new time all the same | aNewTurnOfTheOtherHasItsWholeTime |
 | The service passes the turn on in the moment the time is up | "Time!" is seen to its end, over the new turn | timeUpIsSeenAlsoWhenTheNextTurnHasBegun |
 | The service says it before this phone's clock does | it is "Time!", not a relief | timeUpToldBeforeTheClockEnds |
 | The connection is lost in the last seconds | everything goes at once; nothing says that somebody moved or was late | aLostConnectionIsNoMove |
 | Somebody comes to the table in the last seconds | the same turn told again leaves no gap | theSameTurnToldAgainChangesNothing |
-| It is the other one's time | smaller, with their name, and calmer | whoWatchesSeesThemSmaller |
+| It is the other one's time | the same, quieter; their plate beats | whoWatchesSeesItQuieter |
 | Everybody plays at once (Four words) | each sees their own last seconds | theLastSecondsOfEveryGame |
-| No movement is wanted, or the battery is saved | a large numeral that stands, and a clear "Time!" | stillItIsPlain |
+| No movement is wanted, or the battery is saved | the number changes in the clock, the rim shortens, and a clear "Time!" | stillItIsPlain |
 | A screen reader | hears what it heard before, once, and nothing of the show | nothingNewIsSaidAloud |
-| The smallest phone | numeral and label have room | theLastSecondsOnTheSmallestPhone |
+| The smallest phone: no room for a large patch | it has the size and the place of the clock; rim, glow and plate carry it | theLastSecondsOnTheSmallestPhone |
 | The phone lies down: the seats stand beside the board | the light sweeps sideways to them | theLastSecondsLyingDown |
 | A tablet | the same, larger | theLastSecondsOnATablet |
 | In a call | the faces stay free of it | theLastSecondsInACall |
@@ -116,3 +116,12 @@ are in `MomentsTest`; the clock itself is in `RingTest`, the free board after th
 | A board that does not fill its place (Twofold on a tablet) | the picture of the finished board shows the tray alone, not the empty page around it | aTrayFillsItsPicture |
 | Homeward on the smallest phone, letters at 200 %, a piece to choose | both lines on the card of the die are whole | homewardHasABoardOnTheSmallestPhoneWithTheLargestLetters |
 | Hushword where one gave up | the facts say the word, that you stopped, and after how many rows | theFactsAreTrue |
+| Three, two, one in a call, of two and of four | not one point of the game changes | nothingLiesOnTheGameInACallOfTwo, nothingLiesOnTheGameInACallOfFour |
+| Three, two, one on the smallest phone, alone and in a call | not one point of the game changes | nothingLiesOnTheGameOnTheSmallestPhone, nothingLiesOnTheGameInACallOnTheSmallestPhone |
+| Three, two, one lying down and on a tablet | not one point of the game changes | nothingLiesOnTheGameLyingDown, nothingLiesOnTheGameOnATablet |
+| Three, two, one with letters at 200 % | not one point of the game changes | nothingLiesOnTheGameWithTheLargestLetters |
+| Whoever watches wants to plan their next move | their board is as free | nothingLiesOnTheGameOfWhoWatches |
+| A touch at 2.9, 1.5 and 0.2 seconds | sends and shows what it would with much time left | aTouchDoesTheSameInTheLastSeconds |
+| Rosewood: a pull that begins at 2.9 seconds and is let go at 0.2 | the very shot it would have been | aWholePullThroughTheLastThreeSeconds |
+| Words of two lines beside the clock, a board that fills all the height | the patch takes the largest free room and touches neither board, words nor keys | thePatchHangsWhereThereIsRoom |
+| No movement is wanted, between two seconds | the picture is the very same | withoutMovementOnlyTheSecondsChange |

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
@@ -21,22 +22,25 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.CacheDrawScope
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
@@ -44,18 +48,23 @@ import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.takeOrElse
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
+import androidx.compose.ui.unit.toSize
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.relay.R
@@ -66,17 +75,21 @@ import app.relay.ui.Ui
 import app.relay.ui.Whole
 import app.relay.ui.haptics
 import kotlin.math.PI
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.exp
+import kotlin.math.floor
 import kotlin.math.sin
 import kotlinx.coroutines.delay
 
 // The last seconds of a turn: the thread of time burns down and snaps. In the last third a thread is laid round the board and two embers
-// eat it from below; the light of the room draws in from the edges in the dye of whose turn it is. At five and four the room beats like a
-// heart, and the seat with it. Three, two and one are cut out of cloth, as large as the board: each strikes in from above, throws up dust,
-// gives the stage a jolt and is gone again before half a second is over. Then the thread snaps, the board loses its light for a breath,
-// "Time!" is stamped on it, and the light sweeps on. A move in the last second mends the thread. Whoever watches sees it smaller, with the name.
-// All of it is drawn over the board and never takes a touch; one clock (Burn.clock) drives it and is read by the drawing alone.
+// eat it from above; the edges of the room begin to glow in the dye of whose turn it is. At five and four the room beats like a heart, and
+// the plate of whose turn it is with it. Three, two and one are a patch of cloth in the place of the clock: it hangs on the last piece of the
+// thread, as large as the room there allows, turns over with a blow and swings, and with each second a light runs once round the frame.
+// All of that goes AROUND the game: it is cut out where the board, the keys and the words lie, so not a point of them changes, nothing on the
+// table is shaken, and no touch is taken. Only when the time is up the thread snaps, the board loses its light for a breath, "Time!" is stamped
+// on it, and the light sweeps on. A move in the last second mends the thread. Whoever watches sees the same, quieter.
+// One clock (Burn.clock) drives it and is read by the drawing alone.
 
 /** What the page knows of the table behind a [ClockNow]: its [rev], and how many turns ran out so far ([ups]). By it a move is told from a time that ran out, and both from a lost connection. */
 class TurnMark(val rev: Long, val ups: Int)
@@ -86,40 +99,27 @@ val LocalTurnMark = compositionLocalOf<TurnMark?> { null }
 internal val LocalBurn = staticCompositionLocalOf<Burn?> { null }
 
 internal const val HEART = 5000L          // from here on the room beats
-internal const val STRUCK = 210L          // so long after its blow a numeral hides nothing any more: the one it is for can still move
 internal const val UP_SHOW = 1300L        // the thread snaps, "Time!", the light goes on
 internal const val MEND_SHOW = 460L       // the relief after a move in the last seconds
 private const val UP_STILL = 1200L
-/** Without movement: how long a numeral stands over the board. */
-private const val QUIET = 330L
 private const val STAMPED = 230L          // when "Time!" lands
-private const val KEPT = 0.16f            // so much of the thread is still there when it snaps
+private const val KEPT = 0.24f            // so much of the thread is still there when it snaps: the lower rim, on which the patch hangs
+private const val WHIP = 0.16f            // how long its two ends are when they whip away
 
 /** With [total] ms for a turn, how much is left when the thread is laid round the board. */
 internal fun burnsFrom(total: Long) = maxOf(total / 3, 6000L).coerceAtMost(total * 6 / 10)
 
-/** When the numeral [n] lands, in ms after its second began: each one falls faster. */
+/** When the numeral [n] has turned over and strikes, in ms after its second began: each one falls faster. */
 internal fun lands(n: Int) = 80L + 22L * n
 
-/** How large the numeral [n] is, [f] ms into its second: it comes from above, over-size, gives under its own weight and stands. */
-internal fun strikeScale(n: Int, f: Long, mine: Boolean): Float {
-    val land = lands(n)
-    if (f < land) { val x = f / land.toFloat(); return mix(if (mine) 2.7f - 0.2f * n else 1.35f, 1f, x * x) }
-    val y = (f - land).toFloat()
-    return 1f - (if (mine) 0.09f else 0.03f) * exp(-y / 45f) * cos(y / 30f) + 0.06f * span(f, land + 90, land + STRUCK)
+/** How wide the patch is [f] ms into the second [n]: it turns over like a coin, gives under its own blow and stands. Below 0 the number before it is still seen. */
+internal fun turnScale(n: Int, f: Long): Float {
+    val x = span(f, 0, lands(n)); if (x < 1f) return -cos(PI.toFloat() * x)
+    val y = (f - lands(n)).toFloat(); return 1f + 0.12f * exp(-y / 70f) * cos(y / 38f)
 }
 
-/** How much of the numeral [n] is there, [f] ms into its second: whole for the blow itself, then a breath of it, then nothing. */
-internal fun strikeAlpha(n: Int, f: Long): Float {
-    val since = f - lands(n)
-    return when {
-        f < 0 -> 0f
-        f < 45 -> f / 45f
-        since < 90 -> 1f
-        since < STRUCK -> mix(1f, 0.1f, span(since, 90, STRUCK))
-        else -> 0.1f * (1f - span(since, STRUCK, 480))
-    }
-}
+/** How far the patch swings on its thread, from -1 to 1: harder with each second, and it comes to rest before the next one. */
+internal fun swing(n: Int, f: Long): Float { val y = (f - lands(n)).toFloat(); return if (y < 0) 0f else (1f - 0.18f * (n - 1)) * exp(-y / 330f) * sin(y / 88f) * (if (n % 2 == 0) -1 else 1) }
 
 /** The heart, [rest] ms before the end: two beats each second, harder each time. Nothing before the last five seconds. */
 internal fun heart(rest: Long): Float {
@@ -132,6 +132,21 @@ internal fun heart(rest: Long): Float {
 }
 
 internal enum class Show { NONE, UP, MEND }
+
+/** What lies on the stage. */
+internal enum class StageSpot { STAGE, BOARD, KEYS, SEATS, OFFER, NEWS, WORDS, CLOCK }
+
+/** Tells [burn] where [what] lies. */
+internal fun Modifier.spot(burn: Burn?, what: StageSpot) = if (burn == null) this else onGloballyPositioned { val r = Rect(it.positionInRoot(), it.size.toSize()); if (burn.spots[what] != r) burn.spots[what] = r }
+
+/** The clock of the stage for the faces of a call, which lie beside it: there the plate of whose turn it is beats too. */
+internal val LocalBeat = staticCompositionLocalOf<MutableState<Burn?>?> { null }
+
+/** Beats with the last seconds. Only the drawing grows: the place, and what one can touch there, stay. */
+internal fun Modifier.beats(burn: Burn?, by: Float = 0.07f, from: (Size) -> Offset = { Offset(it.width / 2, it.height / 2) }) = if (burn == null) this else drawWithContent {
+    val k = 1f + by * burn.beat() * burn.own
+    if (k == 1f) drawContent() else scale(k, k, from(size)) { this@drawWithContent.drawContent() }
+}
 
 @Stable
 internal class Burn {
@@ -163,14 +178,24 @@ internal class Burn {
     val hot by derivedStateOf { val t = turn; t != null && t.total > 0 && rest in 1..burnsFrom(t.total) }
     /** The second that runs, only in the last five; else 0. */
     val second by derivedStateOf { if (hot && rest <= HEART) ((rest + 999) / 1000).toInt() else 0 }
-    /** How far the stage is pushed down, in dp: only while something lands on it. */
+    /** How far the stage is pushed down, in dp: only when "Time!" lands on it. Before that the one whose turn it is still plays. */
     val jolt by derivedStateOf {
         if (still) 0f
         else if (show == Show.UP) push(showMs - STAMPED, if (over?.mine == true) 11f else 4f)
-        else if (second in 1..3 && turn?.mine == true) push(second * 1000L - rest - lands(second), 13f - 2.6f * second)
         else 0f
     }
     fun beat(): Float = if (!hot || still) 0f else heart(rest)
+    /** How loud all of it is: whoever only watches sees it quieter. */
+    val own: Float get() = if (turn?.mine == true) 1f else 0.55f
+    /** The number stands on the patch, not in the ring of the clock. */
+    val patched by derivedStateOf { !still && second in 1..3 }
+
+    /** What lies where, in the window. What the last seconds show keeps clear of it. */
+    val spots = mutableStateMapOf<StageSpot, Rect>()
+    /** The place of [what] on the stage, or null where it is not there. */
+    fun spot(what: StageSpot): Rect? { val stage = spots[StageSpot.STAGE] ?: return null; return spots[what]?.takeIf { it.width > 0f && it.height > 0f }?.translate(-stage.left, -stage.top) }
+    /** What one needs for a move: not a point of it may change. */
+    fun needed(): List<Rect> = listOf(StageSpot.BOARD, StageSpot.KEYS, StageSpot.WORDS).mapNotNull(::spot)
 
     private fun push(ms: Long, dp: Float) = if (ms < 0 || ms > 190) 0f else dp * exp(-ms / 55f) * cos(ms / 24f)
 
@@ -235,7 +260,7 @@ internal fun KeepTime(burn: Burn) {
             clock.tick(f); burn.pass()
             while (clock.rest(f) > -UP_MS) {
                 val part = ((clock.rest(f) % 1000) + 1000) % 1000
-                val wait = if (burn.second in 1..3 && part > 1000 - QUIET) part - (1000 - QUIET) else part + 1 // the numeral steps back in the middle of its second
+                val wait = part + 1
                 delay(wait); f += wait; clock.tick(f); burn.pass()
             }
         } else while (true) { withFrameMillis { clock.tick(it) }; burn.pass(); if (clock.rest(clock.frame) <= -UP_MS) break }
@@ -276,68 +301,81 @@ internal fun KeepTime(burn: Burn) {
 
 // ---- the light of the room
 
-/** Over the whole stage: the light that draws in from its edges and beats, and the light that sweeps on when the time is up. [wide]: the seats stand beside the board, not above it. */
+/** The light that draws in from the four edges of a room [size] large. */
+private class Edges(private val size: Size, dye: Color) {
+    private val w = size.width; private val h = size.height
+    private val reach = minOf(w, h) * 0.3f
+    private val stops = arrayOf(0f to dye.copy(alpha = 1f), 0.3f to dye.copy(alpha = 0.5f), 0.65f to dye.copy(alpha = 0.13f), 1f to dye.copy(alpha = 0f))
+    private val down = Brush.verticalGradient(*stops, startY = 0f, endY = reach); private val up = Brush.verticalGradient(*stops, startY = h, endY = h - reach)
+    private val right = Brush.horizontalGradient(*stops, startX = 0f, endX = reach); private val left = Brush.horizontalGradient(*stops, startX = w, endX = w - reach)
+    /** [k] of the way in, [a] strong; [high] at the sides, [low] above and below. */
+    fun DrawScope.shine(k: Float, a: Float, high: Float = 1f, low: Float = 1f) {
+        if (a <= 0f) return
+        scale(1f, k, Offset(0f, 0f)) { drawRect(down, size = Size(w, reach), alpha = a * low) }
+        scale(1f, k, Offset(0f, h)) { drawRect(up, Offset(0f, h - reach), Size(w, reach), alpha = a * low) }
+        scale(k, 1f, Offset(0f, 0f)) { drawRect(right, size = Size(reach, h), alpha = a * high) }
+        scale(k, 1f, Offset(w, 0f)) { drawRect(left, Offset(w - reach, 0f), Size(reach, h), alpha = a * high) }
+    }
+}
+
+/** Draws everywhere but on [these]: whole points are left out, so that not even their edges change. */
+internal fun DrawScope.around(these: List<Rect>, draw: DrawScope.() -> Unit) = withTransform({ for (r in these) clipRect(floor(r.left), floor(r.top), ceil(r.right), ceil(r.bottom), ClipOp.Difference) }) { draw() }
+
+/** Behind everything on the stage: the edges of the room glow in the dye of whose turn it is, stronger with each second. Where the game lies there is no glow. */
+@Composable
+internal fun Modifier.roomGlow(burn: Burn, light: Color): Modifier {
+    val dark = Ui.c.dark
+    val dye = if (burn.hot) light else burn.dye.takeOrElse { light }
+    return drawWithCache {
+        val edges = Edges(size, dye)
+        onDrawBehind {
+            if (burn.still) return@onDrawBehind
+            val (deep, strong) = if (burn.hot) { val on = 1f - burn.rest.toFloat() / burn.from; val b = burn.beat(); val n = burn.second
+                (0.55f + 0.35f * on + 0.45f * b) to burn.own * (0.16f + (if (dark) 0.36f else 0.42f) * on + (if (n in 1..5) 0.05f * (6 - n) else 0f) + 0.36f * b).coerceAtMost(1f)
+            } else if (burn.show == Show.MEND) { val x = span(burn.showMs, 0, MEND_SHOW); (0.85f - 0.4f * out3(x)) to 0.4f * (1f - x) } else return@onDrawBehind
+            around(burn.needed()) { with(edges) { shine(deep, strong) } }
+        }
+    }
+}
+
+/** Over the whole stage when the time is up: its light falls back to the edges, and a beam sweeps on. [wide]: the seats stand beside the board, not above it. */
 @Composable
 internal fun RoomLight(burn: Burn, light: Color, wide: Boolean) {
-    val alive by remember(burn) { derivedStateOf { burn.hot || burn.show != Show.NONE } }
     val told = LocalTurnClock.current
     SideEffect { if (burn.show == Show.NONE && burn.turn === told) burn.dye = light }
-    if (!alive) return
-    val dye = if (burn.show == Show.NONE || burn.hot) light else burn.dye
-    val dark = Ui.c.dark
+    if (burn.show != Show.UP) return
+    val dye = if (burn.hot) light else burn.dye
     Spacer(Modifier.fillMaxSize().testTag("room-light").drawWithCache {
         val w = size.width; val h = size.height
-        val reach = minOf(w, h) * 0.3f
-        val stops = arrayOf(0f to dye.copy(alpha = 1f), 0.3f to dye.copy(alpha = 0.5f), 0.65f to dye.copy(alpha = 0.13f), 1f to dye.copy(alpha = 0f))
-        val down = Brush.verticalGradient(*stops, startY = 0f, endY = reach); val up = Brush.verticalGradient(*stops, startY = h, endY = h - reach)
-        val right = Brush.horizontalGradient(*stops, startX = 0f, endX = reach); val left = Brush.horizontalGradient(*stops, startX = w, endX = w - reach)
+        val edges = Edges(size, dye)
         val band = if (wide) w * 0.3f else h * 0.24f
         val clear = light.copy(alpha = 0f)
         val beam = if (wide) Brush.horizontalGradient(0f to clear, 0.75f to light.copy(alpha = 0.7f), 0.9f to Color.White, 1f to clear, startX = 0f, endX = band)
             else Brush.verticalGradient(0f to clear, 0.1f to Color.White, 0.25f to light.copy(alpha = 0.7f), 1f to clear, startY = 0f, endY = band)
-        val high = if (wide) 1f else 0.7f // upright the board reaches from edge to edge: its outer columns stay to be read
-        val low = if (wide) 0.8f else 0.55f // the seats and the keys lie at the top and at the foot of an upright phone: they stay to be read
-        fun DrawScope.edges(k: Float, a: Float) {
-            if (a <= 0f) return
-            scale(1f, k, Offset(0f, 0f)) { drawRect(down, size = Size(w, reach), alpha = a * low) }
-            scale(1f, k, Offset(0f, h)) { drawRect(up, Offset(0f, h - reach), Size(w, reach), alpha = a * low) }
-            scale(k, 1f, Offset(0f, 0f)) { drawRect(right, size = Size(reach, h), alpha = a * high) }
-            scale(k, 1f, Offset(w, 0f)) { drawRect(left, Offset(w - reach, 0f), Size(reach, h), alpha = a * high) }
-        }
+        val high = if (wide) 1f else 0.7f; val low = if (wide) 0.8f else 0.55f // the seats and the keys lie at the top and at the foot of an upright phone
         onDrawBehind {
-            if (burn.show == Show.UP && !burn.still) {
-                val ms = burn.showMs
-                edges(1.1f - 0.5f * span(ms, 0, 300), (1f - span(ms, 0, 300)) * 0.95f)
-                val x = span(ms, 780, UP_SHOW)
-                if (x > 0f && x < 1f) {
-                    val e = inOut(x); val a = 0.75f * sin(PI.toFloat() * x)
-                    if (wide) translate(left = -band + (w + band) * e) { drawRect(beam, size = Size(band, h), alpha = a) }
-                    else translate(top = h - (h + band) * e) { drawRect(beam, size = Size(w, band), alpha = a) }
-                }
+            if (burn.show != Show.UP || burn.still) return@onDrawBehind
+            val ms = burn.showMs
+            with(edges) { shine(1.1f - 0.5f * span(ms, 0, 300), (1f - span(ms, 0, 300)) * 0.95f, high, low) }
+            val x = span(ms, 780, UP_SHOW)
+            if (x > 0f && x < 1f) {
+                val e = inOut(x); val a = 0.75f * sin(PI.toFloat() * x)
+                if (wide) translate(left = -band + (w + band) * e) { drawRect(beam, size = Size(band, h), alpha = a) }
+                else translate(top = h - (h + band) * e) { drawRect(beam, size = Size(w, band), alpha = a) }
             }
-            if (burn.hot) {
-                val on = 1f - burn.rest.toFloat() / burn.from
-                val b = burn.beat()
-                val own = if (burn.turn?.mine == true) 1f else 0.55f
-                edges(0.5f + 0.35f * on + 0.45f * b, own * (0.14f + (if (dark) 0.34f else 0.42f) * on + 0.42f * b).coerceAtMost(0.96f))
-            } else if (burn.show == Show.MEND) { val x = span(burn.showMs, 0, MEND_SHOW); edges(0.85f - 0.4f * out3(x), 0.4f * (1f - x)) }
         }
     })
 }
 
-// ---- the thread round the board, the numerals, "Time!"
+// ---- the thread round the board, "Time!"
 
-/** Lies over the board, exactly as large as it: takes no touch and says nothing (the seconds are said by the clock under the board). */
+/** Lies over the board, exactly as large as it, and only once the time is up: takes no touch and says nothing (the seconds are said by the clock under the board). */
 @Composable
-internal fun BoxScope.BoardBurn(burn: Burn, light: Color) {
-    val alive by remember(burn) { derivedStateOf { burn.hot || burn.show != Show.NONE } }
-    if (!alive) return
+internal fun BoxScope.BoardBurn(burn: Burn) {
+    if (burn.show != Show.UP) return
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.matchParentSize()) {
-        val hot = burn.hot; val up = burn.show == Show.UP
-        val side = min(maxWidth, maxHeight)
-        Fuse(burn, if (hot) light else burn.dye)
-        if (hot) for (n in 3 downTo 1) Strike(burn, n, light, side)
-        if (up) burn.over?.let { Stamp(burn, it, min(maxWidth, side * 1.25f)) }
+        Snap(burn, burn.dye.takeOrElse { EMBER })
+        burn.over?.let { Stamp(burn, it, min(maxWidth, min(maxWidth, maxHeight) * 1.25f)) }
     }
 }
 
@@ -348,97 +386,201 @@ internal val EMBER = Color(0xFFE8431C)
 /** How hot the numeral [n] is: three wears the dye of the turn, one is nearly ember. */
 private fun heat(dye: Color, n: Int) = lerp(dye, EMBER, floatArrayOf(0.92f, 0.5f, 0f)[n - 1])
 
+/** What the thread is made of, for the thread that burns and for its ends when it snaps. */
+private class Cord(on: CacheDrawScope, val dye: Color) {
+    val thick = with(on) { 4.5f.dp.toPx() }
+    val cord = Stroke(thick, cap = StrokeCap.Round); val shade = Stroke(thick * 1.25f, cap = StrokeCap.Round); val glow = Stroke(thick * 3.2f, cap = StrokeCap.Round)
+    val ply = with(on) { Stroke(thick * 0.72f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(1.6f.dp.toPx(), 3.2f.dp.toPx()))) }
+    val halo = with(on) { 34.dp.toPx() }
+    val fire = Brush.radialGradient(0f to SPARK, 0.12f to FLAME.copy(alpha = 0.95f), 0.4f to EMBER.copy(alpha = 0.42f), 1f to EMBER.copy(alpha = 0f), center = Offset.Zero, radius = halo)
+    val light = if (dye.red + dye.green + dye.blue > 1.6f) Color.Black.copy(alpha = 0.3f) else Color.White.copy(alpha = 0.42f)
+
+    fun DrawScope.thread(path: Path, alpha: Float, hot: Float) {
+        if (hot > 0f) drawPath(path, dye, (alpha * 0.35f * hot).coerceAtMost(1f), glow)
+        translate(0f, 1.2f.dp.toPx()) { drawPath(path, Color.Black, alpha * 0.3f, shade) }
+        drawPath(path, dye, alpha, cord); drawPath(path, light, alpha, ply)
+    }
+    fun DrawScope.ember(at: Offset, ms: Long, big: Float, seed: Int) = translate(at.x, at.y) {
+        scale(big, big, Offset.Zero) { drawCircle(fire, halo, Offset.Zero); drawCircle(Color.White, 3.2f.dp.toPx(), Offset.Zero) }
+        for (i in 0 until 9) {
+            val lasts = 420 + i * 53; val t = ((ms + i * 97 + seed * 41) % lasts) / lasts.toFloat()
+            val a = (i * 2.4f + seed) + ((ms + i * 97 + seed * 41) / lasts % 7) * 1.3f
+            val d = (10 + i * 3.4f).dp.toPx() * big * out3(t)
+            drawCircle(lerp(SPARK, EMBER, t), (2.6f - 1.7f * t).dp.toPx(), Offset(cos(a) * d, sin(a) * d - 16.dp.toPx() * big * t), 1f - t * t)
+        }
+    }
+}
+
+/** Beside the board, never on it: how far its middle is from the board's edge. */
+private val RIM = 3.5f.dp
+
+/**
+ * The thread round the board. Two embers eat it from the middle of the upper rim down both sides, towards the number that hangs on the lower one. With each
+ * of the last five seconds a light runs once round the whole frame. Everything lies in the gaps between the board and what is around it.
+ */
 @Composable
-private fun Fuse(burn: Burn, dye: Color) {
+internal fun Fuse(burn: Burn, light: Color) {
+    val alive by remember(burn) { derivedStateOf { burn.hot || burn.show == Show.MEND } }
+    if (!alive) return
+    val dye = if (burn.hot) light else burn.dye.takeOrElse { light }
     val ash = Ui.c.text2
     Spacer(Modifier.fillMaxSize().testTag("burning").drawWithCache {
-        val w = size.width; val h = size.height
-        val out = 1.5f.dp.toPx(); val r = 18.dp.toPx(); val thick = 6.5f.dp.toPx()
-        // One half, from the middle of the foot round the right side to the middle of the top; the other is its mirror image.
+        val board = burn.spot(StageSpot.BOARD) ?: return@drawWithCache onDrawBehind { }
+        val b = board.inflate(RIM.toPx()); val r = 12.dp.toPx(); val mid = b.center.x
+        // One half, from the middle of the upper rim round the right side to the middle of the lower one; the other is its mirror image.
         val half = Path().apply {
-            moveTo(w / 2, h + out); lineTo(w + out - r, h + out); arcTo(Rect(w + out - 2 * r, h + out - 2 * r, w + out, h + out), 90f, -90f, false)
-            lineTo(w + out, r - out); arcTo(Rect(w + out - 2 * r, -out, w + out, 2 * r - out), 0f, -90f, false); lineTo(w / 2, -out)
+            moveTo(mid, b.top); lineTo(b.right - r, b.top); arcTo(Rect(b.right - 2 * r, b.top, b.right, b.top + 2 * r), -90f, 90f, false)
+            lineTo(b.right, b.bottom - r); arcTo(Rect(b.right - 2 * r, b.bottom - 2 * r, b.right, b.bottom), 0f, 90f, false); lineTo(mid, b.bottom)
         }
-        val way = PathMeasure().apply { setPath(half, false) }
-        val long = way.length
-        val bit = Path()
-        val cord = Stroke(thick, cap = StrokeCap.Round); val shade = Stroke(thick * 1.25f, cap = StrokeCap.Round); val glow = Stroke(thick * 2.6f, cap = StrokeCap.Round)
-        val ply = Stroke(thick * 0.72f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(1.6f.dp.toPx(), 3.2f.dp.toPx())))
-        val burnt = Stroke(2.dp.toPx(), cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 7.dp.toPx())))
-        val halo = 34.dp.toPx()
-        val fire = Brush.radialGradient(0f to SPARK, 0.12f to FLAME.copy(alpha = 0.95f), 0.4f to EMBER.copy(alpha = 0.42f), 1f to EMBER.copy(alpha = 0f), center = Offset.Zero, radius = halo)
-        val light = if (dye.red + dye.green + dye.blue > 1.6f) Color.Black.copy(alpha = 0.3f) else Color.White.copy(alpha = 0.42f)
-        val end = KEPT * long
-        val whip = Path()
+        val way = PathMeasure().apply { setPath(half, false) }; val long = way.length
+        val bit = Path(); val cord = Cord(this, dye)
+        val burnt = Stroke(1.6f.dp.toPx(), cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 7.dp.toPx())))
+        val core = Stroke(3.dp.toPx(), cap = StrokeCap.Round); val wide = Stroke(9.dp.toPx(), cap = StrokeCap.Round)
+        val clear = burn.needed() + listOfNotNull(burn.spot(StageSpot.SEATS), burn.spot(StageSpot.OFFER))
 
-        fun DrawScope.lay(a: Float, b: Float, alpha: Float, hot: Float) {
-            if (b - a < 1f) return
-            bit.reset(); way.getSegment(a, b, bit, true)
-            if (hot > 0f) drawPath(bit, dye, alpha * 0.35f * hot, glow)
-            translate(0f, 1.6f.dp.toPx()) { drawPath(bit, Color.Black, alpha * 0.3f, shade) }
-            drawPath(bit, dye, alpha, cord); drawPath(bit, light, alpha, ply)
+        fun DrawScope.lay(from: Float, to: Float, alpha: Float, hot: Float) { if (to - from < 1f) return; bit.reset(); way.getSegment(from, to, bit, true); with(cord) { thread(bit, alpha, hot) } }
+        fun DrawScope.both(draw: DrawScope.(Int) -> Unit) { draw(0); scale(-1f, 1f, Offset(mid, b.center.y)) { draw(1) } }
+        /** A piece of the whole round, from [from] to [to] of it, on both halves where it lies on both. */
+        fun DrawScope.gleam(from: Float, to: Float, alpha: Float) {
+            fun DrawScope.piece(a: Float, z: Float) { if (z - a < 1f) return; bit.reset(); way.getSegment(a, z, bit, true); drawPath(bit, dye, alpha * 0.8f, wide); drawPath(bit, Color.White, alpha, core) }
+            // The round begins in the middle of the lower rim, where the patch hangs: up the left side, over the top, down the right side.
+            val a = from * 2 * long; val z = to * 2 * long
+            if (a < long) scale(-1f, 1f, Offset(mid, b.center.y)) { piece(long - minOf(z, long), long - maxOf(a, 0f)) }
+            if (z > long) piece(maxOf(a, long) - long, minOf(z, 2 * long) - long)
         }
-        fun DrawScope.ember(at: Offset, ms: Long, big: Float, seed: Int, still: Boolean) {
-            translate(at.x, at.y) {
-                scale(big, big, Offset.Zero) { drawCircle(fire, halo, Offset.Zero); drawCircle(Color.White, 3.2f.dp.toPx(), Offset.Zero) }
-                if (still) return@translate
-                for (i in 0 until 9) {
-                    val lasts = 420 + i * 53; val t = ((ms + i * 97 + seed * 41) % lasts) / lasts.toFloat()
-                    val a = (i * 2.4f + seed) + ((ms + i * 97 + seed * 41) / lasts % 7) * 1.3f
-                    val d = (10 + i * 3.4f).dp.toPx() * big * out3(t)
-                    val p = Offset(cos(a) * d, sin(a) * d - 16.dp.toPx() * big * t)
-                    drawCircle(lerp(SPARK, EMBER, t), (2.6f - 1.7f * t).dp.toPx(), p, 1f - t * t)
-                }
-            }
-        }
-        // Both halves: [side] 1 is the right one.
-        fun DrawScope.both(draw: DrawScope.(Int) -> Unit) { draw(0); scale(-1f, 1f, Offset(w / 2, h / 2)) { draw(1) } }
 
         onDrawBehind {
-            val show = burn.show; val still = burn.still
-            if (show == Show.UP) {
-                val ms = burn.showMs
-                val dark = if (still) 0.45f else span(ms, 0, 80) * (1f - span(ms, 800, 1240)) * 0.66f
-                drawRoundRect(Color.Black.copy(alpha = dark), Offset(-out, -out), Size(w + 2 * out, h + 2 * out), CornerRadius(r))
-                if (!still) {
-                    // The last taut piece breaks in the middle, and its two ends whip away.
-                    val x = span(ms, 0, 620)
-                    if (x < 1f) both {
-                        val a = Offset(w / 2 + end, -out)
-                        val turn = -PI.toFloat() + 4.1f * out3(span(ms, 0, 330)); val fall = 150.dp.toPx() * x * x
-                        val tip = a + Offset(cos(turn), sin(turn)) * (end * (1f - 0.25f * x)) + Offset(0f, fall)
-                        val curl = a + Offset(cos(turn - 1.1f), sin(turn - 1.1f)) * (end * 0.7f) + Offset(0f, fall * 0.4f)
-                        whip.reset(); whip.moveTo(a.x + 40.dp.toPx() * x, a.y + fall * 0.2f); whip.quadraticTo(curl.x, curl.y, tip.x, tip.y)
-                        drawPath(whip, Color.White, 1f - span(ms, 0, 160), glow); drawPath(whip, dye, 1f - x * x, cord); drawPath(whip, light, 1f - x * x, ply)
-                        ember(tip, ms, 0.8f * (1f - x), it, false)
+            around(clear) {
+                if (burn.hot) {
+                    val rest = burn.rest; val from = burn.from; val near = 1f - rest.toFloat() / from
+                    val gone = (1f - KEPT) * long * near
+                    if (burn.still) { both { if (gone > 1f) { bit.reset(); way.getSegment(0f, gone, bit, true); drawPath(bit, ash, 0.45f, burnt) }; lay(gone, long, 1f, 0f) }; return@around }
+                    val laid = inOut(span(from - rest, 0, 480)); val beat = burn.beat(); val own = burn.own
+                    both {
+                        if (gone > 1f) { bit.reset(); way.getSegment(0f, gone, bit, true); drawPath(bit, ash, 0.45f, burnt) }
+                        lay(maxOf(gone, long * (1f - laid)), long, 1f, own * (near * 0.8f + 1.4f * beat))
                     }
-                    if (ms < 260) { val f = 1f - ms / 260f; drawCircle(fire, halo * (1.5f + 4f * (1f - f)), Offset(w / 2, -out), f) }
-                    dust(Offset(w / 2, h / 2), minOf(w, h) * 0.34f, minOf(w, h) * 0.66f, span(ms, STAMPED, STAMPED + 480), dye, 5)
+                    val n = burn.second
+                    if (n > 0) {
+                        val x = span(n * 1000L - rest, if (n <= 3) lands(n) else 0L, 860)
+                        if (x > 0f && x < 1f) { val head = 1.12f * inOut(x); for (k in 0..3) gleam(head - 0.12f + 0.03f * k, head - 0.09f + 0.03f * k, own * (0.2f + 0.26f * k) * minOf(1f, 5f * (1f - x))) }
+                    }
+                    if (laid >= 1f) both { with(cord) { ember(way.getPosition(gone), rest, own.coerceAtLeast(0.7f) * (0.85f + 0.4f * near + 0.45f * beat), it) } }
+                } else if (burn.show == Show.MEND) {
+                    // Relief: the thread grows whole again, a light runs along with it, and all of it is gone.
+                    val x = span(burn.showMs, 0, MEND_SHOW); val at = (1f - KEPT) * long * (1f - burn.part) * (1f - out3(span(burn.showMs, 0, 280)))
+                    both { lay(at, long, 1f - x * x, 1f - x); drawCircle(Color.White, 5.dp.toPx() * (1f - x), way.getPosition(at)) }
                 }
-            }
-            if (burn.hot) {
-                val rest = burn.rest; val from = burn.from
-                val laid = if (still) 1f else inOut(span(from - rest, 0, 480))
-                val gone = (1f - KEPT) * long * (1f - rest.toFloat() / from)
-                val b = burn.beat(); val near = 1f - rest.toFloat() / from
-                bit.reset()
-                both {
-                    if (gone > 1f) { bit.reset(); way.getSegment(0f, gone, bit, true); drawPath(bit, ash, 0.45f, burnt) }
-                    lay(maxOf(gone, long * (1f - laid)), long, 1f, near * 0.6f + b)
-                    if (laid >= 1f) ember(way.getPosition(gone), rest, 0.85f + 0.4f * near + 0.45f * b, it, still)
-                }
-                // The numerals throw up dust as they land.
-                val n = burn.second
-                if (!still && n in 1..3) { val own = burn.turn?.mine == true; val land = lands(n); val s = minOf(w, h)
-                    dust(Offset(w / 2, h * if (own) 0.5f else 0.27f), s * if (own) 0.36f else 0.16f, s * if (own) 0.72f else 0.3f, span(n * 1000L - rest, land, land + 460), heat(dye, n), n) }
-            } else if (show == Show.MEND) {
-                // Relief: the thread grows whole again, a light runs along with it, and all of it is gone.
-                val x = span(burn.showMs, 0, MEND_SHOW); val at = (1f - KEPT) * long * (1f - burn.part) * (1f - out3(span(burn.showMs, 0, 280)))
-                both { lay(at, long, 1f - x * x, 1f - x); drawCircle(Color.White, 5.dp.toPx() * (1f - x), way.getPosition(at)) }
             }
         }
     })
 }
+
+/** Where the patch hangs: its [middle], how [large] it is across, and the [knot] on the thread it hangs from. */
+internal class Hang(val knot: Offset, val middle: Offset, val large: Float)
+
+/**
+ * The largest free place near the [clock] of a [stage], for a patch that covers nothing: beside the [words] or above them, between the [board] and the [keys]; where the
+ * board has a column beside it ([wide]), under the words there. [dp] is one dp in pixels. Never larger than [most], and never smaller than the [ring] of the clock, whose place it has then.
+ */
+internal fun hangs(stage: Size, board: Rect, keys: Rect?, news: Rect, words: Rect?, clock: Rect, wide: Boolean, ring: Float, most: Float, dp: Float): Hang {
+    val foot = (keys?.top ?: stage.height) - 5 * dp
+    val places = if (wide) listOf(
+        Rect((words?.right ?: news.center.x) + 8 * dp, news.top, news.right, foot),
+        Rect(news.left, (words?.bottom ?: news.top) + 8 * dp, news.right, foot),
+    ) else {
+        val top = board.bottom + 8 * dp; val right = stage.width - 5 * dp
+        listOf(Rect((words?.right ?: stage.width / 2) + 8 * dp, top, right, foot), Rect(stage.width / 2, top, right, minOf(foot, (words?.top ?: foot) - 4 * dp)))
+    }
+    fun side(r: Rect) = minOf(r.width, r.height) * 0.86f // it swings, and gives under its blow
+    val best = places.maxBy(::side); val large = minOf(side(best), most)
+    val knot = Offset(clock.center.x, if (wide) news.top - 3 * dp else board.bottom + 3.5f * dp)
+    if (large <= ring) return Hang(knot, clock.center, ring)
+    val free = large / 0.86f / 2
+    val at = Offset(clock.center.x.coerceIn(best.left + free, best.right - free), clock.center.y.coerceIn(best.top + free, best.bottom - free))
+    return Hang(knot.copy(x = if (wide) knot.x else at.x), at, large)
+}
+
+/** Three, two, one: a patch of cloth with the number sewn on it. It grows out of the clock's ring, hangs on the thread, turns over with a blow each second and swings. */
+@Composable
+internal fun Patch(burn: Burn, light: Color, wide: Boolean) {
+    if (!burn.patched) return
+    val context = LocalContext.current; val paper = Ui.c.surface
+    Spacer(Modifier.fillMaxSize().testTag("patch").drawWithCache {
+        val board = burn.spot(StageSpot.BOARD); val news = burn.spot(StageSpot.NEWS); val clock = burn.spot(StageSpot.CLOCK)
+        if (board == null || news == null || clock == null) return@drawWithCache onDrawBehind { }
+        val ring = minOf(clock.width, clock.height) - 4.dp.toPx(); val own = burn.own
+        val hang = hangs(size, board, burn.spot(StageSpot.KEYS), news, burn.spot(StageSpot.WORDS), clock, wide, ring, minOf(size.width, size.height).times(0.36f).coerceAtMost(190.dp.toPx()) * (if (own < 1f) 0.7f else 1f), 1.dp.toPx())
+        val clear = burn.needed(); val r = hang.large / 2
+        val edge = scallops(r); val cord = Cord(this, light)
+        val numbers = (1..4).map { glyphs(context, "$it", r * 1.08f) }; val dyes = (1..4).map { heat(light, it.coerceAtMost(3)) }; val cloths = dyes.map { weave(it, this) }
+        val w = maxOf(1.3f.dp.toPx(), r * 0.045f); val hem = Stroke(w, cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(w * 3.2f, w * 2.8f)))
+        val string = Path(); val halos = dyes.map { Brush.radialGradient(listOf(it.copy(alpha = 0.55f * own), it.copy(alpha = 0f)), Offset.Zero, r * 1.9f) }
+        onDrawBehind {
+            val n = burn.second; if (n !in 1..3 || burn.still) return@onDrawBehind
+            val f = n * 1000L - burn.rest
+            // The first one grows out of the ring of the clock and falls to its place.
+            val out = if (n == 3) out3(span(f, 0, lands(3) + 60)) else 1f
+            val turn = turnScale(n, f); val face = if (turn < 0f) n + 1 else n; val dye = dyes[face - 1]; val ink = inkOn(dye)
+            val at = clock.center + (hang.middle - clock.center) * out; val k = mix(ring / hang.large, 1f, out)
+            // Never so far that it would touch what lies beside it.
+            val far = (at.y - hang.knot.y).coerceAtLeast(r); val most = minOf(9f, 57f * hang.large * 0.075f / far); val angle = most * own * swing(n, f) * out
+            around(clear) {
+                rotate(angle, hang.knot) {
+                    val top = at.y - r * k * 0.94f
+                    if (top > hang.knot.y) { string.reset(); string.moveTo(hang.knot.x, hang.knot.y); string.quadraticTo(hang.knot.x, (hang.knot.y + top) / 2, at.x, top); with(cord) { thread(string, out, burn.beat()) } }
+                    translate(at.x, at.y) {
+                        drawCircle(halos[face - 1], r * 1.9f, Offset.Zero, 0.35f + 0.65f * burn.beat())
+                        scale(k * kotlin.math.abs(turn).coerceAtLeast(0.02f), k * (if (turn > 1f) turn else 1f), Offset.Zero) {
+                            translate(0f, r * 0.07f) { drawPath(edge, Color.Black.copy(alpha = 0.32f)) }
+                            drawPath(edge, paper); scale(0.95f, 0.95f, Offset.Zero) { drawPath(edge, cloths[face - 1]) }
+                            drawCircle(ink, r * 0.79f, Offset.Zero, 0.9f, hem)
+                            translate(0f, r * 0.05f) { drawPath(numbers[face - 1], Color.Black.copy(alpha = 0.28f)) }
+                            drawPath(numbers[face - 1], ink)
+                            drawCircle(paper, r * 0.075f, Offset(0f, -r * 0.88f))
+                        }
+                    }
+                }
+                if (own == 1f) dust(at, r * 0.95f, r * 1.75f, span(f, lands(n), lands(n) + 460), dye, n)
+            }
+        }
+    })
+}
+
+/** A round piece of cloth, [r] from its middle to its edge, cut with scissors that leave small waves. */
+private fun scallops(r: Float): Path = Path().apply {
+    val n = 20; val step = 2 * PI.toFloat() / n
+    fun at(k: Float, far: Float) = Offset(cos(k * step) * far, sin(k * step) * far)
+    val first = at(0f, r * 0.94f); moveTo(first.x, first.y)
+    for (i in 0 until n) { val c = at(i + 0.5f, r * 1.06f); val e = at(i + 1f, r * 0.94f); quadraticTo(c.x, c.y, e.x, e.y) }
+    close()
+}
+
+/** The time is up: the last piece of the thread, on the lower rim, breaks, its two ends whip away, and the board loses its light for a breath. */
+@Composable
+private fun Snap(burn: Burn, dye: Color) = Spacer(Modifier.fillMaxSize().testTag("snap").drawWithCache {
+    val w = size.width; val h = size.height; val out = 1.5f.dp.toPx(); val r = 18.dp.toPx(); val foot = h + RIM.toPx()
+    val end = WHIP * (w + h); val cord = Cord(this, dye); val whip = Path()
+    onDrawBehind {
+        if (burn.show != Show.UP) return@onDrawBehind
+        val ms = burn.showMs; val still = burn.still
+        val dark = if (still) 0.45f else span(ms, 0, 80) * (1f - span(ms, 800, 1240)) * 0.66f
+        drawRoundRect(Color.Black.copy(alpha = dark), Offset(-out, -out), Size(w + 2 * out, h + 2 * out), CornerRadius(r))
+        if (still) return@onDrawBehind
+        val x = span(ms, 0, 620)
+        if (x < 1f) for (side in 0..1) scale(if (side == 0) 1f else -1f, 1f, Offset(w / 2, h / 2)) {
+            val a = Offset(w / 2 + end, foot)
+            val turn = -PI.toFloat() + 4.1f * out3(span(ms, 0, 330)); val fall = 150.dp.toPx() * x * x
+            val tip = a + Offset(cos(turn), sin(turn)) * (end * (1f - 0.25f * x)) + Offset(0f, fall)
+            val curl = a + Offset(cos(turn - 1.1f), sin(turn - 1.1f)) * (end * 0.7f) + Offset(0f, fall * 0.4f)
+            whip.reset(); whip.moveTo(a.x + 40.dp.toPx() * x, a.y + fall * 0.2f); whip.quadraticTo(curl.x, curl.y, tip.x, tip.y)
+            drawPath(whip, Color.White, 1f - span(ms, 0, 160), cord.glow); drawPath(whip, dye, 1f - x * x, cord.cord); drawPath(whip, cord.light, 1f - x * x, cord.ply)
+            with(cord) { ember(tip, ms, 0.8f * (1f - x), side) }
+        }
+        if (ms < 260) { val f = 1f - ms / 260f; translate(w / 2, foot) { drawCircle(cord.fire, cord.halo * (1.5f + 4f * (1f - f)), Offset.Zero, f) } }
+        dust(Offset(w / 2, h / 2), minOf(w, h) * 0.34f, minOf(w, h) * 0.66f, span(ms, STAMPED, STAMPED + 480), dye, 5)
+    }
+})
 
 /** Dust and torn ends of thread that are thrown out in a ring round [at], from [a] to [b], while [x] goes from 0 to 1. */
 private fun DrawScope.dust(at: Offset, a: Float, b: Float, x: Float, dye: Color, seed: Int) {
@@ -454,35 +596,6 @@ private fun DrawScope.dust(at: Offset, a: Float, b: Float, x: Float, dye: Color,
         val t = turn + 5f * x * (if (i % 2 == 0) 1 else -1); val l = (3f + 7f * k).dp.toPx()
         if (i % 3 == 0) drawCircle(Color.White, (1.5f + 3f * k).dp.toPx(), p, 0.8f * fade)
         else drawLine(if (i % 3 == 1) dye else Color.White, p - Offset(cos(t), sin(t)) * l, p + Offset(cos(t), sin(t)) * l, 2.4f.dp.toPx(), StrokeCap.Round, alpha = fade)
-    }
-}
-
-/** One numeral. For the one whose turn it is as large as the board; for those who watch smaller, in the upper half, with the name under it. */
-@Composable
-private fun BoxScope.Strike(burn: Burn, n: Int, light: Color, side: Dp) {
-    val context = LocalContext.current
-    val turn = burn.turn ?: return
-    val mine = turn.mine
-    val color = heat(light, n)
-    val size = side * if (mine) floatArrayOf(1f, 0.93f, 0.86f)[n - 1] else 0.44f
-    Box(
-        Modifier.align(if (mine) Alignment.Center else BiasAlignment(0f, -0.72f)).requiredSize(size).graphicsLayer {
-            val f = n * 1000L - burn.rest
-            if (burn.still) { alpha = if (burn.second != n) 0f else if (f < QUIET) 0.75f else 0.12f; return@graphicsLayer }
-            alpha = strikeAlpha(n, f)
-            if (alpha <= 0f) return@graphicsLayer
-            val s = strikeScale(n, f, mine)
-            scaleX = s; scaleY = s
-            rotationZ = if (mine) floatArrayOf(-3f, 4f, -5f)[n - 1] * (1f + 2.2f * (1f - span(f, 0, lands(n)))) else 0f
-        }.testTag("strike-$n"),
-    ) {
-        Spacer(Modifier.fillMaxSize().drawWithCache {
-            val high = this.size.height * if (mine) 0.86f else 0.72f
-            val cut = cutOut(context, "$n", high, this)
-            val cloth = weave(color, this)
-            onDrawBehind { translate(this.size.width / 2, if (mine) this.size.height / 2 else high * 0.55f) { cutCloth(cut, cloth, color) } }
-        })
-        if (!mine) Tag(turn.who, color, Modifier.align(Alignment.BottomCenter))
     }
 }
 
