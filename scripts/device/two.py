@@ -101,51 +101,6 @@ def end():
     on(1); e2e.front(A); tap('End the call'); time.sleep(4); pair('two-14-call-ended'); print('game after the call:', words()[:24])
     assert any('Homeward' in w or 'Game board' in w for w in words()), 'the table is gone with the call'
 
-FILE, MOST = 'archive.zip', 250_000_000 # the largest one the app lets go: Straight.LARGEST
-def share_of(n):
-    """How much of the file is there, as the bubble says it; None while it says something else."""
-    import re
-    on(n); got = [int(m.group(1)) for m in (re.match(r'(\d+) %', w) for w in words()) if m]; return got[0] if got else None
-def until(what, f, s):
-    end = time.time() + s
-    while time.time() < end:
-        x = f()
-        if x is not None and x is not False: return x
-        time.sleep(1)
-    pair('FAIL-far-' + what.replace(' ', '-')); raise AssertionError(f'not within {s} s: {what}. There is: {words()[:30]}')
-def far():
-    """A file far too large for the service goes from phone to phone. The line breaks twice: no network at all, and the app is ended. Then it is
-    saved there with Android's own window, and the prints of both files are compared outside of the app."""
-    def memory():
-        for n in (1, 2):
-            on(n); m = [l.split() for l in sh(f'dumpsys meminfo {A}', ok=False).splitlines() if 'TOTAL PSS' in l or l.strip().startswith('TOTAL ')]; print('   memory of the app on phone', n, 'in KB:', next((x for x in (m[0] if m else []) if x.isdigit()), '?'), flush=True)
-    on(1); sh(f'head -c {MOST} /dev/urandom > /sdcard/Download/{FILE}; content call --uri content://media --method scan_volume --arg external_primary', t=400)
-    want = sh(f'sha256sum /sdcard/Download/{FILE}', t=120).split()[0]; print('made:', sh(f'stat -c %s /sdcard/Download/{FILE}'), 'bytes', want[:12], flush=True)
-    on(2); e2e.home(A); tap('Local User', exact=True)
-    on(1); e2e.home(A); tap('Contact', exact=True); time.sleep(1.5); tap('Attach', exact=True); time.sleep(1.2); emu.swipe(360, 1300, 360, 700); time.sleep(.6); tap('Document', exact=True); time.sleep(3)
-    if not find(FILE):
-        for t in ('Show roots', 'Downloads'):
-            if find(t): tap(t); time.sleep(2)
-    tap(FILE); see('Add words', 60); shot('far-1-page'); began = time.time(); tap('Send', exact=True)
-    until('the message is there', lambda: (on(2), find(FILE))[1], 240); print('the message is there after', round(time.time() - began), 's', flush=True)
-    if find('Tap to load'): tap('Tap to load'); time.sleep(1); tap('Load', exact=True)
-    first = until('it comes', lambda: share_of(2), 180); t0 = time.time(); print('it comes, after', round(t0 - began), 's:', first, '%', flush=True); pair('far-2-comes')
-    a = until('a quarter', lambda: (lambda x: x if x is not None and x >= 25 else None)(share_of(2)), 600); t1 = time.time(); print('at', a, '% after', round(t1 - t0), 's', flush=True); memory()
-    on(2); sh('cmd connectivity airplane-mode enable'); time.sleep(20); pair('far-3-no-network'); on(2); print('without a network:', words()[-8:], flush=True); sh('cmd connectivity airplane-mode disable'); back_on = time.time()
-    b = until('it goes on after the break', lambda: (lambda x: x if x is not None and x >= a else None)(share_of(2)), 420); print('goes on at', b, '%,', round(time.time() - back_on), 's after the network was back', flush=True)
-    c = until('more than half', lambda: (lambda x: x if x is not None and x >= 55 else None)(share_of(2)), 600)
-    on(2); sh(f'am force-stop {A}'); time.sleep(8); e2e.home(A); tap('Local User', exact=True); again = time.time()
-    d = until('it goes on after the app was ended', lambda: share_of(2), 420); print('ended at', c, '%, goes on at', d, '%,', round(time.time() - again), 's after it was opened', flush=True); assert d >= c - 3, f'began anew: {d} % after {c} %'
-    pair('far-4-goes-on'); memory()
-    until('the sender hears of it', lambda: (on(1), find('Arrived'))[1], 900); print('arrived,', round(time.time() - began), 's after Send, with both breaks', flush=True); time.sleep(2); pair('far-5-arrived')
-    on(2); x = see(FILE)[3]; x, y = (x[0] + x[2]) // 2, (x[1] + x[3]) // 2; sh(f'input swipe {x} {y} {x} {y} 900'); time.sleep(1.5); shot('far-6-held')
-    if not find('Save to this phone'): tap('More', exact=True); time.sleep(1)
-    tap('Save to this phone'); time.sleep(4); shot('far-7-where')
-    for t in ('SAVE', 'Save'):
-        if find(t, exact=True): tap(t, exact=True); break
-    until('it is saved', lambda: (on(2), sh(f'stat -c %s /sdcard/Download/{FILE}', ok=False) == str(MOST))[1] or None, 180); got = sh(f'sha256sum /sdcard/Download/{FILE}', t=120).split()[0]
-    print('the same file on both phones:', got == want, got[:12], flush=True); assert got == want, 'the file is not the same'
-
 if __name__ == '__main__':
     os.makedirs(emu.OUT, exist_ok=True); bad = []
     def step(name, f):

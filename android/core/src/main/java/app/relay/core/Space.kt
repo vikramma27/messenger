@@ -17,7 +17,7 @@ class Space internal constructor(private val e: Engine) {
     data class Freed(val files: Int, val bytes: Long, val kept: List<Long> = emptyList())
 
     /** What could go now, the largest first, by the list of what lies there. Hidden chats are left out. Throws [Attic.NoCopy]. */
-    suspend fun ready(s: Shelf, photos: Boolean): List<SpaceFile> = e.attic.relying(s) { sure -> e.tx { leaving(kinds(photos), Long.MAX_VALUE, false).filter { !awaited(it) } }.filter { sure.looks(it.file, it.number) != null } }
+    suspend fun ready(s: Shelf, photos: Boolean): List<SpaceFile> = e.attic.relying(s) { sure -> e.tx { leaving(kinds(photos), Long.MAX_VALUE, false) }.filter { sure.looks(it.file, it.number) != null } }
 
     /** Takes these files off this phone, each after its own check. Throws [Attic.NoCopy], or what went wrong on the way to the cloud: what has gone by then may go. */
     suspend fun clear(s: Shelf, ids: List<Long>): Freed = e.attic.relying(s) { sure ->
@@ -36,7 +36,7 @@ class Space internal constructor(private val e: Engine) {
         if (set.clearAfter <= 0 || !set.attic) return Freed(0, 0)
         val long = set.clearAfter * Engine.DAY
         val since = System.currentTimeMillis() - long
-        val old = e.tx { leaving(kinds(set.clearPhotos), e.now() - long, true).filter { !awaited(it) } }.filter { x -> e.files.file(x.file.path!!).lastModified().let { it in 1 until since } }
+        val old = e.tx { leaving(kinds(set.clearPhotos), e.now() - long, true) }.filter { x -> e.files.file(x.file.path!!).lastModified().let { it in 1 until since } }
         if (old.isEmpty()) return Freed(0, 0)
         return e.attic.relying(s) { sure ->
             var n = 0; var bytes = 0L
@@ -47,14 +47,6 @@ class Space internal constructor(private val e: Engine) {
             }
             Freed(n, bytes)
         }
-    }
-
-    /** A file that goes straight from phone to phone stays until everybody in the chat has it: they can get it only here. */
-    private fun Tx.awaited(x: SpaceFile): Boolean {
-        val m = message(x.file.message) ?: return false
-        if (!m.mine || !e.straight.far(x.file.size)) return false
-        val people = when (chat(x.chat)?.kind) { ChatKind.DIRECT -> listOf(x.chat); ChatKind.GROUP -> members(x.chat) - e.need().id; else -> emptyList() }
-        return people.any { kv(Straight.GOT + m.guid + "/" + x.file.hash + "/" + it) == null }
     }
 
     /** Returns the bytes that became free; 0: it stays. The row is written first: an app that ends in between leaves a file too many, never one too few. */
