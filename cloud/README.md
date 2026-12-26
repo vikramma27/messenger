@@ -14,7 +14,7 @@ no paid feature, no card. On the free plan the limits stop the service until 00:
 | `Files` (`src/files.ts`) | Attachments in rows of at most 1 MiB. 16 objects, chosen by the file id, so none nears 1 GB. |
 
 - WebSocket Hibernation API only (`ctx.acceptWebSocket`, `webSocketMessage`, `setWebSocketAutoResponse` for a text `ping`). Per-socket state (account, device, position, frames in flight) lives in the socket attachment. No timers keep an object awake; computer moves, game timeouts and housekeeping use one alarm.
-- Few writes: tables are `WITHOUT ROWID`, the only secondary index is the unique handle; no "last seen" writes; tokens hold the account id so no token index exists; one-time keys are one list row per device and kind.
+- Few writes: tables are `WITHOUT ROWID`, the only secondary index is the unique handle; who was in touch is written once a day for each phone; tokens hold the account id so no token index exists; one-time keys are one list row per device and kind.
 - Rate limits are in object memory (per minute). Lost when the object is evicted; accepted. The sign-up count per address, used login nonces and the TURN counter are stored.
 - Three limits protect the free allowance. All answer `507 quota_exceeded`, and the app shows "The free service has reached its limit for now":
 
@@ -107,6 +107,8 @@ Variables in `wrangler.jsonc` (strings). Secrets are set with `wrangler secret p
 | secret `FCM_KEY` | none | Google's key for waking phones; without it `PUT /v1/wake` answers 409 |
 | secret `BACKUP_KEY` | none | The owner's public key; without it there is no backup of the service |
 
+The owner's numbers (`src/numbers.ts`, page in `src/numberspage.ts`): `GET /numbers`, `GET /v1/numbers`; `node recovery.mjs numbers HOST` makes the private link.
+
 Admin (bearer `ADMIN_TOKEN`): `POST /admin/invite {uses,days,admin}`, `GET /admin/accounts`, `DELETE /admin/accounts/{id|handle}`, `GET /admin/stats`, `GET /admin/files`, `GET /admin/meter`, `POST /admin/meter/reset`. `/admin/test/forget` exists only with `TEST_HOOKS`.
 
 ## Deploying (needs a Cloudflare account)
@@ -126,7 +128,7 @@ The deployed Worker has a normal certificate; the app trusts public certificates
 
 ## Tests
 
-`npm run check` (types), `npm test` (<!--n:service-->359<!--/n--> tests; one process, runs the bundled Worker in Miniflare/workerd, nothing leaves the machine), `npm run dry-run` (wrangler bundle check, no upload). Set `WRANGLER_SEND_METRICS=false`. The Android tests (`:core`, `:app`) start the real service through `dev-server.mjs`; that needs Node 22 or newer and `npm ci` in this folder.
+`npm run check` (types), `npm test` (<!--n:service-->381<!--/n--> tests; one process, runs the bundled Worker in Miniflare/workerd, nothing leaves the machine), `npm run dry-run` (wrangler bundle check, no upload). Set `WRANGLER_SEND_METRICS=false`. The Android tests (`:core`, `:app`) start the real service through `dev-server.mjs`; that needs Node 22 or newer and `npm ci` in this folder.
 
 `node dev-server.mjs serve --data DIR` reads `DIR/config.json` (`name`, `listen`, `publicHost`, `maxAttachmentMB`, `attachmentDays`), serves TLS with a self-signed certificate on `listen`, keeps data in `DIR/state`, and stops on SIGINT/SIGTERM. `node dev-server.mjs invite --data DIR [-uses 1] [-days 7] [-admin]` prints an invitation link (`relayapp://join?c=&h=&n=&p=`, `p` the key pin of the self-signed certificate) and needs the server running. Dev settings: proof of work off unless `DIR/config.json` sets `"powDifficulty"`, no per-address limits. A test build of the app names it with `-Pserver=host:port -PserverPin=<key>`.
 
