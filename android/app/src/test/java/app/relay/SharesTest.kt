@@ -51,6 +51,12 @@ class SharesTest : FilmBench() {
         assertTrue("the second one still waits for its Send. There is: ${rule.words()}", there("Send to") && shown("the second text") && there("Chosen"))
         send.performClick(); waits("the second one went too") { count("the second text") == 1 }; frames(600); rests()
     }
+    /** Another app shares more files than are taken at once: the person is told in the app's own words, over the page that opens. */
+    @Test fun sharedFilesAboveTheMostAreNotLeftOutSilently() {
+        ready(); val all = ArrayList((1..31).map { android.net.Uri.parse("content://other.app/f$it") })
+        comes(Intent(rule.activity, MainActivity::class.java).setAction(Intent.ACTION_SEND_MULTIPLE).setType("image/*").putParcelableArrayListExtra(Intent.EXTRA_STREAM, all))
+        waits("it is told") { there("Only the first 30 of 31 files were taken.") }; rests()
+    }
     @Test fun aSecondTextThatComesInTheMomentTheFirstDoorClosesIsNotForgotten() {
         ready(); val go = busy()
         comes(Intent(rule.activity, MainActivity::class.java).setAction(Intent.ACTION_VIEW).setData(android.net.Uri.parse("open:chat/${other.id}")))

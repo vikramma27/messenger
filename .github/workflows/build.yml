@@ -253,7 +253,7 @@ jobs:
           case "$STEPS" in two:*) # two phones, each with a drawn person before its camera
             echo no | "$SDK/avdmanager" create avd -n phone2 -k "$IMAGE"
             cp "$ANDROID_AVD_HOME/phone.avd/config.ini" /tmp/one.ini; sed 's/phone\b/phone2/g' /tmp/one.ini > "$ANDROID_AVD_HOME/phone2.avd/config.ini"
-            sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg python3-pil pulseaudio pulseaudio-utils > /dev/null; /usr/bin/python3 scripts/device/people.py "$RUNNER_TEMP/people"; ls -l "$RUNNER_TEMP/people";;
+            sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg python3-pil pulseaudio pulseaudio-utils xvfb libxcb-cursor0 libxkbfile1 libpulse0 libxkbcommon-x11-0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-xinerama0 > /dev/null; /usr/bin/python3 scripts/device/people.py "$RUNNER_TEMP/people"; ls -l "$RUNNER_TEMP/people";;
           esac
       - name: Play
         working-directory: scripts/device

@@ -40,6 +40,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -205,13 +206,14 @@ fun MeetingPage(chat: String, guid: String?) {
     fun change(f: (MeetDraft) -> MeetDraft) { kept.value = f(kept.value) }
     var busy by remember { mutableStateOf(false) }
     fun once(block: suspend Acts.() -> Unit) { if (!busy) { busy = true; a.run({ nav.done(Page.Meeting(chat, guid)) }) { try { block() } catch (x: Throwable) { busy = false; throw x } } } }
+    var timing by rememberSaveable { mutableStateOf(false) }
     val title = kept.value.m.title; val from = kept.value.m.from; val last = kept.value.last; val where = kept.value.m.where; val note = kept.value.m.note; val place = kept.value.m.place
     if (kept.value.map) return PlacePicker("Where is it?", place, { change { it.copy(map = false) } }, "Use this point") { p -> change { d -> d.copy(m = d.m.copy(place = p, where = d.m.where.ifBlank { p.label }), map = false) } }
     Column(Modifier.fillMaxSize().imePadding()) {
         TopBar(if (o == null) "New event" else "Change the event", { nav.back() })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp), Arrangement.spacedBy(14.dp)) {
             Field(title, { t -> change { it.copy(m = it.m.copy(title = t.take(120))) } }, "What is it?", hint = "Dinner, match, call with everyone…")
-            Item(dayAndTime(c, from), "Tap to change the time", R.drawable.ic_schedule, Modifier.clip(Shape.m).background(Ui.c.surface)) { askTime(c, from) { t -> change { it.copy(m = it.m.copy(from = t)) } } }
+            Item(dayAndTime(c, from), "Tap to change the time", R.drawable.ic_schedule, Modifier.clip(Shape.m).background(Ui.c.surface)) { timing = true }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { LENGTHS.forEach { (n, h) -> Chip(n, last == h) { change { it.copy(last = h) } } } }
             Field(where, { t -> change { it.copy(m = it.m.copy(where = t.take(120))) } }, "Where?", hint = "A place or a link")
             Item(if (place == null) "Add a point on the map" else "Point on the map added", if (place == null) null else "Tap to move it", R.drawable.ic_map, Modifier.clip(Shape.m).background(Ui.c.surface), end = if (place == null) null else { { IconBtn(R.drawable.ic_close, "Take the point away") { change { it.copy(m = it.m.copy(place = null)) } } } }) { change { it.copy(map = true) } }
@@ -225,6 +227,7 @@ fun MeetingPage(chat: String, guid: String?) {
             if (o != null && !o.off) Button("Call it off", Modifier.fillMaxWidth(), Btn.DANGER, busy = busy) { once { engine.tx { message(guid!!) }?.takeIf { !it.deleted }?.let { chats.changeMeet(it, o.copy(off = true)) } ?: say("This event is not there any more.") } }
         }
     }
+    if (timing) WhenSheet("When is it?", from, { timing = false }) { t -> change { it.copy(m = it.m.copy(from = t)) } }
 }
 
 @OptIn(ExperimentalLayoutApi::class)

@@ -76,14 +76,6 @@ class MediaEdgesTest {
         } finally { Thread.setDefaultUncaughtExceptionHandler(before) }
     }
 
-    /** Another app shares more files than are taken at once: the person is told, instead of missing some without a word. */
-    @Test fun sharedFilesAboveTheMostAreNotLeftOutSilently() {
-        val uris = ArrayList((1..31).map { Uri.parse("content://other.app/f$it") })
-        val i = android.content.Intent(app, MainActivity::class.java).setAction(android.content.Intent.ACTION_SEND_MULTIPLE).setType("image/*").putParcelableArrayListExtra(android.content.Intent.EXTRA_STREAM, uris)
-        org.robolectric.Robolectric.buildActivity(MainActivity::class.java, i).create()
-        assertEquals("Only the first 30 of 31 files were taken.", org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
-    }
-
     @Test fun liveSharingSaysWhatMakesItUnreliable() {
         val pm = app.getSystemService(android.os.PowerManager::class.java)
         assertEquals(null, PlaceService.weak(app))

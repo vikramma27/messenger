@@ -119,6 +119,8 @@ open class Graph(val app: Application) {
     val delivery by lazy { Delivery(this) }
     /** The copy in the person's own Google Drive; tests put a folder here. */
     open val attics by lazy { Attics(app, googleGrant(app)) }
+    /** How many bytes recordings of calls take. They lie outside the files of the chats: the page about room only counts them. */
+    @Volatile var recorded: suspend () -> Long = { 0L }
 
     val lock = AppLock(this)
     /** The person's own code for the app, if they do not want the phone's lock to open it. */

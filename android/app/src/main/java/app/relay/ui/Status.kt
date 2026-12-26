@@ -340,7 +340,7 @@ private fun Posting() {
     val all by a.engine.media.posting.collectAsStateWithLifecycle()
     all.forEach { (mark, p) ->
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).semantics(mergeDescendants = true) { }, Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-            androidx.compose.material3.LinearProgressIndicator({ p.share }, Modifier.weight(1f), color = Color.White, trackColor = Color.White.copy(alpha = 0.3f))
+            Sewing(p.share, Modifier.weight(1f), Color.White, Color.White.copy(alpha = 0.55f))
             Say(if (p.left > 1) "Sending, ${p.left} parts left" else "Sending, ${(p.share * 100).toInt()}%", Type.caption, color = Color.White)
             IconBtn(R.drawable.ic_close, "Stop sending", tint = Color.White) { a.engine.media.stopPosting(mark) }
         }

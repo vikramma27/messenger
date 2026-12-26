@@ -42,9 +42,6 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.RangeSlider
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -375,6 +372,8 @@ private fun Inks(ink: Color, onInk: (Color) -> Unit) = Row(Modifier.fillMaxWidth
     }
 }
 
+private fun degrees(a: Float) = if (a % 1f == 0f) a.toInt().toString() else a.toString()
+
 /** Under the picture while cutting: a quarter turn, and free turning by degrees. */
 @Composable
 private fun Turning(d: Draft) = Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
@@ -382,9 +381,8 @@ private fun Turning(d: Draft) = Column(Modifier.fillMaxWidth().padding(horizonta
     val b = d.source
     Row(verticalAlignment = Alignment.CenterVertically) {
         IconBtn(R.drawable.ic_rotate_right, "Turn a quarter", tint = Color.White) { if (b != null) d.steps.set(l.copy(turns = (l.turns + 1) % 4, crop = Layers.inner(b.width, b.height, (l.turns + 1) % 4, l.angle))) }
-        Slider(l.angle, { v -> if (b != null) { d.steps.begin(); val a = (v * 2).roundToInt() / 2f; d.steps.set(l.copy(angle = a, crop = Layers.inner(b.width, b.height, l.turns, a))) } }, Modifier.weight(1f).semantics { contentDescription = "Straighten" },
-            valueRange = -45f..45f, onValueChangeFinished = { d.steps.end() }, colors = SliderDefaults.colors(Color.White, Color.White, inactiveTrackColor = Color.White.copy(alpha = 0.3f)))
-        Say("${if (l.angle > 0) "+" else ""}${if (l.angle % 1f == 0f) l.angle.toInt().toString() else l.angle.toString()}°", Type.label, Modifier.padding(horizontal = 8.dp), Color.White)
+        Strung(l.angle, { v -> if (b != null) { d.steps.begin(); val a = (v * 2).roundToInt() / 2f; d.steps.set(l.copy(angle = a, crop = Layers.inner(b.width, b.height, l.turns, a))) } }, "Straighten", Modifier.weight(1f), -45f..45f, said = { "${degrees(it)} degrees" }, ink = Color.White, soft = Color.White.copy(alpha = 0.6f)) { d.steps.end() }
+        Say("${if (l.angle > 0) "+" else ""}${degrees(l.angle)}°", Type.label, Modifier.padding(horizontal = 8.dp), Color.White)
         if (l.turns != 0 || l.angle != 0f || l.crop != null) IconBtn(R.drawable.ic_restart_alt, "Undo cutting and turning", tint = Color.White) { d.steps.set(l.copy(turns = 0, angle = 0f, crop = null)) }
     }
 }
@@ -399,8 +397,7 @@ private fun Lettering(d: Draft, picked: Int, ink: Color, onInk: (Color) -> Unit,
     if (w == null) { Say("Tap words on the picture to change them, or move and turn them with two fingers.", Type.caption, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), Color.White.copy(alpha = 0.85f)); return@Column }
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         Glyph(R.drawable.ic_format_size, tint = Color.White, size = 20.dp)
-        Slider(w.size, { v -> d.steps.begin(); change { it.copy(size = v) } }, Modifier.weight(1f).semantics { contentDescription = "Size of the words" }, valueRange = 0.03f..0.2f, onValueChangeFinished = { d.steps.end() },
-            colors = SliderDefaults.colors(Color.White, Color.White, inactiveTrackColor = Color.White.copy(alpha = 0.3f)))
+        Strung(w.size, { v -> d.steps.begin(); change { it.copy(size = v) } }, "Size of the words", Modifier.weight(1f), 0.03f..0.2f, ink = Color.White, soft = Color.White.copy(alpha = 0.6f)) { d.steps.end() }
         Chip("Background", w.pill, R.drawable.ic_label) { change { it.copy(pill = !it.pill) } }
     }
     Row(Modifier.fillMaxWidth().padding(12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
@@ -634,17 +631,16 @@ private fun Reel(d: Draft, front: Boolean, status: Boolean, hd: Boolean) {
         }
         if (d.millis > 0) Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
             Row(Modifier.fillMaxWidth().height(40.dp).clip(Shape.xs)) { frames.forEach { f -> Image(remember(f) { f.asImageBitmap() }, null, Modifier.weight(1f).height(40.dp), contentScale = ContentScale.Crop) } }
-            RangeSlider(d.from.toFloat()..(if (d.to > 0) d.to else d.millis).toFloat(), { r ->
+            StrungPart(d.from.toFloat(), (if (d.to > 0) d.to else d.millis).toFloat(), { x, y ->
                 val least = minOf(1000L, d.millis)
                 val was = d.from
-                var a = r.start.toLong(); var b = r.endInclusive.toLong()
+                var a = x.toLong(); var b = y.toLong()
                 if (b - a < least) { if (a != was) a = b - least else b = a + least }
                 val most = if (d.window > 0 && !d.split) d.window else Long.MAX_VALUE // a status keeps at most this much in one part
                 if (b - a > most) { if (a != was) b = a + most else a = b - most }
                 d.from = a.coerceIn(0, d.millis - least); d.to = b.coerceIn(d.from + least, d.millis)
                 if (ready) { val here = if (d.from != was) d.from else d.to; asked = true; p.seekTo(here.toInt()); at = here }
-            }, Modifier.fillMaxWidth().semantics { contentDescription = "Part to send" }, valueRange = 0f..d.millis.toFloat(),
-                colors = SliderDefaults.colors(Color.White, Color.White, inactiveTrackColor = Color.White.copy(alpha = 0.3f)))
+            }, "Where the part to send begins" to "Where the part to send ends", range = 0f..d.millis.toFloat(), said = { length(it.toLong()) }, ink = Color.White, soft = Color.White.copy(alpha = 0.6f))
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 val est = Shrink.estimate(d.millis, d.p.size, hd, d.cut())
                 val big = Attach.tooLarge(c, est, video = true)

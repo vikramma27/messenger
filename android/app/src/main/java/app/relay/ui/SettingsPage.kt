@@ -25,8 +25,6 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -39,7 +37,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -184,7 +181,7 @@ private fun DeleteAccount(onClose: () -> Unit) {
     /** [leave]: the copy in the person's Drive could not be removed, and they said to go on all the same. */
     fun go(leave: Boolean) { busy = true; stuck = null; a.run {
         try {
-            if (cloud && !leave) try { eraseCloud(a) } catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (x: Exception) { stuck = explain(x); return@run }
+            if (cloud && !leave) try { eraseCloud(a, lost = true) } catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (x: Exception) { stuck = explain(x); return@run }
             engine.account.deleteAccount(); graph.reset()
         } finally { busy = false }
     } }
@@ -331,7 +328,7 @@ private fun LookPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
         Column(Modifier.padding(16.dp)) {
             Box(Modifier.graphicsLayer { val v = breath.value; scaleX = 1f + v * 0.35f; scaleY = scaleX; transformOrigin = TransformOrigin(0f, 0.5f) }.clip(Shape.m).background(Ui.c.surface2).padding(horizontal = 14.dp, vertical = 10.dp)) { Say("Shall we meet at six? ஆறு மணிக்கு?", Type.body.copy(fontSize = Type.body.fontSize * (size / s.textScale), lineHeight = Type.body.lineHeight * (size / s.textScale)), color = Ui.c.text) }
             Spacer(Modifier.height(8.dp))
-            Slider(size, { size = it }, Modifier.semantics { contentDescription = "Text size" }, valueRange = 0.85f..1.5f, steps = 12, onValueChangeFinished = { val x = Math.round(size * 20) / 20f; set { it.copy(textScale = x) } }, colors = SliderDefaults.colors(Ui.c.ink, Ui.c.ink, inactiveTrackColor = Ui.c.surface2))
+            Strung(size, { size = it }, "Text size", range = 0.85f..1.5f, steps = 12, said = { "${Math.round(it * 100)} percent" }) { val x = Math.round(size * 20) / 20f; set { it.copy(textScale = x) } }
         }
     }
     Section("Accessibility")
@@ -344,24 +341,8 @@ private fun LookPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
 
 @Composable
 private fun StoragePart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
-    val a = LocalActs.current
-    val nav = LocalNav.current
-    val c = LocalContext.current
-    val used by remember { a.dao.storageFlow() }.collectAsStateWithLifecycle(0L)
     var which by remember { mutableStateOf<Boolean?>(null) }
-    var free by remember { mutableStateOf(false) }
-    var look by remember { mutableStateOf<StoreLook?>(null) }
-    val room = remember(used) { phoneFree(c) }
-    Card {
-        if (room != null) Room(used, room)
-        Item("Photos, videos and files", "${size(c, used)}, encrypted on this phone", R.drawable.ic_image) { nav.go(Page.Gallery(null)) }; Line()
-        Item("Free on this phone", if (room == null) "The phone does not say" else size(c, room), R.drawable.ic_storage); Line()
-        Item("By chat", "Which chats take the most room", R.drawable.ic_chat_bubble, enabled = used > 0) { look = StoreLook.Chats }; Line()
-        Item("Large files", "5 MB or more", R.drawable.ic_description, enabled = used > 0) { look = StoreLook.Files("Large files", null, BIG, 0) }; Line()
-        Item("Forwarded often", "Sent on five times or more", R.drawable.ic_forward, enabled = used > 0) { look = StoreLook.Files("Forwarded often", null, 0, OFTEN) }; Line()
-        Item("Free up space", "Takes videos and files older than 30 days off this phone. They can come back from another phone.", R.drawable.ic_delete, enabled = used > 0) { free = true }
-    }
-    look?.let { l -> StorageSheet(l, { look = it }) { look = null } }
+    RoomPart(s, set)
     Section("Load by itself")
     fun words(x: Set<Int>) = KINDS.filter { it.second.any(x::contains) }.joinToString(", ") { it.first }.ifEmpty { "Nothing" }
     Card { Item("On Wi-Fi", words(s.autoWifi), R.drawable.ic_download) { which = true }; Line(); Item("On mobile data", words(s.autoMobile), R.drawable.ic_download) { which = false } }
@@ -380,91 +361,7 @@ private fun StoragePart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
             KINDS.forEach { (n, kinds) -> Toggle(n, null, kinds.any(now::contains)) { on -> val next = if (on) now + kinds else now - kinds.toSet(); set { if (wifi) it.copy(autoWifi = next) else it.copy(autoMobile = next) } } }
         }
     }
-    if (free) Ask("Free up space?", "Videos and files older than 30 days leave this phone. The messages stay, and a tap gets a file back from another phone of its chat. The service does not keep them: a file that everybody has removed is lost.", "Free up space", onNo = { free = false }) {
-        free = false
-        a.run {
-            val before = engine.now() - 30 * 86_400_000L
-            val all = engine.tx { bigFiles(before) }
-            val gone = engine.media.free(all)
-            say(if (all.isEmpty()) "There is nothing older than 30 days." else if (gone == 0L) ONLY_HERE else "${size(c, gone)} freed")
-        }
-    }
 }
-
-/** What the storage sheet shows. */
-private sealed interface StoreLook {
-    data object Chats : StoreLook
-    data class Files(val title: String, val chat: String?, val least: Long, val forwards: Int) : StoreLook
-}
-
-private const val BIG = 5L * 1024 * 1024
-private const val OFTEN = 5
-
-/** Room left for the app's files, as Android counts it; null when it cannot tell. */
-private const val ONLY_HERE = "Nobody else has these files yet, so they stay on this phone."
-/** The room on this phone as one thread: whole as far as the files of the chats reach, dashed for what is free. The rows below say it in words. */
-@Composable
-private fun Room(used: Long, free: Long) {
-    val dye = Ui.dye.solid; val c = Ui.c
-    val share = (used / (used + free).coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
-    androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 24.dp)) {
-        val y = size.height * 0.62f; val r = 7.dp.toPx(); val at = r + (size.width - 2 * r) * share
-        thread(androidx.compose.ui.geometry.Offset(at, y), androidx.compose.ui.geometry.Offset(size.width, y), c.lineStrong, 2.dp.toPx(), effect = future())
-        if (used > 0) thread(androidx.compose.ui.geometry.Offset(0f, y), androidx.compose.ui.geometry.Offset(at, y), dye, 4.dp.toPx())
-        knot(androidx.compose.ui.geometry.Offset(at, y), dye, c.surface, r, open = used == 0L)
-    }
-}
-
-internal fun phoneFree(c: android.content.Context): Long? = runCatching { android.os.StatFs(c.filesDir.path).availableBytes }.getOrNull()
-
-/** Chats by the room they take, or files to choose and take off this phone. */
-@Composable
-private fun StorageSheet(l: StoreLook, go: (StoreLook) -> Unit, onClose: () -> Unit) = Sheet(onClose, own = true) {
-    val a = LocalActs.current
-    val c = LocalContext.current
-    when (l) {
-        StoreLook.Chats -> {
-            val all by remember { a.dao.sizesFlow(false) }.collectAsStateWithLifecycle(null)
-            val names = titles()
-            Say("By chat", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-            Say("Hidden chats are left out.", Type.caption, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
-            val list = all
-            if (list == null) Skeleton(4) else if (list.isEmpty()) Say("No files on this phone.", Type.body, Modifier.padding(20.dp), Ui.c.text2)
-            else LazyColumn(Modifier.weight(1f, false)) {
-                items(list, { it.chat }) { x -> Item(names[x.chat] ?: "Chat", "${size(c, x.bytes)} · ${plural(x.count, "file")}", end = { Glyph(R.drawable.ic_chevron_right, tint = Ui.c.text3) }) { go(StoreLook.Files(names[x.chat] ?: "Chat", x.chat, 0, 0)) } }
-            }
-        }
-        is StoreLook.Files -> {
-            val all by remember(l) { a.dao.heavyFlow(l.chat, l.least, l.forwards) }.collectAsStateWithLifecycle(null)
-            var picked by remember(l) { mutableStateOf(emptySet<Long>()) }
-            var ask by remember { mutableStateOf(false) }
-            val list = all
-            val chosen = list.orEmpty().filter { it.file.id in picked }
-            Say(l.title, Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-            if (l.chat == null) Say("Hidden chats are left out.", Type.caption, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
-            if (list == null) Skeleton(4) else if (list.isEmpty()) Say("Nothing here.", Type.body, Modifier.padding(20.dp), Ui.c.text2)
-            else LazyColumn(Modifier.weight(1f, false)) {
-                items(list, { it.file.id }) { x ->
-                    val on = x.file.id in picked
-                    Item(x.file.name.ifBlank { kindWord(x.file.kind) }, "${size(c, x.file.size)} · ${day(x.at)}", modifier = Modifier.semantics { selected = on }, end = { if (on) Glyph(R.drawable.ic_check_circle, tint = Ui.c.ink, label = "Chosen") }) {
-                        picked = if (on) picked - x.file.id else picked + x.file.id
-                    }
-                }
-            }
-            Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
-                Button(if (chosen.isEmpty()) "Choose files" else "Take ${plural(chosen.size, "file")} off this phone", Modifier.fillMaxWidth(), enabled = chosen.isNotEmpty()) { ask = true }
-            }
-            if (ask) Ask("Take ${plural(chosen.size, "file")} off this phone?", "${size(c, chosen.sumOf { it.file.size })} becomes free. The messages stay; a tap gets a file back from another phone of its chat, while one still has it.", "Take off", onNo = { ask = false }) {
-                ask = false
-                val files = chosen.map { it.file }
-                picked = emptySet()
-                a.run { val gone = engine.media.free(files); say(if (gone == 0L) ONLY_HERE else "${size(c, gone)} freed") }
-            }
-        }
-    }
-}
-
-private fun kindWord(k: Int) = when (k) { FileKind.IMAGE -> "Photo"; FileKind.VIDEO -> "Video"; FileKind.VOICE -> "Voice message"; FileKind.AUDIO -> "Sound"; FileKind.STICKER -> "Sticker"; else -> "File" }
 
 private val KINDS = listOf("Photos" to listOf(FileKind.IMAGE, FileKind.STICKER), "Voice messages" to listOf(FileKind.VOICE), "Videos" to listOf(FileKind.VIDEO), "Music and files" to listOf(FileKind.AUDIO, FileKind.FILE))
 

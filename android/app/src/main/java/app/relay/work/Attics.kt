@@ -18,7 +18,9 @@ import app.relay.core.Diary
 import app.relay.core.Engine
 import app.relay.core.Shelf
 import app.relay.core.ShelfTrouble
+import app.relay.core.Space
 import app.relay.graph
+import kotlinx.coroutines.flow.first
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
@@ -69,7 +71,20 @@ class Attics(private val app: Context, val grant: Grant, private val to: (suspen
     suspend fun now(e: Engine): Boolean {
         val all = e.attic.save(shelf) { free(e) }
         if (!all) more(app, e.settings.value.atticMobile, ExistingWorkPolicy.REPLACE) // the person has just said anew over which network it may go
+        clear(e); full(e)
         return all
+    }
+
+    /** What is old enough leaves this phone, if the person chose that and its copy there is whole. What cannot be asked now stays until the next time. */
+    suspend fun clear(e: Engine, more: () -> Boolean = { true }): Space.Freed = try { e.space.byItself(shelf, more) } catch (x: IOException) { Diary.note(Diary.Kind.WILL_RETRY, x); Space.Freed(0, 0) }
+
+    /** One quiet notification when the Drive is nearly full, and again only after there was more room in between. */
+    suspend fun full(e: Engine) {
+        val full = e.attic.cloud().first()?.let { Space.nearly(it.used, it.all) } == true
+        if (full == e.settings.value.atticFull) return
+        e.save { it.copy(atticFull = full) }
+        val title = "Your Google Drive is nearly full"
+        if (full) app.graph.notifier.let { it.show("drive", it.base(Notifier.QUIET, title, "Under Storage and data you see what takes the room, and can keep only what you sent.", shown = title)) }
     }
 
     /** Whose Drive it is and how much room is left, when Google can be asked. */
@@ -109,6 +124,8 @@ class Attics(private val app: Context, val grant: Grant, private val to: (suspen
             val end = System.nanoTime() + TURN * 1_000_000
             return try {
                 if (!e.attic.save(g.attics.shelf) { System.nanoTime() < end && g.attics.free(e) }) more(applicationContext, e.settings.value.atticMobile, if (MORE in tags) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.KEEP)
+                g.attics.clear(e) { System.nanoTime() < end }
+                g.attics.full(e)
                 Result.success()
             } catch (x: IOException) {
                 Diary.note(Diary.Kind.BACKUP_FAILED, x)
