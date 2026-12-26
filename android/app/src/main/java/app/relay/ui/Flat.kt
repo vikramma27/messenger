@@ -75,15 +75,15 @@ internal fun DrawScope.fill(f: Flat, to: Rect, alpha: Float = 1f) {
     drawContext.canvas.nativeCanvas.drawBitmap(f.picture, null as android.graphics.Rect?, room, faint(alpha))
 }
 
-private val part = android.graphics.Rect(); private val plain = Paint(Paint.FILTER_BITMAP_FLAG)
+private val part = android.graphics.Rect(); private val hardEdge = Paint(Paint.FILTER_BITMAP_FLAG)
 /** Only [high] of the picture's cloth is unrolled yet: its upper part, and at the end of that its lower edge, [edge] high, as it is. */
 internal fun DrawScope.rolled(f: Flat, high: Float, edge: Float) {
     val c = drawContext.canvas.nativeCanvas; val b = f.box; val k = f.picture.height / b.height; val less = (b.height - (high - b.top * 2)).coerceAtLeast(0f) // the box is as much larger below as it is above
     if (less < 0.5f) return put(f)
     val upper = b.height - edge - less
     if (upper <= 0f) return fill(f, Rect(b.left, b.top, b.right, b.bottom - less))
-    part.set(0, 0, f.picture.width, (upper * k).toInt()); room.set(b.left, b.top, b.right, b.top + part.bottom / k); c.drawBitmap(f.picture, part, room, plain)
-    val at = room.bottom - 1f; part.set(0, f.picture.height - (edge * k).toInt(), f.picture.width, f.picture.height); room.set(b.left, at, b.right, b.bottom - less); c.drawBitmap(f.picture, part, room, plain) // the two lie over each other by one pixel, with hard edges: no line is seen between them
+    part.set(0, 0, f.picture.width, (upper * k).toInt()); room.set(b.left, b.top, b.right, b.top + part.bottom / k); c.drawBitmap(f.picture, part, room, hardEdge)
+    val at = room.bottom - 1f; part.set(0, f.picture.height - (edge * k).toInt(), f.picture.width, f.picture.height); room.set(b.left, at, b.right, b.bottom - less); c.drawBitmap(f.picture, part, room, hardEdge) // the two lie over each other by one pixel, with hard edges: no line is seen between them
 }
 
 /** The soft shadow of [form]: its picture is coarse, since nothing in it is sharp. */
