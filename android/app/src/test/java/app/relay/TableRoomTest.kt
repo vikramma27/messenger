@@ -493,6 +493,13 @@ class TableRoomTest {
     @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun noWordIsCutOnTheSmallestPhone() = noWordCut("small-usual", 130f, 1f)
     @Config(qualifiers = "w360dp-h640dp-xhdpi") @Test fun noWordIsCutOnASmallPhoneWithLargeLetters() = noWordCut("low-large", 130f, 1.3f)
 
+    /** In a window of its own, such as a sheet, a line that fits itself starts from the size of letters chosen in the app, as every other line does. */
+    @Test fun aLineThatFitsItselfKnowsTheChosenLetters() {
+        rule.setContent { AppTheme(Theme.LIGHT, 1f, true) { CompositionLocalProvider(app.relay.ui.LocalLetters provides 2f) { Column { app.relay.ui.Whole("Sunday", app.relay.ui.Type.title); app.relay.ui.Say("Monday", app.relay.ui.Type.title) } } } }
+        val high = listOf("Sunday", "Monday").map { rule.onNode(androidx.compose.ui.test.hasText(it), useUnmergedTree = true).fetchSemanticsNode().size.height }
+        assertEquals("as large as its neighbour", high[1].toFloat(), high[0].toFloat(), 3f)
+    }
+
     /** A name longer than its place keeps its end, so that two that begin alike can be told apart. */
     @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun aLongNameKeepsItsEnd() {
         rule.setContent { AppTheme(Theme.LIGHT, 2f, true) { app.relay.games.SeatRow((0..2).map { SeatChip(it, "Somebody with a very long name $it", "0 home", it == 0) }, listOf("a", "b", "c")) } }
