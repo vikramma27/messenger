@@ -58,9 +58,9 @@ class LeaveAppTest {
         val g = theirs(); rule.runOnUiThread { rule.activity.nav!!.talk(g) }; rule.see("3 members · Encrypted")
         rule.work { other.e.chats.removePerson(g, app.phone.id); until("out") { e.dao.chat(g)?.left == true } }
         rule.see("Not a member any more"); rule.shot("out-chat")
-        assertTrue("the chat: ${rule.words()}", rule.words().none { "2 members" in it || "3 members" in it })
+        assertTrue("the chat: ${rule.words()}", rule.words().let { "2 members" !in it && "3 members" !in it })
         rule.runOnUiThread { rule.activity.nav!!.home(); rule.activity.nav!!.go(Page.Info(g)) }; rule.see("Not a member any more"); rule.shot("out-info")
-        assertTrue("its page: ${rule.words()}", rule.words().none { "2 members" in it.lowercase() || "3 members" in it.lowercase() })
+        assertTrue("its page: ${rule.words()}", rule.words().lowercase().let { "2 members" !in it && "3 members" !in it })
     }
 
     @Test fun toldToEverybody() {
@@ -91,7 +91,7 @@ class LeaveAppTest {
         val id = "guest-9".padEnd(26, 'x')
         rule.work { e.tx { put(Contact(id, "Player", "player_one", bond = Bond.FRIEND, seenAt = e.now() - 60_000)) } }
         rule.runOnUiThread { rule.activity.nav!!.home(); rule.activity.nav!!.go(Page.Info(id)) }; rule.see("last here"); rule.shot("under-a-name")
-        assertTrue("the line is cut: ${rule.words().filter { "last here" in it }}", rule.uncut("last here"))
+        assertTrue("the line is cut: ${rule.words()}", rule.uncut("last here"))
     }
     @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun onTheNarrowestPhone() = looks("small")
     @Config(qualifiers = "w320dp-h568dp-xhdpi", fontScale = 2f) @Test fun onTheNarrowestPhoneWithTheLargestText() = looks("small-large")
