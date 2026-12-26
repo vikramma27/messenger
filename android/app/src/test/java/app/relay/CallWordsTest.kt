@@ -392,7 +392,7 @@ class CallWordsTest {
     /** The page says how large each picture is, and that none is seen while it is covered. */
     @Test fun thePageSaysWhatItShows() {
         val c = many(3, true); val out = java.util.concurrent.CopyOnWriteArrayList<String>()
-        bench.graph.outside.post = { to, x -> if (x.what == "seen") out += to.single() + " " + x.sdp }
+        (bench.graph as BenchGraph).outside.post = { to, x -> if (x.what == "seen") out += to.single() + " " + x.sdp }
         show(c)
         rule.waitUntil(10_000) { rule.waitForIdle(); out.size >= 2 }
         assertEquals("one films nothing", setOf("player0", "player2"), out.map { it.substringBefore(' ') }.toSet())

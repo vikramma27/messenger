@@ -925,7 +925,7 @@ class CallTest {
         a.ring(b.phone.id, false)
         wait("ringing") { b.call?.stage == Stage.ASKING }
         b.calls.answer(false)
-        pass("both hear each other", 25, real = 100) { a.call?.stage == Stage.ON && b.call?.stage == Stage.ON }
+        pass("both hear each other", 100, 250, 50) { a.call?.stage == Stage.ON && b.call?.stage == Stage.ON }
         for (s in listOf(a, b)) assertTrue("asked once at most, and never before it was needed: ${s.graph.outside.asked}", s.graph.outside.asked.first() == false && s.graph.outside.asked.count { it } <= 1)
         val s = if (a.call!!.reserve) a else b
         assertTrue(s.call!!.reserve)
@@ -943,7 +943,7 @@ class CallTest {
         a.ring(b.phone.id, true)
         wait("ringing") { b.call?.stage == Stage.ASKING }
         b.calls.answer(true)
-        pass("both hear each other", 25, real = 100) { a.call?.stage == Stage.ON && b.call?.stage == Stage.ON }
+        pass("both hear each other", 100, 250, 50) { a.call?.stage == Stage.ON && b.call?.stage == Stage.ON }
     }
 
     /** It goes on with the voices, both are told why, and no picture goes over the small relay. */
