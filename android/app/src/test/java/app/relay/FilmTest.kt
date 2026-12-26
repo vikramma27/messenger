@@ -22,6 +22,7 @@ import app.relay.core.join
 import app.relay.core.until
 import app.relay.ui.Dawns
 import app.relay.ui.Daylight
+import app.relay.ui.Met
 import app.relay.ui.Page
 import app.relay.ui.Spot
 import com.github.takahirom.roborazzi.captureScreenRoboImage
@@ -178,7 +179,7 @@ class FilmTest {
             rule.runOnUiThread { nav.home(); nav.tab = Spot.CHATS }; pass(1_500)
             touch("Search"); pass(1_500); rule.write("Search", "o"); moments("7-search-$t", 180, 260, 360, 520, 900)
             rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; pass(1_000)
-            rule.runOnUiThread { nav.met = app.relay.ui.Met(others[0].id, app.phone.id, "Contact", "Local User") }; moments("7-met-$t", 80, 200, 340, 480, 640, 800, 1_000, 1_250)
+            rule.runOnUiThread { nav.met = Met(others[0].id, app.phone.id, "Contact", "Local User") }; moments("7-met-$t", 80, 200, 340, 480, 640, 800, 1_000, 1_250)
             pass(1_000)
         }
         // The service goes away and comes back.

@@ -17,6 +17,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
+import app.relay.core.Bond
 import app.relay.core.CallEnd
 import app.relay.core.CallRow
 import app.relay.core.Online
@@ -29,6 +30,7 @@ import app.relay.core.until
 import app.relay.ui.Dawns
 import app.relay.ui.Daylight
 import app.relay.ui.Film
+import app.relay.ui.Met
 import app.relay.ui.Page
 import app.relay.ui.Spot
 import app.relay.ui.spanOf
@@ -192,11 +194,11 @@ class PlacesTest {
         begin(); moving(); touch("Search"); pass(600); rule.write("Search", "Contact"); rule.waitUntil(20_000) { pass(16); there("Bring both books") }; pass(48); touch("Bring both books"); pass(32); assertTrue(top() is Page.Talk)
     }
     @Test fun aMeetingTakesNoTouchAndGoesByItself() {
-        begin(); moving(); rule.runOnUiThread { nav.met = app.relay.ui.Met(other.id, app.phone.id, "Contact", "Local User") }; pass(300); touch("Calls"); pass(16); assertEquals(Spot.CALLS, nav.tab); pass(2_000); assertEquals("gone", null, nav.met)
+        begin(); moving(); rule.runOnUiThread { nav.met = Met(other.id, app.phone.id, "Contact", "Local User") }; pass(300); touch("Calls"); pass(16); assertEquals(Spot.CALLS, nav.tab); pass(2_000); assertEquals("gone", null, nav.met)
     }
     @Test fun aRequestThatIsAcceptedIsAMeeting() {
-        begin(false); other = rule.work { relay.join("Contact", "contact_one") }; rule.work { other.e.chats.ask(app.phone.id, "Local User", "local_user"); until("asked") { e.tx { contact(other.id) }?.bond == app.relay.core.Bond.ASKING } }
-        go(Page.Asked); rule.tap("Accept"); rule.holds("a friend") { runCatching { rule.work { e.tx { contact(other.id) }?.bond == app.relay.core.Bond.FRIEND } }.getOrDefault(false) }
+        begin(false); other = rule.work { relay.join("Contact", "contact_one") }; rule.work { other.e.chats.ask(app.phone.id, "Local User", "local_user"); until("asked") { e.tx { contact(other.id) }?.bond == Bond.ASKING } }
+        go(Page.Asked); rule.tap("Accept"); rule.holds("a friend") { runCatching { rule.work { e.tx { contact(other.id) }?.bond == Bond.FRIEND } }.getOrDefault(false) }
     }
 
     // ---- repaired on the way
