@@ -51,6 +51,7 @@ class Between : Cables {
             val o = other ?: return false
             if (closed) return false
             if (dead || o.closed) return this.b.silent || dead
+            if (this.b.silent && b[0] == 0.toByte() && "\"bye\"" in b.decodeToString()) return true // said right before the end, it goes down with the line
             var x = b
             if (b[0] == 1.toByte()) {
                 if (this.b.slow > 0) Thread.sleep(this.b.slow)

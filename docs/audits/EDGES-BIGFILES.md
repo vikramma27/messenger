@@ -1,6 +1,6 @@
 # Edge cases: room on the phone, and large files from phone to phone (27 December 2026)
 
-The clearing (`core/Space.kt`), the copy it relies on (`core/Attic.kt`), the page (`ui/RoomPage.kt`); the way from phone to phone (`core/Straight.kt`), its line (`work/RtcCables.kt`), what a chat says about it (`ui/FarPart.kt`). The largest file is 250 MB: the size these tests cover.
+The clearing (`core/Space.kt`), the copy it relies on (`core/Attic.kt`), the page (`ui/RoomPage.kt`); the way from phone to phone (`core/Straight.kt`), its line (`work/RtcCables.kt`), what a chat says about it (`ui/FarPart.kt`). The largest file is 2 GB: the size these tests cover.
 
 | Case | What happens now | Verdict | What was done |
 |---|---|---|---|
@@ -22,7 +22,15 @@ The clearing (`core/Space.kt`), the copy it relies on (`core/Attic.kt`), the pag
 | A copy an older version made | what nobody needs there is tidied once, nothing else | new | `SpaceTest.whatAnOlderVersionLeftThereIsTidiedOnce` |
 | Files picked by hand that are not in the Drive | a second question; "Keep" is the safe answer | new | `RoomPageTest.whatIsPickedByHandNeedsASecondWordWhenItIsNotInTheDrive` |
 | Clearing with a real Google account | the same rules, by the size and the fingerprint Google itself tells | new | PHONE: needs a person signed in to Google; the answers of Google are played back in `DriveTest` |
-| The line breaks in the middle of a large file | it goes on at the last whole piece | new | `StraightTest.whatBreaksOffGoesOnWhereItStopped`, two:far |
+| The line breaks in the middle of a large file | it goes on at the very byte; after the phone itself went off, at the last whole piece | new | `StraightTest.whatBreaksOffGoesOnWhereItStopped`, two:far |
+| A weak line breaks near the beginning, again and again | what went counts, not what was asked for: the file comes whole on the same day | repaired | `StraightTest.aLineThatBreaksTwelveTimesStillBringsTheFileToday` |
+| Much of what such a line was given is lost with it | of that only a little counts as given | repaired | `StraightTest.whatIsLostOnTheWayIsNotCountedAsGiven` |
+| Somebody fetches the same file over and over | five times the whole file a day, then nothing until the next day | new | `StraightTest.nobodyDrawsTheWholeFileAgainAndAgain` |
+| A line is closed, or the network under it is gone, and the other phone hears nothing of it | the words through the service say it: held back, going on, a new network; nobody sits before a dead line until its time is up | repaired | `StraightTest.aHoldAndItsEndAreHeardAlsoWhenTheLineJustFallsSilent`, `StraightTest.aDeadLineIsLeftAsSoonAsThereIsANewNetwork` |
+| "Here" comes in the pause after a break | it goes on at once | repaired | `StraightTest.aWordThatComesInThePauseIsNotLost` |
+| The other phone lets it go on while this one is away for long | asked again with the next line to the service | repaired | `StraightTest.whoWasAwayWhenItWasLetGoAsksAgain` |
+| All of it had come, and the app is ended before it was compared | compared then, not fetched a second time | repaired | `StraightTest.whatCameWholeIsComparedAndNotFetchedAgain` |
+| A changed app at the other end sends without end | above 16 MB that nobody has taken yet the line is given up | repaired | `StraightTest.aLineThatIsFloodedIsGivenUp` |
 | The app is ended in the middle | the same, after it was opened or woken | new | `StraightTest.anAppEndedInTheMiddleGoesOnAfterwards`, two:far |
 | The other phone is off | "Waits for the other phone"; it comes when both are online, within 14 days without another question | new | `StraightTest.itWaitsForThePhoneThatIsAwayAndForTheAppThatWasEnded` |
 | A byte arrives wrong | found by the fingerprint; only that piece comes again | new | `StraightTest.aWrongByteIsFoundAndOnlyItsPieceIsFetchedAgain` |
