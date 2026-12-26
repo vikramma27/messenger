@@ -445,19 +445,20 @@ internal fun Finished(t: Table, names: List<String>, busy: Boolean, ask: () -> U
         return
     }
     // The banner says who won, or that nobody did. The card never says it again: it has the places and the score between people, else it is only the way on.
-    val ranked = t.kind != "beads" && !t.fourWords && (t.seats?.size ?: 0) > 1
-    if (!ranked && heads.isEmpty()) return Column(Modifier.widthIn(max = 640.dp).fillMaxWidth(), Arrangement.spacedBy(8.dp)) { AnotherRound(t, names, host, busy, ask, again) }
+    val places = result.ints("places")
+    val rows = t.game?.objs("players").orEmpty()
+    val all = if (t.kind == "beads" || t.fourWords || (t.seats?.size ?: 0) < 2) emptyList() else result.ints("ranks").mapIndexed { at, seat ->
+        val place = (places.getOrNull(seat) ?: (at + 1)) - 1
+        val score = scores.getOrNull(seat)?.let { " · " + scoreWords(t.kind, it) }
+            ?: rows.getOrNull(seat)?.takeIf { t.kind == "words" }?.let { p -> val n = p.int("used"); " · " + when { p.flag("out") -> "left"; !p.flag("found") -> "not found"; n == 1 -> "one guess"; n > 6 -> "$n guesses, in extra time"; else -> "$n guesses" } } ?: ""
+        "${place + 1}. ${nameAt(names, seat)}$score"
+    }
+    val ranked = all.takeIf { l -> l.size > 2 || l.any { " · " in it } }.orEmpty() // of two, their names alone say no more than the banner
+    if (ranked.isEmpty() && heads.isEmpty()) return Column(Modifier.widthIn(max = 640.dp).fillMaxWidth(), Arrangement.spacedBy(8.dp)) { AnotherRound(t, names, host, busy, ask, again) }
     Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().clip(Shape.l).background(Ui.c.surface).padding(16.dp), Arrangement.spacedBy(6.dp)) {
-        val places = result.ints("places")
-        val rows = t.game?.objs("players").orEmpty()
-        if (ranked) result.ints("ranks").forEachIndexed { at, seat ->
-            val place = (places.getOrNull(seat) ?: (at + 1)) - 1
-            val score = scores.getOrNull(seat)?.let { " · " + scoreWords(t.kind, it) }
-                ?: rows.getOrNull(seat)?.takeIf { t.kind == "words" }?.let { p -> val n = p.int("used"); " · " + when { p.flag("out") -> "left"; !p.flag("found") -> "not found"; n == 1 -> "one guess"; n > 6 -> "$n guesses, in extra time"; else -> "$n guesses" } } ?: ""
-            Say("${place + 1}. ${nameAt(names, seat)}$score", Type.body)
-        }
+        ranked.forEach { Say(it, Type.body) }
         if (heads.isNotEmpty()) {
-            Say("Head to head", Type.titleSmall, Modifier.padding(top = if (ranked) 8.dp else 0.dp))
+            Say("Head to head", Type.titleSmall, Modifier.padding(top = if (ranked.isEmpty()) 0.dp else 8.dp))
             heads.forEach { (them, s) -> ScoreLine(t.kind, them, s, 0.dp) }
         }
         AnotherRound(t, names, host, busy, ask, again)
