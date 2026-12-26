@@ -5,6 +5,7 @@ import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -43,6 +44,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -158,19 +160,30 @@ internal fun Modifier.unrolls(): Modifier {
     }
 }
 
+/** What is scrolled by [s] fades into the [cloth] where more of it follows, above or below: a line cut in half looks like a mistake, a fading one like a way on. */
+private fun Modifier.goesOn(s: ScrollState, cloth: Color) = drawWithContent {
+    drawContent()
+    val most = s.maxValue; if (most == 0 || most == Int.MAX_VALUE) return@drawWithContent
+    val h = 26.dp.toPx(); val none = cloth.copy(alpha = 0f); val side = 12.dp.toPx(); val room = Size(size.width - 2 * side, h) // the seam along the edges stays
+    if (s.value < most) drawRect(Brush.verticalGradient(listOf(none, cloth), size.height - h, size.height), Offset(side, size.height - h), room, alpha = ((most - s.value) / h).coerceAtMost(1f))
+    if (s.value > 0) drawRect(Brush.verticalGradient(listOf(cloth, none), 0f, h), Offset(side, 0f), room, alpha = (s.value / h).coerceAtMost(1f))
+}
+
 private val TOP = 26.dp
 /** The edge along which a sheet is torn, for this size of it. */
 private class RipEdge { var edge: Path? = null; var size = Size.Zero; var y = 0f }
 
 /**
  * A question on a cloth in the middle of the page. [danger]: red threads, and a seam to tear it at. [buttons] gets the way to say yes: it tears
- * the cloth first where there is something to tear, and answers once, however often it is touched.
+ * the cloth first where there is something to tear, and answers once, however often it is touched. Where there is little room, on a phone that lies
+ * down or with large letters, the cloth takes more of the page and the title goes with the words; what goes on below fades out at the seam.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun Hanging(title: String, danger: Boolean, onNo: () -> Unit, onYes: () -> Unit, body: @Composable ColumnScope.() -> Unit, buttons: @Composable (yes: () -> Unit) -> Unit) {
     val no by rememberUpdatedState(onNo); val yes by rememberUpdatedState(onYes)
     val said = remember { booleanArrayOf(false, false) } // yes was said; yes was done
+    val lies = low(); val tight = lies || (LocalLetters.current ?: LocalDensity.current.fontScale) >= 1.4f
     Dialog({ if (!said[0]) no() }, DialogProperties(usePlatformDefaultWidth = false)) {
         val c = Ui.c; val still = Ui.still; val d = rememberDrop(); val scope = rememberCoroutineScope(); val tap = haptics()
         val thread = if (danger) c.danger else (LocalDye.current?.solid ?: c.lineStrong)
@@ -186,9 +199,9 @@ internal fun Hanging(title: String, danger: Boolean, onNo: () -> Unit, onYes: ()
             scope.launch { rip.animateTo(1f, tween((190 * (1 - rip.value)).toInt().coerceAtLeast(30))); fall.animateTo(1f, tween(110, easing = LinearEasing)); done() }
         }
         DisposableEffect(Unit) { onDispose { if (said[0]) done() } } // the page went while it was being torn: what was said counts
-        Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { if (!said[0]) no() } }.imePadding().padding(horizontal = 24.dp, vertical = 24.dp), Alignment.Center) {
+        Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { if (!said[0]) no() } }.imePadding().padding(horizontal = 24.dp, vertical = if (lies) 12.dp else 24.dp), Alignment.Center) {
             Column(
-                Modifier.widthIn(max = 460.dp).fillMaxWidth().semantics { paneTitle = title }.pointerInput(Unit) { detectTapGestures { } }
+                Modifier.widthIn(max = if (lies) 600.dp else 460.dp).fillMaxWidth().semantics { paneTitle = title }.pointerInput(Unit) { detectTapGestures { } }
                     .onPlaced { if (it.isAttached) way = it.positionInRoot().y + it.size.height }
                     .graphicsLayer { translationY = -way * d.above(); rotationZ = d.swing(); transformOrigin = TransformOrigin(0.5f, -1f) }
                     .drawWithContent {
@@ -212,8 +225,12 @@ internal fun Hanging(title: String, danger: Boolean, onNo: () -> Unit, onYes: ()
                         drawPath(i, thread, 0.85f, Stroke(1.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round, pathEffect = seam()))
                     }.padding(top = TOP, bottom = 14.dp),
             ) {
-                Say(title, Type.title, Modifier.padding(horizontal = 24.dp).semantics { heading() })
-                Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 10.dp), Arrangement.spacedBy(12.dp), content = body)
+                val words = rememberScrollState()
+                if (!tight) Say(title, Type.title, Modifier.padding(horizontal = 24.dp).semantics { heading() })
+                Column(Modifier.weight(1f, false).goesOn(words, c.surface).verticalScroll(words).padding(start = 24.dp, end = 24.dp, top = if (tight) 0.dp else 12.dp, bottom = 10.dp), Arrangement.spacedBy(12.dp)) {
+                    if (tight) Say(title, Type.title, Modifier.semantics { heading() })
+                    body()
+                }
                 if (danger) Box(Modifier.fillMaxWidth().height(34.dp).onPlaced { seamY = pad + it.positionInParent().y + it.size.height / 2 }.clearAndSetSemantics { }.then(if (still) Modifier else Modifier.pointerInput(Unit) {
                     detectHorizontalDragGestures(onDragEnd = { if (rip.value > 0.6f) tear() else scope.launch { rip.animateTo(0f, Motion.tie()) } }, onDragCancel = { if (!said[0]) scope.launch { rip.animateTo(0f, Motion.soft()) } }) { ch, _ -> ch.consume(); if (!said[0]) { val to = (ch.position.x / size.width).coerceIn(0f, 1f); scope.launch { rip.snapTo(to) } } }
                 }).drawBehind {

@@ -54,7 +54,7 @@ class LeaveAppTest {
     private fun Phone.notices(g: String) = e.dao.latest(g, 100).count { """"left"""" in it.message.extra }
 
     @Test fun quietlyIsWhatIsOffered() {
-        val g = theirs(); ask(g); rule.see("Leave quietly"); rule.see("Only the admins see a line"); rule.shot("leave-ask"); assertEquals(emptyList<String>(), rule.stumbles())
+        val g = theirs(); ask(g); rule.see("Leave quietly"); rule.see("Only admins see a line"); rule.shot("leave-ask"); assertEquals(emptyList<String>(), rule.stumbles())
         rule.tap("Leave")
         rule.work { until("the others know") { listOf(other, third).all { app.phone.id !in it.e.dao.members(g) } } }
         assertEquals("the admin has a line, the member has none", 1 to 0, other.notices(g) to third.notices(g))
@@ -91,7 +91,10 @@ class LeaveAppTest {
     private fun looks(name: String) {
         val g = theirs()
         for ((n, t) in listOf("day" to Theme.LIGHT, "night" to Theme.DARK)) {
-            rule.work { e.save { it.copy(theme = t) } }; ask(g); rule.shot("leave-$name-$n"); assertEquals(emptyList<String>(), rule.stumbles()); rule.tap("Cancel")
+            rule.work { e.save { it.copy(theme = t) } }; ask(g); rule.shot("leave-$name-$n"); assertEquals(emptyList<String>(), rule.stumbles())
+            // The words themselves, not the empty edge below the switch. With the largest letters on the smallest phone one scrolls: [QuestionsTest].
+            val words = rule.onAllNodes(hasText("older apps may tell everybody", substring = true), useUnmergedTree = true).fetchSemanticsNodes()
+            if (name != "small-large") assertTrue("what it means is in sight without scrolling", words.any { it.size.height > 0 && it.boundsInRoot.height >= it.size.height - 1 }); rule.tap("Cancel")
         }
     }
     /** The line under a name says since when somebody was not here: read to its end, also with the largest letters. */

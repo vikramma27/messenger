@@ -31,7 +31,7 @@ internal fun LeaveAsk(title: String, choice: Boolean, onNo: () -> Unit, onLeave:
         // Where the room is scarce the words are more useful than the picture. The switch begins where the question begins.
         Column(Modifier.outBy(20.dp)) {
             if (!low() && LocalDensity.current.fontScale < 1.4f) Threads(quiet, Modifier.padding(horizontal = 20.dp))
-            Toggle("Leave quietly", if (quiet) "Only the admins see a line in the chat. You are missing in the list of members, and an older app may still show the line to everybody." else "Everybody sees a line in the chat.", quiet) { quiet = it }
+            Toggle("Leave quietly", if (quiet) "Only admins see a line in the chat. The list of members shows it, and older apps may tell everybody." else "Everybody sees a line in the chat.", quiet) { quiet = it }
         }
     })) { onLeave(choice && quiet) }
 }
