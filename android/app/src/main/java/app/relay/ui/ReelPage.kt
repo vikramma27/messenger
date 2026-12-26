@@ -193,7 +193,7 @@ private fun rememberTime(p: Playback): () -> Long {
 }
 
 @Composable
-private fun dyesOf(l: Loud): List<Color> { val own = ownThread(); return l.people.map { if (it.id == Tape.ME) own else dyeOf(it.id).solid } }
+private fun dyesOf(l: Loud, light: Float = 0f): List<Color> { val own = ownThread(); val all = l.people.map { val d = if (it.id == Tape.ME) own else dyeOf(it.id).solid; if (light > 0f) androidx.compose.ui.graphics.lerp(d, Color.White, light) else d }; return remember(all) { all } }
 
 /** Who was in the call. The ring round a face is their thread: it opens as wide as they are loud at this moment. */
 @Composable
@@ -259,7 +259,7 @@ private fun RunningThread(o: Listen.Open, modifier: Modifier) {
 /** The whole call at once: heard is dyed, to come is pale. A touch jumps there. When the page opens the reel rolls across and leaves the thread behind it. */
 @Composable
 private fun WholeThread(o: Listen.Open, modifier: Modifier, film: Boolean = false) {
-    val p = o.play; val time = rememberTime(p); val still = Ui.still; val dyes = dyesOf(o.loud).let { if (film) it.map { d -> androidx.compose.ui.graphics.lerp(d, Color.White, 0.25f) } else it }
+    val p = o.play; val time = rememberTime(p); val still = Ui.still; val dyes = dyesOf(o.loud, if (film) 0.25f else 0f)
     val quiet = if (film) Color.White.copy(alpha = 0.6f) else Ui.c.lineStrong; val ink = if (film) Color.White else Ui.c.text; val ground = if (film) Color.Black else Ui.c.bg; val wood = Ui.c.lineStrong; val dye = dyeOf(o.r.chat).solid
     val roll = remember { Animatable(if (still || film) 1f else 0f) }
     LaunchedEffect(Unit) { if (roll.value < 1f) roll.animateTo(1f, tween(900, easing = LinearEasing)) }
@@ -289,9 +289,13 @@ private fun WholeThread(o: Listen.Open, modifier: Modifier, film: Boolean = fals
                 if (roll.value > 0.3f) { drawLine(ground, Offset(x, y - most * 0.8f), Offset(x, y + most * 0.8f), 7.dp.toPx(), StrokeCap.Round); drawLine(ink, Offset(x, y - most * 0.8f), Offset(x, y + most * 0.8f), 3.dp.toPx(), StrokeCap.Round); drawCircle(ink, (if (held >= 0f) 8 else 6).dp.toPx(), Offset(x, y)) }
             }
         })
-        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { Say(length(if (held >= 0f) (held * long).toLong() else p.at), Type.meta, color = if (film) Color.White else Ui.c.text2); Say(length(long), Type.meta, color = if (film) Color.White else Ui.c.text2) }
+        Times(p, { held }, long, if (film) Color.White else Ui.c.text2)
     }
 }
+
+/** By itself, so that the clock running on does not have the thread above it sewn anew. */
+@Composable
+private fun Times(p: Playback, held: () -> Float, long: Long, ink: Color) = Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { val h = held(); Say(length(if (h >= 0f) (h * long).toLong() else p.at), Type.meta, color = ink); Say(length(long), Type.meta, color = ink) }
 
 @Composable
 private fun Keys(o: Listen.Open, listen: Listen) {

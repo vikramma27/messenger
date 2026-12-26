@@ -91,12 +91,12 @@ class ReelPagesTest {
     private fun theme(t: Int) { rule.work { e.save { it.copy(theme = t) } }; rule.waitForIdle() }
     private fun both(name: String) { theme(Theme.LIGHT); rule.shot("$name-day"); theme(Theme.DARK); rule.shot("$name-night"); theme(Theme.LIGHT) }
 
-    @Test fun anEmptyPlaceSaysWhatItIsFor() { list(); rule.see("No recordings yet"); assertEquals(emptyList<String>(), rule.stumbles()); both("reel-empty"); rule.tap("Choose what to record"); rule.see("Video calls") }
+    @Test fun anEmptyPlaceSaysWhatItIsFor() { list(); rule.see("No recordings yet"); assertEquals(emptyList<String>(), rule.stumbles()); both("reel-empty"); rule.tap("Choose what to record"); rule.see("VIDEO CALLS") }
 
     @Test fun theListAndWhatOneCanDoInIt() {
         fill(); list(); rule.see("Plans for the garden"); rule.see("5 recordings"); rule.see("Only this installation can open them"); both("reel-list"); assertEquals(emptyList<String>(), rule.stumbles())
         rule.tap("By person"); rule.shot("reel-people"); rule.tap("By month")
-        rule.tap("Starred"); rule.gone("Host"); rule.see("Plans for the garden"); rule.tap("Starred")
+        rule.tap("With a star"); rule.gone("Host"); rule.see("Plans for the garden"); rule.tap("With a star")
         rule.tap("Search recordings"); rule.write("A name or a note", "bench"); rule.see("Plans for the garden"); rule.gone("Host"); rule.shot("reel-search"); rule.write("A name or a note", "zzz"); rule.see("Nothing found"); rule.shot("reel-nothing")
     }
 
@@ -120,7 +120,7 @@ class ReelPagesTest {
 
     @Test fun nameNoteAndStar() {
         val r = fill()[1]; play(r); rule.tap("Star"); rule.holds("starred") { rows().single { it.id == r.id }.star }; rule.tap("More"); rule.tap("Name and note"); rule.write("Name", "Tickets"); rule.write("Note", "Friday, two seats"); rule.shot("reel-name"); rule.tap("Save")
-        rule.see("Tickets"); rule.see("Friday, two seats"); rule.work { graph.tape.open(rows().single { it.id == r.id })!!.use { x -> assertEquals("Tickets", x.meta!!.name); assertEquals("Friday, two seats", x.meta!!.note); assertTrue(x.meta!!.star) } }
+        rule.see("Tickets"); rule.see("Friday, two seats"); val now = rows().single { it.id == r.id }; rule.work { graph.tape.open(now)!!.use { x -> assertEquals("Tickets", x.meta!!.name); assertEquals("Friday, two seats", x.meta!!.note); assertTrue(x.meta!!.star) } }
     }
 
     @Test fun thePlayerOfAVideoCall() { val r = fill()[0]; play(r); rule.see("Large picture"); both("reel-film"); rule.tap("Large picture"); rule.see("Back"); rule.shot("reel-large"); assertEquals(emptyList<String>(), rule.stumbles()) }
@@ -128,7 +128,7 @@ class ReelPagesTest {
     @Test fun aFileThatIsGoneSaysSo() { val r = fill()[1]; File(r.uri).delete(); rule.runOnUiThread { nav.go(Page.Recorded(r.id)) }; rule.see("no longer in its folder"); rule.shot("reel-gone"); assertEquals(RecordingState.GONE, rows().single { it.id == r.id }.state) }
 
     @Test fun whoeverSwitchesItOnReadsTheCardOnce() {
-        rule.runOnUiThread { nav.go(Page.Settings("recording")) }; rule.see("Voice calls"); both("reel-choices"); rule.tap("Every call"); rule.shot("reel-card"); assertEquals("not before the card was read", Recorded.NEVER, e.settings.value.recordVoice)
+        rule.runOnUiThread { nav.go(Page.Settings("recording")) }; rule.see("VOICE CALLS"); both("reel-choices"); rule.tap("Every call"); rule.shot("reel-card"); assertEquals("not before the card was read", Recorded.NEVER, e.settings.value.recordVoice)
     }
 
     /** While it plays, sixty times a second, the thread is only moved: what is sewn stays sewn, and nothing heavy is given to the phone. */

@@ -227,8 +227,8 @@ class Reel private constructor(private val ch: Disk, private val key: ByteArray,
                 val x = if (kind !in KINDS || s != seq || n < 28 || n > MOST || at + HEAD + n > ch.size()) null
                     else if (kind == KEY) KEYED else runCatching { record(ch, key, id, at, s, kind) }.getOrNull()
                 if (x == null) { // damaged: is there anything whole after it?
+                    val on = resume(ch, key, id, at + 1, seq) ?: break // nothing: only the end is torn, as after every kill
                     lost++
-                    val on = resume(ch, key, id, at + 1, seq) ?: break
                     at = on.first; seq = on.second; continue
                 }
                 try {
@@ -249,7 +249,7 @@ class Reel private constructor(private val ch: Disk, private val key: ByteArray,
             val i = pen.at to pen.seq; pen.put(INDEX, indexed(tracks.values.toList(), pieces))
             val w = pen.at to pen.seq; pen.put(META, json.encodeToString(Meta.serializer(), whole).encodeToByteArray())
             pen.end(i, w); ch.sync()
-            return Reel(ch, key, id).apply { this.tracks = tracks.values.toList(); this.pieces = pieces; this.meta = whole; damaged = if (good < at) 0 else maxOf(0, lost - 1) }
+            return Reel(ch, key, id).apply { this.tracks = tracks.values.toList(); this.pieces = pieces; this.meta = whole; damaged = lost }
         }
         private val KEYED = ByteArray(0)
 

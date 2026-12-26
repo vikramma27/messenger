@@ -118,7 +118,7 @@ class Mixer {
         internal const val MOST = 0.005
 
         /** Two people who speak at once may be louder than a sample can hold: bent softly, never cut off. */
-        fun soft(x: Float): Float { val a = abs(x); if (a <= 0.7f) return x; val y = 0.7f + 0.3f * Math.tanh(((a - 0.7f) / 0.3f).toDouble()).toFloat(); return if (x < 0) -y else y }
+        fun soft(x: Float): Float { val a = abs(x); if (a <= 0.7f) return x; val u = (a - 0.7f) / 0.3f; val y = 0.7f + 0.3f * u / (1 + u); return if (x < 0) -y else y }
 
         /** 0 is silence, 127 as loud as it gets, in between as the ear hears it (60 dB). */
         fun level(rms: Double): Byte = if (rms < 1e-3) 0 else ((1 + Math.log10(rms) / 3) * 127).toInt().coerceIn(0, 127).toByte()

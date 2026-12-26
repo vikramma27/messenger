@@ -152,7 +152,7 @@ fun ReelsPage(chat: String?) {
             if (words != null) item("find") { Field(words.orEmpty(), { words = it }, "", Modifier.padding(horizontal = 16.dp, vertical = 4.dp), hint = "A name or a note") }
             if (!done.isNullOrEmpty()) {
                 if (!keyed) item("key") { Nudge(R.drawable.ic_key, "Only this installation can open them", "Without a recovery key they are lost when the app is removed. Make one under Backup.") { nav.go(Page.Backup) } }
-                item("chips") { Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp), Arrangement.spacedBy(8.dp)) { Chip("By month", !people) { people = false }; if (chat == null) Chip("By person", people) { people = true }; Chip("Starred", starred) { starred = !starred } } }
+                item("chips") { Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp), Arrangement.spacedBy(8.dp)) { Chip("By month", !people) { people = false }; if (chat == null) Chip("By person", people) { people = true }; Chip("With a star", starred) { starred = !starred } } }
             }
             when {
                 done == null || list == null -> item("wait") { Skeleton(4) }
