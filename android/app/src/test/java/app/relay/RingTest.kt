@@ -99,8 +99,8 @@ class RingTest {
             val all = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text), true).fetchSemanticsNodes().flatMap { it.config[SemanticsProperties.Text].map { t -> t.text } }
             assertTrue("$why: $n is not among $all", n in all)
         }
-        // One frame more: what a wait wrote outside of a frame is drawn in the next one.
-        fun go(ms: Long) { rule.mainClock.advanceTimeBy(ms); rule.waitForIdle(); rule.mainClock.advanceTimeByFrame(); rule.waitForIdle() }
+        // Frame by frame, as on a phone: in one leap of three seconds the screen hears of all the ticks only at its end.
+        fun go(ms: Long) { val end = rule.mainClock.currentTime + ms; while (rule.mainClock.currentTime < end) { rule.mainClock.advanceTimeByFrame(); rule.waitForIdle() } }
         go(100); shows("15", "the turn begins")
         go(12_400); shows("3", "three seconds are left")
         now = ClockNow(15_000, 15_000 + 6_000, mineNext, if (mineNext) "You" else "Contact") // the shot takes six seconds to be seen, then a whole turn
