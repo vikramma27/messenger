@@ -178,7 +178,7 @@ class ChatFilmTest : FilmBench() {
     private fun fates(dark: Boolean) {
         filled(); open(dark)
         val asks = rule.work { stored("Shall I") }; val train = rule.work { stored("Yes!") }
-        rule.mainClock.autoAdvance = false
+        rule.mainClock.autoAdvance = false; frames(160)
         rule.work { e.chats.edit(train, "Yes! I take the late train, there is more room in it.", emptyList()) }
         waits("changed") { there("late train") }
         film("5-edit-${side(dark)}", 80, 208, 352, 640)

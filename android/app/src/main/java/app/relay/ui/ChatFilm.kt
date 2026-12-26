@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -142,7 +143,8 @@ class Theatre internal constructor(private val context: GraphicsContext) {
             if (a.ended(at)) { acts.remove(a); a.over(this) } else a.step(this, at)
         }
     }
-    internal fun age(a: Act) = if (a.from < 0) 0f else (now - a.from).toFloat()
+    /** The time is asked for even before the act has begun: what is drawn then must be drawn again when it runs. */
+    internal fun age(a: Act): Float { val t = now; return if (a.from < 0) 0f else (t - a.from).toFloat() }
     internal fun draw(d: DrawScope) { acts.forEach { a -> with(a) { d.draw(this@Theatre, age(this)) } } }
     internal fun close() { acts.toList().forEach { it.over(this) }; acts.clear() }
     internal fun free(l: GraphicsLayer) { cloths.values.forEach { it.lent -= l }; if (!l.isReleased) context.releaseGraphicsLayer(l) }
@@ -289,12 +291,22 @@ internal fun piece(s: Size, r: Float, tie: Float, mine: Boolean, at: Offset = Of
     addRoundRect(RoundRect(Rect(at, s), if (mine) big else small, if (mine) small else big, big, big))
 }
 
-/** A soft shadow under something that is lifted off the page; no blur, so it costs nothing. */
+/** The shadow of a thing that is [lift] above the page: a wide soft one, and a narrow dark one where it is near. Two fills, whatever its size. */
 internal fun DrawScope.shade(p: Path, lift: Float, strength: Float = 1f) {
-    if (lift <= 0.5f) return
-    // Many faint edges over each other: no single one of them is seen.
-    translate(lift * 0.2f, lift * 0.8f) { for (k in 1..11) drawPath(p, Color.Black, 0.019f * strength * (1.25f - k / 16f), Stroke(lift * 0.17f * k, join = StrokeJoin.Round)); drawPath(p, Color.Black, 0.12f * strength) }
+    if (lift < 0.5f) return
+    // Before Android 9 the graphics chip leaves the softness out: many faint edges over each other instead.
+    if (android.os.Build.VERSION.SDK_INT < 28) return translate(lift * 0.2f, lift * 0.8f) { for (k in 1..11) drawPath(p, Color.Black, 0.019f * strength * (1.25f - k / 16f), style = Stroke(lift * 0.17f * k, join = StrokeJoin.Round)); drawPath(p, Color.Black, 0.12f * strength) }
+    drawIntoCanvas { c ->
+        val v = c.nativeCanvas; val o = p.asAndroidPath()
+        for (near in 0..1) {
+            soft.color = android.graphics.Color.argb((255 * (if (near == 0) 0.30f else 0.13f) * strength).toInt().coerceIn(0, 170), 0, 0, 0)
+            soft.maskFilter = (lift * (if (near == 0) 0.9f else 0.28f)).toInt().coerceIn(1, 160).let { r -> blurs.getOrPut(r) { android.graphics.BlurMaskFilter(r.toFloat(), android.graphics.BlurMaskFilter.Blur.NORMAL) } }
+            val was = v.save(); v.translate(lift * (if (near == 0) 0.2f else 0.05f), lift * (if (near == 0) 0.8f else 0.22f)); v.drawPath(o, soft); v.restoreToCount(was)
+        }
+    }
 }
+private val soft = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+private val blurs = HashMap<Int, android.graphics.BlurMaskFilter>()
 
 /** Yarn that was knitted keeps its curls: from [a] over [b] to [c], the curls [curl] high. */
 internal fun DrawScope.curled(a: Offset, b: Offset, c: Offset, color: Color, w: Float, curl: Float, run: Float, path: Path = Path()) {

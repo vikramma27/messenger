@@ -2,7 +2,7 @@
 The tests look at single moments with a clock that stands still; here the clock runs. Every film lands in OUT as sheets of small pictures,
 25 a second at most. This phone draws without a graphics chip: it shows that things move and where, not how smoothly a real one shows them.
 (The word "media" in the name makes the workflow install ffmpeg.)"""
-import os, subprocess, time
+import os, re, subprocess, time
 import emu, e2e
 from emu import adb, sh, tap, see, find, shot, write
 
@@ -12,7 +12,9 @@ def middle(t):
 def filmed(name, act, seconds=4):
     """Films [act] and lays the pictures side by side."""
     p = subprocess.Popen([emu.SDK + 'platform-tools/adb' + emu.EXE, '-s', emu.SERIAL, 'shell', f'screenrecord --time-limit {seconds + 2} --bit-rate 12000000 /sdcard/film.mp4'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **emu.QUIET)
-    time.sleep(1.5); act(); p.wait(timeout=60); time.sleep(1)
+    time.sleep(1.5); sh(f'dumpsys gfxinfo {A} reset', ok=False); act(); p.wait(timeout=60); time.sleep(1)
+    g = sh(f'dumpsys gfxinfo {A}', ok=False); told = [re.search(k + r': (\S+)', g) for k in ('Total frames rendered', 'Janky frames', '50th percentile', '90th percentile', '99th percentile')]
+    print('  ', name, 'frames, missed, half, most and nearly all of them within:', *[t.group(1) if t else '?' for t in told], flush=True)
     mp4 = f'{emu.OUT}film-{name}.mp4'; adb('pull', '/sdcard/film.mp4', mp4)
     # only where something changes: the still parts before and after say nothing
     r = subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', mp4, '-vf', 'fps=25,mpdecimate,setpts=N/25/TB,scale=216:-1,tile=8x4:padding=4:color=magenta', '-fps_mode', 'passthrough', f'{emu.OUT}film-{name}-%d.png'], capture_output=True, text=True)
