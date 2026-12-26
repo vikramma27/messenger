@@ -1,5 +1,13 @@
 package app.relay
 
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -7,10 +15,21 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.relay.calls.Call
+import app.relay.calls.CallScreen
+import app.relay.calls.CallStrip
+import app.relay.calls.Place
+import app.relay.calls.RoomActs
+import app.relay.calls.Seat
+import app.relay.calls.Stage
+import app.relay.calls.TableStrip
 import app.relay.core.Phone
 import app.relay.core.Recorded
 import app.relay.core.Recording
@@ -21,14 +40,21 @@ import app.relay.core.befriend
 import app.relay.core.join
 import app.relay.record.Meta
 import app.relay.record.Mp4
+import app.relay.record.Now
 import app.relay.record.Reel
 import app.relay.record.ReelWriter
+import app.relay.record.Taping
 import app.relay.record.Track
 import app.relay.record.Who
 import app.relay.record.fileName
 import app.relay.record.hex
 import app.relay.record.of
+import app.relay.ui.Acts
+import app.relay.ui.AppTheme
+import app.relay.ui.LocalActs
+import app.relay.ui.LocalHaptics
 import app.relay.ui.Page
+import kotlin.math.sin
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -41,7 +67,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
 import java.util.Base64
-import kotlin.math.sin
 
 /** The place "Recordings", its player, and where one chooses what is recorded. Pictures in build/shots/reel-*. */
 @RunWith(RobolectricTestRunner::class)
@@ -129,6 +154,38 @@ class ReelPagesTest {
 
     @Test fun whoeverSwitchesItOnReadsTheCardOnce() {
         rule.runOnUiThread { nav.go(Page.Settings("recording")) }; rule.see("VOICE CALLS"); both("reel-choices"); rule.tap("Every call"); rule.shot("reel-card"); assertEquals("not before the card was read", Recorded.NEVER, e.settings.value.recordVoice)
+    }
+
+    /** The sign of a running recording, where the person who records sees it: on the call's page, over a video, at a table, on the line at the top. Without a recording there is none. */
+    @Test fun theSignWhereverTheCallIsSeen() {
+        val w = ReelWriter(graph.reels.make("sign").disk, Reel.newKey(), null, Meta("c1", guest.id, "Guest", startedAt = e.now()), Reel.newId())
+        val taping = Taping(w, PlainCoder())
+        fun call(film: Boolean) = Call("c1", guest.id, false, film, guest.id, "Guest", null, e.now(), false).also { it.seats += Seat(guest.id, "Guest", null); it.stage = Stage.ON; it.seats[0].place = Place.ON; if (film) { it.camera = true; it.seats[0].device = 1; it.seats[0].camera = true; it.seats[0].picture = "picture of Guest" } }
+        fun signs() = rule.onAllNodes(hasContentDescription("Recording on this phone") or hasContentDescription("The recording rests")).fetchSemanticsNodes(false).map { it.boundsInRoot }
+        var n = 0
+        fun show(theme: Int, scale: Float, c: Call, content: @Composable () -> Unit) {
+            val k = ++n; val acts = Acts(graph, graph.scope); graph.calls.now.value = c
+            rule.runOnUiThread { rule.activity.setContent { AppTheme(theme, scale, true) { CompositionLocalProvider(LocalActs provides acts, LocalHaptics provides false) { androidx.compose.runtime.key(k) { content() } } } } }; rule.waitForIdle()
+        }
+        try {
+            show(Theme.LIGHT, 1f, call(false)) { CallScreen(graph.calls.now.value!!, false, false, {}, {}) }; assertEquals("no recording, no sign", 0, signs().size)
+            for ((name, theme, scale) in listOf(Triple("day", Theme.LIGHT, 1f), Triple("night", Theme.DARK, 1f), Triple("large", Theme.LIGHT, 1.6f))) {
+                val voice = call(false); val film = call(true); graph.tape.now.value = Now("c1", taping)
+                show(theme, scale, voice) { CallScreen(voice, false, false, {}, {}) }; assertEquals(name, 1, signs().size); rule.shot("sign-call-$name")
+                show(theme, scale, film) { CallScreen(film, false, false, {}, {}) }; assertEquals(name, 1, signs().size); rule.shot("sign-film-$name")
+                val with = signs().single(); rule.mainClock.advanceTimeBy(10_000); rule.waitForIdle(); val alone = signs().single(); rule.shot("sign-film-alone-$name")
+                assertTrue("it is small and at the edge: $with $alone", listOf(with, alone).all { it.top < 200 && it.width < 120 })
+                show(theme, scale, voice) { Box(Modifier.width(360.dp).height(40.dp)) { TableStrip(voice, RoomActs(route = {})) } }; assertEquals(name, 1, signs().size); rule.shot("sign-table-$name")
+                show(theme, scale, voice) { Box(Modifier.width(230.dp).height(40.dp)) { TableStrip(voice, RoomActs(route = {})) } }; assertEquals(name, 1, signs().size); rule.shot("sign-table-narrow-$name")
+                show(theme, scale, voice) { Column { CallStrip(graph) } }; assertEquals(name, 1, signs().size); rule.shot("sign-line-$name")
+                voice.held = true; rule.waitForIdle(); assertEquals("on hold it says that it rests", 1, rule.onAllNodes(hasContentDescription("The recording rests")).fetchSemanticsNodes(false).size); rule.shot("sign-held-$name")
+            }
+        } finally { graph.tape.now.value = null; graph.calls.now.value = null }
+    }
+
+    @Test fun whomToRecordOnTheirOwnPage() {
+        rule.runOnUiThread { nav.go(Page.Info(guest.id)) }; rule.see("Guest"); rule.onAllNodes(hasText("Record calls")).onLast().performScrollTo(); rule.shot("reel-person"); rule.tap("Record calls"); rule.see("VOICE CALLS"); rule.shot("reel-person-choice")
+        rule.onAllNodes(hasText("Never")).onFirst().performScrollTo(); rule.tap("Never"); rule.holds("only the voice calls with this person") { e.settings.value.let { it.recordVoiceOf[guest.id] == false && guest.id !in it.recordVideoOf && host.id !in it.recordVoiceOf } }
     }
 
     /** While it plays, sixty times a second, the thread is only moved: what is sewn stays sewn, and nothing heavy is given to the phone. */
