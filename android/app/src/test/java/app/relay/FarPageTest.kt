@@ -1,5 +1,8 @@
 package app.relay
 
+import android.app.Activity
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
@@ -7,7 +10,9 @@ import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import app.relay.core.FileKind
 import app.relay.core.FileRow
@@ -33,7 +38,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowActivity
+import java.io.File
 
 /** What a chat says about a file that goes straight from phone to phone, and what the person can decide about it. The limit is small here. */
 @RunWith(RobolectricTestRunner::class)
@@ -63,6 +71,26 @@ class FarPageTest {
     }
     private fun gives(name: String): String = rule.work { e.chats.send(b.id, "", listOf(e.media.prepare(FileKind.FILE, "application/zip", name) { it.write(bytes) })) }
     private fun row(g: String): FileRow = e.dao.files(g).single()
+
+    /** Holds the message, saves its file, and returns what Android was asked for. */
+    private fun saves(name: String): Int {
+        rule.see(name).performTouchInput { longClick() }; rule.tap("Save to this phone"); rule.gone("Save to this phone")
+        var x: ShadowActivity.IntentForResult? = null
+        rule.holds("Android asks for a place") { generateSequence { shadowOf(rule.activity).nextStartedActivityForResult }.firstOrNull { it.intent.action == Intent.ACTION_CREATE_DOCUMENT }?.let { x = it }; x != null }
+        return x!!.requestCode
+    }
+    private fun chosen(code: Int): File = File(bench.cacheDir, "saved.zip").also { f -> f.delete(); rule.runOnUiThread { rule.activity.activityResultRegistry.dispatchResult(code, Activity.RESULT_OK, Intent().setData(Uri.fromFile(f))) } }
+
+    /** The menu is gone by the time a place was chosen: before, nobody heard the answer, and an empty file stayed there. */
+    @Test fun whatCameIsSavedFromTheMenuOfTheMessage() {
+        enter(); val g = gets("archive.zip"); rule.holds("it came") { row(g).state == FileState.READY }
+        val f = chosen(saves("archive.zip")); rule.holds("it is written") { f.length() == bytes.size.toLong() }; rule.see("Saved"); assertArrayEquals(bytes, f.readBytes())
+    }
+    @Test fun whatIsToBeSavedIsRememberedWhileThePhoneIsTurned() {
+        enter(); val g = gets("archive.zip"); rule.holds("it came") { row(g).state == FileState.READY }
+        val code = saves("archive.zip"); rule.activityRule.scenario.recreate(); rule.see("archive.zip")
+        val f = chosen(code); rule.holds("it is written") { f.length() == bytes.size.toLong() }; assertArrayEquals(bytes, f.readBytes())
+    }
 
     @Test fun overMobileDataThePersonDecides() {
         enter(mobile = true); val g = gets("archive.zip")

@@ -165,7 +165,12 @@ def far():
     tap('Save to this phone'); time.sleep(4); shot('far-7-where')
     for t in ('SAVE', 'Save'):
         if find(t, exact=True): tap(t, exact=True); break
-    until('it is saved', lambda: (on(2), sh(f'stat -c %s /sdcard/Download/{FILE}', ok=False) == str(MOST))[1] or None, 180); got = sh(f'sha256sum /sdcard/Download/{FILE}', t=120).split()[0]
+    # What the app says of it, whether it is still the same one, and the file as it lies on the disk itself: the usual path may show an old size.
+    def there(): on(2); return sh(f'stat -c %s /data/media/0/Download/{FILE}', ok=False)
+    lasted = time.time(); process = e2e.pid(A)
+    try: until('it is saved', lambda: there() == str(MOST) or None, 240)
+    finally: print('saving:', round(time.time() - lasted), 's,', there() or 'nothing', 'bytes there; the app is', process, 'and', e2e.pid(A), '; room:', sh('df -k /data | tail -1', ok=False), flush=True)
+    got = sh(f'sha256sum /data/media/0/Download/{FILE}', t=120).split()[0]
     print('the same file on both phones:', got == want, got[:12], flush=True); assert got == want, 'the file is not the same'
 
 if __name__ == '__main__':
