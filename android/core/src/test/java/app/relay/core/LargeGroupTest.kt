@@ -60,7 +60,7 @@ class LargeGroupTest {
 
         // One leaves, one is removed while away, somebody new takes the free place.
         val leaves = crowd[0]; val removed = crowd[1]
-        leaves.tell(Leave, listOf(a, b), g)
+        leaves.tell(Leave(), listOf(a, b), g)
         until("gone on both phones") { listOf(a, b).all { leaves.id !in people(it, g) } }
         a.e.chats.removePerson(g, removed.id)
         a.e.chats.send(g, "three"); sent(a)
