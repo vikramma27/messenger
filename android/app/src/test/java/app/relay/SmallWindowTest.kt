@@ -112,8 +112,8 @@ class SmallWindowTest {
         val c = talk(video = false)
         until("at the table") { c.atTable == room }
         rule.runOnUiThread { c.stage = Stage.OVER }
-        until("it is said") { rule.words().any { "Call ended" in it } }
-        assertFalse("${rule.words()}", rule.words().any { "goes on" in it })
+        until("it is said") { "Call ended" in rule.words() }
+        assertFalse("${rule.words()}", "goes on" in rule.words())
     }
 
     /** The other way round: the table is small, and the call page is opened. */

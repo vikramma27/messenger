@@ -148,7 +148,7 @@ describe("the numbers page in a browser", { skip: CHROME ? false : "no Chrome he
     assert.equal(await run("location.href"), `${base}/numbers`);
     assert.equal(await run("document.getElementById('all').hidden"), false);
     await open("");
-    assert.equal(await run("document.getElementById('all').hidden"), false, "opened again without the link");
+    assert.equal(await run("document.getElementById('all').hidden"), false, `opened again without the link: ${await text("gate")}`);
     assert.ok(asked.every((a) => !a.split(" ")[0]!.includes(KEY)), "the key is in no address");
     assert.ok(asked.filter((a) => a.startsWith("https://")).every((a) => !a.includes(KEY)), "GitHub never gets it");
     await run("document.getElementById('forget').click()");
