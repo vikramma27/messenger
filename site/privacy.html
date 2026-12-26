@@ -29,7 +29,7 @@
   <ul>
     <li>Messages, files and calls are end-to-end encrypted. Only the phones in the chat can open them.</li>
     <li>No phone number, no e-mail address and no real name are asked for.</li>
-    <li>No adverts, no tracking, no analytics. Nothing is sold or handed on for advertising.</li>
+    <li>No adverts, no tracking, no analytics of what you do in the app. The service only adds up how many accounts there are and how many were in touch. Nothing is sold or handed on for advertising.</li>
     <li>You can delete your account in the app at any time.</li>
   </ul>
 
@@ -37,12 +37,13 @@
   <p>The service carries sealed messages from phone to phone. It runs at Cloudflare. For that it stores:</p>
   <ul>
     <li><b>Your account:</b> the handle you chose, a random number, public keys, and the day it was made.</li>
-    <li><b>Your devices:</b> a name for each, its public keys, and the day it was last there.</li>
+    <li><b>Your devices:</b> a name for each, its public keys, and the day it was last in touch with the service.</li>
+    <li><b>Sums for each day:</b> how many accounts and phones there are, how many accounts are new, and how many had a phone in touch on that day and in the last 7 and 30 days. Only these totals are kept, for two years, and only the operator sees them. No account, handle or address stands beside them.</li>
     <li><b>Messages that wait:</b> sealed, with who sent them to whom and when. They go as soon as the phone has them, after 30 days at the latest.</li>
     <li><b>Files that wait:</b> sealed, with their size and who sent them. They go when every phone has them, after 30 days at the latest.</li>
     <li><b>Invitations:</b> for 7 days.</li>
     <li><b>Games:</b> the moves, and the scores between two people.</li>
-    <li><b>A safety copy:</b> once a day a copy of the accounts, devices, invitations, scores and the random numbers for copies in Google Drive is locked with a key that only the operator has. It is kept for 90 days in a closed place at GitHub, in case the service is lost. No messages and no files are in it.</li>
+    <li><b>A safety copy:</b> once a day a copy of the accounts, devices, invitations, scores, sums for each day and the random numbers for copies in Google Drive is locked with a key that only the operator has. It is kept for 90 days in a closed place at GitHub, in case the service is lost. No messages and no files are in it.</li>
     <li><b>Internet addresses:</b> only to stop floods and mass sign-ups. The number of sign-ups from an address goes after two days at most. Cloudflare, which carries the traffic, sees the addresses too and keeps its own records.</li>
   </ul>
   <p>The service cannot read what you write, your files or your calls. It does not get your name, your picture, the names of groups or your address book.</p>
@@ -56,7 +57,7 @@
     <li><b>OpenStreetMap, for maps:</b> only while you use a map. It sees the area you look at, what you type into the place search, and your internet address. The setting "Maps" ends this.</li>
     <li><b>Web pages, for link previews:</b> your phone opens the page of a link that you write, so its owner sees your internet address. The setting "Link previews" ends this.</li>
     <li><b>The other person in a call:</b> calls go straight from phone to phone where possible, so the other phone sees your internet address.</li>
-    <li><b>GitHub,</b> which holds this website, the app to download and the assistant's models, sees who fetches them.</li>
+    <li><b>GitHub,</b> which holds this website, the app to download and the assistant's models, sees who fetches them and counts how often the app is downloaded.</li>
   </ul>
 
   <h2 id="drive">Your own copy in Google Drive</h2>

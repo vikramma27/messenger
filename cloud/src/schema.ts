@@ -64,4 +64,10 @@ export const migrations: string[] = [
   // one half of what opens the copy a person keeps in their own cloud; given out for the right code only, and gone after ten wrong ones
   `CREATE TABLE halves (id TEXT PRIMARY KEY, account TEXT NOT NULL, proof BLOB NOT NULL, half BLOB NOT NULL, wrong INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL) WITHOUT ROWID;
   CREATE INDEX halves_account ON halves(account, at);`,
+  // The owner's numbers. here_day: the last day in India on which this phone was in touch (seen_day is a UTC day, and the apps show it).
+  // days: the sums of each day that has ended, without any account.
+  `ALTER TABLE devices ADD COLUMN here_day INTEGER NOT NULL DEFAULT 0;
+  UPDATE devices SET here_day = seen_day;
+  CREATE TABLE days (day INTEGER PRIMARY KEY, accounts INTEGER NOT NULL, fresh INTEGER NOT NULL, today INTEGER NOT NULL,
+    week INTEGER NOT NULL, month INTEGER NOT NULL, phones INTEGER NOT NULL) WITHOUT ROWID;`,
 ];

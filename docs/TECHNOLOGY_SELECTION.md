@@ -44,4 +44,4 @@ A model is asked only in the languages it writes well enough; otherwise the app 
 
 - **Sealed sender.** It would hide the sender from the service, but needs a certificate service and more code. Named as a limit in the threat model.
 - **A web or iPhone app.** The requirements ask for Android. The protocol documents make another client possible.
-- **Analytics and crash reporting.** Nothing leaves the phone. Errors are written to Android's own log without content.
+- **Analytics and crash reporting.** The app reports nothing about its use; the service only adds up sums for each day ([Decision 42](DECISIONS.md)). Errors are written to Android's own log without content.

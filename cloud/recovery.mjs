@@ -4,13 +4,17 @@
 //   node recovery.mjs fetch HOST FILE           saves a locked backup of the running service (needs ADMIN_TOKEN)
 //   node recovery.mjs open FILE PRIVATE.jwk     shows what a backup holds, counted per table (nothing is changed)
 //   node recovery.mjs restore FILE PRIVATE.jwk HOST   puts a backup into a service that has no accounts yet (needs ADMIN_TOKEN)
+//   node recovery.mjs numbers HOST [FILE]       writes a small page with the link to the owner's numbers and its square code (needs ADMIN_TOKEN)
 //   node recovery.mjs check HOST                the running service checks its optional parts and the steps of its stored part
 // HOST is a workers.dev name such as private-relay.example.workers.dev, or a whole http(s) address.
 import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { homedir } from "node:os";
+import { join, resolve } from "node:path";
 import { newOwnerKeys, unlock } from "./src/lock.ts";
-import { words } from "./src/checks.ts";
+import { checkAdmin, words } from "./src/checks.ts";
+import { numbersKey } from "./src/numbers.ts";
+import { qrSvg } from "./src/qr.ts";
 
 const [what, ...args] = process.argv.slice(2);
 const stop = (text) => { console.error(text); process.exit(1); };
@@ -59,6 +63,23 @@ if (what === "key") {
     if (r.status !== 200) stop(`Not restored: ${r.json.detail ?? r.json.error}. ${r.json.detail === "not empty" ? "The service has accounts already; a restore never overwrites them." : ""}`);
     console.log(`Restored. Every phone signs in again by itself with its own key; messages that were waiting come again from the phones that sent them.`);
   }
+} else if (what === "numbers") {
+  const [host, file = join(homedir(), "numbers-link.html")] = args;
+  if (!host) stop("node recovery.mjs numbers HOST [FILE]");
+  if (checkAdmin(admin()).state !== "ok") stop("This ADMIN_TOKEN is too short or too simple: the numbers stay closed with it. Make a new one with: node recovery.mjs token");
+  const key = await numbersKey(admin());
+  const r = await fetch(`${base(host)}/v1/numbers`, { headers: { Authorization: `Bearer ${key}` } }).catch((e) => stop(`${base(host)} cannot be reached (${e.cause?.code ?? "no answer"}).`));
+  if (r.status === 404) stop("The service does not have the numbers yet, or no ADMIN_TOKEN: deploy it again.");
+  if (r.status === 401) stop("The service has another ADMIN_TOKEN than this one.");
+  if (r.status !== 200) stop(`The service answered ${r.status}. Try again in a minute.`);
+  const link = `${base(host)}/numbers#${key}`;
+  writeFileSync(file, `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Your link to the numbers</title>
+<style>body{margin:0;background:#F8F6F1;color:#17150F;font:18px/1.5 system-ui,sans-serif}main{max-width:34rem;margin:0 auto;padding:8vh 1.5rem}h1{font-size:2rem;line-height:1.15}svg{display:block;width:min(100%,20rem);height:auto;margin:1.5rem 0}a{display:inline-block;padding:.9rem 1.4rem;border-radius:1rem;background:#17150F;color:#F8F6F1;font-weight:600;text-decoration:none}</style>
+<main><h1>Your link to the numbers</h1><p><b>On this computer:</b> open it here.</p><p><a href="${link}" rel="noreferrer">Open the numbers</a></p>
+<p><b>On your phone:</b> point its camera at this square and open the address it shows.</p>${qrSvg(link)}
+<p>Each device remembers the link, so you need this file only once for each. Whoever has the link or a picture of the square sees the numbers, and can do nothing else with it. Delete this file when your devices are set up; the same command makes it again.</p></main></html>
+`, { mode: 0o600 });
+  console.log(`Wrote ${resolve(file)}. Open it in a browser; it holds your private link, so send it to nobody.`);
 } else if (what === "check") {
   const [host] = args;
   if (!host) stop("node recovery.mjs check HOST");
