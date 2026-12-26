@@ -35,8 +35,11 @@ def hide():
 def maybe(t, s=3):
     end = time.time() + s
     while time.time() < end:
-        if find(t, exact=True): tap(t, exact=True); return True
-        time.sleep(0.4)
+        n = find(t, exact=True)
+        if n: # what has just appeared may still be sliding: a touch then meets its neighbour
+            time.sleep(0.4); m = find(t, exact=True)
+            if m and m[3] == n[3]: tap(t, exact=True); return True
+        else: time.sleep(0.4)
     return False
 def pid(pkg): return sh(f'pidof {pkg}', ok=False)
 

@@ -7,6 +7,7 @@ from emu import sh, see, tap, words, find, back, nodes
 
 TONES = {1: 500, 2: 820}
 LONG = int(os.environ.get('LONG', '120'))
+QUIET = 'quiet' in os.environ.get('STEPS', '') # phones without a microphone and a loudspeaker, as in all other runs: everything but the voices
 FOLDER = f'/sdcard/Documents/{e2e.APP}/Recordings'
 seen = {}
 
@@ -14,7 +15,7 @@ def voices():
     """Two microphones that are not there, with a voice before each."""
     # The emulator asks for the sound server only where it is told to, or where XDG_RUNTIME_DIR names a running one. On GitHub's machine there is neither: the phones were deaf, and nobody said so.
     run = os.path.join(tempfile.gettempdir(), 'sound'); os.makedirs(run, mode=0o700, exist_ok=True); os.chmod(run, 0o700); os.environ['XDG_RUNTIME_DIR'] = run
-    subprocess.run(['pulseaudio', '--start', '--exit-idle-time=-1'], check=True); time.sleep(1)
+    subprocess.run(['pulseaudio', '--start', '--exit-idle-time=-1'], check=True); subprocess.Popen(['Xvfb', ':7', '-screen', '0', '1600x1200x24'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); time.sleep(2)
     subprocess.run(['pactl', 'load-module', 'module-native-protocol-tcp', 'listen=127.0.0.1', 'port=4713', 'auth-anonymous=1'], check=True, stdout=subprocess.DEVNULL)
     for n, hz in TONES.items():
         for name in (f'mouth{n}', f'ear{n}'): subprocess.run(['pactl', 'load-module', 'module-null-sink', f'sink_name={name}', 'rate=48000', 'channels=1'], check=True, stdout=subprocess.DEVNULL)
@@ -22,12 +23,13 @@ def voices():
         subprocess.Popen(['ffmpeg', '-loglevel', 'error', '-re', '-f', 'lavfi', '-i', f"aevalsrc='{turn}*{beat}*(0.4*sin(2*PI*{hz}*t)+0.12*sin(4*PI*{hz}*t))':s=48000", '-f', 'pulse', '-device', f'mouth{n}', f'voice{n}'], stdin=subprocess.DEVNULL)
 def ear(n):
     there = 'tcp:127.0.0.1:4713'; mouth, own = f'mouth{n}.monitor', f'ear{n}'
-    return {'PULSE_SERVER': there, 'PULSE_SOURCE': mouth, 'PULSE_SINK': own, 'QEMU_PA_SERVER': there, 'QEMU_PA_SOURCE': mouth, 'QEMU_PA_SINK': own}
+    return {'DISPLAY': ':7', 'PULSE_SERVER': there, 'PULSE_SOURCE': mouth, 'PULSE_SINK': own, 'QEMU_PA_SERVER': there, 'QEMU_PA_SOURCE': mouth, 'QEMU_PA_SINK': own}
 def hears(port):
     """Whether the phone found its microphone: said at once, not after twenty minutes of silence."""
     said = [l.strip() for l in open(f'{emu.OUT}emulator{"" if port == 5580 else port}.log', encoding='utf-8', errors='replace') if 'pulse' in l.lower() or 'audio driver' in l]
     print('sound of the phone:', said or 'no complaint', flush=True); print(subprocess.run('pactl list short clients; pactl list short source-outputs; pactl list short sink-inputs', shell=True, capture_output=True, text=True).stdout[-900:], flush=True)
-    if any('Could not init' in l or 'Failed' in l for l in said): raise SystemExit('the phone has no sound: ' + ' / '.join(said))
+    talks = subprocess.run('pactl list short source-outputs', shell=True, capture_output=True, text=True).stdout.strip().splitlines()
+    if len(talks) < (1 if port == 5580 else 2) or any('Could not init' in l or 'Failed' in l for l in said): raise SystemExit('the phone has no sound: ' + (' / '.join(said) or 'it does not listen'))
 
 def main(): import sys; return sys.modules['__main__']
 def on(n): main().on(n)
@@ -54,13 +56,16 @@ def ring(kind):
         if k: b = k[3]; sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); return time.time()
         time.sleep(.5)
     raise AssertionError(f'nothing to answer with: {words()[:30]}')
+def calling(): return 'CallService' in sh(f'dumpsys activity services {A()}', ok=False)
 def hang():
-    on(1); w, h = map(int, sh('wm size').split()[-1].split('x'))
-    for _ in range(5):
+    """Over a picture the buttons go by themselves, so a touch can come too late: it counts when the call is over."""
+    on(1); w, h = map(int, sh('wm size').split()[-1].split('x')); assert calling(), 'no call is running'
+    for _ in range(8):
         n = find('End', exact=True) or find('End the call', exact=True)
-        if n: b = n[3]; sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(3); return
-        sh(f'input tap {w // 2} {h // 2}'); time.sleep(.6)
-    raise AssertionError(f'no way to end the call: {words()[:30]}')
+        if not n: sh(f'input tap {w // 2} {h // 2}'); time.sleep(.4); continue
+        b = n[3]; sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(3)
+        if not calling(): return
+    raise AssertionError(f'the call does not end: {words()[:30]}')
 def smooth(name):
     """How many pictures of the other one were decoded and shown in the call, by WebRTC's own count, and what the app and the phone had to do for it."""
     on(1); said = [json.loads(l.split('frames ', 1)[1]) for l in sh('logcat -d -s calls:D', ok=False).splitlines() if 'frames {' in l]
@@ -95,9 +100,14 @@ def openit():
 def where(): return next((n[0] for n in nodes() if re.search(r'\d+:\d\d', n[0] or '')), '')
 def clock():
     t = [n[0] for n in nodes() if re.fullmatch(r'\d+:\d\d(:\d\d)?', n[0] or '')]; f = lambda x: sum(int(v) * 60 ** i for i, v in enumerate(reversed(x.split(':')))); return [f(x) for x in t]
+def player():
+    """What Android's player said about it, and the app beside it."""
+    own = sh(f'pidof {A()}', ok=False).split()[:1]; keys = ('MediaPlayer', 'NuPlayer', 'GenericSource', 'Extractor', 'MPEG4', 'CCodec', 'Codec2', 'MediaCodec', 'AudioTrack', 'DataSource', ' play ', 'IllegalState', 'Exception')
+    said = [l for l in sh('logcat -d', ok=False).splitlines() if any(k in l for k in keys) or own and f' {own[0]} ' in l[18:32] and (' W ' in l or ' E ' in l)]
+    print('THE PLAYER', *[l[6:260] for l in said[-70:]], sep='\n   ', flush=True)
 def listen():
     """It plays: the time runs, also with the screen off."""
-    openit(); emu.shot('rec-page'); a = clock(); tap('Play', exact=True); time.sleep(5); emu.shot('rec-plays'); b = clock(); print('time', a, '->', b, flush=True); b[0] < a[0] + 3 and print(sh('logcat -d -t 400', ok=False)[-6000:], flush=True); assert b[0] >= a[0] + 3, (a, b)
+    openit(); emu.shot('rec-page'); a = clock(); tap('Play', exact=True); time.sleep(5); emu.shot('rec-plays'); b = clock(); print('time', a, '->', b, flush=True); b[0] < a[0] + 3 and player(); assert b[0] >= a[0] + 3, (a, b)
     sh('input keyevent 26'); time.sleep(8); sh('input keyevent 224; wm dismiss-keyguard'); time.sleep(2); c = clock(); print('after the dark', c, flush=True); assert c and c[0] >= b[0] + 6, (b, c); tapped = find('Pause', exact=True); tapped and tap('Pause', exact=True)
     if find('Large picture'): tap('Large picture'); time.sleep(2); emu.shot('rec-large'); back()
 def heard(p):
@@ -119,7 +129,7 @@ def file(name='saved', least=0.8):
     print('HEARD', name, json.dumps(dict(seconds=round(s, 1), own=one, other=other, of=len(q), own_loud=loud(0), other_loud=loud(1), megabytes_an_hour=round(int(info['format']['size']) / s * 3600 / 1e6, 1))), flush=True)
     if any('width' in x for x in info['streams']):
         for at in (2, s / 2, s - 3): subprocess.run(['ffmpeg', '-loglevel', 'error', '-y', '-ss', str(at), '-i', p, '-frames:v', '1', f'{emu.OUT}{name}-{int(at)}.png'], check=True)
-    assert one > len(q) * .15 and other > len(q) * .15, 'one of the voices is missing'
+    assert QUIET or one > len(q) * .15 and other > len(q) * .15, 'one of the voices is missing'
     sh(f"rm '/sdcard/Download/{f}'"); return s
 def cut():
     """The app is killed in the middle of a recorded call. At its next start everything up to then is there."""

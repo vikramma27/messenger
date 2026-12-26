@@ -28,6 +28,8 @@ const MAX_ENVELOPES = 500;
 const PAGE_SIZE = 50; // deliveries in flight before an acknowledgement is needed
 const FRAME_BYTES = 1_000_000; // a page is also cut at about this many bytes
 const PAIR_MAX = 64 << 10;
+/** An app that says "?can=1" when it connects takes news of groups of more than fifty people. */
+const LARGE_GROUPS = 1;
 const SOCKET_MAX = 512 << 10; // a message sent over the live connection; larger ones come as a request
 const SMALL_MAX = 64 << 10; // everything else a phone says there
 const BLOBS_AT_ONCE = 100;
@@ -460,6 +462,12 @@ export class Home extends DurableObject<Env> implements RoomHost {
       auth("GET", "/v1/keys", 60, (r) => this.keyCounts(r)),
       auth("PUT", "/v1/keys", 30, (r) => this.putKeys(r)),
       auth("GET", "/v1/keys/{account}", 120, (r) => this.bundles(r)),
+      // Before a group grows past fifty people: who has a phone with an app that takes no news of so large a group.
+      auth("POST", "/v1/older", 30, async (r) => {
+        const all = (await readJson(r.req, 16 << 10)).arr("accounts");
+        if (all.length > 200 || !all.every((x) => typeof x === "string" && x.length > 0 && x.length <= 40)) throw bad("accounts");
+        return json(200, { older: this.store.older([...new Set(all as string[])], LARGE_GROUPS) });
+      }),
 
       auth("POST", "/v1/messages", 1200, (r) => this.sendMessages(r)),
       auth("GET", "/v1/ws", 60, (r) => this.socket(r)),
@@ -920,6 +928,7 @@ export class Home extends DurableObject<Env> implements RoomHost {
     const att: Att = { account: r.account, device: r.device, after: 0, flight: 0, idle: false, day: this.store.countedDay() };
     server.serializeAttachment(att);
     this.waker.came(r.account, r.device);
+    try { this.store.can(r.account, r.device, r.url.searchParams.get("can") === "1" ? LARGE_GROUPS : 0); } catch (e) { fault("can", e); } // nothing can be written today: the line opens all the same
     // Whether this service can wake this phone through Google: the phone keeps its own line open until it knows it can.
     this.send(server, { t: "wake", known: this.waker.works && this.store.wakeAddress(r.account, r.device) !== "" });
     this.pump(server);

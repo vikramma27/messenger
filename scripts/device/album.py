@@ -160,10 +160,13 @@ def attach(way):
 
 
 def chosen():
-    """Takes the newest picture or film in Android's own picker."""
+    """Takes the newest picture or film in the app's own gallery; the versions before it open Android's picker."""
     import re
+    if maybe('Show my photos', 3): time.sleep(2); maybe('Allow all', 6) or maybe('Allow', 3) or maybe('ALLOW', 2); time.sleep(2)
     end = time.time() + 20
     while time.time() < end:
+        own = [x for x in nodes() if re.match(r'(Photo|Video, [\d:]+), ', x[2] or '')]
+        if own: at(own[0]); time.sleep(1); maybe('Next', 3); time.sleep(2); return
         n = [x for x in nodes() if re.match(r'(Photo|Video|Media|GIF) taken', x[2] or '')]
         if n:
             at(n[0]); time.sleep(1)

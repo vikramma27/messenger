@@ -18,7 +18,9 @@ Pick a folder that is copied off this phone, such as a memory card or a folder y
 You need two things: the encrypted file, and the recovery key you wrote down when you turned backups on. Your account moves to this phone, and other phones are signed out. | the same
 Press the name at the top of your chats for long. The vault then disappears from the menu. This hides the way in. It does not add encryption. | says what it is not (ProofsVaultTest.hidingIsNotCalledEncryption)
 Sends calls through a relay, so the person you call cannot see your internet address. They stay encrypted and may sound a little later. | DTLS-SRTP goes from phone to phone also through the relay
-${size(c, used)}, encrypted on this phone | files on the phone: AES-256-GCM in pieces (core/Files.kt)
+${size(c, files)}, encrypted on this phone | files on the phone: AES-256-GCM in pieces (core/Files.kt)
+${size(c, there.bytes)}, encrypted | the copy in the Drive: the same encrypted bytes as on the phone (AtticTest.theCloudSeesNothingAndKnowsNobody)
+Encrypted, in a folder of your own | the same
 Encryption | a heading
 Signal protocol with post-quantum key agreement (PQXDH) and a new key for every message. Files: AES-256-GCM. Calls: DTLS-SRTP with keys sent through the encrypted chat. | docs/SECURITY_ARCHITECTURE.md
 Photos, documents and notes in the vault have their own PIN and their own encryption. The key exists only while the vault is open, and only on this phone. | core/Vault.kt (VaultTest)

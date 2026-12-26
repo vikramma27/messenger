@@ -4,7 +4,15 @@
 
 Recording calls: voice and video calls can be recorded on one's own phone, by themselves or by hand. Off as delivered. One sealed file for each call, a place "Recordings" with a player, and "Save as ordinary file". The others in the call are not told; the app and the website say that a call can be recorded.
 
-## 1.1.0
+Our own windows: the day is picked from a sewn calendar, the time on two cords, or both are typed. Sliders, marks, menus and short notices are our own, too.
+
+Room: the page "Storage and data" shows what takes how much, how long the own Drive lasts, and frees room at once or by itself (off as delivered). A file leaves the phone only when its copy in the Drive was found whole right before.
+
+Photos: they take about a quarter less room at the same look. HD can be chosen for one sending, and the button says how much each way weighs. Long pages of the screen stay readable, drawings and codes stay as they are to the dot.
+
+Calls of two: when no direct way exists, a relay passes the encrypted call on. Two free ones, no card; the service hands out short-lived access.
+
+## 1.1.0, 26 December 2026
 
 Games: Rosewood gives a fresh turn time for each coin, passes the turn at once when the time is up, shows the power while pulling back and celebrates a run of pockets. The last three seconds are told around the board, never over it. The ends and the points are drawn anew and move.
 

@@ -41,7 +41,7 @@ function metered(use: { quotaInGB: number; usageInGB: number } | null = { quotaI
       if (u.searchParams.get("secretKey") !== "metered-secret") return Response.json({ error: "Invalid API Key" }, { status: 401 });
       if (u.pathname === "/api/v1/turn/current_usage") return use ? Response.json({ ...use, overageInGB: 0 }) : new Response("no", { status: 500 });
       if (!answers.ok) return new Response("no", { status: 500 });
-      answers.n++; // the service must hand on the name and password of the list, not these
+      answers.n++; // the real one gives the same name and password here as in its list (tried on 27 December 2026); here they differ, so that the test sees which are handed on
       return Response.json({ username: pretend("nothing"), password: pretend("nothing"), expiryInSeconds: 172800, label: "calls", apiKey: "one-key" });
     },
   };

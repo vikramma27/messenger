@@ -10,21 +10,33 @@ class FolderShelf(val dir: File) : Shelf {
     @Volatile var trouble: (() -> IOException)? = null
     /** After so many more files nothing goes up any more: the connection breaks in the middle. */
     @Volatile var breaksAfter = -1
+    @Volatile var breaks: () -> IOException = { java.net.SocketException("broken off") }
+    /** So many bytes find room, or -1. */
+    @Volatile var limit = -1L
     /** Files that went up, by name; how often something was fetched. */
     val taken = java.util.concurrent.CopyOnWriteArrayList<String>()
     val given = java.util.concurrent.atomic.AtomicInteger()
     private var n = System.nanoTime()
+    /** Whether this place says what the bytes there are, as Google does. */
+    @Volatile var prints = true
+    /** Runs before the place answers for one file: what happens there at that very moment. */
+    @Volatile var asked: (String) -> Unit = {}
+    /** What some phone relies on. */
+    val pinned = java.util.concurrent.CopyOnWriteArraySet<String>()
+    @Volatile var room: Shelf.Room? = null
+    private fun item(f: File) = Shelf.Item(f.name, f.name.substringAfter('_'), f.length(), if (prints) Attic.print(f) else "")
 
     private fun meet() { trouble?.let { throw it() } }
     // <number>_<name>: the same name may be there twice, as at Google
-    override suspend fun list(): List<Shelf.Item> { meet(); return synchronized(this) { dir.listFiles().orEmpty().sortedByDescending { it.name.substringBefore('_').toLong() }.map { Shelf.Item(it.name, it.name.substringAfter('_'), it.length()) } } }
+    override suspend fun list(): List<Shelf.Item> { meet(); return synchronized(this) { dir.listFiles().orEmpty().sortedByDescending { it.name.substringBefore('_').toLong() }.map(::item) } }
     override suspend fun put(name: String, file: File, going: (Long) -> Unit): Shelf.Item {
         meet()
-        if (breaksAfter == 0) throw java.net.SocketException("broken off")
+        if (breaksAfter == 0) throw breaks()
+        if (limit >= 0 && dir.listFiles().orEmpty().sumOf { it.length() } + file.length() > limit) throw ShelfTrouble(ShelfTrouble.Why.FULL)
         if (breaksAfter > 0) breaksAfter--
         val to = synchronized(this) { File(dir, "${++n}_$name") }
         file.copyTo(to); going(to.length()); taken += name
-        return Shelf.Item(to.name, name, to.length())
+        return item(to)
     }
     override suspend fun get(item: Shelf.Item, to: File, coming: (Long) -> Unit) {
         meet()
@@ -33,6 +45,8 @@ class FolderShelf(val dir: File) : Shelf {
         val all = from.readBytes(); to.appendBytes(all.copyOfRange(to.length().toInt().coerceAtMost(all.size), all.size)); coming(to.length()); given.incrementAndGet()
     }
     override suspend fun drop(id: String) { meet(); File(dir, id).delete() }
+    override suspend fun pin(id: String): Shelf.Item? { meet(); asked(id.substringAfter('_')); val f = File(dir, id); if (!f.exists()) return null; pinned += id; return item(f) }
+    override suspend fun room(): Shelf.Room? { meet(); return room }
 
     fun names(start: String) = dir.listFiles().orEmpty().map { it.name.substringAfter('_') }.filter { it.startsWith(start) }
     fun files(start: String) = dir.listFiles().orEmpty().filter { it.name.substringAfter('_').startsWith(start) }.sortedByDescending { it.name.substringBefore('_').toLong() }

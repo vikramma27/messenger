@@ -205,7 +205,8 @@ class AtticTest {
         val before = cloud.names("chats-").size; a.e.attic.save(cloud); assertEquals("nothing more goes there", before, cloud.names("chats-").size)
         val n = fresh(); n.e.attic.open(cloud, relay.door(), code); assertEquals("left there, it still opens", a.id, n.id)
         assertTrue(why { n.e.attic.end(null, erase = true) } is ShelfTrouble); assertTrue("not off before it is gone", n.e.settings.value.attic)
-        n.e.attic.end(cloud, erase = true); assertEquals(0, cloud.names("").size); assertNull(n.e.attic.state()); assertFalse(n.e.settings.value.attic)
+        assertTrue("the photo lies nowhere else yet", why { n.e.attic.end(cloud, erase = true) } is Attic.OnlyThere); assertEquals(3, cloud.names("").size)
+        n.e.attic.end(cloud, erase = true, lost = true); assertEquals(0, cloud.names("").size); assertNull(n.e.attic.state()); assertFalse(n.e.settings.value.attic)
     }
 
     @Test fun codesThatEverybodyTriesFirstAreKnown() {

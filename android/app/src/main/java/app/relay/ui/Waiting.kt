@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -120,7 +121,8 @@ fun TimeSheet(title: String, note: String? = null, verb: String = "Send", onClos
     LaunchedEffect(chosen) { if (reel.isRunning || reel.value != 1440f + 8 * 60) tap.play(Tap.PICK) }
     fun go(minutes: Int) { scope.launch { reel.animateTo(minutes.toFloat().coerceIn(first.toFloat(), last.toFloat()), Motion.page()) } }
     fun take(t: Long) { if (t <= System.currentTimeMillis()) a.say("Choose a time that is still to come.") else { onClose(); onTime(t) } }
-    fun type() = askTime(c, at(chosen)) { take(it) }
+    var typing by rememberSaveable { mutableStateOf(false) }
+    fun type() { typing = true }
     val time = clock(c, at(chosen))
 
     Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) { Say(title, Type.headline, Modifier.weight(1f).semantics { heading() }); IconBtn(R.drawable.ic_close, "Close", onClick = onClose) }
@@ -194,6 +196,7 @@ fun TimeSheet(title: String, note: String? = null, verb: String = "Send", onClos
         val spoken = when (dayOf) { 0 -> "today"; 1 -> "tomorrow"; else -> day(at(chosen)) }
         Button("$verb $spoken at $time", Modifier.padding(horizontal = 20.dp, vertical = 8.dp), icon = R.drawable.ic_schedule) { take(at(chosen)) }
     }
+    if (typing) WhenSheet(title, at(chosen), { typing = false }, verb, typed = true) { take(it) } // to the minute, and as far ahead as one likes
 }
 
 const val WAITS_HERE = "It goes from this phone. If the phone is off then, it goes once the phone is back on; after 12 hours it waits for your word."
