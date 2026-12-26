@@ -274,9 +274,11 @@ internal class Drapery(private val dye: Dye, private val light: Daylight, privat
             drawRect(tile); val t = light.tint; drawRect(Color(t.red, t.green, t.blue), blendMode = BlendMode.Modulate)
             if (shows > 0f) drawImage(stitches, dstOffset = IntOffset(fig.x.roundToInt(), fig.y.roundToInt()), dstSize = IntSize((stitches.width * CELL.toPx()).roundToInt(), (stitches.height * CELL.toPx()).roundToInt()), alpha = shows, colorFilter = ColorFilter.tint(dye.onCloth), filterQuality = FilterQuality.None)
             if (r > 0f) {
-                drawCircle(dye.onCloth.copy(alpha = 0.10f), r * 1.8f, sun); drawCircle(dye.onCloth.copy(alpha = 0.86f), r, sun)
-                if (!light.day) drawCircle(dye.cloth, r * 0.84f, sun + Offset(0.46f * r, -0.30f * r))
-                else for (i in 0..11) { val a = i * PI.toFloat() / 6; val to = Offset(cos(a), sin(a)); drawLine(dye.onCloth.copy(alpha = 0.86f), sun + to * (r * 1.4f), sun + to * (r * 2f), 3f * dp) }
+                drawCircle(dye.onCloth.copy(alpha = 0.10f), r * 1.8f, sun)
+                val disc = Path().apply { addOval(Rect(sun, r)) }
+                if (!light.day) disc.op(disc, Path().apply { addOval(Rect(sun + Offset(0.46f * r, -0.30f * r), r * 0.84f)) }, androidx.compose.ui.graphics.PathOperation.Difference)
+                drawPath(disc, dye.onCloth.copy(alpha = 0.86f))
+                if (light.day) for (i in 0..11) { val a = i * PI.toFloat() / 6; val to = Offset(cos(a), sin(a)); drawLine(dye.onCloth.copy(alpha = 0.86f), sun + to * (r * 1.4f), sun + to * (r * 2f), 3f * dp) }
             }
             var x = 0f; var k = 0
             while (x < wide) { val w = (13f + 9f * sin(k * 1.7f)) * dp; val s = h.sway; drawPath(Path().apply { moveTo(h.left + x, 0f); lineTo(h.left + x + w * 0.4f, 0f); lineTo(h.left + x + w * 0.8f + s, h.high * 1.1f); lineTo(h.left + x - w * 0.2f + s, h.high * 1.1f); close() }, Color.Black.copy(alpha = 0.11f)); x += 54f * dp * wide / size.width; k++ }
@@ -487,7 +489,7 @@ fun PlaceStage(
             val down = if (compact) 0f else top.getTop(this).toFloat() // beside the rail the clock stands on paper
             val r = run.value
             val h = Hang((size.height - down) * drop, if (s > 0f) size.width * t else 0f, if (s < 0f) size.width * (1f - t) else size.width, cloth.gather.let { if (cloth.fall <= 0f) 1f else it }, cloth.sway, cloth.wave, cloth.struck.coerceAtLeast(0f),
-                if (fresh && r < 0f && !still && lit[0] == night) 0f else if (r < 0f) -1f else { val near = (from[0].y - size.height).coerceAtLeast(0f); near + Film.glide.transform(r) * (hypot(maxOf(from[0].x, size.width - from[0].x), from[0].y) + 90.dp.toPx() - near) }, from[0], before[0], roof = cloth.roof - down)
+                if (fresh && r < 0f && !still && lit[0] == night) 0f else if (r < 0f) -1f else { val near = (from[0].y - size.height).coerceAtLeast(0f); near + r * (2f - r) * (hypot(maxOf(from[0].x, size.width - from[0].x), from[0].y) + 90.dp.toPx() - near) }, from[0], before[0], roof = cloth.roof - down)
             turn?.hem = size.height
             translate(0f, down) { with(drapery) { draw(h) } }
         })
