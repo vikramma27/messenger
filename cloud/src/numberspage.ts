@@ -146,7 +146,7 @@ if(!/^[A-Za-z0-9_-]{43}$/.test(h))return false;before=kept(KEY);key=h;kept(KEY,h
 function ask(url,o){var c=window.AbortController?new AbortController():null,t=setTimeout(function(){if(c)c.abort()},12000);
 return fetch(url,Object.assign({credentials:'omit',referrerPolicy:'no-referrer',signal:c?c.signal:undefined},o)).then(function(r){clearTimeout(t);return r},function(e){clearTimeout(t);throw e})}
 
-function load(){if(!key)return closed();var mine=++turn;$('main').setAttribute('aria-busy','true');if(last===null)gate('One moment','The numbers are being fetched.',false);
+function load(){if(!key)return closed();var mine=++turn;if(last===null)gate('One moment','The numbers are being fetched.',false);$('main').setAttribute('aria-busy','true');
 ask('/v1/numbers',{headers:{Authorization:'Bearer '+key},cache:'no-store'}).then(function(r){
 if(mine!==turn)return;
 if(r.status===401){if(before&&before!==key){key=before;before='';kept(KEY,key);say('That link does not open the numbers. The one from before is used.');return load()}last=null;return gate('This link does not open the numbers','It may be incomplete, or a newer one was made. Open the newest link.',true)}
