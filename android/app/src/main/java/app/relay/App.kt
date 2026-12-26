@@ -196,6 +196,8 @@ open class Graph(val app: Application) {
         scope.launch { runCatching { if (e.me.value != null) Backups.warn(app, e) } } // the daily job may not have run for days
         // Android drops an app's alarms when it is stopped by force, and a backup or a linked phone brings reminders that never had one here.
         scope.launch { e.me.map { it != null }.distinctUntilChanged().collect { if (it) Timers.plan(app, e) } }
+        // For itself, not through "lately" above: who comes back within the moment for which the line stays open changes nothing there.
+        scope.launch { visible.collect { e.look(it) } }
         scope.launch {
             var was = false
             visible.collect { v ->

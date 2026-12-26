@@ -111,6 +111,8 @@ class Wire(private val relay: Relay) : AutoCloseable {
         set(x) { field = x; if (x) drop() }
     /** What the service says does not arrive any more, on the connections there are: it hears the phone, the phone does not hear it. */
     @Volatile var mute = false
+    /** So many milliseconds pass before each piece of what the service says arrives: a network that crawls. */
+    @Volatile var lag = 0L
     /** How many bytes went through, both ways together. */
     val carried = java.util.concurrent.atomic.AtomicLong()
     private val left = java.util.concurrent.atomic.AtomicLong(-1)
@@ -141,6 +143,7 @@ class Wire(private val relay: Relay) : AutoCloseable {
             while (true) {
                 val n = from.getInputStream().read(part)
                 if (n < 0) break
+                if (back && lag > 0) Thread.sleep(lag)
                 if (died.get() == born && !(back && mute)) { to.getOutputStream().write(part, 0, n); carried.addAndGet(n.toLong()) }
                 if (left.get() >= 0 && left.addAndGet(-n.toLong()) < 0) { if (silent) die() else { Thread.sleep(1_000); drop() } } // the service has read by then what was already on its way
             }

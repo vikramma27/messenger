@@ -197,3 +197,16 @@ Two fresh readers went through the pages and the engine on 25 December 2026. Eac
 | The page of a person, with double text on a narrow phone | "Play" stood alone in a second row; now all ways stand in one row and one size | `EvenTest.theWaysToAPersonStandInOneRowWithDoubleText` |
 | The end of Beadfall, Homeward and Rosewood on a tablet or a phone on its side | the banner and the result lay on the finished board; now it goes under the banner, beside the result | `BoardLooksTest.theFinishedBoardIsFreeOnATablet`, `BoardLooksTest.theFinishedBoardIsFreeOnAnUprightTablet`, `BoardLooksTest.theFinishedBoardIsFreeOnAPhoneOnItsSide` |
 | A page asks for the alarms to be planned and is gone in the same moment | the turn stayed taken and no later reminder was planned; now planning does not depend on the page | `ChatPagesEdgesTest.aPlanWhosePageIsGoneHoldsNobodyUp` |
+
+## The lost line, 26 December
+
+Found on a virtual phone: before the open app the line was gone for more than half a minute, and "Retry" was the only way.
+
+| Edge | What happens now | Test |
+|---|---|---|
+| The service or the network was away for minutes, and somebody looks at the app | the next attempt was up to a minute and a half away; it is seconds now | `WakeTest.whoLooksAtTheAppDoesNotWaitAMinuteForTheNextAttempt` |
+| Left for a few seconds and opened again while the line is gone | the engine did not hear of it; the line is asked for at once now | `WakeTest.whoComesBackToTheAppDoesNotWait`, `DeliveryTest.theEngineKnowsWhenSomebodyLooks` |
+| The network is said to be back, but the first attempt still fails | the long pause went on where it had stopped; it begins anew now, with a second | `WakeTest.whoeverAsksForALineBeginsAnew` |
+| An attempt gets no answer while somebody looks | it hung for 40 seconds; it is given up after 15 now | `WakeTest.anAttemptThatHangsIsGivenUpWhileSomebodyLooks` |
+| The service is there and says no (its free day is used up) while somebody looks | it is not asked every few seconds; the pause grows as before, "Retry" asks at once | `WakeTest.aServiceThatRefusesIsLeftInPeace` |
+| A network so slow that an attempt needs more than 15 seconds | the second attempt may take 30, the third 45: it is not given up for ever | `WakeTest.aSlowNetworkIsNotGivenUpAgainAndAgain` |

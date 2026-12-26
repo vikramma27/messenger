@@ -67,6 +67,15 @@ class SeekTest {
         b.getPixels(all, 0, b.width, 0, 0, b.width, b.height)
         return all.count { it == colour.toInt() }
     }
+    /** The place is counted first, then the page goes there, and a long message unfolds: a picture until the mark is in it, for five seconds. */
+    private fun marked(shot: String, what: String, least: Int = 200) {
+        val end = System.nanoTime() + 5_000_000_000
+        while (true) {
+            rule.waitForIdle(); rule.mainClock.advanceTimeBy(500); rule.shot(shot)
+            if (dots(shot, here) > least) return
+            assertTrue(what, System.nanoTime() < end)
+        }
+    }
     private val here = 0xFFFFB02E; private val there = 0xFFFFE394
 
     @Test fun theMatchIsShownAndMarked() {
@@ -74,14 +83,12 @@ class SeekTest {
         wrote("2025-03-02" to "The harbour is quiet today", "2025-06-09" to "Meet me at the Harbour, by the harbour lights", "2025-11-20" to "No boats in the harbour")
         talk(); rule.gone("No boats in the harbour")
         seek("harb")
-        rule.see("1 of 3"); rule.see("No boats in the harbour"); rule.shot("seek-first")
-        assertTrue("the word is marked", dots("seek-first", here) > 200)
+        rule.see("1 of 3"); rule.see("No boats in the harbour"); marked("seek-first", "the word is marked")
         rule.onNode(hasSetTextAction() and hasContentDescription("Search in this chat")).performImeAction()
         rule.waitForIdle(); rule.see("1 of 3"); rule.see("No boats in the harbour")
         rule.mainClock.advanceTimeBy(5_000); rule.waitForIdle(); rule.shot("seek-first-later")
         assertTrue("it stays marked", dots("seek-first-later", here) > 200)
-        rule.tap("Older"); rule.see("2 of 3"); rule.see("by the harbour lights"); rule.shot("seek-second")
-        assertTrue("both places in it", dots("seek-second", here) > 400)
+        rule.tap("Older"); rule.see("2 of 3"); rule.see("by the harbour lights"); marked("seek-second", "both places in it", 400)
         rule.tap("Older"); rule.see("3 of 3"); rule.see("The harbour is quiet today")
         rule.tap("Older"); rule.see("1 of 3"); rule.see("No boats in the harbour")
         rule.tap("Newer"); rule.see("3 of 3")
@@ -93,8 +100,7 @@ class SeekTest {
     @Test fun aWordAtTheEndOfALongMessageIsBroughtIntoView() {
         wrote("2025-03-02" to List(120) { "This is line $it of a long story." }.joinToString("\n") + "\nand here stands the lantern")
         much("2025-04-01", 30)
-        talk(); seek("lantern"); rule.see("1 of 1"); rule.waitForIdle(); rule.mainClock.advanceTimeBy(1_000); rule.shot("seek-long")
-        assertTrue("the word itself is on the screen", dots("seek-long", here) > 200)
+        talk(); seek("lantern"); rule.see("1 of 1"); marked("seek-long", "the word itself is on the screen")
         rule.gone("Read more")
     }
 
@@ -130,7 +136,7 @@ class SeekTest {
         talk(); seek("harbour"); rule.see("1 of 60")
         repeat(25) { rule.onAllNodes(hasContentDescription("Older"))[0].let { n -> rule.runOnUiThread { n.fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsActions.OnClick].action!!() } } }
         rule.see("26 of 60"); rule.see("Harbour visit number 34."); rule.waitForIdle(); rule.mainClock.advanceTimeBy(1_000); rule.waitForIdle(); rule.see("Harbour visit number 34.")
-        rule.shot("seek-quick"); assertTrue(dots("seek-quick", here) > 200)
+        marked("seek-quick", "the last one is marked")
     }
 
     /** The heading of a day stands high on the page, and the first message of what was chosen below it. */
@@ -174,8 +180,7 @@ class SeekTest {
     private fun looks(name: String) {
         much("2026-01-01", 40)
         wrote("2025-06-09" to "Meet me at the harbour, by the harbour lights")
-        talk(); seek("harbour"); rule.see("1 of 1"); rule.see("by the harbour lights"); rule.shot("seek-$name")
-        assertTrue(dots("seek-$name", here) > 100)
+        talk(); seek("harbour"); rule.see("1 of 1"); rule.see("by the harbour lights"); marked("seek-$name", "the word is marked", 100)
         val hint = laid { it == "Message" }; assertTrue("the word in the field is whole", hint.isNotEmpty() && hint.none { it.isLineEllipsized(0) })
         assertEquals(emptyList<String>(), rule.crooked())
         rule.tap("Go to a date"); rule.see("Earlier month"); rule.shot("date-$name-day"); assertEquals(emptyList<String>(), rule.crooked())

@@ -18,7 +18,7 @@ Updated with every step of the work. Three columns, because they are different t
 | End-to-end encryption | yes | yes | yes | |
 | Text, emoji, reactions, replies | yes | yes | yes | |
 | Edit, delete, forward, search | yes | yes | yes | search goes to the message, marks the words in it and stays there; arrows walk from place to place |
-| Go to a day, a month or a year of a chat | yes | yes | no | from the menu of the chat and from the search; only days with messages can be chosen |
+| Go to a day, a month or a year of a chat | yes | yes | yes | from the menu of the chat and from the search; only days with messages can be chosen |
 | Read and delivery marks, typing, online and last seen | yes | yes | yes | each can be switched off |
 | Pins, mute, archive, folders | yes | yes | part | `ProofsAppTest`: a muted chat stays quiet, archiving puts a chat away; `MoveTest`, `LinkedEdgesTest`: the same on a second phone |
 | Scheduled messages (sent by the phone) | yes | yes | yes | arrives on time even when the process was ended by force; more than 12 hours late a message waits for the person to decide |
@@ -206,9 +206,9 @@ Written tests, counted from the source by `scripts/counts.py`; the rule check `t
 | Suite | Tests | Where |
 |---|---|---|
 | Service | <!--n:service-->355<!--/n--> | `cloud/test`, `npm test` |
-| Engine | <!--n:engine-->298<!--/n--> | `android/core/src/test` |
-| Screens and flows of the app | <!--n:app-->1141<!--/n--> | `android/app/src/test` |
-| All | <!--n:all-->1794<!--/n--> | |
+| Engine | <!--n:engine-->304<!--/n--> | `android/core/src/test` |
+| Screens and flows of the app | <!--n:app-->1142<!--/n--> | `android/app/src/test` |
+| All | <!--n:all-->1801<!--/n--> | |
 
 The engine and app tests run the real Android client (Robolectric) against the real service through `cloud/dev-server.mjs` (Node 22 or newer, `npm ci` in `cloud/`).
 
