@@ -36,10 +36,16 @@ async function gone(p: Phone): Promise<void> {
 
 /** Comes, takes what waits, and goes. */
 async function visit(p: Phone): Promise<string[]> {
-  const from = p.texts().length;
-  await online(p);
+  p.eager = true;
+  await p.connect();
+  const end = Date.now() + 8000;
+  while (p.take("idle").length === 0) { // not next("idle"): that throws away what came before it
+    assert.ok(Date.now() < end && p.closeCode === null, "the service never said that this was all");
+    await pause(10);
+  }
+  const got = p.take("msgs").flatMap((f) => f.msgs).map(said);
   await gone(p);
-  return p.texts().slice(from).map((x) => x.split(" ")[0]!);
+  return got;
 }
 
 describe("a group of a hundred people", () => {
