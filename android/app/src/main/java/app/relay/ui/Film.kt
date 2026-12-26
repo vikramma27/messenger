@@ -1,5 +1,7 @@
 package app.relay.ui
 
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.BoundsTransform
 import androidx.compose.animation.ContentTransform
@@ -221,6 +223,8 @@ fun Pane(key: NavKey, way: Course, stack: List<NavKey>, id: Any = key, content: 
     fun origin(): Rect? = if (!still && !lift && way.upper == id) way.origin(id) else null
     fun below() = !still && way.lower == id && !Film.lifted(way.page(way.upper)) && way.origin(way.upper) != null
     val grown = remember { Path() }
+    // The movement is only a picture: from the first frame the page takes touches where its parts will stand, and nothing slips away under a finger.
+    val sheet = rememberGraphicsLayer()
     CompositionLocalProvider(LocalPane provides scope) {
         Box(Modifier.fillMaxSize().then(held).drawWithContent {
             val a = away.value
@@ -233,19 +237,21 @@ fun Pane(key: NavKey, way: Course, stack: List<NavKey>, id: Any = key, content: 
                 grown.rewind(); grown.addRoundRect(RoundRect(r, round))
                 cord(grown, edge.copy(alpha = (1.6f * (1f - u)).coerceAtMost(1f)), (7f - 4f * u) * dp, false)
             }
-        }.graphicsLayer {
-            val a = away.value
-            if (a <= 0.002f) return@graphicsLayer
-            val o = origin()
+        }.drawWithContent {
+            val a = away.value; val o = if (a > 0.002f) origin() else null
+            if (o == null && !(a > 0.002f && below())) return@drawWithContent drawContent()
+            sheet.record { this@drawWithContent.drawContent() }
+            sheet.clip = true
             if (o != null) {
-                val u = grow(1f - a); val r = o.opened(size, u, dp)
-                translationY = r.top; alpha = if (a >= 0.998f) 0f else (0.25f + 5f * (1f - a)).coerceAtMost(1f)
-                shape = Window(r.left, r.width, r.height, 26f * dp * (1f - u * u)); clip = true; shadowElevation = 34f * dp * (1f - u * u * u)
-            } else if (below()) {
-                val b = Film.glide.transform(a); scaleX = 1f - 0.13f * b; scaleY = scaleX; rotationX = 5f * b; cameraDistance = 14f
-                shape = Window(0f, size.width, size.height, 30f * dp * b); clip = true
+                val u = grow(1f - a); val r = o.opened(size, u, dp); val left = 1f - u * u
+                sheet.translationY = r.top; sheet.alpha = if (a >= 0.998f) 0f else (0.25f + 5f * (1f - a)).coerceAtMost(1f); sheet.shadowElevation = 34f * dp * (1f - u * u * u)
+                sheet.scaleX = 1f; sheet.scaleY = 1f; sheet.rotationX = 0f; sheet.setRoundRectOutline(Offset(r.left, 0f), Size(r.width, r.height), 26f * dp * left)
+            } else {
+                val b = Film.glide.transform(a); sheet.scaleX = 1f - 0.13f * b; sheet.scaleY = sheet.scaleX; sheet.rotationX = 5f * b; sheet.cameraDistance = 14f
+                sheet.translationY = 0f; sheet.alpha = 1f; sheet.shadowElevation = 0f; sheet.setRoundRectOutline(Offset.Zero, size, 30f * dp * b)
             }
-        }.then(if (lift) Modifier else Modifier.background(c.bg)).drawWithContent {
+            drawLayer(sheet)
+        }.graphicsLayer { }.then(if (lift) Modifier else Modifier.background(c.bg)).drawWithContent {
             drawContent()
             if (still || lift) return@drawWithContent
             val a = away.value
@@ -274,12 +280,6 @@ private fun grow(u: Float) = Film.glide.transform(u.coerceIn(0f, 1f))
 private fun Rect.opened(page: Size, u: Float, dp: Float): Rect {
     val up = 9f * dp * sin(PI.toFloat() * minOf(1f, u * 2.4f)).coerceAtLeast(0f)
     return Rect(left * (1f - u) - up, (top - up) * (1f - u), right + (page.width - right) * u + up, bottom + (page.height - bottom) * u + up)
-}
-
-/** What is seen of a page while it grows. */
-private class Window(val left: Float, val wide: Float, val high: Float, val round: Float) : Outline {
-    override fun createOutline(size: Size, layoutDirection: androidx.compose.ui.unit.LayoutDirection, density: androidx.compose.ui.unit.Density) =
-        androidx.compose.ui.graphics.Outline.Rounded(RoundRect(left, 0f, left + wide, high, CornerRadius(round)))
 }
 
 /**

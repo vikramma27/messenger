@@ -1,5 +1,7 @@
 package app.relay
 
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.hasScrollToNodeAction
 import android.graphics.Bitmap
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsActions
@@ -230,8 +232,9 @@ class EvenTest {
     /** The length of a call stands at the end of its line: on a phone of 360 dp "Outgoing video call · 06:30" ended in dots. */
     private fun aCallIsReadToItsEnd(name: String) {
         rule.work { val t = e.now() - 7_200_000; e.chats.saveCall(CallRow("a", other.id, me, true, true, t, t + 1_000, t + 391_000, CallEnd.DONE, true)); e.chats.saveCall(CallRow("b", other.id, me, true, true, t - 9_000_000, t - 8_999_000, t - 5_009_000, CallEnd.DONE, true)) }
-        rule.runOnUiThread { rule.activity.nav!!.tab = Spot.CALLS }; rule.see("06:30"); rule.see("1:06:30"); rule.shot("even-calls-$name")
-        for (t in listOf("06:30", "1:06:30")) assertTrue("$t is read to its end", rule.uncut(t))
+        rule.runOnUiThread { rule.activity.nav!!.tab = Spot.CALLS }; rule.see("06:30"); rule.shot("even-calls-$name")
+        // With the largest letters the second call lies below the edge of the screen: the cloth and the hint about locked phones are above it.
+        for (t in listOf("· 06:30", "1:06:30")) { rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(t, substring = true)); rule.see(t); assertTrue("$t is read to its end", rule.uncut(t)) }
         assertEquals("nothing is broken by it", emptyList<String>(), rule.stumbles())
     }
     @Config(qualifiers = "w360dp-h780dp-xhdpi") @Test fun theLengthOfACallIsWholeOnANarrowPhone() = aCallIsReadToItsEnd("narrow")

@@ -136,7 +136,7 @@ class FilmTest {
             touch("The boat leaves"); moments("4-chat-$t", 16, 48, 96, 160, 240, 400); pass(1_000)
             rule.runOnUiThread { nav.back() }; moments("4-back-$t", 32, 96, 160, 240, 400); pass(1_000)
             touch("You"); moments("4-you-$t", 48, 112, 200, 400, 600); pass(1_000)
-            rule.onAllNodes(hasText("Settings")).onLast().performScrollTo().performClick(); moments("4-settings-$t", 48, 112, 200, 400); pass(1_000)
+            rule.mainClock.autoAdvance = true; rule.onAllNodes(hasText("Settings")).onLast().performScrollTo(); rule.mainClock.autoAdvance = false; pass(1_000); rule.onAllNodes(hasText("Settings")).onLast().performClick(); moments("4-settings-$t", 48, 112, 200, 400); pass(1_000)
         }
     }
 

@@ -84,7 +84,7 @@ class PlacesTest {
 
     @Test fun aTouchWhileThePageGrowsReachesThePage() {
         begin(); moving(); touch("Bring both books"); pass(16); Thread.sleep(300); pass(32); Thread.sleep(200); pass(48) // the chat is read meanwhile
-        assertTrue(top() is Page.Talk); val at = all("Back").fetchSemanticsNodes().map { it.boundsInRoot }; touch("Back"); pass(32); assertTrue("back at once: $at ${rule.words()}", top() is Page.Home); pass(1_000); assertTrue(there("Bring both books"))
+        assertTrue(top() is Page.Talk); touch("Back"); pass(32); assertTrue("back at once", top() is Page.Home); pass(1_000); assertTrue(there("Bring both books"))
     }
     @Test fun halfWayBackAndLetGoTheChatStays() {
         begin(); moving(); touch("Bring both books"); pass(1_000)
@@ -178,12 +178,12 @@ class PlacesTest {
 
     @Test fun whatTheClothsCoveredCanBeTouchedWhileTheyFall() {
         begin(false); rule.work { app.graph.vault.create("258025"); app.graph.vault.close() }; moving(); rule.runOnUiThread { nav.go(Page.Vault) }; pass(1_500)
-        "258025".forEach { touch("$it"); pass(32) }; touch("Continue"); rule.waitUntil(20_000) { pass(16); app.graph.vault.space != null }; pass(64)
+        soon("Continue"); "258025".forEach { touch("$it"); pass(32) }; touch("Continue"); rule.waitUntil(20_000) { pass(16); app.graph.vault.space != null }; pass(64)
         touch("Add"); pass(400); assertTrue("the sheet of new things is open", there("Take a photo or video"))
     }
     @Test fun aWrongPinIsSaidAndTheNextTryGoesOnAtOnce() {
         begin(false); rule.work { app.graph.vault.create("258025"); app.graph.vault.close() }; moving(); rule.runOnUiThread { nav.go(Page.Vault) }; pass(1_500)
-        "111111".forEach { touch("$it"); pass(32) }; touch("Continue"); rule.waitUntil(20_000) { pass(16); there("Wrong PIN") }
+        soon("Continue"); "111111".forEach { touch("$it"); pass(32) }; touch("Continue"); rule.waitUntil(20_000) { pass(16); there("Wrong PIN") }
         touch("2"); pass(32); assertTrue("typed while the seam still shakes", there("1 digits entered"))
     }
 
@@ -226,7 +226,9 @@ class PlacesTest {
         begin(); moving()
         val shot = java.io.File("build/tmp/at-rest.png")
         fun picture(): Int { captureScreenRoboImage(shot.path); val b = android.graphics.BitmapFactory.decodeFile(shot.path); val a = IntArray(b.width * b.height); b.getPixels(a, 0, b.width, 0, 0, b.width, b.height); return a.contentHashCode() }
-        for (s in Spot.entries.filter { it != Spot.ASSISTANT }) { rule.runOnUiThread { nav.tab = s }; pass(4_000); val a = picture(); pass(2_000); assertEquals("$s", a, picture()) }
+        for (s in Spot.entries.filter { it != Spot.ASSISTANT }) {
+            rule.runOnUiThread { nav.tab = s }; pass(1_000); if (s == Spot.PLAY) rule.waitUntil(20_000) { pass(16); Thread.sleep(20); app.graph.tables.fresh.value } // until the answer comes the page shows that it waits
+            pass(4_000); val a = picture(); pass(2_000); assertEquals("$s", a, picture()) }
     }
     private fun every(name: String) {
         begin()
