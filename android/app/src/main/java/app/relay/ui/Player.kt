@@ -149,8 +149,8 @@ abstract class Playback {
     fun skip(by: Long) = seek((at + by).coerceIn(0L, length.coerceAtLeast(0L)))
 }
 
-/** Whether a film begins anew when it is started: it was seen to its end. */
-internal fun windsBack(ended: Boolean, at: Long, length: Long) = ended || at >= length - 200
+/** Whether a film begins anew when it is started: it was seen to its end. Not when nobody knows where that is: Android calls a jump there an error. */
+internal fun windsBack(ended: Boolean, at: Long, length: Long) = ended || length > 0 && at >= length - 200
 
 /** Plays an encrypted film straight from its file; nothing readable is written anywhere. */
 class DevicePlayback(private val open: () -> SeekableByteChannel, w: Int = 0, h: Int = 0, /** Given: it goes on with the screen off. */ awake: Context? = null) : Playback() {
