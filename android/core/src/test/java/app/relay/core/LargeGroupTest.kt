@@ -162,6 +162,12 @@ class LargeGroupTest {
         assertEquals(51, people(a, g).size)
     }
 
+    /** The app can be newer than the service: then nobody can say whose app is old. That is told as what it is, any other refusal stays what it was. */
+    @Test fun aServiceFromBeforeIsNotReadyForLargeGroups() {
+        assertEquals("small_groups", beforeLarge(Refused(404, "not_found")).code)
+        assertEquals("rate_limited", beforeLarge(Refused(429, "rate_limited")).code)
+    }
+
     @Test fun inALargeGroupWhatWasReadIsToldTogether() = runBlocking {
         val a = person("Host"); val b = person("Guest"); befriend(a, b)
         val g = a.e.chats.createGroup("Kites", listOf(b.id))

@@ -36,6 +36,7 @@ fun explain(x: Throwable): String = when (x) {
         "too_large" -> "This file is larger than the service allows."
         "pow_required", "pow_invalid" -> "The check at sign-up did not work out. Try again."
         "signup_full" -> "The service takes no new accounts at the moment."
+        "small_groups" -> "This service is not ready yet for groups of more than ${app.relay.core.Engine.SMALL_GROUP} people. Up to ${app.relay.core.Engine.SMALL_GROUP} can be in one."
         "old_app" -> "The service needs a newer version of the app. Update the app first."
         "device_removed", "unauthorized", "auth_failed" -> "The service did not recognise this phone."
         "room_full" -> "This table is full."

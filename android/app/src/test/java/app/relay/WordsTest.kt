@@ -30,6 +30,7 @@ class WordsTest {
             java.io.FileNotFoundException("/storage/x.jpg: open failed: ENOENT") to "This file cannot be read. It may have been moved or deleted.",
             java.net.UnknownHostException("service") to network,
             java.net.SocketTimeoutException() to network,
+            Refused(404, "small_groups") to "This service is not ready yet for groups of more than 50 people. Up to 50 can be in one.",
             Refused(507, "quota_exceeded") to "The free service has reached its limit for now. Try again later.",
             IllegalArgumentException("wrong_key") to "That key does not open this backup. Check each group. If the key is right, the file is damaged.",
         )) assertEquals(x.toString(), words, explain(x))

@@ -56,6 +56,9 @@ import javax.net.ssl.SSLContext
 import javax.net.ssl.X509TrustManager
 import kotlin.coroutines.resumeWithException
 
+/** What a service says that does not know the question whose app is too old for a large group: it is one from before. */
+internal fun beforeLarge(x: Refused) = if (x.status == 404) Refused(404, "small_groups") else x
+
 /** The server answered, but said no. [code] is stable and is translated for people in the app. */
 class Refused(val status: Int, val code: String, val detail: JsonElement? = null) : IOException(code)
 
@@ -219,9 +222,10 @@ class Api(val server: ServerRef, private val signIn: suspend (Api) -> String) {
     suspend fun wakeAt(address: String) { ask<JsonObject>("PUT", "/v1/wake", buildJsonObject { put("address", address) }) }
     suspend fun noWake() { ask<JsonObject>("DELETE", "/v1/wake") }
 
-    /** Those of [accounts] with a phone whose app is too old for a group of more than fifty people, or was not opened since it was updated. */
-    suspend fun older(accounts: Collection<String>): List<String> =
+    /** Those of [accounts] with a phone whose app is too old for a group of more than fifty people, or was not opened since it was updated. A service from before can not say. */
+    suspend fun older(accounts: Collection<String>): List<String> = try {
         json.decodeFromJsonElement(ListSerializer(String.serializer()), ask<JsonObject>("POST", "/v1/older", buildJsonObject { put("accounts", json.encodeToJsonElement(ListSerializer(String.serializer()), accounts.toList())) }).getValue("older"))
+    } catch (x: Refused) { throw beforeLarge(x) }
 
     suspend fun keyCounts(): KeyCounts = get("/v1/keys")
     suspend fun putKeys(k: KeyUpload): KeyCounts = ask("PUT", "/v1/keys", json.encodeToJsonElement(KeyUpload.serializer(), k))

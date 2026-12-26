@@ -26,6 +26,7 @@ the service in `large.test.ts`.
 | Somebody with an old app comes with the group's link | they stay outside and still ask; their phone shows why, and where the newest app is, once a day at most; the others come in | LargeGroupTest.whoComesWithTheLinkAndAnOldAppIsToldWhy |
 | One of a person's phones is old, the other new | counts as old until both have the new app | large.test.ts: everybody until their app has said that it can, on each of their phones |
 | An old phone that nobody uses any more | after thirty days it stands in nobody's way; when it comes back it counts again | large.test.ts: a phone that was not in touch for thirty days stands in nobody's way, and counts again when it comes back |
+| The service is older than the app when the fifty-first is added | nobody comes in, and it is said that this service is not ready for more than fifty; up to fifty needs nothing | LargeGroupTest.aServiceFromBeforeIsNotReadyForLargeGroups, WordsTest.troubleOnThePhoneIsNotANetworkFault |
 | No connection when the fifty-first is added | nobody comes in, and it is said that there is no connection; up to fifty needs none | LargeGroupTest.withoutAConnectionNobodyIsAddedToALargeGroup |
 
 ## What a hundred phones say by themselves
