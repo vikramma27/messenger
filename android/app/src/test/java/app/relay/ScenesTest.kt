@@ -137,6 +137,28 @@ class ScenesTest {
         assertEquals(Page.NewGame(gameKinds.last(), chat), nav.stack.last())
     }
 
+    /** Probe: the same touch many times, at several moments, with what lay under the finger. */
+    @Test fun probeTheTouch() {
+        look(false)
+        val lost = mutableListOf<String>()
+        for (n in 0 until 40) {
+            val wait = listOf(700L, 300L, 500L, 900L)[n % 4]
+            at(Spot.CHATS); rule.waitForIdle()
+            rule.mainClock.autoAdvance = false
+            at(Spot.PLAY); rule.waitForIdle(); rule.mainClock.advanceTimeBy(wait)
+            val all = rule.onAllNodes((hasText("Homeward") or hasContentDescription("Homeward")) and hasClickAction())
+            val count = all.fetchSemanticsNodes().size
+            val before = all.fetchSemanticsNodes().lastOrNull()?.boundsInRoot
+            if (count > 0) all.onLast().performClick()
+            val after = all.fetchSemanticsNodes().lastOrNull()?.boundsInRoot
+            rule.mainClock.autoAdvance = true; rule.waitForIdle()
+            val got = nav.stack.last()
+            println("PROBE $n wait=$wait count=$count before=$before after=$after got=$got")
+            if (got != Page.NewGame("ludo")) lost += "$n/$wait: count=$count $before -> $after, $got"
+        }
+        assertEquals("lost touches", emptyList<String>(), lost)
+    }
+
     /** Nobody waits for the show: a game can be opened while its cloth is still coming down. */
     @Test fun aGameOpensWhileItsClothStillUnrolls() {
         look(false)
