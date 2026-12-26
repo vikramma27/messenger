@@ -90,6 +90,8 @@ open class Graph(val app: Application) {
 
     /** Sentences from parts of the app that have no page of their own; the page in front shows them. */
     val words = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    /** What is about to go to another app; the page in front asks to which one. */
+    val passing = MutableStateFlow<app.relay.ui.Passing?>(null)
 
     sealed interface State {
         data object Opening : State

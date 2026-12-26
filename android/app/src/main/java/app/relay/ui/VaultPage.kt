@@ -148,7 +148,7 @@ class Finger(private val c: Context, private val name: String, private val inste
 }
 
 /** The ways to Android's own pickers. They live outside the opened vault: it can lock itself while the person is still choosing, and the answer has to arrive somewhere. */
-private class Trips { var picked: ((List<Uri>) -> Unit)? = null; var made: ((Uri) -> Unit)? = null; var pick: (Array<String>) -> Unit = {}; var save: (String) -> Unit = {} }
+private class Trips { var picked: ((List<Uri>) -> Unit)? = null; var made: ((Uri, Boolean) -> Unit)? = null; var pick: (Array<String>) -> Unit = {}; var save: (String) -> Unit = {} }
 
 @Composable
 fun VaultPage() {
@@ -158,8 +158,8 @@ fun VaultPage() {
     val v = a.graph.vault
     val trips = remember { Trips() }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { a.graph.vaultStays = false; if (it.isNotEmpty()) trips.picked?.invoke(it) ?: a.say(LOCKED_MEANWHILE) }
-    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { u -> a.graph.vaultStays = false; if (u != null) trips.made?.invoke(u) ?: run { unmake(c, u); a.say(LOCKED_MEANWHILE) } }
-    trips.pick = { a.graph.vaultStays = true; pick.launch(it) }; trips.save = { a.graph.vaultStays = true; save.launch(it) }
+    val save = rememberPlace(trip = false, away = { a.graph.vaultStays = true }, back = { a.graph.vaultStays = false }) { u, down -> trips.made?.invoke(u, down) ?: run { unmake(c, u); a.say(LOCKED_MEANWHILE) } }
+    trips.pick = { a.graph.vaultStays = true; pick.launch(it) }; trips.save = save
     val state by v.state.collectAsStateWithLifecycle()
     var opened by remember { mutableStateOf(false) }
     Private()
@@ -365,10 +365,10 @@ private fun Inside(v: Vault, trips: Trips) {
             why?.let { if (v.space == null) say(LOCKED_HALFWAY) else fault(it, if (uris.size > 1) "${uris.size - into.size} of ${uris.size} could not go in. " else "") }
         }
     }
-    fun write(u: Uri) {
+    fun write(u: Uri, down: Boolean) {
         val x = out; out = null
         if (x == null || v.space == null) { unmake(c, u); a.say(LOCKED_MEANWHILE) } // locked and opened again, or the page was made anew meanwhile
-        else { busy = "Writing the copy…"; a.run({ a.say("A readable copy is saved") }) { try { withContext(Dispatchers.IO) { local { (c.contentResolver.openOutputStream(u, "w") ?: throw IOException()).use { o -> if (x.path != null) v.open(x).use { it.copyTo(o) } else o.write((x.title + "\n\n" + x.body).trim().encodeToByteArray()) } } } } catch (t: Exception) { if (t !is kotlinx.coroutines.CancellationException) withContext(Dispatchers.IO) { unmake(c, u) }; throw t } finally { busy = "" } } }
+        else { busy = "Writing the copy…"; a.run({ placed("A readable copy is saved", down).let { if (down) a.saved(c, it, u) else a.say(it) } }) { try { local { whole(c, u) { o -> if (x.path != null) v.open(x).use { it.copyTo(o) } else o.write((x.title + "\n\n" + x.body).trim().encodeToByteArray()) } } } finally { busy = "" } } }
     }
     DisposableEffect(trips) {
         val picked = { all: List<Uri> -> if (v.space != null) bring(all, false) else a.say(LOCKED_MEANWHILE) }; val made = ::write
@@ -429,7 +429,7 @@ private fun Inside(v: Vault, trips: Trips) {
     if (newFolder) Words2("Name of the folder", "", 60, { newFolder = false }) { t -> newFolder = false; a.run { space.dao.add(VaultFolder(name = t)) } }
     acts?.let { x -> Sheet({ acts = null }) {
         Say(x.title.ifEmpty { "Without a name" }, Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp), lines = 1)
-        if (x.kind == VaultKind.DOCUMENT) Item("Open with another app", "That app sees the readable file and may keep a copy.", R.drawable.ic_open_in_new) { acts = null; a.graph.vaultStays = true; try { ShareProvider.view(c, x.title.ifEmpty { "document" }, x.mime) { v.open(x) } } catch (_: android.content.ActivityNotFoundException) { a.graph.vaultStays = false; a.say("No app on this phone opens this kind of file.") } }
+        if (x.kind == VaultKind.DOCUMENT) Item("Open with another app", "That app sees the readable file and may keep a copy.", R.drawable.ic_open_in_new) { acts = null; ShareProvider.view(c, x.title.ifEmpty { "document" }, x.mime, { a.graph.vaultStays = it }) { v.open(x) } }
         if (x.kind != VaultKind.NOTE) Item("Rename", null, R.drawable.ic_edit) { acts = null; rename = x }
         Item(if (x.pinned) "Unpin" else "Pin to the top", null, R.drawable.ic_push_pin) { acts = null; a.run { space.dao.update(x.copy(pinned = !x.pinned, changedAt = x.changedAt + 1)) } }
         if (folders.isNotEmpty()) Item("Move to a folder", null, R.drawable.ic_folder) { acts = null; move = x }
@@ -549,7 +549,6 @@ private fun PinSheet(title: String, names: List<String>, onClose: () -> Unit, no
 }
 
 /** Nothing readable that is only half there stays outside: the empty or cut file goes again. */
-private fun unmake(c: Context, u: Uri) { runCatching { android.provider.DocumentsContract.deleteDocument(c.contentResolver, u) } }
 
 private const val LOCKED_HALFWAY = "The vault locked itself meanwhile, so not everything went in. Open it and look what is there."
 private const val LOCKED_MEANWHILE = "The vault locked itself meanwhile, so nothing was done. Open it and try again."

@@ -134,9 +134,9 @@ def heard(p):
     for i in range(0, len(x) - n, n): out.append((part(x[i:i+n], TONES[1]), part(x[i:i+n], TONES[2])))
     return out
 def file(name='saved', least=0.8):
-    """Saved as an ordinary file through Android's own page, taken off the phone and measured with a tool that is not ours."""
-    openit(); tap('More', exact=True); tap('Save as ordinary file'); see('An ordinary file is not locked'); emu.shot('rec-warning'); tap('Go on', exact=True); time.sleep(3); emu.shot('rec-save'); tap('SAVE' if find('SAVE', exact=True) else 'Save', exact=True); see('Saved', 40)
-    f = [l for l in sh('ls -t /sdcard/Download').splitlines() if l.startswith('Call ')][0]; p = f'{emu.OUT}{name}{os.path.splitext(f)[1]}'; emu.adb('pull', f'/sdcard/Download/{f}', p, t=300); print('ordinary file:', f, os.path.getsize(p), flush=True)
+    """Saved as an ordinary file into the downloads, taken off the phone and measured with a tool that is not ours."""
+    openit(); tap('More', exact=True); tap('Save as ordinary file'); see('An ordinary file is not locked'); emu.shot('rec-warning'); tap('Go on', exact=True); see('Where should it be saved?', 10); time.sleep(1); emu.shot('rec-save'); tap('In Downloads'); see('Saved in Downloads', 40)
+    f = sh('ls -t /sdcard/Download/*/Call*').splitlines()[0].strip(); p = f'{emu.OUT}{name}{os.path.splitext(f)[1]}'; emu.adb('pull', f, p, t=300); print('ordinary file:', os.path.basename(f), os.path.getsize(p), flush=True)
     info = json.loads(subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration,size:stream=codec_name,width,height,avg_frame_rate,nb_frames,duration', '-of', 'json', p], capture_output=True, check=True, text=True).stdout); print('FILE', name, json.dumps(info), flush=True)
     broken = subprocess.run(['ffmpeg', '-v', 'error', '-i', p, '-f', 'null', '-'], capture_output=True, text=True).stderr; assert not broken.strip(), broken[:500]
     q = heard(p); s = float(info['format']['duration']); one = sum(a > .01 and a > 3 * b for a, b in q); other = sum(b > .01 and b > 3 * a for a, b in q); loud = lambda k: round(sorted(x[k] for x in q)[int(len(q) * .9)], 3)
@@ -144,7 +144,7 @@ def file(name='saved', least=0.8):
     if any('width' in x for x in info['streams']):
         for at in (2, s / 2, s - 3): subprocess.run(['ffmpeg', '-loglevel', 'error', '-y', '-ss', str(at), '-i', p, '-frames:v', '1', f'{emu.OUT}{name}-{int(at)}.png'], check=True)
     assert QUIET or one > len(q) * .15 and other > len(q) * .15, 'one of the voices is missing'
-    sh(f"rm '/sdcard/Download/{f}'"); return s
+    sh(f"rm '{f}'"); return s
 def cut():
     """The app is killed in the middle of a recorded call. At its next start everything up to then is there."""
     began = ring('Voice call'); time.sleep(45); on(1); assert any('ecord' in w for w in words()), words()[:30]
