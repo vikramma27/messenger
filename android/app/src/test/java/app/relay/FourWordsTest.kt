@@ -175,6 +175,23 @@ class FourWordsTest {
             }
         }
     }
+    /** Seen on a virtual phone: the computer guessed a second after the time had run out, and the sentence about it was gone before anybody could read it. All guess at the same time here. */
+    @Test fun thatTheTimeRanOutStaysUntilItIsRead() {
+        fun at(rev: Long, rows: Int, by: Int, mine: Int) = Woven.table(rev, Woven.game(listOf(Woven.DONE.take(rows), emptyList(), emptyList(), emptyList())), Woven.guess(by, 0, rows - 1), id = "late")
+            .let { t -> t.copy(clock = 30, seats = t.seats.orEmpty().mapIndexed { i, s -> s.copy(played = if (i == 0) mine else 0) }) }
+        rule.mainClock.autoAdvance = false
+        var t by mutableStateOf(at(1, 1, 1, 0))
+        rule.setContent { AppTheme(Theme.LIGHT, 1f, true) { app.relay.games.TurnStrip(t, listOf("You", "Contact"), true, false, {}, {}, {}, {}) } }
+        fun put(x: Table, ms: Long) { t = x; rule.waitForIdle(); rule.mainClock.advanceTimeBy(ms); rule.waitForIdle() }
+        fun said() = "Your time ran out, so the app guessed for you." in rule.wordsHere()
+        put(t, 100); assertFalse("nothing has run out", said())
+        put(at(2, 2, 0, 1), 300); assertTrue("the app has guessed", said())
+        put(at(3, 3, 1, 1), 5_000); assertTrue("the other one guessed at once: it can still be read", said())
+        put(t, 5_000); assertFalse("it is no news any more", said())
+        put(at(4, 3, 0, 2), 300); assertTrue("once more", said())
+        put(at(5, 3, 0, 0), 300); assertFalse("a guess of one's own takes it away at once", said())
+    }
+
     private fun show(t: Table, theirs: Draft? = null) { drafts = theirs?.let { mapOf(1 to it.number) } ?: emptyMap(); shown = t; rule.waitForIdle() }
     /** With movement, on a clock that is moved by hand: the first frames only load fonts and measure. */
     private fun moving() { Global.putFloat(ApplicationProvider.getApplicationContext<android.app.Application>().contentResolver, Global.ANIMATOR_DURATION_SCALE, 1f); rule.mainClock.autoAdvance = false; page(false) }
