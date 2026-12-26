@@ -427,6 +427,8 @@ private fun MainButton(writes: Boolean, edits: Boolean, rec: Recording, onLater:
             val up = (-rec.slide.y / lockAt).coerceIn(0f, 1f)
             Canvas(Modifier.size(52.dp).clearAndSetSemantics { }) {
                 val x = center.x; val base = -6.dp.toPx(); val top = -(LOCK_AT + 8.dp).toPx()
+                // A lane of its own: the last message lies behind it, and the line must not run through its time.
+                drawRoundRect(c.surface, Offset(x - 17.dp.toPx(), top - 14.dp.toPx()), androidx.compose.ui.geometry.Size(34.dp.toPx(), 24.dp.toPx() - top), androidx.compose.ui.geometry.CornerRadius(17.dp.toPx()))
                 drawLine(c.lineStrong, Offset(x, base), Offset(x, top), 2.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round, future())
                 if (up > 0f) drawLine(c.ink, Offset(x, base), Offset(x, base + (top - base) * up), 2.6.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round)
                 knot(Offset(x, top), c.ink, ground, 7.dp.toPx() * (1f + 0.25f * up), open = true)

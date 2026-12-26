@@ -76,6 +76,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
@@ -553,6 +554,10 @@ private fun Reel(d: Draft, front: Boolean, status: Boolean = false) {
     var bad by remember { mutableStateOf(false) }
     var shape by remember { mutableFloatStateOf(9f / 16) }
     val frames = remember { mutableStateListOf<Bitmap>() }
+    // Android shows nothing of a video before it is played: until its own first picture is there, this one stands in its place.
+    var first by remember(d) { mutableStateOf<Bitmap?>(null) }
+    var film by remember(d) { mutableStateOf(false) }
+    LaunchedEffect(d) { first = Attach.frame(c, d.p.uri, 1080, d.from) }
     LaunchedEffect(d) {
         if (d.small == null) d.small = Attach.frame(c, d.p.uri, 192)
         withContext(Dispatchers.IO) {
@@ -588,8 +593,9 @@ private fun Reel(d: Draft, front: Boolean, status: Boolean = false) {
                 override fun onSurfaceTextureAvailable(t: android.graphics.SurfaceTexture, w: Int, h: Int) { runCatching { p.setSurface(android.view.Surface(t)) } }
                 override fun onSurfaceTextureSizeChanged(t: android.graphics.SurfaceTexture, w: Int, h: Int) = Unit
                 override fun onSurfaceTextureDestroyed(t: android.graphics.SurfaceTexture): Boolean { runCatching { p.setSurface(null) }; return true }
-                override fun onSurfaceTextureUpdated(t: android.graphics.SurfaceTexture) = Unit
+                override fun onSurfaceTextureUpdated(t: android.graphics.SurfaceTexture) { film = true }
             } } }, Modifier.aspectRatio(shape))
+            first?.takeIf { !film }?.let { b -> Image(remember(b) { b.asImageBitmap() }, null, Modifier.aspectRatio(shape).testTag("first-picture"), contentScale = ContentScale.Fit) }
             val look = d.steps.now
             if (!look.plain) androidx.compose.foundation.Canvas(Modifier.aspectRatio(shape)) { drawIntoCanvas { Layers.marks(it.nativeCanvas, size.width.toInt(), size.height.toInt(), look) } }
             if (bad) Say("This phone cannot play this video. It can still be tried.", Type.body, Modifier.padding(24.dp), Color.White)

@@ -720,7 +720,7 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
                         else Box(Modifier.size(cardW.dp, (cardW * 1.5f).dp).semantics { contentDescription = label })
                     }
                     // The words under the piles only where the cloth has room for them: on a low table they would stand half behind my own cards.
-                    val told = maxOf(drawAt.y, playedAt.y) + cardW * 0.78f + wordHigh <= tH - 4f
+                    val told = maxOf(drawAt.y, playedAt.y) + cardW * 0.78f + wordHigh + 2f <= tH - 4f
                     if (told) Say("$drawCount left", Type.meta, Modifier.offset((drawAt.x - 40f).dp, (drawAt.y + cardW * 0.78f).dp).width(80.dp).clearAndSetSemantics { }, on.copy(alpha = 0.85f), lines = 1, align = TextAlign.Center)
                     // The played pile: the last cards at their own small angles, the top one on top.
                     Box(Modifier.offset((playedAt.x - cardW / 2).dp, (playedAt.y - cardW * 0.75f).dp)) {
@@ -735,9 +735,12 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
                             }.then(if (isTop) Modifier.clearAndSetSemantics { contentDescription = "Top card: ${card.name}" } else Modifier.clearAndSetSemantics { }))
                         }
                     }
-                    if (told) Row(Modifier.offset((playedAt.x - 90f).dp, (playedAt.y + cardW * 0.78f).dp).width(180.dp), Arrangement.Center, Alignment.CenterVertically) {
-                        if (suit >= 0) Box(Modifier.clip(Shape.full).background(c.surface).padding(3.dp)) { SuitMark(suit, 12.dp) }
-                        Whole("  ${suitName(shown.str("suit"))} · ${if (dir == 1) "clockwise" else "turned"}", Type.meta, color = on)
+                    // On a patch of the cloth: the ring of the colour ends at it and does not run through the words.
+                    if (told) Box(Modifier.offset((playedAt.x - 90f).dp, (playedAt.y + cardW * 0.78f - 1f).dp).width(180.dp), Alignment.Center) {
+                        Row(Modifier.clip(Shape.full).background(cloth).padding(start = 2.dp, end = 10.dp, top = 1.dp, bottom = 1.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (suit >= 0) Box(Modifier.clip(Shape.full).background(c.surface).padding(3.dp)) { SuitMark(suit, 12.dp) }
+                            Whole("  ${suitName(shown.str("suit"))} · ${if (dir == 1) "clockwise" else "turned"}", Type.meta, color = on)
+                        }
                     }
 
                     // The others: a face, a name and the real fan of their hand.
@@ -961,8 +964,9 @@ private fun Fan(seat: Int, count: Int, fanH: Float, reel: Reel, plan: ShadesPlan
         val ms = reel.ms
         val held = plan.held(seat, count, ms)
         val n = held.coerceAtMost(12)
-        val ch = fanH.dp.toPx() * 0.82f; val cw = ch / 1.5f
-        val o = Offset(size.width / 2, size.height + ch * 0.25f)
+        // The whole fan stands above the name: its lowest corner, that of the card turned furthest, ends where the name begins.
+        val ch = fanH.dp.toPx() * 0.7f; val cw = ch / 1.5f
+        val o = Offset(size.width / 2, size.height - ch * 0.18f - 2.dp.toPx())
         val spread = minOf(80f, 8f + held * 7f) // degrees the whole fan opens
         val step = if (n <= 1) 0f else spread / (n - 1)
         // The card that is about to leave rises out of the fan first.
@@ -971,7 +975,7 @@ private fun Fan(seat: Int, count: Int, fanH: Float, reel: Reel, plan: ShadesPlan
         for (i in 0 until n) {
             val a = if (n == 1) 0f else -spread / 2 + step * i
             // Live: the card they hold under their finger stands up out of the fan (which card, nobody sees).
-            val up = if (i == n - 1) rise * ch * 0.35f else if (hold >= 0 && i == (n - 1 - hold * (n - 1) / maxOf(1, held - 1)).coerceIn(0, n - 1)) ch * 0.3f else 0f
+            val up = if (i == n - 1) rise * ch * 0.25f else if (hold >= 0 && i == (n - 1 - hold * (n - 1) / maxOf(1, held - 1)).coerceIn(0, n - 1)) ch * 0.22f else 0f
             rotate(a, o) {
                 val tl = Offset(o.x - cw / 2, o.y - ch * 1.05f - up)
                 drawRoundRect(Color.Black.copy(alpha = 0.22f), tl + Offset(1.dp.toPx(), 1.5f.dp.toPx()), Size(cw, ch), CornerRadius(2.5f.dp.toPx()))

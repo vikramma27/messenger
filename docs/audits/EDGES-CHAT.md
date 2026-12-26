@@ -11,6 +11,8 @@ Line numbers are those of the code before the repair.
 
 | case | what happened (file:line) | verdict | what was done (test) |
 |---|---|---|---|
+| A video on the send page before it is played | the page was black: Android draws nothing before the first play | wrong | repaired: its first picture stands there until the film draws; `MoreProofsTest.aVideoShowsItsFirstPictureBeforeItIsPlayed` |
+| Holding the microphone over a last message at the right edge | the dashed way up to "Lock" ran through its time | wrong | repaired: the way has ground of its own; `ChatVoiceEdgesTest.theWayToHandsFreeHasGroundOfItsOwn` |
 | Words, view once, captions, drawing, cutting and order on the send page when the lock appears, the phone is turned or Android ends the app | all in `remember`, lost; only the picked files came back (ui/Send.kt:146-149, Conversation.kt:138) | wrong | the page is kept sealed with the phone's key outside backups until it is closed or sent (`theSendPageKeepsWordsAndViewOnceThroughTheLockAndTurning`) |
 | A message whose picture cannot be made (file moved, phone full) | taken back, the words with it, one short line (core/Media.kt:166-169, ui/Send.kt:221) | wrong | the reason is said and the words go back into the box and the chat's draft (`aPictureThatCannotBeMadeGivesTheWordsBack`) |
 | An answer or a change in progress when the lock appears, the phone is turned, or another page opens | `Writing` in `remember`: the next Send went as a plain message (ui/Conversation.kt:135) | wrong | kept by guid and read again; a message that went meanwhile is let go (`anAnswerInProgressSurvivesTheLockAndTurning`) |

@@ -765,7 +765,7 @@ def settings():
 def lock():
     def code():
         section('Privacy'); press('Lock the app'); take('lock-choose', 'What opens the app?'); tap('A code of your own'); take('lock-code', 'Choose a code')
-        new.digits(new.CODE); see('The same code again'); new.digits(new.CODE); see('Lock after'); tap('Lock after'); tap('At once', exact=True); time.sleep(1)
+        new.digits(new.CODE); see('The same code again'); new.digits(new.CODE); time.sleep(2); e2e.down('Lock after'); tap('Lock after'); tap('At once', exact=True); time.sleep(1)
         sh('input keyevent 3'); time.sleep(2); front(A); take('lock-locked', 'Your code for this app', private=True); new.digits(new.CODE); time.sleep(2)
     do('lock-choose lock-code lock-locked', code)
 
