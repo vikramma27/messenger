@@ -340,7 +340,7 @@ private fun Panel(s: Story, t: Turns, room: Dp) {
         Chapter.RESTORE -> {
             Head(if (s.busy) null else t.back)
             Title("Restore from a backup")
-            Say(if (s.fromCloud) "The recovery key opens the copy in your ${cloudName(s.place)} without the code. Your account moves to this phone, and other phones are signed out." else if (s.cloud && !s.chosen) "Everything comes back: from your Google Drive or another cloud with your code of six digits, or from a backup file with the recovery key. Your account moves to this phone, and other phones are signed out." else "You need two things: the encrypted file, and the recovery key you wrote down when you turned backups on. Your account moves to this phone, and other phones are signed out.", Type.body, Modifier.padding(bottom = 18.dp), c.text2)
+            Say(if (s.fromCloud) "The recovery key opens the copy in your ${cloudName(s.place)} without the code. Your account moves to this phone, and other phones are signed out." else if (!s.chosen) "Everything comes back: from ${if (s.cloud) "your Google Drive or another cloud" else "your cloud"} with your code of six digits, or from a backup file with the recovery key. Your account moves to this phone, and other phones are signed out." else "You need two things: the encrypted file, and the recovery key you wrote down when you turned backups on. Your account moves to this phone, and other phones are signed out.", Type.body, Modifier.padding(bottom = 18.dp), c.text2)
             if (s.chosen) {
                 Row(Modifier.fillMaxWidth().padding(bottom = 14.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Glyph(R.drawable.ic_check_circle, tint = c.success); Say(if (s.fromCloud) "The copy in your ${cloudName(s.place)}" else "Backup file chosen", Type.titleSmall, Modifier.weight(1f)); if (!s.busy && !s.fromCloud) Button("Change", kind = Btn.TEXT, small = true, onClick = t.choose) }
                 Field(s.key, t.key, "Recovery key", hint = "XXXXX-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX", single = false, bad = s.problem != null,
@@ -352,7 +352,7 @@ private fun Panel(s: Story, t: Turns, room: Dp) {
                 if (s.cloud) { Button("From my Google Drive", busy = s.busy, onClick = t.drive); Spacer(Modifier.height(10.dp)) }
                 Button("Choose the backup file", kind = if (s.cloud) Btn.OUTLINE else Btn.PRIMARY, icon = R.drawable.ic_folder, enabled = !s.busy, onClick = t.choose)
                 Spacer(Modifier.height(10.dp))
-                Button("From another cloud", kind = Btn.OUTLINE, icon = R.drawable.ic_backup, enabled = !s.busy, onClick = t.otherCloud)
+                Button(if (s.cloud) "From another cloud" else "From a cloud", kind = Btn.OUTLINE, icon = R.drawable.ic_backup, enabled = !s.busy, onClick = t.otherCloud)
             }
         }
         Chapter.LINK -> if (s.check != null) {

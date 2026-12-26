@@ -120,8 +120,9 @@ internal fun CloudCard(s: Settings, enabled: Boolean, onPlace: () -> Unit, onCod
     val connect = rememberDrive(attics.grant, { busy = false; attics.chooseNothing(); if (it != null) a.say(it) }) { meet() }
     fun start(choose: Boolean) { busy = true; attics.chooseGoogle(); connect(choose) }
     LaunchedEffect(Unit) { attics.next?.let { if (other == null || met != it.shelf.place) { other = null; if (it.shelf.place.isEmpty()) start(true) else meet() } } } // back from the page of the places
-    /** Where the copy lies, or will lie. */
-    val place = attics.next?.shelf?.place ?: s.atticPlace
+    /** Where the copy will lie once the person goes on; and what the page speaks of: while it is on, where it lies. */
+    val then = attics.next?.shelf?.place ?: s.atticPlace
+    val place = if (s.attic) s.atticPlace else then
     val name = cloudName(place); val short = cloudShort(place); val google = place.isEmpty()
     /** Where no "your" stands before it. */
     val called = if (place == Way.OTHER) "your cloud" else name
@@ -161,7 +162,7 @@ internal fun CloudCard(s: Settings, enabled: Boolean, onPlace: () -> Unit, onCod
                 if (held.first > 0) "The chats, and ${plural(held.first, "photo or file", "photos and files")}, ${size(c, held.second)}" else "The chats", R.drawable.ic_backup, end = { if (at != null) Spinner() }); Line()
             val mail = owner?.mail ?: s.atticMail
             val room = owner?.room?.let { "${size(c, it)} free there. " }.orEmpty()
-            Item(mail.ifEmpty { if (google) "Google account" else name }, if (google) "${room}Tap to use another account." else "${room}Tap to type the password again, or to change the place.", R.drawable.ic_person, enabled = at == null && !busy) { if (!google) onPlace() else a.run { only = onlyThere(a); if (only == null) start(true) else leaves = "account" } }; Line()
+            Item(mail.ifEmpty { if (google) "Google account" else called.replaceFirstChar(Char::uppercase) }, if (google) "${room}Tap to use another account." else "${room}Tap to type the password again, or to change the place.", R.drawable.ic_person, enabled = at == null && !busy) { if (!google) onPlace() else a.run { only = onlyThere(a); if (only == null) start(true) else leaves = "account" } }; Line()
             if (google) { Item("Use another cloud", "Instead of Google Drive", R.drawable.ic_swap_horiz, enabled = at == null && !busy, onClick = onPlace); Line() }
             Toggle("Photos, videos and files, too", "Without them only the chats are copied, and what is there already leaves your $short, except what is no longer on this phone.", s.atticMedia, enabled = at == null, icon = R.drawable.ic_image) { x -> a.run { engine.save { it.copy(atticMedia = x) }; copy(a) } }; Line()
             Toggle("Photos and files over mobile data", "Otherwise they wait for Wi-Fi. The chats go over any network.", s.atticMobile, icon = R.drawable.ic_wifi_off) { x -> a.run { engine.save { it.copy(atticMobile = x) }; if (x) copy(a) } }; Line()
@@ -172,8 +173,9 @@ internal fun CloudCard(s: Settings, enabled: Boolean, onPlace: () -> Unit, onCod
     }
     other?.takeIf { met == attics.goal.place }?.let { f ->
         fun no() { other = null; attics.chooseNothing() }
-        if (f == Attic.Found.OTHER_PHONE) Ask("Keep the copy from this phone?", "Another phone of yours keeps a copy in this ${if (place == Way.OTHER) "place" else short}. From now on this phone keeps it, with a new code, and the other one stops. Nothing is lost.", "Go on", danger = false, onNo = ::no) { other = null; onCode() }
-        else Ask("Replace the copy that is there?", "This ${if (place == Way.OTHER) "place" else short} holds the chats of another account of this app. If you go on, they are deleted there for good. To keep them, choose another ${if (google) "Google account" else "place"}.", "Replace it", onNo = ::no) { other = null; onCode() }
+        val there = if (then == Way.OTHER) "place" else cloudShort(then)
+        if (f == Attic.Found.OTHER_PHONE) Ask("Keep the copy from this phone?", "Another phone of yours keeps a copy in this $there. From now on this phone keeps it, with a new code, and the other one stops. Nothing is lost.", "Go on", danger = false, onNo = ::no) { other = null; onCode() }
+        else Ask("Replace the copy that is there?", "This $there holds the chats of another account of this app. If you go on, they are deleted there for good. To keep them, choose another ${if (then.isEmpty()) "Google account" else "place"}.", "Replace it", onNo = ::no) { other = null; onCode() }
     }
     val o = only
     fun fetch(then: suspend () -> Unit) { busy = true; stuck = null; a.run {

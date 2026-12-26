@@ -103,7 +103,7 @@ class RealDavTest {
     }
 
     @Test fun aServerThatStopsInTheMiddle() = runBlocking {
-        val f = file(100_000_000); val d = dav(); d.put("f-first", file(10, "small"))
+        val f = file(120_000_000); val d = dav(); d.put("f-first", file(10, "small"))
         val broke = runCatching { d.put("f-film", f) { if (it > 40_000_000 && runs != null) stop() } }.exceptionOrNull(); assertTrue("$broke", broke is java.io.IOException)
         start(); assertEquals("half a file is none", listOf("f-first"), d.list().map { it.name })
         var least = Long.MAX_VALUE; val i = dav().put("f-film", f) { least = minOf(least, it) }

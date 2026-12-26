@@ -11,14 +11,17 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -71,9 +74,12 @@ internal fun PlacePage(attics: Attics, typed: Way?, google: Boolean, now: String
     fun choose(p: String?) { place = p; address = ""; user = ""; if (p != null && p == typed?.place) { address = typed.address; user = typed.user }; word = ""; seen = false; good = null; wrong = null }
     val back = { if (busy) Unit else if (at == null || at.place == typed?.place) onClose() else choose(null) }
     BackHandler(onBack = back)
+    val scroll = rememberScrollState(); val still = Ui.still; val focus = LocalFocusManager.current
+    // On a small phone the answer, and the button that goes on, would stand below the edge.
+    LaunchedEffect(good, wrong) { if (good != null || wrong != null) { withFrameNanos { }; if (still) scroll.scrollTo(scroll.maxValue) else scroll.animateScrollTo(scroll.maxValue) } }
     Column(Modifier.fillMaxSize().imePadding()) {
         TopBar(at?.title ?: "Choose a cloud", back)
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).oneColumn().padding(horizontal = 16.dp, vertical = 8.dp).safeBottom(), Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).oneColumn().padding(horizontal = 16.dp, vertical = 8.dp).safeBottom(), Arrangement.spacedBy(14.dp)) {
             if (at == null) {
                 Say("Your copy can lie at any of these. You need an account there. If you have none, open one on their own page first.", Type.body, Modifier.padding(4.dp), Ui.c.text2)
                 Card(out = 0.dp) {
@@ -99,7 +105,7 @@ internal fun PlacePage(attics: Attics, typed: Way?, google: Boolean, now: String
             if (g != null) Card(out = 0.dp) { Item("It works", g.second?.let { r -> r.all?.let { "${size(c, (it - r.used).coerceAtLeast(0))} free there" } } ?: "How much is free is not said there", R.drawable.ic_check_circle) }
             if (g != null) Button(if (at.place == Way.OTHER) "Use this cloud" else "Use ${at.place}", Modifier.fillMaxWidth()) { attics.choose(way); onDone() }
             else Button("Test it", Modifier.fillMaxWidth(), busy = busy, enabled = user.isNotBlank() && word.isNotBlank() && (at.address.isNotEmpty() || address.isNotBlank())) {
-                busy = true; wrong = null
+                busy = true; wrong = null; focus.clearFocus() // the keyboard would cover the answer
                 scope.launch {
                     try { good = way to attics.trial(way) } catch (x: CancellationException) { throw x } catch (x: Exception) { wrong = placeTrouble(x, at.place) } finally { busy = false }
                 }
