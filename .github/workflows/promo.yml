@@ -39,7 +39,7 @@ jobs:
       - name: The voice
         run: |
           sudo apt-get -qq update && sudo apt-get -qq -y install espeak-ng
-          pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -q torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
           pip install -q kokoro==0.9.4 "misaki[en]==0.9.4" soundfile
           python promo/voice.py voices ${{ needs.list.outputs.spoken }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
