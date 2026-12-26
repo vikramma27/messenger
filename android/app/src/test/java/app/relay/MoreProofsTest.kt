@@ -34,6 +34,7 @@ import app.relay.core.Relay
 import app.relay.core.befriend
 import app.relay.core.join
 import app.relay.core.until
+import app.relay.ui.Attach
 import app.relay.ui.Page
 import app.relay.ui.Spot
 import org.junit.After
@@ -172,7 +173,7 @@ class MoreProofsTest {
     /** A drawing or a logo without a ground of its own: JPEG knows no "nothing" and made it black. */
     @Test fun aPictureWithoutAGroundStandsOnWhite() {
         val b = Bitmap.createBitmap(200, 100, Bitmap.Config.ARGB_8888).apply { for (x in 80 until 120) for (y in 30 until 70) setPixel(x, y, Color.RED) }
-        val f = rule.work { app.relay.ui.Attach.image(app.phone.e, b, app.phone.e.settings.value) }
+        val f = rule.work { Attach.image(app.phone.e, b, app.phone.e.settings.value) }
         val small = f.thumb!!.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
         val corner = small.getPixel(2, 2)
         assertTrue("the ground is ${Integer.toHexString(corner)}", Color.red(corner) > 230 && Color.green(corner) > 230 && Color.blue(corner) > 230)
