@@ -1,5 +1,10 @@
 package app.relay.ui
 
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Animatable
 import android.content.Intent
 import android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS
 import android.provider.Settings.EXTRA_APP_PACKAGE
@@ -58,9 +63,9 @@ fun SettingsPage(section: String) {
     val s by a.engine.settings.collectAsStateWithLifecycle()
     fun set(f: (Settings) -> Settings) { a.run { engine.save(f) } }
     val title = when (section) { "privacy" -> "Privacy"; "chats" -> "Chats"; "notifications" -> "Notifications"; "calls" -> "Calls"; "delivery" -> "Connection"; "assistant" -> "Assistant"; "look" -> "Text size and look"; "storage" -> "Storage and data"; "about" -> "About"; else -> "Settings" }
-    Column(Modifier.fillMaxSize()) {
-        TopBar(title, { nav.back() })
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 32.dp).safeBottom(), Arrangement.spacedBy(12.dp)) {
+    val sign = when (section) { "privacy" -> R.drawable.ic_shield_person; "chats" -> R.drawable.ic_chat_bubble; "notifications" -> R.drawable.ic_notifications; "calls" -> R.drawable.ic_call; "delivery" -> R.drawable.ic_sync; "assistant" -> R.drawable.ic_assist; "look" -> R.drawable.ic_access; "storage" -> R.drawable.ic_storage; "about" -> R.drawable.ic_info; else -> R.drawable.ic_settings }
+    PlaceStage(title, Ui.c.dyes[4], Figure.Icon(sign), onBack = { nav.back() }, woven = true) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = HEM_ROOM, bottom = 32.dp).safeBottom(), Arrangement.spacedBy(12.dp)) {
             when (section) {
                 "privacy" -> PrivacyPart(s, ::set)
                 "chats" -> ChatsPart(s, ::set)
@@ -86,6 +91,7 @@ private fun Overview(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     val me by a.engine.me.collectAsStateWithLifecycle()
     val later by remember { a.dao.laterFlow(null) }.collectAsStateWithLifecycle(emptyList())
     fun go(x: String): () -> Unit = { nav.go(Page.Settings(x)) }
+    val light = rememberLightChange()
     me?.let { m -> Dyed(m.id) {
         val ink = Ui.dye.onCloth
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(Shape.l).cloth(Ui.dye.cloth).clickable(onClickLabel = "Change your profile") { nav.go(Page.Profile) }.padding(20.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
@@ -94,7 +100,7 @@ private fun Overview(s: Settings, set: ((Settings) -> Settings) -> Unit) {
             Glyph(R.drawable.ic_edit, tint = ink)
         }
     } }
-    Segment(listOf("Day", "Night", "Device"), when (s.theme) { Theme.LIGHT -> 0; Theme.SYSTEM -> 2; else -> 1 }, Modifier.padding(horizontal = 16.dp)) { i -> set { it.copy(theme = listOf(Theme.LIGHT, Theme.DARK, Theme.SYSTEM)[i]) } }
+    Segment(listOf("Day", "Night", "Device"), when (s.theme) { Theme.LIGHT -> 0; Theme.SYSTEM -> 2; else -> 1 }, Modifier.padding(horizontal = 16.dp)) { i -> listOf(Theme.LIGHT, Theme.DARK, Theme.SYSTEM)[i].let { t -> light(t) { set { it.copy(theme = t) } } } }
     Card {
         Item("Text size and look", if (s.textScale == 1f) "Movement, black screen, vibration" else "${(s.textScale * 100).toInt()} % text size", R.drawable.ic_access, onClick = go("look")); Line()
         Item("Chats", "Typing, stickers, disappearing messages", R.drawable.ic_chat_bubble, onClick = go("chats")); Line()
@@ -155,7 +161,7 @@ private fun PrivacyPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     if (after) Sheet({ after = false }) { Say("Lock after", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp)); LOCKS.forEach { (t, n) -> Choice(n, null, s.lockAfter == t) { after = false; set { it.copy(lockAfter = t) } } } }
     if (list) Sheet({ list = false }) {
         Say("Blocked", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-        blocked.forEach { p -> PersonRow(p, { Button("Unblock", kind = Btn.TEXT, small = true) { a.run { chats.block(p.id, false) } } }) {} }
+        blocked.forEach { p -> PersonRow(p, { Button("Unblock", kind = Btn.TEXT, small = true) { a.run { chats.block(p.id, false) } } }) { list = false; nav.go(Page.Info(p.id)) } }
         if (blocked.isEmpty()) Say("Nobody is blocked.", Type.body, Modifier.padding(20.dp), Ui.c.text2)
     }
     if (end) DeleteAccount { end = false }
@@ -219,7 +225,7 @@ private fun NotificationsPart(s: Settings, set: ((Settings) -> Settings) -> Unit
     val nav = LocalNav.current
     val (access, seen) = rememberAccess()
     val allowed = remember(seen) { access.notifications }
-    if (!allowed) Box(Modifier.padding(horizontal = 16.dp)) { NoticeCard("Android is not showing notifications of this app. Messages arrive, but silently.", "Open settings") { access.openNotifications() } }
+    if (!allowed) Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp)) { NoticeCard("Android is not showing notifications of this app. Messages arrive, but silently.", "Open settings") { access.openNotifications() } }
     Card { Toggle("Notifications", "Messages, missed calls, game turns and reminders.", s.notify, icon = R.drawable.ic_notifications) { on -> set { it.copy(notify = on) } } }
     if (s.notify) {
         Section("What they show")
@@ -308,14 +314,18 @@ private fun DeliveryPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
 @Composable
 private fun LookPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     var size by remember { mutableFloatStateOf(s.textScale) }
+    val light = rememberLightChange(); val still = Ui.still
+    // The sample breathes with every step of the size.
+    val breath = remember { Animatable(0f) }; val begun = remember { booleanArrayOf(false) }
+    LaunchedEffect(size) { if (begun[0] && !still) breath.animateTo(0f, spring(0.35f, 260f), 9f); begun[0] = true }
     Section("Colours")
-    Card { listOf(Theme.SYSTEM to "Follow the phone", Theme.LIGHT to "Day", Theme.DARK to "Night", Theme.BLACK to "Black, saves power on OLED screens").forEachIndexed { i, (t, n) -> if (i > 0) Line(); Choice(n, null, s.theme == t) { set { it.copy(theme = t) } } } }
+    Card { listOf(Theme.SYSTEM to "Follow the phone", Theme.LIGHT to "Day", Theme.DARK to "Night", Theme.BLACK to "Black, saves power on OLED screens").forEachIndexed { i, (t, n) -> if (i > 0) Line(); Choice(n, null, s.theme == t) { light(t) { set { it.copy(theme = t) } } } } }
     Section("Wallpaper")
     Card { WallpaperItem(null) }
     Section("Text size in this app")
     Card {
         Column(Modifier.padding(16.dp)) {
-            Box(Modifier.clip(Shape.m).background(Ui.c.surface2).padding(horizontal = 14.dp, vertical = 10.dp)) { Say("Shall we meet at six? ஆறு மணிக்கு?", Type.body.copy(fontSize = Type.body.fontSize * (size / s.textScale), lineHeight = Type.body.lineHeight * (size / s.textScale)), color = Ui.c.text) }
+            Box(Modifier.graphicsLayer { val v = breath.value; scaleX = 1f + v * 0.35f; scaleY = scaleX; transformOrigin = TransformOrigin(0f, 0.5f) }.clip(Shape.m).background(Ui.c.surface2).padding(horizontal = 14.dp, vertical = 10.dp)) { Say("Shall we meet at six? ஆறு மணிக்கு?", Type.body.copy(fontSize = Type.body.fontSize * (size / s.textScale), lineHeight = Type.body.lineHeight * (size / s.textScale)), color = Ui.c.text) }
             Spacer(Modifier.height(8.dp))
             Slider(size, { size = it }, Modifier.semantics { contentDescription = "Text size" }, valueRange = 0.85f..1.5f, steps = 12, onValueChangeFinished = { val x = Math.round(size * 20) / 20f; set { it.copy(textScale = x) } }, colors = SliderDefaults.colors(Ui.c.ink, Ui.c.ink, inactiveTrackColor = Ui.c.surface2))
         }

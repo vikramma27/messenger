@@ -113,6 +113,7 @@ private fun LinkPage(onClose: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var bad by remember { mutableStateOf<String?>(null) }
     var turn by remember { mutableIntStateOf(0) }
+    val me by a.engine.me.collectAsStateWithLifecycle(); val nav = LocalNav.current
     Private()
     // Stopping tells the new phone at once; it would otherwise wait out its five minutes.
     fun stop() { code?.let { c -> a.graph.scope.launch { runCatching { a.engine.account.refuse(c) } } }; onClose() }
@@ -140,7 +141,7 @@ private fun LinkPage(onClose: () -> Unit) {
                     if (busy) Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { Spinner(); Say("Copying. Keep both apps open.", Type.body) }
                     else Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
                         Button("Stop", Modifier.weight(1f), Btn.TONAL) { stop() }
-                        Button("They match", Modifier.weight(1f)) { busy = true; a.run({ a.say(if (history) "“${n.name}” is linked. Keep this phone online while it gets the photos and files." else "“${n.name}” is linked"); onClose() }) { try { engine.account.admit(c, n, history) } finally { busy = false } } }
+                        Button("They match", Modifier.weight(1f)) { busy = true; a.run({ a.say(if (history) "“${n.name}” is linked. Keep this phone online while it gets the photos and files." else "“${n.name}” is linked"); me?.let { nav.met = Met(it.id, n.check, it.name, n.name, it.picture) }; onClose() }) { try { engine.account.admit(c, n, history) } finally { busy = false } } }
                     }
                 }
                 c != null -> {

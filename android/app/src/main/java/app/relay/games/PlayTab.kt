@@ -38,7 +38,9 @@ import app.relay.ui.Skeleton
 import androidx.compose.ui.platform.LocalContext
 import app.relay.ui.Btn
 import app.relay.ui.Button
-import app.relay.ui.HomeBar
+import app.relay.ui.HEM_ROOM
+import app.relay.ui.HomeStage
+import app.relay.ui.Spot
 import app.relay.ui.LocalActs
 import app.relay.ui.LocalNav
 import app.relay.ui.Page
@@ -109,9 +111,8 @@ fun PlayTab() {
     fun place(t: Table) = chats.firstOrNull { it.chat.id == homes[t.id] }?.title
         ?: if (t.seats.orEmpty().any { it.bot }) "Against the app" else if (t.seats.orEmpty().size == 1 && t.status != "lobby") "On your own" else "Table"
 
-    Column(Modifier.fillMaxSize()) {
-        HomeBar("Play")
-        BoxWithConstraints(Modifier.fillMaxSize()) { val page = maxHeight; val wide = maxWidth > 560.dp; Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    HomeStage(Spot.PLAY, steady = true) {
+        BoxWithConstraints(Modifier.fillMaxSize()) { val page = maxHeight; val wide = maxWidth > 560.dp; Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = HEM_ROOM, bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Column(Modifier.widthIn(max = 640.dp).fillMaxWidth()) {
                 val tables = all.values.sortedBy { it.id }
                 // What is shown is only as good as the last word of the service: say when that was, never "no games" when it is unknown.
