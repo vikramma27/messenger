@@ -10,6 +10,18 @@
    "assistant.webp": "5ff2299ecb968a1f"
   }
  },
+ "beadfall": {
+  "pages": {
+   "games/Beadfall.kt": "eb13599df9e78869",
+   "games/Stage.kt": "ce4996fd77915a5e",
+   "ui/Theme.kt": "42bd5e30fab104b7",
+   "ui/Tokens.kt": "7fa2a6c43181950f"
+  },
+  "pictures": {
+   "beadfall-dark.webp": "9e0dca7a051309c0",
+   "beadfall.webp": "53ca778c6659a113"
+  }
+ },
  "call": {
   "pages": {
    "calls/CallScreen.kt": "91ffada2319e8731",

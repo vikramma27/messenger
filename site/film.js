@@ -221,7 +221,7 @@ function start() {
     at.no = no.map(e => ({ ...box(e, act.none.hold) }));
     at.line = box(line, act.say.hold); at.lineY = at.line.y + at.line.h * .98 + 8;
     const d = box(device, reelHold); at.device = { x: d.x + d.w / 2, y: d.y, w: d.w, h: d.h };
-    at.railY = Math.max(92, H * (wide ? .125 : .13)); at.pitch = flags[0].offsetWidth; at.rail = at.pitch * flags.length;
+    at.railY = Math.max(H < 560 ? 72 : 92, H * (wide ? .125 : .13)); at.pitch = flags[0].offsetWidth; at.rail = at.pitch * flags.length;
     hint.style.top = `${at.sign.y + FOOT * R - R * .14 - (wide ? 40 : 58)}px`;
     const e = box(end, act.finale.hold), F = Math.min((e.y - (H < 560 ? 20 : 100)) / 2.35, W * .28, 260); at.end = { x: W / 2, y: e.y - F * .3 - FOOT * F, R: F };
     at.spine = Math.max(13, wide ? W * .045 : 13);
