@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.relay.core.MessageItem
+import app.relay.core.Notes
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos

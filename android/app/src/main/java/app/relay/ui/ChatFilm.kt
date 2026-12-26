@@ -153,12 +153,20 @@ class Theatre internal constructor(private val context: GraphicsContext) {
         gust = g; play(g)
     }
     internal fun calm(g: Gust) { if (gust === g) gust = null }
+    private var breeze by mutableStateOf<Wind?>(null)
+    internal val dense get() = paints?.density?.density ?: 1f
+    /** The page was scrolled by [px]: what hangs on the line leans with it. */
+    internal fun scrolled(px: Float) { val w = breeze ?: if (abs(px) < 1f) return else Wind().also { breeze = it; play(it) }; w.blow(px) }
+    internal fun calm(w: Wind) { if (breeze === w) breeze = null }
+    /** How far the wind of scrolling turns a tag on the line, in degrees. */
+    val wind: Float get() = breeze?.angle ?: 0f
     /** How far the [i]th message from the newest is turned just now, in degrees. */
     fun swing(i: Int): Float {
-        val g = gust ?: return 0f
+        val lean = breeze?.let { it.angle * 0.12f * 0.94f.pow(i.coerceAtMost(12)) } ?: 0f
+        val g = gust ?: return lean
         val t = (age(g) - i * if (g.quick) 9f else 26f) / 1000f
-        if (t <= 0f) return 0f
-        return if (g.quick) g.strength * 0.93f.pow(i) * exp(-2.6f * t) * sin(2 * PI.toFloat() * 7.5f * t + i)
+        if (t <= 0f) return lean
+        return lean + if (g.quick) g.strength * 0.93f.pow(i) * exp(-2.6f * t) * sin(2 * PI.toFloat() * 7.5f * t + i)
         else g.strength * 0.86f.pow(i) * exp(-3.6f * t) * sin(2 * PI.toFloat() * 1.75f * t)
     }
 
@@ -194,16 +202,6 @@ class Theatre internal constructor(private val context: GraphicsContext) {
     /** When several messages come at once, each waits a moment for the one before. The answer: how long. */
     internal fun turn(): Int { val t = android.os.SystemClock.uptimeMillis(); val at = maxOf(t, last + 90); last = at; return (at - t).toInt().coerceAtMost(400) }
     private var last = 0L
-
-    /** A message goes: its cloth comes apart thread by thread. [away]: it goes from the list as well, and must not be seen there meanwhile. */
-    fun unravel(guid: String) {
-        val f = cloths[guid] ?: return
-        if (!f.alive || !seen(f) || f.away) return
-        val at = corner(f.place) ?: return
-        val l = f.layer
-        f.away = true
-        play(Unravel(l, at, f.size, f, fast = true))
-    }
 
     private companion object { const val MOST = 10 }
 }
@@ -476,42 +474,5 @@ internal fun DrawScope.weaving(l: GraphicsLayer, v: Float, form: Path, thread: C
         // the last rows are still loose: their thread shows
         for (k in maxOf(0, r - 2) until r) drawLine(thread, Offset(0f, (k + 1) * b), Offset(size.width, (k + 1) * b), 1.8.dp.toPx(), alpha = 0.35f + 0.25f * (k - r + 3))
         drawLine(thread, Offset(x0, (r + 0.5f) * b), Offset(x1, (r + 0.5f) * b), 4.dp.toPx(), StrokeCap.Round)
-    }
-}
-
-/** A piece comes apart from below: the thread is pulled out row by row and flies off to the side, with all its curls. [layer] is what it looked like at [at]. */
-internal class Unravel(private val layer: GraphicsLayer, private val at: Offset, private val size0: Size, private val f: Fabric?, private val fast: Boolean, private val mine: Boolean = at.x > 60f, private val own: Boolean = f == null) : Act(if (fast) 520f else 720f) {
-    private val yarn = Path()
-    override fun step(s: Theatre, t: Float) { if (t < 20f) s.kick(-2.6f) }
-    override fun over(s: Theatre) { if (own) s.free(layer); f?.away = false }
-    override fun ended(t: Float) = t >= long || f != null && !fast && !f.alive
-
-    override fun DrawScope.draw(s: Theatre, t: Float) {
-        val p = s.paints ?: return
-        if (!own && f?.alive == false && layer.isReleased) return
-        val v = (t / (long * 0.82f)).coerceIn(0f, 1f).let { it * (0.55f + 0.45f * it) }
-        val b = 9.dp.toPx(); val n = ceil(size0.height / b).toInt().coerceAtLeast(1)
-        val q = v * n; val r = q.toInt(); val u = q - r
-        val low = size0.height - r * b // the lower edge of what is still there
-        val right = r and 1 == 0
-        val color = if (mine) p.c.bubbleOut else p.dye.solid
-        val tug = 5.dp.toPx() * sin(t * 0.045f) * (1 - v)
-        if (v < 1f) translate(at.x + tug, at.y) {
-            clipRect(-2f, -2f, size0.width + 2f, (low - b).coerceAtLeast(0f)) { drawLayer(layer) }
-            val x0 = if (right) size0.width * u else 0f; val x1 = if (right) size0.width else size0.width * (1 - u)
-            clipRect(x0, (low - b).coerceAtLeast(0f), x1, low.coerceAtLeast(0f)) { drawLayer(layer) }
-            // the open loops of the last rows
-            var x = 5.dp.toPx(); var i = 0
-            while (x < size0.width - 5.dp.toPx()) { val h = (4f + 13f * lot(i + r)).dp.toPx(); drawLine(color, Offset(x, low - b - 2f), Offset(x + 3.dp.toPx() * sin(t * 0.03f + i), low - b + h), 1.7.dp.toPx(), StrokeCap.Round, alpha = 0.75f); x += 7.dp.toPx(); i++ }
-        }
-        // the thread: from the place where it is pulled, over a wide bow, out at the side
-        val leave = ((t - long * 0.72f) / (long * 0.28f)).coerceIn(0f, 1f)
-        val from = Offset(at.x + if (right) size0.width * u else size0.width * (1 - u), at.y + (low - b / 2).coerceAtLeast(0f))
-        val side = if (mine) size.width + 30.dp.toPx() else -30.dp.toPx()
-        val start = mid(from, Offset(side, from.y - 40.dp.toPx()), leave * leave)
-        val long0 = swift(t / 130f)
-        val out = Offset(mid(from.x, side, long0), mid(from.y, at.y - 120.dp.toPx() - 40.dp.toPx() * sin(t * 0.012f), long0))
-        val bend = Offset(mid(start.x, if (mine) size.width * 0.35f else size.width * 0.75f, long0 * (1 - leave)), start.y + 130.dp.toPx() * long0 * (0.7f + 0.3f * sin(t * 0.02f)))
-        curled(start, bend, out, color, 3.2.dp.toPx(), 5.5.dp.toPx() * (1 - 0.4f * leave), -t * 0.09f, yarn)
     }
 }

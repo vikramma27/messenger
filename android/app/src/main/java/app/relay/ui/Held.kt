@@ -60,6 +60,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import app.relay.R
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.exp

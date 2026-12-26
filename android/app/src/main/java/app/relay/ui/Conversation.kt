@@ -4,6 +4,10 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -56,6 +60,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -83,12 +91,14 @@ import app.relay.core.MessageItem
 import app.relay.core.MessageKind
 import app.relay.core.Notes
 import app.relay.work.ShareProvider
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** Where the list starts: how many messages are new, and the position to show first. [top]: the message that had come last when the page opened. */
@@ -186,7 +196,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
         a.run { chats.read(chat); if (x.chat.kind == ChatKind.DIRECT) chats.hereIAm(listOf(chat)) else chats.hereIAm(engine.tx { members(chat) }.filter { it != me }.take(50)) }
         onPauseOrDispose { (if (embedded) e.beside else e.open).compareAndSet(chat, null) }
     }
-    val looks = LocalLooks.current
+    val looks = LocalLooks.current; val dyes = Ui.c.dyes; val ownInk = Ui.c.text
     // Stay at the newest message, unless the person has scrolled away to read.
     val newest = if (items.itemCount > 0) items.peek(0) else null
     val low by rememberUpdatedState(ahead)
@@ -208,20 +218,34 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
         if (!placed || !came) Unit else if (m.mine && m.at > e.now() - 5_000 || !away) { list.animateScrollToItem(0); below = 0 } else if (away && !m.mine && !m.read) below++
         if (s.sounds && !m.mine && !m.read) Sounds.pluck(context, looks.dye(m.sender))
         if (!m.mine && m.at > e.now() - 4_000 && !still) pluck.go()
+        // The first words to somebody: a scene of its own, once.
+        if (stage != null && came && m.mine && x.chat.kind == ChatKind.DIRECT && e.tx { latest(chat, 6) }.count { it.message.kind != MessageKind.NOTICE } == 1) stage.play(FirstKnot(dyes[looks.dye(me)].solid.let { own -> if (own == dyes[looks.dye(chat)].solid) ownInk else own }))
     }
     LaunchedEffect(away) { if (!away) below = 0 }
     /** Where a message stands in the list, counted from the newest; among notes only notes count. Null: it is gone. */
     suspend fun placeOf(guid: String) = e.tx { message(guid)?.let { if (self) newerNotes(chat, it.at, it.id) else newerThan(chat, it.at, it.id) } }
     val going = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
+    val trip = remember { Animatable(0f) } // the page is on the way through time: how far it is drawn off, in pages
     /** Goes to a message; the last wish counts. [found]: the search stands on it then. [day]: it is the first of a day, whose name comes to the top. */
     fun jumpTo(guid: String, found: Boolean = false, day: Boolean = false) { going[0]?.cancel(); going[0] = scope.launch {
         val i = placeOf(guid)
         if (i == null) return@launch a.say("That message is no longer here.")
         if (sieve.isNotEmpty()) { val old = paged; sieve = ""; withTimeoutOrNull(4_000) { snapshotFlow { paged !== old && paged.itemCount > i }.first { it } } } // it may not be among the chosen ones
+        val far = stage != null && placed && list.layoutInfo.visibleItemsInfo.none { it.key == guid }
+        val now = (list.firstVisibleItemIndex - 1 - low).coerceIn(0, maxOf(0, items.itemCount - 1)); val up = if (i >= now) 1f else -1f
+        try {
+        if (far) {
+            val a0 = if (items.itemCount > 0) items.peek(now)?.message?.at else null; val a1 = e.tx { message(guid)?.at }
+            stage?.play(Flyby(if (a0 == null || a1 == null) emptyList() else (0..8).map { day(a0 + (a1 - a0) * it / 8) }.distinct(), up > 0))
+            trip.animateTo(up, tween(160, easing = FastOutLinearInEasing))
+        }
         show(i, 0.4f)
         if (day) withTimeoutOrNull(2_000) { snapshotFlow { list.layoutInfo.visibleItemsInfo.find { it.key == guid } }.first { it != null } }?.let { list.scrollBy((it.offset + it.size - list.layoutInfo.viewportEndOffset).toFloat()) }
         if (found) stands = guid
+        if (far) { trip.snapTo(-up); trip.animateTo(0f, spring(0.78f, 420f)) }
+        } finally { if (trip.value != 0f) withContext(NonCancellable) { trip.snapTo(0f) } }
         lit = null; delay(30); lit = guid
+        stage?.let { s -> withTimeoutOrNull(500) { while (s.cloths[guid]?.alive != true) delay(16) }; s.cloths[guid]?.let { s.play(Lamp(it)) } }
     } }
     val index = remember(rows) { HashMap<String, Int>(rows.size * 2).also { m -> rows.forEachIndexed { i, r -> m[r.guid] = i } } }
     val indexNow by rememberUpdatedState(index)
@@ -268,7 +292,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
     SideEffect { stage?.patch = self }
     CompositionLocalProvider(LocalTheatre provides stage) { Column(Modifier.fillMaxSize().background(dye.ground)) {
         when {
-            picked.isNotEmpty() -> PickBar(picked.values.toList(), x.chat.kind == ChatKind.SELF, admin || !group, group && admin, ::name) { picked = emptyMap() }
+            picked.isNotEmpty() -> PickBar(stage, picked.values.toList(), x.chat.kind == ChatKind.SELF, admin || !group, group && admin, ::name) { picked = emptyMap() }
             seeking -> SeekBar(chat, members.map { it.contact }, sought, { sought = it }, stands, ::unseek, { dating = true }, { asking = it }) { g -> if (g == null) stands = null else jumpTo(g, found = true) }
             !embedded -> TalkBar(x, notes?.size ?: 0, members.map { it.contact }, me, call, { seeking = true }) { dating = true }
         }
@@ -298,7 +322,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
                 if (items.itemCount > 0 && end > oldest) thread(Offset(x, oldest.coerceAtLeast(0f)), Offset(x, end), dye.solid, 4.dp.toPx(), pluck, SWING.dp.toPx())
                 if (ahead > 0 && end < h) thread(Offset(x, end), Offset(x, h), dye.solid, 2.4.dp.toPx(), effect = future())
             }
-            CompositionLocalProvider(LocalSought provides marks) { LazyColumn(Modifier.fillMaxSize().alpha(if (placed) 1f else 0f).semantics { contentDescription = "Messages" }, list, PaddingValues(top = 12.dp, bottom = 8.dp), reverseLayout = true) {
+            CompositionLocalProvider(LocalSought provides marks) { LazyColumn(Modifier.fillMaxSize().then(if (stage == null) Modifier else Modifier.nestedScroll(remember(stage) { object : NestedScrollConnection { override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset { stage.scrolled(consumed.y); return Offset.Zero } } }).graphicsLayer { translationY = trip.value * size.height }).alpha(if (placed) 1f else 0f).semantics { contentDescription = "Messages" }, list, PaddingValues(top = 12.dp, bottom = 8.dp), reverseLayout = true) {
                 if (next.isNotEmpty()) {
                     if (later.size > next.size) item("more") { MoreLater(later.size - next.size) { nav.go(Page.Waiting(chat)) } }
                     items(next.reversed(), { "later/${it.later.guid}" }) { LaterBubble(it) { nav.go(Page.Waiting(chat)) } }
@@ -315,7 +339,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
                     val mark = m.message.guid == start.first
                     val fresh = remember(m.message.guid) { (if (stage == null) i == 0 && m.message.at >= opened else placed && !away && i < 6 && m.message.id > start.top && (!m.message.mine || m.message.at > e.now() - 5_000)) && woven.add(m.message.guid) }
                     Column(woven().fillMaxWidth().arrive(m.message.mine, fresh && stage == null)) { // the others make room without a jump; a taken-back one is unpicked
-                        if (newDay) DayMark(m.message.at)
+                        if (newDay) DayMark(m.message.at, if (self) 24.dp else 10.dp)
                         if (mark) NewMark(start.fresh, if (s.ai && !x.chat.locked && start.fresh >= MANY) { { a.graph.assistant.about(chat, x.shown, start.fresh); nav.home(); nav.tab = Spot.ASSISTANT } } else null)
                         if (m.message.kind == MessageKind.NOTICE) SystemLine(m.message, thread)
                         else Bubble(m, if (self) Run(true, true) else Run(newDay || mark || !near(older), !near(newer) || newer != null && day(newer.at) != day(m.message.at)), thread, m.message.guid in picked, picked.isNotEmpty(), lit == m.message.guid, s.swipeReply, closed = !writable(x) || !admin && Everyone.quiet(x.chat.everyone), came = fresh && stage != null, place = i)
@@ -508,7 +532,7 @@ private fun ActionSheet(x: MessageItem, chat: ChatItem, admin: Boolean, t: Threa
         "emoji" -> Sheet(onClose) { EmojiPad(Modifier.fillMaxWidth().heightIn(min = 320.dp, max = 420.dp)) { e -> tap.play(Tap.PICK); act { chats.react(m, e) } } }
         "remind" -> RemindSheet(m, chat.chat.id, onClose)
         "pin" -> PinSheet(m, onClose)
-        "delete" -> DeleteAsk(listOf(x), self, m.mine || chat.chat.kind == ChatKind.GROUP && admin, onClose) { onClose() }
+        "delete" -> DeleteAsk(listOf(x), self, m.mine || chat.chat.kind == ChatKind.GROUP && admin, stage, onClose) { onClose() }
         "ai" -> app.relay.ui.AssistSheet(m, onClose) { w -> onClose(); onInsert(w) }
         else -> if (held == null) Sheet(onClose, own = true) {
             if (quick.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), Arrangement.SpaceBetween) {
@@ -525,7 +549,7 @@ private fun ActionSheet(x: MessageItem, chat: ChatItem, admin: Boolean, t: Threa
 @Composable internal fun Modifier.verticalScrollable() = heightIn(max = 520.dp).verticalScroll(rememberScrollState())
 
 @Composable
-private fun DeleteAsk(all: List<MessageItem>, self: Boolean, may: Boolean, onNo: () -> Unit, onDone: () -> Unit) {
+private fun DeleteAsk(all: List<MessageItem>, self: Boolean, may: Boolean, stage: Theatre?, onNo: () -> Unit, onDone: () -> Unit) {
     val a = LocalActs.current
     val list = all.map { it.message }
     val everybody = may && !self && list.none { it.deleted || it.kind == MessageKind.CALL || it.kind == MessageKind.LOST }
@@ -533,7 +557,7 @@ private fun DeleteAsk(all: List<MessageItem>, self: Boolean, may: Boolean, onNo:
         val thing = if (self) "note" else "message"
         Say(if (list.size == 1) "Delete this $thing?" else "Delete ${list.size} ${thing}s?", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
         if (everybody) Item("Delete for everybody", "Their apps remove it too. Somebody may already have read or saved it.", R.drawable.ic_delete, danger = true) { onDone(); a.run { chats.delete(list, true) } }
-        Item(if (self) "Delete" else "Delete for me", if (self) "On all your devices" else "On all your devices. The others keep it.", if (self) R.drawable.ic_delete else R.drawable.ic_visibility_off, danger = self) { onDone(); a.run { chats.delete(list, false); say(if (self) "Deleted" else "Deleted for you", "Undo") { a.run { chats.undoDelete(list) } } } }
+        Item(if (self) "Delete" else "Delete for me", if (self) "On all your devices" else "On all your devices. The others keep it.", if (self) R.drawable.ic_delete else R.drawable.ic_visibility_off, danger = self) { onDone(); list.forEach { stage?.unravel(it.guid) }; a.run { chats.delete(list, false); say(if (self) "Deleted" else "Deleted for you", "Undo") { a.run { chats.undoDelete(list) } } } }
         Item("Cancel", icon = R.drawable.ic_close, onClick = onNo)
     }
 }
@@ -541,7 +565,7 @@ private fun DeleteAsk(all: List<MessageItem>, self: Boolean, may: Boolean, onNo:
 internal fun forwards(m: Message) = m.kind == MessageKind.TEXT || m.kind == MessageKind.PLACE || m.kind == MessageKind.CARD
 
 @Composable
-private fun PickBar(all: List<MessageItem>, self: Boolean, mayPin: Boolean, admin: Boolean, name: (String) -> String, onDone: () -> Unit) {
+private fun PickBar(stage: Theatre?, all: List<MessageItem>, self: Boolean, mayPin: Boolean, admin: Boolean, name: (String) -> String, onDone: () -> Unit) {
     val a = LocalActs.current
     val nav = LocalNav.current
     val c = LocalContext.current
@@ -563,7 +587,7 @@ private fun PickBar(all: List<MessageItem>, self: Boolean, mayPin: Boolean, admi
         IconBtn(R.drawable.ic_forward, "Forward", enabled = list.all { forwards(it) && !it.deleted } && all.none { m -> m.files.any { it.once } }) { onDone(); nav.go(Page.Forward(list.map { it.guid })) }
         IconBtn(R.drawable.ic_delete, "Delete") { delete = true }
     }
-    if (delete) DeleteAsk(all, self, admin || list.all { it.mine }, { delete = false }) { delete = false; onDone() }
+    if (delete) DeleteAsk(all, self, admin || list.all { it.mine }, stage, { delete = false }) { delete = false; onDone() }
 }
 
 @Composable

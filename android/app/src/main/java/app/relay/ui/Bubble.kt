@@ -147,9 +147,7 @@ class Thread(
 class Run(val first: Boolean, val last: Boolean)
 
 @Composable
-fun DayMark(at: Long) = Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), Alignment.Center) {
-    Text(day(at).uppercase(), Modifier.background(Ui.dye.ground).padding(horizontal = 12.dp), color = Ui.c.text2, style = Type.labelSmall.copy(letterSpacing = 0.4.sp))
-}
+fun DayMark(at: Long, thread: androidx.compose.ui.unit.Dp = 10.dp) = DayTag(day(at), thread)
 
 @Composable
 fun NewMark(n: Int, onSum: (() -> Unit)? = null) = Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp, start = 16.dp, end = 14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
@@ -212,7 +210,7 @@ fun Bubble(x: MessageItem, run: Run, t: Thread, picked: Boolean, picking: Boolea
     val cloth = if (stage == null) null else rememberFabric(m.guid, came && m.mine)
     // What others wrote is woven while one looks; what one wrote oneself flies in from the field.
     val woven = remember(m.guid) { Animatable(if (came && !m.mine && stage != null) 0f else 1f) }
-    if (stage != null && cloth != null) Feels(stage, cloth, x)
+    if (stage != null && cloth != null) { Feels(stage, cloth, x); Fates(stage, cloth, m, woven) }
     if (stage != null && cloth != null && came) {
         if (m.mine) DisposableEffect(cloth) { stage.land(cloth); onDispose { } }
         else LaunchedEffect(cloth) {
@@ -256,7 +254,7 @@ fun Bubble(x: MessageItem, run: Run, t: Thread, picked: Boolean, picking: Boolea
                         val base = if (sticker) Modifier else if (kept != null) Modifier.clip(shape).background(c.surface).sewn(seam, 14.dp, fresh, done).padding(3.dp).then(if (x.files.isEmpty()) Modifier else Modifier.clip(RoundedCornerShape(11.dp))) else if (m.mine) Modifier.clip(shape).background(c.bubbleOut) else Modifier.clip(shape).background(if (named) dyeOf(m.sender).tint else Ui.dye.tint)
                         Tint(if (m.mine && !sticker) c.onBubbleOut else c.text) {
                             Pieces(
-                                Modifier.widthIn(max = room).pulledTight(tied && !sticker, shape, tie).then(if (cloth == null) Modifier else Modifier.fabric(cloth) { l -> comes(l, woven.value, tied, if (sticker) null else shape, tie, ground) }).then(base).onHold({ at, up -> if (cloth != null && !picking) stage?.finger(cloth, at, up) }) { if (!picking) { tap.play(Tap.LONG); t.onLong(x) } }.combinedClickable(onClickLabel = null, onDoubleClick = if (picking || !canReply) null else { { t.onLong(x) } }) { if (picking) t.onPick(x) }
+                                Modifier.widthIn(max = room).pulledTight(tied && !sticker, shape, tie).then(if (cloth == null) Modifier else Modifier.fabric(cloth) { l -> comes(l, woven.value, tied && m.edited == 0L, if (sticker) null else shape, tie, ground) }).then(base).then(if (stage == null || sticker) Modifier else Modifier.fuse(m) { s -> Path().apply { addOutline(shape.createOutline(s, androidx.compose.ui.unit.LayoutDirection.Ltr, density)) } }).onHold({ at, up -> if (cloth != null && !picking) stage?.finger(cloth, at, up) }) { if (!picking) { tap.play(Tap.LONG); t.onLong(x) } }.combinedClickable(onClickLabel = null, onDoubleClick = if (picking || !canReply) null else { { t.onLong(x) } }) { if (picking) t.onPick(x) }
                                     .semantics(mergeDescendants = false) { contentDescription = said; onLongClick("More") { t.onLong(x); true }; customActions = listOfNotNull(if (answers) CustomAccessibilityAction("Reply") { t.onReply(m); true } else null, if (sends) CustomAccessibilityAction("Forward") { t.onForward(m); true } else null, CustomAccessibilityAction("More") { t.onLong(x); true }) },
                             ) {
                                 if (kept != null) Paper { Inside(x, t); kept.rings(m.guid)?.let { RingsAt(it) } } else Inside(x, t)

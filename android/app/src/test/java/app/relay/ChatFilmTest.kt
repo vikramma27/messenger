@@ -6,7 +6,10 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
+import app.relay.core.Message
+import app.relay.core.MessageKind
 import app.relay.core.Phone
+import app.relay.core.SendState
 import app.relay.core.Relay
 import app.relay.core.Theme
 import app.relay.core.befriend
@@ -15,6 +18,7 @@ import app.relay.core.until
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.semantics.getOrNull
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -125,6 +129,57 @@ class ChatFilmTest {
     }
     @Test fun feelingsByDay() = feelings(false)
     @Test fun feelingsByNight() = feelings(true)
+
+    private suspend fun stored(text: String) = e.tx { latest(other.id, 20) }.first { it.message.body.startsWith(text) }.message
+
+    private fun fates(dark: Boolean) {
+        filled(); open(dark)
+        val asks = rule.work { stored("Shall I") }; val train = rule.work { stored("Yes!") }
+        rule.mainClock.autoAdvance = false
+        rule.work { e.chats.edit(train, "Yes! I take the late train, there is more room in it.", emptyList()) }
+        waits("changed") { there("late train") }
+        film("5-edit-${side(dark)}", 80, 208, 352, 640)
+        rule.work { e.chats.pin(asks, true) }
+        waits("pinned") { there("Pinned") }
+        film("5-pin-${side(dark)}", 96, 176, 256, 480, 720, 1300)
+        rule.work { e.chats.delete(listOf(asks), true) }
+        waits("deleted") { there("Message deleted") }
+        film("5-delete-${side(dark)}", 80, 208, 352, 496, 640, 900)
+        rule.mainClock.autoAdvance = true; rule.waitForIdle()
+    }
+    @Test fun fatesByDay() = fates(false)
+    @Test fun fatesByNight() = fates(true)
+
+    private fun time(dark: Boolean) {
+        rule.work {
+            val now = System.currentTimeMillis()
+            for (d in 24 downTo 1) for (n in 0..2) e.tx { put(Message(guid = "old-$d-$n", chat = other.id, sender = if (n == 1) this@ChatFilmTest.me else other.id, mine = n == 1, at = now - d * 86_400_000L + n * 60_000, kind = MessageKind.TEXT, body = listOf("The path along the river was wet on day $d", "Then we go over the hill", "Good, I bring bread and apples")[n], state = SendState.READ, read = true)) }
+        }
+        filled(); open(dark)
+        rule.mainClock.autoAdvance = false
+        val list = rule.onNode(hasContentDescription("Messages"))
+        list.performTouchInput { swipeDown(durationMillis = 90) }
+        film("7-scroll-${side(dark)}", 48, 160, 400, 1000)
+        rule.runOnUiThread { rule.activity.nav!!.back() }; frames(900)
+        rule.runOnUiThread { rule.activity.nav!!.talk(other.id) }; waits("open again") { there("The big one") }; frames(600)
+        rule.mainClock.autoAdvance = true; rule.tap("More"); rule.tap("Go to a date"); rule.waitForIdle(); rule.shot("film/7-date-sheet-${side(dark)}")
+        rule.mainClock.autoAdvance = true
+    }
+    @Test fun timeByDay() = time(false)
+    @Test fun timeByNight() = time(true)
+
+    private fun first(dark: Boolean) {
+        rule.work { e.save { it.copy(theme = if (dark) Theme.DARK else Theme.LIGHT) } }
+        Global.putFloat(bench.contentResolver, Global.ANIMATOR_DURATION_SCALE, 1f); rule.activityRule.scenario.recreate(); rule.waitForIdle()
+        rule.runOnUiThread { rule.activity.nav!!.talk(other.id) }; rule.see("Message")
+        rule.write("Message", "Hello! It is me."); rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        rule.onNode(hasContentDescription("Send")).performClick()
+        film("9-first-${side(dark)}", 208, 400, 640, 880, 1040, 1300, 1900)
+        rule.mainClock.autoAdvance = true; rule.waitForIdle()
+    }
+    @Test fun theFirstMessageByDay() = first(false)
+    @Test fun theFirstMessageByNight() = first(true)
 }
 
 private fun hasClickLabel(label: String) = androidx.compose.ui.test.SemanticsMatcher("click label $label") { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.OnClick)?.label == label }
