@@ -35,3 +35,9 @@ The engine (`core/Attic.kt`), the way to Google (`work/Drive.kt`, `src/google/â€
 | Dark, narrow, lying down, large text | whole on every one | new | `CloudPageTest.withLargeText` |
 | The page goes on to the permissions while the copy still comes back | the new phone goes on with the copy where the old one stopped | stopped half way, and the new phone kept no copy; now the work runs to its end | `CloudPageTest.aNewPhoneGoesOnWhereTheOldOneStopped` |
 | The copy is to be deleted, and there is no connection | the sheet says that it is still there and why, and a second touch tries again | the reason stood behind the sheet | `CloudPageTest.switchedOffItStaysOrGoes` |
+| The person renames or moves the folder, or moves files out of it | folder and files are found by their mark; nothing is copied twice | new | `DriveTest.thePersonMayTidyUpInTheirDrive` |
+| The person deletes a file of the copy by hand | it is missing in the list and goes up again, as long as the phone has it | new | `DriveTest.thePersonMayTidyUpInTheirDrive` |
+| The folder is thrown into the bin, or deleted for good while a copy is running | a new one is made, and what is missing goes into it | new | `DriveTest.thePersonMayTidyUpInTheirDrive` |
+| The person puts something of their own into the folder | never seen, never touched; the folder itself is never deleted by the app | new | `DriveTest.thePersonMayTidyUpInTheirDrive` |
+| Two phones make the folder in the same moment | the older one is used from then on | new | `DriveTest.everythingLiesInOneFolderThatThePersonSees` |
+| Permission taken back at Google and given again | the copy is still there | new | PHONE: needs a real Google account; part of the trial with the owner |

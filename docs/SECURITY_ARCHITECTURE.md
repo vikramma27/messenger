@@ -40,7 +40,7 @@ Erasing the chats, because they are damaged or this phone was signed out, leaves
 
 ## The copy in Google Drive
 
-By choice, and only with a Google account the person picks. The app asks Google for one permission, `drive.appdata`: a hidden folder that belongs to this app; it sees no other file. The phone speaks to Google directly, the service is not on the way.
+By choice, and only with a Google account the person picks. The app asks Google for one permission, `drive.file`: it sees the files that it put there itself, and no other. They lie in an ordinary folder that the person sees, may rename and may move; folder and files are found by a mark. What the person deletes there is copied again as long as the phone still has it. The phone speaks to Google directly, the service is not on the way.
 
 What lies there: `chats-<time>`, the backup file without attachments, locked with the recovery key, the last two of them; `f-<name>`, each photo, video, recording and file once, encrypted under its own key that stands only inside the chats, named by a keyed hash (HMAC-SHA-256, the key stands in the chats); and `key`, the recovery key itself, locked. Not there: the vault, photos to be seen once, messages that disappear, status.
 
@@ -51,7 +51,7 @@ The lock of `key` is made of two parts. A code of six digits has only a million 
 - Both together, against the person: a million codes at 600,000 rounds each can be tried in days. Who fears that uses a folder and the recovery key instead.
 - The recovery key opens the copy without code and service.
 
-What Google learns: that this account uses the app, how much lies there and when it changes. The folder is emptied when the copy is switched off with "Delete it from my Drive" or the account is deleted; the permission is handed back.
+What Google learns: that this account uses the app, how much lies there and when it changes. What the app put there is deleted when the copy is switched off with "Delete it from my Drive" or the account is deleted; the permission is handed back.
 
 ## Deleting
 
