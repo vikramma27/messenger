@@ -333,7 +333,7 @@ fun SeatRow(all: List<SeatChip>, accounts: List<String>, reel: Reel? = null, mod
                 val faint = Stroke(1.2f.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 4.dp.toPx())))
                 val r = 4.dp.toPx()
                 fun top(seat: Int) = seats.indexOf(seat).let { i -> if (i < 0) null else Offset((i % cols) * (w + gapPx) + (if (slim) w - 6.dp.toPx() - digit.toPx() * digits * probe.step / probe.high / 2 else (6.dp + face / 2).toPx()), (i / cols) * (hPx + gapPx) + (if (slim) 5.dp.toPx() else (hPx - face.toPx()) / 2 - 1.dp.toPx())) }
-                val told = tally.mapIndexed { i, t -> t?.takeIf { it.gain != 0 }?.let { glyphs(context, (if (it.gain > 0) "+" else "-") + kotlin.math.abs(it.gain), 15.dp.toPx()).let { s -> s.getBounds().width to gainCut(s, if ((it.gain < 0) == (list[i].points?.less == true)) gold else c.danger, c.surface, 15.dp.toPx()) } } }
+                val told = tally.map { t -> t?.takeIf { it.gain != 0 }?.let { glyphs(context, (if (it.gain > 0) "+" else "-") + kotlin.math.abs(it.gain), 15.dp.toPx()) } }
                 onDrawWithContent {
                     drawContent()
                     // The leader's sign on the face, or on the number where there is no face, and on its way when the lead changes hands.
@@ -342,9 +342,9 @@ fun SeatRow(all: List<SeatChip>, accounts: List<String>, reel: Reel? = null, mod
                     else if (b0 == null) crown(a0, size0, gold, c.surface, 1f - k)
                     else { val e = inOut(k); val high0 = sin(PI.toFloat() * k); crown(a0 + (b0 - a0) * e + Offset(0f, -high0 * 16.dp.toPx()), size0 * (1f + 0.9f * high0), gold, c.surface, 1f) }
                     // "+10" lifts off beside the number it was added to and stays in its own place: above it stands the name of the page.
-                    told.forEachIndexed { i, cut ->
+                    told.forEachIndexed { i, shape ->
                         val t = tally[i]; val p = list[i].points
-                        if (cut != null && t != null && p != null) lifted(cut.second, Offset((i % cols) * (w + gapPx) + w - 12.dp.toPx() - digit.toPx() * digits * probe.step / probe.high - cut.first / 2, (i / cols) * (hPx + gapPx) + if (t.gain > 0) hPx else 0f), t.lit.value, t.gain > 0, 15.dp.toPx())
+                        if (shape != null && t != null && p != null) lifted(shape, Offset((i % cols) * (w + gapPx) + w - 12.dp.toPx() - digit.toPx() * digits * probe.step / probe.high - shape.getBounds().width / 2, (i / cols) * (hPx + gapPx) + if (t.gain > 0) hPx else 0f), t.lit.value, t.gain > 0, if ((t.gain < 0) == p.less) gold else c.danger, c.surface, 15.dp.toPx())
                     }
                     val ms = reel?.ms ?: REST
                     if (ms == REST || pace == null || pace.handAt < 0 || !a.isSpecified || !b.isSpecified) return@onDrawWithContent
@@ -578,7 +578,7 @@ fun GameStage(
     val back = Modifier.graphicsLayer { alpha = seen }.then(if (ended) Modifier.clearAndSetSemantics { } else Modifier)
     // The end is told on a stage of its own that stays; the finished board lies there small, drawn from what is recorded here.
     val told = ending != null && ready && story != null
-    val film = androidx.compose.ui.graphics.rememberGraphicsLayer().also { it.compositingStrategy = androidx.compose.ui.graphics.layer.CompositingStrategy.Offscreen } // a picture that is made smaller, not the whole drawing of the board anew at each size
+    val film = androidx.compose.ui.graphics.rememberGraphicsLayer()
     var boardIs by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
     val filmed = if (!told) Modifier else Modifier.onSizeChanged { boardIs = it }.drawWithContent { film.record { this@drawWithContent.drawContent() }; drawLayer(film) }
     // Where the board lies, and how high the result of the finale is, in pixels: a board that wants to be seen whole goes by it.

@@ -128,7 +128,4 @@ are in `MomentsTest`; the clock itself is in `RingTest`, the free board after th
 | The same game by day and by night, alone and in a call | the same in both lights | nothingLiesOnTheGameInTheOtherLight, nothingLiesOnTheGameInACallInTheOtherLight |
 | Three, four and six people at the table and in the call | as free as with two | nothingLiesOnTheGameOfThreeToSix, nothingLiesOnTheGameOfThreeToSixInACall, nothingLiesOnTheGameOfThreeToSixOnTheSmallestPhone |
 | The board stands right above the line of the clock | the row of weaving gives way while the thread burns there | theRowGivesWayToTheThread |
-| An old or slow phone in the last seconds | thread, glow, patch and "Time!" are sewn once into pictures; in each frame only pictures, lines and circles are drawn | nothingIsWorkedOutAnewInTheLastSeconds, nothingIsWorkedOutAnewInTheLastSecondsOfACall |
-| The same at the end of a game | title, ribbons, bow, numbers and flying threads too, and the finished board is made smaller as a picture | nothingIsWorkedOutAnewAtTheEnd, nothingIsWorkedOutAnewAtTheEndOfACall |
-| The same while a number rolls and "+3" lifts off it | each figure is sewn once | nothingIsWorkedOutAnewWhenAScoreFlies, theFiguresAreSewnOnce, whatIsAddedIsSewnOnce |
 | No movement is wanted, between two seconds | the picture is the very same | withoutMovementOnlyTheSecondsChange |
