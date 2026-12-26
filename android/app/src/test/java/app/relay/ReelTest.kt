@@ -187,6 +187,30 @@ class ReelTest {
         assertEquals((0 until 7 * 47).toList(), sounds.map { String(it.third).removePrefix("sample-").toInt() }); assertEquals(100L * 1024, sounds[100].first)
     }
 
+    /** Android's player takes the length from the head of the file and of each track. Without one it cannot jump, and it gave up as soon as it was started. */
+    @Test fun theHeadSaysHowLongItIs() {
+        for (picture in listOf(false, true)) {
+            val f = folder.newFile(); write(f, 7, picture = picture)
+            val b = FileDisk(f).use { all(Mp4(Reel.open(it, key)!!)) }
+            fun int(at: Int) = ByteBuffer.wrap(b, at, 4).getInt()
+            val moov = boxes(b, 0, b.size).one("moov"); val inside = boxes(b, moov.from, moov.to)
+            val whole = int(inside.one("mvhd").from + 16)
+            assertTrue("the file says $whole ms", whole in 6_900..7_200)
+            for (t in inside.filter { it.name == "trak" }) assertEquals("what a track says, with a picture: $picture", whole, int(boxes(b, t.from, t.to).one("tkhd").from + 20))
+            // The last picture stands to the end, not for a thousandth of a second.
+            if (picture) boxes(b, inside.first { it.name == "trak" }.from, inside.first { it.name == "trak" }.to).one("mdia").let { m -> val long = int(boxes(b, m.from, m.to).one("mdhd").from + 16); assertTrue("the pictures last $long ms", long in whole - 60..whole) }
+        }
+    }
+
+    /** A film without a length, as some programs write them: it starts where it stands. Jumping to its beginning is an error for Android, after which nothing plays. */
+    @Test fun aFilmWithoutALengthIsNotWoundBack() {
+        assertFalse(app.relay.ui.windsBack(ended = false, at = 0, length = 0))
+        assertFalse(app.relay.ui.windsBack(ended = false, at = 900_000, length = 0))
+        assertTrue(app.relay.ui.windsBack(ended = false, at = 6_900, length = 7_000))
+        assertFalse(app.relay.ui.windsBack(ended = false, at = 3_000, length = 7_000))
+        assertTrue(app.relay.ui.windsBack(ended = true, at = 7_000, length = 7_000))
+    }
+
     @Test fun readingAnywhereGivesTheSameBytes() {
         val f = folder.newFile(); write(f, 6, picture = true)
         FileDisk(f).use { d ->

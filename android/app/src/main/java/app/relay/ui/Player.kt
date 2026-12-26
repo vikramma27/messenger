@@ -149,6 +149,9 @@ abstract class Playback {
     fun skip(by: Long) = seek((at + by).coerceIn(0L, length.coerceAtLeast(0L)))
 }
 
+/** Whether a film begins anew when it is started: it was seen to its end. */
+internal fun windsBack(ended: Boolean, at: Long, length: Long) = ended || at >= length - 200
+
 /** Plays an encrypted film straight from its file; nothing readable is written anywhere. */
 class DevicePlayback(private val open: () -> SeekableByteChannel, w: Int = 0, h: Int = 0, /** Given: it goes on with the screen off. */ awake: Context? = null) : Playback() {
     private val p = MediaPlayer()
@@ -178,7 +181,7 @@ class DevicePlayback(private val open: () -> SeekableByteChannel, w: Int = 0, h:
         if (gone || failed) return
         if (!ready) { wanted = true; return }
         wanted = false
-        if (ended || at >= length - 200) { p.seekTo(0); at = 0 }
+        if (windsBack(ended, at, length)) { p.seekTo(0); at = 0 }
         ended = false
         runCatching { p.start(); if (speed != 1f) p.playbackParams = p.playbackParams.setSpeed(speed) }.onFailure { failed = true; return }
         playing = true

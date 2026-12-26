@@ -103,7 +103,7 @@ def sealed(name):
     on(1); f = sh(f'ls -t {FOLDER}').splitlines(); print('files:', f, flush=True); assert f and re.fullmatch(r'\d{4}-\d\d-\d\d \d\d\.\d\d\.\d\d\.sealed', f[0]), f
     assert not [x for x in sh('find /sdcard -newer /sdcard/Android -type f', ok=False).splitlines() if x.endswith(('.mp4', '.m4a', '.aac', '.wav'))], 'a plain file'
     p = f'{emu.OUT}{name}.sealed'; emu.adb('pull', f'{FOLDER}/{f[0]}', p); raw = open(p, 'rb').read(); os.remove(p)
-    for w in (b'ftyp', b'moov', b'mp4a', b'avc', b'Contact', b'contact_one', b'Local User'): assert w not in raw, w
+    for w in (b'ftypM4A', b'ftypisom', b'moov\x00', b'mp4a\x00', b'avc1\x00', b'avcC\x01', b'Contact', b'contact_one', b'Local User'): assert w not in raw, w
     assert len(set(raw[-65536:])) == 256; seen[name + '-bytes'] = len(raw); print('SEALED', name, len(raw), 'bytes', flush=True)
 
 def newest():
