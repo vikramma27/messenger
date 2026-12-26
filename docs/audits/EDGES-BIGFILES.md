@@ -46,6 +46,7 @@ The clearing (`core/Space.kt`), the copy it relies on (`core/Attic.kt`), the pag
 | Half a file lies there and nobody wants it any more | one touch deletes what came; a later wish begins anew | new | `StraightTest.whatCameCanBeThrownAway`, `FarPageTest.whatCameCanBeDeleted` |
 | It is saved to the phone from the menu of its message, and the menu is gone before a place was chosen | it is written whole, and the app says so | repaired | `FarPageTest.whatCameIsSavedFromTheMenuOfTheMessage` |
 | The phone is turned while a place is chosen | the file is remembered and written | repaired | `FarPageTest.whatIsToBeSavedIsRememberedWhileThePhoneIsTurned` |
+| No network at all, and the file is not to go over mobile data | the line says that it waits for the network, not for Wi-Fi | repaired | `FarPageTest.overMobileDataThePersonDecides` |
 | Larger than that | refused before anything is copied, with the number | new | `FarPageTest.theLimitIsTheSizeThatIsCovered`, `ProofsAppTest.aFileWithoutASizeIsRefusedAtTheLimit` |
 | The phone's clock lags a little while a picture or a large file is still being made | it stays below what was sent before it | repaired | `MakingTest.whatIsStillBeingMadeStaysBelowWhatWentBeforeIt` |
 | A second place over WebDAV says no fingerprint | what was laid down is read back and compared; it counts only while the place's mark for it stays the same, without marks it is read each time | new | `DavTest.aByteThatTurnedOverOnTheWayIsFound`, `DavTest.aPlaceWithoutMarksIsReadEachTimeSomebodyReliesOnIt` |

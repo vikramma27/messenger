@@ -162,7 +162,9 @@ def far():
     until('the sender hears of it', lambda: (on(1), find('Arrived'))[1], 900); print('arrived,', round(time.time() - began), 's after Send, with both breaks', flush=True); time.sleep(2); pair('far-5-arrived')
     on(2); x = see(FILE)[3]; x, y = (x[0] + x[2]) // 2, (x[1] + x[3]) // 2; sh(f'input swipe {x} {y} {x} {y} 900'); time.sleep(1.5); shot('far-6-held')
     if not find('Save to this phone'): tap('More', exact=True); time.sleep(1)
-    tap('Save to this phone'); time.sleep(4); shot('far-7-where')
+    tap('Save to this phone'); time.sleep(2)
+    if find('Another place'): tap('Another place') # where the app asks first by itself
+    time.sleep(3); shot('far-7-where')
     for t in ('SAVE', 'Save'):
         if find(t, exact=True): tap(t, exact=True); break
     # What the app says of it, whether it is still the same one, and the file as it lies on the disk itself: the usual path may show an old size.

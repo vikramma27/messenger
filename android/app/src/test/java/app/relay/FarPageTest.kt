@@ -75,6 +75,7 @@ class FarPageTest {
     /** Holds the message, saves its file, and returns what Android was asked for. */
     private fun saves(name: String): Int {
         rule.see(name).performTouchInput { longClick() }; rule.tap("Save to this phone"); rule.gone("Save to this phone")
+        if ("Another place" in rule.words()) rule.tap("Another place") // where the app asks first by itself
         var x: ShadowActivity.IntentForResult? = null
         rule.holds("Android asks for a place") { generateSequence { shadowOf(rule.activity).nextStartedActivityForResult }.firstOrNull { it.intent.action == Intent.ACTION_CREATE_DOCUMENT }?.let { x = it }; x != null }
         return x!!.requestCode
@@ -96,6 +97,7 @@ class FarPageTest {
         enter(mobile = true); val g = gets("archive.zip")
         rule.see("Tap to load"); rule.tap("Tap to load"); rule.see("straight from phone to phone"); rule.tap("Load")
         rule.see("Waits for Wi-Fi"); assertEquals(FileState.ASKED, row(g).state); assertEquals(0L, between.carried.get())
+        e.wanted.value = false; rule.see("Waits for the network"); e.wanted.value = true; rule.see("Waits for Wi-Fi")
         rule.tap("Waits for Wi-Fi"); rule.shot("far-sheet-wifi"); rule.tap("Go now over mobile data")
         rule.holds("it comes") { row(g).state == FileState.READY }
         assertArrayEquals(bytes, rule.work { e.media.open(row(g)).use { it.readBytes() } }); rule.gone("Waits for Wi-Fi"); rule.gone("Tap to load")

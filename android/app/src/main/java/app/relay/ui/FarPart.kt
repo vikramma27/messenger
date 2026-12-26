@@ -19,13 +19,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.relay.core.FileRow
 import app.relay.core.FileState
 import app.relay.core.Message
+import app.relay.core.Online
 import app.relay.core.Straight
 import app.relay.core.Straight.Step
 
-/** What a file that goes straight from phone to phone does now, in few words. [had]: how many of the [people] in the chat have an own file by now. */
-internal fun farWords(f: FileRow, now: Straight.Now?, had: Int = 0, people: Int = 1): String = when (now?.step) {
+/** What a file that goes straight from phone to phone does now, in few words. [had]: how many of the [people] in the chat have an own file by now. [net]: this phone has a connection; without one Android calls every network a paid one. */
+internal fun farWords(f: FileRow, now: Straight.Now?, had: Int = 0, people: Int = 1, net: Boolean = true): String = when (now?.step) {
     Step.WAITS -> "Waits for the other phone"
-    Step.WIFI -> "Waits for Wi-Fi"
+    Step.WIFI -> if (net) "Waits for Wi-Fi" else "Waits for the network"
     Step.THEIR_WIFI -> "Waits for Wi-Fi on the other phone"
     Step.ADDRESS -> "Waits for your yes"
     Step.THEIR_ADDRESS -> "Waits for a yes on the other phone"
@@ -61,6 +62,7 @@ internal fun FarLine(m: Message, f: FileRow, color: Color, modifier: Modifier = 
     val all by e.straight.now.collectAsStateWithLifecycle()
     val now = all[f.id]
     val me by e.me.collectAsStateWithLifecycle()
+    val online by e.online.collectAsStateWithLifecycle()
     val given = m.mine && f.state == FileState.READY
     if (!given && f.state == FileState.READY) return // it is here, like any other
     if (given && m.chat == me?.id && now == null) return // a note to oneself
@@ -69,7 +71,7 @@ internal fun FarLine(m: Message, f: FileRow, color: Color, modifier: Modifier = 
     val others = (people - 1).coerceAtLeast(1)
     var open by remember(f.id) { mutableStateOf(false) }
     val had = (has - setOfNotNull(me?.id)).size
-    val words = farWords(f, now, had, others)
+    val words = farWords(f, now, had, others, online == Online.ON)
     Say(words, Type.bodySmall, modifier.clickable(onClickLabel = "More about this") { open = true }.padding(vertical = 6.dp), color)
     if (open) FarSheet(f, now, words, given && (now != null || had < others)) { open = false }
 }

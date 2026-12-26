@@ -171,7 +171,7 @@ private fun Look(f: FileRow, front: Boolean, frame: Frame, window: Boolean = tru
             val ink = LocalContentColor.current
             when {
                 share != null -> ProgressRing(share, 48.dp, ink)
-                f.state == FileState.ASKED && e.straight.far(f.size) -> { val now by e.straight.now.collectAsStateWithLifecycle(); Trouble(farWords(f, now[f.id]), "Ask again", { Asking(48.dp, ink) }) { a.run { load(f) } } }
+                f.state == FileState.ASKED && e.straight.far(f.size) -> { val now by e.straight.now.collectAsStateWithLifecycle(); val online by e.online.collectAsStateWithLifecycle(); Trouble(farWords(f, now[f.id], net = online == app.relay.core.Online.ON), "Ask again", { Asking(48.dp, ink) }) { a.run { load(f) } } }
                 f.state == FileState.ASKED -> Trouble(FILE_ASKED, "Ask again", { Asking(48.dp, ink) }) { a.run { load(f) } }
                 f.state == FileState.GONE -> if (f.once) Trouble(FILE_GONE) else Trouble(FILE_GONE, "Try again") { a.run { load(f) } }
                 f.state == FileState.FAILED -> { val why by remember(f.id) { e.media.why(f.id) }.collectAsStateWithLifecycle(null); Trouble(notLoaded(why), "Try again") { a.run { load(f) } } }
