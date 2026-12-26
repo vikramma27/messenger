@@ -1,0 +1,236 @@
+package app.relay.core
+
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.io.RandomAccessFile
+
+/** Files too large for the service go straight from phone to phone. The line between the phones is a stand-in here; the service is the real one. */
+@RunWith(RobolectricTestRunner::class)
+class StraightTest {
+    private lateinit var relay: Relay
+    private val between = Between()
+    private val phones = ArrayList<Phone>()
+    private val size = 5_000_000
+    private val bytes = ByteArray(size) { (it * 7 + it / 251).toByte() }
+
+    @Before fun up() { relay = Relay() }
+    @After fun down() { phones.forEach { it.close() }; relay.close() }
+
+    private fun Phone.ready() { e.straight.cables = between; e.straight.over = 1_000_000; e.straight.firstPause = 100; e.straight.patience = 3_000; e.straight.stall = 3_000 }
+    private suspend fun person(name: String) = relay.join(name, name.lowercase()).also { phones += it; it.ready() }
+    private suspend fun Phone.film(name: String = "film.mp4", content: ByteArray = bytes, once: Boolean = false) = e.media.prepare(FileKind.VIDEO, "video/mp4", name, once = once) { it.write(content) }
+    private fun Phone.file(guid: String) = e.dao.files(guid).single()
+    private suspend fun Phone.has(guid: String, seconds: Int = 30) = until("$name has the file", seconds, { "${e.dao.files(guid).map { it.state }} ${e.straight.now.value}" }) { e.dao.files(guid).singleOrNull()?.state == FileState.READY }
+    private suspend fun Phone.step(guid: String, s: Straight.Step) = until("$name is at $s", 20, { "${e.dao.files(guid).map { it.state }} ${e.straight.now.value}" }) { e.dao.files(guid).singleOrNull()?.let { e.straight.now.value[it.id]?.step } == s }
+    private fun Phone.content(guid: String) = e.media.open(file(guid)).use { it.readBytes() }
+    private suspend fun Phone.away() { e.wanted.value = false; until("$name is offline") { e.online.value == Online.OFF } }
+    private suspend fun Phone.again() { e.wanted.value = true; online() }
+
+    @Test fun aLargeFileGoesStraightAndTheServiceNeverSeesIt() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); befriend(a, b)
+        val g = a.e.chats.send(b.id, "our film", listOf(a.film()))
+        b.has(g)
+        assertArrayEquals(bytes, b.content(g)); assertEquals("our film", b.text(a.id).single().body)
+        assertEquals("nothing of it lay at the service", 0, relay.count("blobs"))
+        until("the sender hears that it has arrived") { b.id in a.e.straight.has(g, a.file(g).hash).first() }
+        until("and nothing is left over") { a.e.straight.now.value.isEmpty() && b.e.straight.now.value.isEmpty() && a.e.dao.kvStarting("farAsked/").isEmpty() && b.e.dao.kvStarting("far/").isEmpty() }
+        assertEquals("each byte once", a.file(g).size, between.carried.get())
+    }
+
+    /** Below the limit of the service nothing changes, also when both kinds are in one message. */
+    @Test fun smallOnesGoAsBeforeAlsoBesideALargeOne() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); befriend(a, b)
+        val small = ByteArray(50_000) { it.toByte() }
+        val g = a.e.chats.send(b.id, "both", listOf(a.film(), a.film("small.mp4", small)))
+        until("both are there") { b.e.dao.files(g).let { f -> f.size == 2 && f.all { it.state == FileState.READY } } }
+        val f = b.e.dao.files(g).first { it.name == "small.mp4" }; assertArrayEquals(small, b.e.media.open(f).use { it.readBytes() })
+    }
+
+    @Test fun whatBreaksOffGoesOnWhereItStopped() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); befriend(a, b)
+        between.breaks = 3_400_000
+        val g = a.e.chats.send(b.id, "", listOf(a.film())); b.has(g)
+        assertArrayEquals(bytes, b.content(g)); assertEquals(2, between.lines)
+        assertTrue("at most the last piece and what was under way came twice: ${between.carried.get()}", between.carried.get() < a.file(g).size + Straight.PIECE + 700_000)
+    }
+
+    @Test fun itWaitsForThePhoneThatIsAwayAndForTheAppThatWasEnded() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); befriend(a, b)
+        b.away(); val g = a.e.chats.send(b.id, "", listOf(a.film())); until("the words have gone") { a.e.dao.outboxFlow().first() == 0 }
+        a.away(); b.again(); b.step(g, Straight.Step.WAITS); assertEquals(FileState.ASKED, b.file(g).state)
+        // The app is ended on the phone that waits, and opened again: the wish is still there.
+        b.down(); b.up(); b.ready(); b.online(); b.step(g, Straight.Step.WAITS)
+        a.again(); b.has(g); assertArrayEquals(bytes, b.content(g))
+    }
+
+    @Test fun anAppEndedInTheMiddleGoesOnAfterwards() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); befriend(a, b)
+        between.breaks = 3_400_000; b.e.straight.firstPause = 60_000
+        val g = a.e.chats.send(b.id, "", listOf(a.film())); until("some of it is there") { between.breaks == Long.MAX_VALUE && b.file(g).state == FileState.ASKED }
+        val part = b.e.files.part(b.file(g).path!!).length(); assertTrue("$part", part > 2_000_000)
+        b.e.tx { dropKvStarting("farLast/") } // an hour later
+        b.down(); b.up(); b.ready(); b.online(); b.has(g); assertArrayEquals(bytes, b.content(g))
+        assertTrue("${between.carried.get()}", between.carried.get() < a.file(g).size + Straight.PIECE + 1_500_000)
+    }
+
+    /** A wrong byte is found by the fingerprint, and only the piece it lies in comes again. */
+    @Test fun aWrongByteIsFoundAndOnlyItsPieceIsFetchedAgain() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); befriend(a, b)
+        between.spoils = 2_345_678
+        val g = a.e.chats.send(b.id, "", listOf(a.film())); b.has(g)
+        assertArrayEquals(bytes, b.content(g)); assertEquals("spoiled once", -1L, between.spoils)
+        assertTrue("${between.carried.get()}", between.carried.get() <= a.file(g).size + Straight.PIECE + 10_000)
+    }
+
+    /** The sender's own file was changed on their phone: it is not taken for what the message describes, and nothing half stays behind. */
+    @Test fun aFileThatIsNotWhatTheMessageSaysIsNotTaken() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); befriend(a, b); a.away()
+        val g = a.e.chats.send(b.id, "", listOf(a.film()))
+        RandomAccessFile(a.e.files.file(a.file(g).path!!), "rw").use { it.seek(1_500_000); it.write(ByteArray(100)) }
+        a.again(); until("it is refused", 30) { b.e.dao.files(g).singleOrNull()?.state == FileState.FAILED }
+        assertEquals(LoadTrouble.DAMAGED, b.e.media.whyNow(b.file(g).id)); assertNull(b.file(g).path)
+        assertTrue(b.e.files.dir.listFiles().orEmpty().none { it.length() > 100_000 })
+    }
+
+    @Test fun withoutRoomNothingBeginsAndItComesOnceThereIsSome() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); befriend(a, b)
+        b.e.straight.room = { 100_000_000 }
+        val g = a.e.chats.send(b.id, "", listOf(a.film())); b.step(g, Straight.Step.FULL); assertEquals(0L, between.carried.get())
+        b.e.straight.room = { 10_000_000_000 }; b.e.straight.look(true); b.has(g)
+    }
+
+    /** The phone's storage runs full in the middle, although there seemed to be enough: what came stays, nothing is shown as whole. */
+    @Test fun aPhoneThatRunsFullInTheMiddleStopsAndGoesOnLater() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); befriend(a, b)
+        between.breaks = 3_000_000; b.e.straight.firstPause = 1_500
+        val g = a.e.chats.send(b.id, "", listOf(a.film())); until("broken") { between.breaks == Long.MAX_VALUE }
+        b.e.straight.room = { 0 }; b.step(g, Straight.Step.FULL); assertEquals(FileState.ASKED, b.file(g).state)
+        b.e.straight.room = { 10_000_000_000 }; b.e.straight.look(true); b.has(g); assertArrayEquals(bytes, b.content(g))
+    }
+
+    @Test fun overMobileDataNothingGoesWithoutTheWordOfThatPerson() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); befriend(a, b)
+        b.e.media.metered = { true }; a.e.media.metered = { true }
+        val g = a.e.chats.send(b.id, "", listOf(a.film())); until("the message is there") { b.e.dao.files(g).isNotEmpty() }
+        assertEquals("a video does not load by itself over mobile data", FileState.REMOTE, b.file(g).state)
+        assertEquals(FileState.ASKED, b.e.media.fetch(b.file(g).id)); b.step(g, Straight.Step.WIFI)
+        b.e.straight.allow(b.file(g).id); b.step(g, Straight.Step.THEIR_WIFI); a.step(g, Straight.Step.WIFI); assertEquals(0L, between.carried.get())
+        a.e.straight.allow(a.file(g).id); b.has(g)
+    }
+
+    /** Whoever hides their address in calls does not show it here either, unless they say so for this file. */
+    @Test fun aHiddenAddressStaysHidden() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); befriend(a, b)
+        a.e.save { it.copy(relayCalls = true) }
+        val g = a.e.chats.send(b.id, "", listOf(a.film())); b.step(g, Straight.Step.THEIR_ADDRESS); a.step(g, Straight.Step.ADDRESS); assertEquals(0, between.lines)
+        a.e.straight.allow(a.file(g).id); b.has(g)
+    }
+
+    @Test fun phonesThatCannotReachEachOtherSaySoAndTryAgain() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); befriend(a, b)
+        between.blocked = true; b.e.straight.patience = 500; a.e.straight.patience = 500; b.e.straight.firstPause = 60_000
+        val g = a.e.chats.send(b.id, "", listOf(a.film())); b.step(g, Straight.Step.NO_WAY)
+        between.blocked = false; b.e.straight.look(true); b.has(g)
+    }
+
+    @Test fun whoStopsItKeepsWhatCameAndItDoesNotComeByItself() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); befriend(a, b)
+        between.breaks = 3_000_000; b.e.straight.firstPause = 60_000
+        val g = a.e.chats.send(b.id, "", listOf(a.film())); until("broken") { between.breaks == Long.MAX_VALUE && b.file(g).state == FileState.ASKED }
+        b.e.straight.stop(b.file(g).id); assertEquals(FileState.REMOTE, b.file(g).state)
+        b.away(); b.again(); kotlinx.coroutines.delay(1_000); assertEquals(FileState.REMOTE, b.file(g).state)
+        b.e.media.fetch(b.file(g).id); b.has(g); assertArrayEquals(bytes, b.content(g))
+    }
+
+    @Test fun inAGroupItGoesToOneAfterTheOtherAndAnybodyWhoHasItHelps() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); val c = person("Player"); befriend(a, b); befriend(a, c)
+        val room = a.e.chats.createGroup("Room", listOf(b.id, c.id)); until("both are in") { listOf(b, c).all { it.e.dao.chat(room) != null } }
+        val g = a.e.chats.send(room, "", listOf(a.film())); b.has(g, 60); c.has(g, 60); assertArrayEquals(bytes, c.content(g))
+        // The sender's phone is gone, one member lost the file: the other one has it.
+        a.away(); b.e.media.free(listOf(b.file(g))); assertEquals(FileState.REMOTE, b.file(g).state)
+        b.e.media.fetch(b.file(g).id); b.e.tx { dropKvStarting("farLast/") }; b.down(); b.up(); b.ready(); b.online()
+        // Nobody but the sender is asked first; when the sender says that it is gone there, everybody is.
+        a.e.tx { files(g).single().let { update(it.copy(state = FileState.GONE)) } }; a.again()
+        b.has(g, 60); assertArrayEquals(bytes, b.content(g))
+    }
+
+    @Test fun nobodyElseGetsItAndDeletedIsDeleted() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); val c = person("Player"); befriend(a, b); befriend(a, c)
+        b.e.media.metered = { true }
+        val g = a.e.chats.send(b.id, "", listOf(a.film())); until("the message is there") { b.e.dao.files(g).isNotEmpty() }
+        // Somebody who knows its name and its fingerprint, but is not in that chat.
+        c.e.express(listOf(a.id), Hand(Straight.ASK, g, a.file(g).hash)); kotlinx.coroutines.delay(1_500)
+        assertEquals(0, a.e.dao.kvStarting("farAsked/").size); assertEquals(0, between.lines)
+        // Seen once: never again, and never this way.
+        val o = a.e.chats.send(b.id, "", listOf(a.film(once = true))); b.e.media.metered = { false }
+        until("it is there") { b.e.dao.files(o).isNotEmpty() }; assertEquals(FileState.GONE, b.e.media.fetch(b.file(o).id))
+        // Taken back while the other phone still waits.
+        a.away(); b.e.media.fetch(b.file(g).id); b.step(g, Straight.Step.WAITS)
+        a.e.chats.delete(listOf(a.e.dao.message(g)!!), true); a.again(); until("it is gone there") { b.e.dao.files(g).isEmpty() }
+        until("and nobody waits any more") { b.e.straight.now.value.isEmpty() && b.e.dao.kvStarting("far/").isEmpty() }; assertEquals(0L, between.carried.get())
+    }
+
+    /** What an app of before 1.2 reads: words that say what to do, and no file it could never get. */
+    @Test fun anOlderAppReadsWhatToDo() {
+        val far = FileRef(FileKind.VIDEO, "video/mp4", 240_000_000, Straight.mark("abc", 2), "key", "hash", "holiday.mp4")
+        val near = far.copy(size = 1_000, blob = "small", name = "small.mp4")
+        val p = Packet("id", 5, Text("look at @Guest", listOf(far, near), mentions = listOf(Mention("x", 8, 14)), timer = 60), shows = true)
+        val raw = p.toBytes(); val plain = json.parseToJsonElement(raw.decodeToString(0, raw.indexOfLast { it != 0.toByte() })) as kotlinx.serialization.json.JsonObject
+        val old = json.decodeFromJsonElement(Text.serializer(), kotlinx.serialization.json.JsonObject((plain.getValue("body") as kotlinx.serialization.json.JsonObject).filterKeys { it != "far" && it != "t" }))
+        assertEquals("A video of 240 MB (holiday.mp4). Something this large goes straight from phone to phone, and this version of the app cannot do that yet. Update the app, then ask for it once more.\n\nlook at @Guest", old.text)
+        assertEquals(listOf("small.mp4"), old.files.map { it.name }); assertTrue(old.mentions.isEmpty()); assertEquals(60, old.timer)
+        val now = packetOf(raw)!!.body as Text
+        assertEquals("look at @Guest", now.text); assertEquals(listOf("holiday.mp4", "small.mp4"), now.files.map { it.name }); assertEquals(1, now.mentions.size); assertNull(now.far); assertTrue(Straight.marked(now.files[0].blob))
+        // The same inside what one phone hands to a new one of the same person.
+        val past = packetOf(Packet("p", 6, Past("a", 1, 5, "w", p)).toBytes())!!.body as Past; assertEquals(2, (past.packet.body as Text).files.size)
+        // A size nobody can mean is left out.
+        assertTrue((packetOf(p.copy(body = Text("x", listOf(far.copy(size = Straight.MOST + 1)))).toBytes())!!.body as Text).files.isEmpty())
+    }
+
+    @Test fun aNewPhoneOfTheSamePersonGetsItToo() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); befriend(a, b)
+        val n = Phone("second").also { phones += it; it.ready() }
+        coroutineScope { val open = a.e.account.openLink(); val joining = async { n.e.account.link(open) {} }; a.e.account.admit(open, a.e.account.awaitNewcomer(open)!!, history = true); joining.await() }; n.online()
+        val g = b.e.chats.send(a.id, "", listOf(b.film())); a.has(g, 60); n.has(g, 60)
+        val h = a.e.chats.send(b.id, "", listOf(a.film("own.mp4"))); n.has(h, 60); b.has(h, 60); assertArrayEquals(bytes, n.content(h))
+    }
+
+    /** Before everybody has it, it may not leave the sender's phone by itself: they can get it only here. */
+    @Test fun theSendersCopyStaysUntilTheOthersHaveIt() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); befriend(a, b); b.away()
+        val cloud = FolderShelf(java.io.File(a.root, "cloud")); val g = a.e.chats.send(b.id, "", listOf(a.film())); until("gone") { a.e.dao.outboxFlow().first() == 0 }
+        a.e.attic.begin(cloud, "482915"); a.e.attic.save(cloud)
+        a.e.tx { update(message(g)!!.copy(at = a.e.now() - 90 * Engine.DAY)) }; a.e.files.file(a.file(g).path!!).setLastModified(System.currentTimeMillis() - 90 * Engine.DAY)
+        a.e.save { it.copy(clearAfter = 30) }
+        assertEquals(0, a.e.space.byItself(cloud).files); assertNotNull(a.file(g).path); assertTrue(a.e.space.ready(cloud, true).isEmpty())
+        b.again(); b.has(g); until("the sender knows") { b.id in a.e.straight.has(g, a.file(g).hash).first() }
+        assertEquals(1, a.e.space.byItself(cloud).files)
+    }
+
+    /** The largest size the app lets anybody send, whole, with a break in the middle, and without needing much memory. */
+    @Test fun theLargestFileThatIsAllowed() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); befriend(a, b); listOf(a, b).forEach { it.e.straight.over = Straight.MOST_BY_SERVICE }
+        between.breaks = 140_000_000
+        val piece = ByteArray(1_000_000) { (it * 13).toByte() }
+        val f = a.e.media.prepare(FileKind.FILE, "application/zip", "archive.zip") { o -> repeat((Straight.LARGEST / piece.size).toInt()) { i -> piece[0] = i.toByte(); o.write(piece) } }
+        assertTrue(f.size in Straight.LARGEST..Straight.MOST)
+        val t = System.nanoTime(); val g = a.e.chats.send(b.id, "", listOf(f)); b.has(g, 240)
+        println("MEASURED ${Straight.LARGEST} bytes in ${(System.nanoTime() - t) / 1_000_000} ms, carried ${between.carried.get()}, lines ${between.lines}")
+        assertEquals(a.file(g).hash, b.file(g).hash); assertEquals(f.size, b.e.files.file(b.file(g).path!!).length()); assertEquals(2, between.lines)
+        assertTrue(between.carried.get() < f.size + Straight.PIECE + 6_000_000)
+        assertFalse(b.e.files.part(b.file(g).path!!).exists()); assertEquals(0, relay.count("blobs"))
+    }
+}

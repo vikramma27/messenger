@@ -36,7 +36,13 @@ data class Text(
     val link: LinkCard? = null,
     val forwarded: Int = 0,
     val timer: Int = 0,
+    /** Only on the way, see [Packet.toBytes]: files that go straight from phone to phone, with the words that belong to them. */
+    val far: Far? = null,
 ) : Content
+
+/** What a message with files too large for the service really says. An older app leaves this out, and shows the plain words beside it. */
+@Serializable
+data class Far(val text: String = "", val files: List<FileRef> = emptyList(), val mentions: List<Mention> = emptyList(), val link: LinkCard? = null)
 
 @Serializable
 data class FileRef(
@@ -238,6 +244,13 @@ data class NudgeMark(val id: String, val seen: Long, val slot: Long = 0, val sta
 /** The answer to [device]: whether this phone has the file, and in [blob] where it lies once it was sent again. */
 @Serializable @SerialName("have") data class Have(val target: String, val hash: String, val device: Int, val has: Boolean, val blob: String = "") : Content
 
+/**
+ * What two phones say to each other when a large file goes straight from one to the other, see [Straight]. [what]: "ask" (who has it?),
+ * "here", "later" with [why], "none", "offer" and "answer" with the way to the phone in [sdp], "bye", "got". [device]: the phone it is for, 0 all.
+ */
+@Serializable @SerialName("hand")
+data class Hand(val what: String, val target: String, val hash: String, val device: Int = 0, val line: String = "", val sdp: String = "", val why: String = "") : Content
+
 /** Between the devices of one person. */
 /** What a phone got or sent while the new one, [to], was being let in, as it was then: from [from], under the name [wire], with the service's time [at]. */
 @Serializable @SerialName("past") data class Past(val from: String, val device: Int, val at: Long, val wire: String, val packet: Packet, val to: Int = 0) : Content
@@ -254,7 +267,7 @@ private const val BLOCK = 160
 
 /** Hides the exact length: every message is filled up to a multiple of 160 bytes. */
 fun Packet.toBytes(): ByteArray {
-    val raw = json.encodeToString(Packet.serializer(), this).encodeToByteArray()
+    val raw = json.encodeToString(Packet.serializer(), outward()).encodeToByteArray()
     return raw.copyOf((raw.size / BLOCK + 1) * BLOCK).also { it[raw.size] = 0x80.toByte() }
 }
 
@@ -263,12 +276,35 @@ fun packetOf(bytes: ByteArray): Packet? {
     val end = bytes.indexOfLast { it != 0.toByte() }
     require(end >= 0 && bytes[end] == 0x80.toByte()) { "bad padding" }
     val text = bytes.decodeToString(0, end)
-    return runCatching { json.decodeFromString(Packet.serializer(), text) }.getOrElse {
+    return runCatching { json.decodeFromString(Packet.serializer(), text).inward() }.getOrElse {
         val o = json.parseToJsonElement(text) as? kotlinx.serialization.json.JsonObject // not even JSON: throw
         fun f(k: String) = (o?.get(k) as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString || k == "at" || k == "shows" }?.content
         if (o == null || f("shows") != "true") return null
         Packet(f("id") ?: return null, f("at")?.toLongOrNull() ?: return null, Newer, f("group"), f("chat"), true)
     }
+}
+
+/** Large files stand apart on the way, so that an older app shows words that say what to do instead of a file it can never get. */
+private fun Packet.outward(): Packet = when (val b = body) {
+    is Past -> copy(body = b.copy(packet = b.packet.outward()))
+    is Text -> {
+        val (far, near) = b.files.partition { Straight.marked(it.blob) }
+        if (far.isEmpty()) this else copy(body = b.copy(text = plainly(far, b.text), files = near, mentions = emptyList(), link = null, far = Far(b.text, far, b.mentions, b.link)))
+    }
+    else -> this
+}
+
+private fun Packet.inward(): Packet = when (val b = body) {
+    is Past -> copy(body = b.copy(packet = b.packet.inward()))
+    is Text -> b.far?.let { f -> copy(body = b.copy(text = f.text, files = f.files.filter { it.size in 1..Straight.MOST }.map { it.copy(blob = Straight.mark("", 0)) } + b.files, mentions = f.mentions, link = f.link, far = null)) } ?: this
+    else -> this
+}
+
+/** For an app that cannot do this yet. */
+internal fun plainly(files: List<FileRef>, text: String): String {
+    val size = files.sumOf { it.size }.let { n -> if (n >= 1_000_000_000) "%.1f GB".format(java.util.Locale.ROOT, n / 1e9) else "${(n + 500_000) / 1_000_000} MB" }
+    val what = files.singleOrNull()?.let { f -> (if (f.kind == FileKind.VIDEO) "A video" else "A file") + " of $size" + (if (f.name.isEmpty()) "" else " (${f.name.take(80)})") } ?: "${files.size} files of $size"
+    return "$what. Something this large goes straight from phone to phone, and this version of the app cannot do that yet. Update the app, then ask for it once more." + if (text.isBlank()) "" else "\n\n$text"
 }
 
 private val random = SecureRandom()
