@@ -24,6 +24,7 @@ import javax.net.ssl.SSLException
 // What the app says. Plain and short: what happened, and what to do.
 
 fun explain(x: Throwable): String = when (x) {
+    is app.relay.core.Attic.NoCopy -> noCopy(x.why)
     is Refused -> when (x.code) {
         "invite_invalid" -> "This invitation has expired or was already used. Ask for a new one."
         "handle_taken" -> "That handle is taken. Choose another one."
@@ -253,6 +254,7 @@ fun notLoaded(why: String?): String = when (why) {
     app.relay.core.LoadTrouble.FULL -> Attach.FULL
     app.relay.core.LoadTrouble.OFFLINE -> "No connection. Tap it again once you are online."
     app.relay.core.LoadTrouble.GONE -> "No phone in this chat has this file any more."
+    app.relay.core.LoadTrouble.CLOUD -> "It lies in your Google Drive, and Google asks you to allow this app its folder there again. You find that under Backup and recovery."
     app.relay.core.LoadTrouble.DAMAGED -> "It arrived damaged. Tap it to try again."
     app.relay.core.LoadTrouble.PHONE -> "Something on this phone went wrong. Tap it to try again."
     else -> "The file could not be loaded. Tap it to try again."

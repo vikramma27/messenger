@@ -393,7 +393,6 @@ interface Dao {
     @Query("SELECT * FROM FileRow WHERE id=:id") fun file(id: Long): FileRow?
     @Query("SELECT * FROM FileRow WHERE message=:m ORDER BY id") fun files(m: String): List<FileRow>
     @Query("SELECT * FROM FileRow WHERE message=:m ORDER BY id") fun filesFlow(m: String): Flow<List<FileRow>>
-    @Query("SELECT f.* FROM FileRow f JOIN Message m ON m.guid=f.message WHERE f.path IS NOT NULL AND f.kind IN (1,3,4) AND m.at<:before") fun bigFiles(before: Long): List<FileRow>
     @Query("UPDATE FileRow SET state=:state WHERE id=:id") fun fileState(id: Long, state: Int)
     @Query("UPDATE FileRow SET wave=:wave WHERE id=:id") fun fileWave(id: Long, wave: String)
     @Query("UPDATE FileRow SET state=0 WHERE state=1") fun resetLoading()

@@ -51,6 +51,8 @@ class SpaceTest {
         row(g).path?.let { e.files.file(it).setLastModified(System.currentTimeMillis() - days * Engine.DAY) }
     }
     private suspend fun Phone.state(f: (Attic.State) -> Attic.State) { val s = f(e.attic.state()!!); e.tx { put(Kv(Attic.KEY, json.encodeToString(Attic.State.serializer(), s).encodeToByteArray())) } }
+    /** A message is gone on this phone alone: it ran out here first, or the news of its end has not reached the other phone yet. */
+    private suspend fun Phone.forgets(g: String) = e.tx { with(e.chats) { erase(g) } }
     private suspend fun why(block: suspend () -> Unit): Throwable = runCatching { block() }.exceptionOrNull() ?: error("nothing went wrong")
     private suspend fun noCopy(p: Phone) = (why { p.e.space.byItself(cloud) } as Attic.NoCopy).why
 
@@ -194,12 +196,12 @@ class SpaceTest {
         assertTrue(why { a.e.attic.save(cloud) } is IOException)
         assertEquals("the first one does not rely on it any more", 0, a.e.space.byItself(cloud).files); assertTrue(a.here(h))
         c.e.save { it.copy(atticMedia = false) }; c.e.attic.save(cloud); assertEquals(2, cloud.names("f-").size)
-        c.e.chats.delete(listOf(c.e.dao.message(g)!!), false); c.e.attic.save(cloud); assertEquals(2, cloud.names("f-").size)
+        c.forgets(g); c.e.attic.save(cloud); assertEquals(2, cloud.names("f-").size)
         assertEquals("the first phone still gets it from there", FileState.READY, a.e.media.fetch(a.row(g).id)); assertArrayEquals(bytes(1), a.content(g))
         // And the other way round: what the second one relies on is safe from the first.
         c.e.save { it.copy(atticMedia = true) }; c.ages(h, 60); c.e.attic.save(cloud); assertEquals(1, c.e.space.byItself(cloud).files); assertTrue(c.left(h))
         a.e.attic.begin(cloud, code); a.e.save { it.copy(atticKeep = Keep.MINE, atticMedia = false) }; a.e.attic.save(cloud)
-        a.e.chats.delete(listOf(a.e.dao.message(h)!!), false); a.e.attic.save(cloud)
+        a.forgets(h); a.e.attic.save(cloud)
         c.e.attic.missed(); assertEquals(FileState.READY, c.e.media.fetch(c.row(h).id)); assertArrayEquals(bytes(2), c.content(h))
     }
 
