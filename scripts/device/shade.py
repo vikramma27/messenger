@@ -1,9 +1,11 @@
-"""The app's notifications as Android shows them: every kind in the panel and coming down over another app, and a call that is answered and declined from
-each place it can be. usage: STEPS="e2e:connect shade:line,ringing,locked,waiting,kinds" python run.py"""
+"""The app's notifications as Android shows them: every kind in the panel and coming down over another app (STEPS="e2e:connect shade:waiting,kinds" python
+run.py), and a call that is answered and declined from each place it can be (STEPS="two:ringing,locked" python two.py). A call needs two phones: with both
+people on one, Android's own phone service ends the call that goes out when the one that comes in is answered."""
 import re, time, xml.etree.ElementTree as E
 import emu, e2e
 from emu import sh, adb, tap, shot, find
 A, B = e2e.A, e2e.B
+def phone(n): pass # two.py puts its own here: 1 calls, 2 is called
 
 def android(): return int(sh('getprop ro.build.version.sdk'))
 def seen():
@@ -20,20 +22,30 @@ def there(word, s=8):
     """The place of a button in Android's own surface, waited for."""
     end = time.time() + s
     while time.time() < end:
-        m = [n for n in seen() if n[6] == 'com.android.systemui' or n[6] == B if bare(n[0]).lower() == word.lower()]
+        m = [n for n in seen() if n[6] in ('com.android.systemui', A, B) if bare(n[0]).lower() == word.lower()]
         if m: return m[0][3]
         time.sleep(.3)
     return None
 def touch(b): sh(f'input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}')
+def press(word, then, what):
+    """Touches the button once it stands still, and waits for what it does. The virtual phone loses about one touch in seventy before any app sees it: one without effect is written down and sent once more."""
+    for n in (1, 2):
+        b = there(word, 6); end = time.time() + 8
+        while b and (c := there(word, 3)) != b and time.time() < end: b = c
+        assert b or n == 2, f'{word} is not there: {[x[0] for x in seen() if x[0]][:40]}'
+        if b: touch(b)
+        try: return until(what, then, 9 if n == 1 else 20)
+        except AssertionError:
+            if n == 2 or not there(word, 2): raise
+            print(f'   {what}: the touch had no effect, once more', flush=True)
 def panel(open=True): sh('cmd statusbar ' + ('expand-notifications' if open else 'collapse')); time.sleep(1.5)
 
 def note():
-    """What Android keeps of the call notification of B (number 3), or nothing."""
+    """What Android keeps of the call notification of the first app (number 3), or nothing."""
     for r in re.split(r'\n(?=\s+NotificationRecord\()', sh('dumpsys notification --noredact', ok=False)):
-        if f'pkg={B} ' in r and re.search(r'\bid=3\b', r[:400]): return r
+        if f'pkg={A} ' in r and re.search(r'\bid=3\b', r[:400]): return r
     return ''
 def rings(): return 'channel=calls' in note() or 'mId=\'calls\'' in note() or 'Incoming' in note()
-def talks(): return 'Call in progress' in note()
 def serves(p): return 'CallService' in sh(f'dumpsys activity services {p}', ok=False)
 def until(what, f, s=20):
     end = time.time() + s
@@ -42,23 +54,24 @@ def until(what, f, s=20):
         time.sleep(.5)
     shot('FAIL-own'); raise AssertionError(f'{what}: not within {s} s. There is: {[n[0] for n in seen() if n[0]][:40]}')
 
-def line():
-    """Without Google both apps keep their own line open, so that a call reaches an app that is not in front."""
-    for p in (A, B):
-        for r in ('RECORD_AUDIO', 'CAMERA', 'POST_NOTIFICATIONS'): sh(f'pm grant {p} android.permission.{r}', ok=False)
-        sh(f'cmd deviceidle whitelist +{p}', ok=False)
-    print('the lines:', re.findall(r'ServiceRecord\{[^}]*LinkService[^}]*\}', sh('dumpsys activity services', ok=False)))
-
+def calls(p):
+    """Has this side of the call begun? The clock in Android's own data of the notification runs from the moment both are in it."""
+    phone(p); n = note(); return 'Call in progress' in n and re.search(r'showChronometer=Boolean \(true\)', n) is not None
+def talks():
+    """It runs on both phones, not only in the words of one."""
+    ok = calls(1) and calls(2); phone(2); return ok
 def ring(name):
-    """A calls; B is behind it and rings."""
-    e2e.front(B); time.sleep(2); e2e.home(A); tap('Contact', exact=True); time.sleep(1.2); tap('Voice call'); until(f'{name}: B rings', rings, 40)
+    """1 calls; 2 lies there with its home screen in front, and rings."""
+    phone(2); sh('input keyevent 3'); phone(1); e2e.home(A); tap('Contact', exact=True); time.sleep(1.2); tap('Voice call'); phone(2); until(f'{name}: it rings', rings, 40)
 def over():
     """Nothing of the call is left, on neither side."""
-    for p in (A, B):
-        if serves(p):
-            e2e.front(p); time.sleep(1.5)
+    for n in (1, 2):
+        phone(n)
+        if serves(A) and note():
+            e2e.front(A); time.sleep(1.5)
             if find('End', exact=True): e2e.press('End')
-    until('the call is over on both sides', lambda: not serves(A) and not serves(B) and not note(), 25); panel(False); time.sleep(2)
+    for n in (1, 2): phone(n); until(f'the call is over on phone {n}', lambda: not serves(A) and not note(), 25); panel(False)
+    time.sleep(2)
 def rows(*steps):
     """Every way by itself: one that fails is written down, and the next one is tried all the same."""
     bad = []
@@ -73,46 +86,54 @@ def rows(*steps):
 def heads(word, then):
     def f(name):
         ring(name); b = there(word, 10); shot('own-' + name.replace(' ', '-')); assert b, f'{word} does not come down: {[n[0] for n in seen() if n[0]][:30]}'
-        time.sleep(20); b = there(word, 4); assert b, 'it went away while it was still ringing'; assert rings(), 'it does not ring any more'
-        touch(b); until(name, then)
+        time.sleep(15); assert there(word, 4), 'it went away while it was still ringing'; assert rings(), 'it does not ring any more'
+        press(word, then, name)
     return f
 def drawn(word, then):
     def f(name):
-        ring(name); panel(); b = there(word, 4)
-        if not b: o = there('Expand', 3); o and touch(o); time.sleep(1); b = there(word, 5)
-        shot('own-' + name.replace(' ', '-')); assert b, f'{word} is not in the panel: {[n[0] for n in seen() if n[0]][:30]}'; touch(b); until(name, then)
+        ring(name); panel()
+        if not there(word, 4): o = there('Expand', 3); o and touch(o)
+        shot('own-' + name.replace(' ', '-')); press(word, then, name)
     return f
-def gone(): return not serves(B) and not note()
+def gone(): return not serves(A) and not note()
+def aside(b):
+    """Pushes the notification that holds this button to the side."""
+    w = int(sh('wm size').split()[-1].split('x')[0]); y = b[1] - 40; sh(f'input swipe {w // 5} {y} {w - 20} {y} 150'); time.sleep(2)
 def away(name):
     """Pushed up, it goes into the panel and rings on; pushed aside there, it stays."""
     ring(name); b = there('Answer', 10); assert b, 'it does not come down'
-    w = int(sh('wm size').split()[-1].split('x')[0]); sh(f'input swipe {w // 2} {b[1]} {w // 2} 5 120'); time.sleep(2); assert rings(), 'pushed up, it is lost'; shot('own-pushed-up')
-    panel(); b = there('Decline', 6); assert b, 'not in the panel'
-    y = b[1] - 40; sh(f'input swipe {w // 5} {y} {w - 20} {y} 150'); time.sleep(2); assert rings(), 'pushed aside, it is lost'; shot('own-pushed-aside')
-    panel(False); panel(); b = there('Answer', 6); assert b, 'no Answer after that'; touch(b); until(name, talks)
+    w = int(sh('wm size').split()[-1].split('x')[0]); sh(f'input swipe {w // 2} {b[1]} {w // 2} 5 120'); time.sleep(1.5); assert rings(), 'pushed up, it is lost'; shot('own-pushed-up')
+    panel(); b = there('Decline', 6); assert b, 'not in the panel'; aside(b); assert rings(), 'pushed aside, it is lost'; shot('own-pushed-aside')
+    panel(False); panel(); press('Answer', talks, name)
+def hang(): return next((w for w in ('Hang up', 'End') if there(w, 3)), None)
 def held(name):
     """The running call: it stays in the panel when it is pushed aside, and is ended from there."""
-    ring(name); panel(); b = there('Answer', 6); assert b, 'no Answer'; touch(b); until('it runs', talks); sh('input keyevent 3'); time.sleep(1.5); shot('own-running-line')
-    panel(); shot('own-running'); b = there('Hang up', 4) or there('End', 4); assert b, f'no way to end it: {[n[0] for n in seen() if n[0]][:30]}'
-    w = int(sh('wm size').split()[-1].split('x')[0]); y = b[1] - 40; sh(f'input swipe {w // 5} {y} {w - 20} {y} 150'); time.sleep(2); assert talks(), 'pushed aside, it is lost'
-    panel(False); panel(); b = there('Hang up', 4) or there('End', 4); assert b, 'no way to end it after that'; touch(b); until(name, gone)
+    ring(name); panel(); press('Answer', talks, 'it runs'); sh('input keyevent 3'); time.sleep(1.5); shot('own-running-line')
+    panel(); w = hang()
+    if not w: o = there('Expand', 3); o and touch(o); time.sleep(1); w = hang()
+    shot('own-running'); assert w, f'no way to end it: {[n[0] for n in seen() if n[0]][:40]}'
+    aside(there(w)); assert talks(), 'pushed aside, it is lost'; panel(False); panel(); w = hang(); assert w, 'no way to end it after that'; press(w, gone, name)
 def ringing():
     rows(('heads-up answer', heads('Answer', talks)), ('heads-up decline', heads('Decline', gone)), ('panel answer', drawn('Answer', talks)), ('panel decline', drawn('Decline', gone)), ('pushed away', away), ('running', held))
 
+def closed(): return re.search(r'(KeyguardShowing|mKeyguardShowing|showing)=true', sh('dumpsys activity activities | grep -i keyguard', ok=False)) is not None
+def open_up():
+    """Types the code of the phone, as its owner does."""
+    sh('input keyevent 224; wm dismiss-keyguard', ok=False); time.sleep(1.5)
+    if closed(): sh('input text 2580; input keyevent 66', ok=False); time.sleep(2)
 def dark(word, then):
     def f(name):
-        e2e.front(B); time.sleep(2); e2e.home(A); tap('Contact', exact=True); time.sleep(1.2)
-        # The caller lies on the same phone: the call goes out, and the screen is off before it arrives.
-        tap('Voice call'); sh('input keyevent 223'); until('B rings', rings, 40); time.sleep(5)
-        on = 'mWakefulness=Awake' in sh('dumpsys power', ok=False); shot('own-' + name.replace(' ', '-')); assert on, 'the screen stays dark'
-        top = sh("dumpsys activity activities | grep -E 'ResumedActivity|topResumed'", ok=False); assert 'CallActivity' in top and B in top, f'the page of the call is not in front: {top[:300]}'
-        b = there(word, 8); assert b, f'{word} is not on the page: {[n[0] for n in seen() if n[0]][:30]}'; touch(b); until(name, then)
+        phone(2); open_up(); sh('input keyevent 3; input keyevent 223'); time.sleep(3); assert 'mWakefulness=Awake' not in sh('dumpsys power', ok=False), 'the phone does not sleep'
+        phone(1); e2e.home(A); tap('Contact', exact=True); time.sleep(1.2); tap('Voice call'); phone(2); until('it rings', rings, 40); time.sleep(4)
+        on = 'mWakefulness=Awake' in sh('dumpsys power', ok=False); shot('own-' + name.replace(' ', '-')); assert on, 'the screen stays dark'; assert closed(), 'the phone was not locked'
+        top = sh("dumpsys activity activities | grep -E 'ResumedActivity|topResumed'", ok=False); assert 'CallActivity' in top, f'the page of the call is not in front: {top[:300]}'
+        press(word, then, name); print('   still locked:', closed(), flush=True); shot('own-' + name.replace(' ', '-') + '-after')
     return f
 def locked():
     """A phone that lies there dark, with a code: the call lights it up, fills it, and is answered and declined without the code."""
-    sh('locksettings set-pin 2580')
-    try: rows(('locked answer', dark('Answer', talks)), ('locked decline', dark('Decline', gone)))
-    finally: sh('locksettings clear --old 2580', ok=False); sh('input keyevent 224; wm dismiss-keyguard; input keyevent 82', ok=False); time.sleep(2)
+    phone(2); sh('locksettings set-pin 2580')
+    try: rows(('locked answer', dark('Accept', talks)), ('locked decline', dark('Decline', gone)))
+    finally: phone(2); open_up(); sh('locksettings clear --old 2580', ok=False); sh('input keyevent 224; wm dismiss-keyguard', ok=False); time.sleep(2)
 
 def show(what): r = sh(f"am broadcast -n {B}/app.relay.Show --es what '{what}'"); assert 'data="shown' in r, r; time.sleep(1.2)
 def waiting():

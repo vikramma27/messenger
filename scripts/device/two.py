@@ -100,6 +100,12 @@ def end():
     """The call ends; the game stays."""
     on(1); e2e.front(A); tap('End the call'); time.sleep(4); pair('two-14-call-ended'); print('game after the call:', words()[:24])
     assert any('Homeward' in w or 'Game board' in w for w in words()), 'the table is gone with the call'
+def calling(f):
+    """A call as the notifications tell of it, on a phone that shows another app or lies there locked: scripts/device/shade.py."""
+    import shade; shade.phone = on
+    both(lambda n: [sh(f'pm grant {A} android.permission.{r}', ok=False) for r in ('RECORD_AUDIO', 'CAMERA', 'POST_NOTIFICATIONS')]); getattr(shade, f)()
+def ringing(): calling('ringing')
+def locked(): calling('locked')
 
 if __name__ == '__main__':
     os.makedirs(emu.OUT, exist_ok=True); bad = []
