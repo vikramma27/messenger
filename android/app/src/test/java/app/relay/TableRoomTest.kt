@@ -326,7 +326,8 @@ class TableRoomTest {
             fun words(n: androidx.compose.ui.semantics.SemanticsNode) = n.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString { it.text }.replace('\u00a0', ' ')
             assertTrue("$what: ${texts.map { words(it) }}", texts.any { words(it) == "On hold" } && texts.any { words(it) == "Back to this call" })
             assertEquals("$what: names lie under the words", emptyList<String>(), texts.map { words(it) }.filter { it in names })
-            if (people == 4) assertEquals("$what: what each of the four has: ${told()}", names.toSet(), told().map { it.substringBefore(": ") }.filter { it in names }.toSet())
+            // Four in the call, and all of them or only two sit at the table: what those at the table have, and nobody else is named.
+            if (people == 4) assertEquals("$what: what each at the table has: ${told()}", names.take(t.seats.orEmpty().size).toSet(), told().map { it.substringBefore(": ") }.filter { it in names }.toSet())
             val way = texts.first { words(it) == "Back to this call" }.boundsInRoot; val said = texts.first { words(it) == "On hold" }.boundsInRoot; val far = rule.density.density
             assertTrue("$what: the words and the way back stand together", maxOf(way.right, said.right) - minOf(way.left, said.left) <= 440 * far && way.top - said.bottom <= 160 * far)
             for (n in notes) assertTrue("$what: \"$n\" is told nowhere: ${told()}", n in told())
