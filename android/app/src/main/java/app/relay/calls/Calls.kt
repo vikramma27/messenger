@@ -223,6 +223,8 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         fun resume(c: Call, done: () -> Unit)
         /** Somebody in the call asks this phone to a game table; null: the ask is answered, taken back or over. */
         fun asked(c: Call, t: TableAsk?) {}
+        /** What a notification says of the running call has changed: its clock began, or it was put on hold and taken off again. */
+        fun told(c: Call) {}
         /** Something was written during the call: a small sound where the call is heard, also at the ear. */
         fun wrote() {}
     }

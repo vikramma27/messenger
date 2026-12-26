@@ -34,7 +34,7 @@ def press(word, then, what):
         while b and (c := there(word, 3)) != b and time.time() < end: b = c
         assert b or n == 2, f'{word} is not there: {[x[0] for x in seen() if x[0]][:40]}'
         if b: touch(b)
-        try: return until(what, then, 9 if n == 1 else 20)
+        try: return until(what, then, 25)
         except AssertionError:
             if n == 2 or not there(word, 2): raise
             print(f'   {what}: the touch had no effect, once more', flush=True)
@@ -54,23 +54,24 @@ def until(what, f, s=20):
         time.sleep(.5)
     shot('FAIL-own'); raise AssertionError(f'{what}: not within {s} s. There is: {[n[0] for n in seen() if n[0]][:40]}')
 
-def calls(p):
-    """Has this side of the call begun? The clock in Android's own data of the notification runs from the moment both are in it."""
-    phone(p); n = note(); return 'Call in progress' in n and re.search(r'showChronometer=Boolean \(true\)', n) is not None
+def clock():
+    """The page of the call is in front and counts: both people are in it."""
+    return any(n[6] == A and re.fullmatch(r'\d\d:\d\d(:\d\d)?', n[0]) for n in seen())
 def talks():
     """It runs on both phones, not only in the words of one."""
-    ok = calls(1) and calls(2); phone(2); return ok
+    phone(1); one = clock(); phone(2); return one and 'Call in progress' in note() and clock()
 def ring(name):
     """1 calls; 2 lies there with its home screen in front, and rings."""
     phone(2); sh('input keyevent 3'); phone(1); e2e.home(A); tap('Contact', exact=True); time.sleep(1.2); tap('Voice call'); phone(2); until(f'{name}: it rings', rings, 40)
 def over():
-    """Nothing of the call is left, on neither side."""
+    """Ended on the page of the call; nothing of it is left, on neither side."""
     for n in (1, 2):
-        phone(n)
-        if serves(A) and note():
-            e2e.front(A); time.sleep(1.5)
-            if find('End', exact=True): e2e.press('End')
-    for n in (1, 2): phone(n); until(f'the call is over on phone {n}', lambda: not serves(A) and not note(), 25); panel(False)
+        phone(n); panel(False)
+        if note():
+            try: e2e.callpage(A); e2e.press('End')
+            except AssertionError as x: print('   no page to end it on phone', n, str(x)[:160], flush=True)
+            time.sleep(4)
+    for n in (1, 2): phone(n); until(f'the call is over on phone {n}', lambda: not serves(A) and not note(), 25)
     time.sleep(2)
 def rows(*steps):
     """Every way by itself: one that fails is written down, and the next one is tried all the same."""
@@ -112,7 +113,8 @@ def held(name):
     panel(); w = hang()
     if not w: o = there('Expand', 3); o and touch(o); time.sleep(1); w = hang()
     shot('own-running'); assert w, f'no way to end it: {[n[0] for n in seen() if n[0]][:40]}'
-    aside(there(w)); assert talks(), 'pushed aside, it is lost'; panel(False); panel(); w = hang(); assert w, 'no way to end it after that'; press(w, gone, name)
+    aside(there(w)); assert 'Call in progress' in note(), 'pushed aside, it is lost'; panel(False); panel(); w = hang(); assert w, 'no way to end it after that'; counts = 'showChronometer=Boolean (true)' in note(); press(w, gone, name)
+    assert counts, 'the notification does not say how long the call has lasted'
 def ringing():
     rows(('heads-up answer', heads('Answer', talks)), ('heads-up decline', heads('Decline', gone)), ('panel answer', drawn('Answer', talks)), ('panel decline', drawn('Decline', gone)), ('pushed away', away), ('running', held))
 

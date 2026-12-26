@@ -192,6 +192,14 @@ class CallTest {
         assertTrue(barsMayHide(a.call!!, reader = false))
     }
 
+    /** The service begins before both hear each other: whoever is shown the call outside the app must hear of the clock, and of a hold. */
+    @Test fun theNoteOfTheCallHearsOfItsClockAndOfAHold() {
+        connect()
+        for (x in listOf(a, b)) wait("its clock began: ${x.graph.outside.said}") { x.graph.outside.said.lastOrNull() == "clock" }
+        a.calls.hold(true); assertEquals("held", a.graph.outside.said.last())
+        a.calls.hold(false); assertEquals("clock", a.graph.outside.said.last())
+    }
+
     @Test fun declinedCall() {
         a.ring(b.phone.id, false)
         wait("ringing") { b.call?.stage == Stage.ASKING }
