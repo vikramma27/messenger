@@ -107,3 +107,9 @@ are in `MomentsTest`; the clock itself is in `RingTest`, the free board after th
 | A low picture with letters at 200 % | the same; letters give way, never below eleven of the usual size | aLowPictureKeepsItsFaceWithTheLargestLetters |
 | An upright tablet in a call | the keys go below the board where that makes it larger | theBoardComesFirstOnAnUprightTablet |
 | Four people on the smallest phone at the end | the ribbons stand beside the board, each on its sign, and the names in one row below | atTheEndTheGameComesFirstOnTheSmallestPhone |
+| Four people in a call, narrow pictures, the longest name | the name is whole on one line or two, never below eleven of the usual size, and the number stands with the sign instead of words | fourNamesAreWholeOnTheirPictures |
+| The same on a narrow phone; with large letters | the same; no word is broken | fourNamesAreWholeOnANarrowPhone, fourNamesAreWholeWithLargeLetters |
+| The end of two, a high board (Twofold, Hushword, Shades) | the card of the score is whole, or only the names and who leads are there | theWayOnIsInSight |
+| The end of four, a high board | the ribbons give way and the board is whole; nothing fades over it | atTheEndTheGameComesFirst |
+| Many facts beside the finished board | what is higher than the board is left out; the scene has said it | theWayOnIsInSight |
+| The low row at the end | plates and buttons keep to the upper and the lower third of a picture | atTheEndTheGameComesFirst |
