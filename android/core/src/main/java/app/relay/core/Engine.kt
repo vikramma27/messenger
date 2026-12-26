@@ -197,6 +197,7 @@ class Engine(
         signedOut.value = tx { kv(OUT) }?.decodeToString()?.toLongOrNull() ?: 0
         unsure.value = tx { outboxGroups() }.toSet()
         m?.let(::use)
+        if (m != null) tx { with(chats) { tellReads() } } // what was read in a large group just before the app ended
         account.resumeGaps()
         ready.value = true
         scope.launch { db.invalidationTracker.createFlow("Message", "FileRow", "Reaction", "Ballot", emitInitialState = false).collect { shown.update { n -> n + 1 } } }
@@ -737,7 +738,7 @@ class Engine(
                     expired(t).groupBy { it.chat }.forEach { (chat, all) -> all.forEach { with(chats) { erase(it.guid) } }; refresh(chat); after { emit(Event.Quiet(chat)) } }
                     oldStories(t).forEach { with(chats) { eraseStory(it.guid) } }
                     chats().filter { it.until in 1..t }.forEach { with(chats) { eraseChat(it.id, true) } }
-                    if (me.value != null) with(chats) { releaseDue(t); tellReads() }
+                    if (me.value != null) with(chats) { releaseDue(t) }
                     dropOldSent(t - 3 * DAY)
                     dropOldParked(t - DAY)
                     // The service keeps a message thirty days for a phone that does not come: after that, nobody will get it.
