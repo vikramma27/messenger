@@ -178,8 +178,10 @@ class ReelPagesTest {
                 show(theme, scale, film) { CallScreen(film, false, false, {}, {}) }; assertEquals(name, 1, signs().size); rule.shot("sign-film-$name")
                 val with = signs().single(); rule.mainClock.advanceTimeBy(10_000); rule.waitForIdle(); val alone = signs().single(); rule.shot("sign-film-alone-$name")
                 assertTrue("it is small and at the edge: $with $alone", listOf(with, alone).all { it.top < 200 && it.width < 120 })
-                show(theme, scale, voice) { Box(Modifier.width(360.dp).height(40.dp)) { TableStrip(voice, RoomActs(route = {}, reel = taping(voice))) } }; assertEquals(name, 1, signs().size); rule.shot("sign-table-$name")
+                show(theme, scale, voice) { Box(Modifier.width(360.dp).height(40.dp)) { TableStrip(voice, RoomActs(route = {}, reel = taping(voice))) } }; assertEquals(name, 1, signs().size); rule.shot("sign-table-$name"); assertTrue("the time stands whole, $name", rule.uncut(":"))
                 show(theme, scale, voice) { Box(Modifier.width(230.dp).height(40.dp)) { TableStrip(voice, RoomActs(route = {}, reel = taping(voice))) } }; assertEquals(name, 1, signs().size); rule.shot("sign-table-narrow-$name")
+                assertTrue("the time stands whole beside the sign, $name", rule.uncut(":"))
+                voice.sharing = true; rule.waitForIdle(); assertEquals(name, 1, signs().size); assertTrue("with one more button: whole or not at all, $name", rule.uncut(":") || rule.onAllNodes(hasText(":", substring = true)).fetchSemanticsNodes(false).isEmpty()); rule.shot("sign-table-sharing-$name"); voice.sharing = false; rule.waitForIdle()
                 show(theme, scale, voice) { Column { CallStrip(graph) } }; assertEquals(name, 1, signs().size); rule.shot("sign-line-$name")
                 voice.held = true; rule.waitForIdle(); assertEquals("on hold it says that it rests", 1, rule.onAllNodes(hasContentDescription("The recording rests")).fetchSemanticsNodes(false).size); rule.shot("sign-held-$name")
             }
