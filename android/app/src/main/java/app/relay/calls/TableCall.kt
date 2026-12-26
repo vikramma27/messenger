@@ -330,3 +330,6 @@ private fun rememberTableCaller(room: String): (Boolean) -> Unit {
         if (need.isEmpty()) go(v) else ask.launch(need.toTypedArray())
     } }
 }
+
+/** Not there yet. */
+internal fun Graph.startTables() {}

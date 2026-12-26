@@ -792,6 +792,7 @@ open class GamesTest {
         val t = runBlocking { other.e.net().createRoom("ludo") }
         go(Page.Game(t.id, t.secret))
         rule.see("Waiting for the host to start.")
+        rule.see("2 of 4 seats are taken. The host can start now.") // it said "You can start now", and there was nothing to start with
         rule.tap("Leave table"); rule.tap("Leave")
         until("left") { t.id !in app.graph.tables.rooms.value }
         go(Page.Game(t.id, t.secret)) // the invitation again
