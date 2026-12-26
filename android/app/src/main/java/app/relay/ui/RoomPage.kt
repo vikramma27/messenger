@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -101,7 +102,11 @@ internal fun RoomPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
                 if (x) tidy(a)
             }
             if (on) {
-                Segment(DAYS.map { it.second }, DAYS.indexOfFirst { it.first == s.clearAfter }.coerceAtLeast(0), Modifier.padding(horizontal = 16.dp).padding(bottom = 10.dp)) { i -> set { it.copy(clearAfter = DAYS[i].first) }; tidy(a) }
+                val at = DAYS.indexOfFirst { it.first == s.clearAfter }.coerceAtLeast(0)
+                val pick = { i: Int -> set { it.copy(clearAfter = DAYS[i].first) }; tidy(a) }
+                // Side by side very large letters would leave only the numbers, and nobody could tell of what.
+                if ((LocalLetters.current ?: LocalDensity.current.fontScale) > 1.5f) DAYS.forEachIndexed { i, d -> Choice(d.second, on = i == at) { pick(i) } }
+                else Segment(DAYS.map { it.second }, at, Modifier.padding(horizontal = 16.dp).padding(bottom = 10.dp)) { pick(it) }
                 Line()
                 Toggle("Photos, too", "They stay as small pictures in the chat until you tap them.", s.clearPhotos, icon = R.drawable.ic_image) { x -> set { it.copy(clearPhotos = x) }; if (x) tidy(a) }
             }
@@ -206,15 +211,17 @@ private fun FreeNow(onClose: () -> Unit) = Sheet(onClose, own = true) {
     val names = titles()
     val list = all
     val go = list.orEmpty().filter { it.file.id !in stays }
-    Say("Free up now", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-    Say("These lie whole in your Google Drive. The messages stay, and a tap brings a file back. Hidden chats are left out.", Type.bodySmall, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
-    Toggle("Photos, too", null, photos, enabled = !busy) { photos = it }
     val why = wrong
-    if (why != null) Column(Modifier.padding(20.dp), Arrangement.spacedBy(12.dp)) { Say(why, Type.body, color = Ui.c.text2); Button("Try again", kind = Btn.TONAL) { again++ } }
-    else if (list == null) Skeleton(4)
-    else if (list.isEmpty()) Say("Nothing here can go: what is on this phone is not in your Drive yet, or it is still on its way.", Type.body, Modifier.padding(20.dp), Ui.c.text2)
-    else LazyColumn(Modifier.weight(1f, false)) {
-        items(list, { it.file.id }) { x ->
+    LazyColumn(Modifier.weight(1f, false)) { // the words go up with the list: with very large letters they would leave no room for the button
+        item("head") { Column {
+            Say("Free up now", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+            Say("These lie whole in your Google Drive. The messages stay, and a tap brings a file back. Hidden chats are left out.", Type.bodySmall, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
+            Toggle("Photos, too", null, photos, enabled = !busy) { photos = it }
+            if (why != null) Column(Modifier.padding(20.dp), Arrangement.spacedBy(12.dp)) { Say(why, Type.body, color = Ui.c.text2); Button("Try again", kind = Btn.TONAL) { again++ } }
+            else if (list == null) Skeleton(4)
+            else if (list.isEmpty()) Say("Nothing here can go: what is on this phone is not in your Drive yet, or it is still on its way.", Type.body, Modifier.padding(20.dp), Ui.c.text2)
+        } }
+        if (why == null) items(list.orEmpty(), { it.file.id }) { x ->
             val on = x.file.id !in stays
             Item(x.file.name.ifBlank { kindWord(x.file.kind) }, listOfNotNull(size(c, x.file.size), day(x.at), names[x.chat]).joinToString(" · "), modifier = Modifier.semantics { selected = on }, enabled = !busy,
                 end = { Glyph(if (on) R.drawable.ic_check_circle else R.drawable.ic_remove, tint = if (on) Ui.c.ink else Ui.c.text3, label = if (on) "Goes" else "Stays") }) { stays = if (on) stays + x.file.id else stays - x.file.id }

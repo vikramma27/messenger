@@ -1,8 +1,15 @@
 package app.relay
 
 import android.app.NotificationManager
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.core.app.ApplicationProvider
 import app.relay.core.Attic
 import app.relay.core.Engine
@@ -114,7 +121,8 @@ class RoomPageTest {
     @Test fun deletingTheCopyAsksAboutWhatLiesOnlyThere() {
         enter(); val g = old("holiday.mp4"); copied(); rule.work { e.save { it.copy(clearAfter = 30) }; e.space.byItself(cloud) }; assertFalse(here(g))
         rule.runOnUiThread { nav.home(); nav.go(Page.Backup) }
-        rule.tap("Tap to use another account"); rule.see("1 file lies only in this Drive"); assertEquals("not asked yet", 0, google.chosen); rule.shot("room-other-account"); rule.runOnUiThread { nav.home(); nav.go(Page.Backup) }; rule.gone("1 file lies only in this Drive")
+        rule.tap("Tap to use another account"); rule.see("1 file lies only in this Drive"); assertEquals("not asked yet", 0, google.chosen); rule.shot("room-other-account")
+        rule.runOnUiThread { nav.home() }; rule.waitForIdle(); rule.runOnUiThread { nav.go(Page.Backup) }; rule.gone("1 file lies only in this Drive")
         rule.tap("Switch this copy off"); rule.tap("Delete it from my Drive"); rule.see("1 file would be lost"); rule.shot("room-would-be-lost")
         assertEquals("nothing is gone", 1, cloud.names("f-").size); assertTrue(e.settings.value.attic)
         rule.tap("Bring back, then delete there"); rule.holds("the copy is gone") { !e.settings.value.attic }
@@ -148,8 +156,13 @@ class RoomPageTest {
         rule.work { e.save { it.copy(clearAfter = 90, textScale = scale, theme = if (dark) Theme.DARK else Theme.LIGHT) } }; page()
         rule.see("Recorded calls"); rule.see("nearly full"); assertEquals(emptyList<String>(), rule.crooked()); assertEquals(emptyList<String>(), rule.stumbles())
         rule.shot("room-$name-1")
-        for (t in listOf("180 days", "What goes there")) { scroll(t); rule.shot("room-$name-${t.take(4).trim()}") }
-        rule.tap("Free up now"); rule.see("holiday.mp4"); assertEquals(emptyList<String>(), rule.crooked()); rule.shot("room-$name-now")
+        for (t in listOf("180 days", "What goes there")) { scroll(t); assertEquals(emptyList<String>(), rule.crooked()); whole("30 days", "90 days", "180 days"); rule.shot("room-$name-${t.take(4).trim()}") }
+        rule.tap("Free up now"); rule.see("Free up now"); rule.see("off: "); rule.onAllNodes(hasScrollToNodeAction()).onLast().performScrollToNode(hasText("holiday.mp4", substring = true)); assertEquals(emptyList<String>(), rule.crooked()); rule.shot("room-$name-now")
+    }
+    /** Each of these words stands there to its last letter. */
+    private fun whole(vararg words: String) = words.forEach { w ->
+        val laid = ArrayList<TextLayoutResult>(); rule.onAllNodes(hasText(w), useUnmergedTree = true).onLast().performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(laid) }
+        assertFalse("cut off: $w", laid.first().let { it.isLineEllipsized(it.lineCount - 1) })
     }
     private fun scroll(text: String) { rule.see(text).performScrollTo(); rule.waitForIdle() }
 
