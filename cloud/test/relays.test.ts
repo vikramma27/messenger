@@ -37,11 +37,12 @@ function metered(use: { quotaInGB: number; usageInGB: number } | null = { quotaI
     outbound: async (r: Request): Promise<Response> => {
       const u = new URL(r.url);
       asked.push({ method: r.method, url: r.url, body: await r.text() });
-      if (u.pathname === "/api/v1/turn/credentials" && u.searchParams.get("apiKey") === "one-key") return Response.json(["stun:stun.example:80", ...RESERVE_URLS].map((urls) => ({ urls, username: "x", credential: "y" })));
+      if (u.pathname === "/api/v1/turn/credentials" && u.searchParams.get("apiKey") === "one-key") return Response.json(["stun:stun.example:80", ...RESERVE_URLS].map((urls) => ({ urls, username: `m-${answers.n}`, credential: `p-${answers.n}` })));
       if (u.searchParams.get("secretKey") !== "metered-secret") return Response.json({ error: "Invalid API Key" }, { status: 401 });
       if (u.pathname === "/api/v1/turn/current_usage") return use ? Response.json({ ...use, overageInGB: 0 }) : new Response("no", { status: 500 });
       if (!answers.ok) return new Response("no", { status: 500 });
-      return Response.json({ username: `m-${++answers.n}`, password: `p-${answers.n}`, expiryInSeconds: 172800, label: "calls", apiKey: "one-key" });
+      answers.n++; // as tried on 27 December 2026: this name and this password open no relay, those of the list do
+      return Response.json({ username: "opens-nothing", password: "opens-nothing", expiryInSeconds: 172800, label: "calls", apiKey: "one-key" });
     },
   };
 }
@@ -197,7 +198,7 @@ describe("relays for calls", () => {
 
 describe("the relays are tried before a deployment", () => {
   /** A relay that does what RFC 8656 says for the first two steps. */
-  async function pretended(user: string, password: string, wrong = 1): Promise<{ port: number; close: () => void }> {
+  async function pretended(user: string, password: string, wrong = 1, old = 0): Promise<{ port: number; close: () => void }> {
     const at = (type: number, v: Buffer) => { const h = Buffer.alloc(4); h.writeUInt16BE(type, 0); h.writeUInt16BE(v.length, 2); return Buffer.concat([h, v, Buffer.alloc((4 - (v.length % 4)) % 4)]); };
     const no = (code = 1) => [at(9, Buffer.from([0, 0, 4, code])), at(0x14, Buffer.from("relay.test")), at(0x15, Buffer.from("nonce-1"))];
     const srv = createServer((c) => {
@@ -207,6 +208,7 @@ describe("the relays are tried before a deployment", () => {
         const sign = m?.found.get(8);
         if (!m || !sign) return c.write(message(0x0113, no()));
         const signed = Buffer.from(d.subarray(0, m.end - 24));
+        if (old-- > 0) return c.write(message(0x0113, no(38)));
         const good = createHmac("sha1", signingKey(user, "relay.test", password)).update(signed).digest().equals(sign) && m.found.get(6)!.toString() === user;
         c.write(good ? message(0x0103, [at(0x16, Buffer.from([0, 1, 9, 9, 9, 9, 9, 9]))]) : message(0x0113, no(wrong)));
       });
@@ -231,6 +233,12 @@ describe("the relays are tried before a deployment", () => {
       assert.equal(await tryRelay("127.0.0.1", e.port, "fixed-name", "wrong", 2000), "refused");
     } finally {
       e.close();
+    }
+    const twice = await pretended("fixed-name", "right", 38, 2); // and it said 438 to the right one too, now and then
+    try {
+      assert.equal(await tryRelay("127.0.0.1", twice.port, "fixed-name", "right", 2000), "ok");
+    } finally {
+      twice.close();
     }
   });
 
