@@ -43,7 +43,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -66,8 +65,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -107,6 +109,7 @@ import app.relay.ui.Motion
 import app.relay.ui.Say
 import app.relay.ui.Shape
 import app.relay.ui.Sheet
+import app.relay.ui.Stitched
 import app.relay.ui.Type
 import app.relay.ui.Ui
 import app.relay.ui.length
@@ -170,7 +173,7 @@ private fun Choose(p: Pick, onClose: () -> Unit, onRing: (List<String>) -> Unit)
     LazyColumn(Modifier.weight(1f, false)) {
         items(p.people, { it.first }) { (id, name) ->
             val chosen = id in on
-            Item(name, null, enabled = chosen || on.size < most, end = { Checkbox(chosen, null) }) { on = if (chosen) on - id else if (on.size < most) on + id else on }
+            Item(name, null, modifier = Modifier.semantics { role = Role.Checkbox; toggleableState = ToggleableState(chosen) }, enabled = chosen || on.size < most, end = { Stitched(chosen, chosen || on.size < most) }) { on = if (chosen) on - id else if (on.size < most) on + id else on }
         }
     }
     Button(if (on.isEmpty()) "Choose who to ring" else "Ring ${on.size} ${if (on.size == 1) "person" else "people"}", Modifier.fillMaxWidth().padding(16.dp), enabled = on.isNotEmpty(), icon = if (p.video) R.drawable.ic_videocam else R.drawable.ic_call) { onRing(on.toList()) }
@@ -703,7 +706,7 @@ private fun Add(people: List<Pair<String, String>>, room: Int, onClose: () -> Un
         LazyColumn(Modifier.weight(1f, false)) {
             items(people, { it.first }) { (id, name) ->
                 val chosen = id in on
-                Item(name, null, enabled = chosen || on.size < room, end = { Checkbox(chosen, null) }) { on = if (chosen) on - id else if (on.size < room) on + id else on }
+                Item(name, null, modifier = Modifier.semantics { role = Role.Checkbox; toggleableState = ToggleableState(chosen) }, enabled = chosen || on.size < room, end = { Stitched(chosen, chosen || on.size < room) }) { on = if (chosen) on - id else if (on.size < room) on + id else on }
             }
         }
         Button(if (on.isEmpty()) "Choose who to ring" else "Ring ${on.size} ${if (on.size == 1) "person" else "people"}", Modifier.fillMaxWidth().padding(16.dp), enabled = on.isNotEmpty(), icon = R.drawable.ic_call) { onAdd(on.toList()) }

@@ -17,12 +17,9 @@ STOCK = re.compile(
 
 GALLERY = "the gallery is built on the branch photos"
 PLACE = "a folder outside the app: only Android can hand it over"
-SMALL = "the small parts come next on the branch owntime"
-LATER = "sharing, saving and the sound list come after them on the branch owntime"
+LATER = "sharing, saving and the sound list come next on the branch owntime"
 # file: {what: why it is still there}. An entry that is not needed any more is a fault too: it is to be taken out.
 LEFT = {
-    "MainActivity.kt": {"Toast": SMALL},
-    "calls/CallScreen.kt": {"Checkbox": SMALL},
     "ui/Cards.kt": {"ACTION_PICK": "the contacts are built on the branch photos"},
     "ui/Codes.kt": {"PickVisualMedia": GALLERY},
     "ui/Composer.kt": {"PickMultipleVisualMedia": GALLERY, "PickVisualMedia": GALLERY, "OpenMultipleDocuments": "files of other apps: only Android can hand them over"},
@@ -32,15 +29,11 @@ LEFT = {
     "ui/Export.kt": {"CreateDocument": LATER},
     "ui/GroupLink.kt": {"createChooser": LATER},
     "ui/Onboarding.kt": {"OpenDocument": "a file of another place: only Android can hand it over"},
-    "ui/Parts.kt": {"ModalBottomSheet": "only the frame that holds a sheet; its cloth, thread and handle are our own", "rememberModalBottomSheetState": "belongs to that frame",
-                    "RadioButton": SMALL, "DropdownMenu": SMALL, "DropdownMenuItem": SMALL, "FloatingActionButton": SMALL},
+    "ui/Parts.kt": {"ModalBottomSheet": "only the frame that holds a sheet; its cloth, thread and handle are our own", "rememberModalBottomSheetState": "belongs to that frame"},
     "ui/People.kt": {"createChooser": LATER},
-    "ui/Root.kt": {"Snackbar": SMALL, "SnackbarHost": SMALL, "SnackbarHostState": SMALL, "SnackbarResult": SMALL},
-    "ui/Send.kt": {"Slider": SMALL, "SliderDefaults": SMALL, "RangeSlider": SMALL},
-    "ui/SettingsPage.kt": {"Slider": SMALL, "SliderDefaults": SMALL},
     "ui/Sounds.kt": {"ACTION_RINGTONE_PICKER": LATER},
-    "ui/Status.kt": {"PickMultipleVisualMedia": GALLERY, "PickVisualMedia": GALLERY, "LinearProgressIndicator": SMALL},
-    "ui/StatusTab.kt": {"PickMultipleVisualMedia": GALLERY, "PickVisualMedia": GALLERY, "DropdownMenu": SMALL},
+    "ui/Status.kt": {"PickMultipleVisualMedia": GALLERY, "PickVisualMedia": GALLERY},
+    "ui/StatusTab.kt": {"PickMultipleVisualMedia": GALLERY, "PickVisualMedia": GALLERY},
     "ui/Trouble.kt": {"CreateDocument": LATER},
     "ui/VaultPage.kt": {"CreateDocument": LATER, "OpenMultipleDocuments": "files of other apps: only Android can hand them over"},
     "ui/Wallpaper.kt": {"PickVisualMedia": GALLERY},
