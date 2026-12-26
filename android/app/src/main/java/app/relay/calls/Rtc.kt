@@ -58,6 +58,7 @@ class RtcStudio(private val app: Context) : Studio {
     override var unheard: (Boolean) -> Unit = {}
     override var silent: () -> Unit = {}
     @Volatile override var own: (Float) -> Unit = {}
+    @Volatile override var tap: (ByteArray, Int, Int) -> Unit = { _, _, _ -> }
     private val meter = Meter { own(it) }
     private val main = Handler(Looper.getMainLooper())
     private var missing = false
@@ -83,7 +84,7 @@ class RtcStudio(private val app: Context) : Studio {
         synchronized(Companion) { if (!ready) { PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(app).createInitializationOptions()); ready = true } }
         module = JavaAudioDeviceModule.builder(app).setUseHardwareAcousticEchoCanceler(JavaAudioDeviceModule.isBuiltInAcousticEchoCancelerSupported()).setUseHardwareNoiseSuppressor(JavaAudioDeviceModule.isBuiltInNoiseSuppressorSupported())
             .setAudioRecordErrorCallback(ear).setAudioRecordStateCallback(ear).setAudioTrackErrorCallback(ear)
-            .setSamplesReadyCallback { if (it.audioFormat == android.media.AudioFormat.ENCODING_PCM_16BIT) meter.bytes(it.data, it.sampleRate, it.channelCount) }.createAudioDeviceModule()
+            .setSamplesReadyCallback { if (it.audioFormat == android.media.AudioFormat.ENCODING_PCM_16BIT) { meter.bytes(it.data, it.sampleRate, it.channelCount); tap(it.data, it.sampleRate, it.channelCount) } }.createAudioDeviceModule()
         ear.module = module
         factory = PeerConnectionFactory.builder().setAudioDeviceModule(module).setVideoEncoderFactory(DefaultVideoEncoderFactory(egl.eglBaseContext, true, true)).setVideoDecoderFactory(DefaultVideoDecoderFactory(egl.eglBaseContext)).createPeerConnectionFactory()
         voice = factory.createAudioTrack("voice", factory.createAudioSource(MediaConstraints()))
@@ -230,6 +231,8 @@ private class RtcWire(factory: PeerConnectionFactory, voice: AudioTrack, look: V
     private var weak = false
     private var heard: AudioTrack? = null
     private val meter = Meter(on::loud)
+    /** The same sound for a recording; when none runs it is left after one look. */
+    private val sound = org.webrtc.AudioTrackSink { x, bits, rate, channels, frames, _ -> if (bits == 16) on.sound(x, minOf(frames * channels * 2, x.capacity()), rate, channels) }
 
     init {
         val servers = turn?.let { t -> listOf(PeerConnection.IceServer.builder(t.urls).setUsername(t.username).setPassword(t.credential).createIceServer()) }.orEmpty()
@@ -243,7 +246,7 @@ private class RtcWire(factory: PeerConnectionFactory, voice: AudioTrack, look: V
         pc = factory.createPeerConnection(cfg, object : PeerConnection.Observer {
             override fun onIceCandidate(c: IceCandidate) = on.ice(Ice(c.sdpMid.orEmpty(), c.sdpMLineIndex, c.sdp))
             override fun onConnectionChange(s: PeerConnection.PeerConnectionState) { when (s) { PeerConnection.PeerConnectionState.CONNECTED -> on.up(); PeerConnection.PeerConnectionState.DISCONNECTED, PeerConnection.PeerConnectionState.FAILED -> on.lost(); else -> Unit } }
-            override fun onTrack(t: RtpTransceiver) { val x = t.receiver.track(); if (x is VideoTrack) on.picture(x) else if (x is AudioTrack) { x.setEnabled(listening); if (heard == null) { heard = x; x.addSink(meter) } } }
+            override fun onTrack(t: RtpTransceiver) { val x = t.receiver.track(); if (x is VideoTrack) on.picture(x) else if (x is AudioTrack) { x.setEnabled(listening); if (heard == null) { heard = x; x.addSink(meter); x.addSink(sound) } } }
             override fun onSignalingChange(s: PeerConnection.SignalingState) = Unit
             override fun onIceConnectionChange(s: PeerConnection.IceConnectionState) = Unit
             override fun onIceConnectionReceivingChange(b: Boolean) = Unit
@@ -340,7 +343,7 @@ private class RtcWire(factory: PeerConnectionFactory, voice: AudioTrack, look: V
         return Wire.Health((sound?.get("audioLevel") as? Number)?.toFloat() ?: 0f, weak)
     }
 
-    override fun close() { if (closed) return; closed = true; onClose(this); runCatching { heard?.removeSink(meter) }; pc.dispose() }
+    override fun close() { if (closed) return; closed = true; onClose(this); runCatching { heard?.removeSink(meter); heard?.removeSink(sound) }; pc.dispose() }
 }
 
 /** What one connection may send. [sound] null leaves the voice to WebRTC (about 32 kbit/s). */

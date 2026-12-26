@@ -129,6 +129,8 @@ open class BenchGraph(app: Application, val phone: Phone, private val studio: Fa
     override fun openEngine(): Engine = phone.e
     override fun openVault() = Vault(File(phone.root, "vault"), secrets, { name, _ -> Room.databaseBuilder(app, VaultDb::class.java, File(phone.root, name).path).allowMainThreadQueries().build() }, { File(phone.root, it).delete() })
     override val calls by lazy { Calls(this, { studio }, outside) }
+    val reels = RecordShelf(File(phone.root, "recordings"))
+    override val tape by lazy { app.relay.record.Tape(this, reels) { PlainCoder() } }
     /** Google's wake-up signal, played by a test: off unless a test switches it on (then the app behaves as with Google services). */
     override val pusher = FakePush()
     /** The person's Google Drive is a folder of this computer. A test says whether this phone has Google at all. */

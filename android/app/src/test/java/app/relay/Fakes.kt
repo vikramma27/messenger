@@ -56,6 +56,9 @@ class FakeWire(private val on: Wire.Events) : Wire {
     override fun close() { closed = true; Air.wires.remove(id) }
 
     fun cut() { open = false; on.lost() }
+
+    /** The other person is heard: 16-bit samples as WebRTC brings them. */
+    fun sound(x: ByteArray, rate: Int = 48_000) = on.sound(java.nio.ByteBuffer.wrap(x), x.size, rate, 1)
 }
 
 class FakeStudio : Studio {
@@ -82,6 +85,7 @@ class FakeStudio : Studio {
     override var unheard: (Boolean) -> Unit = {}
     override var silent: () -> Unit = {}
     override var own: (Float) -> Unit = {}
+    override var tap: (ByteArray, Int, Int) -> Unit = { _, _, _ -> }
     override fun close() { closed = true; mic = false; camera = false; sharing = false }
 }
 
@@ -103,4 +107,33 @@ class FakeOutside : Calls.Outside {
     /** The asks to a table as the notification would show them: the room, or null when it went. */
     val asks = java.util.concurrent.CopyOnWriteArrayList<String>()
     override fun asked(c: Call, t: app.relay.calls.TableAsk?) { asks += t?.room ?: "-" }
+}
+
+/** The folder of the recordings is a folder of this computer. */
+class RecordShelf(val dir: java.io.File) : app.relay.record.Shelf {
+    @Volatile var room = Long.MAX_VALUE
+    override var lasting = true
+    override fun make(name: String): app.relay.record.Shelf.Spot { dir.mkdirs(); val f = java.io.File(dir, name); return app.relay.record.Shelf.Spot(f.path, name, FileDisk(f)) }
+    override fun open(uri: String, write: Boolean): app.relay.record.Disk { val f = java.io.File(uri); if (!f.exists()) throw java.io.FileNotFoundException(uri); return FileDisk(f) }
+    override fun delete(uri: String) = java.io.File(uri).delete()
+    override fun free() = room
+    override fun list(folder: String) = (if (folder.isEmpty()) dir else java.io.File(folder)).listFiles().orEmpty().filter { it.name.endsWith(app.relay.record.SEALED) }.map { it.path to it.name }
+}
+
+open class FileDisk(val file: java.io.File) : app.relay.record.Disk {
+    private val f = java.io.RandomAccessFile(file, "rw")
+    override val isOpen get() = f.channel.isOpen
+    override fun read(b: java.nio.ByteBuffer, at: Long) = f.channel.read(b, at)
+    override fun write(b: java.nio.ByteBuffer, at: Long) = f.channel.write(b, at)
+    override fun size() = f.channel.size()
+    override fun truncate(n: Long) { f.channel.truncate(n) }
+    override fun sync() = f.channel.force(true)
+    override fun close() = f.close()
+}
+
+/** Instead of AAC: every block becomes its loudness and one sample, so that a test can hear what was recorded. */
+class PlainCoder : app.relay.record.SoundCoder {
+    override val track = app.relay.record.Track(0, "audio/mp4a-latm", listOf("EYg="))
+    override fun put(pcm: ShortArray, out: (ByteArray) -> Unit) = out(java.nio.ByteBuffer.allocate(4).putShort(kotlin.math.sqrt(pcm.sumOf { it.toDouble() * it } / pcm.size).toInt().toShort()).putShort(pcm[0]).array())
+    override fun end(out: (ByteArray) -> Unit) = Unit
 }

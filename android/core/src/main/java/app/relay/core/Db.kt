@@ -147,6 +147,24 @@ data class CallRow(
     val startedAt: Long, val answeredAt: Long = 0, val endedAt: Long = 0, val end: Int = CallEnd.MISSED, val seen: Boolean = true,
 )
 
+/** [RUNNING]: being written now, or left so by an app that was ended. [GONE]: the file is no longer where it was. */
+object RecordingState { const val RUNNING = 0; const val DONE = 1; const val GONE = 2 }
+
+/**
+ * A recorded call. The sound and the picture lie in a sealed file of its own ([uri]); [secret] is the key of that file. Never part of a backup or of
+ * what a linked phone gets (Archive leaves the table out on purpose): after a new installation the list is read from the files themselves.
+ */
+@Entity(indices = [Index("startedAt"), Index("chat")])
+data class Recording(
+    @PrimaryKey val id: String, val call: String, val chat: String, val title: String, val grouped: Boolean, val uri: String, val file: String, val secret: String,
+    val startedAt: Long, val millis: Long = 0, val video: Boolean = false, /** Accounts and names, in the order of the file; the first is this person. */ val people: String = "[]",
+    val state: Int = RecordingState.RUNNING, val star: Boolean = false, val name: String = "", val note: String = "", val bytes: Long = 0,
+    /** Who was loud when, in few steps, for the thread in the list. */
+    val wave: String = "", /** Where listening stopped, in milliseconds. */ val heard: Long = 0,
+    /** Which recovery key opens the file as well: a mark of it, never the key. Empty: none. */
+    val sealedFor: String = "", val torn: Boolean = false,
+)
+
 @Entity(indices = [Index("who"), Index("expiresAt")])
 data class Story(@PrimaryKey val guid: String, val who: String, val at: Long, val expiresAt: Long, val text: String, val style: Int, val seen: Boolean)
 @Entity(primaryKeys = ["story", "who"]) data class StoryViewer(val story: String, val who: String, val at: Long)
@@ -488,6 +506,13 @@ interface Dao {
     @Query("UPDATE CallRow SET seen=1") fun callsSeen()
     @Query("DELETE FROM CallRow") fun dropCalls()
 
+    @Upsert fun put(x: Recording)
+    @Query("SELECT * FROM Recording WHERE id=:id") fun recording(id: String): Recording?
+    @Query("SELECT * FROM Recording WHERE id=:id") fun recordingFlow(id: String): Flow<Recording?>
+    @Query("SELECT * FROM Recording") fun recordings(): List<Recording>
+    @Query("SELECT * FROM Recording WHERE (:chat IS NULL AND chat $SHOWN OR chat=:chat) ORDER BY startedAt DESC") fun recordingsFlow(chat: String?): Flow<List<Recording>>
+    @Query("DELETE FROM Recording WHERE id=:id") fun dropRecording(id: String)
+
     @Insert(onConflict = OnConflictStrategy.IGNORE) fun add(x: Story): Long
     @Query("SELECT * FROM Story WHERE who=:who AND expiresAt>:now ORDER BY at") fun storiesFlow(who: String, now: Long): Flow<List<Story>>
     @Query("SELECT * FROM Story WHERE guid=:g") fun story(g: String): Story?
@@ -595,16 +620,17 @@ interface Dao {
 }
 
 @Database(
-    version = 3, exportSchema = true,
+    version = 4, exportSchema = true,
     entities = [Kv::class, Contact::class, Chat::class, Member::class, Message::class, MessageText::class, FileRow::class, Reaction::class, Receipt::class,
         OldText::class, Ballot::class, Outbox::class, Sent::class, Parked::class, PeerDevice::class, SessionRow::class, KeyRow::class, IdentityRow::class, CallRow::class, Story::class,
         StoryViewer::class, Folder::class, ListRow::class, ListItem::class, Reminder::class, Later::class, Ask::class, Held::class, InFolder::class,
-        Nudge::class, NudgeSeen::class],
-    autoMigrations = [AutoMigration(from = 1, to = 2, spec = Db.Two::class), AutoMigration(from = 2, to = 3)],
+        Nudge::class, NudgeSeen::class, Recording::class],
+    autoMigrations = [AutoMigration(from = 1, to = 2, spec = Db.Two::class), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)],
 )
 abstract class Db : RoomDatabase() {
     abstract fun dao(): Dao
 
+    /** 4: recorded calls ([Recording]). */
     /** 3: notes, to-dos and bucket lists among the shared lists; reminders of a chat ([Nudge], [NudgeSeen]). */
     /** 2: several folders per chat, own sounds, the creator of a group, pins that end, deleting with a way back, missed reminders. */
     class Two : androidx.room.migration.AutoMigrationSpec {

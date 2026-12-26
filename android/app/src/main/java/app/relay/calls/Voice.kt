@@ -46,7 +46,8 @@ import kotlin.math.sqrt
  * Who speaks in a call, shown as what a voice is everywhere in this app: thread spun from two strands. It comes out of the
  * middle under their picture (or out of their name, where several people share the screen) and runs outwards; it opens as
  * wide as the voice was loud at that moment, so what one sees is the voice itself. When they fall silent the thread is
- * drawn tight and goes. Only how loud a voice is leaves the place where the sound arrives; the sound itself is kept nowhere.
+ * drawn tight and goes. Only how loud a voice is comes here; the sound itself is kept nowhere, unless this person records the
+ * call (record/Tape.kt).
  */
 
 /** How loud one person was in the last seconds: [PACE] values a second, 0 to 1. Written where the sound arrives, read while drawing. */
