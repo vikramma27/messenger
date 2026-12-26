@@ -240,7 +240,7 @@ class SpaceTest {
         a.e.wanted.value = false; until("offline") { a.e.online.value == Online.OFF }
         val waiting = a.send(b.id, 8)
         listOf(star, photo, voice, once, file, waiting).forEach { a.ages(it, 60) }
-        a.e.tx { update(message(passing)!!.copy(at = e.now() - 60 * Engine.DAY)) }; a.row(passing).path?.let { a.e.files.file(it).setLastModified(System.currentTimeMillis() - 60 * Engine.DAY) }
+        a.e.tx { update(message(passing)!!.copy(at = a.e.now() - 60 * Engine.DAY)) }; a.row(passing).path?.let { a.e.files.file(it).setLastModified(System.currentTimeMillis() - 60 * Engine.DAY) }
         a.e.save { it.copy(clearAfter = 30) }; a.e.attic.save(cloud)
         assertEquals("only the plain file", 1, a.e.space.byItself(cloud).files); assertTrue(a.left(file))
         for (g in listOf(star, photo, voice, passing, planned, waiting)) assertNotNull(g, a.row(g).path)
