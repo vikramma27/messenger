@@ -28,6 +28,8 @@ export const QUEEN_POINTS = 30;
 const HAND = 700;
 const DUST = 620;
 const HUNG = 760;
+/** From the second in a row on the run is shown, from the moment the last coin falls. */
+const RUN = 1320;
 const PASS = 650;
 
 export interface CarromState {
@@ -45,6 +47,8 @@ export interface CarromState {
   low: number; // the fewest coins there have been on the board
   quiet: number; // shots since then
   shown: number; // how long the last shot takes to be seen, in ms
+  run?: number; // shots in a row, up to now, with which whoever is on turn has earned the next one; missing in games from before it was counted
+  best?: number[]; // the longest such run of each person in this game
   over: boolean;
   result?: Result;
 }
@@ -80,7 +84,7 @@ export function newCarrom(seats: number, rng: RNG | null | undefined, twist = tr
   const no = (): boolean[] => new Array<boolean>(seats).fill(false);
   return new CarromGame({
     twist, xy: rose(pick(r, 60)), at: new Array<number>(COINS).fill(-1), covered: false, turn: 0, used: no(), out: no(),
-    owed: new Array<number>(seats).fill(0), low: COINS, quiet: 0, shown: 0, over: false,
+    owed: new Array<number>(seats).fill(0), low: COINS, quiet: 0, shown: 0, run: 0, best: new Array<number>(seats).fill(0), over: false,
   }, r);
 }
 
@@ -94,6 +98,9 @@ export function restoreCarrom(snapshot: string, rng: RNG | null | undefined): Ga
   if (n < 2 || n > 4 || !isBoolArray(s.out) || !isBoolArray(s.used) || s.used.length !== n || !isIntArray(s.owed) || s.owed.length !== n || s.owed.some((x) => x < 0 || x > 1000)) return bad();
   if (!isIntArray(s.at) || s.at.length !== COINS || s.at.some((x) => x < -1 || x >= n) || !isIntArray(s.xy) || s.xy.length !== 2 * COINS) return bad();
   if (!isInt(s.turn) || s.turn < 0 || s.turn >= n || !isInt(s.low) || !isInt(s.quiet) || s.quiet < 0 || !isInt(s.shown) || s.shown < 0 || s.shown > 60000) return bad();
+  s.run ??= 0;
+  s.best ??= new Array<number>(n).fill(0);
+  if (!isInt(s.run) || s.run < 0 || s.run > 1000 || !isIntArray(s.best) || s.best.length !== n || s.best.some((x) => x < 0 || x > 1000) || (!s.over && s.run > s.best[s.turn]!)) return bad();
   const lim = HALF - COIN;
   for (let i = 0; i < COINS; i++) {
     const [x, y] = [s.xy[2 * i]!, s.xy[2 * i + 1]!];
@@ -224,7 +231,7 @@ export class CarromGame implements Game {
     // The next turn's time, and a computer's move, wait until everybody has seen this one: the hand, the powder, the shot, what
     // is hung in the nets, what comes back, the thread round the queen, and the turn passing on (RosewoodPlan.kt in the app).
     const backs = ev.filter((e) => e.type === "back").length;
-    s.shown = HAND + (powder ? DUST : 0) + ms + (r.fell.length > 0 ? HUNG : 120) + (backs > 0 ? 420 + 160 * backs : 0) + (ev.some((e) => e.type === "covered") ? 900 : 0) + PASS;
+    s.shown = HAND + (powder ? DUST : 0) + ms + (ev.some((e) => e.type === "run") ? Math.max(120, Math.ceil((r.last * 1000) / RATE) + RUN - ms) : r.fell.length > 0 ? HUNG : 120) + (backs > 0 ? 420 + 160 * backs : 0) + (ev.some((e) => e.type === "covered") ? 900 : 0) + PASS;
     return ev;
   }
 
@@ -295,6 +302,12 @@ export class CarromGame implements Game {
         if (mine.length === 1 && mine[0] === i && !queen) more = false;
       }
     }
+    // How many in a row: every shot that earns the next one, and the one that ends the game.
+    if (more) {
+      s.run = (s.run ?? 0) + 1;
+      s.best![seat] = Math.max(s.best![seat]!, s.run);
+      if (s.run >= 2) ev.push({ type: "run", seat, data: { count: s.run } });
+    } else s.run = 0;
     const lying = s.at.filter((a) => a === -1).length;
     if (lying < s.low) {
       s.low = lying;
@@ -323,6 +336,7 @@ export class CarromGame implements Game {
   }
   private pass(): void {
     const s = this.s;
+    s.run = 0;
     do s.turn = (s.turn + 1) % this.seats;
     while (s.out[s.turn]);
   }
@@ -524,8 +538,9 @@ export class CarromGame implements Game {
       lying: s.at.flatMap((a, i) => (a === -1 ? [i, s.xy[2 * i]!, s.xy[2 * i + 1]!] : [])),
       cover: !s.over && s.at[QUEEN]! >= 0 && !s.covered ? s.at[QUEEN]! : -1,
       left: s.over ? 0 : this.left(),
+      run: s.run ?? 0,
       players: s.out.map((out, i) => ({
-        seat: i, side: sideOf(i, this.seats), out, coins: this.net(i), queen: s.covered && s.at[QUEEN] === i, owes: s.owed[i]!, points: this.points(i), powder: this.hasPowder(i),
+        seat: i, side: sideOf(i, this.seats), out, coins: this.net(i), queen: s.covered && s.at[QUEEN] === i, owes: s.owed[i]!, points: this.points(i), powder: this.hasPowder(i), best: s.best?.[i] ?? 0,
       })),
       legal: this.legal(seat), result: this.result(),
     };

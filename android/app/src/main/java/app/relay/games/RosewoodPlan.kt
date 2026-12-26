@@ -88,6 +88,8 @@ private const val NEXT = 160L
 internal const val QUEEN_TIE = 900L
 private const val LAMP = 900L
 private const val LATE = 450L
+/** How long a run of coins is celebrated, from the moment the last one falls (the service waits a little longer: its RUN). */
+internal const val RUN_SHOWN = 1200L
 
 internal class RosePlan(t: Table) {
     val after = RoseTable(t.game ?: JsonObject(emptyMap()))
@@ -120,6 +122,24 @@ internal class RosePlan(t: Table) {
     var overAt = -1L
         private set
     var length = 0L
+        private set
+    /** How many shots in a row have earned the next one, from the second on; when that is shown, and in which pocket the last coin fell. */
+    var run = 0
+        private set
+    var runAt = -1L
+        private set
+    var lastX = 0f
+        private set
+    var lastY = 0f
+        private set
+    /** Where and when the striker meets the first coin, and how hard, 0 to 1; [hitAt] -1: it meets none. */
+    var hitAt = -1L
+        private set
+    var hitX = 0f
+        private set
+    var hitY = 0f
+        private set
+    var hitForce = 0f
         private set
     val beats = ArrayList<Beat>()
     val track: RoseTrack?
@@ -170,6 +190,11 @@ internal class RosePlan(t: Table) {
             goAt = x
             beats += Beat(goAt, R.raw.flick, 0.92f + 0.2f * power / 100, 0.3f + 0.6f * power / 100, if (mine) Tap.START else null)
             hits(tr)
+            tr.hits.firstOrNull { !it.wall }?.let {
+                hitAt = goAt + ms(it.step)
+                hitX = tr.x(STRIKER, it.step.toFloat()); hitY = tr.y(STRIKER, it.step.toFloat())
+                hitForce = power / 100f * sqrt((it.hard / 200_000f).coerceIn(0f, 1f))
+            }
             restAt = goAt + ms(end.steps)
             x = restAt + 120
             for (i in 0..STRIKER) if (tr.fellAt[i] >= 0) {
@@ -201,6 +226,15 @@ internal class RosePlan(t: Table) {
             x = maxOf(x, hung)
         }
         if (slide < 0) slide = backAt.filter { it >= 0 }.minOrNull() ?: 0L
+        events.firstOrNull { it.type == "run" }?.let { e ->
+            run = e.d.int("count", 2).coerceIn(2, 999)
+            val last = (0 until ROSE_COINS).filter { fallAt[it] >= 0 }.maxByOrNull { fallAt[it] }
+            runAt = maxOf(goAt, if (last != null) fallAt[last] else x) + 60
+            if (last != null) { val o = Spot(); hole(last, o); lastX = o.x; lastY = o.y }
+            for (n in 0 until minOf(run, MOST_CORDS)) beats += Beat(runAt + 70L * n, R.raw.pluck, 1f + 0.17f * n, 0.75f, if (!mine) null else if (n == 0) Tap.THRESHOLD else Tap.PICK)
+            beats += Beat(runAt + 170, R.raw.tie, 1.1f, 0.7f, if (mine) Tap.LOCK else null)
+            x = maxOf(x, runAt + RUN_SHOWN)
+        }
         if (events.any { it.type == "covered" }) {
             tieAt = x; x += QUEEN_TIE
             beats += Beat(tieAt + 100, R.raw.pluck, 1.2f, 0.6f, if (mine) Tap.LOCK else null)

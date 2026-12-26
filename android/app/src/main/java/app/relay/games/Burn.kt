@@ -86,10 +86,12 @@ val LocalTurnMark = compositionLocalOf<TurnMark?> { null }
 internal val LocalBurn = staticCompositionLocalOf<Burn?> { null }
 
 internal const val HEART = 5000L          // from here on the room beats
-internal const val STRUCK = 450L          // so long after its second began a numeral no longer hides anything
+internal const val STRUCK = 210L          // so long after its blow a numeral hides nothing any more: the one it is for can still move
 internal const val UP_SHOW = 1300L        // the thread snaps, "Time!", the light goes on
 internal const val MEND_SHOW = 460L       // the relief after a move in the last seconds
 private const val UP_STILL = 1200L
+/** Without movement: how long a numeral stands over the board. */
+private const val QUIET = 330L
 private const val STAMPED = 230L          // when "Time!" lands
 private const val KEPT = 0.16f            // so much of the thread is still there when it snaps
 
@@ -104,16 +106,19 @@ internal fun strikeScale(n: Int, f: Long, mine: Boolean): Float {
     val land = lands(n)
     if (f < land) { val x = f / land.toFloat(); return mix(if (mine) 2.7f - 0.2f * n else 1.35f, 1f, x * x) }
     val y = (f - land).toFloat()
-    return 1f - (if (mine) 0.09f else 0.03f) * exp(-y / 45f) * cos(y / 30f) + 0.05f * span(f, 280, STRUCK)
+    return 1f - (if (mine) 0.09f else 0.03f) * exp(-y / 45f) * cos(y / 30f) + 0.06f * span(f, land + 90, land + STRUCK)
 }
 
-/** How much of the numeral is there, [f] ms into its second: whole for a moment, then a breath of it, then nothing. */
-internal fun strikeAlpha(f: Long): Float = when {
-    f < 0 || f >= 960 -> 0f
-    f < 45 -> f / 45f
-    f < 290 -> 1f
-    f < STRUCK -> mix(1f, 0.1f, span(f, 290, STRUCK))
-    else -> 0.1f * (1f - span(f, 700, 960))
+/** How much of the numeral [n] is there, [f] ms into its second: whole for the blow itself, then a breath of it, then nothing. */
+internal fun strikeAlpha(n: Int, f: Long): Float {
+    val since = f - lands(n)
+    return when {
+        f < 0 -> 0f
+        f < 45 -> f / 45f
+        since < 90 -> 1f
+        since < STRUCK -> mix(1f, 0.1f, span(since, 90, STRUCK))
+        else -> 0.1f * (1f - span(since, STRUCK, 480))
+    }
 }
 
 /** The heart, [rest] ms before the end: two beats each second, harder each time. Nothing before the last five seconds. */
@@ -228,7 +233,11 @@ internal fun KeepTime(burn: Burn) {
             // Plain: once a second.
             var f = clock.frame
             clock.tick(f); burn.pass()
-            while (clock.rest(f) > -UP_MS) { val wait = ((clock.rest(f) % 1000) + 1000) % 1000 + 1; delay(wait); f += wait; clock.tick(f); burn.pass() }
+            while (clock.rest(f) > -UP_MS) {
+                val part = ((clock.rest(f) % 1000) + 1000) % 1000
+                val wait = if (burn.second in 1..3 && part > 1000 - QUIET) part - (1000 - QUIET) else part + 1 // the numeral steps back in the middle of its second
+                delay(wait); f += wait; clock.tick(f); burn.pass()
+            }
         } else while (true) { withFrameMillis { clock.tick(it) }; burn.pass(); if (clock.rest(clock.frame) <= -UP_MS) break }
     }
     LaunchedEffect(burn.take) { burn.play() }
@@ -286,13 +295,14 @@ internal fun RoomLight(burn: Burn, light: Color, wide: Boolean) {
         val clear = light.copy(alpha = 0f)
         val beam = if (wide) Brush.horizontalGradient(0f to clear, 0.75f to light.copy(alpha = 0.7f), 0.9f to Color.White, 1f to clear, startX = 0f, endX = band)
             else Brush.verticalGradient(0f to clear, 0.1f to Color.White, 0.25f to light.copy(alpha = 0.7f), 1f to clear, startY = 0f, endY = band)
+        val high = if (wide) 1f else 0.7f // upright the board reaches from edge to edge: its outer columns stay to be read
         val low = if (wide) 0.8f else 0.55f // the seats and the keys lie at the top and at the foot of an upright phone: they stay to be read
         fun DrawScope.edges(k: Float, a: Float) {
             if (a <= 0f) return
             scale(1f, k, Offset(0f, 0f)) { drawRect(down, size = Size(w, reach), alpha = a * low) }
             scale(1f, k, Offset(0f, h)) { drawRect(up, Offset(0f, h - reach), Size(w, reach), alpha = a * low) }
-            scale(k, 1f, Offset(0f, 0f)) { drawRect(right, size = Size(reach, h), alpha = a) }
-            scale(k, 1f, Offset(w, 0f)) { drawRect(left, Offset(w - reach, 0f), Size(reach, h), alpha = a) }
+            scale(k, 1f, Offset(0f, 0f)) { drawRect(right, size = Size(reach, h), alpha = a * high) }
+            scale(k, 1f, Offset(w, 0f)) { drawRect(left, Offset(w - reach, 0f), Size(reach, h), alpha = a * high) }
         }
         onDrawBehind {
             if (burn.show == Show.UP && !burn.still) {
@@ -458,8 +468,8 @@ private fun BoxScope.Strike(burn: Burn, n: Int, light: Color, side: Dp) {
     Box(
         Modifier.align(if (mine) Alignment.Center else BiasAlignment(0f, -0.72f)).requiredSize(size).graphicsLayer {
             val f = n * 1000L - burn.rest
-            if (burn.still) { alpha = if (burn.second == n) (if (mine) 0.42f else 0.6f) else 0f; return@graphicsLayer }
-            alpha = strikeAlpha(f)
+            if (burn.still) { alpha = if (burn.second != n) 0f else if (f < QUIET) 0.75f else 0.12f // without movement too it is there for the blow only; return@graphicsLayer }
+            alpha = strikeAlpha(n, f)
             if (alpha <= 0f) return@graphicsLayer
             val s = strikeScale(n, f, mine)
             scaleX = s; scaleY = s

@@ -240,9 +240,9 @@ class MomentsTest {
     @Test fun aNumeralHidesNothingForLong() {
         for (n in 1..3) {
             assertTrue("$n strikes in from above", strikeScale(n, 0, true) > 2f)
-            assertEquals("$n stands when it has landed", 1f, strikeScale(n, lands(n) + 200, true), 0.03f)
-            assertTrue("$n is seen at all", strikeAlpha(200) == 1f)
-            for (f in 450L..1000L step 10) assertTrue("$n is nearly transparent after $f ms", strikeAlpha(f) <= 0.1f)
+            assertEquals("$n stands when it has landed", 1f, strikeScale(n, lands(n) + 80, true), 0.06f)
+            assertTrue("$n is seen at all", strikeAlpha(n, lands(n)) == 1f)
+            for (f in lands(n) + 230..999L step 10) assertTrue("$n is out of the way $f ms into its second", strikeAlpha(n, f) <= 0.15f)
         }
         assertTrue("each falls faster", lands(1) < lands(2) && lands(2) < lands(3))
         assertEquals("no beat before the last five seconds", 0f, heart(5_001), 0f)
@@ -250,14 +250,21 @@ class MomentsTest {
         assertEquals("each second beats harder: $peaks", peaks.sorted(), peaks)
     }
 
-    /** What strikes the board never takes a touch: a bead can be dropped while the three stands over it. */
+    /** Owner's rule: in the last three seconds one can still move. A bead dropped in the very frame a numeral falls, on its blow, and after it is sent, each time. */
     @Test fun aTouchGoesThroughTheNumeral() {
-        begin(); sit(Moment.games.toMap().getValue("beadfall")); start(7_400)
-        to(3_000 - lands(3) - 60)
-        assertTrue("the three stands there", has("strike-3"))
-        rule.onNodeWithTag("board", useUnmergedTree = true).performTouchInput { down(center); up() }
-        pass(50)
-        assertTrue("the touch reached the board: ${on.sent}", on.sent.any { "drop" in it })
+        begin(); sit(Moment.games.toMap().getValue("beadfall")); start(7_400); var moves = 0
+        for (n in 3 downTo 1) for (f in listOf(20L, lands(n), lands(n) + 300)) {
+            to(n * 1000L - f); assertTrue("the $n is there after $f ms", has("strike-$n"))
+            rule.onNodeWithTag("board", useUnmergedTree = true).performTouchInput { down(center); up() }
+            rule.waitForIdle(); moves++
+            assertEquals("a move $f ms into $n is sent", moves, on.sent.count { "drop" in it })
+        }
+    }
+
+    /** What the board looks like 300 ms after each blow: every piece can be read. */
+    @Config(qualifiers = "w412dp-h892dp-xhdpi") @Test fun afterTheBlowTheBoardIsFree() {
+        begin()
+        for ((i, name) in listOf("beadfall", "homeward", "hemline", "rosewood").withIndex()) { on.dark = i % 2 == 1; sit(byName.getValue(name)); start(7_400); for (n in 3 downTo 1) { to(n * 1000L - lands(n) - 300); shot("a-free-$name-$n") } }
     }
 
     /** A move in the last second ends all of it at once, and the new turn inherits nothing. */
@@ -349,6 +356,8 @@ class MomentsTest {
         score("homeward", false, homes(1, 1, 0, 2), homes(3, 1, 0, 2))
         score("hemline", true, patches(9, 8), patches(12, 8), patches(12, 5))
         score("twofold", false, pairs(3, 3), pairs(3, 4))
+        fun coins(mine: Int, owes: Int = 0) = byName.getValue("rosewood").let { t -> val g = t.game!!; t.copy(events = emptyList(), game = JsonObject(g + ("players" to JsonArray(g.getValue("players").jsonArray.mapIndexed { i, p -> if (i != 0) p else JsonObject(p.jsonObject + ("coins" to JsonArray(List(mine) { JsonPrimitive(it + 1) })) + ("owes" to JsonPrimitive(owes))) })))) }
+        score("rosewood", true, coins(7), coins(8), coins(7, 1))
         score("shades", true, byName.getValue("shades").told(), byName.getValue("shades").told(Triple(1, "count", 1)))
     }
     @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun theScoreOnTheSmallestPhone() { begin(); score("small-homeward", true, homes(1, 1, 0, 2), homes(3, 1, 0, 2)); score("small-hemline", false, patches(9, 8), patches(12, 8)) }

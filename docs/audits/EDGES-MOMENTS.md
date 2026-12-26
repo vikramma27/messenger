@@ -8,8 +8,8 @@ are in `MomentsTest`; the clock itself is in `RingTest`, the free board after th
 | Case | What holds | Closed by |
 |---|---|---|
 | A turn is short, or a minute long | the thread is laid in the last third, never for less than six seconds or more than the time itself | theThreadIsLaidInTheLastThird |
-| A numeral lies over the piece one wants to touch | the touch goes to the board | aTouchGoesThroughTheNumeral |
-| A numeral hides the board | it is nearly transparent before half a second is over | aNumeralHidesNothingForLong |
+| A numeral lies over the piece one wants to touch | the move is sent, in the first frame of the numeral, on its blow and after it | aTouchGoesThroughTheNumeral |
+| A numeral hides the board | from 230 ms after its blow it is 15 % or less of itself, and every piece can be read | afterTheBlowTheBoardIsFree |
 | A move in the last second | numeral and light are gone with it, the thread mends in half a second | aMoveInTheLastSecondEndsItAll |
 | A new turn begins while the old one burned | it stands full and inherits nothing | aNewTurnOfMineHasItsWholeTime |
 | The new turn waits until the last move has been watched, and no frame runs for it | what is derived from the clock sees the new time all the same | aNewTurnOfTheOtherHasItsWholeTime |

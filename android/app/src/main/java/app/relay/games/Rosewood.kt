@@ -316,6 +316,8 @@ fun Rosewood(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
     var dusted by remember(t.rev) { mutableStateOf(false) }
     /** "Aim at": the coin it aims at, or -1 while the hand aims. */
     var target by remember(t.rev) { mutableIntStateOf(-1) }
+    /** How hard my last shot was, in percent; the bar shows it, so that it can be found again. */
+    var lastForce by rememberSaveable(t.id) { mutableIntStateOf(0) }
     LaunchedEffect(mineNow, t.rev) { if (mineNow) { hand.place = nearestFree(free, hand.place); hand.strength = 0f } }
     // Let go, but the service did not take it (or there is no connection any more): the striker is back on the line.
     LaunchedEffect(hold, busy) { if (hold == Hold.GONE && !busy) { delay(700); hold = Hold.REST; hand.strength = 0f } }
@@ -324,7 +326,7 @@ fun Rosewood(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
         if (!ready || hold == Hold.GONE) return
         kept = hand.place.roundToInt()
         hand.right = right; hand.ahead = ahead; hand.strength = power / 100f
-        hold = Hold.GONE; target = -1
+        hold = Hold.GONE; target = -1; lastForce = power
         tap.play(Tap.SEND)
         send(shootAction(hand.place, right, ahead, power, dusted && legal?.flag("powder") == true))
     }
@@ -367,6 +369,7 @@ fun Rosewood(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
         else if (own > 0) add("$has pocketed ${coins(own)}.")
         else if (others > 0) add("$has pocketed ${coins(others)} for ${within(nameAt(names, pocketed.first { it.d.int("to") != doer }.d.int("to")))}.")
         else if (events.any { it.type == "miss" } && !my) add("$who touched nothing.")
+        events.firstOrNull { it.type == "run" }?.let { add("${runWords(it.d.int("count", 2), null).dropLast(1)}.") }
         if ("debt" in back) add("The coin that was owed goes back.")
         events.lastOrNull { it.type == "forfeit" }?.let { add("${nameAt(names, it.seat)} left the game.") }
         if (events.any { it.type == "quiet" }) add("The shots are used up: the points decide.")
@@ -425,6 +428,7 @@ fun Rosewood(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
     val density = LocalDensity.current
     val window = LocalWindowInfo.current.containerSize
     val rev by rememberUpdatedState(t.rev)
+    var above by remember { mutableIntStateOf(0) } // the free room over the board, in its own place on the stage
     val under = remember { floatArrayOf(0f) } // how much room there is under the board, down to the edge of the window
     // Asked for only when a finger lands: the one that was there when the last finger left still knows the table from before that shot, and would take no other.
     val gesture = rememberUpdatedState<suspend AwaitPointerEventScope.(PointerInputChange) -> Unit>(gesture@{ down ->
@@ -536,6 +540,25 @@ fun Rosewood(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
         else -> "The most points on the board."
     }
 
+    // The force of the shot, for the bar beside the field: my hand, somebody else's as far as it is told, and every shot that is shown.
+    val runs = game.int("run", 0)
+    val ranBefore = (reel.before?.game?.int("run", 0) ?: 0).takeIf { reel.playing } ?: runs
+    val forceSeat = if (reel.playing && plan.shooter >= 0) plan.shooter else turn.coerceAtLeast(0)
+    fun force(): Float { val ms = reel.ms; return when {
+        ms != REST -> if (plan.track == null) -1f else if (ms < plan.goAt) plan.drawn(ms).coerceAtLeast(0f) else plan.power / 100f
+        hold == Hold.PULL || hold == Hold.GONE -> hand.strength
+        theirs -> theirPull.value
+        else -> -1f
+    } }
+    fun forceShine(): Float { val ms = reel.ms; return when {
+        ms != REST -> if (plan.track == null) 0f else (if (plan.mine) 1f else span(ms, plan.goAt - 480, plan.goAt - 380)) * (1f - span(ms, plan.goAt + 520, plan.goAt + 820))
+        hold == Hold.PULL || hold == Hold.GONE -> if (hand.strength > 0f) 1f else 0.55f
+        theirs -> theirLight.value * (theirPull.value * 6f).coerceAtMost(1f)
+        else -> 0f
+    } }
+    // The bar stands where the hand is not: decided when the striker is taken, never in the middle of a pull.
+    val barLeft = remember(hold == Hold.PULL || hold == Hold.GONE, act.rev) { (if (reel.playing && plan.mine) plan.place else hand.place) > 0f }
+
     GameStage(
         kind = "carrom",
         light = if (!over && shownTurn >= 0) seatColor(shownTurn) else c.text2,
@@ -561,11 +584,15 @@ fun Rosewood(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                     else if (told.int("left", 99) in 0..12 || told.str("phase") == "over") listOfNotNull("$n of 9", points, owes)
                     else listOfNotNull(score, if (p.flag("queen")) "queen" else null, owes)).joinToString(" · ")
                 }
-                SeatChip(seat, nameAt(names, seat), note, seat == shownTurn && !over)
+                val worth = p.int("points", 0)
+                val from = { size: Size -> val k = size.width / (2 * WHOLE); Offset(size.width / 2 + rightOf(side, plan.lastX, plan.lastY) * k, size.height / 2 - aheadOf(side, plan.lastX, plan.lastY) * k) } // out of the pocket the last coin fell into
+                val living = if (seats == 2) Points(n, 9, Stuff.COIN, if (note.startsWith("$n of 9")) "$n of 9" else "${if (seat == 0) "Pale" else "Dark"} $n of 9", near = !over && n == 8, from = from)
+                    else Points(worth, 0, Stuff.COIN, "$worth points", from = from)
+                SeatChip(seat, nameAt(names, seat), note, seat == shownTurn && !over, living)
             }, t.seats.orEmpty().map { it.account }, reel)
         },
         status = { StatusLine(if (roomy.value) headline else words, color = if (cover == me && mineNow && hold == Hold.REST && target < 0) c.text else c.text2) },
-        board = { BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { under[0] = maxOf(0f, window.height - it.positionInWindow().y - it.size.height) }) {
+        board = { BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { under[0] = maxOf(0f, window.height - it.positionInWindow().y - it.size.height); above = it.freeAbove() }) {
             val whole = maxWidth
             val unit = whole / (2 * WHOLE)
             val sides = remember(seats, side) { (0..3).map { rel -> (0 until seats).firstOrNull { (sideOf(it, seats) - side + 4) % 4 == rel } ?: -1 } }
@@ -576,7 +603,11 @@ fun Rosewood(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                 onDrawBehind { withTransform({ translate(size.width / 2, size.height / 2); scale(k, k, Offset.Zero) }) { roseBoard(ink, sides, seats) } }
             })
             Canvas(
-                Modifier.fillMaxSize().testTag("rosewood")
+                Modifier.fillMaxSize().graphicsLayer {
+                    if (still) return@graphicsLayer
+                    val j = jolt(reel.ms, plan)
+                    if (j != 0f) { val a = if (plan.side == side) -1f else 1f; val l = sqrt(plan.dx * plan.dx + plan.dy * plan.dy).coerceAtLeast(1f); translationY = a * j * 7.dp.toPx(); translationX = -a * j * 7.dp.toPx() * plan.dx / l }
+                }.testTag("rosewood")
                     .semantics { contentDescription = spoken; customActions = actions }
                     // Keyed on nothing: a room update never takes the striker out of the hand; each touch reads the newest table.
                     .pointerInput(Unit) { awaitEachGesture { val down = awaitFirstDown(); gesture.value(this, down) } },
@@ -588,6 +619,16 @@ fun Rosewood(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                     fun sx(x: Float, y: Float) = rightOf(side, x, y)
                     fun sy(x: Float, y: Float) = -aheadOf(side, x, y)
                     val rolling = roll.value
+                    // One cord round the field for every coin in a row. A miss, and they come loose.
+                    val holder = if (reel.playing && doer >= 0) doer else turn
+                    if (holder in 0 until seats && rolling >= 1f) {
+                        val dye = dyes[holder]
+                        if (ms == REST) cords(runs, dye)
+                        else if (plan.runAt in 0..ms && ms < plan.runAt + RUN_SHOWN) Unit // they are laid anew over the dark (runLight)
+                        else if (ms < plan.restAt) cords(ranBefore, dye)
+                        else if (runs > 0) cords(runs, dye)
+                        else cords(ranBefore, dye, span(ms, plan.restAt, plan.restAt + 520))
+                    }
                     if (ms != REST && plan.powder) powder(ms, plan, ink)
                     // The way of a coin that runs glitters behind it.
                     if (ms != REST && plan.track != null && ms > plan.goAt) glitter(ms, plan, side, ink)
@@ -621,7 +662,7 @@ fun Rosewood(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                         if (come > 0f) {
                             if (turn == me) {
                                 val pulled = hold == Hold.PULL && ms == REST
-                                if (pulled) slingInHand(hand, dp, dyes[me.coerceIn(0, 3)], ink)
+                                if (pulled) { glowUnder(Offset(hand.place, BASE_F), hand.strength, dyes[me.coerceIn(0, 3)]); slingInHand(hand, dp, dyes[me.coerceIn(0, 3)], ink) }
                                 // Let go, and the answer is not here yet: the thread stays drawn until the shot runs.
                                 else if (hold == Hold.GONE && ms == REST) sling(hand.place, hand.right, hand.ahead, hand.strength, -1, dp, dyes[me.coerceIn(0, 3)], ink)
                                 striker(ink, me, nearestFree(gaps, hand.place), BASE_F, 1f + 0.25f * (1 - come), 0f, come)
@@ -633,9 +674,12 @@ fun Rosewood(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                             }
                         }
                     }
+                    if (ms != REST && plan.shooter >= 0) { blow(ms, plan, side, dyes[plan.shooter]); if (plan.run >= 2) runLight(ms, plan, side, dyes[plan.shooter]) }
                     if (over && wins in 0 until seats) lamp(ms, plan, (sideOf(wins, seats) - side + 4) % 4, ink)
                 }
             }
+            ForceBar(whole, with(LocalDensity.current) { above.toDp() }, barLeft, dyes[forceSeat.coerceIn(0, 3)], if (mineNow && hold != Hold.REST) lastForce else 0, { reel.ms != REST || !theirs }, { force() }, { forceShine() })
+            if (plan.run >= 2 && reel.playing && plan.shooter >= 0) RunNumber(plan, dyes[plan.shooter], if (plan.mine) null else nameAt(names, plan.shooter), whole) { reel.ms }
             // The striker as a thing that can be named and moved without a finger on the board.
             if (mineNow) Spacer(
                 Modifier.offset { IntOffset((whole / 2 + unit * hand.place - 24.dp).roundToPx(), (whole / 2 + unit * BASE_F - 24.dp).roundToPx()) }.size(48.dp).testTag("striker").semantics {
@@ -891,4 +935,13 @@ private fun DrawScope.lamp(ms: Long, plan: RosePlan, side: Int, ink: RoseInk) {
     val far = NET * e
     val x = when (side) { 1 -> -far; 3 -> far; else -> 0f }; val y = when (side) { 0 -> far; 2 -> -far; else -> 0f }
     withTransform({ clipRect(-WHOLE, -WHOLE, WHOLE, WHOLE); translate(x, y); if (side % 2 == 0) scale(1.35f, 0.62f, Offset.Zero) else scale(0.62f, 1.35f, Offset.Zero) }) { drawCircle(ink.lamp, 26_000f, Offset.Zero, alpha = e) }
+}
+
+/** How much of the room the stage gives the board lies free over it: the stage puts the board in the middle of it. 0: nothing, or it cannot be told. */
+private fun androidx.compose.ui.layout.LayoutCoordinates.freeAbove(): Int {
+    var p = parentLayoutCoordinates
+    while (p != null && p.size.height <= size.height + 1) p = p.parentLayoutCoordinates
+    if (p == null) return 0
+    val y = p.localPositionOf(this, Offset.Zero).y
+    return if (kotlin.math.abs(y - (p.size.height - size.height) / 2f) < 3f) y.toInt() else 0
 }
