@@ -65,3 +65,14 @@ The clearing (`core/Space.kt`), the copy it relies on (`core/Attic.kt`), the pag
 | Wrong password, full, busy, no word about room | said as what it is; busy is asked again | new | `DavTest.whatThePlaceSaysIsUnderstood` |
 | The place points to another address, or has no safe line | the password goes nowhere else; an open line is refused | new | `DavTest.whatThePlaceSaysIsUnderstood` |
 | Places write their answers in different ways, or cannot begin in the middle of a file | understood all the same | new | `DavTest.placesWriteTheirAnswersInDifferentWays`, `DavTest.whatGoesUpComesBackAndGoesAway` |
+| A second place is typed in wrongly: the password, the address, no safe line, something else answers there, it is full, too busy, no connection | each is said in its own sentence, before anything is kept or any copy is touched | new | `PlacePageTest.whatIsWrongIsSaid`, `PlacePageTest.aPlaceIsTriedBeforeItIsUsed` |
+| Something is changed after the test | the place has to be tested again before it can be used | new | `PlacePageTest.aPlaceIsTriedBeforeItIsUsed` |
+| Somebody reads the files of the app, its settings, a report about a fault or its backup | the password for the place stands in none of them | new | `PlacePageTest.thePasswordStandsNowhere` |
+| The password is changed or withdrawn at the place | the copy stops and says so on the page, in the chat list and as a notification; typed anew it goes on with the same code | new | `PlacePageTest.anotherPasswordAndTheSameCode` |
+| The place is full | said; nothing leaves this phone; once there is room it goes on | new | `PlacePageTest.aFullPlaceIsSaidAndNothingIsLost` |
+| The person goes from Google Drive to another place while files lie only in the Drive, and back | asked first, and brought back first if they want; what is known of one place is never taken for the other | new | `PlacePageTest.fromGoogleToAnotherPlaceAndBack`, `AtticTest.theCopyMovesToAnotherPlaceAndComesBack` |
+| The copy there is switched off or deleted | the password is forgotten; it is kept only while files lie nowhere but there | new | `PlacePageTest.switchedOffThePasswordIsForgotten` |
+| Android ends the app while a place is being chosen | the choice is lost, and no code is given to the place of before | new | `PlacePageTest.anAppThatIsClosedWhileThePlaceIsChosen` |
+| The chats at such a place were damaged after they had been checked, and its list still says what was read then | they are asked for anew before a file leaves; it stays | new | `SpaceTest.aListThatOnlyRemembersIsNotBelievedAboutTheChats` |
+| A new phone, and the copy lies at such a place | found there with the address, the name and the password, and opened with the code | new | `PlacePageTest.aNewPhoneFindsTheCopyThere` |
+| The real Koofr and InfiniCLOUD | not known: nobody has an account there | open | PHONE: an account of a real person at each of the two |

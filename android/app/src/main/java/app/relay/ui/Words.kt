@@ -61,10 +61,11 @@ fun explain(x: Throwable): String = when (x) {
         else -> when (x.status) { 404 -> "The service does not have this any more."; 413 -> "This is larger than the service allows."; 507 -> "The free service has reached its limit for now. Try again later."; in 500..599 -> "The service has a problem. Try again in a moment."; 400 -> "The service did not understand this. Update the app, then try again."; else -> "The service did not take this. Try again later." }
     }
     is app.relay.core.ShelfTrouble -> when (x.why) {
-        app.relay.core.ShelfTrouble.Why.ASK -> "Google does not let the app into its folder in your Drive. Connect it again."
-        app.relay.core.ShelfTrouble.Why.FULL -> "Your Google Drive is full. Free some space there first."
-        app.relay.core.ShelfTrouble.Why.BUSY -> "Google has too much to do at the moment. Try again in a few minutes."
-        app.relay.core.ShelfTrouble.Why.GONE -> "It is not in your Google Drive any more."
+        app.relay.core.ShelfTrouble.Why.ASK -> if (x.place.isEmpty()) "Google does not let the app into its folder in your Drive. Connect it again." else "Your ${x.place} does not take the name or the password. Type them again under Backup and recovery."
+        app.relay.core.ShelfTrouble.Why.FULL -> "Your ${cloudName(x.place)} is full. Free some space there first."
+        app.relay.core.ShelfTrouble.Why.BUSY -> if (x.place.isEmpty()) "Google has too much to do at the moment. Try again in a few minutes." else "Your ${x.place} has too much to do at the moment. Try again in a few minutes."
+        app.relay.core.ShelfTrouble.Why.GONE -> "It is not in your ${cloudName(x.place)} any more."
+        app.relay.core.ShelfTrouble.Why.ODD -> "Your ${cloudName(x.place)} gives an answer the app does not understand. Try again later."
     }
     is SSLException -> "This network does not let the app reach the real service safely. Try another network."
     else -> when (Trouble.of(x)) {
@@ -124,20 +125,25 @@ fun notSent(why: String?): String = when (why) {
     else -> "It could not be sent."
 }
 
-/** Title and sentence when backups do not run; the same in the chat list and the notification. */
-fun backupTrouble(h: app.relay.work.Backups.Health, last: Long): Pair<String, String> = when (h) {
+/** What the place where the copy lies is called, after "your" and "in". [place]: see [app.relay.core.Shelf.place]; empty for Google Drive. */
+fun cloudName(place: String) = place.ifEmpty { "Google Drive" }
+/** The same, where it was called by its whole name a moment ago. */
+fun cloudShort(place: String) = place.ifEmpty { "Drive" }
+
+/** Title and sentence when backups do not run; the same in the chat list and the notification. [place]: where the copy lies. */
+fun backupTrouble(h: app.relay.work.Backups.Health, last: Long, place: String = ""): Pair<String, String> = when (h) {
     app.relay.work.Backups.Health.NONE -> "Backups are not running" to "Choose where they are kept. Until the first one is written, your chats are only on this phone."
     app.relay.work.Backups.Health.FOLDER -> "Backups have stopped" to "The folder for them can no longer be opened. Choose it again."
-    app.relay.work.Backups.Health.ASK -> "Google Drive has to be allowed again" to "The copy in your Drive has stopped. Open Backup and connect it again."
-    app.relay.work.Backups.Health.FULL -> "Your Google Drive is full" to "The copy of your chats cannot grow any more. Free some space there, or leave photos and files out."
+    app.relay.work.Backups.Health.ASK -> if (place.isEmpty()) "Google Drive has to be allowed again" to "The copy in your Drive has stopped. Open Backup and connect it again." else "Your $place needs its password again" to "The copy there has stopped. Open Backup and type the name and the password again."
+    app.relay.work.Backups.Health.FULL -> "Your ${cloudName(place)} is full" to "The copy of your chats cannot grow any more. Free some space there, or leave photos and files out."
     app.relay.work.Backups.Health.CODE -> "Your backup needs a new code" to "Too many wrong codes were tried, so the old one no longer opens the copy. Open Backup and choose a new one."
     app.relay.work.Backups.Health.LATE -> (if (last == 0L) "No backup yet" else if (last > System.currentTimeMillis()) "No backup for some days" else "No backup since ${worded(last, "dMMMM")}") to "The newer ones could not be written. Open Backup to see why."
 }
 
 /** The line under "Backup and recovery" in the settings. */
-fun backupLine(h: app.relay.work.Backups.Health?, last: Long, c: Context, now: Long = System.currentTimeMillis()): String = when {
+fun backupLine(h: app.relay.work.Backups.Health?, last: Long, c: Context, now: Long = System.currentTimeMillis(), place: String = ""): String = when {
     h == null -> if (last > 0) "Last one ${moment(c, last)}" else "None yet"
-    h != app.relay.work.Backups.Health.NONE && h != app.relay.work.Backups.Health.LATE && h != app.relay.work.Backups.Health.FOLDER -> backupTrouble(h, last).first
+    h != app.relay.work.Backups.Health.NONE && h != app.relay.work.Backups.Health.LATE && h != app.relay.work.Backups.Health.FOLDER -> backupTrouble(h, last, place).first
     last == 0L || last > now -> "Not running" // a day still to come: the clock was wrong when the last one was written
     else -> "Not running since ${worded(last, "dMMMM")}"
 }
@@ -252,11 +258,11 @@ fun size(c: Context, bytes: Long): String = Formatter.formatShortFileSize(c, byt
 fun seen(c: Context, who: Contact, online: Boolean) = when { online -> "online"; who.seenAt == 0L -> ""; else -> "last here " + moment(c, who.seenAt).let { if (it.firstOrNull()?.isDigit() == true && ':' in it) "at $it" else it.replaceFirstChar(Char::lowercase) } }
 
 /** Why a photo, video or file did not load, and that a tap tries again. */
-fun notLoaded(why: String?): String = when (why) {
+fun notLoaded(why: String?, place: String = ""): String = when (why) {
     app.relay.core.LoadTrouble.FULL -> Attach.FULL
     app.relay.core.LoadTrouble.OFFLINE -> "No connection. Tap it again once you are online."
     app.relay.core.LoadTrouble.GONE -> "No phone in this chat has this file any more."
-    app.relay.core.LoadTrouble.CLOUD -> "It lies in your Google Drive, and Google asks you to allow this app its folder there again. You find that under Backup and recovery."
+    app.relay.core.LoadTrouble.CLOUD -> if (place.isNotEmpty()) "It lies in your $place, and that does not take the name or the password any more. Type them again under Backup and recovery." else "It lies in your Google Drive, and Google asks you to allow this app its folder there again. You find that under Backup and recovery."
     app.relay.core.LoadTrouble.DAMAGED -> "It arrived damaged. Tap it to try again."
     app.relay.core.LoadTrouble.PHONE -> "Something on this phone went wrong. Tap it to try again."
     else -> "The file could not be loaded. Tap it to try again."

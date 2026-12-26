@@ -70,8 +70,8 @@ internal fun RoomPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     val there = cloud?.takeIf { s.attic }
     val inside = Modifier.padding(horizontal = 16.dp)
 
-    if (there != null && Space.nearly(there.used, there.all)) Box(inside) { NoticeCard("Your Google Drive is nearly full. Once it is, new photos and files are on this phone only.", "What to do") { what = true } }
-    if (there != null && there.lost > 0) Box(inside) { NoticeCard("${plural(there.lost, "file")} that had left this phone ${if (there.lost == 1) "was" else "were"} deleted in your Google Drive. A tap in the chat asks the other phones for it.", "Look there") { nav.go(Page.Backup) } }
+    if (there != null && Space.nearly(there.used, there.all)) Box(inside) { NoticeCard("Your ${cloudName(s.atticPlace)} is nearly full. Once it is, new photos and files are on this phone only.", "What to do") { what = true } }
+    if (there != null && there.lost > 0) Box(inside) { NoticeCard("${plural(there.lost, "file")} that had left this phone ${if (there.lost == 1) "was" else "were"} deleted in your ${cloudName(s.atticPlace)}. A tap in the chat asks the other phones for it.", "Look there") { nav.go(Page.Backup) } }
 
     val dyes = Ui.c.dyes
     val sorts = SORTS.mapNotNull { x -> val own = kinds.filter { it.kind in x.kinds }; if (own.isEmpty()) null else Triple(x.name, dyes[x.dye].solid, own.sumOf { it.count } to own.sumOf { it.bytes }) } +
@@ -97,7 +97,7 @@ internal fun RoomPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
         val can = s.attic && s.atticMedia
         val on = can && s.clearAfter > 0
         Card {
-            Toggle("Old videos and files leave this phone", if (can) "On their own, once they lie whole in your Google Drive. A tap brings one back." else "For this, your photos and files have to be in your Google Drive first.", on, can, R.drawable.ic_backup) { x ->
+            Toggle("Old videos and files leave this phone", if (can) "On their own, once they lie whole in your ${cloudName(s.atticPlace)}. A tap brings one back." else "For this, your photos and files have to be in your ${cloudName(s.atticPlace)} first.", on, can, R.drawable.ic_backup) { x ->
                 set { it.copy(clearAfter = if (x) DAYS[0].first else 0) }
                 if (x) tidy(a)
             }
@@ -111,10 +111,10 @@ internal fun RoomPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
                 Toggle("Photos, too", "They stay as small pictures in the chat until you tap them.", s.clearPhotos, icon = R.drawable.ic_image) { x -> set { it.copy(clearPhotos = x) }; if (x) tidy(a) }
             }
             Line()
-            if (can) Item("Free up now", "Shows what lies whole in your Drive and can leave this phone", R.drawable.ic_delete, enabled = files > 0) { now = true }
-            else Item("Keep a copy in your Google Drive", "Encrypted, in a folder of your own", R.drawable.ic_add) { nav.go(Page.Backup) }
+            if (can) Item("Free up now", "Shows what lies whole in your ${cloudShort(s.atticPlace)} and can leave this phone", R.drawable.ic_delete, enabled = files > 0) { now = true }
+            else Item("Keep a copy in your ${cloudName(s.atticPlace)}", "Encrypted, in a folder of your own", R.drawable.ic_add) { nav.go(Page.Backup) }
         }
-        Say("Right before a file leaves, your Drive is asked for it: it has to be there, whole and unchanged. Starred messages and voice messages stay here.", Type.bodySmall, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
+        Say("Right before a file leaves, your ${cloudShort(s.atticPlace)} is asked for it: it has to be there, whole and unchanged. Starred messages and voice messages stay here.", Type.bodySmall, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
     }
     Card {
         Item("By chat", "Which chats take the most room", R.drawable.ic_chat_bubble, enabled = files > 0) { look = StoreLook.Chats }; Line()
@@ -123,11 +123,11 @@ internal fun RoomPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     }
 
     if (there != null) {
-        Section("Your Google Drive")
+        Section("Your ${cloudName(s.atticPlace)}")
         Card {
             if (there.all != null && there.all!! > 0) Ribbon(listOf(Ui.dye.solid to there.bytes.coerceAtMost(there.used), Ui.c.text3 to (there.used - there.bytes).coerceAtLeast(0)), (there.all!! - there.used).coerceAtLeast(0))
             Item(if (there.files == 0) "Only the chats lie there" else "${plural(there.files, "photo or file", "photos and files")} of this app", "${size(c, there.bytes)}, encrypted", R.drawable.ic_backup); Line()
-            Item(there.all?.let { "${size(c, (it - there.used).coerceAtLeast(0))} free of ${size(c, it)}" } ?: "Google names no limit", there.all?.let { lasts(it - there.used, pace) }, R.drawable.ic_storage); Line()
+            Item(there.all?.let { "${size(c, (it - there.used).coerceAtLeast(0))} free of ${size(c, it)}" } ?: if (s.atticPlace.isEmpty()) "Google names no limit" else "How much is free is not said there", there.all?.let { lasts(it - there.used, pace) }, R.drawable.ic_storage); Line()
             Item("What goes there", if (!s.atticMedia) "Only the chats" else if (s.atticKeep == Keep.MINE) "Photos and files you sent, and your notes" else "All photos and files", R.drawable.ic_upload, enabled = s.atticMedia) { what = true }
         }
     }
@@ -135,11 +135,11 @@ internal fun RoomPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     look?.let { l -> StorageSheet(s, l, { look = it }) { look = null } }
     if (now) FreeNow { now = false }
     if (what) Sheet({ what = false }) {
-        Say("What goes into your Drive", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+        Say("What goes into your ${cloudShort(s.atticPlace)}", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
         fun keep(k: Int) { what = false; if (s.atticKeep != k) { set { it.copy(atticKeep = k) }; copyNow(a) } }
         Choice("All photos and files", "Everything comes back on a new phone.", s.atticKeep == Keep.ALL) { keep(Keep.ALL) }
-        Choice("Only what I sent", "And your notes. What others sent you leaves the Drive and stays on this phone. If you lose this phone, only the other phones of the chats have it.", s.atticKeep == Keep.MINE) { keep(Keep.MINE) }
-        Say("What is no longer on this phone stays in the Drive in any case. More room at Google: empty the bin of your Drive, it counts as well.", Type.bodySmall, Modifier.padding(horizontal = 20.dp, vertical = 8.dp), Ui.c.text2)
+        Choice("Only what I sent", "And your notes. What others sent you leaves ${if (s.atticPlace.isEmpty()) "the Drive" else "it"} and stays on this phone. If you lose this phone, only the other phones of the chats have it.", s.atticKeep == Keep.MINE) { keep(Keep.MINE) }
+        Say(if (s.atticPlace.isEmpty()) "What is no longer on this phone stays in the Drive in any case. More room at Google: empty the bin of your Drive, it counts as well." else "What is no longer on this phone stays there in any case. For more room, empty the bin there, if it has one: it may count as well.", Type.bodySmall, Modifier.padding(horizontal = 20.dp, vertical = 8.dp), Ui.c.text2)
     }
 }
 
@@ -159,12 +159,12 @@ internal fun lasts(room: Long, pace: Long?): String {
 }
 
 /** Why nothing can leave this phone now. */
-internal fun noCopy(why: String): String = when (why) {
+internal fun noCopy(why: String, place: String = ""): String = when (why) {
     Attic.BUSY -> "A copy is being made right now. Try again when it is done."
     Attic.MOVED -> "Another phone of yours keeps the copy now. Nothing leaves this one."
     Attic.CODE -> "Your copy needs a new code first. You find it under Backup and recovery."
-    Attic.OLD -> "The copy in your Google Drive is not complete yet. Let it finish first."
-    else -> "There is no copy in your Google Drive yet."
+    Attic.OLD -> "The copy in your ${cloudName(place)} is not complete yet. Let it finish first."
+    else -> "There is no copy in your ${cloudName(place)} yet."
 }
 
 /** What was just chosen begins at once, and goes on when the page is closed. Quiet when nothing had to go; what goes wrong is tried again with the next copy. */
@@ -204,9 +204,11 @@ private fun FreeNow(onClose: () -> Unit) = Sheet(onClose, own = true) {
     var stays by remember { mutableStateOf(emptySet<Long>()) }
     var busy by remember { mutableStateOf(false) }
     var again by remember { mutableStateOf(0) }
+    val place = a.engine.settings.value.atticPlace
+    fun said(x: Exception) = if (x is Attic.NoCopy) noCopy(x.why, place) else explain(x)
     LaunchedEffect(photos, again) {
         all = null; wrong = null
-        try { all = a.engine.space.ready(a.graph.attics.shelf, photos) } catch (x: CancellationException) { throw x } catch (x: Exception) { wrong = explain(x) }
+        try { all = a.engine.space.ready(a.graph.attics.shelf, photos) } catch (x: CancellationException) { throw x } catch (x: Exception) { wrong = said(x) }
     }
     val names = titles()
     val list = all
@@ -215,11 +217,11 @@ private fun FreeNow(onClose: () -> Unit) = Sheet(onClose, own = true) {
     LazyColumn(Modifier.weight(1f, false)) { // the words go up with the list: with very large letters they would leave no room for the button
         item("head") { Column {
             Say("Free up now", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-            Say("These lie whole in your Google Drive. The messages stay, and a tap brings a file back. Hidden chats are left out.", Type.bodySmall, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
+            Say("These lie whole in your ${cloudName(place)}. The messages stay, and a tap brings a file back. Hidden chats are left out.", Type.bodySmall, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
             Toggle("Photos, too", null, photos, enabled = !busy) { photos = it }
             if (why != null) Column(Modifier.padding(20.dp), Arrangement.spacedBy(12.dp)) { Say(why, Type.body, color = Ui.c.text2); Button("Try again", kind = Btn.TONAL) { again++ } }
             else if (list == null) Skeleton(4)
-            else if (list.isEmpty()) Say("Nothing here can go: what is on this phone is not in your Drive yet, or it is still on its way.", Type.body, Modifier.padding(20.dp), Ui.c.text2)
+            else if (list.isEmpty()) Say("Nothing here can go: what is on this phone is not in your ${cloudShort(place)} yet, or it is still on its way.", Type.body, Modifier.padding(20.dp), Ui.c.text2)
         } }
         if (why == null) items(list.orEmpty(), { it.file.id }) { x ->
             val on = x.file.id !in stays
@@ -234,7 +236,7 @@ private fun FreeNow(onClose: () -> Unit) = Sheet(onClose, own = true) {
                 try {
                     val r = engine.space.clear(graph.attics.shelf, go.map { it.file.id })
                     onClose(); say(listOfNotNull("${size(c, r.bytes)} freed", if (r.kept.isEmpty()) null else "${plural(r.kept.size, "file")} stayed, because the copy could not be confirmed").joinToString(". "))
-                } catch (x: IOException) { wrong = explain(x) } finally { busy = false }
+                } catch (x: IOException) { wrong = said(x) } finally { busy = false }
             }
         }
     }
@@ -292,7 +294,7 @@ private fun StorageSheet(s: Settings, l: StoreLook, go: (StoreLook) -> Unit, onC
                 Button(if (chosen.isEmpty()) "Choose files" else "Take ${plural(chosen.size, "file")} off this phone", Modifier.fillMaxWidth(), enabled = chosen.isNotEmpty()) { ask = true }
             }
             val free = "${size(c, chosen.sumOf { it.file.size })} becomes free. The messages stay."
-            if (ask) Ask("Take ${plural(chosen.size, "file")} off this phone?", if (s.attic) "$free What lies whole in your Google Drive comes back with a tap." else "$free ${ELSEWHERE.replaceFirstChar(Char::uppercase)}", "Take off", onNo = { ask = false }) {
+            if (ask) Ask("Take ${plural(chosen.size, "file")} off this phone?", if (s.attic) "$free What lies whole in your ${cloudName(s.atticPlace)} comes back with a tap." else "$free ${ELSEWHERE.replaceFirstChar(Char::uppercase)}", "Take off", onNo = { ask = false }) {
                 ask = false
                 val files = chosen.map { it.file }
                 picked = emptySet()
@@ -304,7 +306,7 @@ private fun StorageSheet(s: Settings, l: StoreLook, go: (StoreLook) -> Unit, onC
                     only = files.filter { it.id in r.kept }
                 }
             }
-            if (only.isNotEmpty()) Ask("${plural(only.size, "file")} could not be confirmed in your Drive", "$ELSEWHERE Take ${if (only.size == 1) "it" else "them"} off all the same?", "Take off all the same", no = "Keep", onNo = { only = emptyList() }) {
+            if (only.isNotEmpty()) Ask("${plural(only.size, "file")} could not be confirmed in your ${cloudShort(s.atticPlace)}", "$ELSEWHERE Take ${if (only.size == 1) "it" else "them"} off all the same?", "Take off all the same", no = "Keep", onNo = { only = emptyList() }) {
                 val files = only; only = emptyList()
                 a.run { val gone = engine.media.free(files); say(if (gone == 0L) ONLY_HERE else "${size(c, gone)} freed") }
             }

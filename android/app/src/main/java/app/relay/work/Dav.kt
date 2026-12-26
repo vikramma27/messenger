@@ -7,6 +7,7 @@ import app.relay.core.ShelfTrouble
 import app.relay.core.b64
 import app.relay.core.json
 import app.relay.core.newId
+import app.relay.core.randomBytes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -31,7 +32,8 @@ import java.util.concurrent.TimeUnit
 
 /**
  * A folder at a place that speaks WebDAV, as a second home for the copy beside [Drive]. Everything that goes in is encrypted before
- * (see [app.relay.core.Attic]). No page offers it yet: it is built and tried against a stand-in only.
+ * (see [app.relay.core.Attic]). [user] and [word]: the name and the password for apps that the person typed; they go to this address
+ * and nowhere else, and never over an open line. [place]: what the person calls it.
  *
  * Such a place does not say what the bytes are that lie there. So this app reads back what it laid down and works the fingerprint out
  * from that. What was read once is remembered in [seen], together with the mark (ETag) the place gives to each state of a file: with
@@ -43,7 +45,7 @@ import java.util.concurrent.TimeUnit
  * there, as long as it has to be, the file counts. Nothing is ever written over; what has another name is not ours and is left alone.
  */
 class Dav(
-    private val seen: File, address: String, user: String, word: String, folder: String,
+    private val seen: File, address: String, val user: String, word: String, folder: String, override val place: String = "cloud",
     private val http: OkHttpClient = client, private val nap: Long = 1_000, private val piece: Long = PIECE, private val clock: () -> Long = System::currentTimeMillis, plain: Boolean = false,
 ) : Shelf {
     private val home: HttpUrl = address.trim().toHttpUrlOrNull()?.takeIf { (it.isHttps || plain) && it.username.isEmpty() && it.password.isEmpty() && it.query == null } ?: throw IllegalArgumentException("not a safe address")
@@ -132,7 +134,7 @@ class Dav(
             try { send() } catch (x: ShelfTrouble) { if (x.why != ShelfTrouble.Why.GONE) throw x; make(); send() } // the person may have taken the folder away
             if (check(w, k) == own) return
         }
-        throw IOException("it arrives otherwise than it was sent")
+        throw odd("it arrives otherwise than it was sent")
     }
 
     /** The fingerprint of a piece as it lies there at this moment, remembered or read. Null: it is not there whole, or it changed meanwhile. [also] gets every byte. */
@@ -152,7 +154,7 @@ class Dav(
     }
 
     override suspend fun get(item: Shelf.Item, to: File, coming: (Long) -> Unit) {
-        val w = whole(item.id) ?: throw ShelfTrouble(ShelfTrouble.Why.GONE)
+        val w = whole(item.id) ?: throw ShelfTrouble(ShelfTrouble.Why.GONE, "", place)
         var have = to.length().let { if (it > w.size) 0L else it }
         if (have == w.size && have > 0) return
         withContext(Dispatchers.IO) {
@@ -206,6 +208,22 @@ class Dav(
         return Shelf.Room(used, f.free?.takeIf { it >= 0 }?.plus(used)) // less than nothing: no limit, or not known
     }
 
+    /**
+     * Whether this place does what is needed: a small file goes there, comes back the same, and is taken away again. Returns how full the
+     * place is, or null when it does not say. Throws what is wrong. [aside]: a folder for the small file.
+     */
+    suspend fun trial(aside: File): Shelf.Room? = withContext(Dispatchers.IO) {
+        look().filter { it.name == TRIAL }.forEach { drop(it.id) } // left from a time when the app was closed in the middle
+        val small = File.createTempFile(TRIAL, ".tmp", aside); val back = File.createTempFile(TRIAL, ".tmp", aside)
+        try {
+            small.writeBytes(randomBytes(5_000))
+            val i = put(TRIAL, small)
+            try { get(i, back) } finally { drop(i.id) }
+            if (!back.readBytes().contentEquals(small.readBytes()) || pin(i.id) != null) throw odd("it does not keep what it is given")
+            room()
+        } finally { small.delete(); back.delete() }
+    }
+
     // ---- the questions
 
     private suspend fun make() = ask({ it.url(into).method("MKCOL", null) }, fine = { it == 405 }) { } // 405: it is there already
@@ -228,7 +246,7 @@ class Dav(
                     Uri.decode(got["href"].orEmpty().trimEnd('/').substringAfterLast('/')), folder, got["getcontentlength"]?.toLongOrNull() ?: -1,
                     got["getetag"] ?: got["getlastmodified"]?.let { TIME + it }, got["quota-used-bytes"]?.toLongOrNull(), got["quota-available-bytes"]?.toLongOrNull())
             }
-        } catch (x: XmlPullParserException) { throw IOException("not understood", x) }
+        } catch (x: XmlPullParserException) { throw odd("not understood") }
     }
 
     /** One question to the place. What passes by itself is asked again after a growing pause. It never follows to another address: the password is for this one alone. */
@@ -244,12 +262,13 @@ class Dav(
     }
 
     private fun trouble(code: Int): IOException = when (code) {
-        401, 403 -> ShelfTrouble(ShelfTrouble.Why.ASK, "$code")
-        404, 409, 410 -> ShelfTrouble(ShelfTrouble.Why.GONE) // 409: the folder above it is missing
-        507 -> ShelfTrouble(ShelfTrouble.Why.FULL)
-        408, 423, 425, 429, in 500..599 -> ShelfTrouble(ShelfTrouble.Why.BUSY, "$code")
-        else -> IOException("the place said $code")
+        401, 403 -> ShelfTrouble(ShelfTrouble.Why.ASK, "$code", place)
+        404, 409, 410 -> ShelfTrouble(ShelfTrouble.Why.GONE, "", place) // 409: the folder above it is missing
+        507 -> ShelfTrouble(ShelfTrouble.Why.FULL, "", place)
+        408, 423, 425, 429, in 500..599 -> ShelfTrouble(ShelfTrouble.Why.BUSY, "$code", place)
+        else -> odd("$code")
     }
+    private fun odd(what: String) = ShelfTrouble(ShelfTrouble.Why.ODD, what, place)
 
     private fun sha() = MessageDigest.getInstance("SHA-256")
     private fun print(f: File, from: Long, n: Long, also: MessageDigest): String = RandomAccessFile(f, "r").use { r ->
@@ -264,6 +283,7 @@ class Dav(
         private const val MOST = 1L shl 45
         private const val TRIES = 4
         private const val TWICE = 2
+        private const val TRIAL = "trial"
         private const val TIME = "time "
         private const val LEFT = 14 * 86_400_000L
         private val XML = "application/xml; charset=utf-8".toMediaType()

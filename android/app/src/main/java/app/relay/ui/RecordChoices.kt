@@ -72,7 +72,7 @@ fun RecordPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
             Line(); Item("Keep them in Documents", "Android asks for access to files. Then new recordings stay when the app is removed.", R.drawable.ic_save) { ask.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE) }
         }
     }
-    Say("They are not in the backup and not in your Google Drive. On a new phone, copy the files yourself and open them with your recovery key.", Type.bodySmall, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
+    Say("They are not in the backup and not in your cloud. On a new phone, copy the files yourself and open them with your recovery key.", Type.bodySmall, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
 }
 
 /** On the page of a person or a group: whether calls with them are recorded. */

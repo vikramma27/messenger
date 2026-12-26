@@ -81,7 +81,7 @@ object Backups {
         val s = e.settings.value
         val h = health(s, e.account.recoveryKey() != null, System.currentTimeMillis()) ?: return
         if (h == Health.NONE || s.backupWarned > last(s)) return
-        val (title, text) = backupTrouble(h, last(s))
+        val (title, text) = backupTrouble(h, last(s), s.atticPlace)
         c.graph.notifier.let { it.show("backup", it.base(app.relay.work.Notifier.QUIET, title, text, shown = title)) }
         e.save { it.copy(backupWarned = System.currentTimeMillis()) }
     }

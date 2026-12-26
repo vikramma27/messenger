@@ -16,13 +16,16 @@ import androidx.work.WorkerParameters
 import app.relay.R
 import app.relay.core.Diary
 import app.relay.core.Engine
+import app.relay.core.Secrets
 import app.relay.core.Shelf
 import app.relay.core.ShelfTrouble
 import app.relay.core.Space
 import app.relay.graph
+import app.relay.ui.cloudName
 import kotlinx.coroutines.flow.first
 import java.io.File
 import java.io.IOException
+import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
 /** The way to Google's own page, where a person allows this app a folder of its own. A stand-in in the tests, and in builds without Google. */
@@ -54,10 +57,76 @@ object NoGrant : Grant {
     override suspend fun giveBack(mail: String) = Unit
 }
 
-/** When the copy in the person's Drive is brought up to date, and the way there. */
-class Attics(private val app: Context, val grant: Grant, private val to: (suspend (String?) -> String) -> Shelf = { Drive(File(app.noBackupFilesDir, "drive"), app.getString(R.string.app_name), token = it) }) {
-    /** The person's Drive. Whoever is not allowed there (any more) hears [ShelfTrouble.Why.ASK] at the first question. */
-    val shelf: Shelf by lazy { to(::pass) }
+/** When the copy in the person's cloud is brought up to date, and the way there: their Google Drive, or a place that speaks WebDAV. */
+class Attics(
+    private val app: Context, val grant: Grant, secrets: Secrets,
+    private val to: (suspend (String?) -> String) -> Shelf = { Drive(File(app.noBackupFilesDir, "drive"), app.getString(R.string.app_name), token = it) },
+    private val dav: (Way, File) -> Dav = { w, seen -> Dav(seen, w.address, w.user, w.word, app.getString(R.string.app_name), w.place) },
+) {
+    private val ways = Ways(File(app.noBackupFilesDir, "cloud.way"), secrets)
+    private val google: Shelf by lazy { to(::pass) }
+    /** Which place it is, by the settings of the engine that is open. */
+    @Volatile var place: () -> String = { "" }
+
+    /** The place the copy lies at. Whoever is not allowed there (any more) hears [ShelfTrouble.Why.ASK] at the first question. */
+    val shelf: Shelf get() {
+        val p = place()
+        if (p.isEmpty()) return google
+        return ways.now?.takeIf { it.place == p }?.let(::open) ?: next?.shelf?.takeIf { it.place == p } ?: Shut(p)
+    }
+
+    // One for each way, so that what it has read back there is known everywhere.
+    private val opened = HashMap<Way, Dav>()
+    private val memory = File(app.noBackupFilesDir, "dav")
+    private fun seen(w: Way) = File(memory, MessageDigest.getInstance("SHA-256").digest("${w.address}\n${w.user}".toByteArray()).take(12).joinToString("") { "%02x".format(it) })
+    private fun open(w: Way): Dav = synchronized(opened) { opened.getOrPut(w) { memory.mkdirs(); dav(w, seen(w)) } }
+
+    /** A place the person is about to choose. Nothing is kept of it before the copy has begun there. */
+    class Next internal constructor(val shelf: Shelf, internal val way: Way?)
+    @Volatile var next: Next? = null
+        private set
+    /** Where the copy will lie when the person goes on, or lies. */
+    val goal: Shelf get() = next?.shelf ?: shelf
+
+    /** The place chosen is another one than the copy lies at now. */
+    val moves: Boolean get() = next.let { n -> n != null && (n.shelf.place != place() || n.way.let { w -> w != null && ways.now.let { it == null || it.address != w.address || it.user != w.user } }) }
+    /** The name and the address the person typed for the place, without the password. */
+    val typed: Way? get() = ways.now?.copy(word = "")
+    /** Right before the copy begins at another place: what this phone knows of the place of before says nothing about it. */
+    suspend fun turn(e: Engine) { if (moves) e.attic.forget() }
+
+    fun chooseGoogle() { next = if (place().isEmpty()) null else Next(google, null) }
+    fun choose(w: Way) { next = Next(open(w), w) }
+    fun chooseNothing() { next = null }
+
+    /** Whether this place does what is needed, asked with a small file. Nothing is kept. Throws what is wrong; [IllegalArgumentException]: not a safe address. */
+    suspend fun trial(w: Way): Shelf.Room? = open(w).trial(app.cacheDir)
+
+    /** The copy has begun at the place the person chose: from now on this phone gets in there by itself. How it got in at the place of before is forgotten. */
+    fun settle() {
+        val n = next ?: return
+        if (n.way != null) ways.keep(n.way) else ways.forget()
+        tidy(n.way)
+        next = null
+    }
+    private fun tidy(but: Way?) { memory.listFiles().orEmpty().forEach { if (but == null || it != seen(but)) it.delete() }; synchronized(opened) { opened.keys.retainAll { it == but } } }
+
+    /** No copy lies at a place other than Google's: nothing that would lead there is needed any more. */
+    fun clean() { ways.forget(); tidy(null); next = null }
+
+    /** The copy is switched off and stays where it is. The password for the place is forgotten, unless files lie nowhere but there: nobody could open them here any more. */
+    suspend fun leave(e: Engine) {
+        e.attic.end(null, erase = false)
+        if (e.settings.value.atticPlace.isNotEmpty() && e.attic.onlyThere().isEmpty()) part(e)
+    }
+
+    /** Nothing that leads to a cloud other than Google's stays on this phone. */
+    suspend fun part(e: Engine) {
+        if (e.settings.value.atticPlace.isEmpty()) return
+        ways.forget(); tidy(null)
+        e.attic.forget()
+        e.save { it.copy(atticPlace = "", atticMail = "") }
+    }
 
     private suspend fun pass(old: String?): String {
         if (old != null) grant.forget(old)
@@ -83,12 +152,18 @@ class Attics(private val app: Context, val grant: Grant, private val to: (suspen
         val full = e.attic.cloud().first()?.let { Space.nearly(it.used, it.all) } == true
         if (full == e.settings.value.atticFull) return
         e.save { it.copy(atticFull = full) }
-        val title = "Your Google Drive is nearly full"
+        val title = "Your ${cloudName(e.settings.value.atticPlace)} is nearly full"
         if (full) app.graph.notifier.let { it.show("drive", it.base(Notifier.QUIET, title, "Under Storage and data you see what takes the room, and can keep only what you sent.", shown = title)) }
     }
 
-    /** Whose Drive it is and how much room is left, when Google can be asked. */
-    suspend fun owner(e: Engine): Drive.Owner? = try { (shelf as? Drive)?.owner()?.also { o -> if (o.mail != e.settings.value.atticMail) e.save { it.copy(atticMail = o.mail) } } } catch (_: IOException) { null }
+    /** Whose place it is and how much room is left, when it can be asked. */
+    suspend fun owner(e: Engine): Drive.Owner? = try {
+        when (val s = shelf) {
+            is Drive -> s.owner()
+            is Dav -> s.room().let { r -> Drive.Owner(s.user, r?.used ?: 0, r?.all?.let { (it - r.used).coerceAtLeast(0) }) }
+            else -> null
+        }?.also { o -> if (o.mail != e.settings.value.atticMail) e.save { it.copy(atticMail = o.mail) } }
+    } catch (_: IOException) { null }
 
     companion object {
         /** Every few hours, while the copy is switched on. The chats go over any network, but over mobile data once a day only; photos and files wait for Wi-Fi unless the person allowed more. */
