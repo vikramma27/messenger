@@ -499,7 +499,7 @@ class MomentsTest {
         on.inCall = true; begin(); val wrong = ArrayList<String>(); val told = ArrayList<String>(); val dp = rule.density.density; var page = 0f
         for (n in listOf(2, 4)) for ((name, _, t) in called(n)) {
             on.people = n; on.grown.value = null; sit(t); val what = "$n in the call, $name"
-            val stage = box("stage"); val faces = box("call-room"); page = stage.right.coerceAtLeast(faces.right); val lying = faces.left > stage.left + 1
+            val stage = box("stage"); val faces = box("call-room"); page = stage.right.coerceAtLeast(faces.right); val lying = faces.left >= stage.right - 1
             val board = box("board-small"); val whole = rule.onNodeWithTag("board-small", useUnmergedTree = true).fetchSemanticsNode().size
             told += "$what: board ${whole.width / dp} x ${whole.height / dp} dp, seen ${board.height / dp}; faces ${faces.height / dp} dp; page ${page / dp}"
             if (!lying && whole.width < page * 0.55f) wrong += "$what: the board is ${whole.width / dp} dp wide on a page of ${page / dp}"

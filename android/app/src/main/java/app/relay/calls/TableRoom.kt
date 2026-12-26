@@ -323,9 +323,9 @@ private fun Tile(c: Call, s: Seat?, me: Me, card: RoomCard?, controls: Boolean, 
         val tight = apart && tileW < 170.dp // beside the button to hang up there is room for the name or for the time, not for both
         val narrow = tight && tileW < 140.dp // not even for the name: it stands above that button, or, on a low picture, only the sign of the seat is left
         val raised = narrow && tileH >= 150.dp
-        val bare = narrow && !raised && seat >= 0
+        val bare = seat >= 0 && (narrow && !raised || !controls && tileW < 60.dp) // beside a large face the others are too narrow for a name
         // On a low picture the plate has one line and at most a quarter of the height, so that mouth and chin stay free; the face stands higher by half of it.
-        val low = tileH < 140.dp && !slim && !narrow
+        val low = tileH < 140.dp && !slim && !narrow && !bare
         val plate = maxOf(tileH / 4, 18.dp)
         val lift = if (low && !controls) plate / 2 else 0.dp
         // Their mark, also under the film: until its first picture is there, the place is not empty. The tile has said the name already.
@@ -462,12 +462,15 @@ private fun androidx.compose.foundation.layout.BoxScope.LowPlate(
     // What stands on the plate beside the name, and what of the picture is left for it.
     val said = remember(now, note) { with(here) { ruler.measure(note, Type.meta, softWrap = false, maxLines = 1, density = now).size.width.toDp() } }
     val named = remember(now, text) { with(here) { ruler.measure(text, name.copy(fontSize = name.fontSize * least), softWrap = false, maxLines = 1, density = now).size.width.toDp() } }
-    val room = wide - 9.dp - (if (seat >= 0) mark + 4.dp else 4.dp) - if (muted) 16.dp else 0.dp
+    val plain = wide - 13.dp - if (muted) 16.dp else 0.dp
+    // Where even the name alone finds no room beside the sign, the sign goes up to the number.
+    val up = !controls && seat >= 0 && named > plain - mark && named <= plain
+    val room = if (seat >= 0 && !up) plain - mark else plain
     fun fits(free: Dp): Dp? = if (score != null) sizes.firstOrNull { number(it) <= free } else if (note.isNotEmpty() && said <= free) 0.dp else null
     val beside = fits(room - named - 7.dp)
     val has = score != null || note.isNotEmpty()
     val nameless = beside == null && has && controls && text == called && fits(room) != null
-    val above = if (beside == null && !controls && has) fits(across - 22.dp - if (flagged) 24.dp else 0.dp) else null
+    val above = if (beside == null && !controls && has) fits(across - 22.dp - (if (flagged) 24.dp else 0.dp) - if (up) mark + 4.dp else 0.dp) else null
     val tally = score?.let { app.relay.games.tallyOf(seat, it, color, fly = false) }
     val what: @Composable (Dp, Dp) -> Unit = { tall, left ->
         if (score != null) {
@@ -475,21 +478,23 @@ private fun androidx.compose.foundation.layout.BoxScope.LowPlate(
             app.relay.games.ScoreNumber(score, tally!!, if (active) Color.White else color, tall)
         } else Say(note, Type.meta, color = ink.copy(alpha = 0.9f), lines = 1)
     }
+    val sign: @Composable () -> Unit = { Box(Modifier.size(mark).clip(CircleShape).background(Color.White), Alignment.Center) { Mark(seat, mark * 0.65f) } }
     CompositionLocalProvider(LocalDensity provides now, LocalLetters provides scale) {
         Row(
             Modifier.align(Alignment.BottomStart).padding(5.dp).widthIn(max = wide).height(high).testTag("tile-plate").clip(Shape.s).background(ground)
                 .then(if (controls && !timed) Modifier.clickable(onClickLabel = "Open the call page", onClick = acts.page) else Modifier)
-                .padding(start = if (seat >= 0) 3.dp else 8.dp, end = 6.dp),
+                .padding(start = if (seat >= 0 && !up) 3.dp else 7.dp, end = 6.dp),
             Arrangement.spacedBy(4.dp), Alignment.CenterVertically,
         ) {
-            if (seat >= 0) Box(Modifier.size(mark).clip(CircleShape).background(Color.White), Alignment.Center) { Mark(seat, mark * 0.65f) }
+            if (seat >= 0 && !up) sign()
             if (!nameless) Whole(text, Type.labelSmall, Modifier.weight(1f, fill = false), ink, least)
             if (muted) Glyph(R.drawable.ic_mic_off, size = 12.dp, tint = ink, label = null)
             if (nameless) what(fits(room)!!, room) else if (beside != null) what(beside, room - named - 7.dp)
         }
-        if (corner && (above != null || more > 0)) Row(
+        if (corner && (above != null || more > 0 || up)) Row(
             Modifier.align(Alignment.TopEnd).padding(5.dp).height(high).clip(Shape.s).background(ground).padding(horizontal = 6.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically,
         ) {
+            if (up) sign()
             if (above != null) what(above, across - 22.dp - if (flagged) 24.dp else 0.dp)
             if (more > 0) Say("+$more", Type.meta, color = ink, lines = 1)
         }

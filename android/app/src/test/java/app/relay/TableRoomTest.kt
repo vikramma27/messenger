@@ -433,10 +433,11 @@ class TableRoomTest {
     /**
      * The faces are liked, but the game must stay easy to see: in a call the board is as wide as the phone where the phone is high enough, and
      * on a small one it still gets most of it. A face made large takes no more than a sixth of it, or the 28 dp in which the call's buttons still fit.
-     * [two]: any board while everybody at the table is in the call, [four]: with two more beside the call. A tray and a cloth of words are a little
-     * narrower than the board of a game, so they have [tray] and [cloth]; for the cards, whose table is no board, [cards].
+     * What is asked for is what each board has today, less three parts of a hundred: [Least.board] any square board, [Least.home] Homeward with its
+     * keys, [Least.tray] the cloths of Twofold, [Least.words] the words, [Least.cards] the cards; the second number with two more beside the call.
      */
-    private fun boardFirst(two: Float, four: Float, tray: Float = 0f, cloth: Float = 0f, cards: Float = 0f) {
+    private class Least(val board: Pair<Int, Int>, val home: Pair<Int, Int>, val tray: Pair<Int, Int>, val words: Pair<Int, Int>, val cards: Int)
+    private fun boardFirst(asked: Least) {
         acts = RoomActs(route = {})
         rule.setContent { Page() }
         val m = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>().resources.displayMetrics
@@ -454,8 +455,8 @@ class TableRoomTest {
             val large = side()
             shoot("board-$name-$scene-large")
             told += "$scene: board $plain dp, faces $face dp; beside a large face $large dp"
-            val least = when { t.kind == "words" -> cloth; t.kind == "vannam" -> cards; "four" in scene && people == 2 -> if (t.kind == "pairs") four * 0.95f else four; t.kind == "pairs" -> tray; else -> two }
-            assertTrue("$name $scene is asked for nothing", least > 0f)
+            val least = when (t.kind) { "words" -> asked.words; "vannam" -> asked.cards to 0; "ludo" -> asked.home; "pairs" -> asked.tray; else -> asked.board }.let { if (t.seats!!.size > 3 && people == 2) it.second else it.first }
+            assertTrue("$name $scene is asked for nothing", least > 0)
             if (plain < least) told += "TOO SMALL: $scene wants $least dp"
             if (large < minOf(plain * 0.82f, plain - 29f)) told += "TOO SMALL beside a large face: $scene"
             whole("$name $scene", 96f)
@@ -489,15 +490,15 @@ class TableRoomTest {
     @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun aLowPictureKeepsItsFaceWithTheLargestLetters() { letters = 2f; lowPlate() }
 
     @Config(qualifiers = "w384dp-h800dp-xhdpi")
-    @Test fun theBoardComesFirst() = boardFirst(364f, 330f, 339f, 300f, 250f)
+    @Test fun theBoardComesFirst() = boardFirst(Least(357 to 357, 357 to 357, 339 to 339, 350 to 331, 357))
     @Config(qualifiers = "w360dp-h640dp-xhdpi")
-    @Test fun theBoardComesFirstOnASmallPhone() = boardFirst(255f, 200f, 240f, 200f, 150f)
+    @Test fun theBoardComesFirstOnASmallPhone() = boardFirst(Least(320 to 273, 263 to 217, 315 to 275, 240 to 194, 320))
     @Config(qualifiers = "w320dp-h568dp-xhdpi")
-    @Test fun theBoardComesFirstOnTheSmallestPhone() = boardFirst(180f, 130f, 170f, 130f, 110f)
+    @Test fun theBoardComesFirstOnTheSmallestPhone() = boardFirst(Least(250 to 203, 194 to 147, 250 to 203, 170 to 124, 250))
     @Config(qualifiers = "w892dp-h412dp-xhdpi")
-    @Test fun theBoardComesFirstLyingDown() = boardFirst(270f, 270f, 260f, 250f, 250f)
+    @Test fun theBoardComesFirstLyingDown() = boardFirst(Least(320 to 320, 320 to 320, 320 to 320, 320 to 320, 320))
     @Config(qualifiers = "w412dp-h915dp-xxhdpi", fontScale = 1.3f)
-    @Test fun theBoardComesFirstWithLargeText() = boardFirst(380f, 330f, 360f, 300f, 250f)
+    @Test fun theBoardComesFirstWithLargeText() = boardFirst(Least(384 to 384, 384 to 384, 364 to 364, 384 to 384, 384))
 
     /** With the largest letters in a call "Computer 4", "Other piece" and "Move here" ended in dots, and on the smallest phone the board was as large as a stamp. */
     private fun noWordCut(name: String, least: Float, scale: Float = 2f) {

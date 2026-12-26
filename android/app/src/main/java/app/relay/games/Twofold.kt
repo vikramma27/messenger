@@ -452,7 +452,7 @@ fun Twofold(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
         val stageHigh = maxHeight - WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         val stageWide = maxWidth
         val low = lowStage(maxWidth, maxHeight) // there the banner of the end is lower
-        val shelf = shelfHeight(maxWidth, maxHeight, n, if (inCall) 0 else players.size, fs, density.fontScale, seatHigh, statusHigh)
+        val shelf = shelfHeight(maxWidth, maxHeight, n, if (inCall) 0 else players.size, fs, density.fontScale, seatHigh, statusHigh, inCall)
 
         Box(Modifier.fillMaxSize().onGloballyPositioned { root[0] = it }) {
             GameStage(
@@ -640,7 +640,7 @@ internal fun tallSeats(w: Dp, h: Dp, scale: Float) = (w >= 720.dp || w > h) && s
  * where they would get smaller than a finger wants them. [chips]: how many seats stand in the row above the tray. [seat], [line]: what one of
  * them and the line of news need for their letters: the largest letters need more than their share.
  */
-internal fun shelfHeight(w: Dp, h: Dp, n: Int, chips: Int, fs: Float, scale: Float, seat: Dp = 0.dp, line: Dp = 0.dp): Dp {
+internal fun shelfHeight(w: Dp, h: Dp, n: Int, chips: Int, fs: Float, scale: Float, seat: Dp = 0.dp, line: Dp = 0.dp, call: Boolean = false): Dp {
     val large = scale.coerceIn(1f, 1.6f)
     val wide = w >= 720.dp || w > h
     val across = if (wide) sideColumn(w) else w - 16.dp
@@ -652,7 +652,8 @@ internal fun shelfHeight(w: Dp, h: Dp, n: Int, chips: Int, fs: Float, scale: Flo
     if (wide) { val left = h - 32.dp - seats - news; return listOf(76.dp, 60.dp, 48.dp).firstOrNull { it * fs <= left } ?: 0.dp }
     fun cell(shelf: Dp) = TrayGeo.cell(w - 16.dp, h - 8.dp - seats - news - 12.dp - shelf * fs, n)
     val most = cell(0.dp)
-    return listOf(76.dp, 64.dp, 54.dp).firstOrNull { cell(it).let { x -> x >= 62.dp || x >= most - 0.5.dp } } ?: listOf(54.dp, 46.dp).firstOrNull { cell(it) >= 48.dp } ?: 0.dp
+    // In a call the faces have what is over: the shelf stays slim, else it would take the height from the cloths again.
+    return (if (call) listOf(54.dp) else listOf(76.dp, 64.dp, 54.dp)).firstOrNull { cell(it).let { x -> x >= 62.dp || x >= most - 0.5.dp } } ?: listOf(54.dp, 46.dp).firstOrNull { cell(it) >= 48.dp } ?: 0.dp
 }
 
 /** The tray itself: a frame of dark wood, honey-coloured boards inside, and the light of the lamp on them. Where a pair lay, its stitches stay. */
