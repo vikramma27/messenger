@@ -3,6 +3,7 @@ package app.relay.ui
 import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -56,7 +57,7 @@ fun GroupLinkSheet(group: String, onClose: () -> Unit) = Sheet(onClose) {
             Say("Whoever has the link can ask to join. Nobody is in before an admin lets them in.", Type.bodySmall, color = Ui.c.text2, align = TextAlign.Center)
             val app = stringResource(R.string.app_name)
             Button("Send the link", icon = R.drawable.ic_share) { c.startActivity(Intent.createChooser(invitation(x, app), null)) }
-            Row {
+            FlowRow(horizontalArrangement = Arrangement.Center) { // on a narrow phone the last one stands below, whole
                 Button("Copy", kind = Btn.TEXT) { copy(c, x.web(), true); a.say("Copied") }
                 Button("New link", kind = Btn.TEXT) { renew = true }
                 Button("Switch off", kind = Btn.TEXT) { stop = true }

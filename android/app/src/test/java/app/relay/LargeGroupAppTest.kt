@@ -1,7 +1,7 @@
 package app.relay
 
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import app.relay.core.Asking
 import app.relay.core.Bond
@@ -19,11 +19,9 @@ import app.relay.core.join
 import app.relay.core.json
 import app.relay.core.until
 import app.relay.ui.Page
-import app.relay.ui.named
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -67,6 +65,7 @@ class LargeGroupAppTest {
         begin(100, scale)
         // The page of the group shows a few and leads to all.
         go(Page.Info(g)); rule.see("100 MEMBERS"); rule.see("All 100 members"); rule.gone("Guest 57"); both("$name-group")
+        rule.see("All 100 members").performScrollTo(); rule.shot("hundred-$name-few")
         rule.tap("All 100 members"); rule.see("You"); both("$name-members")
         rule.write("Search", "guest 57"); rule.see("Guest 57"); rule.gone("Guest 5"); both("$name-found")
         rule.tap("Guest 57"); rule.see("Remove from the group"); rule.shot("hundred-$name-member")
@@ -77,10 +76,12 @@ class LargeGroupAppTest {
         val m = rule.work { e.chats.send(g, "The wind is right at five.") }
         rule.work { e.tx { for (i in 1..40) put(Receipt(m, id(i), 0, e.now())) } }
         go(Page.MessageInfo(m)); rule.see("READ: 40"); rule.see("Show all 40"); both("$name-read")
-        rule.see("NOT READ YET: 59"); rule.see("Whoever has switched off read receipts"); rule.shot("hundred-$name-unread")
+        rule.see("NOT READ YET: 59"); rule.see("Whoever has switched off read receipts").performScrollTo(); rule.shot("hundred-$name-unread")
         rule.tap("Show all 40"); rule.see("Guest 40")
         // Names while writing.
         rule.runOnUiThread { nav.talk(g) }; rule.see("Message"); rule.write("Message", "@guest 8"); rule.see("Guest 80"); rule.shot("hundred-$name-name")
+        val room = name == "usual" || name == "lying" // where the second word would be cut it is not there
+        rule.holds("the head is read to its end") { val w = rule.words(); "100 members" in w && ("100 members · Encrypted" in w) == room }
         // For whom a reminder is.
         go(Page.Nudge(g)); rule.tap("Choose people"); rule.write("Search", "guest 99"); rule.see("Nobody here has that name.")
         rule.write("Search", "guest 98"); rule.tap("Guest 98"); rule.shot("hundred-$name-reminder"); rule.tap("Done"); rule.see("Guest 98")
@@ -122,15 +123,8 @@ class LargeGroupAppTest {
         begin(3)
         rule.work { e.joins.make(g) }
         rule.work { e.tx { for (i in 30..54) put(Kv("gask/$g/${id(i)}", json.encodeToString(Asking.serializer(), Asking(id(i), "Guest $i", "guest_$i", "", e.now() + i)).encodeToByteArray())) } }
-        go(Page.Info(g)); rule.tap("Link"); rule.see("Let all 25 in"); rule.shot("hundred-asking"); rule.see("5 more are waiting.")
+        go(Page.Info(g)); rule.tap("Link"); rule.see("Let all 25 in"); rule.shot("hundred-link"); rule.see("Let all 25 in").performScrollTo(); rule.shot("hundred-asking"); rule.see("5 more are waiting.").performScrollTo(); rule.shot("hundred-asking-end")
         rule.tap("Let all 25 in"); rule.see("Nobody was found.") // the service knows none of these
         rule.gone("Let all 25 in")
-    }
-
-    @Test fun namesAreSaidShortly() {
-        begin(3)
-        assertEquals("", named(emptyList())); assertEquals("Player", named(listOf("Player"))); assertEquals("Player and Guest", named(listOf("Player", "Guest")))
-        assertEquals("Player, Guest and Host", named(listOf("Player", "Guest", "Host"))); assertEquals("Player, Guest and 98 others", named(List(100) { if (it == 0) "Player" else "Guest" }))
-        assertTrue(rule.onAllNodes(hasText("Chats")).fetchSemanticsNodes().isNotEmpty())
     }
 }

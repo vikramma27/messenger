@@ -3,6 +3,7 @@ package app.relay.ui
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -46,8 +47,11 @@ private fun Contact.fits(word: String) = word.isEmpty() || shown.contains(word, 
 internal fun MemberRow(p: Person2, me: String?, creator: String?, onClick: () -> Unit) =
     Row(Modifier.fillMaxWidth().clickable { if (p.contact.id != me) onClick() }.padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Avatar(p.contact.id, p.contact.shown, p.contact.avatar, 40.dp)
-        Column(Modifier.weight(1f)) { Say(if (p.contact.id == me) "You" else p.contact.shown, Type.titleSmall, lines = 1); if (p.contact.handle.isNotEmpty()) Say("@${p.contact.handle}", Type.bodySmall, color = Ui.c.text2, lines = 1) }
-        if (p.contact.id == creator) Say("Made the group", Type.caption, color = Ui.c.ink) else if (p.admin) Say("Admin", Type.caption, color = Ui.c.ink)
+        // With large letters what they are here stands under the name, so that neither is cut.
+        FlowRow(Modifier.weight(1f), Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.padding(end = 12.dp)) { Say(if (p.contact.id == me) "You" else p.contact.shown, Type.titleSmall, lines = 1); if (p.contact.handle.isNotEmpty()) Say("@${p.contact.handle}", Type.bodySmall, color = Ui.c.text2, lines = 1) }
+            if (p.contact.id == creator) Say("Made the group", Type.caption, color = Ui.c.ink) else if (p.admin) Say("Admin", Type.caption, color = Ui.c.ink)
+        }
     }
 
 /** What can be done with a member of the group [group]. */
