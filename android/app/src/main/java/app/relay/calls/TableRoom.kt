@@ -513,7 +513,7 @@ private fun androidx.compose.foundation.layout.BoxScope.LowPlate(
     val mark = if (seat >= 0) minOf(high - 4.dp, 20.dp) else 0.dp
     val probe = app.relay.games.digitsOf(20.dp); val score = card?.points
     fun number(h: Dp) = h * (app.relay.games.places(score!!) * probe.step / probe.high)
-    val sizes = listOf(24.dp, 20.dp, 17.dp, 15.dp, 13.dp).filter { it * 1.35f <= high }
+    val sizes = listOf(24.dp, 20.dp, 17.dp, 15.dp, 13.dp, 11.dp).filter { it * 1.35f <= high }
     // What stands on the plate beside the name, and what of the picture is left for it.
     val said = remember(now, note) { with(here) { ruler.measure(note, Type.meta, softWrap = false, maxLines = 1, density = now).size.width.toDp() } }
     val named = remember(now, text) { with(here) { ruler.measure(text, name.copy(fontSize = name.fontSize * least), softWrap = false, maxLines = 1, density = now).size.width.toDp() } }
@@ -526,7 +526,7 @@ private fun androidx.compose.foundation.layout.BoxScope.LowPlate(
     val beside = fits(room - named - 7.dp)
     val has = score != null || note.isNotEmpty()
     val nameless = beside == null && has && controls && text == called && fits(room) != null
-    val free = across - 16.dp - (if (flagged) 24.dp else 0.dp) - if (up) mark + 3.dp else 0.dp
+    val free = across - (if (bar) 14.dp else 16.dp) - (if (flagged) 24.dp else 0.dp) - if (up) mark + 3.dp else 0.dp
     val above = if (beside == null && !controls && has) fits(free) else null
     val tally = score?.let { app.relay.games.tallyOf(seat, it, color, fly = false) }
     val what: @Composable (Dp, Dp) -> Unit = { tall, left ->
