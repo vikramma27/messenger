@@ -37,7 +37,12 @@ class PasserTest {
     /** Whether a packet is lost: from whom, to whom, its kind. */
     @Volatile private var loses: (String, String, Byte) -> Boolean = { _, _, _ -> false }
 
-    private class Sent(val to: String, val bytes: ByteArray) { val kind get() = bytes[0] }
+    private class Sent(val to: String, val bytes: ByteArray) {
+        val kind get() = bytes[0]
+        /** Of a packet that is passed on: whom it names, and how large what is inside is. */
+        val name get() = String(bytes, 2, bytes[1].toInt())
+        val size get() = bytes.size - 2 - bytes[1]
+    }
 
     private inner class Phone(val name: String, own: () -> List<InetAddress>) : Passage.Host {
         val told = CopyOnWriteArrayList<Pair<String, InetSocketAddress?>>()
@@ -61,7 +66,7 @@ class PasserTest {
         fun at(who: String) = told.lastOrNull { it.first == who }?.second
         fun by(who: String) = passer.carried.value[who]
         fun count(to: String, kind: Byte) = sent.count { it.to == to && it.kind == kind }
-        fun carriedBytes(to: String) = sent.filter { it.to == to && it.kind == Passer.CARRY }.sumOf { it.bytes.size - 3 }
+        fun carriedBytes(to: String) = sent.filter { it.to == to && it.kind == Passer.CARRY }.sumOf { it.size }
         val passer = Passer(name, this, { clock.get() }, own)
     }
 
@@ -86,20 +91,20 @@ class PasserTest {
 
     private fun pair(a: String, b: String) = if (a < b) a to b else b to a
     private fun p(name: String) = phones.getValue(name)
-    private fun people(vararg names: String, own: () -> List<InetAddress> = { listOf(HOME) }) = names.forEach { phones[it] = Phone(it, own) }
+    private fun phone(vararg names: String, own: () -> List<InetAddress> = { listOf(HOME) }) = names.forEach { phones[it] = Phone(it, own) }
     private fun tie(vararg who: Pair<String, String>) = who.forEach { (a, b) -> lines += pair(a, b); p(a).passer.changed(b); p(b).passer.changed(a) }
     private fun cut(a: String, b: String) { lines -= pair(a, b); p(a).passer.changed(b); p(b).passer.changed(a) }
     /** Everything that is on its way arrives; the clock stands. */
     private fun calm(n: Int = 8) = repeat(n) { phones.values.forEach { it.passer.look() } }
     private fun later(ms: Long, step: Long = 250) { repeat((ms / step).toInt()) { clock.addAndGet(step); calm(3) }; calm() }
-    /** A and B, and others who reach both. */
-    private fun meet(vararg by: String) { people("A", "B", *by); by.forEach { tie("A" to it, "B" to it) }; calm() }
-    private fun seekBoth(a: String = "A", b: String = "B") { p(a).passer.seek(b); p(b).passer.seek(a); calm() }
+    /** Two who do not reach each other, and others who reach both. */
+    private fun meet(vararg by: String) { phone("Local", "Remote", *by); by.forEach { tie("Local" to it, "Remote" to it) }; calm() }
+    private fun seekBoth(a: String = "Local", b: String = "Remote") { p(a).passer.seek(b); p(b).passer.seek(a); calm() }
     private fun bytes(n: Int) = dice.nextBytes(n)
     private fun packet(kind: Byte, name: String, rest: ByteArray = ByteArray(0)): ByteBuffer = ByteBuffer.wrap(byteArrayOf(kind, name.length.toByte(), *name.toByteArray(), *rest))
 
     /** Both say something, and it arrives as it was. Each port only knows where WebRTC is after WebRTC has spoken to it. */
-    private fun exchange(a: Web, b: Web, x: String = "A", y: String = "B", sizes: List<Int> = listOf(1, 160, 1_200)) {
+    private fun exchange(a: Web, b: Web, x: String = "Local", y: String = "Remote", sizes: List<Int> = listOf(1, 160, 1_200)) {
         b.send(p(y).at(x), byteArrayOf(9)); a.send(p(x).at(y), byteArrayOf(8)); calm()
         a.empty(); b.empty()
         for (n in sizes) {
@@ -109,7 +114,7 @@ class PasserTest {
         }
     }
 
-    private fun carriedBy(who: String?) { assertEquals(who, p("A").by("B")); assertEquals(who, p("B").by("A")) }
+    private fun carriedBy(who: String?) { assertEquals(who, p("Local").by("Remote")); assertEquals(who, p("Remote").by("Local")) }
     private fun threads(n: Int, why: String) {
         fun now() = Thread.getAllStackTraces().keys.count { it.name == "passer" && it.isAlive }
         val end = System.nanoTime() + 5_000_000_000
@@ -121,62 +126,62 @@ class PasserTest {
     @After fun allIsGivenBack() { clear(); threads(0, "no thread is left over") }
 
     @Test fun whatOneSaysReachesTheOtherByteForByte() {
-        meet("H")
-        assertTrue("nobody has asked", p("H").passer.helping.value.isEmpty() && p("A").told.isEmpty())
+        meet("Host")
+        assertTrue("nobody has asked", p("Host").passer.helping.value.isEmpty() && p("Local").told.isEmpty())
         seekBoth()
-        carriedBy("H")
-        assertEquals(setOf("A" to "B"), p("H").passer.helping.value)
+        carriedBy("Host")
+        assertEquals(setOf("Local" to "Remote"), p("Host").passer.helping.value)
         val a = Web(); val b = Web()
         exchange(a, b, sizes = List(60) { listOf(1, 20, 160, 1_199, 1_400)[it % 5] })
-        assertEquals("it comes from the port that WebRTC was given", p("B").at("A"), b.from)
-        assertEquals("one port, told once", 1, p("A").told.size)
-        assertTrue("all of it went over the third phone", p("A").sent.none { it.to == "B" } && p("B").sent.none { it.to == "A" })
-        assertTrue("it says who it is from", p("H").sent.filter { it.to == "B" && it.kind == Passer.CARRY }.all { it.bytes[2] == 'A'.code.toByte() })
-        p("A").passer.seek("B"); calm()
-        assertEquals("asking twice changes nothing", 1, p("A").told.size)
+        assertEquals("it comes from the port that WebRTC was given", p("Remote").at("Local"), b.from)
+        assertEquals("one port, told once", 1, p("Local").told.size)
+        assertTrue("all of it went over the third phone", p("Local").sent.none { it.to == "Remote" } && p("Remote").sent.none { it.to == "Local" })
+        assertTrue("it says who it is from", p("Host").sent.filter { it.to == "Remote" && it.kind == Passer.CARRY }.all { it.name == "Local" })
+        p("Local").passer.seek("Remote"); calm()
+        assertEquals("asking twice changes nothing", 1, p("Local").told.size)
     }
 
     @Test fun lostQuestionsAreAskedAgain() {
         val n = ConcurrentHashMap<String, Int>()
         loses = { a, b, kind -> n.merge("$a $b $kind", 1) { x, y -> x + y }!! <= 2 } // the first two of every kind on every line
-        meet("H")
+        meet("Host")
         later(8_000)
         seekBoth()
         carriedBy(null)
         later(5_000)
-        carriedBy("H")
+        carriedBy("Host")
         loses = { _, _, _ -> false }
         exchange(Web(), Web())
     }
 
     @Test fun aLineThatLosesEveryThirdPacketIsEnough() {
         val luck = Random(3)
-        meet("H"); seekBoth()
+        meet("Host"); seekBoth()
         val a = Web(); val b = Web()
         exchange(a, b)
         loses = { _, _, _ -> synchronized(luck) { luck.nextInt(3) == 0 } }
-        repeat(240) { repeat(3) { a.send(p("A").at("B"), bytes(100)); b.send(p("B").at("A"), bytes(100)) }; later(250) }
-        assertEquals("the way stayed for a minute", 1, p("A").told.size)
-        assertEquals(1, p("B").told.size)
-        carriedBy("H")
+        repeat(240) { repeat(3) { a.send(p("Local").at("Remote"), bytes(100)); b.send(p("Remote").at("Local"), bytes(100)) }; later(250) }
+        assertEquals("the way stayed for a minute", 1, p("Local").told.size)
+        assertEquals(1, p("Remote").told.size)
+        carriedBy("Host")
     }
 
     @Test fun withoutAnAnswerItIsAskedLessAndLess() {
-        meet("H")
-        p("H").mute = true
+        meet("Host")
+        p("Host").mute = true
         seekBoth()
         later(600_000, 500)
-        assertTrue(p("A").told.isEmpty())
-        val n = p("A").count("H", Passer.ASK)
+        assertTrue(p("Local").told.isEmpty())
+        val n = p("Local").count("Host", Passer.ASK)
         assertTrue("$n questions in ten minutes", n in 20..70)
     }
 
     @Test fun bothSeekAtOnceAndMeetAtTheSamePhone() {
-        val all = listOf("H1", "H2", "H3", "H4", "H5"); val used = HashSet<String>()
+        val all = listOf("Host1", "Host2", "Host3", "Host4", "Host5"); val used = HashSet<String>()
         for (n in 1..12) {
-            val x = "A$n"; val y = "B$n"
+            val x = "Local$n"; val y = "Remote$n"
             phone(x, y, *all.toTypedArray())
-            for (h in all) { val which = if (h == "H${n % 5 + 1}") 0 else dice.nextInt(3); if (which != 1) tie(x to h); if (which != 2) tie(y to h) } // some reach only one of the two
+            for (h in all) { val which = if (h == "Host${n % 5 + 1}") 0 else dice.nextInt(3); if (which != 1) tie(x to h); if (which != 2) tie(y to h) } // some reach only one of the two
             calm()
             val go = CountDownLatch(1)
             listOf(thread { go.await(); p(x).passer.seek(y) }, thread { go.await(); p(y).passer.seek(x) }).also { go.countDown() }.forEach { it.join() }
@@ -193,236 +198,236 @@ class PasserTest {
     }
 
     @Test fun oneWaitsUntilTheOtherSeeksToo() {
-        meet("H")
-        p("A").passer.seek("B")
+        meet("Host")
+        p("Local").passer.seek("Remote")
         later(20_000)
-        assertTrue("nobody is helped against their will", p("A").told.isEmpty() && p("B").told.isEmpty() && p("H").passer.helping.value.isEmpty())
-        p("B").passer.seek("A")
+        assertTrue("nobody is helped against their will", p("Local").told.isEmpty() && p("Remote").told.isEmpty() && p("Host").passer.helping.value.isEmpty())
+        p("Remote").passer.seek("Local")
         later(500)
-        carriedBy("H")
+        carriedBy("Host")
     }
 
     @Test fun whenWhoPassesOnLeavesTheNextTakesOver() {
-        meet("H1", "H2"); seekBoth()
+        meet("Host1", "Host2"); seekBoth()
         val a = Web(); val b = Web()
         exchange(a, b)
-        val first = p("A").by("B")!!; val next = if (first == "H1") "H2" else "H1"
-        val at = p("A").at("B")
-        cut("A", first); cut("B", first); calm()
+        val first = p("Local").by("Remote")!!; val next = if (first == "Host1") "Host2" else "Host1"
+        val at = p("Local").at("Remote")
+        cut("Local", first); cut("Remote", first); calm()
         carriedBy(next)
         assertTrue(p(first).passer.helping.value.isEmpty())
         exchange(a, b)
-        assertEquals("WebRTC keeps its port", 1, p("A").told.size)
-        cut("A", next); cut("B", next); calm()
+        assertEquals("WebRTC keeps its port", 1, p("Local").told.size)
+        cut("Local", next); cut("Remote", next); calm()
         carriedBy(null)
-        assertEquals("somebody else may come", at, p("A").at("B"))
+        assertEquals("somebody else may come", at, p("Local").at("Remote"))
         later(7_000)
-        assertNull("nobody came", p("A").at("B"))
+        assertNull("nobody came", p("Local").at("Remote"))
         DatagramSocket(at!!.port, HOME).close()
     }
 
     @Test fun whenWhoPassesOnFallsSilentTheNextTakesOver() {
-        meet("H1", "H2"); seekBoth()
+        meet("Host1", "Host2"); seekBoth()
         val a = Web(); val b = Web()
         exchange(a, b)
-        val first = p("A").by("B")!!; val next = if (first == "H1") "H2" else "H1"
+        val first = p("Local").by("Remote")!!; val next = if (first == "Host1") "Host2" else "Host1"
         loses = { from, to, _ -> from == first || to == first }
         later(6_000)
         carriedBy(next)
         exchange(a, b)
-        assertEquals(1, p("A").told.size)
+        assertEquals(1, p("Local").told.size)
         later(2_000)
         assertTrue("who hears nobody any more helps nobody", p(first).passer.helping.value.isEmpty())
     }
 
     @Test fun whenOnlyOneOfTheTwoLosesItBothMove() {
-        meet("H1", "H2"); seekBoth()
-        val first = p("A").by("B")!!; val next = if (first == "H1") "H2" else "H1"
-        loses = { from, to, _ -> pair(from, to) == pair("B", first) }
+        meet("Host1", "Host2"); seekBoth()
+        val first = p("Local").by("Remote")!!; val next = if (first == "Host1") "Host2" else "Host1"
+        loses = { from, to, _ -> pair(from, to) == pair("Remote", first) }
         later(12_000)
         carriedBy(next)
         exchange(Web(), Web())
     }
 
     @Test fun whoDoesNotWantToIsNotUsed() {
-        meet("H")
-        p("H").wants = false
+        meet("Host")
+        p("Host").wants = false
         seekBoth(); later(20_000)
-        assertTrue(p("A").told.isEmpty() && p("B").told.isEmpty())
-        assertEquals(0, p("H").count("B", Passer.YES))
-        assertTrue("asked again, but not all the time", p("A").count("H", Passer.ASK) in 2..5)
-        p("H").wants = true
+        assertTrue(p("Local").told.isEmpty() && p("Remote").told.isEmpty())
+        assertEquals(0, p("Host").count("Remote", Passer.YES))
+        assertTrue("asked again, but not all the time", p("Local").count("Host", Passer.ASK) in 2..5)
+        p("Host").wants = true
         later(70_000)
-        carriedBy("H")
+        carriedBy("Host")
     }
 
     @Test fun whoNoLongerWantsToSaysSoToBoth() {
-        meet("H1", "H2"); seekBoth()
+        meet("Host1", "Host2"); seekBoth()
         val a = Web(); val b = Web()
         exchange(a, b)
-        val first = p("A").by("B")!!; val next = if (first == "H1") "H2" else "H1"
+        val first = p("Local").by("Remote")!!; val next = if (first == "Host1") "Host2" else "Host1"
         p(first).wants = false
         later(1_500)
-        assertEquals(1, p(first).count("A", Passer.BYE)); assertEquals(1, p(first).count("B", Passer.BYE))
+        assertEquals(1, p(first).count("Local", Passer.BYE)); assertEquals(1, p(first).count("Remote", Passer.BYE))
         assertTrue(p(first).passer.helping.value.isEmpty())
         carriedBy(next)
-        val before = p(first).count("B", Passer.CARRY)
+        val before = p(first).count("Remote", Passer.CARRY)
         exchange(a, b)
-        assertEquals("nothing goes through it any more", before, p(first).count("B", Passer.CARRY))
+        assertEquals("nothing goes through it any more", before, p(first).count("Remote", Passer.CARRY))
     }
 
     @Test fun withNobodyWhoReachesBothThereIsNoWay() {
-        people("A", "B", "H1", "H2")
-        tie("A" to "H1", "B" to "H2", "H1" to "H2")
+        phone("Local", "Remote", "Host1", "Host2")
+        tie("Local" to "Host1", "Remote" to "Host2", "Host1" to "Host2")
         calm(); seekBoth(); later(30_000)
-        assertTrue(p("A").told.isEmpty() && p("B").told.isEmpty())
+        assertTrue(p("Local").told.isEmpty() && p("Remote").told.isEmpty())
         assertTrue("nothing is passed on twice", phones.values.all { it.passer.helping.value.isEmpty() })
-        tie("B" to "H1"); later(500)
-        carriedBy("H1")
+        tie("Remote" to "Host1"); later(500)
+        carriedBy("Host1")
     }
 
     @Test fun whoIsReachedThroughSomebodyIsNotReached() {
-        people("A", "B", "C", "H")
-        tie("A" to "H", "B" to "H", "A" to "C")
+        phone("Local", "Remote", "Contact", "Host")
+        tie("Local" to "Host", "Remote" to "Host", "Local" to "Contact")
         calm(); seekBoth(); calm()
-        carriedBy("H")
-        tie("A" to "B") // their connection stands now, through H
-        calm(); seekBoth("C", "B"); later(20_000)
-        assertTrue("A passes nothing on to somebody it only reaches through H", p("A").passer.helping.value.isEmpty() && p("C").told.isEmpty())
-        assertTrue("and says nothing on that way", p("A").sent.none { it.to == "B" })
-        p("A").passer.drop("B"); p("B").passer.drop("A") // now they reach each other by themselves
+        carriedBy("Host")
+        tie("Local" to "Remote") // their connection stands now, through the third phone
+        calm(); seekBoth("Contact", "Remote"); later(20_000)
+        assertTrue("nothing is passed on to somebody who is only reached through a third phone", p("Local").passer.helping.value.isEmpty() && p("Contact").told.isEmpty())
+        assertTrue("and says nothing on that way", p("Local").sent.none { it.to == "Remote" })
+        p("Local").passer.drop("Remote"); p("Remote").passer.drop("Local") // now they reach each other by themselves
         later(70_000)
-        assertEquals("A", p("C").by("B")); assertEquals("A", p("B").by("C"))
-        assertTrue(p("H").passer.helping.value.isEmpty())
+        assertEquals("Local", p("Contact").by("Remote")); assertEquals("Local", p("Remote").by("Contact"))
+        assertTrue(p("Host").passer.helping.value.isEmpty())
     }
 
     /** Three times as much as fits, for twenty seconds, in both directions at once. */
     @Test fun theLimitHoldsInEachDirection() {
-        meet("H"); seekBoth()
+        meet("Host"); seekBoth()
         repeat(80) {
-            repeat(28) { p("H").passer.arrived("A", packet(Passer.CARRY, "B", ByteArray(1_000))); p("H").passer.arrived("B", packet(Passer.CARRY, "A", ByteArray(1_000))) }
+            repeat(28) { p("Host").passer.arrived("Local", packet(Passer.CARRY, "Remote", ByteArray(1_000))); p("Host").passer.arrived("Remote", packet(Passer.CARRY, "Local", ByteArray(1_000))) }
             later(250)
         }
-        for (to in listOf("A", "B")) { val n = p("H").carriedBytes(to); assertTrue("$n bytes to $to", n in Passer.RATE * 18..Passer.RATE * 21) }
+        for (to in listOf("Local", "Remote")) { val n = p("Host").carriedBytes(to); assertTrue("$n bytes to $to", n in Passer.RATE * 18..Passer.RATE * 21) }
     }
 
     @Test fun whenItIsTooMuchTheVoiceGoesFirst() {
-        meet("H"); seekBoth()
+        meet("Host"); seekBoth()
         repeat(80) {
-            repeat(12) { repeat(2) { p("H").passer.arrived("A", packet(Passer.CARRY, "B", ByteArray(1_100))) }; p("H").passer.arrived("A", packet(Passer.CARRY, "B", ByteArray(160))) }
+            repeat(12) { repeat(2) { p("Host").passer.arrived("Local", packet(Passer.CARRY, "Remote", ByteArray(1_100))) }; p("Host").passer.arrived("Local", packet(Passer.CARRY, "Remote", ByteArray(160))) }
             later(250)
         }
-        assertEquals("every packet of the voice", 80 * 12, p("H").sent.count { it.to == "B" && it.bytes.size == 163 })
-        assertTrue(p("H").carriedBytes("B") <= Passer.RATE * 21)
+        assertEquals("every packet of the voice", 80 * 12, p("Host").sent.count { it.to == "Remote" && it.kind == Passer.CARRY && it.size == 160 })
+        assertTrue(p("Host").carriedBytes("Remote") <= Passer.RATE * 21)
     }
 
     @Test fun onePhoneHelpsTwoPairsAndNotAThird() {
-        people("A", "B", "C", "D", "E", "F", "H")
-        for (x in listOf("A", "B", "C", "D", "E", "F")) tie(x to "H")
-        calm(); seekBoth(); seekBoth("C", "D"); seekBoth("E", "F"); later(3_000)
-        assertEquals(setOf("A" to "B", "C" to "D"), p("H").passer.helping.value)
-        assertTrue("they are told", p("H").count("E", Passer.NO) > 0 && p("H").count("F", Passer.NO) > 0)
-        assertTrue(p("E").told.isEmpty() && p("F").told.isEmpty())
-        exchange(Web(), Web()); exchange(Web(), Web(), "C", "D")
-        p("A").passer.drop("B"); p("B").passer.drop("A")
+        phone("Local", "Remote", "Contact", "Guest", "Player", "Sender", "Host")
+        for (x in listOf("Local", "Remote", "Contact", "Guest", "Player", "Sender")) tie(x to "Host")
+        calm(); seekBoth(); seekBoth("Contact", "Guest"); seekBoth("Player", "Sender"); later(3_000)
+        assertEquals(setOf("Local" to "Remote", "Contact" to "Guest"), p("Host").passer.helping.value)
+        assertTrue("they are told", p("Host").count("Player", Passer.NO) > 0 && p("Host").count("Sender", Passer.NO) > 0)
+        assertTrue(p("Player").told.isEmpty() && p("Sender").told.isEmpty())
+        exchange(Web(), Web()); exchange(Web(), Web(), "Contact", "Guest")
+        p("Local").passer.drop("Remote"); p("Remote").passer.drop("Local")
         later(30_000)
-        assertEquals("the place is free again", setOf("C" to "D", "E" to "F"), p("H").passer.helping.value)
+        assertEquals("the place is free again", setOf("Contact" to "Guest", "Player" to "Sender"), p("Host").passer.helping.value)
     }
 
     @Test fun brokenAndForgedPacketsChangeNothing() {
-        meet("H"); people("C"); tie("C" to "H", "C" to "B"); calm(); seekBoth()
+        meet("Host"); phone("Contact"); tie("Contact" to "Host", "Contact" to "Remote"); calm(); seekBoth()
         val a = Web(); val b = Web()
         exchange(a, b)
         repeat(3_000) { i ->
-            p("H").passer.arrived(if (i % 2 == 0) "A" else "C", ByteBuffer.wrap(bytes(dice.nextInt(3_000))))
+            p("Host").passer.arrived(if (i % 2 == 0) "Local" else "Contact", ByteBuffer.wrap(bytes(dice.nextInt(3_000))))
             if (i % 100 == 0) calm(1)
         }
-        for (kind in 0..9) for (rest in listOf(byteArrayOf(), byteArrayOf(0), byteArrayOf(1), byteArrayOf(1, 90), byteArrayOf(100, 65), byteArrayOf(-1, 65))) p("B").passer.arrived("H", ByteBuffer.wrap(byteArrayOf(kind.toByte(), *rest)))
+        for (kind in 0..9) for (rest in listOf(byteArrayOf(), byteArrayOf(0), byteArrayOf(1), byteArrayOf(1, 90), byteArrayOf(100, 65), byteArrayOf(-1, 65))) p("Remote").passer.arrived("Host", ByteBuffer.wrap(byteArrayOf(kind.toByte(), *rest)))
         calm()
-        carriedBy("H")
-        val before = p("H").count("B", Passer.CARRY)
+        carriedBy("Host")
+        val before = p("Host").count("Remote", Passer.CARRY)
         val junk = bytes(50)
-        p("H").passer.arrived("C", packet(Passer.CARRY, "B", junk)) // C and B have asked for nothing
-        p("H").passer.arrived("C", packet(Passer.BYE, "B"))
-        p("B").passer.arrived("C", packet(Passer.CARRY, "A", junk)) // not from whom B is helped by
-        p("B").passer.arrived("C", packet(Passer.BYE, "A"))
-        p("B").passer.arrived("C", packet(Passer.YES, "A", byteArrayOf(1)))
-        p("B").passer.arrived("H", packet(Passer.CARRY, "A", ByteArray(1_401)))
+        p("Host").passer.arrived("Contact", packet(Passer.CARRY, "Remote", junk)) // these two have asked for nothing
+        p("Host").passer.arrived("Contact", packet(Passer.BYE, "Remote"))
+        p("Remote").passer.arrived("Contact", packet(Passer.CARRY, "Local", junk)) // not from the one who helps
+        p("Remote").passer.arrived("Contact", packet(Passer.BYE, "Local"))
+        p("Remote").passer.arrived("Contact", packet(Passer.YES, "Local", byteArrayOf(1)))
+        p("Remote").passer.arrived("Host", packet(Passer.CARRY, "Local", ByteArray(1_401)))
         calm()
-        assertEquals(before, p("H").count("B", Passer.CARRY))
+        assertEquals(before, p("Host").count("Remote", Passer.CARRY))
         assertEquals("nothing of it reaches WebRTC", 0, b.empty())
-        a.send(p("A").at("B"), ByteArray(1_401)); calm()
+        a.send(p("Local").at("Remote"), ByteArray(1_401)); calm()
         assertEquals("too large", 0, b.empty())
-        carriedBy("H")
+        carriedBy("Host")
         exchange(a, b)
     }
 
     @Test fun whoIsNotInTheCallIsNeverServed() {
-        people("A", "H", "X")
-        tie("A" to "H")
-        lines += pair("H", "X") // H could be reached, but the call has never named X
-        p("X").passer.changed("H"); p("X").passer.seek("A"); p("A").passer.seek("X")
-        p("H").passer.arrived("X", packet(Passer.ASK, "A"))
+        phone("Local", "Host", "Stranger")
+        tie("Local" to "Host")
+        lines += pair("Host", "Stranger") // could be reached, but the call has never named them
+        p("Stranger").passer.changed("Host"); p("Stranger").passer.seek("Local"); p("Local").passer.seek("Stranger")
+        p("Host").passer.arrived("Stranger", packet(Passer.ASK, "Local"))
         later(20_000)
-        assertTrue("X gets no word", p("H").sent.none { it.to == "X" })
-        assertTrue("and nobody a way to X", p("H").count("A", Passer.NO) > 0 && p("A").told.isEmpty() && p("X").told.isEmpty())
-        assertTrue(p("H").passer.helping.value.isEmpty())
+        assertTrue("a stranger gets no word", p("Host").sent.none { it.to == "Stranger" })
+        assertTrue("and nobody a way to them", p("Host").count("Local", Passer.NO) > 0 && p("Local").told.isEmpty() && p("Stranger").told.isEmpty())
+        assertTrue(p("Host").passer.helping.value.isEmpty())
     }
 
     @Test fun aPacketFromAnotherAddressIsDropped() {
-        meet("H"); seekBoth()
+        meet("Host"); seekBoth()
         val a = Web(); val b = Web(); val other = Web(STRANGER)
         exchange(a, b)
-        val before = p("A").count("H", Passer.CARRY)
-        repeat(20) { other.send(p("A").at("B"), bytes(200)) }
+        val before = p("Local").count("Host", Passer.CARRY)
+        repeat(20) { other.send(p("Local").at("Remote"), bytes(200)) }
         calm()
-        assertEquals("nothing of it goes on", before, p("A").count("H", Passer.CARRY))
+        assertEquals("nothing of it goes on", before, p("Local").count("Host", Passer.CARRY))
         assertEquals(0, b.empty())
         exchange(a, b)
         assertEquals("and nothing goes there", 0, other.empty())
     }
 
     @Test fun anAnswerGoesToThePortThatAsked() {
-        people("A") { listOf(HOME, SECOND) }; people("B", "H"); tie("A" to "H", "B" to "H"); calm(); seekBoth()
+        phone("Local") { listOf(HOME, SECOND) }; phone("Remote", "Host"); tie("Local" to "Host", "Remote" to "Host"); calm(); seekBoth()
         val a1 = Web(HOME); val a2 = Web(SECOND); val b = Web()
         fun words(kind: Int, id: Long): ByteArray = ByteBuffer.allocate(20).putShort(kind.toShort()).putShort(0).putInt(0x2112A442).putInt(5).putLong(id).array()
         exchange(a1, b)
-        a1.send(p("A").at("B"), words(1, 11)); a2.send(p("A").at("B"), words(1, 22))
+        a1.send(p("Local").at("Remote"), words(1, 11)); a2.send(p("Local").at("Remote"), words(1, 22))
         b.next(); b.next()
-        b.send(p("B").at("A"), words(0x101, 22)); b.send(p("B").at("A"), words(0x101, 11))
+        b.send(p("Remote").at("Local"), words(0x101, 22)); b.send(p("Remote").at("Local"), words(0x101, 11))
         assertArrayEquals(words(0x101, 11), a1.next()); assertArrayEquals(words(0x101, 22), a2.next())
-        a2.send(p("A").at("B"), bytes(100)); b.next() // the sound comes from the second network now
-        val back = bytes(100); b.send(p("B").at("A"), back)
+        a2.send(p("Local").at("Remote"), bytes(100)); b.next() // the sound comes from the second network now
+        val back = bytes(100); b.send(p("Remote").at("Local"), back)
         assertArrayEquals(back, a2.next())
         assertEquals("each only got its own", 0, a1.empty())
     }
 
     @Test fun thePortFollowsTheNetwork() {
         var mine = listOf(HOME)
-        people("A") { mine }; people("B", "H"); tie("A" to "H", "B" to "H"); calm(); seekBoth()
+        phone("Local") { mine }; phone("Remote", "Host"); tie("Local" to "Host", "Remote" to "Host"); calm(); seekBoth()
         val a = Web(); val b = Web()
         exchange(a, b)
-        val at = p("A").at("B")!!
+        val at = p("Local").at("Remote")!!
         mine = listOf(SECOND); later(2_500)
-        assertEquals(SECOND, p("A").at("B")!!.address)
+        assertEquals(SECOND, p("Local").at("Remote")!!.address)
         DatagramSocket(at.port, HOME).close() // the old one is given back
         exchange(Web(SECOND), b)
         mine = emptyList(); later(2_500)
-        assertNull("no address at all", p("A").at("B")); assertNull(p("A").by("B"))
+        assertNull("no address at all", p("Local").at("Remote")); assertNull(p("Local").by("Remote"))
         mine = listOf(HOME); later(2_500)
-        assertEquals(HOME, p("A").at("B")!!.address)
+        assertEquals(HOME, p("Local").at("Remote")!!.address)
         exchange(a, b)
-        assertEquals("the other end noticed nothing", 1, p("B").told.size)
+        assertEquals("the other end noticed nothing", 1, p("Remote").told.size)
     }
 
     @Test fun aPhoneWithoutAnAddressSaysSo() {
         var mine: List<InetAddress>? = emptyList()
-        people("A") { mine ?: error("Android does not say it") }; people("B", "H"); tie("A" to "H", "B" to "H"); calm(); seekBoth(); later(5_000)
-        assertEquals(listOf<Pair<String, InetSocketAddress?>>("B" to null), p("A").told.toList())
+        phone("Local") { mine ?: error("Android does not say it") }; phone("Remote", "Host"); tie("Local" to "Host", "Remote" to "Host"); calm(); seekBoth(); later(5_000)
+        assertEquals(listOf<Pair<String, InetSocketAddress?>>("Remote" to null), p("Local").told.toList())
         mine = null; later(5_000)
-        assertEquals(1, p("A").told.size)
+        assertEquals(1, p("Local").told.size)
         mine = listOf(HOME); later(2_500)
-        assertNotNull(p("A").at("B"))
+        assertNotNull(p("Local").at("Remote"))
         exchange(Web(), Web())
     }
 
@@ -431,104 +436,104 @@ class PasserTest {
         assertTrue("$all", all.none { it.isLoopbackAddress || it.isLinkLocalAddress || it.isAnyLocalAddress })
         assertEquals("the older kind first", all.sortedBy { it !is Inet4Address }, all)
         assumeTrue("a computer with a network", all.isNotEmpty())
-        people("A", "B", "H") { ownAddresses() }; tie("A" to "H", "B" to "H"); calm(); seekBoth()
-        val at = p("A").at("B")!!.address
+        phone("Local", "Remote", "Host") { ownAddresses() }; tie("Local" to "Host", "Remote" to "Host"); calm(); seekBoth()
+        val at = p("Local").at("Remote")!!.address
         assertTrue(at in all)
         exchange(Web(at), Web(at))
     }
 
     @Test fun whenWebrtcIsNotHeardTheOtherKindOfAddressIsTried() {
         assumeTrue("a computer with both kinds", runCatching { DatagramSocket(0, SIX).close() }.isSuccess)
-        people("A") { listOf(HOME, SIX) }; people("B", "H"); tie("A" to "H", "B" to "H"); calm(); seekBoth()
-        assertEquals(HOME, p("A").at("B")!!.address)
+        phone("Local") { listOf(HOME, SIX) }; phone("Remote", "Host"); tie("Local" to "Host", "Remote" to "Host"); calm(); seekBoth()
+        assertEquals(HOME, p("Local").at("Remote")!!.address)
         later(11_000)
-        assertEquals(SIX, p("A").at("B")!!.address)
+        assertEquals(SIX, p("Local").at("Remote")!!.address)
         exchange(Web(SIX), Web())
         later(60_000)
-        assertEquals("heard there it stays", 2, p("A").told.size)
+        assertEquals("heard there it stays", 2, p("Local").told.size)
     }
 
     @Test fun anOlderAppIsNotPestered() {
-        people("A", "B", "H"); p("H").mute = true
-        tie("A" to "H", "B" to "H")
+        phone("Local", "Remote", "Host"); p("Host").mute = true
+        tie("Local" to "Host", "Remote" to "Host")
         later(600_000, 1_000)
-        assertTrue("${p("A").sent.size} hellos", p("A").sent.size in 5..7)
+        assertTrue("${p("Local").sent.size} hellos", p("Local").sent.size in 5..7)
         seekBoth(); later(600_000, 1_000)
-        assertTrue("it is asked for nothing", p("A").sent.all { it.kind == Passer.HELLO } && p("A").sent.size <= 14)
-        assertTrue(p("A").told.isEmpty())
+        assertTrue("it is asked for nothing", p("Local").sent.all { it.kind == Passer.HELLO } && p("Local").sent.size <= 14)
+        assertTrue(p("Local").told.isEmpty())
     }
 
     @Test fun whoIsDroppedCanBeSoughtAgain() {
-        meet("H"); seekBoth()
+        meet("Host"); seekBoth()
         val a = Web(); val b = Web()
         exchange(a, b)
-        val at = p("A").at("B")!!
-        p("A").passer.drop("B"); calm()
-        assertNull(p("A").at("B")); carriedBy(null)
-        assertTrue(p("H").passer.helping.value.isEmpty())
+        val at = p("Local").at("Remote")!!
+        p("Local").passer.drop("Remote"); calm()
+        assertNull(p("Local").at("Remote")); carriedBy(null)
+        assertTrue(p("Host").passer.helping.value.isEmpty())
         DatagramSocket(at.port, HOME).close()
-        p("A").passer.drop("B"); p("A").passer.seek("B"); later(500)
-        carriedBy("H")
-        assertNotEquals(null, p("A").at("B"))
+        p("Local").passer.drop("Remote"); p("Local").passer.seek("Remote"); later(500)
+        carriedBy("Host")
+        assertNotEquals(null, p("Local").at("Remote"))
         exchange(a, b)
-        p("A").passer.drop("B"); p("A").passer.seek("B"); later(500) // in one breath: a new connection needs to be told again
-        assertEquals(listOf(true, false, true, false, true), p("A").told.map { it.second != null })
+        p("Local").passer.drop("Remote"); p("Local").passer.seek("Remote"); later(500) // in one breath: a new connection needs to be told again
+        assertEquals(listOf(true, false, true, false, true), p("Local").told.map { it.second != null })
     }
 
     @Test fun namesThatCannotBeAreIgnored() {
-        people("A", "B"); tie("A" to "B"); calm()
-        val before = p("A").sent.size
-        for (x in listOf("A", "", "x".repeat(101))) { p("A").passer.seek(x); p("A").passer.changed(x); p("A").passer.drop(x) }
+        phone("Local", "Remote"); tie("Local" to "Remote"); calm()
+        val before = p("Local").sent.size
+        for (x in listOf("Local", "", "x".repeat(101))) { p("Local").passer.seek(x); p("Local").passer.changed(x); p("Local").passer.drop(x) }
         later(5_000)
-        assertEquals(before, p("A").sent.size)
-        assertTrue(p("A").told.isEmpty())
+        assertEquals(before, p("Local").sent.size)
+        assertTrue(p("Local").told.isEmpty())
     }
 
     @Test fun aLineThatBreaksWhileSendingEndsNothing() {
-        meet("H")
-        p("A").breaks = true
+        meet("Host")
+        p("Local").breaks = true
         seekBoth(); later(4_000)
         carriedBy(null)
-        p("A").breaks = false; later(10_000)
-        carriedBy("H")
+        p("Local").breaks = false; later(10_000)
+        carriedBy("Host")
         exchange(Web(), Web())
-        p("H").breaks = true; later(2_000); p("H").breaks = false; later(3_000)
-        carriedBy("H")
+        p("Host").breaks = true; later(2_000); p("Host").breaks = false; later(3_000)
+        carriedBy("Host")
     }
 
     @Test fun aFloodNeedsNoMoreRoomAndNoMoreThreads() {
-        meet("H"); seekBoth()
-        val many = List(4) { n -> thread { repeat(50_000) { p("H").passer.arrived(if (n % 2 == 0) "A" else "stranger $n $it", packet(Passer.CARRY, "B", ByteArray(1_400))) } } }
+        meet("Host"); seekBoth()
+        val many = List(4) { n -> thread { repeat(50_000) { p("Host").passer.arrived(if (n % 2 == 0) "Local" else "stranger $n $it", packet(Passer.CARRY, "Remote", ByteArray(1_400))) } } }
         many.forEach { it.join() }
         calm()
         threads(3, "one for each phone")
-        assertTrue("the clock stood still: only what may come at once", p("H").carriedBytes("B") <= 18_750)
+        assertTrue("the clock stood still: only what may come at once", p("Host").carriedBytes("Remote") <= 18_750)
         later(3_000)
-        carriedBy("H")
+        carriedBy("Host")
         exchange(Web(), Web())
     }
 
     @Test fun closingGivesEverythingBackAndTellsTheOthers() {
-        meet("H"); seekBoth()
+        meet("Host"); seekBoth()
         val a = Web()
         exchange(a, Web())
-        val at = p("A").at("B")!!
-        p("H").passer.close()
-        assertEquals(1, p("H").count("A", Passer.BYE)); assertEquals(1, p("H").count("B", Passer.BYE))
-        assertTrue(p("H").passer.helping.value.isEmpty())
+        val at = p("Local").at("Remote")!!
+        p("Host").passer.close()
+        assertEquals(1, p("Host").count("Local", Passer.BYE)); assertEquals(1, p("Host").count("Remote", Passer.BYE))
+        assertTrue(p("Host").passer.helping.value.isEmpty())
         calm()
         carriedBy(null)
         threads(2, "only its own thread has ended")
-        p("A").passer.close()
+        p("Local").passer.close()
         DatagramSocket(at.port, HOME).close()
-        threads(1, "and that of A")
-        val sent = p("A").sent.size; val told = p("A").told.size
-        p("A").passer.run { seek("H"); drop("B"); changed("H"); arrived("H", packet(Passer.ASK, "B")); close(); look() }
-        assertEquals(sent, p("A").sent.size); assertEquals(told, p("A").told.size)
+        threads(1, "and another one")
+        val sent = p("Local").sent.size; val told = p("Local").told.size
+        p("Local").passer.run { seek("Host"); drop("Remote"); changed("Host"); arrived("Host", packet(Passer.ASK, "Remote")); close(); look() }
+        assertEquals(sent, p("Local").sent.size); assertEquals(told, p("Local").told.size)
     }
 
     @Test fun callsFromManyThreadsAtOnce() {
-        meet("H1", "H2")
+        meet("Host1", "Host2")
         val all = phones.keys.toList()
         List(8) { n -> thread {
             val r = Random(n)
@@ -541,7 +546,7 @@ class PasserTest {
         calm()
         assertTrue(phones.values.all { x -> x.passer.carried.value.isEmpty() && all.all { x.at(it) == null } })
         seekBoth(); later(5_000)
-        assertNotNull(p("A").by("B")); carriedBy(p("A").by("B"))
+        assertNotNull(p("Local").by("Remote")); carriedBy(p("Local").by("Remote"))
         exchange(Web(), Web())
         List(4) { thread { phones.values.forEach { it.passer.close() } } }.forEach { it.join() }
         threads(0, "all have ended")
