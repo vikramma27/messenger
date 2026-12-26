@@ -103,7 +103,11 @@ internal fun factsOf(t: Table, g: JsonObject, names: List<String>): List<String>
             if (on > 0) out += "${one(on, "bead")} on the threads."
             val cols = g.int("cols", 7); val mine = if (cells.size == cols * g.int("rows", 6)) longest(cells, cols, g.int("rows", 6), me) else 0
             if (mine == 3) out += "${who(me)} had three in a line."
-            if (g.flag("twist")) rows.indices.filter { rows[it].flag("pull") }.let { left -> if (left.size == 2) out += "Nobody pulled a bead." else left.singleOrNull()?.let { out += "${who(it)} never pulled a bead." } }
+            if (g.flag("twist")) {
+                val kept = rows.indices.filter { rows[it].flag("pull") }
+                if (kept.size == 2) out += "Nobody pulled a bead."
+                if (kept.size == 1) out += "${who(kept[0])} never pulled a bead."
+            }
         }
         "ludo" -> {
             each("brought", { of(it, "home") }) { "$it home" }
@@ -112,15 +116,17 @@ internal fun factsOf(t: Table, g: JsonObject, names: List<String>): List<String>
             if (near != null && last - near <= 20) out += "${whose(who(me)).replaceFirstChar { it.uppercase() }} next piece was ${one(last - near, "step")} from home."
             rows.indices.filter { i -> i != me && rows[i].ints("tokens").count { it == last } == 3 }.firstOrNull()?.let { out += "${who(it)} needed one more." }
         }
-        "vannam" -> rows.indices.filter { of(it, "count") > 0 }.let { l ->
-            if (me in l) out += "${who(me)} had ${one(of(me, "count"), "card")} left."
-            l.filter { it != me }.maxByOrNull { of(it, "count") }?.let { out += "${who(it)} had ${one(of(it, "count"), "card")} left." }
+        "vannam" -> {
+            val held = rows.indices.filter { of(it, "count") > 0 }
+            if (me in held) out += "${who(me)} had ${one(of(me, "count"), "card")} left."
+            held.filter { it != me }.maxByOrNull { of(it, "count") }?.let { out += "${who(it)} had ${one(of(it, "count"), "card")} left." }
         }
         "words" -> if (t.fourWords) {
             each("found", { of(it, "words") }) { if (it == 1) "1 whole word" else "$it whole words" }
             val guesses = g.objs("cloths").flatMap { it.objs("rows") }.filter { it.str("word").isNotEmpty() && it.int("by") in rows.indices }
             guesses.maxByOrNull { it.int("points", 0) }?.takeIf { it.int("points", 0) > 0 }?.let { out += "Best guess: ${it.str("word").uppercase()} by ${within(who(it.int("by")))}, ${pointsOf(it.int("points"))}." }
-            g.objs("cloths").sumOf { c -> c.objs("rows").count { it.str("word").isEmpty() } }.let { if (it > 0) out += if (it == 1) "The lamp burned once." else "The lamp burned $it times." }
+            val lamps = g.objs("cloths").sumOf { c -> c.objs("rows").count { it.str("word").isEmpty() } }
+            if (lamps > 0) out += if (lamps == 1) "The lamp burned once." else "The lamp burned $lamps times."
         } else {
             g.str("answer").takeIf { it.isNotEmpty() }?.let { out += "The word was ${it.uppercase()}." }
             val first = rows.getOrNull(me)?.objs("rows").orEmpty().firstOrNull { it.str("word").isNotEmpty() }

@@ -181,7 +181,7 @@ private fun Loom(end: Ending, ms: () -> Long, modifier: Modifier, low: Boolean) 
         val top = digit.high * 1.5f + w * 0.62f // room for the number, and for the knot under it
         val far = (size.height - top).coerceAtLeast(1f)
         val seam = Stroke(1.8f.dp.toPx(), cap = StrokeCap.Round, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 6.dp.toPx())))
-        val bow = bow(w * 0.52f)
+        val tie = bow(w * 0.52f)
         onDrawBehind {
             val now = ms(); if (now <= EndPlan.DARK / 2) return@onDrawBehind
             val tied = span(now, EndPlan.KNOT, EndPlan.KNOT + 360)
@@ -190,7 +190,7 @@ private fun Loom(end: Ending, ms: () -> Long, modifier: Modifier, low: Boolean) 
                 val x = each * (i + 0.5f) - w / 2; val y = size.height - h
                 val dim = if (lane.left) 0.45f else if (lane.won || end.even || now < EndPlan.SHOOT) 1f else 1f - 0.35f * span(now, EndPlan.SHOOT, EndPlan.SHOOT + 500)
                 ribbon(x, y, w, h, cloths[i], round, dyes[i].cloth, seam, dim, woven = now < EndPlan.WOVEN || lane.won && now < EndPlan.SHOOT + 420, ms = now, ragged = lane.left)
-                if (lane.won && tied > 0f) translate(x + w / 2, y) { val s = tied * (1f + 0.5f * sin(PI.toFloat() * tied)); scale(s, s, Offset.Zero) { bow(bow, dyes[i].solid, w) } }
+                if (lane.won && tied > 0f) translate(x + w / 2, y) { val s = tied * (1f + 0.5f * sin(PI.toFloat() * tied)); scale(s, s, Offset.Zero) { bow(tie, dyes[i].solid, w) } }
                 val lift = if (lane.won) w * 0.55f * tied else 0f
                 val value = counted(lane, up); val right = x + w / 2 + digit.step * (kotlin.math.max(value.toInt(), 1).toString().length) / 2f
                 translate(top = y - digit.high * 0.95f - lift) { counter(value, digit, right, CHALK.copy(alpha = minOf(1f, dim + 0.2f))) }
@@ -202,7 +202,7 @@ private fun Loom(end: Ending, ms: () -> Long, modifier: Modifier, low: Boolean) 
                     val a = each * (same.first() + 0.5f); val b = each * (same.last() + 0.5f); val y = size.height - far * end.lanes[same.first()].share + w * 0.45f; val mid = (a + b) / 2
                     val cord = Path().apply { moveTo(a, y); quadraticTo((a + mid) / 2, y + w * 0.5f, mid, y); quadraticTo((b + mid) / 2, y + w * 0.5f, b, y) }
                     drawPath(cord, Color.Black.copy(alpha = 0.4f), alpha = tied, style = Stroke(w * 0.2f, cap = StrokeCap.Round)); drawPath(cord, CHALK, alpha = tied, style = Stroke(w * 0.13f, cap = StrokeCap.Round))
-                    translate(mid, y) { val s = tied * (1f + 0.4f * sin(PI.toFloat() * tied)); scale(s, s, Offset.Zero) { bow(bow, CHALK, w) } }
+                    translate(mid, y) { val s = tied * (1f + 0.4f * sin(PI.toFloat() * tied)); scale(s, s, Offset.Zero) { bow(tie, CHALK, w) } }
                 }
             }
         }
