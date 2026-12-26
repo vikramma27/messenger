@@ -66,7 +66,7 @@ class ChatFilmEdgesTest : FilmBench() {
         frames(3_000); assertEquals("not written yet", 0, times("Short"))
         fun dark() = look().let { b -> val p = IntArray(b.width * b.height); b.getPixels(p, 0, b.width, 0, 0, b.width, b.height); p.count { android.graphics.Color.luminance(it) < 0.05f } }
         val waiting = dark(); go()
-        for (k in 1..14) { frames(16, 40); val d = dark(); assertTrue("the words are seen in every frame, also while the message takes over ($k): $d of $waiting", d > waiting * 0.94f) }
+        for (k in 1..32) { frames(16, 24); val d = dark(); assertTrue("the words are seen in every frame, also while the message takes over ($k): $d of $waiting", d > waiting * 0.94f) }
         waits("it is there") { times("Short") > 0 }; frames(2_000); rests()
     }
     @Test fun leavingWhileTheWordsFlyLosesNothing() {

@@ -389,6 +389,7 @@ internal class Flight(private val corner: Offset, private val guess: Offset, pri
     private val drape = Drape()
     private var goal = Offset.Unspecified
     private var landed = false
+    private var taken = -1f
     private var blown = false
 
     private fun target(s: Theatre, w: Float): Offset = cloth?.let { f -> s.corner(f.place)?.let { Offset(it.x + f.size.width, it.y) } } ?: guess.let { if (words == null) it.copy(x = it.x.coerceAtLeast(w)) else it }
@@ -398,7 +399,9 @@ internal class Flight(private val corner: Offset, private val guess: Offset, pri
         val to = target(s, flat.width)
         goal = if (goal == Offset.Unspecified || t < 40f) to else mid(goal, to, if (t > FLY * 0.8f) 0.6f else 0.3f)
         if (!blown && t > FLY + LAG - 16f) { blown = true; s.kick(4.2f) }
-        if (!landed && t >= FLY + LAG && cloth != null) { landed = true; cloth?.away = false }
+        if (taken < 0 && cloth != null) taken = t
+        // A message that comes late finds its place in the list only now, and fades in there: so long its cloth stays in the air and settles.
+        if (!landed && t >= FLY + LAG && taken >= 0 && t >= taken + SETTLE) { landed = true; cloth?.away = false }
     }
     override fun over(s: Theatre) { cloth?.away = false; words?.let(s::free) }
 
@@ -461,7 +464,7 @@ internal class Flight(private val corner: Offset, private val guess: Offset, pri
     }
     internal companion object { const val FLY = 340f; const val LAG = 80f
         /** So long the words wait in their place for the message, when the phone is busy; then they give up. */
-        const val PATIENCE = 8_000f }
+        const val PATIENCE = 8_000f; const val SETTLE = 300f }
 }
 
 /** Their thread is thrown in from the side, sweeps out over the page and runs ahead of the weaving; at the end it is drawn tight. [how] is the share that is woven. */
