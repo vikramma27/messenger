@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -80,8 +81,10 @@ internal fun RoomPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
         if (sorts.isNotEmpty()) Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
             for ((name, color, n) in sorts) Row(Modifier.fillMaxWidth().heightIn(min = 34.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
                 Box(Modifier.size(24.dp), Alignment.Center) { val ground = Ui.c.surface; Canvas(Modifier.size(12.dp)) { knot(center, color, ground, size.minDimension / 2, ring = 0f) } }
-                Say(if (n.first > 0) "$name · ${n.first}" else name, Type.body, Modifier.weight(1f))
-                Say(size(c, n.second), Type.body, color = Ui.c.text2)
+                FlowRow(Modifier.weight(1f), Arrangement.SpaceBetween) { // with large letters the size stands below the name
+                    Say(if (n.first > 0) "$name · ${n.first}" else name, Type.body, Modifier.padding(end = 12.dp))
+                    Say(size(c, n.second), Type.body, color = Ui.c.text2)
+                }
             }
         }
         Line()
@@ -93,7 +96,7 @@ internal fun RoomPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
         val can = s.attic && s.atticMedia
         val on = can && s.clearAfter > 0
         Card {
-            Toggle("Old videos and files leave this phone", if (can) "By themselves, once they lie whole in your Google Drive. A tap brings one back." else "For this, your photos and files have to be in your Google Drive first.", on, can, R.drawable.ic_backup) { x ->
+            Toggle("Old videos and files leave this phone", if (can) "On their own, once they lie whole in your Google Drive. A tap brings one back." else "For this, your photos and files have to be in your Google Drive first.", on, can, R.drawable.ic_backup) { x ->
                 set { it.copy(clearAfter = if (x) DAYS[0].first else 0) }
                 if (x) tidy(a)
             }
