@@ -69,6 +69,8 @@ fun endingOf(t: Table, names: List<String>): Ending? {
     return Ending(if (n == 2 && t.you == 1) lanes.reversed() else lanes, factsOf(t, g, names), n == 2 && t.seats?.size == 2 && tableScores(t, names).singleOrNull()?.second?.let { it.games > 0 } == true)
 }
 
+/** So many shots for each person may bring no new coin (cloud/src/games/carrom.ts, QUIET). */
+private const val QUIET = 20
 /** Two or three honest things about the game that has just been played; what is mine and good comes first. */
 internal fun factsOf(t: Table, g: JsonObject, names: List<String>): List<String> {
     val rows = g.objs("players"); val me = t.you.takeIf { it in rows.indices } ?: 0
@@ -88,7 +90,10 @@ internal fun factsOf(t: Table, g: JsonObject, names: List<String>): List<String>
             each("pocketed", { rows[it].ints("coins").size }) { one(it, "coin") }
             if (queen >= 0) out += "The queen went to ${within(who(queen))}."
             val left = g.ints("lying").size / 3
-            if (left > 0) out += if (left == 1) "One coin stayed on the board." else "$left coins stayed on the board."
+            // Won is won with the queen covered and, of two, all nine of one's own; of more, with an empty board. Else the shots were used up, or somebody left.
+            val won = queen >= 0 && (rows.size > 2 && left == 0 || rows.size == 2 && rows.any { it.ints("coins").size == 9 })
+            if (left > 0 && !won && rows.none { it.flag("out") }) out += "${QUIET * rows.size} shots without a new coin: the points decided."
+            else if (left > 0) out += if (left == 1) "One coin stayed on the board." else "$left coins stayed on the board."
         }
         "boxes" -> {
             val edges = g.ints("edges"); val boxes = g.ints("boxes"); val gold = g.ints("gold")
