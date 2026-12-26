@@ -57,10 +57,11 @@ jobs:
         include:
           - { part: core, n: 1, of: 2 }
           - { part: core, n: 2, of: 2 }
-          - { part: app, n: 1, of: 4 }
-          - { part: app, n: 2, of: 4 }
-          - { part: app, n: 3, of: 4 }
-          - { part: app, n: 4, of: 4 }
+          - { part: app, n: 1, of: 5 }
+          - { part: app, n: 2, of: 5 }
+          - { part: app, n: 3, of: 5 }
+          - { part: app, n: 4, of: 5 }
+          - { part: app, n: 5, of: 5 }
     name: Tests of the ${{ matrix.part == 'core' && 'engine' || 'app' }} ${{ matrix.n }} of ${{ matrix.of }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
