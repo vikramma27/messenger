@@ -52,6 +52,19 @@ class ChatFilmEdgesTest : FilmBench() {
         val y = listOf("first of", "second of", "third of").map { hold(it).fetchSemanticsNode().boundsInRoot.top }
         assertEquals("in their order", y.sorted(), y)
     }
+    /** Keeps the engine busy until the answer is called: the message is not written so long. */
+    private fun busy(): () -> Unit {
+        val began = java.util.concurrent.CountDownLatch(1); val go = java.util.concurrent.CountDownLatch(1)
+        kotlin.concurrent.thread { kotlinx.coroutines.runBlocking { e.tx { began.countDown(); go.await(60, java.util.concurrent.TimeUnit.SECONDS) } } }
+        assertTrue(began.await(10, java.util.concurrent.TimeUnit.SECONDS)); return { go.countDown() }
+    }
+    @Test fun onABusyPhoneTheWordsFlyInTheirOwnSizeAndWait() {
+        filled(); open(false); byHand(); rule.onNode(hasSetTextAction()).performTextReplacement("Short"); frames(32)
+        fun edge() = look().let { b -> (40..84 step 4).map { android.graphics.Color.luminance(b.getPixel(1, b.height * it / 100)) } }
+        val still = edge(); val go = busy(); rule.onNode(hasContentDescription("Send")).performClick()
+        for (k in 1..6) { frames(80); captureScreenRoboImage("build/shots/film/1-busy-${k * 80}.png"); still.zip(edge()).forEach { (x, y) -> assertEquals("only the words are in the air, not a cloth over the whole page ($k)", x, y, 0.03f) } }
+        frames(3_000); assertEquals("not written yet", 0, times("Short")); go(); waits("it is there") { times("Short") > 0 }; frames(2_000); rests()
+    }
     @Test fun leavingWhileTheWordsFlyLosesNothing() {
         filled(); open(false); byHand()
         send("sent on the way out"); frames(48); back(); frames(700); rests()

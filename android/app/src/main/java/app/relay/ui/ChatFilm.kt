@@ -205,6 +205,9 @@ class Theatre internal constructor(private val context: GraphicsContext) {
         }
     }
 
+    /** They could not be sent and stand in the field again: nothing of them stays in the air. */
+    fun caught() { acts.filter { it is Flight && it.cloth == null }.forEach { acts.remove(it); it.over(this) } }
+
     /** The message of mine is there: it takes the place of the words in the air. Without them (a photo, a voice) it comes from the button itself. */
     internal fun land(f: Fabric) {
         val open = acts.firstOrNull { it is Flight && it.cloth == null } as? Flight
@@ -381,7 +384,7 @@ internal class Gust(val strength: Float, val quick: Boolean) : Act(if (quick) 1_
 }
 
 /** The words fly: thrown up on a thread by the shuttle, over their place, and down onto the line. [corner] is their upper right corner. */
-internal class Flight(private val corner: Offset, private val guess: Offset, private val words: GraphicsLayer?, private val size: Size) : Act(1_050f) {
+internal class Flight(private val corner: Offset, private val guess: Offset, private val words: GraphicsLayer?, private val flat: Size) : Act(1_050f) {
     var cloth: Fabric? = null
     private val drape = Drape()
     private var goal = Offset.Unspecified
@@ -390,9 +393,9 @@ internal class Flight(private val corner: Offset, private val guess: Offset, pri
 
     private fun target(s: Theatre, w: Float): Offset = cloth?.let { f -> s.corner(f.place)?.let { Offset(it.x + f.size.width, it.y) } } ?: guess.let { if (words == null) it.copy(x = it.x.coerceAtLeast(w)) else it }
 
-    override fun ended(t: Float) = t >= long && (landed || t > 2_400f) || cloth?.let { !it.alive && t > 60f } == true
+    override fun ended(t: Float) = t >= long && (landed || t > PATIENCE) || cloth?.let { !it.alive && t > 60f } == true
     override fun step(s: Theatre, t: Float) {
-        val to = target(s, size.width)
+        val to = target(s, flat.width)
         goal = if (goal == Offset.Unspecified || t < 40f) to else mid(goal, to, if (t > FLY * 0.8f) 0.6f else 0.3f)
         if (!blown && t > FLY + LAG - 16f) { blown = true; s.kick(4.2f) }
         if (!landed && t >= FLY + LAG && cloth != null) { landed = true; cloth?.away = false }
@@ -403,7 +406,7 @@ internal class Flight(private val corner: Offset, private val guess: Offset, pri
         val p = s.paints ?: return
         val f = cloth?.takeIf { it.alive }
         val l = f?.layer ?: words ?: return
-        val full = if (f != null) f.size else size
+        val full = if (f != null) f.size else flat
         if (full.width < 1f) return
         val to = if (goal == Offset.Unspecified) target(s, full.width) else goal
         val lift = (this.size.height * 0.30f).coerceIn(90.dp.toPx(), 300.dp.toPx())
@@ -456,7 +459,9 @@ internal class Flight(private val corner: Offset, private val guess: Offset, pri
         val gleam = Path(); for (i in 0..16) { val u = i / 16f; val back = 1 - u; val c = way(t - LAG * back); val y = c.y + 15.dp.toPx() * high(t - LAG * back) * (0.25f + 0.75f * back) * sin(7.2f * back - t * 0.021f); if (i == 0) gleam.moveTo(c.x - back * w, y) else gleam.lineTo(c.x - back * w, y) }
         drawPath(gleam, p.dye.solid.copy(alpha = 0.9f * up), style = Stroke(2.2.dp.toPx(), cap = StrokeCap.Round))
     }
-    internal companion object { const val FLY = 340f; const val LAG = 80f }
+    internal companion object { const val FLY = 340f; const val LAG = 80f
+        /** So long the words wait in their place for the message, when the phone is busy; then they give up. */
+        const val PATIENCE = 8_000f }
 }
 
 /** Their thread is thrown in from the side, sweeps out over the page and runs ahead of the weaving; at the end it is drawn tight. [how] is the share that is woven. */

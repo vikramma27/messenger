@@ -21,6 +21,7 @@ through time, sheets and questions). Part CHAT of the order for big movement.
 | Case | What must happen | Closed by |
 |---|---|---|
 | The next message is written while the last one still flies | the field takes every letter at once, nothing is sent twice | `wordsCanBeWrittenWhileTheLastOnesFly` |
+| The phone is busy and the message is not written for seconds | its words fly in their own size and wait in their place; the message takes over from them | `onABusyPhoneTheWordsFlyInTheirOwnSizeAndWait` |
 | Three messages are sent within a tenth of a second | all three land, in their order | `threeSentQuicklyAllLand` |
 | The chat is left while the words fly | nothing is lost, no frame is asked for afterwards | `leavingWhileTheWordsFlyLosesNothing` |
 | Sent while old messages are being read | the list comes down and the message is seen | `sentWhileReadingOldOnesTheListComesDown` |

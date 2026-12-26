@@ -1,4 +1,4 @@
-"""The big movements of a chat, filmed on the virtual phone while they really run: STEPS="e2e:connect chatmedia:film".
+"""The big movements of a chat, filmed on the virtual phone while they really run: STEPS="e2e:connect chatmedia:film,cost".
 The tests look at single moments with a clock that stands still; here the clock runs. Every film lands in OUT as sheets of small pictures,
 25 a second at most. This phone draws without a graphics chip: it shows that things move and where, not how smoothly a real one shows them.
 (The word "media" in the name makes the workflow install ffmpeg.)"""
@@ -36,3 +36,34 @@ def film():
     every = find('Delete for everybody') or find('for everybody'); assert every, emu.words(); r = every[3]
     filmed('delete', lambda: sh(f'input tap {(r[0] + r[2]) // 2} {(r[1] + r[3]) // 2}'))
     see('Message deleted', 20); shot('film-after')
+
+def times(name, act, wait=2.0):
+    """Runs [act] without a film and tells for every frame what the app itself had to do (its main thread, from the touch to the finished list of
+    what is to be drawn) and what the drawing took. Here the drawing is done by the processor in place of a graphics chip; the first number is the
+    one that says something about a real phone. A frame has 16.7 ms."""
+    sh(f'dumpsys gfxinfo {A} reset', ok=False); act(); time.sleep(wait)
+    own, drawn, head = [], [], None
+    for l in sh(f'dumpsys gfxinfo {A} framestats', ok=False).splitlines():
+        c = l.strip().rstrip(',').split(',')
+        if c[0] == 'Flags': head = {k: i for i, k in enumerate(c)}
+        elif head and len(c) == len(head) and c[0].isdigit():
+            t = lambda k: int(c[head[k]])
+            if 0 < t('HandleInputStart') < t('SyncQueued') and t('FrameCompleted') < 9e18: own.append((t('SyncQueued') - t('HandleInputStart')) / 1e6); drawn.append((t('FrameCompleted') - t('SyncStart')) / 1e6)
+    if not own: print('  ', name, 'no frames were told', flush=True); return
+    def at(l, q): return sorted(l)[min(len(l) - 1, int(len(l) * q))]
+    print(f'   {name}: {len(own)} frames; own work half {at(own, .5):.1f}, most (90 %) {at(own, .9):.1f}, longest {max(own):.1f} ms; drawing without a chip half {at(drawn, .5):.0f}, most {at(drawn, .9):.0f} ms', flush=True)
+
+def cost():
+    e2e.home(A); tap('Contact', exact=True); time.sleep(2)
+    for k in range(4):
+        write('Message', f'Number {k + 1} of the short ones'); e2e.hide(); x, y = middle('Send')
+        times(f'send {k + 1}', lambda: sh(f'input tap {x} {y}')); see(f'Number {k + 1} of', 20)
+    for k in range(3):
+        a, b = middle('Number 2 of'); times(f'hold {k + 1}', lambda: sh(f'input swipe {a} {b} {a} {b} 900')); assert find('More reactions'), 'the message is not held'
+        hx, hy = middle(['\u2764', '\U0001f602', '\U0001f44d'][k]); times(f'reaction {k + 1}', lambda: sh(f'input tap {hx} {hy}'))
+    for k in (4, 3):
+        a, b = middle(f'Number {k} of'); sh(f'input swipe {a} {b} {a} {b} 900'); time.sleep(1.5); tap('Delete', exact=True); time.sleep(1.5)
+        r = (find('Delete for everybody') or find('for everybody'))[3]; times(f'delete {k}', lambda: sh(f'input tap {(r[0] + r[2]) // 2} {(r[1] + r[3]) // 2}'))
+    def flings():
+        for _ in range(4): emu.swipe(540, 700, 540, 1900, 120); time.sleep(.4); emu.swipe(540, 1900, 540, 700, 120); time.sleep(.4)
+    times('to compare: flings in this chat', flings)

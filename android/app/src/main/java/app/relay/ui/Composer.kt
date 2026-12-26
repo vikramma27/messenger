@@ -312,7 +312,7 @@ fun Composer(chat: String, w: Writing, people: List<Contact>, name: (String) -> 
             /** They are a message now. What is kept may be older than the last letters: then what stands in the field counts. */
             suspend fun gone() { graph.going.drop(chat, t); chats.change(chat) { it.copy(draft = if (it.draft.startsWith(t)) OnTheWay.less(it.draft, t) else graph.going.with(chat, w.draft)) } }
             try { if (edit != null) chats.edit(edit, t, m) else if (at != null) { chats.schedule(chat, due(at), t, reply = reply, mentions = m, link = link); gone(); say("It goes out ${dayAndTimeIn(here, at)}.") } else { chats.send(chat, t, reply = reply, mentions = m, link = link); gone() } }
-            catch (x: Exception) { graph.going.drop(chat, t); if (edit != null && x.message != "gone") { w.change(edit); w.set(t) } else if (w.text.text.isBlank()) w.set(t) else w.set(w.text.text.toString().trimEnd() + " " + t); throw x } // nothing typed is ever lost, also when the message went meanwhile
+            catch (x: Exception) { if (edit == null && at == null) stage?.caught(); graph.going.drop(chat, t); if (edit != null && x.message != "gone") { w.change(edit); w.set(t) } else if (w.text.text.isBlank()) w.set(t) else w.set(w.text.text.toString().trimEnd() + " " + t); throw x } // nothing typed is ever lost, also when the message went meanwhile
         } }
         if (at != null) { if (s.sounds) Sounds.later(here) } else if (edit == null) onSent()
     }
