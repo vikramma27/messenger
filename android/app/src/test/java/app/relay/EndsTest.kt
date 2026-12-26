@@ -17,6 +17,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onRoot
 import app.relay.core.GameEvent
 import app.relay.core.Room as Table
 import app.relay.core.Theme
@@ -117,6 +118,11 @@ class EndsTest {
             assertEquals("$what: \"$result\" is said once: $said", if (t.fourWords && others == 0) 0 else 1, said.count { it == result })
             assertEquals("$what: one way on: $said", 1, said.count { it == "Play again" })
             assertTrue("$what: of two, a list of their names says no more than the banner: $said", others != 1 || said.none { Regex("\\d\\. [^\u00b7]+").matches(it) })
+            if (size == "land" && others < 2) { // of two, the way on is in sight at once, and so is the word that nobody found
+                val again = rule.onAllNodes(androidx.compose.ui.test.hasText("Play again"), useUnmergedTree = true).fetchSemanticsNodes().single(); val high = rule.onRoot().fetchSemanticsNode().size.height
+                assertTrue("$what: \"Play again\" is out of sight: ${again.boundsInRoot} of $high", again.boundsInRoot.height >= again.size.height - 1 && again.boundsInRoot.bottom <= high)
+                if (t.id == "nobody2") assertTrue("$what: the word is not said beside it: $said", said.any { it == "The word was SNOOP." })
+            }
             if (others > 1) assertEquals("$what: the score with each of the others: $said", people, "Head to head" in said)
             else if (others == 1 && !people) assertTrue("$what: no score with a computer: $said", "Head to head" !in said)
         }

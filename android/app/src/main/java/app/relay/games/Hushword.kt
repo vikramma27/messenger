@@ -341,12 +341,15 @@ fun Hushword(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
             closing = lost,
             opening = if (rows.isEmpty() && events.none { it.seat == me } && !over) t.id else null,
             cast = players.map { it.int("seat") to nameAt(names, it.int("seat")) },
-            ending = if (ended && t.status == "done") finishOf("words", game.obj("result"), names, me, if (found) "Found in ${rows.size}." else "The word is out.") else null,
+            ending = if (ended && t.status == "done") finishOf("words", game.obj("result"), names, me, if (found) "Found in ${rows.size}." else "The word is out.")
+                ?.let { if (lying && !found && mine != null && answer.isNotEmpty()) Finish(it.mood, it.dye, it.other, it.title, "The word was ${answer.uppercase()}.") else it } else null,
             ready = settled,
             header = {
                 Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
+                    // On a phone lying down only one card is in sight: the one with the way on; the banner beside it says the word.
+                    if (lying) header()
                     if (!found && mine != null) EndingCard(false, rows.size, par, gaveUp, answer, { 1f }, null)
-                    header()
+                    if (!lying) header()
                 }
             },
             seats = { CallFaces(t.seats.orEmpty().map { it.account }, players.map { it.int("seat") }, -1, me, names) },
