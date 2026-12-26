@@ -164,7 +164,7 @@ fun Notes(acts: Acts, modifier: Modifier = Modifier) {
     }
     Box(if (playing) modifier.fillMaxSize().statusBarsPadding().padding(top = 60.dp) else modifier.fillMaxSize().navigationBarsPadding().imePadding().padding(bottom = 76.dp), if (playing) Alignment.TopCenter else Alignment.BottomCenter) {
         // Only its button takes touches; the notice itself must not block what lies under it. A rim in the colour of the page keeps it apart from a black button below.
-        (n ?: last)?.let { x -> key(x) { Told(x, Modifier.widthIn(max = 600.dp).padding(horizontal = 14.dp, vertical = 12.dp).graphicsLayer { alpha = 1f - away.value; translationY = -12.dp.toPx() * away.value }.letDown(Ui.dye.solid).border(2.dp, Ui.c.bg, Shape.s).padding(2.dp)) { if (acts.note === x) { acts.clear(); x.onAction() } } } }
+        (n ?: last)?.let { x -> key(x) { Told(x, Modifier.widthIn(max = 600.dp).padding(horizontal = 12.dp, vertical = 10.dp).graphicsLayer { alpha = 1f - away.value; translationY = -12.dp.toPx() * away.value }.letDown(Ui.dye.solid).border(2.dp, Ui.c.bg, Shape.s).padding(2.dp)) { if (acts.note === x) { acts.clear(); x.onAction() } } } }
     }
 }
 

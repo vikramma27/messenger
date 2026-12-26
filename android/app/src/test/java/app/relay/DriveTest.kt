@@ -1,5 +1,6 @@
 package app.relay
 
+import app.relay.core.Attic
 import app.relay.core.Shelf
 import app.relay.core.ShelfTrouble
 import app.relay.work.Drive
@@ -31,7 +32,10 @@ import java.util.concurrent.Executors
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class DriveTest {
-    private class Lying(val id: String, val name: String, val bytes: ByteArray, var into: String, val ours: Boolean = true)
+    private class Lying(val id: String, val name: String, val bytes: ByteArray, var into: String, val ours: Boolean = true) {
+        /** Thrown away by the person; relied on by a phone; and what Google says the fingerprint is, when it is not that of the bytes. */
+        var binned = false; var only = false; var sum: String? = null
+    }
     private class Coming(val name: String, val size: Int, val into: String) { var bytes = ByteArray(0) }
     private class Folder(val id: String, val name: String, var binned: Boolean = false)
     /** The folders of the person's Drive that this app made, the oldest first. */
@@ -64,7 +68,7 @@ class DriveTest {
         return Regex("\"parents\":\\[\"([^\"]+)\"]").find(about)!!.groupValues[1].takeIf { id -> folders.any { it.id == id } }
     }
     private val gone = """{"error":{"code":404,"errors":[{"reason":"notFound"}]}}"""
-    private fun one(f: Lying) = """{"id":"${f.id}","name":"${f.name}","size":"${f.bytes.size}"}"""
+    private fun one(f: Lying) = """{"id":"${f.id}","name":"${f.name}","size":"${f.bytes.size}","sha256Checksum":"${f.sum ?: java.security.MessageDigest.getInstance("SHA-256").digest(f.bytes).joinToString("") { "%02x".format(it) }}","trashed":${f.binned}}"""
 
     private fun answer(x: HttpExchange): Unit = synchronized(this) {
         val q = (x.requestURI.rawQuery ?: "").split("&").associate { it.substringBefore('=') to java.net.URLDecoder.decode(it.substringAfter('=', ""), "UTF-8") }
@@ -76,8 +80,9 @@ class DriveTest {
             path == "/drive/v3/files" && x.requestMethod == "GET" -> {
                 assertNull("the hidden folder is not asked any more", q["spaces"]); val what = q["q"].orEmpty(); assertTrue(what, "trashed = false" in what)
                 if ("value='folder'" in what) { assertTrue(what, "mimeType = 'application/vnd.google-apps.folder'" in what); assertEquals("createdTime", q["orderBy"]); return x.say(200, """{"files":[${folders.filter { !it.binned }.joinToString(",") { """{"id":"${it.id}"}""" }}]}""") }
-                assertTrue(what, "appProperties has { key='kept' and value='copy' }" in what)
-                val from = q["pageToken"]?.toInt() ?: 0; val all = files.reversed().filter { f -> f.ours && folders.none { it.id == f.into && it.binned } }
+                assertTrue(what, "(appProperties has { key='kept' and value='copy' } or appProperties has { key='kept' and value='only' }) and" in what)
+                assertTrue(q["fields"].orEmpty(), "sha256Checksum" in q["fields"].orEmpty())
+                val from = q["pageToken"]?.toInt() ?: 0; val all = files.reversed().filter { f -> f.ours && !f.binned && folders.none { it.id == f.into && it.binned } }
                 val part = all.drop(from).take(3); val next = if (from + 3 < all.size) "\"nextPageToken\":\"${from + 3}\"," else ""
                 x.say(200, """{$next"files":[${part.joinToString(",") { one(it) }}]}""")
             }
@@ -110,6 +115,7 @@ class DriveTest {
             path.startsWith("/drive/v3/files/") -> {
                 val f = files.find { it.id == path.substringAfterLast('/') } ?: return x.say(404, """{"error":{"code":404,"errors":[{"reason":"notFound"}]}}""")
                 if (x.requestMethod == "DELETE") { files -= f; return x.say(204) }
+                if (x.requestMethod == "PATCH") { val b = x.requestBody.readBytes().decodeToString(); assertEquals("""{"appProperties":{"kept":"only"}}""", b); f.only = true; return x.say(200, one(f)) }
                 val from = x.requestHeaders.getFirst("Range")?.substringAfter("bytes=")?.substringBefore('-')?.toInt() ?: 0
                 val b = f.bytes.copyOfRange(from, f.bytes.size)
                 if (cut >= 0) { x.sendResponseHeaders(if (from > 0) 206 else 200, b.size.toLong()); x.responseBody.write(b, 0, cut); x.responseBody.flush(); cut = -1; x.close(); return }
@@ -125,7 +131,7 @@ class DriveTest {
         val d = drive(); val small = file(70_000); val large = file(20_000_000, 3); var gone = 0L; var back = true
         val a = d.put("f-small", small) { gone = it }; assertEquals(70_000L, gone)
         val steps = ArrayList<Long>(); val b = d.put("f-large", large) { steps += it }
-        assertEquals("it only goes forward", steps.sorted(), steps); assertEquals(20_000_000L, steps.last()); assertEquals(Shelf.Item(b.id, "f-large", 20_000_000), b)
+        assertEquals("it only goes forward", steps.sorted(), steps); assertEquals(20_000_000L, steps.last()); assertEquals(Shelf.Item(b.id, "f-large", 20_000_000, Attic.print(large)), b)
         repeat(5) { d.put("n$it", file(10 + it)) }
         assertEquals("every page of the list, the newest first", listOf("n4", "n3", "n2", "n1", "n0", "f-large", "f-small"), d.list().map { it.name })
         for ((i, f) in listOf(a to small, b to large)) { val to = File(dir, "back-${i.name}"); d.get(i, to) { if (it > i.size) back = false }; assertArrayEquals(f.readBytes(), to.readBytes()) }
@@ -158,6 +164,18 @@ class DriveTest {
         // It is deleted for good while a copy is running: small and large files find their way all the same.
         folders.removeAll { it.id == "folder2" }; d.put("f-d", file(400)); assertEquals(2, folders.size); assertEquals("folder2", files.last().into)
         folders.removeAll { it.id == "folder2" }; val large = file(9_000_000, 4); d.put("f-e", large); assertArrayEquals(large.readBytes(), files.last().bytes); assertEquals("folder2", files.last().into)
+    }
+
+    /** Before a file leaves the phone, Google is asked for that one file: there, not in the bin, and with the fingerprint of the bytes. */
+    @Test fun googleSaysWhatReallyLiesThere() = runBlocking {
+        val d = drive(); val f = file(100_000, 3); val i = d.put("f-a", f); assertEquals(Attic.print(f), i.print)
+        assertEquals("the list says it, too", listOf(i), d.list()); assertEquals(i, d.pin(i.id))
+        assertTrue("an older app on another phone does not see it any more", files.single().only); assertEquals("this one does", listOf(i), d.list())
+        files.single().sum = "0".repeat(64); assertFalse(d.pin(i.id)!!.print == Attic.print(f))
+        files.single().sum = "none"; assertEquals("what is no fingerprint counts as none", "", d.pin(i.id)!!.print)
+        files.single().binned = true; assertNull("in the bin is gone", d.pin(i.id)); files.clear(); assertNull(d.pin(i.id))
+        assertEquals(Shelf.Room(400, 1000), d.room())
+        passes = emptySet(); assertEquals("not allowed is not the same as gone", ShelfTrouble.Why.ASK, why { d.pin(i.id) })
     }
 
     @Test fun aLargeFileGoesOnWhereItBrokeOff() = runBlocking {

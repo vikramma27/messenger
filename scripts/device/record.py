@@ -7,6 +7,7 @@ from emu import sh, see, tap, words, find, back, nodes
 
 TONES = {1: 500, 2: 820}
 LONG = int(os.environ.get('LONG', '120'))
+QUIET = 'quiet' in os.environ.get('STEPS', '') # phones without a microphone and a loudspeaker, as in all other runs: everything but the voices
 FOLDER = f'/sdcard/Documents/{e2e.APP}/Recordings'
 seen = {}
 
@@ -14,7 +15,7 @@ def voices():
     """Two microphones that are not there, with a voice before each."""
     # The emulator asks for the sound server only where it is told to, or where XDG_RUNTIME_DIR names a running one. On GitHub's machine there is neither: the phones were deaf, and nobody said so.
     run = os.path.join(tempfile.gettempdir(), 'sound'); os.makedirs(run, mode=0o700, exist_ok=True); os.chmod(run, 0o700); os.environ['XDG_RUNTIME_DIR'] = run
-    subprocess.run(['pulseaudio', '--start', '--exit-idle-time=-1'], check=True); time.sleep(1)
+    subprocess.run(['pulseaudio', '--start', '--exit-idle-time=-1'], check=True); subprocess.Popen(['Xvfb', ':7', '-screen', '0', '1600x1200x24'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); time.sleep(2)
     subprocess.run(['pactl', 'load-module', 'module-native-protocol-tcp', 'listen=127.0.0.1', 'port=4713', 'auth-anonymous=1'], check=True, stdout=subprocess.DEVNULL)
     for n, hz in TONES.items():
         for name in (f'mouth{n}', f'ear{n}'): subprocess.run(['pactl', 'load-module', 'module-null-sink', f'sink_name={name}', 'rate=48000', 'channels=1'], check=True, stdout=subprocess.DEVNULL)
@@ -22,12 +23,13 @@ def voices():
         subprocess.Popen(['ffmpeg', '-loglevel', 'error', '-re', '-f', 'lavfi', '-i', f"aevalsrc='{turn}*{beat}*(0.4*sin(2*PI*{hz}*t)+0.12*sin(4*PI*{hz}*t))':s=48000", '-f', 'pulse', '-device', f'mouth{n}', f'voice{n}'], stdin=subprocess.DEVNULL)
 def ear(n):
     there = 'tcp:127.0.0.1:4713'; mouth, own = f'mouth{n}.monitor', f'ear{n}'
-    return {'PULSE_SERVER': there, 'PULSE_SOURCE': mouth, 'PULSE_SINK': own, 'QEMU_PA_SERVER': there, 'QEMU_PA_SOURCE': mouth, 'QEMU_PA_SINK': own}
+    return {'DISPLAY': ':7', 'PULSE_SERVER': there, 'PULSE_SOURCE': mouth, 'PULSE_SINK': own, 'QEMU_PA_SERVER': there, 'QEMU_PA_SOURCE': mouth, 'QEMU_PA_SINK': own}
 def hears(port):
     """Whether the phone found its microphone: said at once, not after twenty minutes of silence."""
     said = [l.strip() for l in open(f'{emu.OUT}emulator{"" if port == 5580 else port}.log', encoding='utf-8', errors='replace') if 'pulse' in l.lower() or 'audio driver' in l]
     print('sound of the phone:', said or 'no complaint', flush=True); print(subprocess.run('pactl list short clients; pactl list short source-outputs; pactl list short sink-inputs', shell=True, capture_output=True, text=True).stdout[-900:], flush=True)
-    if any('Could not init' in l or 'Failed' in l for l in said): raise SystemExit('the phone has no sound: ' + ' / '.join(said))
+    talks = subprocess.run('pactl list short source-outputs', shell=True, capture_output=True, text=True).stdout.strip().splitlines()
+    if len(talks) < (1 if port == 5580 else 2) or any('Could not init' in l or 'Failed' in l for l in said): raise SystemExit('the phone has no sound: ' + (' / '.join(said) or 'it does not listen'))
 
 def main(): import sys; return sys.modules['__main__']
 def on(n): main().on(n)
@@ -119,7 +121,7 @@ def file(name='saved', least=0.8):
     print('HEARD', name, json.dumps(dict(seconds=round(s, 1), own=one, other=other, of=len(q), own_loud=loud(0), other_loud=loud(1), megabytes_an_hour=round(int(info['format']['size']) / s * 3600 / 1e6, 1))), flush=True)
     if any('width' in x for x in info['streams']):
         for at in (2, s / 2, s - 3): subprocess.run(['ffmpeg', '-loglevel', 'error', '-y', '-ss', str(at), '-i', p, '-frames:v', '1', f'{emu.OUT}{name}-{int(at)}.png'], check=True)
-    assert one > len(q) * .15 and other > len(q) * .15, 'one of the voices is missing'
+    assert QUIET or one > len(q) * .15 and other > len(q) * .15, 'one of the voices is missing'
     sh(f"rm '{f}'"); return s
 def cut():
     """The app is killed in the middle of a recorded call. At its next start everything up to then is there."""

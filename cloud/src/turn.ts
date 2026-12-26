@@ -207,7 +207,7 @@ export class TurnSource {
         body: JSON.stringify({ expiryInSeconds: RESERVE_LIFE_MS / 1000, label: "calls" }),
       });
       const j = (res.ok ? await res.json() : {}) as { apiKey?: string };
-      // Its list says where its relays stand, and with which name and password they open: those of the first answer open nothing (tried on 27 December 2026).
+      // Its list says where its relays stand, and with which name and password they open (the same as in its first answer, tried on 27 December 2026).
       const list = j.apiKey ? await fetch(this.metered("credentials", "apiKey", j.apiKey)) : res;
       const all = (j.apiKey && list.ok ? await list.json() : []) as { urls?: string | string[]; username?: string; credential?: string }[];
       const open = (Array.isArray(all) ? all : []).filter((x) => x.username && x.credential);
