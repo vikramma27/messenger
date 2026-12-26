@@ -84,7 +84,7 @@ private fun plain(x: Throwable): String = when (x) {
         "last_admin" -> "Make somebody else admin first."
         "creator" -> "The person who made the group stays in it, as an admin."
         "closed" -> "This poll is closed."
-        "too_many" -> "A group can have up to 50 people."
+        "too_many" -> "A group can have up to 100 people."
         "empty" -> "There is nothing to send yet."
         "too_long" -> "This text is too long for one message."
         "wrong_key" -> "That key does not open this backup. Check each group. If the key is right, the file is damaged."

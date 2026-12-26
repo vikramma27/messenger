@@ -219,6 +219,10 @@ class Api(val server: ServerRef, private val signIn: suspend (Api) -> String) {
     suspend fun wakeAt(address: String) { ask<JsonObject>("PUT", "/v1/wake", buildJsonObject { put("address", address) }) }
     suspend fun noWake() { ask<JsonObject>("DELETE", "/v1/wake") }
 
+    /** Those of [accounts] with a phone whose app is too old for a group of more than fifty people, or was not opened since it was updated. */
+    suspend fun older(accounts: Collection<String>): List<String> =
+        json.decodeFromJsonElement(ListSerializer(String.serializer()), ask<JsonObject>("POST", "/v1/older", buildJsonObject { put("accounts", json.encodeToJsonElement(ListSerializer(String.serializer()), accounts.toList())) }).getValue("older"))
+
     suspend fun keyCounts(): KeyCounts = get("/v1/keys")
     suspend fun putKeys(k: KeyUpload): KeyCounts = ask("PUT", "/v1/keys", json.encodeToJsonElement(KeyUpload.serializer(), k))
     suspend fun bundles(account: String, devices: List<Int>): Bundles = get("/v1/keys/$account" + devices.joinToString("&", if (devices.isEmpty()) "" else "?") { "device=$it" })
@@ -418,13 +422,14 @@ class Api(val server: ServerRef, private val signIn: suspend (Api) -> String) {
     }
 
     /** [Socket.frames] ends, with the reason, when the connection does. */
-    suspend fun connect(): Socket {
+    /** [knows]: this app takes news of groups of more than fifty people, and says so. */
+    suspend fun connect(knows: Boolean = true): Socket {
         val t = bearer()
         val frames = Channel<Frame>(Channel.UNLIMITED)
         val opened = Channel<Unit>(1)
         val answers = ConcurrentHashMap<Long, CompletableDeferred<Frame>>()
         val heard = MutableStateFlow(0L)
-        val ws = http.newWebSocket(request("/v1/ws").header("Authorization", "Bearer $t").build(), object : WebSocketListener() {
+        val ws = http.newWebSocket(request(if (knows) "/v1/ws?can=1" else "/v1/ws").header("Authorization", "Bearer $t").build(), object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) { opened.trySend(Unit) }
             override fun onMessage(webSocket: WebSocket, text: String) {
                 heard.update { it + 1 }

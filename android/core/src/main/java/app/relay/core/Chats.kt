@@ -109,7 +109,7 @@ class Chats internal constructor(private val e: Engine) {
         guids(id).forEach { erase(it) }
         laterOf(id).forEach { dropLater(it.guid); erase(it.guid) }
         if (whole) {
-            dropMembers(id); dropItems(id); dropLists(id); dropSeenOf(id); dropNudgesOf(id); dropCallsOf(id); dropRemindersOf(id); dropParked(id); dropFoldersOf(id); dropKv(NAMES + id); dropKv(KNOWN + id)
+            dropMembers(id); dropItems(id); dropLists(id); dropSeenOf(id); dropNudgesOf(id); dropCallsOf(id); dropRemindersOf(id); dropParked(id); dropFoldersOf(id); dropKv(NAMES + id); dropKv(KNOWN + id); dropKvStarting("$OLD$id/")
             after { e.emit(Event.Planned) }
             dropChat(id)
         } else refresh(id)
@@ -455,11 +455,28 @@ class Chats internal constructor(private val e: Engine) {
         val upTo = all.maxOf { it.at }
         markRead(chat, upTo, e.now())
         refresh(chat)
-        if (e.settings.value.readReceipts) all.filter { it.kind != MessageKind.NOTICE }.groupBy { it.sender }.forEach { (who, m) ->
-            m.chunked(200).forEach { part -> with(e) { post(Receipts(true, part.map { it.guid }), listOf(who), group = chat.takeIf { c.kind == ChatKind.GROUP }) } }
+        if (e.settings.value.readReceipts) {
+            val large = c.kind == ChatKind.GROUP && memberCount(chat) > Engine.SMALL_GROUP
+            all.filter { it.kind != MessageKind.NOTICE }.groupBy { it.sender }.forEach { (who, m) ->
+                if (large) (READS + chat + "/" + who).let { k -> put(Kv(k, ((kv(k)?.let { it.decodeToString() + " " } ?: "") + m.joinToString(" ") { it.guid }).encodeToByteArray())) }
+                else m.chunked(200).forEach { part -> with(e) { post(Receipts(true, part.map { it.guid }), listOf(who), group = chat.takeIf { c.kind == ChatKind.GROUP }) } }
+            }
+            if (large) after { if (telling?.isActive != true) telling = e.scope.launch { delay(GATHER); e.tx { tellReads() } } }
         }
         sync(SyncRead(chat, upTo))
         after { e.upkeep(); e.emit(Event.Quiet(chat, seen = true)) }
+    }
+
+    private var telling: Job? = null
+
+    /**
+     * In a large group what was read is told together, a few seconds later: a hundred phones that each answer each line at once would use up
+     * more of the service than the messages do. What waits when the app ends is told the next time.
+     */
+    internal fun Tx.tellReads() = kvStarting(READS).forEach { x ->
+        val (chat, who) = x.k.removePrefix(READS).split('/', limit = 2)
+        dropKv(x.k)
+        if (chat(chat)?.left == false && e.settings.value.readReceipts) x.v.decodeToString().split(' ').chunked(200).forEach { ids -> with(e) { post(Receipts(true, ids), listOf(who), group = chat) } }
     }
 
     /** News for this person's other phones only. */
@@ -516,6 +533,7 @@ class Chats internal constructor(private val e: Engine) {
         e.scope.launch {
             val c = e.tx { chat(chat)?.let { it to audience(it) } } ?: return@launch
             val group = chat.takeIf { c.first.kind == ChatKind.GROUP }
+            if (c.second.size >= Engine.SMALL_GROUP) return@launch // a hundred phones would be told with each line that somebody writes
             val to = c.second.filter { e.live.value[it]?.online == true } // nobody else could see it
             if (to.isNotEmpty()) e.whisper(to, body, group)
         }
@@ -669,9 +687,67 @@ class Chats internal constructor(private val e: Engine) {
 
     // ---- groups
 
-    suspend fun createGroup(title: String, people: List<String>, about: String = "", picture: FileRow? = null, until: Long = 0, dye: Int = -1): String = e.tx {
+    /**
+     * Does [change] once everybody [who] names, and this person, can be in one group. Up to fifty people always can. An app from before leaves aside all
+     * news of a larger group: it would miss who is new and go on writing to whoever was removed. So first the service says whose app is that old; it can
+     * not say so without a connection. [who] is asked again right before the change, for others may have been added in between.
+     */
+    internal suspend fun <T> together(group: String?, title: String, who: Tx.() -> Collection<String>, change: Tx.() -> T): T {
+        class Done(val value: T)
+        var sure = emptySet<String>()
+        while (true) {
+            val done = e.tx {
+                val all = who().toSet() + e.need().id
+                require(all.size <= Engine.MAX_GROUP) { "too_many" }
+                if (all.size <= Engine.SMALL_GROUP || sure.containsAll(all)) Done(change()) else null.also { sure = all }
+            }
+            if (done != null) return done.value
+            val old = e.net().older(sure).filter { it in sure }
+            if (old.isNotEmpty()) throw OldApps(old, group, title)
+        }
+    }
+
+    /** What somebody with an app from before is told: why, and where the newest one is. */
+    private fun oldWords(title: String) = "your app is too old for a group of more than ${Engine.SMALL_GROUP} people" + (if (title.isEmpty()) "" else " (“${title.take(60)}”)") +
+        ". Please get the newest one here and open it once: ${e.need().server.url}"
+
+    /** Tells those of [x] whose app is too old where the newest one is: who is in the group by one message there that names them, the others by one of their own. */
+    suspend fun askToUpdate(x: OldApps) {
+        val me = e.need().id
+        val (inside, outside) = e.tx { val now = x.group?.let { members(it) }.orEmpty().toSet(); (x.who - me).partition { it in now } }
+        if (inside.isNotEmpty()) {
+            val names = e.tx { inside.map { w -> w to "@" + contact(w).let { it?.name?.ifEmpty { it.handle } }.orEmpty().ifEmpty { "Somebody" } } } // the name they gave themselves, not the one this person keeps for them
+            val text = StringBuilder(); val mentions = ArrayList<Mention>()
+            for ((w, n) in names) { if (text.isNotEmpty()) text.append(", "); mentions += Mention(w, text.length, text.length + n.length); text.append(n) }
+            send(x.group!!, text.append(": ").append(oldWords("")).toString(), mentions = mentions)
+        }
+        if (outside.isNotEmpty()) e.tx { tellOld(x.group, x.title, outside, again = true) }
+    }
+
+    /**
+     * The answer to people whose app is too old for the group, each at most once a day unless this person asks for it [again]. A contact gets a message.
+     * Somebody else, who came with the group's link, gets it as the line of a question to connect: that is all an app from before shows of a stranger. This
+     * person does not become their contact by that: should they say yes, this phone asks first. Returns who knows it now: not somebody whose own question to
+     * connect waits here, for whose app this would be a yes.
+     */
+    internal fun Tx.tellOld(group: String?, title: String, who: List<String>, again: Boolean = false): List<String> = who.filter { w ->
+        val bond = contact(w)?.bond ?: Bond.STRANGER
+        if (bond == Bond.ASKING || bond == Bond.BLOCKED) return@filter false
+        val k = OLD + group.orEmpty() + "/" + w
+        if (!again && e.now() - (kv(k)?.decodeToString()?.toLongOrNull() ?: 0) < Engine.DAY) return@filter true
+        put(Kv(k, e.now().toString().encodeToByteArray()))
+        val words = oldWords(title).replaceFirstChar { it.uppercase() }
+        if (bond == Bond.FRIEND) deliver(ensure(w), newId(), words, emptyList(), null, Extra(), 0)
+        else with(e) { post(Hello(card(), note = words.take(300)), listOf(w)) }
+        true
+    }
+
+    suspend fun createGroup(title: String, people: List<String>, about: String = "", picture: FileRow? = null, until: Long = 0, dye: Int = -1): String {
         require(title.isNotBlank()) { "empty" }
-        require(people.size < Engine.MAX_GROUP) { "too_many" }
+        return together(null, title.trim(), { people.filter { contact(it)?.bond == Bond.FRIEND } }) { create(title, people, about, picture, until, dye) }
+    }
+
+    private fun Tx.create(title: String, people: List<String>, about: String, picture: FileRow?, until: Long, dye: Int): String {
         val id = newId()
         val c = Chat(id, ChatKind.GROUP, title.trim().take(80), about.trim().take(500), avatar = picture?.let { "${it.path}:${it.key}" }, lastAt = e.now(), timer = e.settings.value.timer, until = until, hue = dye.takeIf { it in 0..7 } ?: -1, creator = e.need().id)
         put(c)
@@ -680,7 +756,7 @@ class Chats internal constructor(private val e: Engine) {
         notice(id, Notice("created", listOf(e.need().id), title.trim()))
         publish(chat(id)!!, picture)
         if (until > 0) after { e.upkeep() }
-        id
+        return id
     }
 
     /**
@@ -742,12 +818,11 @@ class Chats internal constructor(private val e: Engine) {
         publish(next, picture)
     }
 
-    suspend fun addPeople(id: String, people: List<String>) = e.tx {
+    suspend fun addPeople(id: String, people: List<String>) = together(id, e.tx { chat(id)?.title.orEmpty() }, { writable(id); members(id) + people.filter { contact(it)?.bond == Bond.FRIEND } }) {
         val c = writable(id)
         val now = members(id)
-        val new = people.filter { it !in now && contact(it)?.bond == Bond.FRIEND }
-        require(now.size + new.size <= Engine.MAX_GROUP) { "too_many" }
-        if (new.isEmpty()) return@tx
+        val new = people.distinct().filter { it !in now && contact(it)?.bond == Bond.FRIEND }
+        if (new.isEmpty()) return@together
         new.forEach { put(Member(id, it, false)) }
         notice(id, Notice("added", listOf(e.need().id) + new))
         publish(c)
@@ -1037,6 +1112,11 @@ class Chats internal constructor(private val e: Engine) {
         internal const val NOT_YET = "9223372036854775807"
         /** What this phone knows of the last changes of a group, see [Groups]. */ internal const val KNOWN = "known/"
         internal const val NAMES = "draftNames/"
+        /** What was read in a large group and not told yet: by group and writer, the messages. */
+        private const val READS = "reads/"
+        private const val GATHER = 8_000L
+        /** When somebody was told that their app is too old for a group. */
+        private const val OLD = "oldApp/"
         /** A planned message whose time came without a connection: it goes once there is one. */
         const val OFFLINE = "offline"
         /** Before an account id: what the person was before they were blocked. */

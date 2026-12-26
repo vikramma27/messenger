@@ -90,26 +90,56 @@ class Joins internal constructor(private val e: Engine) {
     }
 
     /** Lets a person in who asked. Another admin who answers at the same moment changes nothing: in is in. */
-    suspend fun approve(group: String, who: String) {
+    suspend fun approve(group: String, who: String): Outside = approve(group, listOf(who))
+
+    /** Who could not come in: the apps of [old] are too old for a group of more than fifty people. Of them, [told] were told why and where the newest one is. */
+    class Outside(val old: List<String> = emptyList(), val told: List<String> = emptyList())
+
+    /**
+     * Lets all of [who] in with one piece of news: it names everybody in the group, and must not go out once for each of them. Whose app is too old for it
+     * stays outside, still asking. When it is somebody in the group already whose app is too old, nobody comes in, see [OldApps].
+     */
+    suspend fun approve(group: String, who: List<String>): Outside {
         // Who asked has written to this phone: that session stays, or the next message from them could not be read.
-        val known = e.tx { e.crypto.identityOf(who) != null && devices(who).let { d -> d.isNotEmpty() && d.all { e.crypto.ready(who, it.device) } } }
-        if (!known && !e.meet(who, emptyList())) { e.tx { dropKv(ASK + group + "/" + who); tell(group, GroupDoor(gone = listOf(who))) }; throw Refused(404, "not_found") }
-        e.tx {
-            val c = chat(group)
-            check(c != null && !c.left) { "left" }
-            check(member(group, e.need().id)?.admin == true) { "admin_only" }
-            val a = kv(ASK + group + "/" + who)?.let { json.decodeFromString(Asking.serializer(), it.decodeToString()) }
-            dropKv(ASK + group + "/" + who)
-            if (member(group, who) != null) return@tx
-            require(members(group).size < Engine.MAX_GROUP) { "too_many" }
-            if (contact(who) == null) put(Contact(who, a?.name.orEmpty(), a?.handle.orEmpty()))
-            put(Member(group, who, false))
-            with(e.chats) {
-                notice(group, Notice("added", listOf(e.need().id, who)))
-                publish(c)
+        val strangers = e.tx { who.filter { w -> e.crypto.identityOf(w) == null || devices(w).let { d -> d.isEmpty() || d.any { !e.crypto.ready(w, it.device) } } } }
+        val gone = LinkedHashSet<String>(); val bad = LinkedHashSet<String>()
+        for (w in strangers) try { if (!e.meet(w, emptyList())) gone += w } catch (x: Engine.BadKeys) { if (who.size == 1) throw x; bad += w } // with bad keys they go on asking
+        if (gone.isNotEmpty()) e.tx { gone.forEach { dropKv(ASK + group + "/" + it) }; tell(group, GroupDoor(gone = gone.toList())) }
+        if (gone.size == who.size) throw Refused(404, "not_found")
+        val title = e.tx { chat(group)?.title.orEmpty() }
+        val old = LinkedHashSet<String>()
+        while (true) {
+            val new = who - gone - bad - old
+            if (new.isEmpty()) break
+            try {
+                e.chats.together(group, title, { members(group) + new }) { letIn(group, new) }
+                break
+            } catch (x: OldApps) {
+                val outside = e.tx { val now = members(group).toSet(); x.who.filter { it in new && it !in now } }
+                if (outside.size < x.who.size) throw OldApps(x.who - outside.toSet(), group, title)
+                old += outside
             }
-            tell(group, GroupDoor(gone = listOf(who)))
         }
+        return if (old.isEmpty()) Outside() else Outside(old.toList(), e.tx { with(e.chats) { tellOld(group, title, old.toList()) } })
+    }
+
+    private fun Tx.letIn(group: String, who: List<String>) {
+        val c = chat(group)
+        check(c != null && !c.left) { "left" }
+        check(member(group, e.need().id)?.admin == true) { "admin_only" }
+        val asks = who.associateWith { w -> kv(ASK + group + "/" + w)?.let { json.decodeFromString(Asking.serializer(), it.decodeToString()) } }
+        who.forEach { dropKv(ASK + group + "/" + it) }
+        val now = members(group).toSet()
+        val new = who.distinct().filter { it !in now }.ifEmpty { return }
+        for (w in new) {
+            if (contact(w) == null) put(Contact(w, asks[w]?.name.orEmpty(), asks[w]?.handle.orEmpty()))
+            put(Member(group, w, false))
+        }
+        with(e.chats) {
+            notice(group, Notice("added", listOf(e.need().id) + new))
+            publish(c)
+        }
+        tell(group, GroupDoor(gone = new))
     }
 
     /** Does not let a person in. They are not told; the other admins no longer see the request. */
