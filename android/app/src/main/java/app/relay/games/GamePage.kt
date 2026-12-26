@@ -250,6 +250,7 @@ fun GamePage(room: String, secret: String) {
         } else Modifier)) { CompositionLocalProvider(
             // the clock counts from when the news was heard (clockOf does that with got)
             LocalReel provides reel, LocalTurnClock provides clockOf(t, connected, (t?.clock ?: 0) * 1000L), LocalTurnSeconds provides (t?.takeIf { it.status == "playing" }?.clock ?: 0),
+            LocalTurnMark provides t?.let { TurnMark(it.rev, it.seats.orEmpty().sumOf { s -> s.played }) },
             // Live: who has the table open, and what their hands are doing; my own hand is told to them.
             LocalHere provides (if (connected && t != null && t.here.isNotEmpty()) atTable(t) else null),
             LocalSigns provides liveHere,
@@ -257,7 +258,8 @@ fun GamePage(room: String, secret: String) {
             LocalDrafts provides (if (connected) drafts else emptyMap()),
             LocalSkipped provides skipped,
             LocalRoomCards provides roomCards,
-        ) { TableWithRoom(callRoom, t?.let { roomCardsOf(it, seatNames(it), roomCards.value, reel?.playing == true) }.orEmpty(), t?.kind.orEmpty(), t == null || t.status == "lobby") {
+            LocalEnding provides t?.let { x -> val who = seatNames(x); remember(x, who) { endingOf(x, who) } },
+        ) { TableWithRoom(callRoom, t?.let { roomCardsOf(it, seatNames(it), roomCards.value, reel?.playing == true) }.orEmpty(), t?.kind.orEmpty(), t == null || t.status == "lobby", t?.status == "done" && reel?.playing != true) {
             val why = failed
             when {
                 t == null && closed != null -> Empty("This table is closed", "It was closed or left while this phone was away. $CLOSES", action = "Back") { tables.forget(room); nav.back() }
@@ -433,6 +435,12 @@ internal fun Finished(t: Table, names: List<String>, busy: Boolean, ask: () -> U
     val scores = result.ints("scores")
     val host = t.you >= 0 && t.you == t.host
     val heads = tableScores(t, names)
+    when (LocalEndPart.current) {
+        EndPart.WAY -> return AnotherRound(t, names, host, busy, ask, again)
+        EndPart.KNOT -> { if (heads.size == 1 && t.seats?.size == 2 && heads[0].second.games > 0) EndScore(t, heads[0].first, heads[0].second); return }
+        EndPart.MORE -> { if ((t.seats?.size ?: 0) > 2) MetBefore(metBefore(t, names)); return }
+        EndPart.ALL -> {}
+    }
     if (heads.size == 1 && (t.seats?.size ?: 0) == 2) {
         // Two people: the board says who won; this card says what it does to the score between them.
         Column(Modifier.widthIn(max = 640.dp).fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
@@ -819,16 +827,18 @@ internal fun roomCardsOf(t: Table, names: List<String>, shown: List<SeatChip>, p
     val result = t.game?.obj("result")?.takeIf { t.status == "done" && !playing }
     val won = when { result == null -> emptySet(); "winners" in result -> result.ints("winners").toSet(); else -> setOf(result.int("winner")) }
     if (t.status == "lobby" || shown.isEmpty()) return seats.mapIndexed { i, s -> RoomCard(s.account, i, nameAt(names, i), if (i == t.host) "Host" else if (s.bot) "Computer player" else "Guest", false, waiting = true) }
-    return shown.map { RoomCard(seats.getOrNull(it.seat)?.account.orEmpty(), it.seat, it.name, it.note, it.active && t.status == "playing", it.seat in won) }
+    val leads = leader(shown.map { it.seat to it.points })
+    return shown.map { RoomCard(seats.getOrNull(it.seat)?.account.orEmpty(), it.seat, it.name, it.note, it.active && t.status == "playing", it.seat in won, points = it.points, leads = it.seat == leads) }
 }
 
 /**
  * The table with the room of a call: above it on a phone held upright, beside it when the screen is wider than high.
  * The board comes first: it gets the width of the phone, and the faces share what is left, though never less than one can see a face in.
  * A touched face grows wide beside the others, and higher only by what a sixth of the board gives. Without a call the table has the whole place.
+ * When the game is over and its last move has been seen ([over]) the faces give way, once and without a jump: they become a low row, and the end has the rest.
  */
 @Composable
-internal fun TableWithRoom(room: CallRoomUi?, cards: List<RoomCard>, kind: String, lobby: Boolean, content: @Composable () -> Unit) = BoxWithConstraints(Modifier.fillMaxSize()) {
+internal fun TableWithRoom(room: CallRoomUi?, cards: List<RoomCard>, kind: String, lobby: Boolean, over: Boolean = false, content: @Composable () -> Unit) = BoxWithConstraints(Modifier.fillMaxSize()) {
     val wide = maxWidth > maxHeight
     // The board goes to its other place when the phone is turned, with the half word typed at it.
     val now by androidx.compose.runtime.rememberUpdatedState(content)
@@ -839,8 +849,12 @@ internal fun TableWithRoom(room: CallRoomUi?, cards: List<RoomCard>, kind: Strin
     androidx.activity.compose.BackHandler(room?.grown?.value != null) { room?.grown?.value = null }
     val g by animateFloatAsState(if (room?.grown?.value != null) 1f else 0f, if (Ui.still) snap() else tween(260), label = "grow")
     fun mix(a: Dp, b: Dp) = a + (b - a) * g
+    // Whoever was seen large while the game ran is small again when it ends; a touch makes them large there too.
+    val told = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(over) }
+    LaunchedEffect(over) { if (over && !told.value) room?.grown?.value = null; told.value = over }
+    val low by animateFloatAsState(if (over) 1f else 0f, if (Ui.still) snap() else tween(480), label = "give way")
     val gap = 6.dp
-    if (wide) Row(Modifier.fillMaxSize()) {
+    androidx.compose.runtime.CompositionLocalProvider(app.relay.calls.LocalRoomLow provides over) { if (wide) Row(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).fillMaxHeight()) { board() }
         if (room != null) {
             val base = (mw * 0.24f).coerceIn(176.dp, 300.dp)
@@ -854,13 +868,15 @@ internal fun TableWithRoom(room: CallRoomUi?, cards: List<RoomCard>, kind: Strin
             val fs = androidx.compose.ui.platform.LocalDensity.current.fontScale
             val foot = androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() // the stage keeps clear of it
             val wish = stageWish(kind, mw, fs, cards.any { it.account !in room.accounts }) + foot
-            val base = if (lobby) (mh * 0.23f).coerceIn(112.dp, 230.dp) else (mh - gap - wish).coerceIn(112.dp, maxOf(112.dp, minOf(mh * 0.36f, mw * 0.8f)))
+            val open = if (lobby) (mh * 0.23f).coerceIn(112.dp, 230.dp) else (mh - gap - wish).coerceIn(112.dp, maxOf(112.dp, minOf(mh * 0.36f, mw * 0.8f)))
+            // At the end about 18 % of the height, never less than a face needs; above more than two faces the call's buttons have a strip of their own.
+            val base = open + (maxOf(mh * 0.18f, if (room.accounts.size > 2) minOf(open, 122.dp) else 100.dp) - open) * low
             // What the stage has over, and up to a sixth of the board, is what a large face may take.
             // On a small phone it takes at least the height in which the call's buttons still stand in two rows on my narrow picture.
-            val spare = if (lobby) base * 0.7f else maxOf(mh - gap - base - wish + boardWish(kind, mw) / 6, 140.dp - base, 0.dp)
+            val spare = if (lobby) base * 0.7f else if (over) maxOf(open, 146.dp) - base else maxOf(mh - gap - base - wish + boardWish(kind, mw) / 6, 140.dp - base, 0.dp)
             room.room(cards, false, Modifier.fillMaxWidth().height(mix(base, minOf(base + spare, maxOf(base, minOf(mh * 0.46f, mw * 0.95f))))).padding(start = 8.dp, end = 8.dp, top = 4.dp))
             Spacer(Modifier.height(gap))
         }
         Box(Modifier.weight(1f).fillMaxWidth()) { board() }
-    }
+    } }
 }

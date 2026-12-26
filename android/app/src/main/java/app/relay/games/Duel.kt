@@ -1,5 +1,6 @@
 package app.relay.games
 
+import androidx.compose.ui.platform.testTag
 import android.content.Context
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -52,6 +53,10 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.Placeable
+import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -61,6 +66,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -327,7 +333,7 @@ private fun Count(old: Int, now: Int, roll: () -> Float, style: TextStyle, color
  * [low]: the small form for a small phone, without the thread of the last games; [note] then stands in the last line.
  */
 @Composable
-fun ScoreCard(kind: String, them: String, now: Score, modifier: Modifier = Modifier, fresh: Boolean = false, onCloth: Boolean = true, low: Boolean = false, note: String = "") {
+fun ScoreCard(kind: String, them: String, now: Score, modifier: Modifier = Modifier, fresh: Boolean = false, onCloth: Boolean = true, low: Boolean = false, note: String = "", feet: (@Composable (Color) -> Unit)? = null) {
     val c = Ui.c
     val dye: Dye = gameDye(kind)
     val ink = if (onCloth) dye.onCloth else dye.solid
@@ -346,8 +352,9 @@ fun ScoreCard(kind: String, them: String, now: Score, modifier: Modifier = Modif
     var moving by remember(sig) { mutableStateOf(play) }
     var job by remember(sig) { mutableStateOf<Job?>(null) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(sig) {
-        if (!play) return@LaunchedEffect
+    val held = LocalEndHeld.current
+    LaunchedEffect(sig, held) {
+        if (!play || held) return@LaunchedEffect
         job = launch {
             delay(450) // the old score first, long enough to be seen
             launch { lean.animateTo(now.lean(), spring(0.5f, 220f)) } // the tug
@@ -368,14 +375,14 @@ fun ScoreCard(kind: String, them: String, now: Score, modifier: Modifier = Modif
 
     val shiver = if (wave.value < 1f) 2f * (1f - wave.value) else 0f
     val ground = if (onCloth) Modifier.clip(Shape.l).cloth(dye.cloth, shiver, phase = { wave.value * 14f }) else Modifier.clip(Shape.l).background(c.surface).border(1.dp, c.line, Shape.l)
-    Column(
+    Whether(
         modifier.fillMaxWidth().then(ground)
             .pointerInput(play) { if (play) detectTapGestures { if (moving) skip() } }
             .clearAndSetSemantics { contentDescription = spoken(kind, them, now) + if (note.isEmpty()) "" else " $note"; if (onCloth) liveRegion = LiveRegionMode.Polite }
             .padding(horizontal = 18.dp, vertical = if (low) 10.dp else 16.dp),
-        Arrangement.spacedBy(2.dp),
     ) {
-        Row(Modifier.fillMaxWidth()) {
+        // At the end the ribbons of both run into the card: their signs and names stand under them.
+        if (feet != null) Box(Modifier.fillMaxWidth().layoutId(BRIEF)) { feet(text) } else Row(Modifier.fillMaxWidth().layoutId(BRIEF)) {
             Say("You", Type.label, Modifier.weight(1f), soft, 1)
             Say(them, Type.label, Modifier.weight(1f), soft, 1, TextAlign.End)
         }
@@ -385,10 +392,20 @@ fun ScoreCard(kind: String, them: String, now: Score, modifier: Modifier = Modif
             Count(old?.lost ?: now.lost, now.lost, { roll.value }, Type.number, text)
         }
         if (now.past.isNotEmpty() && !low) Games(now.past, 10, ink, Modifier.fillMaxWidth().height(26.dp).padding(top = 2.dp), { drop.value }, { bind.value })
-        Say(lead(shown, them), Type.title, Modifier.fillMaxWidth().padding(top = if (low) 0.dp else 6.dp), text, align = TextAlign.Center)
+        Say(lead(shown, them), Type.title, Modifier.fillMaxWidth().layoutId(BRIEF).padding(top = if (low) 0.dp else 6.dp), text, align = TextAlign.Center)
         Say(note.ifEmpty { under(kind, shown, them) }, Type.bodySmall, Modifier.fillMaxWidth(), soft, align = TextAlign.Center)
     }
 }
+
+/** One below the other, and all of it, or, where the room is not high enough for that, only what is marked [BRIEF]: nothing in it is ever cut. */
+@Composable
+private fun Whether(modifier: Modifier, content: @Composable () -> Unit) = Layout(content, modifier) { all, room ->
+    val gap = 2.dp.roundToPx(); val each = all.map { it to it.measure(Constraints(minWidth = room.minWidth, maxWidth = room.maxWidth)) }
+    fun high(l: List<Pair<Measurable, Placeable>>) = l.sumOf { it.second.height } + gap * (l.size - 1).coerceAtLeast(0)
+    val shown = if (high(each) <= room.maxHeight) each else each.filter { it.first.layoutId == BRIEF }
+    layout(room.maxWidth, high(shown).coerceIn(room.minHeight, room.maxHeight)) { var y = 0; shown.forEach { (_, p) -> p.place(0, y); y += p.height + gap } }
+}
+private const val BRIEF = "brief"
 
 /** Before the first game between two people: the rope is not tied yet. */
 @Composable
@@ -435,6 +452,32 @@ fun tableScores(t: Table, names: List<String>): List<Pair<String, Score>> {
     }
 }
 
+/** Three or more at the table: whoever of them this person had played with before this game, with the score as it stands now. The service counts a game between two of them when one of them won it, or nobody did. */
+internal fun metBefore(t: Table, names: List<String>): List<Pair<String, Score>> {
+    val duels = t.duels ?: return emptyList(); val r = t.game?.obj("result") ?: return emptyList()
+    val won = if ("winners" in r) r.ints("winners") else listOf(r.int("winner")).filter { it >= 0 }
+    return t.seats.orEmpty().withIndex().filter { (i, s) -> i != t.you && !s.bot && s.account.isNotEmpty() }.mapNotNull { (i, s) ->
+        val now = duels.firstOrNull { it.with == s.account && (it.kind == t.kind || it.kind.isEmpty()) }?.score() ?: return@mapNotNull null
+        (nameAt(names, i) to now).takeIf { now.games > if (won.isEmpty() || t.you in won || i in won) 1 else 0 }
+    }
+}
+
+/** One short line for each of them, and nothing at all where there is nobody. */
+@Composable
+internal fun MetBefore(all: List<Pair<String, Score>>) {
+    if (all.isEmpty()) return
+    val c = Ui.c
+    Column(Modifier.fillMaxWidth().testTag("met-before"), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
+        Say("Over all your games", Type.meta, color = c.text2)
+        all.forEach { (them, s) -> app.relay.ui.Whole(between(s, them), Type.body.copy(textAlign = TextAlign.Center), Modifier.fillMaxWidth(), c.text, 0.7f, 2) }
+    }
+}
+internal fun between(s: Score, them: String) = when {
+    s.won > s.lost -> "You lead ${within(them)} ${s.won} to ${s.lost}"
+    s.lost > s.won -> "$them leads you ${s.lost} to ${s.won}"
+    else -> "You and ${within(them)} are level at ${s.won}"
+}
+
 /** The big moment at the end of a game between two people; it plays once per finished game on this phone. */
 @Composable
 fun EndScore(t: Table, them: String, s: Score, modifier: Modifier = Modifier, note: String = "") {
@@ -442,7 +485,7 @@ fun EndScore(t: Table, them: String, s: Score, modifier: Modifier = Modifier, no
     val key = "${t.id}:${t.duels.orEmpty().joinToString(",") { "${it.with}.${it.won}.${it.lost}.${it.drawn}" }}"
     val fresh = remember(key) { Seen.take(context, key) }
     LaunchedEffect(key) { t.duels?.let(Tally::merge) }
-    ScoreCard(t.kind, them, s, modifier, fresh = fresh, onCloth = true, low = LocalLow.current, note = note)
+    ScoreCard(t.kind, them, s, modifier.testTag("end-score"), fresh = fresh, onCloth = true, low = LocalLow.current, note = note, feet = LocalEndFeet.current)
 }
 
 /** Before the round: the standing score with whoever is seated. */

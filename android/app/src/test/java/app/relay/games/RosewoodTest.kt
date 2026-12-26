@@ -477,7 +477,7 @@ class RosewoodTest {
         shown = rose("covered-by-other").after
         pass(600)
         assertTrue("${everything()}", sees("Contact shoots"))
-        assertTrue("${everything()}", everything().any { it == "Dark $coins of 9" } && !sees("covered the queen"))
+        assertTrue("${everything()}", everything().any { "Dark $coins of 9" in it } && !sees("covered the queen"))
         repeat(16) { pass(500) }
         assertTrue("${everything()}", sees("Contact covered the queen") && sees(" of 9 · queen"))
     }

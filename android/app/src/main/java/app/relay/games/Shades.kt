@@ -29,6 +29,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -58,6 +59,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -789,6 +791,12 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
                                     })
                                 }
                                 val chip = when { catchMe -> "Did not call"; p.flag("last") -> "Last card"; else -> null }
+                                // How many are left, large over the fan: the fewer the better, and one step before the end it stands in gold.
+                                val left = Points(count, 0, Stuff.CARD, near = count == 1, less = true)
+                                val tally = tallyOf(s, left, on)
+                                val lastOne by remember(tally) { derivedStateOf { tally.value.value == 1f } } // the gold comes with the number
+                                val flights = LocalFlights.current; val ink = if (lastOne) Color.Black else c.text
+                                Box(Modifier.align(Alignment.Center).onGloballyPositioned { flights?.posts?.put(s, it) }.clip(Shape.full).background(if (lastOne) glowNow else c.surface).padding(horizontal = 9.dp)) { ScoreNumber(left, tally, ink, (fanH * 0.36f).coerceIn(15f, 26f).dp, lit = ink) }
                                 if (chip != null) Say(chip, Type.meta, Modifier.align(Alignment.BottomStart).clip(Shape.full).background(if (catchMe) c.warn else c.surface).padding(horizontal = 5.dp), if (catchMe) c.onInk else c.text, lines = 1)
                             }
                             Row(Modifier.height((22f * fs).dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {

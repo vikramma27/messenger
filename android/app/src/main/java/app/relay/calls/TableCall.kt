@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -67,6 +68,7 @@ import app.relay.ui.LocalHost
 import app.relay.ui.Say
 import app.relay.ui.Type
 import app.relay.ui.Ui
+import app.relay.ui.Whole
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
@@ -259,6 +261,8 @@ fun TableCall(room: String, content: @Composable () -> Unit) {
             page = { context.startActivity(Calls.intent(context)) },
             resume = { calls.resume() },
             fit = { px -> calls.fit(px) },
+            loud = way?.kind == Route.Kind.SPEAKER,
+            unshare = { calls.share(null) },
         )
         CallRoomUi(accounts, grown, { cards, wide, m -> Shown { CallRoom(c, self, cards, wide, grown, buttons, m) } }) { acc -> c.seats.any { it.who == acc && it.here && it.small } }
     }
@@ -292,30 +296,26 @@ private fun LiveFace(c: Call, s: Seat?, modifier: Modifier) {
     ) { Avatar(s?.who ?: "me", name, s?.avatar, minOf(maxWidth, maxHeight)) }
 }
 
-/** The call at the top of the table: time, microphone, camera, sound, the call page and hang up. */
+/** The call at the top of the table: time, microphone, camera, sound, the call page and hang up. It does what [acts] say and asks nothing else of the app. */
 @Composable
-internal fun TableStrip(c: Call) {
-    val graph = LocalActs.current.graph
-    val calls = graph.calls
-    val context = LocalContext.current
-    val ways by calls.route.ways.collectAsStateWithLifecycle()
-    val way by calls.route.now.collectAsStateWithLifecycle()
+internal fun TableStrip(c: Call, acts: RoomActs) = BoxWithConstraints(Modifier.fillMaxSize().background(Ui.c.surface2).padding(horizontal = 8.dp)) {
     val p = Ui.c
-    Row(Modifier.fillMaxSize().background(p.surface2).padding(horizontal = 8.dp), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
-        Glyph(if (c.video) R.drawable.ic_videocam else R.drawable.ic_call_fill, size = 16.dp, tint = p.success)
-        Say(answerWords(c) ?: elapsed(c), Type.label, Modifier.padding(start = 6.dp).weight(1f).clickable(onClickLabel = "Open the call page") { context.startActivity(Calls.intent(context)) }.semantics { liveRegion = LiveRegionMode.Polite }, p.text, 1)
-        IconBtn(if (c.muted) R.drawable.ic_mic_off else R.drawable.ic_mic, if (c.muted) "Unmute" else "Mute", tint = if (c.muted) p.danger else p.text, size = 20.dp) { calls.mute(!c.muted) }
-        IconBtn(if (c.camera) R.drawable.ic_videocam else R.drawable.ic_videocam_off, if (c.camera) "Stop video" else "Video", size = 20.dp) {
-            // The question for the camera is asked on the call page, where the answer can be shown.
-            if (c.camera || context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) { calls.camera(!c.camera); CallService.refresh(context) }
-            else context.startActivity(Calls.intent(context))
+    // In the narrow column beside a board every button stays whole: each is a little narrower, and the sign of the call gives way to its time.
+    val count = 3 + (if (acts.route != null) 1 else 0) + if (c.sharing) 1 else 0
+    val narrow = maxWidth < 90.dp + 50.dp * count
+    val each = if (narrow) minOf(48.dp, maxOf(32.dp, (maxWidth - 46.dp) / count)) else 48.dp
+    val one = Modifier.width(each)
+    val timed = !narrow || maxWidth - each * count >= 40.dp
+    Row(Modifier.fillMaxSize(), Arrangement.spacedBy(if (narrow) 0.dp else 2.dp), Alignment.CenterVertically) {
+        if (!narrow || !timed) Glyph(if (c.video) R.drawable.ic_videocam else R.drawable.ic_call_fill, size = 16.dp, tint = p.success)
+        Box(Modifier.padding(start = if (narrow) 0.dp else 6.dp).weight(1f).clickable(onClickLabel = "Open the call page", onClick = acts.page).semantics { liveRegion = LiveRegionMode.Polite }) {
+            if (timed) Whole(answerWords(c) ?: elapsed(c), Type.label, color = p.text)
         }
-        if (ways.size > 1) IconBtn(when (way?.kind) { Route.Kind.BLUETOOTH -> R.drawable.ic_bluetooth; Route.Kind.WIRED -> R.drawable.ic_headphones; else -> R.drawable.ic_volume_up }, "Sound from ${way?.name ?: "the phone"}", tint = if (way?.kind == Route.Kind.SPEAKER) p.success else p.text, size = 20.dp) {
-            val i = ways.indexOfFirst { it == way }
-            calls.route.choose(ways[(i + 1).mod(ways.size)])
-        }
-        if (c.sharing) IconBtn(R.drawable.ic_screen_share, "Stop sharing your screen", tint = p.danger, size = 20.dp) { calls.share(null) } // stopping is never hidden
-        IconBtn(R.drawable.ic_call_end, "End the call", tint = p.danger, size = 20.dp) { calls.hangUp() }
+        IconBtn(if (c.muted) R.drawable.ic_mic_off else R.drawable.ic_mic, if (c.muted) "Unmute" else "Mute", one, tint = if (c.muted) p.danger else p.text, size = 20.dp) { acts.mute() }
+        IconBtn(if (c.camera) R.drawable.ic_videocam else R.drawable.ic_videocam_off, if (c.camera) "Stop video" else "Video", one, size = 20.dp) { acts.camera() }
+        acts.route?.let { IconBtn(acts.routeIcon, acts.routeWords, one, tint = if (acts.loud) p.success else p.text, size = 20.dp) { it() } }
+        if (c.sharing) IconBtn(R.drawable.ic_screen_share, "Stop sharing your screen", one, tint = p.danger, size = 20.dp) { acts.unshare() } // stopping is never hidden
+        IconBtn(R.drawable.ic_call_end, "End the call", one, tint = p.danger, size = 20.dp) { acts.end() }
     }
 }
 

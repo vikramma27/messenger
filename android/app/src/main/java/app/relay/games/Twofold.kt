@@ -452,7 +452,7 @@ fun Twofold(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
         val stageHigh = maxHeight - WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         val stageWide = maxWidth
         val low = lowStage(maxWidth, maxHeight) // there the banner of the end is lower
-        val shelf = shelfHeight(maxWidth, maxHeight, n, if (inCall) 0 else players.size, fs, density.fontScale, seatHigh, statusHigh)
+        val shelf = shelfHeight(maxWidth, maxHeight, n, if (inCall) 0 else players.size, fs, density.fontScale, seatHigh, statusHigh, inCall)
 
         Box(Modifier.fillMaxSize().onGloballyPositioned { root[0] = it }) {
             GameStage(
@@ -470,7 +470,8 @@ fun Twofold(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
                         SeatRow(players.map { pl ->
                             val seat = pl.int("seat")
                             val note = listOf(pairsWords((pl.int("pairs", 0) - if (seat == coming) 1 else 0).coerceAtLeast(0)), if (alone) triesWords(pl.int("tries", 0)) else "", t.presence(seat).ifEmpty { if (pl.flag("out")) "Left" else "" })
-                            SeatChip(seat, nameAt(names, seat), note.filter { it.isNotEmpty() }.joinToString(" · "), seat == shownTurn && !over)
+                            val now = (pl.int("pairs", 0) - if (seat == coming) 1 else 0).coerceAtLeast(0); val goal = if (players.size == 2) n / 4 + 1 else if (alone) n / 2 else 0
+                            SeatChip(seat, nameAt(names, seat), note.filter { it.isNotEmpty() }.joinToString(" · "), seat == shownTurn && !over, Points(now, goal, Stuff.PAIR, note[0], near = !over && !alone && now == goal - 1))
                         }, t.seats.orEmpty().map { it.account }, reel, high = tallSeats(stageWide, stageHigh, density.fontScale))
                     }
                 },
@@ -482,8 +483,9 @@ fun Twofold(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
                         val plum = gameDye("pairs")
                         val geo = remember(w, h, n, rotation) { TrayGeo(w, h, n, density.density, rotation) }
                         val cloths = remember(geo.cardW, geo.cardH, c.dark, plum) { Cloths(geo.cardW, geo.cardH, density.density, plum.cloth, plum.onCloth, c.dark) }
-                        val here = remember(geo, cloths) { Tray(geo, cloths) }
-                        SideEffect { if (tray !== here) tray = here }
+                        val here = remember(geo, cloths) { Tray(geo, cloths) }; val flights = LocalFlights.current
+                        // The tray keeps to the middle of its place: the picture of it at the end shows the tray with its shadow and no empty page around it.
+                        SideEffect { if (tray !== here) tray = here; flights?.framed = geo.area.inflate(geo.rim * 2f) }
                         Wood(geo, found, dyes)
                         LaunchedEffect(cloths, dealt) { if (dealt) withContext(Dispatchers.Default) { cloths.all() } }
                         // The cloths that lie still: drawn again only when the table changes or a hand takes one.
@@ -518,7 +520,8 @@ fun Twofold(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
                 },
             )
             // The band hangs in front of the dimmed tray, between the banner and the result; in a call, where those two fill the stage, there is none.
-            if (over && bandOf.isNotEmpty() && tray != null && (beside || resultHigh > 0)) {
+            // Where the end has a stage of its own the tray lies there as a photograph, and nothing hangs over it.
+            if (over && LocalEnding.current == null && bandOf.isNotEmpty() && tray != null && (beside || resultHigh > 0)) {
                 val top = with(density) { (bannerHigh(fs, low) + 12.dp).toPx() }
                 val foot = with(density) { (stageHigh - if (beside) 14.dp else 20.dp).toPx() } - if (beside) 0 else resultHigh
                 val high = foot - top
@@ -639,7 +642,7 @@ internal fun tallSeats(w: Dp, h: Dp, scale: Float) = (w >= 720.dp || w > h) && s
  * where they would get smaller than a finger wants them. [chips]: how many seats stand in the row above the tray. [seat], [line]: what one of
  * them and the line of news need for their letters: the largest letters need more than their share.
  */
-internal fun shelfHeight(w: Dp, h: Dp, n: Int, chips: Int, fs: Float, scale: Float, seat: Dp = 0.dp, line: Dp = 0.dp): Dp {
+internal fun shelfHeight(w: Dp, h: Dp, n: Int, chips: Int, fs: Float, scale: Float, seat: Dp = 0.dp, line: Dp = 0.dp, call: Boolean = false): Dp {
     val large = scale.coerceIn(1f, 1.6f)
     val wide = w >= 720.dp || w > h
     val across = if (wide) sideColumn(w) else w - 16.dp
@@ -651,7 +654,8 @@ internal fun shelfHeight(w: Dp, h: Dp, n: Int, chips: Int, fs: Float, scale: Flo
     if (wide) { val left = h - 32.dp - seats - news; return listOf(76.dp, 60.dp, 48.dp).firstOrNull { it * fs <= left } ?: 0.dp }
     fun cell(shelf: Dp) = TrayGeo.cell(w - 16.dp, h - 8.dp - seats - news - 12.dp - shelf * fs, n)
     val most = cell(0.dp)
-    return listOf(76.dp, 64.dp, 54.dp).firstOrNull { cell(it).let { x -> x >= 62.dp || x >= most - 0.5.dp } } ?: listOf(54.dp, 46.dp).firstOrNull { cell(it) >= 48.dp } ?: 0.dp
+    // In a call the faces have what is over: the shelf stays slim, else it would take the height from the cloths again.
+    return (if (call) listOf(54.dp) else listOf(76.dp, 64.dp, 54.dp)).firstOrNull { cell(it).let { x -> x >= 62.dp || x >= most - 0.5.dp } } ?: listOf(54.dp, 46.dp).firstOrNull { cell(it) >= 48.dp } ?: 0.dp
 }
 
 /** The tray itself: a frame of dark wood, honey-coloured boards inside, and the light of the lamp on them. Where a pair lay, its stitches stay. */
