@@ -236,7 +236,7 @@ fun Lightbox(
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     fun go(by: Int) { val to = (pager.currentPage + by).coerceIn(0, count - 1); scope.launch { if (still) pager.scrollToPage(to) else pager.animateScrollToPage(to) } }
     val shown = frame.bars && !frame.immersed && frame.pull == Offset.Zero
-    val there = rememberThere()
+    val there = rememberArrival()
 
     CompositionLocalProvider(LocalDarkRoom provides dark, LocalContentColor provides ink) {
         Box(

@@ -65,13 +65,13 @@ internal fun Modifier.growsFrom(id: Long): Modifier {
 
 /** How far a page that is opened over another one is there: 0 not yet, 1 it is. It follows the finger of the gesture that goes back. */
 @Composable
-internal fun rememberThere(): State<Float> {
+internal fun rememberArrival(): State<Float> {
     val pane = LocalPane.current
     if (pane == null || Ui.still) return remember { mutableStateOf(1f) }
     return pane.transition.animateFloat({ tween(if (targetState == EnterExitState.Visible) 360 else 300, easing = LinearEasing) }, "there") { if (it == EnterExitState.Visible) 1f else 0f }
 }
 
-/** The picture in front of the light box: [id] in its bubble, [shape] its width by its height, [there] as [rememberThere] says. */
+/** The picture in front of the light box: [id] in its bubble, [shape] its width by its height, [there] as [rememberArrival] says. */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 internal fun Modifier.growsOut(id: Long?, shape: Float, f: Frame, there: State<Float>): Modifier {
