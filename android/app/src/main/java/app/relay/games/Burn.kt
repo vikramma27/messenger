@@ -202,7 +202,7 @@ internal class Burn {
 
 /** Runs [burn] by what the page gives as [LocalTurnClock]: its time, its sounds, and for the one whose turn it is a touch that gets stronger. */
 @Composable
-internal fun Drive(burn: Burn) {
+internal fun KeepTime(burn: Burn) {
     val now = LocalTurnClock.current
     val to = LocalTurnMark.current
     val still = Ui.still
@@ -512,9 +512,9 @@ private fun BoxScope.Stamp(burn: Burn, whose: ClockNow, wide: Dp) {
             onDrawBehind {
                 translate(this.size.width / 2, pad + b / 2) {
                     translate(3.dp.toPx(), 7.dp.toPx()) { drawPath(plate, Color.Black.copy(alpha = 0.4f)) }
-                    drawPath(plate, cloth); drawPath(hem, CREAM, style = stitch)
+                    drawPath(plate, cloth); drawPath(hem, CHALK, style = stitch)
                     translate(2.dp.toPx(), 3.5f.dp.toPx()) { drawPath(word, Color.Black.copy(alpha = 0.32f)) }
-                    drawPath(word, CREAM)
+                    drawPath(word, CHALK)
                 }
             }
         })

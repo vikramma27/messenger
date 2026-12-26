@@ -476,7 +476,7 @@ fun GameStage(
     header: @Composable () -> Unit = {},
 ) = Box(Modifier.fillMaxSize()) { val burn = remember { Burn() }; CompositionLocalProvider(LocalBurn provides burn, LocalStageLight provides light, LocalStageKind provides kind, LocalMyCheer provides remember { mutableStateOf<Sign?>(null) }) {
     // The last seconds of a turn: one clock for the ring, the thread round the board, the light of the room and the seat.
-    Drive(burn)
+    KeepTime(burn)
     val fire = if (light.isSpecified && light != Ui.c.text2) light else gameDye(kind).solid
     var beside by remember { mutableStateOf(false) }
     // When the result is there, the board's last words and its keys step back: else they shine through between its cards.

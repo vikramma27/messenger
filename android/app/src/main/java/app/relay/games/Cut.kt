@@ -28,11 +28,11 @@ import app.relay.R
 // Letters and numerals cut out of cloth, for the great moments: the shape, a border it is sewn on, a running stitch along its edge,
 // and a weave one can see. Everything is worked out once for its size; drawing it is a few paths.
 
-internal val CREAM = Color(0xFFFFF4DF)
+internal val CHALK = Color(0xFFFFF4DF)
 private val NIGHT = Color(0xFF1A130D)
 
 /** What is written or sewn on [cloth]: cream on dark cloth, nearly black on light. */
-internal fun inkOn(cloth: Color) = if (cloth.luminance() > 0.36f) NIGHT else CREAM
+internal fun inkOn(cloth: Color) = if (cloth.luminance() > 0.36f) NIGHT else CHALK
 
 /** [text] as one shape, [high] tall and no wider than [most], with its middle at 0, 0. */
 internal fun glyphs(context: Context, text: String, high: Float, most: Float = Float.MAX_VALUE): Path {

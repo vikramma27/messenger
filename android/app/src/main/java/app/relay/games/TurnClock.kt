@@ -113,7 +113,7 @@ fun TurnClock(now: ClockNow, kind: String, modifier: Modifier) {
     val whole = total.coerceAtLeast(1000L)
     val start by rememberUpdatedState(if (now.opens > 0) now.left - now.opens else Long.MAX_VALUE) // what is left when the count-in is over
     // One clock drives the whole stage; words that stand without a stage have their own.
-    val burn = LocalBurn.current ?: remember { Burn() }.also { Drive(it) }
+    val burn = LocalBurn.current ?: remember { Burn() }.also { KeepTime(it) }
     val clock = burn.clock
     val secs by remember(whole) { derivedStateOf { shownSeconds(clock.rest(clock.frame), whole, start) } }
     val phase by remember(whole) {
