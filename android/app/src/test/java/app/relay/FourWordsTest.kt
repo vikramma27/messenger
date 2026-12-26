@@ -327,6 +327,8 @@ class FourWordsTest {
     /** Seen on an upright tablet: the winner's card covered half of the places, and it stood far from the rest of the end with nothing between them. */
     @Config(qualifiers = "w900dp-h1200dp-xhdpi") @Test fun theEndStandsTogetherOnATablet() = together("tablet")
     @Config(qualifiers = "w1200dp-h900dp-land-xhdpi") @Test fun theEndStandsTogetherOnATabletLyingDown() = together("tablet-land")
+    /** Seen on a virtual tablet lying down, with the list of games beside the table: "Play again" lay half under the lower edge. */
+    @Config(qualifiers = "w816dp-h752dp-land-xhdpi") @Test fun theEndIsWholeBesideTheListOnATablet() = together("tablet-beside")
     @Test fun theEndStandsTogetherOnAPhone() = together("phone")
     @Config(qualifiers = "w800dp-h360dp-land-xhdpi") @Test fun theEndStandsTogetherOnAPhoneLyingDown() = together("land")
 
@@ -338,7 +340,8 @@ class FourWordsTest {
             for (gone in listOf("You, circle", "Contact, square")) assertEquals("$what: the places have stepped back", 0, rule.onAllNodes(hasContentDescription(gone, substring = true)).fetchSemanticsNodes(false).size)
             val stage = rule.onNodeWithTag("finale").fetchSemanticsNode().boundsInRoot; val won = rule.onNode(hasText("You won")).fetchSemanticsNode().boundsInRoot
             val rest = listOf(rule.onNode(again).fetchSemanticsNode().boundsInRoot, rule.onNodeWithTag("who found what").fetchSemanticsNode().boundsInRoot); val d = rule.density.density
-            if (stage.width > stage.height * 1.3f) assertEquals("$what: the banner hangs in the middle of its half", stage.center.y, won.center.y, 24 * d)
+            if (name.startsWith("tablet")) rule.onNode(again).fetchSemanticsNode().let { b -> val under = b.positionInRoot.y + b.size.height - stage.bottom; assertTrue("$what: \"Play again\" lies ${under / d} dp under the edge", under <= 1) }
+            if (stage.width > stage.height * 1.3f || rest[1].left >= won.right) assertEquals("$what: the banner hangs in the middle of its half", stage.center.y, won.center.y, 24 * d)
             else {
                 val top = rest.minOf { it.top }; val foot = rest.maxOf { it.bottom }
                 assertTrue("$what: ${(top - won.bottom) / d} dp between the banner and the rest", top >= won.bottom - 1 && (n == 2 || top - won.bottom <= 24 * d)) // for two the card with the score between them may stand there
