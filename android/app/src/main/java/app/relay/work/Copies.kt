@@ -70,7 +70,7 @@ object Copies {
 
     /** Puts a readable copy into the phone's pictures or films. Cut ones never stay. */
     internal fun lay(c: Context, e: Engine, x: FileItem) {
-        val film = x.file.kind == FileKind.VIDEO; val type = x.file.mime.lowercase(Locale.ROOT)
+        val film = x.file.kind == FileKind.VIDEO; val type = ShareProvider.usual(x.file.mime)
         val name = SimpleDateFormat("yyyy-MM-dd HH.mm.ss", Locale.ROOT).format(Date(x.at)) + " ${x.file.id}." + (MimeTypeMap.getSingleton().getExtensionFromMimeType(type) ?: type.substringAfter('/').takeIf { it.length in 3..4 } ?: if (film) "mp4" else "jpg")
         val folder = if (film) Environment.DIRECTORY_MOVIES else Environment.DIRECTORY_PICTURES; val own = c.getString(R.string.app_name)
         if (Build.VERSION.SDK_INT >= 29) {
