@@ -30,6 +30,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.relay.R
+import app.relay.work.ShareProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -149,6 +150,7 @@ internal fun <T : Any> rememberCopies(key: (T) -> String, find: suspend (String)
     val c = LocalContext.current
     var all by rememberSaveable { mutableStateOf(emptyArray<String>()) }
     val asked = rememberSaveable { mutableStateOf<String?>(null) }; var where by rememberSaveable { mutableStateOf(false) }
+    fun type(x: T) = ShareProvider.usual(mime(x))
     /** How many became whole; what is not on this phone any more did not. */
     suspend fun put(keys: Array<String>, create: suspend (T) -> Uri?): Int {
         val list = keys.mapNotNull { find(it) }
@@ -163,14 +165,14 @@ internal fun <T : Any> rememberCopies(key: (T) -> String, find: suspend (String)
         a.graph.lock.returned(t != null); val keys = all
         if (t != null) a.run {
             val folder = DocumentsContract.buildDocumentUriUsingTree(t, DocumentsContract.getTreeDocumentId(t))
-            say(savedWords(put(keys) { DocumentsContract.createDocument(c.contentResolver, folder, mime(it), name(it)) }, keys.size))
+            say(savedWords(put(keys) { DocumentsContract.createDocument(c.contentResolver, folder, type(it), name(it)) }, keys.size))
         }
     }
     // Choosing where to is a trip out and back: neither the lock nor the closing of a hidden chat may come between.
     fun folder() { a.graph.lock.trip(); try { many.launch(null) } catch (_: ActivityNotFoundException) { a.graph.lock.stayed(); a.say(NO_PLACE) } }
     if (where) WhereTo({ where = false }, ::folder) {
         val keys = all
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) a.run { val n = put(keys) { Downloads.make(c, name(it), mime(it)) }; val words = savedWords(n, keys.size, true); if (n > 0) saved(c, words) else say(words) }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) a.run { val n = put(keys) { Downloads.make(c, name(it), type(it)) }; val words = savedWords(n, keys.size, true); if (n > 0) saved(c, words) else say(words) }
     }
     return remember { Saver({ all = Array(it.size) { i -> key(it[i]) }; if (it.size == 1) one(name(it[0])) else if (Downloads.there) where = true else folder() }, { asked.value != null || where }) }
 }

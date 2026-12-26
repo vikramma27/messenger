@@ -116,6 +116,8 @@ internal fun SeekBar(chat: String, people: List<Contact>, text: String, onText: 
     val a = LocalActs.current
     val c = Ui.c
     var who by remember { mutableStateOf<Contact?>(null) } // only what this person wrote
+    var choose by remember { mutableStateOf(false) }
+    if (choose) ChooseMember("By person", people, setOfNotNull(who?.id), { choose = false }, "Anybody") { who = it; choose = false }
     var i by remember { mutableIntStateOf(0) }
     val focus = remember { FocusRequester() }
     val keys = LocalSoftwareKeyboardController.current
@@ -140,7 +142,8 @@ internal fun SeekBar(chat: String, people: List<Contact>, text: String, onText: 
     }
     val tools = @Composable {
         IconBtn(R.drawable.ic_event, "Go to a date", onClick = onDate)
-        if (people.size > 1) Menu(listOf(MenuItem("Anybody", R.drawable.ic_person) { who = null }) + people.map { p -> MenuItem(p.shown, R.drawable.ic_person) { who = p } }, if (who == null) "By person" else "By ${who!!.shown}", R.drawable.ic_person, if (who == null) c.text else c.ink)
+        if (people.size > FOLD) IconBtn(R.drawable.ic_person, if (who == null) "By person" else "By ${who!!.shown}", tint = if (who == null) c.text else c.ink) { choose = true }
+        else if (people.size > 1) Menu(listOf(MenuItem("Anybody", R.drawable.ic_person) { who = null }) + people.map { p -> MenuItem(p.shown, R.drawable.ic_person) { who = p } }, if (who == null) "By person" else "By ${who!!.shown}", R.drawable.ic_person, if (who == null) c.text else c.ink)
         IconBtn(R.drawable.ic_keyboard_arrow_down, "Older", Modifier.graphicsLayer { rotationZ = 180f }, enabled = hits.size > 1) { step(1) } // the same arrow, turned: a pair
         IconBtn(R.drawable.ic_keyboard_arrow_down, "Newer", enabled = hits.size > 1) { step(-1) }
     }

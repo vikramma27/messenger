@@ -8,6 +8,14 @@ Our own windows: the day is picked from a sewn calendar, the time on two cords, 
 
 Room: the page "Storage and data" shows what takes how much, how long the own Drive lasts, and frees room at once or by itself (off as delivered). A file leaves the phone only when its copy in the Drive was found whole right before.
 
+Photos: they take about a quarter less room at the same look. HD can be chosen for one sending, and the button says how much each way weighs. Long pages of the screen stay readable, drawings and codes stay as they are to the dot.
+
+Chats: a sign shows that a voice message was listened to; words of one's own can go along with a forward; a bar for bold, italic and lists stands over marked words; a group can be left quietly; polls can end by themselves; a missed call can be called back from its line.
+
+Groups: up to 100 people. Above 50 everybody needs this version or a newer one; the app says who does not have it yet and can send them the way to it. Long lists of members have a search.
+
+Recorded calls play inside the app: the head of the file now says how long it is, which newer Android versions insist on. Videos that carry no length play too.
+
 Calls of two: when no direct way exists, a relay passes the encrypted call on. Two free ones, no card; the service hands out short-lived access.
 
 ## 1.1.0, 26 December 2026

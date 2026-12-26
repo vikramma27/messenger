@@ -101,6 +101,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
@@ -338,11 +339,11 @@ fun Rings(modifier: Modifier = Modifier, inner: Dp = 60.dp, count: Int = 4, peri
 
 /** One line, or a few ([lines]), that is read to its end: the letters get smaller before a word is cut. Only what is far too long ends in dots. */
 @Composable
-fun Whole(text: String, style: TextStyle, modifier: Modifier = Modifier, color: Color = LocalContentColor.current, least: Float = 0.6f, lines: Int = 1, dots: TextOverflow = TextOverflow.Ellipsis) {
+fun Whole(text: String, style: TextStyle, modifier: Modifier = Modifier, color: Color = LocalContentColor.current, least: Float = 0.6f, lines: Int = 1, dots: TextOverflow = TextOverflow.Ellipsis, onCut: (() -> Unit)? = null) {
     val here = LocalDensity.current; val letters = LocalLetters.current ?: here.fontScale // as in [Say]: a new window forgets the chosen size
     val large = if (kotlin.math.abs(letters / here.fontScale - 1f) < 0.01f) style else style.larger(style.fontSize.grown(here, letters))
     // Lines come closer with the letters. Android sets small letters larger than their share when somebody wants large ones: at a fixed height of a line, smaller letters needed more room, never fitted, and the second line was gone.
-    androidx.compose.foundation.text.BasicText(text, modifier, large.forText(text).let { if (lines > 1 && it.lineHeight.isSp) it.copy(color = color, lineHeight = (it.lineHeight.value / it.fontSize.value).em) else it.copy(color = color) }, overflow = dots, maxLines = lines,
+    androidx.compose.foundation.text.BasicText(text, modifier, large.forText(text).let { if (lines > 1 && it.lineHeight.isSp) it.copy(color = color, lineHeight = (it.lineHeight.value / it.fontSize.value).em) else it.copy(color = color) }, overflow = dots, onTextLayout = onCut?.let { cut -> { l: androidx.compose.ui.text.TextLayoutResult -> if (l.hasVisualOverflow || l.isLineEllipsized(l.lineCount - 1)) cut() } }, maxLines = lines,
         autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(large.fontSize * least, large.fontSize, 0.5.sp))
 }
 
@@ -516,6 +517,9 @@ fun Sheet(onClose: () -> Unit, full: Boolean = true, own: Boolean = false, flush
     Column(Modifier.weight(1f, false).then(if (own) Modifier else Modifier.verticalScroll(rememberScrollState())), content = content)
     Said()
 } } } } }
+
+/** As wide as what it stands in, although everything there is set in by [side]: for a row that sets its words in by itself. */
+internal fun Modifier.outBy(side: Dp) = layout { m, c -> val p = side.roundToPx(); val x = m.measure(c.copy(minWidth = 0, maxWidth = c.maxWidth + 2 * p)); layout(c.maxWidth, x.height) { x.place(-p, 0) } }
 
 /** What the app says while the sheet is open: the page's own place for it lies behind the sheet. */
 @Composable

@@ -80,6 +80,9 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
@@ -108,6 +111,8 @@ private class Draft(val p: Attach.Picked, start: PhotoEdit = PhotoEdit()) {
     var blurred by mutableStateOf<Bitmap?>(null)
     var small by mutableStateOf<Bitmap?>(null)
     var unreadable by mutableStateOf(false)
+    /** About what it weighs as it usually goes, and in HD; null until that is known. */
+    var weight by mutableStateOf<Attach.Weight?>(null)
     /** The file tells where it was taken: said before it goes as it is. */
     var placed by mutableStateOf(false)
     var caption by mutableStateOf("")
@@ -121,6 +126,8 @@ private class Draft(val p: Attach.Picked, start: PhotoEdit = PhotoEdit()) {
     val photo get() = p.kind == FileKind.IMAGE && !Attach.moving(p)
     val video get() = p.kind == FileKind.VIDEO
     val visual get() = p.kind == FileKind.IMAGE || p.kind == FileKind.VIDEO
+    /** How long the video is, as soon as somebody knows. What was chosen of it before (the page came back) stays. */
+    fun lasts(ms: Long) { if (millis == 0L && ms > 0) { millis = ms; if (to !in 1..ms) to = if (window > 0) minOf(ms, window) else ms } }
     fun cut() = Shrink.Cut(from, if (to in 1 until millis) to else 0, mute, if (video) steps.now else PhotoEdit())
 }
 
@@ -143,18 +150,20 @@ fun SendPage(chat: String, uris: List<Uri>, asDocs: Boolean, text: String, reply
     var words by remember { mutableStateOf(text) }
     var each by remember { mutableStateOf(false) }
     var once by remember { mutableStateOf(false) }
+    var hd by remember { mutableStateOf(s.bestQuality) } // for this sending only; the setting says how each one starts
     // What was written, drawn, cut and chosen here outlives the lock, turning the phone and Android ending the app. It goes when the page is left.
     val desk = remember(chat) { SendDesk(c, a.graph.secrets, chat) }
     var finished by remember { mutableStateOf(false) }
-    fun keepDesk() { if (loaded && !finished) desk.put(uris, drafts, words, each, once) }
+    fun keepDesk() { if (loaded && !finished) desk.put(uris, drafts, words, each, once, hd) }
     LaunchedEffect(uris) {
         val all = withContext(Dispatchers.IO) { uris.map { u -> u to runCatching { Draft(Attach.look(c, u)).also { if (status != null) it.window = Shrink.STATUS_LONGEST } }.getOrNull() } }
         val kept = withContext(Dispatchers.IO) { desk.get(uris) }
         drafts.clear(); drafts.addAll(kept?.let { k -> k.restore(all.mapNotNull { it.second }) } ?: all.mapNotNull { it.second })
-        if (kept != null) { words = kept.words; each = kept.each; once = kept.once }
+        if (kept != null) { words = kept.words; each = kept.each; once = kept.once; kept.hd?.let { hd = it } }
         val lost = all.count { it.second == null }
         if (lost > 0) a.say(if (lost == 1) "One file could not be read and was left out." else "$lost files could not be read and were left out.")
         loaded = true
+        if (!asDocs) launch { drafts.toList().forEach { d -> if (d.video) d.lasts(Attach.length(c, d.p.uri)) else if (d.photo && d.weight == null) d.weight = Attach.weigh(c, d.p) } } // one after the other: twenty large photos must not be opened at once
         withContext(Dispatchers.IO) { drafts.toList().forEach { d -> if (d.p.kind == FileKind.IMAGE || d.p.kind == FileKind.VIDEO) Attach.placed(c, d.p).let { withContext(Dispatchers.Main) { d.placed = it } } } }
     }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { keepDesk() }
@@ -180,7 +189,7 @@ fun SendPage(chat: String, uris: List<Uri>, asDocs: Boolean, text: String, reply
     /** Said before anything goes, never after. */
     fun trouble(list: List<Draft>): String? {
         for (d in list) {
-            if (d.video && !asDocs) Shrink.estimate(d.millis, d.p.size, s.bestQuality, if (d.split) Shrink.parts(d.millis, d.from, d.cut().to).first() else d.cut()).takeIf { d.millis > 0 }?.let { est -> Attach.tooLarge(c, est, video = true)?.let { return it } }
+            if (d.video && !asDocs) Shrink.estimate(d.millis, d.p.size, hd, if (d.split) Shrink.parts(d.millis, d.from, d.cut().to).first() else d.cut()).takeIf { d.millis > 0 }?.let { est -> Attach.tooLarge(c, est, video = true)?.let { return it } }
             else if (asDocs || !d.photo) Attach.tooLarge(c, d.p.size)?.let { return it }
             if (once && d.unreadable) return Attach.NO_ONCE
         }
@@ -192,7 +201,7 @@ fun SendPage(chat: String, uris: List<Uri>, asDocs: Boolean, text: String, reply
         val look = if (d.photo && !asDocs) d.steps.now else PhotoEdit()
         val shown = b?.let { runCatching { Layers.render(it, look) }.getOrNull() }
         val kind = if (asDocs) FileKind.FILE else if (d.p.kind == FileKind.IMAGE && d.unreadable) FileKind.FILE else d.p.kind
-        return Media.Part(kind, if (kind == FileKind.IMAGE && d.photo) "image/jpeg" else d.p.mime, d.p.name, d.p.size.coerceAtLeast(0), shown?.width ?: 0, shown?.height ?: 0, d.millis, shown?.takeIf { kind != FileKind.FILE && kind != FileKind.AUDIO }?.let { Attach.thumb(it) }, once && kind != FileKind.FILE)
+        return Media.Part(kind, if (kind == FileKind.IMAGE && d.photo) Attach.STILL else d.p.mime, d.p.name, d.p.size.coerceAtLeast(0), shown?.width ?: 0, shown?.height ?: 0, d.millis, shown?.takeIf { kind != FileKind.FILE && kind != FileKind.AUDIO }?.let { Attach.thumb(it) }, once && kind != FileKind.FILE)
     }
 
     fun send(at: Long? = null, sticker: Boolean = false) {
@@ -206,7 +215,7 @@ fun SendPage(chat: String, uris: List<Uri>, asDocs: Boolean, text: String, reply
                 val cuts = if (d.video && d.split) Shrink.parts(d.millis, d.from, d.cut().to).map { it.copy(mute = d.mute, look = d.steps.now) } else listOf(d.cut())
                 val t = if (each && list.size > 1) d.caption.trim() else words.trim()
                 cuts.mapIndexed { k, cut ->
-                    d.p.uri to Media.Piece(if (k == 0) t else "") { share -> Attach.file(app, a.engine, d.p, false, false, Attach.Edits(if (d.photo) d.steps.now else PhotoEdit()), cut, share) }
+                    d.p.uri to Media.Piece(if (k == 0) t else "") { share -> Attach.file(app, a.engine, d.p, false, false, Attach.Edits(if (d.photo) d.steps.now else PhotoEdit()), cut, hd, share) }
                 }
             }
             // Until every part is posted it is written down: when Android ends the app meanwhile, the status place offers the rest again.
@@ -226,7 +235,7 @@ fun SendPage(chat: String, uris: List<Uri>, asDocs: Boolean, text: String, reply
                         val f = Cut.sticker(engine, Cut.rounded(b)) ?: return@run say("This picture is empty, so it cannot be a sticker.")
                         chats.keepSticker(engine.media.copy(f)); chats.send(chat, "", listOf(f), reply)
                     } else {
-                        val files = list.map { Attach.file(app, engine, it.p, asDocs, once, Attach.Edits(it.steps.now), it.cut()) }
+                        val files = list.map { Attach.file(app, engine, it.p, asDocs, once, Attach.Edits(it.steps.now), it.cut(), hd) }
                         val t = at!!; chats.schedule(chat, due(t), words.trim(), files, reply); if (s.sounds) Sounds.later(app); say("It goes out ${dayAndTimeIn(app, t)}.")
                     }
                     list.forEach { drop(it.p.uri) }; went()
@@ -248,7 +257,7 @@ fun SendPage(chat: String, uris: List<Uri>, asDocs: Boolean, text: String, reply
                     if (t.isEmpty()) tell(why) else a.run { chats.change(chat) { it.copy(draft = listOf(it.draft.trimEnd(), t).filter(String::isNotEmpty).joinToString(" ")) }; onFailed(t); tell("$why Your words are back in the box.") }
                 }) { i, share ->
                     val d = ds[i]
-                    Attach.file(app, engine, d.p, asDocs || parts[i].kind == FileKind.FILE && d.p.kind != FileKind.AUDIO, parts[i].once, Attach.Edits(if (d.photo) d.steps.now else PhotoEdit()), d.cut(), share).also { drop(d.p.uri) }
+                    Attach.file(app, engine, d.p, asDocs || parts[i].kind == FileKind.FILE && d.p.kind != FileKind.AUDIO, parts[i].once, Attach.Edits(if (d.photo) d.steps.now else PhotoEdit()), d.cut(), hd, share).also { drop(d.p.uri) }
                 }
             }
         }
@@ -283,7 +292,7 @@ fun SendPage(chat: String, uris: List<Uri>, asDocs: Boolean, text: String, reply
         if (visual) HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth(), userScrollEnabled = tool == Tool.NONE, key = { System.identityHashCode(drafts.getOrNull(it)) }) { i ->
             val d = drafts.getOrNull(i) ?: return@HorizontalPager
             when {
-                d.video && (tool == Tool.NONE || i != pager.currentPage) -> Reel(d, i == pager.currentPage, status != null)
+                d.video && (tool == Tool.NONE || i != pager.currentPage) -> Reel(d, i == pager.currentPage, status != null, hd)
                 else -> Easel(d, if (i == pager.currentPage) tool else Tool.NONE, ink, picked) { picked = it }
             }
         }
@@ -301,12 +310,12 @@ fun SendPage(chat: String, uris: List<Uri>, asDocs: Boolean, text: String, reply
                     if (here == from) scope.launch { pager.scrollToPage(to) }
                 }
                 if (visual) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp)) {
+                    if (drafts.any { it.photo && !it.unreadable || it.video }) Weighed(quality(c, drafts, hd), hd) { hd = !hd }
                     if (drafts.size > 1) Chip(if (each) "Words for each" else "Words for all", each, R.drawable.ic_text_fields) { each = !each }
                     if (drafts.size > 1 && now != null) Chip("Take this one out", false, R.drawable.ic_delete) { picked = -1; drafts.remove(now) }
                     if (status == null && drafts.size == 1 && now != null && now.visual && !now.unreadable) Chip("View once", once, R.drawable.ic_looks_one) { once = !once }
                     if (status == null && drafts.size == 1 && photo && busy.isEmpty()) Chip("Send as sticker", false, R.drawable.ic_mood) { send(sticker = true) }
                     extra()
-                    Chip("Best quality", s.bestQuality, R.drawable.ic_hd) { val on = !s.bestQuality; a.run { engine.save { it.copy(bestQuality = on) } } }
                 }
                 if (later) TimeSheet("Send later", WAITS_HERE, "Send", { later = false }) { send(it) }
                 val note = when {
@@ -315,7 +324,7 @@ fun SendPage(chat: String, uris: List<Uri>, asDocs: Boolean, text: String, reply
                     else -> null
                 }
                 if (note != null) Say(note, Type.caption, Modifier.padding(horizontal = 12.dp, vertical = 4.dp), tint.copy(alpha = 0.8f))
-                val bare = drafts.filter { it.placed && (asDocs || it.unreadable && it.p.kind == FileKind.IMAGE) }
+                val bare = drafts.filter { it.placed && (asDocs || it.unreadable && it.p.kind == FileKind.IMAGE || Attach.moving(it.p)) }
                 if (bare.isNotEmpty()) Say(Attach.placedWords(drafts.size > 1), Type.caption, Modifier.padding(horizontal = 12.dp, vertical = 4.dp), tint.copy(alpha = 0.8f))
                 Row(Modifier.fillMaxWidth().padding(12.dp), Arrangement.spacedBy(10.dp), Alignment.Bottom) {
                     val mine = each && visual && drafts.size > 1 && now != null
@@ -328,6 +337,24 @@ fun SendPage(chat: String, uris: List<Uri>, asDocs: Boolean, text: String, reply
             }
         }
     } }
+}
+
+/** How the photos go, and how much that is. Until it is known its room is kept: a button beside it that jumps aside would be missed by the finger. */
+@Composable
+private fun Weighed(said: String, hd: Boolean, onClick: () -> Unit) {
+    val by = rememberTextMeasurer(2); val d = LocalDensity.current
+    val room = remember(hd, d) { with(d) { by.measure(if (hd) "HD · about 9.9 MB" else "Standard · about 240 kB", Type.label).size.width.toDp() } + 49.dp } // the sign and the edges of a chip
+    Box(if ("about" in said) Modifier else Modifier.widthIn(min = room)) { Chip(said, hd, R.drawable.ic_hd, onClick = onClick) }
+}
+
+/** How the pictures go, and about what they weigh together once that is known of every one: what is touched here is seen at once in the number. */
+private fun quality(c: android.content.Context, all: List<Draft>, hd: Boolean): String {
+    val sizes = all.map { d -> when {
+        d.video -> d.millis.takeIf { it > 0 }?.let { Shrink.estimate(it, d.p.size, hd, d.cut()) }
+        d.photo && !d.unreadable -> d.weight?.of(hd, d.steps.now.crop?.let { it.width * it.height } ?: 1f)
+        else -> d.p.size.takeIf { it > 0 }
+    } }
+    return (if (hd) "HD" else "Standard") + if (null in sizes) "" else " · about ${size(c, sizes.sumOf { it ?: 0 })}"
 }
 
 /** The middle of what is seen now, as shares of the original: where new words go. */
@@ -541,9 +568,8 @@ private fun Cutter(r: Rect, onChange: (Rect) -> Unit) {
 /** A video before it goes: play it, keep a part of it with two handles, take the sound away, and see about how large it will be. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Reel(d: Draft, front: Boolean, status: Boolean = false) {
+private fun Reel(d: Draft, front: Boolean, status: Boolean, hd: Boolean) {
     val c = LocalContext.current
-    val s by LocalActs.current.engine.settings.collectAsStateWithLifecycle()
     val p = remember { MediaPlayer() }
     var ready by remember { mutableStateOf(false) }
     var on by remember { mutableStateOf(false) }
@@ -564,7 +590,7 @@ private fun Reel(d: Draft, front: Boolean, status: Boolean = false) {
                 MediaMetadataRetriever().use { m ->
                     m.setDataSource(c, d.p.uri)
                     val ms = m.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0
-                    if (d.millis == 0L) { d.millis = ms; d.to = if (d.window > 0) minOf(ms, d.window) else ms }
+                    d.lasts(ms)
                     if (ms > 0) for (k in 0 until 8) runCatching { if (android.os.Build.VERSION.SDK_INT >= 27) m.getScaledFrameAtTime(ms * 1000 * k / 8, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 96, 96) else m.getFrameAtTime(ms * 1000 * k / 8) }.getOrNull()?.let { withContext(Dispatchers.Main) { frames += it } }
                 }
             }.onFailure { bad = true }
@@ -616,7 +642,7 @@ private fun Reel(d: Draft, front: Boolean, status: Boolean = false) {
                 if (ready) { val here = if (d.from != was) d.from else d.to; asked = true; p.seekTo(here.toInt()); at = here }
             }, "Where the part to send begins" to "Where the part to send ends", range = 0f..d.millis.toFloat(), said = { length(it.toLong()) }, ink = Color.White, soft = Color.White.copy(alpha = 0.6f))
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                val est = Shrink.estimate(d.millis, d.p.size, s.bestQuality, d.cut())
+                val est = Shrink.estimate(d.millis, d.p.size, hd, d.cut())
                 val big = Attach.tooLarge(c, est, video = true)
                 Say("${length(d.from)} – ${length(if (d.to > 0) d.to else d.millis)}", Type.label, color = Color.White)
                 Say(big ?: "About ${size(c, est)}", Type.caption, Modifier.weight(1f), if (big != null) Ui.c.danger else Color.White.copy(alpha = 0.8f))
@@ -657,7 +683,7 @@ fun Stop(guid: String) {
 }
 @Serializable private class KeptPart(val uri: String, val caption: String, val from: Long, val to: Long, val mute: Boolean, val window: Long, val split: Boolean, val look: KeptLook)
 /** [uris]: what was picked, in the order picked; [parts]: what is still on the page, in its order now. */
-@Serializable private class KeptPage(val uris: List<String>, val words: String, val each: Boolean, val once: Boolean, val parts: List<KeptPart>) {
+@Serializable private class KeptPage(val uris: List<String>, val words: String, val each: Boolean, val once: Boolean, val parts: List<KeptPart>, val hd: Boolean? = null) {
     /** The pages read anew, as they were left: their order, what was taken out, and every change. */
     fun restore(fresh: List<Draft>): List<Draft> {
         val by = fresh.associateBy { it.p.uri.toString() }
@@ -671,8 +697,8 @@ fun Stop(guid: String) {
 private class SendDesk(c: android.content.Context, secrets: Secrets, chat: String) {
     private val d = Desk(c, secrets, chat)
 
-    fun put(uris: List<Uri>, drafts: List<Draft>, words: String, each: Boolean, once: Boolean) {
-        val page = KeptPage(uris.map(Uri::toString), words, each, once, drafts.map { x -> KeptPart(x.p.uri.toString(), x.caption, x.from, x.to, x.mute, x.window, x.split, KeptLook.of(x.steps.now)) })
+    fun put(uris: List<Uri>, drafts: List<Draft>, words: String, each: Boolean, once: Boolean, hd: Boolean) {
+        val page = KeptPage(uris.map(Uri::toString), words, each, once, drafts.map { x -> KeptPart(x.p.uri.toString(), x.caption, x.from, x.to, x.mute, x.window, x.split, KeptLook.of(x.steps.now)) }, hd)
         d.put(json.encodeToString(KeptPage.serializer(), page).encodeToByteArray())
     }
 

@@ -132,7 +132,7 @@ private fun PeopleTicks(picked: Set<String>, without: Set<String>, most: Int, mo
     Column(modifier) {
         if (all.size > 8) Field(text, { text = it }, "", Modifier.padding(16.dp), "Search")
         LazyColumn(Modifier.fillMaxWidth()) {
-            items(list, { it.id }) { p -> PersonRow(p, { Tick(p.id in picked) }) { if (p.id in picked) onChange(picked - p.id) else if (picked.size < most) onChange(picked + p.id) else a.say("A group holds at most 50 people.") } }
+            items(list, { it.id }) { p -> PersonRow(p, { Tick(p.id in picked) }) { if (p.id in picked) onChange(picked - p.id) else if (picked.size < most) onChange(picked + p.id) else a.say(explain(IllegalArgumentException("too_many"))) } }
             if (list.isEmpty()) item { Say(if (all.isEmpty()) "You have no contacts yet. Invite somebody first." else "Nobody else to add.", Type.body, Modifier.fillMaxWidth().padding(32.dp), Ui.c.text2, align = TextAlign.Center) }
         }
     }
@@ -167,7 +167,7 @@ fun NewGroupPage(add: String?, temporary: Boolean) {
                 Say("It lives until ${dayAndTimeIn(c, System.currentTimeMillis() + hours * 3_600_000L)}. Then the group and its messages are erased on every phone. Somebody can still photograph a screen.", Type.bodySmall, Modifier.padding(16.dp), Ui.c.text2)
             }
             item { Section(if (picked.isEmpty()) "Members" else "Members: ${picked.size + 1} with you", side = 16.dp) }
-            item { PeopleTicks(picked, emptySet(), 49, Modifier.fillMaxWidth().height(420.dp)) { picked = it } }
+            item { PeopleTicks(picked, emptySet(), app.relay.core.Engine.MAX_GROUP - 1, Modifier.fillMaxWidth().height(420.dp)) { picked = it } }
         }
     }
 }

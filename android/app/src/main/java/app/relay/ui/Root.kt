@@ -86,7 +86,7 @@ fun room(): Room {
 
 /** A phone that lies down: often as broad as a tablet, but too low for a game beside a list. */
 @Composable
-private fun low() = with(androidx.compose.ui.platform.LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } < 480.dp
+internal fun low() = with(androidx.compose.ui.platform.LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } < 480.dp
 
 @Composable
 fun Root(host: MainActivity, state: Graph.State) {
@@ -136,6 +136,7 @@ fun Root(host: MainActivity, state: Graph.State) {
                     if (!locked) {
                         AskCode(host)
                         Passes(host.graph.passing)
+                        OldAppsAsk(acts)
                         Notes(acts) // not over the lock: a message such as "... is blocked" says something about the person. It shows after unlocking.
                     }
                     if (cover != null) Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black)) { cover() }
@@ -176,9 +177,12 @@ private fun Pages(host: MainActivity, door: Door?, opens: Boolean) {
     val nav = remember(stack) { Nav(stack, spot).also { host.nav = it } }
     val acts = LocalActs.current
     var link by remember { mutableStateOf<Invite?>(null) }
+    var ring by remember { mutableStateOf<Door.Call?>(null) }
     LaunchedEffect(door) {
         when (door) {
             null -> return@LaunchedEffect
+            // "Call back" outside the app: the chat with the missed call opens, and the call goes out from there.
+            is Door.Call -> acts.engine.tx { chat(door.chat) }?.let { c -> fun go() { nav.talk(c.id); ring = door }; if (!c.locked) go() else { nav.home(); host.confirm("Open a hidden chat", ::go) } } ?: run { nav.home(); acts.say("This chat is no longer on this phone.") }
             is Door.Link -> Invite.parse(door.text, app.relay.BuildConfig.SCHEME)?.let { link = it } ?: acts.say(if (app.relay.core.Accounts.LinkCode.parse(door.text, app.relay.BuildConfig.SCHEME) != null) "This code links a device. Open it on the new phone, not here." else "This link is not an invitation, or it is damaged.")
             is Door.Open -> door.target.split('/', limit = 2).let { t ->
                 when (t[0]) {
@@ -204,6 +208,7 @@ private fun Pages(host: MainActivity, door: Door?, opens: Boolean) {
     }
     // Everything of a hidden chat closes when the app goes, whatever page lies on top; not for the camera or a picker opened from there.
     val secret by remember { acts.dao.hiddenChatsFlow() }.collectAsStateWithLifecycle(emptyList(), minActiveState = androidx.lifecycle.Lifecycle.State.CREATED)
+    if (stack.any { (it as? Page)?.ofChat in secret }) Private() // and nobody takes a picture of it, nor of what was opened from there
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) {
         if (host.isChangingConfigurations || acts.graph.lock.tripping) return@LifecycleEventEffect
         val under = stack.dropLast(1).any { it is Page.Archive && it.locked } // the list of hidden chats itself closes and asks again
@@ -245,6 +250,7 @@ private fun Pages(host: MainActivity, door: Door?, opens: Boolean) {
             }
         }
         link?.let { FriendLink(it) { link = null } }
+        val call = app.relay.calls.rememberCaller(); LaunchedEffect(ring) { ring?.let { call(it.chat, it.video); ring = null } }
         nav.met?.let { m -> MeetingOver(m) { if (nav.met === m) nav.met = null } }
     }
 }
@@ -259,6 +265,7 @@ private fun pages(home: @Composable () -> Unit): (NavKey) -> androidx.navigation
             entry<Page.Home> { home() }
             entry<Page.Talk> { Conversation(it.chat, it.jump, write = it.write, find = it.find) }
             entry<Page.Info> { ChatInfo(it.chat) }
+            entry<Page.Members> { MembersPage(it.chat) }
             entry<Page.Gallery> { GalleryPage(it.chat) }
             entry<Page.Recordings> { ReelsPage(it.chat) }
             entry<Page.Recorded> { ReelPage(it.id) }

@@ -60,12 +60,15 @@ class ShareProvider : ContentProvider() {
         private val loans = ConcurrentHashMap<String, Loan>()
         private const val SLOT = "camera"
 
+        /** A type as Android and all other apps write it: they compare it letter by letter. */
+        fun usual(mime: String) = mime.lowercase()
+
         /** The address under which a camera app may write the file [name] of [app.relay.ui.Taken]. */
         fun slot(c: Context, name: String): Uri = Uri.parse("content://${c.packageName}.share/$SLOT/$name")
 
         fun lend(c: Context, name: String, mime: String, open: () -> InputStream): Uri {
             val id = java.util.UUID.randomUUID().toString()
-            loans[id] = Loan(name.ifBlank { "file" }, mime.ifBlank { "application/octet-stream" }, open)
+            loans[id] = Loan(name.ifBlank { "file" }, usual(mime).ifBlank { "application/octet-stream" }, open)
             return Uri.Builder().scheme("content").authority("${c.packageName}.share").appendPath(id).appendPath(name.ifBlank { "file" }).build()
         }
 
@@ -77,12 +80,12 @@ class ShareProvider : ContentProvider() {
 
         /** [out]: see [app.relay.ui.Passing]. */
         fun view(c: Context, name: String, mime: String, out: (Boolean) -> Unit = {}, open: () -> InputStream) =
-            c.pass(Intent(Intent.ACTION_VIEW).setDataAndType(lend(c, name, mime, open), mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Open with", out)
+            c.pass(Intent(Intent.ACTION_VIEW).setDataAndType(lend(c, name, mime, open), usual(mime)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Open with", out)
 
         fun send(c: Context, files: List<Triple<String, String, () -> InputStream>>, text: String = "") {
             val uris = ArrayList(files.map { lend(c, it.first, it.second, it.third) })
             val i = if (uris.size > 1) Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris) else Intent(Intent.ACTION_SEND).apply { uris.firstOrNull()?.let { putExtra(Intent.EXTRA_STREAM, it) } }
-            i.type = files.map { it.second }.distinct().singleOrNull() ?: if (files.isEmpty()) "text/plain" else "*/*"
+            i.type = files.map { usual(it.second) }.distinct().singleOrNull() ?: if (files.isEmpty()) "text/plain" else "*/*"
             if (text.isNotEmpty()) i.putExtra(Intent.EXTRA_TEXT, text)
             if (uris.isNotEmpty()) i.clipData = android.content.ClipData.newUri(c.contentResolver, "file", uris[0]).apply { uris.drop(1).forEach { addItem(android.content.ClipData.Item(it)) } }
             c.pass(i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
