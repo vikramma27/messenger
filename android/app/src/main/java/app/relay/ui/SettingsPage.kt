@@ -25,8 +25,6 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -39,7 +37,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -331,7 +328,7 @@ private fun LookPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
         Column(Modifier.padding(16.dp)) {
             Box(Modifier.graphicsLayer { val v = breath.value; scaleX = 1f + v * 0.35f; scaleY = scaleX; transformOrigin = TransformOrigin(0f, 0.5f) }.clip(Shape.m).background(Ui.c.surface2).padding(horizontal = 14.dp, vertical = 10.dp)) { Say("Shall we meet at six? ஆறு மணிக்கு?", Type.body.copy(fontSize = Type.body.fontSize * (size / s.textScale), lineHeight = Type.body.lineHeight * (size / s.textScale)), color = Ui.c.text) }
             Spacer(Modifier.height(8.dp))
-            Slider(size, { size = it }, Modifier.semantics { contentDescription = "Text size" }, valueRange = 0.85f..1.5f, steps = 12, onValueChangeFinished = { val x = Math.round(size * 20) / 20f; set { it.copy(textScale = x) } }, colors = SliderDefaults.colors(Ui.c.ink, Ui.c.ink, inactiveTrackColor = Ui.c.surface2))
+            Strung(size, { size = it }, "Text size", range = 0.85f..1.5f, steps = 12, said = { "${Math.round(it * 100)} percent" }) { val x = Math.round(size * 20) / 20f; set { it.copy(textScale = x) } }
         }
     }
     Section("Accessibility")
