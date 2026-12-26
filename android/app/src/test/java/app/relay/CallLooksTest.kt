@@ -329,7 +329,7 @@ class CallLooksTest {
 
     /** Nobody answered in a large group: "Call again" asks whom to ring; it does not just close. */
     @Test fun callAgainInALargeGroupAsksWhomToRing() {
-        val all = (1..7).map { "g$it" }
+        val all = (1..app.relay.calls.Calls.PEOPLE).map { "g$it" }
         rule.work { e.tx {
             put(Chat("big", ChatKind.GROUP, "Circle"))
             all.forEachIndexed { i, id -> put(Contact(id, "Guest ${i + 1}", bond = Bond.FRIEND)); put(Member("big", id, false)) }
@@ -338,7 +338,7 @@ class CallLooksTest {
         app.graph.calls.now.value = c
         show(Theme.LIGHT) { CallScreen(c, false, false, {}, {}) }
         rule.tap("Call again")
-        rule.see("Whom to ring"); rule.see("Guest 7")
+        rule.see("Whom to ring"); rule.see("Up to 31 people besides you."); rule.see("Guest 1")
         assertEquals("the page waits for the answer", c, app.graph.calls.now.value)
     }
 
