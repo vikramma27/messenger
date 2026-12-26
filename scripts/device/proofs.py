@@ -272,6 +272,31 @@ def sheets():
     finally: _hang()
     assert not plain and not held, f'stayed open: {len(plain)} of 24 on an ordinary page, {len(held)} of 40 in a call'
 
+def answered(rounds=13):
+    """
+    A call that is answered from the notifications, as in e2e:call: there "back" left the sheet open twice in all these days, and never on a page that
+    was open for longer. So exactly that, again and again: ring, open the notifications, answer, "More", "back". What stays is looked into.
+    """
+    stayed = []
+    for p in (A, B): sh(f'pm grant {p} android.permission.RECORD_AUDIO', ok=False)
+    for n in range(rounds):
+        home(A); tap('Contact', exact=True); time.sleep(1.5); tap('Voice call'); time.sleep(6); sh('cmd statusbar expand-notifications'); time.sleep(2)
+        e2e.answer(); time.sleep((3, 6, 10)[n % 3]); e2e.press('More'); time.sleep(1.4)
+        if not _sheet(): e2e.press('More'); time.sleep(1.4)
+        assert _sheet(), f'{n}: the sheet does not open: {words()[:20]}'
+        sh('logcat -b all -c', ok=False); sh('input keyevent 4'); t = time.time(); time.sleep(.6)
+        while _sheet() and time.time() - t < 8: pass
+        if _sheet():
+            log = [l for l in sh('logcat -b all -d -v time', ok=False).splitlines() if re.search(r'input_focus|input_interaction|InputDispatcher|InputReader|BackPreview|BackNav|CoreBack|BackInvoked|ViewRootImpl|wm_|sysui_|' + re.escape(A), l)]
+            focus = sh("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp|mImeTarget'", ok=False); queue = sh("dumpsys input | grep -iE -A8 'RecentQueue|FocusedWindows|PendingEvent'", ok=False)
+            shot(f'p-answered-{n}'); sh('input keyevent 4'); time.sleep(2.5); again = not _sheet(); stayed.append(n)
+            print(f'{n}: STAYED, the next key closes it: {again}\n  ' + '\n  '.join(x[:230] for x in log[-45:]) + '\n' + focus[:500] + '\n' + queue[:1800], flush=True)
+            if not again: sh('input keyevent 4'); time.sleep(2)
+        try: e2e.press('End')
+        except AssertionError: _hang()
+        time.sleep(3)
+    print(f'answered: {len(stayed)} of {rounds} stayed: {stayed}', flush=True); assert not stayed, f'stayed open after answering: {stayed}'
+
 # ---- the line to the service
 
 OFFLINE = ('Waiting for the network', 'cannot be reached', 'has no internet')
