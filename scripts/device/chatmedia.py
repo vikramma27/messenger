@@ -1,0 +1,36 @@
+"""The big movements of a chat, filmed on the virtual phone while they really run: STEPS="e2e:connect chatmedia:film".
+The tests look at single moments with a clock that stands still; here the clock runs. Every film lands in OUT as sheets of small pictures,
+25 a second at most. This phone draws without a graphics chip: it shows that things move and where, not how smoothly a real one shows them.
+(The word "media" in the name makes the workflow install ffmpeg.)"""
+import os, subprocess, time
+import emu, e2e
+from emu import adb, sh, tap, see, find, shot, write
+
+A, B = e2e.A, e2e.B
+def middle(t):
+    b = see(t)[3]; return (b[0] + b[2]) // 2, (b[1] + b[3]) // 2
+def filmed(name, act, seconds=4):
+    """Films [act] and lays the pictures side by side."""
+    p = subprocess.Popen([emu.SDK + 'platform-tools/adb' + emu.EXE, '-s', emu.SERIAL, 'shell', f'screenrecord --time-limit {seconds + 2} --bit-rate 12000000 /sdcard/film.mp4'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **emu.QUIET)
+    time.sleep(1.5); act(); p.wait(timeout=60); time.sleep(1)
+    mp4 = f'{emu.OUT}film-{name}.mp4'; adb('pull', '/sdcard/film.mp4', mp4)
+    # only where something changes: the still parts before and after say nothing
+    r = subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', mp4, '-vf', 'fps=25,mpdecimate,setpts=N/25/TB,scale=216:-1,tile=8x4:padding=4:color=magenta', '-fps_mode', 'passthrough', f'{emu.OUT}film-{name}-%d.png'], capture_output=True, text=True)
+    made = [f for f in os.listdir(emu.OUT) if f.startswith(f'film-{name}-')]
+    assert made, f'no pictures of {name}: {r.stderr[-300:]}'
+    print('  ', name, len(made), 'sheets', flush=True)
+
+def film():
+    e2e.say(B, 'Local User', 'Are you coming on Saturday?')
+    e2e.home(A); tap('Contact', exact=True); time.sleep(2)
+    write('Message', 'Yes, I take the early train'); x, y = middle('Send'); filmed('send', lambda: sh(f'input tap {x} {y}'))
+    write('Message', 'And I bring the lamp'); e2e.hide(); x, y = middle('Send'); sh(f'input tap {x} {y}'); time.sleep(3)
+    a, b = middle('early train')
+    filmed('hold', lambda: sh(f'input swipe {a} {b} {a} {b} 900'))
+    assert find('More reactions'), 'the message is not held'; shot('film-held')
+    hx, hy = middle('\u2764'); filmed('heart', lambda: sh(f'input tap {hx} {hy}'))
+    a, b = middle('bring the lamp')
+    sh(f'input swipe {a} {b} {a} {b} 900'); time.sleep(1.5); tap('Delete', exact=True); time.sleep(1.5); shot('film-ask')
+    every = find('Delete for everybody') or find('for everybody'); assert every, emu.words(); r = every[3]
+    filmed('delete', lambda: sh(f'input tap {(r[0] + r[2]) // 2} {(r[1] + r[3]) // 2}'))
+    see('Message deleted', 20); shot('film-after')

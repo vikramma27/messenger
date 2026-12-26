@@ -311,16 +311,19 @@ internal fun DrawScope.boat(at: Offset, turn: Float, size: Float, wood: Color, t
 }
 
 /** Draws the picture [l] of the size [s] as hanging cloth: in [n] strips from left to right, each bent into the place that [edge] gives for its upper and lower end. */
-internal class Drape(private val n: Int = 16) {
+internal class Drape(private val n: Int = 22) {
     private val m = android.graphics.Matrix()
     private val src = FloatArray(8); private val dst = FloatArray(8)
     private val pts = FloatArray(4 * (n + 1))
     private val ends = FloatArray(4)
     val outline = Path()
 
-    /** [edge]: for the place u (0 left, 1 right) writes upper x, y and lower x, y. Then the outline is known, for the shadow. */
-    fun lay(edge: (Float, FloatArray) -> Unit) {
+    /** [edge]: for the place u (0 left, 1 right) writes upper x, y and lower x, y. [least]: how narrow a strip may become. Then the outline is known, for the shadow. */
+    fun lay(least: Float, edge: (Float, FloatArray) -> Unit) {
         for (i in 0..n) { edge(i / n.toFloat(), ends); for (k in 0..3) pts[i * 4 + k] = ends[k] }
+        // However hard it is thrown: no strip overtakes the next one and none is turned over. Such a strip would be drawn across the whole page.
+        for (i in n - 1 downTo 0) for (k in 0..2 step 2) pts[i * 4 + k] = minOf(pts[i * 4 + k], pts[i * 4 + 4 + k] - least)
+        for (i in 0..n) pts[i * 4 + 3] = maxOf(pts[i * 4 + 3], pts[i * 4 + 1] + 2 * least)
         outline.rewind()
         for (i in 0..n) if (i == 0) outline.moveTo(pts[0], pts[1]) else outline.lineTo(pts[i * 4], pts[i * 4 + 1])
         for (i in n downTo 0) outline.lineTo(pts[i * 4 + 2], pts[i * 4 + 3])
@@ -413,14 +416,14 @@ internal class Flight(private val corner: Offset, private val guess: Offset, pri
         // The cloth hangs from its upper right corner; what is farther from the hand comes later, and billows.
         val z = (if (words == null) 0.35f + 0.65f * swift(t / (FLY * 0.7f)) else 1f) * (1f + 0.13f * high(t))
         val w = full.width * z; val h = full.height * z
-        drape.lay { u, o ->
+        drape.lay(w / 22 * 0.35f) { u, o ->
             val back = 1f - u
             val c = way(t - LAG * back); val low = way(t - LAG * back - 34f)
             val wild = high(t - LAG * back) * (0.25f + 0.75f * back)
             val wave = 15.dp.toPx() * wild
             val a = 7.2f * back - t * 0.021f
             o[0] = c.x - back * w; o[1] = c.y + wave * sin(a)
-            o[2] = low.x - back * w + wave * 0.5f * cos(a); o[3] = low.y + h + wave * 1.25f * sin(a - 0.75f)
+            o[2] = low.x - back * w + wave * 0.5f * cos(a); o[3] = maxOf(low.y + h + wave * 1.25f * sin(a - 0.75f), o[1] + h * 0.55f) // it comes later, but it never overtakes the upper edge
         }
         val up = high(t)
         shade(drape.outline, 6.dp.toPx() + 30.dp.toPx() * up)

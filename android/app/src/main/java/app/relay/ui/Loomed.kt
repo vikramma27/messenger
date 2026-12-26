@@ -21,7 +21,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -56,13 +55,6 @@ private fun DrawScope.coarse() {
     val step = 13.dp.toPx(); val nx = (size.width / step).toInt() + 1; val ny = (size.height / step).toInt() + 1
     for (i in 0..nx) drawLine(Color.Black, Offset(i * step, 0f), Offset(i * step, size.height), 1.6.dp.toPx(), alpha = 0.16f)
     for (i in 0..ny) { drawLine(Color.Black, Offset(0f, i * step), Offset(size.width, i * step), 1.6.dp.toPx(), alpha = 0.16f); drawLine(Color.White, Offset(0f, i * step + 2.dp.toPx()), Offset(size.width, i * step + 2.dp.toPx()), 1.dp.toPx(), alpha = 0.16f) }
-}
-
-/** A picture in the hand: it tips the way the finger pulls it, as a card held at one corner, and stands up out of its bubble when it is opened. */
-internal fun Modifier.hangsLoose(f: Frame, comes: () -> Float) = graphicsLayer {
-    val v = comes(); val k = 1.9f * sin(PI.toFloat() * v.coerceIn(0f, 1f)) * (1f - v); val w = size.width.coerceAtLeast(1f); val h = size.height.coerceAtLeast(1f)
-    rotationX = 30f * k - (f.pull.y / h * 46f).coerceIn(-32f, 32f)
-    rotationY = (f.pull.x / w * 52f).coerceIn(-34f, 34f); rotationZ = (f.pull.x / w * 15f).coerceIn(-12f, 12f); cameraDistance = 7f
 }
 
 /** A voice that comes just now: the ball rolls over the message and leaves its yarn behind. */
