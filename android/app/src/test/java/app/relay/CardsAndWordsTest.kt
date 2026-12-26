@@ -424,6 +424,31 @@ class CardsAndWordsTest {
         assertTrue("under the result there is still: ${all.filter { it == "Game over" || it == "Draw a card" }}", all.none { it == "Game over" || it == "Draw a card" })
     }
 
+    /** Seen on a virtual phone: the word that was sent vanished from its row until the service had answered, on a slow line for seconds. */
+    @Config(qualifiers = "w384dp-h832dp-xhdpi") @Test fun theSentWordStaysInItsRowUntilTheAnswerComes() {
+        rule.setContent { Stage(true) }
+        show(hush().toMap().getValue("start"))
+        fun key(name: String) { val n = rule.onAllNodes(hasContentDescription(name) and hasClickAction()).fetchSemanticsNodes().first(); rule.runOnUiThread { n.config[SemanticsActions.OnClick].action?.invoke() }; rule.waitForIdle() }
+        "STONE".forEach { key("$it") }; key("Send the guess"); waits = true; rule.waitForIdle()
+        captureScreenRoboImage("build/shots/cards/phone-hush-sent.png")
+        assertTrue("it went out: $sent", sent.any { "stone" in it })
+        assertTrue("the word stands in its row: ${said()}", said().any { "Row 1, S T O N E: on its way." in it })
+        key("L"); assertTrue("the next one can be typed meanwhile: ${said()}", said().any { "Row 1, typing: L." in it } && said().none { "on its way" in it })
+    }
+
+    /** Seen on a virtual phone after both had given up: pieces of the empty rows and half of "Gave up" looked out between the cards of the result. */
+    @Config(qualifiers = "w384dp-h832dp-xhdpi") @Test fun nobodyFoundTheWordAndTheLoomStepsBack() = loomStepsBack("phone")
+    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun nobodyFoundTheWordOnTheSmallestPhone() = loomStepsBack("small")
+    @Config(qualifiers = "w832dp-h384dp-land-xhdpi") @Test fun nobodyFoundTheWordLyingDown() = loomStepsBack("land")
+    private fun loomStepsBack(name: String) {
+        rule.setContent { Stage(true) }
+        val over = """,{"seat":1,"out":false,"done":true,"found":false,"used":0,"rows":[]}"""
+        show(table("words", 206, words(row("crane"), over, ""","answer":"snoop","result":{"winner":-1,"ranks":[0,0],"places":[1,1]}""", "[]", "over", """"out":false,"done":true,"found":false"""), listOf(ev("gameOver", -1)), 2, done = true))
+        captureScreenRoboImage("build/shots/cards/$name-hush-nobody.png")
+        assertTrue("the result tells the word: ${said()}", has("The word was") && has("Play again"))
+        assertEquals("nothing of the loom looks out between the cards: ${said()}", emptyList<String>(), said().filter { it == "Gave up" || it == "Row 1" || it.startsWith("Your cloth:") })
+    }
+
     /**
      * The host's board opens while the start is still on its way. The key for sending kept that first moment for ever, under a finger only
      * (a screen reader's click was right), so the host's first guess waited for a guess that did not exist.

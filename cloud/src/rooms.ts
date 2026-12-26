@@ -1,6 +1,6 @@
 // Game rooms. Every state change happens here, is saved before it is announced, and reaches
 // each player as their own view. Computer moves and timeouts run from one alarm, never a timer.
-import { FOUR, Kinds, newGame, restoreGame, type Game, type GameEvent, type Kind, type RNG } from "./games/index.ts";
+import { FOUR, FOUR_ALONE, Kinds, newGame, restoreGame, type Game, type GameEvent, type Kind, type RNG } from "./games/index.ts";
 import { GameError } from "./games/types.ts";
 import { DRAFTS } from "./games/words4.ts";
 import { bad, conflict, errNotFound, Fail } from "./errors.ts";
@@ -34,7 +34,12 @@ export interface Seat {
   last?: string;
   /** This person's app has said that it knows Hushword with four words. Without it the table plays the one word that every app knows. */
   four?: boolean;
+  /** This person's app also knows them for one person alone. */
+  alone?: boolean;
 }
+
+/** Whether four words are played with these seats: everybody's app must know them, and for one alone it must know that too. */
+const knowFour = (seats: readonly Seat[]): boolean => (seats.length === 1 ? !!seats[0]!.four && !!seats[0]!.alone : seats.every((x) => x.bot || x.four));
 
 /**
  * Fleeting signals between the phones at a table: what each one is, and the numbers it may carry. Nothing else passes.
@@ -508,14 +513,14 @@ export class Rooms {
     const k = kindOf(r.kind);
     const you = r.seatOf(account);
     const v: Record<string, unknown> = {
-      id: r.id, kind: r.play || r.kind, secret: r.secret, host: r.seatOf(r.host), status: r.status, rev: r.rev,
+      id: r.id, kind: r.play === FOUR && r.seats.length === 1 ? FOUR_ALONE : r.play || r.kind, secret: r.secret, host: r.seatOf(r.host), status: r.status, rev: r.rev,
       // played: how many turns in a row the app has played for this person, so that every phone can say it, also later
       // auto: the app plays for this person at once, until they are back (a touch of the table, or a move)
       seats: r.seats.map(({ missed, last: _, ...s }) => ({ ...s, online: !!s.bot || (!s.left && this.h.online(s.account ?? "")), ...(missed ? { played: missed } : {}), ...(r.clock > 0 && (missed ?? 0) >= MISSES ? { auto: true } : {}) })),
       you, minSeats: k.minSeats, maxSeats: k.maxSeats,
     };
     if (k.twist) v.twist = r.twist;
-    if (r.kind === "words") v.four = r.four; // what is played when two or more sit here and all their apps know it
+    if (r.kind === "words") v.four = r.four; // what is played when the apps of all who sit here know it
     v.clock = r.clock;
     if (this.resting(r)) v.resting = true;
     // who has this table open right now, so that the others see who plays along live
@@ -596,8 +601,8 @@ export class Rooms {
     return { rooms: out, kinds: Kinds };
   }
 
-  /** [four]: the app that asks knows four words (see [Seat.four]). */
-  create(account: string, kind: string, clock: unknown = 0, four = false): Record<string, unknown> {
+  /** [four]: the app that asks knows four words, [alone]: also for one person (see [Seat.four]). */
+  create(account: string, kind: string, clock: unknown = 0, four = false, alone = false): Record<string, unknown> {
     if (kindOf(kind).id === "") throw bad("game_unknown");
     if (clock !== 0 && !CLOCKS.includes(clock as number)) throw bad("clock");
     const mine = this.all().filter((r) => r.host === account && r.status !== "done").length;
@@ -608,7 +613,7 @@ export class Rooms {
     r.clock = clock as number;
     r.secret = randomId(16);
     r.host = account;
-    r.seats = [{ account, ...(four && kind === "words" ? { four } : {}) }];
+    r.seats = [{ account, ...(four && kind === "words" ? { four, ...(alone ? { alone } : {}) } : {}) }];
     this.m.set(r.id, r);
     this.commit(r, []);
     return this.view(r, account);
@@ -638,14 +643,16 @@ export class Rooms {
     if (op === "join") {
       if (!equalBytes(utf8(q.str("secret")), utf8(rm.secret)) || q.str("secret").length !== rm.secret.length) throw errNotFound();
       const knows = rm.kind === "words" && q.has("four") && q.bool("four");
+      const alone = knows && q.has("alone") && q.bool("alone");
       if (me >= 0) { // joining twice is a reconnect
-        if (!knows || rm.seats[me]!.four || rm.status === "playing") return this.view(rm, account);
+        if (!knows || (rm.seats[me]!.four && (rm.seats[me]!.alone || !alone)) || rm.status === "playing") return this.view(rm, account);
         rm.seats[me]!.four = true; // the app was updated meanwhile
+        if (alone) rm.seats[me]!.alone = true;
         return finish([], -2);
       }
       if (rm.status !== "lobby") throw conflict("game_started");
       if (rm.seats.length >= k.maxSeats) throw conflict("room_full");
-      rm.seats.push({ account, ...(knows ? { four: true } : {}) });
+      rm.seats.push({ account, ...(knows ? { four: true, ...(alone ? { alone } : {}) } : {}) });
       return finish([]);
     }
     if (me < 0) throw errNotFound();
@@ -746,8 +753,8 @@ export class Rooms {
       case "start":
         if (rm.status !== "lobby") throw conflict("game_started");
         if (rm.seats.length < k.minSeats) throw conflict("need_players");
-        // Hushword for two and more: four words, unless the host chose the one word or somebody's app does not know it.
-        rm.play = rm.kind === "words" && rm.four && rm.seats.length >= 2 && rm.seats.every((x) => x.bot || x.four) ? FOUR : "";
+        // Hushword: four words, unless the host chose the one word or somebody's app does not know them.
+        rm.play = rm.kind === "words" && rm.four && knowFour(rm.seats) ? FOUR : "";
         rm.game = newGame(rm.play || rm.kind, rm.seats.length, cryptoRNG, rm.twist);
         rm.status = "playing";
         {

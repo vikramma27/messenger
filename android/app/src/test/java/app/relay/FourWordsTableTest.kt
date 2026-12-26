@@ -172,6 +172,33 @@ class FourWordsTableTest {
         assertEquals("nothing stands crooked", emptyList<String>(), rule.crooked())
     }
 
+    /** Alone: four words one after the other, each with its points, the next one by itself, and one end for all four. */
+    @Test fun aloneFourWordsOneAfterTheOther() {
+        go(Page.NewGame("words"))
+        rule.see("Four words, one after the other, just for you."); rule.tap("Play alone"); rule.see("Four words in a row"); rule.tap("Start the game")
+        until("it has begun") { tables().values.any { it.fourWords && it.status == "playing" } }
+        val id = tables().values.first { it.fourWords }.id
+        assertEquals("one seat, eight rows, six of them count", listOf(1, 8, 6), listOf(now(id).seats!!.size, now(id).game!!.int("tries"), now(id).game!!.int("par")))
+        var last = 0; var n = 0
+        while (now(id).status == "playing" && n < 34) {
+            until("a word is open, or it is over") { now(id).status != "playing" || cloths(now(id).game!!).any { it.open } }
+            val k = cloths(now(id).game!!).firstOrNull { it.open }?.n ?: break
+            if (k > last) { rule.waitForIdle(); assertTrue("word ${k + 1} came by itself: ${loom()}", loom().startsWith("Word ${k + 1} on the loom")); last = k }
+            val rev = now(id).rev
+            type(fit(now(id), k, n)); press("Send the guess"); until("the row is there") { now(id).rev > rev }; n++
+        }
+        until("the end") { now(id).status == "done" }
+        val a = now(id).game!!
+        assertEquals("four words were played", 4, cloths(a).count { it.rows.isNotEmpty() })
+        assertEquals("the points are those of the rows", cloths(a).flatMap { it.rows }.sumOf { it.points }, a.objs("players")[0].int("points"))
+        rule.see("Play again")
+        val said = rule.words()
+        assertTrue("one end for all four: $said", listOf("All four words found", "of four found", "No word found").any { it in said })
+        assertEquals("nothing stands crooked", emptyList<String>(), rule.crooked())
+        rule.shot("four-alone-end")
+        rule.tap("Play again"); rule.see("Four words in a row")
+    }
+
     /** Against the app: it shows what it types before it sends it, and what it sends is that. */
     @Test fun theComputerTypesWhereOneCanSeeIt() {
         go(Page.NewGame("words"))

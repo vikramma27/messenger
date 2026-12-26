@@ -23,11 +23,11 @@ async function run(vars: Record<string, string>, f: (s: Server) => Promise<void>
   }
 }
 
-/** [knows]: which of the people have an app that knows four words. */
-async function seated(s: Server, knows: boolean[], o: { bots?: number; clock?: number; set?: object; start?: boolean; prefix?: string } = {}): Promise<Seated> {
+/** [knows]: which of the people have an app that knows four words; [alone]: those also know them for one person. */
+async function seated(s: Server, knows: boolean[], o: { bots?: number; clock?: number; set?: object; start?: boolean; prefix?: string; alone?: boolean } = {}): Promise<Seated> {
   const all: Phone[] = [];
   for (let i = 0; i < knows.length; i++) all.push(await joined(s, `${o.prefix ?? "guest"}_${"abcdef"[i]}`));
-  const four = (i: number): object => (knows[i] ? { four: true } : {});
+  const four = (i: number): object => (knows[i] ? { four: true, ...(o.alone ? { alone: true } : {}) } : {});
   const rm = (await all[0]!.do("POST", "/v1/rooms", { kind: "words", ...(o.clock ? { clock: o.clock } : {}), ...four(0) })).json;
   const path = `/v1/rooms/${rm.id}`;
   for (let i = 1; i < all.length; i++) await all[i]!.want(200, all[i]!.do("POST", `${path}/join`, { secret: rm.secret, ...four(i) }));
@@ -64,10 +64,11 @@ async function until<T>(what: string, f: () => Promise<T | null | undefined | fa
 }
 
 describe("Hushword for two: who plays four words", () => {
-  it("two to six seats whose apps know it; alone, with an older app, or when the host wants it, it is the one word", async () => {
+  it("one to six seats whose apps know it; with an older app, or when the host wants it, it is the one word", async () => {
     await run(SLOW, async (s) => {
-      const kinds: [string, boolean[], { bots?: number; set?: object }, string][] = [
-        ["two people", [true, true], {}, "words4"], ["one person and the computer", [true], { bots: 1 }, "words4"], ["alone", [true], {}, "words"],
+      const kinds: [string, boolean[], { bots?: number; set?: object; alone?: boolean }, string][] = [
+        ["two people", [true, true], {}, "words4"], ["one person and the computer", [true], { bots: 1 }, "words4"], ["alone", [true], { alone: true }, "words4alone"],
+        ["alone, with an app that knows them only for two", [true], {}, "words"], ["alone, with an older app", [false], {}, "words"], ["alone, and one word was chosen", [true], { alone: true, set: { four: false } }, "words"],
         ["three people", [true, true, true], {}, "words4"], ["one and five computers", [true], { bots: 5 }, "words4"], ["three, one with an older app", [true, true, false], {}, "words"],
         ["the guest has an older app", [true, false], {}, "words"], ["the host has an older app", [false, true], {}, "words"], ["an older app and the computer", [false], { bots: 1 }, "words"],
         ["the host chose the one word", [true, true], { set: { four: false } }, "words"],
@@ -78,10 +79,36 @@ describe("Hushword for two: who plays four words", () => {
         await t.all[0]!.want(200, t.op(0, "start"));
         for (let i = 0; i < knows.length; i++) {
           const v = await t.see(i);
-          assert.deepEqual([v.kind, v.game.kind], [want, want], what);
-          assert.equal("cloths" in v.game, want === "words4", what);
+          assert.deepEqual([v.kind, v.game.kind], [want, want === "words" ? "words" : "words4"], what); // for one alone the table has a name that the first apps with four words do not know
+          assert.equal("cloths" in v.game, want !== "words", what);
         }
       }
+    });
+  });
+
+  it("one alone: four words one after the other, the next by itself; an app that was updated meanwhile is known for this too; a game of one word that is running stays one word", async () => {
+    await run({ ...SLOW, LOOK_MS: "300" }, async (s) => {
+      const old = await seated(s, [true], { prefix: "old" });
+      assert.equal((await old.see(0)).kind, "words");
+      const again = (await old.op(0, "join", { secret: old.rm.secret, four: true, alone: true })).json;
+      assert.deepEqual([again.kind, again.game.kind], ["words", "words"], "it is played to its end as it began");
+      await old.op(0, "action", { action: { type: "stop" } });
+      await old.all[0]!.want(200, old.op(0, "rematch"));
+      const back = (await old.op(0, "join", { secret: old.rm.secret, four: true, alone: true })).json;
+      assert.deepEqual([back.seats[0].four, back.seats[0].alone], [true, true]);
+      await old.all[0]!.want(200, old.op(0, "start"));
+      let v = await old.see(0);
+      assert.deepEqual([v.kind, v.game.tries, v.game.par, v.game.at], ["words4alone", 8, 6, 0]);
+      // all rows are used: the word is shown, and the next one begins without a touch
+      for (const w of plain.slice(0, 8)) assert.equal((await old.guess(0, 0, w)).status, 200, w);
+      v = await old.see(0);
+      assert.deepEqual([v.game.phase, v.game.cloths[0].state], ["between", "closed"]);
+      assert.ok(v.game.cloths[0].answer && v.settlesIn > 0);
+      await until("the second word", async () => (await old.see(0)).game.at === 1);
+      assert.equal((await old.guess(0, 1, ONE)).status, 200);
+      const end = (await old.act(0, { type: "stop" })).json;
+      assert.deepEqual([end.status, end.game.cloths.filter((c: any) => c.answer).length], ["done", 4], "one end for all four");
+      assert.equal((await old.op(0, "rematch")).json.kind, "words", "and before the next round it is Hushword again");
     });
   });
 

@@ -64,7 +64,7 @@ then several hands on one word, the letters that are seen while they are typed, 
 
 | Case | What happened before, or what holds | Closed by |
 |---|---|---|
-| One person alone; somebody with an older app; a host who wants one word | today's game, each on their own rows | words4_live.test.ts: two to six seats whose apps know it; alone, with an older app, or when the host wants it, it is the one word |
+| Somebody with an older app; a host who wants one word | today's game, each on their own rows | words4_live.test.ts: one to six seats whose apps know it; with an older app, or when the host wants it, it is the one word |
 | An older app opens a table that plays four words (a second phone of the same person) | it is told a game it does not know and says so, nothing is drawn wrongly | words4_live.test.ts: an older phone of the same person is told a game it does not know, never one it would draw wrongly; the next round is Hushword again |
 | An older app sits down with a new one | the lobby says that one word will be played, and why | `FourWordsTableTest.withAnOlderAppItIsOneWord` |
 | A guest wants to change the switch | only the host may | words4_live.test.ts: the host may choose while the table waits, the guest may not; an app that was updated meanwhile is known when it comes back |
@@ -73,7 +73,8 @@ then several hands on one word, the letters that are seen while they are typed, 
 | One leaves or is deleted in the middle | the other has won, no table hangs | words4_live.test.ts: one leaves: the other has won; one stops: the other plays on and hears of it; an account deleted in the middle leaves no table stuck; `FourWordsTableTest.theOtherOneLeavesAndThisPersonHasWon` |
 | One stops | the other hears it, also with the app closed, and plays on; stopping never wins | `FourWordsTableTest.oneStopsTheOtherGoesOn`; `TableEdgesTest.inHushwordTheOneWhoStillGuessesHearsThatOthersAreDone` |
 | Somebody is blocked during the game | the table is left like any other; no letters go to somebody who is not at it | CANNOT: blocking leaves the table by the same way for every game (EDGES-GAMES.md), there is no way of its own for four words |
-| The turn timer | the app guesses for whoever lets it run out; after three in a row it leaves the common rows to the one who plays | words4_live.test.ts: the timer: the app guesses for whoever lets it run out, twice; from the third time on it leaves the common rows alone; `FourWordsTableTest.theClockGuessesForWhoeverIsAway` |
+| The turn timer | the app guesses for whoever lets it run out; after three in a row it leaves the common rows to the one who plays | words4_live.test.ts: the timer: the app guesses for whoever lets it run out, twice; from the third time on it leaves the common rows alone; `FourWordsTableTest.theClockGuessesForWhoeverIsAway`; fourwords:timer |
+| The time runs out, and in the same second somebody else guesses | the sentence about it stays for eight seconds, or until one guesses oneself; before, it was gone before anybody could read it | `FourWordsTest.thatTheTimeRanOutStaysUntilItIsRead` |
 | Both are away | the table rests | words4_live.test.ts: both are away: the table rests; one has stopped and the other is away: the app brings it to its end |
 | No timer | nobody is hurried, nobody is woken by a guess | words4_live.test.ts: without a timer nobody is hurried and nobody is woken by a guess; who has stopped may nudge after a day |
 | The start | with both at the table it begins for both in the same second; nobody can guess before | words4_live.test.ts: with both at the table it begins for both in the same second, also without a timer; nobody can guess before |

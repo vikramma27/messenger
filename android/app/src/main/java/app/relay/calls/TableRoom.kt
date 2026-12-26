@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,13 +25,17 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameMillis
@@ -47,13 +52,18 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.relay.R
@@ -67,6 +77,7 @@ import app.relay.ui.Avatar
 import app.relay.ui.Btn
 import app.relay.ui.Button
 import app.relay.ui.Glyph
+import app.relay.ui.LocalLetters
 import app.relay.ui.Say
 import app.relay.ui.Shape
 import app.relay.ui.Type
@@ -127,7 +138,8 @@ fun CallRoom(c: Call, me: Me, cards: List<RoomCard>, wide: Boolean, grown: Mutab
     val still = Ui.still
 
     Box(modifier.testTag("call-room")) {
-        Column(Modifier.fillMaxSize(), Arrangement.spacedBy(6.dp)) {
+        if (c.held) OnHold(shown.mapNotNull { s -> cards.firstOrNull { it.account == (s?.who ?: me.id) } }.filter { it.seat >= 0 && it.note.isNotEmpty() && !it.waiting }, acts)
+        else Column(Modifier.fillMaxSize(), Arrangement.spacedBy(6.dp)) {
             if (!onTile) Box(Modifier.fillMaxWidth().height(40.dp).clip(Shape.s)) { TableStrip(c) }
             val tiles: @Composable ((Float) -> Modifier, Int) -> Unit = { weigh, i ->
                 val s = shown[i]
@@ -147,16 +159,68 @@ fun CallRoom(c: Call, me: Me, cards: List<RoomCard>, wide: Boolean, grown: Mutab
             } else if (wide) Column(Modifier.fillMaxWidth().weight(1f), Arrangement.spacedBy(6.dp)) { shown.indices.forEach { i -> tiles({ Modifier.weight(it).fillMaxWidth() }, i) } }
             else Row(Modifier.fillMaxWidth().weight(1f), Arrangement.spacedBy(6.dp)) { shown.indices.forEach { i -> tiles({ Modifier.weight(it).fillMaxHeight() }, i) } }
         }
-        // On hold: the pictures stay where they are under a veil that says so, with the way back.
-        if (c.held) Column(
-            Modifier.matchParentSize().clip(Shape.m).background(Color.Black.copy(alpha = 0.55f)).semantics { liveRegion = LiveRegionMode.Polite },
-            Arrangement.Center, Alignment.CenterHorizontally,
-        ) {
-            Say("On hold", Type.titleSmall, color = Color.White, lines = 1)
-            Say("Another call is active. The game goes on.", Type.caption, Modifier.padding(horizontal = 12.dp), Color.White.copy(alpha = 0.85f), 2, TextAlign.Center)
-            Button("Back to this call", Modifier.padding(top = 6.dp), kind = Btn.TONAL, small = true, onClick = acts.resume)
+    }
+}
+
+/** What gives way when the place is low or the letters are large: first the sentence, then the size of the letters. */
+private val holdSteps = listOf(true to 1f, true to 0.85f, false to 1f, false to 0.85f, false to 0.72f, false to 0.6f, false to 0.5f, false to 0.42f)
+
+/**
+ * The call is on hold: nothing is sent and nothing heard, so there are no pictures to show. Their place, as large as before, says so, what everybody
+ * has at the table ([cards]), and the way back. Nothing lies under the words, and none of them is cut. A touch beside the button opens the call page,
+ * where the call can be ended.
+ */
+@Composable
+private fun OnHold(cards: List<RoomCard>, acts: RoomActs) {
+    val p = Ui.c
+    BoxWithConstraints(Modifier.fillMaxSize().clip(Shape.m).background(p.surface2).clickable(onClickLabel = "Open the call page", onClick = acts.page)) {
+        val beside = maxWidth > maxHeight * 1.7f // where the place is low the way back stands beside the words, and what everybody has below them, over the whole width
+        val d = LocalDensity.current
+        var step by remember(maxWidth, maxHeight, d.fontScale, cards.size) { mutableIntStateOf(0) }
+        var fits by remember(maxWidth, maxHeight, d.fontScale, cards.size) { mutableStateOf(false) }
+        val now = step
+        val (sentence, scale) = holdSteps[now]
+        // Higher than its place, or so narrow that "On hold" or what somebody has would break: the next step. It is drawn when it fits.
+        val tight = remember(now, maxWidth, maxHeight, d.fontScale, cards.size) { BooleanArray(1) }
+        val whole = Modifier.layout { m, k -> // asked of each by itself: a flowing row gives all of them side by side as its narrowest width
+            if (k.maxWidth < m.minIntrinsicWidth(Constraints.Infinity)) tight[0] = true
+            val all = m.measure(k); layout(all.width, all.height) { all.place(0, 0) }
+        }
+        val measured = Modifier.widthIn(max = 440.dp).layout { m, k ->
+            val all = m.measure(k.copy(minHeight = 0, maxHeight = Constraints.Infinity))
+            val ok = all.height <= k.maxHeight && !tight[0] || now == holdSteps.lastIndex
+            if (ok) fits = true else step = now + 1
+            layout(all.width, all.height.coerceAtMost(k.maxHeight)) { all.place(0, 0) }
+        }.drawWithContent { if (fits) drawContent() }
+        val words: @Composable (Modifier, Alignment.Horizontal) -> Unit = { m, side ->
+            Column(m, Arrangement.spacedBy(2.dp), side) {
+                val lines = if (beside) TextAlign.Start else TextAlign.Center
+                Say("On\u00a0hold", Type.titleSmall, whole.semantics { liveRegion = LiveRegionMode.Polite }, p.text, align = lines)
+                if (sentence) Say("Another call is active. The game goes on.", Type.caption, color = p.text2, align = lines)
+            }
+        }
+        val points: @Composable (Alignment.Horizontal) -> Unit = { side -> if (cards.isNotEmpty()) FlowRow(Modifier, Arrangement.spacedBy(6.dp, side), Arrangement.spacedBy(4.dp)) { cards.forEach { Has(it, whole) } } }
+        val back: @Composable () -> Unit = { Button("Back to this call", kind = Btn.TONAL, small = true, onClick = acts.resume) }
+        CompositionLocalProvider(LocalDensity provides Density(d.density, d.fontScale * scale), LocalLetters provides d.fontScale * scale) {
+            Box(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 2.dp), Alignment.Center) {
+                if (beside) Column(measured.fillMaxWidth(), Arrangement.spacedBy(2.dp)) {
+                    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { words(Modifier.weight(1f), Alignment.Start); back() }
+                    points(Alignment.Start)
+                } else Column(measured.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) { words(Modifier, Alignment.CenterHorizontally); points(Alignment.CenterHorizontally); back() }
+            }
         }
     }
+}
+
+/** What one person has at the table, with the sign of their seat, in its colour while it is their turn. */
+@Composable
+private fun Has(card: RoomCard, modifier: Modifier) = Row(
+    modifier.clip(Shape.full).background(if (card.active) seatColor(card.seat) else Ui.c.surface).padding(start = 3.dp, end = 9.dp, top = 2.dp, bottom = 2.dp)
+        .semantics(mergeDescendants = true) { contentDescription = "${card.name}: ${card.note}" },
+    Arrangement.spacedBy(5.dp), Alignment.CenterVertically,
+) {
+    Box(Modifier.size(20.dp).clip(CircleShape).background(Color.White), Alignment.Center) { Mark(card.seat, 13.dp) }
+    Say(card.note.split(" \u00b7 ").joinToString(" \u00b7 ") { it.replace(' ', '\u00a0') }, Type.meta, color = if (card.active) Color.White else Ui.c.text)
 }
 
 /** One person in the room. [controls]: the call's buttons, on my own picture. [w] the share it is given, for the words that fit. */
@@ -228,7 +292,7 @@ private fun Tile(c: Call, s: Seat?, me: Me, card: RoomCard?, controls: Boolean, 
             }
             .padding(2.dp)
             .clip(shape)
-            .background(if (filmed) Color.Black else p.surface2)
+            .background(p.surface2)
             .clickable(onClickLabel = if (large) "Show smaller" else "Show larger", onClick = onTap)
             .semantics { contentDescription = words },
         Alignment.Center,
@@ -236,14 +300,15 @@ private fun Tile(c: Call, s: Seat?, me: Me, card: RoomCard?, controls: Boolean, 
         val small = minOf(maxWidth, maxHeight)
         val tileW = maxWidth
         val tileH = maxHeight
-        if (filmed) LocalFilm.current(picture, s == null && c.front, Modifier.fillMaxSize())
-        else Box(
-            Modifier.size(small * 0.62f).drawBehind {
+        // Their mark, also under the film: until its first picture is there, the place is not empty. The tile has said the name already.
+        Box(
+            if (filmed) Modifier.size(small * 0.62f) else Modifier.size(small * 0.62f).drawBehind {
                 val level = (s?.level ?: 0f).coerceIn(0f, 1f) // read while drawing: the voice redraws the ring, nothing recomposes
                 if (level > 0.02f) drawCircle(color.takeIf { seat >= 0 } ?: p.text2, size.minDimension / 2f + 3.dp.toPx() + level * 6.dp.toPx(), style = Stroke(2.dp.toPx() + level * 3.dp.toPx()))
             },
             Alignment.Center,
-        ) { Avatar(who, name, s?.avatar ?: me.avatar.takeIf { s == null }, small * 0.62f) }
+        ) { Avatar(who, name, s?.avatar ?: me.avatar.takeIf { s == null }, small * 0.62f, Modifier.testTag("tile-face").semantics { hideFromAccessibility() }) }
+        if (filmed) LocalFilm.current(picture, s == null && c.front, Modifier.fillMaxSize())
         // The light of whose turn it is falls in from the top of their picture.
         if (active) Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(color.copy(alpha = 0.30f), Color.Transparent), 0f, with(androidx.compose.ui.platform.LocalDensity.current) { (tileH * 0.35f).toPx() })))
         if (state != null) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (filmed) 0.45f else 0.18f)), Alignment.Center) {

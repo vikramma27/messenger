@@ -157,7 +157,7 @@ fun GamePage(room: String, secret: String) {
         }
     }
     // Seated before this app knew four words (it was updated meanwhile): the table is told, so that the next round can be one of them.
-    val tellsFour = connected && t != null && t.four != null && t.status != "playing" && t.seats?.getOrNull(t.you)?.four == false
+    val tellsFour = connected && t != null && t.four != null && t.status != "playing" && t.seats?.getOrNull(t.you)?.let { !it.four || !it.alone } == true
     LaunchedEffect(room, tellsFour) { if (tellsFour) runCatching { tables.join(room, t!!.secret) } }
     LaunchedEffect(room, talking) { if (!talking) engine.open.value = "game/$room" } // a page opened from the chat, and back
     // Coming from a chat (its "Join"), the keyboard of that chat must not stay open over the table.
@@ -229,7 +229,7 @@ fun GamePage(room: String, secret: String) {
                     if (t.canNudge) MenuItem("Nudge", R.drawable.ic_notifications) { run { tables.nudge(room) } } else null,
                     if (t.canPlayFor) MenuItem("Let the app play this turn", R.drawable.ic_casino) { run { tables.playFor(room) } } else null,
                     if (t.kind in gameKinds) MenuItem("Rules", R.drawable.ic_help) { rules = true } else null,
-                    if (hintOf(t.kind) == null) null else MenuItem(if (hints) "Turn hints off" else "Turn hints on", R.drawable.ic_lightbulb) { hint(!hints) },
+                    if (hintOf(t.kind, t.solo()) == null) null else MenuItem(if (hints) "Turn hints off" else "Turn hints on", R.drawable.ic_lightbulb) { hint(!hints) },
                     when (t.status) {
                         "playing" -> MenuItem("Resign", R.drawable.ic_logout, true) { leaving = true }
                         "lobby" -> MenuItem("Leave table", R.drawable.ic_logout, true) { leaving = true }
@@ -299,13 +299,13 @@ fun GamePage(room: String, secret: String) {
     if (rules && t != null) Sheet({ rules = false }, full = false, own = true) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp), Arrangement.spacedBy(10.dp)) {
             Say("How to play ${gameName(t.kind)}", Type.title)
-            if (t.fourNow()) fourRules.forEach { Say(it, Type.body) } else {
+            if (t.fourNow()) (if (t.solo()) aloneRules else fourRules).forEach { Say(it, Type.body) } else {
                 rulesOf(t.kind, t.twist != false).forEach { Say(it, Type.body) }
                 if (t.four == true && t.status == "lobby") Say("When two or more of you play, it is four words, one after the other, on rows you share.", Type.body)
             }
             Say("Turn timer", Type.titleSmall, Modifier.padding(top = 6.dp))
-            Say("${clockWords(t.clock)}. ${clockNote(if (t.fourNow()) FOUR else t.kind, t.clock)}", Type.body)
-            hintOf(if (t.fourNow()) FOUR else t.kind)?.let { Say("Hints", Type.titleSmall, Modifier.padding(top = 6.dp)); Say("$it They are ${if (hints) "on" else "off"} on this phone. The others at the table do not see them.", Type.body) }
+            Say("${clockWords(t.clock)}. ${clockNote(if (t.fourNow() && !t.solo()) FOUR else t.kind, t.clock)}", Type.body)
+            hintOf(if (t.fourNow()) FOUR else t.kind, t.solo())?.let { Say("Hints", Type.titleSmall, Modifier.padding(top = 6.dp)); Say("$it They are ${if (hints) "on" else "off"} on this phone. The others at the table do not see them.", Type.body) }
         }
     }
     if (inviting && t != null) Sheet({ inviting = false }, own = true) {
@@ -380,7 +380,10 @@ internal fun Lobby(t: Table, names: List<String>, busy: Boolean, op: (String, In
                 }
             }
             if (t.four != null) {
-                Section("Two or more players")
+                // One person alone at a service from before that: it would still give them one word, so nothing else is promised.
+                val now = seats.size != 1 || seats[0].alone
+                Section(if (now) "Words" else "Two or more players")
+                val fourWhat = if (seats.size == 1 && now) aloneWhat else sharedWhat
                 Card {
                     if (host) Toggle("Four words in a row", fourWhat, t.four == true, !offline) { onFour(it) }
                     else Item(if (t.four == true) "Four words in a row" else "One word", if (t.four == true) fourWhat else "The host has chosen one word, each of you on your own rows.", modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
@@ -395,9 +398,9 @@ internal fun Lobby(t: Table, names: List<String>, busy: Boolean, op: (String, In
                     Toggle("Turn timer", clockWords(t.clock), t.clock > 0, !offline) { on -> onClock(if (on) 30 else 0) }
                     if (t.clock > 0) Segment(Tables.CLOCKS.map { "$it s" }, Tables.CLOCKS.indexOf(t.clock), Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) { i -> if (!offline) onClock(Tables.CLOCKS[i]) }
                 } else Item(clockWords(t.clock), "The host chooses.", modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                Say(clockNote(if (t.fourNow()) FOUR else t.kind, t.clock), Type.bodySmall, Modifier.padding(horizontal = 16.dp, vertical = 10.dp), Ui.c.text2)
+                Say(clockNote(if (t.fourNow() && !t.solo()) FOUR else t.kind, t.clock), Type.bodySmall, Modifier.padding(horizontal = 16.dp, vertical = 10.dp), Ui.c.text2)
             }
-            hintOf(if (t.fourNow()) FOUR else t.kind)?.let {
+            hintOf(if (t.fourNow()) FOUR else t.kind, t.solo())?.let {
                 Section("Only on this phone")
                 Card { Toggle("Hints", "$it The others do not see your hints.", hints, onChange = onHints) }
             }
@@ -425,7 +428,7 @@ internal fun Lobby(t: Table, names: List<String>, busy: Boolean, op: (String, In
 }
 
 @Composable
-private fun Finished(t: Table, names: List<String>, busy: Boolean, ask: () -> Unit, again: () -> Unit) {
+internal fun Finished(t: Table, names: List<String>, busy: Boolean, ask: () -> Unit, again: () -> Unit) {
     val result = t.game?.obj("result") ?: return
     val scores = result.ints("scores")
     val host = t.you >= 0 && t.you == t.host
@@ -441,18 +444,21 @@ private fun Finished(t: Table, names: List<String>, busy: Boolean, ask: () -> Un
         }
         return
     }
+    // The banner says who won, or that nobody did. The card never says it again: it has the places and the score between people, else it is only the way on.
+    val places = result.ints("places")
+    val rows = t.game?.objs("players").orEmpty()
+    val all = if (t.kind == "beads" || t.fourWords || (t.seats?.size ?: 0) < 2) emptyList() else result.ints("ranks").mapIndexed { at, seat ->
+        val place = (places.getOrNull(seat) ?: (at + 1)) - 1
+        val score = scores.getOrNull(seat)?.let { " · " + scoreWords(t.kind, it) }
+            ?: rows.getOrNull(seat)?.takeIf { t.kind == "words" }?.let { p -> val n = p.int("used"); " · " + when { p.flag("out") -> "left"; !p.flag("found") -> "not found"; n == 1 -> "one guess"; n > 6 -> "$n guesses, in extra time"; else -> "$n guesses" } } ?: ""
+        "${place + 1}. ${nameAt(names, seat)}$score"
+    }
+    val ranked = all.takeIf { l -> l.size > 2 || l.any { " · " in it } }.orEmpty() // of two, their names alone say no more than the banner
+    if (ranked.isEmpty() && heads.isEmpty()) return Column(Modifier.widthIn(max = 640.dp).fillMaxWidth(), Arrangement.spacedBy(8.dp)) { AnotherRound(t, names, host, busy, ask, again) }
     Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().clip(Shape.l).background(Ui.c.surface).padding(16.dp), Arrangement.spacedBy(6.dp)) {
-        Say(outcome(t.plays, result, names), Type.title)
-        val places = result.ints("places")
-        val rows = t.game?.objs("players").orEmpty()
-        if (t.kind != "beads" && !t.fourWords && (t.seats?.size ?: 0) > 1) result.ints("ranks").forEachIndexed { at, seat ->
-            val place = (places.getOrNull(seat) ?: (at + 1)) - 1
-            val score = scores.getOrNull(seat)?.let { " · " + scoreWords(t.kind, it) }
-                ?: rows.getOrNull(seat)?.takeIf { t.kind == "words" }?.let { p -> val n = p.int("used"); " · " + when { p.flag("out") -> "left"; !p.flag("found") -> "not found"; n == 1 -> "one guess"; n > 6 -> "$n guesses, in extra time"; else -> "$n guesses" } } ?: ""
-            Say("${place + 1}. ${nameAt(names, seat)}$score", Type.body)
-        }
+        ranked.forEach { Say(it, Type.body) }
         if (heads.isNotEmpty()) {
-            Say("Head to head", Type.titleSmall, Modifier.padding(top = 8.dp))
+            Say("Head to head", Type.titleSmall, Modifier.padding(top = if (ranked.isEmpty()) 0.dp else 8.dp))
             heads.forEach { (them, s) -> ScoreLine(t.kind, them, s, 0.dp) }
         }
         AnotherRound(t, names, host, busy, ask, again)
@@ -536,7 +542,10 @@ internal fun TurnStrip(t: Table, names: List<String>, connected: Boolean, busy: 
     // What the app did for whom is news only until the next move is made (the events are those of the last move).
     val playedNow = seats.map { it.played }
     val newsMove = remember(playedNow) { t.events }
-    val news = news(t, names).firstOrNull { "until" in it || "plays for" in it || "You play on" in it || "Touch the table" in it || t.events == newsMove }
+    // In Hushword all guess at the same time, and the next guess may come at once: there it stays long enough to be read.
+    var fresh by remember(playedNow) { mutableStateOf(words) }
+    LaunchedEffect(playedNow) { delay(8_000); fresh = false }
+    val news = news(t, names).firstOrNull { "until" in it || "plays for" in it || "You play on" in it || "Touch the table" in it || t.events == newsMove || fresh }
     val absent = if (missing < 0) null else absentWords(nameAt(names, missing), seats[missing].online, inCall)
     val line = when {
         counting > 0 -> "Get ready: the game begins in ${(counting + 999) / 1000}"
@@ -603,13 +612,15 @@ private fun twistOf(kind: String) = when (kind) {
 }
 
 /** Whether this table plays four words, or will when it starts as it is now. */
-private fun Table.fourNow() = fourWords || status == "lobby" && four == true && seats.orEmpty().let { s -> s.size >= 2 && s.all { it.bot || it.four } }
+private fun Table.fourNow() = fourWords || status == "lobby" && four == true && seats.orEmpty().let { s -> if (s.size == 1) s[0].four && s[0].alone else s.size >= 2 && s.all { it.bot || it.four } }
+private fun Table.solo() = seats.orEmpty().size == 1
 
-private const val fourWhat = "One word after the other. Everybody looks for it at the same time, on rows you share, and sees the letters of the others as they are typed."
+private const val aloneWhat = "One word after the other, with points for each. If others join, you all look for the same word at the same time and see each other's letters."
+private const val sharedWhat = "One word after the other. Everybody looks for it at the same time, on rows you share, and sees the letters of the others as they are typed."
 
 /** What the hints of a game are. Off until a person turns them on; they stay on that phone and change nothing for the others. */
-private fun hintOf(kind: String) = when (kind) {
-    FOUR -> "How many everyday words still fit, and once a game a lamp that shows all of you one letter for one of the shared rows."
+private fun hintOf(kind: String, alone: Boolean) = when (kind) {
+    FOUR -> if (alone) "How many everyday words still fit, and once for each word a lamp that shows one letter for the price of a guess." else "How many everyday words still fit, and once a game a lamp that shows all of you one letter for one of the shared rows."
     "words" -> "How many everyday words still fit, and a lamp that shows one letter for the price of a guess."
     "beads" -> "A second look before a move that lets the other finish four."
     "carrom" -> "The whole way of the striker, over a cushion too, and where it sends the coin it meets."
@@ -715,6 +726,16 @@ private fun chime(context: Context) {
     }
 }
 
+/** The same for one person alone. */
+internal val aloneRules = listOf(
+    "Four everyday words of five letters are hidden. They come one after the other: when one is done, you see it and what it brought, and a moment later the next one begins by itself.",
+    "You have eight guesses for each word. The last two are extra time: the word can still be found there, but it brings no points of its own.",
+    "A letter that is in the word brings 1 point, a letter in its place 2, and the whole word 5 more. A letter the word has twice counts twice.",
+    "A full square with a closed knot: in its place. A ring: in the word, but somewhere else. Bare paper: not in the word.",
+    "A word that is not in the list costs nothing, and neither does one that you tried there already. The small cloths show the way through the game: touch one that is done to look at it again.",
+    "You win with all four words, each found within six guesses.",
+)
+
 /** Hushword together: four words, one after the other. */
 internal val fourRules = listOf(
     "Four everyday words of five letters are hidden. They come one after the other, and everybody looks for the same word at the same time, without turns.",
@@ -795,7 +816,7 @@ internal fun roomCardsOf(t: Table, names: List<String>, shown: List<SeatChip>, p
     val seats = t.seats.orEmpty()
     val result = t.game?.obj("result")?.takeIf { t.status == "done" && !playing }
     val won = when { result == null -> emptySet(); "winners" in result -> result.ints("winners").toSet(); else -> setOf(result.int("winner")) }
-    if (t.status == "lobby" || shown.isEmpty()) return seats.mapIndexed { i, s -> RoomCard(s.account, i, nameAt(names, i), if (i == t.host) "Host" else if (s.bot) "Computer player" else "Guest", false) }
+    if (t.status == "lobby" || shown.isEmpty()) return seats.mapIndexed { i, s -> RoomCard(s.account, i, nameAt(names, i), if (i == t.host) "Host" else if (s.bot) "Computer player" else "Guest", false, waiting = true) }
     return shown.map { RoomCard(seats.getOrNull(it.seat)?.account.orEmpty(), it.seat, it.name, it.note, it.active && t.status == "playing", it.seat in won) }
 }
 

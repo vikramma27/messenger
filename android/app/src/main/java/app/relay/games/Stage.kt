@@ -40,6 +40,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
@@ -90,6 +91,7 @@ import app.relay.ui.cloth
 import app.relay.ui.cord
 import app.relay.ui.forText
 import app.relay.ui.gameName
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.cos
@@ -171,9 +173,9 @@ private fun GivesWay(clear: Clear?, board: @Composable () -> Unit) {
 internal fun boardWish(kind: String, w: Dp): Dp = min(w - 16.dp, 640.dp) * (if (kind == "ludo" || kind == "beads" || kind == "carrom" || kind == "boxes") 1f else 0.95f)
 internal fun stageWish(kind: String, w: Dp, fs: Float, others: Boolean): Dp { val f = fs.coerceIn(1f, 1.5f); return boardWish(kind, w) + slimControls(kind) * f + AROUND * f + if (others) PLACES * f + 4.dp else 0.dp }
 
-/** One person in the room of a call at the table: their seat (-1: in the call but not seated), name, score line, turn and win. */
+/** One person in the room of a call at the table: their seat (-1: in the call but not seated), name, score line, turn and win. [waiting]: not begun, the line only says who is host and who a guest. */
 @androidx.compose.runtime.Immutable
-class RoomCard(val account: String, val seat: Int, val name: String, val note: String, val active: Boolean, val won: Boolean = false)
+class RoomCard(val account: String, val seat: Int, val name: String, val note: String, val active: Boolean, val won: Boolean = false, val waiting: Boolean = false)
 
 /**
  * During a call the table is a room with everybody in the call in it: their live pictures (or faces with a ring that moves
@@ -456,6 +458,8 @@ fun GameStage(
     ending: Finish? = null,
     ready: Boolean = true,
     givesWay: Boolean = false, // the finished board moves out from under the cards of the end by itself
+    stacked: Boolean = false, // upright, the controls stay under the board also on a tablet: for a board that is higher than wide
+    closing: Boolean = false, // the page of the end tells everything itself: the places step back everywhere, and its cards stand together in the middle
     header: @Composable () -> Unit = {},
 ) = Box(Modifier.fillMaxSize()) { CompositionLocalProvider(LocalStageLight provides light, LocalStageKind provides kind, LocalMyCheer provides remember { mutableStateOf<Sign?>(null) }) {
     // When the result is there, the board's last words and its keys step back: else they shine through between its cards.
@@ -476,7 +480,7 @@ fun GameStage(
         // What an upright board cannot have: the line that offers a call, and Android's bar at the foot.
         val taken = (if (strip != null) STRIP + 6.dp else 0.dp) + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         // Beside the board only where that makes it larger: a low place (under a large face, in half a screen) is not a wide screen yet.
-        val wide = maxWidth >= 720.dp || maxWidth > maxHeight && maxWidth - sideWidth - 28.dp >= least && min(maxWidth - sideWidth - 28.dp, maxHeight - 16.dp) > maxHeight - slimHeight * fs - AROUND * fs - taken
+        val wide = maxWidth >= 720.dp && (!stacked || maxWidth > maxHeight) || maxWidth > maxHeight && maxWidth - sideWidth - 28.dp >= least && min(maxWidth - sideWidth - 28.dp, maxHeight - 16.dp) > maxHeight - slimHeight * fs - AROUND * fs - taken
         val slim = inCall || if (wide) maxHeight < 420.dp else maxHeight - controlsHeight * fs - AROUND * fs - PLACES * fs - taken < min(maxWidth - 16.dp, 640.dp) * 0.94f
         val across = maxWidth; val high = maxHeight
         val ctl = (if (slim) slimHeight else controlsHeight) * fs + if (wide && !slim && maxHeight >= 600.dp) 48.dp else 0.dp // a tall side column gives the words more room
@@ -491,7 +495,7 @@ fun GameStage(
             }
             Column(Modifier.width(sideWidth).fillMaxHeight(), Arrangement.spacedBy(8.dp)) {
                 if (strip != null) Box(Modifier.fillMaxWidth().height(STRIP)) { strip() }
-                if (seats != null) Box(Modifier.fillMaxWidth().testTag("seats").then(if (high < 480.dp) away else Modifier)) { seats() } // on a phone on its side the result covers them
+                if (seats != null) Box(Modifier.fillMaxWidth().testTag("seats").then(if (high < 480.dp || closing) away else Modifier)) { seats() } // on a phone on its side the result covers them
                 if (status != null) Box(back) { status() }
                 Spacer(Modifier.weight(1f))
                 Box(Modifier.fillMaxWidth().height(ctl).testTag("controls")) { Box(back.fillMaxSize()) { controls(slim) } }
@@ -510,7 +514,7 @@ fun GameStage(
         }
     }
     if (cast.isNotEmpty()) Cheers(cast.map { it.first }, cast.firstOrNull { it.second == "You" }?.first ?: -1) { s -> cast.firstOrNull { it.first == s }?.second ?: "Player" }
-    if (ending != null) Finale(ending, ready) { Box(Modifier.onSizeChanged { card = it.height }) { header() } }
+    if (ending != null) Finale(ending, ready, closing) { Box(Modifier.onSizeChanged { card = it.height }) { header() } }
     if (opening != null && kind.isNotEmpty()) Opening(kind, opening, cast)
 } }
 
@@ -726,7 +730,7 @@ private const val FINALE = 2000L
  * A tap shows the end at once. Reduced motion: everything stands in its place at once.
  */
 @Composable
-private fun Finale(e: Finish, ready: Boolean, header: @Composable () -> Unit) {
+private fun Finale(e: Finish, ready: Boolean, together: Boolean, header: @Composable () -> Unit) {
     val still = Ui.still
     val t = remember(e.title, e.mood) { Animatable(if (still) 1f else 0f) }
     LaunchedEffect(ready, e.title) { if (ready && t.value < 1f) t.animateTo(1f, tween(FINALE.toInt(), easing = LinearEasing)) }
@@ -750,16 +754,25 @@ private fun Finale(e: Finish, ready: Boolean, header: @Composable () -> Unit) {
     ) {
         val low = lowStage(maxWidth, maxHeight)
         if (e.mood == Mood.WIN) Snippets(listOf(e.dye.solid, e.other.solid) + c.players) { rain.value }
+        // Standing together, one below the other, and higher than the stage: on a tablet beside a list. Then they stand beside each other as well, so that the button is not under the edge.
+        val roll = rememberScrollState()
+        var over by remember(maxWidth, maxHeight) { mutableStateOf(false) }
+        LaunchedEffect(roll, maxWidth, maxHeight) { snapshotFlow { roll.maxValue }.first { it in 1 until Int.MAX_VALUE }; over = true }
         val rise: @Composable (Modifier) -> Unit = { m ->
             if (rising) Box(
                 m.widthIn(max = 640.dp).fillMaxWidth().graphicsLayer {
                     val k = out3(span(ms(), 840, 1500))
                     translationY = (1f - k) * 90.dp.toPx(); alpha = k
-                }.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 8.dp),
+                }.verticalScroll(roll).navigationBarsPadding().padding(bottom = 8.dp),
             ) { CompositionLocalProvider(LocalLow provides low) { header() } }
         }
         // On a wide, low screen the banner hangs on the left and the result rises on the right, so neither covers the other.
-        if (maxWidth > maxHeight * 1.3f) Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), Arrangement.spacedBy(16.dp)) {
+        if (together) {
+            if (maxWidth > maxHeight * 1.3f || over && maxWidth >= 720.dp) Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), Arrangement.spacedBy(16.dp)) {
+                Middle({ ms() }, Modifier.weight(1f).fillMaxHeight()) { Banner(e, { ms() }, moving) }
+                Box(Modifier.weight(1f).fillMaxHeight(), Alignment.Center) { rise(Modifier) }
+            } else Middle({ ms() }, Modifier.fillMaxSize().padding(horizontal = 12.dp)) { Banner(e, { ms() }, moving, low); rise(Modifier) }
+        } else if (maxWidth > maxHeight * 1.3f) Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), Arrangement.spacedBy(16.dp)) {
             Box(Modifier.weight(1f)) { Banner(e, { ms() }, moving) }
             Column(Modifier.weight(1f).fillMaxHeight()) { Spacer(Modifier.weight(1f)); rise(Modifier) }
         } else Column(Modifier.fillMaxSize().padding(horizontal = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -767,6 +780,24 @@ private fun Finale(e: Finish, ready: Boolean, header: @Composable () -> Unit) {
             Spacer(Modifier.weight(1f))
             rise(Modifier)
         }
+    }
+}
+
+/**
+ * The cards of the end together in the middle: first the banner alone, let down on long cords; as the result rises under it, it is drawn up to
+ * make room. Where both have hardly room the banner hangs at the top and the result is moved with a finger.
+ */
+@Composable
+private fun Middle(ms: () -> Long, modifier: Modifier, cards: @Composable () -> Unit) = androidx.compose.ui.layout.Layout(cards, modifier) { parts, room ->
+    val loose = room.copy(minWidth = 0, minHeight = 0); val gap = 12.dp.roundToPx()
+    val banner = parts[0].measure(loose)
+    val result = parts.getOrNull(1)?.measure(loose.copy(maxHeight = (room.maxHeight - banner.height - gap).coerceAtLeast(0)))
+    layout(room.maxWidth, room.maxHeight) {
+        val alone = (room.maxHeight - banner.height) / 2f
+        val both = if (result == null) alone else ((room.maxHeight - banner.height - gap - result.height) / 2f).coerceAtLeast(0f)
+        val at = (alone + (both - alone) * out3(span(ms(), 840, 1500))) * out3(span(ms(), 120, 720))
+        banner.place((room.maxWidth - banner.width) / 2, at.toInt())
+        result?.place((room.maxWidth - result.width) / 2, (both + banner.height + gap).toInt())
     }
 }
 
@@ -818,8 +849,9 @@ private fun Banner(e: Finish, ms: () -> Long, moving: Boolean, low: Boolean = fa
         val cordColor = if (e.mood == Mood.LOSS) c.lineStrong else e.dye.solid
         Canvas(Modifier.fillMaxWidth().height(cordsHigh(low))) {
             val a = size.width * 0.18f; val b = size.width * 0.82f
-            drawLine(cordColor, Offset(a, -size.height * 6), Offset(a, size.height), 2.5.dp.toPx(), StrokeCap.Round)
-            drawLine(cordColor, Offset(b, -size.height * 6), Offset(b, size.height), 2.5.dp.toPx(), StrokeCap.Round)
+            val up = -2000.dp.toPx() // from above the stage, wherever the banner hangs
+            drawLine(cordColor, Offset(a, up), Offset(a, size.height), 2.5.dp.toPx(), StrokeCap.Round)
+            drawLine(cordColor, Offset(b, up), Offset(b, size.height), 2.5.dp.toPx(), StrokeCap.Round)
         }
         Box(Modifier.fillMaxWidth().height(bannerHigh(fs, low) - cordsHigh(low)).clip(Shape.l)) {
             when {
@@ -845,7 +877,7 @@ private fun Banner(e: Finish, ms: () -> Long, moving: Boolean, low: Boolean = fa
                         if (draw) drawLine(drawB.copy(alpha = 0.7f), Offset(size.width * 0.5f, size.height * 0.9f), Offset(size.width * 0.85f, size.height * 0.9f), 2.dp.toPx(), StrokeCap.Round)
                     }
                 })
-                Say(e.title, Type.headline, color = on, lines = 1, align = TextAlign.Center)
+                Whole(e.title, Type.headline.copy(textAlign = TextAlign.Center), color = on, least = 0.5f) // a long title with large text is smaller, never cut
                 Whole(e.line, Type.bodySmall.copy(textAlign = TextAlign.Center), color = on) // there is room for one line: a long sentence is a little smaller, never cut
             }
         }

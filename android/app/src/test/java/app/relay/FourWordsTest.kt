@@ -89,15 +89,15 @@ internal object Woven {
     }
 
     fun game(rows: List<List<String>>, words: List<String> = WORDS, seat: Int = 0, over: Boolean = false, stopped: List<Int> = emptyList(), hints: Boolean = true, out: List<Int> = emptyList(), between: Boolean = false, people: Int = 2): String {
-        val tries = if (people > 4) 9 else if (people > 2) 8 else 7
+        val tries = if (people > 4) 9 else if (people > 2 || people == 1) 8 else 7; val par = if (people == 1) 6 else tries // alone: two rows of extra time
         fun shut(k: Int) = rows.getOrElse(k) { emptyList() }.let { x -> x.size >= tries || x.any { it.drop(2) == words[k] } }
         val done = words.indices.takeWhile { shut(it) }.size; val now = if (over || between) (done - 1).coerceAtLeast(rows.indexOfLast { it.isNotEmpty() }).coerceIn(0, 3) else done.coerceAtMost(3)
         val points = IntArray(people); val placed = IntArray(people); val letters = IntArray(people); val found = IntArray(people)
         val cloths = words.mapIndexed { k, word ->
             val at = IntArray(5) { -1 }; val near = ArrayList<Pair<Char, Int>>(); val known = HashMap<Char, Int>(); var by = -1
-            val told = rows.getOrElse(k) { emptyList() }.map { r ->
+            val told = rows.getOrElse(k) { emptyList() }.mapIndexed { row, r ->
                 val who = r.take(1).toInt()
-                if (r[1] == '@') { val p = r.drop(2).toInt(); at[p] = -2; known.merge(word[p], 1, ::maxOf); return@map """{"by":$who,"pos":$p,"letter":"${word[p]}"}""" }
+                if (r[1] == '@') { val p = r.drop(2).toInt(); at[p] = -2; known.merge(word[p], 1, ::maxOf); return@mapIndexed """{"by":$who,"pos":$p,"letter":"${word[p]}"}""" }
                 val g = r.drop(2); val m = marks(g, word); val f = CharArray(5) { '-' }; var n = 0
                 for (ch in g.toSet()) {
                     val all = (0 until 5).filter { g[it] == ch }; var fresh = all.count { m[it] != '-' } - (known[ch] ?: 0); val shown = all.count { m[it] != '-' }
@@ -105,7 +105,7 @@ internal object Woven {
                     known[ch] = maxOf(known[ch] ?: 0, shown, (0 until 5).count { word[it] == ch && at[it] != -1 })
                 }
                 for (i in 0 until 5) if (f[i] == 'n') near += g[i] to who
-                if (g == word) { by = who; n += 5; found[who]++ }
+                if (g == word) { by = who; if (row < par) n += 5; found[who]++ }
                 points[who] += n
                 """{"by":$who,"word":"$g","marks":"$m","finds":"${String(f)}","points":$n}"""
             }
@@ -116,15 +116,15 @@ internal object Woven {
                 (if (shut || over) ""","answer":"$word"""" else if (hints && k == now) ""","fit":${maxOf(1, 2300 shr (2 * told.size))},"lamp":${told.none { it.startsWith("""{"by":$seat,"pos"""") }}""" else "") + "}"
         }
         val left = (0 until people).filter { it !in out }.ifEmpty { listOf(0) }; val worth = { i: Int -> points[i] * 10 + found[i] }
-        val win = left.filter { worth(it) == left.maxOf(worth) }; val ranks = (left.sortedByDescending(worth) + out).distinct()
-        return """{"kind":"words4","turn":${if (over) -1 else seat},"phase":"${if (over) "over" else if (between) "between" else "play"}","at":$now,"seat":$seat,"twist":$hints,"tries":$tries,"cloths":[${cloths.joinToString(",")}],
+        val win = if (people == 1) (if (words.indices.all { k -> rows.getOrElse(k) { emptyList() }.let { x -> x.size <= par && x.any { it.drop(2) == words[k] } } }) listOf(0) else emptyList()) else left.filter { worth(it) == left.maxOf(worth) }; val ranks = (left.sortedByDescending(worth) + out).distinct()
+        return """{"kind":"words4","turn":${if (over) -1 else seat},"phase":"${if (over) "over" else if (between) "between" else "play"}","at":$now,"seat":$seat,"twist":$hints,"tries":$tries,${if (people == 1) "\"par\":6," else ""}"cloths":[${cloths.joinToString(",")}],
             "players":[${(0 until people).joinToString(",") { """{"seat":$it,"out":${it in out},"done":${over || it in stopped},"words":${found[it]},"placed":${placed[it]},"letters":${letters[it]},"points":${points[it]}}""" }}],
-            "legal":[${if (over || seat in stopped) "" else """{"type":"stop"}"""}],"result":${if (over) """{"winner":${win[0]},"ranks":[${ranks.joinToString(",")}],"scores":[${points.joinToString(",")}],"places":[${(0 until people).joinToString(",") { i -> "${1 + left.count { worth(it) > worth(i) }}" }}],"winners":[${win.joinToString(",")}]}""" else "null"}}"""
+            "legal":[${if (over || seat in stopped) "" else """{"type":"stop"}"""}],"result":${if (over) """{"winner":${win.firstOrNull() ?: -1},"ranks":[${ranks.joinToString(",")}],"scores":[${points.joinToString(",")}],"places":[${(0 until people).joinToString(",") { i -> "${1 + left.count { worth(it) > worth(i) }}" }}],"winners":[${win.joinToString(",")}]}""" else "null"}}"""
     }
 
     fun table(rev: Long, game: String, events: List<GameEvent> = emptyList(), bot: Boolean = false, id: String = "four$rev", you: Int = 0, people: Int = 2): Table {
         val over = "\"phase\":\"over\"" in game; val between = "\"phase\":\"between\"" in game
-        return Table(id, "words4", "", 0, if (over) "done" else "playing", rev, List(people) { Seat("a$it", bot = bot && it > 0, online = true, four = true) }, you, 1, 6, 0, game = Json.parseToJsonElement(game).jsonObject, events = events,
+        return Table(id, if (people == 1) "words4alone" else "words4", "", 0, if (over) "done" else "playing", rev, List(people) { Seat("a$it", bot = bot && it > 0, online = true, four = true, alone = people == 1) }, you, 1, 6, 0, game = Json.parseToJsonElement(game).jsonObject, events = events,
             duels = if (over && people == 2) listOf(Duel("a1", "words", 4, 2, 1, "wldwlww")) else null, here = List(people) { it }, four = true, settlesIn = if (between) 3000 else 0, got = if (between) app.relay.core.mono() else 0)
     }
     /** The next word begins. */
@@ -175,6 +175,23 @@ class FourWordsTest {
             }
         }
     }
+    /** Seen on a virtual phone: the computer guessed a second after the time had run out, and the sentence about it was gone before anybody could read it. All guess at the same time here. */
+    @Test fun thatTheTimeRanOutStaysUntilItIsRead() {
+        fun at(rev: Long, rows: Int, by: Int, mine: Int) = Woven.table(rev, Woven.game(listOf(Woven.DONE.take(rows), emptyList(), emptyList(), emptyList())), Woven.guess(by, 0, rows - 1), id = "late")
+            .let { t -> t.copy(clock = 30, seats = t.seats.orEmpty().mapIndexed { i, s -> s.copy(played = if (i == 0) mine else 0) }) }
+        rule.mainClock.autoAdvance = false
+        var t by mutableStateOf(at(1, 1, 1, 0))
+        rule.setContent { AppTheme(Theme.LIGHT, 1f, true) { app.relay.games.TurnStrip(t, listOf("You", "Contact"), true, false, {}, {}, {}, {}) } }
+        fun put(x: Table, ms: Long) { t = x; rule.waitForIdle(); rule.mainClock.advanceTimeBy(ms); rule.waitForIdle() }
+        fun said() = "Your time ran out, so the app guessed for you." in rule.wordsHere()
+        put(t, 100); assertFalse("nothing has run out", said())
+        put(at(2, 2, 0, 1), 300); assertTrue("the app has guessed", said())
+        put(at(3, 3, 1, 1), 5_000); assertTrue("the other one guessed at once: it can still be read", said())
+        put(t, 5_000); assertFalse("it is no news any more", said())
+        put(at(4, 3, 0, 2), 300); assertTrue("once more", said())
+        put(at(5, 3, 0, 0), 300); assertFalse("a guess of one's own takes it away at once", said())
+    }
+
     private fun show(t: Table, theirs: Draft? = null) { drafts = theirs?.let { mapOf(1 to it.number) } ?: emptyMap(); shown = t; rule.waitForIdle() }
     /** With movement, on a clock that is moved by hand: the first frames only load fonts and measure. */
     private fun moving() { Global.putFloat(ApplicationProvider.getApplicationContext<android.app.Application>().contentResolver, Global.ANIMATOR_DURATION_SCALE, 1f); rule.mainClock.autoAdvance = false; page(false) }
@@ -275,6 +292,114 @@ class FourWordsTest {
     @Config(qualifiers = "w360dp-h740dp-xhdpi", fontScale = 2f) @Test fun severalPeopleWithTheLargestText() = crowds("crowd-large-text", 3, 6)
     @Config(qualifiers = "w780dp-h360dp-land-xhdpi") @Test fun severalPeopleLyingDown() = crowds("crowd-land", 3, 6)
     @Config(qualifiers = "w900dp-h1200dp-xhdpi") @Test fun severalPeopleOnATablet() = crowds("crowd-tablet", 5)
+    @Config(qualifiers = "w1200dp-h900dp-land-xhdpi") @Test fun severalPeopleOnATabletLyingDown() = crowds("crowd-tablet-land", 5)
+    @Config(qualifiers = "w1200dp-h900dp-land-xhdpi") @Test fun onATabletLyingDown() = sizes("tablet-land")
+
+    /** A service from before four words alone still gives one person one word: before the start nothing else is promised. */
+    @Test fun aloneTheLobbyPromisesOnlyWhatTheServiceKnows() {
+        var knows by mutableStateOf(false)
+        rule.setContent { AppTheme(Theme.LIGHT, 1f, true) { CompositionLocalProvider(LocalHaptics provides false) { app.relay.games.Lobby(
+            Table("lobby", "words", "", 0, "lobby", 1, listOf(Seat("a0", online = true, four = true, alone = knows)), 0, 1, 6, 0, four = true), listOf("You"), false, { _, _ -> }, {}, {}, {}, {}, {}, false, {},
+        ) } } }
+        val alone = hasText("One word after the other, with points for each.", substring = true)
+        rule.waitForIdle(); shot("lobby-alone-before")
+        assertEquals("nothing about one alone", 0, rule.onAllNodes(alone).fetchSemanticsNodes(false).size); rule.onNode(hasText("TWO OR MORE PLAYERS", ignoreCase = true)).assertExists()
+        knows = true; rule.waitForIdle(); shot("lobby-alone")
+        rule.onNode(alone).assertExists(); assertEquals(0, rule.onAllNodes(hasText("TWO OR MORE PLAYERS", ignoreCase = true)).fetchSemanticsNodes(false).size)
+    }
+
+    /** Seen on an upright tablet: the cells were as small as on a phone, and a third of the board stood empty under them. */
+    @Config(qualifiers = "w900dp-h1200dp-xhdpi") @Test fun theLoomFillsAnUprightTablet() = roomy("tablet", 66f)
+    @Config(qualifiers = "w1200dp-h900dp-land-xhdpi") @Test fun theLoomFillsATabletLyingDown() = roomy("tablet-land", 60f)
+
+    private fun roomy(name: String, least: Float) {
+        page()
+        for (n in listOf(2, 5)) {
+            here = List(n) { it }; show(Woven.table(90L + n, Woven.game(Woven.MIDDLE, people = n), people = n)); shot("$name-room-$n")
+            val board = rule.onNodeWithTag("board").fetchSemanticsNode().size; val loom = rule.onNodeWithTag("loom").fetchSemanticsNode().size
+            val g = FourGeo(Size(board.width.toFloat(), board.height.toFloat()), rule.density, if (n == 2) 7 else 9, if (n == 2) 1 else 0, false, n > 2)
+            assertEquals("$name, $n people: the loom is the one that is measured here", g.loom.height, loom.height.toFloat(), 2f)
+            assertTrue("$name, $n people: a letter of ${g.r / rule.density.density} dp", g.r / rule.density.density >= least)
+            assertTrue("$name, $n people: the rows take ${(g.end - g.beam) / board.height} of the height", (g.end - g.beam) / board.height >= 0.78f)
+        }
+    }
+
+    /** Seen on an upright tablet: the winner's card covered half of the places, and it stood far from the rest of the end with nothing between them. */
+    @Config(qualifiers = "w900dp-h1200dp-xhdpi") @Test fun theEndStandsTogetherOnATablet() = together("tablet")
+    @Config(qualifiers = "w1200dp-h900dp-land-xhdpi") @Test fun theEndStandsTogetherOnATabletLyingDown() = together("tablet-land")
+    /** Seen on a virtual tablet lying down, with the list of games beside the table: "Play again" lay half under the lower edge. */
+    @Config(qualifiers = "w816dp-h752dp-land-xhdpi") @Test fun theEndIsWholeBesideTheListOnATablet() = together("tablet-beside")
+    @Test fun theEndStandsTogetherOnAPhone() = together("phone")
+    @Config(qualifiers = "w800dp-h360dp-land-xhdpi") @Test fun theEndStandsTogetherOnAPhoneLyingDown() = together("land")
+
+    private fun together(name: String) {
+        page()
+        val again = hasText("Play again") and SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick)
+        for (n in listOf(2, 5)) {
+            show(Woven.table(95L + n, Woven.game(Woven.END, over = true, people = n), people = n)); shot("$name-together-$n"); val what = "$name, $n people"
+            for (gone in listOf("You, circle", "Contact, square")) assertEquals("$what: the places have stepped back", 0, rule.onAllNodes(hasContentDescription(gone, substring = true)).fetchSemanticsNodes(false).size)
+            val stage = rule.onNodeWithTag("finale").fetchSemanticsNode().boundsInRoot; val won = rule.onNode(hasText("You won")).fetchSemanticsNode().boundsInRoot
+            val rest = listOf(rule.onNode(again).fetchSemanticsNode().boundsInRoot, rule.onNodeWithTag("who found what").fetchSemanticsNode().boundsInRoot); val d = rule.density.density
+            if (name.startsWith("tablet")) rule.onNode(again).fetchSemanticsNode().let { b -> val under = b.positionInRoot.y + b.size.height - stage.bottom; assertTrue("$what: \"Play again\" lies ${under / d} dp under the edge", under <= 1) }
+            if (stage.width > stage.height * 1.3f || rest[1].left >= won.right) assertEquals("$what: the banner hangs in the middle of its half", stage.center.y, won.center.y, 24 * d)
+            else {
+                val top = rest.minOf { it.top }; val foot = rest.maxOf { it.bottom }
+                assertTrue("$what: ${(top - won.bottom) / d} dp between the banner and the rest", top >= won.bottom - 1 && (n == 2 || top - won.bottom <= 24 * d)) // for two the card with the score between them may stand there
+                if (name == "tablet") assertEquals("$what: as much room above as below", won.top - stage.top, stage.bottom - foot, 60 * d)
+            }
+        }
+    }
+
+    /** With movement: the banner comes down alone, into the middle; as the result rises it goes up, and the two never stand on each other. */
+    @Config(qualifiers = "w900dp-h1200dp-xhdpi") @Test fun theBannerMakesRoomForTheResult() {
+        moving(); put(Woven.table(98, Woven.game(Woven.END, over = true, people = 5), people = 5)); val d = rule.density.density
+        fun banner() = rule.onAllNodes(hasText("You won")).fetchSemanticsNodes(false).singleOrNull()
+        var last = 0f; var steps = 0
+        repeat(60) { k ->
+            pass(100); val b = banner() ?: return@repeat; steps++
+            if (steps in listOf(2, 5, 9, 12, 16)) shot("tablet-end-moving-$steps")
+            val table = rule.onAllNodes(hasTestTag("who found what")).fetchSemanticsNodes(false).singleOrNull()
+            if (table != null) assertTrue("frame $k: the banner ends at ${(b.positionInRoot.y + b.size.height) / d}, the result begins at ${table.positionInRoot.y / d}", b.positionInRoot.y + b.size.height <= table.positionInRoot.y + 40 * d)
+            last = b.positionInRoot.y
+        }
+        assertTrue("the banner was there for $steps steps", steps > 15)
+        val stage = rule.onNodeWithTag("finale").fetchSemanticsNode().boundsInRoot
+        assertTrue("it hangs in the upper half, off the edge: ${last / d}", last > stage.top + 40 * d && last < stage.center.y)
+    }
+
+    /** One person alone: the same four words with their own rows, the line before extra time, and one end for all four. */
+    private fun solo(name: String) {
+        page()
+        here = listOf(0)
+        val found = listOf("0:react", "0:crate", "0:crane")
+        val six = listOf("0:super", "0:viper", "0:piper", "0:taper", "0:caper", "0:apple")
+        val shots = listOf("start" to Woven.game(Woven.START, people = 1), "middle" to Woven.game(listOf(found, six.take(2), emptyList(), emptyList()), people = 1), "extra" to Woven.game(listOf(found, six, emptyList(), emptyList()), people = 1),
+            "between" to Woven.game(listOf(found, six + "0:paper", emptyList(), emptyList()), between = true, people = 1),
+            "end" to Woven.game(listOf(found, six + "0:paper", listOf("0:lunch", "0:bunch"), listOf("0:about", "0@4", "0:youth", "0:booth", "0:forth", "0:month", "0:froth", "0:broth")), over = true, people = 1))
+        shots.forEachIndexed { i, (what, g) ->
+            show(Woven.table(91L + i, g, people = 1, id = "solo$i")); if (what == "middle" || what == "extra") type("pap"); shot("$name-$what")
+            assertEquals("$name, $what", emptyList<String>(), rule.crookedHere() + cut())
+            if (what != "end") assertEquals("$name, $what", emptyList<String>(), rule.stumblesHere())
+            if (what == "extra") assertTrue("$name: $what: ${loom()}", "2 of 8 rows left" in loom())
+        }
+        val said = rule.wordsHere()
+        assertTrue("one end for all four: $said", "Three of four found" in said && Regex("Row.7, extra.time").containsMatchIn(said) && "Not found" in said)
+        assertFalse("nobody else is spoken of: $said", "Nobody" in said || "The other" in said)
+        assertTrue("nobody is there to be told: $told", told.none { it.first == "draft" })
+    }
+    @Config(qualifiers = "w360dp-h740dp-xhdpi") @Test fun aloneOnAPhone() = solo("alone")
+    @Config(qualifiers = "w320dp-h568dp-xhdpi", fontScale = 2f) @Test fun aloneOnTheSmallestPhoneWithTheLargestText() = solo("alone-small-large-text")
+    @Config(qualifiers = "w780dp-h360dp-land-xhdpi") @Test fun aloneLyingDown() = solo("alone-land")
+    @Config(qualifiers = "w900dp-h1200dp-xhdpi") @Test fun aloneOnATablet() = solo("alone-tablet")
+
+    /** Alone, all four within their rows: that is won, and the end says so. */
+    @Test fun aloneAllFourWordsAreAWin() {
+        page()
+        show(Woven.table(99, Woven.game(Woven.WORDS.map { listOf("0:$it") }, over = true, people = 1), people = 1))
+        val said = rule.wordsHere()
+        assertTrue(said, "All four words found" in said && "in extra time" !in said)
+        shot("alone-won")
+    }
 
     private fun sizes(name: String) {
         page()
@@ -325,8 +450,8 @@ class FourWordsTest {
     /** At no size does one part of the board stand on another, and a letter on the loom never becomes unreadable. */
     @Test fun nothingOverlapsAtAnySize() {
         // A page lower than the board needs is moved with a finger: no board is ever lower than 110 dp ([inHalfAScreenWithATimer]).
-        for (low in listOf(false, true)) for (w in 280..1000 step 20) for (h in if (low) 110..220 step 10 else 150..1100 step 25) for (under in 0..1) {
-            val g = FourGeo(Size(w.toFloat(), h.toFloat()), Density(1f), if (under == 1) 7 else 9, under, low, under == 0); val what = "$w x $h${if (low) ", low" else ""}"
+        for (low in listOf(false, true)) for (w in 280..1000 step 20) for (h in if (low) 110..220 step 10 else 150..1100 step 25) for ((tries, under, crowd) in listOf(Triple(7, 1, false), Triple(9, 0, true), Triple(8, 0, false))) {
+            val g = FourGeo(Size(w.toFloat(), h.toFloat()), Density(1f), tries, under, low, crowd); val what = "$w x $h, $tries rows${if (low) ", low" else ""}"
             for (at in listOf(0f, 1f, 1.4f, 3f)) {
                 val all = List(4) { g.cell(it, at) } + g.tools + Rect(g.x(0) - 0.8f * g.r, g.beam, g.right + 0.8f * g.r, g.end)
                 for (i in all.indices) for (j in 0 until i) { val o = all[i].intersect(all[j]); assertFalse("$what: $i and $j overlap: ${all[i]} ${all[j]}", o.width > 1f && o.height > 1f) }
@@ -340,7 +465,7 @@ class FourWordsTest {
             if (w >= 320) assertTrue("$what: even there a letter is ${g.r} dp", g.r >= 14f)
             if (low && w >= 300 && h >= 150) assertTrue("$what: on a narrow board that is low a letter is ${g.r} dp", g.r >= 22f)
             // Where the loom rolls, the row somebody is at always ends in sight, and it begins below the beam.
-            for (used in 1..(if (under == 1) 8 else 9)) { g.roll = g.rolled(used); assertTrue("$what: row $used of ${g.rows} in sight", g.y(used - 1) + g.r <= g.end + 0.5f && g.y(used - 1) >= g.beam) }
+            for (used in 1..(tries + under)) { g.roll = g.rolled(used); assertTrue("$what: row $used of ${g.rows} in sight", g.y(used - 1) + g.r <= g.end + 0.5f && g.y(used - 1) >= g.beam) }
         }
     }
 
@@ -609,6 +734,9 @@ class FourWordsTest {
         assertTrue("a service that does not know it", !old.fourWords && old.four == null)
     }
 
+    private fun androidx.compose.ui.test.junit4.ComposeContentTestRule.wordsHere() = onAllNodes(SemanticsMatcher("any") { true }, useUnmergedTree = true).fetchSemanticsNodes(false).flatMap { n ->
+        n.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } + n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+    }.joinToString(" | ")
     private fun androidx.compose.ui.test.junit4.ComposeContentTestRule.crookedHere() = crookedIn(onAllNodes(SemanticsMatcher("has text") { it.config.getOrNull(SemanticsActions.GetTextLayoutResult) != null }, useUnmergedTree = true).fetchSemanticsNodes(false))
     private fun androidx.compose.ui.test.junit4.ComposeContentTestRule.stumblesHere() = stumblesIn(onAllNodes(SemanticsMatcher("can be tapped") { it.config.getOrNull(SemanticsActions.OnClick) != null && it.config.getOrNull(SemanticsProperties.Disabled) == null }).fetchSemanticsNodes(false))
 }

@@ -167,19 +167,22 @@ class TableRoomTest {
         }
     }
 
+    private var film by mutableStateOf(fakeFilm)
+
     /** Without a call: the line that offers one stands above the board instead of the faces; and the page as high as this many dp. */
     private var alone by mutableStateOf(false)
     private var high by mutableStateOf(0)
+    private var letters by mutableStateOf(1f)
 
     @Composable
     private fun Page() {
         val t = shown ?: return
-        AppTheme(if (dark) Theme.DARK else Theme.LIGHT, 1f, true) {
+        AppTheme(if (dark) Theme.DARK else Theme.LIGHT, letters, true) {
             val c = call
             val me = Me("a0", "Local User", null) { if (c.camera) "a0" else null }
             val ui = if (alone) null else CallRoomUi(setOf("a0", "a1"), grown, { cards, wide, m -> CallRoom(c, me, cards, wide, grown, acts, m) }) { true }
             val cards = remember(t.id) { mutableStateOf<List<SeatChip>>(emptyList()) }
-            CompositionLocalProvider(LocalHaptics provides false, LocalCallRoom provides ui, LocalCallStrip provides if (alone) ({ androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) }) else null, LocalFilm provides fakeFilm, LocalTurnClock provides clock, LocalRoomCards provides cards) {
+            CompositionLocalProvider(LocalHaptics provides false, LocalCallRoom provides ui, LocalCallStrip provides if (alone) ({ androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) }) else null, LocalFilm provides film, LocalTurnClock provides clock, LocalRoomCards provides cards) {
                 Column(Modifier.then(if (high > 0) Modifier.fillMaxWidth().height(high.dp) else Modifier.fillMaxSize()).background(Ui.c.bg)) {
                     TopBar(when (t.kind) { "words" -> "Hushword"; "beads" -> "Beadfall"; "ludo" -> "Homeward"; "carrom" -> "Rosewood"; else -> "Shades" }, {})
                     if (t.status == "playing") TurnStrip(t, names, true, false, {}, {}, {}, {})
@@ -297,6 +300,84 @@ class TableRoomTest {
         for (l in listOf("Mute", "Stop video", "End the call")) assertTrue("button $l", rule.onAllNodes(SemanticsMatcher(l) { it.config.getOrNull(SemanticsActions.OnClick)?.label == l }).fetchSemanticsNodes(false).isNotEmpty())
         println("ROOM WORDS: " + rule.onAllNodes(SemanticsMatcher("any") { true }).fetchSemanticsNodes(false).mapNotNull { it.config.getOrNull(SemanticsProperties.ContentDescription)?.firstOrNull() }.filter { "You" in it || "Contact" in it }.take(4))
     }
+
+    /** Seen on two virtual phones: from opening the table until the first picture came, both places were pure black. The mark lies under the film, where it stands without a camera. */
+    private fun beforeTheFirstPicture(name: String, night: Boolean = false) {
+        film = { _, _, m -> androidx.compose.foundation.layout.Box(m) }; rule.setContent { Page() }
+        val t = scenes().first { it.first == "homeward" }.second
+        call = newCall(true); show(t, night); shoot("first-$name")
+        fun inRoom() = rule.onAllNodes(androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.hasTestTag("call-room")), useUnmergedTree = true).fetchSemanticsNodes(false)
+        val tiles = inRoom().filter { n -> n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { ", in the call" in it } }.map { it.boundsInRoot }
+        assertEquals("$name: two in the room", 2, tiles.size)
+        val b = android.graphics.BitmapFactory.decodeFile("build/shots/faces/first-$name.png")
+        for (r in tiles) {
+            var black = 0; var all = 0
+            for (x in r.left.toInt() + 4 until r.right.toInt() - 4 step 3) for (y in r.top.toInt() + 4 until r.bottom.toInt() - 4 step 3) { all++; if (b.getPixel(x, y) == android.graphics.Color.BLACK) black++ }
+            assertTrue("$name: $black of $all points are pure black", black * 20 < all)
+        }
+        fun faces() = inRoom().filter { it.config.getOrNull(SemanticsProperties.TestTag) == "tile-face" }
+        val under = faces(); assertEquals("$name: the mark of each", 2, under.size); val places = under.map { it.boundsInRoot }
+        assertTrue("$name: a mark is read out beside the name", under.all { SemanticsProperties.HideFromAccessibility in it.config })
+        call = newCall(true, false, false); rule.mainClock.advanceTimeBy(600); rule.waitForIdle()
+        assertEquals("$name: as large and in the same place as without a camera", places, faces().map { it.boundsInRoot })
+    }
+    @Config(qualifiers = "w384dp-h832dp-xhdpi") @Test fun beforeTheFirstPictureTheMarkIsThere() = beforeTheFirstPicture("phone")
+    @Config(qualifiers = "w384dp-h832dp-xhdpi") @Test fun beforeTheFirstPictureInTheDark() = beforeTheFirstPicture("phone-dark", true)
+    @Config(qualifiers = "w892dp-h412dp-land-xhdpi") @Test fun beforeTheFirstPictureLyingDown() = beforeTheFirstPicture("land")
+
+    /**
+     * Seen on a virtual phone: "On hold" lay across the dimmed buttons, and names and points looked out from behind "Back to this call". While a call
+     * is on hold its place says only that, what everybody has, and the way back; nothing lies under the words, and nothing hidden can be pressed.
+     */
+    private fun onHold(name: String, scale: Float = 1f) {
+        letters = scale; rule.setContent { Page() }
+        fun inRoom() = rule.onAllNodes(androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.hasTestTag("call-room")), useUnmergedTree = true).fetchSemanticsNodes(false)
+        fun told() = inRoom().flatMap { it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() }
+        for ((scene, t) in scenes()) for (people in if ("four" in scene) listOf(2, 4) else listOf(2)) {
+            fun ringing(held: Boolean) = newCall(true).also { c ->
+                c.held = held
+                if (people == 4) for (i in 2..3) c.seats += CallSeat("a$i", names[i], null).apply { device = 1; place = Place.ON; camera = false }
+            }
+            val what = "$name, $scene, $people in the call"
+            // With more than two a strip that needs the whole app stands above the faces: there the call is on hold from the start.
+            call = ringing(people == 4); show(if (people == 4) t.copy(seats = t.seats.orEmpty().map { it.copy(bot = false) }) else t)
+            val room = bounds("call-room"); val board = if (t.status == "playing") bounds("board") else null
+            val notes = told().mapNotNull { Regex("(.+), in the call, (.+?)(, playing now|, won|, camera off)*").matchEntire(it)?.destructured?.let { (who, note) -> "$who: $note" } }.filter { !it.endsWith(": playing now") && !it.endsWith(": camera off") && !it.endsWith(": won") }.takeIf { t.status != "lobby" }.orEmpty() // before the start: who is host stands on the page itself
+            call = ringing(true); rule.mainClock.advanceTimeBy(600); rule.waitForIdle()
+            shoot("hold-$name-$scene${if (people == 4) "-4" else ""}")
+            assertEquals("$what: nothing jumps", room, bounds("call-room")); if (board != null) assertEquals("$what: the board stays", board, bounds("board"))
+            val pressed = inRoom().mapNotNull { it.config.getOrNull(SemanticsActions.OnClick)?.label }
+            assertEquals("$what: hidden buttons are gone", emptyList<String>(), pressed.filter { it in setOf("Mute", "Unmute", "Stop video", "Video", "End the call", "Show larger", "Show smaller") })
+            val texts = inRoom().filter { SemanticsActions.GetTextLayoutResult in it.config }
+            fun words(n: androidx.compose.ui.semantics.SemanticsNode) = n.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString { it.text }.replace('\u00a0', ' ')
+            assertTrue("$what: ${texts.map { words(it) }}", texts.any { words(it) == "On hold" } && texts.any { words(it) == "Back to this call" })
+            assertEquals("$what: names lie under the words", emptyList<String>(), texts.map { words(it) }.filter { it in names })
+            // Four in the call, and all of them or only two sit at the table: what those at the table have, and nobody else is named.
+            if (people == 4) assertEquals("$what: what each at the table has: ${told()}", names.take(t.seats.orEmpty().size).toSet(), told().map { it.substringBefore(": ") }.filter { it in names }.toSet())
+            val way = texts.first { words(it) == "Back to this call" }.boundsInRoot; val said = texts.first { words(it) == "On hold" }.boundsInRoot; val far = rule.density.density
+            assertTrue("$what: the words and the way back stand together", maxOf(way.right, said.right) - minOf(way.left, said.left) <= 440 * far)
+            val above = texts.map { it.boundsInRoot }.filter { it.bottom <= way.top }.maxOfOrNull { it.bottom } ?: way.top // the sentence and what everybody has may stand between them, but no empty place
+            assertTrue("$what: ${(way.top - above) / far} dp of nothing above the way back", way.top - above <= 40 * far)
+            for (n in notes) assertTrue("$what: \"$n\" is told nowhere: ${told()}", n in told())
+            for ((i, a) in texts.withIndex()) {
+                val at = a.boundsInRoot; val laid = ArrayList<androidx.compose.ui.text.TextLayoutResult>().also { a.config[SemanticsActions.GetTextLayoutResult].action?.invoke(it) }.single()
+                assertFalse("$what: \"${words(a)}\" is cut", (0 until laid.lineCount).any { laid.isLineEllipsized(it) } || laid.getLineEnd(laid.lineCount - 1, true) < words(a).length)
+                if (words(a) == "On hold" || notes.any { it.endsWith(": ${words(a)}") && '\u00b7' !in it }) assertEquals("$what: \"${words(a)}\" stands on one line", 1, laid.lineCount)
+                val high = with(laid.layoutInput.density) { laid.layoutInput.style.fontSize.toPx() } / far
+                assertTrue("$what: \"${words(a)}\" has letters of $high dp, which nobody can read", high >= 10f)
+                assertTrue("$what: \"${words(a)}\" $at stands inside $room", at.left >= room.left - 1 && at.right <= room.right + 1 && at.top >= room.top - 1 && at.bottom <= room.bottom + 1)
+                for (b in texts.drop(i + 1)) assertFalse("$what: \"${words(a)}\" and \"${words(b)}\" lie on each other", at.deflate(1f).overlaps(b.boundsInRoot.deflate(1f)))
+            }
+        }
+    }
+    @Config(qualifiers = "w384dp-h832dp-xhdpi") @Test fun onHoldNothingLiesUnderTheWords() = onHold("phone")
+    @Config(qualifiers = "w384dp-h832dp-xhdpi") @Test fun onHoldWithTheLargestLetters() = onHold("phone-large", 2f)
+    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun onHoldOnTheSmallestPhone() = onHold("small")
+    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun onHoldOnTheSmallestPhoneWithTheLargestLetters() = onHold("small-large", 2f)
+    @Config(qualifiers = "w892dp-h412dp-land-xhdpi") @Test fun onHoldLyingDown() = onHold("land")
+    @Config(qualifiers = "w892dp-h412dp-land-xhdpi") @Test fun onHoldLyingDownWithTheLargestLetters() = onHold("land-large", 2f)
+    @Config(qualifiers = "w900dp-h1200dp-xhdpi") @Test fun onHoldOnATablet() = onHold("tablet")
+    @Config(qualifiers = "w1280dp-h800dp-land-mdpi") @Test fun onHoldOnATabletLyingDown() = onHold("tablet-land")
 
     @Config(qualifiers = "w360dp-h640dp-xhdpi")
     @Test fun smallPhone() = every("small", 100f)
