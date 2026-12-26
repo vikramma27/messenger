@@ -12,7 +12,7 @@ Area: choosing a day and a time, sliders, marks, menus, short notices, the list 
 | Open over midnight | "Today" becomes the new day; the old one can no longer be chosen | RIGHT | WhenTest.openOverMidnight |
 | The phone changes to another time zone while the sheet is open | The time on the new clock counts | RIGHT | WhenTest.anotherTimeZoneWhileItIsOpen |
 | Months: by the arrows, by a swipe, only looking | The choice stays until a day is touched | RIGHT | WhenTest.theMonthsPass |
-| A month further, and the page is at rest | Nothing of the cloth of the month before looks in at the edge; it did on a phone | WRONG | WhenTest.theFilm |
+| A month further, and the page is at rest | Nothing of the cloth of the month before looks in at the edge; it did on a phone | WRONG | WhenTest.howTheSheetMoves |
 | The cord pulled slowly, touched beside its knot, at its end | One step for each value; after 59 comes 0 | NEW | WhenTest.aCordIsPulledAndTouched |
 | The button touched twice quickly | One reminder | RIGHT | WhenTest.touchedTwiceItIsOne |
 | Typed: fields left empty, a day that is over, 31 February, minute 75 | Empty stays as it is; the next such day; a sentence, and no button | RIGHT | WhenTest.typedToTheMinute, CalTest.daysThatDoNotExist, CalTest.aDayThatIsOverMeansTheNextOne |

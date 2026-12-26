@@ -309,7 +309,7 @@ class WhenTest {
 
     // ---- how it moves
 
-    @Test fun theFilm() {
+    @Test fun howTheSheetMoves() {
         ask()
         Global.putFloat(app.contentResolver, Global.ANIMATOR_DURATION_SCALE, 1f)
         rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED); rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED); rule.waitForIdle()
