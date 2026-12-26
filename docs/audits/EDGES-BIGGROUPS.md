@@ -1,7 +1,7 @@
 # Edge cases: large groups
 
 **What holds in the app: a group has at most 50 people, and every phone gets its own encrypted copy, as before.** The way for larger groups was begun and is
-**switched off** (`CIRCLE_MAX` is 0): the service has its half, the app has none. It cannot be switched on for more than 50 people, for no test covers more.
+**switched off** (`CIRCLE_MAX` is 0) until the app has its half too. It cannot be switched on for more than 500 people: so many the tests of the service cover.
 
 ## The group as it is (at most 50 people)
 
@@ -27,13 +27,15 @@ Measured with made-up phones and made-up encryption, one message that all of 50 
 | Case | What holds | Closed by |
 |---|---|---|
 | Switched off, as it is delivered | nothing announced, taken or written; a group goes the old way | circles.test.ts: as delivered they are switched off: nothing is announced, nothing taken, nothing written, and a group goes the old way |
-| Somebody switches it on for more people than were tried | 50 at most | circles.test.ts: cannot be switched on for more people than these tests cover |
+| Somebody switches it on for more people than were tried | 500 at most | circles.test.ts: cannot be switched on for more people than these tests cover |
 | The answer is lost and the message is sent again, also after a restart of the service | it lies there once | circles.test.ts: sent again after a lost answer it does nothing, also after the service was restarted |
 | A phone was off for two weeks | everything in order, page by page; after thirty days it goes | circles.test.ts: a phone that was off for two weeks gets everything in order, page by page, and only then hears that nothing waits |
 | Somebody new, or a new phone of somebody | nothing from before | circles.test.ts: whoever joins later gets nothing from before, and a new phone of somebody neither |
 | A member who is no longer in the group for the sender | gets nothing, and holds nothing back | circles.test.ts: who is not in the group for the sender gets nothing, and holds nothing back |
 | An older app in the group | its own copy, in the same request | circles.test.ts: an older app gets its own copy in the same request, and an account with one older phone gets only such |
 | The copy for the older app is refused | nothing goes to the others either | circles.test.ts: both arrive or neither: a wrong list of phones for the older app sends nothing to the others |
+| 500 people: they come in by a link in parts, one leaves, one is removed while away, somebody takes the free place | everybody gets what was written while they were in it, once and in order; not one more than 500 | circles.test.ts: join, write, come back after a while, leave and are removed; not one more gets in |
+| A phone comes back after a long time: "you were removed" comes as a single copy, older messages in pages | the single copies wait until the pages are through | circles.test.ts: a copy for one phone waits until the pages for all are through: being removed does not overtake what was written before |
 | Two change the circle at the same moment | both changes count | circles.test.ts: two change it at the same moment: both changes count |
 | Somebody without a seat asks, writes or lets themselves in | refused | circles.test.ts: everybody with a seat may give one, only admins take one away, and everybody can go |
 | A flood from one person | it is stopped, the others go on | circles.test.ts: a flood from one person is stopped, and the others go on |
@@ -44,6 +46,5 @@ Measured with made-up phones and made-up encryption, one message that all of 50 
 |---|---|---|
 | The app writes and reads with sender keys | not written: there is no encryption for this way yet, neither the key for each group nor the new key after somebody left | |
 | A key that did not arrive, a message that cannot be opened | not written | |
-| A phone comes back after a long time: "you were removed" comes as a single copy, older messages in pages | the single copies have to wait until the pages are through (`pump` in `home.ts`), or the removal overtakes messages written before it | |
 | Somebody is removed while their phone is off | their seat must stay until their phone has heard of it, or they lose what was written before the removal | |
 | A real older app (1.1.0) in a mixed group | not tried on a phone | |

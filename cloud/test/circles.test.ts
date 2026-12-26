@@ -98,6 +98,27 @@ describe("one message for many", () => {
     assert.deepEqual((await told(b, ROUND, 121)).slice(120), ["live"], "from here on it comes at once");
   }));
 
+  it("a copy for one phone waits until the pages for all are through: being removed does not overtake what was written before", () => served({}, async (s) => {
+    const [a, b] = (await people(s, 2)) as [Phone, Phone];
+    await a.circle(ROUND, { add: [b] });
+    await gone(b);
+    for (let i = 0; i < 110; i++) await a.cast(ROUND, `guid-of-cast-${i}`, `line ${i}`);
+    assert.equal((await a.live([a.env("guid-of-the-news", b, "you were removed")])).t, "sent");
+    b.eager = false;
+    await b.connect();
+    for (let page = 0; page < 3; page++) {
+      const f = (await b.next("casts")).raw;
+      await rest(60);
+      assert.deepEqual(b.texts(), [], "still on its way");
+      if (page === 1) assert.equal((await a.live([a.env("guid-of-more", b, "and more")])).t, "sent");
+      b.placed(ROUND, f.to);
+    }
+    const m = await b.next("msgs");
+    assert.deepEqual(m.msgs.map((x: any) => Buffer.from(x.body, "base64").toString()), ["you were removed", "and more"]);
+    b.ack(m.msgs);
+    await b.next("idle");
+  }));
+
   it("sent again after a lost answer it does nothing, also after the service was restarted", () => served({}, async (s) => {
     const [a, b, c] = (await people(s, 3)) as [Phone, Phone, Phone];
     await a.circle(ROUND, { add: [b, c] });
@@ -322,6 +343,42 @@ describe("waking the phones of a large group", () => {
   }));
 });
 
+describe("five hundred people", () => {
+  it("join, write, come back after a while, leave and are removed; not one more gets in", () => served({}, async (s) => {
+    const all = await people(s, 501, false);
+    const [a, ...others] = all as [Phone, ...Phone[]];
+    const extra = others.pop()!;
+    const here = others.slice(0, 60), away = others.slice(60);
+    for (let i = 0; i < here.length; i += 20) await Promise.all(here.slice(i, i + 20).map(back));
+    await back(a);
+    // They come in by a link, some at a time, let in by two who may.
+    await a.want(200, a.circle(ROUND, { add: others.slice(0, 100), leads: [a, here[0]!] }));
+    for (let i = 100; i < others.length; i += 100) await (i % 200 ? a : here[0]!).want(200, (i % 200 ? a : here[0]!).circle(ROUND, { add: others.slice(i, i + 100) }));
+    const r = await a.do("GET", `/v1/circles/${ROUND}`);
+    a.versions[ROUND] = r.json.version;
+    assert.equal(Object.keys(r.json.seats).length, 500);
+    assert.equal((await a.circle(ROUND, { add: [extra] })).json.error, "circle_full");
+    const parts = Object.fromEntries(others.map((p, i) => [`${p.account}.1`, `key ${i}`]));
+    assert.equal((await a.cast(ROUND, "guid-of-the-first", "one", { parts })).t, "sent");
+    assert.equal((await s.stats() as any).casts, 1);
+    for (const [i, p] of here.entries()) assert.deepEqual(await told(p, ROUND, 1), [`one+key ${i}`]);
+    // One leaves, one is removed while away: the sender leaves both out, and what was written before still waits for the second.
+    const left = here[1]!, removed = away[0]!;
+    await left.want(200, left.circle(ROUND, { drop: [left] }));
+    assert.equal((await a.cast(ROUND, "guid-of-the-second", "two", { skip: [removed] })).error, "circle_changed", "the sender hears of it");
+    assert.equal((await a.cast(ROUND, "guid-of-the-second", "two", { skip: [removed] })).t, "sent");
+    await a.circle(ROUND, { add: [extra] });
+    assert.equal((await a.cast(ROUND, "guid-of-the-third", "three", { skip: [removed] })).t, "sent");
+    const got = new Map<Phone, string[]>();
+    for (let i = 0; i < away.length; i += 20) await Promise.all(away.slice(i, i + 20).map(async (p) => { await back(p); got.set(p, p.casts(ROUND)); await gone(p); }));
+    away.forEach((p, i) => assert.deepEqual(got.get(p), p === removed ? [`one+key ${i + 60}`] : [`one+key ${i + 60}`, "two", "three"]));
+    assert.deepEqual(left.casts(ROUND), ["one+key 1"]);
+    await back(extra);
+    assert.deepEqual(extra.casts(ROUND), ["three"], "nothing from before");
+    await until("all have it", async () => (await s.stats() as any).casts === 0, 60_000);
+  }));
+});
+
 describe("limits", () => {
   it("a flood from one person is stopped, and the others go on", () => served({ NO_LIMITS: "false" }, async (s) => {
     assert.equal(defaultVars.NO_LIMITS, "true");
@@ -370,14 +427,14 @@ describe("an app or a service that does not know circles", () => {
     const q = await joined(s, "newer_app");
     q.can = true;
     await q.connect();
-    assert.equal((await q.next("wake")).raw.circles, 50);
+    assert.equal((await q.next("wake")).raw.circles, 500);
   }));
 
-  it("cannot be switched on for more people than these tests cover", () => served({ CIRCLE_MAX: "500" }, async (s) => {
+  it("cannot be switched on for more people than these tests cover", () => served({ CIRCLE_MAX: "5000" }, async (s) => {
     const q = await joined(s, "newer_app");
     q.can = true;
     await q.connect();
-    assert.equal((await q.next("wake")).raw.circles, 50);
+    assert.equal((await q.next("wake")).raw.circles, 500);
   }));
 
   it("as delivered they are switched off: nothing is announced, nothing taken, nothing written, and a group goes the old way", () => served({ CIRCLE_MAX: "" }, async (s) => {

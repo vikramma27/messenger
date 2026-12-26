@@ -915,7 +915,9 @@ export class Home extends DurableObject<Env> implements RoomHost, CircleHost {
   /** Connected, answering, and nothing older is waiting for it. */
   private ready(account: string, device: number): boolean {
     const ws = this.sockets(`d:${account}:${device}`)[0];
-    return ws !== undefined && !this.quiet(ws) && (ws.deserializeAttachment() as Att).flight < PAGE_SIZE;
+    if (ws === undefined || this.quiet(ws)) return false;
+    const att = ws.deserializeAttachment() as Att;
+    return att.flight < PAGE_SIZE && !att.behind?.length;
   }
 
   /** This line looks open, but what went over it has not been confirmed in time: the phone may be asleep, and nobody was told. */
@@ -1018,6 +1020,8 @@ export class Home extends DurableObject<Env> implements RoomHost, CircleHost {
   private pump(ws: WebSocket): void {
     const att = ws.deserializeAttachment() as Att | null;
     if (!att) return;
+    // First what lies for many, page by page, then the copies for this phone alone: "you were removed" must not overtake what was written before.
+    if (att.behind?.length) return;
     let { after, flight, idle, asked = 0 } = att;
     while (flight < PAGE_SIZE) {
       const rows = this.store.pending(att.account, att.device, after, PAGE_SIZE - flight);
@@ -1025,7 +1029,7 @@ export class Home extends DurableObject<Env> implements RoomHost, CircleHost {
         // Nothing to send and nothing on its way, but something counts as waiting: it ran out of time (the signs of an old call).
         // Left there, every new message would be stored first instead of going straight to the phone.
         if (flight === 0 && this.store.waiting(att.account, att.device) > 0) this.store.sweep(att.account, att.device);
-        if (flight === 0 && !idle && !att.behind?.length) {
+        if (flight === 0 && !idle) {
           idle = true;
           if (!this.send(ws, { t: "idle" })) return; // the queue is empty: the app is up to date
         }
