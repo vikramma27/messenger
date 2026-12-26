@@ -444,18 +444,20 @@ internal fun Finished(t: Table, names: List<String>, busy: Boolean, ask: () -> U
         }
         return
     }
+    // The banner says who won, or that nobody did. The card never says it again: it has the places and the score between people, else it is only the way on.
+    val ranked = t.kind != "beads" && !t.fourWords && (t.seats?.size ?: 0) > 1
+    if (!ranked && heads.isEmpty()) return Column(Modifier.widthIn(max = 640.dp).fillMaxWidth(), Arrangement.spacedBy(8.dp)) { AnotherRound(t, names, host, busy, ask, again) }
     Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().clip(Shape.l).background(Ui.c.surface).padding(16.dp), Arrangement.spacedBy(6.dp)) {
-        Say(outcome(if (t.fourWords) FOUR else t.kind, result, names), Type.title)
         val places = result.ints("places")
         val rows = t.game?.objs("players").orEmpty()
-        if (t.kind != "beads" && !t.fourWords && (t.seats?.size ?: 0) > 1) result.ints("ranks").forEachIndexed { at, seat ->
+        if (ranked) result.ints("ranks").forEachIndexed { at, seat ->
             val place = (places.getOrNull(seat) ?: (at + 1)) - 1
             val score = scores.getOrNull(seat)?.let { " · " + scoreWords(t.kind, it) }
                 ?: rows.getOrNull(seat)?.takeIf { t.kind == "words" }?.let { p -> val n = p.int("used"); " · " + when { p.flag("out") -> "left"; !p.flag("found") -> "not found"; n == 1 -> "one guess"; n > 6 -> "$n guesses, in extra time"; else -> "$n guesses" } } ?: ""
             Say("${place + 1}. ${nameAt(names, seat)}$score", Type.body)
         }
         if (heads.isNotEmpty()) {
-            Say("Head to head", Type.titleSmall, Modifier.padding(top = 8.dp))
+            Say("Head to head", Type.titleSmall, Modifier.padding(top = if (ranked) 8.dp else 0.dp))
             heads.forEach { (them, s) -> ScoreLine(t.kind, them, s, 0.dp) }
         }
         AnotherRound(t, names, host, busy, ask, again)
@@ -810,7 +812,7 @@ internal fun roomCardsOf(t: Table, names: List<String>, shown: List<SeatChip>, p
     val seats = t.seats.orEmpty()
     val result = t.game?.obj("result")?.takeIf { t.status == "done" && !playing }
     val won = when { result == null -> emptySet(); "winners" in result -> result.ints("winners").toSet(); else -> setOf(result.int("winner")) }
-    if (t.status == "lobby" || shown.isEmpty()) return seats.mapIndexed { i, s -> RoomCard(s.account, i, nameAt(names, i), if (i == t.host) "Host" else if (s.bot) "Computer player" else "Guest", false) }
+    if (t.status == "lobby" || shown.isEmpty()) return seats.mapIndexed { i, s -> RoomCard(s.account, i, nameAt(names, i), if (i == t.host) "Host" else if (s.bot) "Computer player" else "Guest", false, waiting = true) }
     return shown.map { RoomCard(seats.getOrNull(it.seat)?.account.orEmpty(), it.seat, it.name, it.note, it.active && t.status == "playing", it.seat in won) }
 }
 

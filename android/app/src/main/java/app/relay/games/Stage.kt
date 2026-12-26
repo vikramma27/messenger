@@ -171,9 +171,9 @@ private fun GivesWay(clear: Clear?, board: @Composable () -> Unit) {
 internal fun boardWish(kind: String, w: Dp): Dp = min(w - 16.dp, 640.dp) * (if (kind == "ludo" || kind == "beads" || kind == "carrom" || kind == "boxes") 1f else 0.95f)
 internal fun stageWish(kind: String, w: Dp, fs: Float, others: Boolean): Dp { val f = fs.coerceIn(1f, 1.5f); return boardWish(kind, w) + slimControls(kind) * f + AROUND * f + if (others) PLACES * f + 4.dp else 0.dp }
 
-/** One person in the room of a call at the table: their seat (-1: in the call but not seated), name, score line, turn and win. */
+/** One person in the room of a call at the table: their seat (-1: in the call but not seated), name, score line, turn and win. [waiting]: not begun, the line only says who is host and who a guest. */
 @androidx.compose.runtime.Immutable
-class RoomCard(val account: String, val seat: Int, val name: String, val note: String, val active: Boolean, val won: Boolean = false)
+class RoomCard(val account: String, val seat: Int, val name: String, val note: String, val active: Boolean, val won: Boolean = false, val waiting: Boolean = false)
 
 /**
  * During a call the table is a room with everybody in the call in it: their live pictures (or faces with a ring that moves
