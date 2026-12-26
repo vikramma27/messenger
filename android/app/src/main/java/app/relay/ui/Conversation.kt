@@ -196,7 +196,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
 
     LifecycleResumeEffect(chat) {
         (if (embedded) e.beside else e.open).value = chat
-        a.run { chats.read(chat); if (x.chat.kind == ChatKind.DIRECT) chats.hereIAm(listOf(chat)) else chats.hereIAm(engine.tx { members(chat) }.filter { it != me }.take(50)) }
+        a.run { chats.read(chat); if (x.chat.kind == ChatKind.DIRECT) chats.hereIAm(listOf(chat)) else chats.hereIAm(engine.tx { members(chat) }.takeIf { it.size <= app.relay.core.Engine.SMALL_GROUP }.orEmpty().filter { it != me }) }
         onPauseOrDispose { (if (embedded) e.beside else e.open).compareAndSet(chat, null) }
     }
     val looks = LocalLooks.current; val dyes = Ui.c.dyes; val ownInk = Ui.c.text

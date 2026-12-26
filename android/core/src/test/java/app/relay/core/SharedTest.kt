@@ -211,7 +211,7 @@ class SharedTest {
         assertEquals(listOf(b.id), b.nudge(r)!!.folk)
         repeat(Together.MOST_NUDGES - 1) { a.e.together.remind(b.id, "Number $it", listOf(b.id), listOf(600), Repeat.DAILY, 0, today, 0) }
         val tooMany = runCatching { a.e.together.remind(b.id, "One more", listOf(b.id), listOf(600), Repeat.DAILY, 0, today, 0) }
-        assertEquals("too_many", tooMany.exceptionOrNull()?.message)
+        assertEquals("too_many_nudges", tooMany.exceptionOrNull()?.message)
         // Another app could send more: the receiver keeps to the limit too.
         a.e.tx { with(a.e) { post(NudgeState(newId(), "Sneaked in", listOf(b.id), listOf(600), Repeat.DAILY, 0, today, 0, now(), a.id), listOf(b.id)) } }
         a.e.chats.send(b.id, "after")

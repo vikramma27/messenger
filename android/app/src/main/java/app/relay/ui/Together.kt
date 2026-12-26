@@ -165,6 +165,7 @@ fun TogetherPage(chat: String) {
                     val who = when {
                         n.folk.isEmpty() -> if (mine) null else "For everybody"
                         n.folk == listOf(self) -> "For you"
+                        n.folk.size > FOLD -> "For ${n.folk.size} people"
                         else -> "For " + n.folk.joinToString(", ") { if (it == self) "you" else name(it) ?: "a member" }
                     }
                     val others = n.folk.ifEmpty { members.map { it.contact.id }.ifEmpty { listOf(chat) } }.filter { it != self }
@@ -297,6 +298,8 @@ fun NudgePage(chat: String, id: String?) {
     var there by remember { mutableStateOf(false) } // it was here: its chat may be erased while the page is open
     var stop by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
+    var choose by remember { mutableStateOf(false) }
+    if (choose) ChooseMember("For whom", members.map { it.contact }, folk.toSet(), { choose = false }, several = true) { p -> if (p != null) folk = if (p.id in folk) folk - p.id else folk + p.id }
     val n = old
     LaunchedEffect(n) {
         if (n != null && !loaded) { text = n.text; folk = n.folk; times = n.clock; repeat = n.repeat; days = n.days; start = n.start; end = n.end; loaded = true }
@@ -315,13 +318,15 @@ fun NudgePage(chat: String, id: String?) {
             if (n != null && n.maker == self && !mine) {
                 Say("On their phones", Type.titleSmall, Modifier.semantics { heading() })
                 val them = n.folk.ifEmpty { people.ifEmpty { listOf(chat) } }.filter { it != self }
-                them.forEach { p ->
+                var every by rememberSaveable { mutableStateOf(false) }
+                (if (every || them.size <= FOLD) them else them.take(FEW)).forEach { p ->
                     val who = if (!group) x?.shown ?: "Contact" else name(p) ?: "A member"
                     Column(Modifier.fillMaxWidth().clip(Shape.m).background(Ui.c.surface).padding(14.dp), Arrangement.spacedBy(4.dp)) {
                         Say(who, Type.label)
                         answerWords(c, n, seen.find { it.who == p }, myOffset()).forEach { Say(it, Type.bodySmall, color = Ui.c.text2) }
                     }
                 }
+                if (!every && them.size > FOLD) Button("Show all ${them.size}", kind = Btn.TONAL, small = true) { every = true }
             }
             if (n != null && n.maker != self) {
                 val by = name(n.maker) ?: "Somebody"
@@ -334,7 +339,9 @@ fun NudgePage(chat: String, id: String?) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (group) {
                         Chip("Everybody", folk.isEmpty()) { folk = emptyList() }
-                        people.forEach { p -> val shown = if (p == self) "Me" else name(p) ?: "Member"; Chip(shown, p in folk) { folk = if (p in folk) folk - p else folk + p } }
+                        // Of many people only those who are chosen, and this person; the others are in a list with a search.
+                        (if (people.size > FOLD) people.filter { it == self || it in folk } else people).forEach { p -> val shown = if (p == self) "Me" else name(p) ?: "Member"; Chip(shown, p in folk) { folk = if (p in folk) folk - p else folk + p } }
+                        if (people.size > FOLD) Chip("Choose people", icon = R.drawable.ic_groups) { choose = true }
                     } else {
                         Chip(x?.shown ?: "Them", folk == listOf(chat)) { folk = listOf(chat) }
                         Chip("Me", folk == listOf(self)) { folk = listOf(self) }

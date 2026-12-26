@@ -134,6 +134,7 @@ fun Root(host: MainActivity, state: Graph.State) {
                     if (parts && !locked) Parting(Ui.c.dyes[LOCK_DYE]) { parts = false }
                     if (!locked) {
                         AskCode(host)
+                        OldAppsAsk(acts)
                         Notes(acts) // not over the lock: a message such as "... is blocked" says something about the person. It shows after unlocking.
                     }
                     if (cover != null) Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black)) { cover() }
@@ -256,6 +257,7 @@ private fun pages(home: @Composable () -> Unit): (NavKey) -> androidx.navigation
             entry<Page.Home> { home() }
             entry<Page.Talk> { Conversation(it.chat, it.jump, write = it.write, find = it.find) }
             entry<Page.Info> { ChatInfo(it.chat) }
+            entry<Page.Members> { MembersPage(it.chat) }
             entry<Page.Gallery> { GalleryPage(it.chat) }
             entry<Page.Recordings> { ReelsPage(it.chat) }
             entry<Page.Recorded> { ReelPage(it.id) }

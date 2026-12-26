@@ -224,30 +224,18 @@ private fun GroupInfo(x: ChatItem) {
     }
     Section(plural(people.size, "member"))
     Card {
-        people.forEachIndexed { i, p ->
+        (if (people.size > FOLD) people.take(FEW) else people).forEachIndexed { i, p ->
             if (i > 0) Line()
-            Row(Modifier.fillMaxWidth().clickable { if (p.contact.id != me?.id) { whoId = p.contact.id; hub.show() } }.padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                Avatar(p.contact.id, p.contact.shown, p.contact.avatar, 40.dp)
-                Column(Modifier.weight(1f)) { Say(if (p.contact.id == me?.id) "You" else p.contact.shown, Type.titleSmall, lines = 1); if (p.contact.handle.isNotEmpty()) Say("@${p.contact.handle}", Type.bodySmall, color = Ui.c.text2, lines = 1) }
-                if (p.contact.id == x.chat.creator) Say("Made the group", Type.caption, color = Ui.c.ink) else if (p.admin) Say("Admin", Type.caption, color = Ui.c.ink)
-            }
+            MemberRow(p, me?.id, x.chat.creator) { whoId = p.contact.id; hub.show() }
         }
+        if (people.size > FOLD) { Line(); Item("All ${people.size} members", icon = R.drawable.ic_groups, end = { Glyph(R.drawable.ic_chevron_right, tint = Ui.c.text3) }) { nav.go(Page.Members(id)) } }
     }
     Danger {
         ClearItem(x)
         if (!x.chat.left) { Line(); Item("Leave the group", if (admin && people.count { it.admin } == 1 && people.size > 1) "Somebody else becomes the admin" else null, R.drawable.ic_logout, danger = true) { leave = true } }
     }
-    who?.let { p -> Sheet({ hub.close() }) {
-        fun act(b: suspend Acts.() -> Unit) { hub.close(); a.run(block = b) }
-        Item(p.contact.shown, "Open details", R.drawable.ic_person) { hub.go(nav, Page.Info(p.contact.id)) }
-        if (p.contact.bond == Bond.FRIEND) Item("Message", icon = R.drawable.ic_chat_bubble) { act { chats.change(p.contact.id) { it }; nav.talk(p.contact.id) } }
-        // The one who made the group stays, with their right, whatever later admins do.
-        if (admin && p.contact.id != x.chat.creator) {
-            Item(if (p.admin) "No longer an admin" else "Make admin", "Admins change the group and its members", R.drawable.ic_shield_person) { act { chats.setAdmin(id, p.contact.id, !p.admin) } }
-            Item("Remove from the group", icon = R.drawable.ic_block, danger = true) { act { chats.removePerson(id, p.contact.id) } }
-        }
-    } }
-    if (add) PickPeople("Add people", people.map { it.contact.id }.toSet(), 50 - people.size, { add = false }) { all -> add = false; a.run { chats.addPeople(id, all) } }
+    who?.let { MemberSheet(id, x.chat.creator, it, admin, hub) }
+    if (add) PickPeople("Add people", people.map { it.contact.id }.toSet(), Engine.MAX_GROUP - people.size, { add = false }) { all -> add = false; a.run { chats.addPeople(id, all) } }
     if (leave) Ask("Leave ${x.chat.title}?", "The others see that you left. You keep what is on this phone.", "Leave", onNo = { leave = false }) { leave = false; a.run { chats.leave(id) } }
 }
 
@@ -416,10 +404,23 @@ fun MessageInfoPage(guid: String) {
             if (m.mine) {
                 val people by produceState(emptyList<String>()) { value = a.engine.tx { members(m.chat).filter { it != a.engine.me.value?.id }.ifEmpty { listOf(m.chat) } } }
                 val by = receipts.associateBy { it.who }
-                @Composable fun part(title: String, who: List<String>, at: (String) -> Long) { if (who.isNotEmpty()) { Section(title); Card { who.forEachIndexed { i, id -> if (i > 0) Line(); Reader(id, names[id], at(id).takeIf { it > 0 }?.let { dayAndTime(c, it) }) } } } }
+                val large = people.size >= Engine.SMALL_GROUP
+                @Composable fun part(title: String, who: List<String>, at: (String) -> Long) { if (who.isNotEmpty()) {
+                    var all by rememberSaveable(title) { mutableStateOf(false) }
+                    Section(if (large) "$title: ${who.size}" else title)
+                    Card {
+                        (if (all || who.size <= FOLD) who else who.take(FEW)).forEachIndexed { i, id -> if (i > 0) Line(); Reader(id, names[id], at(id).takeIf { it > 0 }?.let { dayAndTime(c, it) }) }
+                        if (!all && who.size > FOLD) { Line(); Item("Show all ${who.size}", icon = R.drawable.ic_groups) { all = true } }
+                    }
+                } }
                 part("Read", people.filter { (by[it]?.read ?: 0) > 0 }) { by[it]!!.read }
-                part("Delivered", people.filter { by[it]?.let { r -> r.read == 0L && r.delivered > 0 } == true }) { by[it]!!.delivered }
-                part("Not delivered yet", people.filter { by[it] == null }) { 0 }
+                if (large) { // there the phones say only that something was read, not that it came
+                    part("Not read yet", people.filter { (by[it]?.read ?: 0) == 0L }) { 0 }
+                    Say("Whoever has switched off read receipts stays under “Not read yet”.", Type.bodySmall, Modifier.padding(horizontal = 20.dp, vertical = 12.dp), Ui.c.text2)
+                } else {
+                    part("Delivered", people.filter { by[it]?.let { r -> r.read == 0L && r.delivered > 0 } == true }) { by[it]!!.delivered }
+                    part("Not delivered yet", people.filter { by[it] == null }) { 0 }
+                }
             }
             if (old.isNotEmpty()) { Section("Earlier versions"); Card { old.forEachIndexed { i, o -> if (i > 0) Line(); Item(o.body, dayAndTime(c, o.at)) } } }
             Spacer(Modifier.height(24.dp))

@@ -90,16 +90,16 @@ class Joins internal constructor(private val e: Engine) {
     }
 
     /** Lets a person in who asked. Another admin who answers at the same moment changes nothing: in is in. */
-    suspend fun approve(group: String, who: String): Outside = approve(group, listOf(who))
+    suspend fun approve(group: String, who: String): LetIn = approve(group, listOf(who))
 
-    /** Who could not come in: the apps of [old] are too old for a group of more than fifty people. Of them, [told] were told why and where the newest one is. */
-    class Outside(val old: List<String> = emptyList(), val told: List<String> = emptyList())
+    /** [inside]: who is in now. The apps of [old] are too old for a group of more than fifty people; of them, [told] were told why and where the newest one is. */
+    class LetIn(val inside: List<String>, val old: List<String> = emptyList(), val told: List<String> = emptyList())
 
     /**
      * Lets all of [who] in with one piece of news: it names everybody in the group, and must not go out once for each of them. Whose app is too old for it
      * stays outside, still asking. When it is somebody in the group already whose app is too old, nobody comes in, see [OldApps].
      */
-    suspend fun approve(group: String, who: List<String>): Outside {
+    suspend fun approve(group: String, who: List<String>): LetIn {
         // Who asked has written to this phone: that session stays, or the next message from them could not be read.
         val strangers = e.tx { who.filter { w -> e.crypto.identityOf(w) == null || devices(w).let { d -> d.isEmpty() || d.any { !e.crypto.ready(w, it.device) } } } }
         val gone = LinkedHashSet<String>(); val bad = LinkedHashSet<String>()
@@ -108,8 +108,9 @@ class Joins internal constructor(private val e: Engine) {
         if (gone.size == who.size) throw Refused(404, "not_found")
         val title = e.tx { chat(group)?.title.orEmpty() }
         val old = LinkedHashSet<String>()
+        var new = emptyList<String>()
         while (true) {
-            val new = who - gone - bad - old
+            new = who - gone - bad - old
             if (new.isEmpty()) break
             try {
                 e.chats.together(group, title, { members(group) + new }) { letIn(group, new) }
@@ -120,7 +121,7 @@ class Joins internal constructor(private val e: Engine) {
                 old += outside
             }
         }
-        return if (old.isEmpty()) Outside() else Outside(old.toList(), e.tx { with(e.chats) { tellOld(group, title, old.toList()) } })
+        return if (old.isEmpty()) LetIn(new) else LetIn(new, old.toList(), e.tx { with(e.chats) { tellOld(group, title, old.toList()) } })
     }
 
     private fun Tx.letIn(group: String, who: List<String>) {

@@ -181,6 +181,20 @@ class LargeGroupTest {
         until("told after the start") { a.e.tx { (receipt(last, b.id)?.read ?: 0) > 0 } }
     }
 
+    /** Each phone says when a reminder came and when it rang. In a large group that goes to whoever set it, not to everybody. */
+    @Test fun inALargeGroupAReminderIsAnsweredOnlyToWhoSetIt() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); befriend(a, b)
+        val g = a.e.chats.createGroup("Kites", listOf(b.id))
+        until("there") { b.e.dao.chat(g) != null }; sent(a); sent(b)
+        fill(b, g, 60)
+        val told = ArrayList<String>()
+        b.e.beforeSend = { x -> synchronized(told) { told += x.map { it.to } } }
+        val r = a.e.together.remind(g, "Bring the string", emptyList(), listOf(600), Repeat.DAILY, 0, java.time.LocalDate.now().toEpochDay(), 0)
+        until("whoever set it sees that it came") { a.e.tx { seenOf(r).any { it.who == b.id } } }
+        sent(b)
+        assertTrue("nobody else is told: $told", told.isNotEmpty() && told.all { it == a.id })
+    }
+
     @Test fun inALargeGroupNoPhoneSaysThatSomebodyWrites() = runBlocking {
         val a = person("Host"); val b = person("Guest"); befriend(a, b)
         val g = a.e.chats.createGroup("Kites", listOf(b.id))
