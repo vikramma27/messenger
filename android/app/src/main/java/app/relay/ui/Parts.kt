@@ -61,7 +61,6 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -508,8 +507,8 @@ fun Field(
  * [flush]: a whole page stands in it, down to the edge or the keyboard, on the colour of a page. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun Sheet(onClose: () -> Unit, full: Boolean = true, own: Boolean = false, flush: Boolean = false, content: @Composable ColumnScope.() -> Unit) = Waits { waits -> ModalBottomSheet(
-    onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = full), shape = Shape.sheet, containerColor = if (flush) Ui.c.bg else Ui.c.surface, contentColor = Ui.c.text, scrimColor = Ui.c.scrim.copy(alpha = 0.42f),
+fun Sheet(onClose: () -> Unit, full: Boolean = true, own: Boolean = false, flush: Boolean = false, content: @Composable ColumnScope.() -> Unit) = Waits { waits -> val drop = rememberDrop(); val state = rememberModalBottomSheetState(skipPartiallyExpanded = full); val cloth = if (flush) Ui.c.bg else Ui.c.surface; val falls by remember { androidx.compose.runtime.derivedStateOf { drop.run.value < 1f } }; Suddenly(falls) { ModalBottomSheet(
+    onClose, Modifier.letDown(drop, LocalDye.current?.solid ?: Ui.c.lineStrong, cloth) { runCatching { state.requireOffset() }.getOrNull() }, sheetState = state, shape = Shape.sheet, containerColor = if (flush) Ui.c.bg else Ui.c.surface, contentColor = Ui.c.text, scrimColor = Ui.c.scrim.copy(alpha = 0.42f),
     dragHandle = {
         // The sheet hangs from its handle: as it comes to rest the thread takes its weight, sags and swings once.
         val c = Ui.c.lineStrong; val pluck = rememberPluck(); val still = Ui.still
@@ -519,7 +518,7 @@ fun Sheet(onClose: () -> Unit, full: Boolean = true, own: Boolean = false, flush
 ) { waits { Column(Modifier.navigationBarsPadding().padding(bottom = if (flush) 0.dp else 12.dp)) {
     Column(Modifier.weight(1f, false).then(if (own) Modifier else Modifier.verticalScroll(rememberScrollState())), content = content)
     Said()
-} } } }
+} } } } }
 
 /** What the app says while the sheet is open: the page's own place for it lies behind the sheet. */
 @Composable
@@ -548,11 +547,12 @@ internal fun Waits(window: @Composable (waits: @Composable (@Composable () -> Un
 
 /** Only for things that cannot be undone, and for short questions. */
 @Composable
-fun Ask(title: String, body: String, yes: String, danger: Boolean = true, no: String = "Cancel", onNo: () -> Unit, extra: @Composable (() -> Unit)? = null, onYes: () -> Unit) = Waits { waits -> AlertDialog(
-    onNo, confirmButton = { Button(yes, kind = if (danger) Btn.DANGER else Btn.PRIMARY, small = true, onClick = onYes) }, dismissButton = { Button(no, kind = Btn.TEXT, small = true, onClick = onNo) },
-    title = { Say(title, Type.title) }, text = { Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(12.dp)) { if (body.isNotEmpty()) Say(body, Type.body, color = Ui.c.text2); if (extra != null) waits(extra) } },
-    shape = Shape.xl, containerColor = Ui.c.surface, titleContentColor = Ui.c.text,
-) }
+fun Ask(title: String, body: String, yes: String, danger: Boolean = true, no: String = "Cancel", onNo: () -> Unit, extra: @Composable (() -> Unit)? = null, onYes: () -> Unit) = Waits { waits ->
+    Hanging(title, danger, onNo, onYes, { if (body.isNotEmpty()) Say(body, Type.body, color = Ui.c.text2); if (extra != null) waits(extra) }) { go ->
+        Button(no, kind = Btn.TEXT, small = true, onClick = onNo)
+        Button(yes, kind = if (danger) Btn.DANGER else Btn.PRIMARY, small = true, onClick = go)
+    }
+}
 
 class MenuItem(val text: String, @DrawableRes val icon: Int, val danger: Boolean = false, val onClick: () -> Unit)
 
@@ -571,7 +571,7 @@ fun Menu(items: List<MenuItem>, label: String = "More", @DrawableRes icon: Int =
 /** One entry of a menu. With large letters it may have two lines: then it keeps a distance to the next one. */
 @Composable
 internal fun MenuRow(text: String, color: Color = Ui.c.text, icon: (@Composable () -> Unit)? = null, onClick: () -> Unit) =
-    DropdownMenuItem({ Say(text, Type.body, Modifier.padding(vertical = 6.dp), color) }, onClick, leadingIcon = icon)
+    DropdownMenuItem({ Say(text, Type.body, Modifier.padding(vertical = 6.dp), color) }, onClick, Modifier.unrolls(), leadingIcon = icon)
 
 /**
  * How high an empty page may be that stands in the list of chats, at most [most]: on a low phone its buttons must be seen above the bar of places, not only

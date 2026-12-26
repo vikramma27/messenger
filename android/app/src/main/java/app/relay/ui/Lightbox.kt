@@ -195,7 +195,7 @@ class Frame internal constructor(private val close: () -> Unit, private val enou
  * The light box: [count] pictures (or pages) side by side, starting at [start]. Swiping goes to the next one with depth: the one
  * that leaves sinks back, the next one comes over it. [film]: a video, for which the room goes dark. [glow] gives the light of a
  * picture; [thumb] draws the small picture for the thread at the bottom (none: no thread, as for a picture that opens once).
- * [travel] is where a picture comes from and goes back to (its bubble).
+ * [from] is the picture in its bubble, which it comes from and goes back to: its file, and its width by its height.
  */
 @Composable
 fun Lightbox(
@@ -207,7 +207,7 @@ fun Lightbox(
     foot: @Composable ColumnScope.(Int) -> Unit = {},
     thumb: (@Composable (Int) -> Unit)? = null,
     what: String = "Pictures",
-    travel: @Composable (Int) -> Modifier = { Modifier },
+    from: (Int) -> Pair<Long, Float>? = { null },
     onPage: (Int) -> Unit = {},
     pager: PagerState = rememberPagerState(start.coerceIn(0, (count - 1).coerceAtLeast(0))) { count },
     page: @Composable Frame.(Int, Boolean) -> Unit,
@@ -236,6 +236,7 @@ fun Lightbox(
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     fun go(by: Int) { val to = (pager.currentPage + by).coerceIn(0, count - 1); scope.launch { if (still) pager.scrollToPage(to) else pager.animateScrollToPage(to) } }
     val shown = frame.bars && !frame.immersed && frame.pull == Offset.Zero
+    val there = rememberArrival()
 
     CompositionLocalProvider(LocalDarkRoom provides dark, LocalContentColor provides ink) {
         Box(
@@ -288,7 +289,7 @@ fun Lightbox(
                                 val p = m.measure(Constraints.fixed(w, h))
                                 layout(c.maxWidth, c.maxHeight) { p.place((c.maxWidth - w) / 2, (c.maxHeight - h) / 2) }
                             }
-                            .then(travel(i)),
+                            .then(if (still || !mine) Modifier else from(i).let { Modifier.growsOut(it?.first, it?.second ?: 0f, frame, there) }),
                     ) { frame.page(i, mine && pager.settledPage == i) }
                 }
             }
