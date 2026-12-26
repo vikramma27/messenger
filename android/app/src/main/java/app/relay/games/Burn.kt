@@ -43,7 +43,6 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.PathMeasure
@@ -326,6 +325,9 @@ private class Edges(private val size: Size, dye: Color) {
 /** Draws everywhere but on [these]: whole points are left out, so that not even their edges change. */
 internal fun DrawScope.around(these: List<Rect>, draw: DrawScope.() -> Unit) = withTransform({ for (r in these) clipRect(floor(r.left), floor(r.top), ceil(r.right), ceil(r.bottom), ClipOp.Difference) }) { draw() }
 
+private const val SHALLOW = 0.55f
+private const val DEEP = 1.35f
+
 /** Takes a light away over [r] and lets it end softly within [by] of it: nothing stands in a box cut out of the glow. For a layer of its own. */
 private class Soft(r: Rect, by: Float) {
     private val a = Rect(floor(r.left), floor(r.top), ceil(r.right), ceil(r.bottom)); private val n = ceil(by)
@@ -346,19 +348,20 @@ internal fun Modifier.roomGlow(burn: Burn, light: Color): Modifier {
     val dark = Ui.c.dark
     val dye = if (burn.hot) light else burn.dye.takeOrElse { light }
     return drawWithCache {
-        val edges = Edges(size, dye); val room = Rect(Offset.Zero, size); val layer = Paint()
+        if (burn.still || !burn.hot && burn.show != Show.MEND) return@drawWithCache onDrawBehind { }
+        val edges = Edges(size, dye); val room = Rect(Offset.Zero, size)
         val soft = listOf(StageSpot.BOARD to 6.dp, StageSpot.KEYS to 8.dp, StageSpot.WORDS to 24.dp).mapNotNull { (what, by) -> burn.spot(what)?.let { Soft(it, by.toPx()) } }
+        // Two small soft pictures of it, drawn in shallow and deep: in each frame one only fades from one to the other.
+        val fine = (0.75f / density).coerceIn(0.25f, 1f)
+        fun glow(deep: Float) = Swatch(room, fine) { with(edges) { shine(deep, 1f) }; for (s in soft) with(s) { take() } }
+        val near = glow(SHALLOW); val far = glow(DEEP)
         onDrawBehind {
             if (burn.still) return@onDrawBehind
             val (deep, strong) = if (burn.hot) { val on = 1f - burn.rest.toFloat() / burn.from; val b = burn.beat(); val n = burn.second
                 (0.55f + 0.35f * on + 0.45f * b) to burn.own * (0.16f + (if (dark) 0.36f else 0.42f) * on + (if (n in 1..5) 0.05f * (6 - n) else 0f) + 0.36f * b).coerceAtMost(1f)
             } else if (burn.show == Show.MEND) { val x = span(burn.showMs, 0, MEND_SHOW); (0.85f - 0.4f * out3(x)) to 0.4f * (1f - x) } else return@onDrawBehind
-            around(burn.needed()) {
-                drawContext.canvas.saveLayer(room, layer)
-                with(edges) { shine(deep, strong) }
-                for (s in soft) with(s) { take() }
-                drawContext.canvas.restore()
-            }
+            val x = ((deep - SHALLOW) / (DEEP - SHALLOW)).coerceIn(0f, 1f)
+            around(burn.needed()) { lay(near, strong * (1f - x)); lay(far, strong * x) }
         }
     }
 }
@@ -412,7 +415,7 @@ internal val EMBER = Color(0xFFE8431C)
 private fun heat(dye: Color, n: Int) = lerp(dye, EMBER, floatArrayOf(0.92f, 0.5f, 0f)[n - 1])
 
 /** Draws only above [foot]. */
-private inline fun DrawScope.above(foot: Float, draw: DrawScope.() -> Unit) { if (foot >= size.height) draw() else clipRect(-size.width, -size.height, 2 * size.width, foot) { draw() } }
+private inline fun DrawScope.above(foot: Float, draw: DrawScope.() -> Unit) { if (foot == Float.MAX_VALUE) draw() else clipRect(-100_000f, -100_000f, 100_000f, foot) { draw() } }
 
 /** What the thread is made of, for the thread that burns and for its ends when it snaps. */
 private class Cord(on: CacheDrawScope, val dye: Color) {
@@ -423,12 +426,16 @@ private class Cord(on: CacheDrawScope, val dye: Color) {
     val fire = Brush.radialGradient(0f to SPARK, 0.12f to FLAME.copy(alpha = 0.95f), 0.4f to EMBER.copy(alpha = 0.42f), 1f to EMBER.copy(alpha = 0f), center = Offset.Zero, radius = halo)
     val light = if (dye.red + dye.green + dye.blue > 1.6f) Color.Black.copy(alpha = 0.3f) else Color.White.copy(alpha = 0.42f)
 
-    /** [foot]: where the shimmer round the thread ends below, so that it ends in one line and not in steps round the words. */
-    fun DrawScope.thread(path: Path, alpha: Float, hot: Float, foot: Float = Float.MAX_VALUE) {
-        if (hot > 0f) above(foot) { drawPath(path, dye, (alpha * 0.35f * hot).coerceAtMost(1f), glow) }
-        translate(0f, 1.2f.dp.toPx()) { drawPath(path, Color.Black, alpha * 0.3f, shade) }
-        drawPath(path, dye, alpha, cord); drawPath(path, light, alpha, ply)
+    val sheen = Stroke(thick * 0.3f, cap = StrokeCap.Round)
+    /** How far the shimmer reaches from the middle of the thread. */
+    val far = thick * 1.7f
+    /** The thread with every ply of it: only for sewing it into a [Swatch]. */
+    fun DrawScope.plied(path: Path) {
+        translate(0f, 1.2f.dp.toPx()) { drawPath(path, Color.Black, 0.3f, shade) }
+        drawPath(path, dye, 1f, cord); drawPath(path, light, 1f, ply)
     }
+    /** A short piece of it that changes its shape in each frame: without the plies, which nobody could see there. */
+    fun DrawScope.loose(path: Path, alpha: Float) { drawPath(path, dye, alpha, cord); drawPath(path, light, alpha, sheen) }
     fun DrawScope.ember(at: Offset, ms: Long, big: Float, seed: Int) = translate(at.x, at.y) {
         scale(big, big, Offset.Zero) { drawCircle(fire, halo, Offset.Zero); drawCircle(Color.White, 3.2f.dp.toPx(), Offset.Zero) }
         for (i in 0 until 9) {
@@ -438,6 +445,35 @@ private class Cord(on: CacheDrawScope, val dye: Color) {
             drawCircle(lerp(SPARK, EMBER, t), (2.6f - 1.7f * t).dp.toPx(), Offset(cos(a) * d, sin(a) * d - 16.dp.toPx() * big * t), 1f - t * t)
         }
     }
+}
+
+/**
+ * The whole round of the thread on the outer rim [b] of the board, its corners [r] large, sewn once in four narrow strips: the thread, its shimmer and what is left when it has burnt.
+ * In each frame only the pieces of it are shown that are still there. [foot]: where the shimmer ends below, so that it ends in one line and not in steps round the words.
+ */
+private class Round(private val b: Rect, private val r: Float, cord: Cord, ash: Color, burnt: Stroke, foot: Float) {
+    private val mid = b.center.x; private val pad = ceil(cord.far) + 1
+    private val all = Rect(floor(b.left - pad), floor(b.top - pad), ceil(b.right + pad), ceil(b.bottom + pad))
+    private val high = ceil(b.top + r); private val low = maxOf(high, floor(b.bottom - r))
+    private val strips = listOf(
+        Rect(all.left, all.top, all.right, high), Rect(all.left, low, all.right, all.bottom),
+        Rect(all.left, high, ceil(b.left + pad), low), Rect(floor(b.right - pad), high, all.right, low),
+    )
+    private val way = Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(b, CornerRadius(r))) }
+    private val thread = strips.map { Swatch(it) { with(cord) { plied(way) } } }
+    private val shimmer = strips.map { Swatch(it) { above(foot) { drawPath(way, cord.dye, 1f, cord.glow) } } }
+    private val gone = strips.map { Swatch(it) { drawPath(way, ash, 1f, burnt) } }
+
+    /** What is still there when the right ember is at [p], and what is burnt; the left one is its mirror image. */
+    private fun parts(p: Offset): Pair<List<Rect>, List<Rect>> {
+        val other = 2 * mid - p.x
+        return if (p.y <= b.top + 0.5f && p.x <= b.right - r) listOf(Rect(all.left, all.top, other, high), Rect(p.x, all.top, all.right, high), Rect(all.left, high, all.right, all.bottom)) to listOf(Rect(other, all.top, p.x, high))
+        else if (p.y >= b.bottom - 0.5f) listOf(Rect(other, low, p.x, all.bottom)) to listOf(Rect(all.left, all.top, all.right, low), Rect(all.left, low, other, all.bottom), Rect(p.x, low, all.right, all.bottom))
+        else listOf(Rect(all.left, p.y, all.right, all.bottom)) to listOf(Rect(all.left, all.top, all.right, p.y))
+    }
+    private fun DrawScope.lay(what: List<Swatch>, where: List<Rect>, alpha: Float) { for (s in what) for (w in where) if (w.overlaps(s.area)) lay(s, alpha, part = w) }
+    fun DrawScope.lay(at: Offset, alpha: Float, hot: Float) { val there = parts(at).first; if (hot > 0f) lay(shimmer, there, (alpha * 0.35f * hot).coerceAtMost(1f)); lay(thread, there, alpha) }
+    fun DrawScope.ashes(at: Offset, alpha: Float) { lay(gone, parts(at).second, alpha) }
 }
 
 /** Beside the board, never on it: how far its middle is from the board's edge. */
@@ -469,7 +505,10 @@ internal fun Fuse(burn: Burn, light: Color) {
         // Words, keys that begin right under the board: the shimmer of the lower rim ends above them, all along.
         val foot = burn.needed().filter { it.top >= board.bottom && it.top < board.bottom + 14.dp.toPx() && it.left < board.right && it.right > board.left }.minOfOrNull { floor(it.top) } ?: Float.MAX_VALUE
 
-        fun DrawScope.lay(from: Float, to: Float, alpha: Float, hot: Float) { if (to - from < 1f) return; bit.reset(); way.getSegment(from, to, bit, true); with(cord) { thread(bit, alpha, hot, foot) } }
+        val round = Round(b, r, cord, ash, burnt, foot)
+        /** The thread, and its ashes, when so much of each half is [gone]. */
+        fun DrawScope.lay(gone: Float, alpha: Float, hot: Float) { val at = way.getPosition(gone.coerceIn(0f, long)); with(round) { lay(at, alpha, hot) } }
+        fun DrawScope.ashes(gone: Float) { if (gone > 1f) { val at = way.getPosition(gone); with(round) { ashes(at, 0.45f) } } }
         fun DrawScope.both(draw: DrawScope.(Int) -> Unit) { draw(0); scale(-1f, 1f, Offset(mid, b.center.y)) { draw(1) } }
         /** A piece of the whole round, from [from] to [to] of it, on both halves where it lies on both. */
         fun DrawScope.gleam(from: Float, to: Float, alpha: Float) {
@@ -485,12 +524,9 @@ internal fun Fuse(burn: Burn, light: Color) {
                 if (burn.hot) {
                     val rest = burn.rest; val from = burn.from; val near = 1f - rest.toFloat() / from
                     val gone = (1f - KEPT) * long * near
-                    if (burn.still) { both { if (gone > 1f) { bit.reset(); way.getSegment(0f, gone, bit, true); drawPath(bit, ash, 0.45f, burnt) }; lay(gone, long, 1f, 0f) }; return@around }
+                    if (burn.still) { ashes(gone); lay(gone, 1f, 0f); return@around }
                     val laid = inOut(span(from - rest, 0, 480)); val beat = burn.beat(); val own = burn.own
-                    both {
-                        if (gone > 1f) { bit.reset(); way.getSegment(0f, gone, bit, true); drawPath(bit, ash, 0.45f, burnt) }
-                        lay(maxOf(gone, long * (1f - laid)), long, 1f, own * (near * 0.8f + 1.4f * beat))
-                    }
+                    ashes(gone); if (laid > 0f) lay(maxOf(gone, long * (1f - laid)), 1f, own * (near * 0.8f + 1.4f * beat))
                     val n = burn.second
                     if (n > 0) {
                         val x = span(n * 1000L - rest, if (n <= 3) lands(n) else 0L, 860)
@@ -500,7 +536,7 @@ internal fun Fuse(burn: Burn, light: Color) {
                 } else if (burn.show == Show.MEND) {
                     // Relief: the thread grows whole again, a light runs along with it, and all of it is gone.
                     val x = span(burn.showMs, 0, MEND_SHOW); val at = (1f - KEPT) * long * (1f - burn.part) * (1f - out3(span(burn.showMs, 0, 280)))
-                    both { lay(at, long, 1f - x * x, 1f - x); drawCircle(Color.White, 5.dp.toPx() * (1f - x), way.getPosition(at)) }
+                    lay(at, 1f - x * x, 1f - x); both { drawCircle(Color.White, 5.dp.toPx() * (1f - x), way.getPosition(at)) }
                 }
             }
         }
@@ -543,35 +579,45 @@ internal fun Patch(burn: Burn, light: Color, wide: Boolean) {
         val ring = minOf(clock.width, clock.height) - 4.dp.toPx(); val own = burn.own
         val hang = hangs(size, board, burn.spot(StageSpot.KEYS), news, burn.spot(StageSpot.WORDS), clock, wide, ring, minOf(size.width, size.height).times(0.36f).coerceAtMost(190.dp.toPx()) * (if (own < 1f) 0.7f else 1f), 1.dp.toPx())
         val clear = burn.needed(); val r = hang.large / 2
+        // Its shine and its blow end before the words beside it, so that they are not cut off there.
+        val beside = burn.spot(StageSpot.WORDS)?.takeIf { it.right < hang.middle.x && it.bottom > hang.middle.y - r && it.top < hang.middle.y + r }?.let { hang.middle.x - it.right } ?: Float.MAX_VALUE
+        val shine = minOf(r * 1.5f, maxOf(r * 1.06f, beside))
         val edge = scallops(r); val cord = Cord(this, light)
         val numbers = (1..4).map { glyphs(context, "$it", r * 1.08f) }; val dyes = (1..4).map { heat(light, it.coerceAtMost(3)) }; val cloths = dyes.map { weave(it, this) }
         val w = maxOf(1.3f.dp.toPx(), r * 0.045f); val hem = Stroke(w, cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(w * 3.2f, w * 2.8f)))
-        val string = Path(); val halos = dyes.map { Brush.radialGradient(listOf(it.copy(alpha = 0.55f * own), it.copy(alpha = 0f)), Offset.Zero, r * 1.5f) }
+        // Each face of the patch is sewn once, with its number, its hem and its shadow; then it is only turned, stretched and swung.
+        val faces = (0..3).map { i -> val ink = inkOn(dyes[i]); Swatch(Rect(Offset.Zero, r * 1.16f)) {
+            translate(0f, r * 0.07f) { drawPath(edge, Color.Black.copy(alpha = 0.32f)) }
+            drawPath(edge, paper); scale(0.95f, 0.95f, Offset.Zero) { drawPath(edge, cloths[i]) }
+            drawCircle(ink, r * 0.79f, Offset.Zero, 0.9f, hem)
+            translate(0f, r * 0.05f) { drawPath(numbers[i], Color.Black.copy(alpha = 0.28f)) }
+            drawPath(numbers[i], ink)
+            drawCircle(paper, r * 0.075f, Offset(0f, -r * 0.88f))
+        } }
+        // The piece of thread it hangs on, as it is when the patch has come to its place.
+        val end = Offset(hang.middle.x, hang.middle.y - r * 0.94f); val string = Path()
+        fun hung(to: Offset) { string.rewind(); string.moveTo(hang.knot.x, hang.knot.y); string.quadraticTo(hang.knot.x, (hang.knot.y + to.y) / 2, to.x, to.y) }
+        val still = Path().apply { moveTo(hang.knot.x, hang.knot.y); quadraticTo(hang.knot.x, (hang.knot.y + end.y) / 2, end.x, end.y) }
+        val strung = Swatch(still.room(cord.far + 2f)) { with(cord) { plied(still) } }; val warm = Swatch(still.room(cord.far + 2f)) { drawPath(still, cord.dye, 1f, cord.glow) }
+        val halos = dyes.map { Brush.radialGradient(listOf(it.copy(alpha = 0.55f * own), it.copy(alpha = 0f)), Offset.Zero, shine) }
         onDrawBehind {
             val n = burn.second; if (n !in 1..3 || burn.still) return@onDrawBehind
             val f = n * 1000L - burn.rest
             // The first one grows out of the ring of the clock and falls to its place.
             val out = if (n == 3) out3(span(f, 0, lands(3) + 60)) else 1f
-            val turn = turnScale(n, f); val face = if (turn < 0f) n + 1 else n; val dye = dyes[face - 1]; val ink = inkOn(dye)
+            val turn = turnScale(n, f); val face = if (turn < 0f) n + 1 else n; val dye = dyes[face - 1]
             val at = clock.center + (hang.middle - clock.center) * out; val k = mix(ring / hang.large, 1f, out)
             // Never so far that it would touch what lies beside it.
             val far = (at.y - hang.knot.y).coerceAtLeast(r); val most = minOf(9f, 57f * hang.large * 0.075f / far); val angle = most * own * swing(n, f) * out
             around(clear) {
                 // The blow comes out from behind the patch, in its own measure and within the page: the number itself is never covered.
-                if (own == 1f) dust(at, r * 0.9f, r * 1.5f, span(f, lands(n), lands(n) + 460), dye, n, (r / 64.dp.toPx()).coerceIn(0.3f, 1f), maxOf(r * 1.08f, minOf(at.x, size.width - at.x, r * 1.4f)))
+                if (own == 1f) dust(at, r * 0.9f, r * 1.5f, span(f, lands(n), lands(n) + 460), dye, n, (r / 64.dp.toPx()).coerceIn(0.3f, 1f), maxOf(r * 1.08f, minOf(beside, size.width - at.x, r * 1.4f)))
                 rotate(angle, hang.knot) {
                     val top = at.y - r * k * 0.94f
-                    if (top > hang.knot.y) { string.reset(); string.moveTo(hang.knot.x, hang.knot.y); string.quadraticTo(hang.knot.x, (hang.knot.y + top) / 2, at.x, top); with(cord) { thread(string, out, burn.beat()) } }
+                    if (top > hang.knot.y) if (out < 1f) { hung(Offset(at.x, top)); with(cord) { loose(string, out) } } else { lay(warm, 0.35f * burn.beat()); lay(strung) }
                     translate(at.x, at.y) {
-                        drawCircle(halos[face - 1], r * 1.5f, Offset.Zero, 0.35f + 0.65f * burn.beat())
-                        scale(k * kotlin.math.abs(turn).coerceAtLeast(0.02f), k * (if (turn > 1f) turn else 1f), Offset.Zero) {
-                            translate(0f, r * 0.07f) { drawPath(edge, Color.Black.copy(alpha = 0.32f)) }
-                            drawPath(edge, paper); scale(0.95f, 0.95f, Offset.Zero) { drawPath(edge, cloths[face - 1]) }
-                            drawCircle(ink, r * 0.79f, Offset.Zero, 0.9f, hem)
-                            translate(0f, r * 0.05f) { drawPath(numbers[face - 1], Color.Black.copy(alpha = 0.28f)) }
-                            drawPath(numbers[face - 1], ink)
-                            drawCircle(paper, r * 0.075f, Offset(0f, -r * 0.88f))
-                        }
+                        drawCircle(halos[face - 1], shine, Offset.Zero, 0.35f + 0.65f * burn.beat())
+                        scale(k * kotlin.math.abs(turn).coerceAtLeast(0.02f), k * (if (turn > 1f) turn else 1f), Offset.Zero) { lay(faces[face - 1]) }
                     }
                 }
             }
@@ -606,7 +652,7 @@ private fun Snap(burn: Burn, dye: Color) = Spacer(Modifier.fillMaxSize().testTag
             val tip = a + Offset(cos(turn), sin(turn)) * (end * (1f - 0.25f * x)) + Offset(0f, fall)
             val curl = a + Offset(cos(turn - 1.1f), sin(turn - 1.1f)) * (end * 0.7f) + Offset(0f, fall * 0.4f)
             whip.reset(); whip.moveTo(a.x + 40.dp.toPx() * x, a.y + fall * 0.2f); whip.quadraticTo(curl.x, curl.y, tip.x, tip.y)
-            drawPath(whip, Color.White, 1f - span(ms, 0, 160), cord.glow); drawPath(whip, dye, 1f - x * x, cord.cord); drawPath(whip, cord.light, 1f - x * x, cord.ply)
+            drawPath(whip, Color.White, 1f - span(ms, 0, 160), cord.glow); with(cord) { loose(whip, 1f - x * x) }
             with(cord) { ember(tip, ms, 0.8f * (1f - x), side) }
         }
         if (ms < 260) { val f = 1f - ms / 260f; translate(w / 2, foot) { drawCircle(cord.fire, cord.halo * (1.5f + 4f * (1f - f)), Offset.Zero, f) } }
@@ -665,14 +711,13 @@ private fun BoxScope.Stamp(burn: Burn, whose: ClockNow, wide: Dp) {
             val stitch = Stroke(2.2f.dp.toPx(), cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(8.dp.toPx(), 6.dp.toPx())))
             val cloth = weave(color, this)
             val word = glyphs(context, "Time!", b * 0.58f, a * 0.8f)
-            onDrawBehind {
-                translate(this.size.width / 2, pad + b / 2) {
-                    translate(3.dp.toPx(), 7.dp.toPx()) { drawPath(plate, Color.Black.copy(alpha = 0.4f)) }
-                    drawPath(plate, cloth); drawPath(hem, CHALK, style = stitch)
-                    translate(2.dp.toPx(), 3.5f.dp.toPx()) { drawPath(word, Color.Black.copy(alpha = 0.32f)) }
-                    drawPath(word, CHALK)
-                }
+            val label = Swatch(plate.room(8.dp.toPx())) {
+                translate(3.dp.toPx(), 7.dp.toPx()) { drawPath(plate, Color.Black.copy(alpha = 0.4f)) }
+                drawPath(plate, cloth); drawPath(hem, CHALK, style = stitch)
+                translate(2.dp.toPx(), 3.5f.dp.toPx()) { drawPath(word, Color.Black.copy(alpha = 0.32f)) }
+                drawPath(word, CHALK)
             }
+            onDrawBehind { translate(this.size.width / 2, pad + b / 2) { lay(label) } }
         })
         if (!mine) Tag(whose.who, color, Modifier.align(Alignment.BottomCenter))
     }

@@ -33,10 +33,14 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.ImageShader
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -66,6 +70,7 @@ import app.relay.ui.Whole
 import app.relay.ui.forText
 import app.relay.ui.haptics
 import kotlin.math.PI
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.pow
 import kotlin.math.sin
@@ -197,10 +202,11 @@ internal fun EndCanvas(end: Ending, e: Finish, ms: () -> Long, places: Places, c
     val win = e.mood == Mood.WIN
     Spacer(Modifier.fillMaxSize().drawWithCache {
         val n = end.lanes.size; val w = WIDE.toPx()
-        val cloths = dyes.map { weave(it.second, this) }
         val round = Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.34f), 0.18f to Color.Transparent, 0.6f to Color.White.copy(alpha = 0.10f), 1f to Color.Black.copy(alpha = 0.30f), startX = 0f, endX = w)
-        val seam = Stroke(1.6f.dp.toPx(), cap = StrokeCap.Round, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 6.dp.toPx())))
-        val tie = bow(w * 0.52f)
+        val cloths = dyes.map { ribbonCloth(w, it.second, round, inkOn(it.second), this) }
+        val tie = bow(w * 0.52f); val bows = HashMap<Color, Swatch>(); fun bowOf(c: Color) = bows.getOrPut(c) { Swatch((tie.loops.getBounds().let { a -> tie.ends.getBounds().let { b -> Rect(minOf(a.left, b.left), minOf(a.top, b.top), maxOf(a.right, b.right), maxOf(a.bottom, b.bottom)) } }).inflate(w * 0.12f)) { bow(tie, c, w) } }
+        val boat = (w * 0.2f).let { b -> Path().apply { moveTo(-b, 0f); quadraticTo(0f, -b * 0.7f, b, 0f); quadraticTo(0f, b * 0.7f, -b, 0f); close() } }.let { p -> Swatch(p.room(1f)) { drawPath(p, LAMP) } }
+        val bits = Bits(this, threads)
         val cuts = cut?.parts.orEmpty().map { cutOut(context, it, cut!!.tall, this) }; val cloth = weave(sewn, this)
         val light = Brush.verticalGradient(0f to LAMP.copy(alpha = 0.30f), 0.8f to LAMP.copy(alpha = 0.12f), 1f to Color.Transparent, startY = 0f, endY = 1000f) // drawn as high as the floor lies deep, and gone where it meets it
         val pool = Brush.radialGradient(listOf(LAMP.copy(alpha = 0.42f), Color.Transparent), Offset.Zero, 100f)
@@ -236,9 +242,9 @@ internal fun EndCanvas(end: Ending, e: Finish, ms: () -> Long, places: Places, c
                     val up = woven(end, lane, now); val h = far * up; val x = g.xs[i]; val y = g.foot - h
                     val dim = if (lane.left) 0.45f else if (lane.won || end.even || n == 1 || now < EndPlan.SHOOT) 1f else 1f - 0.35f * span(now, EndPlan.SHOOT, EndPlan.SHOOT + 500)
                     withTransform({ translate(x - g.w / 2, y); scale(s, s, Offset.Zero) }) {
-                        ribbon(w, (h + deep) / s, cloths[i], round, dyes[i].second, seam, dim, woven = now < EndPlan.WOVEN || lane.won && now < EndPlan.SHOOT + 420, ms = now, phase = i * 2f, ragged = lane.left)
+                        ribbon(w, (h + deep) / s, cloths[i], boat, dyes[i].second, dim, woven = now < EndPlan.WOVEN || lane.won && now < EndPlan.SHOOT + 420, ms = now, phase = i * 2f, ragged = lane.left)
                     }
-                    if (lane.won && tied > 0f) withTransform({ translate(x, y); val by = s * tied * (1f + 0.5f * sin(PI.toFloat() * tied)); scale(by, by, Offset.Zero) }) { bow(tie, dyes[i].first, w) }
+                    if (lane.won && tied > 0f) withTransform({ translate(x, y); val by = s * tied * (1f + 0.5f * sin(PI.toFloat() * tied)); scale(by, by, Offset.Zero) }) { lay(bowOf(dyes[i].first)) }
                     val lift = if (lane.won) g.w * 0.55f * tied else 0f; val value = counted(lane, up)
                     withTransform({ translate(x, y - g.d * 0.95f - lift); scale(g.d / digit.high, g.d / digit.high, Offset.Zero) }) {
                         val chalk = CHALK.copy(alpha = minOf(1f, dim + 0.2f))
@@ -251,25 +257,22 @@ internal fun EndCanvas(end: Ending, e: Finish, ms: () -> Long, places: Places, c
                     val x0 = g.xs[same.first()]; val x1 = g.xs[same.last()]; val y = g.foot - far * end.lanes[same.first()].share + g.w * 0.45f; val mid = (x0 + x1) / 2; val rise = if (sides == null) 0f else g.w * 0.75f * k // over the board that stands between them
                     cord.rewind(); cord.moveTo(x0, y); cord.quadraticTo((x0 + mid) / 2, y + g.w * 0.5f - rise * 1.6f, mid, y - rise); cord.quadraticTo((x1 + mid) / 2, y + g.w * 0.5f - rise * 1.6f, x1, y)
                     drawPath(cord, Color.Black.copy(alpha = 0.4f), alpha = tied, style = Stroke(g.w * 0.2f, cap = StrokeCap.Round)); drawPath(cord, CHALK, alpha = tied, style = Stroke(g.w * 0.13f, cap = StrokeCap.Round))
-                    withTransform({ translate(mid, y - rise); val by = s * tied * (1f + 0.4f * sin(PI.toFloat() * tied)); scale(by, by, Offset.Zero) }) { bow(tie, CHALK, w) }
+                    withTransform({ translate(mid, y - rise); val by = s * tied * (1f + 0.4f * sin(PI.toFloat() * tied)); scale(by, by, Offset.Zero) }) { lay(bowOf(CHALK)) }
                 }
             }
             // The winner's threads burst out from where the knot is tied, and sink slowly, behind every word.
             val first = end.lanes.indexOfFirst { it.won }
-            if (threads.isNotEmpty() && first >= 0) fly(ends, threads, Offset(g.xs[first], g.foot - far * woven(end, end.lanes[first], maxOf(now, EndPlan.SHOOT + 420))), size, span(now, EndPlan.KNOT, EndPlan.WHOLE))
+            if (threads.isNotEmpty() && first >= 0) fly(ends, bits, Offset(g.xs[first], g.foot - far * woven(end, end.lanes[first], maxOf(now, EndPlan.SHOOT + 420))), size, span(now, EndPlan.KNOT, EndPlan.WHOLE))
             // Who won, cut out of cloth; it strikes in, and calmly where it is a defeat.
             if (cut == null) return@onDrawBehind
             val t0 = places.here(places.titleA) ?: places.here(places.titleB) ?: return@onDrawBehind; val t1 = places.here(places.titleB) ?: t0
             val q = span(now, EndPlan.NAME, EndPlan.NAME + if (win) 260L else 700L); if (q <= 0f) return@onDrawBehind
             val by = mix(t0.height, t1.height, k) / cut.high * if (win) 1f + 0.9f * (1f - q) * (1f - q) else 0.94f + 0.06f * out3(q)
             val mid = Offset(mix(t0.center.x, t1.center.x, k), mix(t0.center.y, t1.center.y, k))
-            fun title() = withTransform({ translate(mid.x, mid.y); scale(by, by, Offset.Zero); rotate(if (win) -2.5f else 0f, Offset.Zero) }) {
-                cuts.forEachIndexed { i, c -> translate(top = (i - (cuts.size - 1) / 2f) * cut.tall * 1.25f) { cutCloth(c, cloth, sewn) } }
-            }
+            // A picture of its own fades as one piece: no layer is needed for it.
             val seen = if (win) minOf(1f, q * 3f) else q
-            if (seen >= 1f) title() else {
-                val high = cut.high * by * 0.7f
-                drawContext.canvas.saveLayer(Rect(0f, mid.y - high, size.width, mid.y + high), Paint().apply { alpha = seen }); title(); drawContext.canvas.restore()
+            withTransform({ translate(mid.x, mid.y); scale(by, by, Offset.Zero); rotate(if (win) -2.5f else 0f, Offset.Zero) }) {
+                cuts.forEachIndexed { i, c -> translate(top = (i - (cuts.size - 1) / 2f) * cut.tall * 1.25f) { cutCloth(c, cloth, sewn, seen) } }
             }
         }
     })
@@ -326,26 +329,34 @@ internal fun Foot(text: String, style: TextStyle, color: Color, modifier: Modifi
     BasicText(text, style = full.copy(fontSize = size, lineHeight = 1.2.em, color = color, textAlign = to), modifier = Modifier.fillMaxWidth(), maxLines = 2, overflow = TextOverflow.Ellipsis)
 }
 
+/** The cloth of a ribbon [w] wide: its weave, its round shade and the two seams, in one small piece that is laid again and again below itself. */
+private fun ribbonCloth(w: Float, color: Color, round: Brush, ink: Color, on: androidx.compose.ui.draw.CacheDrawScope): Brush {
+    val weft = with(on) { 1.25f.dp.toPx() }.toInt().coerceAtLeast(1) * 8 // the pattern of [weave] begins anew after so many points
+    val high = with(on) { ceil(52.dp.toPx() / weft).toInt() * weft }; val each = high / 4f; val thick = with(on) { 1.6f.dp.toPx() }
+    val cloth = weave(color, on); val to = ImageBitmap(ceil(w).toInt(), high)
+    androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(on, androidx.compose.ui.unit.LayoutDirection.Ltr, androidx.compose.ui.graphics.Canvas(to), Size(ceil(w), high.toFloat())) {
+        drawRect(cloth); drawRect(round)
+        for (k in 0..3) for (x in listOf(0.12f, 0.88f)) drawLine(ink.copy(alpha = 0.75f), Offset(w * x, each * (k + 0.23f)), Offset(w * x, each * (k + 0.77f)), thick, StrokeCap.Round)
+    }
+    return ShaderBrush(ImageShader(to, TileMode.Clamp, TileMode.Repeated))
+}
+
 /** One ribbon of cloth, [w] wide and [h] long, from 0, 0 downwards; while it is [woven] its warp stands above it and the shuttle goes to and fro. */
-private fun DrawScope.ribbon(w: Float, h: Float, cloth: Brush, round: Brush, color: Color, seam: Stroke, dim: Float, woven: Boolean, ms: Long, phase: Float, ragged: Boolean) {
+private fun DrawScope.ribbon(w: Float, h: Float, cloth: Brush, boat: Swatch, color: Color, dim: Float, woven: Boolean, ms: Long, phase: Float, ragged: Boolean) {
     if (h <= 1f) return
-    val ink = inkOn(color)
     if (woven || ragged) for (k in 0..6) {
         val q = w * (0.08f + 0.14f * k); val up = w * (if (ragged) 0.12f + 0.16f * ((k * 5) % 4) / 3f else 0.42f)
         drawLine(color.copy(alpha = 0.85f * dim), Offset(q, 1f), Offset(q + if (ragged) w * 0.05f * ((k % 3) - 1) else 0f, -up), w * 0.028f, StrokeCap.Round)
     }
     drawRect(Color.Black.copy(alpha = 0.45f), Offset(w * 0.07f, w * 0.05f), Size(w, h))
-    drawRect(cloth, Offset.Zero, Size(w, h)); drawRect(round, Offset.Zero, Size(w, h))
-    drawLine(ink.copy(alpha = 0.75f), Offset(w * 0.12f, h), Offset(w * 0.12f, w * 0.08f), seam.width, StrokeCap.Round, seam.pathEffect)
-    drawLine(ink.copy(alpha = 0.75f), Offset(w * 0.88f, h), Offset(w * 0.88f, w * 0.08f), seam.width, StrokeCap.Round, seam.pathEffect)
+    drawRect(cloth, Offset.Zero, Size(w, h))
     if (dim < 1f) drawRect(DARKNESS.copy(alpha = 1f - dim), Offset.Zero, Size(w, h))
     if (woven && !ragged) {
         // The shuttle: a boat of light wood that crosses as the ribbon grows, with the thread it lays.
         val s = 0.5f + 0.5f * sin(ms / 62f + phase); val cx = w * s
         drawLine(CHALK.copy(alpha = 0.9f), Offset.Zero, Offset(cx, 0f), w * 0.05f, StrokeCap.Round)
         drawCircle(LAMP.copy(alpha = 0.35f), w * 0.34f, Offset(cx, 0f))
-        val b = w * 0.2f
-        drawPath(Path().apply { moveTo(cx - b, 0f); quadraticTo(cx, -b * 0.7f, cx + b, 0f); quadraticTo(cx, b * 0.7f, cx - b, 0f); close() }, LAMP)
+        translate(cx) { lay(boat) }
     }
 }
 
@@ -374,20 +385,28 @@ private fun Facts(facts: List<String>, ms: () -> Long) = Column(Modifier.widthIn
 }
 
 /** How each end of thread flies, thrown once. */
-private class ThreadEnds { val all = kotlin.random.Random(11).let { r -> List(90) { FloatArray(6) { r.nextFloat() } } }; val path = Path() }
+private class ThreadEnds { val all = kotlin.random.Random(11).let { r -> List(90) { FloatArray(6) { r.nextFloat() } } } }
+
+/** One end of thread, sewn once for each way it can be bent, in white; [inks] are the dyes it flies in. */
+private class Bits(on: androidx.compose.ui.draw.CacheDrawScope, dyes: List<Color>) {
+    val long = with(on) { 15.dp.toPx() }; private val thick = with(on) { 4.2f.dp.toPx() }
+    val inks = dyes.map { ColorFilter.tint(it) }
+    private val bent = (0..BENDS).map { k -> val y = (2f * k / BENDS - 1f) * 0.7f * long; val p = Path().apply { moveTo(-long, 0f); quadraticTo(0f, y, long, 0f) }; Swatch(p.room(thick)) { drawPath(p, Color.White, style = Stroke(thick, cap = StrokeCap.Round)) } }
+    /** Bent by [k] from -1 to 1. */
+    fun of(k: Float) = bent[((k + 1f) / 2f * BENDS + 0.5f).toInt().coerceIn(0, BENDS)]
+}
+private const val BENDS = 12
 
 /** Short ends of thread thrown up from the knot at [from] over the whole [stage]; they sail down, each in its own way. */
-private fun DrawScope.fly(ends: ThreadEnds, dyes: List<Color>, from: Offset, stage: Size, t: Float) {
+private fun DrawScope.fly(ends: ThreadEnds, bits: Bits, from: Offset, stage: Size, t: Float) {
     if (t <= 0f || t >= 1f) return
-    val path = ends.path
     ends.all.forEachIndexed { i, x ->
         val out = 1f - (1f - minOf(1f, t * (2.4f + x[0]))).pow(3)
         val angle = -PI.toFloat() * (0.04f + 0.92f * x[1]); val far = stage.maxDimension * (0.16f + 0.42f * x[2])
         val p = Offset(from.x + cos(angle) * far * out + sin(t * 7f + x[3] * 6f) * 10.dp.toPx(), from.y + sin(angle) * far * 0.62f * out + stage.height * (0.72f + 0.3f * x[4]) * t * t)
         val turn = x[3] * 6.28f + t * (6f + 8f * x[5]) * (if (i % 2 == 0) 1 else -1); val l = (6f + 9f * x[4]).dp.toPx()
-        val d = Offset(cos(turn), sin(turn)) * l; val bend = Offset(-d.y, d.x) * (0.7f * sin(t * 9f + x[5] * 6f))
-        path.rewind(); path.moveTo(p.x - d.x, p.y - d.y); path.quadraticTo(p.x + bend.x, p.y + bend.y, p.x + d.x, p.y + d.y)
-        drawPath(path, dyes[i % dyes.size].copy(alpha = minOf(1f, 3.5f * (1f - t))), style = Stroke((2.4f + 1.8f * x[0]).dp.toPx(), cap = StrokeCap.Round))
+        val k = l / bits.long
+        withTransform({ translate(p.x, p.y); rotate(turn * 180f / PI.toFloat(), Offset.Zero); scale(k, k, Offset.Zero) }) { lay(bits.of(sin(t * 9f + x[5] * 6f)), minOf(1f, 3.5f * (1f - t)), bits.inks[i % bits.inks.size]) }
     }
 }
 

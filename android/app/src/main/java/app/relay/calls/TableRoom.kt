@@ -50,12 +50,11 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
@@ -91,6 +90,7 @@ import app.relay.ui.Type
 import app.relay.ui.Ui
 import app.relay.ui.Whole
 import app.relay.ui.forText
+import kotlin.math.PI
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 
@@ -234,6 +234,18 @@ private fun Has(card: RoomCard, modifier: Modifier) = Row(
     Say(card.note.split(" \u00b7 ").joinToString(" \u00b7 ") { it.replace(' ', '\u00a0') }, Type.meta, color = if (card.active) Color.White else Ui.c.text)
 }
 
+/** The first [part] of the way round [b] with corners [r] large, from the end of the corner at the upper left down the left side and on: in lines and arcs, which cost a phone nothing. */
+private fun DrawScope.rim(part: Float, b: Rect, r: Float, color: Color, thick: Float) {
+    val arc = PI.toFloat() / 2 * r; val w = b.width - 2 * r; val h = b.height - 2 * r
+    var left = part.coerceIn(0f, 1f) * (4 * arc + 2 * w + 2 * h); val stroke = Stroke(thick, cap = StrokeCap.Round)
+    fun bend(x: Float, y: Float, from: Float) { if (left > 0f) drawArc(color, from, -90f * minOf(1f, left / arc), false, Offset(x, y), Size(2 * r, 2 * r), style = stroke); left -= arc }
+    fun line(from: Offset, to: Offset, long: Float) { if (left > 0f && long > 0f) drawLine(color, from, from + (to - from) * minOf(1f, left / long), thick, StrokeCap.Round); left -= long }
+    bend(b.left, b.top, -90f); line(Offset(b.left, b.top + r), Offset(b.left, b.bottom - r), h)
+    bend(b.left, b.bottom - 2 * r, 180f); line(Offset(b.left + r, b.bottom), Offset(b.right - r, b.bottom), w)
+    bend(b.right - 2 * r, b.bottom - 2 * r, 90f); line(Offset(b.right, b.bottom - r), Offset(b.right, b.top + r), h)
+    bend(b.right - 2 * r, b.top, 0f); line(Offset(b.right - r, b.top), Offset(b.left + r, b.top), w)
+}
+
 /** The sign of whoever leads. */
 @Composable
 private fun Crown(onDye: Boolean) { val gold = if (onDye) app.relay.games.LEAD_NIGHT else app.relay.games.goldNow; val edge = if (onDye) Color.Black.copy(alpha = 0.5f) else Ui.c.surface; Canvas(Modifier.size(16.dp, 12.dp)) { with(app.relay.games.LeadSign) { draw(gold, edge) } } }
@@ -293,24 +305,18 @@ private fun Tile(c: Call, s: Seat?, me: Me, card: RoomCard?, controls: Boolean, 
                 drawContent()
                 val inset = 1.5f.dp.toPx()
                 val r = 16.dp.toPx()
-                val path = Path().apply { addRoundRect(RoundRect(inset, inset, size.width - inset, size.height - inset, CornerRadius(r - inset))) }
-                if (!active && win.value <= 0f) { drawPath(path, p.line, style = Stroke(1.dp.toPx())); return@drawWithContent }
+                // Only simple lines and arcs: this is drawn in each frame while the time runs.
+                fun whole(color: Color, thick: Float) = drawRoundRect(color, Offset(inset, inset), Size(size.width - 2 * inset, size.height - 2 * inset), CornerRadius(r - inset), Stroke(thick))
+                if (!active && win.value <= 0f) { whole(p.line, 1.dp.toPx()); return@drawWithContent }
                 val beat = burn?.let { it.beat() * it.own } ?: 0f
-                val thick = Stroke((3.5f + 3f * beat).dp.toPx(), cap = StrokeCap.Round)
+                val thick = (3.5f + 3f * beat).dp.toPx()
                 if (active) {
                     val left = clock?.let { ((it.left - (ms.longValue - it.at)).toFloat() / it.total).coerceIn(0f, 1f) } ?: 1f
-                    if (left >= 1f) drawPath(path, color, style = thick) else {
-                        drawPath(path, color.copy(alpha = 0.28f + 0.6f * beat), style = Stroke((3.5f + 3f * beat).dp.toPx()))
-                        val m = PathMeasure().apply { setPath(path, false) }
-                        val part = Path(); m.getSegment(0f, m.length * left, part, true)
-                        drawPath(part, color, style = thick)
-                    }
+                    if (left >= 1f) whole(color, thick) else { whole(color.copy(alpha = 0.28f + 0.6f * beat), thick); rim(left, Rect(Offset(inset, inset), Size(size.width - 2 * inset, size.height - 2 * inset)), r - inset, color, thick) }
                 }
                 val k = win.value
                 if (k > 0f) {
-                    val m = PathMeasure().apply { setPath(path, false) }
-                    val part = Path(); m.getSegment(0f, m.length * k, part, true)
-                    drawPath(part, color, style = Stroke(5.dp.toPx(), cap = StrokeCap.Round))
+                    rim(k, Rect(Offset(inset, inset), Size(size.width - 2 * inset, size.height - 2 * inset)), r - inset, color, 5.dp.toPx())
                     if (k >= 1f) drawCircle(color, 6.dp.toPx(), Offset(size.width / 2, inset))
                 }
             }
