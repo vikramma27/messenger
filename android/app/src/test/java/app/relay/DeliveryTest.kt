@@ -91,6 +91,17 @@ class DeliveryTest {
         assertFalse("still no permanent notification", permanent())
     }
 
+    /** Coming back within the moment for which the line stays open was no news to the engine: a line lost meanwhile was then looked for a minute later. */
+    @Test fun theEngineKnowsWhenSomebodyLooks() {
+        join(google = true)
+        until("on the screen") { e.watched.value }
+        rule.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+        until("left") { time(1_000); !e.watched.value }
+        assertTrue("the line stays for a moment", e.wanted.value)
+        rule.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+        until("back again") { e.watched.value }
+    }
+
     @Test fun withoutGoogleTheOwnLineKeepsItsQuietNotification() {
         join(google = false)
         until("the own line runs") { LinkService.on }

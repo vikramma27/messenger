@@ -172,6 +172,102 @@ class WakeTest {
         }
     }
 
+    /** A phone whose line is gone and whose next attempt is a minute away, because many have failed already. */
+    private suspend fun longLost(wire: Wire): Phone {
+        val b = Phone("Guest phone").also { phones += it }
+        b.e.account.join(wire.door(), "guest", "Guest"); b.online()
+        until("caught up") { b.e.caughtUp.value }
+        wire.shut = true
+        until("the line is gone") { b.e.online.value == Online.OFF }
+        b.e.wait = 60_000
+        return b
+    }
+
+    /** The service was away for some minutes: who sat before the open app waited up to a minute and a half longer than needed. */
+    @Test fun whoLooksAtTheAppDoesNotWaitAMinuteForTheNextAttempt() = runBlocking {
+        Wire(relay).use { wire ->
+            val b = longLost(wire)
+            b.e.look(true)
+            kotlinx.coroutines.delay(3_000) // one more attempt has failed; from here on it is a minute
+            wire.shut = false
+            until("a new line", 12) { b.e.online.value == Online.ON }
+        }
+    }
+
+    /** Left for a moment and opened again: the line is asked for at once, not when the minute is over. */
+    @Test fun whoComesBackToTheAppDoesNotWait() = runBlocking {
+        Wire(relay).use { wire ->
+            val b = longLost(wire)
+            kotlinx.coroutines.delay(3_000)
+            wire.shut = false
+            b.e.look(true)
+            until("a new line", 6) { b.e.online.value == Online.ON }
+        }
+    }
+
+    /** The network came back or the app was opened, and the first attempt still failed: from there it goes on quickly, not where it had stopped. */
+    @Test fun whoeverAsksForALineBeginsAnew() = runBlocking {
+        Wire(relay).use { wire ->
+            val b = longLost(wire)
+            kotlinx.coroutines.delay(3_000)
+            b.e.kick() // the network is said to be back, but for a moment longer nothing gets through
+            kotlinx.coroutines.delay(700)
+            wire.shut = false
+            until("a new line", 12) { b.e.online.value == Online.ON }
+        }
+    }
+
+    /** An attempt that gets no answer hung for forty seconds, also before somebody's eyes. */
+    @Test fun anAttemptThatHangsIsGivenUpWhileSomebodyLooks() = runBlocking {
+        Wire(relay).use { wire ->
+            val b = Phone("Guest phone").also { phones += it }
+            b.e.account.join(wire.door(), "guest", "Guest"); b.online()
+            until("caught up") { b.e.caughtUp.value }
+            b.e.look(true)
+            wire.deaf = true
+            wire.drop()
+            until("it tries again and hangs") { b.e.connects.value == 1 && b.e.online.value == Online.CONNECTING }
+            wire.deaf = false
+            until("a new line", 24) { b.e.online.value == Online.ON }
+        }
+    }
+
+    /** A service that is there and says no is not asked every few seconds, also while somebody looks: that would use up what is left of its day. */
+    @Test fun aServiceThatRefusesIsLeftInPeace() = runBlocking {
+        Wire(relay).use { wire ->
+            val b = Phone("Guest phone").also { phones += it }
+            b.e.account.join(wire.door(), "guest", "Guest"); b.online()
+            until("caught up") { b.e.caughtUp.value }
+            b.e.look(true)
+            val turned = java.util.concurrent.atomic.AtomicInteger()
+            b.e.beforeDial = { turned.incrementAndGet(); throw Refused(503, "busy") }
+            wire.drop()
+            until("it was refused") { turned.get() > 0 && b.e.online.value == Online.OFF }
+            b.e.wait = 32_000
+            kotlinx.coroutines.delay(3_000)
+            val asked = turned.get()
+            kotlinx.coroutines.delay(15_000)
+            assertEquals("not asked again within a quarter of a minute", asked, turned.get())
+            b.e.beforeDial = {}
+            b.e.kick() // the person touches "Retry"
+            until("a new line", 6) { b.e.online.value == Online.ON }
+        }
+    }
+
+    /** … but a network that only crawls gets the time it needs: each attempt may take longer than the one before. */
+    @Test fun aSlowNetworkIsNotGivenUpAgainAndAgain() = runBlocking {
+        Wire(relay).use { wire ->
+            val b = Phone("Guest phone").also { phones += it }
+            b.e.account.join(wire.door(), "guest", "Guest"); b.online()
+            until("caught up") { b.e.caughtUp.value }
+            b.e.look(true)
+            wire.lag = 9_000 // two or three answers are needed until the line is open
+            wire.drop()
+            until("the line is gone") { b.e.online.value != Online.ON }
+            until("a new line", 110) { b.e.online.value == Online.ON }
+        }
+    }
+
     /** A woken phone sleeps again as soon as it is up to date. It used to wait out its eight seconds once a message had come over the open line. */
     @Test fun aMessageOnTheOpenLineLeavesThePhoneUpToDate() = runBlocking {
         val (a, b) = pair()
