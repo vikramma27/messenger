@@ -142,32 +142,7 @@ class WovenTest {
 
     // ---- pictures
 
-    private fun every(): List<Pair<String, Notification>> {
-        fun go() = notes.open("home")
-        val long = "Everybody who wants to walk around the lake on Sunday"
-        val words = "The train leaves at seven, so we should be at the station by half past six at the latest. I will bring the tickets and something to eat."
-        val face = rule.work { notes.portrait(e, null, b.id) }; val group = rule.work { notes.portrait(e, null, "circle", true) }
-        val shot = Bitmap.createBitmap(900, 600, Bitmap.Config.ARGB_8888).also { Canvas(it).apply { drawColor(0xFF7FA8C9.toInt()); drawRect(0f, 380f, 900f, 600f, Paint().apply { color = 0xFF5B7A4A.toInt() }) } }
-        fun talk(title: String, n: Int, dye: Int, f: app.relay.work.Face) = notes.base(Notifier.MESSAGES, title, "").of(dye, f).talk(n).also { it.addAction(NotificationCompat.Action.Builder(R.drawable.ic_reply, "Reply", go()).build()); it.addAction(R.drawable.ic_done_all, "Mark as read", go()) }
-        return listOf(
-            "one message" to talk("Host", 1, 4, face).line(null, "Lunch at one?", 4).build(),
-            "a long one" to talk(long, 1, 4, face).line(null, words, 4).build(),
-            "a photo" to talk("Host", 2, 4, face).line(null, "Look at this", 4).line(null, "Photo", 4).picture(Drawn.photo(bench, shot)).build(),
-            "a group" to talk("Circle", 5, 2, group).line("Host", "Who brings the map?", 4).line("Guest", "I do", 7).line("Host", "And who knows the way? The path is new since the winter", 4).line("Player", "நாளைக்கு எத்தனை மணிக்கு?", 1).line("Guest", "At nine 👍", 7).build(),
-            "nothing said" to notes.base(Notifier.MESSAGES, bench.getString(R.string.app_name), "3 new messages").build(),
-            "reaction" to notes.base(Notifier.QUIET, "Host reacted 👍", "Dinner at eight", sign = R.drawable.ic_mood).of(4, face).build(),
-            "missed" to notes.missed("Missed call", "Host").of(4, face).build(),
-            "missed, no name" to notes.missed("Missed call", "").build(),
-            "reminder" to notes.plain(Rings.CHANNEL, "Host reminds you").setContentText("Take the tablets").addAction(0, "Done", go()).addAction(0, "In 10 minutes", go()).build(),
-            "not sent" to notes.base(Notifier.REMIND, "A scheduled message was not sent", words, sign = R.drawable.ic_schedule).build(),
-            "a turn" to notes.base(Notifier.GAMES, "Your turn", "Hemline").build(),
-            "location" to notes.base(Notifier.ONGOING, "Sharing your location", "Only with the chat you chose", sign = R.drawable.ic_location_on).of(3).addAction(R.drawable.ic_stop, "Stop", go()).build(),
-            "sending" to notes.base(Notifier.ONGOING, "Sending", "Files are on their way", sign = R.drawable.ic_upload).of(4).setProgress(0, 0, true).build(),
-            "download" to notes.plain(Notifier.QUIET, "Downloading the assistant's model", R.drawable.ic_download).of(4).setContentText("Small, 40 %").setProgress(100, 40, false).addAction(0, "Stop", go()).build(),
-            "connection" to notes.link(),
-            "locked" to notes.base(Notifier.MISSED, "Missed call", "Host").build().publicVersion,
-        )
-    }
+    private fun every(): List<Pair<String, Notification>> = rule.work { Show.every(bench.graph, b.id) }
 
     /** Every kind in every size on one sheet, in the frame that this Android draws around it. */
     private fun sheet(name: String, night: Boolean, scale: Float = 1f, wide: Int = 380) {
