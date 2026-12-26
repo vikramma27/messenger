@@ -84,6 +84,8 @@ class RtcStudio(private val app: Context) : Studio {
     override suspend fun open() = withContext(Dispatchers.Default) {
         synchronized(Companion) { if (!ready) { PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(app).createInitializationOptions()); ready = true } }
         module = JavaAudioDeviceModule.builder(app).setUseHardwareAcousticEchoCanceler(JavaAudioDeviceModule.isBuiltInAcousticEchoCancelerSupported()).setUseHardwareNoiseSuppressor(JavaAudioDeviceModule.isBuiltInNoiseSuppressorSupported())
+            // WebRTC takes only 8000 a second on a virtual phone, and a busy computer then hands out silence. There it gets what real phones have; those keep their own.
+            .apply { if (android.os.Build.HARDWARE == "ranchu" || android.os.Build.HARDWARE == "goldfish") setSampleRate(48_000) }
             .setAudioRecordErrorCallback(ear).setAudioRecordStateCallback(ear).setAudioTrackErrorCallback(ear)
             .setSamplesReadyCallback { if (it.audioFormat == android.media.AudioFormat.ENCODING_PCM_16BIT) { meter.bytes(it.data, it.sampleRate, it.channelCount); tap(it.data, it.sampleRate, it.channelCount) } }.createAudioDeviceModule()
         ear.module = module
