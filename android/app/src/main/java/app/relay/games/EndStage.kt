@@ -32,6 +32,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -55,6 +56,7 @@ import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -72,6 +74,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
+import androidx.compose.ui.unit.sp
 import app.relay.ui.Night
 import app.relay.ui.Say
 import app.relay.ui.Shape
@@ -217,14 +220,14 @@ private fun Stays(end: Ending, e: Finish, places: Places, cut: TitleCut?, form: 
     val way: @Composable () -> Unit = { Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().testTag("way-on"), Arrangement.spacedBy(6.dp)) { CompositionLocalProvider(LocalEndPart provides EndPart.WAY) { part() } } }
     if (beside && sides != null) Row(Modifier.fillMaxSize().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 8.dp), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) {
         flanked()
-        Column(Modifier.weight(1f).fillMaxHeight(), Arrangement.spacedBy(8.dp)) { title(); Moved(null, null, { Box { if (end.knot) card(false) else Feet(end, { EndPlan.WHOLE }, low, true, CHALK) }; Facts(told); more() }, low, Modifier.weight(1f)); way() }
+        Column(Modifier.weight(1f).fillMaxHeight(), Arrangement.spacedBy(8.dp)) { title(); Moved(null, null, 1, 0, { Box { if (end.knot) card(false) else Feet(end, { EndPlan.WHOLE }, low, true, CHALK) }; Facts(told); more() }, low, Modifier.weight(1f)); way() }
     } else if (beside) Row(Modifier.fillMaxSize().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 8.dp), Arrangement.spacedBy(20.dp)) {
         Column(Modifier.weight(1f).fillMaxHeight(), Arrangement.spacedBy(6.dp)) { title(); Spacer(Modifier.weight(1f).fillMaxWidth().then(ribbons)); feet(CHALK) }
-        Column(Modifier.weight(1f).fillMaxHeight(), Arrangement.spacedBy(8.dp)) { Moved(null, null, { Told(told, (form.column - form.board - 14.dp) / letters >= 110.dp, board); more() }, low, Modifier.weight(1f)); way() }
+        Column(Modifier.weight(1f).fillMaxHeight(), Arrangement.spacedBy(8.dp)) { Moved(null, null, 1, -1, { Told(told, (form.column - form.board - 14.dp) / letters >= 110.dp, board); more() }, low, Modifier.weight(1f)); way() }
     } else Column(Modifier.fillMaxSize().navigationBarsPadding().padding(horizontal = 14.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
         title()
-        if (sides != null) Moved(places, null, { Box(Modifier, Alignment.TopCenter) { flanked() }; Box { if (end.knot) card(true) else feet(CHALK) }; Facts(told); more() }, low, Modifier.weight(1f).widthIn(max = 760.dp))
-        else if (form.tight(n, letters)) Moved(places, null, {
+        if (sides != null) Moved(places, null, 2, 1, { Box(Modifier, Alignment.TopCenter) { flanked() }; Box { if (end.knot) card(true) else feet(CHALK) }; Facts(told); more() }, low, Modifier.weight(1f).widthIn(max = 760.dp))
+        else if (form.tight(n, letters)) Moved(places, null, 2, -1, {
             // No height for the ribbons over the board: they stand beside it, each on its sign, and the names in one row below.
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
                 board(Modifier)
@@ -235,7 +238,7 @@ private fun Stays(end: Ending, e: Finish, places: Places, cut: TitleCut?, form: 
             }
             Box { feet(CHALK) }; Facts(told); more()
         }, low, Modifier.weight(1f).widthIn(max = 760.dp))
-        else Moved(places, { Spacer(Modifier.fillMaxSize().then(ribbons)) }, { Box { feet(CHALK) }; Told(told, (form.column - form.board - 14.dp) / letters >= 124.dp, board); more() }, low, Modifier.weight(1f).widthIn(max = 760.dp))
+        else Moved(places, { Spacer(Modifier.fillMaxSize().then(ribbons)) }, 2, -1, { Box { feet(CHALK) }; Told(told, (form.column - form.board - 14.dp) / letters >= 124.dp, board); more() }, low, Modifier.weight(1f).widthIn(max = 760.dp))
         way()
     }
 }
@@ -260,32 +263,41 @@ private fun Corners(end: Ending, side: Dp, small: Boolean, ink: Color) = Row(Mod
 @Composable
 private fun Facts(facts: List<String>) = Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(4.dp)) { facts.forEach { Say(it, Type.bodySmall, Modifier.fillMaxWidth(), CHALK, align = TextAlign.Center) } }
 
-/** What can be moved with a finger where it is higher than its place: the [loom] takes all the height the [rest] leaves, and never less than one can read. Its lower edge fades where there is more below. */
+/** What can be moved with a finger where it is higher than its place: the [loom] takes all the height the [rest] leaves, and never less than one can read. The [first] parts of
+ *  the rest come before all others and stay whole: the ribbons give way for them, the [card] among them says only its one line where all of it has no room, and the lower edge, which fades where there is more below, never fades over them. */
 @Composable
-private fun Moved(places: Places?, loom: (@Composable () -> Unit)?, rest: @Composable () -> Unit, low: Boolean, modifier: Modifier) = BoxWithConstraints(modifier.fillMaxWidth().at { places?.view = it }) {
-    val roll = rememberScrollState(); val view = constraints.maxHeight
+private fun Moved(places: Places?, loom: (@Composable () -> Unit)?, first: Int, card: Int, rest: @Composable () -> Unit, low: Boolean, modifier: Modifier) = BoxWithConstraints(modifier.fillMaxWidth().at { places?.view = it }) {
+    val roll = rememberScrollState(); val view = constraints.maxHeight; val ends = remember { mutableIntStateOf(0) } // where the parts end that stay whole
     val least = with(LocalDensity.current) { (if (low) maxHeight * 0.42f else 150.dp).coerceIn(92.dp, 150.dp).roundToPx() }
     Box(Modifier.fillMaxSize().drawWithContent {
         drawContent(); val high = 30.dp.toPx()
-        if (roll.canScrollForward) drawRect(Brush.verticalGradient(listOf(Color.Transparent, DARKNESS), size.height - high, size.height), Offset(0f, size.height - high), Size(size.width, high))
         if (roll.canScrollBackward) drawRect(Brush.verticalGradient(listOf(DARKNESS, Color.Transparent), 0f, high), Offset.Zero, Size(size.width, high))
     }.verticalScroll(roll)) {
         Layout({ if (loom != null) Box { loom() }; rest() }) { all, room ->
             val gap = 10.dp.roundToPx(); val w = room.maxWidth
-            val others = all.drop(if (loom != null) 1 else 0).map { it.measure(Constraints(minWidth = w, maxWidth = w)) }
+            val fade = 22.dp.roundToPx(); var above = 0
+            val others = all.drop(if (loom != null) 1 else 0).mapIndexed { i, it ->
+                // Never less than its one line needs, also with a long name: that is moved into sight where it has no room.
+                val most = if (i == card) maxOf(view - above - fade, (20.dp.toPx() + 92.sp.toPx()).toInt()) else Constraints.Infinity
+                it.measure(Constraints(minWidth = w, maxWidth = w, maxHeight = most)).also { p -> if (p.height > 0) above += p.height + gap }
+            }
             val used = others.filter { it.height > 0 }.sumOf { it.height + gap }
             // Where not everything fits, the names and the board below them come first; what is told after that can be moved into sight.
-            val first = others.take(2).filter { it.height > 0 }.sumOf { it.height + gap }
-            val high = if (loom == null) 0 else if (view - used >= least) (view - used).coerceAtMost(460.dp.roundToPx()) else (view - first).coerceIn(92.dp.roundToPx(), maxOf(least, 180.dp.roundToPx()))
+            val before = others.take(first).filter { it.height > 0 }.sumOf { it.height + gap }
+            val high = if (loom == null) 0 else if (view - used >= least) (view - used).coerceAtMost(460.dp.roundToPx()) else (view - before - fade).coerceIn(92.dp.roundToPx(), maxOf(least, 180.dp.roundToPx()))
             val ribbons = if (loom == null) null else all[0].measure(Constraints.fixed(w, high))
             val total = if (loom == null) (used - gap).coerceAtLeast(0) else high + used
             layout(w, maxOf(total, view)) {
-                var y = (view - total).coerceAtLeast(0) / 2
+                var y = (view - total).coerceAtLeast(0) / 2; ends.intValue = y + before - gap + if (loom != null) high + gap else 0
                 if (ribbons != null) { ribbons.place(0, y); y += high + gap }
                 others.forEach { if (it.height > 0) { it.place(0, y); y += it.height + gap } }
             }
         }
     }
+    val edge = 30.dp; fun faded(px: Float): Float { val free = view - ends.intValue + roll.value; return if (!roll.canScrollForward) 0f else if (free <= 0) px else minOf(px, free.toFloat()) }
+    Spacer(Modifier.align(Alignment.BottomCenter).fillMaxWidth().layout { m, c -> val p = m.measure(Constraints.fixed(c.maxWidth, faded(edge.toPx()).toInt())); layout(p.width, p.height) { p.place(0, 0) } }.testTag("more-below").drawBehind {
+        if (size.height > 0f) drawRect(Brush.verticalGradient(listOf(Color.Transparent, DARKNESS), 0f, size.height))
+    })
 }
 
 /** The finished board as a photograph. A touch takes it into the hand. */
@@ -299,6 +311,11 @@ private fun Board(photo: BoardPrint, places: Places, form: Form, look: () -> Uni
 /** The finished board and beside it what the game was made of; one below the other where the letters are too large for that. */
 @Composable
 private fun Told(facts: List<String>, beside: Boolean, board: @Composable (Modifier) -> Unit) {
-    if (beside) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) { board(Modifier); Column(Modifier.weight(1f), Arrangement.spacedBy(8.dp)) { facts.forEach { Say(it, Type.bodySmall, Modifier.fillMaxWidth(), CHALK) } } }
+    // Beside the board stands as much as is as high as the board: rather a line less than a board that is pushed out of sight.
+    if (beside) Layout({ Box { board(Modifier) }; facts.forEach { Say(it, Type.bodySmall, Modifier, CHALK) } }) { all, room ->
+        val picture = all[0].measure(Constraints()); val gap = 14.dp.roundToPx(); val between = 8.dp.roundToPx(); val w = (room.maxWidth - picture.width - gap).coerceAtLeast(0)
+        var high = 0; val said = all.drop(1).map { it.measure(Constraints(minWidth = w, maxWidth = w)) }.takeWhile { p -> val then = high + p.height + if (high > 0) between else 0; (then <= picture.height).also { if (it) high = then } }
+        layout(room.maxWidth, picture.height) { picture.place(0, 0); var y = (picture.height - high) / 2; said.forEach { it.place(picture.width + gap, y); y += it.height + between } }
+    }
     else Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) { board(Modifier); Facts(facts) }
 }

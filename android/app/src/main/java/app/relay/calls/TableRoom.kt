@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -235,6 +236,9 @@ private fun Has(card: RoomCard, modifier: Modifier) = Row(
 @Composable
 private fun Crown(onDye: Boolean) { val gold = if (onDye) app.relay.games.LEAD_NIGHT else app.relay.games.goldNow; val edge = if (onDye) Color.Black.copy(alpha = 0.5f) else Ui.c.surface; Canvas(Modifier.size(16.dp, 12.dp)) { with(app.relay.games.LeadSign) { draw(gold, edge) } } }
 
+/** The game is over: the faces' row is low, and what lies on a picture keeps to its upper and lower third. */
+internal val LocalRoomLow = staticCompositionLocalOf { false }
+
 /** One person in the room. [controls]: the call's buttons, on my own picture. [w] the share it is given, for the words that fit. */
 @Composable
 private fun Tile(c: Call, s: Seat?, me: Me, card: RoomCard?, controls: Boolean, acts: RoomActs, more: Int, large: Boolean, onTap: () -> Unit, modifier: Modifier, w: Float) {
@@ -316,7 +320,9 @@ private fun Tile(c: Call, s: Seat?, me: Me, card: RoomCard?, controls: Boolean, 
         // The buttons stand in one row above. Too narrow for them: hanging up gets the corner below, as long as the picture is high enough for two
         // rows. Narrower still, beside a face made large: one below the other, as small as they must be to stay on the picture.
         val count = if (acts.route != null) 4 else 3
-        val fit = ((tileW - 4.dp) / 44.dp).toInt().coerceIn(1, count) // whole buttons side by side
+        val over = LocalRoomLow.current
+        val key = if (over) (tileH * 0.3f - 4.dp).coerceIn(32.dp, 40.dp) else 40.dp
+        val fit = ((tileW - 4.dp) / (key + 4.dp)).toInt().coerceIn(1, count) // whole buttons side by side
         val slim = controls && fit < count - 1
         val apart = controls && fit == count - 1 && tileH >= 88.dp
         val timed = controls && tileW >= (count * 44 + 8 + 60).dp
@@ -325,8 +331,8 @@ private fun Tile(c: Call, s: Seat?, me: Me, card: RoomCard?, controls: Boolean, 
         val raised = narrow && tileH >= 150.dp
         val bare = seat >= 0 && (narrow && !raised || !controls && tileW < 60.dp) // beside a large face the others are too narrow for a name
         // On a low picture the plate has one line and at most a quarter of the height, so that mouth and chin stay free; the face stands higher by half of it.
-        val low = tileH < 140.dp && !slim && !narrow && !bare
-        val plate = maxOf(tileH / 4, 18.dp)
+        val low = (over || tileH < 140.dp) && !slim && !narrow && !bare
+        val plate = (tileH / 4).coerceIn(18.dp, 34.dp)
         val lift = if (low && !controls) plate / 2 else 0.dp
         // Their mark, also under the film: until its first picture is there, the place is not empty. The tile has said the name already.
         Box(
@@ -360,16 +366,20 @@ private fun Tile(c: Call, s: Seat?, me: Me, card: RoomCard?, controls: Boolean, 
             Canvas(Modifier.fillMaxSize().padding(7.dp)) { cheer(cheered.value, Offset.Zero, size.width, p.text, color) }
         }
         // On a strip: as many side by side as make them largest, above the name.
-        fun size(across: Int) = minOf(40.dp, (tileW - 4.dp) / across - 4.dp, (tileH - 4.dp - if (slim) 44.dp else 0.dp) / (if (slim) (count + across - 1) / across else 1) - 4.dp)
+        fun size(across: Int) = minOf(if (slim) 40.dp else key, (tileW - 4.dp) / across - 4.dp, (tileH - 4.dp - if (slim) 44.dp else 0.dp) / (if (slim) (count + across - 1) / across else 1) - 4.dp)
         val across = if (slim) (1..count).maxBy { size(it) } else if (apart) count - 1 else count
         val size = maxOf(size(across), 20.dp)
         if (controls) {
             Buttons(c, acts, timed, !apart, across, size, Modifier.align(Alignment.TopCenter))
-            if (apart) Round(R.drawable.ic_call_end, "End the call", p.onDanger, acts.end, p.danger, Modifier.align(Alignment.BottomEnd).padding(4.dp))
+            if (apart) Round(R.drawable.ic_call_end, "End the call", p.onDanger, acts.end, p.danger, Modifier.align(Alignment.BottomEnd).padding(4.dp), Modifier.size(key))
         }
         if (s != null && filmed) VoiceThread(s.voice, filmDye(who), Color.White, Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp).height(26.dp), who = name, thick = 2.dp)
         if (low) {
             LowPlate(c, s, if (s == null) "You" else name, card, color, active, plate, tileW, tileW - if (apart) 56.dp else 10.dp, controls, timed, more, flag != null, cheered == null, acts)
+            return@BoxWithConstraints
+        }
+        if (!controls && !bare && seat >= 0 && tileW < 104.dp) {
+            TallPlate(if (s == null) "You" else name, card!!, color, active, s?.muted == true || s == null && c.muted, tileW, tileH, more)
             return@BoxWithConstraints
         }
         // Name and score on the picture, in their seat's colour while it is their turn. Its letters are as large as somebody wants them,
@@ -391,7 +401,7 @@ private fun Tile(c: Call, s: Seat?, me: Me, card: RoomCard?, controls: Boolean, 
             }
         }
         CompositionLocalProvider(LocalDensity provides Density(here.density, grown), LocalLetters provides grown) { Row(
-            Modifier.align(Alignment.BottomStart).padding(6.dp).padding(bottom = if (raised) 42.dp else 0.dp).widthIn(max = wide).clip(Shape.s)
+            Modifier.align(Alignment.BottomStart).padding(6.dp).padding(bottom = if (raised) 42.dp else 0.dp).widthIn(max = wide).testTag("tile-plate").clip(Shape.s)
                 .background(if (active) color else p.surface.copy(alpha = 0.92f))
                 .then(if (controls && !timed) Modifier.clickable(onClickLabel = "Open the call page", onClick = acts.page) else Modifier)
                 .padding(start = if (seat >= 0) 4.dp else 8.dp, end = if (bare) 4.dp else 8.dp, top = 3.dp, bottom = 3.dp),
@@ -432,6 +442,50 @@ private fun Tile(c: Call, s: Seat?, me: Me, card: RoomCard?, controls: Boolean, 
                 app.relay.games.ScoreNumber(points, tally!!, if (active) Color.White else color, tall!!)
             }
         } }
+    }
+}
+
+/**
+ * The plate of a high and narrow picture, [across] by [tall]: the sign and the number, and below them the whole name, on one line or on two. Its
+ * letters never have less than eleven of the usual size; what somebody has in words stands there only where that is whole too.
+ */
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.TallPlate(called: String, card: RoomCard, color: Color, active: Boolean, muted: Boolean, across: Dp, tall: Dp, more: Int) {
+    val p = Ui.c; val here = LocalDensity.current; val ruler = rememberTextMeasurer(24)
+    val ink = if (active) Color.White else p.text; val inner = across - 16.dp; val style = Type.labelSmall.forText(called)
+    // The largest letters with which every word is whole on two lines; one line where that makes them only a little smaller.
+    val scale = remember(here, called, inner, tall) {
+        val all = listOf(here.fontScale) + listOf(1.8f, 1.6f, 1.45f, 1.3f, 1.15f, 1f, 0.92f, 0.85f).filter { it < here.fontScale }; val room = with(here) { inner.toPx() } - 1f; val most = with(here) { (tall * 0.42f - 26.dp).toPx() }
+        fun fits(k: Float, lines: Int): Boolean {
+            val d = Density(here.density, k); if (called.split(' ').any { ruler.measure(it, style, softWrap = false, maxLines = 1, density = d).size.width > room }) return false
+            val m = ruler.measure(called, style, maxLines = lines, density = d, constraints = Constraints(maxWidth = room.toInt().coerceAtLeast(1))); return !m.hasVisualOverflow && m.size.height <= most
+        }
+        val two = all.firstOrNull { fits(it, 2) } ?: 0.85f; val one = all.firstOrNull { fits(it, 1) } ?: 0f
+        if (one >= two * 0.84f) one to 1 else two to 2
+    }
+    val now = remember(here, scale) { Density(here.density, scale.first) }
+    val note = card.note.substringBefore(" \u00b7 "); val score = card.points; val probe = app.relay.games.digitsOf(20.dp)
+    val said = remember(now, note) { with(here) { ruler.measure(note, Type.meta, softWrap = false, maxLines = 1, density = now).size.width.toDp() } }
+    val free = inner - 22.dp - (if (muted) 16.dp else 0.dp) - if (more > 0) 20.dp else 0.dp
+    fun wide(h: Dp) = h * (app.relay.games.places(score!!) * probe.step / probe.high)
+    CompositionLocalProvider(LocalDensity provides now, LocalLetters provides scale.first) {
+        Column(
+            Modifier.align(Alignment.BottomStart).padding(4.dp).widthIn(max = across - 8.dp).testTag("tile-plate").clip(Shape.s).background(if (active) color else p.surface.copy(alpha = 0.92f)).padding(horizontal = 4.dp, vertical = 3.dp),
+            Arrangement.spacedBy(1.dp),
+        ) {
+            Row(Modifier.heightIn(min = 18.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+                Box(Modifier.size(18.dp).clip(CircleShape).background(Color.White), Alignment.Center) { Mark(card.seat, 12.dp) }
+                if (score != null) {
+                    val high = listOf(20.dp, 17.dp, 15.dp).firstOrNull { wide(it) <= free } ?: 13.dp
+                    if (card.leads && wide(high) + 22.dp <= free) Crown(active)
+                    app.relay.games.ScoreNumber(score, app.relay.games.tallyOf(card.seat, score, color, fly = false), if (active) Color.White else color, high)
+                } else if (note.isNotEmpty() && said <= free) Say(note, Type.meta, color = ink.copy(alpha = 0.9f), lines = 1)
+                if (muted) Glyph(R.drawable.ic_mic_off, size = 12.dp, tint = ink, label = null)
+                if (more > 0) Say("+$more", Type.meta, color = ink, lines = 1)
+            }
+            Whole(called, Type.labelSmall, Modifier, ink, 0.9f, scale.second)
+            if (score == null && note.isNotEmpty() && said > free && said <= inner) Say(note, Type.meta, color = ink.copy(alpha = 0.9f), lines = 1)
+        }
     }
 }
 
@@ -482,7 +536,7 @@ private fun androidx.compose.foundation.layout.BoxScope.LowPlate(
     val sign: @Composable () -> Unit = { Box(Modifier.size(mark).clip(CircleShape).background(Color.White), Alignment.Center) { Mark(seat, mark * 0.65f) } }
     CompositionLocalProvider(LocalDensity provides now, LocalLetters provides scale) {
         Row(
-            Modifier.align(Alignment.BottomStart).padding(5.dp).widthIn(max = wide).height(high).testTag("tile-plate").clip(Shape.s).background(ground)
+            Modifier.align(Alignment.BottomStart).padding(horizontal = 5.dp, vertical = minOf(5.dp, high / 5)).widthIn(max = wide).height(high).testTag("tile-plate").clip(Shape.s).background(ground)
                 .then(if (controls && !timed) Modifier.clickable(onClickLabel = "Open the call page", onClick = acts.page) else Modifier)
                 .padding(start = if (seat >= 0 && !up) 3.dp else 7.dp, end = 6.dp),
             Arrangement.spacedBy(4.dp), Alignment.CenterVertically,

@@ -854,7 +854,7 @@ internal fun TableWithRoom(room: CallRoomUi?, cards: List<RoomCard>, kind: Strin
     LaunchedEffect(over) { if (over && !told.value) room?.grown?.value = null; told.value = over }
     val low by animateFloatAsState(if (over) 1f else 0f, if (Ui.still) snap() else tween(480), label = "give way")
     val gap = 6.dp
-    if (wide) Row(Modifier.fillMaxSize()) {
+    androidx.compose.runtime.CompositionLocalProvider(app.relay.calls.LocalRoomLow provides over) { if (wide) Row(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).fillMaxHeight()) { board() }
         if (room != null) {
             val base = (mw * 0.24f).coerceIn(176.dp, 300.dp)
@@ -878,5 +878,5 @@ internal fun TableWithRoom(room: CallRoomUi?, cards: List<RoomCard>, kind: Strin
             Spacer(Modifier.height(gap))
         }
         Box(Modifier.weight(1f).fillMaxWidth()) { board() }
-    }
+    } }
 }
