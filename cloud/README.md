@@ -39,6 +39,8 @@ Measured in workerd with the real code (`test/meter.test.ts`; rows are SQL curso
 | 5 MB photo with its message: sent, fetched, forgotten by the service | 3 | 7 | 3 | 53 | 21 |
 | 100 MB video, the same way | 15 | 31 | 3 | 294 | 223 |
 | One game move (two players online) | 1 | 1 | 0 | 1 | 1 |
+| The first contact of a phone on a new day (India's), on top of what it does | 0 | 0 | 0 | 0 | 1 |
+| A new day begins: the sums of the ended one are kept (every account and phone is read once) | 0 | 1 | 0 | 2 for each phone | 3 |
 | Connecting and disconnecting, however long in between | 0 | 2 | 0 | 2 | 2 |
 
 Pings cost nothing: Cloudflare charges neither for outgoing WebSocket messages nor for incoming protocol pings, which are what the app sends (Durable Objects pricing page, read on 24 December 2026).

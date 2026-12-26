@@ -238,7 +238,7 @@ describe("the owner's numbers: older apps and older backups", () => {
     for (const d of plain.tables.devices) delete d.here_day;
     plain.schema = 6;
     const n = await back(plain);
-    assert.equal(line(n, 0), "none");
+    assert.equal(line(n, 0), "none", "nothing is made up for the days before");
     assert.equal(n.now.accounts, 1);
     assert.equal(n.now.week, 1, "the day it was last there is taken from the old column");
   });

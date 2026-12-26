@@ -58,11 +58,11 @@ export function sumsOf(all: All, day: number): Sums {
   return Object.fromEntries(COLUMNS.map((c) => [c, Number(r[c])])) as unknown as Sums;
 }
 
-/** Keeps the sums of a day that has ended, and forgets those older than two years. */
+/** Keeps the sums of a day that has ended (one that a backup brought back stays as it was counted then), and forgets those older than two years. */
 export function keepDay(all: All, day: number): void {
   const s = sumsOf(all, day);
   all(
-    `INSERT INTO days(day,${COLUMNS.join(",")}) VALUES(?,?,?,?,?,?,?) ON CONFLICT(day) DO UPDATE SET ${COLUMNS.map((c) => `${c}=excluded.${c}`).join(",")}`,
+    `INSERT INTO days(day,${COLUMNS.join(",")}) VALUES(?,?,?,?,?,?,?) ON CONFLICT(day) DO NOTHING`,
     day, ...COLUMNS.map((c) => s[c]),
   );
   all("DELETE FROM days WHERE day<=?", day - DAYS_KEPT);

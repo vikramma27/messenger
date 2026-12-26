@@ -42,7 +42,7 @@ Written with the page `/numbers` on 26 December 2026. Tests of the service are i
 | A damaged or old link on a device that has a good one | the good one stays | numberspage.test.ts: a wrong link says so, and does not take the place of a good one |
 | No network, the service has a fault, GitHub is away or wants a pause | it says which of them, and shows the rest; numbers that were there stay with their time | numberspage.test.ts: when the service or GitHub does not answer, it says which, and shows the rest |
 | Other files in GitHub's list (films, checksums) | only installers are counted | numberspage.test.ts: counts only installers, and offers a sentence only from numbers that are worth one |
-| The very first day; one account; one download | "The line begins tomorrow"; one is written as one | numberspage.test.ts: counts only installers, and offers a sentence only from numbers that are worth one |
+| The very first day; one account; one download | "The lines begin tomorrow"; one is written as one | numberspage.test.ts: counts only installers, and offers a sentence only from numbers that are worth one |
 | Small numbers | no sentence to post, and a kind word why | numberspage.test.ts: counts only installers, and offers a sentence only from numbers that are worth one |
 | Days are missing in the middle | the line has a gap there, nothing is made up | numberspage.test.ts: the line: 7 days, 30 days, all; the day that is not over is open; missing days are a gap; every day is in the table |
 | A screen reader reads while a number counts up | it reads the whole number at once | numberspage.test.ts: counts up when movement is welcome, and ends on the true number |

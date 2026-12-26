@@ -207,8 +207,8 @@ describe("the numbers page in a browser", { skip: CHROME ? false : "no Chrome he
     assert.match(await text("get"), /^13\b/);
     assert.match(await text("posts"), /^Not yet/);
     assert.equal(await run("document.querySelectorAll('.post').length"), 0);
-    assert.match(await text("accounts-word"), /^account there is now$/);
-    assert.match(await text("line-accounts"), /begins tomorrow/);
+    assert.match(await text("accounts-word"), /^account at this moment$/);
+    assert.match(await text("no-days"), /begin tomorrow/);
     [service, github] = [LARGE, MANY];
     await fresh();
     await until("document.querySelectorAll('.post').length === 3");
@@ -223,7 +223,7 @@ describe("the numbers page in a browser", { skip: CHROME ? false : "no Chrome he
   it("the line: 7 days, 30 days, all; the day that is not over is open; missing days are a gap; every day is in the table", async () => {
     [service, github] = [{ status: 200, json: sums(60, 900, true) }, MANY];
     await fresh();
-    assert.equal(await run("document.querySelectorAll('#rows tr').length"), 58);
+    assert.equal(await run("document.querySelectorAll('#rows tr').length"), 57);
     const warps = (): Promise<number> => run("document.querySelectorAll('#line-today .fill').length");
     assert.equal(await run("document.querySelector('.pick [aria-pressed=true]').textContent"), "30 days");
     const month = await warps();

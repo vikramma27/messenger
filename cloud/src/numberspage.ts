@@ -23,7 +23,7 @@ export function numbersPage(name: string, download = ""): { html: string; csp: s
 ${CSS}</style>
 <body><a class="skip" href="#main">Skip to the numbers</a>
 <header class="cloth"><div class="wrap"><p class="brand">${n}</p><h1>The numbers</h1><p class="when" id="when">Totals only. Never who somebody is, never what they write.</p></div>
-<div class="pull" aria-hidden="true"><i class="turn"></i><svg width="153" height="80" viewBox="0 0 153 80"><path d="${LOOP}"/><path class="gap" d="${OVER}"/><path d="${OVER}"/></svg><i class="tail"></i></div></header>
+<div class="pull" aria-hidden="true"><i class="turn"></i><svg width="153" height="80" viewBox="0 0 153 80"><g transform="translate(0 -.3)"><path d="${LOOP}"/><path class="gap" d="${GAP}"/><path d="${OVER}"/></g></svg><i class="tail"></i></div></header>
 <main id="main" class="wrap">
 <section id="gate"><h2 id="gate-title">One moment</h2><p id="gate-text">The numbers are being fetched.</p><p id="gate-do" hidden><button type="button" class="ink" id="again">Try again</button></p>
 <noscript><p>This page needs scripts: it fetches the numbers itself, with the key in your link.</p></noscript></section>
@@ -32,7 +32,7 @@ ${CSS}</style>
 <p class="big"><b id="get">0</b><span id="get-word">times the app was downloaded</span></p>
 <p class="soft" id="get-note"></p></div><div id="versions"></div></div></section>
 <section aria-labelledby="h-acc"><h2 id="h-acc">Accounts</h2><div class="two"><div>
-<p class="big"><b id="accounts">0</b><span id="accounts-word">accounts there are now</span></p></div><div>
+<p class="big"><b id="accounts">0</b><span id="accounts-word">accounts at this moment</span></p></div><div>
 <p class="lead" id="accounts-more"></p>
 <p class="soft">An account is made when somebody opens the app and chooses a name. One person can have more than one. An account that is deleted is no longer counted.</p>
 <p class="soft" id="left"></p></div></div></section>
@@ -42,9 +42,10 @@ ${CSS}</style>
 <div><dt>In 30 days</dt><dd id="month">0</dd><dd class="sub">today and the 29 days before</dd></div></dl>
 <p class="soft">These are accounts whose phone was in touch with the service. A phone is also in touch when it is woken in the background, for a message or a call. So the number says that the app is installed and at work, not that somebody looked at it.</p></section>
 <section aria-labelledby="h-line"><h2 id="h-line">Day by day</h2>
-<div class="pick" role="group" aria-label="How many days are shown"><button type="button" data-days="7">7 days</button><button type="button" data-days="30">30 days</button><button type="button" data-days="0">All</button></div>
+<p class="empty" id="no-days"><span>The lines begin tomorrow. Counting has started, and a day is added when it is over.</span></p>
+<div id="days"><div class="pick" role="group" aria-label="How many days are shown"><button type="button" data-days="7">7 days</button><button type="button" data-days="30">30 days</button><button type="button" data-days="0">All</button></div>
 <div class="two lines"><figure><figcaption>Accounts</figcaption><div class="cloth-of" id="line-accounts"></div></figure>
-<figure><figcaption>Active on the day</figcaption><div class="cloth-of" id="line-today"></div></figure></div>
+<figure><figcaption>Active on the day</figcaption><div class="cloth-of" id="line-today"></div></figure></div></div>
 <p class="soft" id="line-note"></p>
 <details id="table-of"><summary>Every day as a table</summary><div class="scroll" tabindex="0" role="region" aria-label="Every day as a table"><table><thead><tr><th scope="col">Day</th><th scope="col">Accounts</th><th scope="col">New</th><th scope="col">Active</th><th scope="col">In 7 days</th><th scope="col">In 30 days</th><th scope="col">Phones</th></tr></thead><tbody id="rows"></tbody></table></div></details></section>
 <section aria-labelledby="h-post"><h2 id="h-post">A sentence you can post</h2><div id="posts"></div></section>
@@ -58,6 +59,7 @@ ${CSS}</style>
 
 const LOOP = "M-1 75.8C5.3 75.7 21.7 76.2 30.8 75.4C39.9 74.7 46.7 73.4 54.6 71.4C62.5 69.3 71.3 66.3 78.4 63.2C85.5 60.1 92.3 57.5 97.1 53C101.9 48.5 106.9 42 107.3 36C107.7 30.1 104.9 21.5 99.5 17.3C94.1 13 82.6 10.2 75 10.5C67.4 10.8 59.2 14.5 53.9 19C48.6 23.5 43.2 31.5 43 37.7C42.9 43.9 47.6 51.3 52.9 56.4C58.2 61.5 67.9 65.3 75 68.3C82.1 71.3 87.5 73.1 95.4 74.4C103.3 75.7 113 75.9 122.6 76.1C132.2 76.3 148.1 75.8 154 75.8";
 const OVER = "M52.9 56.4C58.2 61.5 67.9 65.3 75 68.3C82.1 71.3 87.5 73.1 95.4 74.4";
+const GAP = "M56 59C61 63 68 65.5 75 68.3C78 69.6 81 70.7 84 71.7"; // where the thread lies over itself, the cloth shows beside it
 const ICON = encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108"><rect width="108" height="108" rx="24" fill="#B93A22"/><path transform="translate(-22 14)" d="${LOOP}" fill="none" stroke="#F8F6F1" stroke-width="9"/></svg>`);
 
 const CSS = String.raw`:root{color-scheme:light dark;--bg:#F8F6F1;--surface:#FFFFFF;--surface2:#EFECE5;--line:#E2DED5;--strong:#7C776D;--text:#17150F;--text2:#55514A;--text3:#6B665D;--ink:#17150F;--on-ink:#F8F6F1;--thread:#BF3D24;--tint:#F2E4DC;--cloth-a:#B93A22;--cloth-b:#A8341E;--on-cloth:#F8F6F1;--on-cloth2:#FBECE6;--warp:rgba(0,0,0,.075);--weft:rgba(255,255,255,.06);--gut:clamp(20px,5vw,56px);--in:28px}
@@ -73,9 +75,9 @@ h1,h2,p,dl,dd,figure{margin:0}[hidden]{display:none!important}
 h1{margin-top:clamp(20px,4vw,44px);font-size:clamp(42px,8.4vw,96px);line-height:1;font-weight:620;font-stretch:122%;letter-spacing:-.02em;text-wrap:balance}
 .when{margin-top:14px;font-size:clamp(17px,1.8vw,21px);line-height:1.4;color:var(--on-cloth2);max-width:36em}
 .pull{display:flex;align-items:flex-end;height:118px;margin-left:max(var(--gut),calc((100% - 1120px)/2 + var(--gut)))}
-.turn{flex:1;height:44.7px;border:solid var(--on-cloth);border-width:5px 0 0 5px;border-top-left-radius:30px}
-.pull svg{flex:none;display:block;margin:0 -1px 37.9px;overflow:visible}.pull path{fill:none;stroke:var(--on-cloth);stroke-width:5}.pull .gap{stroke:var(--cloth-b);stroke-width:13}
-.tail{flex:0 0 clamp(16px,9vw,190px);height:44.7px;border-top:5px solid var(--on-cloth)}
+.turn{flex:1;height:45px;border:solid var(--on-cloth);border-width:5px 0 0 5px;border-top-left-radius:30px}
+.pull svg{flex:none;display:block;margin:0 -1px 38px;overflow:visible}.pull path{fill:none;stroke:var(--on-cloth);stroke-width:5}.pull .gap{stroke:var(--cloth-b);stroke-width:13}
+.tail{flex:0 0 clamp(16px,9vw,190px);height:45px;border-top:5px solid var(--on-cloth)}
 main{position:relative;padding-bottom:72px}
 main::before{content:"";position:absolute;left:var(--gut);top:0;bottom:0;width:5px;background:var(--thread);border-radius:0 0 5px 5px}
 section,footer{position:relative;margin-left:var(--in);padding-top:clamp(40px,6vw,68px)}
@@ -89,9 +91,9 @@ h2::before{content:"";position:absolute;left:calc(-1*var(--in) - 6.5px);top:.12e
 .soft{color:var(--text2);font-size:17px;max-width:40em;text-wrap:pretty}.soft+.soft{margin-top:10px}.two .soft{margin-top:10px}
 .v{display:grid;grid-template-columns:1fr auto;gap:2px 16px;padding:10px 0;align-items:baseline}.v b{font-weight:600}.v b+span{font-feature-settings:"tnum";font-weight:600}
 .v small{color:var(--text2);font-size:15px;font-weight:420}.v i{grid-column:1/-1;height:6px;border-radius:0 4px 4px 0;background:var(--thread);min-width:4px}
-.three{display:grid;gap:0;margin-bottom:18px}.three>div{display:grid;grid-template-columns:1fr auto;align-items:baseline;gap:0 16px;padding:14px 0;border-bottom:1px solid var(--line)}
-dt{font-size:20px;font-weight:560}.three dd{font-size:52px;line-height:1;font-weight:400;font-stretch:125%;letter-spacing:-.02em;font-feature-settings:"tnum"}
-.three .sub{grid-column:1/-1;font-size:16px;line-height:1.4;font-stretch:100%;font-weight:420;letter-spacing:0;color:var(--text2)}
+.three{display:grid;gap:0;margin-bottom:18px}.three>div{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:0 16px;padding:14px 0;border-bottom:1px solid var(--line)}
+dt{font-size:20px;font-weight:560}.three dd{font-size:clamp(42px,12.6vw,56px);line-height:1;font-weight:400;font-stretch:125%;letter-spacing:-.02em;font-feature-settings:"tnum"}
+.three .sub{flex-basis:100%;font-size:16px;line-height:1.4;font-stretch:100%;font-weight:420;letter-spacing:0;color:var(--text2)}
 button{min-height:48px;padding:10px 20px;border:0;border-radius:16px;background:var(--surface2);color:var(--text);font:600 17px/1.2 Anek,system-ui,sans-serif;cursor:pointer}
 button.ink,.pick [aria-pressed=true]{background:var(--ink);color:var(--on-ink)}
 #gate p+p{margin-top:18px}#gate p{max-width:38em}
@@ -111,8 +113,9 @@ th,td{padding:9px 14px;text-align:right;white-space:nowrap}th{font-weight:600}th
 footer{display:flex;flex-wrap:wrap;gap:12px}footer .soft{flex-basis:100%}
 .said{position:sticky;bottom:16px;margin:16px 0 0 var(--in);width:max-content;max-width:calc(100% - var(--in));padding:12px 18px;border-radius:14px;background:var(--ink);color:var(--on-ink);font-weight:560}.said:empty{visibility:hidden}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#line-note{margin-top:18px}
 @media(min-width:780px){:root{--in:44px}.two{grid-template-columns:1fr 1fr}.lines{column-gap:48px}
-.three{grid-template-columns:repeat(3,1fr);gap:0 40px}.three>div{display:flex;flex-direction:column;gap:10px;border:0;border-top:1px solid var(--line);padding:18px 0}.three dd:not(.sub){font-size:clamp(56px,7vw,88px)}}`;
+.three{grid-template-columns:repeat(3,1fr);gap:0 40px}.three>div{flex-direction:column;flex-wrap:nowrap;justify-content:flex-start;align-items:flex-start;gap:10px;border:0;border-top:1px solid var(--line);padding:18px 0}.three dd:not(.sub){font-size:clamp(48px,6.4vw,84px)}.three .sub{flex-basis:auto}}`;
 
 // Goes into the page as it stands. C: {name, repo, worth}.
 const SCRIPT = String.raw`
@@ -176,20 +179,21 @@ posts()}
 function when(ms){return new Date(ms).toLocaleString('en-GB',{timeZone:'Asia/Kolkata',day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}).replace(' at ',', ')}
 function draw(){$('gate').hidden=true;$('all').hidden=false;$('main').removeAttribute('aria-busy');var n=last.now;
 $('when').textContent='As of '+when(last.at)+', India\u2019s time. Every day here is a day in India.';
-show('accounts',n.accounts);$('accounts-word').textContent=n.accounts===1?'account there is now':'accounts there are now';
-$('accounts-more').textContent=(n.fresh?num(n.fresh)+' new today':'None new today so far')+', on '+num(n.phones)+(n.phones===1?' phone':' phones')+' in all';
+show('accounts',n.accounts);$('accounts-word').textContent=n.accounts===1?'account at this moment':'accounts at this moment';
+$('accounts-more').textContent=(n.fresh?num(n.fresh)+' new today so far':'None new today so far')+'. Signed in on '+num(n.phones)+(n.phones===1?' phone.':' phones.');
 $('left').textContent=last.left?(last.left===1?'One account of our own tests is':num(last.left)+' accounts of our own tests are')+' left out, here and everywhere below.':'';
 show('today',n.today);show('week',n.week);show('month',n.month);lines(true);rows();drawDownloads();posts()}
 
 function points(what){var l=last.days.map(function(d){return {date:d.date,n:d[what]}}).filter(function(d){return d.date<last.today});l.push({date:last.today,n:last.now[what],open:true});
 if(range){var from=Date.parse(last.today)-(range-1)*864e5;l=l.filter(function(d){return Date.parse(d.date)>=from})}return l}
-function lines(move){[].forEach.call(document.querySelectorAll('.pick button'),function(b){b.setAttribute('aria-pressed',String(+b.dataset.days===range))});
+function lines(move){$('no-days').hidden=!!last.days.length;$('days').hidden=!last.days.length;if(!last.days.length){$('line-note').textContent='';return}
+[].forEach.call(document.querySelectorAll('.pick button'),function(b){b.setAttribute('aria-pressed',String(+b.dataset.days===range))});
 weave($('line-accounts'),points('accounts'),'Accounts',['account','accounts'],move);weave($('line-today'),points('today'),'Active on the day',['active account','active accounts'],move);
 var d=last.days;$('line-note').textContent=d.length?'The open knot is today, which is not over yet. The days are kept since '+date(d[0].date)+', for two years.':''}
 
 /* The line: a warp thread for each day, the cord woven through them, a full knot at the last whole day and an open one at today. */
 function weave(box,l,name,word,move){box.textContent='';
-if(l.length<2){var e=make('p','empty');e.append(make('span','',last.days.length?'No whole day lies in this time.':'The line begins tomorrow. Counting has started, and a day is added when it is over.'));return void box.append(e)}
+if(l.length<2){var e=make('p','empty');e.append(make('span','','No whole day lies in this time.'));return void box.append(e)}
 var NS='http://www.w3.org/2000/svg',W=Math.max(200,box.clientWidth),H=212,R=W-10,T=26,B=H-28,t=l.map(function(d){return Date.parse(d.date)/864e5}),t0=t[0],t1=t[t.length-1];
 var most=Math.max.apply(null,l.map(function(d){return d.n}).concat(1)),step=[1,2,5].reduce(function(a,m){for(var p=1;p<1e9;p*=10)if(m*p>=most/3&&(a===0||m*p<a))a=m*p;return a},0),top=Math.ceil(most/step)*step,L=10+9*num(top).length;
 function X(d){return L+8+(R-L-8)*(d-t0)/(t1-t0)}function Y(n){return B-(B-T)*n/top}
