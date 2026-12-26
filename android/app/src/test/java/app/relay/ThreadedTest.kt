@@ -12,6 +12,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.relay.core.Phone
+import app.relay.core.Preview
 import app.relay.core.Relay
 import app.relay.core.Theme
 import app.relay.core.befriend
@@ -82,16 +83,16 @@ class ThreadedTest {
 
     @Test fun aTouchPlucksItAndItComesToRest() {
         moving(); go(Page.Settings("notifications"), "Reactions"); pass(4_000); val rest = edge("rest")
-        all("Reactions").onLast().performClick(); pass(64); rule.shot("film/2-touched"); assertNotEquals("it swings", rest, edge("touched"))
+        all("Contact: New message").onLast().performClick(); pass(64); rule.shot("film/2-touched"); assertNotEquals("it swings", rest, edge("touched"))
         pass(3_000); assertEquals("and hangs as before", rest, edge("rest-again")); pass(2_000); assertEquals("for good", rest, edge("rest-later"))
-        rule.work { assertEquals("the touch did what it says", false, e.settings.value.reactionsNotify) }
+        rule.work { assertEquals("the touch did what it says", Preview.NAME, e.settings.value.preview) }
     }
 
     /** Whoever holds the page with a finger and lets go has touched no row. */
     @Test fun scrollingIsNoTouch() {
         moving(); go(Page.Settings("privacy"), "Typing"); pass(4_000)
         rule.onRoot().performTouchInput { down(Offset(centerX, height * 0.7f)); repeat(8) { moveBy(Offset(0f, -50f)) } }; pass(32); rule.shot("film/2-scrolled"); pass(4_000); val held = edge("held")
-        rule.onRoot().performTouchInput { up() }; pass(64); assertEquals("nothing is plucked", held, edge("let-go"))
+        rule.onRoot().performTouchInput { advanceEventTime(400); up() }; pass(64); assertEquals("nothing is plucked", held, edge("let-go"))
     }
 
     @Test fun comingBackEverythingIsTied() {
@@ -101,7 +102,7 @@ class ThreadedTest {
 
     @Test fun withLessMovementItStandsThereAtOnce() {
         rule.work { e.save { it.copy(reduceMotion = true) } }; moving(); go(Page.Settings(), "Text size and look"); pass(300); val first = edge("still"); pass(3_000); assertEquals(first, edge("still-later"))
-        all("Device").onLast().performClick(); pass(64); assertEquals("a touch moves nothing", first, edge("still-touched"))
+        rule.onNode(hasText("Device")).performClick(); pass(64); assertEquals("a touch moves nothing", first, edge("still-touched")); rule.work { assertEquals("the touch did what it says", Theme.SYSTEM, e.settings.value.theme) }
     }
 
     /** What is switched off is said by the sign in the cloth. */
@@ -117,8 +118,11 @@ class ThreadedTest {
     @Test fun filmOfOnesOwn() { moving(); film("you", Page.You, "Edit profile"); film("profile", Page.Profile, "Your mark") }
     @Test fun filmOfAPersonAndAGroup() {
         moving(); film("person", Page.Info(other.id), "Safety code")
-        val call = all("Call").onLast(); rule.onAllNodes(hasText("Video")).onLast().performTouchInput { down(center) }; pass(140); rule.shot("film/2-person-pressed"); rule.onAllNodes(hasText("Video")).onLast().performTouchInput { cancel() }; pass(600)
-        call.assertExists(); rule.onRoot().performTouchInput { down(Offset(centerX, height * 0.8f)); repeat(8) { moveBy(Offset(0f, -40f)) } }; pass(48); rule.shot("film/2-person-scrolled"); rule.onRoot().performTouchInput { up() }; pass(2_000)
+        fun high(name: String) = rule.onAllNodes(hasText(name)).onLast().fetchSemanticsNode().boundsInRoot.top
+        val video = high("Video"); val call = high("Call"); rule.onAllNodes(hasText("Video")).onLast().performTouchInput { down(center) }; pass(260); rule.shot("film/2-person-pressed")
+        assertTrue("it gives way under the finger: $video, ${high("Video")}", high("Video") > video + 2); assertEquals("the one beside it does not", call, high("Call"), 0.5f)
+        rule.onAllNodes(hasText("Video")).onLast().performTouchInput { cancel() }; pass(1_200); assertEquals("and comes back", video, high("Video"), 0.5f)
+        rule.onRoot().performTouchInput { down(Offset(centerX, height * 0.8f)); repeat(8) { moveBy(Offset(0f, -40f)) } }; pass(48); rule.shot("film/2-person-scrolled"); rule.onRoot().performTouchInput { up() }; pass(2_000)
         film("group", Page.Info(group), "member")
     }
 
