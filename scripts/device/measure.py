@@ -69,6 +69,7 @@ def scroll():
     sh('am start -W -a android.settings.SETTINGS', t=60); time.sleep(3); missed('com.android.settings') # once for nothing: the first time everything is prepared
     own, n = missed('com.android.settings'); back()
     # Long texts come through Android's own "Share": typed by the emulator, one of them takes minutes and loses letters.
+    sh('settings put global heads_up_notifications_enabled 0') # both apps are on this one phone: the other's news would drop down over the row to tap
     for k in range(9):
         said = f'Number {k + 1}. ' + 'We meet at the station and walk to the garden from there. ' * 6
         sh(f"am start -n {A}{e2e.MAIN} -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT '{said}'"); see('Send to', 30); tap('Contact', exact=True); time.sleep(.6); tap('Send', exact=True); time.sleep(2.5)
