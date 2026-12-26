@@ -288,7 +288,7 @@ fun Rosewood(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
     val live = reel.current && !reel.playing
     val turn = game.int("turn")
     val over = game.str("phase") == "over"
-    val kept = LocalEnding.current != null // the finished board stays in the page as a photograph: it is not left in the dark
+    val framed = LocalEnding.current != null // the finished board stays in the page as a photograph: it is not left in the dark
     val twist = newest.flag("twist")
     // While a shot runs, the seats still show what was before it: the score is news only when the coins hang in their nets.
     val told = (if (reel.playing) reel.before?.game else null) ?: game
@@ -676,7 +676,7 @@ fun Rosewood(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                         }
                     }
                     if (ms != REST && plan.shooter >= 0) { blow(ms, plan, side, dyes[plan.shooter]); if (plan.run >= 2) runLight(ms, plan, side, dyes[plan.shooter]) }
-                    if (over && wins in 0 until seats) lamp(ms, plan, (sideOf(wins, seats) - side + 4) % 4, ink, if (kept) 0.12f else 0.34f)
+                    if (over && wins in 0 until seats) lamp(ms, plan, (sideOf(wins, seats) - side + 4) % 4, ink, if (framed) 0.12f else 0.34f)
                 }
             }
             ForceBar(whole, with(LocalDensity.current) { above.toDp() }, barLeft, dyes[forceSeat.coerceIn(0, 3)], if (mineNow && hold != Hold.REST) lastForce else 0, { reel.ms != REST || !theirs }, { force() }, { forceShine() })
