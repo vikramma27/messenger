@@ -1,5 +1,5 @@
 """The app's notifications as Android shows them: every kind in the panel and coming down over another app (STEPS="e2e:connect shade:waiting,kinds" python
-run.py), and a call that is answered and declined from each place it can be (STEPS="two:ringing,locked" python two.py). A call needs two phones: with both
+run.py), and a call that is answered and declined from each place it can be (STEPS="two:headsup,panels,ended,onhold,locked" python two.py). A call needs two phones: with both
 people on one, Android's own phone service ends the call that goes out when the one that comes in is answered."""
 import re, time, xml.etree.ElementTree as E
 import emu, e2e
@@ -133,8 +133,9 @@ def hold(name):
     finally: adb('emu', 'gsm', 'cancel', '5550100', ok=False); time.sleep(4)
     if 'On hold' in note(): e2e.callpage(A); shot('own-on-hold-page'); tap('Back to this call')
     until('it goes on, with its clock', lambda: 'Call in progress' in note() and counts(), 25)
-def ringing():
-    rows(('heads-up answer', heads('Answer', talks)), ('heads-up decline', heads('Decline', gone)), ('panel answer', drawn('Answer', talks)), ('panel decline', drawn('Decline', gone)), ('pushed away', away), ('running', held), ('on hold', hold))
+def headsup(): rows(('heads-up answer', heads('Answer', talks)), ('heads-up decline', heads('Decline', gone)))
+def panels(): rows(('panel answer', drawn('Answer', talks)), ('panel decline', drawn('Decline', gone)), ('pushed away', away))
+def onhold(): rows(('on hold', hold))
 
 def closed(): return re.search(r'(KeyguardShowing|mKeyguardShowing|showing)=true', sh('dumpsys activity activities | grep -i keyguard', ok=False)) is not None
 def open_up():

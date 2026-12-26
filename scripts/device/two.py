@@ -104,9 +104,11 @@ def calling(f):
     """A call as the notifications tell of it, on a phone that shows another app or lies there locked: scripts/device/shade.py."""
     import shade; shade.phone = on
     both(lambda n: [sh(f'pm grant {A} android.permission.{r}', ok=False) for r in ('RECORD_AUDIO', 'CAMERA', 'POST_NOTIFICATIONS')]); getattr(shade, f)()
-def ringing(): calling('ringing')
-def locked(): calling('locked')
+def headsup(): calling('headsup')
+def panels(): calling('panels')
 def ended(): calling('ended')
+def onhold(): calling('onhold')
+def locked(): calling('locked')
 
 FILE, MOST = 'archive.zip', 250_000_000 # the largest one the app lets go: Straight.LARGEST
 def share_of(n):

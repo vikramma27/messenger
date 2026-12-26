@@ -59,11 +59,11 @@ A row is closed by the named test, by a step on the virtual phone (`shade:...`),
 | Case | What happens now | Verdict | What was done |
 |---|---|---|---|
 | Second call while one runs, Android 12 and later | Android refused the note; nobody saw it outside the page of the call | wrong | repaired: `androidTakesTheNoteOfASecondCall`, `shade:waiting` |
-| Call on hold | the notification said "Call in progress" and its clock ran on | wrong | repaired: `aHeldCallSaysSoOutsideTheApp`, `shade:ringing` |
-| Both begin to hear each other after the note was made | the note never showed how long the call lasts | wrong | repaired: `theNoteOfTheCallHearsOfItsClockAndOfAHold`, `shade:ringing` |
-| Answered call whose note is made once more | is not announced again as one that rings | right | `shade:ringing` |
+| Call on hold | the notification said "Call in progress" and its clock ran on | wrong | repaired: `aHeldCallSaysSoOutsideTheApp`, `shade:onhold` |
+| Both begin to hear each other after the note was made | the note never showed how long the call lasts | wrong | repaired: `theNoteOfTheCallHearsOfItsClockAndOfAHold`, `shade:ended` |
+| Answered call whose note is made once more | is not announced again as one that rings | right | `shade:panels` |
 | Page of a call opens before the database answers | began with a stranger's face and colour, seen on Android 15 | wrong | repaired: `thePageBeginsWithTheFaceOfTheNote`, `shade:locked` |
-| Rings for a while, nobody touches it | it stays over the other app | right | `shade:ringing` |
-| Pushed up or aside while it rings | rings on, stays in the panel | right | `shade:ringing` |
-| Running call pushed aside | stays | right | `shade:ringing` |
+| Rings for a while, nobody touches it | it stays over the other app | right | `shade:headsup` |
+| Pushed up or aside while it rings | rings on, stays in the panel | right | `shade:panels` |
+| Running call pushed aside | stays | right | `shade:ended` |
 | Phone lies dark and locked | lights up, the page of the call fills it, answered without the code | right | `shade:locked` |
