@@ -46,6 +46,10 @@ export interface Env {
   PAIR_LIFE_MS?: string;
   PAIR_WAIT_MS?: string;
   HAND_MS?: string;
+  CIRCLE_MAX?: string;
+  CIRCLE_WAIT_MS?: string;
+  CIRCLE_FLUSH_MS?: string;
+  CIRCLE_WAKES?: string;
   NO_LIMITS?: string;
   TEST_HOOKS?: string;
   /** What the service says it speaks; only tests of older apps change it. */
@@ -87,6 +91,10 @@ export interface Config {
   pairLifeMs: number;
   pairWaitMs: number;
   handMs: number;
+  circleMax: number;
+  circleWaitMs: number;
+  circleFlushMs: number;
+  circleWakes: number;
   noLimits: boolean;
   testHooks: boolean;
   protocol: number;
@@ -143,6 +151,10 @@ export function loadConfig(env: Env): Config {
     pairLifeMs: num(env.PAIR_LIFE_MS, 300000, 1),
     pairWaitMs: num(env.PAIR_WAIT_MS, 25000, 1),
     handMs: num(env.HAND_MS, 2500, 1), // how long a connected phone may take to confirm before a message is stored for it
+    circleMax: Math.min(1000, Math.floor(num(env.CIRCLE_MAX, 500))), // people in one group; 0: this service knows no circles
+    circleWaitMs: num(env.CIRCLE_WAIT_MS, 5000, 1), // how long a connected phone may take to say that it has a message for many
+    circleFlushMs: num(env.CIRCLE_FLUSH_MS, 5000, 1), // how long the places of phones are collected before they are written down
+    circleWakes: Math.floor(num(env.CIRCLE_WAKES, 1500, 1)), // the allowance of wake-ups of one large group; ten come back each minute
     noLimits: flag(env.NO_LIMITS, false),
     testHooks: flag(env.TEST_HOOKS, false),
     protocol: Math.floor(num(env.PROTOCOL, 1, 1)),

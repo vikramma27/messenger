@@ -7,6 +7,7 @@ goes wrong is repaired. It holds until the app is finished.
 
 | List | What it covers | Cases | Open |
 |---|---|---|---|
+| EDGES-BIGGROUPS.md | groups of up to 500 people | 0 | 0 |
 | EDGES-CALLS.md | calls, notifications, sounds, background, permissions, app lock | 92 | 0 |
 | EDGES-CHAT.md | writing, sending, changing, deleting, search, planned messages, polls | 92 | 0 |
 | EDGES-CHATFILM.md | how a chat moves: sending, arriving, holding, reactions, deleting, pictures, time, sheets | 60 | 0 |

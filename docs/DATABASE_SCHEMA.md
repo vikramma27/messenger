@@ -10,7 +10,7 @@ Two kinds of Durable Object, each with its own SQLite database (`cloud/src/store
 
 - **settings** — keys of the service and counters. Columns: `k`, `v`. Rows: `mac_key`, `housekeep`, `count_day` (the day that is being counted), `blob_bytes` (all files together), `turn_grants` (`YYYY-MM:count`), `sent:<account>` (`day|count` of messages and other writing today, in tenths), `wake_refused` (Google does not take the key)
 - **accounts** — random id, handle, public keys. Columns: `id`, `handle`, `identity_key`, `recovery_key`, `discoverable`, `admin`, `next_device`, `created`
-- **devices** — the phones of an account; the day last in touch, not the time: `seen_day` in UTC (the apps show it), `here_day` in India (the owner's numbers); written once a day. Columns: `account`, `id`, `name`, `auth_key`, `registration_id`, `signed_prekey`, `kyber_prekey`, `token_hash`, `token_expires`, `created`, `seen_day`, `here_day`
+- **devices** — the phones of an account; the day last in touch, not the time: `seen_day` in UTC (the apps show it), `here_day` in India (the owner's numbers); written once a day. Columns: `account`, `id`, `name`, `auth_key`, `registration_id`, `signed_prekey`, `kyber_prekey`, `token_hash`, `token_expires`, `created`, `seen_day`, `here_day`, `can` (1: its app knows circles)
 - **days** — the owner's sums of each day that is over, without any account; kept for two years. Columns: `day` (India's, counted from 1970), `accounts`, `fresh`, `today`, `week`, `month`, `phones`
 - **prekeys** — one list row for each device and kind. Not in the locked backup: a key used once must never come back, the phones bring new ones. Columns: `account`, `device`, `kind`, `data`
 - **messages** — sealed envelopes that wait for a phone; deleted when it confirms or after 30 days. Columns: `account`, `device`, `id`, `sender`, `sender_device`, `guid`, `kind`, `body`, `ts`, `expires`
@@ -21,6 +21,10 @@ Two kinds of Durable Object, each with its own SQLite database (`cloud/src/store
 - **duels** — head-to-head scores, one row for each side and game. Columns: `me`, `other`, `kind`, `won`, `lost`, `drawn`, `past`, `at`. Removed on both sides with either account
 - **wake** — where Google can wake a phone, one row for each device. Columns: `account`, `device`, `address`, `at`. Removed with the device or the account, when Google no longer knows the address, and by `DELETE /v1/wake`.
 - **halves** — for the copy in a person's own cloud: one random half of the lock, given out only for the right code, after ten wrong ones never again. Neither the code nor the recovery key can be worked out from it. At most 3 for each account, the oldest goes. Columns: `id`, `account`, `proof`, `half`, `wrong`, `at`. Removed with the account and by `DELETE /v1/halves`
+- **circles** — a group as far as the service knows it: a number made from its id, who sits in it with which phones, how far each has come. Not in the locked backup: the phones open it again. Columns: `id`, `version`, `roll` (accounts, phones, who may take a seat away), `last`, `places`, `marks` (sealed by the phones: up to when each has read), `wake`, `wave` (wake-ups that go out in portions)
+- **seats** — which circles an account sits in. Columns: `account`, `circle`
+- **casts** — one message for all in a circle, encrypted once; deleted when every phone has it or after 30 days. Columns: `circle`, `id` (its time), `sender`, `sender_device`, `guid`, `body`, `skip` (who does not get it), `parts` (in how many rows its keys lie)
+- **parts** — the sender's key, sealed for each phone that did not have it yet. Columns: `circle`, `id`, `n`, `data`
 - **pairs** — boxes for linking a phone. Columns: `id`, `made`, `new_note`, `old_note`
 - **used_nonces** — login and sign-up numbers already used. Columns: `n`, `exp`
 - **signups** — accounts made today from one internet address (IPv6 as /64), removed after a day or two. Columns: `addr`, `day`, `n`

@@ -12,7 +12,7 @@ import { Rooms, type RoomHost } from "./rooms.ts";
 import {
   DAY_MS, Store, TOKEN_LIFETIME_MS,
   type Delivery, type Envelope, type NewDevice, type Passed, type Prekey,
-  phone,
+  phone, type Mismatch,
 } from "./store.ts";
 import { TurnSource, relayOpen, turnFault, turnGrants } from "./turn.ts";
 import { fault } from "./log.ts";
@@ -20,6 +20,7 @@ import { anyBad, checkAdmin, checkBackupKey, checkTurn } from "./checks.ts";
 import { exportKept, importKept, type Plain } from "./backup.ts";
 import { lock } from "./lock.ts";
 import { migrations } from "./schema.ts";
+import { Circles, type CircleHost } from "./circles.ts";
 import { Waker, readKey } from "./wake.ts";
 import { addressKey, b64, equalBytes, hmacKey, randomId, secretEquals, sha256, unb64url, utf8, verifyP256, importP256 } from "./util.ts";
 
@@ -31,6 +32,7 @@ const PAIR_MAX = 64 << 10;
 const SOCKET_MAX = 512 << 10; // a message sent over the live connection; larger ones come as a request
 const SMALL_MAX = 64 << 10; // everything else a phone says there
 const BLOBS_AT_ONCE = 100;
+const FEW = 50; // up to so many phones a file that went to a circle is counted off, phone by phone
 const HOUSEKEEP_MS = 6 * 3600000;
 const HANDLE_RE = /^[a-z][a-z0-9_]{2,23}$/;
 
@@ -41,6 +43,7 @@ interface Req {
   params: Record<string, string>;
   account: string;
   device: number;
+  can: number; // whether the app on this phone knew circles when it last connected
   who: string; // the address (IPv6: its /64), or the account once signed in
   ip: string;
 }
@@ -67,6 +70,8 @@ interface Att {
   day?: number;
   /** The table this phone has open right now ("" none): its person is "here" at that table. */
   room?: string;
+  /** Circles of which this phone has not been given everything yet; it gets the next page when it has the last one. */
+  behind?: string[];
 }
 
 /** A message on its way to a connected phone, until that phone confirms it. */
@@ -133,11 +138,12 @@ function compile(method: string, pattern: string, perMinute: number, auth: boole
   return { method, pattern, re, names, perMinute, auth, run };
 }
 
-export class Home extends DurableObject<Env> implements RoomHost {
+export class Home extends DurableObject<Env> implements RoomHost, CircleHost {
   readonly cfg: Config;
   readonly store: Store;
   private readonly limiter: Limiter;
   private rooms: Rooms;
+  private readonly circles: Circles;
   private readonly turnSource: TurnSource;
   readonly waker: Waker;
   private readonly routes: Route[];
@@ -161,6 +167,7 @@ export class Home extends DurableObject<Env> implements RoomHost {
     if (this.cfg.testHooks) this.store.clockShift = Number(new TextDecoder().decode(this.store.setting("test_clock") ?? utf8("0")));
     this.limiter = new Limiter(this.cfg.noLimits);
     this.rooms = new Rooms(this);
+    this.circles = new Circles(this);
     this.turnSource = new TurnSource(env, this.cfg, this.store);
     this.waker = new Waker(readKey(env.FCM_KEY), this.store, (p) => ctx.waitUntil(p));
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
@@ -211,6 +218,33 @@ export class Home extends DurableObject<Env> implements RoomHost {
     }
   }
 
+  // ---- CircleHost
+
+  lines(account: string, device: number): WebSocket[] {
+    return this.sockets(`d:${account}:${device}`);
+  }
+
+  tell(ws: WebSocket, text: string): boolean {
+    try {
+      ws.send(text);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  dead(ws: WebSocket): void {
+    this.silent.add(ws);
+  }
+
+  allow(what: string, perMinute: number): boolean {
+    return this.limiter.allow(what, perMinute);
+  }
+
+  caughtUp(ws: WebSocket): void {
+    this.pump(ws);
+  }
+
   // ---- alarm: computer moves, timeouts and upkeep
 
   override async alarm(): Promise<void> {
@@ -222,9 +256,15 @@ export class Home extends DurableObject<Env> implements RoomHost {
     } catch (e) {
       fault("rooms", e);
     }
+    try {
+      this.circles.waves();
+    } catch (e) {
+      fault("waves", e);
+    }
     if (Date.now() >= this.housekeepAt) {
       try {
         this.store.upkeep(this.cfg.blobLifeMs, this.cfg.pairLifeMs);
+        this.circles.upkeep();
         this.rooms.expire();
       } catch (e) {
         fault("upkeep", e);
@@ -232,8 +272,7 @@ export class Home extends DurableObject<Env> implements RoomHost {
       this.housekeepAt = nextUpkeep(Date.now());
       this.store.setSetting("housekeep", utf8(String(this.housekeepAt)));
     }
-    const due = this.rooms.nextDue();
-    this.wantAlarm(due > 0 && due < this.housekeepAt ? due : this.housekeepAt);
+    this.wantAlarm(Math.min(...[this.rooms.nextDue(), this.circles.nextWave(), this.housekeepAt].filter((t) => t > 0)));
   }
 
   // ---- who was in touch today (the owner's numbers)
@@ -354,11 +393,12 @@ export class Home extends DurableObject<Env> implements RoomHost {
         return pathMatched ? json(405, { error: "method_not_allowed" }) : json(404, { error: "not_found" });
       }
       route = found.pattern;
-      const r: Req = { req, url, params, account: "", device: 0, who: addressKey(ip), ip };
+      const r: Req = { req, url, params, account: "", device: 0, can: 0, who: addressKey(ip), ip };
       if (found.auth) {
         const t = await this.authenticate(req.headers.get("Authorization") ?? "", r.who);
         r.account = t.account;
         r.device = t.device;
+        r.can = t.can;
         r.who = t.account;
       }
       if (found.perMinute > 0 && !this.limiter.allow(`${found.pattern}|${r.who}`, found.perMinute)) throw errLimited();
@@ -383,7 +423,7 @@ export class Home extends DurableObject<Env> implements RoomHost {
     return new Fail(500, "internal");
   }
 
-  private async authenticate(header: string, who: string): Promise<{ account: string; device: number }> {
+  private async authenticate(header: string, who: string): Promise<{ account: string; device: number; can: number }> {
     const bearer = header.startsWith("Bearer ") ? header.slice(7) : null;
     if (bearer === null) throw errNoToken();
     const ok = await this.checkToken(bearer);
@@ -395,7 +435,7 @@ export class Home extends DurableObject<Env> implements RoomHost {
   }
 
   /** A token is "<account>.<device>.<secret>": the device row is found by key, and only the secret's hash is stored. */
-  private async checkToken(token: string): Promise<{ account: string; device: number } | null> {
+  private async checkToken(token: string): Promise<{ account: string; device: number; can: number } | null> {
     const parts = token.split(".");
     if (parts.length !== 3) return null;
     const device = Number(parts[1]);
@@ -404,7 +444,7 @@ export class Home extends DurableObject<Env> implements RoomHost {
     if (!row || row.expires <= Date.now()) return null;
     if (!equalBytes(row.hash, await sha256(parts[2]!))) return null;
     if (row.hereDay !== this.store.countedDay()) this.inTouch(parts[0]!, device);
-    return { account: parts[0]!, device };
+    return { account: parts[0]!, device, can: row.can };
   }
 
   private async newSecret(): Promise<{ secret: string; hash: Uint8Array; expires: number }> {
@@ -459,6 +499,9 @@ export class Home extends DurableObject<Env> implements RoomHost {
       auth("GET", "/v1/keys", 60, (r) => this.keyCounts(r)),
       auth("PUT", "/v1/keys", 30, (r) => this.putKeys(r)),
       auth("GET", "/v1/keys/{account}", 120, (r) => this.bundles(r)),
+      auth("POST", "/v1/keys", 30, (r) => this.manyBundles(r)),
+      auth("GET", "/v1/circles/{id}", 120, (r) => json(200, this.circles.see(r.account, r.params.id!))),
+      auth("POST", "/v1/circles/{id}", 60, async (r) => json(200, this.circles.change(r.account, r.params.id!, await readJson(r.req, 256 << 10)))),
 
       auth("POST", "/v1/messages", 1200, (r) => this.sendMessages(r)),
       auth("GET", "/v1/ws", 60, (r) => this.socket(r)),
@@ -644,7 +687,9 @@ export class Home extends DurableObject<Env> implements RoomHost {
     const t = await this.newSecret();
     const id = this.store.tx(() => {
       if (!this.store.useNonce(`l:${nonce}`, exp + 60000)) throw errAuth();
-      return this.store.addDevice(account, device, replace, t.hash, t.expires);
+      const id = this.store.addDevice(account, device, replace, t.hash, t.expires);
+      this.circles.phonesChanged(account);
+      return id;
     });
     if (replace) {
       this.drop(account, 0);
@@ -675,6 +720,7 @@ export class Home extends DurableObject<Env> implements RoomHost {
   private removeAccount(account: string): void {
     this.rooms.leaveAll(account);
     this.dropFiles([...this.store.deleteAccount(account), ...this.store.phonesGone(account)]);
+    this.circles.phonesChanged(account);
     this.drop(account, 0);
   }
 
@@ -698,6 +744,7 @@ export class Home extends DurableObject<Env> implements RoomHost {
     const id = Number(r.params.id);
     if (!/^-?\d+$/.test(r.params.id!) || !Number.isSafeInteger(id)) throw bad("device_id");
     this.store.removeDevice(r.account, id);
+    this.circles.phonesChanged(r.account);
     this.dropFiles(this.store.phonesGone(r.account));
     this.drop(r.account, id);
     return json(200, {});
@@ -765,6 +812,13 @@ export class Home extends DurableObject<Env> implements RoomHost {
     return json(200, this.store.bundles(account, skip, only));
   }
 
+  /** For somebody who begins with many at once, as in a large group: what GET gives for one, without using up one-time keys. */
+  private async manyBundles(r: Req): Promise<Response> {
+    const ids = (await readJson(r.req, 64 << 10)).arr("accounts");
+    if (ids.length === 0 || ids.length > 500 || !ids.every((x) => typeof x === "string" && x.length <= 40)) throw bad("accounts");
+    return json(200, { accounts: this.store.manyBundles([...new Set(ids as string[])], (a, d) => a === r.account && d === r.device) });
+  }
+
   // ---- messages
 
   private async sendMessages(r: Req): Promise<Response> {
@@ -781,18 +835,30 @@ export class Home extends DurableObject<Env> implements RoomHost {
         wake: o.has("wake") ? Math.max(0, Math.min(2, o.int("wake"))) : 1,
       };
     });
-    if (envs.length === 0 || envs.length > MAX_ENVELOPES) throw bad("envelopes");
+    // One copy for all in a circle; the envelopes beside it are for phones with an older app.
+    const cast = q.has("cast") && this.cfg.circleMax > 0 ? this.circles.read(q.obj("cast"), q.str("guid")) : null;
+    if ((envs.length === 0 && !cast) || envs.length > MAX_ENVELOPES) throw bad("envelopes");
     for (const e of envs) {
       if ((e.kind !== "pre" && e.kind !== "msg") || e.body.length === 0 || e.body.length > MAX_BODY || e.guid.length < 8 || e.guid.length > 64 || e.ttl < 0) throw bad("envelope");
     }
     // The same message again while the first request still waits for a phone: its outcome is this one's, too.
     const marks = envs.filter((e) => !e.ephemeral).map((e) => this.store.mark(account, device, e));
     for (let busy; (busy = marks.map((m) => this.underway.get(m)).filter((x) => x !== undefined)).length > 0; ) await Promise.all(busy);
-    const { mismatch, ts, passed } = this.store.enqueue(account, device, envs, {
-      perDay: this.cfg.noLimits ? Infinity : this.cfg.senderPerDay, mailQuota: this.cfg.mailQuotaBytes, mailbox: this.cfg.mailboxLimit, share: this.cfg.mailboxShare, blobs: this.ids(q, "blobs"),
-      live: (to, d) => this.ready(to, d),
+    const perDay = this.cfg.noLimits ? Infinity : this.cfg.senderPerDay;
+    const wide = cast ? this.circles.check(account, device, cast, perDay) : null;
+    // In a large group nobody keeps count of who has a file: it stays its thirty days.
+    const blobs = wide && wide.phones > FEW ? [] : this.ids(q, "blobs");
+    const { mismatch, ts, passed } = envs.length === 0 ? { mismatch: [] as Mismatch[], ts: wide?.known || this.store.stamp(cast ? this.circles.lastOf(cast.circle) : 0), passed: [] as Passed[] } : this.store.enqueue(account, device, envs, {
+      perDay, mailQuota: this.cfg.mailQuotaBytes, mailbox: this.cfg.mailboxLimit, share: this.cfg.mailboxShare, blobs,
+      live: (to, d) => this.ready(to, d), ...(cast ? { wide: true, after: this.circles.lastOf(cast.circle) } : {}),
     });
     if (mismatch.length > 0) throw new Fail(409, "device_mismatch", mismatch);
+    if (cast && wide!.known === 0) {
+      this.circles.put(account, device, cast, ts);
+      if (blobs.length > 0) this.store.addDue(account, blobs, this.circles.audience(cast, account, device).map((k) => phone(k.slice(0, k.lastIndexOf(".")), Number(k.slice(k.lastIndexOf(".") + 1)))));
+      const later = this.circles.spread(account, device, cast, ts);
+      if (later) this.ctx.waitUntil(later);
+    }
     const straight = new Set(passed.map((p) => p.env));
     const wire = (e: Envelope, id?: number): Delivery => ({ ...(id ? { id } : {}), guid: e.guid, from: account, fromDevice: device, kind: e.kind, body: b64(e.body), ts });
     const answers = this.hand(passed, wire);
@@ -850,7 +916,7 @@ export class Home extends DurableObject<Env> implements RoomHost {
   }
 
   /** This line looks open, but what went over it has not been confirmed in time: the phone may be asleep, and nobody was told. */
-  private quiet(ws: WebSocket): boolean {
+  quiet(ws: WebSocket): boolean {
     if (this.silent.has(ws)) return true;
     const att = ws.deserializeAttachment() as Att | null;
     return !!att && att.flight > 0 && !!att.asked && Date.now() - att.asked > this.cfg.handMs;
@@ -918,8 +984,11 @@ export class Home extends DurableObject<Env> implements RoomHost {
     const att: Att = { account: r.account, device: r.device, after: 0, flight: 0, idle: false, day: this.store.countedDay() };
     server.serializeAttachment(att);
     this.waker.came(r.account, r.device);
+    const can = this.cfg.circleMax > 0 && r.url.searchParams.get("can") === "1" ? 1 : 0;
+    if (can !== r.can) this.circles.can(r.account, r.device, can);
     // Whether this service can wake this phone through Google: the phone keeps its own line open until it knows it can.
-    this.send(server, { t: "wake", known: this.waker.works && this.store.wakeAddress(r.account, r.device) !== "" });
+    this.send(server, { t: "wake", known: this.waker.works && this.store.wakeAddress(r.account, r.device) !== "", ...(can ? { circles: this.cfg.circleMax } : {}) });
+    if (can) this.circles.greet(server, r.account, r.device);
     this.pump(server);
     this.rooms.presence(r.account);
     return new Response(null, { status: 101, webSocket: client });
@@ -953,7 +1022,7 @@ export class Home extends DurableObject<Env> implements RoomHost {
         // Nothing to send and nothing on its way, but something counts as waiting: it ran out of time (the signs of an old call).
         // Left there, every new message would be stored first instead of going straight to the phone.
         if (flight === 0 && this.store.waiting(att.account, att.device) > 0) this.store.sweep(att.account, att.device);
-        if (flight === 0 && !idle) {
+        if (flight === 0 && !idle && !att.behind?.length) {
           idle = true;
           if (!this.send(ws, { t: "idle" })) return; // the queue is empty: the app is up to date
         }
@@ -998,6 +1067,15 @@ export class Home extends DurableObject<Env> implements RoomHost {
     if (o.t === "clock") return void this.send(ws, { t: "clock", n: typeof (q as { n?: unknown }).n === "number" ? (q as { n: number }).n : 0 });
     if (o.t === "at") return void this.at(ws, att, q);
     if (o.t === "tell") return void this.tellOver(ws, att, q);
+    if (o.t === "place") {
+      this.silent.delete(ws);
+      return void this.circles.placed(ws, att.account, att.device, (q as { p?: unknown }).p ?? null);
+    }
+    if (o.t === "marks") {
+      const c = (q as { c?: unknown }).c;
+      if (typeof c === "string" && c.length <= 64 && this.limiter.allow(`marks|${att.account}`, 120)) this.send(ws, this.circles.marks(att.account, c));
+      return;
+    }
     if (o.t !== "ack" || !Array.isArray(o.ids)) return;
     const ids = o.ids as unknown[];
     if (ids.length === 0 || ids.length > 4 * PAGE_SIZE || !ids.every((x) => typeof x === "number" && Number.isSafeInteger(x))) return;
@@ -1287,6 +1365,7 @@ export class Home extends DurableObject<Env> implements RoomHost {
         throw new Fail(409, "restore", e instanceof Error ? e.message : "not a backup");
       }
       this.store.forgetMemory();
+      this.circles.forget();
       this.macKey = null;
       return json(200, { restored: counts });
     }
@@ -1300,6 +1379,7 @@ export class Home extends DurableObject<Env> implements RoomHost {
     if (req.method === "POST" && p === "/admin/test/later" && this.cfg.testHooks) { // the daily upkeep as it would be {days} from now
       const now = Date.now() + (await readJson(req, 1 << 10)).int("days") * DAY_MS;
       this.store.upkeep(this.cfg.blobLifeMs, this.cfg.pairLifeMs, now);
+      this.circles.upkeep(now);
       this.rooms.expire(now);
       return json(200, {});
     }
@@ -1322,6 +1402,7 @@ export class Home extends DurableObject<Env> implements RoomHost {
       // As if the object had been evicted: everything that lives only in memory is gone.
       this.limiter.clear();
       this.store.forgetMemory();
+      this.circles.forget();
       this.turnSource.forget();
       this.waker.forgetMemory();
       this.macKey = null;

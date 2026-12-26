@@ -28,6 +28,9 @@ const PIECE = 8192;
 const weight = (e: Envelope): number => STORED * Math.max(1, Math.ceil(e.body.length / PIECE));
 /** Days without any contact are made up for, but never more than this at once. */
 const DAYS_AT_ONCE = 60;
+/** A message for many takes as much of the day as one for each of so many phones, and for each piece of this size. */
+const CAST_PHONES = 25;
+const CAST_PIECE = 65536;
 const TALLY_STEP = 25; // how many messages may be forgotten by the daily count when the object is evicted
 
 interface Tally {
@@ -127,6 +130,10 @@ export interface SendOptions {
   mailbox?: number;
   /** How many of them may be from one sender. */
   share?: number;
+  /** Its time is after this one. */
+  after?: number;
+  /** Others get it in another way (circles.ts): it counts as sent also when nobody here can take it. */
+  wide?: boolean;
   /** Files of this message: they may go once every phone it was sent to has them. */
   blobs?: string[];
   /** Whether this phone is connected and up to date, so the envelope can go straight to it. */
@@ -438,10 +445,10 @@ export class Store {
     this.run("UPDATE devices SET token_hash=?, token_expires=?, seen_day=?, here_day=? WHERE account=? AND id=?", ab(hash), expires, Math.floor(Date.now() / DAY_MS), this.countedDay(), account, device);
   }
 
-  tokenRow(account: string, device: number): { hash: Uint8Array; expires: number; hereDay: number } | undefined {
-    const r = this.one("SELECT token_hash, token_expires, here_day FROM devices WHERE account=? AND id=?", account, device);
+  tokenRow(account: string, device: number): { hash: Uint8Array; expires: number; hereDay: number; can: number } | undefined {
+    const r = this.one("SELECT token_hash, token_expires, here_day, can FROM devices WHERE account=? AND id=?", account, device);
     if (!r || !(r.token_hash instanceof ArrayBuffer)) return undefined;
-    return { hash: new Uint8Array(r.token_hash), expires: int(r.token_expires), hereDay: int(r.here_day) };
+    return { hash: new Uint8Array(r.token_hash), expires: int(r.token_expires), hereDay: int(r.here_day), can: int(r.can) };
   }
 
   // ---- the owner's numbers (numbers.ts)
@@ -603,8 +610,66 @@ export class Store {
     return s.n;
   }
 
-  /** The time of the last message: see enqueue. */
   private lastTs = 0;
+
+  /**
+   * Every message has a time of its own: by it the phones decide which of two changes of a group came first, and two in the same
+   * millisecond had the same one. Each of the two phones then took its own for the first.
+   */
+  stamp(after = 0): number {
+    const ts = (this.lastTs = Math.max(Date.now(), this.lastTs + 1, after + 1));
+    for (const [k, at] of this.recent) {
+      if (at > ts - DEDUPE_WINDOW_MS && this.recent.size <= RECENT_MAX) break; // oldest first
+      this.recent.delete(k);
+    }
+    return ts;
+  }
+
+  // ---- messages for many (circles.ts)
+
+  private castUnits(phones: number, size: number): number {
+    return STORED * Math.max(1, Math.ceil(phones / CAST_PHONES)) * Math.max(1, Math.ceil(size / CAST_PIECE));
+  }
+
+  mayCast(account: string, phones: number, size: number, perDay: number, mailQuota: number): boolean {
+    return this.sentToday(account).n + this.castUnits(phones, size) <= perDay * STORED && this.sql.databaseSize <= mailQuota;
+  }
+
+  castKept(circle: string, account: string, device: number, guid: string, ts: number, phones: number, size: number): void {
+    this.countSent(account, this.sentToday(account), this.castUnits(phones, size));
+    this.recent.set(`${circle}|${account}|${device}|${guid}`, ts);
+  }
+
+  /** When this very message came the first time, or 0. Looked for in the store only when the phone says that it is a repeat. */
+  castKnown(circle: string, account: string, device: number, guid: string, again: boolean): number {
+    const had = this.recent.get(`${circle}|${account}|${device}|${guid}`);
+    if (had !== undefined || !again) return had ?? 0;
+    return int(this.one("SELECT id FROM casts WHERE circle=? AND id>? AND sender=? AND sender_device=? AND guid=? LIMIT 1", circle, Date.now() - DEDUPE_WINDOW_MS, account, device, guid)?.id);
+  }
+
+  /** These phones were told about files of [owner]: the bytes stay until each of them has them. */
+  addDue(owner: string, ids: string[], phones: string[]): void {
+    for (const id of ids) {
+      const r = this.one("SELECT due FROM blobs WHERE id=? AND owner=?", id, owner);
+      if (r) this.run("UPDATE blobs SET due=? WHERE id=?", [...new Set([...words(str(r.due)), ...phones])].join(" "), id);
+    }
+  }
+
+  /** The keys of many accounts at once, to begin a session with each of their phones. The one-time keys stay: the lasting ones serve, so nothing is written. */
+  manyBundles(accounts: string[], skip: (account: string, device: number) => boolean): Record<string, { identityKey: string; devices: unknown[] }> {
+    const out: Record<string, { identityKey: string; devices: unknown[] }> = {};
+    for (const a of accounts) {
+      const r = this.one("SELECT identity_key FROM accounts WHERE id=?", a);
+      if (!r) continue;
+      out[a] = {
+        identityKey: b64(bytes(r.identity_key)),
+        devices: this.all("SELECT id,registration_id,signed_prekey,kyber_prekey FROM devices WHERE account=? ORDER BY id", a).filter((d) => !skip(a, int(d.id))).map((d) => ({
+          device: int(d.id), registrationId: int(d.registration_id), signedPreKey: JSON.parse(str(d.signed_prekey)), kyberPreKey: JSON.parse(str(d.kyber_prekey)),
+        })),
+      };
+    }
+    return out;
+  }
 
   /** Ids grow with time, so no index is needed to keep a queue in order and ids are never reused. */
   private nextMessageId(account: string, device: number): number {
@@ -654,10 +719,8 @@ export class Store {
    * and gives the ones that were not confirmed to keep().
    */
   enqueue(sender: string, senderDevice: number, envs: Envelope[], opt: SendOptions = {}): { mismatch: Mismatch[]; ts: number; passed: Passed[] } {
-    const { perDay = Infinity, mailQuota = Infinity, mailbox = Infinity, share = Infinity, blobs = [], live = () => false } = opt;
-    // Every message has a time of its own: by it the phones decide which of two changes of a group came first, and two in the same
-    // millisecond had the same one. Each of the two phones then took its own for the first.
-    const ts = (this.lastTs = Math.max(Date.now(), this.lastTs + 1));
+    const { perDay = Infinity, mailQuota = Infinity, mailbox = Infinity, share = Infinity, blobs = [], live = () => false, after = 0, wide = false } = opt;
+    const ts = this.stamp(after);
     const added = new Map<string, number>();
     const passed: Passed[] = [];
     const taken: Envelope[] = [];
@@ -665,10 +728,6 @@ export class Store {
     const reached = new Set<string>(); // the accounts of which at least one phone gets it, or has it already
     let units = 0; // what the stored ones take of the sender's day
     const mis: Mismatch[] = [];
-    for (const [k, at] of this.recent) {
-      if (at > ts - DEDUPE_WINDOW_MS && this.recent.size <= RECENT_MAX) break; // oldest first
-      this.recent.delete(k);
-    }
     try {
       this.tx(() => {
         const order: string[] = [];
@@ -729,11 +788,8 @@ export class Store {
         // Nobody but perhaps a phone of the sender would get it: then it is not sent, and the sender hears so.
         const to = [...new Set(envs.filter((e) => !e.ephemeral).map((e) => e.to))];
         const others = to.filter((x) => x !== sender);
-        if (to.length > 0 && !(others.length > 0 ? others : to).some((x) => reached.has(x))) throw errFull();
-        if (taken.length > 0) for (const id of blobs) {
-          const r = this.one("SELECT due FROM blobs WHERE id=? AND owner=?", id, sender);
-          if (r) this.run("UPDATE blobs SET due=? WHERE id=?", [...new Set([...words(str(r.due)), ...taken.map((e) => phone(e.to, e.device))])].join(" "), id);
-        }
+        if (!wide && to.length > 0 && !(others.length > 0 ? others : to).some((x) => reached.has(x))) throw errFull();
+        if (taken.length > 0) this.addDue(sender, blobs, taken.map((e) => phone(e.to, e.device)));
       });
     } catch (e) {
       if (e instanceof Rollback) return { mismatch: mis, ts, passed: [] };
@@ -1061,12 +1117,13 @@ export class Store {
     this.shares.clear();
   }
 
-  stats(): { accounts: number; devices: number; queued: number; blobs: number; blobBytes: number; rooms: number } {
+  stats(): { accounts: number; devices: number; queued: number; casts: number; circles: number; blobs: number; blobBytes: number; rooms: number } {
     const r = this.one(
       `SELECT (SELECT COUNT(*) FROM accounts) AS a, (SELECT COUNT(*) FROM devices) AS d, (SELECT COUNT(*) FROM messages) AS m,
+        (SELECT COUNT(*) FROM casts) AS k, (SELECT COUNT(*) FROM circles) AS c,
         (SELECT COUNT(*) FROM blobs) AS b, (SELECT COUNT(*) FROM rooms) AS r`,
     )!;
-    return { accounts: int(r.a), devices: int(r.d), queued: int(r.m), blobs: int(r.b), blobBytes: this.blobBytes(), rooms: int(r.r) };
+    return { accounts: int(r.a), devices: int(r.d), queued: int(r.m), casts: int(r.k), circles: int(r.c), blobs: int(r.b), blobBytes: this.blobBytes(), rooms: int(r.r) };
   }
 
   listAccounts(): { accountId: string; handle: string; admin: boolean; created: number; devices: number }[] {
