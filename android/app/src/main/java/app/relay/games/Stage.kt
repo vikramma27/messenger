@@ -404,12 +404,12 @@ private fun Chip(p: SeatChip, accounts: List<String>, reel: Reel?, face: Dp, mod
             // Smaller rather than cut; where even that is not enough the end stays: "Computer 4" and "Computer 5" must not look the same.
             Whole(p.name, Type.labelSmall, dots = if (narrow) TextOverflow.MiddleEllipsis else TextOverflow.Ellipsis)
             val pts = p.points
-            val both = pts != null && !slim && p.rest != p.note // "owes 1" stands beside the way to the goal; "Left" stands alone
-            if (pts == null || tally == null || p.rest.isNotEmpty() && !both) Say(p.rest.ifEmpty { " " }, Type.meta, color = c.text2, lines = 1)
+            val both = pts != null && !slim && p.rest != p.note && LocalDensity.current.fontScale <= 1.3f // "owes 1" stands beside the way to the goal; "Left" stands alone, and so does everything in large letters
+            if (pts == null || tally == null || p.rest.isNotEmpty() && !both) Whole(p.rest.ifEmpty { " " }, Type.meta, color = c.text2, least = if (LocalDensity.current.fontScale > 1.3f) 0.5f else 0.92f)
             else Row(Modifier.fillMaxWidth().height(lineHigh(Type.meta)), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
                 if (slim) Mark(p.seat, 12.dp)
                 ScoreWay(pts, tally, most, color, Modifier.weight(1f).height(if (digit > 30.dp) 13.dp else 10.dp))
-                if (p.rest.isNotEmpty()) Say(p.rest, Type.meta, color = c.text2, lines = 1)
+                if (p.rest.isNotEmpty()) Whole(p.rest, Type.meta, color = c.text2, least = 0.92f)
             }
         }
         if (p.points != null && tally != null) ScoreNumber(p.points, tally, color, digit, Modifier.onGloballyPositioned { flights?.posts?.put(p.seat, it) })

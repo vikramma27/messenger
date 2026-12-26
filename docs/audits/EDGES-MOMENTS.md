@@ -47,6 +47,7 @@ are in `MomentsTest`; the clock itself is in `RingTest`, the free board after th
 | Beadfall counts no points | the longest line that can still become four is the way | theLongestLineThatCanStillBecomeFour |
 | Six seats on the smallest phone | everybody has a number | sixSeatsOnTheSmallestPhone |
 | The largest text | number and name have room | theScoreWithTheLargestText |
+| The smallest phone with the largest letters (the line under the names was cut) | every word and number in a place is whole | thePlacesAreWholeOnTheSmallestPhoneWithTheLargestLetters |
 | In a call the places are the faces | number and sign stand on the pictures | theScoreInTheRoomOfACall |
 | Nobody does anything | no frame is drawn, also not for the gold of a seat before its victory | atRestNoFrameIsDrawn |
 

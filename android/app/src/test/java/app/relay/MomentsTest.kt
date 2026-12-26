@@ -17,9 +17,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -218,7 +220,8 @@ class MomentsTest {
     /** Starts the clock with [left] ms on it; afterwards [to] waits until so much is left. */
     private var at = 0L
     private fun start(left: Long, mine: Boolean = true, total: Long = 30_000) { on.clock = ClockNow(total, left, mine, if (mine) "You" else "Contact"); rule.waitForIdle(); rule.mainClock.advanceTimeByFrame(); rule.waitForIdle(); at = left }
-    private fun to(left: Long) { pass(at - left); at = left }
+    /** Without movement the clock ticks by waiting, not by frames: a leap over several seconds would hide the ticks until its end, so it goes step by step, as a phone does. */
+    private fun to(left: Long) { if (on.still) while (at - left > 16) { pass(16); at -= 16 }; pass(at - left); at = left }
 
     private val film = listOf(
         "1-thread" to 7_000L, "2-heart" to 4_940L, "3-falls" to 2_930L, "4-three" to 3_000L - lands(3) - 40, "5-two" to 2_000L - lands(2) - 40, "6-one" to 1_000L - lands(1) - 40,
@@ -516,6 +519,22 @@ class MomentsTest {
         on.letters = 1.6f; pass(500); shot("b-six-small-large")
     }
 
+    /** Coordinator, 26 December: "on 320 x 568 dp with letters at 200 % the line under the names is cut". Nothing in a place is cut there, and every number is whole. */
+    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun thePlacesAreWholeOnTheSmallestPhoneWithTheLargestLetters() {
+        on.letters = 2f; begin(); val wrong = ArrayList<String>()
+        val rosewood = byName.getValue("rosewood"); val g = rosewood.game!!
+        val owing = rosewood.copy(game = JsonObject(g + ("players" to JsonArray(g.getValue("players").jsonArray.mapIndexed { i, p -> if (i == 0) p else JsonObject(p.jsonObject + ("owes" to JsonPrimitive(1))) }))))
+        for ((name, t) in listOf("rosewood" to rosewood, "rosewood-owes" to owing, "rosewood-four" to rose("four").after.let { it.copy(seats = it.seats.orEmpty().mapIndexed { i, s -> s.copy(account = "a$i", online = true) }) }, "homeward" to homes(3, 1, 0, 2), "fourwords" to byName.getValue("fourwords"), "hemline" to patches(12, 8), "twofold" to pairs(3, 4), "beadfall" to byName.getValue("beadfall"))) {
+            sit(t); shot("b-largest-$name"); val room = rule.onNodeWithTag("stage", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            for (n in rule.onAllNodes(hasAnyAncestor(hasTestTag("seats")) and SemanticsMatcher("words") { SemanticsActions.GetTextLayoutResult in it.config }, true).fetchSemanticsNodes(false)) {
+                val said = n.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString { it.text }; val laid = ArrayList<androidx.compose.ui.text.TextLayoutResult>().also { n.config[SemanticsActions.GetTextLayoutResult].action?.invoke(it) }.firstOrNull() ?: continue
+                if ((0 until laid.lineCount).any { laid.isLineEllipsized(it) }) wrong += "$name: \"$said\" is cut"
+            }
+            for (n in rule.onAllNodes(hasTestTag("score"), useUnmergedTree = true).fetchSemanticsNodes(false)) if (n.boundsInRoot.width < n.size.width - 1 || n.boundsInRoot.height < n.size.height - 1 || n.boundsInRoot.right > room.right) wrong += "$name: a number is cut: ${n.boundsInRoot} of ${n.size}"
+        }
+        assertEquals(emptyList<String>(), wrong)
+    }
+
     /** A second touch during the end, and one long after it: the result stands, and "Play again" is not pressed by it. */
     @Test fun twoTouchesDoNotPressWhatComesAfter() {
         begin(); finish(ends.toMap().getValue("boxes-won")); pass(300)
@@ -533,7 +552,7 @@ class MomentsTest {
 
     /** What the scene needs and the table does not say: then there is no scene, and nothing falls over. */
     @Test fun aTableWithoutAResultHasNoScene() {
-        val t = ends.toMap().getValue("boxes-won"); assertEquals(null, endingOf(t.copy(game = null), on.names)); assertEquals(null, endingOf(t.copy(game = JsonObject(t.game!! - "result")), on.names)); assertEquals(null, endingOf(t.copy(game = JsonObject(t.game!! - "players")), on.names)); assertEquals(null, endingOf(t.copy(kind = "another"), on.names))
+        val t = ends.toMap().getValue("boxes-won"); assertEquals(null, endingOf(t.copy(game = null), on.names)); assertEquals(null, endingOf(t.copy(game = JsonObject(t.game!! - "result")), on.names)); assertEquals(null, endingOf(t.copy(game = JsonObject(t.game!! - "players")), on.names)); assertEquals(null, endingOf(t.copy(plays = "another"), on.names))
         for ((name, x) in ends) endingOf(x.copy(game = JsonObject(x.game!! - "edges" - "boxes" - "cells" - "cloths" - "gold" - "lying")), on.names).let { assertTrue(name, it != null) }
     }
 }
