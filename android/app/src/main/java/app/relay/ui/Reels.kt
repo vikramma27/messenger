@@ -61,6 +61,9 @@ import kotlinx.coroutines.withContext
 import java.io.InputStream
 import java.nio.channels.Channels
 
+/** With the whole year: "December 26" would be a day. */
+private fun month(at: Long) = java.text.SimpleDateFormat("LLLL yyyy", java.util.Locale.getDefault()).format(java.util.Date(at))
+
 /** What a recording is called: the person's own name for it, else who it was. */
 internal val Recording.shown get() = name.ifEmpty { title }
 /** Every ordinary file outside is called after its time only, as the sealed one is. */
@@ -68,7 +71,7 @@ internal fun Recording.outside() = "Call " + file.removeSuffix(app.relay.record.
 internal val Recording.mime get() = if (video) "video/mp4" else "audio/mp4"
 /** The recording as an ordinary file, unsealed while it is read; nothing readable is left on this phone by it. */
 internal fun Acts.plain(r: Recording): InputStream = Channels.newInputStream(Mp4(graph.tape.open(r) ?: throw java.io.IOException("shut")))
-internal const val PLAIN = "Then everybody who has the file or this phone can open it."
+internal const val PLAIN = "An ordinary file is not locked: everybody who has it, or this phone, can open it."
 
 /** Saves recordings as ordinary files where the person chooses. */
 @Composable
@@ -159,7 +162,7 @@ fun ReelsPage(chat: String?) {
                 done.isEmpty() -> item("none") { Empty(if (running != null) "Recording now" else "No recordings yet", "A call you record is kept here, wound up on its own bobbin. Only this phone has it.", Modifier.heightIn(max = placeHigh(560.dp)), action = "Choose what to record", second = "Find older recordings", onSecond = { find() }, scene = Bare.SPOOL) { nav.go(Page.Settings("recording")) } }
                 list.isEmpty() -> item("nothing") { Empty(if (starred && words.isNullOrBlank()) "No stars yet" else "Nothing found", if (starred && words.isNullOrBlank()) "A recording with a star stays, whatever is cleared after 30 or 90 days." else "Names and notes were searched.", Modifier.heightIn(max = placeHigh(460.dp)), scene = Bare.LENS) }
                 else -> {
-                    val groups = if (people && chat == null) list.groupBy { it.title }.toSortedMap(String.CASE_INSENSITIVE_ORDER).toList() else list.groupBy { worded(it.startedAt, "yMMMM") }.toList()
+                    val groups = if (people && chat == null) list.groupBy { it.title }.toSortedMap(String.CASE_INSENSITIVE_ORDER).toList() else list.groupBy { month(it.startedAt) }.toList()
                     var before = 0
                     groups.forEach { (head, rows) ->
                         item("head/$head") { Section(head) }
@@ -185,9 +188,11 @@ private fun ReelLine(r: Recording, picked: Boolean, come: () -> Float, onLong: (
 ) {
     val c = LocalContext.current; val big = LocalDensity.current.fontScale > 1.3f
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-        Say(r.shown, Type.titleSmall, Modifier.weight(1f, false), Ui.c.text, 1)
-        if (r.star) Glyph(R.drawable.ic_star_fill, size = 16.dp, tint = Ui.c.warn, label = "Starred")
-        if (!big) { Box(Modifier.weight(0.01f)); Say(moment(c, r.startedAt), Type.caption, color = Ui.c.text2, lines = 1) }
+        Row(Modifier.weight(1f), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            Say(r.shown, Type.titleSmall, Modifier.weight(1f, false), Ui.c.text, if (big) 2 else 1)
+            if (r.star) Glyph(R.drawable.ic_star_fill, size = 16.dp, tint = Ui.c.warn, label = "Starred")
+        }
+        if (!big) Say(moment(c, r.startedAt), Type.caption, color = Ui.c.text2, lines = 1)
     }
     val gone = r.state == RecordingState.GONE
     BoxWithConstraints(Modifier.fillMaxWidth()) {

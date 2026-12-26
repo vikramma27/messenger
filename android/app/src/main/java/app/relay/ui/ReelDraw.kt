@@ -60,21 +60,21 @@ internal fun BobbinPicture(wave: String, theirs: Color, full: Float, modifier: M
     })
 }
 
-/** The yarn of a stretch of the call: in the dye of whoever is loudest, as thick as they were loud, thin and grey where nobody spoke. */
+/** The yarn of a stretch of the call, twisted like the thread on the bobbins: in the dye of whoever is loudest, as thick as they were loud, a single grey thread where nobody spoke. [slots]: which quarters of a second, [step]: how wide [per] of them are. */
 internal fun DrawScope.yarn(loud: Loud, dyes: List<Color>, slots: IntRange, per: Int, step: Float, y: Float, most: Float, quiet: Color) {
     fun volume(s: Int): Float { var m = 0; for (k in s until s + per) { val l = loud.leads(k); if (l >= 0) m = maxOf(m, loud.at(l, k)) }; return if (m < Loud.SPOKEN) 0f else (m - Loud.SPOKEN + 24) / (151f - Loud.SPOKEN) }
     fun lead(s: Int): Int { val n = IntArray(dyes.size); for (k in s until s + per) { val l = loud.leads(k); if (l in n.indices) n[l] += loud.at(l, k) }; val i = n.indices.maxByOrNull { n[it] } ?: -1; return if (i >= 0 && n[i] > 0) i else -1 }
-    val thin = 2.dp.toPx(); var was = -1
-    for ((i, s) in (slots step per).withIndex()) {
-        val x = i * step; val v = volume(s); val who = lead(s); val dye = if (who < 0) quiet else dyes[who]
-        val wide = thin + (most - thin) * (v * 0.7f + (volume(s - per) + volume(s + per)) * 0.15f)
-        drawLine(if (who < 0) quiet else lerp(dye, Color.Black, 0.12f), Offset(x, y), Offset(x + step, y), if (who < 0) thin else wide, StrokeCap.Round)
-        if (who >= 0) { // the two strands of which it is spun
-            val turns = maxOf(1, (step / (5.dp.toPx())).toInt()); val g = step / turns
-            for (k in 0 until turns) { val a = x + k * g; drawLine(lerp(dye, Color.White, 0.22f), Offset(a + g * 0.1f, y + wide * 0.32f), Offset(a + g * 0.9f, y - wide * 0.32f), minOf(g * 0.42f, wide * 0.3f), StrokeCap.Round) }
-            if (was >= 0 && was != who) drawCircle(lerp(dye, Color.White, 0.5f), 1.6.dp.toPx(), Offset(x, y)) // where one takes over from the other
-        }
-        was = who
+    val count = (slots.last - slots.first) / per + 1; val long = count * step; val thin = 2.dp.toPx()
+    val turns = maxOf(1, (long / (most * 0.2f).coerceIn(3.dp.toPx(), 7.dp.toPx())).toInt()); val gap = long / turns
+    // between two values the thread grows and thins evenly, also over the edge to the next piece of it
+    fun thick(x: Float): Float { val at = x / step - 0.5f; val i = kotlin.math.floor(at).toInt(); val u = at - i; val a = volume(slots.first + i * per); val b = volume(slots.first + (i + 1) * per); return a + (b - a) * u }
+    drawLine(quiet, Offset(0f, y), Offset(long, y), thin)
+    for (k in 0 until turns) {
+        val x = (k + 0.5f) * gap; val i = (x / step).toInt().coerceIn(0, count - 1); val who = lead(slots.first + i * per); if (who < 0) continue
+        val dye = dyes[who]; val half = (thin + (most - thin) * thick(x)) / 2; val lean = minOf(gap * 0.75f, half * 0.6f); val from = Offset(x - lean, y + half - gap * 0.4f); val to = Offset(x + lean, y - half + gap * 0.4f)
+        drawLine(lerp(dye, Color.Black, 0.3f), from + Offset(gap * 0.14f, 0f), to + Offset(gap * 0.14f, 0f), gap * 1.02f, StrokeCap.Round)
+        drawLine(dye, from, to, gap * 0.82f, StrokeCap.Round)
+        drawLine(lerp(dye, Color.White, 0.35f), from + (to - from) * 0.58f, from + (to - from) * 0.88f, gap * 0.2f, StrokeCap.Round)
     }
 }
 

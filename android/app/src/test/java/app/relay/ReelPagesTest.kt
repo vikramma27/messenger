@@ -107,7 +107,7 @@ class ReelPagesTest {
         (before - rows().toSet()).forEach { assertFalse(File(it.uri).exists()) }
     }
 
-    @Test fun nothingLeavesTheEncryptionWithoutAWord() { val r = fill()[1]; play(r); rule.tap("More"); rule.tap("Save as ordinary file"); rule.see("Then everybody who has the file or this phone can open it."); rule.shot("reel-leave"); rule.tap("Cancel"); rule.gone("Leave the encryption?") }
+    @Test fun nothingLeavesTheEncryptionWithoutAWord() { val r = fill()[1]; play(r); rule.tap("More"); rule.tap("Save as ordinary file"); rule.see("everybody who has it, or this phone, can open it"); rule.shot("reel-leave"); rule.tap("Cancel"); rule.gone("Leave the encryption?") }
 
     @Test fun thePlayerOfAVoiceCall() {
         val r = fill()[2]; val p = play(r); rule.see("Plans for the garden"); rule.see("The bench goes under the tree"); both("reel-play"); assertEquals(emptyList<String>(), rule.stumbles())
@@ -125,7 +125,7 @@ class ReelPagesTest {
 
     @Test fun thePlayerOfAVideoCall() { val r = fill()[0]; play(r); rule.see("Large picture"); both("reel-film"); rule.tap("Large picture"); rule.see("Back"); rule.shot("reel-large"); assertEquals(emptyList<String>(), rule.stumbles()) }
     @Test fun oneThatWasCutOffSaysSo() { val r = fill()[3]; play(r); rule.see("The app ended during this call"); rule.shot("reel-torn") }
-    @Test fun aFileThatIsGoneSaysSo() { val r = fill()[1]; File(r.uri).delete(); rule.runOnUiThread { nav.go(Page.Recorded(r.id)) }; rule.see("no longer in its folder"); rule.shot("reel-gone"); assertEquals(RecordingState.GONE, rows().single { it.id == r.id }.state) }
+    @Test fun aFileThatIsGoneSaysSo() { val r = fill()[1]; File(r.uri).delete(); rule.runOnUiThread { nav.go(Page.Recorded(r.id)) }; rule.see("no longer in its folder"); rule.shot("reel-gone"); rule.see("Take it off the list"); assertEquals(RecordingState.GONE, rows().single { it.id == r.id }.state) }
 
     @Test fun whoeverSwitchesItOnReadsTheCardOnce() {
         rule.runOnUiThread { nav.go(Page.Settings("recording")) }; rule.see("VOICE CALLS"); both("reel-choices"); rule.tap("Every call"); rule.shot("reel-card"); assertEquals("not before the card was read", Recorded.NEVER, e.settings.value.recordVoice)

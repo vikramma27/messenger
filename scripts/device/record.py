@@ -96,7 +96,7 @@ def heard(p):
     return out
 def file(name='saved', least=0.8):
     """Saved as an ordinary file through Android's own page, taken off the phone and measured with a tool that is not ours."""
-    openit(); tap('More', exact=True); tap('Save as ordinary file'); see('Then everybody'); emu.shot('rec-warning'); tap('Go on', exact=True); time.sleep(3); emu.shot('rec-save'); tap('SAVE' if find('SAVE', exact=True) else 'Save', exact=True); see('Saved', 40)
+    openit(); tap('More', exact=True); tap('Save as ordinary file'); see('An ordinary file is not locked'); emu.shot('rec-warning'); tap('Go on', exact=True); time.sleep(3); emu.shot('rec-save'); tap('SAVE' if find('SAVE', exact=True) else 'Save', exact=True); see('Saved', 40)
     f = [l for l in sh('ls -t /sdcard/Download').splitlines() if l.startswith('Call ')][0]; p = f'{emu.OUT}{name}{os.path.splitext(f)[1]}'; emu.adb('pull', f'/sdcard/Download/{f}', p, t=300); print('ordinary file:', f, os.path.getsize(p), flush=True)
     info = json.loads(subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration,size:stream=codec_name,width,height,avg_frame_rate,nb_frames,duration', '-of', 'json', p], capture_output=True, check=True, text=True).stdout); print('FILE', name, json.dumps(info), flush=True)
     broken = subprocess.run(['ffmpeg', '-v', 'error', '-i', p, '-f', 'null', '-'], capture_output=True, text=True).stderr; assert not broken.strip(), broken[:500]

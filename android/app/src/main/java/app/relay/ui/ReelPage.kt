@@ -59,6 +59,7 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -102,14 +103,14 @@ fun ReelPage(id: String) {
     if (o != null && r.video && (large || lying || pip)) { LargeFilm(o, r, pip, large, { large = false; if (lying) nav.back() }); return }
     PlaceStage(r.shown, dyeOf(r.chat), Figure.Mark(r.chat), onBack = { nav.back() }, note = "${dayAndTime(c, r.startedAt)} \u00b7 ${length(r.millis)}", woven = true, actions = {
         IconBtn(if (r.star) R.drawable.ic_star_fill else R.drawable.ic_star, if (r.star) "Take the star away" else "Star", tint = Ui.c.text) { a.run { graph.tape.change(id) { it.copy(star = !it.star) } } }
-        Menu(listOf(MenuItem("Name and note", R.drawable.ic_edit) { edit = true }, MenuItem("Share", R.drawable.ic_share) { out = { a.share(c, listOf(r)) } }, MenuItem("Save as ordinary file", R.drawable.ic_save) { out = { save(listOf(r)) } }, MenuItem("Delete", R.drawable.ic_delete, true) { kill = true }), tint = Ui.c.text)
+        Menu(listOf(MenuItem("Name and note", R.drawable.ic_edit) { edit = true }) + (if (trouble != null) emptyList() else listOf(MenuItem("Share", R.drawable.ic_share) { out = { a.share(c, listOf(r)) } }, MenuItem("Save as ordinary file", R.drawable.ic_save) { out = { save(listOf(r)) } })) + listOf(MenuItem("Delete", R.drawable.ic_delete, true) { kill = true }), tint = Ui.c.text)
     }) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val half = maxWidth > 700.dp || lying
             @Composable fun top(m: Modifier) = Box(m, Alignment.Center) { when {
-                trouble != null -> Column(Modifier.padding(24.dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) { Glyph(R.drawable.ic_error, size = 40.dp, tint = Ui.c.warn); Say(trouble!!, align = TextAlign.Center) }
+                trouble != null -> Column(Modifier.padding(24.dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) { Glyph(R.drawable.ic_error, size = 40.dp, tint = Ui.c.warn); Say(trouble!!, align = TextAlign.Center); if (r.state == RecordingState.GONE) Button("Take it off the list", Modifier.widthIn(max = 420.dp), Btn.OUTLINE) { nav.back(); a.run { graph.tape.delete(r) } } }
                 o == null -> Spinner(40.dp)
-                r.video -> Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).heightIn(max = this@BoxWithConstraints.maxHeight * 0.5f).clip(Shape.l).background(Color.Black), Alignment.Center) {
+                r.video -> Box(Modifier.padding(horizontal = 16.dp).heightIn(max = if (half) this@BoxWithConstraints.maxHeight * 0.8f else (this@BoxWithConstraints.maxHeight * 0.38f).coerceAtLeast(150.dp)).clip(Shape.l).background(Color.Black), Alignment.Center) {
                     Film(o.play, Modifier.aspectRatio(o.play.aspect.coerceIn(0.4f, 3f)))
                     Box(Modifier.align(Alignment.BottomEnd).padding(6.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.45f))) { PlayGlyph(Drawn.FULL, "Large picture", false) { large = true } }
                 }
@@ -126,7 +127,7 @@ fun ReelPage(id: String) {
                     if (harm) Say("A part of this file was changed or is damaged. It stays silent there.", Type.bodySmall, Modifier.padding(horizontal = 20.dp), Ui.c.warn, align = TextAlign.Center)
                 }
                 if (r.torn) Say("The app ended during this call. Everything up to then is here.", Type.bodySmall, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), Ui.c.text2, align = TextAlign.Center)
-                if (r.name.isNotEmpty() || r.note.isNotEmpty()) Card(Modifier.padding(top = 10.dp)) { Item(if (r.name.isNotEmpty()) "With ${r.title}" else "Note", r.note.ifEmpty { null }, R.drawable.ic_sticky_note_2) { edit = true } }
+                if (r.name.isNotEmpty() || r.note.isNotEmpty()) Card(Modifier.padding(top = 10.dp)) { Item(r.name.ifEmpty { "Note" }, listOfNotNull(if (r.name.isNotEmpty()) "With ${r.title}" else null, r.note.ifEmpty { null }).joinToString("\n"), R.drawable.ic_sticky_note_2) { edit = true } }
             }
             if (half) Row(Modifier.fillMaxSize().padding(top = HEM_ROOM)) { top(Modifier.weight(1f).fillMaxHeight()); below(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).safeBottom()) }
             else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = HEM_ROOM, bottom = 24.dp).safeBottom(), Arrangement.spacedBy(16.dp)) { top(Modifier.fillMaxWidth().heightIn(min = 150.dp)); below(Modifier.fillMaxWidth()) }
@@ -307,7 +308,7 @@ private fun Keys(o: Listen.Open, listen: Listen) {
         }
         Jump("10", "Forward 10 seconds", true) { p.skip(10_000) }
     }
-    FlowRow(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+    FlowRow(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Arrangement.spacedBy(8.dp)) {
         listOf(1f, 1.5f, 2f).forEach { x -> Chip(speedWord(x), p.speed == x) { p.speed(x) } }
         Chip("Skip silence", listen.brisk) { listen.brisk = !listen.brisk }
     }
@@ -321,5 +322,7 @@ private fun Jump(words: String, says: String, on: Boolean, act: () -> Unit) = Bo
         drawArc(ink, if (on) -60f else 240f, 300f * way, false, Offset(center.x - r, center.y - r), androidx.compose.ui.geometry.Size(2 * r, 2 * r), style = Stroke(w, cap = StrokeCap.Round))
         val tip = Offset(center.x + way * r * 0.5f, center.y - r * 0.866f); drawLine(ink, tip, tip + Offset(way * -1f * 5.dp.toPx(), -4.dp.toPx()), w, StrokeCap.Round); drawLine(ink, tip, tip + Offset(way * -3f.dp.toPx(), 5.dp.toPx()), w, StrokeCap.Round)
     }
-    Say(words, Type.captionBold, Modifier.clearAndSetSemantics { }, ink)
+    // part of the drawing: it stays inside its loop, however large the letters of this phone are
+    val fit = Type.captionBold.run { copy(fontSize = fontSize / LocalDensity.current.fontScale, lineHeight = lineHeight / LocalDensity.current.fontScale) }
+    Say(words, fit, Modifier.clearAndSetSemantics { }, ink)
 }
