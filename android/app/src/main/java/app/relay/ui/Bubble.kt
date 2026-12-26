@@ -620,7 +620,8 @@ private fun Pictures(x: MessageItem, all: List<FileRow>, t: Thread, bare: Boolea
         if (f.state != FileState.READY || busy) Box(Modifier.size(56.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.5f)), Alignment.Center) { Loading(f, busy) }
         if (busy) Stop(x.message.guid) // a cross over the share: takes it back while it has not left this phone
         val word = when (f.state) { FileState.ASKED -> FILE_ASKED; FileState.GONE -> FILE_GONE; else -> null }
-        if (word != null && all.size < 3) Text(word, Modifier.align(Alignment.BottomCenter).padding(8.dp, 8.dp, 8.dp, 36.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 10.dp, vertical = 4.dp).clearAndSetSemantics { }, color = Color.White, style = Type.meta)
+        if (word != null && all.size < 3 && !LocalActs.current.engine.straight.far(f.size)) Text(word, Modifier.align(Alignment.BottomCenter).padding(8.dp, 8.dp, 8.dp, 36.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 10.dp, vertical = 4.dp).clearAndSetSemantics { }, color = Color.White, style = Type.meta)
+        if (!busy && all.size < 3) FarLine(x.message, f, Color.White, Modifier.align(Alignment.BottomStart).padding(8.dp, 8.dp, 8.dp, if (bare) 40.dp else 8.dp).clip(Shape.l).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 12.dp))
         if (f.state == FileState.READY && !busy && f.kind == FileKind.VIDEO) Box(Modifier.size(52.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.5f)), Alignment.Center) { Glyph(R.drawable.ic_play_arrow, tint = Color.White, label = "Play") }
         if (f.kind == FileKind.VIDEO) Text(length(f.millis), Modifier.align(Alignment.TopStart).padding(8.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.5f)).padding(horizontal = 8.dp, vertical = 2.dp), color = Color.White, style = Type.meta)
         if (i == 3 && all.size > 4) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)), Alignment.Center) { Text("+${all.size - 4}", color = Color.White, style = Type.headline) }
@@ -656,7 +657,8 @@ private fun FilePiece(x: MessageItem, f: FileRow, t: Thread, time: (@Composable 
         }
         Column(Modifier.weight(1f)) {
             Say(f.name.ifEmpty { "Document" }, Type.titleSmall, lines = 2)
-            Timed(time) { Say(listOf(f.name.substringAfterLast('.', "").uppercase(), size(c, f.size), when (f.state) { FileState.ASKED -> FILE_ASKED; FileState.GONE -> FILE_GONE; else -> "" }).filter { it.isNotEmpty() }.joinToString(" · "), Type.bodySmall, color = if (mine) Ui.c.bubbleOutMeta else Ui.c.text2) }
+            Timed(time) { Say(listOf(f.name.substringAfterLast('.', "").uppercase(), size(c, f.size), when (f.state) { FileState.ASKED -> if (LocalActs.current.engine.straight.far(f.size)) "" else FILE_ASKED; FileState.GONE -> FILE_GONE; else -> "" }).filter { it.isNotEmpty() }.joinToString(" · "), Type.bodySmall, color = if (mine) Ui.c.bubbleOutMeta else Ui.c.text2) }
+            FarLine(x.message, f, if (mine) Ui.c.bubbleOutMeta else Ui.c.text2)
         }
     }
 }

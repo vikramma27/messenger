@@ -13,6 +13,7 @@ import app.relay.Graph
 import app.relay.core.Engine
 import app.relay.core.Online
 import app.relay.core.Refused
+import app.relay.core.Straight
 import app.relay.graph
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -79,11 +80,13 @@ class Delivery(private val graph: Graph) {
     fun newAddress() = renewed.update { it + 1 }
 
     fun start(e: Engine) {
-        val sending = e.media.progress.map { it.isNotEmpty() }.distinctUntilChanged()
+        // A file that goes from phone to phone begins on the other one's word, also while nobody looks at this one.
+        val straight = e.straight.now.map { all -> all.values.any { it.step in Straight.BUSY } }.distinctUntilChanged()
+        val sending = combine(e.media.progress, straight) { p, s -> p.isNotEmpty() || s }.distinctUntilChanged()
         graph.scope.launch { combine(sending, PlaceService.shares.map { it.isNotEmpty() }) { a, b -> a || b }.collect { busy.value = it } }
         // Files that leave while the app is in front go on when it is left: Android shows that they are on their way.
         graph.scope.launch {
-            combine(sending, graph.visible, viaGoogle) { s, v, g -> Triple(s, v, g) }.distinctUntilChanged().collect { (s, v, g) ->
+            combine(sending, combine(graph.visible, straight) { v, s -> v || s }, viaGoogle) { s, v, g -> Triple(s, v, g) }.distinctUntilChanged().collect { (s, v, g) ->
                 if (!s) SendService.stop(graph.app) else if (v && g) SendService.start(graph.app)
             }
         }

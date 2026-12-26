@@ -16,6 +16,7 @@ import app.relay.core.Engine
 import app.relay.core.FileKind
 import app.relay.core.FileRow
 import app.relay.core.Settings
+import app.relay.core.Straight
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
@@ -30,8 +31,10 @@ import java.io.IOException
 object Attach {
     class Picked(val uri: Uri, val kind: Int, val mime: String, val name: String, val size: Long)
 
-    /** The service takes files up to this size (its own limit, `MAX_BLOB_MB`). */
-    const val LIMIT = 100L * 1048576
+    /** The largest file in a chat: above what the service takes it goes straight from phone to phone. */
+    const val LIMIT = Straight.LARGEST
+    /** The service takes files up to this size (its own limit, `MAX_BLOB_MB`): the most for a status and for what is seen once. */
+    const val BY_SERVICE = Straight.MOST_BY_SERVICE
 
     /** Trouble on this phone, in the words a person sees. Not a network problem. */
     class Unsendable(val words: String, cause: Throwable? = null) : IOException(words, cause)
@@ -54,8 +57,8 @@ object Attach {
     }
 
     /** Said before anything goes: the size and the limit, in one sentence. */
-    fun tooLarge(c: Context, bytes: Long, video: Boolean = false): String? =
-        if (bytes <= LIMIT) null else if (video) "This video would be about ${size(c, bytes)}. The service takes up to ${size(c, LIMIT)}: make it shorter." else "This file is ${size(c, bytes)}. The service takes files up to ${size(c, LIMIT)}."
+    fun tooLarge(c: Context, bytes: Long, video: Boolean = false, most: Long = LIMIT): String? =
+        if (bytes <= most) null else if (video) "This video would be about ${size(c, bytes)}. Up to ${size(c, most)} can go: make it shorter." else "This file is ${size(c, bytes)}. Files up to ${size(c, most)} can go."
 
     /** Some room is kept free, so that the phone itself keeps working. */
     fun room(c: Context, need: Long) { if (need >= 0 && c.filesDir.usableSpace < need * 2 + (32L shl 20)) throw Unsendable(FULL) }
@@ -161,7 +164,8 @@ object Attach {
     }
 
     private suspend fun raw(c: Context, e: Engine, p: Picked, kind: Int, once: Boolean = false): FileRow = withContext(Dispatchers.IO) {
-        tooLarge(c, p.size)?.let { throw Unsendable(it) }
+        val most = if (once) BY_SERVICE else LIMIT
+        tooLarge(c, p.size, most = most)?.let { throw Unsendable(it) }
         room(c, p.size)
         var w = 0; var h = 0; var small: ByteArray? = null; var millis = 0L
         if (kind == FileKind.IMAGE) runCatching { bitmap(c, p.uri, 640) }.getOrNull()?.let { w = it.width; h = it.height; small = thumb(it) }
@@ -171,7 +175,7 @@ object Attach {
             e.media.prepare(kind, p.mime, p.name, w, h, millis, thumb = small, once = once) { out -> stream.use { s ->
                 // Counted on the way: some apps tell no size or a wrong one, and what cannot go must not fill the phone first.
                 val part = ByteArray(1 shl 16); var all = 0L
-                while (true) { val n = s.read(part); if (n < 0) break; all += n; if (all > LIMIT) throw Unsendable("This file is larger than the ${size(c, LIMIT)} the service takes."); out.write(part, 0, n) }
+                while (true) { val n = s.read(part); if (n < 0) break; all += n; if (all > most) throw Unsendable("This file is larger than the ${size(c, most)} that can go."); out.write(part, 0, n) }
             } }
         } catch (x: IOException) { throw words(x)?.let { Unsendable(it, x) } ?: x }
         made
@@ -182,7 +186,7 @@ object Attach {
         room(c, 0)
         val small = try { Shrink.video(c, u, e.settings.value.bestQuality, cut) { share(it * 0.95f) } } catch (x: IOException) { throw Unsendable(words(x) ?: BAD_VIDEO, x) }
         try {
-            tooLarge(c, small.length(), video = true)?.let { throw Unsendable(it) }
+            tooLarge(c, small.length(), video = true, most = if (once) BY_SERVICE else LIMIT)?.let { throw Unsendable(it) }
             return withContext(Dispatchers.IO) {
                 var w = 0; var h = 0; var millis = 0L; var thumb: ByteArray? = null
                 MediaMetadataRetriever().use { m ->

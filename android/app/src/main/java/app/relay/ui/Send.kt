@@ -182,9 +182,10 @@ fun SendPage(chat: String, uris: List<Uri>, asDocs: Boolean, text: String, reply
 
     /** Said before anything goes, never after. */
     fun trouble(list: List<Draft>): String? {
+        val most = if (status != null || once) Attach.BY_SERVICE else Attach.LIMIT
         for (d in list) {
-            if (d.video && !asDocs) Shrink.estimate(d.millis, d.p.size, s.bestQuality, if (d.split) Shrink.parts(d.millis, d.from, d.cut().to).first() else d.cut()).takeIf { d.millis > 0 }?.let { est -> Attach.tooLarge(c, est, video = true)?.let { return it } }
-            else if (asDocs || !d.photo) Attach.tooLarge(c, d.p.size)?.let { return it }
+            if (d.video && !asDocs) Shrink.estimate(d.millis, d.p.size, s.bestQuality, if (d.split) Shrink.parts(d.millis, d.from, d.cut().to).first() else d.cut()).takeIf { d.millis > 0 }?.let { est -> Attach.tooLarge(c, est, video = true, most = most)?.let { return it } }
+            else if (asDocs || !d.photo) Attach.tooLarge(c, d.p.size, most = most)?.let { return it }
             if (once && d.unreadable) return Attach.NO_ONCE
         }
         return null
@@ -621,7 +622,7 @@ private fun Reel(d: Draft, front: Boolean, status: Boolean = false) {
                 colors = SliderDefaults.colors(Color.White, Color.White, inactiveTrackColor = Color.White.copy(alpha = 0.3f)))
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 val est = Shrink.estimate(d.millis, d.p.size, s.bestQuality, d.cut())
-                val big = Attach.tooLarge(c, est, video = true)
+                val big = Attach.tooLarge(c, est, video = true, most = if (status) Attach.BY_SERVICE else Attach.LIMIT)
                 Say("${length(d.from)} – ${length(if (d.to > 0) d.to else d.millis)}", Type.label, color = Color.White)
                 Say(big ?: "About ${size(c, est)}", Type.caption, Modifier.weight(1f), if (big != null) Ui.c.danger else Color.White.copy(alpha = 0.8f))
                 Chip("Sound off", d.mute, R.drawable.ic_volume_up) { d.mute = !d.mute }

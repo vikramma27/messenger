@@ -141,7 +141,7 @@ class Acts(val graph: Graph, private val scope: CoroutineScope) {
     suspend fun load(f: FileRow): Boolean {
         when (engine.media.fetch(f.id)) {
             FileState.READY -> return true
-            FileState.ASKED -> say(when (val who = engine.media.source(f.id)) {
+            FileState.ASKED -> say(if (engine.straight.far(f.size)) "A file this large goes straight from phone to phone. It comes by itself when both are online." else when (val who = engine.media.source(f.id)) {
                 null -> "The other phones of this chat were asked. It loads by itself as soon as one that has it is online."
                 engine.me.value?.id -> "Your other phone has it and sends it as soon as it can."
                 else -> "The phone of ${engine.tx { contact(who) }?.shown ?: "somebody in this chat"} has it and sends it as soon as it can."
