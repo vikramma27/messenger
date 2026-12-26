@@ -266,8 +266,8 @@ internal class Inbox(private val e: Engine) {
                 update(it.copy(extra = json.encodeToString(Content.serializer(), old.copy(lat = b.lat, lon = b.lon, accuracy = b.accuracy, until = minOf(b.until, old.until))), edited = ts))
             }
             is GameInvite -> insert(MessageKind.GAME, "", json.encodeToString(Content.serializer(), b))
-            is Poll -> insert(MessageKind.POLL, b.question.take(300), json.encodeToString(Content.serializer(), b.copy(options = b.options.take(12).map { it.take(120) }, closed = false)))
-            is Vote -> message(b.target)?.takeIf { it.chat == chat && (it.kind == MessageKind.POLL || it.kind == MessageKind.MEET) && !e.chats.closed(it) }?.let { x ->
+            is Poll -> insert(MessageKind.POLL, b.question.take(300), json.encodeToString(Content.serializer(), b.copy(options = b.options.take(12).map { it.take(120) }, closed = false, until = b.until.coerceAtLeast(0))))
+            is Vote -> message(b.target)?.takeIf { it.chat == chat && (it.kind == MessageKind.POLL || it.kind == MessageKind.MEET) && !e.chats.closed(it, ts) }?.let { x -> // chosen in time counts, also when it arrives after the end
                 // Only choices the poll has, and one alone where it asks for one: another app could send anything.
                 val poll = if (x.kind == MessageKind.POLL) runCatching { json.decodeFromString(Content.serializer(), x.extra) as Poll }.getOrNull() else null
                 val picks = b.picks.distinct().filter { it in 0 until (poll?.options?.size ?: 12) }

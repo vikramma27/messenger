@@ -66,7 +66,7 @@ class MainActivity : FragmentActivity() {
                 onDispose { }
             }
             LaunchedEffect(s?.hideScreen, s?.lock) { secure(); if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(s?.lock != true) }
-            AppTheme(s?.theme ?: Theme.SYSTEM, s?.textScale ?: 1f, s?.reduceMotion ?: false) { Root(this, state) }
+            AppTheme(s?.theme ?: Theme.SYSTEM, s?.textScale ?: 1f, s?.reduceMotion ?: false) { app.relay.ui.PrivateKeys(s?.privateKeyboard != false) { Root(this, state) } } // every field: names, search, captions, notes
         }
     }
 

@@ -89,7 +89,7 @@ class HeardAppTest {
     }
 
     private fun looks(name: String) {
-        rule.work { val g = app.phone.speak(other.id); other.speak(me); until("there") { other.e.dao.message(g) != null && e.dao.latest(other.id, 9).size == 2 }; other.e.chats.heard(g) }
+        rule.work { val g = app.phone.speak(other.id); other.speak(me); until("there") { other.e.dao.message(g) != null && app.phone.text(other.id).size == 2 }; other.e.chats.heard(g) }
         for ((n, t) in listOf("day" to Theme.LIGHT, "night" to Theme.DARK)) {
             rule.work { e.save { it.copy(theme = t) } }
             open(); rule.see("Played"); rule.shot("heard-$name-$n")

@@ -31,6 +31,7 @@ import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -240,9 +241,13 @@ class Writing(start: String) {
 /** Lets a keyboard know that nothing typed here may be remembered. Keyboards are asked, not forced. */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun PrivateKeys(on: Boolean, content: @Composable () -> Unit) = if (!on) content() else InterceptPlatformTextInput({ request, next ->
-    next.startInputMethod(PlatformTextInputMethodRequest { attrs -> request.createInputConnection(attrs).also { attrs.imeOptions = attrs.imeOptions or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING } })
-}, content)
+fun PrivateKeys(on: Boolean, content: @Composable () -> Unit) {
+    val now by rememberUpdatedState(on) // the pages inside stay as they are when the setting is turned
+    val asks = remember { androidx.compose.ui.platform.PlatformTextInputInterceptor { request, next ->
+        next.startInputMethod(PlatformTextInputMethodRequest { attrs -> request.createInputConnection(attrs).also { if (now) attrs.imeOptions = attrs.imeOptions or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING } })
+    } }
+    InterceptPlatformTextInput(asks, content)
+}
 
 /** Pictures, stickers and GIFs that a keyboard or the clipboard hands over: all of them together, as pictures. The rest goes on as text. */
 @OptIn(ExperimentalFoundationApi::class)
@@ -821,7 +826,11 @@ private fun PollSheet(chat: String, onClose: () -> Unit) = Sheet(onClose, own = 
         item { Field(q, { k.value = k.value.copy(q = it.take(200)) }, "Question", single = false, lines = 3, keyboard = KeyboardOptions(KeyboardCapitalization.Sentences)) }
         items(options.size) { i -> Field(options[i], { t -> val o = k.value.options.toMutableList().also { it[i] = t.take(100) }; if (i == o.lastIndex && t.isNotEmpty() && o.size < 12) o += ""; k.value = k.value.copy(options = o) }, "", hint = "Choice ${i + 1}", keyboard = KeyboardOptions(KeyboardCapitalization.Sentences)) }
         item { Box(Modifier.clip(Shape.m)) { Toggle("Several choices", null, many) { k.value = k.value.copy(many = it) } } }
-        item { Button("Send", enabled = q.isNotBlank() && good.size >= 2) { if (sent) return@Button; sent = true; k.done(); onClose(); a.run { chats.sendPoll(chat, app.relay.core.Poll(q.trim(), good, many)) } } }
+        item { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Say("Closes by itself", Type.label, color = Ui.c.text2)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { POLL_ENDS.forEach { (name, ms) -> Chip(name, d.lasts == ms) { k.value = k.value.copy(lasts = ms) } } }
+        } }
+        item { Button("Send", enabled = q.isNotBlank() && good.size >= 2) { if (sent) return@Button; sent = true; k.done(); onClose(); a.run { chats.sendPoll(chat, app.relay.core.Poll(q.trim(), good, many, until = if (d.lasts > 0) engine.now() + d.lasts else 0)) } } }
     }
 }
 
@@ -840,7 +849,10 @@ fun NewListSheet(chat: String, onClose: () -> Unit) = Sheet(onClose) {
 }
 
 /** A poll being written: it waits through the lock and turning the phone. */
-@kotlinx.serialization.Serializable internal data class PollDraft(val q: String = "", val options: List<String> = listOf("", ""), val many: Boolean = false)
+@kotlinx.serialization.Serializable internal data class PollDraft(val q: String = "", val options: List<String> = listOf("", ""), val many: Boolean = false, val lasts: Long = 0)
+private const val HOUR = 3_600_000L
+/** After how long a poll closes by itself. */
+private val POLL_ENDS = listOf("Never" to 0L, "In 1 hour" to HOUR, "In 1 day" to 24 * HOUR, "In 1 week" to 7 * 24 * HOUR)
 
 /** Keeps the right to read a picked file across the end of the app, or gives it back. Pictures from the camera are this app's own. */
 internal fun hold(c: android.content.Context, u: Uri, on: Boolean) {

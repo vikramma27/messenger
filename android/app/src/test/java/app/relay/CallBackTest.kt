@@ -2,6 +2,7 @@ package app.relay
 
 import android.Manifest
 import android.content.Intent
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
@@ -92,6 +93,12 @@ class CallBackTest {
         rule.tap("Call back"); rung(other, video = true)
     }
 
+    /** The lines of the missed call that end in the middle of a word. */
+    private fun broken(): List<String> = rule.onAllNodes(hasText("Missed", substring = true), useUnmergedTree = true).fetchSemanticsNodes(false).flatMap { n ->
+        val all = ArrayList<androidx.compose.ui.text.TextLayoutResult>(); n.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult)?.action?.invoke(all)
+        all.flatMap { l -> val s = l.layoutInput.text.text; (0 until l.lineCount - 1).filter { val at = l.getLineEnd(it); s[at - 1].isLetter() && s[at].isLetter() }.map { s.substring(l.getLineStart(it), l.getLineEnd(it)) } }
+    }
+
     private fun looks(name: String) {
         rule.work { e.chats.saveCall(missed(other)); e.chats.saveCall(missed(third, 5_000_000, true)) }
         for ((n, t) in listOf("day" to Theme.LIGHT, "night" to Theme.DARK)) {
@@ -99,7 +106,7 @@ class CallBackTest {
             rule.runOnUiThread { nav.home(); nav.tab = Spot.CALLS }; rule.see("Calls cannot show")
             rule.onAllNodes(hasScrollToNodeAction()).onLast().performScrollToNode(hasText("Missed voice call", substring = true)); rule.see("Missed voice call"); rule.shot("callback-list-$name-$n")
             assertTrue("the words are read to their end", rule.uncut("Missed voice call")); assertEquals(emptyList<String>(), rule.stumbles())
-            rule.runOnUiThread { nav.talk(other.id) }; rule.see("Call back"); rule.shot("callback-chat-$name-$n")
+            rule.runOnUiThread { nav.talk(other.id) }; rule.see("Call back"); rule.shot("callback-chat-$name-$n"); assertEquals("no word is broken", emptyList<String>(), broken())
             assertTrue("the button is read to its end", rule.uncut("Call back")); assertEquals(emptyList<String>(), rule.stumbles())
         }
     }

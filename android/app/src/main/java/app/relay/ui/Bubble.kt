@@ -728,10 +728,12 @@ private fun CallPiece(x: MessageItem, t: Thread, /** Nobody can be called from h
     val n = remember(x.message.extra) { json.decodeFromString(CallNote.serializer(), x.message.extra) }
     val missed = !x.message.mine && n.end == CallEnd.MISSED
     val back = missed && !closed
+    val high = androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.4f // the time goes under the words, so that none of them is broken
+    @Composable fun Time(m: Modifier = Modifier) = Text(clock(LocalContext.current, x.message.at), m.semantics { testTag = "time" }, color = if (x.message.mine) Ui.c.bubbleOutMeta else Ui.c.text2, style = Type.meta)
     Column(Modifier.asCard()) { Row(Modifier.clickable(onClickLabel = if (missed) "Call back" else "Call") { t.onCall(n.video) }.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = if (back) 4.dp else 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Box(Modifier.size(40.dp).clip(Shape.full).background(if (x.message.mine) Ui.c.onBubbleOut.copy(alpha = 0.12f) else Ui.c.surface.copy(alpha = 0.7f)), Alignment.Center) { Glyph(if (n.video) R.drawable.ic_videocam else R.drawable.ic_call, size = 20.dp, tint = if (missed) Ui.c.danger else LocalTint()) }
-        Column(Modifier.weight(1f)) { Say(callWords(n, x.message.mine), Type.titleSmall); if (!missed) Say(if (n.millis > 0) length(n.millis) else "Tap to call", Type.bodySmall, color = if (x.message.mine) Ui.c.bubbleOutMeta else Ui.c.text2) }
-        Text(clock(LocalContext.current, x.message.at), Modifier.align(Alignment.Bottom).semantics { testTag = "time" }, color = if (x.message.mine) Ui.c.bubbleOutMeta else Ui.c.text2, style = Type.meta)
+        Column(Modifier.weight(1f)) { Say(callWords(n, x.message.mine), Type.titleSmall); if (!missed) Say(if (n.millis > 0) length(n.millis) else "Tap to call", Type.bodySmall, color = if (x.message.mine) Ui.c.bubbleOutMeta else Ui.c.text2); if (high) Time() }
+        if (!high) Time(Modifier.align(Alignment.Bottom))
     }
         if (back) CallBackRow(Modifier.padding(end = 10.dp, bottom = 6.dp)) { t.onCall(n.video) }
     }
@@ -770,6 +772,8 @@ private fun PollPiece(x: MessageItem, t: Thread) {
     val p = remember(x.message.extra) { json.decodeFromString(Content.serializer(), x.message.extra) as Poll }
     val c = Ui.c
     val mine = x.message.mine
+    val over = p.over(if (p.until > 0 && !p.closed) rememberNow(10_000) else 0) // while it is looked at, it closes at its time
+    val here = LocalContext.current
     var closing by remember { mutableStateOf(false) }
     if (closing) Ask("Close the poll?", "Nobody can choose any more, also you. This cannot be undone.", "Close", onNo = { closing = false }) { closing = false; a.run { chats.closePoll(x.message) } }
     val quiet = if (mine) c.bubbleOutMeta else c.text2
@@ -779,11 +783,11 @@ private fun PollPiece(x: MessageItem, t: Thread) {
     var who by remember { mutableStateOf(false) }
     Column(Modifier.asCard().padding(12.dp), Arrangement.spacedBy(6.dp)) {
         Say(p.question, Type.titleSmall)
-        Say(if (p.closed) "Closed" else if (p.many) "Choose one or more" else "Choose one", Type.caption, color = quiet)
+        Say(if (over) "Closed" else (if (p.many) "Choose one or more" else "Choose one") + if (p.until > 0) ", until ${dayAndTimeIn(here, p.until)}" else "", Type.caption, color = quiet)
         p.options.forEachIndexed { i, o ->
             val n = votes.count { i in it.value }
             val on = i in my
-            Column(Modifier.fillMaxWidth().clip(Shape.s).clickable(enabled = !p.closed) { a.run { chats.pick(x.message, i) } }.padding(vertical = 6.dp).semantics(mergeDescendants = true) { contentDescription = "$o, ${plural(n, "vote")}" + if (on) ", your choice" else "" }) {
+            Column(Modifier.fillMaxWidth().clip(Shape.s).clickable(enabled = !over) { a.run { chats.pick(x.message, i) } }.padding(vertical = 6.dp).semantics(mergeDescendants = true) { contentDescription = "$o, ${plural(n, "vote")}" + if (on) ", your choice" else "" }) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(20.dp).clip(if (p.many) Shape.xs else Shape.full).then(if (on) Modifier.background(if (mine) Ui.c.onBubbleOut else Ui.dye.solid) else Modifier.border(1.5.dp, quiet, if (p.many) Shape.xs else Shape.full)), Alignment.Center) { if (on) Glyph(R.drawable.ic_check, size = 14.dp, tint = if (mine) c.ink else c.onInk) }
                     Say(o, Type.bodySmall, Modifier.weight(1f)); Text("$n", style = Type.meta)
@@ -793,7 +797,7 @@ private fun PollPiece(x: MessageItem, t: Thread) {
         }
         Timed({ Meta(x, t) }) { Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(if (people == 0) "No votes yet" else plural(people, "vote"), Modifier.clip(Shape.full).then(if (people > 0) Modifier.clickable { who = true } else Modifier).padding(vertical = 6.dp), color = if (people == 0) quiet else if (mine) Ui.c.onBubbleOut else Ui.dye.solid, style = Type.captionBold)
-            if (mine && !p.closed) Text("Close", Modifier.clip(Shape.full).clickable(onClickLabel = "Close the poll") { closing = true }.border(1.2.dp, quiet.copy(alpha = 0.6f), Shape.full).padding(horizontal = 12.dp, vertical = 5.dp), color = Ui.c.onBubbleOut, style = Type.captionBold)
+            if (mine && !over) Text("Close", Modifier.clip(Shape.full).clickable(onClickLabel = "Close the poll") { closing = true }.border(1.2.dp, quiet.copy(alpha = 0.6f), Shape.full).padding(horizontal = 12.dp, vertical = 5.dp), color = Ui.c.onBubbleOut, style = Type.captionBold)
         } }
     }
     if (who) Sheet({ who = false }) {

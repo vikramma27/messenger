@@ -195,7 +195,10 @@ data class Meet(val title: String, val from: Long, val to: Long = 0, val where: 
 
 /** [clock]: seconds for a turn when the invitation was made, 0 no timer, -1 not told (older apps). */
 @Serializable @SerialName("game") data class GameInvite(val room: String, val game: String, val secret: String, val clock: Int = -1) : Content
-@Serializable @SerialName("poll") data class Poll(val question: String, val options: List<String>, val many: Boolean = false, /** Set on the phones when the poll was closed; never sent. */ val closed: Boolean = false) : Content
+@Serializable @SerialName("poll") data class Poll(val question: String, val options: List<String>, val many: Boolean = false, /** Set on the phones when the poll was closed; never sent. */ val closed: Boolean = false, /** When it closes by itself, 0 never. An older app does not know it: a choice made there afterwards does not count here. */ val until: Long = 0) : Content {
+    /** Whether nobody can choose any more at this moment. */
+    fun over(at: Long) = closed || until in 1..at
+}
 @Serializable @SerialName("vote") data class Vote(val target: String, val picks: List<Int>) : Content
 /** The one who asked closes the poll: no more votes count. */
 @Serializable @SerialName("pollEnd") data class PollEnd(val target: String) : Content

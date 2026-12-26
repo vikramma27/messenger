@@ -51,7 +51,7 @@ class FormBarTest {
     private val text get() = field.fetchSemanticsNode().config[SemanticsProperties.EditableText].text
     private fun choose(what: String) { val a = text.indexOf(what); check(a >= 0) { text }; field.performTextInputSelection(TextRange(a, a + what.length)); rule.waitForIdle() }
     private fun beads() = Dress.entries.count { d -> rule.onAllNodes(hasContentDescription(d.label)).fetchSemanticsNodes(false).size == 1 }
-    private fun ticked(d: Dress) = rule.onNode(hasContentDescription(d.label)).fetchSemanticsNode().config.getOrNull(SemanticsProperties.ToggleableState) == ToggleableState.On
+    private fun ticked(d: Dress) = rule.onAllNodes(hasContentDescription(d.label)).fetchSemanticsNodes(false).any { it.config.getOrNull(SemanticsProperties.ToggleableState) == ToggleableState.On }
 
     private val long = "Dear all,\nthe boat goes at nine from the old pier.\nBring salt\nBring oil\nand the blue rope."
 
@@ -101,6 +101,6 @@ class FormBarTest {
     /** Written from the right to the left, the thread hangs at the right. */
     @Test fun fromTheRight() {
         rule.work { other.e.chats.send(app.phone.id, "> السفينة في التاسعة\n- ملح\n- زيت"); e.chats.send(other.id, "> السفينة في التاسعة\nنعم"); until("here") { app.phone.text(other.id).size == 2 } }
-        open(); rule.waitForIdle(); rule.shot("forms-from-the-right")
+        open(); rule.see("ملح"); rule.see("نعم"); rule.shot("forms-from-the-right")
     }
 }

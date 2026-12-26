@@ -402,10 +402,11 @@ class Chats internal constructor(private val e: Engine) {
         var sent = 0
         var empty = 0
         var refused = 0
-        val own = words.trim().take(MAX_TEXT).takeIf { it.isNotEmpty() && e.tx { list.any { m -> m.kind == MessageKind.PLACE || m.kind == MessageKind.CARD || m.kind == MessageKind.TEXT && (m.body.isNotBlank() || files(m.guid).any { f -> f.state == FileState.READY && !f.once }) } } }
+        val own = words.trim().take(MAX_TEXT).takeIf { it.isNotEmpty() && e.tx { list.any { m -> m.kind == MessageKind.PLACE || m.kind == MessageKind.CARD || m.kind == MessageKind.POLL || m.kind == MessageKind.TEXT && (m.body.isNotBlank() || files(m.guid).any { f -> f.state == FileState.READY && !f.once }) } } }
         for (chat in to) try { if (own != null) send(chat, own); for (m in list) {
             if (m.kind == MessageKind.PLACE) { val p = json.decodeFromString(Content.serializer(), m.extra) as Place; sendPlace(chat, p.copy(until = 0)); sent++; continue } // where it was, not a live share
             if (m.kind == MessageKind.CARD) { sendCard(chat, json.decodeFromString(Content.serializer(), m.extra) as PersonCard); sent++; continue }
+            if (m.kind == MessageKind.POLL) { val p = json.decodeFromString(Content.serializer(), m.extra) as Poll; sendPoll(chat, p.copy(closed = false, until = if (p.over(e.now())) 0 else p.until)); sent++; continue } // the question anew: who chose what stays where it was asked
             if (m.kind != MessageKind.TEXT) continue
             val files = e.tx { files(m.guid) }.filter { it.state == FileState.READY && !it.once }.map { e.media.copy(it) }
             if (m.body.isBlank() && files.isEmpty()) { if (chat == to.first()) empty++; continue }
@@ -999,7 +1000,7 @@ class Chats internal constructor(private val e: Engine) {
         update(m.copy(extra = json.encodeToString(Content.serializer(), p.copy(closed = true))))
     }
 
-    internal fun closed(m: Message) = m.kind == MessageKind.POLL && (runCatching { json.decodeFromString(Content.serializer(), m.extra) }.getOrNull() as? Poll)?.closed == true
+    internal fun closed(m: Message, at: Long = e.now()) = m.kind == MessageKind.POLL && (runCatching { json.decodeFromString(Content.serializer(), m.extra) }.getOrNull() as? Poll)?.over(at) == true
 
     suspend fun inviteToGame(chat: String, r: Room) = e.tx {
         val c = speakable(chat)

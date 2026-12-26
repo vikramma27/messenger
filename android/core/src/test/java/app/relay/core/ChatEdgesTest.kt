@@ -224,6 +224,33 @@ class ChatEdgesTest {
         assertTrue("what this app sends to be seen is marked so", Packet("x3", 1, Text("hi"), shows = true).toBytes().decodeToString().contains("\"shows\":true"))
     }
 
+    /** A poll with an end closes by itself, everywhere at the same moment; what was chosen in time counts, also when it comes later. */
+    @Test fun aPollClosesByItself() = runBlocking {
+        val (a, b) = pair(); val c = person("Player"); befriend(a, c)
+        val g = a.e.chats.createGroup("Rope makers", listOf(b.id, c.id)); until("the group") { listOf(b, c).all { it.e.dao.chat(g) != null } }
+        val end = a.e.now() + 6_000
+        a.e.chats.sendPoll(g, Poll("Which boat?", listOf("Early", "Late"), until = end))
+        fun poll(p: Phone) = p.e.dao.latest(g, 20).firstOrNull { it.message.kind == MessageKind.POLL }?.message
+        fun votes(p: Phone) = p.e.db.openHelper.readableDatabase.query("SELECT picks FROM Ballot ORDER BY picks").use { x -> buildList { while (x.moveToNext()) add(x.getString(0)) } }
+        until("it arrives") { listOf(b, c).all { poll(it) != null } }
+        val m = poll(a)!!
+        b.e.chats.pick(poll(b)!!, 0); until("counted") { votes(a) == listOf("0") }
+        a.e.wanted.value = false; until("the one who asked is away") { a.e.online.value == Online.OFF }
+        c.e.chats.pick(poll(c)!!, 1) // in time, but it comes only after the end
+        until("the end", seconds = 20) { listOf(b, c).all { it.e.chats.closed(poll(it)!!) } }
+        assertEquals("closed", said { b.e.chats.pick(poll(b)!!, 1) })
+        b.e.tx { with(b.e) { post(Vote(m.guid, listOf(1)), listOf(a.id, c.id), chat = g) } } // an older app does not know the end
+        a.e.wanted.value = true
+        until("what was chosen in time counts") { votes(a) == listOf("0", "1") }
+        kotlinx.coroutines.delay(1_500); assertEquals("and what came after it does not", listOf("0", "1"), votes(a)); assertEquals(listOf("0", "1"), votes(c))
+        // Passed on, it is the question anew: nobody has chosen, and an end that is over does not go along.
+        val d = person("Contact"); befriend(a, d); a.e.chats.forward(listOf(poll(a)!!), listOf(d.id), "What do you say?")
+        until("the question and the words") { d.e.dao.latest(a.id, 20).count { it.message.kind == MessageKind.POLL || it.message.body == "What do you say?" } == 2 }
+        val p = json.decodeFromString(Content.serializer(), d.e.dao.latest(a.id, 20).first { it.message.kind == MessageKind.POLL }.message.extra) as Poll
+        assertEquals(Poll("Which boat?", listOf("Early", "Late")), p); assertEquals(emptyList<String>(), votes(d))
+        assertEquals("as before for older apps when it has no end", """{"t":"poll","question":"Which boat?","options":["Early","Late"]}""", json.encodeToString(Content.serializer(), p))
+    }
+
     /** Closed is closed: here, on the other phones, and for a vote that was on its way when it happened. */
     @Test fun aClosedPollTakesNoMoreVotes() = runBlocking {
         val (a, b) = pair()

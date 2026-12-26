@@ -202,6 +202,7 @@ private fun Pages(host: MainActivity, door: Door?, opens: Boolean) {
     }
     // Everything of a hidden chat closes when the app goes, whatever page lies on top; not for the camera or a picker opened from there.
     val secret by remember { acts.dao.hiddenChatsFlow() }.collectAsStateWithLifecycle(emptyList(), minActiveState = androidx.lifecycle.Lifecycle.State.CREATED)
+    if (stack.any { (it as? Page)?.ofChat in secret }) Private() // and nobody takes a picture of it, nor of what was opened from there
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) {
         if (host.isChangingConfigurations || acts.graph.lock.tripping) return@LifecycleEventEffect
         val under = stack.dropLast(1).any { it is Page.Archive && it.locked } // the list of hidden chats itself closes and asks again

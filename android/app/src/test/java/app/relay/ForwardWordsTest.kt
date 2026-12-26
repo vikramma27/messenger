@@ -55,6 +55,12 @@ class ForwardWordsTest {
         rule.work { until("it arrives") { two.text(app.phone.id).map { it.body } == listOf("The boat goes at nine.") } }
     }
 
+    @Test fun theLineOutlivesTheLock() {
+        page(); rule.write(line, "Shall we?")
+        app.graph.lock.shown.value = true; rule.gone("Forward to")
+        app.graph.lock.shown.value = false; rule.see("Forward to"); rule.see("Shall we?")
+    }
+
     private fun looks(name: String) {
         page(); rule.write(line, "Shall we? I would take the early one and bring the baskets.")
         for ((n, t) in listOf("day" to Theme.LIGHT, "night" to Theme.DARK)) {
