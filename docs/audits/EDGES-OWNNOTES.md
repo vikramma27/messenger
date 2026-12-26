@@ -13,6 +13,7 @@ A row is closed by the named test, by a step on the virtual phone (`shade:...`),
 | Missed call without a name | sign of a missed call, no face | right | `aMissedCallNamesNobodyWhereNothingMayBeSaid` |
 | Waiting call on a locked screen | "Contact" | right | `aWaitingCallNamesNobodyOnALockedScreen` |
 | Voice of a hidden chat in the player outside the app | no name | right | `theControlsOutsideTheAppKeepTheNameOfAHiddenChat` |
+| Recorded call of a hidden chat in the player outside the app | no name, the app's own colour | right | `outsideTheAppARecordedCallPlaysInTheAppsLook` |
 
 ## Messages
 

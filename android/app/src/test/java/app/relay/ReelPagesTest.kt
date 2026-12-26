@@ -121,6 +121,19 @@ class ReelPagesTest {
 
     @Test fun anEmptyPlaceSaysWhatItIsFor() { list(); rule.see("No recordings yet"); assertEquals(emptyList<String>(), rule.stumbles()); both("reel-empty"); rule.tap("Choose what to record"); rule.see("VIDEO CALLS") }
 
+    /** What plays outside the app: name and buttons in the app's own content up to Android 11, and no name where nothing may be said. */
+    @Config(sdk = [30], qualifiers = "w412dp-h892dp-xhdpi") @Test fun outsideTheAppARecordedCallPlaysInTheAppsLook() {
+        play(call(guest, "Guest", 2 * 3_600_000L, 47))
+        val s = org.robolectric.Robolectric.buildService(app.relay.work.ReelService::class.java, android.content.Intent(bench, app.relay.work.ReelService::class.java)).create()
+        rule.runOnUiThread { s.startCommand(0, 1) }
+        val shade = org.robolectric.Shadows.shadowOf(bench.getSystemService(android.app.NotificationManager::class.java))
+        fun said() = shade.getNotification(app.relay.work.ReelService.ID)?.contentView?.open(bench)?.said().orEmpty()
+        rule.holds("name and buttons") { said().let { "Guest" in it && "Stop" in it && ("Pause" in it || "Play" in it) } }
+        rule.work { e.save { it.copy(preview = app.relay.core.Preview.NOTHING) } }
+        rule.holds("no name") { said().let { it.isNotEmpty() && it.first() == "Recorded call" && "Guest" !in it } }
+        rule.runOnUiThread { s.destroy() }
+    }
+
     @Test fun theListAndWhatOneCanDoInIt() {
         fill(); list(); rule.see("Plans for the garden"); rule.see("5 recordings"); rule.see("Only this installation can open them"); both("reel-list"); assertEquals(emptyList<String>(), rule.stumbles())
         rule.tap("By person"); rule.shot("reel-people"); rule.tap("By month")

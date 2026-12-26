@@ -6,20 +6,17 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
-import android.graphics.drawable.Icon
 import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.os.Build
 import android.os.IBinder
 import android.os.SystemClock
-import androidx.compose.ui.graphics.toArgb
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import app.relay.R
 import app.relay.core.Preview
 import app.relay.graph
-import app.relay.ui.Day
 import app.relay.ui.Looks
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -89,7 +86,6 @@ class VoiceService : Service() {
     private var title = SOUND
     /** The colour of the chat, as long as its name may be said; else the app's own. */
     private var dye = 0
-    private var art: Pair<Int, Icon>? = null
 
     private data class Shown(val id: Long, val name: String, val playing: Boolean, val more: Boolean, val speed: Float, val ear: Boolean, val second: Long, val jumps: Int)
 
@@ -107,14 +103,9 @@ class VoiceService : Service() {
         val open = graph.notifier.open("chat/${n.chat}") // the same way into the chat as every other notification
         val all = listOfNotNull(if (n.playing) act(R.drawable.ic_pause, "Pause", PAUSE) else act(R.drawable.ic_play_arrow, "Play", PLAY), if (n.more) act(R.drawable.ic_skip_next, "Next", NEXT) else null, act(R.drawable.ic_stop, "Stop", STOP))
         val say = if (n.playing) "Voice message" else "Voice message · paused"
-        // From Android 11 on the phone's own player shows what plays, for every app, and takes our picture and its colours. Below that, a picture would lie over the whole locked screen; there the content is the app's own.
-        val picture = if (Build.VERSION.SDK_INT < 30) null else (art?.takeIf { it.first == dye } ?: (dye to Icon.createWithBitmap(Drawn.string(dye))).also { art = it }).second
-        val own = if (Build.VERSION.SDK_INT >= 31) null else runCatching { Woven(this, CHANNEL).of(dye).sign(R.drawable.ic_mic).setContentTitle(title).setContentText(say).player(all) }.getOrNull()
-        return Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.mark).setColor(Day.dyes[dye].solid.toArgb()).setContentTitle(title).setContentText(say).setLargeIcon(picture)
+        return Woven(this, CHANNEL).of(dye).sign(R.drawable.ic_mic).setContentTitle(title).setContentText(say).plays(all)
             .setContentIntent(open).setOngoing(n.playing).setShowWhen(false).setVisibility(Notification.VISIBILITY_PRIVATE).setCategory(Notification.CATEGORY_TRANSPORT)
             .setDeleteIntent(PendingIntent.getService(this, STOP.hashCode(), Intent(this, VoiceService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE))
-            .apply { all.forEach { addAction(Notification.Action.Builder(Icon.createWithResource(this@VoiceService, it.icon), it.word, it.go).build()) } }
-            .setCustomContentView(own).setCustomBigContentView(own)
             .setStyle(Notification.MediaStyle().setMediaSession(s?.sessionToken).setShowActionsInCompactView(*all.indices.toList().toIntArray()))
             .build()
     }

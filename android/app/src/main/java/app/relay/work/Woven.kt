@@ -51,7 +51,7 @@ class Press(val word: CharSequence, val go: PendingIntent?, val kind: Kind = Kin
  * drawn around it, and the paper is the app's own, except for messages: only Android's own button can open the field for an answer, so they
  * keep Android's row of buttons, which it draws in the frame of [Notification.DecoratedCustomViewStyle].
  */
-class Woven(private val app: Context, channel: String) : NotificationCompat.Builder(app, channel) {
+class Woven(private val app: Context, private val channel: String) : NotificationCompat.Builder(app, channel) {
     private class Line(val who: CharSequence?, val words: CharSequence, val dye: Int)
 
     private var title: CharSequence = ""
@@ -203,7 +203,18 @@ class Woven(private val app: Context, channel: String) : NotificationCompat.Buil
         if (all.size == 1) v.addView(R.id.woven_presses, views(R.layout.woven_gap))
     }
 
-    /** The player of voice messages up to Android 10; it lies in a notification that Android builds, because Android's own controls read that one. */
+    /**
+     * What plays a voice message or a recorded call, as a notification that Android builds, because Android's own controls read that one. From
+     * Android 11 on the phone's own player shows what plays, for every app, and takes our picture and its colours. Below that a picture would lie
+     * over the whole locked screen; there the content is the app's own.
+     */
+    internal fun plays(all: List<Press>): Notification.Builder {
+        val own = if (Build.VERSION.SDK_INT >= 31) null else runCatching { player(all) }.getOrNull()
+        return Notification.Builder(app, channel).setSmallIcon(R.drawable.mark).setColor(Day.dyes[dye].solid.toArgb()).setContentTitle(title).setContentText(words)
+            .setLargeIcon(if (Build.VERSION.SDK_INT < 30) null else Drawn.art(dye)).setCustomContentView(own).setCustomBigContentView(own)
+            .apply { for (x in all) addAction(Notification.Action.Builder(Icon.createWithResource(app, x.icon), x.word, x.go).build()) }
+    }
+
     internal fun player(all: List<Press>): RemoteViews = views(R.layout.woven_player).apply {
         head(this, false, 88 + 48 * all.size, grow = 1.3f)
         setTextViewText(R.id.woven_words, words ?: ""); setTextViewTextSize(R.id.woven_words, TypedValue.COMPLEX_UNIT_PX, Drawn.fitted(app, "", 14f, 1.3f, 0)); show(R.id.woven_words, true)
@@ -318,6 +329,9 @@ object Drawn {
         out.density = (160 * d).toInt()
         return out
     }
+
+    private var art: Pair<Int, Icon>? = null
+    fun art(dye: Int): Icon = (art?.takeIf { it.first == dye } ?: (dye to Icon.createWithBitmap(string(dye))).also { art = it }).second
 
     /** The picture of a voice message for the phone's own player: cloth in the dye, and on it the string that was plucked. */
     fun string(dye: Int): Bitmap {
