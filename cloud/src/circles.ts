@@ -1,6 +1,7 @@
 // Circles: what a group is for the service. A message to many lies here once, encrypted once, and each phone keeps its place in
 // the row of them. The service knows a number for the group and whose phones belong to it, never its name or what is said.
-// Rows written for a message do not grow with the number of people (see README and docs/audits/EDGES-BIGGROUPS.md).
+// Rows written for a message do not grow with the number of people. Switched off (CIRCLE_MAX): the app does not know circles yet, and what is
+// still open stands in docs/audits/EDGES-BIGGROUPS.md.
 import { Obj } from "./body.ts";
 import type { Config } from "./config.ts";
 import { bad, errFull, errLimited, Fail } from "./errors.ts";
@@ -18,7 +19,7 @@ const PAGE_BYTES = 1_000_000;
 /** So many sleeping phones are woken along with the message itself; more go in waves of [WAVE], each from an alarm of its own: the free plan allows 50 calls outwards at a time. */
 const AT_ONCE = 30;
 const WAVE = 40;
-/** What comes back each minute of a circle's allowance of wake-ups ([Config.circleWakes]): a talkative group of 500 would otherwise use up the day of everybody. */
+/** What comes back each minute of a circle's allowance of wake-ups ([Config.circleWakes]): a talkative large group would otherwise use up the day of everybody. */
 const WAKES_A_MINUTE = 10;
 const LONGEST_PAUSE_MS = 60_000;
 const CACHED = 200;

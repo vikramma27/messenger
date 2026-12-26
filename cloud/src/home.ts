@@ -818,7 +818,7 @@ export class Home extends DurableObject<Env> implements RoomHost, CircleHost {
   /** For somebody who begins with many at once, as in a large group: what GET gives for one, without using up one-time keys. */
   private async manyBundles(r: Req): Promise<Response> {
     const ids = (await readJson(r.req, 64 << 10)).arr("accounts");
-    if (ids.length === 0 || ids.length > 500 || !ids.every((x) => typeof x === "string" && x.length <= 40)) throw bad("accounts");
+    if (ids.length === 0 || ids.length > this.cfg.circleMax || !ids.every((x) => typeof x === "string" && x.length <= 40)) throw bad("accounts");
     return json(200, { accounts: this.store.manyBundles([...new Set(ids as string[])], (a, d) => a === r.account && d === r.device) });
   }
 

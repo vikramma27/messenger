@@ -1,27 +1,49 @@
-# Edge cases: groups of up to 500 people
+# Edge cases: large groups
 
-## The design
+**What holds in the app: a group has at most 50 people, and every phone gets its own encrypted copy, as before.** The way for larger groups was begun and is
+**switched off** (`CIRCLE_MAX` is 0): the service has its half, the app has none. It cannot be switched on for more than 50 people, for no test covers more.
 
-**Measured before (one message, 60 % of the phones away, all of them read it; run 52001965715).** 50 people: 157 rows written, 114 requests. 500 people:
-1,597 rows written, 1,144 requests, 132,000 rows read. So 62 messages a day in one such group used up the whole free day of the service.
+## The group as it is (at most 50 people)
 
-**The service.** A *circle* is a group as the service sees it: a number made from the group's id by a hash, the accounts that hold a *seat*, their phones,
-and who may take a seat away (the admins). A message (*cast*) lies there **once**, in one row, encrypted once. Each phone has a *place* in the row of casts
-and says, bundled, how far it has come; what all have is deleted, the rest after 30 days. Who was seated later never gets what was there before.
-A sender says which version of the circle it knows; when a phone was added or removed meanwhile, the service answers with the circle as it is.
-Only admins take seats away, everybody can give up the own one.
+| Case | What holds | Closed by |
+|---|---|---|
+| 50 people, 20 connected and 29 away; the message is sent again after a lost answer; one is removed between two messages | everybody gets everything once and in order; who was removed gets what was written before, and nothing after | live.test.ts: a group at its limit of fifty: everybody gets everything once and in order, also who was away; who was removed gets nothing after that |
+| The 51st person | the group is refused or stays as it was, nothing half made | PeopleEdgesTest.aGroupHoldsFiftyPeopleAndNotOneMore |
+| One phone is connected, one silent, one switched off | all three get it | live.test.ts: a group with one phone connected, one silent and one switched off |
 
-**The encryption.** Sender keys of libsignal. Each phone has one key for each group. It goes to each other phone over the pairwise session (PQXDH and
-Double Ratchet), in the same request as the first message that uses it. Somebody left, was removed, or a phone is gone: the next message uses a **new key**,
-which only those get who are in the group then. Somebody new gets the key as it is *now*: nothing before can be opened with it. The sender's own
-list of members decides who gets the key, never the service's. A message that cannot be opened is asked for again and comes over the pairwise session.
+## The way for larger groups: the design
 
-**Older apps** (1.1.0 and before) do not know circles. **They get their own copy, as until now**, in the same request; everybody else shares the one copy.
-So one old phone does not make a whole group expensive. An old app takes no group of more than 50: such a group grows only when every phone in it is new.
-An older service does not name the circles: then everything goes the old way.
+A *circle* is a group as the service sees it: a number made from the group's id by a hash, the accounts that hold a *seat*, their phones, and who may take
+a seat away. A message (*cast*) lies there once, encrypted once, and each phone keeps its *place*; what all have is deleted, the rest after 30 days. Meant
+for sender keys of libsignal: one key for each phone and group, sent to each other phone over the pairwise session, a **new key** after somebody left, and
+for somebody new the key only as it is then. The sender's own list of members decides who gets the key, never the service's. Phones with an older app get
+their own copy in the same request. A place replaces the receipts of each single phone; up to when somebody read is told by a mark the service cannot open.
 
-**Receipts.** No message for each reader. A phone tells its place, and with it an encrypted mark (read up to when), which the service cannot read. The
-writer's phone fetches the marks while the chat is on the screen, and shows "Read by 214"; who, on demand.
+Measured with made-up phones and made-up encryption, one message that all of 50 people get and read, 60 % of them away: **157 rows written before
+(run 52001965715), 4 with one copy for all (run 52003655278)**; about 114 and 121 requests. Requests are not saved: each phone that is woken comes by itself.
 
-**Waking.** Up to 30 sleeping phones at once, as before. More: in waves of 40 (the free plan allows 50 calls to Google at a time), and a big group has an
-allowance: 1,500 wake-ups, refilled by 10 a minute. Who is named or answered is woken at once. Typing and "online" are told in groups of up to 50 only.
+## The half in the service (switched off)
+
+| Case | What holds | Closed by |
+|---|---|---|
+| Switched off, as it is delivered | nothing announced, taken or written; a group goes the old way | circles.test.ts: as delivered they are switched off: nothing is announced, nothing taken, nothing written, and a group goes the old way |
+| Somebody switches it on for more people than were tried | 50 at most | circles.test.ts: cannot be switched on for more people than these tests cover |
+| The answer is lost and the message is sent again, also after a restart of the service | it lies there once | circles.test.ts: sent again after a lost answer it does nothing, also after the service was restarted |
+| A phone was off for two weeks | everything in order, page by page; after thirty days it goes | circles.test.ts: a phone that was off for two weeks gets everything in order, page by page, and only then hears that nothing waits |
+| Somebody new, or a new phone of somebody | nothing from before | circles.test.ts: whoever joins later gets nothing from before, and a new phone of somebody neither |
+| A member who is no longer in the group for the sender | gets nothing, and holds nothing back | circles.test.ts: who is not in the group for the sender gets nothing, and holds nothing back |
+| An older app in the group | its own copy, in the same request | circles.test.ts: an older app gets its own copy in the same request, and an account with one older phone gets only such |
+| The copy for the older app is refused | nothing goes to the others either | circles.test.ts: both arrive or neither: a wrong list of phones for the older app sends nothing to the others |
+| Two change the circle at the same moment | both changes count | circles.test.ts: two change it at the same moment: both changes count |
+| Somebody without a seat asks, writes or lets themselves in | refused | circles.test.ts: everybody with a seat may give one, only admins take one away, and everybody can go |
+| A flood from one person | it is stopped, the others go on | circles.test.ts: a flood from one person is stopped, and the others go on |
+
+## Not done: without these it must not be switched on
+
+| Case | What is missing | Closed by |
+|---|---|---|
+| The app writes and reads with sender keys | not written: there is no encryption for this way yet, neither the key for each group nor the new key after somebody left | |
+| A key that did not arrive, a message that cannot be opened | not written | |
+| A phone comes back after a long time: "you were removed" comes as a single copy, older messages in pages | the single copies have to wait until the pages are through (`pump` in `home.ts`), or the removal overtakes messages written before it | |
+| Somebody is removed while their phone is off | their seat must stay until their phone has heard of it, or they lose what was written before the removal | |
+| A real older app (1.1.0) in a mixed group | not tried on a phone | |

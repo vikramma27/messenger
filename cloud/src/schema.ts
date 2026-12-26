@@ -70,7 +70,7 @@ export const migrations: string[] = [
   UPDATE devices SET here_day = seen_day;
   CREATE TABLE days (day INTEGER PRIMARY KEY, accounts INTEGER NOT NULL, fresh INTEGER NOT NULL, today INTEGER NOT NULL,
     week INTEGER NOT NULL, month INTEGER NOT NULL, phones INTEGER NOT NULL) WITHOUT ROWID;`,
-  // Circles: a group of up to 500 people, as far as the service knows it. One encrypted copy of a message lies here once, however many get it.
+  // Circles (switched off, see docs/audits/EDGES-BIGGROUPS.md): a larger group, as far as the service knows it. One encrypted copy of a message lies here once, however many get it.
   // can: 1 when the app on this phone knows circles; an older one gets a copy of its own. roll: who holds a seat, with their phones, and who
   // may take one away. places: how far each phone has come. marks: sealed by the phones, what each has read. wake: when a wave of wake-ups goes on.
   `ALTER TABLE devices ADD COLUMN can INTEGER NOT NULL DEFAULT 0;

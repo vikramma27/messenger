@@ -290,20 +290,20 @@ describe("waking the phones of a large group", () => {
   }));
 
   it("in waves, each phone once", () => served({}, async (s, g) => {
-    const all = await people(s, 111);
+    const all = await people(s, 46);
     const [a, ...others] = all as [Phone, ...Phone[]];
     for (const p of others) { await p.do("PUT", "/v1/wake", { address: `address-${p.account}` }); }
     await Promise.all(others.map(gone));
     g.wakes.length = 0;
     await a.circle(ROUND, { add: others });
     assert.equal((await a.cast(ROUND, "guid-of-cast-1", "all of you")).t, "sent");
-    await until("everybody was woken", () => g.wakes.length >= 110, 20_000);
+    await until("everybody was woken", () => g.wakes.length >= 45, 20_000);
     await rest(500);
-    assert.equal(new Set(g.wakes.map((w) => w.address)).size, 110);
-    assert.equal(g.wakes.length, 110, "nobody twice");
+    assert.equal(new Set(g.wakes.map((w) => w.address)).size, 45);
+    assert.equal(g.wakes.length, 45, "nobody twice");
     await a.cast(ROUND, "guid-of-cast-2", "once more");
     await rest(1000);
-    assert.equal(g.wakes.length, 110, "a phone that has not come yet is not woken again");
+    assert.equal(g.wakes.length, 45, "a phone that has not come yet is not woken again");
   }));
 
   it("the allowance: a talkative group does not use up the day of everybody", () => served({ CIRCLE_WAKES: "50" }, async (s, g) => {
@@ -370,7 +370,14 @@ describe("an app or a service that does not know circles", () => {
     const q = await joined(s, "newer_app");
     q.can = true;
     await q.connect();
-    assert.equal((await q.next("wake")).raw.circles, 500);
+    assert.equal((await q.next("wake")).raw.circles, 50);
+  }));
+
+  it("cannot be switched on for more people than these tests cover", () => served({ CIRCLE_MAX: "500" }, async (s) => {
+    const q = await joined(s, "newer_app");
+    q.can = true;
+    await q.connect();
+    assert.equal((await q.next("wake")).raw.circles, 50);
   }));
 
   it("as delivered they are switched off: nothing is announced, nothing taken, nothing written, and a group goes the old way", () => served({ CIRCLE_MAX: "" }, async (s) => {
