@@ -1,6 +1,9 @@
 package app.relay
 
 import android.content.Intent
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -59,8 +62,9 @@ class SharesTest : FilmBench() {
     }
     @Test fun aTapWhileThePageStillMovesChooses() {
         for (ms in listOf(32, 96, 160, 240, 320)) {
-            ready(); share("after $ms"); waits("the row is there") { rule.onAllNodes(hasText("Contact") and hasClickAction()).fetchSemanticsNodes(false).isNotEmpty() && there("Send to") }
-            frames(ms); rule.onAllNodes(hasText("Contact") and hasClickAction()).onFirst().performTouchInput { down(center); up() }; frames(700)
+            ready(); share("after $ms"); val rows = rule.onAllNodes(hasText("Contact") and hasClickAction() and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox)) // the title of the chat that leaves says "Contact" too
+            waits("the row is there") { rows.fetchSemanticsNodes(false).isNotEmpty() }
+            frames(ms); rows.onFirst().performTouchInput { down(center); up() }; frames(700)
             assertTrue("touched $ms ms after it came: ${rule.words()}", there("Chosen")); send.performClick(); waits("it went") { count("after $ms") == 1 }; frames(600)
         }
         rests()

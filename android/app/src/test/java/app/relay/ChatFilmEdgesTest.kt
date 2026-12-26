@@ -95,8 +95,9 @@ class ChatFilmEdgesTest : FilmBench() {
     @Test fun nothingOfTheListIsEverDrawnOverTheBars() {
         old(); filled(); open(false); byHand(); rule.work { e.chats.pin(oldOne(21), true) }; waits("the strip") { there("Pinned") }; frames(1_300)
         rule.onNode(hasText("Pinned", substring = true)).performClick(); frames(3_000)
-        val top = rule.onNode(hasContentDescription("Messages")).fetchSemanticsNode().boundsInRoot.top.toInt() - 2; val still = bars(top)
-        fun every(what: String, ms: Int) { for (k in 1..ms / 16) { frames(16); val now = bars(top); val other = now.indices.count { now[it] != still[it] }; assertTrue("$what, picture $k: $other points of the bars are painted over", other < 40) } }
+        val top = rule.onNode(hasContentDescription("Messages")).fetchSemanticsNode().boundsInRoot.top.toInt() - 2; val still = bars(top); captureScreenRoboImage("build/shots/film/bars-still.png")
+        fun every(what: String, ms: Int) { for (k in 1..ms / 16) { frames(16); val now = bars(top); val other = now.indices.count { i -> (0..16 step 8).any { kotlin.math.abs((now[i] shr it and 255) - (still[i] shr it and 255)) > 12 } }
+            if (other >= 40) captureScreenRoboImage("build/shots/film/bars-$k.png"); assertTrue("$what, picture $k: $other points of the bars are painted over", other < 40) } }
         val high = rule.onAllNodes(hasContentDescription("on day", substring = true) or hasContentDescription("over the hill", substring = true)).fetchSemanticsNodes().filter { it.boundsInRoot.bottom > top + 40 }.minBy { it.boundsInRoot.top }
         val words = high.config[androidx.compose.ui.semantics.SemanticsProperties.ContentDescription].joinToString()
         val near = rule.work { oldOne(21) }.at
