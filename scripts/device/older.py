@@ -41,6 +41,20 @@ def update():
     # What the older app did not have yet has its place in the older data too.
     home(A); tap('You', exact=True); time.sleep(1); tap('Note to self'); time.sleep(1.5); write('Message', 'First note after the update'); tap('Send', exact=True); time.sleep(1.5); e2e.hide(); see('First note after the update'); shot('up-6-note')
 
+def group():
+    """A group with an older app in it: STEPS="older:RUN e2e:connect older:first,group". The newest app makes it, both write and read, and who is taken out hears nothing more."""
+    both(); home(A); tap('New chat'); time.sleep(1); tap('New group', exact=True); time.sleep(1.5); write('Name', 'Kites'); e2e.hide(); e2e.down('Contact', exact=True); tap('Contact', exact=True)
+    tap('Create', exact=True); time.sleep(4); see('Message'); e2e.say(A, 'Kites', 'From the new app to everybody'); shot('og-1-new')
+    home(B); see('Kites', 60); tap('Kites', exact=True); see('From the new app to everybody', 60); shot('og-2-old')
+    e2e.say(B, 'Kites', 'From the old one to everybody'); home(A); tap('Kites', exact=True); see('From the old one to everybody', 60); shot('og-3-both-ways')
+    tap('Kites'); time.sleep(1.5); e2e.down('Contact', exact=True); tap('Contact', exact=True); see('Remove from the group'); shot('og-4-member'); tap('Remove from the group'); time.sleep(3)
+    home(B); tap('Kites', exact=True); see('removed you from the group', 60); shot('og-5-out')
+    e2e.say(A, 'Kites', 'Only for who is still in'); time.sleep(10); home(B); tap('Kites', exact=True); time.sleep(2); assert not find('Only for who is still in'), 'the older app reads on after it was removed'
+
+def first():
+    """Only A gets the newest app: from here on a new and an older one talk to each other."""
+    both(); home(A); over(A, NEW); home(A); see('Contact', 60)
+
 def __getattr__(name):
     if name.isdigit(): return lambda: None # fetched already, before the two signed up
     raise AttributeError(name)

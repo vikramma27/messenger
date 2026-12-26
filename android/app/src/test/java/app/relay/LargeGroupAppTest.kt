@@ -9,6 +9,7 @@ import app.relay.core.Contact
 import app.relay.core.Kv
 import app.relay.core.Member
 import app.relay.core.MessageKind
+import app.relay.core.Online
 import app.relay.core.Phone
 import app.relay.core.Receipt
 import app.relay.core.Relay
@@ -108,7 +109,7 @@ class LargeGroupAppTest {
         rule.tap("Send them the link"); rule.see("Sent. Try again once they have updated the app and opened it.")
         val said = rule.work { e.dao.latest(g, 5) }.first { it.message.kind == MessageKind.TEXT }.message.body
         assertEquals("@Contact: your app is too old for a group of more than 50 people. Please get the newest one here and open it once: ${relay.door().url}", said)
-        rule.work { other.up(); until("their app is new now") { other.e.online.value == app.relay.core.Online.ON } }
+        rule.work { other.up(); until("their app is new now") { other.e.online.value == Online.ON } }
         go(Page.Info(g)); rule.tap("Add"); rule.tap("Player"); rule.tap("Add 1"); rule.see("51 MEMBERS")
         assertFalse("nothing more is asked", "Not everybody can come along yet" in rule.words())
     }
