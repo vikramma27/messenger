@@ -257,7 +257,9 @@ internal class Drapery(private val dye: Dye, private val light: Daylight, privat
             s.setFloatUniform("uMove", h.gather, h.sway, h.wave, h.time); s.setFloatUniform("uSun", sun.x, sun.y, r, if (light.day) 1f else 0f); s.setFloatUniform("uTint", light.tint.red, light.tint.green, light.tint.blue)
             s.setFloatUniform("uRun", h.runAt.x, h.runAt.y, h.run); s.setFloatUniform("uFig", kotlin.math.floor(fig.x), kotlin.math.floor(fig.y)); s.setFloatUniform("uFigLight", shows)
             s.setColorUniform("uDye", dye.cloth.toArgb()); s.setColorUniform("uOld", (if (h.run >= 0f) h.old else dye.cloth).toArgb()); s.setColorUniform("uThread", dye.onCloth.toArgb())
-            drawRect(loom.brush, Offset.Zero, Size(size.width, h.high + 32.dp.toPx()))
+            // Only as wide as the cloth hangs: while the room turns there are two of them, and each point of them costs.
+            val from = (h.left - 16.dp.toPx()).coerceAtLeast(0f); val to = (h.right + 16.dp.toPx()).coerceAtMost(size.width)
+            drawRect(loom.brush, Offset(from, 0f), Size(to - from, h.high + 32.dp.toPx()))
         } else byHand(h, sun, r, fig * c, shows)
     }
 
