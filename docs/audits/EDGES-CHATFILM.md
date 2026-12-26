@@ -67,6 +67,7 @@ through time, sheets and questions). Part CHAT of the order for big movement.
 | Case | What must happen | Closed by |
 |---|---|---|
 | A second jump during the first | ends at the message, which stands in the page | `twoJumpsAtOnceEndAtTheLast` |
+| One movement begins in the very frame in which the last one ends | it runs, and the message that was looked for is lit | `theMessageThatWasLookedForIsTheOnlyThingInTheLight` |
 | The chat is left during a jump | opens whole the next time | `leftWhileThePageFliesItOpensWhole` |
 | A fast fling through weeks | the tags swing out and nothing asks for frames | `afterAFlingTheTagsComeToRest` |
 

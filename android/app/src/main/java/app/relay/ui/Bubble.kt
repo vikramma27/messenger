@@ -252,7 +252,7 @@ fun Bubble(x: MessageItem, run: Run, t: Thread, picked: Boolean, picking: Boolea
                         val big = 20.dp; val small = Shape.tie
                         val shape = if (kept != null) RoundedCornerShape(14.dp) else if (m.mine) RoundedCornerShape(big, if (run.first) small else big, big, big) else RoundedCornerShape(if (run.first) small else big, big, big, big)
                         val sticker = !m.deleted && x.files.singleOrNull()?.kind == FileKind.STICKER && m.body.isEmpty()
-                        val base = if (sticker) Modifier else if (kept != null) Modifier.clip(shape).background(c.surface).sewn(seam, 14.dp, fresh, done).padding(3.dp).then(if (x.files.isEmpty()) Modifier else Modifier.clip(RoundedCornerShape(11.dp))) else if (m.mine) Modifier.clip(shape).background(c.bubbleOut) else Modifier.clip(shape).background(if (named) dyeOf(m.sender).tint else Ui.dye.tint)
+                        val base = if (sticker) Modifier else if (kept != null) Modifier.cut(shape).background(c.surface).sewn(seam, 14.dp, fresh, done).padding(3.dp).then(if (x.files.isEmpty()) Modifier else Modifier.cut(RoundedCornerShape(11.dp))) else if (m.mine) Modifier.cut(shape).background(c.bubbleOut) else Modifier.cut(shape).background(if (named) dyeOf(m.sender).tint else Ui.dye.tint)
                         Tint(if (m.mine && !sticker) c.onBubbleOut else c.text) {
                             Pieces(
                                 Modifier.widthIn(max = room).pulledTight(tied && !sticker, shape, tie).then(if (cloth == null) Modifier else Modifier.fabric(cloth) { l -> comes(l, woven.value, tied && m.edited == 0L, if (sticker) null else shape, tie, ground) }).then(base).then(if (stage == null || sticker) Modifier else Modifier.fuse(m) { s -> Path().apply { addOutline(shape.createOutline(s, androidx.compose.ui.unit.LayoutDirection.Ltr, density)) } }).onHold({ at, up -> if (cloth != null && !picking) stage?.finger(cloth, at, up) }) { if (!picking) { tap.play(Tap.LONG); t.onLong(x) } }.combinedClickable(onClickLabel = null, onDoubleClick = if (picking || !canReply) null else { { t.onLong(x) } }) { if (picking) t.onPick(x) }
@@ -614,7 +614,7 @@ private fun Loading(f: FileRow, waiting: Boolean, color: Color = Color.White) {
 private fun Pictures(x: MessageItem, all: List<FileRow>, t: Thread, bare: Boolean) {
     val shown = all.take(4)
     val media = LocalActs.current.engine.media
-    @Composable fun one(f: FileRow, i: Int, modifier: Modifier, making: Boolean = media.making(f)) = Box(modifier.growsFrom(f.id).clip(Shape.m).clickable(onClickLabel = if (f.state == FileState.READY) "Open" else "Load") { if (!making) t.onFile(x, f) }.semantics { contentDescription = if (f.kind == FileKind.VIDEO) "Video" else "Photo" }, Alignment.Center) {
+    @Composable fun one(f: FileRow, i: Int, modifier: Modifier, making: Boolean = media.making(f)) = Box(modifier.growsFrom(f.id).cut(Shape.m).clickable(onClickLabel = if (f.state == FileState.READY) "Open" else "Load") { if (!making) t.onFile(x, f) }.semantics { contentDescription = if (f.kind == FileKind.VIDEO) "Video" else "Photo" }, Alignment.Center) {
         Picture(f, Modifier.fillMaxSize())
         val busy = x.message.mine && x.message.state == SendState.WAITING
         if (f.state != FileState.READY || busy) Box(Modifier.size(56.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.5f)), Alignment.Center) { Loading(f, busy) }

@@ -58,8 +58,8 @@ internal fun Modifier.growsFrom(id: Long): Modifier {
     val layer = rememberGraphicsLayer(); val spot = remember(id, layer) { Grown.Spot(layer) }
     DisposableEffect(id, spot) { Grown.spots[id] = spot; onDispose { if (Grown.spots[id] === spot) Grown.spots.remove(id) } }
     return onPlaced { spot.place = it }.drawWithContent {
-        layer.record { this@drawWithContent.drawContent() }
-        if (Grown.away != id) drawLayer(layer) else translate(-30_000f) { drawLayer(layer) }
+        if (Grown.away != id) return@drawWithContent drawContent()
+        layer.record { this@drawWithContent.drawContent() }; translate(-30_000f) { drawLayer(layer) }
     }
 }
 

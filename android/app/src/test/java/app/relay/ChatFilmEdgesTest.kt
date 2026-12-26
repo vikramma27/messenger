@@ -185,8 +185,8 @@ class ChatFilmEdgesTest : FilmBench() {
         screen = Screen(); val end = System.currentTimeMillis() + 15_000
         rule.work { e.tx { update(message(m.guid)!!.copy(timer = 15, expiresAt = end)) } }
         frames(600); captureScreenRoboImage("build/shots/film/5-fuse.png")
-        rule.mainClock.advanceTimeBy(maxOf(0L, end - System.currentTimeMillis() - 760 - 200)); film("5-burn", 160, 304, 448, 592, 736, 880, 1040)
-        waits("it is gone") { frames(16); times("The big one") == 0 }; frames(900); rests()
+        rule.mainClock.advanceTimeBy(15_000L - 760 - 600 - 160); film("5-burn", 160, 304, 448, 592, 736, 880, 1040)
+        while (System.currentTimeMillis() < end) Thread.sleep(50); e.upkeep(); waits("it is gone") { frames(16); times("The big one") == 0 }; frames(900); rests()
     }
 
     // ---- through time
@@ -196,6 +196,13 @@ class ChatFilmEdgesTest : FilmBench() {
         rule.work { e.chats.pin(oldOne(20), true) }; rule.see("Pinned · Contact"); byHand()
         rule.onNode(hasText("Pinned", substring = true)).performClick(); frames(96); rule.onNode(hasText("Pinned", substring = true)).performClick(); frames(1_600)
         assertTrue(there("wet on day 20")); rests(); val r = hold("wet on day 20").fetchSemanticsNode().boundsInRoot; assertTrue("it stands in the page, not beside it", r.top > 0 && r.bottom < rule.onRoot().fetchSemanticsNode().size.height)
+    }
+    @Test fun theMessageThatWasLookedForIsTheOnlyThingInTheLight() {
+        old(); filled(); open(false); rule.work { e.chats.pin(oldOne(20), true) }; rule.see("Pinned · Contact"); byHand(); screen = Screen()
+        fun corner() = look().let { android.graphics.Color.luminance(it.getPixel(it.width - 6, it.height / 2)) }
+        val day = corner(); rule.onNode(hasText("Pinned", substring = true)).performClick(); var least = day
+        repeat(12) { frames(128); least = minOf(least, corner()) }
+        assertTrue("the page grows dark around it: $day, $least", least < day * 0.7f); frames(1_500); rests(); assertEquals("and light again", day, corner(), 0.02f)
     }
     @Test fun leftWhileThePageFliesItOpensWhole() {
         old(); filled(); open(false); rule.work { e.chats.pin(oldOne(20), true) }; rule.see("Pinned · Contact"); byHand()

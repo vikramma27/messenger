@@ -18,6 +18,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -26,6 +27,7 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.GraphicsContext
+import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
@@ -54,7 +56,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -233,7 +235,8 @@ internal fun rememberTheatre(): Theatre? {
 internal fun Stagecloth(s: Theatre) {
     val paints = Paints(Ui.c, Ui.dye, LocalDensity.current, LocalLayoutDirection.current, rememberTextMeasurer(4))
     SideEffect { s.paints = paints }
-    LaunchedEffect(s) { snapshotFlow { s.busy }.collectLatest { on -> if (on) while (s.busy) withFrameMillis { s.tick(it) } } }
+    // Asked anew each time: one that begins in the very frame in which the last one ended would not be seen as a change, and would stand still for good.
+    LaunchedEffect(s) { while (true) { snapshotFlow { s.busy }.first { it }; while (s.busy) withFrameMillis { s.tick(it) } } }
     Canvas(Modifier.fillMaxSize().onPlaced { s.page = it }) { s.draw(this) }
 }
 
@@ -245,6 +248,15 @@ internal fun rememberFabric(guid: String, away: Boolean = false): Fabric {
     val f = remember(guid, context) { Fabric(context).also { it.away = away } }
     if (s != null) DisposableEffect(f, s) { s.cloths[guid] = f; onDispose { if (s.cloths[guid] === f) s.cloths.remove(guid) } }
     return f
+}
+
+/**
+ * Cut to [shape] in the drawing itself. The library's clip gives the part a layer of its own; a cloth would then only point at that layer
+ * and change with it, and what is unravelled would already show the new words.
+ */
+internal fun Modifier.cut(shape: androidx.compose.ui.graphics.Shape) = drawWithCache {
+    val o = when (val l = shape.createOutline(size, layoutDirection, this)) { is Outline.Rectangle -> null; is Outline.Rounded -> Path().apply { addRoundRect(l.roundRect) }; is Outline.Generic -> l.path }
+    onDrawWithContent { if (o == null) clipRect { this@onDrawWithContent.drawContent() } else clipPath(o) { this@onDrawWithContent.drawContent() } }
 }
 
 /** Draws this part as cloth: its picture is kept in [f], and [show] says how it is seen in its place. */
