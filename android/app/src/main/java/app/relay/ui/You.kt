@@ -143,7 +143,8 @@ fun ProfilePage() {
             }
         }) {
         // Each thing that is said about you has its knot on your thread, which takes the new colour with the cloth.
-        val knot = @Composable { Modifier.tied(out = 20.dp, at = 9.dp, short = 5.dp) }
+        val line = with(androidx.compose.ui.platform.LocalDensity.current) { Type.label.lineHeight.toDp() } // the label is the first line, however large the letters are
+        val knot = @Composable { Modifier.tied(out = 20.dp, at = line / 2, short = 5.dp) }
         Threaded(cloth, dyeOf(m.id).solid, inside = PaddingValues(start = 20.dp, top = HEM_ROOM, end = 20.dp)) {
             Dyed(m.id) {
             PicturePick(m.id, name, picture?.let { "${it.path}:${it.key}" } ?: if (drop) null else m.picture, onPick = { picture = it; drop = false }, onDrop = { picture = null; drop = true })

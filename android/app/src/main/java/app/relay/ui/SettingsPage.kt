@@ -35,6 +35,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.clickable
@@ -95,11 +96,11 @@ private fun Overview(s: Settings, set: ((Settings) -> Settings) -> Unit) {
         val ink = Ui.dye.onCloth
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).tied().clip(Shape.l).cloth(Ui.dye.cloth).clickable(onClickLabel = "Change your profile") { nav.go(Page.Profile) }.padding(20.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
             Avatar(m.id, m.name, m.picture, 64.dp)
-            Column(Modifier.weight(1f)) { Say(m.name, Type.title, color = ink, lines = 2); Say("@${m.handle}", Type.bodySmall, color = ink, lines = 1); Say("${Ui.dye.name} thread", Type.bodySmall, color = ink, lines = 1) }
+            Column(Modifier.weight(1f)) { Say(m.name, Type.title, color = ink, lines = 2); Say("@${m.handle}", Type.bodySmall, color = ink, lines = 2); Say("${Ui.dye.name} thread", Type.bodySmall, color = ink, lines = 2) }
             Glyph(R.drawable.ic_edit, tint = ink)
         }
     } }
-    Segment(listOf("Day", "Night", "Device"), when (s.theme) { Theme.LIGHT -> 0; Theme.SYSTEM -> 2; else -> 1 }, Modifier.padding(horizontal = 16.dp).tied(at = 24.dp)) { i -> listOf(Theme.LIGHT, Theme.DARK, Theme.SYSTEM)[i].let { t -> light(t) { set { it.copy(theme = t) } } } }
+    Segment(listOf("Day", "Night", "Device"), when (s.theme) { Theme.LIGHT -> 0; Theme.SYSTEM -> 2; else -> 1 }, Modifier.padding(horizontal = 16.dp).tied(at = Dp.Unspecified)) { i -> listOf(Theme.LIGHT, Theme.DARK, Theme.SYSTEM)[i].let { t -> light(t) { set { it.copy(theme = t) } } } }
     Card {
         Item("Text size and look", if (s.textScale == 1f) "Movement, black screen, vibration" else "${(s.textScale * 100).toInt()} % text size", R.drawable.ic_access, onClick = go("look")); Line()
         Item("Chats", "Typing, stickers, disappearing messages", R.drawable.ic_chat_bubble, onClick = go("chats")); Line()

@@ -160,18 +160,19 @@ internal val LocalBoard = compositionLocalOf<Board?> { null }
 @Composable
 internal fun rememberBoard(): Board? { val chain = LocalChain.current ?: return null; val scope = rememberCoroutineScope(); return remember(chain) { Board(chain, scope) } }
 
-/** Ties what follows to the thread of the page. It stands [out] from the edge of the page; the knot is [at] below its upper edge, and its end stops [short] of it. */
+/** Ties what follows to the thread of the page. It stands [out] from the edge of the page; the knot is [at] below its upper edge, or in its middle without a number, and its end stops [short] of it. */
 @Composable
 internal fun Modifier.tied(board: Board? = rememberBoard(), out: Dp = 16.dp, at: Dp = KNOT, short: Dp = 0.dp): Modifier {
     if (board == null) return this
-    val chain = board.chain; val ground = Ui.c.bg; val down = with(LocalDensity.current) { at.toPx() }
+    val chain = board.chain; val ground = Ui.c.bg; val fixed = with(LocalDensity.current) { if (at == Dp.Unspecified) -1f else at.toPx() }
+    fun knotIn(high: Float) = if (fixed < 0f) high / 2 else fixed
     LaunchedEffect(board) { if (board.tie.value < 1f) { snapshotFlow { board.y >= 0f && board.y <= chain.deep }.first { it }; board.tie.animateTo(1f, tween(TIE, easing = LinearEasing)) } }
     DisposableEffect(board) { onDispose { chain.knot(board, null) } }
     return onPlaced { board.coordinates = it }.onGloballyPositioned { c ->
-        val y = down + (chain.page?.takeIf { it.isAttached }?.localPositionOf(c, Offset.Zero)?.y ?: return@onGloballyPositioned)
+        val y = knotIn(c.size.height.toFloat()) + (chain.page?.takeIf { it.isAttached }?.localPositionOf(c, Offset.Zero)?.y ?: return@onGloballyPositioned)
         if (y != board.y) { board.y = y; chain.knot(board, y) }
     }.graphicsLayer { translationX = chain.sway(board.y) + board.tug(density) }.drawBehind {
-        val t = board.tie.value; if (t <= 0f) return@drawBehind
+        val t = board.tie.value; if (t <= 0f) return@drawBehind; val down = knotIn(size.height)
         val x = AT.toPx() - out.toPx(); val own = chain.sway(board.y) + board.tug(density)
         fun knot(y: Float, page: Float, color: Color, big: Float, far: Float) {
             if (big <= 0f) return
