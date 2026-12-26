@@ -44,7 +44,7 @@ def turn(s=40):
     end = time.time() + s
     while time.time() < end:
         p, w = look()
-        if 'Play again' in w or 'another round' in w or not any(o for _, o, _ in p.values()): return None, w
+        if 'Play again' in w or 'another round' in w or p and not any(o for _, o, _ in p.values()): return None, w # nothing to read yet: the cloth is still unrolled
         if mine(w): return p, w
         time.sleep(.5)
     shot('h-FAIL-turn'); raise AssertionError(f'it does not become my turn: {w[:600]}')

@@ -848,14 +848,15 @@ def site3():
         fourwords.table('Play against the app'); games.start_game(); see('Word 1: ', 20); time.sleep(4); tidy_bar(); mine = 0
         for k in range(40): # into the second word; then one picture after the other, for the other one types for a few seconds only: the best is chosen by eye
             loom, c, w = seen = fourwords.look(); assert not fourwords.over(w), 'over before the picture'
-            if fourwords.hand(loom) >= 2 and mine >= 1:
-                fourwords.write('sha', loom)
-                end = time.time() + 45; n = 0
-                while time.time() < end: emu.shot(f'site-hushword-{n:02d}'); n += 1
-                TAKEN.add('site-hushword'); return
             got = fourwords.choose(A, k, seen)
             if got is None: time.sleep(1); continue
-            if fourwords.write(got[1], got[2]): fourwords.send(); mine = mine + 1 if got[0] >= 2 else 0; time.sleep(2.5)
+            if fourwords.write(got[1], got[2]): fourwords.send()
+            else: continue
+            if got[0] < 2: time.sleep(2.5); continue
+            fourwords.write('sha'); end = time.time() + 25; n = 0 # the computer types its word right after mine
+            while time.time() < end: emu.shot(f'site-hushword-{mine}{n:02d}'); n += 1
+            mine += 1
+            if mine == 2: TAKEN.add('site-hushword'); return
         raise AssertionError('the second word was not reached')
     do('site-hushword', words_)
 
