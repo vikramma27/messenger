@@ -102,7 +102,7 @@ Updated with every step of the work. Three columns, because they are different t
 
 | | State |
 |---|---|
-| Service code and its tests | done; <!--n:service-->382<!--/n--> tests, see Test status |
+| Service code and its tests | done; <!--n:service-->391<!--/n--> tests, see Test status |
 | Open sign-up with proof of work, limits per account | in the code and in tests; proof of work not measured on a phone |
 | Deployment workflow `service.yml` and `cloud/deploy.mjs` | in use since 24 December 2026; checks after each deployment that the stored part answers |
 | Real Cloudflare: billing of rows, hibernation timing, TURN interface, CPU time with 100 MB uploads | not verified |
@@ -189,7 +189,7 @@ Done once by the Maintainer, each described in [DEPLOYMENT_GUIDE](DEPLOYMENT_GUI
 ## Limits that stay
 
 - Nobody outside has audited the app.
-- The service, and Cloudflare, see who writes to whom and when, and the moves in games. With "Maps" on, OpenStreetMap sees the map area and the phone's internet address.
+- The service, and Cloudflare, see who writes to whom and when, and the moves in games. With "Maps" on, OpenStreetMap sees the map area and the phone's internet address. ExpressTURN, the relay for calls, sees at every call the phone's internet address and the time, not what is said.
 - Free-plan limits can stop the service until 00:00 UTC.
 - One person with many internet addresses can fill the 2,000 places or spam.
 - AGPL-3.0: whoever gets the APK may ask for the source.
@@ -205,10 +205,10 @@ Written tests, counted from the source by `scripts/counts.py`; the rule check `t
 
 | Suite | Tests | Where |
 |---|---|---|
-| Service | <!--n:service-->382<!--/n--> | `cloud/test`, `npm test` |
+| Service | <!--n:service-->391<!--/n--> | `cloud/test`, `npm test` |
 | Engine | <!--n:engine-->304<!--/n--> | `android/core/src/test` |
-| Screens and flows of the app | <!--n:app-->1492<!--/n--> | `android/app/src/test` |
-| All | <!--n:all-->2178<!--/n--> | |
+| Screens and flows of the app | <!--n:app-->1574<!--/n--> | `android/app/src/test` |
+| All | <!--n:all-->2269<!--/n--> | |
 
 The engine and app tests run the real Android client (Robolectric) against the real service through `cloud/dev-server.mjs` (Node 22 or newer, `npm ci` in `cloud/`).
 

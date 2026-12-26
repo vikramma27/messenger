@@ -31,6 +31,7 @@ LEFT = {
     "ui/Onboarding.kt": {"OpenDocument": "a file of another place: only Android can hand it over"},
     "ui/Parts.kt": {"ModalBottomSheet": "only the frame that holds a sheet; its cloth, thread and handle are our own", "rememberModalBottomSheetState": "belongs to that frame"},
     "ui/People.kt": {"createChooser": LATER},
+    "ui/Reels.kt": {"CreateDocument": LATER, "OpenDocumentTree": PLACE},
     "ui/Sounds.kt": {"ACTION_RINGTONE_PICKER": LATER},
     "ui/Status.kt": {"PickMultipleVisualMedia": GALLERY, "PickVisualMedia": GALLERY},
     "ui/StatusTab.kt": {"PickMultipleVisualMedia": GALLERY, "PickVisualMedia": GALLERY},
