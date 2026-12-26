@@ -727,11 +727,10 @@ private fun Modifier.arrive(): Modifier {
 }
 
 @Composable
-private fun KeepAsk(onKeep: () -> Unit, onThrow: () -> Unit, onStay: () -> Unit) = androidx.compose.material3.AlertDialog(
-    onStay, confirmButton = { Button("Keep", small = true, onClick = onKeep) }, dismissButton = { Button("Throw away", kind = Btn.TEXT, small = true, onClick = onThrow) },
-    title = { Say("Keep the recording?", Type.title) }, text = { Say("It waits in this chat as a voice draft. You can listen to it before you send it.", Type.body, color = Ui.c.text2) },
-    shape = Shape.xl, containerColor = Ui.c.surface, titleContentColor = Ui.c.text,
-)
+private fun KeepAsk(onKeep: () -> Unit, onThrow: () -> Unit, onStay: () -> Unit) = Hanging("Keep the recording?", false, onStay, onKeep, { Say("It waits in this chat as a voice draft. You can listen to it before you send it.", Type.body, color = Ui.c.text2) }) { keep ->
+    Button("Throw away", kind = Btn.TEXT, small = true, onClick = onThrow)
+    Button("Keep", small = true, onClick = keep)
+}
 
 @Composable
 fun EmojiPad(modifier: Modifier, onPick: (String) -> Unit) {

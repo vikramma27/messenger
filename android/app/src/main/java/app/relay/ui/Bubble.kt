@@ -39,6 +39,7 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -257,7 +258,7 @@ fun Bubble(x: MessageItem, run: Run, t: Thread, picked: Boolean, picking: Boolea
                                 Modifier.widthIn(max = room).pulledTight(tied && !sticker, shape, tie).then(if (cloth == null) Modifier else Modifier.fabric(cloth) { l -> comes(l, woven.value, tied && m.edited == 0L, if (sticker) null else shape, tie, ground) }).then(base).then(if (stage == null || sticker) Modifier else Modifier.fuse(m) { s -> Path().apply { addOutline(shape.createOutline(s, androidx.compose.ui.unit.LayoutDirection.Ltr, density)) } }).onHold({ at, up -> if (cloth != null && !picking) stage?.finger(cloth, at, up) }) { if (!picking) { tap.play(Tap.LONG); t.onLong(x) } }.combinedClickable(onClickLabel = null, onDoubleClick = if (picking || !canReply) null else { { t.onLong(x) } }) { if (picking) t.onPick(x) }
                                     .semantics(mergeDescendants = false) { contentDescription = said; onLongClick("More") { t.onLong(x); true }; customActions = listOfNotNull(if (answers) CustomAccessibilityAction("Reply") { t.onReply(m); true } else null, if (sends) CustomAccessibilityAction("Forward") { t.onForward(m); true } else null, CustomAccessibilityAction("More") { t.onLong(x); true }) },
                             ) {
-                                if (kept != null) Paper { Inside(x, t); kept.rings(m.guid)?.let { RingsAt(it) } } else Inside(x, t)
+                                CompositionLocalProvider(LocalComes provides (came && stage != null)) { if (kept != null) Paper { Inside(x, t); kept.rings(m.guid)?.let { RingsAt(it) } } else Inside(x, t) }
                             }
                         }
                     }
@@ -590,7 +591,8 @@ fun Picture(f: FileRow, modifier: Modifier, scale: ContentScale = ContentScale.C
         }?.also { drawn.put(key, it) }
     }
     val b = big ?: small
-    if (b != null) Image(b, null, modifier, contentScale = scale) else Box(modifier.background(blank))
+    if (b != null && LocalTheatre.current != null && scale == ContentScale.Crop) Loomed(small, big, modifier, scale)
+    else if (b != null) Image(b, null, modifier, contentScale = scale) else Box(modifier.background(blank))
 }
 
 /** Progress, "tap to load" and "tap to retry" for one file. */
@@ -690,7 +692,7 @@ private fun VoicePiece(x: MessageItem, f: FileRow, t: Thread, time: (@Composable
             Column(Modifier.weight(1f)) {
                 if (f.kind == FileKind.AUDIO && f.name.isNotEmpty()) Say(f.name, Type.titleSmall, lines = 1)
                 // Drag along the yarn to choose where it plays from, also before the first play.
-                YarnLine(f.wave, long, at, on?.playing == true, on?.speed ?: 1f, if (mine) c.onBubbleOut else c.text, if (mine) c.bubbleOut else Ui.dye.tint, lead = f.kind == FileKind.VOICE || f.name.isEmpty()) { share -> a.graph.voice.seek(f, share) }
+                YarnLine(f.wave, long, at, on?.playing == true, on?.speed ?: 1f, if (mine) c.onBubbleOut else c.text, if (mine) c.bubbleOut else Ui.dye.tint, Modifier.unwinds(if (mine) c.onBubbleOut else Ui.dye.solid, if (mine) c.bubbleOut else Ui.dye.tint), lead = f.kind == FileKind.VOICE || f.name.isEmpty()) { share -> a.graph.voice.seek(f, share) }
             }
         }
         Timed(if (text == null) time else null) { Row(Modifier.heightIn(min = 32.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {

@@ -21,6 +21,8 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.semantics.getOrNull
 import kotlinx.coroutines.runBlocking
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.onRoot
 import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -153,18 +155,23 @@ class ChatFilmTest {
     private fun time(dark: Boolean) {
         rule.work {
             val now = System.currentTimeMillis()
-            for (d in 24 downTo 1) for (n in 0..2) e.tx { put(Message(guid = "old-$d-$n", chat = other.id, sender = if (n == 1) this@ChatFilmTest.me else other.id, mine = n == 1, at = now - d * 86_400_000L + n * 60_000, kind = MessageKind.TEXT, body = listOf("The path along the river was wet on day $d", "Then we go over the hill", "Good, I bring bread and apples")[n], state = SendState.READ, read = true)) }
+            for (d in 24 downTo 1) for (n in 0..2) e.tx { add(Message(guid = "old-$d-$n", chat = other.id, sender = if (n == 1) this@ChatFilmTest.me else other.id, mine = n == 1, at = now - d * 86_400_000L + n * 60_000, kind = MessageKind.TEXT, body = listOf("The path along the river was wet on day $d", "Then we go over the hill", "Good, I bring bread and apples")[n], state = SendState.READ, read = true)) }
         }
         filled(); open(dark)
         rule.mainClock.autoAdvance = false
         val list = rule.onNode(hasContentDescription("Messages"))
         list.performTouchInput { swipeDown(durationMillis = 90) }
         film("7-scroll-${side(dark)}", 48, 160, 400, 1000)
-        rule.runOnUiThread { rule.activity.nav!!.back() }; frames(900)
-        rule.runOnUiThread { rule.activity.nav!!.talk(other.id) }; waits("open again") { there("The big one") }; frames(600)
-        rule.mainClock.autoAdvance = true; rule.tap("More"); rule.tap("Go to a date"); rule.waitForIdle(); rule.shot("film/7-date-sheet-${side(dark)}")
-        rule.mainClock.autoAdvance = true
+        waits("at rest") { !there("no such words") }; frames(1200)
+        // The pinned strip leads to a message of three weeks ago: the page flies there.
+        rule.work { e.chats.pin(stored20("The path along the river was wet on day 21"), true) }
+        waits("the strip") { there("Pinned") }; frames(1300)
+        rule.onNode(hasText("Pinned", substring = true)).performClick()
+        film("7-fly-${side(dark)}", 80, 176, 272, 368, 480, 640, 880, 2600)
+        assertTrue("it is on the page", rule.onAllNodes(hasContentDescription("wet on day 21", substring = true)).fetchSemanticsNodes(false).isNotEmpty())
+        rule.mainClock.autoAdvance = true; rule.waitForIdle()
     }
+    private suspend fun stored20(text: String) = e.tx { latest(other.id, 200) }.first { it.message.body == text }.message
     @Test fun timeByDay() = time(false)
     @Test fun timeByNight() = time(true)
 
@@ -180,6 +187,62 @@ class ChatFilmTest {
     }
     @Test fun theFirstMessageByDay() = first(false)
     @Test fun theFirstMessageByNight() = first(true)
+
+    /** What is let down on threads: a menu, a sheet, a question, a notice. */
+    private fun cloths(dark: Boolean) {
+        filled(); open(dark)
+        rule.mainClock.autoAdvance = false
+        rule.onNode(hasContentDescription("More")).performClick(); film("8-menu-${side(dark)}", 80, 176, 320, 800)
+        rule.onNode(hasText("Mute")).performClick(); film("8-sheet-${side(dark)}", 96, 176, 256, 336, 448, 1100)
+        rule.mainClock.autoAdvance = true; rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; rule.waitForIdle()
+    }
+    @Test fun clothsByDay() = cloths(false)
+    @Test fun clothsByNight() = cloths(true)
+
+    private fun question(dark: Boolean) {
+        rule.work { e.save { it.copy(theme = if (dark) Theme.DARK else Theme.LIGHT) } }
+        filled(); open(dark)
+        val train = rule.work { stored("Yes!") }
+        rule.mainClock.autoAdvance = false
+        hold("Yes! I take").performTouchInput { down(center); }; frames(560); hold("Yes! I take").performTouchInput { up() }; frames(800)
+        rule.onNode(hasText("Edit")).performClick(); frames(700)
+        rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextReplacement(""); frames(100)
+        rule.onNode(hasContentDescription("Save")).performClick()
+        film("8-ask-${side(dark)}", 96, 192, 272, 352, 480, 1100)
+        rule.onNode(hasText("Delete")).performClick()
+        film("8-tear-${side(dark)}", 64, 128, 192, 240, 288)
+        waits("it was deleted once") { there("Message deleted") }
+        assertTrue(rule.work { e.tx { message(train.guid) }!!.deleted })
+        rule.mainClock.autoAdvance = true; rule.waitForIdle()
+    }
+    @Test fun aQuestionIsTornByDay() = question(false)
+    @Test fun aQuestionIsTornByNight() = question(true)
+
+    private fun jpg() = java.io.ByteArrayOutputStream().also { o -> android.graphics.Bitmap.createBitmap(900, 660, android.graphics.Bitmap.Config.ARGB_8888).apply {
+        val c = android.graphics.Canvas(this); val p = android.graphics.Paint(1)
+        c.drawColor(0xFFBFD6E0.toInt()); p.color = 0xFFF0C46A.toInt(); c.drawCircle(690f, 160f, 74f, p); p.color = 0xFF6F8F86.toInt(); c.drawPath(android.graphics.Path().apply { moveTo(0f, 430f); lineTo(260f, 190f); lineTo(480f, 400f); lineTo(700f, 260f); lineTo(900f, 430f); lineTo(900f, 660f); lineTo(0f, 660f) }, p)
+        p.color = 0xFF39584E.toInt(); c.drawRect(0f, 520f, 900f, 660f, p); p.color = 0xFFC4462F.toInt(); c.drawPath(android.graphics.Path().apply { moveTo(180f, 560f); lineTo(290f, 390f); lineTo(400f, 560f) }, p)
+    }.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, o) }.toByteArray()
+
+    private fun things(dark: Boolean) {
+        filled(); open(dark)
+        rule.mainClock.autoAdvance = false
+        rule.work { other.e.chats.send(me, "", listOf(other.e.media.prepare(app.relay.core.FileKind.VOICE, "audio/ogg", millis = 14_000, wave = "adgkmpsvyvspmkgdadgkorux") { it.write(ByteArray(3_000) { b -> b.toByte() }) })) }
+        waits("the voice") { there("Contact: Voice message") }
+        film("6-voice-${side(dark)}", 208, 448, 640, 800, 1200)
+        rule.work { val b = jpg(); other.e.chats.send(me, "", listOf(other.e.media.prepare(app.relay.core.FileKind.IMAGE, "image/jpeg", "hill.jpg") { it.write(b) })) }
+        waits("the photo") { there("Photo") }
+        film("6-photo-${side(dark)}", 96, 240, 400, 560, 720, 1500)
+        rule.onAllNodes(hasContentDescription("Photo")).onFirst().performClick()
+        film("6-open-${side(dark)}", 96, 224, 352, 700)
+        rule.onRoot().performTouchInput { down(center); moveBy(androidx.compose.ui.geometry.Offset(60f, 200f)); moveBy(androidx.compose.ui.geometry.Offset(150f, 330f)) }
+        film("6-pull-${side(dark)}", 48)
+        rule.onRoot().performTouchInput { up() }
+        film("6-back-${side(dark)}", 80, 176, 320, 800)
+        rule.mainClock.autoAdvance = true; rule.waitForIdle()
+    }
+    @Test fun thingsByDay() = things(false)
+    @Test fun thingsByNight() = things(true)
 }
 
 private fun hasClickLabel(label: String) = androidx.compose.ui.test.SemanticsMatcher("click label $label") { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.OnClick)?.label == label }

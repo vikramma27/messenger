@@ -236,6 +236,8 @@ fun Lightbox(
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     fun go(by: Int) { val to = (pager.currentPage + by).coerceIn(0, count - 1); scope.launch { if (still) pager.scrollToPage(to) else pager.animateScrollToPage(to) } }
     val shown = frame.bars && !frame.immersed && frame.pull == Offset.Zero
+    val comes = remember { androidx.compose.animation.core.Animatable(if (still) 1f else 0f) }
+    LaunchedEffect(Unit) { comes.animateTo(1f, androidx.compose.animation.core.tween(560, easing = androidx.compose.animation.core.LinearEasing)) }
 
     CompositionLocalProvider(LocalDarkRoom provides dark, LocalContentColor provides ink) {
         Box(
@@ -288,6 +290,7 @@ fun Lightbox(
                                 val p = m.measure(Constraints.fixed(w, h))
                                 layout(c.maxWidth, c.maxHeight) { p.place((c.maxWidth - w) / 2, (c.maxHeight - h) / 2) }
                             }
+                            .then(if (still || !mine) Modifier else Modifier.hangsLoose(frame) { comes.value })
                             .then(travel(i)),
                     ) { frame.page(i, mine && pager.settledPage == i) }
                 }
