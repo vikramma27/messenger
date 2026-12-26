@@ -40,6 +40,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
@@ -90,6 +91,7 @@ import app.relay.ui.cloth
 import app.relay.ui.cord
 import app.relay.ui.forText
 import app.relay.ui.gameName
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.cos
@@ -752,17 +754,21 @@ private fun Finale(e: Finish, ready: Boolean, together: Boolean, header: @Compos
     ) {
         val low = lowStage(maxWidth, maxHeight)
         if (e.mood == Mood.WIN) Snippets(listOf(e.dye.solid, e.other.solid) + c.players) { rain.value }
+        // Standing together, one below the other, and higher than the stage: on a tablet beside a list. Then they stand beside each other as well, so that the button is not under the edge.
+        val roll = rememberScrollState()
+        var over by remember(maxWidth, maxHeight) { mutableStateOf(false) }
+        LaunchedEffect(roll, maxWidth, maxHeight) { snapshotFlow { roll.maxValue }.first { it in 1 until Int.MAX_VALUE }; over = true }
         val rise: @Composable (Modifier) -> Unit = { m ->
             if (rising) Box(
                 m.widthIn(max = 640.dp).fillMaxWidth().graphicsLayer {
                     val k = out3(span(ms(), 840, 1500))
                     translationY = (1f - k) * 90.dp.toPx(); alpha = k
-                }.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 8.dp),
+                }.verticalScroll(roll).navigationBarsPadding().padding(bottom = 8.dp),
             ) { CompositionLocalProvider(LocalLow provides low) { header() } }
         }
         // On a wide, low screen the banner hangs on the left and the result rises on the right, so neither covers the other.
         if (together) {
-            if (maxWidth > maxHeight * 1.3f) Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), Arrangement.spacedBy(16.dp)) {
+            if (maxWidth > maxHeight * 1.3f || over && maxWidth >= 720.dp) Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), Arrangement.spacedBy(16.dp)) {
                 Middle({ ms() }, Modifier.weight(1f).fillMaxHeight()) { Banner(e, { ms() }, moving) }
                 Box(Modifier.weight(1f).fillMaxHeight(), Alignment.Center) { rise(Modifier) }
             } else Middle({ ms() }, Modifier.fillMaxSize().padding(horizontal = 12.dp)) { Banner(e, { ms() }, moving, low); rise(Modifier) }
