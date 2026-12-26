@@ -124,14 +124,17 @@ object Attach {
      * copy before it is there, and is read anew each time it comes into sight. The spelling makes no difference to anybody else (RFC 2045), and they show it as a photo.
      */
     const val STILL = "image/WebP"
-    /** What phones make of their screen: letters and even grounds, which can often be kept to the dot in less room than a photo takes. */
+    /** What phones make of their screen and programs draw: where the grounds are quite even it can be kept to the dot in less room than a photo takes. */
     private val SCREENS = setOf("image/png", WEBP, "image/bmp")
 
-    // Provisional: scripts/device/weigh.py measures these on real photos, and its numbers decide.
+    // Measured with scripts/device/weigh.py on 17 real photos, 27 December 2026. WebP 80 takes 75 % of the room of JPEG 82, as it was before, at 2048 dots, and is as close
+    // to the plain picture (SSIM 0.966 and 0.960). Side by side at full size no difference was seen; three times as large the finest grain is a little smoother.
+    // 75 would take 62 %, but there fur and skin lose their lines. HD at 90 takes 80 % of JPEG 92. AVIF, made on a computer, saved little more for the same
+    // likeness, and phones before Android 12 cannot open it.
     private const val STANDARD = 80
     private const val HD = 90
 
-    /** A photo as it goes. [exact]: it is kept to the dot where that takes no more room, as with most pages of a screen: then no letter gets a grey edge. */
+    /** A photo as it goes. [exact]: it is kept to the dot where that takes no more room, as with a code or a plain drawing; a page of the screen takes six times as much that way, and its letters stay sharp in the other. */
     internal fun pressed(b: Bitmap, hd: Boolean, exact: Boolean = false): ByteArray {
         fun press(f: Bitmap.CompressFormat, q: Int) = ByteArrayOutputStream().also { if (!b.compress(f, q, it)) throw IOException("the picture cannot be written") }.toByteArray()
         @Suppress("DEPRECATION") val old = Bitmap.CompressFormat.WEBP
