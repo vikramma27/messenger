@@ -43,6 +43,7 @@ the service in `large.test.ts`.
 | Case | What holds | Closed by |
 |---|---|---|
 | A hundred members, on a usual phone, the smallest one, lying down, and with large letters | the group's page shows a few and leads to all, with a search; rights are given there | LargeGroupAppTest.aHundredOnAUsualPhone, LargeGroupAppTest.aHundredOnTheSmallestPhone, LargeGroupAppTest.aHundredOnAPhoneLyingDown, LargeGroupAppTest.aHundredWithLargeLetters |
+| Twenty-five ask to join, on the smallest phone and with large letters | name and handle are read whole, the two buttons stand below them; all can be let in with one touch | LargeGroupAppTest.manyWhoAskAreLetInAtOnce, LargeGroupAppTest.manyWhoAskWithLargeLetters |
 | Who read a message, of ninety-nine | how many, the first few, and all on a touch; what cannot be known is not claimed | LargeGroupAppTest.aHundredOnAUsualPhone |
 | Many ask to join | the first twenty and how many more; all are let in with one touch | LargeGroupAppTest.manyWhoAskAreLetInAtOnce |
 | A small group | everything as before | LargeGroupAppTest.aSmallGroupIsAsBefore |

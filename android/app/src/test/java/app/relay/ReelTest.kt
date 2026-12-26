@@ -299,6 +299,18 @@ class ReelTest {
         assertTrue("${r.meta!!.millis}", r.meta!!.millis in 4_900..5_000); assertEquals(1, r.meta!!.rests.size); assertEquals(3_000L, r.meta!!.rests[0]); assertEquals(listOf("me", "c"), r.meta!!.people.map { it.id })
     }
 
+    /** A phone that is busy to its limits: when the call ends, the last seconds of the voices are still on their way into the file. They are waited for as long as something arrives. */
+    @Test fun aBusyPhoneLosesNoSoundAtTheEnd() {
+        val f = folder.newFile(); val w = ReelWriter(FileDisk(f), key, null, meta.copy(people = emptyList())); val t = java.util.concurrent.atomic.AtomicLong(1)
+        val plain = PlainCoder()
+        val slow = object : app.relay.record.SoundCoder { override val track get() = plain.track; override fun put(pcm: ShortArray, out: (ByteArray) -> Unit) { Thread.sleep(20); plain.put(pcm, out) }; override fun end(out: (ByteArray) -> Unit) = Unit }
+        val p = Taping(w, slow, { t.get() }); p.person("me", "Local User"); p.start()
+        t.set(8_000_000_000L)
+        assertTrue(p.stop())
+        val n = Reel.open(FileDisk(f), key)!!.pieces.sumOf { it.sounds.size }
+        assertEquals("blocks of sound for eight seconds", 8 * 48_000 / 1024, n)
+    }
+
     // ---- who is recorded, and what is cleared
 
     @Test fun whoIsRecorded() {
