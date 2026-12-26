@@ -261,7 +261,7 @@ fun Lightbox(
     frame.arrival = there
     val edge = with(density) { VEIL.toPx() }
     // The thread has the same height for every picture, with the edge of the screen below it.
-    val hem = WindowInsets.safeDrawing.getBottom(density); frame.under = if (thumb != null && count > 1) with(density) { STRIP.toPx() } + hem else 0f
+    val hem = WindowInsets.safeDrawing.getBottom(density); frame.under = if (thumb != null && count > 1) with(density) { (STRIP + VEIL).toPx() } + hem else 0f
 
     CompositionLocalProvider(LocalDarkRoom provides dark, LocalContentColor provides ink) {
         Box(
@@ -322,7 +322,7 @@ fun Lightbox(
             Fade(shown, Modifier.align(Alignment.TopCenter)) {
                 Row(
                     // A ground of its own, as deep as the words and signs are: whatever lies below is not seen through it. Only its last edge is a veil.
-                    Modifier.fillMaxWidth().onSizeChanged { frame.above = it.height - edge / 2 }
+                    Modifier.fillMaxWidth().onSizeChanged { frame.above = it.height.toFloat() }
                         .drawBehind { drawRect(Brush.verticalGradient(listOf(top, top.copy(alpha = 0f)), size.height - edge, size.height)) }
                         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                         .padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = VEIL),
@@ -351,7 +351,7 @@ fun Lightbox(
 /** How long the bars take to come or go, in milliseconds. */
 private const val BARS = 160
 /** Where the ground of the bars ends: over so much it goes from nothing to whole. */
-private val VEIL = 20.dp
+private val VEIL = 12.dp
 /** The height of the thread with the small pictures. */
 private val STRIP = 80.dp
 

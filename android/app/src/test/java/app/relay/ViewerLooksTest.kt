@@ -251,12 +251,12 @@ class ViewerLooksTest {
 
     // ---- a page taller than the screen
 
-    /** A page of a screen: numbered lines on an even ground, a green strip at its very top and a red one at its very end. */
+    /** A page of a screen: numbered lines on an even ground, a green strip at its very top and a blue one at its very end. */
     private fun sheet(w: Int, h: Int) = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { b ->
         val c = Canvas(b); val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 34f; color = 0xFF1E1E1E.toInt() }
         c.drawColor(0xFFFAF7F0.toInt())
         for ((i, y) in (80 until h - 30 step 60).withIndex()) c.drawText("${i + 1}. The boat leaves at half past seven, bring a coat, and the keys", 40f, y.toFloat(), p)
-        p.color = STRIP_TOP; c.drawRect(0f, 0f, w.toFloat(), 24f, p); p.color = 0xFF963C28.toInt(); c.drawRect(0f, h - 24f, w.toFloat(), h.toFloat(), p)
+        p.color = STRIP_TOP; c.drawRect(0f, 0f, w.toFloat(), 24f, p); p.color = STRIP_LOW; c.drawRect(0f, h - 24f, w.toFloat(), h.toFloat(), p)
     }
 
     @Composable
@@ -283,20 +283,23 @@ class ViewerLooksTest {
             var b = seen("page"); val w = b.width; val h = b.height
             val first = (0 until h).firstOrNull { apart(b.getPixel(w / 2, it), STRIP_TOP) < 40 } ?: -1
             if (first < bar) wrong += "$say: the page begins at $first, and the bar ends at $bar"
+            val last = (h - 1 downTo 0).firstOrNull { apart(b.getPixel(w / 2, it), STRIP_LOW) < 40 } ?: h; val thread = h - (66 * dp).toInt()
+            if (last > thread) wrong += "$say: the page ends at $last, and the thread is at $thread"
             rule.onRoot().performTouchInput { doubleClick(Offset(w / 2f, h * 0.5f)) }; settle()
             rule.onRoot().performTouchInput { swipe(Offset(w / 2f, h * 0.6f), Offset(w / 2f, h * 0.6f - 70 * dp), 400) }; settle()
             b = seen("page-read")
             // between the words and the signs of the bar, and beside the small pictures
             uneven(b, w * 55 / 100..w * 70 / 100, (4 * dp).toInt()..bar).let { if (it > 6) wrong += "$say: the writing is seen through the bar, $it shades" }
             uneven(b, w * 3 / 100..w * 18 / 100, h - (56 * dp).toInt()..h - 4).let { if (it > 6) wrong += "$say: the writing is seen through the thread, $it shades" }
-            val middle = (h * 45 / 100..h * 55 / 100 step 3).flatMap { y -> (w / 10..w * 9 / 10 step 7).map { x -> b.getPixel(x, y) } }
             frame!!.tap(); settle(); b = seen("page-bare")
-            val after = (h * 45 / 100..h * 55 / 100 step 3).flatMap { y -> (w / 10..w * 9 / 10 step 7).map { x -> b.getPixel(x, y) } }
-            val moved = middle.indices.count { apart(middle[it], after[it]) > 60 } * 100 / middle.size
-            if (moved > 2) wrong += "$say: the page moved when the bars went, $moved %"
             if (uneven(b, w * 10 / 100..w * 70 / 100, (4 * dp).toInt()..bar) < 60) wrong += "$say: a touch does not take the bar away"
+            // A page of many screens: read somewhere in its middle, it stays where it is when the bars go.
             shown = null; rule.waitForIdle(); shown = { Pages(2) }; settle(); seen("strip")
-            rule.onRoot().performTouchInput { doubleClick(Offset(w / 2f, h * 0.6f)) }; settle(); seen("strip-read")
+            rule.onRoot().performTouchInput { doubleClick(Offset(w / 2f, h * 0.6f)) }; settle()
+            fun middle(b: Bitmap) = (h * 45 / 100..h * 55 / 100 step 3).flatMap { y -> (w / 10..w * 9 / 10 step 7).map { x -> b.getPixel(x, y) } }
+            val before = middle(seen("strip-read")); frame!!.tap(); settle(); val after = middle(seen("strip-bare"))
+            val moved = before.indices.count { apart(before[it], after[it]) > 60 } * 100 / before.size
+            if (moved > 2) wrong += "$say: the page moved when the bars went, $moved %"
         }
         assertEquals(emptyList<String>(), wrong)
     }
@@ -326,3 +329,4 @@ class ViewerLooksTest {
     }
 }
 private const val STRIP_TOP = 0xFF1E9E5A.toInt()
+private const val STRIP_LOW = 0xFF2850C8.toInt()
