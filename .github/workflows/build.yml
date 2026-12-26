@@ -259,7 +259,11 @@ jobs:
         env: { REL: "${{ github.workspace }}/dist/app-x86_64.apk", SECOND: "${{ github.workspace }}/second/app-x86_64-debug.apk" }
         run: |
           export TAG="_$(tr -dc a-z < /dev/urandom | head -c 5)"
-          case "$STEPS" in two:*) PEOPLE="$RUNNER_TEMP/people" /usr/bin/python3 two.py;; *) python3 run.py;; esac
+          case "$STEPS" in
+            two:*) PEOPLE="$RUNNER_TEMP/people" /usr/bin/python3 two.py;;
+            photos:*) timeout 300 sudo apt-get update -qq; sudo apt-get install -y -qq python3-pil python3-numpy python3-scipy libavif-bin libjxl-tools > /dev/null; /usr/bin/python3 photos.py;; # what a photo weighs: nobody signs up
+            *) python3 run.py;;
+          esac
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with: { name: pictures, path: pictures, retention-days: 7 }
