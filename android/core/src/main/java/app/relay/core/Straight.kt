@@ -40,6 +40,15 @@ interface Cable {
     fun close()
 }
 
+/** What came through a line and was not taken yet. */
+class Basket(private val most: Long = Long.MAX_VALUE) {
+    private val line = Channel<ByteArray>(Channel.UNLIMITED)
+    val got: ReceiveChannel<ByteArray> get() = line
+    /** False: the line is at its end. */
+    fun put(b: ByteArray): Boolean = line.trySend(b).isSuccess
+    fun close() { line.close() }
+}
+
 /** Set by the app: makes lines. Null where there are none; then a large file waits. */
 fun interface Cables { fun cable(): Cable }
 

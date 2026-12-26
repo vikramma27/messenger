@@ -67,6 +67,88 @@ class StraightTest {
         assertTrue("at most the last piece and what was under way came twice: ${between.carried.get()}", between.carried.get() < a.file(g).size + Straight.PIECE + 700_000)
     }
 
+    /** A weak line breaks near the beginning again and again. What was asked for is not what went: the file comes whole, and on the same day. */
+    @Test fun aLineThatBreaksTwelveTimesStillBringsTheFileToday() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); befriend(a, b)
+        between.each = 300_000; between.often = 12
+        val g = a.e.chats.send(b.id, "", listOf(a.film())); b.has(g, 90)
+        assertArrayEquals(bytes, b.content(g)); assertEquals("each of them broke", 0, between.often); assertTrue("${between.lines}", between.lines >= 13)
+        assertTrue("it goes on at the very byte: ${between.carried.get()}", between.carried.get() < a.file(g).size + 13 * 70_000)
+    }
+
+    /** What was handed to a line and lost with it is not held against the other phone either, or a long file never comes to its end. */
+    @Test fun whatIsLostOnTheWayIsNotCountedAsGiven() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); befriend(a, b); val long = ByteArray(24_000_000) { (it * 5 + it / 253).toByte() }
+        between.each = 3_900_000; between.arrives = 700_000; between.often = 32
+        val g = a.e.chats.send(b.id, "", listOf(a.film(content = long))); b.has(g, 180)
+        assertArrayEquals(long, b.content(g)); assertEquals(0, between.often)
+    }
+
+    /** Nobody keeps this phone busy for ever: five times the whole file a day, and then no more of it. */
+    @Test fun nobodyDrawsTheWholeFileAgainAndAgain() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); befriend(a, b)
+        val g = a.e.chats.send(b.id, "", listOf(a.film())); b.has(g); val all = a.file(g).size
+        repeat(4) { b.e.media.free(listOf(b.file(g))); b.e.media.fetch(b.file(g).id); b.has(g) }
+        assertEquals(5 * all, between.carried.get()); val lines = between.lines
+        b.e.media.free(listOf(b.file(g))); b.e.media.fetch(b.file(g).id); until("it is asked for once more") { between.lines > lines + 1 }
+        assertEquals("nothing went", 5 * all, between.carried.get()); assertEquals(FileState.ASKED, b.file(g).state)
+    }
+
+    /** The phones do not hear that a line was closed. The word that the file is held back, and the word that it goes on, come through the service, and both count at once. */
+    @Test fun aHoldAndItsEndAreHeardAlsoWhenTheLineJustFallsSilent() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); befriend(a, b); between.slow = 10; between.silent = true; b.e.straight.stall = 120_000; b.e.straight.firstPause = 60_000
+        val g = a.e.chats.send(b.id, "", listOf(a.film(content = ByteArray(60_000_000) { (it * 3).toByte() })))
+        until("some of it is there") { between.carried.get() > 1_000_000 }; a.e.straight.hold(a.file(g).id); b.step(g, Straight.Step.THEIR_HOLD)
+        val held = between.carried.get(); assertTrue("$held", held < 60_000_000); between.slow = 0
+        a.e.straight.release(a.file(g).id); until("it goes on at once", 10) { between.carried.get() > held }; b.has(g, 60)
+    }
+
+    /** "Here" is heard also in the pause after a break. */
+    @Test fun aWordThatComesInThePauseIsNotLost() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); befriend(a, b); between.breaks = 3_400_000; b.e.straight.firstPause = 120_000
+        val g = a.e.chats.send(b.id, "", listOf(a.film())); until("broken") { between.breaks == Long.MAX_VALUE && b.file(g).state == FileState.ASKED }
+        a.e.straight.look(true); b.has(g, 20); assertArrayEquals(bytes, b.content(g))
+    }
+
+    /** The network under the line is gone without a word. A new one is there: nobody sits before the dead line until its time is up. */
+    @Test fun aDeadLineIsLeftAsSoonAsThereIsANewNetwork() = runBlocking {
+        for (whose in listOf(1, 0)) {
+            between.slow = 10; val carried = between.carried.get()
+            val a = person("Host$whose"); val b = person("Guest$whose"); befriend(a, b); b.e.straight.stall = 120_000
+            val g = a.e.chats.send(b.id, "", listOf(a.film(content = ByteArray(60_000_000) { (it * 3).toByte() })))
+            until("some of it is there") { between.carried.get() > carried + 1_000_000 }; between.mute(); between.slow = 0
+            until("the sender gives up") { a.e.straight.now.value.isEmpty() }
+            if (whose == 1) b.e.straight.look() else a.e.straight.look(true)
+            b.has(g, 40)
+        }
+    }
+
+    /** The other phone let it go on while this one was away, and that word came too late. A new line to the service is reason enough to ask again. */
+    @Test fun whoWasAwayWhenItWasLetGoAsksAgain() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); befriend(a, b); a.e.media.metered = { true }; b.e.straight.askAgain = 0
+        val g = a.e.chats.send(b.id, "", listOf(a.film())); b.step(g, Straight.Step.THEIR_WIFI)
+        a.e.media.metered = { false }; kotlinx.coroutines.delay(1_500); assertEquals("nobody has said a word", Straight.Step.THEIR_WIFI, b.e.straight.now.value[b.file(g).id]?.step)
+        b.e.straight.look(); b.has(g)
+    }
+
+    /** Everything had come when the app was ended, only the comparing was not done yet: nothing is fetched a second time. */
+    @Test fun whatCameWholeIsComparedAndNotFetchedAgain() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); befriend(a, b); between.breaks = 3_400_000; b.e.straight.firstPause = 60_000
+        val g = a.e.chats.send(b.id, "", listOf(a.film())); until("broken") { between.breaks == Long.MAX_VALUE && b.file(g).state == FileState.ASKED }
+        a.e.files.file(a.file(g).path!!).copyTo(b.e.files.part(b.file(g).path!!), true); val before = between.carried.get()
+        b.e.tx { dropKvStarting("farLast/") }; b.down(); b.up(); b.ready(); b.online(); b.has(g); assertArrayEquals(bytes, b.content(g)); assertEquals(before, between.carried.get())
+    }
+
+    /** A changed app at the other end sends without end: the line is given up before it fills the memory of this phone. */
+    @Test fun aLineThatIsFloodedIsGivenUp() = runBlocking {
+        val b = Basket(1_000_000); var n = 0
+        while (n < 100 && b.put(ByteArray(60_000))) n++
+        assertTrue("$n", n in 10..16); assertNull("what lay there is gone, too", b.got.receiveCatching().getOrNull()); assertFalse(b.put(ByteArray(1)))
+        // As long as somebody takes it, any number may come; many tiny ones count as well.
+        val c = Basket(1_000_000); repeat(1_000) { assertTrue(c.put(ByteArray(60_000))); assertEquals(60_000, (if (it % 2 == 0) c.got.tryReceive() else c.got.receiveCatching()).getOrNull()?.size) }
+        val d = Basket(1_000_000); n = 0; while (n < 1_000_000 && d.put(ByteArray(0))) n++; assertTrue("$n", n < 100_000)
+    }
+
     /** Wanted, stopped and wanted again, first without a network and then with one: it comes, and the other phone keeps no question of before. */
     @Test fun aChangeOfMindIsNotAskedTwice() = runBlocking {
         val a = person("Host"); val b = person("Guest"); befriend(a, b); b.e.media.metered = { true }
