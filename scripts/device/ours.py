@@ -1,6 +1,6 @@
 """What the app opens and shows is its own: a day and a time, the sounds of the phone, passing on, saving. On the installed app, after e2e:connect."""
 import os, time, zipfile
-import emu, e2e, album, photos
+import emu, e2e, album
 from album import hold, press
 from e2e import A, B, front, home
 from emu import adb, back, find, nodes, see, sh, shot, tap, tapif, words
@@ -17,7 +17,7 @@ def _tell(far):
     """An old phone takes a file into its lists only when it is told to."""
     for to in ('', ' -n com.android.providers.media/.MediaScannerReceiver'): sh(f"am broadcast{to} -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d 'file://{far.replace(' ', '%20')}'", ok=False)
     time.sleep(3)
-def _file(name):
+def _file(name, folder='Download'):
     """A file in Android's own window. On Android 8 its downloads show only what a browser has fetched: the way goes through the memory of the phone."""
     time.sleep(3); print('   the window for files:', words()[:20], flush=True)
     if not find(name):
@@ -25,7 +25,7 @@ def _file(name):
         tapif('Show roots', True); time.sleep(1.5); there = words(); print('   its places:', there, flush=True)
         own = [w for w in (sh('settings get global device_name', ok=False).strip(), sh('getprop ro.product.model').strip(), 'Internal storage', 'Internal shared storage') if w in there]
         tap(own[0] if own else 'Downloads', exact=True); time.sleep(2)
-        if not find(name): album.reach('Download', 4, True); tap('Download', exact=True); time.sleep(2)
+        if not find(name): album.reach(folder, 4, True); tap(folder, exact=True); time.sleep(2)
         album.reach(name, 4)
     shot('old-file-' + name.split()[0]); album.named(name); time.sleep(3)
 def _store(name):
@@ -115,7 +115,7 @@ def kept():
     was = _lay(); hold('Plan for the weekend'); press('Save to this phone'); _store('old-document-where'); see('Saved', 30); shot('old-document-saved'); far, near = _got(was); assert open(near, 'rb').read() == sent, 'the saved document is not the one that was sent'
     print('   apps for a document:', sh('cmd package query-activities --brief -a android.intent.action.VIEW -t application/pdf -d content://a/b', ok=False).split()); sh('am start -a android.intent.action.VIEW_DOWNLOADS', ok=False); time.sleep(4); shot('old-downloads'); print('   the downloads:', words()[:20], flush=True)
     if find('Plan for the weekend'): album.named('Plan for the weekend'); time.sleep(5); shot('old-document-open'); print('   the document is opened by:', sh('dumpsys activity activities | grep -m1 mResumedActivity', ok=False).strip(), words()[:12], flush=True)
-    album.push('lake'); _tell('/sdcard/Pictures/Lake.png'); album.attach('Gallery'); time.sleep(2); print('   the window for pictures:', words()[:20], flush=True); photos.pick('Lake.png'); see('Add words', 30); time.sleep(2); tap('Send', exact=True); time.sleep(6); shot('old-picture')
+    album.push('lake'); _tell('/sdcard/Pictures/Lake.png'); album.attach('Gallery'); _file('Lake.png', 'Pictures'); see('Add words', 30); time.sleep(2); tap('Send', exact=True); time.sleep(6); shot('old-picture')
     was = _lay(); hold('Photo'); press('Save to this phone'); _store('old-picture-where'); see('Saved', 30); far, near = _got(was); print('   its first bytes:', open(near, 'rb').read(12)); name = far.split('/')[-1]; end = time.time() + 60; known = ''
     while name not in known and time.time() < end: time.sleep(3); known = sh('content query --uri content://media/external/images/media --projection _display_name:mime_type:_size', ok=False)
     print('   pictures the phone knows:', known); sh('am start -a android.intent.action.MAIN -c android.intent.category.APP_GALLERY', ok=False); time.sleep(6); shot('old-gallery'); print('   the gallery:', words()[:20]); assert name in known, 'no gallery finds the saved picture'

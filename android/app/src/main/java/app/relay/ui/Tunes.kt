@@ -181,7 +181,10 @@ internal fun TuneSheet(now: String, ring: Boolean, listen: Listen, onClose: () -
     val access = remember(c) { Access(c) }; val activity = LocalActivity.current
     var may by remember { mutableStateOf(Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q || access.has(WRITE_EXTERNAL_STORAGE)) }
     var no by rememberSaveable { mutableStateOf(No.NOT_YET) }
-    val ask = rememberLauncherForActivityResult(RequestPermission()) { ok -> may = ok; no = if (ok) No.NOT_YET else if (activity?.shouldShowRequestPermissionRationale(WRITE_EXTERNAL_STORAGE) == true) No.ONCE else No.FOR_GOOD; if (ok) choose() }
+    var asking by remember { mutableStateOf(false) }
+    val question = rememberLauncherForActivityResult(RequestPermission()) { ok -> asking = false; may = ok; no = if (ok) No.NOT_YET else if (activity?.shouldShowRequestPermissionRationale(WRITE_EXTERNAL_STORAGE) == true) No.ONCE else No.FOR_GOOD; if (ok) choose() }
+    /** One question at a time: to a second one Android answers no at once, and the answer to the first is lost. */
+    fun ask() { if (!asking) { asking = true; question.launch(WRITE_EXTERNAL_STORAGE) } }
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) LifecycleResumeEffect(access) { may = access.has(WRITE_EXTERNAL_STORAGE); onPauseOrDispose { } } // it may have been given in the settings
     Sheet(onClose, own = true) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -197,9 +200,9 @@ internal fun TuneSheet(now: String, ring: Boolean, listen: Listen, onClose: () -
             }
         }
         Line() // the list runs under it
-        if (may || no == No.NOT_YET) Item("A file of your own", if (may) "It is copied to the sounds of this phone." else "It is copied to the sounds of this phone. Android asks for access to files first.", R.drawable.ic_add) { if (may) choose() else ask.launch(WRITE_EXTERNAL_STORAGE) }
+        if (may || no == No.NOT_YET) Item("A file of your own", if (may) "It is copied to the sounds of this phone." else "It is copied to the sounds of this phone. Android asks for access to files first.", R.drawable.ic_add) { if (may) choose() else ask() }
         else Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-            if (no == No.ONCE) NoticeCard("To use a file of your own, allow access to files when Android asks.", "Ask again") { ask.launch(WRITE_EXTERNAL_STORAGE) }
+            if (no == No.ONCE) NoticeCard("To use a file of your own, allow access to files when Android asks.", "Ask again") { ask() }
             else NoticeCard("To use a file of your own, switch on Storage under Permissions in the app's settings.", "Open settings") { access.openDetails() }
         }
         val name = here?.find { Tunes.same(it.uri, at) }?.title

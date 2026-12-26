@@ -96,7 +96,8 @@ class OldSoundsTest {
         val asked = shadowOf(rule.activity).lastRequestedPermission; before = asked
         assertEquals("only what is needed", listOf(WRITE_EXTERNAL_STORAGE), asked.requestedPermissions.toList())
         if (ok) shadowOf(app).grantPermissions(WRITE_EXTERNAL_STORAGE) else shadowOf(app.packageManager).setShouldShowRequestPermissionRationale(WRITE_EXTERNAL_STORAGE, again)
-        rule.runOnUiThread { rule.activity.onRequestPermissionsResult(asked.requestCode, asked.requestedPermissions, intArrayOf(if (ok) PackageManager.PERMISSION_GRANTED else PackageManager.PERMISSION_DENIED)) }
+        // With the answer the question is closed; the bench leaves it open, and Android then says no to the next one by itself.
+        rule.runOnUiThread { Activity::class.java.getDeclaredField("mHasCurrentPermissionsRequest").apply { isAccessible = true }.setBoolean(rule.activity, false); rule.activity.onRequestPermissionsResult(asked.requestCode, asked.requestedPermissions, intArrayOf(if (ok) PackageManager.PERMISSION_GRANTED else PackageManager.PERMISSION_DENIED)) }
     }
     private fun give(name: String, type: String = "audio/x-wav", open: () -> InputStream = { tune.inputStream() }) {
         var i: Intent? = null
@@ -121,7 +122,8 @@ class OldSoundsTest {
     }
 
     @Test fun aFileOfOnesOwnSoundsForAMessage() {
-        open("Messages"); rule.tap("A file of your own"); answer(true); give("Morning tune.wav"); rule.tap("Use Morning tune")
+        open("Messages"); rule.tap("A file of your own"); rule.tap("A file of your own"); answer(true); // the second touch of a quick finger loses nothing
+        give("Morning tune.wav"); rule.tap("Use Morning tune")
         rule.holds("Android plays it for a message") {
             app.getSystemService(NotificationManager::class.java).notificationChannels.any { it.id.startsWith("${Notifier.MESSAGES}.") && it.sound?.toString() == "$LIST/1" } && e.settings.value.tone(Notifier.MESSAGES) == "$LIST/1"
         }
