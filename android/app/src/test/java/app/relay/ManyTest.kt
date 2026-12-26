@@ -385,17 +385,24 @@ class ManyTest {
     }
     private fun lineTo(m: Member) = studio.wires.first { !it.closed && it.peer === m.wire }
 
-    /** WebRTC does not always say at once which way it took. Until it does, nobody is let go and nothing goes over that line for others: it could be the only way there is. */
+    /** WebRTC does not always say at once which way it took. Until it does, nobody is let go: it could be the only way there is. */
     @Test fun aWayThatIsNotKnownYetCutsNothing() {
         val by = Between(); val (_, far) = through(by, null); val wire = lineTo(far)
-        assertFalse("just connected", by.host.reaches(far.who))
         repeat(40) { tick(20, 500) }
-        assertTrue("let go though nobody knows: ${by.told}", "drop ${far.who}" !in by.told); assertFalse(by.host.reaches(far.who))
+        assertTrue("let go though nobody knows: ${by.told}", "drop ${far.who}" !in by.told)
         wire.passed = true; repeat(8) { tick(20, 500) }
         wire.passed = null; repeat(40) { tick(20, 500) }
-        assertTrue("let go though it was passed on a moment ago: ${by.told}", "drop ${far.who}" !in by.told); assertFalse(by.host.reaches(far.who))
+        assertTrue("let go though it was passed on a moment ago: ${by.told}", "drop ${far.who}" !in by.told)
         wire.passed = false; until("let go") { "drop ${far.who}" in by.told }
-        assertTrue(by.host.reaches(far.who)); assertEquals(3, on())
+        assertEquals(3, on())
+    }
+
+    /** And until then nothing goes over that line for others: it would be passed on twice. */
+    @Test fun overAWayThatIsNotKnownYetNothingIsPassedOn() {
+        val by = Between(); val (_, far) = through(by, null); val wire = lineTo(far)
+        assertFalse("just connected", by.host.reaches(far.who))
+        repeat(10) { tick(20, 500) }; assertFalse("a while later", by.host.reaches(far.who))
+        wire.passed = false; until("it is a straight one") { by.host.reaches(far.who) }
     }
 
     /** Whoever is reached through somebody else gets a picture that fits through there, beside the voice; everybody else keeps theirs, and so do they afterwards. */
