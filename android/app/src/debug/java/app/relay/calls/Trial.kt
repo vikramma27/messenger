@@ -53,8 +53,8 @@ class Trial : BroadcastReceiver() {
     }
 
     /** The far end counts the pictures that arrive; only the first [real] of them are decoded, so that the load of sending is seen alone. */
-    private class Far(private val real: Int) : VideoDecoderFactory {
-        private val own = DefaultVideoDecoderFactory(RtcStudio.egl.eglBaseContext)
+    private class Far(private val real: Int, soft: Boolean) : VideoDecoderFactory {
+        private val own = if (soft) org.webrtc.SoftwareVideoDecoderFactory() else DefaultVideoDecoderFactory(RtcStudio.egl.eglBaseContext)
         private val n = AtomicInteger()
         val got = AtomicLong(); val keys = AtomicLong()
         override fun getSupportedCodecs(): Array<VideoCodecInfo> = own.supportedCodecs
@@ -126,7 +126,7 @@ class Trial : BroadcastReceiver() {
     private suspend fun run(app: Context, i: Intent): JSONObject {
         val people = i.getIntExtra("people", 4); val seconds = i.getIntExtra("seconds", 20)
         val video = i.getBooleanExtra("video", true); val once = i.getBooleanExtra("once", true); val talk = i.getBooleanExtra("talk", true)
-        val far = Far(i.getIntExtra("real", 0))
+        val far = Far(i.getIntExtra("real", 0), i.getBooleanExtra("soft", false))
         val lines = people - 1
         var turn = 0.0
         // A voice of three tones that swells and rests as talking does; with [talk] off the microphone hears nothing.
@@ -160,9 +160,11 @@ class Trial : BroadcastReceiver() {
         }
         val joined = withTimeoutOrNull(60_000) { all.await() } != null
         val connect = (System.nanoTime() - t0) / 1_000_000
+        Log.i(TAG, "connected ${up.get()} after $connect ms")
         near.forEach { it.share(lines, false) }
         val feed = if (video) feed(a) else null
         delay(8_000) // the lines find their speed first
+        Log.i(TAG, "measures")
         val before = totals(a.reports()); val got0 = far.got.get(); val keys0 = far.keys.get(); val made0 = a.once.made.get(); val k0 = a.once.keys.get(); val given0 = a.once.given.get()
         val cpu0 = Process.getElapsedCpuTime(); val th0 = threads(); val w0 = System.nanoTime()
         Log.i(TAG, "begin")

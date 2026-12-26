@@ -31,11 +31,23 @@ def until(word, s):
         time.sleep(.4)
     raise AssertionError(f'the try-out never said {word}: {lines()[-3:]} {emu.crashes()[-12:]}')
 
-def one(people, once=True, video=True, real=0, talk=True, seconds=15):
+def stuck():
+    """What the app waits for when it says nothing any more: the threads that have to do with pictures and connections, as root."""
+    adb('root', ok=False); time.sleep(4); pid = sh(f'pidof {B}', ok=False).split()
+    if not pid: print('the app is gone'); return
+    now, keep = '', []
+    for l in sh(f'debuggerd -b {pid[0]}', ok=False).splitlines():
+        if l.startswith('"'): now = l.split('"')[1]
+        elif ' pc ' in l and re.search('decoder|codec|network|worker|signaling|Default', now, re.I): keep.append(now + ': ' + l.split(' pc ')[1][17:150])
+    print('\n'.join(keep[:90]), flush=True)
+
+def one(people, once=True, video=True, real=0, talk=True, seconds=15, soft=False):
     adb('logcat', '-c', ok=False)
     b = lambda x: 'true' if x else 'false'
-    sh(f'am broadcast --receiver-foreground -n {B}/app.relay.calls.Trial --ei people {people} --ei seconds {seconds} --ei real {real} --ez once {b(once)} --ez video {b(video)} --ez talk {b(talk)}')
-    first = until('begin', 120); c0, t0 = clocks(), time.time()
+    sh(f'am broadcast --receiver-foreground -n {B}/app.relay.calls.Trial --ei people {people} --ei seconds {seconds} --ei real {real} --ez once {b(once)} --ez video {b(video)} --ez talk {b(talk)} --ez soft {b(soft)}')
+    try: first = until('begin', 120)
+    except AssertionError: print('it said:', lines()); stuck(); raise
+    c0, t0 = clocks(), time.time()
     held = [0, 0]
     if not first.startswith('result'): time.sleep(seconds / 2); held = memory(); until('end', seconds + 60) # asked while everything still runs
     c1, t1 = clocks(), time.time()
@@ -77,8 +89,11 @@ def video():
     for n in (3, 4, 6, 8, 12, 16): one(n)
 def see():
     """Receiving: the far end decodes what one phone of a call would get."""
-    for n in (4, 6, 8): one(n, real=n - 1)
-    one(4, once=False, real=3)
+    for n in (4, 5, 6, 8): one(n, real=n - 1, soft=True)
+    one(4, once=False, real=3, soft=True)
+def chip():
+    """The same with the decoders a call takes by itself: here those of the emulator."""
+    for n in (4, 5, 6, 8): one(n, real=n - 1)
 def voice():
     for n in (2, 6, 12, 20, 32): one(n, video=False)
     one(32, video=False, talk=False)
