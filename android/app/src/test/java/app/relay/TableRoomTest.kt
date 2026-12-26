@@ -335,6 +335,8 @@ class TableRoomTest {
                 val at = a.boundsInRoot; val laid = ArrayList<androidx.compose.ui.text.TextLayoutResult>().also { a.config[SemanticsActions.GetTextLayoutResult].action?.invoke(it) }.single()
                 assertFalse("$what: \"${words(a)}\" is cut", (0 until laid.lineCount).any { laid.isLineEllipsized(it) } || laid.getLineEnd(laid.lineCount - 1, true) < words(a).length)
                 if (words(a) == "On hold" || notes.any { it.endsWith(": ${words(a)}") && '\u00b7' !in it }) assertEquals("$what: \"${words(a)}\" stands on one line", 1, laid.lineCount)
+                val high = with(laid.layoutInput.density) { laid.layoutInput.style.fontSize.toPx() } / far
+                assertTrue("$what: \"${words(a)}\" has letters of $high dp, which nobody can read", high >= 10f)
                 assertTrue("$what: \"${words(a)}\" $at stands inside $room", at.left >= room.left - 1 && at.right <= room.right + 1 && at.top >= room.top - 1 && at.bottom <= room.bottom + 1)
                 for (b in texts.drop(i + 1)) assertFalse("$what: \"${words(a)}\" and \"${words(b)}\" lie on each other", at.deflate(1f).overlaps(b.boundsInRoot.deflate(1f)))
             }
