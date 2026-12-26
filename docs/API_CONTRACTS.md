@@ -13,7 +13,7 @@ Protocol version 1, served by the service in `cloud/` (see also [cloud/README.md
 | `GET /.well-known/assetlinks.json` | 60 | → which app, signed with which certificate, may open the service's links (Android asks for it when the app is installed, and then opens invitations in the app without the browser). `404` when `APP_ID` or `APP_CERT` is not set |
 | `GET /numbers` | 60 | → the page of the owner's numbers. It holds no number; the key is behind `#`, so it is not sent with the page |
 | `GET /v1/numbers` | 30 | Needs `Authorization: Bearer <key>`, where the key is HMAC-SHA-256 of the word `numbers` under `ADMIN_TOKEN`, base64url (no sign-in and not the operator's token) → `{at, today, now, left, days}`. `now` and each of `days` hold `accounts, fresh, today, week, month, phones` (`fresh`: made on that day; `today, week, month`: accounts with a phone in touch on that day and in the 7 and 30 days that end with it); `days` also `date`. Only days that are over stand in `days`, two years of them. A day is India's (UTC+5:30). `left`: accounts of our own tests, counted nowhere else. After 10 wrong keys a minute `429`; `404` without an `ADMIN_TOKEN` of 24 characters or more |
-| `GET /v1/server` | 60 | → `{name, version, protocol, openSignup, maxBlob, blobDays, turn, powDifficulty}`. `openSignup` is false when sign-up is off or the ceiling (2,000 accounts) is reached. `turn` is true only when both TURN secrets are set; without them `/v1/turn` returns STUN only |
+| `GET /v1/server` | 60 | → `{name, version, protocol, openSignup, maxBlob, blobDays, turn, powDifficulty}`. `openSignup` is false when sign-up is off or the ceiling (2,000 accounts) is reached. `turn` is true only when a relay is set up and its month is not used up; without one `/v1/turn` returns STUN only |
 | `GET /v1/accounts/challenge` | 60 | → `{nonce, difficulty, expires}`; the nonce is tied to the caller's address, valid 10 minutes, once |
 | `POST /v1/accounts` | 10 | `{handle, identityKey, recoveryKey, invite, device, pow}` → session. `invite` may be empty while sign-up is open. `pow` = `{nonce, solution}`: SHA-256 of `relay-signup-v1\|<nonce>\|<handle>\|<solution>` starts with `difficulty` zero bits; `solution` is 1 to 32 characters of `A-Za-z0-9_-`. Errors `pow_required`, `pow_invalid`, `signup_full` (all 403), `signup_today` (429) after 20 sign-ups from one address in a UTC day. `409 already_yours` with the account id as `detail`: the same request (handle, identity, recovery and device key) has opened an account before and its answer was lost; the phone then signs in with `POST /v1/auth/token`. This is looked at before invitation and riddle |
 | `POST /v1/auth/challenge` | 60 | → `{nonce}`, valid once |
@@ -46,7 +46,8 @@ Protocol version 1, served by the service in `cloud/` (see also [cloud/README.md
 | `GET /v1/keys` | 60 | → how many one-time keys are left |
 | `PUT /v1/keys` | 30 | `{signedPreKey, kyberPreKey, preKeys, kyberPreKeys}` |
 | `GET /v1/keys/{account}` | 120 | → identity key and one bundle per device. At most 20 a minute for the same person, so nobody can use up the one-time keys |
-| `GET /v1/turn` | 60 | → `{urls, username, credential, ttl}` for calls. STUN addresses always; with the optional TURN secrets also Cloudflare TURN credentials, at most 300 a month for the whole service; empty `username` means STUN only |
+| `GET /v1/turn` | 60 | → `{urls, username, credential, ttl}` for calls. STUN addresses always; ExpressTURN when its secrets are set (at most 5,000 grants a month for the whole service). `?reserve=1`: Metered, for voice only (at most 100 a month). Empty `username` means STUN only |
+| `POST /v1/older` | 30 | `{accounts}` (up to 200) → `{older}`: those with a phone whose app cannot take a group of more than fifty people. A phone that was not in touch for thirty days does not count |
 
 ## Messages
 
@@ -62,7 +63,7 @@ An envelope may carry `wake`: 0 this never wakes a phone, 1 it does (default), 2
 
 All or nothing. If the devices of a receiver changed: `409 device_mismatch` with the missing, extra and stale ones; the phone fetches keys and tries again. The same `guid` from the same device is stored once. `ephemeral` (typing, call signals) goes only to phones that are connected now. Waiting messages are kept 30 days, at most 10 000 for each device.
 
-`GET /v1/ws` (WebSocket). From the service: `{"t":"msgs","msgs":[{id?,guid,from,fromDevice,kind,body,ts}]}`, `{"t":"idle"}` when nothing waits, `{"t":"room","room":…}`. From the phone: `{"t":"ack","ids":[…]}`. At most 50 unacknowledged; the rest follows. Frames are at most 64 KB, `send` 512 KB; a larger one closes the connection (1009).
+`GET /v1/ws` (WebSocket). `?can=1` says that this app takes news of groups of more than fifty people; an app that says nothing counts as one that does not. From the service: `{"t":"msgs","msgs":[{id?,guid,from,fromDevice,kind,body,ts}]}`, `{"t":"idle"}` when nothing waits, `{"t":"room","room":…}`. From the phone: `{"t":"ack","ids":[…]}`. At most 50 unacknowledged; the rest follows. Frames are at most 64 KB, `send` 512 KB; a larger one closes the connection (1009).
 
 Three more run over the same connection and save a request each:
 

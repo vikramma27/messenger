@@ -350,7 +350,7 @@ private fun StoragePart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     Card { Item("On Wi-Fi", words(s.autoWifi), R.drawable.ic_download) { which = true }; Line(); Item("On mobile data", words(s.autoMobile), R.drawable.ic_download) { which = false } }
     Say("Abroad, while the phone is roaming, only voice messages load by themselves.", Type.bodySmall, Modifier.padding(horizontal = 20.dp, vertical = 8.dp), Ui.c.text2)
     Section("Sending")
-    Card { Toggle("Best quality", "Photos up to 4096 pixels and sharper videos. They take longer and use more data.", s.bestQuality, icon = R.drawable.ic_hd) { on -> set { it.copy(bestQuality = on) } } }
+    Card { Toggle("Always send in HD", "Larger photos and sharper videos. They take longer and use more data. You can also choose HD for one sending, on the page before it goes.", s.bestQuality, icon = R.drawable.ic_hd) { on -> set { it.copy(bestQuality = on) } } }
     which?.let { wifi ->
         Sheet({ which = null }) {
             Say(if (wifi) "On Wi-Fi" else "On mobile data", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
