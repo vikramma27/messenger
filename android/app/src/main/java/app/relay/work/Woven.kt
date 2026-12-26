@@ -138,22 +138,27 @@ class Woven(private val app: Context, channel: String) : NotificationCompat.Buil
     private fun content(size: Size) = views(R.layout.woven).apply {
         val pressed = !talk && size != Size.SMALL && presses.isNotEmpty()
         val bar = (way || most > 0) && !(pressed && size == Size.DOWN) // while it comes down there is no room for both, and the words say how far it is
-        // two lines of large letters are higher than what Android leaves, and sooner with a bar or buttons under them
-        val tight = size != Size.LARGE && (scale > 1.35f || scale > 1.1f && (bar || pressed))
+        // How far the letters may grow: two lines have to fit into what Android leaves, 48 dp, and 40 dp with a bar or buttons under them. The large content grows as it likes.
+        val grow = if (size == Size.LARGE) Drawn.MOST else if (bar || pressed) 1.1f else 1.3f
         val last = lines.lastOrNull()
         val say = when { last == null || !talk && size != Size.LARGE -> words; size == Size.LARGE -> if (talk && count > 1) "$count new messages" else null; else -> last.said() }
+        val counted = count > 1 && size != Size.LARGE
         // What the app itself says is never cut ("... was not sent"): it takes a second line, in the small content instead of the words. A name may end in dots.
-        val two = head(this, if (!tight || say.isNullOrEmpty()) null else if (talk && last?.who != null) say else Line(title, say, 0).said(), count > 1 && size != Size.LARGE,
-            if (Build.VERSION.SDK_INT < 31) 116 else if (size == Size.LARGE) 152 else 192, if (size == Size.LARGE || !talk && (presses.isEmpty() || bar)) 2 else 1)
-        show(R.id.woven_words, !tight && !say.isNullOrEmpty() && !(two && (size == Size.SMALL || size == Size.DOWN && pressed)))
+        val on = if (Build.VERSION.SDK_INT < 31) 116 else if (size == Size.LARGE) 152 else 192
+        val two = head(this, counted, on, if (size == Size.LARGE || !talk && (presses.isEmpty() || bar)) 2 else 1, grow)
+        show(R.id.woven_words, !say.isNullOrEmpty() && !(two && (size == Size.SMALL || size == Size.DOWN && pressed)))
         setTextViewText(R.id.woven_words, say ?: "")
+        if (size != Size.LARGE) {
+            setTextViewTextSize(R.id.woven_words, TypedValue.COMPLEX_UNIT_PX, Drawn.fitted(app, say ?: "", 14f, grow, if (talk) 0 else room(on, counted)))
+            setTextViewTextSize(R.id.woven_count, TypedValue.COMPLEX_UNIT_PX, Drawn.fitted(app, "", 12f, grow, 0))
+        }
         setInt(R.id.woven_words, "setMaxLines", if (size == Size.LARGE) (if (scale > 1.35f) 4 else 7) else if (size == Size.DOWN && !talk && presses.isEmpty() && !two) 2 else 1)
         show(R.id.woven_count, count > 1 && size != Size.LARGE)
         setTextViewText(R.id.woven_count, if (count > 99) "99+" else "$count")
         removeAllViews(R.id.woven_lines)
         show(R.id.woven_lines, size == Size.LARGE && lines.isNotEmpty())
         if (size == Size.LARGE) {
-            val shown = lines.takeLast(if (scale > 1.35f) 3 else if (picture != null) 2 else 5)
+            val shown = lines.takeLast(if (picture != null) (if (scale > 1.35f) 1 else 2) else if (scale > 1.35f) 3 else 5)
             val each = when (shown.size) { 1 -> if (picture != null) 2 else if (scale > 1.35f) 4 else 7; 2 -> if (picture != null) 1 else 3; 3 -> 2; else -> 1 }
             for (l in shown) addView(R.id.woven_lines, views(R.layout.woven_line).apply {
                 setTextViewText(R.id.woven_said, l.said()); setInt(R.id.woven_said, "setMaxLines", each)
@@ -172,13 +177,15 @@ class Woven(private val app: Context, channel: String) : NotificationCompat.Buil
 
     private fun Line.said(): CharSequence = if (who == null) words else SpannableStringBuilder(who).apply { setSpan(StyleSpan(Typeface.BOLD), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE); append("  ").append(words) }
 
-    /** Face or sign, and the title: drawn in the app's letters, or [plain] when it must share its line. [on]: what stands beside it, in dp. Says whether the title took two lines. */
-    private fun head(v: RemoteViews, plain: CharSequence?, counted: Boolean, on: Int, lines: Int = 1): Boolean {
-        val c = app.resources.configuration
-        val room = (minOf(c.screenWidthDp, c.screenHeightDp, 560) - on - if (counted) 34 else 0).coerceAtLeast(96)
-        val name = if (plain == null) Drawn.name(app, title, room, lines) else null
+    /** How wide a line beside the face can be, in dp; [on]: what stands beside it. */
+    private fun room(on: Int, counted: Boolean): Int { val c = app.resources.configuration; return (minOf(c.screenWidthDp, c.screenHeightDp, 560) - on - if (counted) 34 else 0).coerceAtLeast(96) }
+
+    /** Face or sign, and the title in the app's letters, at most [grow] times as large as usual. Says whether it took two lines. */
+    private fun head(v: RemoteViews, counted: Boolean, on: Int, lines: Int = 1, grow: Float = Drawn.MOST): Boolean {
+        val room = room(on, counted)
+        val name = Drawn.name(app, title, room, lines, grow)
         v.show(R.id.woven_name, name != null); v.show(R.id.woven_title, name == null)
-        if (name != null) { v.setImageViewBitmap(R.id.woven_name, name.picture); v.setContentDescription(R.id.woven_name, title) } else { v.setTextViewText(R.id.woven_title, plain ?: title); v.setInt(R.id.woven_title, "setMaxLines", if (plain == null) lines else 1) }
+        if (name != null) { v.setImageViewBitmap(R.id.woven_name, name.picture); v.setContentDescription(R.id.woven_name, title) } else { v.setTextViewText(R.id.woven_title, title); v.setTextViewTextSize(R.id.woven_title, TypedValue.COMPLEX_UNIT_PX, Drawn.fitted(app, title, 16f, grow, room)) }
         v.setInt(R.id.woven_disc, "setImageLevel", dye)
         val f = face
         v.show(R.id.woven_glyph, f == null); v.show(R.id.woven_face, f != null)
@@ -198,20 +205,21 @@ class Woven(private val app: Context, channel: String) : NotificationCompat.Buil
 
     /** The player of voice messages up to Android 10; it lies in a notification that Android builds, because Android's own controls read that one. */
     internal fun player(all: List<Press>): RemoteViews = views(R.layout.woven_player).apply {
-        head(this, null, false, 88 + 48 * all.size)
-        show(R.id.woven_words, scale <= 1.35f); setTextViewText(R.id.woven_words, words ?: "")
+        head(this, false, 88 + 48 * all.size, grow = 1.3f)
+        setTextViewText(R.id.woven_words, words ?: ""); setTextViewTextSize(R.id.woven_words, TypedValue.COMPLEX_UNIT_PX, Drawn.fitted(app, "", 14f, 1.3f, 0)); show(R.id.woven_words, true)
         removeAllViews(R.id.woven_presses)
         for (x in all) addView(R.id.woven_presses, views(R.layout.woven_key).apply { setImageViewResource(R.id.woven_press, x.icon); setContentDescription(R.id.woven_press, x.word); setOnClickPendingIntent(R.id.woven_press, x.go) })
     }
 
     private fun ring(all: List<Press>, layout: Int, tall: Boolean = false) = views(layout).apply {
         val small = layout == R.layout.woven_call_small
-        head(this, null, false, 84)
+        head(this, false, 84)
         setInt(R.id.woven_cloth, "setImageLevel", dye)
         val room = !(small && scale > 1.35f)
         val from = since
         // Letters larger than those of the name would leave no room for what the call is.
-        if (scale > 1.35f) { for (id in listOf(R.id.woven_words, R.id.woven_clock)) setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_DIP, 20f); if (tall) setInt(R.id.woven_words, "setMaxLines", 2) }
+        for (id in listOf(R.id.woven_words, R.id.woven_clock)) setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_PX, Drawn.fitted(app, "", 14f, 1.4f, 0))
+        setInt(R.id.woven_words, "setMaxLines", if (tall && scale > 1.35f) 2 else 1)
         show(R.id.woven_words, room && from == null && !words.isNullOrEmpty()); setTextViewText(R.id.woven_words, words ?: "")
         show(R.id.woven_clock, room && from != null)
         setChronometer(R.id.woven_clock, from ?: SystemClock.elapsedRealtime(), words?.let { it.toString().replace("%", "%%") + " · %s" }, from != null)
@@ -239,6 +247,16 @@ class Woven(private val app: Context, channel: String) : NotificationCompat.Buil
 object Drawn {
     /** The letters of a title. No larger than one and a half times: beside it stand a face and a second line. */
     private const val LETTERS = 16f
+    const val MOST = 1.5f
+
+    /** The size of [usual] sp in pixels: as large as the person wants letters, but at most [grow] times, and a little smaller where that lets [words] fit into [room] dp (0: they may end in dots). */
+    fun fitted(app: Context, words: CharSequence, usual: Float, grow: Float, room: Int): Float {
+        val m = app.resources.displayMetrics
+        val size = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, usual, m).coerceAtMost(usual * grow * m.density)
+        val wide = if (room == 0) 0f else TextPaint().apply { textSize = size; typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL) }.measureText(words.toString())
+        val share = if (wide <= room * m.density) 1f else room * m.density / wide * 0.98f
+        return if (share >= 0.8f) size * share else size
+    }
 
     /** A drawn title; [whole]: nothing of it had to go. */
     class Name(val picture: Bitmap, val lines: Int, val whole: Boolean)
@@ -248,14 +266,14 @@ object Drawn {
      * its colours) or the typeface cannot be had: then it is written by Android. [room]: how wide it may be, in dp. What is too long gets narrower
      * letters, then a little smaller ones, then a second line where there is one, and only then ends in dots.
      */
-    fun name(app: Context, words: CharSequence, room: Int, most: Int = 1): Name? {
+    fun name(app: Context, words: CharSequence, room: Int, most: Int = 1, grow: Float = MOST): Name? {
         val s = words.toString().replace('\n', ' ').trim()
         if (s.isEmpty() || pictured(s)) return null
         val face = runCatching { ResourcesCompat.getFont(app, R.font.anek_tamil) }.getOrNull() ?: return null
         val m = app.resources.displayMetrics
         val p = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
             typeface = face; color = Color.WHITE
-            textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, LETTERS, m).coerceAtMost(LETTERS * 1.5f * m.density)
+            textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, LETTERS, m).coerceAtMost(LETTERS * grow * m.density)
         }
         fun wide(share: Int) { p.fontVariationSettings = "'wght' 640, 'wdth' $share" }
         wide(if (app.resources.configuration.fontScale > 1.15f) 100 else 110)
@@ -264,10 +282,13 @@ object Drawn {
         p.measureText(s).let { if (it > broad) p.textSize *= (broad / it * 0.995f).coerceAtLeast(0.85f) }
         val lines = if (p.measureText(s) <= broad) 1 else most
         val cut = if (lines > 1) s else TextUtils.ellipsize(s, p, broad, TextUtils.TruncateAt.END)
-        fun lay(wide: Int) = StaticLayout.Builder.obtain(cut, 0, cut.length, p, wide).setMaxLines(lines).setEllipsize(TextUtils.TruncateAt.END).setIncludePad(false)
-            .apply { if (lines > 1) p.fontMetrics.let { setLineSpacing(0f, 1.15f * p.textSize / (it.descent - it.ascent)) } else if (Build.VERSION.SDK_INT >= 28) setUseLineSpacingFromFallbacks(true) }.build()
         val wide = if (lines == 1) ceil(p.measureText(cut, 0, cut.length)).toInt() + 2 else broad.toInt()
-        val l = lay(wide); val last = l.lineCount - 1
+        fun lay() = StaticLayout.Builder.obtain(cut, 0, cut.length, p, wide).setMaxLines(lines).setEllipsize(TextUtils.TruncateAt.END).setIncludePad(false)
+            .apply { if (lines > 1) p.fontMetrics.let { setLineSpacing(0f, 1.15f * p.textSize / (it.descent - it.ascent)) } else if (Build.VERSION.SDK_INT >= 28) setUseLineSpacingFromFallbacks(true) }.build()
+        fun StaticLayout.whole() = cut.toString() == s && getEllipsisCount(lineCount - 1) == 0
+        var l = lay()
+        repeat(2) { if (lines > 1 && !l.whole()) { p.textSize *= 0.9f; l = lay() } }
+        val last = l.lineCount - 1
         // The typeface leaves room above and below for the tallest letters it has. A line gets only what its own letters need, and never less than plain ones.
         val seen = Rect(); p.getTextBounds(cut.toString(), 0, cut.length, seen)
         val base = l.getLineBaseline(0); val top = minOf(base + seen.top - 1, (base - 0.92f * p.textSize).toInt())
@@ -275,7 +296,7 @@ object Drawn {
         if (high <= 0) return null
         val b = Bitmap.createBitmap(wide, high, Bitmap.Config.ARGB_8888); b.density = m.densityDpi
         l.draw(Canvas(b).apply { translate(0f, -top.toFloat()) })
-        return Name(b, l.lineCount, cut.length == s.length && cut.toString() == s && l.getEllipsisCount(last) == 0)
+        return Name(b, l.lineCount, l.whole())
     }
 
     /** Emoji and their like, which have colours of their own. */

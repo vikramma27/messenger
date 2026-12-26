@@ -48,7 +48,7 @@ import java.io.File
 
 // ---- what stands in the content that the app draws, as Android's panel shows it
 
-private fun View.all(): List<View> = if (visibility != View.VISIBLE) emptyList() else listOf(this) + ((this as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { g.getChildAt(it).all() } } ?: emptyList())
+fun View.all(): List<View> = if (visibility != View.VISIBLE) emptyList() else listOf(this) + ((this as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { g.getChildAt(it).all() } } ?: emptyList())
 
 /** As Android's panel does it: the content is made anew from its description, with the app's own resources. */
 fun RemoteViews.open(c: Context): View = ContextThemeWrapper(c, android.R.style.Theme_DeviceDefault_DayNight).let { apply(it, FrameLayout(it)) }
@@ -138,7 +138,7 @@ class WovenTest {
         val long = Drawn.name(bench, "Everybody who wants to walk around the lake on Sunday", 150)!!
         assertTrue("${long.picture.width}", long.picture.width <= 150 * bench.resources.displayMetrics.density + 3); assertTrue("a name ends in dots", !long.whole && long.lines == 1)
         // What the app itself says is never cut, also on a narrow phone: "A scheduled message was ..." would say the opposite.
-        for (t in listOf("A scheduled message was not sent", "Downloading the assistant's model", "This phone was signed out", "Your answer was not sent", "Location sharing has stopped")) Drawn.name(bench, t, 128, 2)!!.let { assertTrue("$t: ${it.lines} lines, whole ${it.whole}", it.whole) }
+        for (t in SAID) Drawn.name(bench, t, 128, 2)!!.let { assertTrue("$t: ${it.lines} lines, whole ${it.whole}", it.whole) }
         val n = notes.base(Notifier.QUIET, "Host reacted 👍", "Dinner at eight").build()
         assertEquals(listOf("Host reacted 👍", "Dinner at eight"), n.contentView.open(bench).said())
     }
@@ -164,6 +164,8 @@ class WovenTest {
         assertNull(n.contentView); assertEquals("Take the tablets", n.extras.getCharSequence(Notification.EXTRA_TEXT).toString()); assertEquals("Done", n.actions.single().title.toString())
     }
 
+    private val SAID = listOf("A scheduled message was not sent", "Downloading the assistant's model", "This phone was signed out", "Your answer was not sent", "Location sharing has stopped")
+
     // ---- pictures
 
     private fun every(): List<Pair<String, Notification>> = rule.work { Show.every(bench.graph, b.id) }
@@ -181,11 +183,20 @@ class WovenTest {
     }
     @Test fun theyFitInTheRoomThatAndroidLeaves() = fits(250)
 
+    /** Large letters take nothing away of what matters: what a reminder reminds of, how far a download is, that something was not sent. */
+    private fun saysAll() {
+        val all = every().toMap()
+        assertEquals(listOf("Host reminds you", "Take the tablets", "Done", "In 10 minutes"), all["reminder"]!!.headsUpContentView.open(bench).said())
+        assertEquals(listOf("Host", "Lunch at one?"), all["one message"]!!.contentView.open(bench).said())
+        assertEquals(listOf("Sharing your location", "Only with the chat you chose", "Stop"), all["location"]!!.headsUpContentView.open(bench).said())
+        for (t in SAID) for (grow in listOf(1.1f, 1.3f)) Drawn.name(bench, t, 128, 2, grow)!!.let { assertTrue("$t: ${it.lines} lines, whole ${it.whole}", it.whole) }
+    }
+
     @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun onASmallPhoneWithLargeLetters() {
         val r = bench.resources; r.configuration.fontScale = 1.3f; @Suppress("DEPRECATION") r.updateConfiguration(r.configuration, r.displayMetrics)
-        fits(200); sheet("small-large-letters", false, 1.3f, 290)
+        saysAll(); fits(200); sheet("small-large-letters", false, 1.3f, 290)
         r.configuration.fontScale = 2f; r.updateConfiguration(r.configuration, r.displayMetrics)
-        fits(200); sheet("small-largest-letters", true, 2f, 290)
+        saysAll(); fits(200); sheet("small-largest-letters", true, 2f, 290)
     }
     @Config(qualifiers = "w800dp-h1280dp-xhdpi") @Test fun onATablet() = sheet("tablet", false, 1f, 480)
 
