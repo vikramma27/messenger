@@ -299,7 +299,7 @@ def push(kind):
 def tidy_bar():
     """Half past nine, a full battery, no signs of notifications: Android's own demo mode. A call or a restart of the bar can end it."""
     sh('settings put global sysui_demo_allowed 1', ok=False)
-    for c in ('enter', 'clock -e hhmm 0930', 'battery -e level 100 -e plugged false', 'network -e wifi show -e level 4 -e fully true', 'notifications -e visible false'):
+    for c in ('enter', 'clock -e hhmm 0930', 'battery -e level 100 -e plugged false', 'network -e wifi hide -e mobile hide', 'notifications -e visible false'):
         sh(f'am broadcast -a com.android.systemui.demo -e command {c}', ok=False)
 
 
