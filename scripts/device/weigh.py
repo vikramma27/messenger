@@ -115,6 +115,9 @@ def measure():
         cells = [(r['how'], picture(f"{WORK}/out/{name}-2048-{r['how']}.{ {'J': 'jpg', 'W': 'webp', 'A': 'avif'}[r['how'][0]]}"), r['bytes']) for r in mine]
         at = next(r['at'] for r in mine if r['how'] == 'WebP 80'); first = Image.open(f'{WORK}/out/{name}-2048-plain.png'); middle = (first.width // 2, int(first.height * .42))
         sheet(name, 2048, at, cells, 1, f'{emu.OUT}side-{name}-worst.png'); sheet(name, 2048, at, cells, 3, f'{emu.OUT}side-{name}-worst-3x.png'); sheet(name, 2048, middle, cells, 1, f'{emu.OUT}side-{name}-middle.png')
+    for name in sorted({r['name'] for r in rows}): # HD: the page before it is sent promises more, so it is looked at as well
+        mine = [r for r in rows if r['name'] == name and r['side'] == 4096]; cells = [(r['how'], picture(f"{WORK}/out/{name}-4096-{r['how']}.{ {'J': 'jpg', 'W': 'webp'}[r['how'][0]]}"), r['bytes']) for r in mine]
+        at = next(r['at'] for r in mine if r['how'] == 'WebP 90'); sheet(name, 4096, at, cells, 1, f'{emu.OUT}hd-{name}-worst.png'); sheet(name, 4096, at, cells, 3, f'{emu.OUT}hd-{name}-worst-3x.png')
     small = [(n, Image.open(f'{WORK}/out/{n}-2048-plain.png').convert('RGB')) for n in sorted({r['name'] for r in rows})]; o = Image.new('RGB', (6 * 250, 280 * ((len(small) + 5) // 6)), (24, 24, 26)); d = ImageDraw.Draw(o)
     for k, (n, im) in enumerate(small): im.thumbnail((240, 240)); o.paste(im, ((k % 6) * 250, (k // 6) * 280 + 30)); d.text(((k % 6) * 250 + 4, (k // 6) * 280 + 2), n, fill=(240, 240, 235), font=FONT)
     o.save(emu.OUT + 'photos-all.jpg', quality=85)
@@ -130,6 +133,7 @@ def table(rows):
             for how in dict.fromkeys(r['how'] for r in part):
                 p = [r for r in part if r['how'] == how]; eye = [r['eye'] for r in p if r['eye'] is not None]
                 text.append(f"| {side} | {kind} | {how} | {mid([r['bytes'] for r in p]) / 1000:.0f} | {sum(r['bytes'] for r in p) / sum(old[r['name']] for r in p) * 100:.0f} % | {mid([r['ssim'] for r in p]):.4f} | {min(r['worst'] for r in p):.4f} | {mid([r['colour'] for r in p]):.4f} | {mid(eye) if eye else float('nan'):.1f} | {mid([r['made'] for r in p]):.0f} | {mid([r['read'] for r in p]):.0f} | {mid([r['small'] for r in p]):.0f} |")
+    if all(r['eye'] is None for r in rows): text = ['| ' + ' | '.join(c for i, c in enumerate(l.strip('| ').split(' | ')) if i != 8) + ' |' if not l.startswith('|---') else l[4:] for l in text] # nobody measured it here: no empty column
     open(emu.OUT + 'photos.md', 'w').write('\n'.join(text) + '\n'); print('\n'.join(text), flush=True)
 
 if __name__ == '__main__':

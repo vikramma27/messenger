@@ -58,7 +58,7 @@ public class Weigh {
     }
 
     public static void main(String[] a) throws Exception {
-        out = a[1];
+        out = a[1]; android.os.Looper.prepareMainLooper(); // the encoder of AVIF tells its news to the main thread
         Bitmap.CompressFormat jpeg = Bitmap.CompressFormat.JPEG, webp = Bitmap.CompressFormat.WEBP_LOSSY, exact = Bitmap.CompressFormat.WEBP_LOSSLESS;
         System.out.println("P|" + Build.VERSION.RELEASE + "|" + Build.VERSION.SDK_INT + "|" + Runtime.getRuntime().availableProcessors());
         File[] all = new File(a[0]).listFiles(); Arrays.sort(all);
