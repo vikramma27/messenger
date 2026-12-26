@@ -21,6 +21,19 @@ def voices():
         for name in (f'mouth{n}', f'ear{n}'): subprocess.run(['pactl', 'load-module', 'module-null-sink', f'sink_name={name}', 'rate=48000', 'channels=1'], check=True, stdout=subprocess.DEVNULL)
         turn = f'lt(mod(t+{4 if n == 2 else 0},8),3.6)'; beat = 'pow(sin(PI*mod(t,0.4)/0.4),2)'
         subprocess.Popen(['ffmpeg', '-loglevel', 'error', '-re', '-f', 'lavfi', '-i', f"aevalsrc='{turn}*{beat}*(0.4*sin(2*PI*{hz}*t)+0.12*sin(4*PI*{hz}*t))':s=48000", '-f', 'pulse', '-device', f'mouth{n}', f'voice{n}'], stdin=subprocess.DEVNULL)
+def loud(source, seconds=9):
+    """How loud it is at a place of the sound server, and how often it swings in a second: 0 to 32767. Nine seconds hold a whole turn of each voice."""
+    raw = subprocess.run(f'timeout {seconds} parecord -d {source} --raw --rate=48000 --channels=1 --format=s16le', shell=True, capture_output=True, env={**os.environ, 'PULSE_SERVER': 'tcp:127.0.0.1:4713'}).stdout
+    v = array.array('h', raw[:len(raw) // 2 * 2]); return max(map(abs, v), default=0), round(sum(a < 0 <= b for a, b in zip(v, v[1:])) / max(1e-9, len(v) / 48000))
+def speaking():
+    """The two voices themselves, and what comes out of the phones. A voice that is not there would look like an app that does not record."""
+    at = [f'{k}{n}' for n in TONES for k in ('mouth', 'ear')]; said = dict(zip(at, __import__('concurrent.futures').futures.ThreadPoolExecutor(4).map(lambda x: loud(x + '.monitor'), at))); print('LOUD', json.dumps(said), flush=True); return said
+def listening(n):
+    """Who holds the microphone of this phone, and whether Android gives them silence."""
+    on(n); said = [l.strip()[:260] for l in sh('dumpsys audio', ok=False).splitlines() if re.search(r'silenced|session:.*source|RecordActivity|mMode|mode owner', l, re.I)]
+    said += [l.strip()[:200] for l in sh('dumpsys media.audio_flinger', ok=False).splitlines() if re.search(r'Input device|Audio source|Signal power|Total reads|Overruns|Record thread|Effect chain|Name:|Hal format', l, re.I)][:40]
+    print(f'MICROPHONE of phone {n}', *said, sep='\n   ', flush=True)
+
 def ear(n):
     there = 'tcp:127.0.0.1:4713'; mouth, own = f'mouth{n}.monitor', f'ear{n}'
     return {'DISPLAY': ':7', 'PULSE_SERVER': there, 'PULSE_SOURCE': mouth, 'PULSE_SINK': own, 'QEMU_PA_SERVER': there, 'QEMU_PA_SOURCE': mouth, 'QEMU_PA_SINK': own}
@@ -77,6 +90,7 @@ def talk(name, kind, seconds, recorded):
     ring(kind); time.sleep(8); on(1); sign = [w for w in words() if 'ecord' in w]; pair(f'rec-{name}-call'); print('the sign:', sign, flush=True)
     assert bool(sign) == recorded, f'recorded: {recorded}, on the page: {words()[:40]}'
     on(2); told = [w for w in words() if 'ecord' in w]; assert not told, f'the other phone knows of it: {told}'
+    if not QUIET and kind == 'Voice call': listening(1); listening(2); said = speaking(); assert min(v[0] for k, v in said.items() if k[0] == 'm') > 3000, 'the voices before the phones are silent'
     time.sleep(max(0, seconds - 14)); smooth(name); hang(); time.sleep(4)
 def tape(): talk('voice', 'Voice call', LONG, True); sealed('voice')
 def bare():
