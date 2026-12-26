@@ -17,7 +17,7 @@ def filmed(name, act, seconds=4, wide=216):
     print('  ', name, 'frames, missed, half, most and nearly all of them within:', *[t.group(1) if t else '?' for t in told], flush=True)
     mp4 = f'{emu.OUT}film-{name}.mp4'; adb('pull', '/sdcard/film.mp4', mp4)
     # only where something changes: the still parts before and after say nothing
-    r = subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', mp4, '-vf', 'fps=25,mpdecimate,setpts=N/25/TB,scale={wide}:-1,tile={1728 // wide}x{4 if wide < 400 else 2}:padding=4:color=magenta', '-fps_mode', 'passthrough', f'{emu.OUT}film-{name}-%d.png'], capture_output=True, text=True)
+    r = subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', mp4, '-vf', f'fps=25,mpdecimate,setpts=N/25/TB,scale={wide}:-1,tile={1728 // wide}x{4 if wide < 400 else 2}:padding=4:color=magenta', '-fps_mode', 'passthrough', f'{emu.OUT}film-{name}-%d.png'], capture_output=True, text=True)
     made = [f for f in os.listdir(emu.OUT) if f.startswith(f'film-{name}-')]
     assert made, f'no pictures of {name}: {r.stderr[-300:]}'
     print('  ', name, len(made), 'sheets', flush=True)
