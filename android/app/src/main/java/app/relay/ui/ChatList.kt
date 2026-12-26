@@ -257,7 +257,8 @@ fun ConnectionBanner() {
     val a = LocalActs.current
     val on by a.engine.online.collectAsStateWithLifecycle()
     val wanted by a.engine.wanted.collectAsStateWithLifecycle()
-    val late by produceState(false, on, wanted) { value = false; if (wanted && on != Online.ON) { delay(4_000); value = true } }
+    val lost = wanted && on != Online.ON // not "on" itself: each attempt to connect would take the line away for a moment
+    val late by produceState(false, lost) { value = false; if (lost) { delay(4_000); value = true } }
     val full by a.engine.noRoom.collectAsStateWithLifecycle()
     if (full) {
         val c = LocalContext.current

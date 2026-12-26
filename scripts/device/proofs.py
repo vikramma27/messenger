@@ -241,6 +241,46 @@ def sounds():
     assert len(want) >= 17 and not gone, f'{len(want)} sounds, not in the finished app: {gone}'
     print('sounds of the channels:', sorted(set(re.findall(r'android\.resource://' + re.escape(A) + r'/raw/\w+', sh('dumpsys notification', ok=False)))))
 
+# ---- the line to the service
+
+OFFLINE = ('Waiting for the network', 'cannot be reached', 'has no internet')
+
+def _back(what, limit):
+    """The line above the chat has gone, seconds after the network came back."""
+    t = time.time()
+    while any(find(x) for x in OFFLINE) and time.time() - t < limit: time.sleep(0.5)
+    took = time.time() - t; shot('p-line-' + what); print(f'{what}: the line is there again after {took:.0f} s')
+    assert took < limit, f'{what}: no line {limit} s after the network came back: {words()[:9]}'
+
+def _arrives(text): home(B); tap('Local User', exact=True); see(text, 40)
+
+def line():
+    """The internet goes away before the open app and comes back: the app connects by itself within seconds, and what was written meanwhile goes."""
+    home(A); tap('Contact', exact=True); time.sleep(1)
+    try:
+        sh('svc wifi disable; svc data disable'); see('Waiting for the network', 30); shot('p-line-gone')
+        emu.write('Message', 'Written without a network'); tap('Send', exact=True); e2e.hide(); time.sleep(40) # long enough for several attempts
+    finally: sh('svc wifi enable; svc data enable')
+    _back('network', 25); _arrives('Written without a network')
+    # A network that swallows everything without a word, as in a tunnel. Only a virtual phone that lets us be root can play it.
+    adb('root', ok=False); time.sleep(4)
+    if 'uid=0' not in sh('id', ok=False): return print('no root here: the silent network was not played')
+    home(A); tap('Contact', exact=True); time.sleep(1); wall = '-p tcp --dport 443 -j DROP'
+    try:
+        for x in ('iptables', 'ip6tables'): sh(f'{x} -I OUTPUT {wall}', ok=False)
+        emu.write('Message', 'Written in a tunnel'); tap('Send', exact=True); e2e.hide(); time.sleep(50); shot('p-line-tunnel'); print('in the tunnel:', [w for w in words() if any(x in w for x in OFFLINE)])
+    finally:
+        for x in ('iptables', 'ip6tables'): sh(f'{x} -D OUTPUT {wall}', ok=False)
+    _back('tunnel', 25); _arrives('Written in a tunnel')
+    # Left for a moment and opened again while the line is gone: it is asked for at once.
+    home(A); tap('Contact', exact=True); time.sleep(1)
+    try:
+        for x in ('iptables', 'ip6tables'): sh(f'{x} -I OUTPUT {wall}', ok=False)
+        emu.write('Message', 'Written before leaving'); tap('Send', exact=True); e2e.hide(); time.sleep(45); sh('input keyevent 3'); time.sleep(3)
+    finally:
+        for x in ('iptables', 'ip6tables'): sh(f'{x} -D OUTPUT {wall}', ok=False)
+    e2e.front(A); _back('returned', 15); _arrives('Written before leaving')
+
 # ---- what lies on the phone
 
 def _bytes(path):

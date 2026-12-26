@@ -9,6 +9,7 @@ import android.provider.Settings.ACTION_WIFI_SETTINGS
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
+import app.relay.core.Online
 import app.relay.core.Relay
 import app.relay.core.online
 import app.relay.work.Net
@@ -62,6 +63,21 @@ class NetTest {
         rule.runOnUiThread { net.onCapabilitiesChanged(network, can(NET_CAPABILITY_VALIDATED)) }
         rule.work { bench.phone.online() }
         rule.gone("The service cannot be reached.", 20)
+    }
+
+    /** Each attempt to connect took the line away for four seconds: with an attempt every few seconds it would blink. */
+    @Test fun theLineStaysWhileTheAppTriesAgain() {
+        relay.down()
+        rule.see("The service cannot be reached.", 40)
+        repeat(4) { n ->
+            for (now in listOf(Online.CONNECTING, Online.OFF)) {
+                rule.runOnUiThread { e.online.value = now }; rule.waitForIdle()
+                assertTrue("attempt ${n + 1}, $now", rule.onAllNodes(hasText("The service cannot be reached.", substring = true), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
+            }
+        }
+        relay.up(); e.kick()
+        rule.work { bench.phone.online() }
+        rule.gone("The service cannot be reached. Messages will go when it is back.", 20)
     }
 
     /** The sentence keeps room for whole words: beside a long key, with large letters on a small phone, it had a strip a few letters wide. */
