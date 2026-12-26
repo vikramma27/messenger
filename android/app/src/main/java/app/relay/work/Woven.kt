@@ -292,7 +292,8 @@ object Drawn {
         p.measureText(s).let {
             // Letters that the person has made larger may give that up again when the title then stands there whole.
             val fits = broad / it * 0.995f; val least = 0.85f * minOf(1f, LETTERS * m.density / p.textSize)
-            if (it > broad) p.textSize *= if (fits >= least) fits else 0.85f
+            if (it > broad && fits < least) p.textSize *= 0.85f
+            else if (it > broad) { p.textSize *= fits; repeat(5) { if (p.measureText(s) > broad) p.textSize *= 0.985f } } // small letters are a little wider than their size says, so it is measured again
         }
         val lines = if (p.measureText(s) <= broad) 1 else most
         val cut = if (lines > 1) s else TextUtils.ellipsize(s, p, broad, TextUtils.TruncateAt.END)
