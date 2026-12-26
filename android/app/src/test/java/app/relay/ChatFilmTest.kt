@@ -97,16 +97,19 @@ abstract class FilmBench {
  * keeps it: a cloth that is taken off the page is the one that was seen last. This screen does the same.
  */
 class Screen : AutoCloseable {
-    private val paper = android.media.ImageReader.newInstance(16, 16, android.graphics.PixelFormat.RGBA_8888, 2)
-    private val root = android.graphics.RenderNode("screen").apply { setPosition(0, 0, 16, 16) }
-    private val pen = android.graphics.HardwareRenderer().apply { setSurface(paper.surface); setContentRoot(root) }
-    fun draw(a: android.app.Activity) = a.runOnUiThread {
-        val view = a.window.decorView
-        val node = android.view.View::class.java.getMethod("updateDisplayListIfDirty").invoke(view) as android.graphics.RenderNode
-        root.beginRecording().drawRenderNode(node); root.endRecording()
-        pen.createRenderRequest().setWaitForPresent(true).syncAndDraw(); paper.acquireLatestImage()?.close()
+    /** One renderer for each frame, as Robolectric does it for a picture; the last one stays until the next has taken the page over. */
+    private class Shown(node: android.graphics.RenderNode) {
+        private val paper = android.media.ImageReader.newInstance(16, 16, android.graphics.PixelFormat.RGBA_8888, 1)
+        private val root = android.graphics.RenderNode("screen").apply { setPosition(0, 0, 16, 16); beginRecording().drawRenderNode(node); endRecording() }
+        private val pen = android.graphics.HardwareRenderer().apply { setSurface(paper.surface); setContentRoot(root); createRenderRequest().syncAndDraw() }
+        fun close() { pen.destroy(); paper.close() }
     }
-    override fun close() { pen.destroy(); paper.close() }
+    private var last: Shown? = null
+    fun draw(a: android.app.Activity) = a.runOnUiThread {
+        val node = android.view.View::class.java.getMethod("updateDisplayListIfDirty").invoke(a.window.decorView) as android.graphics.RenderNode
+        val next = Shown(node); last?.close(); last = next
+    }
+    override fun close() { last?.close(); last = null }
 }
 
 /** The film of a chat: pictures at several moments of each movement, by day and by night. */
