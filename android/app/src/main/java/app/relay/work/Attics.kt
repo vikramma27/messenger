@@ -22,7 +22,7 @@ import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
-/** The way to Google's own page, where a person allows this app its hidden folder. A stand-in in the tests, and in builds without Google. */
+/** The way to Google's own page, where a person allows this app a folder of its own. A stand-in in the tests, and in builds without Google. */
 interface Grant {
     /** False: this phone has no Google services, or this build knows none. Then nothing of it is offered. */
     val possible: Boolean

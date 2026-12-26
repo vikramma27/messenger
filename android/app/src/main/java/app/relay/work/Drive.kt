@@ -37,8 +37,12 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 /**
- * The hidden folder that Google keeps for this app in the person's own Drive. Nobody sees it there, no other app opens it, and this
- * app sees nothing else of the Drive. Everything that goes in is encrypted before (see [app.relay.core.Attic]).
+ * A folder in the person's own Drive that they see there like any other. This app sees only what it put into the Drive itself, nothing
+ * else. Everything that goes in is encrypted before (see [app.relay.core.Attic]).
+ *
+ * The person may rename the folder, move it, or move files out of it: folder and files are found by a mark, not by their name or place.
+ * What lies in the bin counts as gone. [name]: what the folder is called when it is made. The app never deletes the folder: something
+ * of the person's own could lie in it.
  *
  * [token] gives the pass that Google wrote for this phone; with an old one that Google no longer takes, a new one. It throws
  * [ShelfTrouble.Why.ASK] when the person has to say yes again. [half]: where a large file that broke off is remembered, so that it
@@ -56,11 +60,12 @@ class Drive(private val half: File, private val name: String, private val base: 
     }
 
     override suspend fun list(): List<Shelf.Item> {
+        folder = null // looked for anew: since the last copy it may have gone into the bin
         val all = ArrayList<Shelf.Item>()
         var next: String? = null
         do {
             val o = ask({ r -> r.url(at("drive/v3/files") {
-                addQueryParameter("spaces", "appDataFolder"); addQueryParameter("pageSize", "1000"); addQueryParameter("orderBy", "modifiedTime desc")
+                addQueryParameter("q", "${marked("copy")} and trashed = false"); addQueryParameter("pageSize", "1000"); addQueryParameter("orderBy", "modifiedTime desc")
                 addQueryParameter("fields", "nextPageToken,files(id,name,size)"); next?.let { addQueryParameter("pageToken", it) }
             }) }) { it.tree() }
             (o["files"] as? JsonArray)?.forEach { all += item(it) }
@@ -72,8 +77,10 @@ class Drive(private val half: File, private val name: String, private val base: 
     override suspend fun put(name: String, file: File, going: (Long) -> Unit): Shelf.Item = if (file.length() <= SMALL) small(name, file, going) else large(name, file, going)
 
     private suspend fun small(name: String, file: File, going: (Long) -> Unit): Shelf.Item {
-        val body = MultipartBody.Builder().setType("multipart/related".toMediaType()).addPart(about(name)).addPart(Part(file, 0, file.length()) {}).build()
-        val i = ask({ r -> r.url(at("upload/drive/v3/files") { addQueryParameter("uploadType", "multipart"); addQueryParameter("fields", FIELDS) }).post(body) }) { item(it.tree()) }
+        val i = inFolder { into ->
+            val body = MultipartBody.Builder().setType("multipart/related".toMediaType()).addPart(about(name, into)).addPart(Part(file, 0, file.length()) {}).build()
+            ask({ r -> r.url(at("upload/drive/v3/files") { addQueryParameter("uploadType", "multipart"); addQueryParameter("fields", FIELDS) }).post(body) }) { item(it.tree()) }
+        }
         going(file.length())
         return i
     }
@@ -87,8 +94,8 @@ class Drive(private val half: File, private val name: String, private val base: 
         var again = 0
         while (true) {
             if (way == null) {
-                way = ask({ r -> r.url(at("upload/drive/v3/files") { addQueryParameter("uploadType", "resumable"); addQueryParameter("fields", FIELDS) })
-                    .header("X-Upload-Content-Type", BYTES.toString()).header("X-Upload-Content-Length", size.toString()).post(about(name)) }) { it.header("Location") }?.takeIf { it.startsWith("$base/") } ?: throw IOException("no way up")
+                way = inFolder { into -> ask({ r -> r.url(at("upload/drive/v3/files") { addQueryParameter("uploadType", "resumable"); addQueryParameter("fields", FIELDS) })
+                    .header("X-Upload-Content-Type", BYTES.toString()).header("X-Upload-Content-Length", size.toString()).post(about(name, into)) }) { it.header("Location") } }?.takeIf { it.startsWith("$base/") } ?: throw IOException("no way up")
                 withContext(Dispatchers.IO) { half.writeText("$mark\n$way") }
                 from = 0
             }
@@ -132,7 +139,25 @@ class Drive(private val half: File, private val name: String, private val base: 
     // ----
 
     private fun at(path: String, more: okhttp3.HttpUrl.Builder.() -> Unit = {}) = "$base/$path".toHttpUrl().newBuilder().apply(more).build()
-    private fun about(name: String) = buildJsonObject { put("name", name); put("parents", buildJsonArray { add(JsonPrimitive("appDataFolder")) }) }.toString().toRequestBody(JSON)
+    private fun about(name: String, into: String) = buildJsonObject { put("name", name); put("parents", buildJsonArray { add(JsonPrimitive(into)) }); put("appProperties", mark("copy")) }.toString().toRequestBody(JSON)
+    private fun mark(what: String) = buildJsonObject { put(MARK, what) }
+    private fun marked(what: String) = "appProperties has { key='$MARK' and value='$what' }"
+
+    @Volatile private var folder: String? = null
+    /** The folder: the oldest one that is there, or a new one. */
+    private suspend fun folder(): String = folder ?: (find() ?: make()).also { folder = it }
+    private suspend fun find(): String? = ask({ r -> r.url(at("drive/v3/files") {
+        addQueryParameter("q", "mimeType = '$FOLDER' and ${marked("folder")} and trashed = false"); addQueryParameter("orderBy", "createdTime"); addQueryParameter("pageSize", "1"); addQueryParameter("fields", "files(id)")
+    }) }) { (it.tree()["files"] as? JsonArray)?.firstOrNull()?.jsonObject.word("id") }
+    private suspend fun make(): String {
+        val about = buildJsonObject { put("name", name); put("mimeType", FOLDER); put("description", "The encrypted copy of your chats, photos and files. Only $name opens it, with your code or recovery key. If you delete something here, it is missing when you come back on a new phone."); put("appProperties", mark("folder")) }
+        return ask({ r -> r.url(at("drive/v3/files") { addQueryParameter("fields", "id") }).post(about.toString().toRequestBody(JSON)) }) { it.tree().word("id") } ?: throw IOException("no folder")
+    }
+    /** The person may delete the folder at any moment: then it is made again, once. */
+    private suspend fun <T> inFolder(put: suspend (String) -> T): T = try { put(folder()) } catch (x: ShelfTrouble) {
+        if (x.why != ShelfTrouble.Why.GONE) throw x
+        folder = null; put(folder())
+    }
     private fun item(o: JsonElement) = o.jsonObject.let { Shelf.Item(it.word("id") ?: throw IOException("no id"), it.word("name").orEmpty(), it.number("size") ?: 0) }
     private fun JsonObject?.word(k: String) = (this?.get(k) as? JsonPrimitive)?.contentOrNull
     private fun JsonObject?.number(k: String) = (this?.get(k) as? JsonPrimitive)?.longOrNull
@@ -191,6 +216,9 @@ class Drive(private val half: File, private val name: String, private val base: 
         private const val PART = 8L shl 20
         private const val TRIES = 4
         private const val FIELDS = "id,name,size"
+        private const val FOLDER = "application/vnd.google-apps.folder"
+        /** What is ours carries this, for this app alone to read. */
+        private const val MARK = "kept"
         private val JSON = "application/json; charset=UTF-8".toMediaType()
         private val BYTES = "application/octet-stream".toMediaType()
         private val NOT_ALLOWED = setOf("insufficientPermissions", "insufficientFilePermissions", "appNotAuthorizedToFile", "authError", "forbidden")
