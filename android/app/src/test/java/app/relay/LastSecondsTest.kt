@@ -73,7 +73,7 @@ class LastSecondsTest {
         val wrong = ArrayList<String>()
         for ((i, one) in games(people).filter { only == null || it.first in only }.withIndex()) {
             val (game, t) = one; on.dark = (i + people / 2) % 2 == 1
-            fun run(left: Long, part: String): Pair<List<Bitmap>, List<Any>> { sit(t); start(left, mine); var at = left; val places = ArrayList<Any>(); val seen = moments.map { m -> val to = left - 4_000 + m; pass(at - to); at = to; places += targets(); look("$name-$game-$part-$m") }; return seen to places }
+            fun run(left: Long, part: String): Pair<List<Bitmap>, List<Any>> { sit(t); start(left, mine); var at = left; val places = ArrayList<Any>(); val seen = moments.map { m -> val to = left - 4_000 + m; pass(at - to); at = to; places.add(targets()); look("$name-$game-$part-$m") }; return seen to places }
             val (calm, stood) = run(24_000, "calm"); val zones = needed(); val (last, stand) = run(4_000, "last")
             for ((k, ms) in moments.withIndex()) {
                 if (stood[k] != stand[k]) wrong += "$game at $ms: a target has moved: ${(stood[k] as List<*>).zip(stand[k] as List<*>).firstOrNull { it.first != it.second }}"
