@@ -189,7 +189,7 @@ Done once by the Maintainer, each described in [DEPLOYMENT_GUIDE](DEPLOYMENT_GUI
 ## Limits that stay
 
 - Nobody outside has audited the app.
-- The service, and Cloudflare, see who writes to whom and when, and the moves in games. With "Maps" on, OpenStreetMap sees the map area and the phone's internet address.
+- The service, and Cloudflare, see who writes to whom and when, and the moves in games. With "Maps" on, OpenStreetMap sees the map area and the phone's internet address. ExpressTURN, the relay for calls, sees at every call the phone's internet address and the time, not what is said.
 - Free-plan limits can stop the service until 00:00 UTC.
 - One person with many internet addresses can fill the 2,000 places or spam.
 - AGPL-3.0: whoever gets the APK may ask for the source.
