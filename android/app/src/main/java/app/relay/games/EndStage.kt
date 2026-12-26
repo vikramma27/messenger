@@ -174,7 +174,7 @@ private fun formOf(end: Ending, wide: Dp, room: Dp, low: Boolean, letters: Float
     val beside = wide > room * 1.2f && wide >= 560.dp // two halves are worth it only where each of them can carry a line
     val snug = low || room < 740.dp
     if (!beside) {
-        val column = min(wide - 28.dp, 760.dp); val board = wide * BOARD
+        val column = min(wide - 28.dp, 760.dp); val board = wide * if (wide * BOARD / ratio > room * 0.55f) LEAST else BOARD // a high board a little smaller, so that it is whole
         return Form(wide, room, column, false, board, min(board / ratio, board * 1.3f), if (n > 2) null else sidesOf(end, if (n == 1) min(column - board - 10.dp, 96.dp) else (column - board - 16.dp) / 2), snug)
     }
     val half = (wide - 60.dp) / 2; val tall = room - 24.dp
@@ -184,6 +184,7 @@ private fun formOf(end: Ending, wide: Dp, room: Dp, low: Boolean, letters: Float
 }
 /** How much of an upright page the finished board is wide. */
 private const val BOARD = 0.58f
+private const val LEAST = 0.555f
 
 @Composable
 private fun Stays(end: Ending, e: Finish, places: Places, cut: TitleCut?, form: Form, low: Boolean, photo: BoardPrint, look: () -> Unit, part: @Composable () -> Unit) {
