@@ -223,7 +223,7 @@ fun Bubble(x: MessageItem, run: Run, t: Thread, picked: Boolean, picking: Boolea
     }
     LaunchedEffect(m.guid) { if (fresh) { launch { grow.animateTo(1f, Motion.tie()) }; hang.animateTo(0f, Motion.tie()) } }
     Box(
-        Modifier.fillMaxWidth().background(if (picked) Ui.dye.solid.copy(alpha = 0.14f) else Ui.dye.solid.copy(alpha = maxOf(0.18f * wash.value, if (stands) 0.12f else 0f))).then(if (picking) Modifier.pickOnTap { t.onPick(x) }.clickable { t.onPick(x) } else Modifier)
+        (if (cloth == null) Modifier else Modifier.row(cloth)).fillMaxWidth().background(if (picked) Ui.dye.solid.copy(alpha = 0.14f) else Ui.dye.solid.copy(alpha = maxOf(0.18f * wash.value, if (stands) 0.12f else 0f))).then(if (picking) Modifier.pickOnTap { t.onPick(x) }.clickable { t.onPick(x) } else Modifier)
             .then(if (swipe && (answers || sends) && !picking) Modifier.draggable(drag, Orientation.Horizontal, onDragStopped = {
                 val to = shift.floatValue
                 if (to >= far) t.onReply(m) else if (to <= -far) t.onForward(m)

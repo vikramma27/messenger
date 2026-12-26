@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -43,6 +44,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -142,7 +144,11 @@ internal fun HeldPage(h: Held, quick: List<String>, mine: String?, onReact: (Str
     val start = remember(h) { h.stage.at(h.cloth.place) } ?: return
     Layout({
         // the message itself
-        Box(Modifier.clearAndSetSemantics { }.graphicsLayer {
+        Box(Modifier.clearAndSetSemantics { }.drawWithContent {
+            // It may hang half behind the bar: it comes out from there as the room goes dark, and goes back behind it.
+            val top = (h.stage.at(h.stage.list)?.top ?: 0f) * (1f - (h.p.value * 4f).coerceIn(0f, 1f)) - h.lies.y
+            clipRect(-20_000f, top, 20_000f, 20_000f) { this@drawWithContent.drawContent() }
+        }.graphicsLayer {
             val k = h.share(0f, 0.8f); val at = h.stage.corner(h.cloth.place) ?: start.topLeft
             translationX = (at.x - h.lies.x) * (1 - k); translationY = (at.y - h.lies.y) * (1 - k)
             val s = mid(1f / h.big, 1f, k); scaleX = s; scaleY = s

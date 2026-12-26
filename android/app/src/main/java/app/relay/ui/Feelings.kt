@@ -56,6 +56,7 @@ internal fun Theatre.feel(e: String, f: Fabric, mine: Boolean) {
 }
 
 internal class Feeling(private val e: String, private val f: Fabric, private val mine: Boolean) : Act(1_250f) {
+    override val room get() = Span.PAGE
     private val what = e.replace("\uFE0F", "").let { k -> when { k.startsWith("❤") -> 'h'; k == "😂" || k == "🤣" -> 'l'; k.startsWith("👍") -> 't'; k == "😮" -> 'o'; k == "😢" || k == "😭" -> 's'; k.startsWith("🙏") -> 'p'; else -> 'x' } }
     private var from0 = Offset.Unspecified
     private var cut = -1f

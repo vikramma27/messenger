@@ -59,12 +59,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -311,7 +313,8 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
             val typing = WindowInsets.isImeVisible
             if (notes != null && !seeking && !(typing && high < 480.dp)) NotesHead(notes!!, rows, sieve, typing || high < 520.dp, ::place, ::seen, { k -> sieve = k; scope.launch { list.scrollToItem(0) } }) { seek = it }
         } else PinnedStrip(chat, ::name) { jumpTo(it) }
-        Box(Modifier.weight(1f).fillMaxWidth()) {
+        // Nothing of the list goes over the bars, however far it is thrown.
+        Box(Modifier.weight(1f).fillMaxWidth().then(if (stage == null) Modifier else Modifier.onPlaced { stage.list = it }.clipToBounds())) {
             ChatWallpaper(chat, Modifier.matchParentSize())
             // The thread of this conversation: from its first message to NOW, and dashed from there on.
             Canvas(Modifier.fillMaxSize()) {

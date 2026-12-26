@@ -62,7 +62,7 @@ internal fun Fates(s: Theatre, f: Fabric, m: Message, again: Animatable<Float, *
     SideEffect {
         val there = f.alive && !f.away && s.seen(f)
         if (there && !was.deleted && m.deleted) s.unpick(f, stays = true)
-        else if (there && changed) s.corner(f.place)?.let { at -> val size = f.size; s.play(Reweave(f.take(), at, size, m.mine)) }
+        else if (there && changed) s.corner(f.place)?.let { at -> val size = f.size; s.play(Reweave(f.take(), at, size, m.mine, f)) }
         else if (there && !was.pinned && m.pinned > 0) s.play(Pinning(f, m.mine))
         if (!changed) was.body = m.body
         was.deleted = m.deleted; was.pinned = m.pinned > 0
@@ -80,15 +80,20 @@ private class Was(var deleted: Boolean, var body: String, var pinned: Boolean)
 internal fun Theatre.unpick(f: Fabric, stays: Boolean) {
     if (!f.alive || f.away || !seen(f)) return
     val at = corner(f.place) ?: return; val size = f.size
-    play(Unravel(f.take(), at, size, f.takeIf { !stays }))
+    if (stays) f.keep = f.high // the others wait until it is gone
+    play(Unravel(f.take(), at, size, f, stays))
 }
 fun Theatre.unravel(guid: String) { cloths[guid]?.let { unpick(it, stays = false) } }
 
 /** A piece comes apart from below: the thread is pulled out row by row and flies off across the page, with all its curls. */
-internal class Unravel(private val layer: GraphicsLayer, private val at: Offset, private val size0: Size, private val gone: Fabric?) : Act(720f) {
-    private val yarn = Path(); private var began = false
-    override fun step(s: Theatre, t: Float) { if (!began) { began = true; gone?.away = true; s.kick(-3f) } }
-    override fun over(s: Theatre) { s.free(layer); gone?.away = false }
+internal class Unravel(private val layer: GraphicsLayer, private var at: Offset, private val size0: Size, private val own: Fabric, private val stays: Boolean) : Act(720f) {
+    private val yarn = Path(); private var began = false; private var off = Offset.Unspecified
+    override fun step(s: Theatre, t: Float) {
+        val row = if (own.alive) s.corner(own.row) else null
+        if (!began) { began = true; if (!stays) own.away = true; s.kick(-3f); if (row != null) off = at - row }
+        if (t < long * 0.80f) { if (row != null && off != Offset.Unspecified) at = row + off } else own.keep = 0 // the page may be scrolled meanwhile; then the others close up
+    }
+    override fun over(s: Theatre) { s.free(layer); own.keep = 0; if (!stays) own.away = false }
     override fun DrawScope.draw(s: Theatre, t: Float) {
         val p = s.paints ?: return; val mine = at.x + size0.width > size.width - 40.dp.toPx() && at.x > 40.dp.toPx()
         val v = (t / (long * 0.80f)).coerceIn(0f, 1f).let { it * (0.55f + 0.45f * it) }
@@ -96,12 +101,12 @@ internal class Unravel(private val layer: GraphicsLayer, private val at: Offset,
         val q = v * n; val r = q.toInt(); val u = q - r; val low = size0.height - r * b; val right = r and 1 == 0
         val color = if (mine) (if (p.c.dark) p.c.bubbleOut else lerp(p.c.bubbleOut, p.dye.solid, 0.25f)) else p.dye.solid
         val tug = 6.dp.toPx() * sin(t * 0.045f) * (1 - v)
-        if (v < 1f) translate(at.x + tug, at.y) {
+        if (v < 1f) behind(s, own) { translate(at.x + tug, at.y) {
             clipRect(-2f, -2f, size0.width + 2f, (low - b).coerceAtLeast(0f)) { drawLayer(layer) }
             clipRect(if (right) size0.width * u else 0f, (low - b).coerceAtLeast(0f), if (right) size0.width else size0.width * (1 - u), low.coerceAtLeast(0f)) { drawLayer(layer) }
             var x = 5.dp.toPx(); var i = 0 // the open loops of the last row
             while (x < size0.width - 5.dp.toPx()) { drawLine(color, Offset(x, low - b - 2f), Offset(x + 4.dp.toPx() * sin(t * 0.03f + i), low - b + (6f + 16f * lot(i + r)).dp.toPx()), 2.dp.toPx(), StrokeCap.Round, alpha = 0.8f); x += 7.dp.toPx(); i++ }
-        }
+        } }
         val leave = ((t - long * 0.70f) / (long * 0.30f)).coerceIn(0f, 1f); val reach = swift(t / 140f)
         val from = Offset(at.x + if (right) size0.width * u else size0.width * (1 - u), at.y + (low - b / 2).coerceAtLeast(0f))
         val side = if (mine) -40.dp.toPx() else size.width + 40.dp.toPx() // across the whole page, to the other side
@@ -114,12 +119,12 @@ internal class Unravel(private val layer: GraphicsLayer, private val at: Offset,
 }
 
 /** Changed words: a needle sweeps down; over it the new cloth is there already, under it still the old one. */
-internal class Reweave(private val old: GraphicsLayer, private val at: Offset, private val size0: Size, private val mine: Boolean) : Act(LONG + 120f) {
+internal class Reweave(private val old: GraphicsLayer, private val at: Offset, private val size0: Size, private val mine: Boolean, private val own: Fabric) : Act(LONG + 120f) {
     private val yarn = Path()
     override fun over(s: Theatre) = s.free(old)
     override fun DrawScope.draw(s: Theatre, t: Float) {
         val p = s.paints ?: return; val v = (t / LONG).coerceIn(0f, 1f); val y = size0.height * v
-        if (v < 1f) translate(at.x, at.y) { clipRect(-1f, y, size0.width + 1f, size0.height + 1f) { drawLayer(old) } }
+        if (v < 1f) behind(s, own) { translate(at.x, at.y) { clipRect(-1f, y, size0.width + 1f, size0.height + 1f) { drawLayer(old) } } }
         val a = (1f - (t - LONG) / 120f).coerceIn(0f, 1f)
         val w = size0.width; val x = at.x + w / 2 + (w / 2 + 14.dp.toPx()) * sin(t / LONG * 5 * PI.toFloat())
         drawLine(p.dye.solid, Offset(at.x, at.y + y), Offset(at.x + w, at.y + y), 3.dp.toPx(), StrokeCap.Round, alpha = a)
@@ -267,16 +272,20 @@ internal class Flyby(private val days: List<String>, private val up: Boolean) : 
 
 /** The message that was looked for: for a moment it is the only thing in the light. */
 internal class Lamp(private val f: Fabric) : Act(1_300f) {
+    override val room get() = Span.PAGE // the dark is everywhere; the message itself stays in the list
     override fun ended(t: Float) = t >= long || t > 80f && !f.alive
     override fun DrawScope.draw(s: Theatre, t: Float) {
         val p = s.paints ?: return; val r = s.at(f.place) ?: return; if (f.away) return
         val a = minOf(gentle(t / 130f), gentle((long - t) / 420f)); val k = 1f + 0.07f * springy(t / 420f) * gentle((long - t) / 420f)
         drawRect(p.c.scrim, alpha = 0.66f * a)
+        val near = s.at(s.list) ?: Rect(Offset.Zero, size)
+        clipRect(0f, near.top, size.width, near.bottom) {
         val o = Path().apply { addRoundRect(RoundRect(r.inflate(9.dp.toPx() * a), CornerRadius(26.dp.toPx()))) }
         drawPath(o, p.dye.solid, 0.35f * a); drawPath(o, p.dye.solid, a, Stroke(2.6.dp.toPx(), pathEffect = seam()))
         translate(r.left - r.width * (k - 1) / 2, r.top - r.height * (k - 1) / 2) { scale(k, Offset.Zero) { if (!f.layer.isReleased) drawLayer(f.layer) } }
         // A dark cloth does not get brighter by a dark room around it: at night light falls on it.
         if (p.c.text.luminance() > 0.5f) drawPath(Path().apply { addRoundRect(RoundRect(r.inflate(2.dp.toPx()), CornerRadius(20.dp.toPx()))) }, p.c.text, 0.17f * a)
+        }
     }
 }
 
@@ -284,6 +293,7 @@ internal class Lamp(private val f: Fabric) : Act(1_300f) {
 
 /** Two threads, one in each dye, run in from both sides and are tied into one large knot; drawn tight, they are the thread of this chat. */
 internal class FirstKnot(private val own: Color) : Act(1_500f) {
+    override val room get() = Span.PAGE
     private var knot: Knot? = null; private var wide = 0f
     override fun step(s: Theatre, t: Float) { if (t in 900f..930f) s.kick(3f) }
     override fun DrawScope.draw(s: Theatre, t: Float) {

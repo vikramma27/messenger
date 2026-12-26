@@ -153,8 +153,8 @@ fun NewGroupPage(add: String?, temporary: Boolean) {
         TopBar(if (temporary) "Temporary group" else "New group", { nav.back() }) {
             Button("Create", small = true, enabled = title.isNotBlank() && picked.isNotEmpty(), busy = busy, modifier = Modifier.padding(end = 12.dp)) {
                 if (busy) return@Button
-                busy = true
-                a.run { try { nav.talk(chats.createGroup(title.trim(), picked.toList(), picture = picture, until = if (hours > 0) engine.now() + hours * 3_600_000L else 0, dye = dye)) } finally { busy = false } }
+                busy = true; val from = nav.stack.lastOrNull()
+                a.run { try { nav.talkFrom(from, chats.createGroup(title.trim(), picked.toList(), picture = picture, until = if (hours > 0) engine.now() + hours * 3_600_000L else 0, dye = dye)) } finally { busy = false } }
             }
         }
         LazyColumn(Modifier.weight(1f)) {

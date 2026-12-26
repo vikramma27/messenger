@@ -186,7 +186,7 @@ private fun Pages(host: MainActivity, door: Door?) {
             }
             is Door.Share -> { nav.home(); nav.go(Page.Share(Outside.keep(door.text, door.files, door.chat))) }
         }
-        host.door.value = null
+        host.door.compareAndSet(door, null) // only this one: another may stand at the door already
     }
     // Everything of a hidden chat closes when the app goes, whatever page lies on top; not for the camera or a picker opened from there.
     val secret by remember { acts.dao.hiddenChatsFlow() }.collectAsStateWithLifecycle(emptyList(), minActiveState = androidx.lifecycle.Lifecycle.State.CREATED)

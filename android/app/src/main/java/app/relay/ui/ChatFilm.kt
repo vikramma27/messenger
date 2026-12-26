@@ -9,6 +9,7 @@ import androidx.compose.runtime.RememberObserver
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -45,6 +46,7 @@ import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalGraphicsContext
@@ -69,19 +71,24 @@ import kotlin.math.sin
 
 // ---- the film of a chat
 //
-// A chat page has a stage over it: what flies, is woven, comes apart or fills the page is drawn there, over the bars and out of
-// the list, and touches go through it. Every bubble is a piece of cloth that the stage can take and move. One clock runs for all
+// A chat page has a stage over it: what flies, is woven or comes apart is drawn there, in the room of the list; only what fills the
+// whole page, such as a reaction, goes over the bars. Touches go through it. Every bubble is a piece of cloth that the stage can take and move. One clock runs for all
 // of it, and only while something plays. Where the person wants no movement there is no stage at all, and everything is in place at once.
 
 /** One movement on the stage, [long] ms from its beginning to its end. */
 internal abstract class Act(open val long: Float) {
     var from = -1L
     abstract fun DrawScope.draw(s: Theatre, t: Float)
+    /** Where it may be seen. */
+    open val room get() = Span.LIST
     /** Once a frame, before it is drawn: here something may be changed. */
     open fun step(s: Theatre, t: Float) = Unit
     open fun over(s: Theatre) = Unit
     open fun ended(t: Float) = t >= long
 }
+
+/** The room of an act: the list alone; the list and what is written under it; the whole page with its bars. */
+internal enum class Span { LIST, BELOW, PAGE }
 
 /** The bubble of a message as a piece of cloth: its picture ([layer]), where it hangs, and whether the stage has it just now. */
 @Stable
@@ -92,6 +99,10 @@ internal class Fabric(private val context: GraphicsContext) : RememberObserver {
     var away by mutableStateOf(false)
     /** The message has left the page for good, or the page itself is gone. */
     var gone by mutableStateOf(false); private set
+    /** The whole row of the message in the list. Its height may be kept for a while ([keep], in pixels), so that the others close up only when the cloth is gone. */
+    var row: LayoutCoordinates? = null
+    var keep by mutableIntStateOf(0)
+    internal var high = 0
     val size: Size get() = layer.size.let { Size(it.width.toFloat(), it.height.toFloat()) }
 
     /** Gives the picture as it was drawn last out of hand; a new one is begun. Whoever takes it gives it back with [Theatre.free]. */
@@ -145,7 +156,17 @@ class Theatre internal constructor(private val context: GraphicsContext) {
     }
     /** The time is asked for even before the act has begun: what is drawn then must be drawn again when it runs. */
     internal fun age(a: Act): Float { val t = now; return if (a.from < 0) 0f else (t - a.from).toFloat() }
-    internal fun draw(d: DrawScope) { acts.forEach { a -> with(a) { d.draw(this@Theatre, age(this)) } } }
+    internal fun draw(d: DrawScope) {
+        val r = at(list)
+        acts.forEach { a -> with(a) {
+            if (r == null || room == Span.PAGE) d.draw(this@Theatre, age(this))
+            else d.clipRect(0f, r.top, d.size.width, if (room == Span.LIST) r.bottom else d.size.height) { draw(this@Theatre, age(a)) }
+        } }
+    }
+    /** The place of the list on the page: what belongs to a message is never seen above it. */
+    internal var list: LayoutCoordinates? = null
+    /** Everything that hangs in the list but [own]: a cloth that is on its way out goes behind it. */
+    internal fun others(own: Fabric?, round: Float) = Path().apply { cloths.values.forEach { f -> if (f !== own && !f.away && f.alive) at(f.place)?.let { if (!it.isEmpty) addRoundRect(RoundRect(it, CornerRadius(round))) } } }
     internal fun close() { acts.toList().forEach { it.over(this) }; acts.clear() }
     internal fun free(l: GraphicsLayer) { cloths.values.forEach { it.lent -= l }; if (!l.isReleased) context.releaseGraphicsLayer(l) }
 
@@ -263,6 +284,15 @@ internal fun Modifier.cut(shape: androidx.compose.ui.graphics.Shape) = drawWithC
     val o = when (val l = shape.createOutline(size, layoutDirection, this)) { is Outline.Rectangle -> null; is Outline.Rounded -> Path().apply { addRoundRect(l.roundRect) }; is Outline.Generic -> l.path }
     onDrawWithContent { if (o == null) clipRect { this@onDrawWithContent.drawContent() } else clipPath(o) { this@onDrawWithContent.drawContent() } }
 }
+
+/** The row of a message: as high as it was, as long as its cloth comes apart there; what stands in it now stands at its lower end. */
+internal fun Modifier.row(f: Fabric) = onPlaced { f.row = it }.layout { m, c ->
+    val p = m.measure(c); val high = maxOf(p.height, f.keep); f.high = high
+    layout(p.width, high) { p.place(0, high - p.height) }
+}
+
+/** What is drawn here goes behind all other messages. */
+internal fun DrawScope.behind(s: Theatre, own: Fabric?, what: DrawScope.() -> Unit) = clipPath(s.others(own, 20.dp.toPx()), androidx.compose.ui.graphics.ClipOp.Difference, what)
 
 /** Draws this part as cloth: its picture is kept in [f], and [show] says how it is seen in its place. */
 internal fun Modifier.fabric(f: Fabric, show: ContentDrawScope.(GraphicsLayer) -> Unit = { drawLayer(it) }) = onPlaced { f.place = it }.drawWithContent {
@@ -385,6 +415,7 @@ internal class Gust(val strength: Float, val quick: Boolean) : Act(if (quick) 1_
 
 /** The words fly: thrown up on a thread by the shuttle, over their place, and down onto the line. [corner] is their upper right corner. */
 internal class Flight(private val corner: Offset, private val guess: Offset, private val words: GraphicsLayer?, private val flat: Size) : Act(1_050f) {
+    override val room get() = Span.BELOW
     var cloth: Fabric? = null
     private val drape = Drape()
     private var goal = Offset.Unspecified
