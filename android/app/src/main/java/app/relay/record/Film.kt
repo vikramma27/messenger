@@ -253,7 +253,7 @@ class GlFilm private constructor(private val app: Context, private val out: Reel
         private fun choose(): Plan? {
             val all = runCatching { MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filter { it.isEncoder } }.getOrDefault(emptyList())
             fun hard(x: MediaCodecInfo) = if (Build.VERSION.SDK_INT >= 29) x.isHardwareAccelerated else !x.name.startsWith("OMX.google.") && !x.name.startsWith("c2.android.")
-            fun find(mime: String, short: Int, long: Int, hardware: Boolean) = all.firstOrNull { x -> hard(x) == hardware && x.supportedTypes.any { it.equals(mime, true) } && runCatching { x.getCapabilitiesForType(mime).videoCapabilities.run { isSizeSupported(short, long) && isSizeSupported(long, short) } }.getOrDefault(false) }?.let { Plan(it.name, mime, short, long) }
+            fun find(mime: String, short: Int, long: Int, hardware: Boolean) = all.firstOrNull { x -> hard(x) == hardware && x.supportedTypes.any { it.equals(mime, true) } && runCatching { x.getCapabilitiesForType(mime).videoCapabilities!!.run { isSizeSupported(short, long) && isSizeSupported(long, short) } }.getOrDefault(false) }?.let { Plan(it.name, mime, short, long) }
             for ((s, l) in listOf(720 to 1280, 480 to 848)) for (m in listOf(Mp4.HEVC, Mp4.AVC)) find(m, s, l, true)?.let { return it }
             return if (BuildConfig.DEBUG) find(Mp4.AVC, 480, 848, false) ?: find(Mp4.AVC, 352, 640, false) else null
         }
