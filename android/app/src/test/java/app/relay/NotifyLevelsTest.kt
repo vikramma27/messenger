@@ -30,9 +30,11 @@ import app.relay.core.join
 import app.relay.core.until
 import app.relay.work.Notifier
 import app.relay.work.Timers
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -277,6 +279,14 @@ class NotifyLevelsTest {
             waitFor("both arrive") { rule.work { b.text(app.phone.id) }.map { it.body }.containsAll(listOf("I do", "And Guest")) }
             waitFor("then it goes") { shown(b.id) == null }
 
+            // Something changes in the chat while the answer is on its way and nothing is read yet: the note is made anew with the answer.
+            rule.work { b.e.chats.send(app.phone.id, "How many") }; waitFor("one more question") { shown(b.id)?.last() == "How many" }
+            val going = CompletableDeferred<Unit>(); app.graph.scope.launch { app.graph.notifier.answering(e, b.id, "Four") { going.await(); e.chats.read(b.id) } }
+            waitFor("this answer") { shown(b.id)?.last() == "Four" }; val before = shown(b.id)!!.`when`
+            e.events.tryEmit(Event.Quiet(b.id)); rule.work { delay(2_000) }
+            assertEquals("the answer is still there", "Four", shown(b.id)?.last()); assertTrue("made anew", shown(b.id)!!.`when` > before)
+            going.complete(Unit); waitFor("read, and gone") { shown(b.id) == null }
+
             // The app was ended before the note went: the next start takes it away, and leaves what is unread.
             android.notify(b.id, Notifier.MESSAGE, question)
             rule.work { app.graph.notifier.left(e) }
@@ -325,7 +335,7 @@ class NotifyLevelsTest {
         fun file(kind: Int, once: Boolean = false, millis: Long = 0, thumb: ByteArray? = small) = FileRow(message = "", kind = kind, mime = "x/y", size = 900, name = "plan.pdf", key = "k", thumb = thumb, once = once, millis = millis)
         val came = listOf(
             Triple("one photo", "Photo", listOf("" to file(FileKind.IMAGE))),
-            Triple("three photos", "Photo", List(3) { "" to file(FileKind.IMAGE) }),
+            Triple("three photos in one message", "Photo", List(3) { "" to file(FileKind.IMAGE) }), Triple("three photos one by one", "Photo", List(3) { "" to file(FileKind.IMAGE) }),
             Triple("a photo with words", "Look at this", listOf("Look at this" to file(FileKind.IMAGE))),
             Triple("a video", "Video", listOf("" to file(FileKind.VIDEO, millis = 9_000))),
             Triple("a voice message", "Voice message (0:12)", listOf("" to file(FileKind.VOICE, millis = 12_400, thumb = null))),
@@ -338,10 +348,11 @@ class NotifyLevelsTest {
             top.all().filterIsInstance<TextView>().filter { it.width > 0 && it.height > 0 }.map { it.text.toString() }
         }
         for ((what, words, all) in came) {
-            val rows = all.mapIndexed { i, (body, f) -> Message(guid = "$what $i", chat = b.id, sender = b.id, mine = false, at = e.now(), body = body, read = false) to f }
-            rule.work { e.tx { rows.forEach { (m, f) -> add(m); add(f.copy(message = m.guid)) } } }
-            rows.forEach { (m, _) -> e.events.tryEmit(Event.Incoming(m, false)) }
-            waitFor(what) { shown(b.id)?.number == all.size }
+            val one = what.endsWith("in one message")
+            val rows = all.mapIndexed { i, (body, f) -> Message(guid = if (one) what else "$what $i", chat = b.id, sender = b.id, mine = false, at = e.now(), body = body, read = false) to f }
+            rule.work { e.tx { rows.distinctBy { it.first.guid }.forEach { add(it.first) }; rows.forEach { (m, f) -> add(f.copy(message = m.guid)) } } }
+            rows.distinctBy { it.first.guid }.forEach { (m, _) -> e.events.tryEmit(Event.Incoming(m, false)) }
+            waitFor(what) { shown(b.id)?.number == if (one) 1 else all.size }
             val n = shown(b.id)!!; val build = Notification.Builder.recoverBuilder(app, n)
             for ((size, v) in listOf("small" to build.createContentView(), "large" to build.createBigContentView(), "coming down" to build.createHeadsUpContentView())) {
                 val seen = v.seen()

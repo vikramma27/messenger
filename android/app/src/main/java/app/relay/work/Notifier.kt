@@ -329,8 +329,9 @@ class Notifier(private val graph: Graph) {
      * nothing to do with a message that was taken back: it stands until the chat was [seen].
      */
     private suspend fun again(e: Engine, id: String, seen: Boolean = false) {
-        val t = talkOf(e, id)
-        if (answered.containsKey(id) && (t == null || t.list.isEmpty())) return // it goes by itself in a moment
+        val t = talkOf(e, id); val a = answered[id]
+        // Answered, and nothing newer came: it goes by itself in a moment. What changes until the chat is read is made right, and the own answer stays under it.
+        if (a != null && (t == null || t.list.isEmpty() || t.list.last().first.guid == a.talk.list.last().first.guid)) { if (t != null && t.list.isNotEmpty()) post(e, t, quiet = true, answers = a.words); return }
         if ((t == null || t.list.isEmpty()) && seen || !e.settings.value.notify) { clear(id); return }
         val about = standing("r-$id")?.extras?.getString(ABOUT)?.substringBefore('/')
         if (about != null && e.tx { message(about)?.let { it.deleted || it.away > 0 } != false }) manager.cancel("r-$id", MESSAGE) // a reaction to words that are gone
