@@ -314,6 +314,7 @@ class Chats internal constructor(private val e: Engine) {
             val may = m.mine || c.kind == ChatKind.GROUP && member(c.id, e.need().id)?.admin == true
             val unsent = m.mine && with(e) { stillHere(m) }
             if (everywhere && may && !m.deleted && !unsent) {
+                writable(c.id) // whoever left, or is connected no more, reaches nobody: said, instead of a message that only looks deleted here
                 dropOutboxOf(m.guid)
                 tombstone(m)
                 say(c, Delete(m.guid))
