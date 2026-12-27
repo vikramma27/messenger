@@ -20,6 +20,19 @@ def word(w):
     for c in w.upper(): at(k[c]); time.sleep(.15)
     at(k['Send the guess']); time.sleep(2.2)
 def scroll(up=True): emu.swipe(540, 1800 if up else 800, 540, 800 if up else 1800); time.sleep(.8)
+def shades():
+    """Shades against the app, opened four times beside a waiting table: once the app was gone right after it."""
+    for k in range(4):
+        play(A)
+        for _ in range(5):
+            if find('Shades'): break
+            scroll()
+        tap('Shades'); time.sleep(1.5); tap('Play against the app'); time.sleep(3); there = words(); fell = emu.fallen(A); shot(f'g-shades-open{k}')
+        print('   round', k + 1, there[:14], flush=True)
+        if fell: print('\n'.join('   ! ' + x[:260] for x in fell[:90]), flush=True)
+        assert not fell and (find('Start the game', exact=True) or find('Draw a card', exact=True)), 'Shades does not stand open'
+        if find('Start the game', exact=True): start_game()
+        see('Draw a card', 40); shot(f'g-shades{k}'); print('   it plays', flush=True)
 def tab():
     """The Play page of both, and what a new table offers."""
     play(A); shot('g-play'); print(words())

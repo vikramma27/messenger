@@ -39,7 +39,7 @@ for part in os.environ.get('STEPS', '').split():
     m, _, l = part.partition(':')
     for n in l.split(','): step(f'{m}:{n}', getattr({'e2e': e2e, 'games': games, 'new': new, 'proofs': proofs, 'album': album.run, 'minds': minds, 'measure': measure, 'keyboard': keyboard, 'fourwords': fourwords, 'rosewood': rosewood, 'twofold': twofold, 'hemline': hemline, 'older': older, 'chatmedia': chatmedia, 'ours': ours, 'photos': photos, 'shade': shade, 'cloud': cloud, 'trial': trial}[m], n))
 for p in (e2e.A, e2e.B): step('wipe ' + p, lambda: e2e.wipe(p))
-c = [l for l in crashes() if 'relay' in l or e2e.A in l]
+c = emu.fallen(e2e.A)
 falls, own = androids()
 if own: print('ended by Android 8.0 itself:', own, 'of', falls)
 if own and own == falls: c = []

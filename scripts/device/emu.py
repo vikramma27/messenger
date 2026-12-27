@@ -168,6 +168,11 @@ def fallen():
     if not find('System UI has stopped'): return False
     print('   System UI has stopped', flush=True); strangers(); shot(f'system-ui-{int(time.time()) % 100000}'); tap('Close app'); time.sleep(5); return True
 def crashes(pkg='app.relay'): return [l for l in adb('logcat', '-d', '-b', 'crash').splitlines() if l.strip()][-40:]
+def fallen(mine):
+    """Every end of our app by a fault, from the whole log of them: of a long report the last forty lines name only Android's own parts, and such an end was once not counted."""
+    l = [x for x in adb('logcat', '-d', '-b', 'crash', ok=False).splitlines() if x.strip()]; at = [i for i, x in enumerate(l) if f'Process: {mine}' in x or f'>>> {mine}' in x]
+    more = [x for x in adb('logcat', '-d', '-b', 'events', ok=False).splitlines() if ('am_crash' in x or 'am_anr' in x) and mine in x]
+    return [y for i in at for y in l[max(0, i - 1):i + 60]] + ([] if at else more)
 def night():
     """Day or night as the visit was asked for ([DARK]), and looked at whether the phone took it: a busy one once stayed at day for a whole visit."""
     want = 'yes' if os.environ.get('DARK') == 'true' else 'no'
