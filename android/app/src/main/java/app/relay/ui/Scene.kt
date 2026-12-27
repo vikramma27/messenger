@@ -274,6 +274,9 @@ internal fun sunSize(full: Float, roof: Float) = minOf(full, roof / 4.3f).let { 
 /** How far to the right it stands: on its way through the day, but whole with its rays beside what is touched at the top. White signs on a white sun are not seen. */
 internal fun sunAt(along: Float, width: Float, r: Float, sky: Offset): Float { val low = sky.x + 2f * r; return (width * (0.13f + 0.47f * along)).coerceIn(low, maxOf(low, sky.y - 2f * r)) }
 
+/** How low its middle stands: it rises and sets with the hem of a cloth so [high], [up] is 1 at noon. Above the title, and never out of the screen: on a phone that is not very high only the lower half was left at noon. */
+internal fun sunLow(high: Float, up: Float, roof: Float, r: Float, dp: Float) = minOf(high - 122f * dp - up * high * 0.2f, roof - r * 2.2f).coerceAtLeast(r * 2.1f)
+
 /** Tests look at the cloth of the older phones with it. */
 internal var plain = false
 
@@ -286,7 +289,7 @@ internal class Drapery(private val dye: Dye, private val light: Daylight, privat
         if (h.high < 1f || h.right - h.left < 1f) return
         val c = CELL.toPx(); val open = 1f - h.gather
         val r = sunSize(21.dp.toPx(), minOf(h.roof, h.sky.y - h.sky.x)) * open.coerceIn(0f, 1f).let { if (h.high < 150.dp.toPx() || h.whole) 0f else it }
-        val sun = Offset(sunAt(light.along, size.width, r, h.sky), minOf(h.high - 122.dp.toPx() - light.high * (h.high * 0.2f), h.roof - r * 2.2f)) // it rises and sets with the hem
+        val sun = Offset(sunAt(light.along, size.width, r, h.sky), sunLow(h.high, light.high, h.roof, r, density))
         val fig = Offset((size.width - 164.dp.toPx()) / c, (h.high - 172.dp.toPx()) / c)
         val shows = if (h.whole) 0f else 0.24f * ((open - 0.15f) / 0.85f).coerceIn(0f, 1f)
         if (Build.VERSION.SDK_INT >= 33 && loom is Loomed) loom.shader.let { s ->

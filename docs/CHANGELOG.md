@@ -20,7 +20,7 @@ The last reading of all pages found four small faults, and they are gone. On a s
 
 On pages that are always black the thread and the cursor have the dye of the night. On cloth the cursor is light. The chat says the length of a call in minutes, like the list of calls.
 
-The sun on a cloth keeps clear of the keys at the top. In the evening it stood behind the first of three, a white sign on white rays, and in the morning behind the arrow.
+The sun on a cloth keeps clear of the keys at the top. At noon it stays whole on a phone that is not very high; its upper half was out of the screen there. In the evening it stood behind the first of three, a white sign on white rays, and in the morning behind the arrow.
 
 Calls: a phone stops ringing five seconds before its caller gives up, so whoever can still touch "Answer" really is in the call. Before, somebody who answered in the last seconds was told that the call was over. Whoever declines a call of three or more is out of it for everybody at once.
 
