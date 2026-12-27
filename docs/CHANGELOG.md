@@ -26,6 +26,8 @@ The page of a copy comes to rest after four seconds; the thread on it used to sw
 
 Smaller repairs: the scanner takes the same code again after a while, reminders can be set from every chat, missed calls are found however old they are, a search without a result says so, a link without a browser says so, and notices about the copy and the storage lead to their pages.
 
+A deleted chat comes back with the next thing a friend writes in it, in the list and unread. Until now the message was kept, but the chat was in no list; chats that were lost this way are back when the app has started. And only something new brings it back: not a new name for the contact on another device, and nothing that a device linked a moment ago is told once more.
+
 ## 1.2.0, 27 December 2026
 
 Recording calls: voice and video calls can be recorded on one's own phone, by themselves or by hand. Off as delivered. One sealed file for each call, a place "Recordings" with a player, and "Save as ordinary file". The others in the call are not told; the app and the website say that a call can be recorded.
