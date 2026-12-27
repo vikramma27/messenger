@@ -149,7 +149,10 @@ class OldSoundsTest {
     @Test fun theSameSoundLiesThereOnlyOnce() {
         shadowOf(app).grantPermissions(WRITE_EXTERNAL_STORAGE)
         open("Calls"); rule.tap("A file of your own"); give("Morning tune.wav"); rule.tap("Use Morning tune"); rule.gone("Ringtones of this phone")
-        list(); rule.tap("A file of your own"); give("Morning tune.wav"); rule.see("Morning tune is in use")
+        // The words "is in use" stand there from before: only the second copy, read to its end and taken away again, says that it is done.
+        val read = java.util.concurrent.atomic.AtomicBoolean()
+        list(); rule.tap("A file of your own"); give("Morning tune.wav") { object : java.io.FilterInputStream(tune.inputStream()) { override fun close() { super.close(); read.set(true) } } }
+        rule.holds("the second copy is taken away again") { read.get() && rings.none { it.name.startsWith(".") } }; rule.see("Morning tune is in use")
         assertEquals(listOf("Morning tune.wav"), rings.map { it.name }); assertEquals(1, OldList.rows.size)
         rule.tap("A file of your own"); give("Morning tune.wav") { tune.reversedArray().inputStream() } // another sound of the same name
         rule.see("Use Morning tune (1)"); assertEquals(listOf("Morning tune (1).wav", "Morning tune.wav"), rings.map { it.name })
