@@ -12,11 +12,25 @@ Photos: they take about a quarter less room at the same look. HD can be chosen f
 
 Chats: a sign shows that a voice message was listened to; words of one's own can go along with a forward; a bar for bold, italic and lists stands over marked words; a group can be left quietly; polls can end by themselves; a missed call can be called back from its line.
 
+Settings, one's own page and the details of a person or a group hang on a thread that comes out from under the cloth: it ties each card, swings where one touches, and stands still with "Less movement".
+
 Groups: up to 100 people. Above 50 everybody needs this version or a newer one; the app says who does not have it yet and can send them the way to it. Long lists of members have a search.
 
 Recorded calls play inside the app: the head of the file now says how long it is, which newer Android versions insist on. Videos that carry no length play too.
 
 Large files: up to 2 GB go straight from phone to phone, encrypted like every file, when both are online. A break costs nothing, it goes on where it stopped. An app from before says in plain words that it needs an update for that.
+
+Sounds, passing on, saving: the sounds of the phone, the apps something can be passed on to, and the place where a file is saved are chosen in our own windows. Android's own come only for what Android hands out itself.
+
+Large files on a weak line: only what really went counts towards the limit of a day, so a line that breaks again and again still brings the file; a line that fell silent is left after a few seconds instead of a minute.
+
+Questions on a phone that lies down, or with large letters: the cloth is wider, the title goes with the words, and what goes on below fades out instead of being cut.
+
+Calls on a weak line: the voice goes first. The picture gets smaller in steps, rests, and comes back when the line is good again; both sides read why there is none. "Video only on Wi-Fi" (off as delivered) keeps calls on mobile data to voices.
+
+Repaired: a call that sometimes did not connect, because an address found late was never told to the other phone; a call that ended when a second phone of the same person was idle; whoever leaves the call of a group and calls again at once comes back into the same call.
+
+Repaired: an answer to a photo or video to be seen once carried its small picture along, and there it stayed. None is made any more, and those kept so far are taken away.
 
 Calls of two: when no direct way exists, a relay passes the encrypted call on. Two free ones, no card; the service hands out short-lived access.
 

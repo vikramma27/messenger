@@ -74,7 +74,9 @@ class FarPageTest {
 
     /** Holds the message, saves its file, and returns what Android was asked for. */
     private fun saves(name: String): Int {
-        rule.see(name).performTouchInput { longClick() }; rule.tap("Save to this phone"); rule.gone("Save to this phone")
+        // The file has only just come: a press at the moment the message is drawn anew does not count, so it is held once more.
+        repeat(3) { if ("Save to this phone" !in rule.words()) { rule.see(name).performTouchInput { longClick() }; rule.waitForIdle() } }
+        rule.tap("Save to this phone"); rule.gone("Save to this phone")
         if ("Another place" in rule.words()) rule.tap("Another place") // where the app asks first by itself
         var x: ShadowActivity.IntentForResult? = null
         rule.holds("Android asks for a place") { generateSequence { shadowOf(rule.activity).nextStartedActivityForResult }.firstOrNull { it.intent.action == Intent.ACTION_CREATE_DOCUMENT }?.let { x = it }; x != null }
@@ -163,7 +165,7 @@ class FarPageTest {
         fun step(g: String, n: Straight.Now) { val id = row(g).id; rule.runOnUiThread { e.straight.now.value = e.straight.now.value + (id to n) }; rule.waitForIdle() }
         step(film, Straight.Now(Step.GETS, b.id, 120_000_000, 240_000_000, 900_000)); step(zip, Straight.Now(Step.NO_WAY, b.id)); step(own, Straight.Now(Step.THEIR_ADDRESS, b.id))
         // Lying down, or with very large letters, not all of them are on the screen at once.
-        fun to(words: String) { rule.onAllNodes(hasScrollToNodeAction()).onLast().performScrollToNode(hasText(words, substring = true)); rule.see(words) }
+        fun to(words: String) { rule.holds("\"$words\" is on the page") { runCatching { rule.onAllNodes(hasScrollToNodeAction()).onLast().performScrollToNode(hasText(words, substring = true)) }.isSuccess }; rule.see(words) } // the last message may only just be on its way to the page
         for ((i, w) in listOf("Waits for a yes on the other phone", "50 % · 2 minutes", "No way to the other phone right now").withIndex()) {
             to(w); assertEquals(emptyList<String>(), rule.crooked()); assertEquals(emptyList<String>(), rule.stumbles()); rule.shot("far-$name-$i")
         }

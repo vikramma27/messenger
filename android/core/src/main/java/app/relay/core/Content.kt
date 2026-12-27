@@ -53,6 +53,9 @@ data class FileRef(
 
 /** [thumb]: the tiny picture of a quoted photo, video or status, so the answer shows what it answers. */
 @Serializable data class Quote(val id: String, val who: String, val text: String, val kind: Int = -1, val thumb: String = "", /** It quotes a status, not a message. */ val status: Boolean = false)
+/** As a message keeps it, and back. */
+internal fun Quote?.text() = this?.let { json.encodeToString(Quote.serializer(), it) }.orEmpty()
+internal fun Message.quoted(): Quote? = if (reply.isEmpty()) null else runCatching { json.decodeFromString(Quote.serializer(), reply) }.getOrNull()
 @Serializable data class Mention(val who: String, val from: Int, val to: Int)
 @Serializable data class LinkCard(val url: String, val title: String, val about: String = "", val image: String = "")
 

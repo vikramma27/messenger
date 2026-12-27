@@ -19,6 +19,7 @@ import app.relay.core.FileRow
 import app.relay.core.FileKind
 import app.relay.ui.saveAll
 import app.relay.ui.savedWords
+import app.relay.ui.whole
 import com.google.common.collect.ImmutableList
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -95,10 +96,10 @@ class MediaEdgesTest {
     /** Saving many files: the count is what was really saved, and a file that failed is not left cut. */
     @Test fun savingManyCountsRightAndLeavesNothingCut() = kotlinx.coroutines.runBlocking {
         val rows = (1..3).map { FileRow(id = it.toLong(), message = "m", kind = FileKind.FILE, mime = "text/plain", size = 1, key = "") }
-        val made = mutableListOf<Uri>(); val gone = mutableListOf<Uri>()
-        val n = saveAll(rows, { f -> Uri.parse("content://folder/${f.id}").also { made += it } }, { f, _ -> if (f.id == 2L) throw java.io.IOException("full") }, { gone += it })
+        val to = rows.map { File(app.cacheDir, "many-${it.id}").apply { delete() } }
+        val n = saveAll(rows, { f -> Uri.fromFile(to[f.id.toInt() - 1]) }) { f, u -> whole(app, u) { it.write(ByteArray(10)); if (f.id == 2L) throw java.io.IOException("full") } }
         assertEquals(2, n)
-        assertEquals(listOf(Uri.parse("content://folder/2")), gone)
+        assertEquals("the one that failed is gone", listOf(10L, 0L, 10L), to.map { it.length() }); assertFalse(to[1].exists())
         assertEquals("Saved 2 of 3 files. The others could not be written.", savedWords(n, 3))
     }
 

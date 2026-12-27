@@ -17,6 +17,7 @@ import app.relay.core.Settings
 import app.relay.core.Trouble
 import app.relay.graph
 import app.relay.ui.backupTrouble
+import app.relay.ui.whole
 import java.io.IOException
 import java.time.Instant
 import java.time.ZoneId
@@ -87,12 +88,7 @@ object Backups {
     }
 
     /** One copy in a file the person chose: when it fails half-way, the cut file goes again, so it is never taken for a whole one. */
-    suspend fun single(c: Context, u: Uri, write: suspend (java.io.OutputStream) -> Unit) = try {
-        (c.contentResolver.openOutputStream(u, "w") ?: throw IOException("no file")).use { write(it) }
-    } catch (x: Exception) {
-        kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable + kotlinx.coroutines.Dispatchers.IO) { if (u.scheme == "file") java.io.File(u.path!!).delete() else runCatching { DocumentsContract.deleteDocument(c.contentResolver, u) }.recoverCatching { c.contentResolver.delete(u, null, null) } }
-        throw x
-    }
+    suspend fun single(c: Context, u: Uri, write: suspend (java.io.OutputStream) -> Unit) = whole(c, u, write)
 
     /** The folder of the backups, as far as they need it. A stand-in in the tests. */
     interface Shelf {

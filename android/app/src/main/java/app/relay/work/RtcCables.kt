@@ -10,12 +10,12 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import app.relay.core.Basket
 import app.relay.core.Cable
 import app.relay.core.Cables
 import app.relay.core.Straight
 import app.relay.graph
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -80,7 +80,8 @@ class RtcCables(private val app: Context) : Cables {
 }
 
 private class RtcCable(private val home: RtcCables) : Cable {
-    override val got = Channel<ByteArray>(Channel.UNLIMITED) // never much in it: the other side waits for word of what was written down
+    private val basket = Basket()
+    override val got get() = basket.got
     private val up = CompletableDeferred<Boolean>()
     private val found = CompletableDeferred<Unit>()
     @Volatile private var channel: DataChannel? = null
@@ -113,14 +114,14 @@ private class RtcCable(private val home: RtcCables) : Cable {
         pc = made ?: run { home.leave(); error("no connection") }
     }
 
-    private fun lost() { up.complete(false); got.close() }
+    private fun lost() { up.complete(false); basket.close() }
 
     private fun attach(d: DataChannel) {
         channel = d
         d.registerObserver(object : DataChannel.Observer {
             override fun onBufferedAmountChange(before: Long) = Unit
             override fun onStateChange() { when (d.state()) { DataChannel.State.OPEN -> up.complete(true); DataChannel.State.CLOSING, DataChannel.State.CLOSED -> lost(); else -> Unit } }
-            override fun onMessage(b: DataChannel.Buffer) { val a = ByteArray(b.data.remaining()); b.data.get(a); got.trySend(a); home.moves() }
+            override fun onMessage(b: DataChannel.Buffer) { val a = ByteArray(b.data.remaining()); b.data.get(a); if (basket.put(a)) home.moves() else lost() }
         })
         if (d.state() == DataChannel.State.OPEN) up.complete(true)
     }

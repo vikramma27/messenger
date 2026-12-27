@@ -110,7 +110,7 @@ fun ReelPage(id: String) {
             @Composable fun top(m: Modifier) = Box(m, Alignment.Center) { when {
                 trouble != null -> Column(Modifier.padding(24.dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) { Glyph(R.drawable.ic_error, size = 40.dp, tint = Ui.c.warn); Say(trouble!!, align = TextAlign.Center); if (r.state == RecordingState.GONE) Button("Take it off the list", Modifier.widthIn(max = 420.dp), Btn.OUTLINE) { nav.back(); a.run { graph.tape.delete(r) } } }
                 o == null -> Spinner(40.dp)
-                r.video -> Box(Modifier.padding(horizontal = 16.dp).heightIn(max = if (half) this@BoxWithConstraints.maxHeight * 0.8f else (this@BoxWithConstraints.maxHeight * 0.38f).coerceAtLeast(150.dp)).clip(Shape.l).background(Color.Black), Alignment.Center) {
+                r.video -> Box(Modifier.padding(horizontal = 16.dp).heightIn(max = if (half) this@BoxWithConstraints.maxHeight * 0.8f else (this@BoxWithConstraints.maxHeight * 0.38f).coerceAtLeast(150.dp)).clip(Shape.xs).background(Color.Black), Alignment.Center) { // a rounder corner cuts the names in the film
                     Film(o.play, Modifier.aspectRatio(o.play.aspect.coerceIn(0.4f, 3f)))
                     Box(Modifier.align(Alignment.BottomEnd).padding(6.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.45f))) { PlayGlyph(Drawn.FULL, "Large picture", false) { large = true } }
                 }

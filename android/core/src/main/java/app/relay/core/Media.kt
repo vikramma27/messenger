@@ -61,7 +61,7 @@ class Media internal constructor(private val e: Engine) {
         thumb: ByteArray? = null, once: Boolean = false, write: (OutputStream) -> Unit,
     ): FileRow = withContext(Dispatchers.IO) {
         val s = e.files.store(write)
-        FileRow(message = "", kind = kind, mime = mime, size = s.size, name = name, width = width, height = height, millis = millis, wave = wave, thumb = thumb,
+        FileRow(message = "", kind = kind, mime = mime, size = s.size, name = name, width = width, height = height, millis = millis, wave = wave, thumb = thumb.takeUnless { once }, // of what is seen once there is no small picture, or it would outlive the look
             key = s.key, hash = s.hash, path = s.path, once = once)
     }
 
@@ -156,7 +156,7 @@ class Media internal constructor(private val e: Engine) {
      * asked has closed; its share shows on the picture like an upload. A failure takes the message back and goes to [onFail]; so does [cancel].
      */
     suspend fun sendMaking(chat: String, text: String, parts: List<Part>, reply: Message? = null, onFail: (Throwable) -> Unit = {}, make: suspend (Int, (Float) -> Unit) -> FileRow): String {
-        val stand = parts.map { p -> FileRow(message = "", kind = p.kind, mime = p.mime, size = p.size, name = p.name, width = p.width, height = p.height, millis = p.millis, thumb = p.thumb, key = "", hash = MAKING + newId(), once = p.once) }
+        val stand = parts.map { p -> FileRow(message = "", kind = p.kind, mime = p.mime, size = p.size, name = p.name, width = p.width, height = p.height, millis = p.millis, thumb = p.thumb.takeUnless { p.once }, key = "", hash = MAKING + newId(), once = p.once) }
         synchronized(makers) { stand.forEach { makers[it.hash] = null } }
         val guid = try { e.chats.send(chat, text, stand, reply) } catch (x: Exception) { synchronized(makers) { stand.forEach { makers -= it.hash } }; throw x }
         val job = e.scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
@@ -575,7 +575,13 @@ class Media internal constructor(private val e: Engine) {
     } }
 
     internal suspend fun sweep() {
-        e.tx { dropCleared(); dropGotten() }
+        e.tx {
+            dropCleared(); dropGotten()
+            if (kv(LOOKS) == null) { // small pictures of what was to be seen once, which versions before 1.2.0 kept and put into answers
+                put(Kv(LOOKS, ByteArray(0))); dropOnceLooks()
+                picturedQuotes().forEach { m -> m.quoted()?.let { q -> if (files(q.id).any { f -> f.once }) update(m.copy(reply = q.copy(thumb = "").text())) } }
+            }
+        }
         val known = e.tx { (filePaths() + pictures().map { it.substringBefore(':') } + listOfNotNull(e.me.value?.picture?.substringBefore(':'))).toSet() } + links().values.map { it.substringBefore(':') }
         withContext(Dispatchers.IO) { e.files.sweep(known, System.currentTimeMillis() - Engine.DAY) }
     }
@@ -615,6 +621,6 @@ class Media internal constructor(private val e: Engine) {
     /** A stand-in for an attachment that is still being made. */
     fun making(f: FileRow) = f.hash.startsWith(MAKING)
 
-    private companion object { const val MAX_PICTURE = 2L shl 20; const val MAKING = "making:"; const val AGAIN = 10 * 60_000L; const val LINKS = "links"
+    private companion object { const val MAX_PICTURE = 2L shl 20; const val MAKING = "making:"; const val AGAIN = 10 * 60_000L; const val LINKS = "links"; const val LOOKS = "onceLooks"
         val LINK_MAP = MapSerializer(String.serializer(), String.serializer()) }
 }

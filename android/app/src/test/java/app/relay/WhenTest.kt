@@ -132,6 +132,15 @@ class WhenTest {
         rule.work { until("planned") { e.tx { nextReminder() } == at(today.plusDays(1), 0, 30) } }
     }
 
+    /** Whoever travels with the sheet open means the time on the clock before them. */
+    @Test fun anotherTimeZoneWhileItIsOpen() {
+        val day = today.plusDays(3); ask(); rule.pick(day, 18, 45)
+        val berlin = at(day, 18, 45); rule.runOnUiThread { TimeZone.setDefault(TimeZone.getTimeZone("Asia/Kolkata")) }
+        rule.tap("Remind me "); rule.gone("When?"); val there = at(day, 18, 45)
+        assertEquals("three hours and a half, or four and a half", 4 * 3_600_000L + 1_800_000L, berlin - there)
+        rule.work { until("planned") { e.tx { nextReminder() } == there } }
+    }
+
     @Test fun theMonthsPass() {
         ask()
         rule.see(named("LLLLyyyy", today))
@@ -182,6 +191,16 @@ class WhenTest {
         rule.write("Minute", "05")
         rule.tap("Show the calendar"); rule.see(rule.dayName(LocalDate.of(2030, 4, 5))); assertEquals("5", state("Minute").trimStart('0'))
         rule.tap("Remind me "); rule.work { until("planned") { e.tx { nextReminder() } == then } }
+    }
+
+    /** The hours of the thread go before they reach the row of days: whatever is chosen, that row looks the same. */
+    @Test fun noHourLiesOverTheDays() {
+        val p = contact(); rule.runOnUiThread { rule.activity.nav!!.talk(p.id) }; rule.write("Message", "Good morning"); rule.tap("Send later"); rule.see("Type a time")
+        fun above(minute: Int): List<Int> {
+            rule.cord("Time", minute); rule.shot("when/quick-$minute"); val b = node("Time").fetchSemanticsNode().boundsInWindow; val high = (24 * rule.density.density).toInt()
+            val i = android.graphics.BitmapFactory.decodeFile("build/shots/when/quick-$minute.png"); return IntArray(b.width.toInt() * high).also { i.getPixels(it, 0, b.width.toInt(), b.left.toInt(), b.top.toInt() - high, b.width.toInt(), high) }.toList()
+        }
+        val rest = above(1440 + 720); for (off in listOf(30, 45, 50)) assertEquals("$off minutes later", rest, above(1440 + 720 + off))
     }
 
     /** "Send later", to the minute: the keyboard is there at once, and the words go out at that time. */
@@ -300,12 +319,13 @@ class WhenTest {
 
     // ---- how it moves
 
-    @Test fun theFilm() {
+    @Test fun howTheSheetMoves() {
         ask()
         Global.putFloat(app.contentResolver, Global.ANIMATOR_DURATION_SCALE, 1f)
         rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED); rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED); rule.waitForIdle()
         rule.mainClock.autoAdvance = false; pass(1_500)
-        moments("month", { node("Later month").performClick() }, 48, 112, 192); pass(1_000)
+        moments("month", { node("Later month").performClick() }, 48, 112, 192); pass(1_000); shot("month-rest")
+        rule.onAllNodes(hasContentDescription(rule.dayName(LocalDate.of(2030, 3, 30)))).fetchSemanticsNodes(false).forEach { assertTrue("nothing of the month before looks in at the edge: ${it.boundsInRoot}", it.boundsInRoot.width <= 0f) }
         node("Earlier month").performClick(); pass(1_000)
         moments("button", { node(rule.dayName(LocalDate.of(2030, 3, 26))).performClick() }, 64, 144, 240, 400); pass(1_000)
         moments("cord", { node("Minute").performTouchInput { down(center); repeat(5) { moveBy(Offset(0f, -30.dp.toPx())) }; up() } }, 32, 96, 240, 640); pass(2_000)

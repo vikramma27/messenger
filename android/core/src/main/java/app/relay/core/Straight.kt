@@ -6,7 +6,9 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ChannelResult
 import kotlinx.coroutines.channels.ReceiveChannel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -23,6 +25,7 @@ import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
 import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicLong
 
 /** A line that goes from this phone to one other phone and nowhere in between. What is sent arrives whole and in order, or the line is gone. */
 interface Cable {
@@ -38,6 +41,30 @@ interface Cable {
     /** False: the line is gone. */
     fun send(b: ByteArray): Boolean
     fun close()
+}
+
+/**
+ * What came through a line and was not taken yet. The two phones agree on a few megabytes at most ([Straight] sends no more before it
+ * hears that they were written down). Whoever sends more does not keep to that, and it all lies in this phone's memory: above [most]
+ * bytes the line is at its end, and what waited is thrown away.
+ */
+class Basket(private val most: Long = 16L shl 20) {
+    private val line = Channel<ByteArray>(Channel.UNLIMITED)
+    private val waits = AtomicLong()
+    private fun taken(r: ChannelResult<ByteArray>) { r.getOrNull()?.let { waits.addAndGet(-weight(it)) } }
+    private fun weight(b: ByteArray) = b.size + 64L // an empty one takes room, too
+    /** To be taken with these two only: they count. */
+    val got: ReceiveChannel<ByteArray> = object : ReceiveChannel<ByteArray> by line {
+        override suspend fun receiveCatching() = line.receiveCatching().also(::taken)
+        override fun tryReceive() = line.tryReceive().also(::taken)
+    }
+    /** False: the line is at its end. */
+    fun put(b: ByteArray): Boolean {
+        if (waits.addAndGet(weight(b)) > most) { line.cancel(); return false }
+        return line.trySend(b).isSuccess
+    }
+    /** What came before can still be taken. */
+    fun close() { line.close() }
 }
 
 /** Set by the app: makes lines. Null where there are none; then a large file waits. */
@@ -91,6 +118,11 @@ class Straight internal constructor(private val e: Engine) {
     private val slot = Semaphore(1)
 
     private class News(val what: String, val who: String = "", val why: String = "")
+    /** A line for a file that is wanted. [reply]: the other phone's half of the agreement. [waits]: it is open, and more has to come; [at]: when the last came. */
+    private class Line(val who: String, val cable: Cable, val reply: CompletableDeferred<String?>) { @Volatile var at = 0L; @Volatile var waits = false }
+    private val lines = java.util.concurrent.ConcurrentHashMap<Long, Line>()
+    /** How much of a file this phone has written down since the app was opened: there it goes on at the very byte. */
+    private val sure = java.util.concurrent.ConcurrentHashMap<Long, Long>()
 
     // Tests make these shorter.
     internal var patience = 25_000L
@@ -179,7 +211,19 @@ class Straight internal constructor(private val e: Engine) {
         }
         jobs[id] = job; job.start()
     }
-    private fun tell(id: Long, n: News) { synchronized(jobs) { news[id] }?.trySend(n) }
+    private fun tell(id: Long, n: News) { synchronized(jobs) { news[id] }?.trySend(n); lines[id]?.let { doubt(it, n) } }
+
+    /**
+     * A phone does not hear that the other end of a line was closed, or that the network under it is gone: it only gets nothing more, and
+     * would sit before it until [stall] is over. The words that come through the service say it sooner.
+     */
+    private fun doubt(l: Line, n: News) {
+        // They have stopped, or do not begin. While the two phones are still agreeing nobody but that work itself may close the line.
+        if (n.what == LATER && n.who == l.who && n.why != WHY_TURN) { if (l.waits) l.cable.close() else l.reply.complete(null) }
+        else if (n.what == NET || n.what == NOW || n.what == HERE && n.who == l.who) e.scope.launch {
+            val was = l.at; delay(QUIET); if (l.waits && l.at == was) l.cable.close()
+        }
+    }
 
     /** What keeps this phone from getting or giving [f] at the moment. */
     private suspend fun kept(f: FileRow, giving: Boolean): Step? {
@@ -195,7 +239,8 @@ class Straight internal constructor(private val e: Engine) {
         var pause = firstPause
         // The last question may still lie at the service for a phone that is away: asked anew only after a while, or once that phone was there.
         var asked = e.tx { kv(LAST + id) }?.decodeToString()?.substringBefore(' ')?.toLongOrNull()?.takeIf { e.now() - it in 0..Engine.HOUR } ?: 0L
-        var wide = false; var held = false
+        var wide = false; var held = false; var later = false
+        var next: News? = null
         val no = HashSet<String>()
         while (true) {
             val f = e.tx { if (kv(WISH + id) == null) null else file(id)?.takeIf { it.state != FileState.READY && !it.opened && message(it.message)?.deleted == false } } ?: return e.tx { dropKv(WISH + id) }
@@ -204,9 +249,9 @@ class Straight internal constructor(private val e: Engine) {
             if (held) { held = false; asked = 0 } // whoever said "here" before has long gone on
             if (now.value[id]?.step != Step.NO_WAY) say(id, now.value[id]?.takeIf { it.step == Step.THEIR_WIFI || it.step == Step.THEIR_ADDRESS || it.step == Step.THEIR_HOLD || it.step == Step.TURN } ?: Now(Step.WAITS, size = f.size))
             if (e.online.value != Online.ON) e.online.first { it == Online.ON }
-            if (e.now() - asked > LONG) { asked = e.now(); no.clear(); ask(f, wide) }
+            if (e.now() - asked > LONG) { asked = e.now(); later = false; no.clear(); ask(f, wide) }
             // Whoever has it says so; that can be in a second or in three days.
-            val n = withTimeoutOrNull(Engine.HOUR) { inbox.receive() }
+            val n = next?.also { next = null } ?: withTimeoutOrNull(Engine.HOUR) { inbox.receive() }
             when (n?.what) {
                 HERE -> {
                     val r = if (!slot.tryAcquire()) { say(id, Now(Step.TURN, size = f.size)); slot.withPermit { draw(id, f, n.who) } } else try { draw(id, f, n.who) } finally { slot.release() }
@@ -214,11 +259,16 @@ class Straight internal constructor(private val e: Engine) {
                     if (r == End.MOVED) pause = firstPause else pause = (pause * 2).coerceAtMost(LONGEST_PAUSE)
                     if (r == End.NO_WAY) say(id, Now(Step.NO_WAY, n.who.substringBeforeLast('.'), size = f.size))
                     e.tx { if (file(id)?.state == FileState.LOADING) fileState(id, FileState.ASKED) }
-                    // Another try, or at once when something changes. Several phones may have said "here": those words are old by then.
-                    withTimeoutOrNull(pause) { while (inbox.receive().let { it.what != NET && it.what != NOW }) Unit }
-                    asked = 0
+                    // Another try, or at once when something changes. Several phones may have said "here": those words are old by then. But what
+                    // this one said since the line began still holds: that it goes on, or what it waits for.
+                    withTimeoutOrNull(pause) { while (true) {
+                        val x = inbox.receive()
+                        if (x.what == NET || x.what == NOW) break
+                        if (x.who == n.who && (x.what == HERE || x.what == LATER)) { next = x; break }
+                    } }
+                    if (next == null) asked = 0
                 }
-                LATER -> say(id, Now(when (n.why) { WHY_WIFI -> Step.THEIR_WIFI; WHY_ADDRESS -> Step.THEIR_ADDRESS; WHY_HELD -> Step.THEIR_HOLD; else -> Step.TURN }, n.who.substringBeforeLast('.'), size = f.size))
+                LATER -> { later = true; say(id, Now(when (n.why) { WHY_WIFI -> Step.THEIR_WIFI; WHY_ADDRESS -> Step.THEIR_ADDRESS; WHY_HELD -> Step.THEIR_HOLD; else -> Step.TURN }, n.who.substringBeforeLast('.'), size = f.size)) }
                 NONE -> {
                     no += n.who
                     if (e.tx { with(e.finder) { near(f, wide) }.all { who -> devices(who).filter { who != e.need().id || it.device != e.need().device }.all { "$who.${it.device}" in no } } }) {
@@ -228,6 +278,7 @@ class Straight internal constructor(private val e: Engine) {
                     }
                 }
                 NOW -> asked = 0
+                NET -> if (later && e.now() - asked > askAgain) asked = 0 // that it goes on may have been said while this phone was away
                 null -> if (e.now() - asked > LONG) wide = true
                 else -> Unit
             }
@@ -254,19 +305,21 @@ class Straight internal constructor(private val e: Engine) {
         say(id, Now(Step.MEETS, account, size = was.size))
         val line = newId(); val reply = CompletableDeferred<String?>(); answers[line] = reply
         val cable = cables?.cable() ?: return End.STOPPED
+        val l = Line(who, cable, reply); lines[id] = l
         try {
             val offer = withTimeoutOrNull(patience) { cable.offer() } ?: return End.NO_WAY
             signal(who, Hand(OFFER, was.message, was.hash, line = line, sdp = offer), chat)
             val answer = withTimeoutOrNull(patience) { reply.await() } ?: return End.STOPPED // went away again meanwhile
             cable.accept(answer)
             if (!cable.open(patience)) return End.NO_WAY
-            return withContext(Dispatchers.IO) { fill(id, account, cable) }
+            return withContext(Dispatchers.IO) { fill(id, account, l) }
         } catch (x: IOException) { return if (Trouble.storage(x)) End.STOPPED else End.MOVED }
         catch (x: IllegalStateException) { if (x is CancellationException) throw x; return End.NO_WAY }
-        finally { answers -= line; cable.close(); e.media.progress.update { it - id } }
+        finally { answers -= line; lines -= id; cable.close(); e.media.progress.update { it - id } }
     }
 
-    private suspend fun fill(id: Long, account: String, cable: Cable): End {
+    private suspend fun fill(id: Long, account: String, l: Line): End {
+        val cable = l.cable
         val f = e.tx { file(id)?.takeIf { kv(WISH + id) != null && it.state != FileState.READY }?.let { f -> f.copy(path = f.path ?: e.files.newPath(), state = FileState.LOADING).also { update(it) } } } ?: return End.STOPPED
         val part = e.files.part(f.path!!)
         val pace = Pace(id, Step.GETS, account, f.size)
@@ -276,8 +329,10 @@ class Straight internal constructor(private val e: Engine) {
             out.seek(from)
             cable.send(word(Word(GET, from, to)))
             pace.show(at)
-            while (at < to) {
+            l.at = mono(); l.waits = true
+            try { while (at < to) {
                 val b = withTimeoutOrNull(stall) { cable.got.receiveCatching().getOrNull() } ?: return false
+                l.at = mono()
                 if (b.isEmpty() || b[0] != BYTES) { if (words(b)?.w == BYE) return false; continue }
                 if (b.size - 1 > to - at) throw IOException("more than asked for")
                 out.write(b, 1, b.size - 1); at += b.size - 1; moved = true
@@ -285,23 +340,26 @@ class Straight internal constructor(private val e: Engine) {
                 if (at - safe >= SAFE) { out.fd.sync(); safe = at }
                 pace.show(at)
                 if (mono() - looked > 2_000) { looked = mono(); if (e.tx { kv(WISH + id) == null || file(id) == null } || kept(f, false) != null) { cable.send(word(Word(BYE))); return false } }
-            }
+            } } finally { l.waits = false; sure[id] = at }
             return true
         }
         val whole = RandomAccessFile(part, "rw").use { out ->
-            // The very last bytes may not have reached the phone's memory when it went off: the last piece is fetched again.
-            val from = if (out.length() >= f.size) 0L.also { out.setLength(0) } else out.length() / PIECE * PIECE
-            if (!piece(out, from, f.size)) return if (moved) End.MOVED else End.STOPPED
+            // The very last bytes may not have reached the phone's memory when it went off: the last piece is fetched again. When all of it
+            // had come, only the comparing is missing; that finds a wrong byte as well.
+            val here = out.length()
+            val from = if (here > f.size) 0L.also { out.setLength(0) } else if (here == f.size || sure[id] == here) here else here / PIECE * PIECE
+            if (from < f.size && !piece(out, from, f.size)) return if (moved) End.MOVED else End.STOPPED
             out.fd.sync()
             say(id, Now(Step.CHECKS, account, f.size, f.size))
             if (print(part) == f.hash) true else {
                 // Something is not as the sender described it. The other phone names the print of each piece, and only what differs is fetched again.
                 cable.send(word(Word(PRINTS)))
                 val list = java.io.ByteArrayOutputStream(); val all = ((f.size + PIECE - 1) / PIECE * 32).toInt()
-                while (list.size() < all) {
+                l.waits = true
+                try { while (list.size() < all) {
                     val b = withTimeoutOrNull(CHECKING) { cable.got.receiveCatching().getOrNull() } ?: return End.MOVED
-                    if (b.isNotEmpty() && b[0] == BYTES) list.write(b, 1, b.size - 1)
-                }
+                    if (b.isNotEmpty() && b[0] == BYTES) list.write(b, 1, b.size - 1) else if (words(b)?.w == BYE) return End.MOVED
+                } } finally { l.waits = false }
                 val good = list.toByteArray(); val buf = ByteArray(PIECE.toInt())
                 for (i in 0 until all / 32) {
                     val a = i * PIECE; val n = minOf(PIECE, f.size - a).toInt()
@@ -316,7 +374,7 @@ class Straight internal constructor(private val e: Engine) {
         val done = whole && e.files.take(f.path)
         return e.tx {
             val row = file(id)
-            dropKv(WISH + id); dropKv(YES + id); dropKv(LAST + id)
+            dropKv(WISH + id); dropKv(YES + id); dropKv(LAST + id); sure -= id
             if (row == null || row.opened) after { e.files.drop(f.path) }
             else if (done) {
                 update(row.copy(path = f.path, state = FileState.READY)); dropKv(LoadTrouble.KEY + id); dropKv(Space.CLEARED + f.hash)
@@ -436,18 +494,18 @@ class Straight internal constructor(private val e: Engine) {
                     }
                 }
             }
-        } finally { cable.close() }
+        } finally { cable.send(word(Word(BYE))); cable.close() }
     }
 
     /** Sends the bytes from [from] to [to]; never more than [WINDOW] ahead of what the other phone has written down, so neither needs much memory. */
     private suspend fun hand(cable: Cable, file: RandomAccessFile, from: Long, to: Long, account: String, pace: Pace, f: FileRow): Boolean {
-        if (to <= from || !fair(account, to - from, f.size)) return false
+        if (to <= from || !fair(account, f.size)) return false
         var at = from; var ok = from; var looked = mono()
         file.seek(from); val buf = ByteArray(CHUNK + 1); buf[0] = BYTES
-        while (ok < to) {
+        try { while (ok < to) {
             while (true) {
                 val b = if (at - ok >= WINDOW || at == to) withTimeoutOrNull(stall) { cable.got.receiveCatching().getOrNull() } ?: return false else cable.got.tryReceive().getOrNull() ?: break
-                val w = words(b); if (w?.w == OK) { ok = maxOf(ok, w.a); pace.show(ok); if (ok >= to) return true } else if (w?.w == BYE) return false
+                val w = words(b); if (w?.w == OK) { ok = maxOf(ok, minOf(w.a, at)); pace.show(ok); if (ok >= to) return true } else if (w?.w == BYE) return false
             }
             if (at < to) { val n = minOf(CHUNK.toLong(), to - at).toInt(); file.readFully(buf, 1, n); if (!cable.send(buf.copyOf(n + 1))) return false; at += n }
             if (mono() - looked > 2_000) {
@@ -456,15 +514,20 @@ class Straight internal constructor(private val e: Engine) {
                 val fine = e.tx { message(f.message)?.let { m -> !m.deleted && with(e.finder) { may(account, m.chat.takeIf { chat(it)?.kind == ChatKind.GROUP && account != e.need().id }) } } == true }
                 if (!fine || kept(f, true) != null) { cable.send(word(Word(BYE))); return false }
             }
-        }
+        } } finally { gave(account, minOf(at, ok + LOST) - from, f.size) }
         return true
     }
 
-    /** Nobody can keep this phone busy for ever: each file goes to each account a few times a day at most. */
-    private fun fair(who: String, bytes: Long, size: Long): Boolean = synchronized(given) {
-        val t = e.now(); val list = given.getOrPut("$who/$size") { ArrayList() }.apply { removeAll { t - it.first > Engine.DAY } }
-        if (list.sumOf { it.second } + bytes > 5 * size) false else list.add(t to bytes)
+    /**
+     * Nobody can keep this phone busy for ever: each file goes to each account a few times a day at most. What counts is what went, never
+     * what was asked for: a weak line breaks many times, and each time the whole rest is asked for. Of what the other phone has not
+     * confirmed only a little counts, for on such a line most of it is lost.
+     */
+    private fun fair(who: String, size: Long): Boolean = synchronized(given) {
+        val t = e.now(); val list = given["$who/$size"] ?: return true
+        list.removeAll { t - it.first > Engine.DAY }; list.sumOf { it.second } < 5 * size
     }
+    private fun gave(who: String, bytes: Long, size: Long) { if (bytes > 0) synchronized(given) { given.getOrPut("$who/$size") { ArrayList() }.add(e.now() to bytes) } }
 
     private fun print(f: File): String {
         val sha = MessageDigest.getInstance("SHA-256"); val b = ByteArray(1 shl 18)
@@ -506,6 +569,10 @@ class Straight internal constructor(private val e: Engine) {
         private const val CHUNK = 60 * 1024
         private const val WINDOW = 4L shl 20
         private const val TOLD = 512L shl 10
+        /** So much of what was not confirmed counts as given. */
+        private const val LOST = 1L shl 20
+        /** A line through which nothing came for so long, in milliseconds, is left when there is a reason to doubt it. */
+        private const val QUIET = 3_000L
         private const val SAFE = 64L shl 20
         private const val CHECKING = 5 * 60_000L
         private const val WAIT = 14 * 86_400L
