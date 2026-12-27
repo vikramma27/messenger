@@ -170,8 +170,8 @@ private fun rememberStitches(f: Figure): ImageBitmap {
 // ---- the cloth
 
 private const val DRAPE = """
-uniform float2 uBox; uniform float2 uSpan; uniform float uDp; uniform float uCell; uniform float4 uMove; uniform float4 uSun; uniform float3 uTint; uniform float3 uRun; uniform float2 uFig; uniform float uFigLight;
-layout(color) uniform half4 uDye; layout(color) uniform half4 uOld; layout(color) uniform half4 uThread;
+uniform float2 uBox; uniform float2 uSpan; uniform float uDp; uniform float uCell; uniform float4 uMove; uniform float4 uSun; uniform float3 uTint; uniform float3 uRun; uniform float2 uFig; uniform float uFigLight; uniform float uNight;
+layout(color) uniform half4 uDye; layout(color) uniform half4 uOld; layout(color) uniform half4 uThread; layout(color) uniform half4 uGlow;
 uniform shader uFigure;
 float hash(float n) { return fract(sin(n) * 43758.5453); }
 half4 main(float2 p) {
@@ -185,9 +185,14 @@ half4 main(float2 p) {
     float ragged = 2.5 * uDp * sin(p.y / (19.0 * uDp)) * step(0.001, bunch);
     float sides = smoothstep(uSpan.x - 0.7, uSpan.x + 0.7, p.x + (uSpan.x > 0.5 ? ragged : 1.5)) * (1.0 - smoothstep(uSpan.y - 0.7, uSpan.y + 0.7, p.x + (uSpan.y < W - 0.5 ? ragged : -1.5)));
     float inside = clamp(hem - p.y + 0.5, 0.0, 1.0);
-    float under = max(p.y - hem, 0.0) / (20.0 * uDp);
-    float shadow = 0.30 * exp(-3.2 * under) * smoothstep(1.35, 0.6, under) * smoothstep(-14.0 * uDp, 10.0 * uDp, p.x - uSpan.x) * smoothstep(-14.0 * uDp, 10.0 * uDp, uSpan.y - p.x);
-    if (inside * sides < 0.004) return half4(0.0, 0.0, 0.0, half(shadow));
+    float low = max(p.y - hem, 0.0) / uDp; float crest = 0.5 + 0.5 * sin(a); float under = low / 20.0;
+    float ends = smoothstep(-14.0 * uDp, 10.0 * uDp, p.x - uSpan.x) * smoothstep(-14.0 * uDp, 10.0 * uDp, uSpan.y - p.x);
+    half4 below = half4(0.0, 0.0, 0.0, half(0.30 * exp(-3.2 * under) * smoothstep(1.35, 0.6, under) * ends));
+    if (uNight > 0.0) {
+        float fades = clamp(1.0 - low / (28.0 * mix(0.75, 1.0, crest)), 0.0, 1.0); float glow = uNight * mix(0.6, 1.0, crest) * fades * fades * ends;
+        below = half4(half3(float3(uGlow.rgb) * glow), half(glow));
+    }
+    if (inside * sides < 0.004) return below;
     float2 q = float2(x, p.y + 1.6 * uDp * sin(a) * deep);
     float2 g = q / uCell; float2 cell = floor(g); float2 f = fract(g); float2 mid = (cell + 0.5) * uCell;
     float fig = step(0.5, float(uFigure.eval(cell - uFig + 0.5).a)) * uFigLight;
@@ -208,6 +213,7 @@ half4 main(float2 p) {
     float weave = 0.87 + 0.13 * mix(weft, warp, over) + (hash(cell.x * 17.0 + cell.y * 3.0) - 0.5) * 0.05;
     float from = clamp((uSun.x / W - 0.5) * -3.0, -1.0, 1.0); float valley = 0.5 - 0.5 * sin(a);
     float shade = 1.0 - deep * (0.15 * (0.5 - 0.5 * cos(a) * from) + 0.27 * valley * valley);
+    if (uNight > 0.0) shade *= 1.0 + 0.08 * crest * crest * (0.4 + 0.6 * deep);
     float tuck = 4.0 * gather * (1.0 - gather) * smoothstep(0.15, 0.9, v) + 0.55 * gather * smoothstep(0.70, 1.0, v);
     shade *= 1.0 - 0.30 * tuck * (0.5 + 0.5 * cos(v * 27.0 + 1.3 * sin(x / (58.0 * uDp))));
     shade *= mix(0.86, 1.0, smoothstep(0.0, 0.22, v)) * weave; shade *= 1.0 - 0.35 * smoothstep(5.0 * uDp, 0.0, hem - p.y);
@@ -221,12 +227,16 @@ half4 main(float2 p) {
     float seam = smoothstep(1.5 * uDp, 0.7 * uDp, abs(hem - 10.0 * uDp - p.y)) * step(fract(x / (12.0 * uDp)), 0.62);
     c = mix(c, thread * 0.95 * shade, seam * 0.9);
     float cover = inside * sides;
-    return half4(half3(c * cover), half(cover + shadow * (1.0 - cover)));
+    return half4(half3(c * cover) + below.rgb * half(1.0 - cover), half(cover) + below.a * half(1.0 - cover));
 }
 """
 
 @RequiresApi(33)
 private class Loomed { val shader = RuntimeShader(DRAPE); val brush = ShaderBrush(shader) }
+
+/** At night no shadow is seen on a dark page. What tells there that a cloth hangs before it is the light its dye throws below the hem: so strong at a crest, and so far. Words that stand in it are still read. */
+internal const val GLOW = 0.20f
+private val GLOW_FAR = 28.dp
 
 /** The size of a thread of the large cloths. */
 private val CELL = 3.dp
@@ -247,7 +257,7 @@ internal fun sunSize(full: Float, roof: Float) = minOf(full, roof / 4.3f).let { 
 /** Tests look at the cloth of the older phones with it. */
 internal var plain = false
 
-/** Large cloth in pleats over the upper part of the page, with its shadow on what lies below it. Below Android 13 the same picture is put together from a woven tile and lines. */
+/** Large cloth in pleats over the upper part of the page, with its shadow on what lies below it, or, at [night], its light. Below Android 13 the same picture is put together from a woven tile and lines. */
 internal class Drapery(private val dye: Dye, private val light: Daylight, private val stitches: ImageBitmap, private val night: Boolean = false) {
     private val loom: Any? = if (Build.VERSION.SDK_INT >= 33 && !plain) runCatching { Loomed().also { it.shader.setInputShader("uFigure", BitmapShader(stitches.asAndroidBitmap(), Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)) } }.getOrNull() else null
     private val tile by lazy { ShaderBrush(ImageShader(tile(dye.cloth, 3), TileMode.Repeated, TileMode.Repeated)) }
@@ -264,21 +274,25 @@ internal class Drapery(private val dye: Dye, private val light: Daylight, privat
             s.setFloatUniform("uMove", h.gather, h.sway, h.wave, h.time); s.setFloatUniform("uSun", sun.x, sun.y, r, if (light.day) 1f else 0f); s.setFloatUniform("uTint", light.tint.red, light.tint.green, light.tint.blue)
             s.setFloatUniform("uRun", h.runAt.x, h.runAt.y, h.run); s.setFloatUniform("uFig", kotlin.math.floor(fig.x), kotlin.math.floor(fig.y)); s.setFloatUniform("uFigLight", shows)
             s.setColorUniform("uDye", dye.cloth.toArgb()); s.setColorUniform("uOld", (if (h.run >= 0f) h.old else dye.cloth).toArgb()); s.setColorUniform("uThread", dye.onCloth.toArgb())
+            s.setFloatUniform("uNight", if (night) GLOW else 0f); s.setColorUniform("uGlow", dye.solid.toArgb())
             // Only as wide as the cloth hangs: while the room turns there are two of them, and each point of them costs.
             val from = (h.left - 16.dp.toPx()).coerceAtLeast(0f); val to = (h.right + 16.dp.toPx()).coerceAtMost(size.width)
-            drawRect(loom.brush, Offset(from, 0f), Size(to - from, h.high + 32.dp.toPx()))
+            drawRect(loom.brush, Offset(from, 0f), Size(to - from, h.high + (if (night) 40 else 32).dp.toPx()))
         } else byHand(h, sun, r, fig * c, shows)
     }
 
     /** The same without the shader: pleats as soft strips, the hem as a line cut out of the tile. */
     private fun DrawScope.byHand(h: Hang, sun: Offset, r: Float, fig: Offset, shows: Float) {
         val dp = density; val wide = h.right - h.left; val n = 64
-        val hem = Path().apply {
-            moveTo(h.left, 0f)
-            for (i in 0..n) { val x = wide * i / n; lineTo(h.left + x, h.high + dp * (4.6f * sin(x / (8.6f * dp)) + 3f * sin(x / (61f * dp) + 0.7f)) * (1f - 0.7f * h.gather)) }
-            lineTo(h.right, 0f); close()
+        /** The cloth from [top] down to its hem, or to [low] below it, further under a crest than under a valley. */
+        fun cut(top: Float = 0f, low: Float = 0f) = Path().apply {
+            moveTo(h.left, top)
+            for (i in 0..n) { val x = wide * i / n; val s = sin(x / (8.6f * dp)); lineTo(h.left + x, h.high + dp * (4.6f * s + 3f * sin(x / (61f * dp) + 0.7f)) * (1f - 0.7f * h.gather) + low * (0.88f + 0.12f * s)) }
+            lineTo(h.right, top); close()
         }
-        for (k in 1..5) translate(0f, k * 3f * dp) { drawPath(hem, Color.Black.copy(alpha = 0.045f)) }
+        val hem = cut()
+        if (night) { val m = 10; fun left(k: Int) = (1f - k / m.toFloat()).let { it * it }; for (k in 1..m) drawPath(cut(h.high - 12f * dp, GLOW_FAR.toPx() * k / m), dye.solid.copy(alpha = 0.85f * GLOW * (left(k - 1) - left(k)))) }
+        else for (k in 1..5) translate(0f, k * 3f * dp) { drawPath(hem, Color.Black.copy(alpha = 0.045f)) }
         clipPath(hem) {
             drawRect(tile); val t = light.tint; drawRect(Color(t.red, t.green, t.blue), blendMode = BlendMode.Modulate)
             if (shows > 0f) drawImage(stitches, dstOffset = IntOffset(fig.x.roundToInt(), fig.y.roundToInt()), dstSize = IntSize((stitches.width * CELL.toPx()).roundToInt(), (stitches.height * CELL.toPx()).roundToInt()), alpha = shows, colorFilter = ColorFilter.tint(dye.onCloth), filterQuality = FilterQuality.None)
@@ -290,7 +304,9 @@ internal class Drapery(private val dye: Dye, private val light: Daylight, privat
                 if (light.day) for (i in 0..11) { val a = i * PI.toFloat() / 6; val to = Offset(cos(a), sin(a)); drawLine(dye.onCloth.copy(alpha = 0.86f), sun + to * (r * 1.4f), sun + to * (r * 2f), 3f * dp) }
             }
             var x = 0f; var k = 0
-            while (x < wide) { val w = (13f + 9f * sin(k * 1.7f)) * dp; val s = h.sway; drawPath(Path().apply { moveTo(h.left + x, 0f); lineTo(h.left + x + w * 0.4f, 0f); lineTo(h.left + x + w * 0.8f + s, h.high * 1.1f); lineTo(h.left + x - w * 0.2f + s, h.high * 1.1f); close() }, Color.Black.copy(alpha = 0.11f)); x += 54f * dp * wide / size.width; k++ }
+            while (x < wide) { val w = (13f + 9f * sin(k * 1.7f)) * dp; val s = h.sway; drawPath(Path().apply { moveTo(h.left + x, 0f); lineTo(h.left + x + w * 0.4f, 0f); lineTo(h.left + x + w * 0.8f + s, h.high * 1.1f); lineTo(h.left + x - w * 0.2f + s, h.high * 1.1f); close() }, Color.Black.copy(alpha = 0.11f))
+                if (night) { val b = h.left + x + 18f * dp; drawPath(Path().apply { moveTo(b, 0f); lineTo(b + 9f * dp, 0f); lineTo(b + 13f * dp + s, h.high * 1.1f); lineTo(b - 2f * dp + s, h.high * 1.1f); close() }, dye.solid.copy(alpha = 0.12f)) } // the crest beside the valley
+                x += 54f * dp * wide / size.width; k++ }
             translate(0f, -10f * dp) { drawPath(hem, dye.onCloth.copy(alpha = 0.86f), style = Stroke(1.7f * dp, pathEffect = PathEffect.dashPathEffect(floatArrayOf(7.4f * dp, 4.6f * dp)))) }
         }
     }
@@ -303,14 +319,24 @@ internal class Drapery(private val dye: Dye, private val light: Daylight, privat
     }
 }
 
-/** What a cloth throws on the page below it: by day its shadow, at night the light of its dye. For cloths that are not the large one. */
+/** What a cloth throws on the page below it: by day its shadow, at night the light of its dye. For cloths that are not the large one. It is drawn outside of what it belongs to: put it before a `clip`. */
 @Composable
 internal fun Modifier.castBelow(dye: Dye, high: Dp = 28.dp): Modifier {
-    val night = Ui.c.dark
+    val night = (LocalPaper.current ?: Ui.c).dark
     return drawWithCache {
-        val far = high.toPx(); val ink = if (night) dye.solid.copy(alpha = 0.18f) else Color.Black.copy(alpha = 0.22f)
-        val fall = Brush.verticalGradient(listOf(ink, ink.copy(alpha = ink.alpha * 0.36f), ink.copy(alpha = 0f)), size.height, size.height + far)
-        onDrawBehind { drawRect(fall, Offset(0f, size.height), Size(size.width, far)) }
+        val far = high.toPx(); val ink = if (night) dye.solid else Color.Black
+        fun soft(from: Float, to: Float, x: Float) = ((x - from) / (to - from)).coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }
+        val fall = Brush.verticalGradient(*Array(9) { i -> val u = i / 8f; u to ink.copy(alpha = if (night) 0.9f * GLOW * (1f - u) * (1f - u) else 0.22f * exp(-3.2f * 1.35f * u) * soft(1f, 0.45f, u)) }, startY = size.height, endY = size.height + far)
+        // It ends softly to both sides: in narrow pieces, whole pixels wide, so that no seam shows between two of them.
+        val out = 14.dp.toPx(); val inner = minOf(10.dp.toPx(), size.width / 2); val piece = 2.dp.roundToPx().coerceAtLeast(1)
+        fun ends(x: Float) = soft(-out, 10.dp.toPx(), x) * soft(-out, 10.dp.toPx(), size.width - x)
+        val left = kotlin.math.floor(-out).toInt(); val a = kotlin.math.ceil(inner).toInt(); val b = kotlin.math.floor(size.width - inner).toInt().coerceAtLeast(a); val right = kotlin.math.ceil(size.width + out).toInt()
+        onDrawBehind {
+            fun put(from: Int, to: Int) { if (to > from) drawRect(fall, Offset(from.toFloat(), size.height), Size((to - from).toFloat(), far), alpha = ends((from + to) / 2f)) }
+            for (x in left until a step piece) put(x, minOf(x + piece, a))
+            put(a, b)
+            for (x in b until right step piece) put(x, minOf(x + piece, right))
+        }
     }
 }
 
@@ -466,8 +492,8 @@ fun PlaceStage(
 ) {
     val light = rememberDaylight()
     val stitches = rememberStitches(figure)
-    val dark = Ui.c.dark
-    val drapery = remember(dye, light, stitches, dark) { Drapery(dye, light, stitches, dark) }
+    val night = Ui.c.dark
+    val drapery = remember(dye, light, stitches, night) { Drapery(dye, light, stitches, night) }
     val still = Ui.still
     val compact = room() == Room.COMPACT
     val turn = LocalTurn.current
@@ -480,7 +506,7 @@ fun PlaceStage(
     LaunchedEffect(slim) { if (slim) { was[0] = cloth.gather; cloth.to(1f) } else if (was[0] >= 0f) { cloth.to(was[0]); was[0] = -1f } }
     // Another colour is chosen: it runs into the cloth from where the finger is, as dye runs in water.
     val touch = LocalTouch.current
-    val run = remember { Animatable(-1f) }; val before = remember { arrayOf(dye.cloth, dye.cloth) }; val from = remember { arrayOf(Offset.Zero) }; val night = Ui.c.dark; val lit = remember { booleanArrayOf(night) }; val here = remember { arrayOf(Offset.Zero) }
+    val run = remember { Animatable(-1f) }; val before = remember { arrayOf(dye.cloth, dye.cloth) }; val from = remember { arrayOf(Offset.Zero) }; val lit = remember { booleanArrayOf(night) }; val here = remember { arrayOf(Offset.Zero) }
     val fresh = before[1] != dye.cloth
     if (fresh) { before[0] = before[1]; before[1] = dye.cloth }
     LaunchedEffect(dye.cloth) {
