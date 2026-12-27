@@ -127,6 +127,9 @@ class NineGamesTest {
             "players" to (0 until seats).joinToString(",", "[", "]") { """{"seat":$it,"count":${6 - it % 4},"out":false,"last":false,"catchable":false}""" })
             .copy(id = "cards", rev = rev, seats = List(seats) { Seat("a$it", online = true) }, events = events.toList())
     }
+    /** Six at the table: Guest has said "last card", and of two others some cards are known. */
+    private fun told() = shades(90, 1, 1, seats = 6).with("players" to (0 until 6).joinToString(",", "[", "]") { """{"seat":$it,"count":${if (it == 2) 1 else 12 - it},"out":false,"last":${it == 2},"catchable":false,"open":[${if (it == 3) card(3) + "," + card(60) else if (it == 5) card(80) else ""}]}""" })
+
     private fun card(id: Int) = """{"id":$id,"suit":"${listOf("neelam", "manjal", "pachai", "kaavi")[id / 25]}","kind":"num","value":${(id % 25 + 1) / 2}}"""
 
     private fun lobby(taken: Int, most: Int, bots: Int = 0, kind: String = "ludo", you: Int = 0) =
@@ -171,7 +174,7 @@ class NineGamesTest {
         Scene("play", null),
         Scene("homeward", ways.getValue("ludo-middle")), Scene("homeward-theirs", ways.getValue("ludo-middle").with("turn" to "1", "legal" to "[]", "phase" to "\"roll\"").copy(events = emptyList())),
         Scene("hushword-idle", words(4)), Scene("hushword", words(4), "pap", mapOf(1 to "vip", 2 to "gourd")), Scene("hushword-two", words(2), "pap", mapOf(1 to "vip")), Scene("hushword-one", fx.hush()[1].second, "rhy"),
-        Scene("shades", shades(1, 1, 1)), Scene("shades-turned", shades(2, -1, 3)), Scene("shades-six", fx.shadesSix()),
+        Scene("shades", shades(1, 1, 1)), Scene("shades-two", shades(5, 1, 1, seats = 2)), Scene("shades-turned", shades(2, -1, 3)), Scene("shades-six", fx.shadesSix()), Scene("shades-last", fx.shadesSet().toMap().getValue("shades-last")), Scene("shades-told", told()),
         Scene("rosewood-start", rose("start-2").after), Scene("rosewood-middle", rose("middle").after), Scene("rosewood-end", rose("won").after),
     )
     private fun all(suffix: String, nights: List<Boolean>, which: (String) -> Boolean = { true }) {
@@ -194,8 +197,31 @@ class NineGamesTest {
     @Config(qualifiers = "w412dp-h892dp-xhdpi") @Test fun byDayAndNight() = all("", listOf(false, true))
     @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun onTheSmallestPhone() = all("small", listOf(true))
     @Config(qualifiers = "w412dp-h892dp-xhdpi", fontScale = 2f) @Test fun withTheLargestLetters() = all("large", listOf(false)) { !it.startsWith("rosewood") }
-    @Config(qualifiers = "w800dp-h360dp-land-xhdpi") @Test fun lyingDown() = all("lying", listOf(true)) { it in listOf("beadfall-rows", "homeward", "hushword", "shades", "lobby-four", "lobby-six") }
-    @Config(qualifiers = "w900dp-h1200dp-xhdpi") @Test fun onATablet() = all("tablet", listOf(false)) { it in listOf("beadfall-rows", "homeward", "hushword", "shades", "lobby-four", "lobby-six") }
+    @Config(qualifiers = "w800dp-h360dp-land-xhdpi") @Test fun lyingDown() = all("lying", listOf(true)) { it in listOf("beadfall-rows", "homeward", "hushword", "shades", "shades-two", "shades-turned", "shades-six", "shades-last", "shades-told", "lobby-four", "lobby-six") }
+    @Config(qualifiers = "w900dp-h1200dp-xhdpi") @Test fun onATablet() = all("tablet", listOf(false, true)) { it in listOf("beadfall-rows", "homeward", "hushword", "shades", "shades-two", "shades-six", "lobby-four", "lobby-six") }
+
+    /**
+     * The seam round the table of Shades and the signs in its corners tell the colour and the direction: nobody's cards lie on them, however low the table is and however many play,
+     * and the words under the pile have their room. Counted on the picture: as many stitches above as below, and the sign of marigold, a square, whole in all four corners.
+     */
+    private fun seamIsWhole(where: String) {
+        page()
+        for (people in 2..6) for (night in listOf(false, true)) {
+            show(shades(80L + people, 1, 1, seats = people), night)
+            val name = "seam-$where-$people${if (night) "-dark" else ""}"; shot(name); right(name)
+            val at = rule.onNodeWithTag("table", true).fetchSemanticsNode().boundsInRoot; val d = rule.density.density
+            val b = BitmapFactory.decodeFile("build/shots/nine-$name.png"); val ink = b.getPixel((at.left + 18 * d).toInt(), (at.bottom - 18 * d).toInt())
+            fun near(p: Int) = listOf(16, 8, 0).all { kotlin.math.abs((p shr it and 255) - (ink shr it and 255)) < 60 }
+            fun stitches(y: Float): Int { var n = 0; var on = false; for (x in (at.left + 32 * d).toInt()..(at.right - 32 * d).toInt()) { val hit = near(b.getPixel(x, y.toInt())); if (hit && !on) n++; on = hit }; return n }
+            val above = stitches(at.top + 6 * d); val below = stitches(at.bottom - 6 * d)
+            assertTrue("$name: stitches above $above, below $below", above > 10 && kotlin.math.abs(above - below) <= 1)
+            for (x in listOf(at.left + 18 * d, at.right - 18 * d)) for (y in listOf(at.top + 18 * d, at.bottom - 18 * d)) for (o in listOf(-4 * d, 0f, 4 * d)) assertTrue("$name: the sign at $x, $y", near(b.getPixel((x + o).toInt(), (y + o).toInt())))
+            assertEquals("$name: the words under the pile", 1, rule.onAllNodes(hasText("Marigold · clockwise", substring = true), useUnmergedTree = true).fetchSemanticsNodes(false).size)
+        }
+    }
+    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun nobodyLiesOnTheSeamOnTheSmallestPhone() = seamIsWhole("small")
+    @Config(qualifiers = "w800dp-h360dp-land-xhdpi") @Test fun nobodyLiesOnTheSeamLyingDown() = seamIsWhole("lying")
+    @Config(qualifiers = "w412dp-h892dp-xhdpi") @Test fun nobodyLiesOnTheSeam() = seamIsWhole("usual")
 
     // ---- what moves
 
