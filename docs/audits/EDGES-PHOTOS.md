@@ -63,4 +63,5 @@ Tests: `PhotoWeightTest` (size and kind), `GalleryTest` (choosing), `CopiesTest`
 | What is answered may be seen once | its small picture would stand above the field, large enough to be made out | wrong | repaired: it is named, without a picture; `whatIsSeenOnceIsNotShownAboveTheField` |
 | The large look of a picture of a hidden chat, and "Reply" in it | asks for no lock again: it opens only from inside the chat that was unlocked, is covered, and closes with it when the app goes | right | `theLargeLookOfAHiddenChatClosesWithIt` |
 | The knot at the edge of the gallery, once the hand is gone | was taken away at once, its fading was never seen | wrong | repaired: it stays until nothing of it is seen; `theKnotAtTheEdgeFadesAway` |
+| The large look of a held picture, by day | the clock and the battery were white on the light ground: its window took the signs of the keypad, and the wish of the page went to the window below | wrong | repaired: each window has its own signs; `theClockIsSeenOverTheHeldPicture` |
 | GIF in the large look | moves, unless less movement is wanted | right | `aGifMovesInItsLargeLook`, `aGifStandsStillWhereNoMovementIsWanted` |
