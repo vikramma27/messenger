@@ -62,6 +62,7 @@ import app.relay.ui.Wallcloth
 import app.relay.ui.Walls
 import app.relay.work.Notifier
 import app.relay.work.Voice
+import com.github.takahirom.roborazzi.captureScreenRoboImage
 import kotlinx.coroutines.flow.first
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -407,6 +408,24 @@ class PagesEdgesTest {
         assertFalse(app.graph.lock.tripping)
         // Nothing chosen: that is an absence like any other, and "at once" means at once.
         assertTrue(app.graph.lock.shown.value)
+    }
+
+    /** Android's own three buttons stood in the middle of the words that scroll away under them. */
+    @Test fun nothingShowsBetweenAndroidsButtons() {
+        val d = app.resources.displayMetrics.density
+        /** How far what is drawn in the lowest [high] dp is from the colour that is there most. */
+        fun mixed(high: Int): Int {
+            rule.waitForIdle(); val f = File.createTempFile("buttons", ".png"); captureScreenRoboImage(f.path); val b = android.graphics.BitmapFactory.decodeFile(f.path)
+            val px = (high * d).toInt() - 4; val all = IntArray(b.width * px).also { b.getPixels(it, 0, b.width, 0, b.height - px, b.width, px) }; val ground = all.toList().groupingBy { it }.eachCount().maxByOrNull { it.value }!!.key
+            return all.maxOf { p -> listOf(16, 8, 0).maxOf { s -> kotlin.math.abs((p shr s and 255) - (ground shr s and 255)) } }
+        }
+        for (theme in listOf(Theme.LIGHT, Theme.DARK)) {
+            rule.work { e.save { it.copy(theme = theme) } }
+            go(Page.Settings("notifications")); rule.see("Notifications")
+            rule.buttons(48, bare = true); assertTrue("words lie there, theme $theme: ${mixed(48)}", mixed(48) > 120)
+            rule.buttons(48); rule.shot("under-the-buttons-$theme"); val far = mixed(48); assertTrue("words show between the buttons, theme $theme: $far", far <= 24)
+            rule.runOnUiThread { nav.back() }; rule.waitForIdle()
+        }
     }
 
     /** During a call its green line stands under the clock. The page below it left the room of the clock free a second time, and the clock was dark on dark green. */

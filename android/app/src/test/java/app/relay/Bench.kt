@@ -235,6 +235,16 @@ fun Rule.clock(high: Int) {
     waitForIdle()
 }
 
+/** Android's own three buttons below, [high] dp high; [bare]: only the line for the finger, which nobody has to read or hit. */
+fun Rule.buttons(high: Int, bare: Boolean = false) {
+    runOnUiThread {
+        val room = androidx.core.graphics.Insets.of(0, 0, 0, (high * activity.resources.displayMetrics.density).toInt()); val all = androidx.core.view.WindowInsetsCompat.Type.navigationBars()
+        val b = androidx.core.view.WindowInsetsCompat.Builder().setInsets(all, room).setInsets(androidx.core.view.WindowInsetsCompat.Type.tappableElement(), if (bare) androidx.core.graphics.Insets.NONE else room)
+        androidx.core.view.ViewCompat.dispatchApplyWindowInsets(activity.findViewById(android.R.id.content), b.build())
+    }
+    waitForIdle()
+}
+
 /** The keyboard comes up, [high] dp high, or goes with 0. There is none here, so its room is told to the page as Android does it. */
 fun Rule.keyboard(high: Int) {
     runOnUiThread {
