@@ -348,6 +348,20 @@ def connect():
     do('people-invitation people-invite-opened people-connected', go)
 
 
+def put_away():
+    """A folder, a chat in the archive, and the page of the archive."""
+    def folder():
+        home(A); press('Folder', exact=False); time.sleep(1); write('Name', 'Family'); hide(); tap('Save', exact=True); time.sleep(1.5)
+        maybe('Choose chats', 3) and (maybe('Contact', 3), maybe('Save', 2) or maybe('Done', 2)); time.sleep(1); take('chats-folder', 'Family')
+    do('chats-folder', folder)
+
+    def archive():
+        home(A); b = see('Contact', 10, True)[3]; y = (b[1] + b[3]) // 2; w = emu.high() * 1080 // 2340
+        sh(f'input swipe {w * 9 // 10} {y} {w // 20} {y} 250'); time.sleep(2); take('chats-archived', 'Archived', pause=0); time.sleep(6)
+        home(A); emu.swipe(540, 1200, 540, 1700, 350); press('Archived'); time.sleep(1.5); see('Contact', 5, True); emu.shot('chats-archive-page'); back(); time.sleep(1); maybe('Archived', 1); front(A)
+    do('chats-archived', archive)
+
+
 def chats():
     def text():
         say('Did you try the bakery by the lake?'); other('Yes. The walnut bread is worth the walk'); say('Then Saturday morning, my treat'); other('Nine at the gate')
@@ -377,12 +391,7 @@ def chats():
         take('chats-search-in-chat', 'bread', keys=True)
     do('chats-pinned chats-menu-mute chats-search-in-chat', pin)
 
-    def typing():
-        chat(); chat('Local User', B); games.side(); time.sleep(2)
-        field = max((n for n in nodes() if 'EditText' in (n[4] or '')), key=lambda n: n[3][0]); at(field); sh("nohup sh -c 'for w in I %sam %swriting %sto %syou %snow %sand %sit %stakes %sa %slittle %swhile %suntil %sall %sof %sit %sis %sthere; do input text $w; sleep 1; done' >/dev/null 2>&1 &"); time.sleep(3) # goes on when this call has ended
-        try: take('chats-typing', 'typing', keys=True, pause=0)
-        finally: games.alone_again() # the next pictures need the whole phone again
-    do('chats-typing', typing)
+    # typing, online, recording, last here: photographed between two phones (shade.py signs())
 
     def details():
         front(B); time.sleep(1); chat(); older('Perfect, see you there'); press('Details'); take('chats-details', 'Read')
@@ -411,15 +420,7 @@ def chats():
         home(A); take('chats-list', 'Contact')
     do('chats-muted chats-list', tidy)
 
-    def folder():
-        home(A); press('Folder', exact=False); time.sleep(1); write('Name', 'Family'); hide(); tap('Save', exact=True); time.sleep(1.5)
-        maybe('Choose chats', 3) and (maybe('Contact', 3), maybe('Save', 2) or maybe('Done', 2)); time.sleep(1); take('chats-folder', 'Family')
-    do('chats-folder', folder)
-
-    def archive():
-        home(A); b = see('Contact', 10, True)[3]; y = (b[1] + b[3]) // 2; w = emu.high() * 1080 // 2340
-        sh(f'input swipe {w * 9 // 10} {y} {w // 20} {y} 250'); time.sleep(2); take('chats-archived', 'Archived', pause=0); maybe('Undo', 2)
-    do('chats-archived', archive)
+    put_away()
 
 
 def media():
@@ -662,7 +663,7 @@ def devices():
     do('devices-devices devices-link-code', link)
 
     def backup():
-        you('Backup'); take('devices-backup', 'Backup'); press('Turn backups on', exact=False); time.sleep(3); take('devices-recovery-key', 'ecovery key', private=True)
+        you('Backup'); take('devices-backup', 'Backup'); press('Turn backups on' if find('Turn backups on') else 'Use a folder'); time.sleep(3); take('devices-recovery-key', 'ecovery key', private=True)
     do('devices-backup devices-recovery-key', backup)
 
     def storage():
@@ -918,5 +919,5 @@ def site4():
 
 
 STEPS = {'setup': setup, 'site': site, 'site2': site2, 'site3': site3, 'site4': site4, 'sitetable': sitetable, 'onboarding': onboarding, 'connect': connect, 'chats': chats, 'media': media, 'attach': attach_more, 'groups': groups, 'status': status, 'later': later, 'notify': notify,
-         'calls': calls, 'vault': vault, 'devices': devices, 'games': games_, 'assistant': assistant, 'settings': settings, 'lock': lock}
+         'putaway': put_away, 'calls': calls, 'vault': vault, 'devices': devices, 'games': games_, 'assistant': assistant, 'settings': settings, 'lock': lock}
 run = types.SimpleNamespace(**STEPS)  # run.py looks a step up by its name
