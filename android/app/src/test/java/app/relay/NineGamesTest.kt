@@ -128,7 +128,7 @@ class NineGamesTest {
             .copy(id = "cards", rev = rev, seats = List(seats) { Seat("a$it", online = true) }, events = events.toList())
     }
     /** Six at the table: Guest has said "last card", and of two others some cards are known. */
-    private fun told() = shades(90, 1, 1, seats = 6).with("players" to (0 until 6).joinToString(",", "[", "]") { """{"seat":$it,"count":${if (it == 2) 1 else 12 - it},"out":false,"last":${it == 2},"catchable":false,"open":[${if (it == 3) card(3) + "," + card(60) else if (it == 5) card(80) else ""}]}""" })
+    private fun toldOne() = shades(90, 1, 1, seats = 6).with("players" to (0 until 6).joinToString(",", "[", "]") { """{"seat":$it,"count":${if (it == 2) 1 else 12 - it},"out":false,"last":${it == 2},"catchable":false,"open":[${if (it == 3) card(3) + "," + card(60) else if (it == 5) card(80) else ""}]}""" })
 
     private fun card(id: Int) = """{"id":$id,"suit":"${listOf("neelam", "manjal", "pachai", "kaavi")[id / 25]}","kind":"num","value":${(id % 25 + 1) / 2}}"""
 
@@ -174,7 +174,7 @@ class NineGamesTest {
         Scene("play", null),
         Scene("homeward", ways.getValue("ludo-middle")), Scene("homeward-theirs", ways.getValue("ludo-middle").with("turn" to "1", "legal" to "[]", "phase" to "\"roll\"").copy(events = emptyList())),
         Scene("hushword-idle", words(4)), Scene("hushword", words(4), "pap", mapOf(1 to "vip", 2 to "gourd")), Scene("hushword-two", words(2), "pap", mapOf(1 to "vip")), Scene("hushword-one", fx.hush()[1].second, "rhy"),
-        Scene("shades", shades(1, 1, 1)), Scene("shades-two", shades(5, 1, 1, seats = 2)), Scene("shades-turned", shades(2, -1, 3)), Scene("shades-six", fx.shadesSix()), Scene("shades-last", fx.shadesSet().toMap().getValue("shades-last")), Scene("shades-told", told()),
+        Scene("shades", shades(1, 1, 1)), Scene("shades-two", shades(5, 1, 1, seats = 2)), Scene("shades-turned", shades(2, -1, 3)), Scene("shades-six", fx.shadesSix()), Scene("shades-last", fx.shadesSet().toMap().getValue("shades-last")), Scene("shades-told", toldOne()),
         Scene("rosewood-start", rose("start-2").after), Scene("rosewood-middle", rose("middle").after), Scene("rosewood-end", rose("won").after),
     )
     private fun all(suffix: String, nights: List<Boolean>, which: (String) -> Boolean = { true }) {
