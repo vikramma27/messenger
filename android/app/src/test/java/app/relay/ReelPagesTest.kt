@@ -150,7 +150,7 @@ class ReelPagesTest {
     /** Two people whose names differ only in capitals are two people. */
     @Test fun byPersonNobodyIsLost() {
         call(guest, "Guest", 2 * day, 47); call(host, "GUEST", 3 * day, 47); list(); rule.see("2 recordings"); rule.tap("By person")
-        rule.holds("both with their recording") { rule.words().split(" | ").count { it.equals("Guest", true) } >= 4 }
+        rule.holds("both with their recording") { rule.words().split(" | ").containsAll(listOf("GUEST", "Guest")) }
     }
 
     @Test fun severalAreChosenAndDeleted() {

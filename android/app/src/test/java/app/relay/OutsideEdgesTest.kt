@@ -296,16 +296,22 @@ class OutsideEdgesTest {
     private inner class FakeBooks(private val says: (Int) -> CallControlResult) : Books {
         val asked = java.util.concurrent.CopyOnWriteArrayList<String>()
         @Volatile var ends: ((DisconnectCause) -> Unit)? = null
+        /** Answered at a headset or in a car, and put on hold there; what Android says of the microphone. */
+        @Volatile var answers: () -> Unit = {}
+        @Volatile var halts: () -> Unit = {}
+        val mutes = kotlinx.coroutines.flow.MutableSharedFlow<Boolean>(extraBufferCapacity = 8)
         private val gone = CompletableDeferred<Unit>()
         override suspend fun add(c: CallAttributesCompat, taken: suspend (Int) -> Unit, over: suspend (DisconnectCause) -> Unit, runs: suspend () -> Unit, rests: suspend () -> Unit, block: CallControlScope.() -> Unit) = coroutineScope {
             val here = coroutineContext
+            answers = { launch { taken(CallAttributesCompat.CALL_TYPE_VIDEO_CALL) } }; halts = { launch { rests() } }
             ends = { why -> launch { over(why); gone.complete(Unit) } }
             block(Proxy.newProxyInstance(CallControlScope::class.java.classLoader, arrayOf(CallControlScope::class.java)) { _, m, _ ->
                 when (m.name) {
                     "getCoroutineContext" -> here
                     "answer", "setActive" -> { asked += m.name; says(asked.size) }
                     "disconnect" -> { asked += m.name; gone.complete(Unit); CallControlResult.Success() }
-                    "getAvailableEndpoints", "getCurrentCallEndpoint", "isMuted" -> emptyFlow<Any>()
+                    "isMuted" -> mutes
+                    "getAvailableEndpoints", "getCurrentCallEndpoint" -> emptyFlow<Any>()
                     else -> null
                 }
             } as CallControlScope)
@@ -467,5 +473,58 @@ class OutsideEdgesTest {
         assertFalse("a new message does not bring it back", offered())
         rule.work { e.chats.change(b.id) { it.copy(locked = false) } }
         waitFor("open again, offered again") { offered() }
+    }
+
+    private fun over(out: PhoneOutside, c: Call) = rule.runOnUiThread { out.ended(c, CallEnd.DONE); bench.graph.calls.now.value = null }
+
+    /**
+     * Android says "not muted" on its own as well, as when a headset is put on: that makes nobody heard who pressed "Mute" in the app. Its "muted" always
+     * counts, also before the other one has answered, and only what came from there is lifted from there, never while the call is on hold.
+     */
+    @Test fun androidNeverLiftsTheMuteOfThePerson() {
+        val calls = bench.graph.calls
+        val c = call("mutes", Stage.ON).also { it.since = 1 }; val books = FakeBooks { CallControlResult.Success() }; val out = registered(c, books)
+        waitFor("it listens") { books.mutes.subscriptionCount.value > 0 }
+        fun says(muted: Boolean) { books.mutes.tryEmit(muted); rule.work { delay(200) } }
+        rule.runOnUiThread { calls.mute(true) }
+        says(false); assertTrue("muted by hand", c.muted)
+        says(true); says(false); assertTrue("still by hand", c.muted)
+        rule.runOnUiThread { calls.mute(false) }
+        says(true); assertTrue("muted at the headset", c.muted)
+        says(false); assertFalse("and lifted there", c.muted)
+        says(true); rule.runOnUiThread { calls.hold(true) }; says(false); rule.runOnUiThread { calls.hold(false) }
+        assertTrue("a hold in between lifts nothing", c.muted)
+        over(out, c)
+        val early = call("early", Stage.CALLING); val more = FakeBooks { CallControlResult.Success() }; val o = registered(early, more)
+        waitFor("it listens") { more.mutes.subscriptionCount.value > 0 }
+        more.mutes.tryEmit(true); rule.work { delay(200) }
+        assertTrue("muted at the headset while it still rang", early.muted)
+        over(o, early)
+    }
+
+    /** Whoever answers at a headset, a watch or in a car does not see the page: they are heard, and not filmed. */
+    @Test fun whoAnswersAtAHeadsetIsNotFilmed() {
+        val c = call("headset-video", Stage.ASKING, true); val books = FakeBooks { CallControlResult.Success() }; val out = registered(c, books)
+        books.answers()
+        waitFor("answered") { c.stage != Stage.ASKING }
+        assertFalse(c.camera)
+        rule.runOnUiThread { bench.graph.calls.hangUp() }; over(out, c)
+    }
+
+    /** Android's answer to a call that is gone comes late: it answers no other, and puts no other on hold. */
+    @Test fun aLateWordOfAndroidMeansNoOtherCall() {
+        val c = call("gone", Stage.ASKING); val books = FakeBooks { CallControlResult.Success() }; val out = registered(c, books)
+        val next = call("next", Stage.ASKING); rule.runOnUiThread { bench.graph.calls.now.value = next }
+        books.answers(); books.halts(); rule.work { delay(300) }
+        assertEquals(Stage.ASKING, next.stage); assertFalse(next.held)
+        over(out, c)
+    }
+
+    /** "Mute" in the small window, pressed twice because the picture of the button came late, does not open the microphone again. */
+    @Test fun muteInTheSmallWindowOnlyMutes() {
+        val c = call("button", Stage.ON); rule.runOnUiThread { bench.graph.calls.now.value = c }
+        val s = org.robolectric.Robolectric.buildService(CallService::class.java).create()
+        for (n in 1..2) { s.get().onStartCommand(android.content.Intent(bench, CallService::class.java).setAction(CallService.MUTE), 0, n); assertTrue("press $n", c.muted) }
+        rule.runOnUiThread { bench.graph.calls.now.value = null }; s.destroy()
     }
 }

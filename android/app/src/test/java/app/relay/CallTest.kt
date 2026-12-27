@@ -642,6 +642,7 @@ class CallTest {
     /** An ordinary phone call comes in: whoever is on hold is not filmed, and shows no screen. */
     @Test fun onHoldNobodyIsFilmedAndThePictureComesBack() {
         connect(video = true)
+        a.calls.watched = true
         wait("filmed") { a.studio.camera && b.call!!.seats[0].camera }
         a.calls.hold(true)
         assertFalse("the camera is off", a.studio.camera)
@@ -1535,5 +1536,185 @@ class CallTest {
         wait("both are silent") { b.free() && n.free() }
         wait("noted") { n.rows().isNotEmpty() }
         assertEquals(CallEnd.DECLINED, n.rows().single().end)
+    }
+
+    // ---- nothing is heard or seen that should not be
+
+    /** Every word a call knows, said by somebody who changes the app: before this person has answered none of them opens the microphone, the camera or a line. */
+    @Test fun nothingOpensBeforeTheAnswer() {
+        a.ring(b.phone.id, false)
+        wait("ringing") { b.call?.stage == Stage.ASKING && a.call?.seats?.first()?.place == Place.RINGING }
+        val id = b.call!!.id
+        for (what in listOf("accept", "here", "offer", "answer", "ice", "restart", "state", "small", "seen", "filmless", "ringing", "table-yes", "full?", "again", "ring"))
+            work { a.phone.e.express(listOf(b.phone.id), CallSignal(id, what, true, "offer x", listOf(app.relay.core.Ice("0", 0, "route")), listOf(b.phone.id), camera = true, can = 1)) }
+        repeat(60) { tick(20) }
+        assertEquals("it still rings", Stage.ASKING, b.call?.stage)
+        assertEquals(0, b.studio.openTimes); assertEquals(emptyList<String>(), b.studio.asks.toList()); assertEquals(0, b.studio.wires.size)
+        assertFalse("a voice call stays one while it rings: \"Accept\" must not turn the camera on", b.call!!.video)
+        b.calls.answer(b.call!!.video)
+        wait("both hear each other") { a.call?.stage == Stage.ON && b.call?.stage == Stage.ON }
+        assertFalse(b.studio.camera || a.studio.camera)
+        assertEquals(emptyList<String>(), (a.studio.asks + b.studio.asks).filter { it == "camera" || it == "screen" })
+    }
+
+    /** In a voice call nobody's camera is ever asked for, whatever happens in it: the other one films, a hold, a lost line, another network, the app left and opened again. */
+    @Test fun aVoiceCallNeverTouchesTheCamera() {
+        connect()
+        a.calls.watched = true
+        b.calls.camera(true); wait("B is seen") { a.call!!.seats[0].camera && a.call!!.video }
+        a.calls.hold(true); a.calls.hold(false); a.calls.wake()
+        a.graph.visible.value = true; repeat(5) { tick(10) }; a.graph.visible.value = false; repeat(5) { tick(10) }; a.graph.visible.value = true; repeat(5) { tick(10) }; a.calls.wake()
+        a.studio.wires.single().cut(); wait("the line comes back", 40) { a.call?.stage == Stage.ON && a.studio.wires.single().open }
+        a.phone.e.media.metered = { true }; repeat(10) { tick(5, 1_000) }; a.phone.e.media.metered = { false }; repeat(10) { tick(5, 1_000) }
+        b.calls.camera(false); a.calls.wake(); repeat(5) { tick(10) }
+        assertEquals(emptyList<String>(), a.studio.asks.filter { it == "camera" || it == "screen" })
+        assertFalse(a.call!!.camera)
+    }
+
+    /** Whoever pressed "Mute" stays silent until they lift it themselves: through a hold, a lost line, the camera on and off, other phones, another network. */
+    @Test fun muteOutlivesEverything() {
+        connect(video = true)
+        a.calls.mute(true); a.studio.asks.clear()
+        wait("the other one is told") { b.call!!.seats[0].muted }
+        a.calls.hold(true); a.calls.hold(false)
+        a.calls.camera(false); a.calls.camera(true); a.calls.flip()
+        for (w in listOf(a, b)) { w.studio.wires.single().cut(); wait("the line comes back", 40) { a.call?.stage == Stage.ON && b.call?.stage == Stage.ON && a.studio.wires.single().open } }
+        a.phone.e.media.metered = { true }; repeat(10) { tick(5, 1_000) }; a.phone.e.media.metered = { false }; repeat(10) { tick(5, 1_000) }
+        a.calls.share("yes"); a.calls.share(null)
+        a.calls.hold(true); a.calls.mute(false); a.calls.mute(true); a.calls.hold(false)
+        assertEquals("the microphone was opened", emptyList<String>(), a.studio.asks.filter { it == "mic on" })
+        assertFalse(a.studio.mic); assertTrue(a.call!!.muted && b.call!!.seats[0].muted)
+        a.calls.mute(false)
+        assertTrue(a.studio.mic)
+    }
+
+    /** Both ring each other in the same moment and both have pressed "Mute" meanwhile: one of the two calls gives way, and its "Mute" goes along. */
+    @Test fun muteStaysWhenBothRingAtOnce() {
+        val go = kotlinx.coroutines.CompletableDeferred<Unit>()
+        for (x in listOf(a, b)) x.graph.outside.post = { to, signal -> go.await(); x.phone.e.express(to, signal) }
+        a.ring(b.phone.id, false); b.ring(a.phone.id, false)
+        wait("both ring") { a.call?.stage == Stage.CALLING && b.call?.stage == Stage.CALLING }
+        a.calls.mute(true); b.calls.mute(true)
+        go.complete(Unit)
+        wait("one call", 30) { a.call?.stage == Stage.ON && b.call?.stage == Stage.ON }
+        for (x in listOf(a, b)) { assertTrue("the page says so", x.call!!.muted); assertFalse("nobody is heard", x.studio.mic); assertTrue(x.call!!.seats[0].muted) }
+    }
+
+    /** The same with an ordinary call of the phone that has put one of them on hold. */
+    @Test fun aHoldStaysWhenBothRingAtOnce() {
+        val go = kotlinx.coroutines.CompletableDeferred<Unit>()
+        for (x in listOf(a, b)) x.graph.outside.post = { to, signal -> go.await(); x.phone.e.express(to, signal) }
+        a.ring(b.phone.id, true); b.ring(a.phone.id, true)
+        wait("both ring") { a.call?.stage == Stage.CALLING && b.call?.stage == Stage.CALLING }
+        a.calls.hold(true); b.calls.hold(true)
+        go.complete(Unit)
+        wait("one call", 30) { a.call?.stage == Stage.ON && b.call?.stage == Stage.ON }
+        for (x in listOf(a, b)) { assertTrue("still on hold", x.call!!.held); assertFalse(x.studio.mic || x.studio.camera) }
+    }
+
+    /** Hanging up cuts sound and picture before anything else, and also when something breaks while the call is closed. */
+    @Test fun whoHangsUpIsSilentAndDarkAtOnce() {
+        connect(video = true)
+        a.studio.wires.single().breaks = true; b.studio.wires.single().breaks = true
+        runCatching { a.calls.hangUp() }
+        assertEquals("what still went out when the line closed", emptyList<String>(), a.studio.stillOut.toList())
+        assertFalse(a.studio.mic || a.studio.camera)
+        assertEquals(Stage.OVER, a.call?.stage)
+        wait("closed to the end") { a.studio.closed }
+        wait("B hears of it") { b.free() }
+        wait("B is closed too") { b.studio.closed && !b.studio.mic && !b.studio.camera }
+    }
+
+    /** A video call ended right after it began, at many different moments and by either of the two: nothing of it stays open on any of the phones. */
+    @Test fun aCallEndedAtOnceLeavesNothingOpen() {
+        for ((n, moment) in listOf(0, 1, 2, 3, 4, 6, 8, 11, 15, 20, 30, 45).withIndex()) {
+            val who = if (n % 2 == 0) a else b
+            a.studio.stillOut.clear(); b.studio.stillOut.clear()
+            a.ring(b.phone.id, true)
+            wait("ringing") { b.call?.stage == Stage.ASKING }
+            b.calls.answer(true)
+            repeat(moment) { tick(4) }
+            who.calls.hangUp()
+            assertFalse("at $moment", who.studio.mic || who.studio.camera)
+            wait("over on both, at $moment") { a.free() && b.free() }
+            repeat(10) { tick(5) } // whatever is still under way
+            for (x in listOf(a, b)) {
+                assertFalse("nothing goes out, at $moment", x.studio.mic || x.studio.camera || x.studio.sharing)
+                assertEquals("no line stays, at $moment", 0, x.studio.wires.count { !it.closed })
+            }
+            assertEquals("cut before the line closed, at $moment", emptyList<String>(), who.studio.stillOut.toList())
+            wait("closed, at $moment") { a.studio.closed && b.studio.closed }
+            a.calls.close(); b.calls.close(); a.studio.wires.clear(); b.studio.wires.clear()
+        }
+    }
+
+    /** Android's question for the screen was answered while an ordinary call came in: on hold nothing is shown. */
+    @Test fun onHoldNoScreenBegins() {
+        connect(video = true)
+        a.calls.hold(true)
+        assertFalse("not offered either", a.calls.mayShare())
+        a.calls.share("yes")
+        assertFalse(a.studio.sharing || a.call!!.sharing)
+        a.calls.hold(false)
+        assertFalse(a.studio.sharing)
+    }
+
+    /** The app has left the screen, with its small window: nobody is filmed who does not see the call. The voice goes on, and the camera comes back with the page. */
+    @Test fun nobodyIsFilmedWhoDoesNotSeeTheCall() {
+        a.graph.visible.value = true
+        connect(video = true)
+        wait("seen") { a.studio.camera && b.call!!.seats[0].camera }
+        a.graph.visible.value = false
+        wait("the camera rests") { !a.studio.camera && !a.call!!.camera }
+        wait("the other one knows") { !b.call!!.seats[0].camera }
+        assertTrue("the voice goes on", a.studio.mic)
+        a.graph.visible.value = true; a.calls.watched = true; a.calls.wake()
+        assertTrue("back on the page it films again", a.studio.camera && a.call!!.camera)
+        a.calls.share("yes"); a.graph.visible.value = false
+        repeat(10) { tick(10) }
+        assertTrue("a shared screen goes on: other apps are what it is for", a.studio.sharing)
+    }
+
+    /** The ordinary call is over and nobody looks at the page yet, as with the phone at the ear: the camera waits. */
+    @Test fun afterAHoldTheCameraWaitsForEyes() {
+        connect(video = true)
+        a.calls.watched = false
+        a.calls.hold(true); a.calls.hold(false)
+        assertFalse("it does not film a pocket", a.studio.camera)
+        assertTrue(a.studio.mic)
+        a.calls.wake()
+        assertTrue(a.studio.camera && a.call!!.camera)
+    }
+
+    /** The other camera cannot be had: then there is no picture, and nobody is told that there is one. */
+    @Test fun aCameraThatDoesNotTurnIsSaid() {
+        connect(video = true)
+        a.studio.hasCamera = false
+        a.calls.flip()
+        assertFalse(a.call!!.camera)
+        wait("the other one knows") { !b.call!!.seats[0].camera }
+    }
+
+    /** "Off" is the last word: a camera that waited for Wi-Fi does not come on by itself after it. */
+    @Test fun offIsTheLastWord() {
+        runBlocking { a.phone.e.save { it.copy(callWifi = true) } }
+        connect(video = true)
+        a.calls.watched = true
+        a.phone.e.media.metered = { true }
+        pass("the camera waits", 30, 500) { !a.studio.camera }
+        a.calls.camera(false)
+        a.phone.e.media.metered = { false }
+        pass("Wi-Fi is noticed", 30, 500) { !a.call!!.offWifi }
+        repeat(10) { tick(5, 500) }
+        assertFalse(a.studio.camera)
+    }
+
+    /** Somebody is blocked in the middle of the call with them: they hear and see nothing more. */
+    @Test fun whoIsBlockedIsOutOfTheCall() {
+        connect(video = true)
+        work { a.phone.e.chats.block(b.phone.id, true) }
+        wait("over") { a.free() }
+        assertFalse(a.studio.mic || a.studio.camera)
+        wait("for them too") { b.free() }
     }
 }

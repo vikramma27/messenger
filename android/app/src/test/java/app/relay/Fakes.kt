@@ -23,7 +23,9 @@ object Air {
     @Volatile var asked = false
 }
 
-class FakeWire(private val on: Wire.Events) : Wire {
+class FakeWire(private val on: Wire.Events, private val closes: () -> Unit = {}) : Wire {
+    /** Closing goes wrong, as when the phone has no room left. */
+    @Volatile var breaks = false
     val id = Air.name()
     var peer: FakeWire? = null
     var routes = 0
@@ -88,7 +90,7 @@ class FakeWire(private val on: Wire.Events) : Wire {
     override fun way(at: java.net.InetSocketAddress?) { touched(); way = at }
     /** The other phone sends a packet beside sound and pictures. */
     fun gets(packet: ByteArray) = on.side(java.nio.ByteBuffer.wrap(packet))
-    override fun close() { touched(); closed = true; Air.wires.remove(id) }
+    override fun close() { touched(); closes(); if (breaks) error("it does not close"); closed = true; Air.wires.remove(id) }
 
     fun cut() { open = false; on.lost() }
 
@@ -110,13 +112,17 @@ class FakeStudio : Studio {
     /** The phone needs a while until it is ready for a call; null: it is at once. */
     @Volatile var gate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
     override suspend fun open() { openTimes++; closed = false; gate?.await() }
-    override fun wire(turn: Turn?, relayOnly: Boolean, on: Wire.Events) = FakeWire(on).also { wires += it }
-    override fun mic(on: Boolean) { mic = on }
+    /** What the microphone and the camera were asked for, in its order. */
+    val asks = java.util.concurrent.CopyOnWriteArrayList<String>()
+    /** What still went out in the moment a line was closed: whoever hangs up is silent and dark before that. */
+    val stillOut = java.util.concurrent.CopyOnWriteArrayList<String>()
+    override fun wire(turn: Turn?, relayOnly: Boolean, on: Wire.Events) = FakeWire(on) { if (mic) stillOut += "voice"; if (camera || sharing) stillOut += "picture" }.also { wires += it }
+    override fun mic(on: Boolean) { mic = on; asks += if (on) "mic on" else "mic off" }
     override fun sound(on: Boolean) { sound = on }
-    override fun camera(on: Boolean, front: Boolean): Boolean { camera = on && hasCamera; return hasCamera || !on }
+    override fun camera(on: Boolean, front: Boolean): Boolean { if (on) asks += "camera"; camera = on && hasCamera; return hasCamera || !on }
     /** As Android's own "stop sharing" in its bar does it. */
     var stopShare: () -> Unit = {}
-    override fun screen(grant: Any?, stopped: () -> Unit): Boolean { sharing = grant != null; if (sharing) camera = false; stopShare = { sharing = false; stopped() }; return true }
+    override fun screen(grant: Any?, stopped: () -> Unit): Boolean { sharing = grant != null; if (sharing) asks += "screen"; if (sharing) camera = false; stopShare = { sharing = false; stopped() }; return true }
     override fun thrift(on: Boolean) { thrift = on }
     override val self: Any? = "me"
     override var lost: () -> Unit = {}
