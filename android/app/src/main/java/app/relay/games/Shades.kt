@@ -866,23 +866,28 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
                                 }
                         }
                         val lift by animateFloatAsState(if (low && hold >= 0) 1f else 0f, if (still) snap() else tween(160), label = "held up") // without a fan the number rises when they hold a card up
+                        // Ten cards and more: both digits have to find room beside the sign, so they are a little smaller where the seats are narrow. A digit takes 1.08 of its height.
+                        val figures = if (count > 9) 2 else 1; val pad = if (signed) 9f else if (figures == 2) 4f else 5f
+                        val digit = (fanH * 0.36f).coerceIn(15f, 26f).let { if (signed) it else minOf(it, (seatW - 20f - 2 * pad) / (figures * 1.08f)) }
                         val number: @Composable (Modifier) -> Unit = { m ->
                                 // How many are left, large over the fan: the fewer the better, and one step before the end it stands in gold.
                                 val left = Points(count, 0, Stuff.CARD, near = count == 1, less = true)
                                 val tally = tallyOf(s, left, on)
                                 val lastOne by remember(tally) { derivedStateOf { tally.value.value == 1f } } // the gold comes with the number
                                 val flights = LocalFlights.current; val ink = if (lastOne) Color.Black else c.text
-                                Box(m.onGloballyPositioned { flights?.posts?.put(s, it) }.graphicsLayer { translationY = -4.dp.toPx() * lift }.clip(Shape.full).background(if (lastOne) glowNow else c.surface).padding(horizontal = if (signed) 9.dp else 5.dp)) {
+                                Box(m.onGloballyPositioned { flights?.posts?.put(s, it) }.graphicsLayer { translationY = -4.dp.toPx() * lift }.clip(Shape.full).background(if (lastOne) glowNow else c.surface).padding(horizontal = pad.dp)) {
                                     Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
                                         if (!signed) SeatFace(accounts.getOrElse(s) { "" }, Modifier.size(16.dp).then(if (s == restTurn) Modifier.border(1.5.dp, c.text, Shape.full) else Modifier), s)
-                                        ScoreNumber(left, tally, ink, (fanH * 0.36f).coerceIn(15f, 26f).dp, lit = ink)
+                                        ScoreNumber(left, tally, ink, digit.dp, lit = ink)
                                     }
                                 }
                         }
                         val badge: @Composable (Modifier, Float) -> Unit = { m, most -> if (chip != null) Whole(chip, Type.meta, m.widthIn(max = most.dp).clip(Shape.full).background(if (catchMe) c.warn else c.surface).padding(horizontal = 5.dp), if (catchMe) c.onInk else c.text) }
+                        // In the line above the piles the name gives way, never the number.
+                        val nameMost = if (!line) nameW else minOf(nameW, wide - 50f - figures * digit * 1.08f - (if (chip != null) 58f else 0f) - if (laid.isEmpty()) 0f else 26f + (laid.size - 1) * step).coerceAtLeast(40f)
                         val who: @Composable () -> Unit = {
                                 if (signed) SeatFace(accounts.getOrElse(s) { "" }, Modifier.size(20.dp).then(if (s == restTurn) Modifier.border(2.dp, on, Shape.full) else Modifier), s)
-                                Whole(nameAt(names, s) + t.presence(s).let { if (it.isEmpty()) "" else " · $it" }, named, Modifier.widthIn(max = nameW.dp), on)
+                                Whole(nameAt(names, s) + t.presence(s).let { if (it.isEmpty()) "" else " · $it" }, named, Modifier.widthIn(max = nameMost.dp), on)
                         }
                         if (line) Row(stands, Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
                             who(); number(Modifier); badge(Modifier, 72f)
