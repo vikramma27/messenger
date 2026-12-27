@@ -25,6 +25,8 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.test.performTouchInput
@@ -340,6 +342,29 @@ class CallLooksTest {
         assertTrue("$name: heights of the names ${words.map { it.second.top }}", words.maxOf { it.second.top } - words.minOf { it.second.top } <= 1)
         for ((l, r) in keys.zipWithNext()) assertTrue("$name: two buttons overlap: $l $r", l.right <= r.left + 1)
     }
+
+    /** 32 people who talk, and eight who film: the page as it stands then. The name of the call, the people and the buttons are apart, and the list holds everybody. */
+    private fun many(look: String) {
+        fun box(text: String) = rule.onAllNodes(hasText(text)).onFirst().fetchSemanticsNode().boundsInRoot
+        fun crowd(n: Int, video: Boolean) = Call("c7", "big", true, false, b.id, "Weekend circle", null, e.now(), video).also { c ->
+            for (i in 1 until n) c.seats += Seat("g$i", listOf("Guest", "Contact", "Player", "Host")[i % 4] + " $i", null).also { it.place = Place.ON; it.device = i; it.muted = i % 5 == 0; if (video && i % 3 != 0) { it.camera = true; it.picture = "picture of $i" } }
+            c.stage = Stage.ON; c.muted = true
+        }
+        for ((name, theme) in listOf("light" to Theme.LIGHT, "dark" to Theme.DARK)) {
+            show(theme) { CallScreen(crowd(Calls.PEOPLE, false), false, false, {}, {}) }
+            rule.see("Weekend circle"); rule.shot("call-many-$look-$name")
+            val people = rule.onNodeWithTag("people").fetchSemanticsNode().boundsInRoot
+            assertTrue("$look, $name: the people $people reach the buttons ${box("End")}", people.bottom <= box("End").top)
+            assertTrue("$look, $name: the people $people begin above the name ${box("Weekend circle")}", people.top >= box("Weekend circle").bottom - 1)
+            rule.onNode(androidx.compose.ui.test.SemanticsMatcher("everybody") { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.OnClick)?.label == "Show everybody in the call" }).performClick()
+            rule.see("In the call"); rule.waitForIdle(); rule.shot("call-many-$look-$name-all")
+            show(theme) { CallScreen(crowd(Calls.VIDEO_PEOPLE, true), false, false, {}, {}) }
+            rule.waitForIdle(); rule.shot("call-many-$look-$name-films")
+            assertTrue("$look, $name: one's own name is among the films: ${rule.words()}", rule.words().contains("You"))
+        }
+    }
+    @Config(qualifiers = "w412dp-h892dp-xhdpi") @Test fun aCallOfMany() = many("phone")
+    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun aCallOfManyOnASmallPhone() = many("small")
 
     /** The sheet behind the long press is a part of the buttons as well: a running video must not take it away. */
     @Test fun whatTheOthersSeeStaysOpenWhileTheVideoRuns() {
