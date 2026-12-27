@@ -308,10 +308,12 @@ fun WallpaperSheet(chat: String?, onClose: () -> Unit) {
     val gallery = rememberGallery { u -> scope.launch { walls.take(u.first())?.let { fresh = it; pick = Wallcloth.PHOTO } ?: a.say("This picture cannot be opened.") } }
     val dye = if (chat != null) dyeOf(chat) else Ui.dye
     if (gallery.front) return // it lies in a window of its own; this one is there again after it
-    // On a low phone the example is smaller, so that the button is in sight below it. Where even that is not enough, with large letters, it keeps its size and the sheet is pushed.
+    // On a low phone the example is smaller, so that the buttons are in sight below it, or at least the wallpapers with their whole names. Where even that is not
+    // enough, with large letters, it keeps its size and the sheet is pushed.
     val large = LocalDensity.current.fontScale.coerceAtLeast(1f)
-    val left = emptyHigh(5_000.dp) + 208.dp - 416.dp - (if (chat != null && all[key] != null) 52.dp else 0.dp) - 160.dp * (large - 1f)
-    val high = if (left >= 156.dp * large) minOf(left, 268.dp) else 268.dp
+    val left = emptyHigh(5_000.dp) + 208.dp - 416.dp - 160.dp * (large - 1f)
+    fun fits(room: Dp) = room.takeIf { it >= 132.dp * large }?.coerceAtMost(268.dp)
+    val high = fits(left - if (chat != null && all[key] != null) 52.dp else 0.dp) ?: fits(left) ?: fits(left + 60.dp) ?: 268.dp
     Sheet(onClose) {
         Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp)) {
             Say("Wallpaper", Type.headline)
@@ -340,14 +342,15 @@ fun WallpaperSheet(chat: String?, onClose: () -> Unit) {
 private fun Preview(w: Wallcloth, photo: Bitmap?, high: Dp) {
     val c = Ui.c
     val dye = Ui.dye
+    val room = high / LocalDensity.current.fontScale.coerceAtLeast(1f)
     Box(Modifier.fillMaxWidth().height(high).clip(Shape.l).background(dye.ground).border(1.dp, c.line, Shape.l).semantics(mergeDescendants = true) { contentDescription = "How it looks: ${w.title}" }) {
         Cloth(w, photo, Modifier.matchParentSize())
         Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp)) {
-            if (high >= 204.dp) Say("TODAY", Type.labelSmall, Modifier.align(Alignment.CenterHorizontally).background(dye.ground).padding(horizontal = 10.dp), c.text2)
-            Say("Contact", Type.captionBold, color = dye.solid)
+            if (room >= 204.dp) Say("TODAY", Type.labelSmall, Modifier.align(Alignment.CenterHorizontally).background(dye.ground).padding(horizontal = 10.dp), c.text2)
+            if (room >= 156.dp) Say("Contact", Type.captionBold, color = dye.solid)
             Box(Modifier.widthIn(max = 230.dp).clip(Shape.l).background(dye.tint).padding(horizontal = 14.dp, vertical = 10.dp)) { Say("Are we still on for Sunday?", Type.body, color = c.text) }
             Box(Modifier.align(Alignment.End).widthIn(max = 230.dp).clip(Shape.l).background(c.bubbleOut).padding(horizontal = 14.dp, vertical = 10.dp)) { Say("Yes. Leaving at noon.", Type.body, color = c.onBubbleOut) }
-            if (high >= 180.dp) Say("Contact is typing…", Type.caption, color = c.text2)
+            if (room >= 180.dp) Say("Contact is typing…", Type.caption, color = c.text2)
         }
     }
 }

@@ -46,7 +46,7 @@ Calls of two: when no direct way exists, a relay passes the encrypted call on. T
 
 **Android's own three buttons.** On a phone with them, the words of a long page stood between the buttons while it was scrolled. The page's own colour covers them there. And a sound of one's own that breaks off while it is copied is no longer told as a trouble of the network.
 
-**Small phones.** The button under the keys of a code, the one under the wallpapers and the one on the first page of the vault are in sight without a push. The digits of the safety code stay together in groups of five. In a notification a very tall picture shows its upper part instead of a thin strip. With large text the time of a call stands at the right edge of its card, as on every other one.
+**Small phones.** The button under the keys of a code, the one under the wallpapers and the one on the first page of the vault are in sight without a push. The names under the wallpapers stand whole on the lowest phones, too. The digits of the safety code stay together in groups of five. In a notification a very tall picture shows its upper part instead of a thin strip. With large text the time of a call stands at the right edge of its card, as on every other one.
 
 **Calls end only when somebody ends them.** Whoever left the Wi-Fi at the moment a call rang or was answered could lose it, although both already talked: the word of the service that the ring or the answer arrived was lost. What the other phone does counts more now. And Android's own list of calls, which lets go of an entry by itself when the phone is busy or it rings for long, no longer ends the call; the app looks after the sound itself then.
 
