@@ -410,7 +410,7 @@ class CallLooksTest {
         val c = call(); app.graph.calls.now.value = c
         show(Theme.LIGHT) { CallScreen(c, false, false, {}, {}) }
         rule.see("Mute")
-        val press = rule.onAllNodes(hasContentDescription("Mute") and hasClickAction()).fetchSemanticsNodes(false).last().config[androidx.compose.ui.semantics.SemanticsActions.OnClick].action!!
+        val press = rule.onAllNodes(hasText("Mute") and hasClickAction()).fetchSemanticsNodes(false).last().config[androidx.compose.ui.semantics.SemanticsActions.OnClick].action!!
         rule.runOnUiThread { app.graph.calls.hush(c, true); press() }
         assertTrue("still muted", c.muted)
         rule.tap("Unmute"); assertFalse(c.muted)
