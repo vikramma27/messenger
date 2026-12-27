@@ -231,9 +231,9 @@ class NineOwnTest {
             listOf(Color.WHITE to Color.LTGRAY, Color.BLACK to Color.DKGRAY, 0xFF2E6F95.toInt() to Color.WHITE, 0xFFB85C38.toInt() to Color.BLACK, 0xFFE8E2D0.toInt() to 0xFF5B7F5B.toInt(), Color.WHITE to Color.RED, 0xFF101418.toInt() to Color.YELLOW, 0xFFF3D3BD.toInt() to Color.BLUE).forEachIndexed { i, (x, y) ->
                 val g = e.chats.send(me, "", listOf(e.media.prepare(FileKind.IMAGE, "image/jpeg", "p$i.jpg", width = 400, height = 400) { it.write(picture(x, y)) })); aged(g, listOf(0, 1, 1, 2, 2, 3, 3, 4)[i] * month)
             }
-            repeat(4) { i -> val g = e.chats.send(me, "", listOf(e.media.prepare(FileKind.FILE, "application/pdf", "Paper ${i + 1}.pdf") { it.write(ByteArray(30_000)) })); aged(g, i / 2 * month) }
+            repeat(4) { i -> val g = e.chats.send(me, "", listOf(e.media.prepare(FileKind.FILE, "application/pdf", "Paper ${i + 1}.pdf") { it.write(ByteArray(30_000)) })); aged(g, listOf(0, 0, 1, 14)[i] * month) }
         }
-        go(Page.Gallery(me)); rule.waitForIdle(); Thread.sleep(500); if (tiny) small("gallery") else both("gallery"); rule.tap("Documents"); if (tiny) small("gallery-documents", "Paper 1.pdf") else both("gallery-documents", "Paper 4.pdf")
+        go(Page.Gallery(me)); rule.waitForIdle(); Thread.sleep(500); if (tiny) small("gallery") else both("gallery"); rule.tap("Documents"); if (tiny) { small("gallery-documents", "Paper 1.pdf"); night(true); rule.onAllNodes(hasScrollToNodeAction()).onLast().performScrollToNode(hasText("Paper 4.pdf")); rule.shot("nine-gallery-documents-small-end"); sound("the older papers") } else both("gallery-documents", "Paper 4.pdf")
     }
     @Test fun theMonthsOfAGallery() = months(false)
     @Test @Config(qualifiers = "w320dp-h568dp-xhdpi", fontScale = 2f) fun theMonthsOfAGallerySmall() = months(true)
@@ -361,7 +361,8 @@ class NineOwnTest {
     }
     private fun pass(ms: Long) { rule.waitForIdle(); rule.mainClock.advanceTimeBy(ms); rule.waitForIdle() }
     private fun look(name: String): Bitmap { captureScreenRoboImage("build/shots/nine-moves-$name.png"); return BitmapFactory.decodeFile("build/shots/nine-moves-$name.png") }
-    private fun rests(name: String) { pass(4_100); val a = look("$name-rest"); pass(4_000); assertTrue("$name rests", a.sameAs(look("$name-rest-later"))) }
+    /** The four seconds begin when the page has read what it shows: that takes real time, which the clock of the test does not know. */
+    private fun rests(name: String) { var was = ""; var same = 0; waits("$name stands") { val w = rule.words(); same = if (w.isNotBlank() && w == was) same + 1 else 0; was = w; same >= 8 }; pass(4_100); val a = look("$name-rest"); pass(4_000); assertTrue("$name rests", a.sameAs(look("$name-rest-later"))) }
     private fun waits(what: String, ok: () -> Boolean) { for (i in 0..400) { if (ok()) return; Thread.sleep(40); pass(16) }; throw AssertionError("not so: $what. There is: ${rule.words()}") }
 
     @Test fun everythingRestsThatNobodyTouches() {
@@ -370,7 +371,7 @@ class NineOwnTest {
         moving()
         go(Page.Settings("delivery")); rests("connection")
         rule.onAllNodes(hasText("Test the connection", substring = true)).onLast().performClick(); for (i in 1..4) { pass(120); look("connection-$i") }; waits("an answer") { " ms" in rule.words() }; rests("connection-tested")
-        go(Page.MessageInfo(m)); rests("details"); go(Page.Safety(b.id)); waits("the code") { "Scan their code" in rule.words() }; rests("safety"); go(Page.You); rests("you"); go(Page.Backup); rests("backup"); go(Page.Devices); waits("the devices") { "This phone" in rule.words() }; rests("devices")
+        go(Page.MessageInfo(m)); waits("the message") { "Delivered" in rule.words() }; rests("details"); go(Page.Safety(b.id)); waits("the code") { "Scan their code" in rule.words() }; rests("safety"); go(Page.You); rests("you"); go(Page.Backup); rests("backup"); go(Page.Devices); waits("the devices") { "This phone" in rule.words() }; rests("devices")
         // Two devices are linked: their threads are tied into one knot, over this page.
         rule.runOnUiThread { nav.met = Met(me, "check", "Local User", "Galaxy Tab S9") }; for (t in listOf(300, 400, 300)) { pass(t.toLong()); look("linked-$t-${rule.mainClock.currentTime % 100_000}") }
         // One that waited goes out while one looks.
@@ -378,5 +379,9 @@ class NineOwnTest {
         go(Page.Waiting(null)); waits("both") { "Two wicks" in rule.words() }; pass(1_500)
         rule.work { e.chats.sendLaterNow(e.dao.laterFlow(null).first().first { it.later.body == "Two wicks" }.later.guid) }; for (i in 1..12) { pass(100); look("waiting-goes-${"%02d".format(i)}") }
         waits("it has left") { "Two wicks" !in rule.words() }; assertTrue("And a match" in rule.words())
+        // The same where the end of the thread is in sight already: it goes up together with the others.
+        rule.runOnUiThread { nav.home() }; pass(1_000); org.robolectric.shadows.ShadowAlarmManager.setCanScheduleExactAlarms(true)
+        rule.work { e.chats.schedule(b.id, e.now() + 40 * 60_000, "Three wicks") }; go(Page.Waiting(null)); waits("both again") { "Three wicks" in rule.words() }; pass(1_500)
+        rule.work { e.chats.sendLaterNow(e.dao.laterFlow(null).first().first { it.later.body == "Three wicks" }.later.guid) }; for (i in 1..12) { pass(100); look("waiting-near-${"%02d".format(i)}") }
     }
 }

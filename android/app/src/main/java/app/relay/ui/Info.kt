@@ -382,7 +382,7 @@ private fun monthOf(at: Long, i: Int, before: Long?): String? = if (i > 0 && (be
 @Composable
 private fun MonthPatch(name: String, modifier: Modifier = Modifier, small: Boolean = false, seam: Color = Ui.dye.solid) = Box(modifier.clip(Shape.xs).background(Ui.c.surface).clearAndSetSemantics { }.drawBehind {
     val e = 2.5.dp.toPx(); drawRoundRect(seam, Offset(e, e), androidx.compose.ui.geometry.Size(size.width - 2 * e, size.height - 2 * e), androidx.compose.ui.geometry.CornerRadius(4.dp.toPx()), androidx.compose.ui.graphics.drawscope.Stroke(1.1.dp.toPx(), pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 2.4.dp.toPx()))))
-}.padding(horizontal = if (small) 5.dp else 8.dp, vertical = if (small) 3.dp else 5.dp), Alignment.Center) { Whole(if (small) name.replace(' ', '\n') else name, if (small) Type.meta.copy(textAlign = TextAlign.Center) else Type.labelSmall, color = Ui.c.text, lines = if (small) 2 else 1) }
+}.padding(horizontal = if (small) 5.dp else 8.dp, vertical = if (small) 3.dp else 5.dp), Alignment.Center) { Whole(if (small) name.replace(' ', '\n') else name, if (small) Type.meta.copy(textAlign = TextAlign.Center) else Type.labelSmall, color = Ui.c.text, least = if (small) 0.45f else 0.6f, lines = if (small && ' ' in name) 2 else 1) } // a second line only for the year: a word alone would be broken in two
 
 /** The sign of a row in the lists of files, all of one width; the first one of a month has the month sewn on below it. */
 @Composable
