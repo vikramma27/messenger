@@ -60,6 +60,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.relay.R
@@ -206,13 +207,15 @@ fun ChatList() {
                     }
                     if (few && shown.size <= 2) item("more") { Shelf(R.drawable.ic_person_add, "Bring somebody in", note = "A code or a link for one person") { nav.go(Page.Invite()) } }
                     if (shown.isEmpty()) item("empty") {
+                        val rows = 48.dp * (if (locked > 0) 1 else 0) + 48.dp * (if (archived > 0) 1 else 0) // of what stands above it already
+                        @Composable fun under(most: Dp) = maxOf(placeHigh(most + rows) - rows, 228.dp)
                         Box(Modifier.fillParentMaxWidth().padding(top = 10.dp).heightIn(min = 360.dp)) {
                             when (filter) {
-                                Filter.All -> if (archived > 0) Empty("All put away", "Your chats are in the archive. A new message brings its chat back here, unless the chat is muted.", Modifier.heightIn(max = placeHigh(460.dp)), scene = Bare.SPOOL) else Dyed(a.engine.me.collectAsStateWithLifecycle().value?.id.orEmpty()) { Empty("No threads yet", "Every person you add gets a thread here, in a colour of their own. Send somebody your invitation, or scan theirs.", Modifier.heightIn(max = placeHigh(560.dp)), "Invite someone", "Scan an invitation", { nav.go(Page.Scan(Scan.INVITE)) }) { nav.go(Page.Invite()) } }
-                                Filter.Unread -> Empty("All read", "New messages show up here until you open them.", Modifier.heightIn(max = placeHigh(460.dp)))
+                                Filter.All -> if (archived > 0) Empty("All put away", "Your chats are in the archive. A new message brings its chat back here, unless the chat is muted.", Modifier.heightIn(max = under(460.dp)), scene = Bare.SPOOL) else Dyed(a.engine.me.collectAsStateWithLifecycle().value?.id.orEmpty()) { Empty("No threads yet", "Every person you add gets a thread here, in a colour of their own. Send somebody your invitation, or scan theirs.", Modifier.heightIn(max = under(560.dp)), "Invite someone", "Scan an invitation", { nav.go(Page.Scan(Scan.INVITE)) }) { nav.go(Page.Invite()) } }
+                                Filter.Unread -> Empty("All read", "New messages show up here until you open them.", Modifier.heightIn(max = under(460.dp)))
                                 Filter.Later -> Unit
-                                Filter.Groups -> Empty("No groups yet", "Bring up to ${app.relay.core.Engine.MAX_GROUP} people together.", Modifier.heightIn(max = placeHigh(520.dp)), "New group", scene = Bare.MEET) { nav.go(Page.NewGroup()) }
-                                is Filter.In -> Empty("This folder is empty", "Choose which chats belong here.", Modifier.heightIn(max = placeHigh(520.dp)), "Choose chats") { folder = (filter as Filter.In).folder }
+                                Filter.Groups -> Empty("No groups yet", "Bring up to ${app.relay.core.Engine.MAX_GROUP} people together.", Modifier.heightIn(max = under(520.dp)), "New group", scene = Bare.MEET) { nav.go(Page.NewGroup()) }
+                                is Filter.In -> Empty("This folder is empty", "Choose which chats belong here.", Modifier.heightIn(max = under(520.dp)), "Choose chats") { folder = (filter as Filter.In).folder }
                             }
                         }
                     }

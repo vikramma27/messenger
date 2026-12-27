@@ -385,7 +385,7 @@ private fun AboutPart() {
     val me by a.engine.me.collectAsStateWithLifecycle()
     var parts by remember { mutableStateOf(false) }
     var record by remember { mutableStateOf(false) }
-    val info by produceState<String?>(null) { value = runCatching { a.engine.net().info().let { "Version ${it.version}, files up to ${size(c, it.maxBlob)}" } }.getOrNull() }
+    val info by produceState<String?>(null) { value = runCatching { a.engine.net().info().let { "Version ${it.version}. It passes on files of up to ${size(c, it.maxBlob)}; larger ones go straight from phone to phone." } }.getOrNull() }
     Card {
         Item(stringResource(R.string.app_name), "Version ${remember { c.packageManager.getPackageInfo(c.packageName, 0).let { "${it.versionName}, build ${androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(it)}" } }}", R.drawable.mark); Line()
         Item("The service", listOfNotNull("Always on, nobody has to run anything for it.", info).joinToString("\n"), R.drawable.ic_dns); Line()
