@@ -246,7 +246,7 @@ def waiting():
     r = sh('dumpsys notification --noredact', ok=False); assert 'Calling while you are in a call' in r, 'Android did not take it'
     panel(); shot('own-waiting'); ok = there('Decline', 5) or there('Expand', 2); panel(False); show('clear'); assert ok, 'no buttons'
 
-KINDS = ('one message', 'a long one', 'a photo', 'a group', 'nothing said', 'reaction', 'missed', 'missed, no name', 'reminder', 'not sent', 'a turn', 'location', 'sending', 'download', 'connection', 'locked', 'a full Drive')
+KINDS = ('one message', 'a long one', 'a photo', 'a group', 'nothing said', 'reaction', 'missed', 'missed, no name', 'reminder', 'not sent', 'a turn', 'location', 'sending', 'download', 'connection', 'locked', 'a full Drive', 'the others wait', 'location off', 'location ended', 'a large file', 'a backup', 'signed out', 'not answered', 'connected')
 BUTTONS = {**{k: ('Reply', 'Mark as read') for k in KINDS[:4]}, 'missed': ('Call back',), 'reminder': ('Done', 'In 10 minutes'), 'location': ('Stop',), 'download': ('Stop',)}
 def kind(n, k, bad):
     name = f'kind-{n:02}-' + re.sub('[^a-z]+', '-', k); title = show(k); shot(name + '-down'); panel(); shot(name + '-panel'); said = lambda: [bare(x[0]).lower() for x in seen() if x[0]]

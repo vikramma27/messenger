@@ -102,7 +102,7 @@ class VoiceService : Service() {
         fun act(icon: Int, title: String, what: String) = Press(title, PendingIntent.getService(this, what.hashCode(), Intent(this, VoiceService::class.java).setAction(what), PendingIntent.FLAG_IMMUTABLE), icon = icon)
         val open = graph.notifier.open("chat/${n.chat}") // the same way into the chat as every other notification
         val all = listOfNotNull(if (n.playing) act(R.drawable.ic_pause, "Pause", PAUSE) else act(R.drawable.ic_play_arrow, "Play", PLAY), if (n.more) act(R.drawable.ic_skip_next, "Next", NEXT) else null, act(R.drawable.ic_stop, "Stop", STOP))
-        val say = if (n.playing) "Voice message" else "Voice message · paused"
+        val say = if (n.playing) "Voice message" else "Paused"
         return Woven(this, CHANNEL).of(dye).sign(R.drawable.ic_mic).setContentTitle(title).setContentText(say).plays(all)
             .setContentIntent(open).setOngoing(n.playing).setShowWhen(false).setVisibility(Notification.VISIBILITY_PRIVATE).setCategory(Notification.CATEGORY_TRANSPORT)
             .setDeleteIntent(PendingIntent.getService(this, STOP.hashCode(), Intent(this, VoiceService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE))

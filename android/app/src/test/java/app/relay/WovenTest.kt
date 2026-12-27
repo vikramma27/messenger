@@ -225,7 +225,9 @@ class WovenTest {
         assertNull(n.contentView); assertEquals("Take the tablets", n.extras.getCharSequence(Notification.EXTRA_TEXT).toString()); assertEquals("Done", n.actions.single().title.toString())
     }
 
-    private val SAID = listOf("A scheduled message was not sent", "Downloading the assistant's model", "This phone was signed out", "Your answer was not sent", "Location sharing has stopped")
+    private val SAID = listOf("A scheduled message was not sent", "Downloading the assistant's model", "This phone was signed out", "Your answer was not sent", "Location sharing has stopped",
+        "The others are waiting for you at the table", "The others are waiting for your move", "The others are waiting for your word", "The other one has stopped", "Your location is switched off",
+        "Google Drive has to be allowed again", "Your Google Drive is nearly full", "Your backup needs a new code", "Backups are not running", "New contact request")
 
     // ---- pictures
 
@@ -250,7 +252,7 @@ class WovenTest {
         val all = every().toMap()
         assertEquals(listOf("Host reminds you", "Take the tablets", "Done", "In 10 minutes"), all["reminder"]!!.headsUpContentView.open(bench).said())
         assertEquals(listOf("Host", "Lunch at one?"), all["one message"]!!.contentView.open(bench).said())
-        assertEquals(listOf("Sharing your location", "Only with the chat you chose", "Stop"), all["location"]!!.headsUpContentView.open(bench).said())
+        assertEquals(listOf("Sharing your location", "In the chat you chose", "Stop"), all["location"]!!.headsUpContentView.open(bench).said())
         assertTrue(Drawn.name(bench, "Sharing your location", 128, 1, 1.3f)!!.whole)
         for (t in SAID) for (grow in listOf(1.1f, 1.3f)) Drawn.name(bench, t, 128, 2, grow)!!.let { assertTrue("$t: ${it.lines} lines, whole ${it.whole}", it.whole) }
     }
@@ -261,6 +263,25 @@ class WovenTest {
         r.configuration.fontScale = 2f; r.updateConfiguration(r.configuration, r.displayMetrics)
         saysAll(); fits(200); sheet("small-largest-letters", true, 2f, 290)
     }
+    /** What the app itself says stands whole where a note is folded or comes down, in what Android builds from it, also with large letters. Names and what people wrote may end in dots. */
+    private fun whole(wide: Int) {
+        val r = bench.resources; val density = r.displayMetrics.density
+        fun cut(v: RemoteViews): List<String> = v.open(bench).let { top ->
+            top.measure(View.MeasureSpec.makeMeasureSpec((wide * density).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED); top.layout(0, 0, top.measuredWidth, top.measuredHeight)
+            top.all().filterIsInstance<TextView>().filter { t -> t.layout?.let { l -> (0 until l.lineCount).any { l.getEllipsisCount(it) > 0 } } == true }.map { it.text.toString() }
+        }
+        val bad = listOf(1f, 1.3f, 2f).flatMap { scale ->
+            r.configuration.fontScale = scale; r.updateConfiguration(r.configuration, r.displayMetrics)
+            every().filter { it.first !in TALKS && it.first != "not sent" }.flatMap { (what, n) -> // that one tells what the person had written
+                val b = Notification.Builder.recoverBuilder(bench, n)
+                listOf("small" to b.createContentView(), "coming down" to b.createHeadsUpContentView()).flatMap { (size, v) -> cut(v).map { "$what, $size, letters x $scale: $it" } }
+            }
+        }
+        assertEquals("Android ${Build.VERSION.SDK_INT}", emptyList<String>(), bad)
+    }
+    @Config(sdk = [30, 31, 36], qualifiers = "w412dp-h892dp-xhdpi") @Test fun whatTheAppSaysIsNeverCut() = whole(380)
+    @Config(sdk = [30, 31, 36], qualifiers = "w320dp-h568dp-xhdpi") @Test fun whatTheAppSaysIsNeverCutOnASmallPhone() = whole(288)
+
     @Config(qualifiers = "w800dp-h1280dp-xhdpi") @Test fun onATablet() = sheet("tablet", false, 1f, 480)
 
     /** Up to Android 11 Android draws nothing around an own content: the paper is the app's, and messages keep Android's frame for the answer. */

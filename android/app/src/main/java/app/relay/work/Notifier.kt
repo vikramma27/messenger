@@ -270,7 +270,7 @@ class Notifier(private val graph: Graph) {
                     .apply { if (!nameless) like(e, who.id, who.avatar) }.setGroup("status").apply { x.until?.let { setTimeoutAfter((it - e.now()).coerceAtLeast(1)) } })
             }
             is Event.Asked -> if (s.notify) show("a-${x.who.id}", base(QUIET, "New contact request", if (s.preview == Preview.NOTHING) "" else x.who.shown, open = "asked", shown = "New contact request", sign = R.drawable.ic_person_add).apply { if (s.preview != Preview.NOTHING) like(e, x.who.id, x.who.avatar) })
-            is Event.Friends -> if (s.notify && !graph.visible.value) show("f-${x.who.id}", base(QUIET, "You are connected", if (s.preview == Preview.NOTHING) "" else "${x.who.shown} can now message and call you", x.who.id, shown = "You are connected", sign = R.drawable.ic_handshake).apply { if (s.preview != Preview.NOTHING) like(e, x.who.id, x.who.avatar) })
+            is Event.Friends -> if (s.notify && !graph.visible.value) show("f-${x.who.id}", friends(x.who.id, if (s.preview == Preview.NOTHING) "" else x.who.shown).apply { if (s.preview != Preview.NOTHING) like(e, x.who.id, x.who.avatar) })
             is Event.Quiet -> again(e, x.chat, x.seen)
             is Event.Planned -> Timers.plan(app, e)
             is Event.Stuck -> {
@@ -278,7 +278,7 @@ class Notifier(private val graph: Graph) {
                 show("l-${x.later.guid}", base(REMIND, "A scheduled message was not sent", if (s.preview == Preview.ALL && !hidden) x.later.body.take(120) else "Open the app to see why", open = "waiting", shown = "A scheduled message was not sent", sign = R.drawable.ic_schedule))
             }
             is Event.Table -> table(e, x)
-            Event.Removed -> show("removed", base(QUIET, "This phone was signed out", "It was removed from your account. Your messages are still here.", shown = "This phone was signed out", sign = R.drawable.ic_devices))
+            Event.Removed -> show("removed", removed())
             else -> Unit
         }
     }
@@ -522,18 +522,34 @@ class Notifier(private val graph: Graph) {
         if (next != all) runCatching { e.tx { put(Kv(SAID, json.encodeToString(SAID_OF, next).encodeToByteArray())) } } // a full phone still hears of its turn
         val looking = e.open.value == "game/${r.id}" && graph.visible.value
         if (looking || !mine && (r.calledAt == 0L || r.status == "done")) return manager.cancel(key, MESSAGE)
-        val (title, text) = when {
-            now.call > was.call -> "The others are waiting for you at the table" to gameName(r.kind)
-            now.nudge > was.nudge -> "The others are waiting for your move" to "${gameName(r.kind)}: you were nudged."
-            now.done > was.done -> if (r.fourWords) (if (r.seats.orEmpty().size > 2) "Somebody has stopped" else "The other one has stopped") to "${gameName(r.kind)}: you play on." else "The others are waiting for your word" to gameName(r.kind)
-            now.turn > was.turn -> "Your turn" to gameName(r.kind)
+        val game = gameName(r.kind)
+        val (title, more) = when {
+            now.call > was.call -> "The others are waiting for you at the table" to null
+            now.nudge > was.nudge -> "The others are waiting for your move" to "$game: you were nudged."
+            now.done > was.done -> if (r.fourWords) (if (r.seats.orEmpty().size > 2) "Somebody has stopped" else "The other one has stopped") to "$game: you play on." else "The others are waiting for your word" to null
+            now.turn > was.turn -> "Your turn" to null
             else -> return
         }
-        if (e.settings.value.notify) show(key, base(GAMES, title, text, open = "game/${r.id}"))
+        if (e.settings.value.notify) show(key, base(GAMES, title, "", open = "game/${r.id}").own(game, more))
     }
 
-    fun link(): Notification = plain(CONNECTION, "Ready to receive").setContentText("Messages and calls arrive over the app's own line")
+    fun link(): Notification = plain(CONNECTION, "Ready to receive").own("For messages and calls", "Messages and calls arrive over the app's own line")
         .setOngoing(true).setShowWhen(false).setPriority(NotificationCompat.PRIORITY_MIN).setVisibility(NotificationCompat.VISIBILITY_SECRET).setContentIntent(open("home")).setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_DEFERRED).build()
+
+    /** Files on their way; [straight]: a large one that no service carries. */
+    internal fun sending(straight: Boolean) = (if (straight) "Large file" else "Sending").let { title ->
+        base(ONGOING, title, "", shown = title, sign = if (straight) R.drawable.ic_sync else R.drawable.ic_upload).of(4).own(if (straight) "From phone to phone" else "Files are on their way", if (straight) "It goes straight from phone to phone" else null) }
+    /** The own location is shared; [dark]: the phone itself has switched its location off. */
+    internal fun place(dark: Boolean) = base(ONGOING, if (dark) "Your location is switched off" else "Sharing your location", "", shown = PlaceService.PUBLIC, sign = R.drawable.ic_location_on).of(3)
+        .own(if (dark) "Switch it on to go on" else "In the chat you chose", if (dark) "The others see where you were last. Switch location on to go on." else "Only with the chat you chose")
+    internal fun placeEnded() = base(REMIND, "Sharing has stopped", "", shown = "Location sharing has stopped", sign = R.drawable.ic_location_on).own("Share it again", "Android did not let the app go on sharing your location. Share it again from the chat.")
+    internal fun backup(title: String, text: String) = base(QUIET, title, "", shown = title, sign = R.drawable.ic_backup).own("See Backup in Settings", text)
+    internal fun drive() = "Your Google Drive is nearly full".let { title -> base(QUIET, title, "", shown = title, sign = R.drawable.ic_storage).own("See Storage and data", "Under Storage and data you see what takes the room, and can keep only what you sent.") }
+    internal fun removed() = base(QUIET, "This phone was signed out", "", shown = "This phone was signed out", sign = R.drawable.ic_devices).own("Your messages stay here", "It was removed from your account. Your messages are still here.")
+    /** An answer given in a notification did not go; [why] in a whole sentence. */
+    internal fun unsent(chat: String?, long: Boolean, why: String) = base(QUIET, "Your answer was not sent", "", chat, shown = "Your answer was not sent", sign = R.drawable.ic_error).own(if (long) "It is too long" else "Open the chat to see why", why)
+    /** Somebody has become a contact; without a [name] where nothing may be said. */
+    internal fun friends(id: String, name: String) = base(QUIET, "You are connected", name, id, shown = "You are connected", sign = R.drawable.ic_handshake).apply { if (name.isNotEmpty()) own(name, "$name can now message and call you") }
 
     /** Every notification of the app begins here: its sign, its colour and its look, and what it is about. */
     fun plain(channel: String, title: CharSequence, sign: Int? = null): Woven {
@@ -623,7 +639,7 @@ class ActionReceiver : BroadcastReceiver() {
             } catch (x: RuntimeException) { // left or no longer connected meanwhile, or far too long
                 if (x is kotlinx.coroutines.CancellationException) throw x
                 c.graph.notifier.clear(chat)
-                if (i.action == Notifier.REPLY) c.graph.notifier.run { show("n-$chat", base(Notifier.QUIET, "Your answer was not sent", if (x.message == "too_long") "It is too long for one message." else if (Trouble.storage(x) || x.message == "admins_write") explain(x) else "You can no longer write in this chat.", chat, shown = "Your answer was not sent", sign = R.drawable.ic_error)) }
+                if (i.action == Notifier.REPLY) c.graph.notifier.run { show("n-$chat", unsent(chat, x.message == "too_long", if (x.message == "too_long") "It is too long for one message." else if (Trouble.storage(x) || x.message == "admins_write") explain(x) else "You can no longer write in this chat.")) }
             } finally { done.finish() }
         }
     }

@@ -71,6 +71,8 @@ class Woven(private val app: Context, private val channel: String) : Notificatio
     private var done = 0
     private var way = false
     private var talk = false
+    private var fixed = false
+    private var long: CharSequence? = null
     private var call: List<Press>? = null
     private var since: Long? = null
 
@@ -97,6 +99,12 @@ class Woven(private val app: Context, private val channel: String) : Notificatio
 
     /** The sign on the piece of cloth, where there is no face. */
     fun sign(glyph: Int): Woven { this.glyph = glyph; return this }
+
+    /**
+     * Fixed words of the app: [short] stands there whole where the note is folded or comes down, and is what Android puts into its own lines;
+     * [whole] says it at length where the note is large.
+     */
+    fun own(short: CharSequence, whole: CharSequence? = null): Woven { fixed = true; long = whole; return setContentText(short) }
 
     /** Messages of a chat: they hang on a thread, and Android keeps its buttons (see above). [n]: how many are unread. */
     fun talk(n: Int): Woven { talk = true; count = n; return this }
@@ -144,15 +152,15 @@ class Woven(private val app: Context, private val channel: String) : Notificatio
         // How far the letters may grow: two lines have to fit into what Android leaves, 48 dp, and 40 dp with a bar or buttons under them. The large content grows as it likes.
         val grow = if (size == Size.LARGE) Drawn.MOST else if (bar || pressed) 1.1f else 1.3f
         val last = lines.lastOrNull()
-        val say = when { last == null || !talk && size != Size.LARGE -> words; size == Size.LARGE -> if (talk && count > 1) "$count new messages" else null; else -> last.said() }
+        val say = when { size == Size.LARGE && long != null -> long; last == null || !talk && size != Size.LARGE -> words; size == Size.LARGE -> if (talk && count > 1) "$count new messages" else null; else -> last.said() }
         val counted = count > 1 && size != Size.LARGE
         // What the app itself says is never cut ("... was not sent"): it takes a second line, in the small content instead of the words. A name may end in dots.
         val on = if (Build.VERSION.SDK_INT < 31) 116 else if (size == Size.LARGE) 152 else 192
-        val two = head(this, counted, on, if (size == Size.LARGE || !talk && (presses.isEmpty() || bar)) 2 else 1, grow)
+        val two = head(this, counted, on, if (size == Size.LARGE || !talk && (presses.isEmpty() || bar || fixed && size == Size.SMALL)) 2 else 1, grow)
         show(R.id.woven_words, !say.isNullOrEmpty() && !(two && (size == Size.SMALL || size == Size.DOWN && pressed)))
         setTextViewText(R.id.woven_words, say ?: "")
         if (size != Size.LARGE) {
-            setTextViewTextSize(R.id.woven_words, TypedValue.COMPLEX_UNIT_PX, Drawn.fitted(app, say ?: "", 14f, grow, if (talk) 0 else room(on, counted)))
+            setTextViewTextSize(R.id.woven_words, TypedValue.COMPLEX_UNIT_PX, Drawn.fitted(app, say ?: "", 14f, grow, if (talk) 0 else room(on, counted), fixed))
             setTextViewTextSize(R.id.woven_count, TypedValue.COMPLEX_UNIT_PX, Drawn.fitted(app, "", 12f, grow, 0))
         }
         setInt(R.id.woven_words, "setMaxLines", if (size == Size.LARGE) (if (scale > 1.35f) 4 else 7) else if (size == Size.DOWN && !talk && presses.isEmpty() && !two) 2 else 1)
@@ -220,7 +228,7 @@ class Woven(private val app: Context, private val channel: String) : Notificatio
 
     internal fun player(all: List<Press>): RemoteViews = views(R.layout.woven_player).apply {
         head(this, false, 88 + 48 * all.size, grow = 1.3f)
-        setTextViewText(R.id.woven_words, words ?: ""); setTextViewTextSize(R.id.woven_words, TypedValue.COMPLEX_UNIT_PX, Drawn.fitted(app, "", 14f, 1.3f, 0)); show(R.id.woven_words, true)
+        setTextViewText(R.id.woven_words, words ?: ""); setTextViewTextSize(R.id.woven_words, TypedValue.COMPLEX_UNIT_PX, Drawn.fitted(app, words ?: "", 14f, 1.3f, room(88 + 48 * all.size, false), true)); show(R.id.woven_words, true)
         removeAllViews(R.id.woven_presses)
         for (x in all) addView(R.id.woven_presses, views(R.layout.woven_key).apply { setImageViewResource(R.id.woven_press, x.icon); setContentDescription(R.id.woven_press, x.word); setOnClickPendingIntent(R.id.woven_press, x.go) })
     }
@@ -262,13 +270,13 @@ object Drawn {
     private const val LETTERS = 16f
     const val MOST = 1.5f
 
-    /** The size of [usual] sp in pixels: as large as the person wants letters, but at most [grow] times, and a little smaller where that lets [words] fit into [room] dp (0: they may end in dots). */
-    fun fitted(app: Context, words: CharSequence, usual: Float, grow: Float, room: Int): Float {
+    /** The size of [usual] sp in pixels: as large as the person wants letters, but at most [grow] times, and a little smaller where that lets [words] fit into [room] dp (0: they may end in dots). Words of the app itself, [fixed], give up all that they have grown before they are cut. */
+    fun fitted(app: Context, words: CharSequence, usual: Float, grow: Float, room: Int, fixed: Boolean = false): Float {
         val m = app.resources.displayMetrics
         val size = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, usual, m).coerceAtMost(usual * grow * m.density)
         val wide = if (room == 0) 0f else TextPaint().apply { textSize = size; typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL) }.measureText(words.toString())
         val share = if (wide <= room * m.density) 1f else room * m.density / wide * 0.98f
-        return if (share >= 0.8f) size * share else size
+        return if (share >= 0.8f || fixed && size * share >= 0.8f * usual * m.density) size * share else size
     }
 
     /** A drawn title; [whole]: nothing of it had to go. */

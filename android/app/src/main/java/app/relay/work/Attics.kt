@@ -83,8 +83,7 @@ class Attics(private val app: Context, val grant: Grant, private val to: (suspen
         val full = e.attic.cloud().first()?.let { Space.nearly(it.used, it.all) } == true
         if (full == e.settings.value.atticFull) return
         e.save { it.copy(atticFull = full) }
-        val title = "Your Google Drive is nearly full"
-        if (full) app.graph.notifier.let { it.show("drive", it.base(Notifier.QUIET, title, "Under Storage and data you see what takes the room, and can keep only what you sent.", shown = title, sign = R.drawable.ic_storage)) }
+        if (full) app.graph.notifier.let { it.show("drive", it.drive()) }
     }
 
     /** Whose Drive it is and how much room is left, when Google can be asked. */
