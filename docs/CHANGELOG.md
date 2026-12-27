@@ -1,6 +1,6 @@
 # Changelog
 
-## Next
+## 1.2.0, 27 December 2026
 
 Recording calls: voice and video calls can be recorded on one's own phone, by themselves or by hand. Off as delivered. One sealed file for each call, a place "Recordings" with a player, and "Save as ordinary file". The others in the call are not told; the app and the website say that a call can be recorded.
 

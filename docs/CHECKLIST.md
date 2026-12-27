@@ -119,7 +119,7 @@ Updated with every step of the work. Three columns, because they are different t
 | Website | built by `scripts/site.py`, with pictures from the emulator; published since 25 December 2026, with the installer to download |
 | Product name | Wagtongue; on 24 December 2026 no same or similar app on Google Play or the App Store |
 | Test versions | `test-1` to `test-3` are releases with their installer |
-| Releases | 1.0.0 and 1.1.0, both 26 December 2026 |
+| Releases | 1.0.0 and 1.1.0, both 26 December 2026; 1.2.0, 27 December 2026 |
 
 ## Requirements, line by line
 
