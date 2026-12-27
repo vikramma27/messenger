@@ -128,6 +128,7 @@
         <activity
             android:name=".calls.CallActivity"
             android:exported="false"
+            android:theme="@style/App.Call"
             android:excludeFromRecents="true"
             android:launchMode="singleTask"
             android:taskAffinity=".call"

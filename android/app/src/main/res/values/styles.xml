@@ -8,6 +8,10 @@
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLayoutInDisplayCutoutMode" xmlns:tools="http://schemas.android.com/tools" tools:targetApi="27">shortEdges</item>
     </style>
+    <!-- The page of a call: until it is drawn the page one comes from stays in sight, not an empty sheet of paper between two colours. -->
+    <style name="App.Call">
+        <item name="android:windowDisablePreview">true</item>
+    </style>
     <!-- A button in a notification. -->
     <style name="Press">
         <item name="android:layout_width">0dp</item>
