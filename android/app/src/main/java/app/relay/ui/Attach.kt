@@ -17,6 +17,7 @@ import app.relay.core.FileKind
 import app.relay.core.FileRow
 import app.relay.core.Straight
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -112,14 +113,15 @@ object Attach {
 
     /**
      * How large a picture of [w] x [h] goes: [side] on its longer side. A very long one (a page of the screen taken by scrolling, a panorama) keeps
-     * [least] on its shorter side, or nobody could read it; but never more dots than the other phone opens as they are ([CLOSE]), and never longer than the format can be.
+     * [least] on its shorter side, or nobody could read it; but never more dots than the other phone opens as they are ([CLOSE]), and never
+     * longer than [LONGEST]: version 1.1.0 draws a picture in one piece, and on Android 8 most graphics chips take no more than that at once; the page stayed blank.
      */
     internal fun fit(w: Int, h: Int, side: Int, least: Int = 0): Pair<Int, Int> {
         val long = maxOf(w, h).toDouble(); val short = minOf(w, h).toDouble()
         val k = minOf(1.0, maxOf(side / long, minOf(least / short, LONGEST / long, kotlin.math.sqrt(CLOSE / (long * short)))))
         return (w * k).toInt().coerceAtLeast(1) to (h * k).toInt().coerceAtLeast(1)
     }
-    private const val LONGEST = 16_383
+    private const val LONGEST = 8_192
 
     private const val WEBP = "image/webp"
     /**
@@ -152,18 +154,24 @@ object Attach {
 
     /**
      * Found out with a few small pieces at the size they go in: opening a photo of 50 megapixels twice only to name a number would take longer than
-     * sending it, and a copy made small has lost the fine grain that takes most of the room.
+     * sending it, and a copy made small has lost the fine grain that takes most of the room. A page of the screen is made as a whole, just as it goes: its letters stand
+     * here and nothing there, so pieces say little about it, and it is no larger than a screen.
      */
     suspend fun weigh(c: Context, p: Picked): Weight? = withContext(Dispatchers.IO) {
         runCatching {
             fun open() = c.contentResolver.openInputStream(p.uri) ?: throw FileNotFoundException("no file")
-            val whole = bounds(::open) ?: throw IOException("not an image"); val exact = p.mime in SCREENS
+            val whole = bounds(::open) ?: throw IOException("not an image")
+            fun fits(hd: Boolean) = fit(whole.first, whole.second, side(hd), least(hd))
+            if (p.mime in SCREENS) {
+                suspend fun made(hd: Boolean) = paper(bitmap(c, p.uri, side(hd), least(hd)))
+                val b = made(false); val usual = pressed(b, false, true).size.toLong(); ensureActive()
+                return@runCatching Weight(usual, pressed(if (fits(true) == fits(false)) b else made(true), true, true).size.toLong())
+            }
             suspend fun of(hd: Boolean): Long {
-                val (w, h) = fit(whole.first, whole.second, side(hd), least(hd)); val dots = w.toLong() * h
+                val (w, h) = fits(hd); val dots = w.toLong() * h
                 val some = if (dots > SMALL) pieces(::open, w, h) else emptyList()
                 val all = some.ifEmpty { listOf(bitmap(c, p.uri, minOf(1024, side(hd)))) }.map(::paper)
-                val most = if (exact && w == whole.first && p.size > 0) p.size else Long.MAX_VALUE // kept to the dot it never takes more than it does now
-                return minOf(most, all.sumOf { pressed(it, hd, exact).size.toLong() } * dots / all.sumOf { it.width.toLong() * it.height })
+                return all.sumOf { pressed(it, hd).size.toLong() } * dots / all.sumOf { it.width.toLong() * it.height }
             }
             Weight(of(false), of(true))
         }.getOrNull()

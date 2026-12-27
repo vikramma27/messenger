@@ -30,6 +30,10 @@ Calls on a weak line: the voice goes first. The picture gets smaller in steps, r
 
 Repaired: a call that sometimes did not connect, because an address found late was never told to the other phone; a call that ended when a second phone of the same person was idle; whoever leaves the call of a group and calls again at once comes back into the same call.
 
+Gallery: photos and videos are chosen in the app itself, woven between threads, with albums, in one's own order, and a large look when one is held. The address book for giving a number to somebody opens in the app, too. Whoever does not allow it, or prefers it, gets Android's own windows. Photos and videos that arrive can be copied to the phone's gallery: for all chats or for one, off as delivered.
+
+Large look: a long page stands between the bars and comes to the width of the screen with two taps; pictures that move do so there, too; "Reply" answers a photo from there. The writing field says that a photo is answered, with its small picture.
+
 Repaired: an answer to a photo or video to be seen once carried its small picture along, and there it stayed. None is made any more, and those kept so far are taken away.
 
 Calls of two: when no direct way exists, a relay passes the encrypted call on. Two free ones, no card; the service hands out short-lived access.

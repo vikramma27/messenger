@@ -107,7 +107,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 private class Start(val fresh: Int, val index: Int, val draft: String, val first: String?, val names: String = "", val top: Long = 0)
 
 @Composable
-fun Conversation(chat: String, jump: String?, embedded: Boolean = false, write: Boolean = false, /** The words by which [jump] was found: the chat opens with them marked. */ find: String? = null) = key(chat) {
+fun Conversation(chat: String, jump: String?, embedded: Boolean = false, write: Boolean = false, /** The words by which [jump] was found: the chat opens with them marked. */ find: String? = null, reply: String? = null) = key(chat) {
     val a = LocalActs.current
     val start by produceState<Start?>(null) {
         value = a.engine.tx {
@@ -120,12 +120,12 @@ fun Conversation(chat: String, jump: String?, embedded: Boolean = false, write: 
     val item by remember { a.dao.chatFlow(chat) }.collectAsStateWithLifecycle(null)
     val s = start
     val x = item
-    if (s == null || x == null) Column(Modifier.fillMaxSize()) { if (!embedded) TopBar("", LocalNav.current::back) } else Dyed(chat) { Open(x, s, jump, embedded, write, find) }
+    if (s == null || x == null) Column(Modifier.fillMaxSize()) { if (!embedded) TopBar("", LocalNav.current::back) } else Dyed(chat) { Open(x, s, jump, embedded, write, find, reply) }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, write: Boolean = false, find: String? = null) {
+private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, write: Boolean = false, find: String? = null, reply: String? = null) {
     val a = LocalActs.current
     val nav = LocalNav.current
     val c = Ui.c
@@ -264,7 +264,10 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
     } }
     val bells = remember { if (self) a.dao.bellsFlow(chat).map { l -> l.associate { it.message!! to it.at } } else flowOf(emptyMap()) }.collectAsStateWithLifecycle(emptyMap())
     var begun by rememberSaveable { mutableStateOf(false) } // once: not on the way back from another page
-    LaunchedEffect(Unit) { if (write && !begun && w.edit == null) runCatching { w.focus.requestFocus() }; begun = true }
+    LaunchedEffect(Unit) {
+        if (reply != null && !begun && w.edit == null) a.engine.tx { message(reply) }?.takeIf { !it.deleted }?.let { w.reply = it } // begun in the large look of a picture
+        if ((write || reply != null) && !begun && w.edit == null) runCatching { w.focus.requestFocus() }; begun = true
+    }
     fun openFile(m: MessageItem, f: FileRow) {
         when {
             f.once && m.message.mine -> Unit
@@ -381,7 +384,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
 
 private const val SWING = 6f
 
-private fun writable(x: ChatItem) = !x.chat.left && (x.chat.kind != ChatKind.DIRECT || x.contact?.bond == Bond.FRIEND)
+internal fun writable(x: ChatItem) = !x.chat.left && (x.chat.kind != ChatKind.DIRECT || x.contact?.bond == Bond.FRIEND)
 
 @Composable
 private fun TalkBar(x: ChatItem, notes: Int, members: List<Contact>, me: String, call: (String, Boolean) -> Unit, onSearch: () -> Unit, onDate: () -> Unit) {

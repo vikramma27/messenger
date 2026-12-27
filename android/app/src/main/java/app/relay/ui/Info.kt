@@ -293,6 +293,9 @@ private fun ChatSettings(x: ChatItem, mayTimer: Boolean) {
     var timer by remember { mutableStateOf(false) }
     var mute by remember { mutableStateOf(false) }
     var code by remember { mutableStateOf(false) }
+    var copies by remember { mutableStateOf(false) }
+    fun save(to: Long?) = a.run { engine.save { it.copy(saveChats = if (to == null) it.saveChats - x.chat.id else it.saveChats + (x.chat.id to to)) } }
+    val copy = app.relay.work.rememberMayCopy { save(a.engine.now()) }
     val muted = x.chat.mutedUntil > now
     Section("This chat")
     Column(Modifier.padding(horizontal = 20.dp)) { Swatches(LocalLooks.current.dye(x.chat.id), "Colour on your devices") { n -> a.run { chats.change(x.chat.id) { it.copy(dye = n) } } } }
@@ -304,6 +307,9 @@ private fun ChatSettings(x: ChatItem, mayTimer: Boolean) {
         Line()
         Item("Sound", if (x.chat.tone.isEmpty()) "The same as all chats" else app.relay.work.Tone.title(c, x.chat.tone, false), R.drawable.ic_music_note, end = { Glyph(R.drawable.ic_chevron_right, tint = Ui.c.text3) }) { nav.go(Page.Sounds(CHAT_SOUND + x.chat.id)) }
         Line()
+        val set by a.engine.settings.collectAsStateWithLifecycle(); val own = set.saveChats[x.chat.id]
+        Item("Save to the phone's gallery", if (own == null) "As for all chats: " + (if (app.relay.work.Copies.since(set, x.chat.id, x.chat.locked) > 0) "on" else "off") else if (own > 0) "On" else "Off", R.drawable.ic_save) { copies = true }
+        Line()
         Toggle("Lock this chat", "Hidden from the list, from notifications and from screenshots. It opens with whatever locks the app, or with the phone's lock.", x.chat.locked, icon = R.drawable.ic_fingerprint) { on ->
             if (host == null || host.canLock()) { if (host == null) a.run { chats.change(x.chat.id) { it.copy(locked = on) } } else host.confirm(if (on) "Lock this chat" else "Unlock this chat") { a.run { chats.change(x.chat.id) { it.copy(locked = on) } } } }
             else if (on) code = true else a.run { chats.change(x.chat.id) { it.copy(locked = false) } }
@@ -312,6 +318,14 @@ private fun ChatSettings(x: ChatItem, mayTimer: Boolean) {
     if (x.chat.kind != ChatKind.SELF) { Section("Calls"); Card { RecordItem(x.chat.id); Line(); Item("Recordings", "Calls you have recorded with ${if (x.chat.kind == ChatKind.GROUP) "this group" else "them"}", R.drawable.ic_record, end = { Glyph(R.drawable.ic_chevron_right, tint = Ui.c.text3) }) { nav.go(Page.Recordings(x.chat.id)) } } }
     if (code) CodeFirst({ code = false }) { code = false; a.run { chats.change(x.chat.id) { it.copy(locked = true, pinned = 0) } } }
     if (mute) MuteSheet({ mute = false }) { t -> a.run { chats.change(x.chat.id) { it.copy(mutedUntil = t) } } }
+    if (copies) Sheet({ copies = false }) {
+        val set by a.engine.settings.collectAsStateWithLifecycle(); val own = set.saveChats[x.chat.id]
+        Say("Save to the phone's gallery", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+        Say("Photos and videos you receive here from now on are copied there. Other apps can read the copies, and they stay when a message is deleted. Never what can be viewed once or disappears.", Type.bodySmall, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
+        Choice("As for all chats", null, own == null) { copies = false; save(null) }
+        Choice("On", null, own != null && own > 0) { copies = false; copy() }
+        Choice("Off", null, own == 0L) { copies = false; save(0) }
+    }
     if (timer) Sheet({ timer = false }) {
         Say("Disappearing messages", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
         Say("New messages vanish from every phone this long after they were read. Somebody can still photograph a screen.", Type.bodySmall, Modifier.padding(horizontal = 20.dp), Ui.c.text2)

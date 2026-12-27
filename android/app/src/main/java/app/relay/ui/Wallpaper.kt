@@ -3,9 +3,6 @@ package app.relay.ui
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -307,9 +304,9 @@ fun WallpaperSheet(chat: String?, onClose: () -> Unit) {
     var night by remember { mutableStateOf(dark) }
     val kept by produceState<Bitmap?>(null) { value = walls.choice.value[key]?.takeIf { it.weave == Wallcloth.PHOTO }?.let { walls.photo(key) } ?: if (chat != null && walls.choice.value[key] == null) walls.choice.value[""]?.takeIf { it.weave == Wallcloth.PHOTO }?.let { walls.photo("") } else null }
     val photo = fresh ?: kept
-    val lock = a.graph.lock
-    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { u -> lock.returned(u != null); if (u != null) scope.launch { walls.take(u)?.let { fresh = it; pick = Wallcloth.PHOTO } ?: a.say("This picture cannot be opened.") } }
+    val gallery = rememberGallery { u -> scope.launch { walls.take(u.first())?.let { fresh = it; pick = Wallcloth.PHOTO } ?: a.say("This picture cannot be opened.") } }
     val dye = if (chat != null) dyeOf(chat) else Ui.dye
+    if (gallery.front) return // it lies in a window of its own; this one is there again after it
     Sheet(onClose) {
         Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp)) {
             Say("Wallpaper", Type.headline)
@@ -321,7 +318,7 @@ fun WallpaperSheet(chat: String?, onClose: () -> Unit) {
             }
         }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 12.dp), Arrangement.spacedBy(6.dp)) {
-            Wallcloth.entries.forEach { w -> Swatch(w, w == pick) { if (w == Wallcloth.PHOTO) { lock.trip(); gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) } else pick = w } }
+            Wallcloth.entries.forEach { w -> Swatch(w, w == pick) { if (w == Wallcloth.PHOTO) gallery.open() else pick = w } }
         }
         Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(4.dp)) {
             Button(if (chat != null) "Set for this chat" else "Set for all chats", Modifier.fillMaxWidth(), enabled = pick != Wallcloth.PHOTO || photo != null) {

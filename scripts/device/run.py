@@ -37,6 +37,7 @@ if own: print('ended by Android 8.0 itself:', own, 'of', falls)
 if own and own == falls: c = []
 slow = emu.stuck(e2e.A)
 print('stuck:', len(slow)); print('\n'.join(slow[:110]))
+emu.strangers()
 print('crashes:', len(c)); print('\n'.join(c[:30]))
 if c: # the lines that name the reason do not carry the name of the app: everything, and what was said just before
     whole = adb('logcat', '-d', '-b', 'crash').splitlines(); print('\n'.join('! ' + l for l in whole[:90]))
