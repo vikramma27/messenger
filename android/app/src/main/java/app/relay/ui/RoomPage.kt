@@ -1,5 +1,7 @@
 package app.relay.ui
 
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
@@ -174,9 +176,12 @@ private fun tidy(a: Acts) {
 }
 private fun copyNow(a: Acts) { a.graph.scope.launch { try { a.graph.attics.now(a.engine) } catch (x: CancellationException) { throw x } catch (_: Exception) { /* the page of the copy says what is wrong */ } } }
 
-/** Colours side by side on one thread, each as long as its share; dashed for what is [free]. The rows below say it in words. */
+/**
+ * Colours side by side on one thread, each as long as its share; dashed for what is [free]. The rows below say it in words. [endless]: far more is
+ * free than the thread is long. It runs on to the edge of the page and fades there, so nobody takes it for a length.
+ */
 @Composable
-private fun Ribbon(parts: List<Pair<Color, Long>>, free: Long = 0) {
+private fun Ribbon(parts: List<Pair<Color, Long>>, free: Long = 0, endless: Boolean = false) {
     val c = Ui.c
     Canvas(Modifier.fillMaxWidth().padding(horizontal = 24.dp).height(40.dp).clearAndSetSemantics {}) {
         val y = size.height * 0.6f; val w = 7.dp.toPx(); val own = parts.filter { it.second > 0 }
@@ -190,7 +195,8 @@ private fun Ribbon(parts: List<Pair<Color, Long>>, free: Long = 0) {
             val to = if (last) size.width - w / 2 else (x + maxOf(least, wide * n / all)).coerceAtMost(size.width - w / 2)
             thread(Offset(x, y), Offset(maxOf(x, to), y), color, w); x = to + gap
         }
-        if (free > 0 && x < size.width) thread(Offset(x, y), Offset(size.width, y), c.lineStrong, 2.dp.toPx(), effect = future())
+        if (endless) { val edge = size.width + 24.dp.toPx(); drawLine(Brush.horizontalGradient(listOf(c.lineStrong, c.lineStrong.copy(alpha = 0f)), edge - 56.dp.toPx(), edge), Offset(x, y), Offset(edge, y), 2.dp.toPx(), StrokeCap.Round, future()) }
+        else if (free > 0 && x < size.width) thread(Offset(x, y), Offset(size.width, y), c.lineStrong, 2.dp.toPx(), effect = future())
     }
 }
 
@@ -203,8 +209,8 @@ private fun PhoneRibbon(go: Long) {
     val free = remember(files) { phoneFree(c) } ?: 0L
     val goes by androidx.compose.animation.core.animateFloatAsState(go.toFloat(), if (Ui.still) androidx.compose.animation.core.snap() else androidx.compose.animation.core.tween(300), label = "goes")
     val ink = Ui.c.ink; val rest = Ui.c.text3; val soft = Ui.c.lineStrong; val bg = Ui.c.surface; val stay = (files - go).coerceAtLeast(0)
-    // The free part has no end on most phones: it is shown shorter than it is, and its number is said.
-    Ribbon(listOf(rest to (files - goes.toLong()).coerceAtLeast(0), ink to goes.toLong()), minOf(free, files).coerceAtLeast(1))
+    // On most phones far more is free than these files need: then its thread has no end here, and its number is said. Where little is left, it is as long as its share.
+    Ribbon(listOf(rest to (files - goes.toLong()).coerceAtLeast(0), ink to goes.toLong()), minOf(free, files).coerceAtLeast(1), endless = free > files)
     FlowRow(Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp).semantics(mergeDescendants = true) { }, Arrangement.spacedBy(18.dp)) {
         @Composable fun one(words: String, mark: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit) = Row(Modifier.heightIn(min = 26.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { Canvas(Modifier.size(12.dp)) { mark() }; Say(words, Type.bodySmall) }
         one("Stays ${size(c, stay)}") { knot(center, rest, bg, 5.dp.toPx(), ring = 0f) }

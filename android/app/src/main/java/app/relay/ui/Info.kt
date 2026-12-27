@@ -478,7 +478,7 @@ fun MessageInfoPage(guid: String) {
             if (people.size > 1) {
                 val large = people.size >= Engine.SMALL_GROUP
                 val readers = people.filter { (by[it]?.read ?: 0) > 0 }.sortedByDescending { by[it]!!.read }
-                Say("${readers.size} of ${people.size} ${if (readers.size == 1) "has" else "have"} read it", Type.title, Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 6.dp).semantics { heading() })
+                Say("${readers.size} of ${people.size} read it", Type.title, Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 6.dp).semantics { heading() })
                 Measured(readers.size / people.size.toFloat(), Modifier.padding(horizontal = 20.dp), tied = readers.isNotEmpty())
                 if (readers.isNotEmpty()) Coming(readers[0], Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
                     FaceThread(readers.take(40).map { OnThread(it, names[it]?.shown ?: "Somebody", names[it]?.avatar) }, Ui.dye.solid, said = "Read last by " + readers.take(3).joinToString(", ") { names[it]?.shown ?: "Somebody" })

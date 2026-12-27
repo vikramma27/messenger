@@ -79,18 +79,23 @@ internal fun PlacePage(attics: Attics, typed: Way?, google: Boolean, now: String
     var wrong by remember { mutableStateOf<String?>(null) }
     /** On which side the thread came loose: here, when nothing left this phone, or there. */
     var loose by remember { mutableStateOf(Loose.THERE) }
+    val scroll = rememberScrollState()
     val app = stringResource(R.string.app_name); val all = remember(app) { known(app) }
     val at = all.firstOrNull { it.place == place }
-    fun choose(p: String?) { place = p; address = ""; user = ""; if (p != null && p == typed?.place) { address = typed.address; user = typed.user }; word = ""; seen = false; good = null; wrong = null }
+    fun choose(p: String?) { place = p; address = ""; user = ""; if (p != null && p == typed?.place) { address = typed.address; user = typed.user }; word = ""; seen = false; good = null; wrong = null; scope.launch { scroll.scrollTo(0) } }
+    val there = at?.name() ?: "a cloud"
     val back = { if (busy) Unit else if (at == null || at.place == typed?.place) onClose() else choose(null) }
     BackHandler(onBack = back)
-    val scroll = rememberScrollState(); val still = Ui.still; val focus = LocalFocusManager.current
+    val still = Ui.still; val focus = LocalFocusManager.current
     // The answer, and the button that goes on, stand fast at the foot; the page turns to the picture, where the thread is tied or has come loose.
     LaunchedEffect(busy, good, wrong) { if (busy || good != null || wrong != null) { withFrameNanos { }; if (still) scroll.scrollTo(0) else scroll.animateScrollTo(0) } }
     val typing = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     Column(Modifier.fillMaxSize().imePadding()) {
         TopBar(at?.title ?: "Choose a cloud", back)
         Column(Modifier.weight(1f).fillMaxWidth().fades(scroll).verticalScroll(scroll).oneColumn().padding(horizontal = 16.dp, vertical = 8.dp).then(if (at == null) Modifier.safeBottom() else Modifier), Arrangement.spacedBy(14.dp)) {
+            // The picture stays while a place is chosen; only the words below it change. While the keyboard is open, its room belongs to what is typed.
+            if (!typing) TwinCloth(0f, moving = busy, on = good != null, loose = if (wrong != null) loose else null, tied = good != null,
+                said = when { busy -> "This phone asks at $there"; good != null -> "This phone and $there are connected"; wrong != null -> "This phone and $there are not connected"; else -> "This phone, and an empty place in $there" }, side = if (lowScreen()) 48.dp else 72.dp, high = if (lowScreen()) 88.dp else 132.dp)
             if (at == null) {
                 Say("Your copy can lie at any of these. You need an account there. If you have none, open one on their own page first.", Type.body, Modifier.padding(4.dp), Ui.c.text2)
                 Card(out = 0.dp) {
@@ -102,9 +107,6 @@ internal fun PlacePage(attics: Attics, typed: Way?, google: Boolean, now: String
             }
             fun changed() { good = null; wrong = null }
             val plainText = KeyboardOptions(KeyboardCapitalization.None, false, KeyboardType.Uri)
-            // While the keyboard is open, its room belongs to what is typed.
-            if (!typing) TwinCloth(0f, moving = busy, on = good != null, loose = if (wrong != null) loose else null, tied = good != null,
-                said = when { busy -> "This phone asks at ${at.name()}"; good != null -> "This phone and ${at.name()} are connected"; wrong != null -> "This phone and ${at.name()} are not connected"; else -> "This phone, and an empty place in ${at.name()}" }, side = if (lowScreen()) 48.dp else 72.dp, high = if (lowScreen()) 88.dp else 132.dp)
             Private()
             Column(Modifier.padding(horizontal = 4.dp)) {
                 // A step is done when its fields are filled; one that is done elsewhere, when the password that came of it is here.

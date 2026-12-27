@@ -1,5 +1,9 @@
 package app.relay
 
+import app.relay.ui.readQr
+import com.google.zxing.RGBLuminanceSource
+import org.robolectric.shadow.api.Shadow
+import org.robolectric.shadows.ShadowBiometricManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -102,11 +106,13 @@ class NineOwnTest {
     }
     private fun contact(): Phone = other ?: rule.work { relay.join("Contact", "contact_one").also { befriend(bench.phone, it) } }.also { other = it }
     private fun go(p: Page) { rule.runOnUiThread { nav.home(); nav.go(p) }; rule.waitForIdle() }
+    /** Stands in the names of the pictures that show the usual phone with the largest letters. */
+    private var large = ""
     private fun night(on: Boolean) = rule.work { e.save { it.copy(theme = if (on) Theme.DARK else Theme.LIGHT) } }
     /** Nothing on the page is without a name, too small, broken or cut. */
     private fun sound(name: String) { assertEquals("on $name", emptyList<String>(), rule.stumbles()); assertEquals("on $name", emptyList<String>(), rule.crooked()) }
     private fun both(name: String, vararg says: String) {
-        for (dark in listOf(false, true)) { night(dark); says.forEach { rule.see(it) }; rule.shot("nine-$name-${if (dark) "dark" else "light"}") }
+        for (dark in listOf(false, true)) { night(dark); says.forEach { rule.see(it) }; rule.shot("nine-$name$large-${if (dark) "dark" else "light"}") }
         sound(name); night(false)
     }
     private fun small(name: String, vararg says: String) { night(true); says.forEach { rule.see(it) }; rule.shot("nine-$name-small"); sound(name); night(false) }
@@ -139,8 +145,8 @@ class NineOwnTest {
     // ---- B7
 
     private fun place(tiny: Boolean) {
-        graph.google.possible = false; begin(); go(Page.Backup); rule.tap("Use a cloud"); rule.see("Koofr"); if (!tiny) both("place-list", "InfiniCLOUD")
-        rule.tap("Koofr"); if (tiny) small("place-koofr") else both("place-koofr", "Make a new password for apps there")
+        graph.google.possible = false; begin(); go(Page.Backup); rule.tap("Use a cloud"); rule.see("an empty place in a cloud"); if (tiny) small("place-list", "InfiniCLOUD") else both("place-list", "InfiniCLOUD"); inSight("Koofr"); if (large.isNotEmpty()) return
+        rule.tap("Koofr"); rule.see("an empty place in Koofr"); if (tiny) small("place-koofr") else both("place-koofr", "Make a new password for apps there")
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; rule.waitForIdle(); rule.tap("Another cloud")
         rule.write("Address", "${far.base()}/my%20files"); rule.write("User name", "local_user")
         rule.keyboard(if (tiny) 240 else 300); rule.write("Password", "not this one"); assertTrue("the field stands above the keyboard", rule.whole("Password")); rule.shot("nine-place-typed-${if (tiny) "small" else "light"}"); rule.keyboard(0)
@@ -151,6 +157,7 @@ class NineOwnTest {
     }
     @Test fun aPlaceOfOnesOwn() = place(false)
     @Test @Config(qualifiers = "w320dp-h568dp-xhdpi", fontScale = 2f) fun aPlaceOfOnesOwnSmall() = place(true)
+    @Test @Config(fontScale = 2f) fun aPlaceOfOnesOwnLarge() { large = "-large"; place(false) }
 
     // ---- B6
 
@@ -176,10 +183,15 @@ class NineOwnTest {
         val steps = listOf(Straight.Now(Step.WIFI, b.id), Straight.Now(Step.THEIR_HOLD, b.id), Straight.Now(Step.NO_WAY, b.id), Straight.Now(Step.GETS, b.id, 700_000, 1_500_000, 90_000))
         rule.runOnUiThread { nav.talk(b.id) }; rule.see("Message")
         rule.runOnUiThread { e.straight.now.value = all.zip(steps).associate { (g, n) -> e.dao.files(g).single().id to n } }; rule.see("No way to the other phone")
-        if (tiny) { small("far"); rule.tap("No way to the other phone"); small("far-sheet", "This phone") } else { both("far", "Waits for Wi-Fi", "46 %"); rule.tap("No way to the other phone"); both("far-sheet", "This phone") }
+        if (tiny) { small("far"); rule.tap("No way to the other phone"); small("far-sheet", "This phone") } else if (large.isNotEmpty()) both("far", "46 %") else { both("far", "Waits for Wi-Fi", "46 %"); rule.tap("No way to the other phone"); both("far-sheet", "This phone") }
     }
     @Test fun aLargeFileOnItsWay() = straight(false)
     @Test @Config(qualifiers = "w320dp-h568dp-xhdpi", fontScale = 1.5f) fun aLargeFileOnItsWaySmall() = straight(true)
+    @Test @Config(fontScale = 2f) fun aLargeFileOnItsWayLarge() { large = "-large"; straight(false) }
+    @Test @Config(qualifiers = "w320dp-h568dp-xhdpi") fun whenTheyWereHereLast() {
+        begin(friend = true); val b = other!!; rule.work { e.tx { put(contact(b.id)!!.copy(seenAt = e.now() - 60_000)) }; e.live.value = emptyMap() }
+        rule.runOnUiThread { nav.talk(b.id) }; rule.see("Message"); rule.see("Last here"); small("head")
+    }
 
     @Test fun theThreeGapsAreToldApart() {
         val f = FileRow(1, "m", FileKind.FILE, "a/b", 200, key = "", state = FileState.READY)
@@ -196,23 +208,24 @@ class NineOwnTest {
     private fun details(tiny: Boolean) {
         begin(friend = true); val b = other!!
         val m = rule.work { val g = e.chats.send(b.id, "The wind is right at five. Bring the long line, and something warm for afterwards."); until("arrived") { e.dao.message(g)!!.state == 2 }; g }
-        go(Page.MessageInfo(m)); if (tiny) small("details") else both("details", "Sent", "Delivered", "Not yet")
-        rule.work { e.tx { message(m)?.let { update(it.copy(timer = 86_400, expiresAt = e.now() + 80_000_000)) } } }; if (tiny) small("details-goes", "Disappears") else both("details-goes", "Disappears")
+        if (large.isEmpty()) { go(Page.MessageInfo(m)); if (tiny) small("details") else both("details", "Sent", "Delivered", "Not yet")
+        rule.work { e.tx { message(m)?.let { update(it.copy(timer = 86_400, expiresAt = e.now() + 80_000_000)) } } }; if (tiny) small("details-goes", "Disappears") else both("details-goes", "Disappears") }
         // A group of a hundred people.
         val g = rule.work { e.chats.createGroup("Kites over the lake", listOf(b.id)) }; fun id(i: Int) = "guest-$i-".padEnd(26, 'x')
         rule.work { e.tx { for (i in 1..98) { put(Contact(id(i), "Guest $i", "guest_$i", bond = Bond.FRIEND)); put(Member(g, id(i), false)) } } }
         val w = rule.work { e.chats.send(g, "The wind is right at five.") }; rule.work { e.tx { message(w)?.let { update(it.copy(state = 1)) } } }; go(Page.MessageInfo(w)); if (tiny) small("group-none", "0 of 99") else both("group-none", "0 of 99")
-        rule.work { e.tx { for (i in 1..31) put(Receipt(w, id(i), 0, e.now() - i * 60_000L)) } }; if (tiny) small("group", "31 of 99 have read it") else both("group", "31 of 99 have read it", "Whoever has switched off read receipts")
+        rule.work { e.tx { for (i in 1..31) put(Receipt(w, id(i), 0, e.now() - i * 60_000L)) } }; if (tiny) small("group", "31 of 99 read it") else { both("group", "31 of 99 read it"); if (large.isEmpty()) rule.see("Whoever has switched off read receipts") }
     }
     @Test fun whatHappenedToAMessage() = details(false)
     @Test @Config(qualifiers = "w320dp-h568dp-xhdpi", fontScale = 2f) fun whatHappenedToAMessageSmall() = details(true)
+    @Test @Config(fontScale = 2f) fun whatHappenedToAMessageLarge() { large = "-large"; details(false) }
 
     // ---- B3
 
     /** Sent so long ago. The service gives it its time when it arrives there, so that is waited for. */
     private suspend fun aged(g: String, ms: Long) { until("it has gone") { e.dao.message(g)!!.state != 0 }; e.tx { message(g)?.let { update(it.copy(at = e.now() - ms)) } } }
 
-    @Test fun theMonthsOfAGallery() {
+    private fun months(tiny: Boolean) {
         begin(); val month = 31 * Engine.DAY
         rule.work {
             listOf(Color.WHITE to Color.LTGRAY, Color.BLACK to Color.DKGRAY, 0xFF2E6F95.toInt() to Color.WHITE, 0xFFB85C38.toInt() to Color.BLACK, 0xFFE8E2D0.toInt() to 0xFF5B7F5B.toInt(), Color.WHITE to Color.RED, 0xFF101418.toInt() to Color.YELLOW, 0xFFF3D3BD.toInt() to Color.BLUE).forEachIndexed { i, (x, y) ->
@@ -220,8 +233,10 @@ class NineOwnTest {
             }
             repeat(4) { i -> val g = e.chats.send(me, "", listOf(e.media.prepare(FileKind.FILE, "application/pdf", "Paper ${i + 1}.pdf") { it.write(ByteArray(30_000)) })); aged(g, i / 2 * month) }
         }
-        go(Page.Gallery(me)); rule.waitForIdle(); Thread.sleep(500); both("gallery"); rule.tap("Documents"); both("gallery-documents", "Paper 4.pdf")
+        go(Page.Gallery(me)); rule.waitForIdle(); Thread.sleep(500); if (tiny) small("gallery") else both("gallery"); rule.tap("Documents"); if (tiny) small("gallery-documents", "Paper 1.pdf") else both("gallery-documents", "Paper 4.pdf")
     }
+    @Test fun theMonthsOfAGallery() = months(false)
+    @Test @Config(qualifiers = "w320dp-h568dp-xhdpi", fontScale = 2f) fun theMonthsOfAGallerySmall() = months(true)
 
     // ---- B4
 
@@ -261,6 +276,19 @@ class NineOwnTest {
     }
     @Test fun theDevices() = devices(false)
     @Test @Config(qualifiers = "w320dp-h568dp-xhdpi", fontScale = 2f) fun theDevicesSmall() = devices(true)
+    /** By night: the code, the same digits on both phones, and the knot of the two threads after it. */
+    private fun linking(name: String) {
+        shadowOf(bench.getSystemService(android.app.KeyguardManager::class.java)).setIsDeviceSecure(false); Shadow.extract<ShadowBiometricManager>(bench.getSystemService(android.hardware.biometrics.BiometricManager::class.java)).setCanAuthenticate(false)
+        begin(); night(true); go(Page.Devices); rule.tap("Link a device"); rule.see("Code for linking a device"); rule.shot("nine-linking-code-$name")
+        val b = BitmapFactory.decodeFile("build/shots/nine-linking-code-$name.png"); val px = IntArray(b.width * b.height); b.getPixels(px, 0, b.width, 0, 0, b.width, b.height)
+        val code = Accounts.LinkCode.parse(readQr(RGBLuminanceSource(b.width, b.height, px))!!, BuildConfig.SCHEME)!!; var digits = ""; val fresh = Phone("New phone").also { other = it }
+        kotlin.concurrent.thread(isDaemon = true) { runCatching { kotlinx.coroutines.runBlocking { fresh.e.account.link(code) { digits = it } } } }
+        rule.see("show the same digits?"); rule.holds("the new phone has its digits") { digits.isNotEmpty() }; rule.see(digits.chunked(3).joinToString(" ")); rule.shot("nine-linking-digits-$name"); inSight("They match"); inSight("Stop"); sound("linking")
+        rule.tap("Stop"); rule.see("This phone"); quiet(); moving()
+        rule.runOnUiThread { nav.met = Met(me, "check", "Local User", "Galaxy Tab S9") }; for (i in 1..3) { pass(if (i == 2) 400 else 300); look("linked-$name-$i") }
+    }
+    @Test fun aSecondPhoneByNight() = linking("dark")
+    @Test @Config(qualifiers = "w320dp-h568dp-xhdpi", fontScale = 2f) fun aSecondPhoneByNightSmall() = linking("small")
     @Test fun whatADeviceIs() = assertEquals(listOf(Gadget.PHONE, Gadget.TABLET, Gadget.TABLET, Gadget.COMPUTER, Gadget.PHONE, Gadget.OTHER), listOf("Pixel 9", "Galaxy Tab S9", "iPad", "Linux laptop", "SM-S921B", "Desk by the window").map(::gadget))
 
     // ---- B10
@@ -300,11 +328,12 @@ class NineOwnTest {
         go(Page.Settings("storage")); rule.see("Large files"); if (!tiny) both("storage"); rule.tap("Free up now"); rule.see("Take 12 files off")
         if (tiny) small("room-all") else both("room-all", "Stays ", "Goes ", "Free "); inSight("Take 12 files off")
         fun off(i: Int) { rule.onAllNodes(hasScrollToNodeAction()).onLast().performScrollToNode(hasText("Film $i.mp4")); rule.tap("Film $i.mp4") }
-        off(12); if (tiny) rule.shot("nine-room-list-small"); off(11); rule.see("Take 10 files off"); rule.shot("nine-room-some-${if (tiny) "small" else "light"}")
-        if (!tiny) { for (i in 10 downTo 1) off(i); rule.see("Nothing goes"); rule.shot("nine-room-none-light") }
+        off(12); if (tiny) rule.shot("nine-room-list-small"); off(11); rule.see("Take 10 files off"); rule.shot("nine-room-some$large-${if (tiny) "small" else "light"}")
+        if (!tiny && large.isEmpty()) { for (i in 10 downTo 1) off(i); rule.see("Nothing goes"); rule.shot("nine-room-none-light"); night(true); rule.see("Nothing goes"); rule.shot("nine-room-none-dark") }
     }
     @Test fun whatCouldGoNow() = room(false)
     @Test @Config(qualifiers = "w320dp-h568dp-xhdpi", fontScale = 2f) fun whatCouldGoNowSmall() = room(true)
+    @Test @Config(fontScale = 2f) fun whatCouldGoNowLarge() { large = "-large"; room(false) }
 
     // ---- B15
 
@@ -322,6 +351,7 @@ class NineOwnTest {
     // ---- B16
 
     @Test fun theThreeReels() { begin(); go(Page.Settings("recording")); both("reels", "Every call", "Only chosen people") }
+    @Test @Config(qualifiers = "w320dp-h568dp-xhdpi", fontScale = 2f) fun theThreeReelsSmall() { begin(); go(Page.Settings("recording")); small("reels", "Every call"); night(true); to("Only chosen people"); rule.shot("nine-reels-small-end") }
 
     // ---- what moves, and that it comes to rest
 

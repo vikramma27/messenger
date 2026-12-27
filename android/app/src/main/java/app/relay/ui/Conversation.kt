@@ -1,5 +1,8 @@
 package app.relay.ui
 
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.platform.LocalDensity
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
@@ -383,6 +386,8 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
 }
 
 private const val SWING = 6f
+/** How the line under a name begins for somebody who is not here now. */
+private const val LAST_HERE = "Last here "
 
 internal fun writable(x: ChatItem) = !x.chat.left && (x.chat.kind != ChatKind.DIRECT || x.contact?.bond == Bond.FRIEND)
 
@@ -406,7 +411,9 @@ private fun TalkBar(x: ChatItem, notes: Int, members: List<Contact>, me: String,
         else -> (if (s.presence) seen(context, x.contact ?: Contact(""), live[x.chat.id]?.online == true) else "").replaceFirstChar(Char::uppercase).ifEmpty { "Encrypted" }
     }
     val width = LocalConfiguration.current.screenWidthDp
-    var cut by remember(status, width) { mutableStateOf(false) } // then only how many there are, instead of half a word
+    var cut by remember(status, width) { mutableStateOf(false) } // then only how many there are, instead of half a word; and of "Last here at 5:41 PM" the time, which is what one looks for
+    val gone = status.startsWith(LAST_HERE)
+    val brief = if (!cut) status else if (gone) status.removePrefix(LAST_HERE).removePrefix("at ").replaceFirstChar(Char::uppercase) else status.removeSuffix(" · Encrypted")
     TopBar("", { nav.back() }, line = false, actions = {
         Row(Modifier.weight(1000f).clip(Shape.m).clickable(onClickLabel = "Chat details") { nav.go(Page.Info(x.chat.id)) }.padding(vertical = 6.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             if (x.chat.kind == ChatKind.SELF) ClothTile(40.dp) else if (!group) StatusRing(x.chat.id, 40.dp, Modifier.padding(start = 4.dp)) { Avatar(x.chat.id, x.shown, x.avatar, 40.dp, Modifier.shared(Travel.face(x.chat.id), Shape.full)) } // their ring while they have a status
@@ -415,7 +422,7 @@ private fun TalkBar(x: ChatItem, notes: Int, members: List<Contact>, me: String,
                 Text(x.shown, style = Type.title.copy(lineHeight = 23.sp).forText(x.shown), maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(with(androidx.compose.ui.platform.LocalDensity.current) { 15.dp.toSp() }.let { if (it.value < 15f) it else 15.sp }, 19.sp, 0.5.sp)) // a long name gets smaller before it is cut, also with the largest letters
                 Row(verticalAlignment = Alignment.CenterVertically) { // the small strand at the name, in the writer's dye
                     writing.firstOrNull()?.let { StrandMark(it, if (group) dyeOf(it.id).solid else Ui.dye.solid, Modifier.padding(end = 5.dp)) }
-                    Whole(if (cut) status.removeSuffix(" · Encrypted") else status, Type.caption, color = if (writing.isNotEmpty()) Ui.dye.solid else c.text2, least = 0.5f, onCut = { cut = true }) // "45 notes · only on y…" with large text
+                    Whole(brief, Type.caption, if (cut && gone) Modifier.clearAndSetSemantics { text = AnnotatedString(status) } else Modifier, color = if (writing.isNotEmpty()) Ui.dye.solid else c.text2, least = if (cut || !gone) 0.5f else (0.7f / LocalDensity.current.fontScale).coerceIn(0.5f, 0.7f), onCut = { cut = true }) // "45 notes · only on y…" with large text
                 }
             }
         }
