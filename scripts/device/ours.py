@@ -52,12 +52,12 @@ def when():
     said = [w for w in words() if w.startswith('Remind me ')]; print('the button says:', said); tap(said[-1], exact=True); see('Reminder set for', 10); shot('when-set'); print([w for w in words() if 'Reminder set' in w])
 
 def _voices():
-    """The page of the sounds. Its name stands in several rows, and the last one can lie behind Android's bar at the bottom: the topmost is taken. A touch or
-    a swipe without effect is written down, with what Android itself says about the last touches."""
+    """The page of the sounds. Its name stands in several rows, and the last one can lie behind Android's bar at the bottom: the topmost is taken. A row below
+    the edge is in Android's list too, but without a place (0, 0, 0, 0): a touch there goes to the corner. A touch without effect is written down, with what Android itself says about the last touches."""
     e2e.section(A, 'Notifications and sounds'); e2e.down('Loom')
     for n in range(4):
-        time.sleep(.8); b = min((n[3] for n in nodes() if 'Loom' in (n[1], n[2])), key=lambda b: b[1])
-        if b[3] >= emu.high() * .93: emu.swipe(540, 1500, 540, 1100, 400); continue
+        time.sleep(.8); b = min((n[3] for n in nodes() if 'Loom' in (n[1], n[2]) and n[3][3] > n[3][1]), key=lambda b: b[1], default=None)
+        if not b or b[3] >= emu.high() * .93: emu.swipe(540, 1500, 540, 1100, 400); continue
         sh(f'input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}'); end = time.time() + 6
         while time.time() < end:
             if find('Sounds', True): return time.sleep(1)
