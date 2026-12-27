@@ -52,6 +52,8 @@ Calls of two: when no direct way exists, a relay passes the encrypted call on. T
 
 **The score of a game** shows the empty places of the pieces that are still on their way, also on the coloured plate of whoever has the turn.
 
+**The preview of a photo in a notification** fills its place until the photo itself is here; before, it stood there as a tiny speck.
+
 **Notifications on Android 15.** A missed call, a shared location or a running download stands by itself beside "Ready to receive", with its button. Android had folded two notes of the app into one grey line. Android 16 may still fold them.
 
 ## 1.1.0, 26 December 2026
