@@ -27,7 +27,7 @@ A private messenger for people who know each other: family, friends, a club. Nob
 
 **Together.** Polls, shared lists, events with answers, contact cards, stickers and drawings, a place or live location on an OpenStreetMap picture with place search (setting "Maps", on by default; OpenStreetMap then sees the map area and the phone's internet address), status for 24 hours with a choice of who sees it.
 
-**Calls.** Voice up to 6 people, video up to 4. Switch camera, mute, speaker/earpiece/headset/Bluetooth, small window over other apps, on the lock screen, call quality, reconnection, history, "hide my internet address". Who cannot speak writes: the words stand in the call and in the chat.
+**Calls.** Voice up to 32 people, video up to 8 (6 and 4 while somebody in the call has version 1.1.0 or older). Two phones of a larger call that cannot reach each other are connected through a third one in it, which can read nothing. Switch camera, mute, speaker/earpiece/headset/Bluetooth, small window over other apps, on the lock screen, call quality, reconnection, history, "hide my internet address". Who cannot speak writes: the words stand in the call and in the chat.
 
 **Notes to oneself.** A place of its own for notes, with tags; one touch ties a note off, another opens it again.
 
@@ -52,7 +52,7 @@ A private messenger for people who know each other: family, friends, a club. Nob
 | Messages scheduled by the service | the phone sends them; the service never holds content for later |
 | Web, desktop, iPhone | the requirements ask for Android |
 | Public channels, strangers, bots | a private circle |
-| Calls with more than 6 people | they would need a media server |
+| Calls with more than 32 people, or 8 with video | they would need a media server |
 | Every call between two strict mobile networks | they go through a free relay with a limit for each month; when it is used up or does not answer, such a call may fail |
 | Cloud assistant | cost and privacy |
 

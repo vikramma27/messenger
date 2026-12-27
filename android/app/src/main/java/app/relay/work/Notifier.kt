@@ -45,6 +45,7 @@ import app.relay.core.Settings
 import app.relay.core.Trouble
 import app.relay.core.ShareChat
 import app.relay.graph
+import app.relay.ui.bounds
 import app.relay.ui.decode
 import app.relay.ui.explain
 import app.relay.ui.gameName
@@ -463,8 +464,20 @@ class Notifier(private val graph: Graph) {
         val whole = f.kind == FileKind.IMAGE && f.state == FileState.READY && f.path != null
         val thumb = f.thumb
         if (!whole && thumb == null) return null
-        return ShareProvider.keep(app, "n-${f.id}", "photo.jpg", "image/jpeg") { if (whole) e.media.open(f) else thumb!!.inputStream() }
+        return ShareProvider.keep(app, "n-${f.id}", "photo.jpg", "image/jpeg") { upper { if (whole) e.media.open(f) else thumb!!.inputStream() } }
     }
+
+    /**
+     * Of a picture far taller than wide, such as a photographed page of the web, the upper part: Android fits the whole one into the
+     * notification, and a strip as thin as a thread is left of it. Every other picture goes as it is.
+     */
+    private fun upper(open: () -> java.io.InputStream): java.io.InputStream = runCatching {
+        val (w, h) = bounds(open) ?: return@runCatching null
+        if (h < w * 5 / 2) return@runCatching null
+        val all = decode(open, 720) ?: return@runCatching null
+        val part = android.graphics.Bitmap.createBitmap(all, 0, 0, all.width, minOf(all.height, maxOf(1, all.width * 4 / 3)))
+        java.io.ByteArrayOutputStream().also { part.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray().inputStream()
+    }.getOrNull() ?: open()
 
     /**
      * One notification for several chats, as Android groups them: how many messages from how many chats, and a line for each

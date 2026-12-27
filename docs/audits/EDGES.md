@@ -3,11 +3,11 @@
 The rule (owner, 25 December 2026): every feature is tried in all its edge cases and rare situations, each one is triggered and tested, and what
 goes wrong is repaired. It holds until the app is finished.
 
-**1811 cases, 0 of them open.**
+**1915 cases, 0 of them open.**
 
 | List | What it covers | Cases | Open |
 |---|---|---|---|
-| EDGES-BIGCALLS.md | a weak line in a call, video only on Wi-Fi, relays | 70 | 0 |
+| EDGES-BIGCALLS.md | a weak line in a call, video only on Wi-Fi, relays | 162 | 0 |
 | EDGES-CALLS.md | calls, notifications, sounds, background, permissions, app lock | 92 | 0 |
 | EDGES-CHAT.md | writing, sending, changing, deleting, search, planned messages, polls | 92 | 0 |
 | EDGES-CHATFILM.md | how a chat moves: sending, arriving, holding, reactions, deleting, pictures, time, sheets | 60 | 0 |
@@ -18,11 +18,11 @@ goes wrong is repaired. It holds until the app is finished.
 | EDGES-MEDIA.md | camera, photos, videos, files, status, location, vault, backup, sharing | 89 | 0 |
 | EDGES-NOTES.md | notes to oneself: the cloth, tags, what is done | 20 | 0 |
 | EDGES-NUMBERS.md | the owner's numbers: counting, the private link, the page | 31 | 0 |
-| EDGES-PAGES.md | voice messages and music, notes, lists, reminders, sharing, assistant, viewer, sounds, wallpapers, linked phones | 100 | 0 |
+| EDGES-PAGES.md | voice messages and music, notes, lists, reminders, sharing, assistant, viewer, sounds, wallpapers, linked phones | 106 | 0 |
 | EDGES-PEOPLE.md | the start, contacts, groups, several phones, settings, assistant | 69 | 0 |
-| EDGES-PHOTOS.md | photos, videos and contacts: choosing, sending, saving, the large look | 49 | 0 |
+| EDGES-PHOTOS.md | photos, videos and contacts: choosing, sending, saving, the large look | 51 | 0 |
 | EDGES-PLACES.md | the large movements of the places: cloth, opening, turning room, rows that become pages | 36 | 0 |
-| EDGES-RECORDING.md | recording calls: file, sound, picture, when, the place for them | 63 | 0 |
+| EDGES-RECORDING.md | recording calls: file, sound, picture, when, the place for them | 65 | 0 |
 | EDGES-REVIEW.md | what a second reading of the whole app found | 174 | 0 |
 | EDGES-ROSEWOOD.md | Rosewood: carrom on a polished board | 80 | 0 |
 | EDGES-SERVICE.md | the service, the invitation page, the website | 70 | 0 |
@@ -31,8 +31,8 @@ goes wrong is repaired. It holds until the app is finished.
 | EDGES-SMALL.md | calling back, played, words with a forward, the bar for bold, leaving quietly, polls with an end, the thread through Settings, profile and details | 51 | 0 |
 | EDGES-BIGGROUPS.md | groups of up to a hundred people, and apps from before | 23 | 0 |
 | EDGES-BIGFILES.md | room on the phone, and large files from phone to phone | 76 | 0 |
-| EDGES-OWNTIME.md | our own windows: day and time, sliders, menus, notices, sounds of the phone, passing on, saving | 64 | 0 |
-| EDGES-OWNNOTES.md | Notifications in the app's own look | 61 | 0 |
+| EDGES-OWNTIME.md | our own windows: day and time, sliders, menus, notices, sounds of the phone, passing on, saving | 65 | 0 |
+| EDGES-OWNNOTES.md | Notifications in the app's own look | 62 | 0 |
 
 ## What closes a case
 

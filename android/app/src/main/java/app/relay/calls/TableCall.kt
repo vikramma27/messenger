@@ -268,6 +268,7 @@ fun TableCall(room: String, content: @Composable () -> Unit) {
             page = { context.startActivity(Calls.intent(context)) },
             resume = { calls.resume() },
             fit = { px -> calls.fit(px) },
+            shows = calls::shows,
             loud = way?.kind == Route.Kind.SPEAKER,
             unshare = { calls.share(null) },
         )

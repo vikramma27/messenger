@@ -18,15 +18,20 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.relay.calls.Call
 import app.relay.calls.CallActivity
 import app.relay.calls.CallScreen
+import app.relay.calls.Effort
+import app.relay.calls.FEWER
 import app.relay.calls.LocalFilm
 import app.relay.calls.ON_WIFI
+import app.relay.calls.VOICES_ONLY
 import app.relay.calls.unseenWords
 import app.relay.calls.Place
 import app.relay.calls.QUICK
@@ -339,12 +344,87 @@ class CallWordsTest {
             // both on mobile data: no camera at all
             val w = call().also { it.camera = false; it.offWifi = true; it.note = ON_WIFI; it.seats[0].camera = false }
             show(w, theme, scale); rule.see(ON_WIFI); rule.see("End"); rule.shot("paused-wifi-$name-$look"); good("$name $look Wi-Fi")
+            // only the small relay is left: voices, and why
+            val v = call().also { it.camera = false; it.seats[0].voices = true; it.note = VOICES_ONLY; it.seats[0].camera = false }
+            show(v, theme, scale); rule.see(VOICES_ONLY); rule.see("End"); rule.shot("paused-voices-$name-$look"); good("$name $look voices")
             val g = call(group = true, more = 2).also { it.seats[1].camera = false; it.seats[1].rests = true; it.seats[2].unsent = true; it.note = unseenWords(it) }
             show(g, theme, scale); val note = rule.see("Weak connection. Host hears you, but your picture is paused.").fetchSemanticsNode().boundsInRoot.top; rule.shot("paused-group-$name-$look"); good("$name $look group")
             for (who in listOf("Host", "You")) rule.onAllNodes(hasText(who), true).fetchSemanticsNodes().let { all -> assertTrue("$who stands whole above the buttons, $name: ${all.map { it.boundsInRoot }}, the notice at $note", all.isNotEmpty() && all.all { it.boundsInRoot.bottom <= note - 20 }) }
             clear("face-guest0", note, name)
         }
     }
+    /** A call of many: [n] others, all of them with today's app. */
+    private fun many(n: Int, video: Boolean) = Call("c2", b.id, true, false, b.id, "Weekend circle", null, e.now(), video).also { c ->
+        repeat(n) { i -> c.seats += Seat("player$i", "Player$i", null).also { it.device = 1; it.place = Place.ON; it.can = 1; it.muted = i % 5 == 4; if (video && i != 1) { it.camera = true; it.picture = "picture of ${it.name}" } } }
+        c.stage = Stage.ON; c.camera = video
+        bench.graph.calls.now.value = c
+    }
+    /** What has the one tag does not touch what has the other, where both are there. */
+    private fun aside(what: String, one: String, two: String) {
+        val a = rule.onAllNodes(hasTestTag(one), true).fetchSemanticsNodes(false).map { it.boundsInRoot }; val b = rule.onAllNodes(hasTestTag(two), true).fetchSemanticsNodes(false).map { it.boundsInRoot }
+        for (x in a) for (y in b) assertFalse("$what: $x and $y", x.overlaps(y))
+    }
+
+    /** A phone that does not keep up shows four pictures at a time: the others have their face and their name instead of a picture that stands still. */
+    @Test fun whosePictureRestsHereHasAFace() {
+        for ((look, theme) in listOf("light" to Theme.LIGHT, "dark" to Theme.DARK)) {
+            val c = many(7, true).also { it.note = FEWER; var t = 0L; while (it.effort.step < Effort.FEW) { t += 2_000; it.effort.look(t, 6, 6, false) } }
+            show(c, theme); rule.see(FEWER)
+            rule.waitUntil(10_000) { c.seats.count { it.shown } == 4 }; rule.waitForIdle()
+            assertEquals("two rest here, and one has no camera on", 3, c.seats.count { !it.shown })
+            for (s in c.seats) assertEquals("a face for ${s.name}", !s.shown, rule.onAllNodes(hasTestTag("face-${s.who}"), true).fetchSemanticsNodes(false).isNotEmpty())
+            for (who in (0 until 7).map { "Player$it" } + "You") assertTrue("$who is there", shownText(who))
+            rule.shot("many-8-fewer-$look"); good("fewer $look")
+        }
+    }
+    /** Up to 32 voices: a few names, whoever speaks among them, and all of them one touch away. Up to eight pictures: every part whole between the name and the buttons. */
+    private fun crowd(name: String, scale: Float = 1f) {
+        for ((look, theme) in listOf("light" to Theme.LIGHT, "dark" to Theme.DARK)) {
+            val v = many(31, false).also { it.seats[30].place = Place.RINGING }
+            show(v, theme, scale); rule.see("End")
+            assertFalse("not everybody has room", shownText("Player25"))
+            speak(v.seats[25].voice, 20); rule.mainClock.advanceTimeBy(400); rule.waitForIdle()
+            assertTrue("whoever speaks stands in front: ${rule.words()}", rule.words().contains("Player25")); rule.shot("many-voices-$name-$look"); good("$name $look voices")
+            val knob = rule.onAllNodes(hasText(" more", true) and hasClickAction()).onFirst()
+            val low = knob.fetchSemanticsNode().boundsInRoot.bottom; val end = rule.see("End").fetchSemanticsNode().boundsInRoot.top
+            assertTrue("$name: the names end at $low, the buttons begin at $end", low < end)
+            aside("$name: the face stands on the names", "people", "call-face")
+            knob.performClick(); rule.see("In the call"); rule.see("31 in this call, you included. Up to 32 can talk."); rule.shot("many-all-$name-$look"); good("$name $look everybody")
+            for (n in listOf(5, 8)) {
+                val p = many(n - 1, true).also { it.note = "Somebody joined." }
+                show(p, theme, scale); val note = rule.see("Somebody joined.").fetchSemanticsNode().boundsInRoot.top
+                rule.mainClock.advanceTimeBy(600); rule.waitForIdle()
+                for (who in (0 until n - 1).map { "Player$it" } + "You") rule.onAllNodes(hasText(who), true).fetchSemanticsNodes(false).map { it.boundsInRoot }.let { all -> assertTrue("$n people, $name: $who stands whole above the buttons: $all, the notice at $note", all.isNotEmpty() && all.all { it.height > 0 && it.bottom <= note }) }
+                aside("$n people, $name: a face stands on a name", "name-player1", "face-player1")
+                if (n == 8) assertTrue("$name: a muted person's name is whole", rule.uncut("Player4"))
+                rule.shot("many-$n-$name-$look"); good("$name $look $n pictures")
+                rule.runOnUiThread { p.note = "" }; rule.mainClock.advanceTimeBy(9_000); rule.waitForIdle(); rule.gone("End")
+                for (who in (0 until n - 1).map { "Player$it" } + "You") assertTrue("$who is there without the buttons", shownText(who))
+                rule.shot("many-$n-bare-$name-$look")
+            }
+        }
+    }
+    private fun shownText(text: String) = rule.onAllNodes(hasText(text), true).fetchSemanticsNodes(false).isNotEmpty()
+
+    @Config(qualifiers = "w412dp-h892dp-xhdpi") @Test fun manyPeopleHaveRoom() = crowd("phone")
+    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun manyPeopleHaveRoomOnTheNarrowestPhone() = crowd("narrow")
+    @Config(qualifiers = "w892dp-h412dp-xhdpi") @Test fun manyPeopleHaveRoomLyingDown() = crowd("flat")
+    @Config(qualifiers = "w360dp-h780dp-xhdpi") @Test fun manyPeopleHaveRoomInLargeText() = crowd("large", 1.6f)
+    @Config(qualifiers = "w840dp-h1000dp-xhdpi") @Test fun manyPeopleHaveRoomOnATablet() = crowd("tablet")
+
+    /** The page says how large each picture is, and that none is seen while it is covered. */
+    @Test fun thePageSaysWhatItShows() {
+        val c = many(3, true); val out = java.util.concurrent.CopyOnWriteArrayList<String>()
+        (bench.graph as BenchGraph).outside.post = { to, x -> if (x.what == "seen") out += to.single() + " " + x.sdp }
+        show(c)
+        rule.waitUntil(10_000) { rule.waitForIdle(); out.size >= 2 }
+        assertEquals("one films nothing", setOf("player0", "player2"), out.map { it.substringBefore(' ') }.toSet())
+        assertTrue("$out", out.all { it.substringAfter(' ').toInt() in 120..1_920 })
+        val n = out.size
+        rule.mainClock.advanceTimeBy(6_000); rule.waitForIdle()
+        assertEquals("the buttons step aside, and nothing is said again", n, out.size)
+    }
+
     /** What carries this [tag] is there, and ends above the panel whose first words stand at [note]. */
     private fun clear(tag: String, note: Float, name: String) = rule.onAllNodes(hasTestTag(tag), true).fetchSemanticsNodes(false).map { it.boundsInRoot }.let { all -> assertTrue("$tag stands whole above the buttons, $name: $all, the notice at $note", all.isNotEmpty() && all.all { it.bottom <= note - 20 }) }
     private fun good(at: String) = assertEquals(at, emptyList<String>(), rule.stumbles())

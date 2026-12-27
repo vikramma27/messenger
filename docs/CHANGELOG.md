@@ -1,6 +1,6 @@
 # Changelog
 
-## Next
+## 1.2.0, 27 December 2026
 
 Recording calls: voice and video calls can be recorded on one's own phone, by themselves or by hand. Off as delivered. One sealed file for each call, a place "Recordings" with a player, and "Save as ordinary file". The others in the call are not told; the app and the website say that a call can be recorded.
 
@@ -36,9 +36,17 @@ Large look: a long page stands between the bars and comes to the width of the sc
 
 Another place for the copy: instead of Google Drive it can lie at Koofr, InfiniCLOUD or any cloud with an address for other apps (WebDAV). It is tried with a small file before it is used, encrypted like the other, and opened on a new phone with the same code of six digits.
 
+Larger calls: up to 32 people can talk, up to 8 with video, still straight from phone to phone. The picture is made once for everybody, only what is on somebody's screen is sent, and who is silent costs almost nothing; a phone that does not keep up asks for smaller pictures, then for fewer. Two phones that cannot reach each other are connected through a third one in the call, which can read nothing. Of many people the page shows who speaks, and a touch shows all. While somebody has an older version it stays at 6 and 4.
+
+Notifications in our own look: messages of a chat hang on a thread, with the face, the colour of the chat and the time; a call that goes on shows its clock. Reply, Mark as read, Answer and Decline are in the note itself. From Android 12 on the opened note of a message, the one that comes down and the note of a call are Android's own frame, because only that takes an answer there and stays at the top; colour, face and sign are ours.
+
 Repaired: an answer to a photo or video to be seen once carried its small picture along, and there it stayed. None is made any more, and those kept so far are taken away.
 
 Calls of two: when no direct way exists, a relay passes the encrypted call on. Two free ones, no card; the service hands out short-lived access.
+
+**Android's own three buttons.** On a phone with them, the words of a long page stood between the buttons while it was scrolled. The page's own colour covers them there. And a sound of one's own that breaks off while it is copied is no longer told as a trouble of the network.
+
+**Small phones.** The button under the keys of a code, the one under the wallpapers and the one on the first page of the vault are in sight without a push. The digits of the safety code stay together in groups of five. In a notification a very tall picture shows its upper part instead of a thin strip.
 
 ## 1.1.0, 26 December 2026
 

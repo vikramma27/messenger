@@ -350,11 +350,11 @@ class Lender : android.content.ContentProvider() {
     companion object { @Volatile var size = 0L }
     override fun onCreate() = true
     override fun query(u: Uri, p: Array<String>?, s: String?, a: Array<String>?, o: String?): android.database.Cursor =
-        android.database.MatrixCursor(arrayOf(android.provider.OpenableColumns.DISPLAY_NAME, android.provider.OpenableColumns.SIZE)).apply { addRow(arrayOf(u.lastPathSegment, null)) }
+        MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)).apply { addRow(arrayOf(u.lastPathSegment, null)) }
     override fun getType(u: Uri) = "application/octet-stream"
     override fun openFile(u: Uri, mode: String): android.os.ParcelFileDescriptor {
         val f = File(context!!.cacheDir, "lent.bin"); java.io.RandomAccessFile(f, "rw").use { it.setLength(size) }
-        return android.os.ParcelFileDescriptor.open(f, android.os.ParcelFileDescriptor.MODE_READ_ONLY)
+        return ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY)
     }
     override fun insert(u: Uri, v: android.content.ContentValues?): Uri? = null
     override fun delete(u: Uri, s: String?, a: Array<String>?) = 0

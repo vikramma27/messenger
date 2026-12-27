@@ -56,7 +56,8 @@ def dump():
     finally: sh(f'su 0 kill -CONT {pid[0]}', ok=False)
 def nodes():
     for _ in range(4):
-        x = dump()
+        try: x = dump()
+        except subprocess.TimeoutExpired: print('   the reader of the screen gave no answer for a minute: asked again', flush=True); sh('pkill -f uiautomator', ok=False); time.sleep(2); x = ''; continue
         i, j = x.find('<?xml'), x.rfind('</hierarchy>')
         if i >= 0 and j > 0:
             out = []

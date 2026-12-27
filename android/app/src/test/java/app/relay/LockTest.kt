@@ -2,7 +2,10 @@ package app.relay
 
 import android.app.KeyguardManager
 import androidx.test.core.app.ApplicationProvider
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onLast
 import app.relay.core.Contact
 import app.relay.core.Bond
 import app.relay.core.Chat
@@ -157,6 +160,14 @@ class LockTest {
         app.graph.lock.shown.value = true
         rule.see("This phone has no screen lock any more")
         rule.shot("lock-6-no-phone-lock")
+    }
+
+    /** On a low phone the button under the keys lay below the edge, wholly so where the title has two lines: the digits were typed, and nothing told how to go on. */
+    @Config(qualifiers = "w360dp-h592dp-xhdpi")
+    @Test fun theButtonUnderTheKeysIsInSightOnASmallPhone() {
+        fun whole(what: String) = rule.onAllNodes(hasText("Continue") and hasClickAction()).onLast().fetchSemanticsNode().let { n -> assertEquals("Continue is cut off: $what", n.size.height.toFloat(), n.boundsInRoot.height, 1f) }
+        rule.tap("Lock the app"); rule.tap("A code of your own"); rule.see("Choose a code"); whole("one line"); rule.shot("lock-small-one"); code("258025"); rule.see("The same code again"); code("258025"); rule.see("A code of your own")
+        rule.runOnUiThread { rule.activity.confirm("Delete your Wagtongue account") { } }; rule.see("Your code for this app"); whole("two lines"); rule.shot("lock-small-two")
     }
 
     private fun look(name: String) { choose("258025"); app.graph.lock.shown.value = true; rule.see("Forgot the code?"); rule.shot(name) }

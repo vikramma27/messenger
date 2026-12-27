@@ -489,8 +489,14 @@ fun SafetyPage(who: String) {
             if (code == null && looked) Say("There is no code yet. It is made with the first message between you and ${x.shown}.", Type.body, Modifier.padding(vertical = 16.dp), align = TextAlign.Center)
             else if (code == null) Spinner() else {
                 Qr("safety:" + android.util.Base64.encodeToString(code.code, android.util.Base64.NO_WRAP or android.util.Base64.URL_SAFE), Modifier.size(220.dp), "Safety code for ${x.shown}")
-                Column(Modifier.padding(vertical = 20.dp).semantics(mergeDescendants = true) { }, Arrangement.spacedBy(6.dp)) {
-                    code.digits.chunked(5).chunked(4).forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) { row.forEach { Text(it, color = Ui.c.text, style = Type.title.copy(fontFeatureSettings = "tnum")) } } }
+                BoxWithConstraints(Modifier.padding(vertical = 20.dp)) {
+                    // As many groups in a row as stand there whole: a digit that slips into the next line is read out in the wrong place.
+                    val look = Type.title.copy(fontFeatureSettings = "tnum"); val ruler = rememberTextMeasurer(); val groups = code.digits.chunked(5); val room = maxWidth
+                    val wide = with(LocalDensity.current) { groups.maxOf { ruler.measure(it, look, softWrap = false).size.width }.toDp() } + 1.dp
+                    val most = (4 downTo 2).firstOrNull { wide * it + 12.dp * (it - 1) <= room } ?: 1
+                    Column(Modifier.semantics(mergeDescendants = true) { }, Arrangement.spacedBy(6.dp)) {
+                        groups.chunked(most).forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(if (most == 1) 0.dp else minOf(18.dp, (room - wide * most) / (most - 1)))) { row.forEach { Text(it, color = Ui.c.text, style = look, softWrap = false, maxLines = 1) } } }
+                    }
                 }
                 Button("Scan their code", icon = R.drawable.ic_qr_code_scanner) { note = null; scan = true }
                 Spacer(Modifier.height(8.dp))

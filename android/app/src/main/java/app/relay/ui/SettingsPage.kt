@@ -284,7 +284,7 @@ private fun CallsPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     app.relay.calls.CallChoices(s, set, relay)
     Card { Item("Calls on the lock screen", if (full) "Allowed. A call fills the screen and rings." else "Not allowed. A call only shows as a notification while the phone is locked.", R.drawable.ic_call, end = { if (!full) Button("Allow", kind = Btn.TEXT, small = true) { access.askFullScreen() } }) { if (!full) access.askFullScreen() else access.openDetails() } }
     Card { Item("Ringtone", Tone.title(c, s.ringTone, true), R.drawable.ic_music_note, end = { Glyph(R.drawable.ic_chevron_right, tint = Ui.c.text3) }) { nav.go(Page.Sounds(Notifier.CALLS)) } }
-    Say("Up to 6 people can talk in one call, up to 4 with video. Every phone sends its sound and picture to each of the others, so nobody in between can listen.", Type.bodySmall, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
+    Say("Up to ${app.relay.calls.Calls.PEOPLE} people can talk in one call, up to ${app.relay.calls.Calls.VIDEO_PEOPLE} with video; ${app.relay.calls.Calls.OLD_PEOPLE} and ${app.relay.calls.Calls.OLD_VIDEO} while somebody in it has an older version of the app. Every phone sends its sound and picture to each of the others, so nobody in between can listen.", Type.bodySmall, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
 }
 
 @Composable
@@ -385,7 +385,7 @@ private fun AboutPart() {
     val me by a.engine.me.collectAsStateWithLifecycle()
     var parts by remember { mutableStateOf(false) }
     var record by remember { mutableStateOf(false) }
-    val info by produceState<String?>(null) { value = runCatching { a.engine.net().info().let { "Version ${it.version}, files up to ${size(c, it.maxBlob)}" } }.getOrNull() }
+    val info by produceState<String?>(null) { value = runCatching { a.engine.net().info().let { "Version ${it.version}. It passes on files of up to ${size(c, it.maxBlob)}; larger ones go straight from phone to phone." } }.getOrNull() }
     Card {
         Item(stringResource(R.string.app_name), "Version ${remember { c.packageManager.getPackageInfo(c.packageName, 0).let { "${it.versionName}, build ${androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(it)}" } }}", R.drawable.mark); Line()
         Item("The service", listOfNotNull("Always on, nobody has to run anything for it.", info).joinToString("\n"), R.drawable.ic_dns); Line()

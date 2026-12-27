@@ -56,7 +56,8 @@ class Voice {
     private val past = FloatArray(KEPT)
     /** All values so far; the newest is at [count] - 1. */
     @Volatile private var count = 0
-    @Volatile private var last = 0L
+    @Volatile internal var last = 0L
+        private set
     private var loudFor = 0
     private var stillFor = 0
 

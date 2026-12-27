@@ -62,6 +62,7 @@ import app.relay.ui.Wallcloth
 import app.relay.ui.Walls
 import app.relay.work.Notifier
 import app.relay.work.Voice
+import com.github.takahirom.roborazzi.captureScreenRoboImage
 import kotlinx.coroutines.flow.first
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -409,6 +410,34 @@ class PagesEdgesTest {
         assertTrue(app.graph.lock.shown.value)
     }
 
+    /** The only chat is hidden: the row for it stands over the empty page, and the last button of that page was cut off by the bar below. The size is that of a small phone without its clock and its line for the finger. */
+    @org.robolectric.annotation.Config(qualifiers = "w360dp-h592dp-xhdpi") @Test fun theEmptyPageLeavesRoomForTheRowOfHiddenChats() {
+        rule.work { e.chats.change(other.id) { it.copy(locked = true) } }; rule.runOnUiThread { nav.home() }
+        rule.see("No threads yet"); rule.see("Hidden chats"); rule.shot("hidden-and-empty")
+        for (name in listOf("Invite someone", "Scan an invitation")) {
+            val n = rule.onAllNodes(hasText(name) and hasClickAction()).onLast().fetchSemanticsNode()
+            assertEquals("$name is cut off", n.size.height.toFloat(), n.boundsInRoot.height, 1f)
+        }
+    }
+
+    /** Android's own three buttons stood in the middle of the words that scroll away under them. */
+    @Test fun nothingShowsBetweenAndroidsButtons() {
+        val d = app.resources.displayMetrics.density
+        /** How far what is drawn in the lowest [high] dp is from the colour that is there most. */
+        fun mixed(high: Int): Int {
+            rule.waitForIdle(); val f = File.createTempFile("buttons", ".png"); captureScreenRoboImage(f.path); val b = android.graphics.BitmapFactory.decodeFile(f.path)
+            val px = (high * d).toInt() - 4; val all = IntArray(b.width * px).also { b.getPixels(it, 0, b.width, 0, b.height - px, b.width, px) }; val ground = all.toList().groupingBy { it }.eachCount().maxByOrNull { it.value }!!.key
+            return all.maxOf { p -> listOf(16, 8, 0).maxOf { s -> kotlin.math.abs((p shr s and 255) - (ground shr s and 255)) } }
+        }
+        for (theme in listOf(Theme.LIGHT, Theme.DARK)) {
+            rule.work { e.save { it.copy(theme = theme) } }
+            go(Page.Settings("notifications")); rule.see("Notifications")
+            rule.buttons(48, bare = true); assertTrue("words lie there, theme $theme: ${mixed(48)}", mixed(48) > 120)
+            rule.buttons(48); rule.shot("under-the-buttons-$theme"); val far = mixed(48); assertTrue("words show between the buttons, theme $theme: $far", far <= 24)
+            rule.runOnUiThread { nav.back() }; rule.waitForIdle()
+        }
+    }
+
     /** During a call its green line stands under the clock. The page below it left the room of the clock free a second time, and the clock was dark on dark green. */
     @Test fun aPageBeginsRightBelowTheLineOfACall() {
         val d = app.resources.displayMetrics.density
@@ -437,6 +466,17 @@ class PagesEdgesTest {
             assertEquals("the page has its place again, theme $theme", free, head() - 32, 1f)
             assertEquals("signs after the call, theme $theme", day, bars().isAppearanceLightStatusBars)
         }
+    }
+
+    /** A small phone: the button under the wallpapers is in sight without a push, and the groups of the safety code stand whole, for whoever reads them out. */
+    @Config(qualifiers = "w360dp-h592dp-xhdpi") @Test fun aSmallPhoneShowsTheWallpaperButtonAndWholeDigits() {
+        rule.runOnUiThread { nav.go(Page.Safety(other.id)) }; rule.see("I compared the digits"); assertEquals(emptyList<String>(), rule.crooked()); rule.shot("small-safety")
+        rule.runOnUiThread { nav.home(); nav.go(Page.Settings("look")) }; rule.tap("Wallpaper"); rule.see("Set for all chats"); rule.shot("small-wallpaper")
+        val cut = ArrayList<String>()
+        fun whole(what: String) = rule.onAllNodes(hasText(what) and hasClickAction()).onLast().fetchSemanticsNode().let { n -> if (n.boundsInRoot.height < n.size.height - 1f) cut += "$what: ${n.boundsInRoot.height} of ${n.size.height}" }
+        whole("Set for all chats")
+        rule.runOnUiThread { nav.home(); nav.go(Page.Vault) }; rule.see("Choose a PIN"); rule.shot("small-vault-first"); whole("Choose a PIN")
+        assertEquals("cut off", emptyList<String>(), cut)
     }
 
     /** A sheet with more in it than fits, on the smallest phone with the largest text: the last button is still reached. */

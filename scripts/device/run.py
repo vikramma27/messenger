@@ -1,7 +1,7 @@
 """A whole visit to the app on an emulator: start it, sign two people up, play the steps, remove both accounts again.
 STEPS="e2e:connect,talk games:alone new:lock" python run.py. A step that fails is written down and the next one still runs."""
 import os, sys, time, traceback
-import emu, e2e, games, new, proofs, album, minds, measure, keyboard, fourwords, rosewood, twofold, hemline, older, chatmedia, ours, photos, cloud, shade
+import emu, e2e, games, new, proofs, album, minds, measure, keyboard, fourwords, rosewood, twofold, hemline, older, chatmedia, ours, photos, cloud, trial, shade
 from emu import adb, sh, shot, words, crashes
 
 emu.start(memory=6144 if 'minds:' in os.environ.get('STEPS', '') else 3072) # a language model needs a phone with 4 GB or more
@@ -11,6 +11,13 @@ if os.environ.get('STEPS', '').startswith('older:'): older.fetch(os.environ['STE
 e2e.install()
 emu.calm()
 bad = []
+if os.environ.get('STEPS', '').startswith('trial:'): # measuring only: nobody signs up, nothing goes to the service
+    trial.ready()
+    for n in os.environ['STEPS'].split()[0].partition(':')[2].split(','):
+        print('==', n, flush=True)
+        try: getattr(trial, n)()
+        except BaseException: bad.append(n); traceback.print_exc(limit=3); print('\n'.join(crashes()))
+    print(open(emu.OUT + 'trial.md').read() if trial.rows else 'nothing measured'); print('not right:', bad or 'nothing'); emu.stop(); sys.exit(1 if bad else 0)
 def androids():
     """Android 8.0 ends an app when a screen reader (or the tool that reads the screen here) comes or goes while a window closes; repaired by Google in 8.1. Only this one fault counts apart."""
     if sh('getprop ro.build.version.sdk', ok=False).strip() != '26': return 0, 0
@@ -29,7 +36,7 @@ def step(name, f):
 for n in ('joinA', 'joinB'): step('e2e:' + n, getattr(e2e, n))
 for part in os.environ.get('STEPS', '').split():
     m, _, l = part.partition(':')
-    for n in l.split(','): step(f'{m}:{n}', getattr({'e2e': e2e, 'games': games, 'new': new, 'proofs': proofs, 'album': album.run, 'minds': minds, 'measure': measure, 'keyboard': keyboard, 'fourwords': fourwords, 'rosewood': rosewood, 'twofold': twofold, 'hemline': hemline, 'older': older, 'chatmedia': chatmedia, 'ours': ours, 'photos': photos, 'shade': shade, 'cloud': cloud}[m], n))
+    for n in l.split(','): step(f'{m}:{n}', getattr({'e2e': e2e, 'games': games, 'new': new, 'proofs': proofs, 'album': album.run, 'minds': minds, 'measure': measure, 'keyboard': keyboard, 'fourwords': fourwords, 'rosewood': rosewood, 'twofold': twofold, 'hemline': hemline, 'older': older, 'chatmedia': chatmedia, 'ours': ours, 'photos': photos, 'shade': shade, 'cloud': cloud, 'trial': trial}[m], n))
 for p in (e2e.A, e2e.B): step('wipe ' + p, lambda: e2e.wipe(p))
 c = [l for l in crashes() if 'relay' in l or e2e.A in l]
 falls, own = androids()

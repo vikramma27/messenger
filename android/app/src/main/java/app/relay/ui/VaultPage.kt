@@ -75,6 +75,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
@@ -191,10 +192,12 @@ private fun NewVault(v: Vault, onBack: () -> Unit) {
     var first by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var ready by remember { mutableStateOf(false) }
+    // The knot gives way on a low phone, so that the button under the words is in sight.
+    val knot = (emptyHigh(5_000.dp) + 208.dp - 472.dp - 200.dp * (androidx.compose.ui.platform.LocalDensity.current.fontScale - 1f).coerceAtLeast(0f)).coerceIn(96.dp, 200.dp)
     if (!ready) return Column(Modifier.fillMaxSize()) {
         TopBar("Vault", onBack)
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).oneColumn().padding(24.dp).safeBottom(), Arrangement.spacedBy(14.dp)) {
-            KnotSign(Ui.c.dyes[0].solid, Modifier.fillMaxWidth().height(200.dp), 8.dp)
+            KnotSign(Ui.c.dyes[0].solid, Modifier.fillMaxWidth().height(knot), 8.dp)
             Say("A place of its own", Type.headline)
             Say("Photos, documents and notes in the vault have their own PIN and their own encryption. The key exists only while the vault is open, and only on this phone.", Type.body, color = Ui.c.text2)
             Say("Nobody can reset the PIN. If you forget it, what is inside is lost. It is not part of the backup.", Type.body, color = Ui.c.text2)
@@ -258,9 +261,14 @@ fun PinPad(title: String, line: String, busy: Boolean, onBack: (() -> Unit)?, mi
     LightBars()
     OnCloth(cloth) { androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().laced(cloth) { pull.value }.statusBarsPadding().navigationBarsPadding()) {
     // The knot stands in the row of the cross, so that also a phone of 780 dp has room for it; the line at the foot is seen without scrolling.
-    val large = (androidx.compose.ui.platform.LocalDensity.current.fontScale - 1f).coerceAtLeast(0f)
-    val knot = (maxHeight - ((if (foot != null) 680 else if (note != null) 614 else 568) + 150 * large).dp).coerceIn(0.dp, 210.dp)
+    val here = androidx.compose.ui.platform.LocalDensity.current; val large = (here.fontScale - 1f).coerceAtLeast(0f); val words = androidx.compose.ui.text.rememberTextMeasurer()
+    fun high(t: String, s: androidx.compose.ui.text.TextStyle, edge: Dp) = with(here) { words.measure(t, s.forText(t), constraints = androidx.compose.ui.unit.Constraints(maxWidth = (maxWidth - edge).roundToPx().coerceAtLeast(1))).size.height.toDp() }
+    val card = 78.dp + high(title, Type.headline, 64.dp) + high(line, Type.bodySmall, 80.dp) // a long title has two lines
+    val knot = (maxHeight - card - ((if (foot != null) 550 else if (note != null) 484 else 438) + 90 * large).dp).coerceIn(0.dp, 210.dp)
     val seen = knot >= 84.dp
+    // On a low phone the keys give way, so that the button under them is in sight: nobody looks for it below the edge.
+    val each = if (seen) 88.dp else (maxHeight - card - (148 + 30 * large).dp) / 4
+    val side = if (each >= 88.dp) 76.dp else (each - 8.dp).coerceIn(52.dp, 76.dp)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).heightIn(min = maxHeight), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.fillMaxWidth().heightIn(min = 56.dp), Alignment.TopCenter) {
             if (seen) TiedKnot(pin.length, bad != null, Modifier.testTag("knot").padding(top = 6.dp).size(knot))
@@ -274,11 +282,11 @@ fun PinPad(title: String, line: String, busy: Boolean, onBack: (() -> Unit)?, mi
             if (busy) Spinner() else repeat(maxOf(6, pin.length).coerceAtMost(16)) { i -> Box(Modifier.size(12.dp).clip(Shape.full).then(if (i < pin.length) Modifier.background(Ui.c.ink) else Modifier.border(1.5.dp, Ui.c.lineStrong, Shape.full))) }
         } }
         val keys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "finger", "0", "back")
-        keys.chunked(3).forEach { row -> Row(Modifier.padding(vertical = 6.dp), Arrangement.spacedBy(28.dp)) { row.forEach { k ->
+        keys.chunked(3).forEach { row -> Row(Modifier.padding(vertical = if (each >= 88.dp) 6.dp else 4.dp), Arrangement.spacedBy(28.dp)) { row.forEach { k ->
             when (k) {
-                "finger" -> Box(Modifier.size(76.dp), Alignment.Center) { if (onFinger != null) IconBtn(R.drawable.ic_fingerprint, "Fingerprint", size = 32.dp, tint = Ui.c.ink, onClick = onFinger) }
-                "back" -> Box(Modifier.size(76.dp), Alignment.Center) { if (pin.isNotEmpty()) IconBtn(R.drawable.ic_backspace, "Delete the last digit", size = 26.dp) { pin = pin.dropLast(1) } }
-                else -> Box(Modifier.size(76.dp).clip(Shape.full).background(Ui.c.surface).border(1.dp, Ui.c.line, Shape.full).clickable(enabled = !busy && !wait) { if (pin.length < max) { pin += k; if (until == 0L) bad = null; feel.play(Tap.PICK) } }, Alignment.Center) { Say(k, Type.keypad, color = if (wait) Ui.c.text3 else Ui.c.text) }
+                "finger" -> Box(Modifier.size(side), Alignment.Center) { if (onFinger != null) IconBtn(R.drawable.ic_fingerprint, "Fingerprint", size = 32.dp, tint = Ui.c.ink, onClick = onFinger) }
+                "back" -> Box(Modifier.size(side), Alignment.Center) { if (pin.isNotEmpty()) IconBtn(R.drawable.ic_backspace, "Delete the last digit", size = 26.dp) { pin = pin.dropLast(1) } }
+                else -> Box(Modifier.size(side).clip(Shape.full).background(Ui.c.surface).border(1.dp, Ui.c.line, Shape.full).clickable(enabled = !busy && !wait) { if (pin.length < max) { pin += k; if (until == 0L) bad = null; feel.play(Tap.PICK) } }, Alignment.Center) { Say(k, Type.keypad, color = if (wait) Ui.c.text3 else Ui.c.text) }
             }
         } } }
         Button("Continue", Modifier.widthIn(max = 480.dp).padding(start = 24.dp, end = 24.dp, top = 12.dp), enabled = pin.length >= min && !busy && !wait) { onPin(pin, ::wrong) }

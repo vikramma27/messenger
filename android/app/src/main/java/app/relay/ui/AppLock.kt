@@ -53,7 +53,7 @@ internal fun Over(onClose: () -> Unit, content: @Composable () -> Unit) = Waits 
         val window = (LocalView.current.parent as? DialogWindowProvider)?.window
         val signs = remember { Signs() }; val top = signs.pages.lastOrNull()?.dark ?: true; val low = signs.pages.lastOrNull { it.bottom }?.dark ?: true // white, for the cloth of the keypad, unless the page wants others
         SideEffect { window?.let { WindowCompat.getInsetsController(it, it.decorView).run { isAppearanceLightStatusBars = !top; isAppearanceLightNavigationBars = !low } } }
-        Box(Modifier.fillMaxSize().background(Ui.c.bg)) { CompositionLocalProvider(LocalSigns provides signs) { waits(content) } } } }
+        Box(Modifier.fillMaxSize().background(Ui.c.bg)) { CompositionLocalProvider(LocalSigns provides signs) { waits(content) }; ButtonGround(signs) } } }
 
 /** Asks for the app's own code, or for the finger that stands in for it. */
 @Composable

@@ -10,9 +10,13 @@ import android.util.Log
 import android.view.TextureView
 import app.relay.core.Ice
 import app.relay.core.Turn
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.webrtc.AudioTrack
 import org.webrtc.Camera2Enumerator
 import org.webrtc.CameraVideoCapturer
@@ -20,6 +24,14 @@ import org.webrtc.DefaultVideoDecoderFactory
 import org.webrtc.DefaultVideoEncoderFactory
 import org.webrtc.EglBase
 import org.webrtc.EglRenderer
+import org.webrtc.HardwareVideoEncoderFactory
+import org.webrtc.PlainEncoders
+import org.webrtc.SoftwareVideoEncoderFactory
+import org.webrtc.VideoCodecInfo
+import org.webrtc.VideoDecoderFactory
+import org.webrtc.VideoEncoder
+import org.webrtc.VideoEncoderFactory
+import org.webrtc.VideoEncoderFallback
 import org.webrtc.GlRectDrawer
 import org.webrtc.IceCandidate
 import org.webrtc.MediaConstraints
@@ -69,8 +81,8 @@ internal class Pretended(private val hz: Int, private val clock: () -> Long = Sy
     }
 }
 
-/** Sound and pictures through WebRTC. */
-class RtcStudio(private val app: Context) : Studio {
+/** Sound and pictures through WebRTC. [decoders] and [mouth]: only for measuring, instead of the phone's own decoders and microphone. */
+class RtcStudio(private val app: Context, private val decoders: VideoDecoderFactory? = null, private val mouth: JavaAudioDeviceModule.AudioBufferCallback? = null) : Studio {
     private lateinit var factory: PeerConnectionFactory
     private lateinit var voice: AudioTrack
     private lateinit var look: VideoTrack
@@ -104,6 +116,22 @@ class RtcStudio(private val app: Context) : Studio {
     private var closed = false
     override var self: Any? = null
         private set
+    /** More than two people: every picture is encoded once for all of them ([Once]). A call of two keeps an encoder of its own. */
+    @Volatile override var many = false
+    private val chips by lazy { HardwareVideoEncoderFactory(egl.eglBaseContext, true, false) }
+    internal val once = Once { info -> chips.createEncoder(info) ?: PlainEncoders.make(info, egl.eglBaseContext) }
+
+    /** Which encoder a new connection gets. */
+    private inner class Encoders : VideoEncoderFactory {
+        private val own = DefaultVideoEncoderFactory(egl.eglBaseContext, true, true)
+        private val soft = SoftwareVideoEncoderFactory()
+        override fun getSupportedCodecs(): Array<VideoCodecInfo> = own.supportedCodecs
+        override fun createEncoder(i: VideoCodecInfo): VideoEncoder? {
+            if (!many || i.name !in SHARED) return own.createEncoder(i)
+            val all = once.encoder(i)
+            return soft.createEncoder(i)?.let { VideoEncoderFallback(it, all) } ?: all
+        }
+    }
 
     override suspend fun open() = withContext(Dispatchers.Default) {
         synchronized(Companion) { if (!ready) { PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(app).createInitializationOptions()); ready = true } }
@@ -111,18 +139,22 @@ class RtcStudio(private val app: Context) : Studio {
             // WebRTC takes only 8000 a second on a virtual phone, and a busy computer then hands out silence. There it gets what real phones have; those keep their own.
             .apply {
                 if (virtual(android.os.Build.HARDWARE)) setSampleRate(48_000)
-                pretended(android.os.Build.HARDWARE) { android.util.Log.isLoggable(it, android.util.Log.DEBUG) }?.let { setAudioBufferCallback(Pretended(it)) }
+                (mouth ?: pretended(android.os.Build.HARDWARE) { android.util.Log.isLoggable(it, android.util.Log.DEBUG) }?.let { Pretended(it) })?.let { setAudioBufferCallback(it) }
             }
             .setAudioRecordErrorCallback(ear).setAudioRecordStateCallback(ear).setAudioTrackErrorCallback(ear)
             .setSamplesReadyCallback { if (it.audioFormat == android.media.AudioFormat.ENCODING_PCM_16BIT) { meter.bytes(it.data, it.sampleRate, it.channelCount); tap(it.data, it.sampleRate, it.channelCount) } }.createAudioDeviceModule()
         ear.module = module
-        factory = PeerConnectionFactory.builder().setAudioDeviceModule(module).setVideoEncoderFactory(DefaultVideoEncoderFactory(egl.eglBaseContext, true, true)).setVideoDecoderFactory(DefaultVideoDecoderFactory(egl.eglBaseContext)).createPeerConnectionFactory()
+        factory = PeerConnectionFactory.builder().setAudioDeviceModule(module).setVideoEncoderFactory(Encoders()).setVideoDecoderFactory(decoders ?: DefaultVideoDecoderFactory(egl.eglBaseContext)).createPeerConnectionFactory()
         voice = factory.createAudioTrack("voice", factory.createAudioSource(MediaConstraints()))
         film = factory.createVideoSource(false)
         look = factory.createVideoTrack("look", film).apply { setEnabled(false) }
     }
 
-    override fun wire(turn: Turn?, relayOnly: Boolean, on: Wire.Events): Wire = RtcWire(factory, voice, look, turn, relayOnly, listening, on) { wires -= it }.also { wires += it }
+    override fun wire(turn: Turn?, relayOnly: Boolean, on: Wire.Events): Wire = RtcWire(factory, voice, look, turn, relayOnly, listening, { many }, on) { wires -= it }.also { wires += it }
+
+    /** For measuring: pictures come from the try-out instead of the camera, and what each connection says about itself. */
+    internal fun feed(): org.webrtc.CapturerObserver { look.setEnabled(true); return film.capturerObserver }
+    internal suspend fun reports(): List<RTCStatsReport> = wires.toList().mapNotNull { it.report() }
 
     private fun microphone(gone: Boolean) {
         if (closed || gone == missing) return
@@ -221,6 +253,8 @@ class RtcStudio(private val app: Context) : Studio {
 
     companion object {
         private var ready = false
+        /** The kinds of picture that one encoder makes for all: every phone has a chip for the first, and older apps speak the second. */
+        val SHARED = listOf("H264", "VP8")
         val egl: EglBase by lazy { EglBase.create() }
     }
 }
@@ -252,11 +286,14 @@ internal class Ear(private val gone: (Boolean) -> Unit, private val silent: () -
 
 private const val COUNTS = "calls"
 
-private class RtcWire(factory: PeerConnectionFactory, voice: AudioTrack, look: VideoTrack, turn: Turn?, relayOnly: Boolean, private var listening: Boolean, private val on: Wire.Events, private val onClose: (RtcWire) -> Unit) : Wire {
+/** From here connections are asked how they are; a question that stands takes one thread and nothing else. */
+private val ASKS = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+private class RtcWire(private val factory: PeerConnectionFactory, voice: AudioTrack, look: VideoTrack, turn: Turn?, relayOnly: Boolean, private var listening: Boolean, private val many: () -> Boolean, private val on: Wire.Events, private val onClose: (RtcWire) -> Unit) : Wire {
     private val pc: PeerConnection
     private val waiting = ArrayList<Ice>()
     private var described = false
-    private var closed = false
+    @Volatile private var closed = false
     private var lastLost = 0L
     private var lastGot = 0L
     private var lastLook = 0L
@@ -292,6 +329,7 @@ private class RtcWire(factory: PeerConnectionFactory, voice: AudioTrack, look: V
             override fun onRemoveStream(s: MediaStream) = Unit
             override fun onDataChannel(d: org.webrtc.DataChannel) = Unit
             override fun onRenegotiationNeeded() = Unit
+            override fun onSelectedCandidatePairChanged(e: org.webrtc.CandidatePairChangeEvent) = on.turned()
             override fun onAddTrack(r: RtpReceiver, s: Array<out MediaStream>) = Unit
         }) ?: error("no connection")
         // Both kinds from the start, so that turning a camera on later needs no new agreement.
@@ -299,9 +337,65 @@ private class RtcWire(factory: PeerConnectionFactory, voice: AudioTrack, look: V
         pc.addTrack(look, listOf("talk"))
     }
 
+    /** In a call of many each connection also has room for packets of two others who cannot reach each other. Both ends open it by its number, so an older app notices nothing. */
+    private val gate = Any()
+    private val line: org.webrtc.DataChannel? = if (many()) runCatching { pc.createDataChannel("side", org.webrtc.DataChannel.Init().apply { ordered = false; maxRetransmits = 0; negotiated = true; id = 1 }) }.getOrNull() else null
+    @Volatile private var flows = false
+    init {
+        line?.let { l -> l.registerObserver(object : org.webrtc.DataChannel.Observer {
+            override fun onBufferedAmountChange(n: Long) = Unit
+            override fun onStateChange() { val open = !closed && runCatching { l.state() }.getOrNull() == org.webrtc.DataChannel.State.OPEN; if (open != flows) { flows = open; on.sided() } }
+            override fun onMessage(b: org.webrtc.DataChannel.Buffer) { val x = java.nio.ByteBuffer.allocate(b.data.remaining()); x.put(b.data); x.flip(); on.side(x) } // theirs is only good until this returns
+        }) }
+    }
+    override val beside get() = flows
+    override fun side(packet: java.nio.ByteBuffer): Boolean {
+        val l = line ?: return false
+        // What waits is old already when it goes: a full line loses it instead.
+        synchronized(gate) { return flows && !closed && runCatching { l.bufferedAmount() < 48_000 && l.send(org.webrtc.DataChannel.Buffer(packet, true)) }.getOrDefault(false) }
+    }
+
+    /** The port of the passage that stands for the other phone. It has the lowest rank of all addresses, and is told again after each agreement, which forgets it. */
+    private var aside: java.net.InetSocketAddress? = null
+    private fun candidate(a: java.net.InetSocketAddress) = IceCandidate("0", 0, "candidate:9 1 udp 1 ${a.address.hostAddress?.substringBefore('%')} ${a.port} typ host")
+    override fun way(at: java.net.InetSocketAddress?) {
+        if (closed || at == aside) return
+        aside?.let { old -> runCatching { pc.removeIceCandidates(arrayOf(candidate(old))) } }
+        aside = at
+        if (at != null && described) pc.addIceCandidate(candidate(at))
+    }
+    /** Whether sound goes that way now. */
+    private fun passed(all: Collection<org.webrtc.RTCStats>): Boolean? {
+        val at = aside ?: return false
+        val by = all.associateBy { it.id }
+        val pair = (all.firstOrNull { it.type == "transport" }?.members?.get("selectedCandidatePairId") as? String)?.let { by[it] } ?: return null
+        val theirs = (pair.members["remoteCandidateId"] as? String)?.let { by[it] }?.members ?: return null
+        return (theirs["port"] as? Number)?.toInt() == at.port && (theirs["ip"] ?: theirs["address"]).let { it == null || it == at.address.hostAddress?.substringBefore('%') }
+    }
+
     private fun server(t: Turn) = PeerConnection.IceServer.builder(t.urls).setUsername(t.username).setPassword(t.credential).createIceServer()
 
-    override fun relay(t: Turn) { if (closed) return; cfg.iceServers = cfg.iceServers + server(t); pc.setConfiguration(cfg) }
+    /** Where the small relay stands; it comes last in the list, so every other way is taken first. */
+    private var narrow: Set<String> = emptySet()
+    private var films = true
+    private fun host(address: String) = address.substringAfter(':').substringBefore('?').substringBeforeLast(':')
+    override fun relay(t: Turn) { if (closed) return; narrow = t.urls.map(::host).toSet(); cfg.iceServers = cfg.iceServers + server(t); pc.setConfiguration(cfg) }
+
+    override fun films(on: Boolean) {
+        if (closed || on == films) return
+        films = on
+        pc.transceivers.filter { it.mediaType == MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO }.forEach { it.setDirection(if (on) RtpTransceiver.RtpTransceiverDirection.SEND_RECV else RtpTransceiver.RtpTransceiverDirection.INACTIVE) }
+        share(people, thrift)
+    }
+
+    /** Whether sound goes over the small relay now. When it does not say which relay it is, it counts as the small one. */
+    private fun small(all: Collection<org.webrtc.RTCStats>): Boolean? {
+        if (narrow.isEmpty()) return null
+        val by = all.associateBy { it.id }
+        val pair = (all.firstOrNull { it.type == "transport" }?.members?.get("selectedCandidatePairId") as? String)?.let { by[it] } ?: return null
+        val mine = (pair.members["localCandidateId"] as? String)?.let { by[it] }?.members ?: return null
+        return mine["candidateType"] == "relay" && (mine["url"] as? String)?.let { host(it) in narrow } != false
+    }
 
     private suspend fun make(block: (SdpObserver) -> Unit): SessionDescription = suspendCancellableCoroutine { k ->
         block(object : SdpObserver { override fun onCreateSuccess(d: SessionDescription) = k.resume(d); override fun onCreateFailure(s: String?) = k.resumeWithException(IllegalStateException("sdp")); override fun onSetSuccess() = Unit; override fun onSetFailure(s: String?) = Unit })
@@ -310,7 +404,15 @@ private class RtcWire(factory: PeerConnectionFactory, voice: AudioTrack, look: V
         block(object : SdpObserver { override fun onSetSuccess() = k.resume(Unit); override fun onSetFailure(s: String?) = k.resumeWithException(IllegalStateException("sdp")); override fun onCreateSuccess(d: SessionDescription) = Unit; override fun onCreateFailure(s: String?) = Unit })
     }
 
+    /** With several people all connections speak the same kind of picture, so that one encoder serves them; the answer follows the offer. */
+    private fun prefer() = runCatching {
+        val all = factory.getRtpReceiverCapabilities(MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO).codecs
+        val first = all.filter { it.name.equals(RtcStudio.SHARED.first(), true) }
+        if (first.isNotEmpty()) pc.transceivers.filter { it.mediaType == MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO }.forEach { it.setCodecPreferences(first + (all - first.toSet())) }
+    }.onFailure { Log.w("calls", "order of pictures: ${it.javaClass.simpleName}") }
+
     override suspend fun offer(restart: Boolean): String {
+        if (many()) prefer()
         val d = make { pc.createOffer(it, MediaConstraints().apply { if (restart) mandatory.add(MediaConstraints.KeyValuePair("IceRestart", "true")) }) }
         set { pc.setLocalDescription(it, d) }
         return d.description
@@ -318,7 +420,7 @@ private class RtcWire(factory: PeerConnectionFactory, voice: AudioTrack, look: V
 
     override suspend fun answer(offer: String): String {
         described = false
-        set { pc.setRemoteDescription(it, SessionDescription(SessionDescription.Type.OFFER, offer)) }
+        set { pc.setRemoteDescription(it, SessionDescription(SessionDescription.Type.OFFER, if (many()) sparse(offer) else offer)) }
         flush()
         val d = make { pc.createAnswer(it, MediaConstraints()) }
         set { pc.setLocalDescription(it, d) }
@@ -327,11 +429,11 @@ private class RtcWire(factory: PeerConnectionFactory, voice: AudioTrack, look: V
 
     override suspend fun accept(answer: String) {
         if (pc.signalingState() != PeerConnection.SignalingState.HAVE_LOCAL_OFFER) return
-        set { pc.setRemoteDescription(it, SessionDescription(SessionDescription.Type.ANSWER, answer)) }
+        set { pc.setRemoteDescription(it, SessionDescription(SessionDescription.Type.ANSWER, if (many()) sparse(answer) else answer)) }
         flush()
     }
 
-    private fun flush() { described = true; waiting.forEach(::put); waiting.clear() }
+    private fun flush() { described = true; waiting.forEach(::put); waiting.clear(); aside?.let { if (!closed) pc.addIceCandidate(candidate(it)) } }
     private fun put(x: Ice) { if (!closed) pc.addIceCandidate(IceCandidate(x.mid, x.line, x.sdp)) }
     override fun add(x: Ice) { if (described) put(x) else waiting += x }
 
@@ -364,16 +466,36 @@ private class RtcWire(factory: PeerConnectionFactory, voice: AudioTrack, look: V
         pc.senders.forEach { s ->
             val kind = s.track()?.kind() ?: return@forEach
             val p = s.parameters
-            if (kind == MediaStreamTrack.VIDEO_TRACK_KIND) p.encodings.forEach { it.active = step < WeakLine.REST; it.maxBitrateBps = r.video; it.scaleResolutionDownBy = r.scale }
+            if (kind == MediaStreamTrack.VIDEO_TRACK_KIND) p.encodings.forEach { it.active = step < WeakLine.REST && films; it.maxBitrateBps = r.video; it.scaleResolutionDownBy = r.scale }
             else p.encodings.forEach { it.maxBitrateBps = r.sound }
             runCatching { s.setParameters(p) }
         }
     }
 
-    override suspend fun health(): Wire.Health {
+    private val asking = Any()
+    @Volatile private var askedAt = 0L
+    /**
+     * Null when nothing comes: a connection that closes meanwhile never answers. The question itself already waits for WebRTC's own thread, so it
+     * is put from elsewhere: whoever wants to know goes on after three seconds, whatever stands. While one question stands, no other is put.
+     */
+    suspend fun report(): RTCStatsReport? {
+        if (closed || askedAt.let { it != 0L && android.os.SystemClock.elapsedRealtime() - it > 3_000 }) return null
+        return withTimeoutOrNull(3_000) {
+            ASKS.async {
+                suspendCancellableCoroutine<RTCStatsReport?> { k ->
+                    synchronized(asking) {
+                        askedAt = android.os.SystemClock.elapsedRealtime()
+                        if (closed) k.resume(null) else pc.getStats { if (k.isActive) k.resume(it) }
+                        askedAt = 0L
+                    }
+                }
+            }.await()
+        }
+    }
+
+    override suspend fun health(): Wire.Health? {
         if (closed) return Wire.Health(0f, false)
-        val r = suspendCancellableCoroutine<RTCStatsReport> { k -> pc.getStats { if (k.isActive) k.resume(it) } }
-        val all = r.statsMap.values
+        val all = report()?.statsMap?.values ?: return null
         val sound = all.firstOrNull { it.type == "inbound-rtp" && it.members["kind"] == "audio" }?.members
         val t = System.currentTimeMillis()
         var reach: Reach? = null
@@ -383,15 +505,31 @@ private class RtcWire(factory: PeerConnectionFactory, voice: AudioTrack, look: V
             val delay = all.firstOrNull { it.type == "candidate-pair" && it.members["nominated"] == true && it.members["state"] == "succeeded" }?.members?.get("currentRoundTripTime") as? Number
             val dl = lost - lastLost; val dg = got - lastGot
             weak = lastLook > 0 && dl + dg > 0 && dl.toDouble() / (dl + dg) > 0.08 || (delay?.toDouble() ?: 0.0) > 0.6
-            lastLost = lost; lastGot = got; lastLook = t
+            val before = lastLook; lastLost = lost; lastGot = got; lastLook = t
             reach = measured(all)
+            poor = stutters(all, t - before)
             // For measuring on a phone (setprop log.tag.calls DEBUG): how many pictures came and went, and how often they stood still. Nothing about who or what.
             if (Log.isLoggable(COUNTS, Log.DEBUG)) {
                 fun of(type: String, name: String) = (all.firstOrNull { it.type == type && it.members["kind"] == "video" }?.members?.get(name) as? Number)?.toLong() ?: 0
                 Log.d(COUNTS, "frames {\"ms\":$t,\"got\":${of("inbound-rtp", "framesDecoded")},\"sent\":${of("outbound-rtp", "framesEncoded")},\"stood\":${of("inbound-rtp", "freezeCount")}}")
             }
         }
-        return Wire.Health((sound?.get("audioLevel") as? Number)?.toFloat() ?: 0f, weak, reach)
+        return Wire.Health((sound?.get("audioLevel") as? Number)?.toFloat() ?: 0f, weak, reach, small(all), passed(all), poor)
+    }
+
+    private var poor: Boolean? = null
+    private var came = 0L
+    private var decoded = 0L
+    private var dropped = 0L
+    private var stood = 0.0
+    /** Whether a quarter of their pictures of the last [ms] came too late to be shown, or stood still so long. Null when too few came to tell, or packets were lost: then it is the line. */
+    private fun stutters(all: Collection<org.webrtc.RTCStats>, ms: Long): Boolean? {
+        val m = all.firstOrNull { it.type == "inbound-rtp" && it.members["kind"] == "video" }?.members ?: return null
+        fun n(name: String) = (m[name] as? Number)?.toDouble() ?: 0.0
+        val c = n("framesReceived").toLong() - came; val d = n("framesDecoded").toLong() - decoded; val x = n("framesDropped").toLong() - dropped; val s = n("totalFreezesDuration") - stood
+        came += c; decoded += d; dropped += x; stood += s
+        if (weak || c < 10 || ms > 60_000) return null
+        return maxOf(c - d, x) * 4 > c || s * 4_000 > ms
     }
 
     /** What the other phone last told of what it got from this one: of the voice when that is news, else of the picture. Null while it told nothing new. */
@@ -403,15 +541,25 @@ private class RtcWire(factory: PeerConnectionFactory, voice: AudioTrack, look: V
         return Reach((x.members["fractionLost"] as Number).toDouble(), (x.members["roundTripTime"] as? Number)?.toDouble() ?: 0.0, pair?.toInt() ?: 0, most)
     }
 
-    override fun close() { if (closed) return; closed = true; onClose(this); runCatching { heard?.removeSink(meter); heard?.removeSink(sound) }; pc.dispose() }
+    override fun close() { if (closed) return; synchronized(asking) { closed = true }; onClose(this); runCatching { heard?.removeSink(meter); heard?.removeSink(sound) }; synchronized(gate) { flows = false; runCatching { line?.unregisterObserver(); line?.dispose() } }; pc.dispose() }
+}
+
+/**
+ * What the other phone says of the voice it takes, with one word more: whoever is silent sends almost nothing (Opus calls it "usedtx", one small
+ * packet in 400 ms instead of fifty in a second). In a call of many only the few who speak cost anything. Nothing else is touched.
+ */
+internal fun sparse(sdp: String): String {
+    val kind = Regex("a=rtpmap:(\\d+) opus/48000").find(sdp)?.groupValues?.get(1) ?: return sdp
+    val line = Regex("a=fmtp:$kind [^\r\n]*").find(sdp) ?: return sdp
+    return if ("usedtx=" in line.value) sdp else sdp.replaceRange(line.range, line.value + ";usedtx=1")
 }
 
 /** What one connection may send. [sound] null leaves the voice to WebRTC (about 32 kbit/s). */
 class Rates(val video: Int, val scale: Double, val sound: Int?)
 
 /** The picture gets less for each person when there are more; "less data" also halves the voice and quarters the picture. */
-fun rates(people: Int, thrift: Boolean): Rates = if (!thrift) when (people) { 0, 1 -> Rates(1_800_000, 1.0, null); 2 -> Rates(700_000, 1.5, null); else -> Rates(400_000, 2.0, null) }
-    else when (people) { 0, 1 -> Rates(350_000, 2.0, 16_000); 2 -> Rates(200_000, 2.5, 16_000); else -> Rates(120_000, 3.0, 12_000) }
+fun rates(people: Int, thrift: Boolean): Rates = if (!thrift) when (people) { 0, 1 -> Rates(1_800_000, 1.0, null); 2 -> Rates(700_000, 1.5, null); 3 -> Rates(400_000, 2.0, null); 4, 5 -> Rates(250_000, 2.5, null); 6, 7 -> Rates(180_000, 3.0, null); else -> Rates(180_000, 3.0, 16_000) }
+    else when (people) { 0, 1 -> Rates(350_000, 2.0, 16_000); 2 -> Rates(200_000, 2.5, 16_000); 3 -> Rates(120_000, 3.0, 12_000); else -> Rates(90_000, 4.0, 12_000) }
 
 /**
  * No more picture than the other phone shows: a picture [want] pixels on its longer side, filled from a camera whose short side

@@ -401,6 +401,19 @@ class CallTest {
         }
     }
 
+    /** A call of two sends its pictures as before, whatever is on the screen: nobody waits for one when they come back to the page. */
+    @Test fun aCallOfTwoIsNotAskedForLess() {
+        a.ring(b.phone.id, true)
+        wait("ringing") { b.call?.stage == Stage.ASKING }
+        b.calls.answer(true)
+        wait("both film") { talking(a, b) && a.call!!.seats[0].camera && a.call!!.seats[0].picture != null }
+        a.calls.shows("part", a.call!!.seats[0].picture, 200); tick(20)
+        a.calls.shows("part", null, 0)
+        repeat(20) { tick(20, 500) }
+        assertEquals(WeakLine.FULL, b.studio.wires.single().step); assertTrue("no size was asked for", b.studio.wires.single().fitted <= 0)
+        assertTrue(talking(a, b))
+    }
+
     /** Addresses are found in bursts: one that is found while the last ones are just being sent goes out after them, and does not wait for a next one that may never come. */
     @Test fun anAddressFoundWhileOthersAreSentIsToldToo() {
         a.ring(b.phone.id, false)
@@ -958,7 +971,7 @@ class CallTest {
         a.ring(b.phone.id, false)
         wait("ringing") { b.call?.stage == Stage.ASKING }
         b.calls.answer(false)
-        pass("both hear each other", 25, real = 100) { a.call?.stage == Stage.ON && b.call?.stage == Stage.ON }
+        pass("both hear each other", 100, 250, 50) { a.call?.stage == Stage.ON && b.call?.stage == Stage.ON }
         for (s in listOf(a, b)) assertTrue("asked once at most, and never before it was needed: ${s.graph.outside.asked}", s.graph.outside.asked.first() == false && s.graph.outside.asked.count { it } <= 1)
         val s = if (a.call!!.reserve) a else b
         assertTrue(s.call!!.reserve)
@@ -969,14 +982,59 @@ class CallTest {
         wait("the other one sends no picture either") { o.studio.wires.last().step == WeakLine.REST }
     }
 
-    @Test fun aVideoCallNeverAsksForTheSmallRelay() {
-        for (s in listOf(a, b)) s.graph.outside.relays = { reserve -> if (reserve) small else none }
+    /** A video call that finds no way but the small relay. */
+    private fun narrow() {
+        for (s in listOf(a, b)) { s.graph.outside.relays = { reserve -> if (reserve) small else none }; s.calls.watched = true }
         Air.down = true
         a.ring(b.phone.id, true)
         wait("ringing") { b.call?.stage == Stage.ASKING }
         b.calls.answer(true)
-        pass("given up", 60, real = 200) { "ended" in a.log && "ended" in b.log }
-        assertTrue((a.graph.outside.asked + b.graph.outside.asked).none { it })
+        pass("both hear each other", 100, 250, 50) { a.call?.stage == Stage.ON && b.call?.stage == Stage.ON }
+    }
+
+    /** It goes on with the voices, both are told why, and no picture goes over the small relay. */
+    @Test fun aVideoCallWithoutAnotherWayGoesOnWithTheVoices() {
+        narrow()
+        wait("both cameras rest") { listOf(a, b).all { !it.studio.camera && !it.call!!.camera && it.call!!.note == VOICES_ONLY } }
+        assertTrue("it stays a video call that waits", a.call!!.video && a.call!!.reserve && b.call!!.reserve)
+        for (s in listOf(a, b)) assertTrue("asked once at most: ${s.graph.outside.asked}", s.graph.outside.asked.count { it } <= 1)
+        repeat(20) { tick(5, 500) }
+        val all = (a.studio.wires + b.studio.wires).filter { it.small == true }
+        assertTrue("no picture over it, on ${all.size} ends", all.isNotEmpty() && all.none { it.filmed || it.films })
+        assertTrue(a.studio.mic && b.studio.mic)
+        a.calls.camera(true) // touched while it waits: it stays off, also later
+        assertEquals("", a.call!!.note)
+        assertFalse(a.studio.camera)
+    }
+
+    @Test fun thePicturesComeBackOnABetterWay() {
+        narrow()
+        wait("both cameras rest") { listOf(a, b).all { !it.studio.camera } }
+        val tries = { a.studio.wires.sumOf { it.restarts } + b.studio.wires.sumOf { it.restarts } }
+        val before = tries()
+        pass("a better way is looked for every minute", 150, 500) { tries() > before }
+        assertTrue("not before there is one", !a.studio.camera && !b.studio.camera)
+        (a.studio.wires + b.studio.wires).forEach { if (it.small == true) it.small = false }
+        tick(5, 1_000)
+        assertTrue("one moment is not enough", !a.studio.camera && !b.studio.camera)
+        pass("both film again", 60, 500) { a.studio.camera && b.studio.camera }
+        wait("and see each other") { a.call!!.seats[0].camera && b.call!!.seats[0].camera && (a.studio.wires + b.studio.wires).filter { !it.closed }.all { it.films && it.step == WeakLine.FULL } }
+        assertEquals("", a.call!!.note); assertEquals("", b.call!!.note)
+        (a.studio.wires + b.studio.wires).forEach { if (it.small == false) it.small = true }
+        pass("the better way is gone: the voices again", 20, 500) { !a.studio.camera && !b.studio.camera }
+    }
+
+    /** One encoder for all is for calls of more than two; a call of two keeps its own. */
+    @Test fun onlyALargerCallSharesOneEncoder() = three { c, g ->
+        connect(true)
+        assertFalse(a.studio.many); assertFalse(b.studio.many)
+        a.calls.hangUp()
+        pass("over, and the pages are closed", 30, 500) { a.call == null && b.call == null }
+        a.ring(g, true)
+        wait("both ring") { b.call?.stage == Stage.ASKING && c.call?.stage == Stage.ASKING }
+        b.calls.answer(true); c.calls.answer(true)
+        wait("all three", 30) { talking(a, b, c) }
+        for (s in listOf(a, b, c)) assertTrue(s.studio.many)
     }
 
     @Test fun aCallThatConnectsNeverAsksForTheSmallRelay() {

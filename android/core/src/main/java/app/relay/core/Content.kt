@@ -180,6 +180,8 @@ data class CallSignal(
     val device: Long = 0, val muted: Boolean = false, val camera: Boolean = false,
     /** "table": a game table set up from the call, for everybody in it. */
     val table: GameInvite? = null,
+    /** What the app that says this can do in a call; 0: version 1.1.0 or older, which holds up to six people and films with up to four. */
+    val can: Int = 0,
 ) : Content
 
 @Serializable data class Ice(val mid: String, val line: Int, val sdp: String)

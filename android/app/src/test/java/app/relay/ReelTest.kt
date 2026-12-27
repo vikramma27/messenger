@@ -304,11 +304,28 @@ class ReelTest {
         val f = folder.newFile(); val w = ReelWriter(FileDisk(f), key, null, meta.copy(people = emptyList())); val t = java.util.concurrent.atomic.AtomicLong(1)
         val plain = PlainCoder()
         val slow = object : app.relay.record.SoundCoder { override val track get() = plain.track; override fun put(pcm: ShortArray, out: (ByteArray) -> Unit) { Thread.sleep(20); plain.put(pcm, out) }; override fun end(out: (ByteArray) -> Unit) = Unit }
-        val p = Taping(w, slow, { t.get() }); p.person("me", "Local User"); p.start()
+        val said = ArrayList<String>(); val p = Taping(w, slow, { t.get() }, says = { said += it }); p.person("me", "Local User"); p.start()
         t.set(8_000_000_001L) // it began at 1
-        assertTrue(p.stop())
+        assertTrue(p.stop()); assertEquals(listOf("sound: whole"), said)
         val n = Reel.open(FileDisk(f), key)!!.pieces.sumOf { it.sounds.size }
         assertEquals("blocks of sound for eight seconds", 8 * 48_000 / 1024, n)
+    }
+
+    /** The encoder falls behind because the picture of a video call takes all of the phone. What is said meanwhile waits for it: no word is missing, and each stands at its time. */
+    @Test fun anEncoderThatFallsBehindLosesNoWord() {
+        val f = folder.newFile(); val w = ReelWriter(FileDisk(f), key, null, meta.copy(people = emptyList())); val t = java.util.concurrent.atomic.AtomicLong(1)
+        val plain = PlainCoder(); val free = java.util.concurrent.CountDownLatch(1)
+        val behind = object : app.relay.record.SoundCoder {
+            private var n = 0
+            override val track get() = plain.track
+            override fun put(pcm: ShortArray, out: (ByteArray) -> Unit) { if (++n == 20) free.await(30, java.util.concurrent.TimeUnit.SECONDS); plain.put(pcm, out) }
+            override fun end(out: (ByteArray) -> Unit) = Unit
+        }
+        val said = ArrayList<String>(); val p = Taping(w, behind, { t.get() }, says = { said += it }); p.person("me", "Local User"); p.start()
+        repeat(1_000) { t.addAndGet(10_000_000); p.voice("me", tone(440.0, 480, it * 480.0, 48_000.0), 960, 48_000, 1); if (it % 25 == 24) Thread.sleep(70) } // ten seconds of talk in three
+        free.countDown(); assertTrue(p.stop()); assertEquals("blocks of the voice left out", 0, p.dropped); assertEquals(listOf("sound: whole"), said)
+        val r = Reel.open(FileDisk(f), key)!!; val loud = r.pieces.flatMap { x -> val b = ByteBuffer.wrap(r.body(x)); List(x.sounds.size) { b.getShort().toInt().also { b.getShort() } } }
+        assertEquals("blocks of sound for ten seconds", 10 * 48_000 / 1024, loud.size); assertTrue("silent in between: $loud", loud.count { it > 5_000 } >= loud.size - 2)
     }
 
     // ---- who is recorded, and what is cleared

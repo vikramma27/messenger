@@ -153,7 +153,7 @@ private fun PickCall(onClose: () -> Unit, onCall: (String, Boolean) -> Unit) = S
     Say("New call", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
     LazyColumn(Modifier.weight(1f, false)) {
         items(friends.filter { it.id !in hidden }, { it.id }) { p -> PersonRow(p, { both(p.id) }) { onCall(p.id, false) } }
-        if (groups.isNotEmpty()) { item { Section("Groups, up to 6 people in a call; in larger ones you choose whom to ring") }; items(groups, { it.chat.id }) { g -> Item(g.title, end = { both(g.chat.id) }) { onCall(g.chat.id, false) } } }
+        if (groups.isNotEmpty()) { item { Section("Groups, up to ${app.relay.calls.Calls.PEOPLE} people in a call; in larger ones you choose whom to ring") }; items(groups, { it.chat.id }) { g -> Item(g.title, end = { both(g.chat.id) }) { onCall(g.chat.id, false) } } }
         if (friends.isEmpty()) item { Say("You can call somebody as soon as you are connected.", Type.body, Modifier.padding(32.dp), Ui.c.text2) }
     }
 }

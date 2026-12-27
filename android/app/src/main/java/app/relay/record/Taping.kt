@@ -7,6 +7,7 @@ import app.relay.core.Diary
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.Base64
+import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -59,10 +60,13 @@ class AacCoder : SoundCoder {
 }
 
 /**
- * One recording that runs: the voices come in, are mixed, encoded, sealed and written. Three threads: whoever brings a voice (copies it, no more),
- * the one that mixes, and the one that writes, so that a slow memory holds up neither the mix nor, ever, the call.
+ * One recording that runs: the voices come in, are mixed, encoded, sealed and written. Four threads: whoever brings a voice (copies it, no more),
+ * the one that mixes, the one that encodes, and the one that writes, so that neither a slow memory nor an encoder that falls behind while the
+ * picture takes all of the phone holds up the mix, nor any of them, ever, the call.
  */
 class Taping(private val writer: ReelWriter, private val coder: SoundCoder, private val time: () -> Long = System::nanoTime, private val free: () -> Long = { Long.MAX_VALUE },
+    /** Says at the end whether the sound is whole. */
+    private val says: (String) -> Unit = { android.util.Log.i("record", it) },
     /** It could not go on: "full" or "broken". Called once, by a thread of the recording. */
     private val failed: (String) -> Unit = {}) {
 
@@ -74,6 +78,8 @@ class Taping(private val writer: ReelWriter, private val coder: SoundCoder, priv
     @Volatile private var rested = 0L
     @Volatile private var restFrom = 0L
     @Volatile private var going = true
+    /** Mixed sound on its way to the encoder: up to a minute of it. */
+    private val mixed = ArrayBlockingQueue<ShortArray>(WAITS)
     /** Blocks of sound that went through the encoder. */
     @Volatile private var made = 0L
     private val disk = Executors.newSingleThreadExecutor { Thread(it, "reel disk") }
@@ -104,27 +110,35 @@ class Taping(private val writer: ReelWriter, private val coder: SoundCoder, priv
         else { rested += time() - restFrom; restFrom = 0L }
     }
 
-    private val mix = Thread({ runCatching { run() }.onFailure { x -> android.util.Log.w("record", "mixing: ${x.javaClass.simpleName}"); Diary.note(Diary.Kind.BACKGROUND_FAILED, x); tell("broken") } }, "reel mix")
-    fun start() = mix.start()
+    private val mix = Thread({ try { run() } catch (x: Throwable) { android.util.Log.w("record", "mixing: ${x.javaClass.simpleName}"); Diary.note(Diary.Kind.BACKGROUND_FAILED, x); tell("broken") } finally { give(LAST) } }, "reel mix")
+    fun start() { encode.start(); mix.start() }
+
+    /** The encoder has a thread of its own: on a phone that is busy to its limits it may be seconds late, and what is said meanwhile waits here. */
+    private val encode = Thread({
+        runCatching { while (true) { val x = mixed.take(); if (x === LAST) break; coder.put(x, ::coded); made++ }; coder.end(::coded) }
+            .onFailure { x -> android.util.Log.w("record", "encoding: ${x.javaClass.simpleName}"); Diary.note(Diary.Kind.BACKGROUND_FAILED, x); tell("broken") }
+    }, "reel sound")
+    /** With a whole minute in arrears the mix waits, and then the voices are left out where they come in: the time stays right. */
+    private fun give(x: ShortArray) { while (encode.isAlive && !mixed.offer(x, 1, TimeUnit.SECONDS)) Unit }
 
     private fun tell(why: String) { if (told.compareAndSet(false, true)) failed(why) }
 
     /** What has come so far goes through the mixer. Tests call it themselves. */
-    internal fun turn(until: Long) {
+    internal fun turn(until: Long, on: (ShortArray) -> Unit = { coder.put(it, ::coded); made++ }) {
         for (v in voices.values) { val l = mixer.lane(v.who, v.own); v.intake.take { x, n, rate, channels, at -> mixer.put(l, x, n, rate, channels, sample(at)) } }
-        mixer.mix(until, { coder.put(it, ::coded); made++ }, writer::loud)
+        mixer.mix(until, on, writer::loud)
     }
     private fun coded(x: ByteArray) { coder.track?.let(writer::track); writer.sound(x) }
 
     private fun run() {
         var last = begun; var n = 0
         while (going) {
-            turn(sample(time()) - Mixer.LAG)
+            turn(sample(time()) - Mixer.LAG, ::give)
             if (time() - last >= PIECE) { last = time(); n++; write(n) }
             synchronized(this) { if (going) (this as Object).wait(60) }
         }
         // while it rests the late blocks are in already; at the end nobody waits for more
-        turn(sample(time())); coder.end(::coded)
+        turn(sample(time()), ::give)
     }
 
     private fun write(n: Int) {
@@ -139,8 +153,8 @@ class Taping(private val writer: ReelWriter, private val coder: SoundCoder, priv
         synchronized(this) { going = false; (this as Object).notifyAll() }
         // On a phone that is busy to its limits the last seconds are still on their way: they are waited for as long as something arrives.
         var before = -1L
-        while (mix.isAlive && made != before) { before = made; mix.join(5_000) }
-        if (dropped > 0 || mix.isAlive) android.util.Log.w("record", "sound: $dropped blocks left out" + if (mix.isAlive) ", and the end" else "")
+        while (encode.isAlive && made != before) { before = made; encode.join(5_000) }
+        says(if (dropped == 0 && !encode.isAlive) "sound: whole" else "sound: $dropped blocks left out" + if (encode.isAlive) ", and the end" else "")
         val done = disk.submit<Boolean> { runCatching { writer.end() }.onFailure { x -> android.util.Log.w("record", "closing: ${x.javaClass.simpleName}") }.getOrDefault(false) }
         disk.shutdown()
         return runCatching { done.get(20, TimeUnit.SECONDS) }.getOrDefault(false)
@@ -148,6 +162,8 @@ class Taping(private val writer: ReelWriter, private val coder: SoundCoder, priv
 
     companion object {
         const val PIECE = 1_000_000_000L
+        private const val WAITS = 60 * Mixer.RATE / Mixer.BLOCK
+        private val LAST = ShortArray(0)
         /** Less than this free: no recording begins. */
         const val START = 500_000_000L
         /** Less than this free while it runs: it is closed, and the call goes on. */

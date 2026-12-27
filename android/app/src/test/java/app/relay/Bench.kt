@@ -134,7 +134,7 @@ open class BenchGraph(app: Application, val phone: Phone, private val studio: Fa
     override val deviceName get() = phone.name
     override fun openEngine(): Engine = phone.e
     override fun openVault() = Vault(File(phone.root, "vault"), secrets, { name, _ -> Room.databaseBuilder(app, VaultDb::class.java, File(phone.root, name).path).allowMainThreadQueries().build() }, { File(phone.root, it).delete() })
-    override val calls by lazy { Calls(this, { studio }, outside) { e, reserve -> outside.asked += reserve; outside.relays?.invoke(reserve) ?: e.net().turn(reserve) } }
+    override val calls by lazy { Calls(this, { studio }, outside, { e, reserve -> outside.asked += reserve; outside.relays?.invoke(reserve) ?: e.net().turn(reserve) }) { e, to, x, group, ttl, sync -> outside.post?.invoke(to, x) ?: e.express(to, x, group, ttl, sync) } }
     /** Large files meet the other phones of a test here, without a network in between. */
     val between = Between()
     override val cables get() = between
@@ -235,6 +235,16 @@ fun Rule.clock(high: Int) {
     waitForIdle()
 }
 
+/** Android's own three buttons below, [high] dp high; [bare]: only the line for the finger, which nobody has to read or hit. */
+fun Rule.buttons(high: Int, bare: Boolean = false) {
+    runOnUiThread {
+        val room = androidx.core.graphics.Insets.of(0, 0, 0, (high * activity.resources.displayMetrics.density).toInt()); val all = androidx.core.view.WindowInsetsCompat.Type.navigationBars()
+        val b = androidx.core.view.WindowInsetsCompat.Builder().setInsets(all, room).setInsets(androidx.core.view.WindowInsetsCompat.Type.tappableElement(), if (bare) androidx.core.graphics.Insets.NONE else room)
+        androidx.core.view.ViewCompat.dispatchApplyWindowInsets(activity.findViewById(android.R.id.content), b.build())
+    }
+    waitForIdle()
+}
+
 /** The keyboard comes up, [high] dp high, or goes with 0. There is none here, so its room is told to the page as Android does it. */
 fun Rule.keyboard(high: Int) {
     runOnUiThread {
@@ -255,7 +265,7 @@ fun Rule.uncut(text: String): Boolean {
 }
 
 /**
- * Words that stand crooked: a word broken in two in the middle, or a name on a button that is cut off. A word that is wider than a whole
+ * Words that stand crooked: a word or a number broken in two in the middle, or a name on a button that is cut off. A word that is wider than a whole
  * line of its own (a key, an address) may be broken.
  */
 fun Rule.crooked(): List<String> = crookedIn(onAllNodes(SemanticsMatcher("has text") { it.config.getOrNull(SemanticsActions.GetTextLayoutResult) != null }, useUnmergedTree = true).fetchSemanticsNodes(false))
@@ -269,8 +279,8 @@ fun crookedIn(nodes: List<androidx.compose.ui.semantics.SemanticsNode>): List<St
         val t = l.layoutInput.text.text
         for (i in 0 until l.lineCount - 1) {
             val at = l.getLineEnd(i)
-            if (at <= 0 || at >= t.length || !t[at - 1].isLetter() || !t[at].isLetter()) continue
-            val word = t.substring(0, at).takeLastWhile { it.isLetter() } + t.substring(at).takeWhile { it.isLetter() }
+            if (at <= 0 || at >= t.length || !t[at - 1].isLetterOrDigit() || !t[at].isLetterOrDigit()) continue
+            val word = t.substring(0, at).takeLastWhile { it.isLetterOrDigit() } + t.substring(at).takeWhile { it.isLetterOrDigit() }
             if (word.length <= 16) seen += "broken: \"$word\" in \"${t.take(60)}\""
         }
         // A name on a button stands there alone; where more words stand in one key, it is a row with a person's name or a message, and those may be long.

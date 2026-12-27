@@ -59,7 +59,7 @@ Verdicts: **done, tested** / **done, untested** (built and reachable, no automat
 |---|---|---|---|
 | 130 | voice one to one | done, tested | `app/calls/Calls.kt:149,185`; `CallTest.callIsAnsweredAndEnded` (media simulated) |
 | 131 | video | done, tested | `CallTest.videoCallShowsBothPictures` (media simulated) |
-| 132 | group calls | half | 6 people, 4 with video, `CallTest.groupCall` with three; who missed the ring cannot come in later, a group larger than six rings everybody (F15) |
+| 132 | group calls | half | up to 32 people, 8 with video (6 and 4 with version 1.1.0 in the call): `ManyTest`, `OnceTest`, `PasserTest`, `CallTest`; two real phones and real connections in one try-out, never 32 real people |
 | 133 | incoming and outgoing screens | done, untested | `CallScreen.kt:188,220,331`; `TourTest.marksOnACallAreWhite` checks bar colours only |
 | 134 | history | done, untested | `Calls.kt:440`, `app/ui/CallsTab.kt`; rows checked in `CallTest`, page only opened |
 | 135 | microphone, camera | half | `Calls.kt:219-242`; a refused camera says nothing (F16) |

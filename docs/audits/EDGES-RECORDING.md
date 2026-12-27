@@ -36,6 +36,8 @@ recorded, the place for the recordings, and the phone. Tests: `ReelTest` (file, 
 | Another rate or two channels after a change to Bluetooth | comes out at the right pitch | ReelTest.otherRatesAndTwoChannelsComeOutRight |
 | Everybody shouts at once | bent softly, never cut hard | ReelTest.twoWhoShoutAreBentNotCut |
 | The phone is too busy to take the sound | the call never waits; a block of the recording is left out | ReelTest.theThreadOfTheSoundNeverWaits |
+| The encoder of the sound falls behind, because the picture of a video call takes all of the phone | wrong: it was the same thread that takes the voices in, so whatever was said while it was late was lost, and it never caught up: half of the voices of a video call on two virtual phones; repaired: a thread of its own, and up to a minute of sound waits for it | ReelTest.anEncoderThatFallsBehindLosesNoWord, record:whole |
+| A screen reader on the page of a recorded video call | wrong: it heard nothing of the picture, because Android puts the view itself in the place of its words; repaired: the view says it | record:listen |
 | Muted | one's own voice is silent in the recording too | RecordTest.mutedIsSilent |
 | On hold, by hand or by a second call | the recording rests and is not longer for it | RecordTest.onHoldItRests, ReelTest.onHoldItRestsAndIsNotLongerForIt |
 | Are both voices really in it? | measured in the saved ordinary file with a tool that is not ours | record:file |
