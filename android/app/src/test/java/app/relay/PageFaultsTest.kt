@@ -22,6 +22,7 @@ import app.relay.core.newId
 import app.relay.core.until
 import app.relay.ui.Page
 import app.relay.ui.WebCard
+import app.relay.ui.minuteWords
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -99,7 +100,7 @@ class PageFaultsTest {
     }
 
     @Test fun theOnlyTimeOfAReminderStaysAndSaysWhy() {
-        go(Page.Nudge(other.id)); val t = app.relay.ui.minuteWords(app, 18 * 60)
+        go(Page.Nudge(other.id)); val t = minuteWords(app, 18 * 60)
         rule.tap(t); rule.see("A reminder needs at least one time"); rule.see(t)
     }
 
