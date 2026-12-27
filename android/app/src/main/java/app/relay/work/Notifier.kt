@@ -594,8 +594,8 @@ class Notifier(private val graph: Graph) {
     internal fun place(dark: Boolean) = base(ONGOING, if (dark) "Your location is switched off" else "Sharing your location", "", shown = PlaceService.PUBLIC, sign = R.drawable.ic_location_on).of(3)
         .own(if (dark) "Switch it on to go on" else "In the chat you chose", if (dark) "The others see where you were last. Switch location on to go on." else "Only with the chat you chose")
     internal fun placeEnded() = base(REMIND, "Sharing has stopped", "", shown = "Location sharing has stopped", sign = R.drawable.ic_location_on).own("Share it again", "Android did not let the app go on sharing your location. Share it again from the chat.")
-    internal fun backup(title: String, text: String) = base(QUIET, title, "", shown = title, sign = R.drawable.ic_backup).own("See Backup in Settings", text)
-    internal fun drive(cloud: String) = "Your $cloud is nearly full".let { title -> base(QUIET, title, "", shown = title, sign = R.drawable.ic_storage).own("See Storage and data", "Under Storage and data you see what takes the room, and can keep only what you sent.") }
+    internal fun backup(title: String, text: String) = base(QUIET, title, "", open = "backup", shown = title, sign = R.drawable.ic_backup).own("See Backup in Settings", text)
+    internal fun drive(cloud: String) = "Your $cloud is nearly full".let { title -> base(QUIET, title, "", open = "storage", shown = title, sign = R.drawable.ic_storage).own("See Storage and data", "Under Storage and data you see what takes the room, and can keep only what you sent.") }
     internal fun removed() = base(QUIET, "This phone was signed out", "", shown = "This phone was signed out", sign = R.drawable.ic_devices).own("Messages stay here", "It was removed from your account. Your messages are still here.")
     /** An answer given in a notification did not go: [short] says why, [why] in a whole sentence. */
     internal fun unsent(chat: String?, short: String, why: String) = base(QUIET, "Your answer was not sent", "", chat, shown = "Your answer was not sent", sign = R.drawable.ic_error).own(short, why)

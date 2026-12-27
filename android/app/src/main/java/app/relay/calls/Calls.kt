@@ -82,6 +82,8 @@ class Seat(val who: String, val name: String, val avatar: String?) {
     internal var until = 0L
     /** This phone rang them: when they do not come, it is the one that tells them of the call. */
     internal var rung = false
+    /** When this phone stopped waiting for them (elapsedRealtime): their phone may have come on late and still ring. */
+    internal var given = 0L
     /** They show the call at a game table: the pictures they show are small. */
     var small by mutableStateOf(false)
     /** The size, in pixels of its longer side, of the largest picture of this phone that they show; 0: as large as it comes. */
@@ -496,9 +498,13 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
     private fun giveUpRinging(c: Call) {
         val late = c.seats.filter { !it.here && it.place != Place.GONE && it.until <= SystemClock.elapsedRealtime() }
         if (c.stage == Stage.OVER || late.isEmpty()) return
-        late.forEach { it.place = Place.GONE }
+        missed(c, late)
+        late.forEach { it.place = Place.GONE; it.given = SystemClock.elapsedRealtime() }
         settle(c, CallEnd.UNANSWERED, if (c.since > 0) "" else if (c.mine) "No answer" else "Nobody is in this call any more")
     }
+
+    /** Nobody waits for them any more, but a ring that reached their phone at the last moment may still go on there: they hear too that this phone has left. */
+    private fun perhaps(c: Call) = c.seats.filter { it.place == Place.GONE && it.given > 0 && SystemClock.elapsedRealtime() - it.given < RING + 10_000 }.map { it.who }
 
     fun answer(video: Boolean) {
         val c = now.value?.takeIf { it.stage == Stage.ASKING } ?: return
@@ -540,7 +546,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
     }
 
     private fun leaveCall(c: Call, note: String = "") {
-        val there = c.seats.filter { it.place != Place.GONE }.map { it.who }
+        val there = c.seats.filter { it.place != Place.GONE }.map { it.who } + perhaps(c)
         scope.launch { send(c, there, signal(c, "hangup")) }
         missed(c)
         val on = c.others.filter { it.place == Place.ON || it.place == Place.LOST }.map { it.who }
@@ -1322,6 +1328,8 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
     private fun settle(c: Call, end: Int, note: String) {
         crowd(c)
         if (c.others.isNotEmpty() || c.stage != Stage.ASKING && c.seats.any { it.place == Place.ASKED || it.place == Place.RINGING }) { restage(c); return tellLive(c) }
+        val late = perhaps(c)
+        if (late.isNotEmpty()) scope.launch { send(c, late, signal(c, "hangup")) }
         end(c, if (c.answeredAt > 0) CallEnd.DONE else end, note)
     }
 
