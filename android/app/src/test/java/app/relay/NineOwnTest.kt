@@ -231,9 +231,9 @@ class NineOwnTest {
             listOf(Color.WHITE to Color.LTGRAY, Color.BLACK to Color.DKGRAY, 0xFF2E6F95.toInt() to Color.WHITE, 0xFFB85C38.toInt() to Color.BLACK, 0xFFE8E2D0.toInt() to 0xFF5B7F5B.toInt(), Color.WHITE to Color.RED, 0xFF101418.toInt() to Color.YELLOW, 0xFFF3D3BD.toInt() to Color.BLUE).forEachIndexed { i, (x, y) ->
                 val g = e.chats.send(me, "", listOf(e.media.prepare(FileKind.IMAGE, "image/jpeg", "p$i.jpg", width = 400, height = 400) { it.write(picture(x, y)) })); aged(g, listOf(0, 1, 1, 2, 2, 3, 3, 4)[i] * month)
             }
-            repeat(4) { i -> val g = e.chats.send(me, "", listOf(e.media.prepare(FileKind.FILE, "application/pdf", "Paper ${i + 1}.pdf") { it.write(ByteArray(30_000)) })); aged(g, i / 2 * month) }
+            repeat(4) { i -> val g = e.chats.send(me, "", listOf(e.media.prepare(FileKind.FILE, "application/pdf", "Paper ${i + 1}.pdf") { it.write(ByteArray(30_000)) })); aged(g, listOf(0, 0, 1, 14)[i] * month) }
         }
-        go(Page.Gallery(me)); rule.waitForIdle(); Thread.sleep(500); if (tiny) small("gallery") else both("gallery"); rule.tap("Documents"); if (tiny) small("gallery-documents", "Paper 1.pdf") else both("gallery-documents", "Paper 4.pdf")
+        go(Page.Gallery(me)); rule.waitForIdle(); Thread.sleep(500); if (tiny) small("gallery") else both("gallery"); rule.tap("Documents"); if (tiny) { small("gallery-documents", "Paper 1.pdf"); night(true); rule.onAllNodes(hasScrollToNodeAction()).onLast().performScrollToNode(hasText("Paper 4.pdf")); rule.shot("nine-gallery-documents-small-end"); sound("the older papers") } else both("gallery-documents", "Paper 4.pdf")
     }
     @Test fun theMonthsOfAGallery() = months(false)
     @Test @Config(qualifiers = "w320dp-h568dp-xhdpi", fontScale = 2f) fun theMonthsOfAGallerySmall() = months(true)
@@ -378,5 +378,9 @@ class NineOwnTest {
         go(Page.Waiting(null)); waits("both") { "Two wicks" in rule.words() }; pass(1_500)
         rule.work { e.chats.sendLaterNow(e.dao.laterFlow(null).first().first { it.later.body == "Two wicks" }.later.guid) }; for (i in 1..12) { pass(100); look("waiting-goes-${"%02d".format(i)}") }
         waits("it has left") { "Two wicks" !in rule.words() }; assertTrue("And a match" in rule.words())
+        // The same where the end of the thread is in sight already: it goes up together with the others.
+        rule.runOnUiThread { nav.home() }; pass(1_000); org.robolectric.shadows.ShadowAlarmManager.setCanScheduleExactAlarms(true)
+        rule.work { e.chats.schedule(b.id, e.now() + 40 * 60_000, "Three wicks") }; go(Page.Waiting(null)); waits("both again") { "Three wicks" in rule.words() }; pass(1_500)
+        rule.work { e.chats.sendLaterNow(e.dao.laterFlow(null).first().first { it.later.body == "Three wicks" }.later.guid) }; for (i in 1..12) { pass(100); look("waiting-near-${"%02d".format(i)}") }
     }
 }

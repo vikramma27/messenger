@@ -1,5 +1,6 @@
 package app.relay.ui
 
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.ui.graphics.graphicsLayer
@@ -318,27 +319,32 @@ fun WaitingPage(chat: String?) {
             val rows = androidx.compose.foundation.lazy.rememberLazyListState(); val line = lineHigh(Type.titleSmall)
             val shown = if (gone.isEmpty()) list else (list + gone.map { it.x }.filter { o -> list.none { it.later.guid == o.later.guid } }).sortedBy { it.later.at }
             val next = list.firstOrNull { it.later.failed.isEmpty() && it.later.at > now }?.later?.guid
+            // When one above has left, the others move up. The end of the thread goes with them where it was in sight; otherwise it waits until they stand: it is at its new place at once, and would lie over them.
+            val many = remember { intArrayOf(0) }; val ended = remember { floatArrayOf(-1f) }; val up = tween<androidx.compose.ui.unit.IntOffset>(UP, easing = Film.glide)
+            val inSight = remember(shown.size) { androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { rows.layoutInfo.visibleItemsInfo.any { it.key == "end" } } }
+            val after = remember(shown.size) { Animatable(if (shown.size < many[0] && !still) 0f else 1f).also { many[0] = shown.size } }
+            LaunchedEffect(after) { if (after.value < 1f) after.animateTo(1f, if (inSight) tween(UP, easing = Film.glide) else tween(200, delayMillis = UP)) }
             LazyColumn(Modifier.weight(1f).drawBehind {
                 val top = rows.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "now" }?.let { it.offset - rows.layoutInfo.viewportStartOffset + line.toPx() / 2 }
-                val x = 22.dp.toPx(); val last = rows.layoutInfo.visibleItemsInfo.lastOrNull(); val end = if (last?.key == "end") minOf(size.height, last.offset - rows.layoutInfo.viewportStartOffset + last.size - 9.dp.toPx()) else size.height // the thread ends where nothing follows
+                val x = 22.dp.toPx(); val last = rows.layoutInfo.visibleItemsInfo.lastOrNull(); val goal = if (last?.key == "end") minOf(size.height, last.offset - rows.layoutInfo.viewportStartOffset + last.size - 9.dp.toPx()) else size.height // the thread ends where nothing follows
+                val end = if (after.value < 1f && ended[0] >= 0f) ended[0] + (goal - ended[0]) * after.value else goal; if (after.value >= 1f) ended[0] = goal
                 thread(Offset(x, top ?: 0f), Offset(x, end), ink, 2.4.dp.toPx(), effect = future())
                 // Up to one that has just gone out, the time has come: that piece is whole.
                 for (g in gone) rows.layoutInfo.visibleItemsInfo.firstOrNull { it.key == g.x.later.guid }?.let { val to = it.offset - rows.layoutInfo.viewportStartOffset + 44.dp.toPx(); val from = top ?: 0f; thread(Offset(x, from), Offset(x, from + (to - from) * (g.u.value * 1.6f).coerceAtMost(1f)), ink, 3.4.dp.toPx()) }
                 if (top != null) knot(Offset(x, top), ink, ground, 7.dp.toPx())
-                if (last?.key == "end") knot(Offset(x, end), ink, ground, 5.dp.toPx())
+                if (last?.key == "end" && (end < size.height || after.value >= 1f)) knot(Offset(x, end), ink, ground, 5.dp.toPx())
             }, rows, contentPadding = PaddingValues(top = HEM_ROOM, bottom = 32.dp)) {
                 item("now") { Row(Modifier.padding(start = 44.dp, end = 20.dp).semantics(mergeDescendants = true) { }, Arrangement.spacedBy(8.dp)) { Say("Now", Type.titleSmall, Modifier.alignByBaseline()); Say(clock(c, a.wall(now)), Type.bodySmall, Modifier.alignByBaseline(), Ui.c.text2) } }
                 item("said") { Column { said(); if (!Timers.exact(c)) late() } }
                 shown.groupBy { day(a.wall(it.later.at)) }.forEach { (d, all) ->
-                    item("day/$d") { Text(d.uppercase(), Modifier.animateItem().padding(start = 44.dp, top = 16.dp, bottom = 4.dp), color = Ui.c.text2, style = Type.labelSmall.copy(letterSpacing = 0.5.sp)) }
+                    item("day/$d") { Text(d.uppercase(), Modifier.animateItem(placementSpec = up).padding(start = 44.dp, top = 16.dp, bottom = 4.dp), color = Ui.c.text2, style = Type.labelSmall.copy(letterSpacing = 0.5.sp)) }
                     items(all, { it.later.guid }) { x ->
                         val g = gone.firstOrNull { it.x.later.guid == x.later.guid }
                         if (g != null) LaunchedEffect(g) { g.u.animateTo(1f, androidx.compose.animation.core.tween(460, easing = Film.glide)); gone.remove(g) }
-                        Box(Modifier.animateItem().graphicsLayer { if (g != null) { val u = ((g.u.value - 0.35f) / 0.65f).coerceIn(0f, 1f); translationX = size.width * u; alpha = 1f - 0.6f * u } }) { Tied(x, if (x.later.guid == next) soon(x.later.at - now) else null, names[x.later.chat].orEmpty(), { a.run { chats.sendLaterNow(x.later.guid) } }, { opened = x.later.guid; part = "time" }) { what -> if (what == "chat") nav.talk(x.later.chat) else { opened = x.later.guid; part = what } } } }
+                        Box(Modifier.animateItem(placementSpec = up).graphicsLayer { if (g != null) { val u = ((g.u.value - 0.35f) / 0.65f).coerceIn(0f, 1f); translationX = size.width * u; alpha = 1f - 0.6f * u } }) { Tied(x, if (x.later.guid == next) soon(x.later.at - now) else null, names[x.later.chat].orEmpty(), { a.run { chats.sendLaterNow(x.later.guid) } }, { opened = x.later.guid; part = "time" }) { what -> if (what == "chat") nav.talk(x.later.chat) else { opened = x.later.guid; part = what } } } }
                 }
                 item("end") {
-                    // When it comes into sight because a message above has left, it waits until the others have moved up: it stands at its place at once, and would lie over them.
-                    Text("NOTHING AFTER THIS", Modifier.animateItem(fadeInSpec = androidx.compose.animation.core.tween(200, delayMillis = 480)).padding(start = 44.dp, top = 20.dp), color = Ui.c.text3, style = Type.labelSmall.copy(letterSpacing = 0.5.sp))
+                    Text("NOTHING AFTER THIS", Modifier.animateItem(placementSpec = up).graphicsLayer { alpha = if (inSight) 1f else after.value }.padding(start = 44.dp, top = 20.dp), color = Ui.c.text3, style = Type.labelSmall.copy(letterSpacing = 0.5.sp))
                 }
             }
         }
@@ -352,6 +358,9 @@ fun WaitingPage(chat: String?) {
         else -> close()
     }
 }
+
+/** So long the rows take to move up into the room of one that has left. */
+private const val UP = 420
 
 /** One that has just gone out, and how far it has left the page. */
 @androidx.compose.runtime.Stable
