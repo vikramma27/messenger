@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
@@ -236,6 +237,10 @@ class NinePeopleTest {
     private fun lists() {
         begin(); chats(); rule.see("Contact"); both("list", "Contact")
         rule.tap("Search"); rule.write("Search chats and messages", "lake"); rule.see("MESSAGES"); both("search", "MESSAGES")
+        // Whatever the size of the letters: what was found is read whole, also far inside a long message.
+        val laid = ArrayList<androidx.compose.ui.text.TextLayoutResult>()
+        for (n in rule.onAllNodes(hasText("the whole lake", substring = true), useUnmergedTree = true).fetchSemanticsNodes(false)) n.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult)?.action?.invoke(laid)
+        assertTrue("the found word is whole", laid.isNotEmpty() && laid.all { l -> l.getLineEnd(l.lineCount - 1, visibleEnd = true) >= l.layoutInput.text.text.indexOf("the whole lake") + 14 })
     }
     @Test fun theListAndWhatIsFoundInIt() = lists()
     @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun theListOnTheSmallestPhone() = lists()
