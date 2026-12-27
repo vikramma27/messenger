@@ -172,6 +172,16 @@ class PlaceEdgesTest {
         assertFalse(over())
     }
 
+    /** The way a person goes: "+", a place on the map, sent; and "+" opens the sheet once more. */
+    @Test fun thePlusOpensAgainAfterAPlaceWasSent() {
+        rule.runOnUiThread { rule.activity.nav!!.talk(other.id) }
+        for (n in 1..2) {
+            rule.tap("Attach"); rule.see("Send something"); rule.tap("Location"); rule.see("Name it, like"); here(48.0 + n)
+            rule.tap("Send this point"); rule.gone("Send this point"); rule.see("Chosen on the map")
+            rule.tap("Attach"); rule.see("Send something"); rule.tap("Close sheet"); rule.gone("Send something")
+        }
+    }
+
     @Test fun aRefusedLocationLeadsToTheSettings() {
         shadowOf(bench).denyPermissions(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
         rule.runOnUiThread { rule.activity.nav!!.go(Page.PickPlace(other.id)) }

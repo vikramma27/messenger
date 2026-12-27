@@ -496,6 +496,46 @@ class CallTest {
         relay.up()
     }
 
+    /** What was sent arrived, but the word that it did was lost, as when somebody leaves the Wi-Fi at that moment: "no" comes late, and ends nothing that runs. */
+    @Test fun aLateNoDoesNotEndACallThatRuns() {
+        for ((who, what) in listOf(a to "ring", b to "accept")) {
+            var said = false
+            who.graph.outside.post = { to, x ->
+                who.phone.e.express(to, x, null, 60, null)
+                if (x.what == what) { while (a.call?.stage != Stage.ON || b.call?.stage != Stage.ON) kotlinx.coroutines.delay(20); said = true; throw java.io.IOException("the answer of the service was lost") }
+            }
+            connect()
+            wait("$what: the late no") { said }
+            repeat(50) { tick(5, 1_000) }
+            assertTrue("$what: they still talk; A ${a.call?.stage} ${a.call?.note}, B ${b.call?.stage} ${b.call?.note}", a.call?.stage == Stage.ON && b.call?.stage == Stage.ON)
+            who.graph.outside.post = null
+            a.calls.hangUp()
+            wait("both free") { a.free() && b.free() }
+            assertTrue("$what: it was a call", a.rows().first().let { it.end == CallEnd.DONE && it.answeredAt > 0 })
+            pass("screens closed", 15) { a.call == null && b.call == null }
+        }
+    }
+
+    /** The same while it still rings over there: it goes on ringing, and can be answered. */
+    @Test fun aLateNoDoesNotEndACallThatRings() {
+        a.graph.outside.post = { to, x ->
+            a.phone.e.express(to, x, null, 60, null)
+            if (x.what == "ring") { while (a.call?.seats?.first()?.place != Place.RINGING) kotlinx.coroutines.delay(20); throw java.io.IOException("the answer of the service was lost") }
+        }
+        a.ring(b.phone.id, false)
+        wait("ringing") { b.call?.stage == Stage.ASKING && a.call?.seats?.first()?.place == Place.RINGING }
+        repeat(10) { tick(5, 1_000) }
+        assertEquals("it still rings", Stage.CALLING, a.call?.stage)
+        b.calls.answer(false)
+        wait("both hear each other") { a.call?.stage == Stage.ON && b.call?.stage == Stage.ON }
+        a.calls.hangUp(); wait("both free") { a.free() && b.free() }
+        pass("screens closed", 15) { a.call == null && b.call == null }
+        a.ring(b.phone.id, false)
+        wait("ringing once more") { b.call?.stage == Stage.ASKING }
+        pass("nobody answers: it ends by itself", 60) { a.free() }
+        assertEquals("No answer", a.call?.note)
+    }
+
     @Test fun bothCallAtOnce() {
         a.ring(b.phone.id, false); b.ring(a.phone.id, false)
         wait("one call", 30) { a.call?.stage == Stage.ON && b.call?.stage == Stage.ON }
