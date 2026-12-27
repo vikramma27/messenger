@@ -254,7 +254,7 @@ fun AssistantTab() {
             Row(verticalAlignment = Alignment.Bottom) {
                 Field(text, { text = it.take(4_000) }, "", Modifier.weight(1f), when (task) { Task.TRANSLATE -> "Text to translate"; Task.REWRITE -> "Text to rewrite"; else -> if (scope != null) "Ask about this chat" else "Ask about your chats" }, single = false, lines = 5, end = if (brain.ears.can) ({ Dictate(s.aiLanguage, { text }) { text = it.take(4_000) } }) else null)
                 val last = turns.lastOrNull()
-                if (last?.busy == true) IconBtn(R.drawable.ic_close, "Stop", tint = Ui.c.ink) { last.cut = true; last.job?.cancel() }
+                if (last?.busy == true) Box(Modifier.padding(start = 8.dp, bottom = 3.dp).size(52.dp).clip(Shape.full).background(Ui.c.ink).clickable(onClickLabel = "Stop") { last.cut = true; last.job?.cancel() }.semantics { contentDescription = "Stop" }, Alignment.Center) { Glyph(R.drawable.ic_close, tint = Ui.c.onInk) } // on the ground of the key it stands in for
                 else Box(Modifier.padding(start = 8.dp, bottom = 3.dp).size(52.dp).clip(Shape.full).background(if (text.isBlank()) Ui.c.surface3 else Ui.c.ink).clickable(enabled = text.isNotBlank(), onClickLabel = "Send") { send(task, text.trim(), scope.takeIf { task == Task.ASK }); text = ""; keys?.hide() }.semantics { contentDescription = "Send" }, Alignment.Center) { Glyph(R.drawable.ic_arrow_upward, tint = if (text.isBlank()) Ui.c.text3 else Ui.c.onInk) }
             }
         }
