@@ -250,6 +250,7 @@ class SpaceTest {
         a.quiet(); a.e.chats.star(listOf(a.e.dao.message(star)!!), true)
         a.e.attic.begin(cloud, code)
         a.e.wanted.value = false; until("offline") { a.e.online.value == Online.OFF }
+        relay.down() // without its line the app still sends where it can: only a service that is not there keeps the message waiting for sure
         val waiting = a.send(b.id, 8)
         listOf(star, photo, voice, once, file, waiting).forEach { a.ages(it, 60) }
         a.e.tx { update(message(passing)!!.copy(at = a.e.now() - 60 * Engine.DAY)) }; a.row(passing).path?.let { a.e.files.file(it).setLastModified(System.currentTimeMillis() - 60 * Engine.DAY) }
