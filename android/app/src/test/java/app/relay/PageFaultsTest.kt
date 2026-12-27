@@ -55,6 +55,8 @@ class PageFaultsTest {
     private fun go(p: Page) { rule.runOnUiThread { nav.home(); nav.go(p) }; rule.waitForIdle() }
     private fun talk(chat: String = other.id) { rule.runOnUiThread { nav.home(); nav.talk(chat) }; rule.see("Attach") }
     private fun top() = nav.stack.last()
+    /** The chat itself, once the list has left: its row carries the same words. */
+    private fun open(chat: String, says: String) { rule.runOnUiThread { nav.home(); nav.talk(chat) }; rule.gone("New chat"); rule.see(says) }
     private fun hold(text: String) { rule.see(text).performTouchInput { longClick() }; rule.waitForIdle() }
 
     /** What it asks before a message is deleted, for one that is held and for one that is picked. */
@@ -66,17 +68,18 @@ class PageFaultsTest {
 
     @Test fun deletingForEverybodyIsOfferedOnlyWhereItReachesSomebody() {
         rule.work { e.chats.send(other.id, "Bring both books") }
-        talk(); asked("Bring both books") { talk() }.forEach { assertTrue("offered while it reaches them: $it", "Delete for everybody" in it) }
+        open(other.id, "Bring both books"); assertEquals("held, picked: offered while it reaches them", listOf(true, true), asked("Bring both books") { open(other.id, "Bring both books") }.map { "Delete for everybody" in it })
         rule.work { e.chats.block(other.id, true); until("no contact any more") { e.tx { contact(other.id) }?.bond != Bond.FRIEND } }
-        val open = { rule.runOnUiThread { nav.home(); nav.talk(other.id) }; rule.see("Bring both books"); Unit }; open()
-        asked("Bring both books", open).forEach { assertFalse("offered though it reaches nobody: $it", "Delete for everybody" in it); assertTrue("the own copy can go: $it", "Delete for me" in it) }
+        open(other.id, "Bring both books"); val asked = asked("Bring both books") { open(other.id, "Bring both books") }
+        assertEquals("held, picked: offered though it reaches nobody", listOf(false, false), asked.map { "Delete for everybody" in it })
+        assertEquals("the own copy can go", listOf(true, true), asked.map { "Delete for me" in it })
     }
 
     @Test fun deletingForEverybodyIsNotOfferedInAGroupOneHasLeft() {
         val g = rule.work { e.chats.createGroup("Weekend circle", listOf(other.id)).also { e.chats.send(it, "I bring the bread") } }
         rule.work { e.chats.leave(g) }
-        val open = { rule.runOnUiThread { nav.home(); nav.talk(g) }; rule.see("I bring the bread"); Unit }; open()
-        asked("I bring the bread", open).forEach { assertFalse("offered though it reaches nobody: $it", "Delete for everybody" in it) }
+        open(g, "I bring the bread")
+        assertEquals("held, picked: offered though it reaches nobody", listOf(false, false), asked("I bring the bread") { open(g, "I bring the bread") }.map { "Delete for everybody" in it })
     }
 
     @Test fun theNoticesOfBackupAndStorageLeadToTheirPages() {
