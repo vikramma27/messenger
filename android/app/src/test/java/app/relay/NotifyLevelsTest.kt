@@ -228,10 +228,41 @@ class NotifyLevelsTest {
                 assertEquals("words at $level: $t", level == Preview.ALL, t.contains("Bring the map") && t.contains("Two tickets"))
                 assertFalse("not on the locked screen", s.publicVersion!!.text().let { it.contains("Host") || it.contains("Bring") })
                 rule.work { e.chats.read(b.id) }
-                waitFor("one chat left: no summary") { shown(Notifier.SUMMARY) == null && shown(b.id) == null && shown(c.id) != null }
+                waitFor("one chat is read") { shown(b.id) == null && shown(c.id) != null }
+                // Android would take the other chat away together with the head of the group, and draws no head for a single one.
+                assertEquals("1 new message", shown(Notifier.SUMMARY)?.extras?.getString(NotificationCompat.EXTRA_TITLE))
                 rule.work { e.chats.read(c.id) }
                 waitFor("all read") { android.activeNotifications.none { it.id == Notifier.MESSAGE && it.tag in setOf(b.id, c.id, Notifier.SUMMARY) } }
             }
+        } finally { c.close() }
+    }
+
+    /** "Reply" as a person uses it: the words go, they stand in the note once, it goes after a moment, and neither another chat nor what came meanwhile goes with it. */
+    @Test fun answeredInTheNote() {
+        fun Notification.last() = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(this)!!.messages.last().text.toString()
+        fun answer(words: String) {
+            val a = shown(b.id)!!.actions.first { it.title == "Reply" }
+            val fill = android.content.Intent().also { android.app.RemoteInput.addResultsToIntent(a.remoteInputs, it, Bundle().apply { putCharSequence(a.remoteInputs.single().resultKey, words) }) }
+            rule.runOnUiThread { a.actionIntent.send(app, 0, fill) }
+        }
+        val c = rule.work { relay.join("Guest", "guest_one").also { befriend(app.phone, it) } }
+        try {
+            app.graph.notifier.stays = 5_000 // long enough to be seen here
+            rule.work { c.e.chats.send(app.phone.id, "Two tickets"); b.e.chats.send(app.phone.id, "Lunch at one?") }
+            waitFor("both chats") { shown(b.id) != null && shown(c.id) != null && shown(Notifier.SUMMARY) != null }
+            answer("On my way")
+            waitFor("the own answer") { shown(b.id)?.last() == "On my way" }
+            waitFor("it is read here") { rule.work { e.tx { chat(b.id)!!.unread } } == 0 }
+            assertEquals("Android has to let it go later", "On my way", shown(b.id)?.last())
+            waitFor("it arrives") { rule.work { b.text(app.phone.id) }.any { it.body == "On my way" } }
+            waitFor("then the note goes") { shown(b.id) == null }
+            assertNotNull("the other chat stays", shown(c.id)); assertNotNull("and the head with it", shown(Notifier.SUMMARY))
+
+            rule.work { b.e.chats.send(app.phone.id, "Where") }; waitFor("a new one") { shown(b.id)?.last() == "Where" }
+            answer("By the lake"); waitFor("answered and read") { shown(b.id)?.last() == "By the lake" && rule.work { e.tx { chat(b.id)!!.unread } } == 0 }
+            rule.work { b.e.chats.send(app.phone.id, "Bring bread") }; waitFor("something new meanwhile") { shown(b.id)?.last() == "Bring bread" }
+            rule.work { kotlinx.coroutines.delay(6_000) }
+            assertEquals("nobody has read this", "Bring bread", shown(b.id)?.last())
         } finally { c.close() }
     }
 
@@ -277,8 +308,10 @@ class NotifyLevelsTest {
         waitFor("deleted") { shown(b.id)?.text()?.let { !it.contains("Bring the keys") && it.contains("Meet at six") } == true }
 
         // the own answer shows in the notification while it is sent
-        rule.work { app.graph.notifier.answering(e, b.id, "On my way") }
-        val answered = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(shown(b.id)!!)!!.messages.last()
+        var now: Notification? = null
+        app.graph.notifier.stays = 0
+        rule.work { app.graph.notifier.answering(e, b.id, "On my way") { now = shown(b.id) } }
+        val answered = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(now!!)!!.messages.last()
         assertEquals("On my way", answered.text.toString())
         assertNull("written by this person", answered.person)
 

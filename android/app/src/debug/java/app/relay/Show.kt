@@ -15,6 +15,8 @@ import app.relay.calls.PhoneOutside
 import app.relay.calls.Seat
 import app.relay.calls.Stage
 import app.relay.work.Drawn
+import app.relay.ui.backupTrouble
+import app.relay.work.Backups
 import app.relay.work.Face
 import app.relay.work.Notifier
 import app.relay.work.Rings
@@ -96,7 +98,7 @@ class Show : BroadcastReceiver() {
                 "connection" to notes.link(),
                 "locked" to notes.base(Notifier.MISSED, "Missed call", "Host").build().publicVersion,
                 "a full Drive" to notes.drive().build(),
-                "a backup" to app.relay.ui.backupTrouble(app.relay.work.Backups.Health.ASK, 0).let { (title, said) -> notes.backup(title, said).build() },
+                "a backup" to backupTrouble(Backups.Health.ASK, 0).let { (title, said) -> notes.backup(title, said).build() },
                 "signed out" to notes.removed().build(),
                 "not answered" to notes.unsent(null, false, "You can no longer write in this chat.").build(),
                 "connected" to notes.friends(who, "Host").of(4, face).build(),

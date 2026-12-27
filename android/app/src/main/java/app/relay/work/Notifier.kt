@@ -56,6 +56,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import app.relay.ui.preview
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.geometry.Size
@@ -327,6 +328,7 @@ class Notifier(private val graph: Graph) {
      */
     private suspend fun again(e: Engine, id: String, seen: Boolean = false) {
         val t = talkOf(e, id)
+        if (id in answered && (t == null || t.list.isEmpty())) return // it goes by itself in a moment
         if ((t == null || t.list.isEmpty()) && seen || !e.settings.value.notify) { clear(id); return }
         val about = standing("r-$id")?.extras?.getString(ABOUT)?.substringBefore('/')
         if (about != null && e.tx { message(about)?.let { it.deleted || it.away > 0 } != false }) manager.cancel("r-$id", MESSAGE) // a reaction to words that are gone
@@ -355,10 +357,22 @@ class Notifier(private val graph: Graph) {
         }
     }
 
-    /** The answer written in the notification shows in it while it is sent, as one's own line. */
-    suspend fun answering(e: Engine, chat: String, words: String) {
-        val t = talkOf(e, chat) ?: return
-        if (t.list.isNotEmpty() && showing(chat)) post(e, t, quiet = true, answer = words)
+    /** Chats answered in their notification, which stands a moment longer. */
+    private val answered = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    internal var stays = 3_000L
+
+    /**
+     * The answer written in the notification shows in it while it is sent by [go], as one's own line. Then it goes, unless something new came.
+     * Not at once: a notification that is taken away within half a second of an answer is kept by Android, which writes the answer into it a
+     * second time and leaves it there until somebody touches it (RemoteInputCoordinator, NotificationEntry.hasJustSentRemoteInput).
+     */
+    suspend fun answering(e: Engine, chat: String, words: String, go: suspend () -> Unit) {
+        val t = talkOf(e, chat)
+        if (t != null && t.list.isNotEmpty() && showing(chat)) {
+            answered += chat
+            try { post(e, t, quiet = true, answer = words); try { go() } finally { delay(stays) } } finally { answered -= chat }
+        } else go()
+        again(e, chat, seen = true)
     }
 
     private suspend fun post(e: Engine, t: Talk, quiet: Boolean, answer: String? = null): Boolean {
@@ -442,10 +456,13 @@ class Notifier(private val graph: Graph) {
             .associate { it.tag to it.notification }.toMutableMap()
         with?.let { up[it.first] = it.second }
         without?.let { up.remove(it) }
-        if (up.size < 2) { manager.cancel(SUMMARY, MESSAGE); return@runCatching }
+        // With the head of a group Android takes away every line of it (NotificationManagerService.cancelGroupChildrenLocked). So the head goes only
+        // after the last chat; for a single one Android does not draw it.
+        if (up.isEmpty()) { manager.cancel(SUMMARY, MESSAGE); return@runCatching }
+        if (up.size < 2 && standing(SUMMARY) == null) return@runCatching
         val all = up.values.sortedByDescending { it.`when` }
         val n = all.sumOf { it.extras.getInt(COUNT, 1) }
-        val title = "$n new messages from ${all.size} chats"
+        val title = (if (n == 1) "1 new message" else "$n new messages") + if (all.size == 1) "" else " from ${all.size} chats"
         val style = NotificationCompat.InboxStyle().setBigContentTitle(title)
         val lines = all.mapNotNull { it.extras.getString(LINE) }.take(6)
         lines.forEach { style.addLine(it) }
@@ -630,9 +647,8 @@ class ActionReceiver : BroadcastReceiver() {
                 when (i.action) {
                     Notifier.READ -> e.chats.read(chat)
                     Notifier.REPLY -> RemoteInput.getResultsFromIntent(i)?.getCharSequence(Notifier.REPLY)?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let {
-                        c.graph.notifier.answering(e, chat, it) // the answer shows at once; without a connection it waits in the chat and goes later
-                        e.chats.send(chat, it)
-                        e.chats.read(chat)
+                        c.graph.notifier.answering(e, chat, it) { e.chats.send(chat, it); e.chats.read(chat) } // the answer shows at once; without a connection it waits in the chat and goes later
+                        return@launch
                     }
                 }
                 c.graph.notifier.clear(chat)

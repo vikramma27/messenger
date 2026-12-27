@@ -182,7 +182,12 @@ def large(title, word):
     raise AssertionError(f'{title} has no button {word}: {[n[0] for n in seen() if n[0]][:40]}')
 def slow():
     """Android's own setting for people who need more time: what comes down stays for a minute instead of five seconds, long enough to be read from outside."""
-    for n in (1, 2): phone(n); sh('settings put secure accessibility_interactive_ui_timeout_ms 60000; settings put secure accessibility_non_interactive_ui_timeout_ms 60000')
+    lasts(60000)
+def lasts(ms):
+    for n in (1, 2): phone(n); sh(f'settings put secure accessibility_interactive_ui_timeout_ms {ms}; settings put secure accessibility_non_interactive_ui_timeout_ms {ms}')
+def up():
+    """Nothing hangs down over the home screen any more."""
+    phone(2); panel(False); sh('input keyevent 3'); until('what came down is gone', lambda: (x := seen()) and not any(n[0] in ('Expand', 'Collapse') for n in x), 90)
 def empty():
     """Everything is read on 2: the chats are opened."""
     phone(2); panel(False)
@@ -194,21 +199,31 @@ def writes(text, who='Contact', says=None):
     phone(2); panel(False); sh('input keyevent 3'); phone(1); e2e.say(A, who, text); phone(2); until(f'the note says {text}', lambda: stands(says or text), 60)
 def answer(b, text, name):
     """Touches Reply, types and sends; the words have to arrive on 1."""
-    touch(b); time.sleep(2); sh("input text '" + text.replace(' ', '%s') + "'"); time.sleep(1.5); shot(name + '-typed'); s = there('Send', 4); touch(s) if s else sh('input keyevent 66'); time.sleep(2)
+    touch(b); time.sleep(2)
+    for w in re.findall(r'\S+ ?', text): sh("input text '" + w.replace(' ', '%s') + "'"); time.sleep(.6)
+    time.sleep(1); shot(name + '-typed'); assert any(text == n[0].strip() for n in seen()), f'typed wrongly: {[n[0] for n in seen() if n[0]][:30]}'
+    s = there('Send', 4); touch(s) if s else sh('input keyevent 66')
+def once(text, title, name):
+    """The own answer stands in the large note, once, and then the note goes by itself."""
+    time.sleep(.4); shot(name); n = stands(text)
+    for _ in range(5):
+        k = sum(bare(x[0]) == text or bare(x[0]).endswith(': ' + text) for x in seen()); assert k < 2, f'the own answer stands there {k} times'
+        n = n or k
+    assert n, 'the own answer never stood in the note'; until('the answered note goes', lambda: not any(bare(x[0]) == title for x in seen()), 30)
 def arrives(text): phone(1); e2e.front(A); emu.see(text, 60); phone(2)
 def msglooks():
     """The same message small, large and coming down, by day and by night: from Android 12 on the small one is ours, the two others are Android's, and they have to look like one thing."""
-    slow(); was = 'yes' in sh('cmd uimode night').lower()
+    lasts(25000); was = 'yes' in sh('cmd uimode night').lower()
     try:
         for mode in ('day', 'night'):
             phone(2); sh(f"cmd uimode night {'yes' if mode == 'night' else 'no'}"); time.sleep(3); empty(); writes('Lunch at one?'); b = there('Reply', 8); shot(f'msg-{mode}-down')
-            panel(); large('Local User', 'Reply'); shot(f'msg-{mode}-large'); touch(arrow('Local User')); time.sleep(1.5); shot(f'msg-{mode}-small'); panel(False); assert b, 'what comes down has no Reply'
+            assert b, 'what comes down has no Reply'; up(); panel(); large('Local User', 'Reply'); shot(f'msg-{mode}-large'); touch(arrow('Local User')); time.sleep(1.5); shot(f'msg-{mode}-small')
+            assert android() < 31 or not below('Local User', 'Reply', 1), 'this is not the small one of ours'; panel(False)
     finally: phone(2); sh(f"cmd uimode night {'yes' if was else 'no'}"); time.sleep(3)
 def msgreply():
     """Answered in the note, from the large one and from the one that comes down: the words arrive, and the own answer stands in the note."""
-    slow(); empty(); writes('Lunch at one'); panel(); answer(large('Local User', 'Reply'), 'Yes, see you there', 'msg-reply-large'); arrives('Yes, see you there')
-    panel(); until('the own answer stands in the note', lambda: any('Yes, see you there' in n[0] for n in seen()), 20); shot('msg-reply-large-answered'); empty()
-    writes('By the lake'); b = there('Reply', 10); assert b, 'what comes down has no Reply'; answer(b, 'I bring the tea', 'msg-reply-down'); shot('msg-reply-down-answered'); arrives('I bring the tea'); empty()
+    slow(); empty(); writes('Lunch at one'); panel(); answer(large('Local User', 'Reply'), 'Yes, see you there', 'msg-reply-large'); once('Yes, see you there', 'Local User', 'msg-reply-large-answered'); arrives('Yes, see you there'); empty()
+    writes('By the lake'); b = there('Reply', 10); assert b, 'what comes down has no Reply'; answer(b, 'I bring the tea', 'msg-reply-down'); time.sleep(.5); shot('msg-reply-down-answered'); arrives('I bring the tea'); empty()
 def msgread():
     """Marked as read, from both: the note goes, and 1 learns that it was read."""
     slow(); empty()
@@ -222,8 +237,8 @@ def msgchats():
     """A group with names and a chat with one person stand there at once: an answer goes to the one it was given to, the other one stays."""
     slow(); phone(1); e2e.home(A); tap('New chat'); time.sleep(1); tap('New group', exact=True); time.sleep(1.5); emu.write('Name', 'Circle'); e2e.hide(); emu.see('Contact', 10, True); tap('Contact', exact=True); time.sleep(1); tap('Create', exact=True); time.sleep(4)
     phone(2); e2e.home(A); emu.see('Circle', 90, True); empty(); writes('Who brings the map', 'Circle'); writes('Lunch at one', 'Contact'); assert stands('Who brings the map'), 'the first chat went when the second came'
-    panel(); shot('msg-chats'); b = large('Circle', 'Reply'); shot('msg-chats-large'); answer(b, 'I bring it', 'msg-chats-reply'); phone(1); e2e.home(A); tap('Circle', exact=True); emu.see('I bring it', 60); e2e.home(A); tap('Contact', exact=True); time.sleep(1.5)
-    assert not find('I bring it'), 'the answer went to the other chat, too'; phone(2); assert stands('Lunch at one'), 'the other chat is gone'; empty()
+    panel(); shot('msg-chats'); b = large('Circle', 'Reply'); shot('msg-chats-large'); answer(b, 'I bring it', 'msg-chats-reply'); once('I bring it', 'Circle', 'msg-chats-answered'); shot('msg-chats-one-left'); phone(1); e2e.home(A); tap('Circle', exact=True); emu.see('I bring it', 60); e2e.home(A); tap('Contact', exact=True); time.sleep(1.5)
+    assert not find('I bring it'), 'the answer went to the other chat, too'; phone(2); assert stands('Lunch at one'), 'the other chat is gone'; panel(); assert there('Local User'), 'the other chat is not to be seen'; empty()
 def msgphoto():
     """A photo stands in the large note, and it can be answered."""
     import album, photos
@@ -231,11 +246,11 @@ def msgphoto():
     phone(2); until('the note says Photo', lambda: stands('Photo'), 90); time.sleep(4); shot('msg-photo-down'); panel(); b = large('Local User', 'Reply'); shot('msg-photo-large'); answer(b, 'What a view', 'msg-photo-reply'); arrives('What a view'); empty()
 def msghidden():
     """Nothing may be said: neither who nor what stands in the note, on the screen or in what Android keeps."""
-    slow(); empty(); e2e.section(A, 'Notifications and sounds'); e2e.down('Nothing', exact=True); tap('Nothing', exact=True); time.sleep(1.5)
+    lasts(0); empty(); up(); slow(); e2e.section(A, 'Notifications and sounds'); e2e.down('Nothing', exact=True); tap('Nothing', exact=True); time.sleep(1.5)
     try:
-        writes('The secret place', says='New message'); shot('msg-hidden-down'); panel(); shot('msg-hidden-panel'); r = notes(); assert 'The secret place' not in r and 'Local User' not in r, 'the note knows more than it may say'
-        w = [n[0] for n in seen() if n[6] == 'com.android.systemui']; assert not any('The secret place' in x or 'Local User' in x for x in w), w[:40]
-    finally: panel(False); e2e.section(A, 'Notifications and sounds'); e2e.down('Who and what', exact=True); tap('Who and what', exact=True); time.sleep(1); empty()
+        writes('The secret place', says='New message'); time.sleep(1); shot('msg-hidden-down'); panel(); time.sleep(1); shot('msg-hidden-panel'); r = notes(); assert 'The secret place' not in r and 'Local User' not in r, 'the note knows more than it may say'
+        w = [n[0] for n in seen() if n[6] == 'com.android.systemui']; assert not any('The secret place' in x or 'Local User' in x for x in w), [x for x in w if x]
+    finally: lasts(0); up(); e2e.section(A, 'Notifications and sounds'); e2e.down('Who and what', exact=True); tap('Who and what', exact=True); time.sleep(1); empty()
 
 def show(what):
     """One kind of note; gives back its title."""

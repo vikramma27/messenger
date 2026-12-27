@@ -67,6 +67,9 @@ A row is closed by the named test, by a step on the virtual phone (`shade:...`),
 | Pushed up or aside while it rings | rings on, stays in the panel | right | `shade:panels` |
 | Message, large or coming down, Android 12 and later | no "Reply" and no "Mark as read": Android leaves buttons out beside an own content | wrong | repaired: Android draws these two; `aMessageIsAnsweredFromItsNote`, `noNoteLosesItsButtons` |
 | Note folded or coming down, small phone, largest letters | fixed words ended in dots ("Messages and calls arrive ov...") | wrong | repaired, short words there and the whole sentence where it is large: `whatTheAppSaysIsNeverCut`, `whatTheAppSaysIsNeverCutOnASmallPhone` |
+| Two chats stand there, one is answered or read | the note of the other one, unread, vanished with it: Android takes every line of a group away with its head | wrong, older than these notes | repaired, the head goes after the last chat: `severalChatsInOneSummary`, `answeredInTheNote`, phone step `msgchats` |
+| Answered in the note | the own answer stood there twice, and the note stayed after the chat was read: Android keeps a note that goes within half a second | wrong, older than these notes | repaired, it goes after three seconds: `answeredInTheNote`, phone steps `msgreply`, `msgchats` |
+| A new message comes while an answer is sent from the note | it stays, unread | right | `answeredInTheNote` |
 | Every kind with buttons, Android 11 to 16 | buttons are there in what Android builds | right | `noNoteLosesItsButtons`, `noCallLosesItsButtons` |
 | Several chats stand there when the night begins, Android 8 to 11 | all are drawn anew | right | `theNightReachesEveryMessageThatStands` |
 | Running call beside another note of the app, Android 15 | folded into one line with "Ready to receive": no clock, no button to end it, seen on the phone | wrong | repaired: `aNoteOfACallIsNeverFoldedAway`, `shade:ended` |

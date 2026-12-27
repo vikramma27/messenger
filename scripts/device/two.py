@@ -165,7 +165,9 @@ def end():
 def calling(f):
     """A call as the notifications tell of it, on a phone that shows another app or lies there locked: scripts/device/shade.py."""
     import shade; shade.phone = on
-    both(lambda n: [sh(f'pm grant {A} android.permission.{r}', ok=False) for r in ('RECORD_AUDIO', 'CAMERA', 'POST_NOTIFICATIONS')]); getattr(shade, f)()
+    both(lambda n: [sh(f'pm grant {A} android.permission.{r}', ok=False) for r in ('RECORD_AUDIO', 'CAMERA', 'POST_NOTIFICATIONS')])
+    try: getattr(shade, f)()
+    finally: shade.lasts(0) # what comes down goes as soon as usual again
 def headsup(): calling('headsup')
 def panels(): calling('panels')
 def ended(): calling('ended')
