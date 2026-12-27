@@ -361,7 +361,8 @@ class NineOwnTest {
     }
     private fun pass(ms: Long) { rule.waitForIdle(); rule.mainClock.advanceTimeBy(ms); rule.waitForIdle() }
     private fun look(name: String): Bitmap { captureScreenRoboImage("build/shots/nine-moves-$name.png"); return BitmapFactory.decodeFile("build/shots/nine-moves-$name.png") }
-    private fun rests(name: String) { pass(4_100); val a = look("$name-rest"); pass(4_000); assertTrue("$name rests", a.sameAs(look("$name-rest-later"))) }
+    /** The four seconds begin when the page has read what it shows: that takes real time, which the clock of the test does not know. */
+    private fun rests(name: String) { var was = ""; var same = 0; waits("$name stands") { val w = rule.words(); same = if (w.isNotBlank() && w == was) same + 1 else 0; was = w; same >= 8 }; pass(4_100); val a = look("$name-rest"); pass(4_000); assertTrue("$name rests", a.sameAs(look("$name-rest-later"))) }
     private fun waits(what: String, ok: () -> Boolean) { for (i in 0..400) { if (ok()) return; Thread.sleep(40); pass(16) }; throw AssertionError("not so: $what. There is: ${rule.words()}") }
 
     @Test fun everythingRestsThatNobodyTouches() {
@@ -370,7 +371,7 @@ class NineOwnTest {
         moving()
         go(Page.Settings("delivery")); rests("connection")
         rule.onAllNodes(hasText("Test the connection", substring = true)).onLast().performClick(); for (i in 1..4) { pass(120); look("connection-$i") }; waits("an answer") { " ms" in rule.words() }; rests("connection-tested")
-        go(Page.MessageInfo(m)); rests("details"); go(Page.Safety(b.id)); waits("the code") { "Scan their code" in rule.words() }; rests("safety"); go(Page.You); rests("you"); go(Page.Backup); rests("backup"); go(Page.Devices); waits("the devices") { "This phone" in rule.words() }; rests("devices")
+        go(Page.MessageInfo(m)); waits("the message") { "Delivered" in rule.words() }; rests("details"); go(Page.Safety(b.id)); waits("the code") { "Scan their code" in rule.words() }; rests("safety"); go(Page.You); rests("you"); go(Page.Backup); rests("backup"); go(Page.Devices); waits("the devices") { "This phone" in rule.words() }; rests("devices")
         // Two devices are linked: their threads are tied into one knot, over this page.
         rule.runOnUiThread { nav.met = Met(me, "check", "Local User", "Galaxy Tab S9") }; for (t in listOf(300, 400, 300)) { pass(t.toLong()); look("linked-$t-${rule.mainClock.currentTime % 100_000}") }
         // One that waited goes out while one looks.
