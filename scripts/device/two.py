@@ -181,6 +181,8 @@ def calling(f):
     finally: shade.lasts(0) # what comes down goes as soon as usual again
 def headsup(): calling('headsup')
 def panels(): calling('panels')
+def answers(): calling('answers')
+def leaves(): calling('leaves')
 def ended(): calling('ended')
 def onhold(): calling('onhold')
 def locked(): calling('locked')

@@ -351,6 +351,7 @@ def ways():
 def plus():
     """Does "+" open its sheet, on the way back from the map and while the other one's news comes down? Each case three times, looked at right after the touch."""
     sh(f'pm grant {A} android.permission.ACCESS_FINE_LOCATION', ok=False); sh(f'pm grant {A} android.permission.ACCESS_COARSE_LOCATION', ok=False); bad = []
+    adb('emu', 'geo', 'fix', '77.2090', '28.6139'); sh('appops set com.android.shell android:mock_location allow; cmd location providers add-test-provider gps; cmd location providers set-test-provider-enabled gps true', ok=False)
     def touched(name):
         b = see('Attach', 20, True)[3]; news = 'mHeadsUp' in sh('dumpsys statusbar | grep -i headsup | head -3', ok=False); sh(f'input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}'); t = time.time(); shot(f'plus-{name}')
         front_ = sh("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'", ok=False).split(); up = False
@@ -360,13 +361,16 @@ def plus():
             bad.append(name); print(sh("dumpsys input | grep -iE -A12 'RecentQueue'", ok=False)[:1500], flush=True)
             sh(f'input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}'); time.sleep(2); print('   the second touch:', 'opened' if find('Send something', True) else 'did not open', flush=True)
         if find('Send something', True): sh('input keyevent 4'); time.sleep(1.5)
+    def placed():
+        for k in range(4): sh(f'cmd location providers set-test-provider-location gps --location 28.613{k},77.2090 --accuracy 8', ok=False); time.sleep(1)
+        time.sleep(3)
     try:
         for heads in (0, 1):
             sh(f'settings put global heads_up_notifications_enabled {heads}'); time.sleep(1)
             for k in range(3):
                 home(A); tap('Contact', exact=True); time.sleep(1.5); touched(f'news{heads}-quiet-{k}')
                 write('Message', f'Word {heads}{k}'); tap('Send', exact=True); time.sleep(3); sh('input keyevent 111', ok=False); touched(f'news{heads}-word-{k}')
-                home(A); tap('Contact', exact=True); tap('Attach', exact=True); time.sleep(1.2); tap('Location', exact=True); time.sleep(5); tap('Send this point', 20); time.sleep(3); touched(f'news{heads}-map-{k}')
+                home(A); tap('Contact', exact=True); tap('Attach', exact=True); time.sleep(1.2); tap('Location', exact=True); placed(); tap('Send this point', 20); time.sleep(3); touched(f'news{heads}-map-{k}')
     finally: sh('settings put global heads_up_notifications_enabled 1', ok=False)
     assert not bad, bad
 

@@ -40,7 +40,12 @@ def press(word, then, what):
         except AssertionError:
             if n == 2 or not there(word, 2): raise
             print(f'   {what}: the touch had no effect, once more', flush=True)
-def panel(open=True): sh('cmd statusbar ' + ('expand-notifications' if open else 'collapse')); time.sleep(1.5)
+def panel(open=True):
+    """Opens or shuts the panel. Told to open while it is still shutting, Android forgets it: then once more, as a person pulls once more."""
+    for n in range(3):
+        sh('cmd statusbar ' + ('expand-notifications' if open else 'collapse')); time.sleep(1.5)
+        if not open or re.search(r'mCurrentFocus=\S+ \S+ (NotificationShade|StatusBar)', sh('dumpsys window | grep mCurrentFocus', ok=False)): return
+    print('   the panel does not say that it is open', flush=True)
 
 def note():
     """What Android keeps of the call notification of the first app (number 3), or nothing."""
@@ -143,6 +148,26 @@ def hold(name):
 def headsup(): rows(('heads-up answer', heads('Answer', talks)), ('heads-up decline', heads('Decline', gone)))
 def panels(): rows(('panel answer', drawn('Answer', talks)), ('panel decline', drawn('Decline', gone)), ('pushed away', away))
 def onhold(): rows(('on hold', hold))
+def answers():
+    """Declined and answered from the panel, again and again: once such a call ended by itself after nine seconds. Each one is still there fifteen seconds later."""
+    def stays(name): drawn('Answer', talks)(name); time.sleep(15); assert talks(), 'it ended by itself'
+    for n in (1, 2): phone(n); sh('logcat -G 16M', ok=False)
+    rows(*[(f'{what} {k}', f) for k in range(1, 8) for what, f in (('declined', heads('Decline', gone)), ('answered', stays))])
+def leaves():
+    """One of both leaves the Wi-Fi while the call rings, is answered or has just begun: it goes on over the mobile network."""
+    def off(n, wait):
+        def f(name):
+            ring(name); panel(); b = there('Answer', 12); assert b, 'not in the panel'
+            def cut(): phone(n); sh('svc wifi disable'); phone(2)
+            try:
+                if wait < 0: cut(); time.sleep(2)
+                touch(b); time.sleep(max(0, wait))
+                if wait >= 0: cut()
+                until(f'{name}: they talk', talks, 60); time.sleep(20); assert talks(), 'it ended by itself'
+            finally: phone(n); sh('svc wifi enable', ok=False); time.sleep(6); phone(2)
+        return f
+    for n in (1, 2): phone(n); sh('logcat -G 16M', ok=False)
+    rows(*[(f'phone {n} leaves {what}', off(n, s)) for n in (1, 2) for what, s in (('while it rings', -1), ('as it is answered', 0), ('three seconds later', 3), ('eight seconds later', 8))])
 
 def closed(): return re.search(r'(KeyguardShowing|mKeyguardShowing|showing)=true', sh('dumpsys activity activities | grep -i keyguard', ok=False)) is not None
 def open_up():
