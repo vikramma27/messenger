@@ -60,7 +60,7 @@ private val HIGH = 52.dp
 private val FACE = 36.dp
 /** From one face to the next: as they hang where there is room, and as close as they may come. */
 private val PLACE = 48.dp
-private val CLOSE = 42.dp
+private val NEAR = 42.dp
 /** So far below the upper edge runs the thread, and so far below it hang the faces. */
 private val LINE = 6.dp
 private val HANGS = 14.dp
@@ -79,14 +79,14 @@ private class Hung(var who: OnThread, from: Float, comes: Boolean, var wide: Int
 }
 
 /** Asked how large it wants to be, the thread answers by itself: what is on it is not known before its width is. */
-private class Line(private val many: Int) : MeasurePolicy {
+private class LineSize(private val many: Int) : MeasurePolicy {
     private fun Density.long() = (PLACE * many.coerceAtLeast(1)).roundToPx()
     override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
         val w = if (constraints.hasBoundedWidth) constraints.maxWidth else maxOf(long(), constraints.minWidth); val h = HIGH.roundToPx()
         val all = measurables.map { it.measure(Constraints.fixed(w, h)) }
         return layout(w, h) { all.forEach { it.place(0, 0) } }
     }
-    override fun IntrinsicMeasureScope.minIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int) = CLOSE.roundToPx()
+    override fun IntrinsicMeasureScope.minIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int) = NEAR.roundToPx()
     override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int) = long()
     override fun IntrinsicMeasureScope.minIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int) = HIGH.roundToPx()
     override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int) = HIGH.roundToPx()
@@ -101,7 +101,7 @@ private class Line(private val many: Int) : MeasurePolicy {
 internal fun FaceThread(who: List<OnThread>, dye: Color, modifier: Modifier = Modifier, said: String, onAll: (() -> Unit)? = null) {
     val hung = remember { LinkedHashMap<String, Hung>() }
     val touch = if (onAll != null) Modifier.clickable(role = Role.Button, onClick = onAll) else Modifier
-    val line = remember(who.size) { Line(who.size) }
+    val line = remember(who.size) { LineSize(who.size) }
     Layout({ BoxWithConstraints(Modifier.clipToBounds()) { Faces(who, dye, hung, constraints.maxWidth) } }, modifier.fillMaxWidth().then(touch).clearAndSetSemantics { contentDescription = said }, line)
 }
 
@@ -112,7 +112,7 @@ private fun Faces(all: List<OnThread>, dye: Color, hung: LinkedHashMap<String, H
     val begun = remember { booleanArrayOf(false) }; SideEffect { begun[0] = true }
     var gone by remember { mutableIntStateOf(0) } // somebody has slipped off: look again who hangs there
     val usual = with(d) { PLACE.toPx() }; val face = with(d) { FACE.toPx() }
-    val places = (page / with(d) { CLOSE.toPx() }).toInt().coerceAtLeast(1)
+    val places = (page / with(d) { NEAR.toPx() }).toInt().coerceAtLeast(1)
     val fits = who.size <= places
     val shown = if (fits) who else who.take(places - 1); val more = who.size - shown.size
     val step = if (fits) minOf(usual, page.toFloat() / who.size.coerceAtLeast(1)) else page.toFloat() / places

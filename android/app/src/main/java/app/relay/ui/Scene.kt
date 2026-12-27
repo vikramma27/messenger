@@ -291,8 +291,11 @@ internal class Drapery(private val dye: Dye, private val light: Daylight, privat
             lineTo(h.right, top); close()
         }
         val hem = cut()
-        if (night) { val m = 10; fun left(k: Int) = (1f - k / m.toFloat()).let { it * it }; for (k in 1..m) drawPath(cut(h.high - 12f * dp, GLOW_FAR.toPx() * k / m), dye.solid.copy(alpha = 0.85f * GLOW * (left(k - 1) - left(k)))) }
-        else for (k in 1..5) translate(0f, k * 3f * dp) { drawPath(hem, Color.Black.copy(alpha = 0.045f)) }
+        if (night) {
+            val m = 10
+            fun left(k: Int): Float { val u = 1f - k / m.toFloat(); return u * u }
+            for (k in 1..m) drawPath(cut(h.high - 12f * dp, GLOW_FAR.toPx() * k / m), dye.solid.copy(alpha = 0.85f * GLOW * (left(k - 1) - left(k))))
+        } else for (k in 1..5) translate(0f, k * 3f * dp) { drawPath(hem, Color.Black.copy(alpha = 0.045f)) }
         clipPath(hem) {
             drawRect(tile); val t = light.tint; drawRect(Color(t.red, t.green, t.blue), blendMode = BlendMode.Modulate)
             if (shows > 0f) drawImage(stitches, dstOffset = IntOffset(fig.x.roundToInt(), fig.y.roundToInt()), dstSize = IntSize((stitches.width * CELL.toPx()).roundToInt(), (stitches.height * CELL.toPx()).roundToInt()), alpha = shows, colorFilter = ColorFilter.tint(dye.onCloth), filterQuality = FilterQuality.None)
