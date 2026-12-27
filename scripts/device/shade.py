@@ -206,15 +206,17 @@ def answer(b, text, name):
     for w in re.findall(r'\S+ ?', text): sh("input text '" + w.replace(' ', '%s') + "'"); time.sleep(.6)
     time.sleep(1); shot(name + '-typed'); assert any(text == n[0].strip() for n in seen()), f'typed wrongly: {[n[0] for n in seen() if n[0]][:30]}'
     s = there('Send', 4); touch(s) if s else sh('input keyevent 66')
+def lines(title):
+    """How many lines the conversation in this note has, as Android keeps it: the own answer is one of them."""
+    n = [int(m[1]) for r in re.split(r'\n(?=\s+NotificationRecord\()', notes()) if f'({title})' in r and (m := re.search(r'android\.messages=Parcelable\[\] \((\d+)\)', r))]
+    return max(n, default=0)
 def once(text, title, name):
-    """The own answer stands in the large note, once, and then the note goes by itself."""
-    end = time.time() + 12; n = False # while the ring turns beside the sent words the screen cannot be read, but Android can be asked
-    while time.time() < end and not (n := stands(text)): time.sleep(.2)
-    shot(name)
-    for _ in range(5):
-        k = sum(bare(x[0]) == text or bare(x[0]).endswith(': ' + text) for x in seen()); assert k < 2, f'the own answer stands there {k} times'
-        n = n or k
-    assert n, 'the own answer never stood in the note'; until('the answered note goes', lambda: not any(bare(x[0]) == title for x in seen()), 30)
+    """The own answer stands in the note, once, and after three seconds the note goes by itself. That is too short for the screen to be read, but Android can be asked, and there are two pictures to look at."""
+    end = time.time() + 12; n = 0
+    while time.time() < end and (n := max(n, lines(title))) < 2: pass
+    shot(name); shot(name + '-2'); assert n == 2, f'the own answer never stood in the note: {n} lines'
+    k = sum(bare(x[0]) == text or bare(x[0]).endswith(': ' + text) for x in seen()); assert k < 2, f'the own answer stands there {k} times'
+    until('the answered note goes', lambda: not lines(title), 20); until('and is not to be seen', lambda: not any(bare(x[0]) == title for x in seen()), 30)
 def arrives(text): phone(1); e2e.front(A); emu.see(text, 60); phone(2)
 def msglooks():
     """The same message small, large and coming down, by day and by night: from Android 12 on the small one is ours, the two others are Android's, and they have to look like one thing."""
