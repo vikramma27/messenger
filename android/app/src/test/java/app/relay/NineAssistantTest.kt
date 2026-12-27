@@ -155,9 +155,9 @@ class NineAssistantTest {
         assertFalse("it made way: ${rule.words()}", rule.whole("Only one chat"))
         up()
         bothWays { t -> rule.shot("nine-assistant-$name-top-$t"); even() }
-        rule.tap("Only one chat"); rule.see("Ask about which chat?"); rule.tap("Host"); rule.see("Reading: Host"); rule.keyboard(keys)
-        assertTrue("what is chosen is in sight: ${rule.words()}", rule.whole("Reading: Host")); rule.shot("nine-assistant-$name-chosen")
-        rule.tap("Reading: Host"); rule.gone("Reading: Host  ✕")
+        rule.tap("Only one chat"); rule.see("Ask about which chat?"); rule.tap("Contact"); rule.see("Reading: Contact"); rule.keyboard(keys)
+        assertTrue("what is chosen is in sight: ${rule.words()}", rule.whole("Reading: Contact")); rule.shot("nine-assistant-$name-chosen")
+        rule.tap("Reading: Contact"); rule.gone("Reading: Contact  ✕")
     }
     /** The answer lies whole between the head and the field, clear of the edge that fades. */
     private fun clear(t: String) {
