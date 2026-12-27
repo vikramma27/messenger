@@ -29,9 +29,14 @@ def speaking():
     """The two voices themselves, and what comes out of the phones. A voice that is not there would look like an app that does not record."""
     at = [f'{k}{n}' for n in TONES for k in ('mouth', 'ear')]; said = dict(zip(at, __import__('concurrent.futures').futures.ThreadPoolExecutor(4).map(lambda x: loud(x + '.monitor'), at))); print('LOUD', json.dumps(said), flush=True); return said
 def listening(n):
-    """Who holds the microphone of this phone, and whether Android gives them silence."""
-    on(n); said = [l.strip()[:260] for l in sh('dumpsys audio', ok=False).splitlines() if re.search(r'silenced|session:.*source|RecordActivity|mMode|mode owner', l, re.I)]
-    said += [l.strip()[:200] for l in sh('dumpsys media.audio_flinger', ok=False).splitlines() if re.search(r'Input device|Audio source|Signal power|Total reads|Overruns|Record thread|Effect chain|Name:|Hal format', l, re.I)][:40]
+    """Who holds the microphone of this phone, whether Android gives them silence or has switched it off for the whole phone, and how loud it is where Android reads it."""
+    on(n); said = [l.strip()[:260] for l in sh('dumpsys audio', ok=False).splitlines() if re.search(r'silenced|session:.*source|RecordActivity|mMode|mode owner|mic.{0,3}mute|muted=|MicMute', l, re.I)][-40:]
+    rows = sh('dumpsys media.audio_flinger', ok=False).splitlines()
+    for i, l in enumerate(rows):
+        if re.search(r'Input device|Audio source|Total reads|Overruns|Frames read|Record thread|Input thread|Hal format|mic mute|mMicMute', l, re.I): said.append(l.strip()[:200])
+        if 'Signal power history' in l: said += [x.strip()[:200] for x in rows[i:i + 4]]
+    said += [l.strip()[:240] for l in sh('dumpsys telecom', ok=False).splitlines() if re.search(r'mute', l, re.I)][-14:]
+    said += [l.strip()[:240] for l in sh('logcat -d', ok=False).splitlines() if re.search(r'ranchu.*(mic|gain|source|pcm|mode)|setMic|MicMute|microphone', l, re.I)][-25:]
     print(f'MICROPHONE of phone {n}', *said, sep='\n   ', flush=True)
 
 def ear(n):
@@ -51,7 +56,8 @@ def A(): return main().A
 
 def choose():
     """Both kinds of calls are recorded by themselves, after the one card was read."""
-    on(1); sh('setprop log.tag.calls DEBUG'); e2e.section(A(), 'Calls'); e2e.down('Recording calls'); tap('Recording calls'); see('Voice calls'); emu.shot('rec-1-choices')
+    on(1); sh('setprop log.tag.calls DEBUG'); sh('settings put secure immersive_mode_confirmations confirmed') # Android's hint about the full screen, which comes once on a new phone
+    e2e.section(A(), 'Calls'); e2e.down('Recording calls'); tap('Recording calls'); see('Voice calls'); emu.shot('rec-1-choices')
     every(0); see('Before you record'); emu.shot('rec-2-card'); tap('I have read this'); time.sleep(1); emu.shot('rec-3-chosen')
     e2e.down('Your recordings', 1) if find('Your recordings') else None
 def every(which):
@@ -63,11 +69,14 @@ def videos():
 
 def ring(kind):
     a = A(); main().both(lambda n: [sh(f'pm grant {a} android.permission.{r}', ok=False) for r in ('RECORD_AUDIO', 'CAMERA')])
-    on(2); e2e.home(a); on(1); sh('logcat -c'); e2e.home(a); tap('Contact', exact=True); time.sleep(1.5); tap(kind); on(2); end = time.time() + 40
+    # The microphone of a virtual phone hands out silence when the computer is busy: each voice is laid in right behind it, see Rtc.kt. All the rest of its way is real.
+    if not QUIET: main().both(lambda n: sh(f'setprop log.tag.voice{TONES[n]} DEBUG'))
+    on(2); e2e.home(a); on(1); sh('logcat -c'); e2e.home(a); tap('Contact', exact=True); time.sleep(1.5); tap(kind); on(2); end = time.time() + 40; t = None
     while time.time() < end:
         n = nodes(); k = next((x for x in n if x[0] == 'Accept'), None)
-        if k: b = k[3]; sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); return time.time()
-        time.sleep(.5)
+        if k: b = k[3]; sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); t = time.time(); time.sleep(.5)
+        elif t: return t # the note was still coming down when it was touched: it is touched until it is gone
+        else: time.sleep(.5)
     raise AssertionError(f'nothing to answer with: {words()[:30]}')
 def calling(): return 'CallService' in sh(f'dumpsys activity services {A()}', ok=False)
 def hang():
@@ -92,6 +101,13 @@ def talk(name, kind, seconds, recorded):
     on(2); told = [w for w in words() if 'ecord' in w]; assert not told, f'the other phone knows of it: {told}'
     if not QUIET and kind == 'Voice call': listening(1); listening(2); said = speaking(); assert min(v[0] for k, v in said.items() if k[0] == 'm') > 3000, 'the voices before the phones are silent'
     time.sleep(max(0, seconds - 14)); smooth(name); hang(); time.sleep(4)
+def inside():
+    """A short voice call, looked at from inside: where a voice gets lost between the microphone of one phone and the loudspeaker of the other."""
+    ring('Voice call'); time.sleep(10); listening(1); listening(2); print('in the call'); speaking(); pair('rec-inside')
+    for n in (1, 2): on(n); sh('input keyevent KEYCODE_VOLUME_UP KEYCODE_VOLUME_UP KEYCODE_VOLUME_UP'); print(f'phone {n}:', sh('dumpsys media_session | grep -i volume | head -5; settings get system volume_voice; dumpsys audio | grep -A6 STREAM_VOICE_CALL', ok=False)[:900], flush=True)
+    print('louder'); speaking()
+    for n in (1, 2): on(n); tap('Mute'); time.sleep(1); tap('Mute' if find('Mute', exact=True) else 'Unmute')
+    time.sleep(2); print('muted and back again'); speaking(); listening(1); hang()
 def tape(): talk('voice', 'Voice call', LONG, True); sealed('voice')
 def bare():
     """The same video call without a recording, to compare with."""
@@ -121,7 +137,11 @@ def player():
     print('THE PLAYER', *[l[6:260] for l in said[-70:]], sep='\n   ', flush=True)
 def listen():
     """It plays: the time runs, also with the screen off."""
-    openit(); emu.shot('rec-page'); a = clock(); tap('Play', exact=True); time.sleep(5); emu.shot('rec-plays'); b = clock(); print('time', a, '->', b, flush=True); b[0] < a[0] + 3 and player(); assert b[0] >= a[0] + 3, (a, b)
+    openit(); emu.shot('rec-page')
+    if find('Large picture'): # before it is played there is a picture already, no black cloth
+        b = next(n[3] for n in nodes() if 'The picture of the call' in (n[1] + '|' + n[2])); from PIL import Image
+        light = max(v for v, n in enumerate(Image.open(f'{emu.OUT}rec-page.png').convert('L').crop((b[0] + 9, b[1] + 9, b[2] - 9, b[1] + (b[3] - b[1]) // 2)).histogram()) if n > 50); print('the first picture', light, flush=True); assert light > 40, 'black before it is played'
+    a = clock(); tap('Play', exact=True); time.sleep(5); emu.shot('rec-plays'); b = clock(); print('time', a, '->', b, flush=True); b[0] < a[0] + 3 and player(); assert b[0] >= a[0] + 3, (a, b)
     sh('input keyevent 26'); time.sleep(8); sh('input keyevent 224; wm dismiss-keyguard'); time.sleep(2); c = clock(); print('after the dark', c, flush=True); assert c and c[0] >= b[0] + 6, (b, c); tapped = find('Pause', exact=True); tapped and tap('Pause', exact=True)
     if find('Large picture'): tap('Large picture'); time.sleep(2); emu.shot('rec-large'); back()
 def heard(p):
@@ -134,9 +154,9 @@ def heard(p):
     for i in range(0, len(x) - n, n): out.append((part(x[i:i+n], TONES[1]), part(x[i:i+n], TONES[2])))
     return out
 def file(name='saved', least=0.8):
-    """Saved as an ordinary file through Android's own page, taken off the phone and measured with a tool that is not ours."""
-    openit(); tap('More', exact=True); tap('Save as ordinary file'); see('An ordinary file is not locked'); emu.shot('rec-warning'); tap('Go on', exact=True); time.sleep(3); emu.shot('rec-save'); tap('SAVE' if find('SAVE', exact=True) else 'Save', exact=True); see('Saved', 40)
-    f = [l for l in sh('ls -t /sdcard/Download').splitlines() if l.startswith('Call ')][0]; p = f'{emu.OUT}{name}{os.path.splitext(f)[1]}'; emu.adb('pull', f'/sdcard/Download/{f}', p, t=300); print('ordinary file:', f, os.path.getsize(p), flush=True)
+    """Saved as an ordinary file into the downloads, taken off the phone and measured with a tool that is not ours."""
+    openit(); tap('More', exact=True); tap('Save as ordinary file'); see('An ordinary file is not locked'); emu.shot('rec-warning'); tap('Go on', exact=True); see('Where should it be saved?', 10); time.sleep(1); emu.shot('rec-save'); tap('In Downloads'); see('Saved in Downloads', 40)
+    f = sh('ls -t /sdcard/Download/*/Call*').splitlines()[0].strip(); p = f'{emu.OUT}{name}{os.path.splitext(f)[1]}'; emu.adb('pull', f, p, t=300); print('ordinary file:', os.path.basename(f), os.path.getsize(p), flush=True)
     info = json.loads(subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration,size:stream=codec_name,width,height,avg_frame_rate,nb_frames,duration', '-of', 'json', p], capture_output=True, check=True, text=True).stdout); print('FILE', name, json.dumps(info), flush=True)
     broken = subprocess.run(['ffmpeg', '-v', 'error', '-i', p, '-f', 'null', '-'], capture_output=True, text=True).stderr; assert not broken.strip(), broken[:500]
     q = heard(p); s = float(info['format']['duration']); one = sum(a > .01 and a > 3 * b for a, b in q); other = sum(b > .01 and b > 3 * a for a, b in q); loud = lambda k: round(sorted(x[k] for x in q)[int(len(q) * .9)], 3)
@@ -144,7 +164,7 @@ def file(name='saved', least=0.8):
     if any('width' in x for x in info['streams']):
         for at in (2, s / 2, s - 3): subprocess.run(['ffmpeg', '-loglevel', 'error', '-y', '-ss', str(at), '-i', p, '-frames:v', '1', f'{emu.OUT}{name}-{int(at)}.png'], check=True)
     assert QUIET or one > len(q) * .15 and other > len(q) * .15, 'one of the voices is missing'
-    sh(f"rm '/sdcard/Download/{f}'"); return s
+    sh(f"rm '{f}'"); return s
 def cut():
     """The app is killed in the middle of a recorded call. At its next start everything up to then is there."""
     began = ring('Voice call'); time.sleep(45); on(1); assert any('ecord' in w for w in words()), words()[:30]

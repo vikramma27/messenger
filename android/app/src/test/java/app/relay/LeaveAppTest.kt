@@ -1,6 +1,14 @@
 package app.relay
 
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.test.core.app.ApplicationProvider
 import app.relay.core.Bond
 import app.relay.core.Contact
@@ -46,7 +54,7 @@ class LeaveAppTest {
     private fun Phone.notices(g: String) = e.dao.latest(g, 100).count { """"left"""" in it.message.extra }
 
     @Test fun quietlyIsWhatIsOffered() {
-        val g = theirs(); ask(g); rule.see("Leave quietly"); rule.see("Only the admins see a line"); rule.shot("leave-ask"); assertEquals(emptyList<String>(), rule.stumbles())
+        val g = theirs(); ask(g); rule.see("Leave quietly"); rule.see("Only admins see a line"); rule.shot("leave-ask"); assertEquals(emptyList<String>(), rule.stumbles())
         rule.tap("Leave")
         rule.work { until("the others know") { listOf(other, third).all { app.phone.id !in it.e.dao.members(g) } } }
         assertEquals("the admin has a line, the member has none", 1 to 0, other.notices(g) to third.notices(g))
@@ -83,7 +91,10 @@ class LeaveAppTest {
     private fun looks(name: String) {
         val g = theirs()
         for ((n, t) in listOf("day" to Theme.LIGHT, "night" to Theme.DARK)) {
-            rule.work { e.save { it.copy(theme = t) } }; ask(g); rule.shot("leave-$name-$n"); assertEquals(emptyList<String>(), rule.stumbles()); rule.tap("Cancel")
+            rule.work { e.save { it.copy(theme = t) } }; ask(g); rule.shot("leave-$name-$n"); assertEquals(emptyList<String>(), rule.stumbles())
+            // The words themselves, not the empty edge below the switch. With the largest letters on the smallest phone one scrolls: [QuestionsTest].
+            val words = rule.onAllNodes(hasText("older apps may tell everybody", substring = true), useUnmergedTree = true).fetchSemanticsNodes()
+            if (name != "small-large") assertTrue("what it means is in sight without scrolling", words.any { it.size.height > 0 && it.boundsInRoot.height >= it.size.height - 1 }); rule.tap("Cancel")
         }
     }
     /** The line under a name says since when somebody was not here: read to its end, also with the largest letters. */
@@ -93,6 +104,17 @@ class LeaveAppTest {
         rule.runOnUiThread { rule.activity.nav!!.home(); rule.activity.nav!!.go(Page.Info(id)) }; rule.see("last here"); rule.shot("under-a-name")
         assertTrue("the line is cut: ${rule.words()}", rule.uncut("last here"))
     }
+    /** The small head: a title of one line stands in line with the arrow beside it, and above the seam. */
+    private fun folded(name: String) {
+        rule.runOnUiThread { rule.activity.nav!!.home(); rule.activity.nav!!.go(Page.Settings()) }; rule.see("Text size and look")
+        rule.onAllNodes(isRoot()).onLast().performTouchInput { swipeUp() }; rule.waitForIdle(); rule.shot("folded-$name")
+        fun at(n: SemanticsNodeInteraction) = n.fetchSemanticsNode().let { val d = it.layoutInfo.density.density; it.boundsInRoot.top / d to it.boundsInRoot.bottom / d }
+        val (top, end) = at(rule.onNode(hasText("Settings") and isHeading())); val (a, b) = at(rule.onAllNodes(hasContentDescription("Back")).onLast())
+        assertEquals("the middle of the title and of the arrow", (a + b) / 2, (top + end) / 2, 1f)
+        assertTrue("the title ends ${end - (a + b) / 2} dp below the middle", end - (a + b) / 2 <= 19.5f)
+    }
+    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun aFoldedTitleStandsInLineWithTheArrow() = folded("small")
+    @Config(qualifiers = "w320dp-h568dp-xhdpi", fontScale = 2f) @Test fun aFoldedTitleStandsInLineWithTheLargestLetters() = folded("small-large")
     @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun onTheNarrowestPhone() = looks("small")
     @Config(qualifiers = "w320dp-h568dp-xhdpi", fontScale = 2f) @Test fun onTheNarrowestPhoneWithTheLargestText() = looks("small-large")
     @Config(qualifiers = "w780dp-h360dp-land-xhdpi") @Test fun lyingDown() = looks("lying")

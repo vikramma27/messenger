@@ -381,7 +381,7 @@ class PagesEdgesTest {
     @Test fun anExportThatFindsNoRoomLeavesNoHalfFile() {
         hears("Here is the plan")
         Robolectric.setupContentProvider(FullShelf::class.java, "shelf.test"); FullShelf.deleted = 0
-        go(Page.Info(other.id)); rule.tap("Export the chat")
+        go(Page.Info(other.id)); rule.tap("Export the chat"); rule.tap("Another place")
         val i = asked()
         assertTrue("gone to choose a place: the lock knows", app.graph.lock.tripping)
         answer(i, Uri.parse("content://shelf.test/document/chat.zip"))

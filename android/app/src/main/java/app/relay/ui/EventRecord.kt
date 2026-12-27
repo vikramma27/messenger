@@ -32,8 +32,7 @@ fun EventRecord(onClose: () -> Unit) {
             Say("Only the kind of each error and when it happened. No names, numbers, messages, keys or addresses are in it, so you can pass it on to whoever helps you.", Type.bodySmall, color = Ui.c.text2)
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
                 Button("Pass it on", Modifier.weight(1f), enabled = lines.isNotEmpty()) {
-                    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, lines.joinToString("\n"))
-                    c.startActivity(Intent.createChooser(send, "Pass on the record"))
+                    c.pass(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, lines.joinToString("\n")), "Pass on the record")
                 }
                 Button("Empty it", Modifier.weight(1f), Btn.TONAL, enabled = lines.isNotEmpty()) { Diary.clear(); lines = Diary.readable() }
             }

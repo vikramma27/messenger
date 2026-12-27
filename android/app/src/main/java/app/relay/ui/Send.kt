@@ -223,7 +223,7 @@ fun SendPage(chat: String, uris: List<Uri>, asDocs: Boolean, text: String, reply
             val sources = made.map { it.first }
             val mark = Unposted.mark()
             Unposted.keep(app, mark, sources)
-            a.engine.media.postMaking(made.map { it.second }, to.hours, to.hidden, among = to.among, onFail = { x, again -> a.say(Attach.words(x) ?: explain(x), "Try again", again) },
+            a.engine.media.postMaking(made.map { it.second }, to.hours, to.hidden, among = to.among, onFail = { x, again -> a.say(Attach.words(x) ?: explain(x), "Try again", onAction = again) },
                 onGone = { Unposted.drop(app, mark); sources.distinct().forEach(::drop) }, onPosted = { i -> Unposted.keep(app, mark, sources.drop(i)) })
             return went()
         }

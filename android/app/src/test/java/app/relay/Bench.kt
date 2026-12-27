@@ -336,3 +336,12 @@ fun Rule.pick(d: java.time.LocalDate, hour: Int, minute: Int) {
     if (onAllNodes(hasContentDescription("Hour")).fetchSemanticsNodes(false).isEmpty()) tap("Time")
     cord("Hour", hour); cord("Minute", minute)
 }
+
+/** Another app on the phone whose door [name] takes what comes with [action]. */
+fun neighbour(c: android.content.Context, id: String, name: String, action: String, app: String = name, type: String = "*/*", exported: Boolean = true) {
+    val pm = org.robolectric.Shadows.shadowOf(c.packageManager); val door = android.content.ComponentName(id, "$id.${name.filter(Char::isLetter)}")
+    val home = android.content.pm.ApplicationInfo().apply { packageName = id; nonLocalizedLabel = app; flags = android.content.pm.ApplicationInfo.FLAG_INSTALLED }
+    if (runCatching { c.packageManager.getPackageInfo(id, 0) }.isFailure) pm.installPackage(android.content.pm.PackageInfo().apply { packageName = id; applicationInfo = home })
+    pm.addOrUpdateActivity(android.content.pm.ActivityInfo().apply { packageName = id; this.name = door.className; nonLocalizedLabel = name; applicationInfo = home; this.exported = exported })
+    pm.addIntentFilterForActivity(door, android.content.IntentFilter(action).apply { addCategory(android.content.Intent.CATEGORY_DEFAULT); addDataType(type); if (action == android.content.Intent.ACTION_VIEW) addDataScheme("content") })
+}

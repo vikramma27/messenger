@@ -2,8 +2,6 @@ package app.relay.ui
 
 import android.content.Context
 import android.content.Intent
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -116,8 +114,8 @@ fun SignedOutPage(host: MainActivity, graph: Graph, at: Long) {
     var erase by remember { mutableStateOf(false) }
     var reopen by remember { mutableStateOf(false) }
     val gone by produceState<Boolean?>(null, at) { value = e.account.accountGone() } // null: the service cannot be asked now
-    val file = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { u ->
-        if (u != null) { busy = true; a.run({ a.say("The backup is saved") }) { try { Backups.single(c, u) { engine.account.backup(it, true) } } finally { busy = false } } }
+    val file = rememberPlace(trip = false) { u, down ->
+        run { busy = true; a.run({ a.say(placed("The backup is saved", down)) }) { try { Backups.single(c, u) { engine.account.backup(it, true) } } finally { busy = false } } }
     }
     Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp), Arrangement.spacedBy(14.dp, androidx.compose.ui.Alignment.CenterVertically)) {
         if (gone == true) {
@@ -135,7 +133,7 @@ fun SignedOutPage(host: MainActivity, graph: Graph, at: Long) {
         if (gone == true) Unit else if (restored) Button("Try again", Modifier.fillMaxWidth(), busy = busy) { busy = true; a.run({ a.say("Signed in again") }) { try { engine.account.enterAgain() } finally { busy = false } } }
         else Button("Link it again", Modifier.fillMaxWidth(), enabled = !busy) { graph.begin = "link"; a.run { engine.account.forgetHere() } }
         Button("Read the chats here", Modifier.fillMaxWidth(), Btn.TONAL, enabled = !busy) { graph.reading.value = true }
-        if (key != null) Button("Save a backup of what is here", Modifier.fillMaxWidth(), Btn.TONAL, enabled = !busy) { file.launch(Backups.name(System.currentTimeMillis())) }
+        if (key != null) Button("Save a backup of what is here", Modifier.fillMaxWidth(), Btn.TONAL, enabled = !busy) { file(Backups.name(System.currentTimeMillis())) }
         Button("Erase and start new", Modifier.fillMaxWidth(), Btn.TEXT, enabled = !busy) { erase = true }
     }
     if (reopen) Ask("Open a new account?", "Your chats, contacts and groups stay. Each contact sees a line in your chat that you have a new account.", "Open", danger = false, onNo = { reopen = false }) {
