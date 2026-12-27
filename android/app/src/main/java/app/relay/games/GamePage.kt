@@ -99,6 +99,7 @@ import app.relay.ui.Menu
 import app.relay.ui.MenuItem
 import app.relay.ui.Say
 import app.relay.ui.Section
+import app.relay.ui.fades
 import app.relay.ui.Shape
 import app.relay.ui.Sheet
 import app.relay.ui.Skeleton
@@ -342,8 +343,9 @@ internal fun Lobby(t: Table, names: List<String>, busy: Boolean, op: (String, In
     val seats = t.seats.orEmpty()
     val c = Ui.c
     // The start stays in a bar at the bottom: on a tall phone the seats, rules and hints would push it out of sight.
+    val at = rememberScrollState()
     Column(Modifier.fillMaxSize().navigationBarsPadding()) {
-    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.weight(1f).fillMaxWidth().fades(at).verticalScroll(at), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(bottom = 16.dp), Arrangement.spacedBy(8.dp)) {
             GameHead(t.kind, if (seats.size < t.maxSeats) "${seats.size} of ${t.maxSeats} seats ${if (seats.size == 1) "is" else "are"} taken." + if (seats.size < t.minSeats) " The game can start with ${t.minSeats}." else if (host) " You can start now." else " The host can start now." else "All ${t.maxSeats} seats are taken.")
             LobbyScore(t, names)

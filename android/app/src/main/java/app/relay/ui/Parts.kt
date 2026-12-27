@@ -366,8 +366,7 @@ private val SOFT = 10.dp
 
 /** What scrolls between two rows of the bare page fades out where its place ends, as long as there is more of it there. */
 @Composable
-internal fun Modifier.fades(at: androidx.compose.foundation.gestures.ScrollableState): Modifier {
-    val c = Ui.c.bg
+internal fun Modifier.fades(at: androidx.compose.foundation.gestures.ScrollableState, c: Color = Ui.c.bg): Modifier {
     return drawWithContent {
         drawContent(); val h = SOFT.toPx(); val none = c.copy(alpha = 0f)
         if (at.canScrollBackward) drawRect(Brush.verticalGradient(listOf(c, none), 0f, h), size = Size(size.width, h))

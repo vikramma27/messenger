@@ -199,7 +199,7 @@ fun AssistantTab() {
         // During a talk the room belongs to the talk: the head folds to the spun thread alone, and while somebody types the languages go too.
         Folds(!talking && fits == ALL_OF_IT) { Say("Runs on this phone. It reads your chats here and sends nothing anywhere.", Type.bodySmall, Modifier.padding(horizontal = 20.dp).padding(top = if (slim) 6.dp else 0.dp), Ui.c.text2) }
         Folds((!talking || !typing) && fits == ALL_OF_IT) { Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp)) { TONGUES.forEach { (id, n) -> Chip(n, s.aiLanguage == id) { a.run { engine.save { it.copy(aiLanguage = id) } } } } } }
-        LazyColumn(Modifier.weight(1f).then(followEnd(at, talking, turns.size)).fades(at), at, PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        LazyColumn(Modifier.weight(1f).then(followEnd(at, talking, turns.size)), at, PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             item("top") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (turns.isEmpty()) { // what it can do comes before what it is made of
