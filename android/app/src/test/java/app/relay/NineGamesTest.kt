@@ -224,6 +224,31 @@ class NineGamesTest {
         }
     }
     @Config(qualifiers = "w800dp-h360dp-land-xhdpi", fontScale = 2f) @Test fun lyingDownWithTheLargestLetters() = all("lying-large", listOf(false)) { it in listOf("shades", "shades-two", "shades-six") }
+    /** Two dp inside both edges of every seat there is only free cloth: no fan and no number reaches the one beside it, however many cards somebody holds. */
+    private fun everybodyKeepsToTheirSeat(where: String) {
+        page()
+        val seat = Regex(".+, .+, (1 card|\\d+ cards)(, .*)?")
+        for (people in 2..6) for (many in listOf(false, true)) for (night in listOf(false, true)) {
+            val few = shades(60L + people, 1, 1, seats = people)
+            show(if (!many) few else few.with("players" to (0 until people).joinToString(",", "[", "]") { """{"seat":$it,"count":${10 + it},"out":false,"last":false,"catchable":false,"open":[]}""" }), night)
+            val name = "seats-$where-$people${if (many) "-many" else ""}${if (night) "-dark" else ""}"; shot(name)
+            val b = BitmapFactory.decodeFile("build/shots/nine-$name.png"); val d = rule.density.density
+            val table = rule.onNodeWithTag("table", true).fetchSemanticsNode().boundsInRoot
+            val seats = rule.onAllNodes(SemanticsMatcher("a seat") { n -> n.config.getOrNull(SemanticsProperties.ContentDescription)?.any(seat::matches) == true }).fetchSemanticsNodes(false).map { it.boundsInRoot }.sortedBy { it.left }
+            assertEquals("$name: the others", people - 1, seats.size)
+            for ((i, s) in seats.withIndex()) for ((side, x) in listOf("left" to s.left + 2 * d, "right" to s.right - 2 * d)) {
+                val from = maxOf(s.top, table.top + 30 * d); val to = s.top + if (table.height < 300 * d) 22 * d else s.height * 0.55f // the fan and the number, below the signs in the corners
+                val covered = (from.toInt()..to.toInt()).count { y -> val p = b.getPixel(x.toInt(), y); (p shr 8 and 255) - (p shr 16 and 255) < 25 } // the cloth is blue and green, everything that lies on it is grey, gold or dark
+                assertEquals("$name: what lies on the $side edge of seat $i", 0, covered)
+            }
+        }
+    }
+    @Config(qualifiers = "w412dp-h892dp-xhdpi") @Test fun seatsOnTheUsualPhone() = everybodyKeepsToTheirSeat("usual")
+    @Config(qualifiers = "w412dp-h892dp-xhdpi", fontScale = 2f) @Test fun seatsOnTheUsualPhoneInTheLargestLetters() = everybodyKeepsToTheirSeat("usual-large")
+    @Config(qualifiers = "w360dp-h740dp-xhdpi") @Test fun seatsOnANarrowPhone() = everybodyKeepsToTheirSeat("narrow")
+    @Config(qualifiers = "w360dp-h740dp-xhdpi", fontScale = 2f) @Test fun seatsOnANarrowPhoneInTheLargestLetters() = everybodyKeepsToTheirSeat("narrow-large")
+    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun seatsOnTheSmallestPhone() = everybodyKeepsToTheirSeat("small")
+    @Config(qualifiers = "w320dp-h568dp-xhdpi", fontScale = 2f) @Test fun seatsOnTheSmallestPhoneInTheLargestLetters() = everybodyKeepsToTheirSeat("small-large")
     @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun nobodyLiesOnTheSeamOnTheSmallestPhone() = seamIsWhole("small")
     @Config(qualifiers = "w800dp-h360dp-land-xhdpi") @Test fun nobodyLiesOnTheSeamLyingDown() = seamIsWhole("lying")
     @Config(qualifiers = "w412dp-h892dp-xhdpi") @Test fun nobodyLiesOnTheSeam() = seamIsWhole("usual")
