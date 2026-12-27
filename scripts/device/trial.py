@@ -131,6 +131,14 @@ def help():
         print(at, 'hears', who, 'at', h['pitch'], 'Hz in', h['loud'], 'of', h['of'], 'tenths of a second; the loudest other pitch:', rest, flush=True)
         assert h['loud'] >= 20, f'{at} hears next to nothing of {who}: {h}'
         assert h['share'][k] == 1 and rest < .01, f'{at} hears somebody else in the place of {who}: {h}'
+def film():
+    """Is a picture from a decoder in software straight in a recording, also at the odd widths of a weak line? Without the app's setting it must tear, or this proves nothing."""
+    adb('logcat', '-c', ok=False)
+    sh(f'am broadcast --receiver-foreground -n {B}/app.relay.calls.Trial --es film yes')
+    r = json.loads(until('result', 90)[len('result '):]); print('film, rows torn with the setting of the app and without:', json.dumps(r), flush=True)
+    assert 'broken' not in r, r['broken']
+    assert len(r) == 6 and sum(1 for _, without in r.values() if without) >= 4, 'no picture tears without the setting either: this proves nothing'
+    assert not any(mine for mine, _ in r.values()), 'a recorded picture is torn'
 def ready():
     adb('root', ok=False); time.sleep(4)
     sh(f'pm grant {B} android.permission.RECORD_AUDIO', ok=False); sh(f'pm grant {B} android.permission.CAMERA', ok=False)

@@ -3,10 +3,12 @@ package app.relay.calls
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.opengl.GLES20
 import android.os.Process
 import android.util.Log
 import app.relay.core.Ice
 import app.relay.graph
+import app.relay.record.easel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -50,7 +52,7 @@ class Trial : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         val g = c.graph
         g.scope.launch(Dispatchers.Default) {
-            val said = runCatching { i.getStringExtra("door")?.let { door(c.applicationContext, it) } ?: i.getStringExtra("knot")?.let { knot(c.applicationContext, it == "direct") } ?: i.getStringExtra("help")?.let { help(c.applicationContext) } ?: run(c.applicationContext, i) }.getOrElse { JSONObject().put("broken", it.toString()) }
+            val said = runCatching { i.getStringExtra("door")?.let { door(c.applicationContext, it) } ?: i.getStringExtra("knot")?.let { knot(c.applicationContext, it == "direct") } ?: i.getStringExtra("help")?.let { help(c.applicationContext) } ?: i.getStringExtra("film")?.let { film(c.applicationContext) } ?: run(c.applicationContext, i) }.getOrElse { JSONObject().put("broken", it.toString()) }
             Log.i(TAG, "result $said")
         }
     }
@@ -258,6 +260,32 @@ class Trial : BroadcastReceiver() {
         val said = withTimeoutOrNull(12_000) { asked.await() } ?: "whoever asked stands too"
         if (stand.length() == 0) { rest(hand); a.close(); b.close() }
         return JSONObject().put("knot", if (direct) "direct" else "handed over").put("up", up).put("met", met.get()).put("given", given.get()).put("stand", stand).put("asked", said)
+    }
+
+    /**
+     * Pictures as a decoder in software hands them over, left dark and right light, at the widths a weak line brings. Drawn where a recording is drawn, and once
+     * more without the setting made there: in how many rows does a dark or a light place stand on the wrong side?
+     */
+    private suspend fun film(app: Context): JSONObject {
+        val studio = RtcStudio(app); studio.open() // loads WebRTC
+        val egl = easel(); val frames = org.webrtc.VideoFrameDrawer(); val brush = org.webrtc.GlRectDrawer(); val copy = org.webrtc.GlTextureFrameBuffer(GLES20.GL_RGBA)
+        val mine = IntArray(1).also { GLES20.glGetIntegerv(GLES20.GL_UNPACK_ALIGNMENT, it, 0) }[0] // what the app itself chose
+        fun torn(w: Int, h: Int): Int {
+            val half = (w + 1) / 2; val low = (h + 1) / 2
+            fun plane(wide: Int, high: Int, left: Int, right: Int) = ByteBuffer.allocateDirect((wide + 4) * high).also { for (y in 0 until high) for (x in 0 until wide) it.put(y * wide + x, (if (x < wide / 2) left else right).toByte()) }
+            val f = VideoFrame(JavaI420Buffer.wrap(w, h, plane(w, h, 40, 210), w, plane(half, low, 90, 160), half, plane(half, low, 160, 90), half, null), 0, System.nanoTime())
+            copy.setSize(w, h); GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, copy.frameBufferId); frames.drawFrame(f, brush, null, 0, 0, w, h); f.release()
+            val b = ByteBuffer.allocateDirect(w * h * 4); GLES20.glReadPixels(0, 0, w, h, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, b); GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+            fun green(x: Int, y: Int) = b.get((y * w + x) * 4 + 1).toInt() and 255
+            return (0 until h).count { y -> green(w / 4, y) > 90 || green(w * 3 / 4, y) < 160 }
+        }
+        val said = JSONObject()
+        for ((w, h) in listOf(320 to 568, 270 to 480, 202 to 360, 180 to 320, 135 to 240, 90 to 160)) {
+            GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 4); val without = torn(w, h)
+            GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, mine); said.put("${w}x$h", JSONArray(listOf(torn(w, h), without)))
+        }
+        frames.release(); brush.release(); copy.release(); egl.release(); studio.close()
+        return said
     }
 
     private suspend fun run(app: Context, i: Intent): JSONObject {

@@ -93,3 +93,4 @@ recorded, the place for the recordings, and the phone. Tests: `ReelTest` (file, 
 | A recording of an hour while its thread runs | sewn once in pieces and only moved, nothing heavy in any frame | ReelPagesTest.theRunningThreadIsSewnOnce |
 | The screen goes off while it plays | it plays on | record:listen |
 | 320 dp, the largest text, a tablet, a phone that lies down | every word whole, everything can be touched | ReelPagesTest.small, ReelPagesTest.largeText, ReelPagesTest.tablet, ReelPagesTest.lyingDown |
+| A weak line makes the video of the other small, with a width that is no multiple of eight, and the phone decodes it in software | in the recording their picture was torn into slanting stripes; in the call it was right | wrong | repaired: the drawing place of the recording takes rows of every width; on the phone `trial:film` draws six widths, with and without the repair |

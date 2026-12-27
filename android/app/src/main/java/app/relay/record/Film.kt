@@ -42,6 +42,12 @@ interface Film {
 }
 
 /**
+ * Where a recording is drawn. A decoder in software hands over its pictures row by row without a gap; unless told, the graphics part expects each
+ * row to begin at a multiple of four, and tears every picture whose width is none, as those of a weak line are.
+ */
+internal fun easel(): EglBase = EglBase.create(RtcStudio.egl.eglBaseContext, EglBase.CONFIG_RECORDABLE).apply { createDummyPbufferSurface(); makeCurrent(); GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1) }
+
+/**
  * Draws the call once more, for the recording alone, with the graphics part of the phone straight into the video encoder.
  *
  * WebRTC's camera and decoders wait while somebody holds one of their pictures. So a picture is never kept: it is copied at once into a texture
@@ -124,7 +130,7 @@ class GlFilm private constructor(private val app: Context, private val out: Reel
         val all = scene
         if (all.isEmpty() || rests()) return
         // Pictures come in before the encoder is there, and need a place to be copied to.
-        if (egl == null) { egl = EglBase.create(RtcStudio.egl.eglBaseContext, EglBase.CONFIG_RECORDABLE).apply { createDummyPbufferSurface(); makeCurrent() }; frames = VideoFrameDrawer(); brush = GlRectDrawer() }
+        if (egl == null) { egl = easel(); frames = VideoFrameDrawer(); brush = GlRectDrawer() }
         if (codec == null) {
             // The first picture says how the recording lies. Nobody is waited for longer than two and a half seconds.
             val other = all.firstOrNull { !it.first.own && it.second.seen }
