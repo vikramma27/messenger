@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
@@ -64,7 +65,7 @@ import app.relay.ui.laced
 import app.relay.ui.plain
 import app.relay.ui.SHADE
 import app.relay.ui.lightOf
-import app.relay.ui.stripsOf
+import app.relay.ui.thrownBy
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -155,10 +156,10 @@ class SewnTest {
     @Test fun theCurtainOfAnOlderPhone() { plain = true; parts("old-curtain", 0) }
     @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun theCurtainOnASmallPhone() = parts("curtain-small", 5)
 
-    /** The open edges of the falling curtain are drawn without a gradient, in strips: each is as strong as it in its middle, and none is stronger than the one before it. */
-    @Test fun stripsStandForAGradient() {
+    /** The open edges of the falling curtain are drawn with a small picture in place of a gradient: at every place it is as strong as that. */
+    @Test fun aSmallPictureStandsForAGradient() {
         for ((name, cast) in listOf("shade" to SHADE) + Night.dyes.map { it.name to lightOf(it) }) {
-            val all = stripsOf(cast).map { it.alpha }; val each = (cast.size - 1).toFloat() / all.size
+            val b = thrownBy(cast).asAndroidBitmap(); val all = (0 until b.width).map { android.graphics.Color.alpha(b.getPixel(it, 0)) / 255f }; val each = (cast.size - 1).toFloat() / all.size
             for (k in all.indices) {
                 val at = (k + 0.5f) * each; val i = at.toInt(); val a = cast[i].second.alpha
                 assertEquals("$name at $k of ${all.size}", a + (cast[i + 1].second.alpha - a) * (at - i), all[k], 0.004f)

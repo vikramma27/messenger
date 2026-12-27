@@ -37,6 +37,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathMeasure
@@ -48,14 +49,18 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -68,6 +73,7 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.hypot
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 // The large moments: the opening of the app, sunrise and nightfall, the cut seam, two threads that meet. All of them are only drawn over the
@@ -270,19 +276,24 @@ private fun DrawScope.lace(dye: Dye, cut: Float, pull: Float) {
 }
 
 /**
- * The same as a gradient over the colours of [cast], as narrow strips side by side. For what is drawn while it turns: with a gradient there, the program that draws for the test phone fell each time
- * this curtain parted, and a phone's own is not to be trusted with it either. Not as thin layers on each other: every one of them is rounded down, and at night the light became a shadow.
+ * The colours of [cast] as a picture one dot high, to be stretched along an edge. For what is drawn while it turns: with a gradient there, the program that draws for the test phone fell each time this
+ * curtain parted, and a phone's own is not to be trusted with it either. Not as thin layers on each other, each of which is rounded down until the light of the night is a shadow, and not as strips side
+ * by side, whose seams are seen as soon as they turn.
  */
-internal fun stripsOf(cast: Array<Pair<Float, Color>>, many: Int = 28): List<Color> = List(many) { k ->
-    val at = (k + 0.5f) / many * (cast.size - 1); val i = at.toInt().coerceAtMost(cast.size - 2); val a = cast[i].second.alpha
-    cast[0].second.copy(alpha = a + (cast[i + 1].second.alpha - a) * (at - i))
+internal fun thrownBy(cast: Array<Pair<Float, Color>>, many: Int = 28): ImageBitmap {
+    val b = android.graphics.Bitmap.createBitmap(many, 1, android.graphics.Bitmap.Config.ARGB_8888)
+    for (k in 0 until many) {
+        val at = (k + 0.5f) / many * (cast.size - 1); val i = at.toInt().coerceAtMost(cast.size - 2); val a = cast[i].second.alpha
+        b.setPixel(k, 0, cast[0].second.copy(alpha = a + (cast[i + 1].second.alpha - a) * (at - i)).toArgb())
+    }
+    return b.asImageBitmap()
 }
 
 /** The right code: the lace is cut stitch by stitch, and the two cloths fall to the sides. What they covered can be touched at once. */
 @Composable
 internal fun Parting(dye: Dye, onDone: () -> Unit) {
     val still = Ui.still; val cloth = rememberCurtain(dye); val u = remember { Animatable(0f) }
-    val night = (LocalPaper.current ?: Ui.c).dark; val thrown = remember(dye, night) { stripsOf(if (night) lightOf(dye) else SHADE) }
+    val night = (LocalPaper.current ?: Ui.c).dark; val thrown = remember(dye, night) { thrownBy(if (night) lightOf(dye) else SHADE) }
     LaunchedEffect(Unit) { if (!still) u.animateTo(1f, tween(PARTED, easing = LinearEasing)); onDone() }
     if (still) return
     Canvas(Modifier.fillMaxSize().clearAndSetSemantics { }) {
@@ -292,8 +303,8 @@ internal fun Parting(dye: Dye, onDone: () -> Unit) {
         }, what)
         // The open edges throw what a hem throws: by day a shadow on the light of the inside, on a dark page the light of their dye. Both before the cloths, so that neither falls on the other.
         if (g > 0f) for (s in listOf(-1f, 1f)) fallen(s) {
-            val m = size.width / 2; val wide = GLOW_FAR.toPx() / thrown.size
-            thrown.forEachIndexed { k, c -> drawRect(c, Offset(if (s < 0) m + k * wide else m - (k + 1) * wide, 0f), Size(wide, size.height)) }
+            val m = size.width / 2
+            scale(-s, 1f, Offset(m, 0f)) { drawImage(thrown, dstOffset = IntOffset(m.toInt(), 0), dstSize = IntSize(GLOW_FAR.roundToPx(), size.height.roundToInt()), filterQuality = FilterQuality.Low) }
         }
         for (s in listOf(-1f, 1f)) fallen(s) {
             if (s < 0) curtain(cloth, 0f, size.width / 2, -18.dp.toPx() * fall) else curtain(cloth, size.width / 2, size.width, 18.dp.toPx() * fall)
