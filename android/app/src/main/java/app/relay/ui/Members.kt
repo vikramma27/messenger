@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -80,13 +81,13 @@ private fun Found(text: String, words: String, thread: Color, style: TextStyle, 
 /** How a member hangs on the thread of the group: tied who leads it, on an open ring everybody else; the first of a [letter] carries it there. */
 @Composable
 private fun Hangs(leads: Boolean, letter: String?, first: Boolean, last: Boolean, content: @Composable () -> Unit) {
-    val dye = Ui.dye.solid; val ground = Ui.c.bg
+    val dye = Ui.dye.solid; val ground = Ui.c.bg; val grown = minOf(LocalDensity.current.fontScale, 1.4f) // the ring holds the letter, however large the letters are
     Row(Modifier.fillMaxWidth().drawBehind {
-        val x = 26.dp.toPx(); val y = size.height / 2; val r = (if (letter != null) 11 else if (leads) 7 else 5).dp.toPx()
+        val x = 26.dp.toPx(); val y = size.height / 2; val r = (if (letter != null) 11 * grown else if (leads) 7f else 5f).dp.toPx()
         thread(Offset(x, if (first) y else 0f), Offset(x, if (last) y else size.height), dye, 3.dp.toPx())
         knot(Offset(x, y), dye, ground, r, open = !leads, ring = 2.dp.toPx())
     }, verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.padding(start = 12.dp).width(28.dp).clearAndSetSemantics { }, Alignment.Center) { if (letter != null) Whole(letter, Type.caption.copy(fontWeight = FontWeight.Bold, textAlign = TextAlign.Center), Modifier.widthIn(max = 16.dp), Ui.c.text, 0.4f) }
+        Box(Modifier.padding(start = 12.dp).width(28.dp).clearAndSetSemantics { }, Alignment.Center) { if (letter != null) with(LocalDensity.current) { Whole(letter, Type.caption.copy(fontSize = (12.dp * grown).toSp(), lineHeight = (16.dp * grown).toSp(), fontWeight = FontWeight.Bold, textAlign = TextAlign.Center), Modifier.widthIn(max = 16.dp * grown), Ui.c.text, 0.5f) } }
         content()
     }
 }

@@ -628,7 +628,7 @@ private fun People(c: Call) = Column(Modifier.padding(top = 12.dp).testTag("peop
     if (few.size < seats.size && !hangs) Row(Modifier.clip(Shape.full).background(ink.copy(alpha = 0.14f)).clickable(role = Role.Button, onClickLabel = "Show everybody in the call") { all = true }.heightIn(min = 28.dp).padding(horizontal = 12.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) { Say("${seats.size - few.size} more", Type.caption, color = ink, lines = 1) }
     }
     if (hangs) Column(Modifier.fillMaxWidth().clip(Shape.s).clickable(role = Role.Button, onClickLabel = "Show everybody in the call") { all = true }.heightIn(min = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Fringe(c, if (low) 25.dp else 32.dp)
+        Fringe(c, if (low) 26.dp else 40.dp)
         if (few.size < seats.size) Say("${seats.size - few.size} more", Type.caption, color = ink, lines = 1)
     }
     if (all) Everybody(c) { all = false }
@@ -658,7 +658,7 @@ private fun Fringe(c: Call, row: Dp) = BoxWithConstraints(Modifier.fillMaxWidth(
             val a = Offset(left + step * (i % each), (i / each) * high + 2.dp.toPx())
             if (!p.there) return@forEachIndexed thread(a, a + Offset(0f, high * 0.55f), ink.copy(alpha = 0.6f), 1.8.dp.toPx(), effect = future())
             val open = p.open.value; val color = lerp(p.color, Color.White, 0.3f + 0.45f * open)
-            val b = a + Offset(0f, high * (0.5f + if (still) 0f else open * (0.12f + 0.2f * p.voice.near(1 - p.voice.since(now))))); val w = (2.6f + if (still) 0f else 1.2f * open).dp.toPx()
+            val b = a + Offset(0f, high * (0.44f + open * (if (still) 0.28f else 0.14f + 0.22f * p.voice.near(1 - p.voice.since(now))))); val w = (2.8f + 1.2f * open).dp.toPx()
             drawLine(Color.Black.copy(alpha = 0.22f), a + Offset(0.3f * w, 0.5f * w), b + Offset(0.3f * w, 0.5f * w), w, StrokeCap.Round); drawLine(color, a, b, w, StrokeCap.Round)
             if (!p.muted) drawCircle(color, 1.35f * w, b)
         }

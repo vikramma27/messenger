@@ -317,7 +317,7 @@ private fun HungEmpty(all: List<HungNote>, onScan: () -> Unit, onInvite: () -> U
     all.forEachIndexed { i, n -> HungTag(n, i == 0, low) }
     Column(Modifier.padding(start = 24.dp, end = 24.dp, top = if (low) 12.dp else 24.dp), Arrangement.spacedBy(10.dp)) {
         Say("No threads yet", Type.headline, Modifier.semantics { heading() })
-        Say(if (low) "Every person you add gets a thread here, in a colour of their own." else "Every person you add gets a thread here, in a colour of their own. Send somebody your invitation, or scan theirs.", Type.body, Modifier.widthIn(max = 420.dp), Ui.c.text2)
+        if (!low) Say("Every person you add gets a thread here, in a colour of their own. Send somebody your invitation, or scan theirs.", Type.body, Modifier.widthIn(max = 420.dp), Ui.c.text2)
         Button("Invite someone", Modifier.padding(top = if (low) 0.dp else 10.dp).widthIn(max = 420.dp), onClick = onInvite)
         Button("Scan an invitation", Modifier.widthIn(max = 420.dp), Btn.OUTLINE, onClick = onScan)
     }
@@ -419,10 +419,13 @@ fun ChatRow(x: ChatItem, picked: Boolean = false, waiting: Int = 0, onLong: (() 
             if (picked) Box(Modifier.align(Alignment.BottomEnd).size(22.dp).clip(Shape.full).background(c.bg).padding(2.dp).clip(Shape.full).background(c.ink), Alignment.Center) { Glyph(R.drawable.ic_check, size = 13.dp, tint = c.onInk, label = "Selected") }
         }
         Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
+            // With the largest letters the time goes to its own line, so that the name is read to its end.
+            val big = LocalDensity.current.fontScale > 1.7f
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Say(x.shown, Type.titleSmall, Modifier.weight(1f), lines = 1)
-                Text(moment(LocalContext.current, last?.at ?: chat.lastAt), color = if (new) c.text else c.text2, style = if (new) Type.meta.copy(fontWeight = FontWeight(680)) else Type.meta)
+                if (!big) Text(moment(LocalContext.current, last?.at ?: chat.lastAt), color = if (new) c.text else c.text2, style = if (new) Type.meta.copy(fontWeight = FontWeight(680)) else Type.meta)
             }
+            if (big) Text(moment(LocalContext.current, last?.at ?: chat.lastAt), color = c.text2, style = Type.meta)
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
                 val tone = if (new) c.text else c.text2
                 when {

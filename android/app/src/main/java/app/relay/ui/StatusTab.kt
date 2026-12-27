@@ -353,7 +353,7 @@ private fun Mine(s: StatusBoardState, on: StatusActs, picture: @Composable (File
                         Glyph(R.drawable.ic_error, tint = c.danger, size = 18.dp)
                         Say("A part did not reach the others. Tap it to send it again.", Type.caption, color = c.danger)
                     }
-                    else -> SeenBy(seen, felt, on.seenBy)
+                    else -> SeenBy(seen, felt, under(dye), on.seenBy)
                 }
             } else {
                 // The strip as it will be: the first part has its place already.
@@ -380,18 +380,20 @@ private fun Mine(s: StatusBoardState, on: StatusActs, picture: @Composable (File
 
 /** "Seen by 4" with the latest faces, one touch to the list of who saw it. */
 @Composable
-private fun SeenBy(seen: List<app.relay.core.Contact>, felt: Int, onClick: () -> Unit) {
+private fun SeenBy(seen: List<app.relay.core.Contact>, felt: Int, /** What the row lies on. */ ground: Color, onClick: () -> Unit) {
     val c = Ui.c
     val names = seen.take(2).joinToString(" and ") { it.shown } + if (seen.size > 2) " and ${seen.size - 2} more" else ""
     Row(Modifier.fillMaxWidth().heightIn(min = 36.dp).clip(Shape.full).then(if (seen.isEmpty()) Modifier else Modifier.clickable(onClickLabel = "Who saw it", onClick = onClick))
         .semantics(mergeDescendants = true) { contentDescription = if (seen.isEmpty()) "Nobody has seen it yet" else "Seen by ${seen.size}: $names" + if (felt > 0) ", ${plural(felt, "reaction")}" else "" },
         Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         if (seen.isNotEmpty()) Box(Modifier.height(28.dp).width((28 + 18 * (minOf(seen.size, 4) - 1)).dp)) {
-            seen.take(4).forEachIndexed { i, p -> Box(Modifier.padding(start = (18 * i).dp).size(28.dp).clip(Shape.full).background(c.surface).padding(2.dp)) { Avatar(p.id, p.shown, p.avatar, 24.dp) } }
+            seen.take(4).forEachIndexed { i, p -> Box(Modifier.padding(start = (18 * i).dp).size(28.dp).clip(Shape.full).background(ground).padding(2.dp)) { Avatar(p.id, p.shown, p.avatar, 24.dp) } }
         }
-        Say(if (seen.isEmpty()) "Nobody has seen it yet" else "Seen by ${seen.size}", Type.label, color = if (seen.isEmpty()) c.text3 else c.text, lines = 1)
-        if (felt > 0) Say("· ${plural(felt, "reaction")}", Type.caption, color = c.text2, lines = 1)
-        if (seen.isNotEmpty()) { androidx.compose.foundation.layout.Spacer(Modifier.weight(1f)); Glyph(R.drawable.ic_chevron_right, tint = c.text3, size = 20.dp) }
+        androidx.compose.foundation.layout.FlowRow(Modifier.weight(1f), Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) { // with large letters the reactions stand below, whole
+            Say(if (seen.isEmpty()) "Nobody has seen it yet" else "Seen by ${seen.size}", Type.label, color = if (seen.isEmpty()) c.text3 else c.text, lines = 1)
+            if (felt > 0) Say("· ${plural(felt, "reaction")}", Type.caption, color = c.text2, lines = 1)
+        }
+        if (seen.isNotEmpty()) { Glyph(R.drawable.ic_chevron_right, tint = c.text3, size = 20.dp) }
     }
 }
 

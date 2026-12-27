@@ -304,8 +304,8 @@ fun MeetingPage(chat: String, guid: String?) {
     }
     Column(Modifier.fillMaxSize().imePadding()) {
         TopBar(if (o == null) "New event" else "Change the event", { nav.back() })
-        if (typing && !low) Box(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 6.dp), Alignment.CenterEnd) { card(true) }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp, if (typing) 8.dp else 4.dp, 20.dp, 20.dp), Arrangement.spacedBy(14.dp)) {
+        if (typing && !low) Box(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 6.dp), Alignment.CenterEnd) { card(true) } // below where the bar fades out
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp, if (typing && !low) 8.dp else 14.dp, 20.dp, 20.dp), Arrangement.spacedBy(14.dp)) {
             if (!typing || low) Box(Modifier.fillMaxWidth(), Alignment.CenterEnd) { card(typing) }
             Field(title, { t -> change { it.copy(m = it.m.copy(title = t.take(120))) } }, "What is it?", hint = "Dinner, match, call with everyone…")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { LENGTHS.forEach { (n, h) -> Chip(n, last == h) { change { it.copy(last = h) } } } }

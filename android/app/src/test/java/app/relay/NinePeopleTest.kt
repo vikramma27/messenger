@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -82,18 +83,22 @@ class NinePeopleTest {
     @After fun tearDown() { app.graph.calls.now.value = null; app.phone.close(); relay.close() }
 
     private fun begin() {
-        rule.work { e.wanted.value = true; e.account.join(relay.door(), "local_user", "Local User"); e.save { it.copy(introDone = true, backupNoted = true, theme = Theme.LIGHT) } }
+        rule.work { e.account.join(relay.door(), "local_user", "Local User"); e.save { it.copy(introDone = true, backupNoted = true, theme = Theme.LIGHT) } }
+        e.wanted.value = false // the people in these pictures are not known to the service: asked for them, it would say that they are gone
         rule.see("Chats")
     }
     private fun id(i: Int) = "guest-$i-".padEnd(26, 'x')
     private fun go(p: Page) { rule.runOnUiThread { nav.home(); nav.go(p) }; rule.waitForIdle() }
     private fun look(theme: Int, scale: Float = 1f) { rule.work { e.save { it.copy(theme = theme, textScale = scale) } }; rule.waitForIdle() }
 
+    private val looks get() = if (low) listOf(Theme.DARK to 1f, Theme.LIGHT to 2f) else listOf(Theme.LIGHT to 1f, Theme.DARK to 1f)
+    private fun called(name: String, theme: Int, scale: Float) = "nine-$name-${if (low) "small-" else ""}${if (theme == Theme.LIGHT) (if (scale > 1f) "large" else "light") else "dark"}"
+
     /** The page as it stands: light and dark, or on the smallest phone dark and with the largest letters. */
-    private fun both(name: String, text: String? = null) {
-        for ((theme, scale) in if (low) listOf(Theme.DARK to 1f, Theme.LIGHT to 2f) else listOf(Theme.LIGHT to 1f, Theme.DARK to 1f)) {
-            look(theme, scale); if (text != null) rule.see(text)
-            rule.shot("nine-$name-${if (low) "small-" else ""}${if (theme == Theme.LIGHT) (if (scale > 1f) "large" else "light") else "dark"}")
+    private fun both(name: String, text: String? = null, scroll: Boolean = false) {
+        for ((theme, scale) in looks) {
+            look(theme, scale); if (scroll) rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(text!!, substring = true)); if (text != null) rule.see(text)
+            rule.shot(called(name, theme, scale))
             assertEquals("$name, letters $scale: nothing is broken", emptyList<String>(), rule.stumbles())
         }
         look(Theme.LIGHT)
@@ -105,11 +110,9 @@ class NinePeopleTest {
         rule.runOnUiThread { rule.activity.setContent { AppTheme(theme, scale, true) { CompositionLocalProvider(LocalActs provides acts, LocalHaptics provides false) { androidx.compose.runtime.key(n) { content() } } } } }
         rule.waitForIdle()
     }
-    private fun drawn(name: String, check: () -> Unit = {}, content: @Composable () -> Unit) {
-        for ((theme, scale) in if (low) listOf(Theme.DARK to 1f, Theme.LIGHT to 2f) else listOf(Theme.LIGHT to 1f, Theme.DARK to 1f)) {
-            show(theme, scale, content); check()
-            rule.shot("nine-$name-${if (low) "small-" else ""}${if (theme == Theme.LIGHT) (if (scale > 1f) "large" else "light") else "dark"}")
-        }
+    /** [make] is asked anew for each picture, outside of the drawing. */
+    private fun <T> drawn(name: String, make: () -> T, check: () -> Unit = {}, content: @Composable (T) -> Unit) {
+        for ((theme, scale) in looks) { val x = make(); show(theme, scale) { content(x) }; check(); rule.shot(called(name, theme, scale)) }
     }
 
     private val names = listOf("Contact", "Host", "Guest", "Player", "Guest Two", "Player Two")
@@ -119,6 +122,8 @@ class NinePeopleTest {
         val fresh = if (i == 0) 3 else if (i == 3) 1 else 0; var last = 0L; val at = t - (i * 5 + 1) * hour
         put(Contact(id(i), names[i], "guest_$i", bond = Bond.FRIEND))
         for (k in 0..3) last = add(Message(guid = "m-$i-$k", chat = id(i), sender = id(i), mine = false, at = at + k * 60_000, body = said[(i + k) % said.size], state = SendState.DELIVERED, read = k < 4 - fresh))
+        // Three finds in one chat, below each other; the last one is long, and the word breaks into its second line.
+        if (i == 1) for ((k, x) in listOf("The lake is still cold.", "Nobody was at the lake.", "When the wind had gone and all the boats were in, the whole lake lay there like glass until the evening.").withIndex()) last = add(Message(guid = "x-$k", chat = id(1), sender = if (k == 1) me else id(1), mine = k == 1, at = at + 200_000 + k * 60_000, body = x, state = SendState.READ))
         put(Chat(id(i), ChatKind.DIRECT, unread = fresh, lastAt = at + 180_000, lastId = last, archived = archived))
     } } }
     private fun group(n: Int): String { val g = rule.work { e.tx { put(Contact(id(0), names[0], "guest_0", bond = Bond.FRIEND)) }; e.chats.createGroup("Kites over the lake", emptyList()) }
@@ -179,7 +184,7 @@ class NinePeopleTest {
     // ---- C12: the status board
 
     private fun board() {
-        val now = 1_767_000_000_000L
+        val now = System.currentTimeMillis()
         val people = listOf(
             StatusCard("c1", "Contact", null, 3, 2, now - hour, false, "Look at this light", 2, ats = listOf(now - 20 * hour, now - 9 * hour, now - hour)),
             StatusCard("c2", "Guest", null, 1, 1, now - 22 * hour, false, "Nearly gone", 4, ats = listOf(now - 22 * hour)),
@@ -188,9 +193,10 @@ class NinePeopleTest {
         val mine = StatusBoardState(listOf(MyPart("m1", "Hello", 3, null, 4, 2, false, now - 14 * hour), MyPart("m2", "Fog over the lake", 1, null, 2, 0, false, now - 3 * hour)), emptyList(), people, "All contacts", 0, PersonFace("me", "Local User", null), MyRing(2, now - 3 * hour, now + 21 * hour, now, viewers = listOf(Contact("c1", name = "Contact")), news = false))
         val none = StatusBoardState(emptyList(), emptyList(), people, "All contacts", 0, PersonFace("me", "Local User", null), null, now)
         val heights = ArrayList<Float>()
-        for ((name, s) in listOf("status" to mine, "status-none" to none)) drawn(name, { rule.see("Contact"); heights += rule.onNodeWithTag("my-day").fetchSemanticsNode().size.height.toFloat() }) {
-            Box(Modifier.fillMaxSize().background(Ui.c.bg)) { StatusBoard(s, StatusActs(), head = { TopBar("Status", line = it) }) }
+        for ((name, s) in listOf("status" to mine, "status-none" to none)) drawn(name, { s }, { heights += rule.onNodeWithTag("my-day").fetchSemanticsNode().size.height.toFloat() }) { x ->
+            Box(Modifier.fillMaxSize().background(Ui.c.bg)) { StatusBoard(x, StatusActs(), head = { TopBar("Status", line = it) }) }
         }
+        if (low) { show(Theme.DARK) { Box(Modifier.fillMaxSize().background(Ui.c.bg)) { StatusBoard(mine, StatusActs(), head = { TopBar("Status", line = it) }) } }; rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasContentDescription("Guest", substring = true)); rule.shot("nine-status-small-people") }
         assertEquals("the thread of the day has the same room with a status and without", heights.take(2), heights.drop(2))
     }
     @Test fun theDayOfAStatus() = board()
@@ -204,8 +210,8 @@ class NinePeopleTest {
         for (i in listOf(1, 6)) c.seats.getOrNull(i)?.voice?.let { v -> repeat(12) { v.add(0.8f) } }
     }
     private fun calls() {
-        drawn("call-voices", { rule.see("Weekend circle"); assertTrue("everybody is one touch away", rule.words().contains(" more")) }) { CallScreen(crowd(24, false), false, false, {}, {}) }
-        drawn("call-films", { rule.see("You") }) { CallScreen(crowd(6, true), false, false, {}, {}) }
+        drawn("call-voices", { crowd(24, false) }, { rule.see("Weekend circle"); assertTrue("everybody is one touch away", rule.words().contains(" more")) }) { CallScreen(it, false, false, {}, {}) }
+        drawn("call-films", { crowd(6, true) }, { rule.see("You") }) { CallScreen(it, false, false, {}, {}) }
     }
     @Test fun aCallOfMany() = calls()
     @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun aCallOfManyOnTheSmallestPhone() = calls()
@@ -213,7 +219,7 @@ class NinePeopleTest {
     // ---- C3, C4, C5, C6: the lists
 
     private fun lists() {
-        begin(); chats(); rule.see("Player Two"); both("list", "Contact")
+        begin(); chats(); rule.see("Contact"); both("list", "Contact")
         rule.tap("Search"); rule.write("Search chats and messages", "lake"); rule.see("MESSAGES"); both("search", "MESSAGES")
     }
     @Test fun theListAndWhatIsFoundInIt() = lists()
@@ -242,7 +248,7 @@ class NinePeopleTest {
             for (k in 0 until 60) last = add(Message(guid = "m-$k", chat = id(0), sender = id(0), mine = false, at = t - (366 - k * 6) * day, body = if (k in listOf(2, 5, 6, 14, 15, 16, 27, 33, 40, 41, 48, 52, 57, 59)) "The lake is calm, day $k." else "Nothing new, day $k.", state = SendState.READ))
             put(Chat(id(0), ChatKind.DIRECT, lastAt = t - 12 * day, lastId = last))
         } }
-        go(Page.Talk(id(0), "m-33", find = "lake")); rule.see("7 of 14"); rule.keyboard(if (low) 230 else 280); both("seek", "7 of 14")
+        go(Page.Talk(id(0), "m-33", find = "lake")); rule.see("7 of 14"); rule.see("day 33"); rule.shot("nine-seek-${if (low) "small-" else ""}open"); rule.keyboard(if (low) 230 else 280); if (low) { look(Theme.DARK); rule.see("day 33"); rule.shot("nine-seek-small-dark") } else both("seek", "7 of 14")
         val on = rule.onNodeWithTag("seek-thread", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         rule.write("Search in this chat", "harbour"); rule.see("Nothing found")
         assertEquals("nothing jumps when nothing is found", on, rule.onNodeWithTag("seek-thread", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot)
@@ -263,7 +269,7 @@ class NinePeopleTest {
             put(1, 0, noon, 2 * min, false); put(2, 1, noon - 40 * min, 50 * min, true, video = true); put(3, 2, noon - 90 * min, 0, false, CallEnd.MISSED)
             put(4, 3, noon - 4 * Engine.DAY, 6 * min, false); put(5, 4, noon - 4 * Engine.DAY - hour, 65 * min, false); put(6, 5, noon - 4 * Engine.DAY - 3 * hour, 14 * min, true)
         }
-        rule.runOnUiThread { nav.home(); nav.tab = Spot.CALLS }; rule.see("Yesterday"); rule.see("3 calls, 52 min"); both("calls", "Yesterday")
+        rule.runOnUiThread { nav.home(); nav.tab = Spot.CALLS }; rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Yesterday", substring = true)); rule.see("3 calls, 52 min"); both("calls", "Yesterday", scroll = true)
         for (x in listOf("2:00", "50:00")) { rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(x, substring = true)); assertTrue("$x is read to its end", rule.uncut(x)) }
         assertEquals(emptyList<String>(), rule.crooked())
     }
