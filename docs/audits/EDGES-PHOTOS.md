@@ -42,6 +42,7 @@ Tests: `PhotoWeightTest` (size and kind), `GalleryTest` (choosing), `CopiesTest`
 | A chosen picture is deleted elsewhere | leaves the choice, the numbers close up | right | `aNewPictureAppearsByItselfAndADeletedOneGoes` |
 | More than twenty | the twenty-first is refused in words | right | `theTwentyFirstIsRefusedInWords` |
 | Ten thousand pictures | the first three hundred are shown at once, small pictures only for what is seen | right | `tenThousandPicturesAreNotTenThousandLoads`; step `photos:gallery` |
+| A finger flings through ten thousand pictures | on a virtual phone without a graphics chip no worse than Android's own list of settings, within the limit of 10 points: 96.6 of 100 frames late against 91.3, the middle one 85 ms against 89. | right | step `photos:gallery`, Android 16. PHONE: whether it is smooth on a real phone is not shown by this |
 | A file the phone lists and cannot open | a sign instead of the picture; the send page says it goes as a file | right | `aFileThatIsNoPictureGoesAsAFile` |
 | The phone has no pictures | says so; with a camera the tile alone | right | `aPhoneWithoutPicturesOffersTheCamera` |
 | A number twice in the address book, from two accounts | stands there once | right | `oneNumberOfTheAddressBookIsChosenInTheApp` |
