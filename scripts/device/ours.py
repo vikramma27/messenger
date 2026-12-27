@@ -61,6 +61,7 @@ def _playing():
     said = sh("dumpsys media.player | grep -E '/(storage|mnt|data|system)/'; for p in $(pidof mediaserver); do su 0 ls -l /proc/$p/fd; done 2>/dev/null | grep -E ' -> /(storage|mnt|data|system)/'", ok=False)
     return {l.split(' -> ')[-1].strip() for l in said.splitlines()}
 def _heard(folder, what, s):
+    """Whether the copy in this folder was played within so many seconds."""
     end = time.time() + s; open_ = set()
     while time.time() < end:
         now = _playing(); open_ |= now; hit = [l for l in now if f'/{folder}/Morning tune' in l]
@@ -75,18 +76,24 @@ def ownsound():
     assert _api() < 29; album.push('tune'); sent = open(os.path.join(album.MADE, album.THINGS['tune'][1]), 'rb').read()
     def sheet(kind): tap(kind, exact=True); time.sleep(1); e2e.down('Pick a sound'); tap('Pick a sound'); see('of this phone', 10); time.sleep(1.5)
     e2e.section(A, 'Notifications and sounds'); e2e.down('Loom'); tap('Loom', exact=True); time.sleep(1.5); sheet('Calls'); _stock(); shot('old-own-before')
-    tap('A file of your own'); time.sleep(2); shot('old-own-asked'); print('   Android asks:', words(), flush=True); _no()
+    tap('A file of your own', exact=True); time.sleep(2); shot('old-own-asked'); print('   Android asks:', words(), flush=True); _no()
     see('allow access to files when Android asks', 10); shot('old-own-no'); tap('Ask again', exact=True); time.sleep(2); tap('ask again'); time.sleep(.8); shot('old-own-asked-again'); _no()
     see('switch on Storage under Permissions', 10); shot('old-own-no-for-good'); tap('Open settings', exact=True); time.sleep(3); e2e.down('Permissions'); tap('Permissions', exact=True); time.sleep(2); tap('Storage', exact=True); time.sleep(1.5); shot('old-own-allowed'); back(); time.sleep(1); back(); time.sleep(2)
-    tap('A file of your own'); _file('Morning tune'); see('Use Morning tune', 15); _stock(); shot('old-own-sound'); tap('Use Morning tune', exact=True); time.sleep(1.5); shot('old-own-sound-used'); assert find('Morning tune'), words()
+    if not find('A file of your own', True): front(A)
+    tap('A file of your own', exact=True); _file('Morning tune'); see('Use Morning tune', 15); _stock(); shot('old-own-sound'); tap('Use Morning tune', exact=True); time.sleep(1.5); shot('old-own-sound-used'); assert find('Morning tune'), words()
     for _ in range(3): emu.swipe(540, 800, 540, 1700, 300); time.sleep(.5)
-    sheet('Messages'); tap('A file of your own'); _file('Morning tune'); tap('Use Morning tune', 15, True); time.sleep(2); shot('old-own-sound-messages')
+    sheet('Messages'); tap('A file of your own', exact=True); _file('Morning tune'); tap('Use Morning tune', 15, True); time.sleep(2); shot('old-own-sound-messages')
     print('   on the phone:', sh('ls -l /sdcard/Ringtones /sdcard/Notifications', ok=False), sh('content query --uri content://media/external/audio/media --projection _id:_data:mime_type:is_ringtone:is_notification', ok=False), sep='\n', flush=True)
     for folder in ('Ringtones', 'Notifications'):
         near = os.path.join(album.MADE, 'got'); adb('pull', f'/sdcard/{folder}/Morning tune.wav', near); assert open(near, 'rb').read() == sent, f'{folder}: the copy is not whole'
     sh(f'am force-stop {A}'); time.sleep(2); home(A); time.sleep(4); sh('input keyevent 3'); time.sleep(2) # everything from here on is the app started anew, and out of sight
     print('   what Android has for the messages:', sh("dumpsys notification --noredact | grep -oE \"mId='messages[^']*'|mSound=content://media/external[^, ]*\"", ok=False).split(), sh("dumpsys audio | grep -iE 'ringer mode|mode \\(ext'", ok=False).split('\n')[:3], flush=True)
-    home(B); tap('Local User', exact=True); see('Message', 15); emu.write('Message', 'The kettle is on'); e2e.hide(); tap('Send', exact=True); heard = _heard('Notifications', 'the message', 25); sh('cmd statusbar expand-notifications'); time.sleep(1.5); shot('old-own-message'); sh('cmd statusbar collapse'); time.sleep(1); assert heard, 'the message did not play the chosen sound'
+    for p in (A, B): sh(f'pm grant {p} android.permission.RECORD_AUDIO', ok=False)
+    for said in ('The kettle is on', 'The tea is ready'): # the first may still find the app on its way out of sight
+        home(B); tap('Local User', exact=True); see('Message', 15); emu.write('Message', said); e2e.hide(); tap('Send', exact=True); heard = _heard('Notifications', 'the message', 20)
+        if heard: break
+        front(A); time.sleep(3); sh('input keyevent 3'); time.sleep(2)
+    sh('cmd statusbar expand-notifications'); time.sleep(1.5); shot('old-own-message'); sh('cmd statusbar collapse'); time.sleep(1); assert heard, 'the message did not play the chosen sound'
     tap('Voice call'); heard = _heard('Ringtones', 'the call', 20); shot('old-own-call')
     if not heard: front(A); heard = _heard('Ringtones', 'the call with the app in front', 15); shot('old-own-call-front')
     e2e.callpage(B); e2e.press('End'); assert heard, 'the call did not ring with the chosen sound'
@@ -115,7 +122,7 @@ def kept():
     was = _lay(); hold('Plan for the weekend'); press('Save to this phone'); _store('old-document-where'); see('Saved', 30); shot('old-document-saved'); far, near = _got(was); assert open(near, 'rb').read() == sent, 'the saved document is not the one that was sent'
     print('   apps for a document:', sh('cmd package query-activities --brief -a android.intent.action.VIEW -t application/pdf -d content://a/b', ok=False).split()); sh('am start -a android.intent.action.VIEW_DOWNLOADS', ok=False); time.sleep(4); shot('old-downloads'); print('   the downloads:', words()[:20], flush=True)
     if find('Plan for the weekend'): album.named('Plan for the weekend'); time.sleep(5); shot('old-document-open'); print('   the document is opened by:', sh('dumpsys activity activities | grep -m1 mResumedActivity', ok=False).strip(), words()[:12], flush=True)
-    album.push('lake'); _tell('/sdcard/Pictures/Lake.png'); album.attach('Gallery'); _file('Lake.png', 'Pictures'); see('Add words', 30); time.sleep(2); tap('Send', exact=True); time.sleep(6); shot('old-picture')
+    album.push('lake'); _tell('/sdcard/Pictures/Lake.png'); album.attach('Gallery'); _file('Lake.png', 'Pictures'); tapif('Open', True) or tapif('OPEN', True); see('Add words', 30); time.sleep(2); tap('Send', exact=True); time.sleep(6); shot('old-picture')
     was = _lay(); hold('Photo'); press('Save to this phone'); _store('old-picture-where'); see('Saved', 30); far, near = _got(was); print('   its first bytes:', open(near, 'rb').read(12)); name = far.split('/')[-1]; end = time.time() + 60; known = ''
     while name not in known and time.time() < end: time.sleep(3); known = sh('content query --uri content://media/external/images/media --projection _display_name:mime_type:_size', ok=False)
     print('   pictures the phone knows:', known); sh('am start -a android.intent.action.MAIN -c android.intent.category.APP_GALLERY', ok=False); time.sleep(6); shot('old-gallery'); print('   the gallery:', words()[:20]); assert name in known, 'no gallery finds the saved picture'
