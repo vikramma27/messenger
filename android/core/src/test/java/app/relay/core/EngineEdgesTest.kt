@@ -156,6 +156,31 @@ class EngineEdgesTest {
         }
     }
 
+    /**
+     * A message waits for its next try, and the time for that comes while something for somebody else is on its way: it was passed already, and what
+     * follows it still goes after it. Else the other phone hears of the change, or that it was deleted, before it has the message, and never minds either.
+     */
+    @Test fun whatWaitsIsNotOvertakenWhenItsTimeComesMeanwhile() = runBlocking {
+        val (a, b) = pair(); val c = person("Player"); befriend(a, c); quiet(a, c)
+        var refuse = 1
+        val go = CompletableDeferred<Unit>()
+        a.e.beforeSend = { all ->
+            if (all.any { it.to == b.id } && refuse > 0) { refuse--; throw Refused(507, "quota_exceeded") }
+            if (all.any { it.to == c.id }) { go.await(); a.moved += 10_000 }
+        }
+        val one = a.e.chats.send(b.id, "one")
+        until("refused, and it waits") { a.count("SELECT COUNT(*) FROM Outbox WHERE tries=1") == 1 }
+        val other = a.e.chats.send(c.id, "to somebody else")
+        a.e.chats.send(b.id, "two")
+        a.e.chats.edit(a.e.dao.message(one)!!, "one, put right")
+        go.complete(Unit)
+        until("the other one has theirs") { c.e.dao.message(other) != null }
+        until("both are there", 40) { b.text(a.id).size == 2 }
+        until("with the new words", 20, { "${b.text(a.id).map { it.body }}" }) { b.e.dao.message(one)?.body == "one, put right" }
+        assertEquals("in the order they were written", listOf("one, put right", "two"), b.text(a.id).map { it.body })
+        quiet(a)
+    }
+
     /** One person's box is full: only what goes to them waits. */
     @Test fun oneFullBoxHoldsUpNobodyElse() = runBlocking {
         val (a, b) = pair(); val c = person("Player"); befriend(a, c); quiet(a, c)
