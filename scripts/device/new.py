@@ -135,6 +135,7 @@ def gestures():
     for text, n in ((THEIRS, 'theirs'), (MINE, 'mine')):
         b = see(text)[3]; x, y = (b[0] + b[2]) // 2, (b[1] + b[3]) // 2
         sh(f'input swipe {x} {y} {x} {y} 900'); time.sleep(1.5); shot(f'ge-{n}-held'); had = ' | '.join(words()); print(f'held, {n}:', words()[:40])
+        if 'Reply' in had and 'Select' not in had: emu.swipe(540, 1100, 540, 700, 300); time.sleep(1); had += ' | '.join(words()) # the menu of an own message is longer than the room for it
         for want in ('Reply', 'Copy', 'Forward', 'Delete', 'Star', 'Remind me', 'Select'): assert want in had, f'{want} is missing in the menu ({n})'
         back(); time.sleep(1)
         pull(text, 35); assert not find('Replying to'), 'half the way was enough'
@@ -142,6 +143,18 @@ def gestures():
         tap('Cancel', exact=True); time.sleep(1); e2e.hide(); time.sleep(1)
         pull(text, -130); shot(f'ge-{n}-left'); assert find('Forward to') or find('Forward', True), f'to the left does not send on ({n}): {words()[:20]}'
         back(); time.sleep(1.5); e2e.hide()
+def holds():
+    """The same message held many times, each time as after sending: does the menu come every time, and how busy was the phone?"""
+    THEIRS, MINE = 'The boat leaves at nine', 'Then I come at eight'; bad = []
+    home(B); tap('Local User', exact=True); write('Message', THEIRS); tap('Send', exact=True); home(A); tap('Contact', exact=True); see(THEIRS, 30)
+    for k in range(8):
+        write('Message', f'{MINE}, {k}'); tap('Send', exact=True); time.sleep(2); e2e.hide(); b = see(THEIRS)[3]; x, y = (b[0] + b[2]) // 2, (b[1] + b[3]) // 2
+        sh('logcat -c', ok=False); sh(f'input swipe {x} {y} {x} {y} 900'); time.sleep(1.5); w = words(); ok = any('More reactions' in i for i in w)
+        busy = [l[-120:] for l in emu.adb('logcat', '-d', '-v', 'time', ok=False).splitlines() if re.search(r'Skipped \d+ frames|Davey|Slow (dispatch|delivery|Looper)|Long monitor|GC freed', l)][:8]
+        print(f'hold {k}:', 'menu' if ok else 'NOTHING', (x, y), *busy, sep='\n      ', flush=True)
+        if ok: back(); time.sleep(1)
+        else: bad.append(k); shot(f'ho-{k}-nothing')
+    assert not bad, f'{len(bad)} of 8 did nothing: {bad}'
 LOUD = 'The train is loud and I cannot speak here, so I write to you instead and you simply go on talking. ' * 3 # long words stand up to 25 seconds: time enough to come to the other account
 def writecall():
     import keyboard # it brings the album, and that brings this file
