@@ -52,6 +52,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import app.relay.Graph
 import app.relay.R
 import app.relay.core.Bond
@@ -213,11 +214,12 @@ fun TableCall(room: String, content: @Composable () -> Unit) {
     val all by graph.tables.rooms.collectAsStateWithLifecycle()
     val t = all[room]
     val c = now?.takeIf { it.stage != Stage.OVER && it.stage != Stage.ASKING }
-    val seen = awake()
+    val life = androidx.lifecycle.compose.LocalLifecycleOwner.current
 
     // Sitting down: the others send pictures no larger than the table shows, and the voices are read for the rings.
     DisposableEffect(room) { tables.merge(room, 1, Int::plus); onDispose { tables.computeIfPresent(room) { _, n -> if (n > 1) n - 1 else null } } }
-    LaunchedEffect(c, seen) { if (c != null && seen) { calls.sitAt(room); calls.watched = true; calls.wake() } } // a camera that rested while the app was away films again
+    // By the page's own coming and going, not by what is drawn: while the app is away nothing is drawn, and a return would go unnoticed.
+    LaunchedEffect(c, room, life) { if (c != null) life.repeatOnLifecycle(Lifecycle.State.STARTED) { calls.sitAt(room); calls.watched = true; calls.wake() } } // a camera that rested while the app was away films again
     DisposableEffect(room) {
         onDispose {
             val x = calls.now.value ?: run { calls.watched = false; return@onDispose }

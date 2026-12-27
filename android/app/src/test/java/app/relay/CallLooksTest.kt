@@ -450,6 +450,18 @@ class CallLooksTest {
         assertEquals(CallActivity::class.java.name, org.robolectric.Shadows.shadowOf(app).nextStartedActivity?.component?.className)
     }
 
+    /** The app is left at a table and opened again: somebody looks at the call again, and the camera that rested films. */
+    @Test fun backAtTheTableTheCallIsLookedAtAgain() {
+        val c = call(); app.graph.calls.now.value = c
+        show(Theme.LIGHT) { TableCall("t1") { androidx.compose.material3.Text("The board") } }
+        rule.holds("looked at") { c.atTable == "t1" && app.graph.calls.watched }
+        rule.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+        rule.runOnUiThread { app.graph.calls.watched = false; c.wanted = true } // as when the app is left
+        rule.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+        rule.holds("looked at again") { app.graph.calls.watched && !c.wanted }
+        assertEquals("t1", c.atTable)
+    }
+
     /** Android refused the camera or the microphone, for good or during the call: the page says so and leads to the settings; the call goes on. */
     @Test fun aRefusedCameraOrMicrophoneIsSaidWithTheWayToTheSettings() {
         val c = call()
