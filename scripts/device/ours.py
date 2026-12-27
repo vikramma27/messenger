@@ -28,9 +28,11 @@ def _file(name, folder='Download'):
         if not find(name): album.reach(folder, 4, True); tap(folder, exact=True); time.sleep(2)
         album.reach(name, 4)
     shot('old-file-' + name.split()[0]); album.named(name); time.sleep(3)
-def _store(name):
-    """Android's own window for a new file: what it offers is taken."""
-    time.sleep(3); shot(name); print('   the window for a new file:', words()[:20], flush=True); assert e2e.maybe('Save', 5) or e2e.maybe('SAVE', 3), words()
+def _store(name, root=''):
+    """Android's own window for a new file: what it offers is taken, or this place of it."""
+    time.sleep(3)
+    if root: tap('Show roots', exact=True); time.sleep(1.5); tap(root, exact=True); time.sleep(2)
+    shot(name); print('   the window for a new file:', words()[:20], flush=True); assert e2e.maybe('Save', 5) or e2e.maybe('SAVE', 3), words()
 def _lay(): return set(sh('find /sdcard/Download /sdcard/Documents /sdcard/Pictures -type f', ok=False).splitlines())
 def _got(was):
     """The one new file, as it lies on the phone."""
@@ -67,11 +69,18 @@ def _heard(folder, what, s):
         now = _playing(); open_ |= now; hit = [l for l in now if f'/{folder}/Morning tune' in l]
         if hit: print(f'   {what} plays', hit, flush=True); return True
     print(f'   {what}: not heard yet. The player had open:', sorted(open_), flush=True)
+def _fell():
+    """Every app that crashed on this phone, Android's own too, with its reason."""
+    said = [l[:260] for l in adb('logcat', '-d', '-b', 'crash', ok=False).splitlines() if l.strip()]; print('   what crashed on this phone:', len(said), 'lines', *said[:70], sep='\n     ', flush=True)
 def _no():
-    """No to Android's question."""
+    """No to Android's question. A crash of Android's own bar may lie over it: it is written down and put aside."""
+    if find('has stopped') or find('keeps stopping'): shot('old-android-fell'); _fell(); tapif('Close app'); time.sleep(4)
     assert e2e.maybe('DENY', 8) or e2e.maybe('Deny', 3), words(); time.sleep(1.5)
 
 def ownsound():
+    try: _ownsound()
+    finally: _fell()
+def _ownsound():
     """Below Android 10: a file of one's own for calls and for messages. Android asks for access only at the touch, a no is told; after a new start of the app a message and a call really play the file."""
     assert _api() < 29; album.push('tune'); sent = open(os.path.join(album.MADE, album.THINGS['tune'][1]), 'rb').read()
     def sheet(kind): tap(kind, exact=True); time.sleep(1); e2e.down('Pick a sound'); tap('Pick a sound'); see('of this phone', 10); time.sleep(1.5)
@@ -119,10 +128,11 @@ def save():
 def kept():
     """Below Android 10: a document and a picture out of a chat are saved whole; the document opens, and the phone knows the picture."""
     album.push('paper'); sent = open(os.path.join(album.MADE, album.THINGS['paper'][1]), 'rb').read(); album.attach('Document'); _file('Plan for the weekend'); album.maybe('Send', 5); time.sleep(5); sh('rm -f /sdcard/Download/Plan*'); shot('old-document')
-    was = _lay(); hold('Plan for the weekend'); press('Save to this phone'); _store('old-document-where'); see('Saved', 30); shot('old-document-saved'); far, near = _got(was); assert open(near, 'rb').read() == sent, 'the saved document is not the one that was sent'
+    was = _lay(); hold('Plan for the weekend'); press('Save to this phone'); _store('old-document-where', 'Downloads'); see('Saved', 30); shot('old-document-saved'); far, near = _got(was); assert open(near, 'rb').read() == sent, 'the saved document is not the one that was sent'
     print('   apps for a document:', sh('cmd package query-activities --brief -a android.intent.action.VIEW -t application/pdf -d content://a/b', ok=False).split()); sh('am start -a android.intent.action.VIEW_DOWNLOADS', ok=False); time.sleep(4); shot('old-downloads'); print('   the downloads:', words()[:20], flush=True)
-    if find('Plan for the weekend'): album.named('Plan for the weekend'); time.sleep(5); shot('old-document-open'); print('   the document is opened by:', sh('dumpsys activity activities | grep -m1 mResumedActivity', ok=False).strip(), words()[:12], flush=True)
+    album.named('Plan for the weekend'); time.sleep(5); shot('old-document-open'); by = sh('dumpsys activity activities | grep -m1 mResumedActivity', ok=False).strip(); print('   the document is opened by:', by, words()[:12], flush=True)
     album.push('lake'); _tell('/sdcard/Pictures/Lake.png'); album.attach('Gallery'); _file('Lake.png', 'Pictures'); tapif('Open', True) or tapif('OPEN', True); see('Add words', 30); time.sleep(2); tap('Send', exact=True); time.sleep(6); shot('old-picture')
     was = _lay(); hold('Photo'); press('Save to this phone'); _store('old-picture-where'); see('Saved', 30); far, near = _got(was); print('   its first bytes:', open(near, 'rb').read(12)); name = far.split('/')[-1]; end = time.time() + 60; known = ''
     while name not in known and time.time() < end: time.sleep(3); known = sh('content query --uri content://media/external/images/media --projection _display_name:mime_type:_size', ok=False)
     print('   pictures the phone knows:', known); sh('am start -a android.intent.action.MAIN -c android.intent.category.APP_GALLERY', ok=False); time.sleep(6); shot('old-gallery'); print('   the gallery:', words()[:20]); assert name in known, 'no gallery finds the saved picture'
+    assert 'Pdf' in by, f'the saved document is not opened as what it is: {by}'

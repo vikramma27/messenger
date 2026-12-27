@@ -111,10 +111,21 @@ class SavingTest {
     /** Android's window answers when the menu of the message is long gone. */
     @Test fun aFileGoesToAnotherPlace() {
         comes("Here is the deed", "deed.pdf"); menu("Here is the deed", "Save to this phone"); rule.tap("Another place")
-        val i = asked(); assertEquals(Intent.ACTION_CREATE_DOCUMENT, i.action); assertEquals("deed.pdf", i.getStringExtra(Intent.EXTRA_TITLE)); assertTrue("the lock knows", app.graph.lock.tripping)
+        val i = asked(); assertEquals(Intent.ACTION_CREATE_DOCUMENT, i.action); assertEquals("deed.pdf", i.getStringExtra(Intent.EXTRA_TITLE)); assertEquals("Android is told what it is", "application/pdf", i.type); assertTrue("the lock knows", app.graph.lock.tripping)
         val to = File(app.cacheDir, "copy.pdf")
         rule.runOnUiThread { shadowOf(rule.activity).receiveResult(i, Activity.RESULT_OK, Intent().setData(Uri.fromFile(to))) }
         rule.holds("it is written") { to.exists() && to.readText() == "paper deed.pdf" }; rule.see("Saved"); assertFalse(app.graph.lock.tripping); assertTrue(Drawer.files.isEmpty())
+    }
+
+    /**
+     * Below Android 10 the downloads need Android's window, so it comes at once. Its downloads keep the type they are told, whatever the name ends with:
+     * a PDF of "any kind" was opened by the calendar, but by no reader.
+     */
+    @Config(sdk = [28]) @Test fun onOldPhonesAndroidLearnsWhatTheFileIs() {
+        comes("Here is the deed", "deed.pdf"); menu("Here is the deed", "Save to this phone")
+        val i = asked(); assertEquals(Intent.ACTION_CREATE_DOCUMENT, i.action); assertEquals("deed.pdf", i.getStringExtra(Intent.EXTRA_TITLE)); assertEquals("application/pdf", i.type)
+        val to = File(app.cacheDir, "old.pdf"); rule.runOnUiThread { shadowOf(rule.activity).receiveResult(i, Activity.RESULT_OK, Intent().setData(Uri.fromFile(to))) }
+        rule.holds("it is written") { to.exists() && to.readText() == "paper deed.pdf" }; rule.see("Saved")
     }
 
     @Test fun whatIsToBeSavedIsRememberedWhileThePhoneIsTurned() {
