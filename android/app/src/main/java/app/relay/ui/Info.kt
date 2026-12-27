@@ -341,8 +341,8 @@ fun GalleryPage(chat: String?) {
     val nav = LocalNav.current
     var tab by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) } // the same tab after a photo was opened
     val kinds = when (tab) { 0 -> listOf(FileKind.IMAGE, FileKind.VIDEO); 1 -> listOf(FileKind.FILE); 2 -> listOf(FileKind.VOICE, FileKind.AUDIO); else -> emptyList() }
-    Column(Modifier.fillMaxSize()) {
-        TopBar(if (chat == null) "Photos and files" else "Shared here", { nav.back() })
+    Hall(if (chat == null) "Photos and files" else "Shared here", R.drawable.ic_image, if (chat == null) Ui.c.dyes[3] else dyeOf(chat), { nav.back() }) {
+        Spacer(Modifier.height(HEM_ROOM - 8.dp))
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp), Arrangement.spacedBy(8.dp)) { listOf("Photos", "Documents", "Voice", "Links").forEachIndexed { i, n -> Chip(n, tab == i) { tab = i } } }
         if (tab == 3) Links(chat) else {
             val whose = if (chat == null) "your chats" else "this chat"
@@ -411,10 +411,9 @@ fun MessageInfoPage(guid: String) {
     val everyone by remember { a.dao.everyoneFlow() }.collectAsStateWithLifecycle(emptyList())
     val names = remember(everyone) { everyone.associateBy { it.id } }
     val m = x?.message
-    Column(Modifier.fillMaxSize()) {
-        TopBar("Details", { nav.back() })
-        if (m == null) return@Column
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).safeBottom()) {
+    if (m == null) return Box(Modifier.fillMaxSize()) // for a moment: the colour of its chat is not known yet
+    Hall("Details", R.drawable.ic_info, dyeOf(m.chat), { nav.back() }) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = HEM_ROOM).safeBottom()) {
             Card {
                 Say(preview(m, x!!.files.firstOrNull()?.kind ?: -1), Type.body, Modifier.padding(16.dp))
                 Line(); Item("Sent", dayAndTime(c, m.at), R.drawable.ic_schedule)
@@ -473,7 +472,7 @@ fun SafetyPage(who: String) {
     var note by remember { mutableStateOf<String?>(null) }
     val x = p ?: return
     if (scan) return Column(Modifier.fillMaxSize()) {
-        TopBar("Scan their code", { scan = false })
+        TopBar("Scan their code", { scan = false }, soft = false)
         CodeScanner("To compare the safety code on the other phone. The camera is used only while this screen is open.", Modifier.weight(1f).safeBottom(), true, note) { t ->
             val bytes = runCatching { android.util.Base64.decode(t.removePrefix("safety:"), android.util.Base64.NO_WRAP or android.util.Base64.URL_SAFE) }.getOrNull()
             if (!t.startsWith("safety:") || bytes == null) note = "That is not a safety code."

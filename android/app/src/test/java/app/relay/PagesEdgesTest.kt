@@ -441,13 +441,13 @@ class PagesEdgesTest {
     /** During a call its green line stands under the clock. The page below it left the room of the clock free a second time, and the clock was dark on dark green. */
     @Test fun aPageBeginsRightBelowTheLineOfACall() {
         val d = app.resources.displayMetrics.density
-        fun head() = rule.onAllNodes(hasText("Backup")).onFirst().fetchSemanticsNode().boundsInRoot.top / d
+        fun head() = rule.onAllNodes(hasText("New chat")).onFirst().fetchSemanticsNode().boundsInRoot.top / d
         fun line() = rule.onAllNodes(SemanticsMatcher("the line of the call") { n -> n.config.getOrNull(SemanticsActions.OnClick)?.label == "Return to the call" }).onFirst().fetchSemanticsNode().boundsInRoot
         fun bars() = rule.activity.window.let { w -> WindowCompat.getInsetsController(w, w.decorView) }
         for (theme in listOf(Theme.LIGHT, Theme.DARK)) {
             val day = theme == Theme.LIGHT
             rule.work { e.save { it.copy(theme = theme) } }
-            go(Page.Backup); rule.see("Backup"); rule.clock(32)
+            go(Page.NewChat); rule.see("New chat"); rule.clock(32) // a page of paper
             val free = head() - 32
             assertEquals("signs without a call, theme $theme", day, bars().isAppearanceLightStatusBars)
             rule.runOnUiThread { app.graph.calls.now.value = Call("c1", other.id, false, true, other.id, "Contact", null, e.now(), false).also { it.seats += Seat(other.id, "Contact", null); it.stage = Stage.ON } }

@@ -295,16 +295,21 @@ fun WaitingPage(chat: String?) {
     var opened by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     var part by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     fun close() { opened = null; part = "" }
-    Column(Modifier.fillMaxSize()) {
+    Hall("Scheduled messages", R.drawable.ic_schedule, Ui.c.dyes[3], { nav.back() }) {
         val list = all
-        TopBar("Scheduled messages", { nav.back() })
-        if (list == null) Skeleton()
-        else if (list.isEmpty()) Empty("Nothing waiting", "Hold the send button in any chat to choose a time.", scene = Bare.CLOCK)
+        if (list == null) Box(Modifier.padding(top = HEM_ROOM)) { Skeleton() }
+        else if (list.isEmpty()) Empty("Nothing waiting", "Hold the send button in any chat to choose a time.", Modifier.padding(top = HEM_ROOM), scene = Bare.CLOCK)
         else {
-            Say("${list.size} waiting. They go from this phone. If it is off then, they go once it is back on; after 12 hours they wait for your word.", Type.bodySmall, Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp), Ui.c.text2)
-            if (!Timers.exact(c)) Box(Modifier.padding(horizontal = 20.dp)) { PermissionRow(R.drawable.ic_alarm, "Exact times", "Without this Android may send scheduled messages some minutes late.", false, false) { access.askExact() } }
-            val ink = Ui.c.ink
-            LazyColumn(Modifier.weight(1f).drawBehind { val x = 22.dp.toPx(); thread(Offset(x, 0f), Offset(x, size.height), ink, 2.4.dp.toPx(), effect = future()) }, contentPadding = PaddingValues(bottom = 32.dp)) {
+            @Composable fun said() = Say("${list.size} waiting. They go from this phone. If it is off then, they go once it is back on; after 12 hours they wait for your word.", Type.bodySmall, Modifier.padding(start = 44.dp, end = 20.dp, bottom = 4.dp), Ui.c.text2)
+            @Composable fun late() = Box(Modifier.padding(start = 44.dp, end = 20.dp)) { PermissionRow(R.drawable.ic_alarm, "Exact times", "Without this Android may send scheduled messages some minutes late.", false, false) { access.askExact() } }
+            val ink = Ui.c.ink; val ground = Ui.c.bg
+            val rows = androidx.compose.foundation.lazy.rememberLazyListState()
+            LazyColumn(Modifier.weight(1f).drawBehind {
+                val x = 22.dp.toPx(); val last = rows.layoutInfo.visibleItemsInfo.lastOrNull(); val end = if (last?.key == "end") minOf(size.height, last.offset - rows.layoutInfo.viewportStartOffset + last.size - 9.dp.toPx()) else size.height // the thread ends where nothing follows
+                thread(Offset(x, 0f), Offset(x, end), ink, 2.4.dp.toPx(), effect = future())
+                if (last?.key == "end") knot(Offset(x, end), ink, ground, 5.dp.toPx())
+            }, rows, contentPadding = PaddingValues(top = HEM_ROOM, bottom = 32.dp)) {
+                item("said") { Column { said(); if (!Timers.exact(c)) late() } }
                 list.groupBy { day(a.wall(it.later.at)) }.forEach { (d, all) ->
                     item("day/$d") { Text(d.uppercase(), Modifier.padding(start = 44.dp, top = 16.dp, bottom = 4.dp), color = Ui.c.text2, style = Type.labelSmall.copy(letterSpacing = 0.5.sp)) }
                     items(all, { it.later.guid }) { x -> Box(Modifier.animateItem()) { Tied(x, names[x.later.chat].orEmpty(), { a.run { chats.sendLaterNow(x.later.guid) } }, { opened = x.later.guid; part = "time" }) { what -> if (what == "chat") nav.talk(x.later.chat) else { opened = x.later.guid; part = what } } } }

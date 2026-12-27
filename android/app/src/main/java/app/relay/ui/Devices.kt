@@ -9,6 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -65,17 +66,17 @@ fun DevicesPage() {
     val copying by a.engine.account.copying.collectAsStateWithLifecycle()
     val others by remember { a.engine.account.others }.collectAsStateWithLifecycle(emptyMap())
     if (link) return LinkPage { link = false; again++ }
-    Column(Modifier.fillMaxSize()) {
-        TopBar("Devices", { nav.back() })
+    val cloth = rememberCloth(); val woad = Ui.c.dyes[4] // the colour of the settings, from where this page is opened
+    PlaceStage("Devices", woad, Figure.Icon(R.drawable.ic_devices), cloth = cloth, onBack = { nav.back() }, woven = true) {
         val all = list
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).safeBottom(), Arrangement.spacedBy(12.dp)) {
-            Say("Every device has its own keys. Messages are encrypted for each of them separately.", Type.bodySmall, Modifier.padding(4.dp), Ui.c.text2)
-            copying?.let { k -> Card(out = 0.dp) { Item("Getting photos and files: ${k.done} of ${k.all}", "They come from your other device in the background. Keep it online until all are here.", R.drawable.ic_image, end = { Spinner() }) } }
-            if (all == null) { if (bad == null) Skeleton(2) else NoticeCard(bad!!, "Try again") { again++ } }
+        Threaded(cloth, woad.solid, inside = PaddingValues(top = HEM_ROOM, bottom = 24.dp), gap = 12.dp) {
+            Say("Every device has its own keys. Messages are encrypted for each of them separately.", Type.bodySmall, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
+            copying?.let { k -> Card { Item("Getting photos and files: ${k.done} of ${k.all}", "They come from your other device in the background. Keep it online until all are here.", R.drawable.ic_image, end = { Spinner() }) } }
+            if (all == null) { if (bad == null) Skeleton(2) else Box(Modifier.padding(horizontal = 16.dp)) { NoticeCard(bad!!, "Try again") { again++ } } }
             else {
                 val ink = Ui.dye.solid; val c = Ui.c; val some = all.devices.sortedByDescending { it.id == all.current }
                 // The devices hang on one thread, this phone first; a dashed end is left for the next one.
-                Card(out = 0.dp) {
+                Card {
                     some.forEachIndexed { i, d ->
                         if (i > 0) Line(Modifier.padding(start = 56.dp))
                         val here = d.id == all.current
@@ -95,8 +96,8 @@ fun DevicesPage() {
                         thread(Offset(at.x, 0f), at, c.lineStrong, 2.dp.toPx(), effect = future()); knot(at, c.lineStrong, c.surface, 7.dp.toPx(), open = true, ring = 2.dp.toPx())
                     }.padding(start = 56.dp, end = 16.dp, top = 12.dp, bottom = 18.dp), c.text2)
                 }
-                Button("Link a device", Modifier.fillMaxWidth(), icon = R.drawable.ic_qr_code, enabled = all.devices.size < 5) { if (host?.canLock() == true) host.confirm("Link a device") { link = true } else link = true }
-                Say(if (all.devices.size < 5) "Install the app on the other device and choose “Link to my other phone” there. Up to five devices can be linked." else "Five devices are linked, which is the most. Remove one to link another.", Type.bodySmall, Modifier.padding(4.dp), Ui.c.text2)
+                Button("Link a device", Modifier.fillMaxWidth().padding(horizontal = 16.dp), icon = R.drawable.ic_qr_code, enabled = all.devices.size < 5) { if (host?.canLock() == true) host.confirm("Link a device") { link = true } else link = true }
+                Say(if (all.devices.size < 5) "Install the app on the other device and choose “Link to my other phone” there. Up to five devices can be linked." else "Five devices are linked, which is the most. Remove one to link another.", Type.bodySmall, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
             }
         }
     }
@@ -189,9 +190,9 @@ fun BackupPage() {
     if (make) return NewKeyPage({ make = false }) { make = false; again++; if (s.backupFolder.isEmpty()) folder.launch(Backups.start) }
     BackHandler(busy) { a.say("Wait for the backup to finish.") }
     val on = key != null && s.backupFolder.isNotEmpty()
-    Column(Modifier.fillMaxSize()) {
-        TopBar("Backup", { nav.back() })
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).oneColumn().padding(horizontal = 16.dp).safeBottom(), Arrangement.spacedBy(12.dp)) {
+    val cloth = rememberCloth(); val woad = Ui.c.dyes[4]
+    PlaceStage("Backup", woad, Figure.Icon(R.drawable.ic_backup), cloth = cloth, onBack = { nav.back() }, woven = true) {
+        Threaded(cloth, woad.solid, inside = PaddingValues(top = HEM_ROOM, bottom = 24.dp)) { Column(Modifier.oneColumn().padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp)) {
             if (cloud) CloudCard(s, !busy, { place = true }) { code = attics.goal.place }
             if (key == null && cloud) {
                 Section("Or a file of your own", side = 4.dp)
@@ -209,7 +210,7 @@ fun BackupPage() {
                 if (s.backupError == "folder") folder.launch(Backups.start) else { busy = true; a.run { try { Backups.run(c, engine) } finally { busy = false } } }
             }
             if (cloud) Section(if (on) "The file in your folder" else "Or a file of your own", side = 4.dp)
-            Card(out = 0.dp) {
+            Card(out = 0.dp, tie = true) {
                 val late = Backups.health(s.copy(attic = false), true, System.currentTimeMillis()).let { it != null && (on || !s.attic) }
                 Item(if (!on) "No folder chosen" else if (s.backupLast > 0) "Last backup ${dayAndTimeIn(c, s.backupLast)}" else "No backup yet", if (on) "A new one every day. The last three are kept." else "Choose where the encrypted file is kept.", R.drawable.ic_backup, danger = late, end = { if (busy) Spinner() }); Line()
                 Item("Folder", folderName(s.backupFolder).ifEmpty { "Choose" }, R.drawable.ic_folder, enabled = !busy) { folder.launch(Backups.start) }; Line()
@@ -217,13 +218,13 @@ fun BackupPage() {
             }
             if (on) Button("Back up now", Modifier.fillMaxWidth(), busy = busy) { busy = true; a.run({ a.say("Backup finished") }) { try { Backups.run(c, engine) } finally { busy = false } } }
             Button("Save one copy elsewhere", Modifier.fillMaxWidth(), Btn.TONAL, enabled = !busy) { file(Backups.name(System.currentTimeMillis())) }
-            Card(out = 0.dp) {
+            Card(out = 0.dp, tie = true) {
                 Item("Show the recovery key", "Without it nobody can open a backup, you included.", R.drawable.ic_key) { if (host?.canLock() == true) host.confirm("Show the recovery key") { show = true } else show = true }; Line()
                 Item("Make a new key", "Older backup files keep needing the old one. The copy in your cloud takes the new one by itself.", R.drawable.ic_restart_alt, enabled = !busy) { make = true }
             }
             if (!cloud) OwnCloud(!busy) { place = true }
             Say("Pick a folder that is copied off this phone, such as a memory card or a folder your computer syncs. The file is encrypted before it is written, so the place does not have to be secret. The vault is not part of the backup; export from it what you want to keep. Wallpapers stay on this phone too.", Type.bodySmall, Modifier.padding(4.dp), Ui.c.text2)
-        }
+        } }
     }
     if (show) Sheet({ show = false }) { Private(); Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(16.dp)) { Say("Recovery key", Type.title); KeyBlock(key.orEmpty()); Button("Copy", kind = Btn.TONAL, icon = R.drawable.ic_content_copy) { copy(c, spaced(key.orEmpty()), true) } } }
 }

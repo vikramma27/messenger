@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -275,7 +276,7 @@ fun ScanPage(what: Int) {
     var got by remember { mutableStateOf<Invite?>(null) }
     var paste by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
-        TopBar("Scan a code", { nav.back() }) { Button("Paste a link", kind = Btn.TEXT, small = true) { paste = true } }
+        TopBar("Scan a code", { nav.back() }, soft = false) { Button("Paste a link", kind = Btn.TEXT, small = true) { paste = true } }
         CodeScanner("To read an invitation. The camera is used only while this screen is open.", Modifier.weight(1f).safeBottom(), got == null, note) { t -> note = null; got = Invite.parse(t, BuildConfig.SCHEME) ?: run { note = if (what == Scan.INVITE && t.startsWith("${BuildConfig.SCHEME}://link")) "This code links a device. Use it on the new phone, not here." else "That is not an invitation."; null } }
     }
     if (paste) Sheet({ paste = false }) {
@@ -324,10 +325,9 @@ fun AskedPage() {
     val asking by remember { a.dao.bondFlow(Bond.ASKING) }.collectAsStateWithLifecycle(null)
     val asked by remember { a.dao.bondFlow(Bond.ASKED) }.collectAsStateWithLifecycle(emptyList())
     val me by a.engine.me.collectAsStateWithLifecycle()
-    Column(Modifier.fillMaxSize()) {
-        TopBar("Requests", { nav.back() })
-        if (asking?.isEmpty() == true && asked.isEmpty()) Empty("No requests", "When somebody finds your handle and asks to connect, it appears here.", scene = Bare.ENDS)
-        else LazyColumn(Modifier.weight(1f)) {
+    Hall("Requests", R.drawable.ic_person_add, placeDye(Spot.CHATS), { nav.back() }) {
+        if (asking?.isEmpty() == true && asked.isEmpty()) Empty("No requests", "When somebody finds your handle and asks to connect, it appears here.", Modifier.padding(top = HEM_ROOM), scene = Bare.ENDS)
+        else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(top = HEM_ROOM - 8.dp, bottom = 24.dp)) {
             items(asking.orEmpty(), { it.id }) { p -> Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                 PersonRow(p) { nav.go(Page.Info(p.id)) }
                 if (p.hello.isNotBlank()) Say("\u201c${p.hello}\u201d", Type.body, Modifier.padding(start = 74.dp, end = 16.dp))

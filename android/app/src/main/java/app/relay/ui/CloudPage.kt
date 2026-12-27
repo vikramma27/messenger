@@ -156,7 +156,7 @@ internal fun CloudCard(s: Settings, enabled: Boolean, onPlace: () -> Unit, onCod
         }
         val wrong by produceState(0, s.atticLast) { value = e.attic.wrong() }
         if (wrong in 1 until Attic.TRIES) NoticeCard("$wrong wrong codes were tried for your copy. If that was not you, change the password of your ${if (google) "Google account" else name}.", "New code", onCode)
-        Card(out = 0.dp) {
+        Card(out = 0.dp, tie = true) {
             val now = at?.let { if (!it.files) "Copying the chats" else "Copying photos and files: ${size(c, it.done)} of ${size(c, it.all)}" }
             Item(now ?: if (s.atticLast > 0) "In your $short since ${dayAndTimeIn(c, s.atticLast)}" else "Nothing is there yet",
                 if (held.first > 0) "The chats, and ${plural(held.first, "photo or file", "photos and files")}, ${size(c, held.second)}" else "The chats", R.drawable.ic_backup, end = { if (at != null) Spinner() }); Line()

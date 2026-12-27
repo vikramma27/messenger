@@ -90,9 +90,13 @@ fun rememberNow(every: Long = 1_000): Long {
     return now
 }
 
-/** The delivery state as a drawn shape: a clock, a ring, a ring with a dot, a filled dot, a warning. */
+/** The colour of the chat as it can be seen on one's own bubble, which is dark by day and light by night. */
 @Composable
-fun StateMark(state: Int, color: Color, modifier: Modifier = Modifier) {
+internal fun dyeOnBubble(d: Dye = Ui.dye): Color { val c = Ui.c; val i = c.dyes.indexOfFirst { it.name == d.name }.coerceAtLeast(0); return (if (c.dark) Day else Night).dyes[i].solid }
+
+/** The delivery state as a drawn shape: a clock, a ring, a ring with a dot, a filled dot, a warning. Read is also told by its colour, [read]: it is the one state that people look for. */
+@Composable
+fun StateMark(state: Int, color: Color, modifier: Modifier = Modifier, read: Color = color) {
     if (state == SendState.FAILED) return Glyph(R.drawable.ic_error, modifier, 14.dp, Ui.c.danger, "Not sent")
     val said = when (state) { SendState.WAITING -> "Waiting"; SendState.SENT -> "Sent"; SendState.DELIVERED -> "Delivered"; else -> "Read" }
     Canvas(modifier.size(14.dp).semantics { contentDescription = said }) {
@@ -106,7 +110,7 @@ fun StateMark(state: Int, color: Color, modifier: Modifier = Modifier) {
             }
             SendState.SENT -> drawCircle(color, r, style = s)
             SendState.DELIVERED -> { drawCircle(color, r, style = s); drawCircle(color, r * 0.42f) }
-            else -> drawCircle(color, r + 0.8.dp.toPx())
+            else -> drawCircle(read, r + 0.8.dp.toPx())
         }
     }
 }
@@ -368,7 +372,7 @@ fun ChatRow(x: ChatItem, picked: Boolean = false, waiting: Int = 0, onLong: (() 
                     draft.isNotEmpty() && !new -> { Say("Draft:", Type.bodySmall, color = c.warn); Say(draft.replace('\n', ' '), Type.bodySmall, Modifier.weight(1f), c.text2, 1) }
                     last == null -> Say(if (chat.until > 0) "Goes away ${dayAndTimeIn(LocalContext.current, chat.until)}" else "", Type.bodySmall, Modifier.weight(1f), tone, 1)
                     else -> {
-                        if (last.mine && last.kind != MessageKind.CALL && last.kind != MessageKind.NOTICE && chat.kind != ChatKind.SELF) StateMark(last.state, tone)
+                        if (last.mine && last.kind != MessageKind.CALL && last.kind != MessageKind.NOTICE && chat.kind != ChatKind.SELF) StateMark(last.state, tone, read = dye.solid)
                         icon(x)?.let { Glyph(it, size = 16.dp, tint = tone) }
                         val text = if (last.kind == MessageKind.NOTICE) noticeWords(json.decodeFromString(Notice.serializer(), last.extra)) { id -> if (id == a.engine.me.value?.id) "You" else x.contact?.shown ?: x.lastName ?: "Somebody" }
                         else (if (chat.kind == ChatKind.GROUP && !last.mine && last.kind != MessageKind.CALL) "${x.lastName}: " else "") + preview(last, x.lastFile ?: -1)
@@ -488,8 +492,8 @@ private fun FolderSheet(f: app.relay.core.Folder?, all: List<ChatItem>, inside: 
 @Composable
 fun PickRow(id: String, name: String, picture: String?, note: String?, on: Boolean, group: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) = Item(
     name, note, modifier = Modifier.semantics { selected = on }, enabled = enabled, onClick = onClick,
+    front = { Avatar(id, name, picture, 40.dp, group = group) }, // the face stands before the name, as in every other list
     end = {
-        Avatar(id, name, picture, 40.dp, group = group)
         Box(Modifier.size(24.dp).clip(Shape.full).then(if (on) Modifier.background(Ui.c.ink) else Modifier.border(2.dp, Ui.c.lineStrong, Shape.full)), Alignment.Center) { if (on) Glyph(R.drawable.ic_check, size = 16.dp, tint = Ui.c.onInk) }
     },
 )
@@ -508,13 +512,12 @@ fun ArchivePage(locked: Boolean) {
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) { if (locked && host != null) open = false }
     if (code) CodeFirst({ code = false }) { code = false; open = true }
     if (locked) Private()
-    Column(Modifier.fillMaxSize()) {
-        TopBar(if (locked) "Hidden chats" else "Archived", { nav.back() })
+    Hall(if (locked) "Hidden chats" else "Archived", if (locked) R.drawable.ic_visibility_off else R.drawable.ic_archive, placeDye(Spot.CHATS), { nav.back() }) {
         val shown = all.filter { if (locked) it.chat.locked else it.chat.archived && !it.chat.locked }
         when {
-            !open -> Empty("Hidden", "Confirm that it is you.", action = "Open", scene = Bare.EYE) { if (host?.canLock() == false) code = true else host?.confirm("Open hidden chats") { open = true } }
-            shown.isEmpty() -> Empty(if (locked) "No hidden chats" else "Nothing archived", if (locked) "Select a chat in the list to hide it behind the lock." else "Swipe a chat to the left to put it away.", scene = if (locked) Bare.EYE else Bare.SPOOL)
-            else -> LazyColumn(Modifier.safeBottom()) {
+            !open -> Empty("Hidden", "Confirm that it is you.", Modifier.padding(top = HEM_ROOM), action = "Open", scene = Bare.EYE) { if (host?.canLock() == false) code = true else host?.confirm("Open hidden chats") { open = true } }
+            shown.isEmpty() -> Empty(if (locked) "No hidden chats" else "Nothing archived", if (locked) "Select a chat in the list to hide it behind the lock." else "Swipe a chat to the left to put it away.", Modifier.padding(top = HEM_ROOM), scene = if (locked) Bare.EYE else Bare.SPOOL)
+            else -> LazyColumn(Modifier.weight(1f).safeBottom(), contentPadding = PaddingValues(top = HEM_ROOM - 8.dp)) {
                 items(shown, { it.chat.id }) { x ->
                     SwipeRow(Modifier.animateItem(), R.drawable.ic_unarchive, if (locked) "Show again" else "Take back", true, { if (locked) a.run { chats.change(x.chat.id) { it.copy(locked = false) } } else archive(a, x, false) }) { ChatRow(x) { nav.go(Page.Talk(x.chat.id)) } }
                 }
