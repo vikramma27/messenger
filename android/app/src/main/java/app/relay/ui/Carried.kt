@@ -151,7 +151,7 @@ internal fun whoGets(ids: Set<String>): List<OnThread> {
 
 /**
  * The page under the cloth: what goes, the chats to tick, the faces of those who get it, and the [foot] with words and button. Where it is low, as over
- * the keyboard, the chats keep their room: the faces give way first, for the button says how many there are, then the patch. [foot] is told when it
+ * the keyboard, the chats keep their room: the faces give way first, for the button says how many there are, then the patch. On a phone that lies down both stand beside the chats. [foot] is told when it
  * has to lie side by side.
  */
 @Composable
@@ -164,9 +164,15 @@ internal fun Handed(x: Goes, who: List<OnThread>, dye: Dye, foot: @Composable (s
         val free = k.maxHeight - below.height; val rows = (if (side) 132.dp else 164.dp).roundToPx()
         val large = !side && k.maxHeight >= 560.dp.roundToPx() // there the picture has the room to be recognised
         val hung = (HEM_ROOM + maxOf(if (large) 100.dp else 68.dp, 24.dp + Type.bodySmall.lineHeight.toDp() * 2)).roundToPx(); val faces = 60.dp.roundToPx()
-        val patch = free - hung >= rows; val threaded = if (lying) patch else free - hung - faces >= rows
-        val top = if (!patch) null else subcompose("patch") { if (lying) Row(verticalAlignment = Alignment.CenterVertically) { HungPatch(x, dye, Modifier.weight(1f)); Gets(who, dye, Modifier.weight(1f).padding(top = HEM_ROOM)) } else HungPatch(x, dye, large = large) }.first().measure(Constraints(maxWidth = k.maxWidth))
-        val onIt = if (!threaded || lying) null else subcompose("faces") { Column(Modifier.background(Ui.c.surface)) { Line(); Gets(who, dye, Modifier.padding(top = 8.dp, start = 6.dp, end = 6.dp)) } }.first().measure(wide)
+        if (lying) { // what goes and who gets it stand to the left of the chats
+            val left = if (free < hung + faces) 0 else (k.maxWidth * 0.42f).toInt()
+            val goes = if (left == 0) null else subcompose("patch") { Column { HungPatch(x, dye); Gets(who, dye, Modifier.padding(top = 8.dp, start = 10.dp)) } }.first().measure(Constraints(maxWidth = left, maxHeight = free))
+            val chats = subcompose("chats") { list(Modifier.padding(top = HEM_ROOM - 8.dp)) }.first().measure(Constraints.fixed(k.maxWidth - left, free.coerceAtLeast(0)))
+            return@SubcomposeLayout layout(k.maxWidth, k.maxHeight) { goes?.place(0, 0); chats.place(left, 0); below.place(0, free) }
+        }
+        val patch = free - hung >= rows; val threaded = free - hung - faces >= rows
+        val top = if (!patch) null else subcompose("patch") { HungPatch(x, dye, large = large) }.first().measure(Constraints(maxWidth = k.maxWidth))
+        val onIt = if (!threaded) null else subcompose("faces") { Column(Modifier.background(Ui.c.surface)) { Line(); Gets(who, dye, Modifier.padding(top = 8.dp, start = 6.dp, end = 6.dp)) } }.first().measure(wide)
         val middle = (free - (top?.height ?: 0) - (onIt?.height ?: 0)).coerceAtLeast(0)
         val chats = subcompose("chats") { list(Modifier.padding(top = if (patch) 4.dp else HEM_ROOM - 8.dp)) }.first().measure(Constraints.fixed(k.maxWidth, middle))
         layout(k.maxWidth, k.maxHeight) { top?.place(0, 0); chats.place(0, top?.height ?: 0); onIt?.place(0, free - onIt.height); below.place(0, free) }

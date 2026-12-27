@@ -163,6 +163,7 @@ class NineMediaTest {
     @Test @Config(qualifiers = USUAL) fun aPhotoGoesToThree() = shareLooks()
     @Test @Config(qualifiers = SMALL) fun aPhotoGoesToThreeSmall() = shareLooks()
     @Test @Config(qualifiers = USUAL, fontScale = 2f) fun aPhotoGoesToThreeLarge() = shareLooks()
+    @Test @Config(qualifiers = "w780dp-h360dp-land-xhdpi") fun aPhotoGoesToThreeLyingDown() { share(); theme(Theme.DARK); rule.shot("nine-share-lying-dark"); theme(Theme.LIGHT); rule.shot("nine-share-lying-light"); sound("share, lying"); box("This goes: 1 photo"); box("It goes to Contact"); assertTrue(rule.whole("Send to 3 chats")) }
     @Test @Config(qualifiers = SMALL) fun aMessageGoesOn() {
         val g = sent(contact.id, "The boat goes at seven, from the north quay"); go(Page.Forward(listOf(g))); rule.see("Forward to"); listOf("Guest", "Host").forEach(::tick)
         look("forward", "Forward to 2 chats"); rule.see("This goes: The boat goes at seven")
