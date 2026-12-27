@@ -27,8 +27,10 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.Person
 import androidx.core.app.ServiceCompat
 import androidx.core.telecom.CallAttributesCompat
+import androidx.core.telecom.CallControlResult
 import androidx.core.telecom.CallControlScope
 import androidx.core.telecom.CallEndpointCompat
+import androidx.core.telecom.CallException
 import androidx.core.telecom.CallsManager
 import androidx.core.graphics.drawable.IconCompat
 import app.relay.Graph
@@ -50,9 +52,11 @@ import app.relay.work.Woven
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.takeWhile
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -203,7 +207,7 @@ class PhoneOutside internal constructor(private val graph: Graph, private val bo
         CallService.start(app)
         CallService.refresh(app)
         val x = control
-        if (x != null) scope.launch { if (c.mine) x.setActive() else x.answer(type(c)) }
+        if (x != null) scope.launch { talks(x, c) } else if (fallback != null) alone(c)
         if (near == null) {
             val p = app.getSystemService(PowerManager::class.java)
             if (p.isWakeLockLevelSupported(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK)) near = p.newWakeLock(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK, "relay:call").apply { setReferenceCounted(false) }
@@ -303,21 +307,50 @@ class PhoneOutside internal constructor(private val graph: Graph, private val bo
     private fun register(c: Call) {
         val calls = graph.calls
         telecom = scope.launch {
+            var lone = false
             try {
                 // Android gets a neutral address: the name is only used on this phone, for example by a car.
                 books.add(CallAttributesCompat(c.title, Uri.fromParts("relay", "call", null), if (c.mine) CallAttributesCompat.DIRECTION_OUTGOING else CallAttributesCompat.DIRECTION_INCOMING, type(c), CallAttributesCompat.SUPPORTS_SET_INACTIVE),
-                    { calls.answer(c.video) }, { if (calls.now.value === c) calls.hangUp() }, { calls.hold(false) }, { calls.hold(true) }) {
+                    { calls.answer(c.video) },
+                    // Android ends an entry whose state stays the same for five seconds, some versions also while it only rings at the other end: nobody hung up then.
+                    { why -> android.util.Log.i("calls", "Android ended its entry: ${why.code}"); if (forgot(c, why.code)) lone = true else if (calls.now.value === c) calls.hangUp() }, { calls.hold(false) }, { calls.hold(true) }) {
                     control = this
                     launch { availableEndpoints.collect { all -> ends = all; route.ways.value = all.mapNotNull(::way); if (c.video) route.prefer(true) } }
                     launch { currentCallEndpoint.collect { x -> route.now.value = way(x) } }
                     launch { isMuted.collect { if (it != c.muted && calls.now.value === c && c.since > 0) calls.mute(it) } }
                     route.pick = { w -> ends.find { it.identifier.toString() == w.id }?.let { e -> launch { requestEndpointChange(e) } } }
-                    if (c.stage != Stage.ASKING && c.stage != Stage.CALLING) launch { if (c.mine) setActive() else answer(type(c)) }
+                    if (c.stage != Stage.ASKING && c.stage != Stage.CALLING) launch { talks(this@add, c) }
                 }
-            } catch (x: CancellationException) { throw x } catch (_: Exception) {
-                if (calls.now.value === c && c.stage != Stage.OVER) fallback = Fallback(app, audio, route) { held -> if (calls.now.value === c) calls.hold(held) }.also { it.begin(c.video) }
-            }
+            } catch (x: CancellationException) { if (!isActive) throw x } catch (_: Exception) { lone = true }
+            if (lone) alone(c)
         }
+    }
+
+    /** The call runs without Android's list: the app looks after its sound itself. While it rings here only other sounds are silenced: in the mode of a call a phone would ring in its earpiece. */
+    private fun alone(c: Call) {
+        val calls = graph.calls
+        if (calls.now.value !== c || c.stage == Stage.OVER) return
+        control = null
+        val f = fallback ?: Fallback(app, audio, route) { held -> if (calls.now.value === c) calls.hold(held) }.also { fallback = it }
+        if (c.stage == Stage.ASKING) f.hush() else f.begin(c.video)
+    }
+
+    /** Whether Android let go of its entry of a call by itself. Nobody can refuse a call that was answered: then it was Android that missed the answer. */
+    private fun forgot(c: Call, code: Int) = code == DisconnectCause.ERROR || code == DisconnectCause.REJECTED && c.stage != Stage.ASKING
+
+    /** Tells Android that both talk. A busy phone misses Android's five seconds for that, so it is told again. When it never takes it, its entry goes and the call stays. */
+    private suspend fun talks(x: CallControlScope, c: Call) {
+        fun ours() = control === x && c.stage != Stage.OVER && !c.held
+        for (n in 1..3) {
+            if (!ours()) return
+            val r = runCatching { if (c.mine || n > 1) x.setActive() else x.answer(type(c)) }.getOrNull()
+            // An ordinary call of the phone that cannot be put on hold has the sound: that is no fault of Android's list.
+            if (r is CallControlResult.Success || r is CallControlResult.Error && r.errorCode == CallException.ERROR_CANNOT_HOLD_CURRENT_ACTIVE_CALL) return
+            delay(500L * n)
+        }
+        if (!ours()) return
+        runCatching { x.disconnect(DisconnectCause(DisconnectCause.LOCAL)) }
+        alone(c)
     }
 
     private var ends: List<CallEndpointCompat> = emptyList()
@@ -326,16 +359,19 @@ class PhoneOutside internal constructor(private val graph: Graph, private val bo
 
     /** Phones and tablets whose Android has no call handling: the sound devices are chosen directly. */
     private class Fallback(private val app: Context, private val audio: AudioManager, private val route: Route, private val hold: (Boolean) -> Unit) {
-        private val before = audio.mode
         // An ordinary call of the phone takes the sound away: this call waits on hold and comes back after it.
         private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE).setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
             .setOnAudioFocusChangeListener { when (it) { AudioManager.AUDIOFOCUS_LOSS_TRANSIENT, AudioManager.AUDIOFOCUS_LOSS -> hold(true); AudioManager.AUDIOFOCUS_GAIN -> hold(false) } }.build()
         private val watch = object : android.media.AudioDeviceCallback() { override fun onAudioDevicesAdded(d: Array<out AudioDeviceInfo>) = look(true); override fun onAudioDevicesRemoved(d: Array<out AudioDeviceInfo>) = look(true) }
         private var video = false
 
+        private var begun = false
+        fun hush() { audio.requestAudioFocus(focus) }
+
         fun begin(video: Boolean) {
-            this.video = video
-            audio.requestAudioFocus(focus)
+            if (begun) return
+            begun = true; this.video = video
+            hush()
             audio.mode = AudioManager.MODE_IN_COMMUNICATION
             route.pick = ::use
             look(true)
@@ -362,7 +398,7 @@ class PhoneOutside internal constructor(private val graph: Graph, private val bo
         fun end() {
             audio.unregisterAudioDeviceCallback(watch)
             if (Build.VERSION.SDK_INT >= 31) audio.clearCommunicationDevice() else { audio.isBluetoothScoOn = false; audio.stopBluetoothSco(); audio.isSpeakerphoneOn = false }
-            audio.mode = before
+            audio.mode = AudioManager.MODE_NORMAL // gives up only what this app asked for; what was before may have been Android's own mode of this very call
             audio.abandonAudioFocusRequest(focus)
         }
     }
