@@ -410,6 +410,16 @@ class PagesEdgesTest {
         assertTrue(app.graph.lock.shown.value)
     }
 
+    /** The only chat is hidden: the row for it stands over the empty page, and the last button of that page was cut off by the bar below. */
+    @Test fun theEmptyPageLeavesRoomForTheRowOfHiddenChats() {
+        rule.work { e.chats.change(other.id) { it.copy(locked = true) } }; rule.runOnUiThread { nav.home() }
+        rule.see("No threads yet"); rule.see("Hidden chats"); rule.shot("hidden-and-empty")
+        for (name in listOf("Invite someone", "Scan an invitation")) {
+            val n = rule.onAllNodes(hasText(name) and hasClickAction()).onLast().fetchSemanticsNode()
+            assertEquals("$name is cut off", n.size.height.toFloat(), n.boundsInRoot.height, 1f)
+        }
+    }
+
     /** Android's own three buttons stood in the middle of the words that scroll away under them. */
     @Test fun nothingShowsBetweenAndroidsButtons() {
         val d = app.resources.displayMetrics.density
