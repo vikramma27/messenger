@@ -231,7 +231,7 @@ class CallWordsTest {
     }
 
     @Test fun whoCannotWriteIsNotOfferedIt() {
-        rule.work { e.chats.block(b.id, true) }
+        rule.work { e.tx { put(contact(b.id)!!.copy(bond = app.relay.core.Bond.STRANGER)) } } // whoever is blocked is out of the call altogether
         val c = call(); show(c); rule.see("End"); rule.gone("Write to Contact")
         assertFalse("Write" in rule.words().split(" | "))
     }
