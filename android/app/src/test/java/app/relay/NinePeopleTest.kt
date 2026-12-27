@@ -151,6 +151,7 @@ class NinePeopleTest {
         } }
         look(if (low) Theme.DARK else Theme.LIGHT); go(Page.Talk(id(0))); rule.see("27. "); rule.shot("nine-chat-${if (low) "small-" else ""}before")
         rule.mainClock.advanceTimeBy(1_500); both("chat", "Pinned")
+        for ((theme, scale) in looks) { look(theme, scale); assertTrue("name and state are whole in the bar at $scale", rule.uncut("Contact") && rule.uncut("Encrypted")) }
         rule.work { Walls.of(app).set(id(0), Wallcloth.KNOTS, null) }; both("chat-wall", "Pinned"); rule.work { Walls.of(app).clear(id(0)) }
         assertEquals(emptyList<String>(), rule.crooked())
     }
@@ -170,7 +171,7 @@ class NinePeopleTest {
             e.chats.closePoll(e.dao.message(shut)!!)
         }
         go(Page.Talk(g)); rule.see("Who brings the bread?"); both("poll")
-        assertTrue("the name of the group is read whole in the bar: ${rule.words()}", rule.uncut("Kites over the lake"))
+        for ((theme, scale) in looks) { look(theme, scale); bar(scale) }
         // Somebody else asked, it is over, and two choices are equal: both are tied.
         rule.work { e.tx {
             val m = latest(g, 5).first { it.message.body == "Who brings the bread?" }.message; val ask = "Which boat do we take?"
@@ -188,12 +189,18 @@ class NinePeopleTest {
     }
     @Test fun pollsAndEventsInAChat() = cards()
     @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun pollsAndEventsOnTheSmallestPhone() = cards()
+    /** The name in the bar is read whole, and with usual letters the bar is no higher for it: the arrow stands in its middle. */
+    private fun bar(scale: Float) {
+        assertTrue("the name of the group is whole in the bar at $scale", rule.uncut("Kites over the lake") && rule.uncut("6 members"))
+        val high = rule.onNode(hasContentDescription("Back")).fetchSemanticsNode().boundsInRoot.center.y * 2 / rule.activity.resources.displayMetrics.density
+        if (scale == 1f) assertTrue("the bar is $high dp high", high <= 65f)
+    }
     /** The name of a group in the bar, beside two keys for calls: whole on a narrow phone with every size of letters, and the bar no higher for it. */
     @Config(qualifiers = "w360dp-h640dp-xhdpi") @Test fun theNameOfAGroupInTheBar() {
         begin(); val g = group(5); go(Page.Talk(g)); rule.see("6 members")
         for ((theme, scale) in listOf(Theme.LIGHT to 1f, Theme.DARK to 1f, Theme.LIGHT to 2f)) {
             look(theme, scale); rule.shot("nine-bar-${if (scale > 1f) "large" else if (theme == Theme.LIGHT) "light" else "dark"}")
-            assertTrue("whole at $scale", rule.uncut("Kites over the lake"))
+            bar(scale)
         }
     }
 
