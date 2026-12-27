@@ -38,8 +38,8 @@ def stuck():
     now, keep = '', []
     for l in sh(f'debuggerd -b {pid[0]}', ok=False).splitlines():
         if l.startswith('"'): now = l.split('"')[1]
-        elif ' pc ' in l and re.search('decoder|codec|network|worker|signaling|Default', now, re.I): keep.append(now + ': ' + l.split(' pc ')[1][17:150])
-    print('\n'.join(keep[:90]), flush=True)
+        elif ' pc ' in l and not re.search('Jit|Profile|Finalizer|Reference|HeapTask|Signal Catcher|binder|RenderThread|hwui|perfetto|ADB', now): keep.append(now + ': ' + l.split(' pc ')[1][17:190])
+    print('\n'.join('   ' + x for x in keep[:420]), flush=True)
 
 def one(people, once=True, video=True, real=0, talk=True, seconds=15, soft=False):
     adb('logcat', '-c', ok=False)
@@ -51,7 +51,9 @@ def one(people, once=True, video=True, real=0, talk=True, seconds=15, soft=False
     held = [0, 0]
     if not first.startswith('result'): time.sleep(seconds / 2); held = memory(); until('end', seconds + 60) # asked while everything still runs
     c1, t1 = clocks(), time.time()
-    said = until('result', 60); r = json.loads(said[len('result '):])
+    try: said = until('result', 40)
+    except AssertionError: print('it hangs after the measuring; it said:', lines()[-4:]); stuck(); raise
+    r = json.loads(said[len('result '):])
     r['others_percent'] = {k: round((c1[k] - c0.get(k, 0)) / (t1 - t0), 1) for k in sorted(c1, key=lambda k: c0.get(k, 0) - c1[k])[:6] if c1[k] - c0.get(k, 0) > (t1 - t0)}
     codec = sum(v for k, v in r['others_percent'].items() if 'codec' in k or 'c2' in k)
     r['app_mb'], r['free_mb'] = held
@@ -113,7 +115,12 @@ def chip():
     """The same with the decoders a call takes by itself: here those of the emulator."""
     for n in (4, 5, 6, 8): one(n, real=n - 1)
 def voice():
-    for n in (2, 6, 12, 20, 32): one(n, video=False)
-    one(32, video=False, talk=False)
+    bad = []
+    for n in (2, 6, 6, 12, 20, 32):
+        try: one(n, video=False)
+        except AssertionError as x:
+            bad.append(f'{n}: {str(x)[:120]}'); print('   voices of', n, 'not measured', flush=True)
+            sh(f'am force-stop {B}'); time.sleep(3); sh(f'am start -n {B}{e2e.MAIN}'); time.sleep(6) # what hangs does not disturb the next one
+    assert not bad, bad
 def short():
     one(4, once=False, real=1); one(4, real=1); one(8, video=False)
