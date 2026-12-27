@@ -59,6 +59,7 @@ A list from an earlier project (26 December 2026). What other lists cover alread
 | 1.4 A network that lets no UDP through | the relay also answers over TCP | right | PHONE: needs such a network; the relay gave a place over TCP on 27 December 2026 |
 | 1.4 A network that only lets port 443 through | the small relay answers there; it only carries voices, so a video call goes on with them and says why | new | `CallTest.aVoiceCallThatFindsNoWayGetsTheSmallRelay`; `CallTest.aVideoCallWithoutAnotherWayGoesOnWithTheVoices` |
 | 2.1 The app was swiped away, or the phone slept for days | Google's wake-up brings the call | right | e2e:asleep |
+| WebRTC's own thread stands while the call changes or closes a connection | hanging up would wait with it | known limit, as in 1.1.0; nothing in our code is known to cause it | CANNOT: moving the closing to another thread is a risk for calls of two |
 | 2.1 The app was ended by force | Android lets nothing of it run until it is opened | right | CANNOT: Android itself forbids it, and the app promises nothing else |
 | 2.2 The phone is locked during a call | the call goes on: its service is announced to Android for phone, microphone and camera | right | leaving the app in a video call: two:states; PHONE: whether every maker keeps the camera running under a locked screen |
 | 2.3 Battery saving, makers that end apps | the start asks to be left out of it | right | PHONE: shows only on phones of those makers |
