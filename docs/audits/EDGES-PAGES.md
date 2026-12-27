@@ -141,3 +141,4 @@ Read by a fresh reader on 25 December 2026, then each case brought about on purp
 | A code or a PIN on a low phone | the button "Continue" lay half or wholly below the edge, seen by nobody; the keys give way now until it is in sight | `LockTest.theButtonUnderTheKeysIsInSightOnASmallPhone` |
 | The safety code on a small phone | the last digit of every fourth group slipped into the next line and was read out in the wrong place; now as many groups stand in a row as fit whole | `PagesEdgesTest.aSmallPhoneShowsTheWallpaperButtonAndWholeDigits`, `TourTest.everyPageOnASmallPhone` |
 | Choosing a wallpaper on a low phone | the button to set it lay below the edge; the example above it is smaller there | `PagesEdgesTest.aSmallPhoneShowsTheWallpaperButtonAndWholeDigits` |
+| The first page of the vault on a low phone | the button "Choose a PIN" lay below the edge; the knot above it is smaller there | `PagesEdgesTest.aSmallPhoneShowsTheWallpaperButtonAndWholeDigits` |

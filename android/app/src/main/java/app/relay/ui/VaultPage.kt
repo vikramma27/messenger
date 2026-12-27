@@ -192,10 +192,12 @@ private fun NewVault(v: Vault, onBack: () -> Unit) {
     var first by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var ready by remember { mutableStateOf(false) }
+    // The knot gives way on a low phone, so that the button under the words is in sight.
+    val knot = (emptyHigh(5_000.dp) + 208.dp - 472.dp - 200.dp * (androidx.compose.ui.platform.LocalDensity.current.fontScale - 1f).coerceAtLeast(0f)).coerceIn(96.dp, 200.dp)
     if (!ready) return Column(Modifier.fillMaxSize()) {
         TopBar("Vault", onBack)
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).oneColumn().padding(24.dp).safeBottom(), Arrangement.spacedBy(14.dp)) {
-            KnotSign(Ui.c.dyes[0].solid, Modifier.fillMaxWidth().height(200.dp), 8.dp)
+            KnotSign(Ui.c.dyes[0].solid, Modifier.fillMaxWidth().height(knot), 8.dp)
             Say("A place of its own", Type.headline)
             Say("Photos, documents and notes in the vault have their own PIN and their own encryption. The key exists only while the vault is open, and only on this phone.", Type.body, color = Ui.c.text2)
             Say("Nobody can reset the PIN. If you forget it, what is inside is lost. It is not part of the backup.", Type.body, color = Ui.c.text2)

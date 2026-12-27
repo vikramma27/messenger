@@ -472,8 +472,11 @@ class PagesEdgesTest {
     @Config(qualifiers = "w360dp-h592dp-xhdpi") @Test fun aSmallPhoneShowsTheWallpaperButtonAndWholeDigits() {
         rule.runOnUiThread { nav.go(Page.Safety(other.id)) }; rule.see("I compared the digits"); assertEquals(emptyList<String>(), rule.crooked()); rule.shot("small-safety")
         rule.runOnUiThread { nav.home(); nav.go(Page.Settings("look")) }; rule.tap("Wallpaper"); rule.see("Set for all chats"); rule.shot("small-wallpaper")
-        val n = rule.onAllNodes(hasText("Set for all chats") and hasClickAction()).onLast().fetchSemanticsNode()
-        assertEquals("the button is cut off", n.size.height.toFloat(), n.boundsInRoot.height, 1f)
+        val cut = ArrayList<String>()
+        fun whole(what: String) = rule.onAllNodes(hasText(what) and hasClickAction()).onLast().fetchSemanticsNode().let { n -> if (n.boundsInRoot.height < n.size.height - 1f) cut += "$what: ${n.boundsInRoot.height} of ${n.size.height}" }
+        whole("Set for all chats")
+        rule.runOnUiThread { nav.home(); nav.go(Page.Vault) }; rule.see("Choose a PIN"); rule.shot("small-vault-first"); whole("Choose a PIN")
+        assertEquals("cut off", emptyList<String>(), cut)
     }
 
     /** A sheet with more in it than fits, on the smallest phone with the largest text: the last button is still reached. */
