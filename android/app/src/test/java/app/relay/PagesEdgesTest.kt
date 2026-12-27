@@ -483,9 +483,9 @@ class PagesEdgesTest {
     @Config(qualifiers = "w360dp-h566dp-xhdpi") @Test fun theNamesUnderTheWallpapersStandWhole() {
         fun whole(what: String) = rule.onAllNodes(hasText(what), useUnmergedTree = true).onLast().fetchSemanticsNode().let { n -> assertTrue("$what: ${n.boundsInRoot.height} of ${n.size.height}", n.size.height > 0 && n.boundsInRoot.height >= n.size.height - 1f) }
         rule.runOnUiThread { nav.go(Page.Settings("look")) }; rule.tap("Wallpaper"); rule.see("Set for all chats"); rule.shot("small-wallpaper-buttons"); whole("Plain weave"); whole("Set for all chats"); whole("Yes. Leaving at noon.")
-        // One of a single chat has a second button below: that one may be pushed for, but no name is cut.
+        // One of a single chat has a second button below, and that one was cut through the middle as well.
         rule.work { Walls.of(app).set(other.id, Wallcloth.TWILL, null) }
-        rule.runOnUiThread { nav.home(); nav.go(Page.Info(other.id)) }; rule.see("Wallpaper"); rule.tap("Wallpaper"); rule.see("Plain weave"); rule.shot("small-wallpaper-chat"); whole("Plain weave"); whole("Yes. Leaving at noon.")
+        rule.runOnUiThread { nav.home(); nav.go(Page.Info(other.id)) }; rule.see("Wallpaper"); rule.tap("Wallpaper"); rule.see("Plain weave"); rule.shot("small-wallpaper-chat"); whole("Plain weave"); whole("Yes. Leaving at noon."); whole("Set for this chat"); whole("Use the one for all chats")
     }
 
     /** A sheet with more in it than fits, on the smallest phone with the largest text: the last button is still reached. */
@@ -494,7 +494,7 @@ class PagesEdgesTest {
         rule.runOnUiThread { nav.go(Page.Settings("privacy")) }
         rule.tap("Delete my account"); rule.see("Delete your account?"); rule.write("Type DELETE", "DELETE"); last("Delete everything"); rule.shot("sheet-long-delete")
         rule.runOnUiThread { nav.home(); nav.go(Page.Settings("look")) }
-        rule.tap("Wallpaper"); last("Set for all chats"); rule.shot("sheet-long-wallpaper")
+        rule.tap("Wallpaper"); last("Set for all chats"); rule.shot("sheet-long-wallpaper"); assertEquals("words broken in the middle", emptyList<String>(), rule.crooked())
     }
 
     /** The app's short messages stand at the bottom of the page, behind an open sheet: the sheet says them, too. */
