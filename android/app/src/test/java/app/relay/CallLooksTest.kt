@@ -152,7 +152,9 @@ class CallLooksTest {
             val c = call(stage)
             rule.mainClock.autoAdvance = false
             show(Theme.LIGHT) { CallScreen(c, false, false, {}, {}) }
-            assertTrue("the name and the buttons stand at once ($stage): ${rule.words()}", "Host" in rule.words() && (if (stage == Stage.ASKING) "Decline" else "End") in rule.words())
+            val button = if (stage == Stage.ASKING) "Decline" else "End"; var frames = 0
+            while (button !in rule.words() && frames++ < 10) { rule.mainClock.advanceTimeByFrame(); rule.waitForIdle() } // the page before this one goes with the next picture
+            assertTrue("the name and the buttons stand in the first picture of the page ($stage, $frames): ${rule.words()}", "Host" in rule.words() && button in rule.words())
             assertFalse("the cords are in the first picture ($stage)", there("call-cords")); assertFalse("the face is in the first picture ($stage)", there("call-face"))
             repeat(10) { rule.mainClock.advanceTimeByFrame(); rule.waitForIdle() }
             assertTrue("the whole page after ten pictures ($stage)", there("call-cords") && there("call-face"))

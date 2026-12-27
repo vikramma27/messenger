@@ -275,7 +275,7 @@ fun CallGoingOn(chat: String) {
 fun liveLine(l: Live) = "Call going on, ${l.people.size} ${if (l.people.size == 1) "person" else "people"}" + if (l.full) " · Full" else ""
 
 @Composable
-fun CallScreen(c: Call, small: Boolean, refused: Boolean, onAnswer: (Boolean) -> Unit, onCamera: (Boolean) -> Unit, onShare: (Boolean) -> Unit = {}, onTable: (String) -> Unit = {}, onShrink: () -> Unit = {}, drawn: Int = unfolding()) {
+fun CallScreen(c: Call, small: Boolean, refused: Boolean, onAnswer: (Boolean) -> Unit, onCamera: (Boolean) -> Unit, onShare: (Boolean) -> Unit = {}, onTable: (String) -> Unit = {}, drawn: Int = unfolding(), onShrink: () -> Unit = {}) {
     val filmed = c.stage != Stage.ASKING && c.stage != Stage.OVER && (c.others.any { it.camera && it.picture != null } || c.camera)
     if (c.stage != Stage.OVER && (filmed || c.stage == Stage.ASKING)) KeepScreenOn()
     BackHandler(c.stage != Stage.OVER) { if (c.stage != Stage.ASKING) onShrink() }
