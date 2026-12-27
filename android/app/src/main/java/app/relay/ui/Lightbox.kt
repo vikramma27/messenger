@@ -657,10 +657,13 @@ fun Trouble(text: String, action: String? = null, above: @Composable () -> Unit 
     }
 }
 
+/** The signs of the window this page lies in, where it is not the one of the app: see [Over]. */
+internal val LocalSigns = staticCompositionLocalOf<Signs?> { null }
+
 /** White or dark signs on the system bars, as the room needs. */
 @Composable
 internal fun LightBars(dark: Boolean = true, bottom: Boolean = true) {
-    val signs = LocalHost.current?.signs ?: return
+    val signs = LocalSigns.current ?: LocalHost.current?.signs ?: return
     androidx.compose.runtime.DisposableEffect(signs, dark, bottom) { val mine = Signs.Wish(dark, bottom); signs.pages += mine; onDispose { signs.pages -= mine } }
 }
 
