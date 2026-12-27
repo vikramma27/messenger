@@ -9,6 +9,9 @@ import android.webkit.MimeTypeMap
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -325,6 +328,22 @@ class ChatEdgesAppTest {
         assertEquals("someone\u0001@Contact", rule.work { e.tx { with(e.chats) { namesOf(other.id) } } })
         rule.work { e.chats.clear(other.id, true) }
         assertEquals("", rule.work { e.tx { with(e.chats) { namesOf(other.id) } } })
+    }
+
+    /** "Message" on the card of a friend whose chat was deleted opens a chat one can write in, not an empty page. */
+    @Test fun theCardOfAFriendOpensTheirChatAlsoAfterItWasDeleted() {
+        rule.work {
+            val x = e.dao.contact(other.id)!!
+            e.chats.sendCard(me, app.relay.core.PersonCard("Contact", person = app.relay.core.Person(x.id, x.name, x.handle, "")))
+            e.chats.clear(other.id, true)
+        }
+        rule.runOnUiThread { rule.activity.nav!!.talk(me) }
+        fun way() = rule.onAllNodes(hasText("Message") and hasClickAction() and hasSetTextAction().not())
+        rule.holds("the card is there") { way().fetchSemanticsNodes(false).isNotEmpty() }
+        way().onFirst().performClick()
+        rule.holds("their chat is in front") { (rule.activity.nav!!.stack.last() as? Page.Talk)?.chat == other.id }
+        rule.write("Message", "Back again"); rule.tap("Send")
+        rule.holds("it is written") { rule.work { e.dao.latest(other.id, 5).any { it.message.body == "Back again" } } }
     }
 
     @Test fun whilePickingATouchOnAPollPicksTheMessageAndDoesNotVote() {

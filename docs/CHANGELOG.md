@@ -18,6 +18,8 @@ At night the cloths give light in their dye where by day they throw a shadow.
 
 Calls: a phone stops ringing five seconds before its caller gives up, so whoever can still touch "Answer" really is in the call. Before, somebody who answered in the last seconds was told that the call was over. Whoever declines a call of three or more is out of it for everybody at once.
 
+"Message" on the contact card of a friend whose chat was deleted opens their chat. It was an empty page.
+
 ## 1.3.0, 27 December 2026
 
 Assistant: it finds what was said and takes the thing itself out of it. "When is Contact's birthday?", "Where is the spare key?", "What is the wifi password?", "How much is the rent?": the day, the place, the number stands there large, with the message it came from, and a tap opens the chat at that place. It works without a language model, in all chats or in one, from the first message on, in English, Tamil and Tanglish. An answer that came in the next message is found, too ("When is your birthday?", "14 March"), and "tomorrow" is told as the day it was. Where nothing was written it says so; hidden chats are left alone, and an answer goes when its message is deleted.

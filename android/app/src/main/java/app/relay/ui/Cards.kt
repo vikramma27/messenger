@@ -176,7 +176,7 @@ internal fun CardPiece(x: MessageItem, t: Thread, meta: @Composable () -> Unit) 
         Timed(meta) { FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), itemVerticalAlignment = Alignment.CenterVertically) {
             @Composable fun act(text: String, go: () -> Unit) = Text(text, Modifier.clip(Shape.s).clickable(onClick = go).padding(vertical = 10.dp), color = strong, style = Type.label)
             if (person != null && person.id != t.me) when (known.find { it.id == person.id }?.bond) {
-                Bond.FRIEND -> act("Message") { nav.talk(person.id) }
+                Bond.FRIEND -> act("Message") { a.run { chats.change(person.id) { it }; nav.talk(person.id) } } // also when the chat with them was deleted
                 Bond.ASKED -> Say("Asked to connect", Type.label, color = quiet)
                 Bond.BLOCKED -> Say("Blocked", Type.label, color = quiet)
                 else -> act("Connect") { a.run { chats.ask(person.id, person.name, person.handle, person.key.takeIf { it.isNotEmpty() }?.let { app.relay.core.Crypto.fingerprint(it.unb64()) }); say("${k.name} now has your request.") } }
