@@ -117,13 +117,16 @@ def api(): return int(sh('getprop ro.build.version.sdk'))
 def kept_names(): return re.findall(r'_display_name=([^,\s]+)', sh('content query --uri content://media/external/images/media --projection _display_name', ok=False, t=120))
 def scan(): sh('content call --uri content://media --method scan_volume --arg external_primary', ok=False, t=900)
 
-def tiles(): return [n for n in nodes() if re.match(r'(Photo|Video, [\d:]+), ', n[2] or '')]
+def tiles():
+    """The small pictures as they are read: row by row. The list of the screen's parts keeps no such order."""
+    return sorted((n for n in nodes() if re.match(r'(Photo|Video, [\d:]+), ', n[2] or '')), key=lambda n: (n[3][1], n[3][0]))
 def way(pkg, who):
     home(pkg); tap(who, exact=True); time.sleep(1.5); tap('Attach', exact=True); time.sleep(1.2); album.press('Gallery'); time.sleep(1.5)
 
 def gallery():
-    """Ten thousand pictures in the app people get (A): asked in our own words, there at once, smooth under the finger, and sent in the order they were touched."""
-    level = api(); many(10_000 if level >= 30 else 150); way(A, 'Contact'); see('Show your photos here?'); shot('own-1-our-words'); tap('Show my photos', exact=True); time.sleep(2); shot('own-2-androids-question')
+    """Ten thousand pictures in the app people get (A): asked in our own words, there at once, smooth under the finger, and sent in the order they were touched. What is wrong is told at the end: one
+    fault does not hide the ways behind it."""
+    bad = []; level = api(); many(10_000 if level >= 30 else 150); way(A, 'Contact'); see('Show your photos here?'); shot('own-1-our-words'); tap('Show my photos', exact=True); time.sleep(2); shot('own-2-androids-question')
     assert e2e.maybe('Allow all', 6) or e2e.maybe('Allow', 3) or e2e.maybe('ALLOW', 3), words(); t = time.time()
     while not tiles(): assert time.time() - t < 20, words()
     print('   pictures are there after', round(time.time() - t, 1), 's (each look at the screen takes about one of them)'); time.sleep(3); shot('own-3-pictures')
@@ -132,28 +135,31 @@ def gallery():
         for _ in range(6): # a slow virtual phone draws few frames: until there are enough of them
             act(); g = sh(f'dumpsys gfxinfo {pkg}'); n = int(re.search(r'Total frames rendered: (\d+)', g).group(1))
             if n >= 200: break
-        assert n >= 100, f'only {n} frames in {pkg}'; print('  ', pkg, n, 'frames in', round(time.time() - t), 's;', '; '.join(re.findall(r'((?:Janky frames|50th percentile|90th percentile|Number Missed Vsync|Number Slow UI thread|Number Slow bitmap uploads|Number Slow issue draw commands): .*)', g)[:9]))
-        return 100 * int(re.search(r'Janky frames: (\d+)', g).group(1)) / n, n, re.search(r'50th percentile: (\S+)', g).group(1), re.search(r'95th percentile: (\S+)', g).group(1)
+        n >= 100 or bad.append(f'only {n} frames in {pkg}'); print('  ', pkg, n, 'frames in', round(time.time() - t), 's;', '; '.join(re.findall(r'((?:Janky frames|50th percentile|90th percentile|Number Missed Vsync|Number Slow UI thread|Number Slow bitmap uploads|Number Slow issue draw commands): .*)', g)[:9]))
+        return 100 * int(re.search(r'Janky frames: (\d+)', g).group(1)) / max(n, 1), n, re.search(r'50th percentile: (\S+)', g).group(1), re.search(r'95th percentile: (\S+)', g).group(1)
     def flung():
         for _ in range(8): emu.swipe(540, 1900, 540, 700, 120); time.sleep(.5)
         for _ in range(5): emu.swipe(540, 700, 540, 1900, 120); time.sleep(.5) # fewer than down: pulled at its top the page would close
     flung(); here = missed(A, flung); shot('own-4-after-flinging'); sh('am start -W -a android.settings.SETTINGS', t=60); time.sleep(3); flung(); own = missed('com.android.settings', flung)
     print('   frames missed in the gallery', here, 'in the settings of Android', own); emu.back(); e2e.front(A); time.sleep(2)
     if not tiles(): way(A, 'Contact')
-    emu.swipe(540, 1900, 540, 700, 120); time.sleep(.3); knot = find('Through all pictures'); print('   the knot at the edge:', knot and knot[3])
+    for _ in range(5): # it goes 1.4 seconds after the pictures stand still, and reading the screen takes about as long
+        emu.swipe(540, 1900, 540, 700, 120); time.sleep(.3); knot = find('Through all pictures')
+        if knot: break
+    print('   the knot at the edge:', knot and knot[3]); knot or bad.append('the knot at the edge is not seen'); was = tiles()[0][2]
     if knot:
-        b = knot[3]; x, y = (b[0] + b[2]) // 2, (b[1] + b[3]) // 2; h = emu.high(); sh(f'input swipe {x} {y} {x} {int(h * .8)} 2500 & sleep 2; screencap -p /data/local/tmp/knot.png; wait'); adb('pull', '/data/local/tmp/knot.png', emu.OUT + 'own-5-the-knot.png'); time.sleep(2); shot('own-6-far-down')
+        b = knot[3]; x, y = (b[0] + b[2]) // 2, (b[1] + b[3]) // 2; h = emu.high(); emu.swipe(540, 1900, 540, 1600, 120); sh(f'input swipe {x} {y} {x} {int(h * .8)} 2500 & sleep 2; screencap -p /data/local/tmp/knot.png; wait'); adb('pull', '/data/local/tmp/knot.png', emu.OUT + 'own-5-the-knot.png'); time.sleep(2); shot('own-6-far-down'); far = tiles()[0][2]; print('   the knot was drawn from', was, 'to', far); far.split(', ')[1:] != was.split(', ')[1:] or bad.append(f'the knot was drawn, and it stands at {far} as before')
     way(A, 'Contact'); time.sleep(2); tap('All photos and videos'); time.sleep(2); shot('own-7-albums'); tap('Holiday'); time.sleep(3); shot('own-8-one-album')
-    for k in (4, 0, 2): album.at(tiles()[k])
+    for k in (4, 0, 2): t = tiles()[k]; print('   touched:', t[2:4]); album.at(t)
     see('3 of 20'); time.sleep(1); shot('own-9-chosen'); b = tiles()[1][3]; x, y = (b[0] + b[2]) // 2, (b[1] + b[3]) // 2; sh(f'input swipe {x} {y} {x} {y} 900'); time.sleep(3); shot('own-10-large'); see('Choose this one'); emu.back(); time.sleep(1)
     see('3 of 20'); tap('Next', exact=True); see('1 of 3', 20); time.sleep(4); shot('own-11-send-page'); tap('Send', exact=True); time.sleep(8); shot('own-12-sent')
     way(A, 'Contact'); time.sleep(2); new = '/sdcard/DCIM/Camera/new.png'; local = os.path.join(album.MADE, 'new.png'); Image.new('RGB', (900, 900), (250, 0, 250)).save(local); adb('push', local, new); known(new); time.sleep(3); p = Image.open(shot('own-13-a-new-one')).convert('RGB')
-    assert any(p.getpixel(((n[3][0] + n[3][2]) // 2, (n[3][1] + n[3][3]) // 2))[1] < 60 for n in tiles()[:3]), 'the picture taken a moment ago is not seen'
+    any(p.getpixel(((n[3][0] + n[3][2]) // 2, (n[3][1] + n[3][3]) // 2))[1] < 60 for n in tiles()[:3]) or bad.append('the picture taken a moment ago is not among the first three')
     if level >= 34:
         for r in ('READ_MEDIA_IMAGES', 'READ_MEDIA_VIDEO'): sh(f'pm revoke {A} android.permission.{r}')
         sh(f'pm grant {A} android.permission.READ_MEDIA_VISUAL_USER_SELECTED'); time.sleep(1); way(A, 'Contact'); see('You let the app see some photos only.'); shot('own-14-only-some'); tap('Choose more', exact=True); time.sleep(3); shot('own-15-androids-choice'); emu.back(); time.sleep(1)
     way(B, 'Local User'); see('Show your photos here?'); tap('Show my photos', exact=True); time.sleep(2); assert e2e.maybe('Don’t allow', 5) or e2e.maybe('Deny', 2) or e2e.maybe('DENY', 2), words(); time.sleep(3); shot('own-16-refused-androids-window')
-    assert not find('Show your photos here?') and not tiles(), words(); emu.back(); time.sleep(1); worst = max(0, here[0] - own[0]); assert worst <= 10, f'{worst:.1f} points more frames missed than in a list of Android itself'
+    assert not find('Show your photos here?') and not tiles(), words(); emu.back(); time.sleep(1); worst = max(0, here[0] - own[0]); worst <= 10 or bad.append(f'{worst:.1f} points more frames missed than in a list of Android itself'); assert not bad, bad
 
 def people():
     """A number from the phone's address book, chosen in the app."""
