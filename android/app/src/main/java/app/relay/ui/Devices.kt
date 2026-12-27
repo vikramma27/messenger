@@ -249,12 +249,12 @@ private fun spaced(key: String) = key.chunked(5).joinToString("-")
 
 private fun folderName(tree: String): String = if (tree.isEmpty()) "" else runCatching { DocumentsContract.getTreeDocumentId(Uri.parse(tree)).let { it.substringAfter(':').ifEmpty { it.substringBefore(':') } } }.getOrDefault("Chosen folder")
 
-/** The key, stitched onto the paper one group after the other. */
+/** The key on a patch that is sewn on once round, while its groups come one after the other. */
 @Composable
 private fun KeyBlock(key: String) {
     val still = Ui.still; val done = remember(key) { androidx.compose.animation.core.Animatable(if (still) 1f else 0f) }
     LaunchedEffect(done) { if (done.value < 1f) done.animateTo(1f, androidx.compose.animation.core.tween(760, 120, androidx.compose.animation.core.LinearEasing)) }
-    Column(Modifier.fillMaxWidth().clip(Shape.l).background(Ui.c.surface2).padding(vertical = 18.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxWidth().clip(Shape.l).background(Ui.c.surface2).sewn(Ui.dye.solid, 24.dp, fresh = true, done = false).padding(vertical = 22.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
         key.chunked(5).chunked(3).forEachIndexed { y, row ->
             Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp).clearAndSetSemantics { text = androidx.compose.ui.text.AnnotatedString(row.joinToString("  ")) }) {
                 row.forEachIndexed { x, it -> Box(Modifier.weight(1f).padding(horizontal = 4.dp).graphicsLayer { val t = (done.value * 7f - (y * 3 + x)).coerceIn(0f, 1f); alpha = t; translationY = 8.dp.toPx() * (1f - t) * (1f - t) }, Alignment.Center) { Whole(it, Type.title.copy(letterSpacing = 1.5.sp), color = Ui.c.text, least = 0.4f) } }
