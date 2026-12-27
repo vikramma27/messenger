@@ -359,7 +359,7 @@ internal fun Lobby(t: Table, names: List<String>, busy: Boolean, op: (String, In
     Column(Modifier.fillMaxSize().navigationBarsPadding()) {
     Column(Modifier.weight(1f).fillMaxWidth().fades(at).verticalScroll(at), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(bottom = 16.dp), Arrangement.spacedBy(8.dp)) {
-            GameHead(t.kind, if (seats.size < t.maxSeats) "${seats.size} of ${t.maxSeats} seats ${if (seats.size == 1) "is" else "are"} taken." + if (seats.size < t.minSeats) " The game can start with ${t.minSeats}." else if (host) " You can start now." else " The host can start now." else "All ${t.maxSeats} seats are taken.")
+            GameHead(t.kind, if (seats.size < t.maxSeats) "${seats.size} of ${t.maxSeats} seats ${if (seats.size == 1) "is" else "are"} taken." + if (seats.size < t.minSeats) " The game can start with ${t.minSeats}." else if (host) " You can start now." else " The host can start now." else if (t.maxSeats == 2) "Both seats are taken." else "All ${t.maxSeats} seats are taken.")
             // The seats hang from the hem of that cloth. With large letters no name has room on a tag: then they are a list.
             val listed = LocalDensity.current.fontScale > 1.3f
             if (!listed) Tags(t, names, pictures, 16.dp, busy) { op("removeBot", it) }

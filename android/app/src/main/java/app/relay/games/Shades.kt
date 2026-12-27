@@ -1,6 +1,8 @@
 package app.relay.games
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -11,6 +13,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -604,27 +607,43 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
                 val handH = cwH * 1.5f + 24f
                 val tH = H - handH
                 val n = others.size.coerceAtLeast(1)
-                val short = tH < 300f
-                val fanH = if (short) 30f else (tH * 0.16f).coerceIn(44f, 92f)
-                val seatH = fanH + 22f * fs + 4f
+                val wordHigh = lineHigh(Type.meta).value
+                // A low table has no room for the fans: there the number says how many cards somebody holds. Where it is wide as well, on a phone that lies, the others sit
+                // round it in the order of play, half of them at each side and one in the middle above. Nobody covers the seam, nor the signs in its corners.
+                val low = tH < 300f
+                val around = tH < 220f && W >= 400f
+                val fanH = if (low) 24f else (tH * 0.16f).coerceIn(44f, 92f)
+                val nameH = (if (low) 20f else 22f) * fs; val lineH = maxOf(28f, nameH)
+                val seatH = fanH + nameH + if (low) 2f else 4f
+                val atSide = n / 2; val inMiddle = around && n % 2 == 1
                 val aside = if (n <= 3) 10f else 14f // room for the seam round the table
-                val seatW = ((W - 2 * aside) / n).coerceAtMost(maxOf(132f, fanH * 2.4f))
+                val curve = if (low || n < 3) 0f else minOf(28f, tH * 0.06f)
+                val top = if (!low) 12f else if (n > 3 || tH >= 230f) 30f else 12f // past the signs in the corners
+                val seatsBottom = if (around) (if (inMiddle) 12f + lineH else 12f) else top + seatH + curve
+                val free = (tH - 12f - seatsBottom) / 2f
+                val cardW = (if (low) minOf(W * 0.23f, free / 1.05f, (free - wordHigh - 2.5f) / 0.78f, if (around) (W / 2 - 130f) / 1.8f else 112f) else minOf(W * 0.23f, (tH - seatsBottom - 28f) / 1.725f)).coerceIn(38f, 112f)
+                val cx = W / 2; val cy = if (low) seatsBottom + free else seatsBottom + (tH - seatsBottom) / 2f
+                val reachX = cardW * if (around) 1.8f else 1.95f; val reachY = if (low) minOf(cardW * 1.25f, free - 2f) else cardW * 1.25f
+                val seatW = if (around) (cx - reachX - 38f).coerceIn(60f, 132f) else ((W - 2 * aside) / n).coerceAtMost(maxOf(132f, fanH * 2.4f))
                 // Every name is whole, and all of them are of one size. More than three of them have the room below their fan for themselves: then the sign stands beside the number.
-                val nameW = if (n <= 3) seatW - 28f else seatW - 4f
+                val signed = n <= 3 || around // the sign stands beside the name
+                val nameW = if (signed) seatW - 28f else seatW - 4f
                 val named = Type.labelSmall.let { it.copy(fontSize = it.fontSize * (nameW / (0.6f * with(LocalDensity.current) { it.fontSize.toDp().value } * (others.maxOfOrNull { s -> nameAt(names, s).length } ?: 1).coerceAtLeast(1))).coerceIn(0.4f, 1f)) }
-                val curve = if (short || n < 3) 0f else minOf(28f, tH * 0.06f)
                 val seatAt = others.mapIndexed { i, s ->
                     val x = aside + (W - 2 * aside) * (i + 0.5f) / n
                     val edge = abs(x - W / 2) / (W / 2)
-                    s to Offset(x, 6f + seatH / 2 + curve * edge * edge)
+                    s to if (!around) Offset(x + if (n < 4 || low) 0f else if (i == 0) 10f else if (i == n - 1) -10f else 0f, top + seatH / 2 + curve * edge * edge)
+                    else if (inMiddle && i == atSide) Offset(cx, 12f + lineH / 2)
+                    else { // up along the left side, down along the right one
+                        val left = i < atSide; val down = if (left) atSide - 1 - i else i - (n - atSide)
+                        Offset(if (left) 34f + seatW / 2 else W - 34f - seatW / 2, 12f + (tH - 24f) * (down + 0.5f) / atSide)
+                    }
                 }.toMap()
-                val seatsBottom = 6f + seatH + curve
-                val cardW = minOf(W * 0.23f, (tH - seatsBottom - 28f) / 1.725f).coerceIn(38f, 112f)
-                val cx = W / 2; val cy = seatsBottom + (tH - seatsBottom) / 2f
+                fun inLine(seat: Int) = inMiddle && others.getOrNull(atSide) == seat
                 val drawAt = Offset(cx - cardW * 0.8f, cy)
                 val playedAt = Offset(cx + cardW * 0.8f, cy)
                 val handAt = Offset(W / 2, tH + handH * 0.5f)
-                fun fanAt(seat: Int) = seatAt[seat]?.let { Offset(it.x, it.y - seatH / 2 + fanH * 0.55f) }
+                fun fanAt(seat: Int) = seatAt[seat]?.let { if (inLine(seat)) it else Offset(it.x, it.y - seatH / 2 + fanH * 0.55f) }
                 fun place(seat: Int): Offset = when (seat) {
                     -2 -> drawAt; -3 -> playedAt; -4 -> Offset(W / 2, tH - cardW * 0.95f)
                     me -> handAt
@@ -656,7 +675,6 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
                     return Triple(spotOf(plan.actor.takeIf { it >= 0 } ?: restTurn), 0f, Offset(cx, cy))
                 }
 
-                val wordHigh = lineHigh(Type.meta).value
                 // The camera: the table (not my hand, not my controls) leans towards a turning point.
                 Box(Modifier.fillMaxSize().graphicsLayer {
                     val ms = reel.ms
@@ -680,7 +698,7 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
                     // The thread round the piles: arrows the way the turn goes, turning over when the order reverses.
                     Box(Modifier.size(W.dp, tH.dp).drawWithCache {
                         val pcx = cx.dp.toPx(); val pcy = cy.dp.toPx()
-                        val rx = cardW.dp.toPx() * 1.95f; val ry = cardW.dp.toPx() * 1.25f
+                        val rx = reachX.dp.toPx(); val ry = reachY.dp.toPx()
                         val thread = Stroke(1.6f.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())))
                         val halo = Stroke(3.dp.toPx())
                         // The seam round the table: its thread is the colour that counts now, its stitches point the way the turn goes, and the sign of the colour stands in the corners.
@@ -804,8 +822,8 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
                             (if (open.isNotEmpty()) ", you know " + open.joinToString(" and ") { it.name } else "") +
                             (if (p.flag("last")) ", called last card" else "") + (if (catchMe) ", did not call last card" else "") +
                             (if (s == restTurn) ", playing now" else "") + t.presence(s).let { if (it.isEmpty()) "" else ", $it" }
-                        Column(
-                            Modifier.offset((at.x - seatW / 2).dp, (at.y - seatH / 2).dp).size(seatW.dp, seatH.dp).graphicsLayer { alpha = if (away) 0.5f else 1f }
+                        val line = inLine(s); val wide = if (line) 2 * reachX else seatW; val high = if (line) lineH else seatH
+                        val stands = Modifier.offset((at.x - wide / 2).dp, (at.y - high / 2).dp).size(wide.dp, high.dp).graphicsLayer { alpha = if (away) 0.5f else 1f }
                                 .then(
                                     if (target) Modifier.clip(Shape.m).background(on.copy(alpha = 0.16f)).border(2.dp, on, Shape.m).clickable(role = Role.Button, onClickLabel = "Choose") { chooseSeat(s) }
                                     else if (catchMe && !busy) Modifier.clickable(role = Role.Button, onClickLabel = "Catch") { send(action("catch") { put("seat", s) }) }
@@ -815,11 +833,8 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
                                     contentDescription = if (target) "Choose ${nameAt(names, s)}. $words" else words
                                     if (target) { role = Role.Button; onClick { chooseSeat(s); true } }
                                     else if (catchMe && !busy) { role = Role.Button; onClick { send(action("catch") { put("seat", s) }); true } }
-                                },
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Box(Modifier.fillMaxWidth().height(fanH.dp)) {
-                                Fan(s, count, fanH, reel, plan, still, hold)
+                                }
+                        val known: @Composable BoxScope.() -> Unit = {
                                 // The cards I know lie open at the front of the fan, glassy while the ray passes.
                                 val mini = (fanH * 0.52f).coerceIn(14f, 40f)
                                 open.takeLast(3).forEachIndexed { k, card ->
@@ -840,24 +855,38 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
                                         if (fresh && ray != null && ms != REST) 1f - span(ms, ray.at + SWEEP + GLASS + TURN_OVER, ray.at + SWEEP + GLASS + TURN_OVER + 500) else 0f
                                     })
                                 }
-                                val chip = when { catchMe -> "Did not call"; p.flag("last") -> "Last card"; else -> null }
+                        }
+                        val chip = when { catchMe -> "Did not call"; p.flag("last") -> "Last card"; else -> null }
+                        val lift by animateFloatAsState(if (low && hold >= 0) 1f else 0f, if (still) snap() else tween(160), label = "held up") // without a fan the number rises when they hold a card up
+                        val number: @Composable (Modifier) -> Unit = { m ->
                                 // How many are left, large over the fan: the fewer the better, and one step before the end it stands in gold.
                                 val left = Points(count, 0, Stuff.CARD, near = count == 1, less = true)
                                 val tally = tallyOf(s, left, on)
                                 val lastOne by remember(tally) { derivedStateOf { tally.value.value == 1f } } // the gold comes with the number
                                 val flights = LocalFlights.current; val ink = if (lastOne) Color.Black else c.text
-                                Box(Modifier.align(Alignment.Center).onGloballyPositioned { flights?.posts?.put(s, it) }.clip(Shape.full).background(if (lastOne) glowNow else c.surface).padding(horizontal = if (n <= 3) 9.dp else 5.dp)) {
+                                Box(m.onGloballyPositioned { flights?.posts?.put(s, it) }.graphicsLayer { translationY = -4.dp.toPx() * lift }.clip(Shape.full).background(if (lastOne) glowNow else c.surface).padding(horizontal = if (signed) 9.dp else 5.dp)) {
                                     Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        if (n > 3) SeatFace(accounts.getOrElse(s) { "" }, Modifier.size(16.dp).then(if (s == restTurn) Modifier.border(1.5.dp, c.text, Shape.full) else Modifier), s)
+                                        if (!signed) SeatFace(accounts.getOrElse(s) { "" }, Modifier.size(16.dp).then(if (s == restTurn) Modifier.border(1.5.dp, c.text, Shape.full) else Modifier), s)
                                         ScoreNumber(left, tally, ink, (fanH * 0.36f).coerceIn(15f, 26f).dp, lit = ink)
                                     }
                                 }
-                                if (chip != null) Say(chip, Type.meta, Modifier.align(Alignment.BottomStart).clip(Shape.full).background(if (catchMe) c.warn else c.surface).padding(horizontal = 5.dp), if (catchMe) c.onInk else c.text, lines = 1)
-                            }
-                            Row(Modifier.height((22f * fs).dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                if (n <= 3) SeatFace(accounts.getOrElse(s) { "" }, Modifier.size(20.dp).then(if (s == restTurn) Modifier.border(2.dp, on, Shape.full) else Modifier), s)
+                        }
+                        val badge: @Composable (Modifier, Float) -> Unit = { m, most -> if (chip != null) Whole(chip, Type.meta, m.widthIn(max = most.dp).clip(Shape.full).background(if (catchMe) c.warn else c.surface).padding(horizontal = 5.dp), if (catchMe) c.onInk else c.text) }
+                        val who: @Composable () -> Unit = {
+                                if (signed) SeatFace(accounts.getOrElse(s) { "" }, Modifier.size(20.dp).then(if (s == restTurn) Modifier.border(2.dp, on, Shape.full) else Modifier), s)
                                 Whole(nameAt(names, s) + t.presence(s).let { if (it.isEmpty()) "" else " · $it" }, named, Modifier.widthIn(max = nameW.dp), on)
+                        }
+                        if (line) Row(stands, Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+                            who(); number(Modifier); badge(Modifier, 72f)
+                            if (open.isNotEmpty()) Box(Modifier.size(42.dp, fanH.dp)) { known() }
+                        } else Column(stands, horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(Modifier.fillMaxWidth().height(fanH.dp)) {
+                                if (!low) Fan(s, count, fanH, reel, plan, still, hold)
+                                known()
+                                if (low) Row(Modifier.align(Alignment.Center), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) { number(Modifier); if (signed) badge(Modifier, seatW - 42f) }
+                                else { number(Modifier.align(Alignment.Center)); badge(Modifier.align(Alignment.BottomStart), seatW) }
                             }
+                            Row(Modifier.height(nameH.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) { if (low && !signed && chip != null) badge(Modifier, seatW) else who() }
                         }
                     }
 

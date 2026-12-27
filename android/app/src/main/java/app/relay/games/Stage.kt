@@ -556,7 +556,7 @@ fun GameStage(
     ending: Finish? = null,
     ready: Boolean = true,
     givesWay: Boolean = false, // the finished board moves out from under the cards of the end by itself
-    stacked: Boolean = false, // upright, the controls stay under the board also on a tablet: for a board that is higher than wide
+    stacked: Boolean = false, // upright, the controls stay under the board also on a tablet: for a board that is higher than wide, and for one that is larger so
     tight: Boolean = false, // a low phone with large letters: every line around the board is as low as it can be read
     closing: Boolean = false, // the page of the end tells everything itself: the places step back everywhere, and its cards stand together in the middle
     header: @Composable () -> Unit = {},
@@ -626,7 +626,7 @@ fun GameStage(
             if (strip != null) Box(Modifier.fillMaxWidth().height(STRIP).spot(burn, StageSpot.OFFER).then(away)) { if (inCall || seen > 0f) strip() } // nobody calls by touching what is not there
             if (seats != null) Box(Modifier.widthIn(max = 720.dp).testTag("seats").spot(burn, StageSpot.SEATS).then(away)) { CompositionLocalProvider(LocalRoomy provides roomy) { seats() } }
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
-                val side = if (square) min(min(maxWidth, maxHeight), 640.dp) else maxWidth
+                val side = if (square) min(min(maxWidth, maxHeight), if (stacked) 860.dp else 640.dp) else maxWidth
                 val foot = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 16.dp
                 val clear = if (!square || !ended || story != null || across > high * 1.3f) null else with(LocalDensity.current) { betweenCards(side, (boardAt - stageAt).toDp(), bannerHigh(fs, lowStage(across, high)) + 8.dp, high - foot - card.toDp()) }
                 Box(Modifier.testTag("board").spot(burn, StageSpot.BOARD).onGloballyPositioned { boardAt = it.positionInRoot().y; flights.board = it }.then(filmed).then(if (square) Modifier.size(side) else Modifier.fillMaxSize())) { CompositionLocalProvider(LocalClear provides clear) { if (givesWay) GivesWay(clear, board) else board() }; if (!ended) BoardBurn(burn); Box(Modifier.fillMaxSize().padding(8.dp), Alignment.BottomCenter) { over() } }

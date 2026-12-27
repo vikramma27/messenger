@@ -369,6 +369,7 @@ fun Beadfall(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
 
     GameStage(
         kind = "beads",
+        stacked = true, // beside a column of keys the board had half of an upright tablet, and much empty room around it
         light = if (!over && shownTurn >= 0) dye(shownTurn) else c.text2,
         opening = if (fresh) t.id else null,
         cast = players.map { it.int("seat") to nameAt(names, it.int("seat")) },

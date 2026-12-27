@@ -376,6 +376,7 @@ fun Homeward(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
     GameStage(
         kind = "ludo",
         tight = tight,
+        stacked = true, // beside a column of keys the board had half of an upright tablet, and much empty room around it
         light = if (shownTurn in players.indices) dyes[shownTurn and 3].solid else c.text2,
         opening = if (fresh) t.id else null,
         cast = players.map { it.int("seat") to nameAt(names, it.int("seat")) },
