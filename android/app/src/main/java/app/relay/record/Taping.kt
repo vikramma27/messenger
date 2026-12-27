@@ -65,6 +65,8 @@ class AacCoder : SoundCoder {
  * picture takes all of the phone holds up the mix, nor any of them, ever, the call.
  */
 class Taping(private val writer: ReelWriter, private val coder: SoundCoder, private val time: () -> Long = System::nanoTime, private val free: () -> Long = { Long.MAX_VALUE },
+    /** Says at the end whether the sound is whole. */
+    private val says: (String) -> Unit = { android.util.Log.i("record", it) },
     /** It could not go on: "full" or "broken". Called once, by a thread of the recording. */
     private val failed: (String) -> Unit = {}) {
 
@@ -152,8 +154,7 @@ class Taping(private val writer: ReelWriter, private val coder: SoundCoder, priv
         // On a phone that is busy to its limits the last seconds are still on their way: they are waited for as long as something arrives.
         var before = -1L
         while (encode.isAlive && made != before) { before = made; encode.join(5_000) }
-        if (dropped > 0 || encode.isAlive) android.util.Log.w("record", "sound: $dropped blocks left out" + if (encode.isAlive) ", and the end" else "")
-        else android.util.Log.i("record", "sound: whole")
+        says(if (dropped == 0 && !encode.isAlive) "sound: whole" else "sound: $dropped blocks left out" + if (encode.isAlive) ", and the end" else "")
         val done = disk.submit<Boolean> { runCatching { writer.end() }.onFailure { x -> android.util.Log.w("record", "closing: ${x.javaClass.simpleName}") }.getOrDefault(false) }
         disk.shutdown()
         return runCatching { done.get(20, TimeUnit.SECONDS) }.getOrDefault(false)
