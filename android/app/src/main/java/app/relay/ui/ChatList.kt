@@ -70,7 +70,6 @@ import app.relay.core.ChatKind
 import app.relay.core.FileKind
 import app.relay.core.MessageKind
 import app.relay.core.Notice
-import app.relay.core.Online
 import app.relay.core.SendState
 import app.relay.core.json
 import app.relay.work.Reach
@@ -247,10 +246,7 @@ private fun archive(a: Acts, x: ChatItem, on: Boolean) {
 @Composable
 fun ConnectionBanner() {
     val a = LocalActs.current
-    val on by a.engine.online.collectAsStateWithLifecycle()
-    val wanted by a.engine.wanted.collectAsStateWithLifecycle()
-    val lost = wanted && on != Online.ON // not "on" itself: each attempt to connect would take the line away for a moment
-    val late by produceState(false, lost) { value = false; if (lost) { delay(4_000); value = true } }
+    val late by a.graph.cut.collectAsStateWithLifecycle()
     val full by a.engine.noRoom.collectAsStateWithLifecycle()
     if (full) {
         val c = LocalContext.current

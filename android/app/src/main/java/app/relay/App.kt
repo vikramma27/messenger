@@ -7,6 +7,7 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import app.relay.ai.Assistant
+import app.relay.core.Online
 import app.relay.games.Tables
 import app.relay.ui.Voice
 import app.relay.calls.Calls
@@ -47,11 +48,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -88,6 +94,13 @@ open class Graph(val app: Application) {
 
     /** Work beside the screen failed, as on a full phone: it is left out and noted, and the app goes on. */
     open fun fault(x: Throwable) { x.printStackTrace(); Diary.note(Diary.Kind.BACKGROUND_FAILED, x) }
+
+    /** A connection is wanted and has been missing for four seconds. One clock for all pages: a page opened later has the line about it from its first picture, and nothing is pushed down under a finger. */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val cut: StateFlow<Boolean> by lazy {
+        state.flatMapLatest { s -> (s as? State.Open)?.engine?.let { e -> combine(e.wanted, e.online) { w, on -> w && on != Online.ON } } ?: flowOf(false) }
+            .distinctUntilChanged().transformLatest { if (it) delay(4_000); emit(it) }.stateIn(scope, SharingStarted.Eagerly, false)
+    }
 
     /** Sentences from parts of the app that have no page of their own; the page in front shows them. */
     val words = MutableSharedFlow<String>(extraBufferCapacity = 8)

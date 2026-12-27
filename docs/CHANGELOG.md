@@ -52,6 +52,8 @@ Calls of two: when no direct way exists, a relay passes the encrypted call on. T
 
 **A held message.** Held while the phone was busy for a moment, a message could take it for a short touch, and no menu came. Now the time the finger was down counts.
 
+**The line about the network.** Without a connection it slid in anew on every page, four seconds after it had opened, and pushed the list down under the finger. Now it stands there from the start.
+
 **The page of a call opens at once.** Answered from a notification, everything on it was drawn in one picture, and a slow phone answered no touch for so long that Android could end the app and the call with it. Now the name and the buttons stand first; the face, the cloth and the cords follow within the twentieth part of a second.
 
 **The score of a game** shows the empty places of the pieces that are still on their way, also on the coloured plate of whoever has the turn.
