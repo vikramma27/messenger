@@ -86,7 +86,7 @@ internal fun PlacePage(attics: Attics, typed: Way?, google: Boolean, now: String
     BackHandler(onBack = back)
     val scroll = rememberScrollState(); val still = Ui.still; val focus = LocalFocusManager.current
     // The answer, and the button that goes on, stand fast at the foot; the page turns to the picture, where the thread is tied or has come loose.
-    LaunchedEffect(good, wrong) { if (good != null || wrong != null) { withFrameNanos { }; if (still) scroll.scrollTo(0) else scroll.animateScrollTo(0) } }
+    LaunchedEffect(busy, good, wrong) { if (busy || good != null || wrong != null) { withFrameNanos { }; if (still) scroll.scrollTo(0) else scroll.animateScrollTo(0) } }
     val typing = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     Column(Modifier.fillMaxSize().imePadding()) {
         TopBar(at?.title ?: "Choose a cloud", back)

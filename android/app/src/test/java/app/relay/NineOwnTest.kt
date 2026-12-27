@@ -146,7 +146,7 @@ class NineOwnTest {
         rule.keyboard(if (tiny) 240 else 300); rule.write("Password", "not this one"); assertTrue("the field stands above the keyboard", rule.whole("Password")); rule.shot("nine-place-typed-${if (tiny) "small" else "light"}"); rule.keyboard(0)
         rule.tap("Test it"); rule.see("The name or the password is not right."); if (tiny) small("place-wrong") else both("place-wrong")
         rule.write("Password", "word for the app"); far.room = 5_000_000
-        synchronized(far) { rule.tap("Test it"); rule.see("This phone asks at your cloud"); if (tiny) small("place-during") else both("place-during") } // so long the place gives no answer
+        synchronized(far) { rule.tap("Test it"); inSight("This phone asks at your cloud"); if (tiny) small("place-during") else both("place-during") } // so long the place gives no answer
         rule.see("It works"); if (tiny) { small("place-works"); inSight("Use this cloud") } else both("place-works", "free there")
     }
     @Test fun aPlaceOfOnesOwn() = place(false)
@@ -346,7 +346,7 @@ class NineOwnTest {
         // One that waited goes out while one looks.
         rule.work { e.chats.schedule(b.id, e.now() + 40 * 60_000, "Two wicks"); e.chats.schedule(b.id, e.now() + 3 * Engine.DAY, "And a match") }
         go(Page.Waiting(null)); waits("both") { "Two wicks" in rule.words() }; pass(1_500)
-        rule.work { e.chats.sendLaterNow(e.dao.laterFlow(null).first().first { it.later.body == "Two wicks" }.later.guid) }; for (i in 1..6) { pass(100); look("waiting-goes-$i") }
+        rule.work { e.chats.sendLaterNow(e.dao.laterFlow(null).first().first { it.later.body == "Two wicks" }.later.guid) }; for (i in 1..12) { pass(100); look("waiting-goes-${"%02d".format(i)}") }
         waits("it has left") { "Two wicks" !in rule.words() }; assertTrue("And a match" in rule.words())
     }
 }

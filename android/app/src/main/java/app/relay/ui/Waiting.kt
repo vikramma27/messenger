@@ -336,7 +336,10 @@ fun WaitingPage(chat: String?) {
                         if (g != null) LaunchedEffect(g) { g.u.animateTo(1f, androidx.compose.animation.core.tween(460, easing = Film.glide)); gone.remove(g) }
                         Box(Modifier.animateItem().graphicsLayer { if (g != null) { val u = ((g.u.value - 0.35f) / 0.65f).coerceIn(0f, 1f); translationX = size.width * u; alpha = 1f - 0.6f * u } }) { Tied(x, if (x.later.guid == next) soon(x.later.at - now) else null, names[x.later.chat].orEmpty(), { a.run { chats.sendLaterNow(x.later.guid) } }, { opened = x.later.guid; part = "time" }) { what -> if (what == "chat") nav.talk(x.later.chat) else { opened = x.later.guid; part = what } } } }
                 }
-                item("end") { Text("NOTHING AFTER THIS", Modifier.animateItem().padding(start = 44.dp, top = 20.dp), color = Ui.c.text3, style = Type.labelSmall.copy(letterSpacing = 0.5.sp)) }
+                item("end") {
+                    // When it comes into sight because a message above has left, it waits until the others have moved up: it stands at its place at once, and would lie over them.
+                    Text("NOTHING AFTER THIS", Modifier.animateItem(fadeInSpec = androidx.compose.animation.core.tween(200, delayMillis = 480)).padding(start = 44.dp, top = 20.dp), color = Ui.c.text3, style = Type.labelSmall.copy(letterSpacing = 0.5.sp))
+                }
             }
         }
     }
