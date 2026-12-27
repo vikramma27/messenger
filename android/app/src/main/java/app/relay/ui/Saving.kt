@@ -55,16 +55,16 @@ internal object Downloads {
     }) ?: throw IOException("no place")
 }
 
-private const val PLAIN = "application/octet-stream"
+private const val SOME_FILE = "application/octet-stream"
 
 /** What a file is: the ending of its name says it where Android knows the ending; else it stays the type it came with. Never none, and never "any". */
 private fun kind(name: String, came: String) = MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase())
-    ?: ShareProvider.usual(came).takeIf { '/' in it && '*' !in it } ?: PLAIN
+    ?: ShareProvider.usual(came).takeIf { '/' in it && '*' !in it } ?: SOME_FILE
 
 /** Android's window for one new file, which is told what the file is: its downloads go by that when the file is opened, and not by the name. */
 private class NewFile(private val mime: () -> String) : ActivityResultContract<String, Uri?>() {
     override fun createIntent(context: Context, input: String): Intent = CreateDocument(kind(input, mime())).createIntent(context, input)
-    override fun parseResult(resultCode: Int, intent: Intent?): Uri? = CreateDocument(PLAIN).parseResult(resultCode, intent)
+    override fun parseResult(resultCode: Int, intent: Intent?): Uri? = CreateDocument(SOME_FILE).parseResult(resultCode, intent)
 }
 
 /**
@@ -103,7 +103,7 @@ internal fun WhereTo(onClose: () -> Unit, onOther: () -> Unit, onDownloads: () -
  * come between while Android's window is open; [away] and [back] frame that time. [asked]: the name of the file while the question stands.
  */
 @Composable
-internal fun rememberPlace(mime: () -> String = { PLAIN }, trip: Boolean = true, away: () -> Unit = {}, back: () -> Unit = {}, asked: MutableState<String?> = rememberSaveable { mutableStateOf(null) }, onPlace: (Uri, Boolean) -> Unit): (String) -> Unit {
+internal fun rememberPlace(mime: () -> String = { SOME_FILE }, trip: Boolean = true, away: () -> Unit = {}, back: () -> Unit = {}, asked: MutableState<String?> = rememberSaveable { mutableStateOf(null) }, onPlace: (Uri, Boolean) -> Unit): (String) -> Unit {
     val a = LocalActs.current
     val c = LocalContext.current
     val other = rememberLauncherForActivityResult(NewFile(mime)) { u -> back(); if (trip) a.graph.lock.returned(u != null); if (u != null) onPlace(u, false) }
