@@ -88,3 +88,4 @@ A row is closed by the named test, by a step on the virtual phone (`shade:...`),
 | Running call beside another note of the app, Android 15 | folded into one line with "Ready to receive": no clock, no button to end it, seen on the phone | wrong | repaired: `aNoteOfACallIsNeverFoldedAway`, `shade:ended` |
 | Running call pushed aside | stays | right | `shade:ended` |
 | Phone lies dark and locked | lights up, the page of the call fills it, answered without the code | right | `shade:locked` |
+| A picture far taller than wide, such as a photographed page | Android made a strip as thin as a thread of it in the large note; the upper part goes there now | `NotifyLevelsTest.ofAVeryTallPictureTheUpperPartShows` |
