@@ -8,7 +8,6 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
-import android.graphics.drawable.Icon
 import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
@@ -22,10 +21,12 @@ import app.relay.R
 import app.relay.core.Preview
 import app.relay.graph
 import app.relay.record.Listen
+import app.relay.ui.Looks
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.launch
@@ -36,6 +37,8 @@ class ReelService : Service() {
     private var watch: Job? = null
     private val listen get() = graph.tape.listen
     private var title = SOUND
+    /** The colour of the chat, as long as its name may be said; else the app's own. */
+    private var dye = 0
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -69,7 +72,7 @@ class ReelService : Service() {
         if (watch == null) watch = graph.scope.launch {
             // The name of a hidden chat stays inside the app, and every name does when notifications show nothing.
             combine(listen.now.flatMapLatest { x -> if (x == null) flowOf(null) else snapshotFlow { Triple(x, x.play.playing, x.play.speed) } }, graph.engine.settings, graph.engine.dao.seenFlow()) { t, set, chats ->
-                t?.let { (x, _, _) -> title = if (set.preview == Preview.NOTHING || chats.any { it.id == x.r.chat && it.hidden }) SOUND else x.r.name.ifEmpty { x.r.title } }; t
+                t?.let { (x, _, _) -> title = if (set.preview == Preview.NOTHING || chats.any { it.id == x.r.chat && it.hidden }) SOUND else x.r.name.ifEmpty { x.r.title }; dye = if (title == SOUND) 0 else Looks.of(graph.engine.dao.looksFlow().first()).dye(x.r.chat) }; t
             }.collectLatest { t ->
                 if (t == null) return@collectLatest end()
                 show(t.first)
@@ -92,13 +95,12 @@ class ReelService : Service() {
 
     private fun note(o: Listen.Open?): Notification {
         fun intent(what: String) = PendingIntent.getService(this, what.hashCode(), Intent(this, ReelService::class.java).setAction(what), PendingIntent.FLAG_IMMUTABLE)
-        fun act(icon: Int, name: String, what: String) = Notification.Action.Builder(Icon.createWithResource(this, icon), name, intent(what)).build()
-        val b = Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.mark).setColor(Notifier.COLOR).setContentTitle(title).setShowWhen(false).setVisibility(Notification.VISIBILITY_PRIVATE).setCategory(Notification.CATEGORY_TRANSPORT)
-        if (o == null) return b.build()
+        if (o == null) return Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.mark).setColor(Notifier.COLOR).setContentTitle(title).setShowWhen(false).setVisibility(Notification.VISIBILITY_PRIVATE).build()
         val plays = o.play.playing
-        return b.setContentText(if (plays) SOUND else "$SOUND · paused").setOngoing(plays).setDeleteIntent(intent(STOP))
+        val all = listOf(if (plays) Press("Pause", intent(PAUSE), icon = R.drawable.ic_pause) else Press("Play", intent(PLAY), icon = R.drawable.ic_play_arrow), Press("Stop", intent(STOP), icon = R.drawable.ic_stop))
+        return Woven(this, CHANNEL).of(dye).sign(R.drawable.ic_record).setContentTitle(title).setContentText(if (plays) SOUND else "$SOUND · paused").plays(all)
+            .setShowWhen(false).setVisibility(Notification.VISIBILITY_PRIVATE).setCategory(Notification.CATEGORY_TRANSPORT).setOngoing(plays).setDeleteIntent(intent(STOP))
             .setContentIntent(PendingIntent.getActivity(this, 77, graph.notifier.intent("recording/${o.r.id}"), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
-            .addAction(if (plays) act(R.drawable.ic_pause, "Pause", PAUSE) else act(R.drawable.ic_play_arrow, "Play", PLAY)).addAction(act(R.drawable.ic_stop, "Stop", STOP))
             .setStyle(Notification.MediaStyle().setMediaSession(session?.sessionToken).setShowActionsInCompactView(0, 1)).build()
     }
 

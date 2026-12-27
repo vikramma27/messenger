@@ -87,10 +87,10 @@ object Rings {
     }
 
     private fun build(c: Context, id: String, slot: Long, chat: String, w: Pair<String, String>): NotificationCompat.Builder {
-        val hidden = NotificationCompat.Builder(c, CHANNEL).setSmallIcon(R.drawable.mark).setColor(Notifier.COLOR).setContentTitle("Reminder").build()
-        return NotificationCompat.Builder(c, CHANNEL).setSmallIcon(R.drawable.mark).setColor(Notifier.COLOR).setContentTitle(w.first).setContentText(w.second.ifEmpty { null })
-            .setCategory(NotificationCompat.CATEGORY_REMINDER).setPriority(NotificationCompat.PRIORITY_HIGH).setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(hidden)
-            .setContentIntent(c.graph.notifier.open("together/$chat")).setAutoCancel(true).setOnlyAlertOnce(false)
+        val n = c.graph.notifier
+        return n.plain(CHANNEL, w.first).setContentText(w.second.ifEmpty { null })
+            .setCategory(NotificationCompat.CATEGORY_REMINDER).setPriority(NotificationCompat.PRIORITY_HIGH).setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(n.plain(CHANNEL, "Reminder").build())
+            .setContentIntent(n.open("together/$chat")).setAutoCancel(true).setOnlyAlertOnce(false)
             .addAction(NotificationCompat.Action.Builder(R.drawable.ic_check, "Done", act(c, DONE, id, slot)).build())
             .addAction(NotificationCompat.Action.Builder(R.drawable.ic_schedule, "In 10 minutes", act(c, LATER, id, slot)).build())
     }

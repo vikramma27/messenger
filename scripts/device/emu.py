@@ -120,7 +120,7 @@ def write(label, text):
             if have != was: was = have; since = time.time()
             time.sleep(0.4)
         print(f'   NOT WHOLE: typed {want!r}, there is {have}', flush=True) # new:typing measures whether the app or the typing loses it
-        if not again: shot('typed-not-whole'); sh('input keycombination 113 29; input keyevent 67'); time.sleep(.5)
+        if not again: shot('typed-not-whole'); sh('input keyevent 123; input keyevent ' + ' '.join(['67'] * (max([len(h or '') for h in have] + [0]) + 2))); time.sleep(.5) # to the end, and everything away: Android 11 knows no two keys at once
     raise AssertionError(f'typed text did not arrive: {text!r}')
 def back(): sh('input keyevent 4'); time.sleep(0.5)
 def shot(name):

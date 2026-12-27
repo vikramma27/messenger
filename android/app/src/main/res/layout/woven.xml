@@ -1,0 +1,185 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- android:tint, not app:tint: a notification is drawn by Android itself, which knows nothing of the library. -->
+<!-- What every notification of the app holds, small, large and coming down; what one does not need is gone. Filled by work/Woven.kt. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    tools:ignore="UseAppTint">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:minHeight="40dp"
+        android:orientation="horizontal">
+
+        <FrameLayout
+            android:layout_width="40dp"
+            android:layout_height="40dp">
+
+            <ImageView
+                android:id="@+id/woven_disc"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:importantForAccessibility="no"
+                android:src="@drawable/woven_disc" />
+
+            <ImageView
+                android:id="@+id/woven_glyph"
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:layout_gravity="center"
+                android:importantForAccessibility="no"
+                android:src="@drawable/mark"
+                android:tint="@color/cloth_on" />
+
+            <ImageView
+                android:id="@+id/woven_face"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:importantForAccessibility="no"
+                android:visibility="gone" />
+        </FrameLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <!-- The title in the app's own letters, as a picture: Android does not let a notification use a typeface of its app. -->
+            <!-- The time behind it is never cut: the title gives way. -->
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:baselineAligned="false"
+                android:gravity="bottom"
+                android:orientation="horizontal">
+
+                <ImageView
+                    android:id="@+id/woven_name"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:adjustViewBounds="true"
+                    android:scaleType="fitStart"
+                    android:tint="@color/cloth_text"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/woven_title"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:fontFamily="sans-serif-medium"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:textColor="@color/cloth_text"
+                    android:textSize="16sp" />
+
+                <TextView
+                    android:id="@+id/woven_at"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:paddingBottom="1dp"
+                    android:textColor="@color/cloth_text2"
+                    android:textSize="12sp"
+                    android:visibility="gone" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/woven_words"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="1dp"
+                android:ellipsize="end"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:textColor="@color/cloth_text2"
+                android:textSize="14sp"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/woven_count"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/woven_count"
+            android:fontFamily="sans-serif-medium"
+            android:gravity="center"
+            android:includeFontPadding="false"
+            android:minWidth="22dp"
+            android:paddingHorizontal="7dp"
+            android:paddingVertical="3dp"
+            android:textColor="@color/cloth_on_ink"
+            android:textSize="12sp"
+            android:visibility="gone" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/woven_lines"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:visibility="gone" />
+
+    <ImageView
+        android:id="@+id/woven_picture"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="52dp"
+        android:layout_marginTop="6dp"
+        android:adjustViewBounds="true"
+        android:importantForAccessibility="no"
+        android:maxHeight="112dp"
+        android:visibility="gone" />
+
+    <FrameLayout
+        android:id="@+id/woven_air"
+        android:layout_width="match_parent"
+        android:layout_height="6dp"
+        android:visibility="gone" />
+
+    <ProgressBar
+        android:id="@+id/woven_bar"
+        style="@android:style/Widget.ProgressBar.Horizontal"
+        android:layout_width="match_parent"
+        android:layout_height="4dp"
+        android:layout_marginTop="4dp"
+        android:progressDrawable="@drawable/woven_bar"
+        android:visibility="gone" />
+
+    <ImageView
+        android:id="@+id/woven_way"
+        android:layout_width="match_parent"
+        android:layout_height="4dp"
+        android:layout_marginTop="4dp"
+        android:importantForAccessibility="no"
+        android:src="@drawable/woven_way"
+        android:visibility="gone" />
+
+    <FrameLayout
+        android:id="@+id/woven_room"
+        android:layout_width="match_parent"
+        android:layout_height="6dp"
+        android:visibility="gone" />
+
+    <!-- The edge of the first button stands under the edge of the face: the room around each button is taken back at both ends. -->
+    <LinearLayout
+        android:id="@+id/woven_presses"
+        android:baselineAligned="false"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginEnd="-4dp"
+        android:layout_marginStart="-4dp"
+        android:orientation="horizontal"
+        android:visibility="gone" />
+</LinearLayout>

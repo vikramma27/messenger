@@ -1,12 +1,16 @@
 package app.relay.work
 
+import android.app.ActivityManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
+import android.content.ComponentCallbacks
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Canvas
@@ -53,6 +57,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import app.relay.ui.preview
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.geometry.Size
@@ -62,6 +67,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import app.relay.core.Bond
 import app.relay.ui.Day
 import app.relay.ui.Looks
+import app.relay.ui.Night
 import app.relay.ui.face
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -158,6 +164,7 @@ class Notifier(private val graph: Graph) {
         // One event that cannot be shown must not end all notifications after it.
         graph.scope.launch { e.events.collect { try { handle(e, it) } catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (x: Exception) { x.printStackTrace() } } }
         graph.scope.launch { lost(e) }
+        graph.scope.launch { left(e) }
         graph.scope.launch { e.open.collect { it?.let(::clear) } }
         graph.scope.launch { e.beside.collect { it?.let(::clear) } }
         graph.scope.launch { combine(e.dao.seenFlow(), e.me.map { it?.id }.distinctUntilChanged()) { all, _ -> all }.collect { forget(e, it); way(e) } }
@@ -167,6 +174,16 @@ class Notifier(private val graph: Graph) {
         graph.scope.launch { only("a-", e.dao.bondFlow(Bond.ASKING).map { all -> all.map { it.id } }) }
         graph.scope.launch { only("s-", e.dao.freshStatusFlow()) }
         graph.scope.launch { only("l-", e.dao.stuckFlow()) }
+        // What is drawn beforehand does not follow the phone by itself: the letters of a title, and up to Android 11 the frame of a message, which has the colours of day or night.
+        app.registerComponentCallbacks(object : ComponentCallbacks {
+            private var was = Configuration(app.resources.configuration)
+            override fun onConfigurationChanged(c: Configuration) {
+                val drawn = ActivityInfo.CONFIG_FONT_SCALE or ActivityInfo.CONFIG_DENSITY or if (Build.VERSION.SDK_INT < 31) ActivityInfo.CONFIG_UI_MODE else 0
+                val what = c.diff(was) and drawn; was = Configuration(c)
+                if (what != 0) graph.scope.launch { runCatching { system.activeNotifications.filter { it.id == MESSAGE && it.notification.group == GROUP && it.tag != SUMMARY } }.getOrDefault(emptyList()).forEach { again(e, it.tag) } }
+            }
+            @Deprecated("needed by the interface") override fun onLowMemory() = Unit
+        })
     }
 
     /**
@@ -244,23 +261,27 @@ class Notifier(private val graph: Graph) {
                 val (chat, who) = e.tx { chat(x.message.chat) to contact(x.who) }
                 if (chat != null && chat.mutedUntil < e.now()) {
                     val (title, text) = reactionWords(s.preview, chat.locked, who?.shown, x.emoji, preview(x.message, 0))
-                    show("r-${chat.id}", base(QUIET, title, text, chat.id, shown = "New reaction").setGroup("reactions").addExtras(android.os.Bundle().apply { putString(ABOUT, "${x.message.guid}/${x.who}") }))
+                    val b = base(QUIET, title, text, chat.id, shown = "New reaction", sign = R.drawable.ic_mood)
+                    if (who != null && !chat.locked && s.preview != Preview.NOTHING) b.like(e, who.id, who.avatar)
+                    show("r-${chat.id}", b.setGroup("reactions").addExtras(android.os.Bundle().apply { putString(ABOUT, "${x.message.guid}/${x.who}") }))
                 }
             }
             is Event.Story -> if (s.notify && s.showStatus) {
                 val (who, hidden) = e.tx { contact(x.who) to (chat(x.who)?.locked == true) }
-                if (who != null && who.favourite && !who.hideStory) show("s-${who.id}", base(QUIET, "New status", if (s.preview == Preview.NOTHING || hidden) "" else who.shown, open = if (hidden) "home" else "status/${who.id}", shown = "New status").setGroup("status").apply { x.until?.let { setTimeoutAfter((it - e.now()).coerceAtLeast(1)) } })
+                val nameless = s.preview == Preview.NOTHING || hidden
+                if (who != null && who.favourite && !who.hideStory) show("s-${who.id}", base(QUIET, "New status", if (nameless) "" else who.shown, open = if (hidden) "home" else "status/${who.id}", shown = "New status", sign = R.drawable.ic_status)
+                    .apply { if (!nameless) like(e, who.id, who.avatar) }.setGroup("status").apply { x.until?.let { setTimeoutAfter((it - e.now()).coerceAtLeast(1)) } })
             }
-            is Event.Asked -> if (s.notify) show("a-${x.who.id}", base(QUIET, "New contact request", if (s.preview == Preview.NOTHING) "" else x.who.shown, open = "asked", shown = "New contact request"))
-            is Event.Friends -> if (s.notify && !graph.visible.value) show("f-${x.who.id}", base(QUIET, "You are connected", if (s.preview == Preview.NOTHING) "" else "${x.who.shown} can now message and call you", x.who.id, shown = "You are connected"))
+            is Event.Asked -> if (s.notify) show("a-${x.who.id}", base(QUIET, "New contact request", if (s.preview == Preview.NOTHING) "" else x.who.shown, open = "asked", shown = "New contact request", sign = R.drawable.ic_person_add).apply { if (s.preview != Preview.NOTHING) like(e, x.who.id, x.who.avatar) })
+            is Event.Friends -> if (s.notify && !graph.visible.value) show("f-${x.who.id}", friends(x.who.id, if (s.preview == Preview.NOTHING) "" else x.who.shown).apply { if (s.preview != Preview.NOTHING) like(e, x.who.id, x.who.avatar) })
             is Event.Quiet -> again(e, x.chat, x.seen)
             is Event.Planned -> Timers.plan(app, e)
             is Event.Stuck -> {
                 val hidden = e.tx { chat(x.later.chat) }?.locked != false
-                show("l-${x.later.guid}", base(REMIND, "A scheduled message was not sent", if (s.preview == Preview.ALL && !hidden) x.later.body.take(120) else "Open the app to see why", open = "waiting", shown = "A scheduled message was not sent"))
+                show("l-${x.later.guid}", base(REMIND, "A scheduled message was not sent", if (s.preview == Preview.ALL && !hidden) x.later.body.take(120) else "Open the app to see why", open = "waiting", shown = "A scheduled message was not sent", sign = R.drawable.ic_schedule))
             }
             is Event.Table -> table(e, x)
-            Event.Removed -> show("removed", base(QUIET, "This phone was signed out", "It was removed from your account. Your messages are still here.", shown = "This phone was signed out"))
+            Event.Removed -> show("removed", removed())
             else -> Unit
         }
     }
@@ -275,6 +296,12 @@ class Notifier(private val graph: Graph) {
         val list = unread(id).takeLast(8).map { x -> Triple(x, contact(x.sender), files(x.guid).firstOrNull()) }
         val who = contact(sender ?: list.lastOrNull()?.first?.sender ?: id) ?: return@tx null
         Talk(chat, who, list)
+    }
+
+    /** The colour and the picture of a person or a chat, as every page of the app shows them. Only where the notification says who it is. */
+    internal suspend fun Woven.like(e: Engine, id: String, ref: String?, group: Boolean = false): Woven {
+        val looks = Looks.of(e.dao.looksFlow().first())
+        return of(looks.dye(id), withContext(Dispatchers.IO) { faces(e, ref, id, group) })
     }
 
     /** Whether the chat's notification is up now. */
@@ -303,6 +330,7 @@ class Notifier(private val graph: Graph) {
      */
     private suspend fun again(e: Engine, id: String, seen: Boolean = false) {
         val t = talkOf(e, id)
+        if (answered.containsKey(id) && (t == null || t.list.isEmpty())) return // it goes by itself in a moment
         if ((t == null || t.list.isEmpty()) && seen || !e.settings.value.notify) { clear(id); return }
         val about = standing("r-$id")?.extras?.getString(ABOUT)?.substringBefore('/')
         if (about != null && e.tx { message(about)?.let { it.deleted || it.away > 0 } != false }) manager.cancel("r-$id", MESSAGE) // a reaction to words that are gone
@@ -319,7 +347,7 @@ class Notifier(private val graph: Graph) {
         show("m-$id", missed(x.getCharSequence(Notification.EXTRA_TITLE).toString(), "").setSilent(true))
     }
 
-    fun missed(title: String, who: String) = base(MISSED, title, who, open = "calls").setCategory(NotificationCompat.CATEGORY_MISSED_CALL)
+    fun missed(title: String, who: String): Woven = base(MISSED, title, who, open = "calls").apply { setCategory(NotificationCompat.CATEGORY_MISSED_CALL) }
 
     /** After the phone started again Android has forgotten every notification: the unread chats are shown once more, quietly. */
     suspend fun restore(e: Engine) {
@@ -331,15 +359,35 @@ class Notifier(private val graph: Graph) {
         }
     }
 
-    /** The answer written in the notification shows in it while it is sent, as one's own line. */
-    suspend fun answering(e: Engine, chat: String, words: String) {
-        val t = talkOf(e, chat) ?: return
-        if (t.list.isNotEmpty() && showing(chat)) post(e, t, quiet = true, answer = words)
+    /** A chat answered in its notification, which stands a moment longer: what was unread, all answers in a row, and how many of them still have their moment. */
+    private class Answered(val talk: Talk, val words: List<String>, val going: Int)
+    private val answered = java.util.concurrent.ConcurrentHashMap<String, Answered>()
+    internal var stays = 3_000L
+
+    /**
+     * The answer written in the notification shows in it while it is sent by [go], as one's own line. After the last answer in a row it goes, unless
+     * something new came. Not at once: a notification that is taken away within half a second of an answer is kept by Android, which writes the answer
+     * into it a second time and leaves it there until somebody touches it (RemoteInputCoordinator, NotificationEntry.hasJustSentRemoteInput).
+     */
+    suspend fun answering(e: Engine, chat: String, words: String, go: suspend () -> Unit) {
+        val t = talkOf(e, chat)?.takeIf { it.list.isNotEmpty() }
+        val a = if (!showing(chat)) null else answered.compute(chat) { _, was ->
+            if (t != null && t.list.last().first.guid != was?.talk?.list?.last()?.first?.guid) Answered(t, listOf(words), (was?.going ?: 0) + 1)
+            else was?.let { Answered(it.talk, it.words + words, it.going + 1) }
+        }
+        if (a == null) go() else try { post(e, a.talk, quiet = true, answers = a.words); try { go() } finally { delay(stays) } }
+        finally { answered.computeIfPresent(chat) { _, x -> if (x.going > 1) Answered(x.talk, x.words, x.going - 1) else null } }
+        again(e, chat, seen = true)
     }
 
-    private suspend fun post(e: Engine, t: Talk, quiet: Boolean, answer: String? = null): Boolean {
+    /** What still stands there from before the app was ended, although nothing in its chat is unread any more, goes with the next start. */
+    internal suspend fun left(e: Engine) = runCatching { system.activeNotifications.filter { it.id == MESSAGE && it.notification.group == GROUP && it.tag != SUMMARY } }.getOrDefault(emptyList()).forEach {
+        if (talkOf(e, it.tag)?.list.isNullOrEmpty() && !answered.containsKey(it.tag)) { manager.cancel(it.tag, MESSAGE); summary(without = it.tag) }
+    }
+
+    private suspend fun post(e: Engine, t: Talk, quiet: Boolean, answers: List<String> = emptyList()): Boolean {
         suspend fun go() = try {
-            val n = withContext(Dispatchers.IO) { talk(e, t, quiet, answer) }
+            val n = withContext(Dispatchers.IO) { talk(e, t, quiet, answers) }
             manager.notify(t.chat.id, MESSAGE, n); summary(with = t.chat.id to n); true
         } catch (_: SecurityException) { false }
         if (go()) return true
@@ -350,14 +398,14 @@ class Notifier(private val graph: Graph) {
         return go()
     }
 
-    private suspend fun talk(e: Engine, t: Talk, quiet: Boolean, answer: String?): Notification {
+    private suspend fun talk(e: Engine, t: Talk, quiet: Boolean, answers: List<String>): Notification {
         val (chat, who, list) = Triple(t.chat, t.who, t.list)
         val s = e.settings.value
         val level = if (chat.locked) Preview.NOTHING else s.preview
         val group = chat.kind == ChatKind.GROUP
         val title = if (group) chat.title else who.shown
-        val b = base(channelOf(chat, s), if (level == Preview.NOTHING) app.getString(R.string.app_name) else title, "", chat.id)
-            .setCategory(NotificationCompat.CATEGORY_MESSAGE).setNumber(list.size).setGroup(GROUP)
+        val b = base(channelOf(chat, s), if (level == Preview.NOTHING) app.getString(R.string.app_name) else title, "", chat.id, at = list.last().first.at)
+        b.setCategory(NotificationCompat.CATEGORY_MESSAGE).setNumber(list.size).setGroup(GROUP)
         if (quiet) b.setSilent(true).setOnlyAlertOnce(true)
         val count = if (list.size == 1) "New message" else "${list.size} new messages"
         // What the summary of several chats may say about this one.
@@ -367,15 +415,20 @@ class Notifier(private val graph: Graph) {
             Preview.NAME -> b.extras.putString(LINE, "$title: " + if (list.size == 1) "new message" else "${list.size} new messages")
         }
         if (level == Preview.NOTHING) return b.setContentText(count).build()
+        val looks = Looks.of(e.dao.looksFlow().first())
+        b.of(looks.dye(chat.id), faces(e, if (group) chat.avatar else who.avatar, chat.id, group)).talk(list.size)
+        b.extras.putInt(DYE, looks.dye(chat.id))
         val me = Person.Builder().setName("You").setKey("me").build()
         val style = NotificationCompat.MessagingStyle(me).setConversationTitle(title.takeIf { group }).setGroupConversation(group)
         for ((m, c, file) in list) {
             val p = Person.Builder().setName(c?.shown ?: "Contact").setKey(m.sender).setIcon(face(e, c?.avatar, m.sender)).build()
-            val line = NotificationCompat.MessagingStyle.Message(if (level == Preview.ALL) words(m, file) else "New message", m.at, p)
-            if (level == Preview.ALL && !m.deleted && file != null) picture(e, file)?.let { line.setData("image/jpeg", it) }
-            style.addMessage(line)
+            val said = if (level == Preview.ALL) words(m, file) else "New message"
+            val shot = if (level == Preview.ALL && !m.deleted && file != null) picture(e, file) else null
+            style.came(app, said, m.at, p, shot)
+            b.line(if (group) c?.shown ?: "Contact" else null, said, looks.dye(m.sender))
+            if (m === list.last().first) b.picture(shot?.let { u -> runCatching { decode({ app.contentResolver.openInputStream(u)!! }, 540)?.let { Drawn.photo(app, it) } }.getOrNull() })
         }
-        if (answer != null) style.addMessage(answer, e.now(), null as Person?)
+        for (answer in answers) { style.addMessage(answer, e.now(), null as Person?); b.line("You", answer, looks.dye(e.me.value?.id.orEmpty())).picture(null) }
         shortcut(e, chat, title, who)
         b.setStyle(style).setShortcutId(chat.id).setLocusId(androidx.core.content.LocusIdCompat(chat.id)).addPerson(Person.Builder().setName(who.shown).setKey(who.id).build())
         // An answer without opening the app. On a locked phone Android asks for the unlocking first, so nobody else writes in this person's name.
@@ -383,6 +436,15 @@ class Notifier(private val graph: Graph) {
             .addRemoteInput(RemoteInput.Builder(REPLY).setLabel("Message").build()).setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY).setAllowGeneratedReplies(false).setShowsUserInterface(false).setAuthenticationRequired(true).build())
         b.addAction(NotificationCompat.Action.Builder(R.drawable.ic_done_all, "Mark as read", action(READ, chat.id, false)).setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ).setShowsUserInterface(false).build())
         return b.build()
+    }
+
+    /**
+     * One message in the conversation that Android draws. Of a message with a picture it shows the picture alone, never the words (MessagingImageMessage):
+     * so the words come first, in a line of their own. A phone with little memory shows words only, there they stand once.
+     */
+    internal fun NotificationCompat.MessagingStyle.came(app: Context, said: String, at: Long, who: Person, shot: Uri?) {
+        addMessage(NotificationCompat.MessagingStyle.Message(said, at, who))
+        if (shot != null && !app.getSystemService(ActivityManager::class.java).isLowRamDevice) addMessage(NotificationCompat.MessagingStyle.Message(said, at, who).setData("image/jpeg", shot))
     }
 
     /** The words of one message in a notification: a voice message says how long it is. */
@@ -412,15 +474,21 @@ class Notifier(private val graph: Graph) {
             .associate { it.tag to it.notification }.toMutableMap()
         with?.let { up[it.first] = it.second }
         without?.let { up.remove(it) }
-        if (up.size < 2) { manager.cancel(SUMMARY, MESSAGE); return@runCatching }
+        // With the head of a group Android takes away every line of it (NotificationManagerService.cancelGroupChildrenLocked). So the head goes only
+        // after the last chat; for a single one Android does not draw it.
+        if (up.isEmpty()) { manager.cancel(SUMMARY, MESSAGE); return@runCatching }
+        if (up.size < 2 && standing(SUMMARY) == null) return@runCatching
         val all = up.values.sortedByDescending { it.`when` }
         val n = all.sumOf { it.extras.getInt(COUNT, 1) }
-        val title = "$n new messages from ${all.size} chats"
+        val title = (if (n == 1) "1 new message" else "$n new messages") + if (all.size == 1) "" else " from ${all.size} chats"
         val style = NotificationCompat.InboxStyle().setBigContentTitle(title)
         val lines = all.mapNotNull { it.extras.getString(LINE) }.take(6)
         lines.forEach { style.addLine(it) }
-        val hidden = NotificationCompat.Builder(app, all.first().channelId).setSmallIcon(R.drawable.mark).setColor(COLOR).setContentTitle(title).build()
-        val b = NotificationCompat.Builder(app, all.first().channelId).setSmallIcon(R.drawable.mark).setColor(COLOR).setContentTitle(title).setContentText(lines.firstOrNull())
+        val at = all.first().`when`
+        val hidden = plain(all.first().channelId, title).came(at).build()
+        val b = plain(all.first().channelId, title).came(at).setContentText(lines.firstOrNull())
+        all.mapNotNull { x -> x.extras.getString(LINE)?.let { it to x.extras.getInt(DYE) } }.take(6).forEach { (words, dye) -> b.line(null, words, dye) }
+        b
             .setStyle(style).setGroup(GROUP).setGroupSummary(true).setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN).setOnlyAlertOnce(true).setNumber(n)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE).setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(hidden).setContentIntent(open("home")).setAutoCancel(true)
         post(SUMMARY, b)
@@ -436,8 +504,15 @@ class Notifier(private val graph: Graph) {
     /** The picture of a person or a group for a notification. No [id]: somebody who shall not be recognised. */
     suspend fun face(e: Engine?, ref: String?, id: String, group: Boolean = false): IconCompat = IconCompat.createWithBitmap(portrait(e, ref, id, group))
 
+    /** The same for the content the app draws itself: as large as it is shown, and by night in the colours of the night. A photo is a photo. */
+    internal suspend fun faces(e: Engine?, ref: String?, id: String, group: Boolean = false): Face {
+        val side = (40 * app.resources.displayMetrics.density).toInt().coerceIn(40, 160)
+        val day = portrait(e, ref, id, group, side)
+        return if (ref != null || Build.VERSION.SDK_INT < 31) Face(day) else Face(day, portrait(e, null, id, group, side, Night))
+    }
+
     /** The same as a round picture; the recording of a video call shows it where a camera is off. */
-    suspend fun portrait(e: Engine?, ref: String?, id: String, group: Boolean = false, side: Int = 192): Bitmap {
+    suspend fun portrait(e: Engine?, ref: String?, id: String, group: Boolean = false, side: Int = 192, colours: app.relay.ui.Palette = Day): Bitmap {
         val out = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
         val c = Canvas(out)
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -449,10 +524,10 @@ class Notifier(private val graph: Graph) {
             c.drawCircle(r, r, r, p)
         } else {
             val looks = if (e == null || id.isEmpty()) Looks() else Looks.of(e.dao.looksFlow().first())
-            val dye = Day.dyes[looks.dye(id)]
+            val dye = colours.dyes[looks.dye(id)]
             CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, androidx.compose.ui.graphics.Canvas(c), Size(side.toFloat(), side.toFloat())) {
                 drawCircle(dye.tint)
-                face(id, looks.lines(id), dye, Day.dyes, group)
+                face(id, looks.lines(id), dye, colours.dyes, group)
             }
         }
         return out
@@ -483,24 +558,49 @@ class Notifier(private val graph: Graph) {
         if (next != all) runCatching { e.tx { put(Kv(SAID, json.encodeToString(SAID_OF, next).encodeToByteArray())) } } // a full phone still hears of its turn
         val looking = e.open.value == "game/${r.id}" && graph.visible.value
         if (looking || !mine && (r.calledAt == 0L || r.status == "done")) return manager.cancel(key, MESSAGE)
-        val (title, text) = when {
-            now.call > was.call -> "The others are waiting for you at the table" to gameName(r.kind)
-            now.nudge > was.nudge -> "The others are waiting for your move" to "${gameName(r.kind)}: you were nudged."
-            now.done > was.done -> if (r.fourWords) (if (r.seats.orEmpty().size > 2) "Somebody has stopped" else "The other one has stopped") to "${gameName(r.kind)}: you play on." else "The others are waiting for your word" to gameName(r.kind)
-            now.turn > was.turn -> "Your turn" to gameName(r.kind)
+        val game = gameName(r.kind)
+        val (title, more) = when {
+            now.call > was.call -> "The others are waiting for you at the table" to null
+            now.nudge > was.nudge -> "The others are waiting for your move" to "$game: you were nudged."
+            now.done > was.done -> if (r.fourWords) (if (r.seats.orEmpty().size > 2) "Somebody has stopped" else "The other one has stopped") to "$game: you play on." else "The others are waiting for your word" to null
+            now.turn > was.turn -> "Your turn" to null
             else -> return
         }
-        if (e.settings.value.notify) show(key, base(GAMES, title, text, open = "game/${r.id}"))
+        if (e.settings.value.notify) show(key, base(GAMES, title, "", open = "game/${r.id}").own(game, more))
     }
 
-    fun link(): Notification = NotificationCompat.Builder(app, CONNECTION).setSmallIcon(R.drawable.mark).setContentTitle("Ready to receive").setContentText("Messages and calls arrive over the app's own line")
+    fun link(): Notification = plain(CONNECTION, "Ready to receive").own("For messages and calls", "Messages and calls arrive over the app's own line")
         .setOngoing(true).setShowWhen(false).setPriority(NotificationCompat.PRIORITY_MIN).setVisibility(NotificationCompat.VISIBILITY_SECRET).setContentIntent(open("home")).setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_DEFERRED).build()
 
-    /** [shown]: the title on a locked screen that hides what notifications say; what it is, never who or where. */
-    fun base(channel: String, title: String, text: String, chat: String? = null, open: String = chat?.let { "chat/$it" } ?: "home", shown: String? = null): NotificationCompat.Builder {
-        val hidden = NotificationCompat.Builder(app, channel).setSmallIcon(R.drawable.mark).setColor(COLOR).setContentTitle(shown ?: when (channel) { MISSED -> "Missed call"; GAMES -> "Your turn"; REMIND -> "Reminder"; else -> "New message" }).build()
-        return NotificationCompat.Builder(app, channel).setSmallIcon(R.drawable.mark).setColor(COLOR).setContentTitle(title).setContentText(text.ifEmpty { null }).setAutoCancel(true)
-            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(hidden).setContentIntent(open(open)).setOnlyAlertOnce(false)
+    /** Files on their way; [straight]: a large one that no service carries. */
+    internal fun sending(straight: Boolean) = (if (straight) "Large file" else "Sending").let { title ->
+        base(ONGOING, title, "", shown = title, sign = if (straight) R.drawable.ic_sync else R.drawable.ic_upload).of(4).own(if (straight) "From phone to phone" else "Files are on their way", if (straight) "It goes straight from phone to phone" else null) }
+    /** The own location is shared; [dark]: the phone itself has switched its location off. */
+    internal fun place(dark: Boolean) = base(ONGOING, if (dark) "Your location is switched off" else "Sharing your location", "", shown = PlaceService.PUBLIC, sign = R.drawable.ic_location_on).of(3)
+        .own(if (dark) "Switch it on to go on" else "In the chat you chose", if (dark) "The others see where you were last. Switch location on to go on." else "Only with the chat you chose")
+    internal fun placeEnded() = base(REMIND, "Sharing has stopped", "", shown = "Location sharing has stopped", sign = R.drawable.ic_location_on).own("Share it again", "Android did not let the app go on sharing your location. Share it again from the chat.")
+    internal fun backup(title: String, text: String) = base(QUIET, title, "", shown = title, sign = R.drawable.ic_backup).own("See Backup in Settings", text)
+    internal fun drive(cloud: String) = "Your $cloud is nearly full".let { title -> base(QUIET, title, "", shown = title, sign = R.drawable.ic_storage).own("See Storage and data", "Under Storage and data you see what takes the room, and can keep only what you sent.") }
+    internal fun removed() = base(QUIET, "This phone was signed out", "", shown = "This phone was signed out", sign = R.drawable.ic_devices).own("Your messages stay here", "It was removed from your account. Your messages are still here.")
+    /** An answer given in a notification did not go; [why] in a whole sentence. */
+    internal fun unsent(chat: String?, long: Boolean, why: String) = base(QUIET, "Your answer was not sent", "", chat, shown = "Your answer was not sent", sign = R.drawable.ic_error).own(if (long) "It is too long" else "Open the chat to see why", why)
+    /** Somebody has become a contact; without a [name] where nothing may be said. */
+    internal fun friends(id: String, name: String) = base(QUIET, "You are connected", name, id, shown = "You are connected", sign = R.drawable.ic_handshake).apply { if (name.isNotEmpty()) own(name, "$name can now message and call you") }
+
+    /** Every notification of the app begins here: its sign, its colour and its look, and what it is about. */
+    fun plain(channel: String, title: CharSequence, sign: Int? = null): Woven {
+        val (glyph, dye) = when (channel) { MISSED -> R.drawable.ic_call_missed to 0; GAMES -> R.drawable.ic_casino to 6; REMIND, Rings.CHANNEL -> R.drawable.ic_alarm to 1; CONNECTION -> R.drawable.ic_sync to 0; ONGOING -> R.drawable.mark to 0; else -> R.drawable.ic_chat_bubble_fill to 0 }
+        val b = Woven(app, channel).of(dye).sign(sign ?: glyph).setContentTitle(title)
+        b.setSmallIcon(R.drawable.mark)
+        return b
+    }
+
+    /** [shown]: the title on a locked screen that hides what notifications say; what it is, never who or where. [sign]: the glyph where nobody's face stands. */
+    fun base(channel: String, title: String, text: String, chat: String? = null, open: String = chat?.let { "chat/$it" } ?: "home", shown: String? = null, sign: Int? = null, at: Long = System.currentTimeMillis()): Woven {
+        val hidden = plain(channel, shown ?: when (channel) { MISSED -> "Missed call"; GAMES -> "Your turn"; REMIND -> "Reminder"; else -> "New message" }, sign).came(at).build()
+        val b = plain(channel, title, sign).came(at).setContentText(text.ifEmpty { null })
+        b.setAutoCancel(true).setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(hidden).setContentIntent(open(open)).setOnlyAlertOnce(false)
+        return b
     }
 
     fun show(tag: String, b: NotificationCompat.Builder) { post(tag, b) }
@@ -545,7 +645,9 @@ class Notifier(private val graph: Graph) {
             preview == Preview.NAME -> "${who ?: "Contact"} reacted $emoji" to ""
             else -> "${who ?: "Contact"} reacted $emoji" to what
         }
-        const val COLOR = 0xFF2B3A9E.toInt()
+        /** Madder, the dye of the app itself. */
+        const val COLOR = 0xFFBF3D24.toInt()
+        private const val DYE = "relay.dye"
         private const val ABOUT = "about"
         private val talk = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_COMMUNICATION_INSTANT).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
         /** The channel that messages, groups or anything else is shown in now. */
@@ -564,16 +666,15 @@ class ActionReceiver : BroadcastReceiver() {
                 when (i.action) {
                     Notifier.READ -> e.chats.read(chat)
                     Notifier.REPLY -> RemoteInput.getResultsFromIntent(i)?.getCharSequence(Notifier.REPLY)?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let {
-                        c.graph.notifier.answering(e, chat, it) // the answer shows at once; without a connection it waits in the chat and goes later
-                        e.chats.send(chat, it)
-                        e.chats.read(chat)
+                        c.graph.notifier.answering(e, chat, it) { e.chats.send(chat, it); e.chats.read(chat) } // the answer shows at once; without a connection it waits in the chat and goes later
+                        return@launch
                     }
                 }
                 c.graph.notifier.clear(chat)
             } catch (x: RuntimeException) { // left or no longer connected meanwhile, or far too long
                 if (x is kotlinx.coroutines.CancellationException) throw x
                 c.graph.notifier.clear(chat)
-                if (i.action == Notifier.REPLY) c.graph.notifier.run { show("n-$chat", base(Notifier.QUIET, "Your answer was not sent", if (x.message == "too_long") "It is too long for one message." else if (Trouble.storage(x) || x.message == "admins_write") explain(x) else "You can no longer write in this chat.", chat, shown = "Your answer was not sent")) }
+                if (i.action == Notifier.REPLY) c.graph.notifier.run { show("n-$chat", unsent(chat, x.message == "too_long", if (x.message == "too_long") "It is too long for one message." else if (Trouble.storage(x) || x.message == "admins_write") explain(x) else "You can no longer write in this chat.")) }
             } finally { done.finish() }
         }
     }

@@ -38,6 +38,8 @@ Another place for the copy: instead of Google Drive it can lie at Koofr, InfiniC
 
 Larger calls: up to 32 people can talk, up to 8 with video, still straight from phone to phone. The picture is made once for everybody, only what is on somebody's screen is sent, and who is silent costs almost nothing; a phone that does not keep up asks for smaller pictures, then for fewer. Two phones that cannot reach each other are connected through a third one in the call, which can read nothing. Of many people the page shows who speaks, and a touch shows all. While somebody has an older version it stays at 6 and 4.
 
+Notifications in our own look: messages of a chat hang on a thread, with the face, the colour of the chat and the time; a call that goes on shows its clock. Reply, Mark as read, Answer and Decline are in the note itself. From Android 12 on the opened note of a message, the one that comes down and the note of a call are Android's own frame, because only that takes an answer there and stays at the top; colour, face and sign are ours.
+
 Repaired: an answer to a photo or video to be seen once carried its small picture along, and there it stayed. None is made any more, and those kept so far are taken away.
 
 Calls of two: when no direct way exists, a relay passes the encrypted call on. Two free ones, no card; the service hands out short-lived access.

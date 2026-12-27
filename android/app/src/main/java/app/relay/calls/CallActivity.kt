@@ -64,12 +64,13 @@ class CallActivity : ComponentActivity() {
             val s by open.engine.settings.collectAsState()
             val acts = remember { Acts(graph, graph.scope) }
             val c by calls.now.collectAsState()
-            val marks by remember { open.engine.dao.looksFlow() }.collectAsState(emptyList())
-            val looks = remember(marks) { Looks.of(marks) }
+            val marks by remember { open.engine.dao.looksFlow() }.collectAsState(null)
+            val looks = remember(marks) { marks?.let(Looks::of) ?: PhoneOutside.known }
             AppTheme(s.theme, s.textScale, s.reduceMotion) {
                 val night = Ui.c.dark
-                LaunchedEffect(night) { // white marks on the dyed top; below, the controls follow the app's own theme
-                    enableEdgeToEdge(SystemBarStyle.dark(0), if (night) SystemBarStyle.dark(0) else SystemBarStyle.light(0, 0x66000000))
+                val pale = !night && c?.stage == Stage.OVER
+                LaunchedEffect(night, pale) { // white marks on the dyed top, dark ones on the paper that says the call is over; below, the controls follow the app's own theme
+                    enableEdgeToEdge(if (pale) SystemBarStyle.light(0, 0x66000000) else SystemBarStyle.dark(0), if (night) SystemBarStyle.dark(0) else SystemBarStyle.light(0, 0x66000000))
                 }
                 CompositionLocalProvider(LocalActs provides acts, LocalSaid provides acts, LocalPictures provides { open.engine.media.open(it) }, LocalHaptics provides s.haptics, LocalLooks provides looks) {
                     val x = c

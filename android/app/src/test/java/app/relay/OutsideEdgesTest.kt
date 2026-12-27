@@ -80,7 +80,7 @@ class OutsideEdgesTest {
         throw AssertionError("$what. Shown: ${shade.activeNotifications.map { "${it.tag} ${it.id}: " + said(it.notification) }}", x)
     }
 
-    /** Every piece of text a notification carries, also inside its people and messages. */
+    /** Every piece of text a notification carries, also inside its people and messages and in the content that the app draws. */
     private fun said(n: Notification): String {
         fun all(x: Any?): List<String> = when (x) {
             is CharSequence -> listOf(x.toString())
@@ -90,7 +90,7 @@ class OutsideEdgesTest {
             is Iterable<*> -> x.flatMap(::all)
             else -> emptyList()
         }
-        return all(n.extras).joinToString(" | ")
+        return (all(n.extras) + n.drawn(bench)).joinToString(" | ")
     }
     private fun shown(tag: String?, id: Int) = shade.activeNotifications.firstOrNull { it.tag == tag && it.id == id }?.notification
     private fun level(preview: Int, hidden: Boolean) = rule.work { e.save { it.copy(preview = preview) }; e.chats.change(b.id) { it.copy(locked = hidden) } }
@@ -113,6 +113,29 @@ class OutsideEdgesTest {
             rule.runOnUiThread { bench.graph.calls.waiting.value = null; out.waiting(null) }
             waitFor("gone with the call") { shade.activeNotifications.none { "Calling while you are in a call" in said(it.notification) } }
         }
+    }
+
+    /**
+     * Android 12 and later refuse the look of a call (IllegalArgumentException) for a notification that neither belongs to a running service nor can fill
+     * the screen: the note of a second call never appeared there, and could be answered only from the page of the first one.
+     */
+    @Test fun androidTakesTheNoteOfASecondCall() {
+        val out = PhoneOutside(bench.graph); val second = call("taken", Stage.ASKING)
+        rule.runOnUiThread { bench.graph.calls.waiting.value = second; out.waiting(second) }
+        waitFor("the second call") { shade.activeNotifications.any { "Calling while you are in a call" in said(it.notification) } }
+        val n = shade.activeNotifications.first { "Calling while you are in a call" in said(it.notification) }.notification
+        for (x in listOf(n, n.publicVersion)) assertTrue("the look of a call needs a service or the way to a full page", x.extras.getString(Notification.EXTRA_TEMPLATE)?.contains("CallStyle") != true || x.fullScreenIntent != null || x.flags and Notification.FLAG_FOREGROUND_SERVICE != 0)
+        assertEquals("quiet: it fills nothing while the first call runs", Notifier.ONGOING, n.channelId)
+    }
+
+    /** The page says "On hold" while an ordinary call of the phone goes before; the notification said "Call in progress", and its clock ran on. */
+    @Test fun aHeldCallSaysSoOutsideTheApp() {
+        val c = call("held", Stage.ON).also { it.answeredAt = System.currentTimeMillis() - 60_000 }
+        val out = PhoneOutside(bench.graph)
+        assertTrue("Call in progress" in said(rule.work { out.notification(c) }))
+        rule.runOnUiThread { c.held = true }
+        val n = rule.work { out.notification(c) }
+        assertTrue(said(n), "On hold" in said(n)); assertFalse("no clock while it waits", n.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER))
     }
 
     /** Android wants the call's sign at once, before the app can ask its database: until then it names nobody. A hidden chat stays unnamed. */
@@ -176,6 +199,14 @@ class OutsideEdgesTest {
             assertTrue(said(n), (if (level == Preview.NAME) "Missed video call" else "Missed call") in said(n))
             assertEquals("hidden $hidden, level $level: ${said(n)}", !hidden && level != Preview.NOTHING, "Host" in said(n))
             if (n.visibility != Notification.VISIBILITY_PUBLIC) assertFalse("the locked screen", n.publicVersion?.let { "Host" in said(it) } == true)
+            assertEquals("called back only where it is said who called", if (!hidden && level != Preview.NOTHING) listOf("Call back") else emptyList(), n.bigContentView.open(bench).presses())
+            if (level == Preview.NAME && !hidden) {
+                assertEquals("not on a locked screen", emptyList<String>(), n.publicVersion.bigContentView?.open(bench)?.presses().orEmpty())
+                generateSequence { shadowOf(bench).nextStartedActivity }.toList()
+                n.bigContentView.open(bench).press("Call back"); org.robolectric.shadows.ShadowLooper.idleMainLooper()
+                val go = generateSequence { shadowOf(bench).nextStartedActivity }.firstNotNullOfOrNull { app.relay.calls.CallBack.from(bench, it) }
+                assertEquals("rings the one who called, with a picture as they did", Door.Call(b.id, true), go)
+            }
             shade.cancelAll()
         }
         // a muted person's call is not shouted about; the list of calls still has it

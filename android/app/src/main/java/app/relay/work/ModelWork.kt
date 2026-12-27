@@ -5,7 +5,6 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.pm.ServiceInfo
 import android.os.Build
-import androidx.core.app.NotificationCompat
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
@@ -57,7 +56,7 @@ class ModelWork(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
 
     /** A quiet notification keeps the download alive. Android may refuse it in the background: then the work goes on in pieces of ten minutes. */
     private suspend fun front(name: String, share: Int) {
-        val n = NotificationCompat.Builder(applicationContext, CHANNEL).setSmallIcon(R.drawable.mark).setColor(Notifier.COLOR).setContentTitle("Downloading the assistant's model").setContentText("$name, $share %")
+        val n = applicationContext.graph.notifier.plain(CHANNEL, "Downloading the assistant's model", R.drawable.ic_download).of(4).setContentText("$name, $share %")
             .setProgress(100, share, false).setOngoing(true).setOnlyAlertOnce(true).setSilent(true).setContentIntent(applicationContext.graph.notifier.open("home"))
             .addAction(0, "Stop", WorkManager.getInstance(applicationContext).createCancelPendingIntent(id)).build()
         try { setForeground(if (Build.VERSION.SDK_INT >= 29) ForegroundInfo(Notifier.MODEL, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC) else ForegroundInfo(Notifier.MODEL, n)) }

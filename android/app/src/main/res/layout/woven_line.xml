@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One message on the thread, or one chat of several. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="horizontal">
+
+    <FrameLayout
+        android:layout_width="40dp"
+        android:layout_height="match_parent">
+
+        <ImageView
+            android:id="@+id/woven_thread"
+            android:layout_width="3dp"
+            android:layout_height="match_parent"
+            android:layout_gravity="center_horizontal"
+            android:importantForAccessibility="no"
+            android:scaleType="fitXY"
+            android:src="@drawable/woven_thread" />
+
+        <ImageView
+            android:id="@+id/woven_knot"
+            android:layout_width="11dp"
+            android:layout_height="11dp"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginTop="8dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/woven_knot" />
+    </FrameLayout>
+
+    <TextView
+        android:id="@+id/woven_said"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="12dp"
+        android:layout_weight="1"
+        android:ellipsize="end"
+        android:paddingBottom="3dp"
+        android:paddingTop="3dp"
+        android:textColor="@color/cloth_text"
+        android:textDirection="firstStrong"
+        android:textSize="14sp" />
+</LinearLayout>

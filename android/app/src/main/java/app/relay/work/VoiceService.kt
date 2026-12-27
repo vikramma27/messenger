@@ -6,7 +6,6 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
-import android.graphics.drawable.Icon
 import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
@@ -18,10 +17,12 @@ import androidx.core.content.ContextCompat
 import app.relay.R
 import app.relay.core.Preview
 import app.relay.graph
+import app.relay.ui.Looks
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -68,9 +69,11 @@ class VoiceService : Service() {
             combine(voice.now, graph.engine.settings, graph.engine.dao.seenFlow()) { now, set, chats -> now?.let { x ->
                 Shown(x.file.id, if (set.preview == Preview.NOTHING || chats.any { it.id == x.chat && it.hidden }) SOUND else x.name, x.playing, x.more, x.speed, x.ear, if (x.playing) -1L else x.at / 1000, x.jumps)
             } }.distinctUntilChanged().collect { s ->
+                val looks = Looks.of(graph.engine.dao.looksFlow().first())
                 val x = voice.now.value
                 if (s == null || x == null) return@collect end()
                 title = s.name
+                dye = if (s.name == SOUND) 0 else looks.dye(x.chat)
                 show(x)
                 idle?.cancel()
                 if (!x.playing) idle = launch { delay(10 * 60_000L); voice.stop() } // paused and forgotten: give the phone its rest
@@ -81,6 +84,8 @@ class VoiceService : Service() {
 
     /** What Android's media controls and the lock screen say; until it is known whether the name may stand there, no name. */
     private var title = SOUND
+    /** The colour of the chat, as long as its name may be said; else the app's own. */
+    private var dye = 0
 
     private data class Shown(val id: Long, val name: String, val playing: Boolean, val more: Boolean, val speed: Float, val ear: Boolean, val second: Long, val jumps: Int)
 
@@ -94,13 +99,13 @@ class VoiceService : Service() {
 
     private fun note(n: app.relay.ui.Voice.Now): Notification {
         val s = session
-        fun act(icon: Int, title: String, what: String) = Notification.Action.Builder(Icon.createWithResource(this, icon), title, PendingIntent.getService(this, what.hashCode(), Intent(this, VoiceService::class.java).setAction(what), PendingIntent.FLAG_IMMUTABLE)).build()
-        val open = graph.notifier.base(Notifier.ONGOING, title, "Voice message", chat = n.chat).build().contentIntent // the same way into the chat as every other notification
+        fun act(icon: Int, title: String, what: String) = Press(title, PendingIntent.getService(this, what.hashCode(), Intent(this, VoiceService::class.java).setAction(what), PendingIntent.FLAG_IMMUTABLE), icon = icon)
+        val open = graph.notifier.open("chat/${n.chat}") // the same way into the chat as every other notification
         val all = listOfNotNull(if (n.playing) act(R.drawable.ic_pause, "Pause", PAUSE) else act(R.drawable.ic_play_arrow, "Play", PLAY), if (n.more) act(R.drawable.ic_skip_next, "Next", NEXT) else null, act(R.drawable.ic_stop, "Stop", STOP))
-        return Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.mark).setColor(Notifier.COLOR).setContentTitle(title).setContentText(if (n.playing) "Voice message" else "Voice message · paused")
+        val say = if (n.playing) "Voice message" else "Paused"
+        return Woven(this, CHANNEL).of(dye).sign(R.drawable.ic_mic).setContentTitle(title).setContentText(say).plays(all)
             .setContentIntent(open).setOngoing(n.playing).setShowWhen(false).setVisibility(Notification.VISIBILITY_PRIVATE).setCategory(Notification.CATEGORY_TRANSPORT)
             .setDeleteIntent(PendingIntent.getService(this, STOP.hashCode(), Intent(this, VoiceService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE))
-            .apply { all.forEach { addAction(it) } }
             .setStyle(Notification.MediaStyle().setMediaSession(s?.sessionToken).setShowActionsInCompactView(*all.indices.toList().toIntArray()))
             .build()
     }

@@ -158,8 +158,7 @@ class SendService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         try {
             val straight = (graph.state.value as? Graph.State.Open)?.engine?.straight?.now?.value?.values.orEmpty().any { it.step in Straight.BUSY }
-            val title = if (straight) "Large file" else "Sending"
-            val n = graph.notifier.base(Notifier.ONGOING, title, if (straight) "It goes straight from phone to phone" else "Files are on their way", shown = title).setOngoing(true).setProgress(0, 0, true)
+            val n = graph.notifier.sending(straight).setOngoing(true).setProgress(0, 0, true)
                 .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_DEFERRED).build()
             ServiceCompat.startForeground(this, ID, n, if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0)
         } catch (_: Exception) { on = false } // Android refused: the files go the next time the line is open

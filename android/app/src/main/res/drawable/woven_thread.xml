@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The thread that messages hang on. One for each dye, in the order of ui/Tokens.kt; chosen with setImageLevel, so that Android takes day or night by itself. -->
+<level-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:maxLevel="0">
+        <shape>
+            <size android:width="3dp" android:height="3dp" />
+            <solid android:color="@color/dye_madder" />
+        </shape>
+    </item>
+    <item android:maxLevel="1">
+        <shape>
+            <size android:width="3dp" android:height="3dp" />
+            <solid android:color="@color/dye_marigold" />
+        </shape>
+    </item>
+    <item android:maxLevel="2">
+        <shape>
+            <size android:width="3dp" android:height="3dp" />
+            <solid android:color="@color/dye_moss" />
+        </shape>
+    </item>
+    <item android:maxLevel="3">
+        <shape>
+            <size android:width="3dp" android:height="3dp" />
+            <solid android:color="@color/dye_spruce" />
+        </shape>
+    </item>
+    <item android:maxLevel="4">
+        <shape>
+            <size android:width="3dp" android:height="3dp" />
+            <solid android:color="@color/dye_woad" />
+        </shape>
+    </item>
+    <item android:maxLevel="5">
+        <shape>
+            <size android:width="3dp" android:height="3dp" />
+            <solid android:color="@color/dye_indigo" />
+        </shape>
+    </item>
+    <item android:maxLevel="6">
+        <shape>
+            <size android:width="3dp" android:height="3dp" />
+            <solid android:color="@color/dye_plum" />
+        </shape>
+    </item>
+    <item android:maxLevel="7">
+        <shape>
+            <size android:width="3dp" android:height="3dp" />
+            <solid android:color="@color/dye_rose" />
+        </shape>
+    </item>
+</level-list>

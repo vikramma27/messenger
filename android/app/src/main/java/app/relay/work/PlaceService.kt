@@ -51,8 +51,7 @@ class PlaceService : Service() {
 
     private fun on() = LocationManagerCompat.isLocationEnabled(getSystemService(LocationManager::class.java))
 
-    private fun note() = graph.notifier.base(Notifier.ONGOING, if (dark) "Your location is switched off" else "Sharing your location",
-        if (dark) "The others see where you were last. Switch location on to go on." else "Only with the chat you chose", shown = PUBLIC)
+    private fun note() = graph.notifier.place(dark)
         .setOngoing(true).setAutoCancel(false).addAction(R.drawable.ic_stop, "Stop", android.app.PendingIntent.getService(this, 0, Intent(this, PlaceService::class.java).setAction(STOP), android.app.PendingIntent.FLAG_IMMUTABLE)).build()
 
     private fun tell() = runCatching { getSystemService(android.app.NotificationManager::class.java).notify(Notifier.PLACE, note()) }
@@ -156,7 +155,7 @@ class PlaceService : Service() {
             all.forEach { stop(c, it, now) }
             shares.value = emptyMap()
             val n = c.graph.notifier
-            n.show("place-ended", n.base(Notifier.REMIND, "Sharing has stopped", "Android did not let the app go on sharing your location. Share it again from the chat.", shown = "Location sharing has stopped"))
+            n.show("place-ended", n.placeEnded())
         }
 
         private fun providers(m: LocationManager, all: Boolean = false) = (if (all) m.allProviders else m.getProviders(true)).filter { it != LocationManager.PASSIVE_PROVIDER }.let { x -> if ("fused" in x) listOf("fused") else x }

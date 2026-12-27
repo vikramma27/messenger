@@ -173,6 +173,23 @@ def end():
     """The call ends; the game stays."""
     on(1); e2e.front(A); tap('End the call'); time.sleep(4); pair('two-14-call-ended'); print('game after the call:', words()[:24])
     assert any('Homeward' in w or 'Game board' in w for w in words()), 'the table is gone with the call'
+def calling(f):
+    """A call as the notifications tell of it, on a phone that shows another app or lies there locked: scripts/device/shade.py."""
+    import shade; shade.phone = on
+    both(lambda n: [sh(f'pm grant {A} android.permission.{r}', ok=False) for r in ('RECORD_AUDIO', 'CAMERA', 'POST_NOTIFICATIONS')])
+    try: getattr(shade, f)()
+    finally: shade.lasts(0) # what comes down goes as soon as usual again
+def headsup(): calling('headsup')
+def panels(): calling('panels')
+def ended(): calling('ended')
+def onhold(): calling('onhold')
+def locked(): calling('locked')
+def msglooks(): calling('msglooks')
+def msgreply(): calling('msgreply')
+def msgread(): calling('msgread')
+def msgchats(): calling('msgchats')
+def msgphoto(): calling('msgphoto')
+def msghidden(): calling('msghidden')
 
 FILE, MOST = 'archive.zip', 250_000_000 # the largest one the app lets go: Straight.LARGEST
 def share_of(n):
