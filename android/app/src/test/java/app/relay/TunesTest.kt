@@ -138,6 +138,17 @@ class TunesTest {
         assertFalse("from Android 10 on no right to files is asked for", shadowOf(rule.activity).lastRequestedPermission?.requestedPermissions.orEmpty().any { it.endsWith("EXTERNAL_STORAGE") })
     }
 
+    /** The file breaks off while it is copied: no network has a part in that, and nothing of it stays among the sounds. */
+    @Test fun aTornFileOfOnesOwn() {
+        Robolectric.setupContentProvider(Papers::class.java, "papers"); Papers.all["Morning tune.wav"] = "audio/x-wav"; val u = android.net.Uri.parse("content://papers/Morning%20tune.wav"); var n = 0
+        shadowOf(app.contentResolver).registerInputStreamSupplier(u) { object : java.io.InputStream() { override fun read(): Int = if (n++ < 70_000) 1 else throw java.io.IOException("torn") } }
+        open(); rule.tap("A file of your own")
+        var i: Intent? = null
+        rule.holds("Android asks for the file") { i = shadowOf(rule.activity).nextStartedActivityForResult?.intent ?: i; i != null }
+        rule.runOnUiThread { shadowOf(rule.activity).receiveResult(i!!, Activity.RESULT_OK, Intent().setData(u)) }
+        rule.see("This file cannot be read."); assertEquals("nothing is left of it", names.size, Drawer.files.size); assertEquals("loom", e.settings.value.tone(Notifier.MESSAGES))
+    }
+
     private fun look(name: String, theme: Int) {
         rule.work { e.save { it.copy(theme = theme).withTone(Notifier.MESSAGES, uri(6)) } }
         rule.see("No threads yet"); rule.runOnUiThread { rule.activity.nav!!.go(Page.Sounds(Notifier.MESSAGES)) }
