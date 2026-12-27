@@ -128,7 +128,7 @@ class NineOwnTest {
         begin(friend = true); go(Page.Settings("delivery")); rule.see("Connected")
         if (tiny) { small("connection-on"); inSight("Test the connection") } else { both("connection-on", "This phone is connected to the service."); rule.tap("Test the connection"); rule.see(" ms"); rule.shot("nine-connection-tested") }
         relay.down(); rule.work { e.wanted.value = false; until("off") { e.online.value == Online.OFF } } // the service itself is gone, or they would leave another way
-        rule.work { repeat(2) { e.chats.send(other!!.id, "Lamp oil $it") } }; rule.see("Not connected")
+        rule.work { repeat(2) { e.chats.send(other!!.id, "Lamp oil $it") } }; rule.see("Not connected"); rule.gone("Test relay answered")
         if (tiny) small("connection-off") else both("connection-off", "2 messages wait at this end.")
         rule.runOnUiThread { e.online.value = Online.CONNECTING }; rule.see("Connecting"); rule.shot("nine-connection-$name-looks")
         go(Page.Settings("about")); if (tiny) { small("about", "The service sees"); to("It cannot read"); rule.shot("nine-about-small-end") } else both("about", "The service sees", "It cannot read")
@@ -145,7 +145,9 @@ class NineOwnTest {
         rule.write("Address", "${far.base()}/my%20files"); rule.write("User name", "local_user")
         rule.keyboard(if (tiny) 240 else 300); rule.write("Password", "not this one"); assertTrue("the field stands above the keyboard", rule.whole("Password")); rule.shot("nine-place-typed-${if (tiny) "small" else "light"}"); rule.keyboard(0)
         rule.tap("Test it"); rule.see("The name or the password is not right."); if (tiny) small("place-wrong") else both("place-wrong")
-        rule.write("Password", "word for the app"); far.room = 5_000_000; rule.tap("Test it"); rule.see("It works"); if (tiny) { small("place-works"); inSight("Use this cloud") } else both("place-works", "free there")
+        rule.write("Password", "word for the app"); far.room = 5_000_000
+        synchronized(far) { rule.tap("Test it"); rule.see("This phone asks at your cloud"); if (tiny) small("place-during") else both("place-during") } // so long the place gives no answer
+        rule.see("It works"); if (tiny) { small("place-works"); inSight("Use this cloud") } else both("place-works", "free there")
     }
     @Test fun aPlaceOfOnesOwn() = place(false)
     @Test @Config(qualifiers = "w320dp-h568dp-xhdpi", fontScale = 2f) fun aPlaceOfOnesOwnSmall() = place(true)
@@ -240,7 +242,7 @@ class NineOwnTest {
         begin(friend = true); val b = other!!.id
         rule.work { e.chats.schedule(b, e.now() + 40 * 60_000, "Lamp oil and two wicks"); e.chats.schedule(b, e.now() + 26 * 3_600_000, "Happy birthday! We come at five."); e.chats.schedule(me, e.now() + 9 * Engine.DAY, "Take the tent out of the cellar") }
         org.robolectric.shadows.ShadowAlarmManager.setCanScheduleExactAlarms(true)
-        go(Page.Waiting(null)); rule.see("Now"); if (tiny) rule.onAllNodes(hasScrollToNodeAction()).onLast().performScrollToNode(hasText("in 40 minutes", substring = true)); rule.see("Lamp oil and two wicks"); if (tiny) small("waiting", "in 40 minutes") else both("waiting", "Now", "in 40 minutes")
+        go(Page.Waiting(null)); rule.see("Now"); if (tiny) rule.onAllNodes(hasScrollToNodeAction()).onLast().performScrollToNode(hasText("in 40 minutes", substring = true)); rule.see("Lamp oil and two wicks"); if (tiny) { small("waiting", "in 40 minutes"); to("Change time"); rule.shot("nine-waiting-buttons-small"); sound("the buttons") } else both("waiting", "Now", "in 40 minutes")
     }
     @Test fun whatWaitsForItsTime() = waiting(false)
     @Test @Config(qualifiers = "w320dp-h568dp-xhdpi", fontScale = 2f) fun whatWaitsForItsTimeSmall() = waiting(true)

@@ -315,6 +315,8 @@ private fun DeliveryPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     var took by remember { mutableStateOf<Long?>(null) } // milliseconds, over and back
     var busy by remember { mutableStateOf(false) }
     val run = rememberErrand(busy && online == Online.ON)
+    // An answer from before says nothing about a connection that is gone.
+    LaunchedEffect(online) { if (online != Online.ON && took != null) { took = null; result = null } }
     Card {
         // Whole, dashed or torn: the thread between this phone and the service, and at this end what still waits.
         TwoEnds(when (online) { Online.ON -> Ends(knot = true); Online.CONNECTING -> Ends(dashed = true); Online.OFF -> Ends(gap = Gap.MIDDLE) }, "This phone", "The service",
@@ -408,13 +410,15 @@ private fun AboutPart() {
     val info by produceState<String?>(null) { value = runCatching { a.engine.net().info().let { "Version ${it.version}. It passes on files of up to ${size(c, it.maxBlob)}; larger ones go straight from phone to phone." } }.getOrNull() }
     Card {
         NameOnCloth(stringResource(R.string.app_name), "Version ${remember { c.packageManager.getPackageInfo(c.packageName, 0).let { "${it.versionName}, build ${androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(it)}" } }}")
+    }
+    SeesAndNot() // what most people come here for
+    Card {
         Item("The service", listOfNotNull("Always on, nobody has to run anything for it.", info).joinToString("\n"), R.drawable.ic_dns); Line()
         Item("Encryption", "Signal protocol with post-quantum key agreement (PQXDH) and a new key for every message. Files: AES-256-GCM. Calls: DTLS-SRTP with keys sent through the encrypted chat.", R.drawable.ic_key); Line()
         Item("Open-source parts", "Who wrote what this app is built from", R.drawable.ic_description) { parts = true }; Line()
         Item("What went wrong", "A record of errors without names or texts, to read and pass on", R.drawable.ic_error) { record = true }
     }
     if (record) EventRecord { record = false }
-    SeesAndNot()
     Say(RECORDABLE, Type.bodySmall, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
     if (parts) Sheet({ parts = false }, full = true, own = true) {
         Say("Open-source parts", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
@@ -452,8 +456,8 @@ private fun NameOnCloth(name: String, version: String) = Column(Modifier.fillMax
 @Composable
 private fun SeesAndNot() {
     val c = Ui.c
-    @Composable fun part(title: String, icon: Int, all: List<String>, sees: Boolean, m: Modifier) = Column(m.clip(Shape.l).background(c.surface).border(1.dp, c.line, Shape.l).padding(16.dp), Arrangement.spacedBy(8.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { Glyph(icon, tint = if (sees) c.text2 else Ui.dye.solid); Say(title, Type.titleSmall, Modifier.semantics { heading() }) }
+    @Composable fun part(title: String, icon: Int, all: List<String>, sees: Boolean, m: Modifier) = Column(m.clip(Shape.l).background(c.surface).border(1.dp, c.line, Shape.l).padding(horizontal = 14.dp, vertical = 16.dp), Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { Glyph(icon, size = 20.dp, tint = if (sees) c.text2 else Ui.dye.solid); Say(title, Type.titleSmall, Modifier.semantics { heading() }) }
         val ink = if (sees) c.text2 else Ui.dye.solid
         all.forEach { w -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             val line = lineHigh(Type.bodySmall)
