@@ -149,6 +149,7 @@ class NinePeopleTest {
         } }
         look(if (low) Theme.DARK else Theme.LIGHT); go(Page.Talk(id(0))); rule.see("27. "); rule.shot("nine-chat-${if (low) "small-" else ""}before")
         rule.mainClock.advanceTimeBy(1_500); both("chat", "Pinned")
+        for ((theme, scale) in looks) { look(theme, scale); assertTrue("name and state are whole in the bar at $scale", rule.uncut("Contact") && rule.uncut("Encrypted")) }
         rule.work { Walls.of(app).set(id(0), Wallcloth.KNOTS, null) }; both("chat-wall", "Pinned"); rule.work { Walls.of(app).clear(id(0)) }
         assertEquals(emptyList<String>(), rule.crooked())
     }
@@ -188,7 +189,7 @@ class NinePeopleTest {
     @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun pollsAndEventsOnTheSmallestPhone() = cards()
     /** The name in the bar is read whole, and with usual letters the bar is no higher for it: the arrow stands in its middle. */
     private fun bar(scale: Float) {
-        assertTrue("the name of the group is whole in the bar at $scale", rule.uncut("Kites over the lake"))
+        assertTrue("the name of the group is whole in the bar at $scale", rule.uncut("Kites over the lake") && rule.uncut("6 members"))
         val high = rule.onNode(hasContentDescription("Back")).fetchSemanticsNode().boundsInRoot.center.y * 2 / rule.activity.resources.displayMetrics.density
         if (scale == 1f) assertTrue("the bar is $high dp high", high <= 65f)
     }

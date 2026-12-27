@@ -474,7 +474,7 @@ private fun TalkBar(x: ChatItem, notes: Int, members: List<Contact>, me: String,
                 Text(x.shown, Modifier.heightIn(max = high), style = (if (width < 360) Type.titleSmall else Type.title).forText(x.shown).copy(lineHeight = if (tamil) 1.4.em else 1.2.em), maxLines = 2, overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(with(androidx.compose.ui.platform.LocalDensity.current) { 15.dp.toSp() }.let { if (it.value < 15f) it else 15.sp }, 19.sp, 0.5.sp))
                 Row(verticalAlignment = Alignment.CenterVertically) { // the small strand at the name, in the writer's dye
                     writing.firstOrNull()?.let { StrandMark(it, if (group) dyeOf(it.id).solid else Ui.dye.solid, Modifier.padding(end = 5.dp)) }
-                    Whole(if (cut) status.removeSuffix(" · Encrypted") else status, Type.caption.copy(lineHeight = 1.35.em), color = if (writing.isNotEmpty()) Ui.dye.solid else c.text2, least = if (cut) 0.5f else 0.8f, onCut = { cut = true }) // "45 notes · only on y…" with large text
+                    Whole(if (cut) status.removeSuffix(" · Encrypted") else status, Type.caption.copy(lineHeight = 1.35.em), color = if (writing.isNotEmpty()) Ui.dye.solid else c.text2, least = if (!cut && status.endsWith(" · Encrypted")) 0.8f else 0.5f /* rather without its end than tiny; what has no end to leave out gets smaller */, onCut = { cut = true }) // "45 notes · only on y…" with large text
                 }
             }
         }
