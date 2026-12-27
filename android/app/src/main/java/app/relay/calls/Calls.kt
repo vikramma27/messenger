@@ -408,7 +408,8 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         begin(c)
         outside.outgoing(c)
         if (!hidden(c)) return null
-        if (!send(c, people.map { it.first }, signal(c, "ring", people = people.map { it.first } + me.id), RING / 1000)) { end(c, CallEnd.FAILED, "No connection to the service"); return null }
+        // The ring may have arrived although the word of the service that it did was lost, as when somebody leaves the Wi-Fi just then: whoever rings or is in the call shows it.
+        if (!send(c, people.map { it.first }, signal(c, "ring", people = people.map { it.first } + me.id), RING / 1000) && c.stage == Stage.CALLING && c.seats.none { it.place == Place.RINGING || it.here }) { end(c, CallEnd.FAILED, "No connection to the service"); return null }
         alarm = scope.launch { delay(RING); if (c.stage == Stage.CALLING) { missed(c); end(c, CallEnd.UNANSWERED, "No answer") } else giveUpRinging(c) }
         return null
     }
@@ -492,7 +493,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         outside.answered(c)
         scope.launch {
             if (!hidden(c)) return@launch send(c, c.others.map { it.who }, signal(c, "hangup")).let {}
-            if (!send(c, asked.map { it.who }, signal(c, "accept"), sync = true)) return@launch end(c, CallEnd.FAILED, "No connection to the service")
+            if (!send(c, asked.map { it.who }, signal(c, "accept"), sync = true) && c.stage == Stage.JOINING && c.seats.none { it.wire != null }) return@launch end(c, CallEnd.FAILED, "No connection to the service") // with a connection it did arrive
             delay(30_000)
             if (c.stage == Stage.JOINING) {
                 val there = c.others.map { it.who }
