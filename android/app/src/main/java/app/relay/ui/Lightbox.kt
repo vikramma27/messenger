@@ -681,7 +681,7 @@ internal class Signs {
 
 /** Android's own three buttons stand in the middle of what scrolls away under them. There the page's own colour lies between: the words end at its edge. Not over the line for the finger, which nobody has to read. */
 @Composable
-internal fun androidx.compose.foundation.layout.BoxScope.Feet(signs: Signs) {
+internal fun androidx.compose.foundation.layout.BoxScope.ButtonGround(signs: Signs) {
     val ground = signs.feet.lastOrNull()?.ground ?: return
     val here = androidx.compose.ui.platform.LocalDensity.current; val bar = WindowInsets.navigationBars.getBottom(here)
     val high = if (android.os.Build.VERSION.SDK_INT < 29) bar else minOf(bar, WindowInsets.tappableElement.getBottom(here)) // older phones know no other bar than the one with buttons

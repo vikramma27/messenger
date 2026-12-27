@@ -667,7 +667,7 @@ internal val NoPadding = PaddingValues(0.dp)
 @Composable internal fun quiet() = remember { MutableInteractionSource() }
 internal fun border(c: Color) = BorderStroke(1.dp, c)
 
-/** Keeps clear of the gesture bar. What scrolls away under Android's own three buttons is covered there: see [Feet]. */
+/** Keeps clear of the gesture bar. What scrolls away under Android's own three buttons is covered there: see [ButtonGround]. */
 @Composable internal fun Modifier.safeBottom(): Modifier {
     val signs = LocalSigns.current ?: LocalHost.current?.signs; val ground = Ui.c.bg
     if (signs != null) androidx.compose.runtime.DisposableEffect(signs, ground) { val mine = Signs.Foot(ground); signs.feet += mine; onDispose { signs.feet -= mine } }
