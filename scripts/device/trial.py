@@ -35,17 +35,20 @@ def stuck():
     """What the app waits for when it says nothing any more: the threads that have to do with pictures and connections, as root."""
     adb('root', ok=False); time.sleep(4); pid = sh(f'pidof {B}', ok=False).split()
     if not pid: print('the app is gone'); return
-    now, keep = '', []
+    now, keep, n = '', [], 0
     for l in sh(f'debuggerd -b {pid[0]}', ok=False).splitlines():
-        if l.startswith('"'): now = l.split('"')[1]
-        elif ' pc ' in l and not re.search('Jit|Profile|Finalizer|Reference|HeapTask|Signal Catcher|binder|RenderThread|hwui|perfetto|ADB', now): keep.append(now + ': ' + l.split(' pc ')[1][17:190])
+        if l.startswith('"'): now, n = l.split('"')[1], 0
+        elif ' pc ' in l and 'libart.so' not in l and (n := n + 1) < 16 and not re.search('Jit|Profile|Finalizer|Reference|HeapTask|Signal Catcher|binder|RenderThread|hwui|perfetto|ADB', now): keep.append(now + ': ' + l.split(' pc ')[1][17:190])
     print('\n'.join('   ' + x for x in keep[:420]), flush=True)
     # The same from the side of Java, with who holds which lock.
-    sh(f'kill -3 {pid[0]}', ok=False); time.sleep(5)
-    said = sh('cat $(ls -t /data/anr/* | head -1)', ok=False); print('-- locks', flush=True)
+    sh(f'kill -3 {pid[0]}', ok=False); said, end = '', time.time() + 60
+    while 'DALVIK THREADS' not in said or '----- end' not in said: # it is written slowly while the phone is busy
+        time.sleep(3); said = sh('cat $(ls -t /data/anr/* | head -1)', ok=False)
+        if time.time() > end: break
+    print('-- locks', flush=True)
     for part in re.split(r'\n\n', said):
         if part.startswith('"') and re.search('waiting|locked|org.webrtc|app.relay|Blocked', part) and not re.match('"(Jit|Finalizer|Reference|HeapTask|Signal|binder|Render|Profile)', part):
-            print('\n'.join('   ' + l[:200] for l in part.splitlines() if not l.startswith('  |'))[:2600], flush=True)
+            print('\n'.join('   ' + l[:200] for l in part.splitlines() if not l.startswith('  |') and 'libart.so' not in l)[:2600], flush=True)
 
 def picture(raw, name):
     """The brightness the far end showed (as the try-out wrote it down), and the same as a picture to look at."""
