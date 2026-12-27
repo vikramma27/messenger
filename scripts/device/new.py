@@ -124,9 +124,14 @@ def yarn():
     album.push('tune'); album.attach('Audio'); album.file_of('Morning tune'); maybe('Send', 5); time.sleep(5); shot('yarn-song-sent')
     b = [n for n in nodes() if 'Play' in (n[1], n[2])]; assert b, words(); at(b[-1][3])
     for i in range(6): shot(f'yarn-song-{i}')
+def popups(on):
+    """With both accounts on one phone each message sent makes a notification for the other one come down. While it slides away Android's own window takes the touches of the whole screen
+    ("Touched window was removed: NotificationShade", 5 of 24 holds on Android 15): the app never sees them. Two people have two phones, so here nothing comes down."""
+    sh(f'settings put global heads_up_notifications_enabled {int(on)}'); time.sleep(1)
 def gestures():
     """What a finger does with a message, on one of the other and on an own one: held, the menu comes; pulled to the right it is answered, to the left it is sent on; half the way is nothing."""
     THEIRS, MINE = 'The boat leaves at nine', 'Then I come at eight'
+    popups(False)
     home(B); tap('Local User', exact=True); write('Message', THEIRS); tap('Send', exact=True); home(A); tap('Contact', exact=True); see(THEIRS, 30); write('Message', MINE); tap('Send', exact=True); time.sleep(2); e2e.hide()
     w = int(sh('wm size').split()[-1].split('x')[0]); dp = int(sh('wm density').split()[-1]) / 160
     def pull(text, by):
@@ -146,6 +151,7 @@ def gestures():
 def holds():
     """The same message held many times, each time as after sending: does the menu come every time, and how busy was the phone?"""
     THEIRS, MINE = 'The boat leaves at nine', 'Then I come at eight'; bad = []
+    popups(False)
     home(B); tap('Local User', exact=True); write('Message', THEIRS); tap('Send', exact=True); home(A); tap('Contact', exact=True); see(THEIRS, 30)
     for k in range(8):
         write('Message', f'{MINE}, {k}'); tap('Send', exact=True); time.sleep(2); e2e.hide(); b = see(THEIRS)[3]; x, y = (b[0] + b[2]) // 2, (b[1] + b[3]) // 2
