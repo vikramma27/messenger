@@ -1,5 +1,5 @@
 """What the app opens and shows is its own: a day and a time, the sounds of the phone, passing on, saving. On the installed app, after e2e:connect."""
-import os, time, zipfile
+import os, subprocess, time, zipfile
 import emu, e2e, album
 from album import hold, press
 from e2e import A, B, front, home
@@ -58,17 +58,36 @@ def sounds():
     b = rows[1][3]; sh(f'input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}'); time.sleep(.6); shot('sounds-playing'); time.sleep(1); use = [w for w in words() if w.startswith('Use ')]; assert use and use[-1] != 'Use this sound', words()
     tap(use[-1], exact=True); time.sleep(1.5); shot('sounds-used'); assert find(use[-1][4:]), words()
 
-def _playing():
-    """The files the player of the phone holds open at this moment, as Android itself tells it."""
-    said = sh("dumpsys media.player | grep -E '/(storage|mnt|data|system)/'; for p in $(pidof mediaserver); do su 0 ls -l /proc/$p/fd; done 2>/dev/null | grep -E ' -> /(storage|mnt|data|system)/'", ok=False)
-    return {l.split(' -> ')[-1].strip() for l in said.splitlines()}
-def _heard(folder, what, s):
-    """Whether the copy in this folder was played within so many seconds."""
-    end = time.time() + s; open_ = set()
-    while time.time() < end:
-        now = _playing(); open_ |= now; hit = [l for l in now if f'/{folder}/Morning tune' in l]
-        if hit: print(f'   {what} plays', hit, flush=True); return True
-    print(f'   {what}: not heard yet. The player had open:', sorted(open_), flush=True)
+LISTEN = """while true; do
+for p in $(pidof mediaserver media.extractor mediaextractor); do ls -l /proc/$p/fd; done 2>/dev/null | grep -E '[.](wav|ogg|mp3|apk)$' | sed 's/.* -> /open /'
+dumpsys audio 2>/dev/null | grep 'state:started'
+usleep 100000 || sleep 1
+done
+"""
+class _Ear:
+    """Listens on the phone itself, several times a second: which sound files its player holds open, and what Android says is playing. A file that another
+    app has opened is shown without the beginning of its path (/0/Ringtones/...): only its end counts."""
+    def __enter__(self):
+        adb('root', ok=False); time.sleep(3); adb('wait-for-device', ok=False); time.sleep(2); os.makedirs(album.MADE, exist_ok=True)
+        near = os.path.join(album.MADE, 'listen.sh'); open(near, 'w', newline='\n').write(LISTEN); adb('push', near, '/data/local/tmp/listen.sh')
+        self.file = os.path.join(album.MADE, 'heard.txt'); self.out = open(self.file, 'w')
+        self.p = subprocess.Popen([emu.SDK + 'platform-tools/adb' + emu.EXE, '-s', emu.SERIAL, 'shell', 'sh /data/local/tmp/listen.sh'], stdout=self.out, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL); return self
+    def __exit__(self, *_): self.p.kill(); self.p.wait(); self.out.close()
+    def now(self): return os.path.getsize(self.file)
+    def heard(self, end, what, since, s):
+        """Whether a file with this end was open in the player within so many seconds, and everything else that was."""
+        until = time.time() + s; hit = False
+        while time.time() < until and not hit:
+            time.sleep(.5)
+            with open(self.file, encoding='utf-8', errors='replace') as f: f.seek(since); all_ = sorted({l.strip()[:230] for l in f if l.strip()})
+            hit = any(l.startswith('open ') and end in l for l in all_)
+        time.sleep(1.5)
+        with open(self.file, encoding='utf-8', errors='replace') as f: f.seek(since); all_ = sorted({l.strip()[:230] for l in f if l.strip()})
+        print(f'   {what}: {"HEARD" if hit else "not heard"} {end}. The player had:', *all_[:14], sep='\n     ', flush=True); return hit
+def _alerts():
+    """What Android itself wrote down about the notifications of the app: with a sound or without."""
+    said = [l[-200:] for l in adb('logcat', '-d', '-b', 'events', ok=False).splitlines() if 'notification_alert' in l and f'|{A}|' in l][-6:]
+    print('   Android about the notifications (shaken, sounded, blinked):', *said, sep='\n     ', flush=True)
 def _fell():
     """Every app that crashed on this phone, Android's own too, with its reason."""
     said = [l[:260] for l in adb('logcat', '-d', '-b', 'crash', ok=False).splitlines() if l.strip()]; print('   what crashed on this phone:', len(said), 'lines', *said[:70], sep='\n     ', flush=True)
@@ -78,13 +97,15 @@ def _no():
     assert e2e.maybe('DENY', 8) or e2e.maybe('Deny', 3), words(); time.sleep(1.5)
 
 def ownsound():
-    try: _ownsound()
+    try:
+        with _Ear() as ear: _ownsound(ear)
     finally: _fell()
-def _ownsound():
+def _ownsound(ear):
     """Below Android 10: a file of one's own for calls and for messages. Android asks for access only at the touch, a no is told; after a new start of the app a message and a call really play the file."""
     assert _api() < 29; album.push('tune'); sent = open(os.path.join(album.MADE, album.THINGS['tune'][1]), 'rb').read()
     def sheet(kind): tap(kind, exact=True); time.sleep(1); e2e.down('Pick a sound'); tap('Pick a sound'); see('of this phone', 10); time.sleep(1.5)
     e2e.section(A, 'Notifications and sounds'); e2e.down('Loom'); tap('Loom', exact=True); time.sleep(1.5); sheet('Calls'); _stock(); shot('old-own-before')
+    at = ear.now(); tap('Andromeda', exact=True); assert ear.heard('/Andromeda.ogg', 'a sound of the phone, as a trial', at, 10), 'the listener is deaf: this says nothing about the app'
     tap('A file of your own', exact=True); time.sleep(2); shot('old-own-asked'); print('   Android asks:', words(), flush=True); _no()
     see('allow access to files when Android asks', 10); shot('old-own-no'); tap('Ask again', exact=True); time.sleep(2); tap('ask again'); time.sleep(.8); shot('old-own-asked-again'); _no()
     see('switch on Storage under Permissions', 10); shot('old-own-no-for-good'); tap('Open settings', exact=True); time.sleep(3); e2e.down('Permissions'); tap('Permissions', exact=True); time.sleep(2); tap('Storage', exact=True); time.sleep(1.5); shot('old-own-allowed'); back(); time.sleep(1); back(); time.sleep(2)
@@ -98,14 +119,16 @@ def _ownsound():
     sh(f'am force-stop {A}'); time.sleep(2); home(A); time.sleep(4); sh('input keyevent 3'); time.sleep(2) # everything from here on is the app started anew, and out of sight
     print('   what Android has for the messages:', sh("dumpsys notification --noredact | grep -oE \"mId='messages[^']*'|mSound=content://media/external[^, ]*\"", ok=False).split(), sh("dumpsys audio | grep -iE 'ringer mode|mode \\(ext'", ok=False).split('\n')[:3], flush=True)
     for p in (A, B): sh(f'pm grant {p} android.permission.RECORD_AUDIO', ok=False)
+    print('   how loud:', sh("dumpsys audio | grep -A3 -E 'STREAM_(RING|NOTIFICATION):'", ok=False), flush=True)
     for said in ('The kettle is on', 'The tea is ready'): # the first may still find the app on its way out of sight
-        home(B); tap('Local User', exact=True); see('Message', 15); emu.write('Message', said); e2e.hide(); tap('Send', exact=True); heard = _heard('Notifications', 'the message', 20)
-        if heard: break
+        home(B); tap('Local User', exact=True); see('Message', 15); emu.write('Message', said); e2e.hide(); at = ear.now(); tap('Send', exact=True); message = ear.heard('/Notifications/Morning tune', 'the message', at, 20); _alerts()
+        if message: break
         front(A); time.sleep(3); sh('input keyevent 3'); time.sleep(2)
-    sh('cmd statusbar expand-notifications'); time.sleep(1.5); shot('old-own-message'); sh('cmd statusbar collapse'); time.sleep(1); assert heard, 'the message did not play the chosen sound'
-    tap('Voice call'); heard = _heard('Ringtones', 'the call', 20); shot('old-own-call')
-    if not heard: front(A); heard = _heard('Ringtones', 'the call with the app in front', 15); shot('old-own-call-front')
-    e2e.callpage(B); e2e.press('End'); assert heard, 'the call did not ring with the chosen sound'
+    sh('cmd statusbar expand-notifications'); time.sleep(1.5); shot('old-own-message'); sh('cmd statusbar collapse'); time.sleep(1)
+    home(B); tap('Local User', exact=True); see('Message', 15); at = ear.now(); tap('Voice call'); call = ear.heard('/Ringtones/Morning tune', 'the call', at, 25); shot('old-own-call')
+    if not call: at = ear.now(); front(A); call = ear.heard('/Ringtones/Morning tune', 'the call with the app in front', at, 15); shot('old-own-call-front')
+    if not (message and call): print('   what the players wrote:', *[l[:230] for l in adb('logcat', '-d', '-t', '6000', ok=False).splitlines() if any(k in l for k in ('NotificationPlayer', 'RingtonePlayer', 'MediaPlayer', 'NotificationService', 'MediaProvider', 'MediaExtractor'))][-40:], sep='\n     ', flush=True)
+    e2e.callpage(B); e2e.press('End'); assert message and call, f'the chosen sound: for the message {message}, for the call {call}'
 
 def share():
     """A document and the invitation go to another app: ours is the question, Android's window stays shut."""
