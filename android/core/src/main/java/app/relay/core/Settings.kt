@@ -77,6 +77,7 @@ data class Settings(
     val atticMobile: Boolean = false, // also over mobile data
     val atticLast: Long = 0,
     val atticMail: String = "", // whose cloud it is, as the person sees it at Google
+    val atticPlace: String = "", // where the copy lies: empty for Google Drive, or what the person calls the place. How to get in there is no setting: see work/Ways.kt
     val atticError: String = "",
     val atticKeep: Int = Keep.ALL, // which photos and files lie there
     val atticFull: Boolean = false, // the person was told that the cloud is nearly full

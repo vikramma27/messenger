@@ -34,6 +34,8 @@ Gallery: photos and videos are chosen in the app itself, woven between threads, 
 
 Large look: a long page stands between the bars and comes to the width of the screen with two taps; pictures that move do so there, too; "Reply" answers a photo from there. The writing field says that a photo is answered, with its small picture.
 
+Another place for the copy: instead of Google Drive it can lie at Koofr, InfiniCLOUD or any cloud with an address for other apps (WebDAV). It is tried with a small file before it is used, encrypted like the other, and opened on a new phone with the same code of six digits.
+
 Repaired: an answer to a photo or video to be seen once carried its small picture along, and there it stayed. None is made any more, and those kept so far are taken away.
 
 Calls of two: when no direct way exists, a relay passes the encrypted call on. Two free ones, no card; the service hands out short-lived access.

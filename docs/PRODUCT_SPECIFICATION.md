@@ -19,7 +19,7 @@ A private messenger for people who know each other: family, friends, a club. Nob
 
 ## What it does
 
-**Joining.** Install, choose a name, a handle and a hand-drawn mark, done. The phone does a short proof of work in the background. A friend invitation (link or QR code) connects two people. Ways in: a new account, a backup file with the recovery key, the copy in the person's own Google Drive with its code of six digits, or a second phone. At most 2,000 accounts and 20 new ones per internet address and day.
+**Joining.** Install, choose a name, a handle and a hand-drawn mark, done. The phone does a short proof of work in the background. A friend invitation (link or QR code) connects two people. Ways in: a new account, a backup file with the recovery key, the copy in the person's own Google Drive, or in another cloud of theirs (WebDAV), with its code of six digits, or a second phone. At most 2,000 accounts and 20 new ones per internet address and day.
 
 **Chats.** One to one and groups up to 100 people. Text with *bold*, _slanted_, ~struck~ and `code`, quotes and lists; a sign that a voice message was played; words of one's own with a forward; polls with an end; leaving a group quietly; calling back from the chat; replies, reactions, editing (24 hours, earlier versions visible), deleting for yourself or for all, forwarding, mentions, pins, stars, search in all chats, drafts, folders, archive, mute, locked chats, disappearing messages, temporary groups, reminders, and messages scheduled for later (sent by the phone itself, so the phone must be on at that time; see ARCHITECTURE). Receipts, typing and "last seen" can each be switched off.
 
@@ -39,7 +39,7 @@ A private messenger for people who know each other: family, friends, a club. Nob
 
 **Sounds.** Eight voices made for the app (Loom, Wagtail, Bamboo, Rain, Pot, Tines, Glass, Hush), each with a sound for messages and a ringtone, chosen in a carousel whose instruments move with the sound. Messages, groups and calls each have their own choice: a voice, the phone's own sound or ringtone, any sound on the phone, or silence.
 
-**Safety.** App lock with the phone's own lock or a code of the app's own, fingerprint for both, blocked screenshots, private notifications, safety numbers, blocking, message requests, devices list, encrypted automatic backup with a recovery key, into a folder or the person's own Google Drive.
+**Safety.** App lock with the phone's own lock or a code of the app's own, fingerprint for both, blocked screenshots, private notifications, safety numbers, blocking, message requests, devices list, encrypted automatic backup with a recovery key, into a folder, the person's own Google Drive, or another cloud of theirs (WebDAV).
 
 **Comfort.** Light, dark and black; text size; less movement; tablets and foldables; TalkBack; bubbles that read well in Tamil and English.
 

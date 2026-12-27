@@ -125,8 +125,8 @@ open class Graph(val app: Application) {
     /** Google's wake-up signal; tests put a stand-in here. */
     open val pusher: Pusher by lazy { googlePush(app) }
     val delivery by lazy { Delivery(this) }
-    /** The copy in the person's own Google Drive; tests put a folder here. */
-    open val attics by lazy { Attics(app, googleGrant(app)) }
+    /** The copy in the person's own cloud; tests put a folder here. */
+    open val attics by lazy { Attics(app, googleGrant(app), secrets) }
     /** How many bytes recordings of calls take. They lie outside the files of the chats: the page about room only counts them. */
     @Volatile var recorded: suspend () -> Long = { 0L }
 
@@ -164,6 +164,8 @@ open class Graph(val app: Application) {
                 return@launch
             }
             lock.begin(e)
+            attics.place = { e.settings.value.atticPlace }
+            if (e.settings.value.atticPlace.isEmpty()) attics.clean()
             e.attic.shelf = { attics.shelf }
             state.value = State.Open(e)
             launch(Dispatchers.Main) { run(e) }

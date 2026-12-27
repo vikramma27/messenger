@@ -43,12 +43,14 @@ interface Shelf {
     suspend fun read(item: Item): Item? = item
     /** How full the place is, or null when it does not say. */
     suspend fun room(): Room? = null
+    /** What the person calls this place. Empty: their Google Drive. */
+    val place: String get() = ""
 }
 
-/** Why the person's own cloud did not take or give something. No connection is an ordinary [IOException]. */
-class ShelfTrouble(val why: Why, detail: String = "") : IOException("shelf ${why.name.lowercase()} $detail".trim()) {
-    /** ASK: the person has to allow it again. FULL: no room there. BUSY: later. GONE: this file is not there. */
-    enum class Why { ASK, FULL, BUSY, GONE }
+/** Why the person's own cloud ([place], see [Shelf.place]) did not take or give something. No connection is an ordinary [IOException]. */
+class ShelfTrouble(val why: Why, detail: String = "", val place: String = "") : IOException("shelf ${why.name.lowercase()} $detail".trim()) {
+    /** ASK: the person has to allow it again. FULL: no room there. BUSY: later. GONE: this file is not there. ODD: it answers, but not like such a place. */
+    enum class Why { ASK, FULL, BUSY, GONE, ODD }
 }
 
 /**
@@ -145,14 +147,26 @@ class Attic(private val e: Engine) {
         write(s, card, all)
         val old = state()
         keep(State(old?.names ?: randomBytes(32).b64(), lock.b64(), card, mark(key), listed = old == null || old.listed))
+        if (s.place != e.settings.value.atticPlace) e.tx { dropKvStarting(HAS) } // it says what lies at the place of before
         // Another phone of the person kept the copy until now. Some of what lies there may be nowhere else any more: this phone takes none of it away.
         if (before == null || before.who == card.who && before.device != me.device) found(all)
         // The copy of somebody else could never be opened again with this code: it only takes room.
         if (before != null && before.who != card.who) all.filter { it.name.startsWith(CHATS) || it.name.startsWith(FILE) }.forEach { s.drop(it.id) }
         there = null
-        e.save { it.copy(attic = true, atticError = "") }
+        e.save { it.copy(attic = true, atticError = "", atticPlace = s.place) }
         e.attempt { e.net().dropHalves(but = id) } // only now: before this moment the old code still had to open the old card
     }
+
+    /** The copy of this phone lies there already, and the code is known: it goes on there, after the person allowed it again or came back to a place of before. */
+    suspend fun goOn(s: Shelf): Unit = one.withLock {
+        check(known()) { "no copy" }
+        if (s.place != e.settings.value.atticPlace || e.tx { kvStarting(HAS) }.isEmpty()) { val all = s.list(); e.tx { dropKvStarting(HAS) }; found(all) }
+        missed()
+        e.save { it.copy(attic = true, atticError = "", atticPlace = s.place) }
+    }
+
+    /** This phone has no way to the place any more, and nothing lies only there: what it knew of it is forgotten. The names and the code stay, for whoever comes back. */
+    suspend fun forget(): Unit = one.withLock { e.tx { dropKvStarting(HAS) }; missed() }
 
     /**
      * Brings the copy up to date: the chats first, they are small; then the photos and files that are not there yet, the newest first.
@@ -160,7 +174,7 @@ class Attic(private val e: Engine) {
      */
     suspend fun save(s: Shelf, more: () -> Boolean = { true }): Boolean = one.withLock {
         val set = e.settings.value
-        if (!set.attic || e.signedOut.value > 0) return true
+        if (!set.attic || e.signedOut.value > 0 || s.place != set.atticPlace) return true // the last: the person has just chosen another place
         try {
             val done = bring(s, set, more)
             val dead = state()?.tries == 0
@@ -374,7 +388,7 @@ class Attic(private val e: Engine) {
                         val card = (c ?: st.card).copy(who = who(me), device = me.device)
                         keep(st.copy(card = card, listed = true))
                         found(all) // the old phone may still be in use, and rely on what lies there
-                        e.save { it.copy(attic = true, atticMedia = it.atticMedia, atticLast = i.name.removePrefix(CHATS).toLongOrNull() ?: 0, atticError = "") }
+                        e.save { it.copy(attic = true, atticPlace = s.place, atticMedia = it.atticMedia, atticLast = i.name.removePrefix(CHATS).toLongOrNull() ?: 0, atticError = "") }
                         e.attempt { write(s, card, all) }
                     }
                     return me
@@ -423,12 +437,16 @@ class Attic(private val e: Engine) {
         val me = e.need()
         val st = state()
         if (!e.settings.value.attic || st == null) throw NoCopy(OFF)
+        if (s.place != e.settings.value.atticPlace) throw NoCopy(OLD)
         if (st.tries == 0) throw NoCopy(CODE)
         val all = s.list()
         val card = card(s, all) ?: throw NoCopy(OLD)
         if (card != st.card || card.who != who(me) || card.device != me.device) throw NoCopy(MOVED)
         // The keys of the files stand in the chats: without a whole copy of those, locked with the present key, a file there opens nothing.
-        if (st.sealed != mark(e.account.recoveryKey() ?: throw NoCopy(OFF)) || st.print.isEmpty() || all.none { it.name == st.chats && it.print == st.print }) throw NoCopy(OLD)
+        if (st.sealed != mark(e.account.recoveryKey() ?: throw NoCopy(OFF)) || st.print.isEmpty()) throw NoCopy(OLD)
+        val chats = all.firstOrNull { it.name == st.chats && it.print == st.print } ?: throw NoCopy(OLD)
+        // Google works out the fingerprint each time the list is asked for. Another place may only remember what was read there once: it is asked like for each file.
+        if (s.place.isNotEmpty() && s.pin(chats.id)?.print != st.print) throw NoCopy(OLD)
         return work(Sure(s, st, Lying(all)))
     }
 

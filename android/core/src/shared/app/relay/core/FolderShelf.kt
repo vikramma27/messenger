@@ -4,7 +4,7 @@ import java.io.File
 import java.io.IOException
 
 /** A folder instead of a person's cloud. It can be full, away, or take the permission back, as the real one does. */
-class FolderShelf(val dir: File) : Shelf {
+class FolderShelf(val dir: File, override val place: String = "") : Shelf {
     init { dir.mkdirs() }
     /** What the next calls run into. */
     @Volatile var trouble: (() -> IOException)? = null
@@ -19,6 +19,9 @@ class FolderShelf(val dir: File) : Shelf {
     private var n = System.nanoTime()
     /** Whether this place says what the bytes there are, as Google does. */
     @Volatile var prints = true
+    /** The list says what was read once, whatever became of it since, as a place does that keeps no fingerprints. */
+    @Volatile var remembers = false
+    private val read = HashMap<String, String>()
     /** Runs before the place answers for one file: what happens there at that very moment. */
     @Volatile var asked: (String) -> Unit = {}
     /** What some phone relies on. */
@@ -28,7 +31,7 @@ class FolderShelf(val dir: File) : Shelf {
 
     private fun meet() { trouble?.let { throw it() } }
     // <number>_<name>: the same name may be there twice, as at Google
-    override suspend fun list(): List<Shelf.Item> { meet(); return synchronized(this) { dir.listFiles().orEmpty().sortedByDescending { it.name.substringBefore('_').toLong() }.map(::item) } }
+    override suspend fun list(): List<Shelf.Item> { meet(); return synchronized(this) { dir.listFiles().orEmpty().sortedByDescending { it.name.substringBefore('_').toLong() }.map(::item).map { i -> if (remembers) i.copy(print = read.getOrPut(i.id) { i.print }) else i } } }
     override suspend fun put(name: String, file: File, going: (Long) -> Unit): Shelf.Item {
         meet()
         if (breaksAfter == 0) throw breaks()

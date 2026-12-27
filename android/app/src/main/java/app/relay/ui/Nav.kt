@@ -157,7 +157,7 @@ class Acts(val graph: Graph, private val scope: CoroutineScope) {
                 else -> "The phone of ${engine.tx { contact(who) }?.shown ?: "somebody in this chat"} has it and sends it as soon as it can."
             })
             FileState.GONE -> say(if (f.once) "This can no longer be opened." else "No phone in this chat has this file any more.")
-            else -> engine.media.whyNow(f.id).let { why -> if (why == app.relay.core.LoadTrouble.FULL) say(notLoaded(why), "Free up space") { freeSpace(graph.app) } else say(notLoaded(why)) }
+            else -> engine.media.whyNow(f.id).let { why -> if (why == app.relay.core.LoadTrouble.FULL) say(notLoaded(why), "Free up space") { freeSpace(graph.app) } else say(notLoaded(why, engine.settings.value.atticPlace)) }
         }
         return false
     }
