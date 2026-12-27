@@ -32,6 +32,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -64,8 +65,10 @@ import app.relay.core.Everyone
 import app.relay.core.FileItem
 import app.relay.core.FileKind
 import app.relay.core.FileState
+import app.relay.core.MessageItem
 import app.relay.core.MessageKind
 import app.relay.core.Person2
+import kotlinx.coroutines.flow.map
 
 val TIMERS = listOf(0 to "Off", 3_600 to "1 hour", 86_400 to "1 day", 604_800 to "1 week", 2_592_000 to "30 days")
 
@@ -405,7 +408,11 @@ fun MessageInfoPage(guid: String) {
     val a = LocalActs.current
     val nav = LocalNav.current
     val c = LocalContext.current
-    val x by remember { a.dao.messageFlow(guid) }.collectAsStateWithLifecycle(null)
+    val now by remember { a.dao.messageFlow(guid).map { listOf(it) } }.collectAsStateWithLifecycle(null)
+    val last = remember { arrayOfNulls<MessageItem>(1) } // what stood here stays in sight while the page closes
+    val x = now?.single()?.also { last[0] = it } ?: last[0]
+    val gone = now != null && now!!.single() == null
+    LaunchedEffect(gone) { if (gone && nav.stack.lastOrNull() == Page.MessageInfo(guid)) { a.say(DELETED); nav.back() } }
     val receipts by remember { a.dao.receiptsFlow(guid) }.collectAsStateWithLifecycle(emptyList())
     val old by remember { a.dao.oldTextFlow(guid) }.collectAsStateWithLifecycle(emptyList())
     val everyone by remember { a.dao.everyoneFlow() }.collectAsStateWithLifecycle(emptyList())

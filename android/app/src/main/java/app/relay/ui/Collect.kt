@@ -178,7 +178,7 @@ fun ListPage(id: String) {
     Column(Modifier.fillMaxSize().imePadding()) {
         TopBar(list?.title.orEmpty(), { nav.back() }, note = list?.let { kindName(it.kind) + " · " + if (it.chat == me) "Only you" else "Shared with ${names[it.chat] ?: "a chat"}" }) {
             Menu(listOf(MenuItem("Rename", R.drawable.ic_edit) { rename = true }, MenuItem("Open the chat", R.drawable.ic_chat_bubble) { list?.let { nav.talk(it.chat) } },
-                MenuItem("Take out what is done", R.drawable.ic_check_circle) { val done = all.orEmpty().filter { it.done }; if (list != null) if (done.isNotEmpty()) a.run {
+                MenuItem("Take out what is done", R.drawable.ic_check_circle) { val done = all.orEmpty().filter { it.done }; if (list != null) if (done.isEmpty()) a.say("Nothing is done yet.") else a.run {
                     done.forEach { chats.putItem(list, it) { now -> now.copy(gone = true) } }
                     a.say("${plural(done.size, "thing")} taken out for everybody", "Undo") { a.run { done.forEach { chats.putItem(list, it) { now -> now.copy(gone = false) } } } }
                 } },
@@ -345,7 +345,9 @@ private fun ChatTicks(picked: Set<String>, most: Int, modifier: Modifier = Modif
             if (fits(NOTES)) item(self) { row(self, NOTES, me?.picture, false) }
             val recent = list.filter { open(it) && it.chat.id != self && fits(it.shown) }
             items(recent, { it.chat.id }) { x -> row(x.chat.id, x.shown, if (x.chat.kind == ChatKind.GROUP) x.chat.avatar else x.contact?.avatar, x.chat.kind == ChatKind.GROUP) }
-            items(friends.filter { f -> list.none { it.chat.id == f.id } && fits(f.shown) }, { it.id }) { f -> row(f.id, f.shown, f.avatar, false) }
+            val others = friends.filter { f -> list.none { it.chat.id == f.id } && fits(f.shown) }
+            items(others, { it.id }) { f -> row(f.id, f.shown, f.avatar, false) }
+            if (!fits(NOTES) && recent.isEmpty() && others.isEmpty()) item("nobody") { Say("No chat has this name.", Type.body, Modifier.padding(horizontal = 16.dp, vertical = 12.dp), color = Ui.c.text2) }
         }
     }
 }

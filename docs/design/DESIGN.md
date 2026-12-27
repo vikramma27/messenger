@@ -363,7 +363,7 @@ Five screens at most to start a conversation (B1, B4). No tutorial carousel (B2)
 **Link as a second device:** this device shows a QR and a 6-word code; the primary device scans it (Settings > Devices > Link a device) and both show the same 6 words to confirm; then "Copying your chats…" with progress, then O4.
 
 **Later moments:**
-- *Recovery key:* after the first conversation (not during joining), a card at the top of Chats: "Make a recovery key, so you can restore your chats on a new phone." The key screen says in bold: "No one from App name or your server will ever ask for this key." (B9). Copy and Save-to-file are offered; the screen uses `FLAG_SECURE`.
+- *Recovery key:* after the first conversation (not during joining), a card at the top of Chats: "Keep a copy of your chats", which leads to the page of the backup (the own cloud with a code, or a file with the recovery key). The key screen says in bold: "No one from App name or your server will ever ask for this key." (B9). Copy and Save-to-file are offered; the screen uses `FLAG_SECURE`.
 - *Microphone:* the first hold on the mic opens a pre-dialog ("To record voice notes. Nothing is recorded until you hold the button."), then the system dialog. Calls ask for microphone (and camera for video) on the first call.
 - *Location:* asked only from Attach > Location: "To share where you are, only in this chat, only when you send it." Live location duration choices are 15 min, 1 h and 8 h.
 - If a call arrives before lock-screen calls are allowed, a heads-up notification is used, and the next time the app opens a card says "You missed a call on the lock screen. Allow full-screen calls?"

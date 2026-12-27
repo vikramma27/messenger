@@ -192,8 +192,11 @@ fun EditGroupPage(chat: String) {
     var drop by rememberSaveable { mutableStateOf(false) }
     val natural = LocalLooks.current.dye(chat)
     var dye by rememberSaveable { androidx.compose.runtime.mutableIntStateOf(if (g.hue >= 0) g.hue else natural) }
+    var busy by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().imePadding()) {
-        TopBar("Edit group", { nav.back() }) { Button("Save", small = true, enabled = title.isNotBlank(), modifier = Modifier.padding(end = 12.dp)) { a.run { chats.editGroup(chat, title.trim(), about.trim(), picture, drop, if (g.hue < 0 && dye == natural) -1 else dye); nav.back() } } }
+        TopBar("Edit group", { nav.back() }) { Button("Save", small = true, enabled = title.isNotBlank(), busy = busy, modifier = Modifier.padding(end = 12.dp)) {
+            if (!busy) { busy = true; a.run { try { chats.editGroup(chat, title.trim(), about.trim(), picture, drop, if (g.hue < 0 && dye == natural) -1 else dye); nav.done(Page.EditGroup(chat)) } finally { busy = false } } }
+        } }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).safeBottom(), Arrangement.spacedBy(16.dp)) {
             PicturePick(chat, title, picture?.let { "${it.path}:${it.key}" } ?: if (drop) null else g.avatar, true, { picture = it; drop = false }, { picture = null; drop = true })
             Refused("group:$chat") // the service did not take the new picture: why, and try again

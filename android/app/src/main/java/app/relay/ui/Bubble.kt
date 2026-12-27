@@ -565,8 +565,9 @@ fun QuoteBlock(q: Quote, mine: Boolean, name: (String) -> String, modifier: Modi
 @Composable
 private fun LinkPiece(l: LinkCard, mine: Boolean) {
     val c = LocalContext.current
+    val a = LocalActs.current
     Column(Modifier.asCard().padding(start = 6.dp, end = 6.dp, top = 6.dp).fillMaxWidth().clip(Shape.quote).background(if (mine) Ui.c.onBubbleOut.copy(alpha = 0.12f) else Ui.c.surface.copy(alpha = 0.7f))
-        .clickable { if (l.url.startsWith("https://", true) || l.url.startsWith("http://", true)) runCatching { c.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(l.url))) } }.padding(10.dp)) { // a web page, nothing else
+        .clickable { if (l.url.startsWith("https://", true) || l.url.startsWith("http://", true)) if (runCatching { c.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(l.url))) }.isFailure) a.say("There is no browser on this phone.") }.padding(10.dp)) { // a web page, nothing else
         val sign = isSign(l) // a page's own sign stands beside the words; blown up to the width of the bubble it is only large
         if (!sign) LinkPicture(l, Modifier.padding(bottom = 8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {

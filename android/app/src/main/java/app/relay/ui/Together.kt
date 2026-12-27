@@ -350,7 +350,7 @@ fun NudgePage(chat: String, id: String?) {
             }
             Say("At", Type.label, color = Ui.c.text2)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                times.sorted().forEach { t -> Chip(minuteWords(c, t), true, R.drawable.ic_close) { if (times.size > 1) times = times - t } }
+                times.sorted().forEach { t -> Chip(minuteWords(c, t), true, R.drawable.ic_close) { if (times.size > 1) times = times - t else a.say("A reminder needs at least one time.") } }
                 if (times.size < app.relay.core.Together.MOST_TIMES) {
                     listOf("Morning" to 8 * 60, "Noon" to 12 * 60, "Evening" to 18 * 60, "Night" to 21 * 60).filter { it.second !in times }.forEach { (w, t) -> Chip("$w ${minuteWords(c, t)}", icon = R.drawable.ic_add) { times = (times + t).sorted() } }
                     Chip("Other time", icon = R.drawable.ic_schedule) {
