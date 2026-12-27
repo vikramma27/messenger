@@ -541,6 +541,30 @@ class CallTest {
         }
     }
 
+    /** Whoever can still touch "Answer" is in the call, also in the last seconds and when the word of it takes four seconds: the phone that is called stops ringing before its caller gives up. */
+    @Test fun whoeverCanStillAnswerIsInTheCall() {
+        val rang = mutableListOf<Int>()
+        for (after in listOf(30, 36, 39, 41, 43, 44)) {
+            a.ring(b.phone.id, false)
+            wait("after $after s: ringing") { b.call?.stage == Stage.ASKING && a.call?.seats?.first()?.place == Place.RINGING }
+            repeat(after) { tick(20, 1000) }
+            if (b.call?.stage == Stage.ASKING) {
+                rang += after
+                b.graph.outside.post = { to, x -> if (x.what == "accept") kotlinx.coroutines.delay(4_000); b.phone.e.express(to, x, null, 60, null) }
+                b.calls.answer(false)
+                pass("after $after s: answered", 25, 500) { a.call?.stage == Stage.ON && b.call?.stage == Stage.ON || a.call?.stage == Stage.OVER }
+                assertTrue("answered after $after s: A ${a.call?.stage} ${a.call?.note}, B ${b.call?.stage} ${b.call?.note}", a.call?.stage == Stage.ON && b.call?.stage == Stage.ON)
+                b.graph.outside.post = null
+                a.calls.hangUp()
+            } else pass("after $after s: given up", 12) { a.free() }
+            wait("after $after s: both free") { a.free() && b.free() }
+            pass("screens closed", 15) { a.call == null && b.call == null }
+        }
+        assertTrue("it rings for long enough: $rang", rang.containsAll(listOf(30, 36)))
+        wait("each call once in the history") { a.rows().size == 6 && b.rows().size == 6 }
+        assertEquals("who was not reached knows it", 6 - rang.size, b.rows().count { it.end == CallEnd.MISSED })
+    }
+
     /** "I hung up" and "no" are said again too: the other phone does not stay in a call that is over, nor ring somebody who has declined. */
     @Test fun theEndIsSaidAgainWhereItWasLost() {
         fun loses(who: Side, word: String) { var lost = 0; who.graph.outside.post = { to, x -> if (x.what == word && lost++ < 2) throw java.io.IOException("the network is gone"); who.phone.e.express(to, x, null, 60, null) } }
