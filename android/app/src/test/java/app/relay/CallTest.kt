@@ -1424,8 +1424,7 @@ class CallTest {
         c.studio.gate = kotlinx.coroutines.CompletableDeferred() // it says yes, and nothing more comes from it
         c.calls.answer(false)
         wait("C is on the way in") { b.call!!.seats.first { it.who == c.phone.id }.place == Place.JOINING }
-        c.phone.e.wanted.value = false
-        wait("C is off") { c.phone.e.online.value == app.relay.core.Online.OFF }
+        c.graph.scope.coroutineContext[kotlinx.coroutines.Job]!!.cancel(); c.phone.e.stop() // its battery is empty
         a.calls.hangUp()
         wait("A is gone") { b.call?.seats?.first { it.who == a.phone.id }?.place == Place.GONE || b.free() }
         pass("the call of B ends", 150) { b.free() }
