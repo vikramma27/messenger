@@ -172,7 +172,7 @@ class PhoneOutside internal constructor(private val graph: Graph, private val bo
      * nothing all the same, because its channel is a quiet one.
      */
     internal fun beside(c: Call, name: String, look: Look, public: Boolean): Notification {
-        val swap = page(CallActivity.SWAP)
+        val swap = page(CallActivity.SWAP, c)
         val b = begin(c, Notifier.ONGOING, name, look, public).says("Calling while you are in a call"); b.setGroup("second call")
         b.call(listOf(Press("Decline", tell(CallService.WAIT_DECLINE), Press.Kind.NO, R.drawable.ic_call_end), Press("Answer", swap, Press.Kind.YES, if (c.video) R.drawable.ic_videocam else R.drawable.ic_call_fill)))
             .setFullScreenIntent(page(""), false).setStyle(incoming(person(name, look), CallService.WAIT_DECLINE, swap))
@@ -199,6 +199,8 @@ class PhoneOutside internal constructor(private val graph: Graph, private val bo
     }
 
     override fun told(c: Call) = CallService.retell(graph, c)
+    override fun unmuted() { runCatching { if (audio.isMicrophoneMute) audio.isMicrophoneMute = false } }
+    override fun filmsUnseen() = virtual(Build.HARDWARE) && android.util.Log.isLoggable("unseen", android.util.Log.DEBUG)
 
     /** For the caller: somebody took it. For the receiver: they did. */
     override fun answered(c: Call) {
@@ -315,13 +317,15 @@ class PhoneOutside internal constructor(private val graph: Graph, private val bo
             try {
                 // Android gets a neutral address: the name is only used on this phone, for example by a car.
                 books.add(CallAttributesCompat(c.title, Uri.fromParts("relay", "call", null), if (c.mine) CallAttributesCompat.DIRECTION_OUTGOING else CallAttributesCompat.DIRECTION_INCOMING, type(c), CallAttributesCompat.SUPPORTS_SET_INACTIVE),
-                    { calls.answer(c.video) },
+                    // Said at a headset, a watch or in a car, without the page in sight: heard, and not filmed. A word that comes late means no other call.
+                    { if (calls.now.value === c && c.stage == Stage.ASKING) { val sees = calls.looked.value; calls.answer(c.video && sees, c.id); if (c.video && !sees) c.note = "You answered without your camera."
+                        if (app.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) c.denied = "microphone" } },
                     // Android ends an entry whose state stays the same for five seconds, some versions also while it only rings at the other end: nobody hung up then.
-                    { why -> android.util.Log.i("calls", "Android ended its entry: ${why.code}"); if (forgot(c, why.code)) lone = true else if (calls.now.value === c) calls.hangUp() }, { calls.hold(false) }, { calls.hold(true) }) {
+                    { why -> android.util.Log.i("calls", "Android ended its entry: ${why.code}"); if (forgot(c, why.code)) lone = true else if (calls.now.value === c) calls.hangUp() }, { if (calls.now.value === c) calls.hold(false) }, { if (calls.now.value === c) calls.hold(true) }) {
                     control = this
                     launch { availableEndpoints.collect { all -> ends = all; route.ways.value = all.mapNotNull(::way); if (c.video) route.prefer(true) } }
                     launch { currentCallEndpoint.collect { x -> route.now.value = way(x) } }
-                    launch { isMuted.collect { if (it != c.muted && calls.now.value === c && c.since > 0) calls.mute(it) } }
+                    launch { isMuted.collect { calls.hush(c, it) } }
                     route.pick = { w -> ends.find { it.identifier.toString() == w.id }?.let { e -> launch { requestEndpointChange(e) } } }
                     if (c.stage != Stage.ASKING && c.stage != Stage.CALLING) launch { talks(this@add, c) }
                 }
@@ -442,7 +446,8 @@ class PhoneOutside internal constructor(private val graph: Graph, private val bo
         }
     }
 
-    private fun page(act: String) = PendingIntent.getActivity(app, act.hashCode(), Calls.intent(app, act), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    /** [of]: the call the button belongs to. A yes to one call, pressed when it is over, must not answer the next one. */
+    private fun page(act: String, of: Call? = null) = PendingIntent.getActivity(app, act.hashCode(), Calls.intent(app, act, of?.id), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     private fun tell(act: String) = PendingIntent.getService(app, act.hashCode(), Intent(app, CallService::class.java).setAction(act), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     /** Without a face (the first note of a call, made before the database answers) it is the app's sign: Android would write a letter of its own. */
     private fun person(name: String, look: Look) = Person.Builder().setName(name.ifBlank { "Contact" }).setIcon(look.icon ?: IconCompat.createWithResource(app, R.mipmap.launcher_round)).setImportant(true).build()
@@ -468,8 +473,8 @@ class PhoneOutside internal constructor(private val graph: Graph, private val bo
         val b = begin(c, if (loud) Notifier.CALLS else Notifier.ONGOING, name, look, public)
             .says(if (asking) (if (c.video) "Incoming video call" else "Incoming voice call") else if (c.held) "On hold" else if (c.sharing) "Sharing your screen" else "Call in progress")
         b.setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE).setPriority(if (loud) NotificationCompat.PRIORITY_MAX else NotificationCompat.PRIORITY_LOW)
-        if (asking) b.call(listOf(Press("Decline", tell(CallService.DECLINE), Press.Kind.NO, R.drawable.ic_call_end), Press("Answer", page(CallActivity.ANSWER), Press.Kind.YES, if (c.video) R.drawable.ic_videocam else R.drawable.ic_call_fill)))
-            .setFullScreenIntent(page(""), loud).setStyle(incoming(who, CallService.DECLINE, page(CallActivity.ANSWER)).setIsVideo(c.video))
+        if (asking) b.call(listOf(Press("Decline", tell(CallService.DECLINE), Press.Kind.NO, R.drawable.ic_call_end), Press("Answer", page(CallActivity.ANSWER, c), Press.Kind.YES, if (c.video) R.drawable.ic_videocam else R.drawable.ic_call_fill)))
+            .setFullScreenIntent(page(""), loud).setStyle(incoming(who, CallService.DECLINE, page(CallActivity.ANSWER, c)).setIsVideo(c.video))
         else {
             val runs = c.answeredAt > 0 && !c.held
             // Coloured like the page of the call; Android allows that to the note of a running service only, and puts such a one at the top.
@@ -495,7 +500,7 @@ class CallService : Service() {
         val calls = (graph.state.value as? Graph.State.Open)?.let { graph.calls }
         when (i?.action) {
             DECLINE -> { calls?.decline(); if (!running) stopSelf(); return START_NOT_STICKY }
-            END -> calls?.hangUp(); MUTE -> calls?.run { now.value?.let { mute(!it.muted) } }
+            END -> calls?.hangUp(); MUTE -> calls?.mute(true); UNMUTE -> calls?.mute(false) // each does what it says: a second press of "Mute" opens nothing
             WAIT_DECLINE -> calls?.declineWaiting()
             STOP_SHARING -> calls?.share(null)
         }
@@ -529,7 +534,7 @@ class CallService : Service() {
     override fun onDestroy() { running = false; super.onDestroy() }
 
     companion object {
-        const val DECLINE = "decline"; const val END = "end"; const val MUTE = "mute"
+        const val DECLINE = "decline"; const val END = "end"; const val MUTE = "mute"; const val UNMUTE = "unmute"
         const val WAIT_DECLINE = "wait-decline"; const val STOP_SHARING = "stop-sharing"
         private var running = false
         private var asked = false // Android said yes to filming the screen, and the filming is about to begin

@@ -50,7 +50,8 @@ class CallActivity : ComponentActivity() {
     /** Android's own question before the screen is shared. */
     private val screen = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         val data = r.data
-        if (r.resultCode == RESULT_OK && data != null) CallService.share(this) { graph.calls.share(data) }
+        val of = shares; shares = null
+        if (r.resultCode == RESULT_OK && data != null && of != null) CallService.share(this) { graph.calls.share(data, of) }
     }
 
     override fun onCreate(state: Bundle?) {
@@ -118,25 +119,29 @@ class CallActivity : ComponentActivity() {
 
     private fun act(i: Intent?) {
         when (i?.action) {
-            ANSWER -> answer(graph.calls.now.value?.video == true)
-            SWAP -> graph.calls.endAndAnswer()
+            // A button of a call that is over, or was another one, answers nothing.
+            ANSWER -> graph.calls.now.value?.takeIf { c -> i?.data.let { it == null || it.schemeSpecificPart == c.id } }?.let { answer(it.video) }
+            SWAP -> graph.calls.endAndAnswer(i?.data?.schemeSpecificPart)
             // "Join" from the line at the top or from the notification: sit down, and the call goes on at the table
             TABLE -> graph.calls.now.value?.table?.takeIf { !it.mine }?.let { t -> lifecycleScope.launch { if (runCatching { graph.tables.join(t.room, t.secret) }.isSuccess) toTable(t.room) else graph.calls.now.value?.note = "The table is no longer open" } }
         }
-        i?.action = null
+        i?.action = null; i?.data = null
     }
 
     private fun has(p: String) = checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
 
     private fun answer(video: Boolean) {
         val need = listOfNotNull(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA.takeIf { video }, Manifest.permission.BLUETOOTH_CONNECT.takeIf { Build.VERSION.SDK_INT >= 31 }).filter { !has(it) }
-        if (need.isEmpty() || need.none { it == Manifest.permission.RECORD_AUDIO || it == Manifest.permission.CAMERA }) graph.calls.answer(video)
-        else { then = { val c = graph.calls.now.value; graph.calls.answer(video && has(Manifest.permission.CAMERA)); if (video && !has(Manifest.permission.CAMERA)) c?.denied = "camera" }; ask.launch(need.toTypedArray()) }
+        val c = graph.calls.now.value ?: return
+        // Android's question may stand longer than the call: the answer to it counts for this call only.
+        if (need.isEmpty() || need.none { it == Manifest.permission.RECORD_AUDIO || it == Manifest.permission.CAMERA }) graph.calls.answer(video, c.id)
+        else { then = { graph.calls.answer(video && has(Manifest.permission.CAMERA), c.id); if (video && !has(Manifest.permission.CAMERA)) c.denied = "camera" }; ask.launch(need.toTypedArray()) }
     }
 
     private fun camera(on: Boolean) {
-        if (!on || has(Manifest.permission.CAMERA)) graph.calls.camera(on)
-        else { then = { if (has(Manifest.permission.CAMERA)) { graph.calls.camera(true); CallService.refresh(this) } else graph.calls.now.value?.denied = "camera" }; ask.launch(arrayOf(Manifest.permission.CAMERA)) }
+        val c = graph.calls.now.value ?: return
+        if (!on || has(Manifest.permission.CAMERA)) graph.calls.camera(on, c.id)
+        else { then = { if (has(Manifest.permission.CAMERA)) { graph.calls.camera(true, c.id); CallService.refresh(this) } else c.denied = "camera" }; ask.launch(arrayOf(Manifest.permission.CAMERA)) }
         if (on) CallService.refresh(this)
     }
 
@@ -144,6 +149,7 @@ class CallActivity : ComponentActivity() {
     private fun shareScreen(on: Boolean) {
         if (!on) return graph.calls.share(null)
         if (!graph.calls.mayShare()) return
+        shares = graph.calls.now.value?.id
         runCatching { screen.launch(getSystemService(MediaProjectionManager::class.java).createScreenCaptureIntent()) }.onFailure { graph.calls.now.value?.note = "Your screen cannot be shared on this phone" }
     }
 
@@ -171,7 +177,10 @@ class CallActivity : ComponentActivity() {
     override fun onUserLeaveHint() { super.onUserLeaveHint(); if (Build.VERSION.SDK_INT < 31) shrink() }
     override fun onPictureInPictureModeChanged(on: Boolean, c: Configuration) { super.onPictureInPictureModeChanged(on, c); small = on; watched(!on) }
 
-    companion object { const val ANSWER = "answer"; const val SWAP = "swap"; const val TABLE = "table" }
+    companion object { const val ANSWER = "answer"; const val SWAP = "swap"; const val TABLE = "table"
+        /** The call for which Android was asked about the screen; here, because Android may build this page anew behind its question. */
+        private var shares: String? = null
+    }
 }
 
 /**
@@ -183,7 +192,7 @@ internal fun floats(c: Call) = c.stage != Stage.ASKING && c.stage != Stage.OVER 
 /** The small window of a video call over other apps, with "Mute" and "End" in it. [auto]: from Android 12 on it opens by itself when the app is left. */
 internal fun android.app.Activity.callWindow(c: Call, auto: Boolean): PictureInPictureParams {
     fun button(icon: Int, name: String, act: String) = RemoteAction(Icon.createWithResource(this, icon), name, name, PendingIntent.getService(this, act.hashCode(), Intent(this, CallService::class.java).setAction(act), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
-    val p = PictureInPictureParams.Builder().setAspectRatio(Rational(9, 16)).setActions(listOf(button(if (c.muted) R.drawable.ic_mic_off else R.drawable.ic_mic, if (c.muted) "Unmute" else "Mute", CallService.MUTE), button(R.drawable.ic_call_end, "End", CallService.END)))
+    val p = PictureInPictureParams.Builder().setAspectRatio(Rational(9, 16)).setActions(listOf(button(if (c.muted) R.drawable.ic_mic_off else R.drawable.ic_mic, if (c.muted) "Unmute" else "Mute", if (c.muted) CallService.UNMUTE else CallService.MUTE), button(R.drawable.ic_call_end, "End", CallService.END)))
     if (Build.VERSION.SDK_INT >= 31) p.setAutoEnterEnabled(auto).setSeamlessResizeEnabled(false)
     return p.build()
 }

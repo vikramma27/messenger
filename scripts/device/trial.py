@@ -131,6 +131,19 @@ def help():
         print(at, 'hears', who, 'at', h['pitch'], 'Hz in', h['loud'], 'of', h['of'], 'tenths of a second; the loudest other pitch:', rest, flush=True)
         assert h['loud'] >= 20, f'{at} hears next to nothing of {who}: {h}'
         assert h['share'][k] == 1 and rest < .01, f'{at} hears somebody else in the place of {who}: {h}'
+def leaks():
+    """What must never leave a phone, heard and seen at the other end of a real connection: a muted voice, a picture in a voice call, anything after hanging up."""
+    adb('logcat', '-c', ok=False); sh(f'am broadcast --receiver-foreground -n {B}/app.relay.calls.Trial --es leaks yes')
+    r = json.loads(until('result', 240)[len('result '):])
+    for k, v in r.items(): print('  ', k, json.dumps(v), flush=True)
+    assert 'broken' not in r, r['broken']
+    for k in ('speaks', 'again', 'both'): assert r[k]['loudest'] > 500, f'{k}: nothing is heard with the microphone open either, so this proves nothing'
+    for k in ('filmed', 'both'): assert r[k]['bright'] >= 5, f'{k}: nothing is seen with the camera on either, so this proves nothing'
+    for k in ('shut', 'muted', 'restart', 'anew', 'cut', 'late'): assert r[k]['parts'] > 100 and r[k]['loudest'] < 60, f'{k}: heard, {r[k]}'
+    for k in ('shut', 'speaks', 'muted', 'restart', 'anew', 'again', 'dark', 'quick', 'cut', 'late'): assert r[k]['bright'] == 0, f'{k}: seen, {r[k]}'
+    assert r['frames'] == 0, 'a voice call has made pictures'
+    assert r['packets_after'] == 0, 'something came after the line was closed'
+    assert r['stood'] == 0 and r['agreed'] > 0, 'hung up while both agreed: ' + str((r['stood'], r['agreed']))
 def film():
     """Is a picture from a decoder in software straight in a recording, also at the odd widths of a weak line? Without the app's setting it must tear, or this proves nothing."""
     adb('logcat', '-c', ok=False)

@@ -55,7 +55,6 @@ import org.webrtc.VideoTrack
 import org.webrtc.audio.JavaAudioDeviceModule
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 
 internal fun virtual(hardware: String) = hardware == "ranchu" || hardware == "goldfish"
 
@@ -147,7 +146,9 @@ class RtcStudio(private val app: Context, private val decoders: VideoDecoderFact
             .setSamplesReadyCallback { if (it.audioFormat == android.media.AudioFormat.ENCODING_PCM_16BIT) { meter.bytes(it.data, it.sampleRate, it.channelCount); tap(it.data, it.sampleRate, it.channelCount) } }.createAudioDeviceModule()
         ear.module = module
         factory = PeerConnectionFactory.builder().setAudioDeviceModule(module).setVideoEncoderFactory(Encoders()).setVideoDecoderFactory(decoders ?: DefaultVideoDecoderFactory(egl.eglBaseContext)).createPeerConnectionFactory()
-        voice = factory.createAudioTrack("voice", factory.createAudioSource(MediaConstraints()))
+        // Both begin shut: a voice goes out when the call says so ([mic]), never because something was forgotten.
+        module.setMicrophoneMute(true)
+        voice = factory.createAudioTrack("voice", factory.createAudioSource(MediaConstraints())).apply { setEnabled(false) }
         film = factory.createVideoSource(false)
         look = factory.createVideoTrack("look", film).apply { setEnabled(false) }
         opened = true
@@ -167,15 +168,28 @@ class RtcStudio(private val app: Context, private val decoders: VideoDecoderFact
         unheard(gone)
     }
 
-    override fun mic(on: Boolean) { if (opened && !closed) voice.setEnabled(on) }
+    /** Two locks: what the microphone brings is wiped where it comes in, and its track sends nothing. */
+    override fun mic(on: Boolean) {
+        if (!opened || closed) return
+        val goes = on && !over
+        runCatching { module.setMicrophoneMute(!goes) }
+        voice.setEnabled(goes)
+    }
+
+    /** Hung up: nothing goes out any more, whatever is still asked for. */
+    private var over = false
+    override fun cut() { over = true; if (!opened || closed) return; runCatching { mic(false) }; runCatching { dark() } }
+
+    /** No picture leaves this phone from here on. Closing the camera takes a while, longest when it is just opening: that comes after this. */
+    private fun dark() { look.setEnabled(false); self = null }
     override fun sound(on: Boolean) { listening = on; wires.forEach { it.sound(on) } }
 
     override fun camera(on: Boolean, front: Boolean): Boolean {
-        if (closed) return false
+        if (closed || on && over) return !on
         if (!opened) return true // it begins with the call, or stays off
-        if (!on) { stopLens(); look.setEnabled(false); self = null; return true }
-        if (lens != null && front == isFront) return true
-        stopLens()
+        if (!on) { dark(); stopLens(); return true }
+        if (lens != null && front == isFront) { look.setEnabled(true); self = look; return true }
+        dark(); stopLens()
         return try {
             val all = Camera2Enumerator(app)
             val name = all.deviceNames.firstOrNull { all.isFrontFacing(it) == front } ?: all.deviceNames.firstOrNull() ?: return false
@@ -197,7 +211,7 @@ class RtcStudio(private val app: Context, private val decoders: VideoDecoderFact
             look.setEnabled(true)
             self = look
             true
-        } catch (_: Exception) { stopLens(); false }
+        } catch (_: Exception) { dark(); stopLens(); false }
     }
 
     private fun capture(x: VideoCapturer) = if (thrifty) x.startCapture(640, 360, 15) else x.startCapture(1280, 720, 30)
@@ -220,10 +234,10 @@ class RtcStudio(private val app: Context, private val decoders: VideoDecoderFact
     }
 
     override fun screen(grant: Any?, stopped: () -> Unit): Boolean {
-        if (closed) return false
+        if (closed || over) return grant == null
         if (!opened) return grant == null
-        stopLens()
-        if (grant !is Intent) { look.setEnabled(false); self = null; return grant == null }
+        dark(); stopLens()
+        if (grant !is Intent) return grant == null
         return try {
             val h = SurfaceTextureHelper.create("screen", egl.eglBaseContext)
             var mine: VideoCapturer? = null
@@ -236,24 +250,25 @@ class RtcStudio(private val app: Context, private val decoders: VideoDecoderFact
             look.setEnabled(true)
             self = null // the own screen is not shown again inside itself
             true
-        } catch (_: Exception) { stopLens(); look.setEnabled(false); false }
+        } catch (_: Exception) { dark(); stopLens(); false }
     }
 
     private fun stopLens() {
-        runCatching { lens?.stopCapture() }; lens?.dispose(); lens = null
+        val l = lens; lens = null
+        if (l != null) { runCatching { l.stopCapture() }; runCatching { l.dispose() } }
         val s = screenCap; screenCap = null
-        if (s != null) { runCatching { s.stopCapture() }; s.dispose() }
-        helper?.dispose(); helper = null
+        if (s != null) { runCatching { s.stopCapture() }; runCatching { s.dispose() } }
+        val h = helper; helper = null; runCatching { h?.dispose() }
     }
 
     override fun close() {
         if (closed || !::look.isInitialized) return
+        cut()
         closed = true
         main.removeCallbacks(again)
-        self = null
-        wires.toList().forEach { it.close() }
+        wires.toList().forEach { w -> runCatching { w.close() } } // one that does not close keeps neither the camera nor the microphone
         stopLens()
-        look.dispose(); film.dispose(); voice.dispose(); factory.dispose(); module.release()
+        for (last in listOf(look::dispose, film::dispose, voice::dispose, factory::dispose, module::release)) runCatching { last() }
     }
 
     companion object {
@@ -402,11 +417,23 @@ private class RtcWire(private val factory: PeerConnectionFactory, voice: AudioTr
         return mine["candidateType"] == "relay" && (mine["url"] as? String)?.let { host(it) in narrow } != false
     }
 
-    private suspend fun make(block: (SdpObserver) -> Unit): SessionDescription = suspendCancellableCoroutine { k ->
-        block(object : SdpObserver { override fun onCreateSuccess(d: SessionDescription) = k.resume(d); override fun onCreateFailure(s: String?) = k.resumeWithException(IllegalStateException("sdp")); override fun onSetSuccess() = Unit; override fun onSetFailure(s: String?) = Unit })
+    /**
+     * What is being agreed on. Somebody may hang up in the middle of it: a connection that is gone never answers, whoever waited for it would hold up every
+     * later call, and one more question to it would end the app. So [close] ends the waiting with null, and nothing more is asked.
+     */
+    private val waits = java.util.concurrent.ConcurrentHashMap.newKeySet<() -> Unit>()
+    private suspend fun <T : Any> agree(block: (kotlinx.coroutines.CompletableDeferred<T?>) -> Unit): T? {
+        if (closed) return null
+        val d = kotlinx.coroutines.CompletableDeferred<T?>()
+        val enough: () -> Unit = { d.complete(null) }
+        waits += enough
+        try { block(d); return d.await().takeIf { !closed } } finally { waits -= enough }
     }
-    private suspend fun set(block: (SdpObserver) -> Unit): Unit = suspendCancellableCoroutine { k ->
-        block(object : SdpObserver { override fun onSetSuccess() = k.resume(Unit); override fun onSetFailure(s: String?) = k.resumeWithException(IllegalStateException("sdp")); override fun onCreateSuccess(d: SessionDescription) = Unit; override fun onCreateFailure(s: String?) = Unit })
+    private suspend fun make(block: (SdpObserver) -> Unit): SessionDescription? = agree { k ->
+        block(object : SdpObserver { override fun onCreateSuccess(d: SessionDescription) { k.complete(d) }; override fun onCreateFailure(s: String?) { k.completeExceptionally(IllegalStateException("sdp")) }; override fun onSetSuccess() = Unit; override fun onSetFailure(s: String?) = Unit })
+    }
+    private suspend fun set(block: (SdpObserver) -> Unit): Unit? = agree { k ->
+        block(object : SdpObserver { override fun onSetSuccess() { k.complete(Unit) }; override fun onSetFailure(s: String?) { k.completeExceptionally(IllegalStateException("sdp")) }; override fun onCreateSuccess(d: SessionDescription) = Unit; override fun onCreateFailure(s: String?) = Unit })
     }
 
     /** With several people all connections speak the same kind of picture, so that one encoder serves them; the answer follows the offer. */
@@ -416,25 +443,26 @@ private class RtcWire(private val factory: PeerConnectionFactory, voice: AudioTr
         if (first.isNotEmpty()) pc.transceivers.filter { it.mediaType == MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO }.forEach { it.setCodecPreferences(first + (all - first.toSet())) }
     }.onFailure { Log.w("calls", "order of pictures: ${it.javaClass.simpleName}") }
 
-    override suspend fun offer(restart: Boolean): String {
+    override suspend fun offer(restart: Boolean): String? {
+        if (closed) return null
         if (many()) prefer()
-        val d = make { pc.createOffer(it, MediaConstraints().apply { if (restart) mandatory.add(MediaConstraints.KeyValuePair("IceRestart", "true")) }) }
-        set { pc.setLocalDescription(it, d) }
+        val d = make { pc.createOffer(it, MediaConstraints().apply { if (restart) mandatory.add(MediaConstraints.KeyValuePair("IceRestart", "true")) }) } ?: return null
+        set { pc.setLocalDescription(it, d) } ?: return null
         return d.description
     }
 
-    override suspend fun answer(offer: String): String {
+    override suspend fun answer(offer: String): String? {
         described = false
-        set { pc.setRemoteDescription(it, SessionDescription(SessionDescription.Type.OFFER, if (many()) sparse(offer) else offer)) }
+        set { pc.setRemoteDescription(it, SessionDescription(SessionDescription.Type.OFFER, if (many()) sparse(offer) else offer)) } ?: return null
         flush()
-        val d = make { pc.createAnswer(it, MediaConstraints()) }
-        set { pc.setLocalDescription(it, d) }
+        val d = make { pc.createAnswer(it, MediaConstraints()) } ?: return null
+        set { pc.setLocalDescription(it, d) } ?: return null
         return d.description
     }
 
     override suspend fun accept(answer: String) {
-        if (pc.signalingState() != PeerConnection.SignalingState.HAVE_LOCAL_OFFER) return
-        set { pc.setRemoteDescription(it, SessionDescription(SessionDescription.Type.ANSWER, if (many()) sparse(answer) else answer)) }
+        if (closed || pc.signalingState() != PeerConnection.SignalingState.HAVE_LOCAL_OFFER) return
+        set { pc.setRemoteDescription(it, SessionDescription(SessionDescription.Type.ANSWER, if (many()) sparse(answer) else answer)) } ?: return
         flush()
     }
 
@@ -546,7 +574,7 @@ private class RtcWire(private val factory: PeerConnectionFactory, voice: AudioTr
         return Reach((x.members["fractionLost"] as Number).toDouble(), (x.members["roundTripTime"] as? Number)?.toDouble() ?: 0.0, pair?.toInt() ?: 0, most)
     }
 
-    override fun close() { if (closed) return; synchronized(asking) { closed = true }; onClose(this); runCatching { heard?.removeSink(meter); heard?.removeSink(sound) }; synchronized(gate) { flows = false; runCatching { line?.unregisterObserver(); line?.dispose() } }; pc.dispose() }
+    override fun close() { if (closed) return; synchronized(asking) { closed = true }; onClose(this); waits.toList().forEach { it() }; runCatching { heard?.removeSink(meter); heard?.removeSink(sound) }; synchronized(gate) { flows = false; runCatching { line?.unregisterObserver(); line?.dispose() } }; pc.dispose() }
 }
 
 /**

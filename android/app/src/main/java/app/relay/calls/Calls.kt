@@ -115,7 +115,11 @@ class Call(val id: String, val chat: String, val group: Boolean, val mine: Boole
     var camera by mutableStateOf(false)
     var front by mutableStateOf(true)
     var muted by mutableStateOf(false)
+    /** Android or a headset has muted it, not the person in the app: only that may be lifted from there. */
+    internal var hushed = false
     var held by mutableStateOf(false)
+    /** The one rule for this phone's voice: it goes out while the call runs and is neither muted nor on hold. Nothing else opens the microphone. */
+    internal val speaks get() = !muted && !held && stage != Stage.OVER && stage != Stage.ASKING
     /** This phone's own voice, as its microphone hears it. */
     val voice = Voice()
     /** Somebody else is heard right now: their sound from the loudspeaker must not pass for one's own voice. */
@@ -257,6 +261,8 @@ interface Studio {
     var own: (Float) -> Unit
     /** The own voice itself as 16-bit samples, with their rate and channels, on the thread of the sound: only for a recording on this phone. */
     var tap: (ByteArray, Int, Int) -> Unit get() = { _, _, _ -> }; set(_) {}
+    /** From this moment on nothing goes out any more, whatever is still asked for. It is quick; [close] may take its time after it. */
+    fun cut()
     fun close()
 }
 
@@ -276,8 +282,9 @@ interface Wire {
     }
     /** [reach]: how what this phone sends gets there; null while there is nothing new. [small]: whether it goes over the small relay; null: there is none, or no way yet. [passed]: a third phone of the call passes it on; null: not known yet. [poor]: their picture stutters here. */
     class Health(val level: Float, val weak: Boolean, val reach: Reach? = null, val small: Boolean? = null, val passed: Boolean? = false, val poor: Boolean? = null)
-    suspend fun offer(restart: Boolean): String
-    suspend fun answer(offer: String): String
+    /** Null when the connection was closed meanwhile, as when somebody hangs up right after answering: then there is nothing more to agree on. */
+    suspend fun offer(restart: Boolean): String?
+    suspend fun answer(offer: String): String?
     suspend fun accept(answer: String)
     fun add(x: Ice)
     /** Null when it does not say: an answer may never come while a connection closes. */
@@ -331,6 +338,10 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         fun told(c: Call) {}
         /** Something was written during the call: a small sound where the call is heard, also at the ear. */
         fun wrote() {}
+        /** The person has lifted their own "Mute": a microphone that Android itself keeps shut would leave them unheard without a word. */
+        fun unmuted() {}
+        /** Both apps of a test lie on one virtual phone, where only one can be on the screen: then the other one films all the same. Never on a real phone. */
+        fun filmsUnseen(): Boolean = false
         /** The battery has enough for others too: it charges, or is not low, and Android does not save. */
         fun strong(): Boolean = true
         /** Another phone that passes on between two, and is asked to: the part of it for this call. */
@@ -369,7 +380,28 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         scope.launch { e.events.collect { if (it is Event.Call) try { take(it) } catch (x: CancellationException) { throw x } catch (x: Exception) { Log.w("calls", "signal ${it.signal.what}: ${x.javaClass.simpleName}"); app.relay.core.Diary.note(app.relay.core.Diary.Kind.CALL_FAILED, x) } } }
         scope.launch { e.online.collectLatest { if (it == app.relay.core.Online.ON) now.value?.seats?.filter { s -> s.place == Place.LOST }?.forEach(::mend) } }
         scope.launch { closeOpen() }
+        // Whoever is blocked in the middle of a call hears and sees nothing more, also when it was done on another phone of this person.
+        scope.launch { e.dao.bondFlow(Bond.BLOCKED).collect { all -> now.value?.let { c -> if (c.stage != Stage.OVER && !c.many && all.any { it.id == c.chat }) hangUp() } } }
+        // Signed out from another phone: this one leaves the call at once.
+        scope.launch { e.me.collect { if (it == null && waiting.value != null) stopWaiting(); if (it == null) now.value?.let { c -> end(c, if (c.answeredAt > 0) CallEnd.DONE else CallEnd.UNANSWERED, "") } } }
+        var seen = false
+        scope.launch { graph.visible.collect { val left = seen && !it; seen = it; if (left) rest() } }
     }
+
+    /**
+     * The app has left the screen, its small window too, or the screen went dark: nobody is filmed who does not see the call. The voices go on, and so does
+     * a shared screen, which is there for other apps. The camera comes back with the page of the call ([wake]).
+     */
+    private fun rest() {
+        val c = now.value?.takeIf { it.camera && it.stage != Stage.OVER } ?: return
+        if (outside.filmsUnseen()) return
+        camera(false)
+        c.wanted = true
+        c.note = RESTING
+    }
+
+    /** The call a touch, a question of Android or a word from outside was meant for: the one that runs now, unless it was another one ([of]). */
+    private fun running(of: String?) = now.value?.takeIf { it.stage != Stage.OVER && it.stage != Stage.ASKING && (of == null || it.id == of) }
 
     /** The app was killed during a call: the history keeps it, and the other phone hears at once that it is over. */
     private suspend fun closeOpen() = runCatching {
@@ -506,8 +538,9 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
     /** Nobody waits for them any more, but a ring that reached their phone at the last moment may still go on there: they hear too that this phone has left. */
     private fun perhaps(c: Call) = c.seats.filter { it.place == Place.GONE && it.given > 0 && SystemClock.elapsedRealtime() - it.given < RING + 10_000 }.map { it.who }
 
-    fun answer(video: Boolean) {
-        val c = now.value?.takeIf { it.stage == Stage.ASKING } ?: return
+    /** [of]: the call that rang when the person said yes; a yes that comes late answers no other. */
+    fun answer(video: Boolean, of: String? = null) {
+        val c = now.value?.takeIf { it.stage == Stage.ASKING && (of == null || it.id == of) } ?: return
         c.stage = Stage.JOINING
         val asked = c.seats.filter { it.place != Place.GONE }
         c.camera = video && asked.size < c.films
@@ -566,8 +599,8 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
     }
 
     /** Ends the running call and answers the second one. */
-    fun endAndAnswer() {
-        val w = waiting.value ?: return
+    fun endAndAnswer(of: String? = null) {
+        val w = waiting.value?.takeIf { of == null || it.id == of } ?: return
         stopWaiting()
         now.value?.takeIf { it.stage != Stage.OVER }?.let(::leaveCall)
         now.value = w
@@ -582,26 +615,56 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
     /** Takes the "call ended" page away. */
     fun close() { if (now.value?.stage == Stage.OVER) now.value = null }
 
-    fun mute(on: Boolean) { val c = now.value ?: return; c.muted = on; if (on) c.voice.rest(); room?.mic(!on && !c.held); tell(c) }
+    fun mute(on: Boolean, of: String? = null) {
+        val c = running(of) ?: return
+        c.muted = on; c.hushed = false
+        gate(c)
+        if (on) c.voice.rest() else outside.unmuted()
+        tell(c)
+    }
+
+    /** The one place that opens and shuts the microphone. */
+    private fun gate(c: Call) { if (now.value === c) room?.mic(c.speaks) }
+
+    /**
+     * What Android says of the microphone of [c], as from the button of a headset. Its "muted" always counts. Its "not muted" also comes by itself, when only
+     * the headset changed: so it lifts nothing but what came from there, and nothing while the call is on hold.
+     */
+    fun hush(c: Call, on: Boolean) {
+        if (now.value !== c || c.stage == Stage.OVER || c.muted == on || !on && (!c.hushed || c.held)) return
+        c.muted = on; c.hushed = on
+        gate(c)
+        if (on) c.voice.rest()
+        if (c.stage != Stage.ASKING) tell(c)
+    }
+
     /** On hold nothing goes to the others: no sound, no picture, no screen. The camera comes back with the call. */
     fun hold(on: Boolean) {
-        val c = now.value ?: return
+        val c = now.value?.takeIf { it.stage != Stage.OVER } ?: return
         if (c.held == on) return
-        c.held = on; if (on) { c.voice.rest(); c.seats.forEach { it.voice.rest() } }; room?.mic(!on && !c.muted); room?.sound(!on); graph.tape.look(c)
-        outside.told(c)
+        c.held = on
+        gate(c)
+        room?.sound(!on)
         if (on) {
             c.filmed = c.camera || c.filmless && c.filmed
             if (c.camera) { room?.camera(false, c.front); c.camera = false }
             if (c.sharing) { share(null); c.note = "Your screen is no longer shared: the call is on hold." }
-        } else if (c.filmed) { c.filmed = false; return camera(true) }
+            c.voice.rest(); c.seats.forEach { it.voice.rest() }
+        }
+        graph.tape.look(c)
+        outside.told(c)
+        if (!on && c.filmed) { c.filmed = false; if (back()) return camera(true); c.wanted = true }
         tell(c)
     }
+    /** Somebody looks at the call: a camera that rested may film again. Else it waits for the page ([wake]) and films no pocket. */
+    private fun back() = watched || now.value?.atTable != null
     /** Back from hold, after an ordinary call of the phone. */
     fun resume() { val c = now.value?.takeIf { it.held } ?: return; outside.resume(c) { hold(false) } }
-    fun camera(on: Boolean) {
-        val c = now.value ?: return
+    fun camera(on: Boolean, of: String? = null) {
+        val c = running(of) ?: return
         if (on && c.sharing) share(null)
         c.wanted = false
+        if (!on) c.filmed = false // "off" is the last word, also for a camera that only waited
         if (c.held) { c.filmed = on; c.note = if (on) "The camera starts when the call goes on." else ""; return }
         crowd(c)
         if (on && c.filmless) { c.filmed = !c.filmed; c.note = if (c.filmed) later(c) else ""; tell(c); return }
@@ -616,15 +679,16 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
 
     /** False, and the page says why, when no screen can be shared now: asked before Android asks its own question. */
     fun mayShare(): Boolean {
-        val c = now.value ?: return false
+        val c = running(null) ?: return false
+        if (c.held) { c.note = "The call is on hold. You can share your screen when it goes on."; return false }
         crowd(c)
         if (c.filmless) c.note = if (c.offWifi) SHARE_ON_WIFI else if (c.reserve) SHARE_LATER else tooMany("Sharing", c.films, c.old)
         return !c.filmless
     }
 
     /** Shares the screen with Android's answer to its question, or stops with null. */
-    fun share(grant: Any?) {
-        val c = now.value?.takeIf { it.stage != Stage.OVER } ?: return
+    fun share(grant: Any?, of: String? = null) {
+        val c = running(of) ?: return
         if (grant == null) {
             if (!c.sharing) return
             room?.screen(null) {}
@@ -643,9 +707,17 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
     }
 
     /** The page is in front again: a camera that was refused in the background gets a second try. */
-    fun wake() { if (now.value?.takeIf { it.wanted && it.stage == Stage.ON } != null) camera(true) }
+    fun wake() { if (running(null)?.wanted == true) camera(true) }
 
-    fun flip() { val c = now.value ?: return; c.front = !c.front; room?.camera(c.camera, c.front) }
+    /** The other camera. When it cannot be had there is no picture at all, and nobody is told that there is one. */
+    fun flip() {
+        val c = running(null) ?: return
+        c.front = !c.front
+        if (!c.camera || room?.camera(true, c.front) != false) return
+        c.camera = false
+        c.note = TAKEN
+        tell(c)
+    }
     private fun tell(c: Call) = scope.launch {
         val (without, with) = c.others.partition { it.unsent }
         send(c, with.map { it.who }, signal(c, "state"))
@@ -710,7 +782,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
             if (!c.filmed || c.held) return
             c.filmed = false
             // Nobody looks at the page: the camera waits until somebody does.
-            if (watched || c.atTable != null) { camera(true); CallService.refresh(graph.app) } else c.wanted = true
+            if (back()) { camera(true); CallService.refresh(graph.app) } else c.wanted = true
         }
     }
 
@@ -787,19 +859,23 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
     }
     /**
      * The call is over: its [lines] close. If phones passed on for each other, they hear a goodbye over these lines first, which takes a
-     * quarter of a second at most; nobody hears this phone meanwhile. Without that, and always between two, they close at once.
+     * quarter of a second at most; nobody hears or sees this phone meanwhile ([Studio.cut]). Without that, and always between two, they close at once.
      */
     private fun shut(lines: List<Pair<String, Wire>>, r: Studio?, o: Job?) {
         val p = passage
         passing?.cancel(); passing = null; able = false
-        if (p == null) lines.forEach { it.second.close() } else { road?.last = lines.toMap(); r?.mic(false) }
+        fun all() = lines.forEach { (_, w) -> closed(w) }
+        if (p == null) all() else road?.last = lines.toMap()
         passage = null; road = null
         if (p == null && r == null) return
         scope.launch {
-            if (p != null) try { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { p.close() } } } finally { lines.forEach { it.second.close() } }
+            if (p != null) try { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { p.close() } } } finally { all() }
             o?.join(); r?.close()
         }
     }
+
+    /** One line that does not close, as on a phone without room, keeps nothing else of the call open. */
+    private fun closed(w: Wire) { runCatching { w.close() }.onFailure { app.relay.core.Diary.note(app.relay.core.Diary.Kind.CALL_FAILED, it) } }
 
     /** How large a picture they get: by the number of people, and no larger than what fits through a third phone if that is how they are reached. */
     private fun portion(c: Call, s: Seat) { s.wire?.share(if (s.through.isEmpty()) c.others.size else maxOf(c.others.size, THROUGH), c.saving) }
@@ -961,7 +1037,8 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
                 seat.camera = s.camera; seat.muted = s.muted
                 join(c, seat, x.device)
                 val w = seat.wire ?: return
-                val a = w.answer(s.sdp)
+                val a = w.answer(s.sdp) ?: return
+                if (seat.wire !== w) return // hung up, or connected anew, while it was agreed on
                 drain(seat)
                 send(c, listOf(seat.who), signal(c, "answer", seat, a))
             }
@@ -971,7 +1048,8 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
             "state" -> {
                 seat.muted = s.muted; seat.camera = s.camera; seat.rests = !s.camera && s.sdp == RESTS
                 // Holding the phone in front of the face to see somebody needs the loudspeaker; a headset stays.
-                if (s.camera && !c.video) { c.video = true; route.prefer(true) }
+                // While it rings here a voice call stays one, whatever is said: "Accept" must not turn on a camera nobody spoke of.
+                if (s.camera && !c.video && c.stage != Stage.ASKING) { c.video = true; route.prefer(true) }
             }
             "table" -> s.table?.let { t ->
                 val own = c.table?.takeIf { it.mine }
@@ -1054,6 +1132,8 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
             if (old.stage == Stage.CALLING && !group && old.chat == chat) { // both call each other at the same moment
                 if (me.id < x.from) return
                 val camera = old.camera
+                // What this person has chosen while it rang goes along: whoever is muted or on hold stays so.
+                c.muted = old.muted; c.hushed = old.hushed; c.held = old.held; c.front = old.front; c.filmed = old.filmed
                 drop(old)
                 now.value = c
                 outside.incoming(c)
@@ -1109,7 +1189,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
 
     /** The first of those in a group call tells the other members who is in it; when the last one leaves, that it is over. */
     private fun tellLive(c: Call, force: Boolean = false) {
-        if (!c.group || c.stage == Stage.ASKING || c.stage == Stage.CALLING && c.others.isEmpty()) return
+        if (!c.group || e.me.value == null || c.stage == Stage.ASKING || c.stage == Stage.CALLING && c.others.isEmpty()) return
         val inside = if (c.stage == Stage.OVER) emptyList() else (c.others.filter { it.place != Place.ASKED && it.place != Place.RINGING }.map { it.who } + me.id).distinct().sorted()
         if (inside.isNotEmpty() && inside.first() != me.id) return
         val key = c.id + inside.joinToString()
@@ -1153,15 +1233,16 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         c.saving = saver()
         c.offWifi = onlyVoice()
         if (c.offWifi && c.camera) { c.camera = false; c.filmed = true; c.note = ON_WIFI }
+        if (c.held && c.camera) { c.camera = false; c.filmed = true }
         opening = scope.launch {
             r.open()
             if (c.stage == Stage.OVER) return@launch
             turn = runCatching { relays(e, false) }.getOrNull()
             if (c.stage == Stage.OVER) return@launch // hung up meanwhile: neither the microphone nor the camera goes on for a moment
-            r.mic(!c.muted && !c.held)
+            gate(c)
             if (c.held) r.sound(false)
             r.thrift(c.saving)
-            r.lost = { scope.launch { cameraLost() } }
+            r.lost = { scope.launch { if (now.value === c) cameraLost() } }
             r.own = { v -> if (!c.muted && !c.held && c.stage == Stage.ON) c.voice.add(v, if (c.echo) Voice.ABOVE_ECHO else Voice.ENOUGH) }
             r.tap = { x, rate, channels -> if (!c.muted && !c.held && c.stage != Stage.OVER) graph.tape.own(x, rate, channels) }
             r.unheard = { yes -> scope.launch { if (c.stage != Stage.OVER) { if (yes) c.note = UNHEARD else if (c.note == UNHEARD) c.note = "" } } }
@@ -1223,7 +1304,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         opening?.join()
         if (now.value !== c || c.stage == Stage.OVER) return // hung up while this phone got ready; another call may have begun
         val r = room ?: return
-        s.wire?.close()
+        s.wire?.let(::closed)
         s.device = device
         s.place = Place.JOINING
         s.tried = SystemClock.elapsedRealtime(); s.askAfter = 0
@@ -1297,7 +1378,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         send(c, to, signal(c, "hangup"))
     }
 
-    private suspend fun offer(c: Call, s: Seat, restart: Boolean) { val w = s.wire ?: return; send(c, listOf(s.who), signal(c, "offer", s, w.offer(restart))) }
+    private suspend fun offer(c: Call, s: Seat, restart: Boolean) { val w = s.wire ?: return; val x = w.offer(restart) ?: return; if (s.wire === w) send(c, listOf(s.who), signal(c, "offer", s, x)) }
     private fun drain(s: Seat) { s.waiting.forEach { s.wire?.add(it) }; s.waiting.clear() }
 
     /** Looks for a new way to the other phone after the old one broke. */
@@ -1322,7 +1403,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         graph.tape.look(c)
     }
 
-    private fun leave(s: Seat) { s.place = Place.GONE; passage?.let { it.drop(s.who); it.changed(s.who) }; s.side = null; s.passed = false; s.straight = 0; s.through = ""; s.wire?.close(); s.wire = null; s.device = 0; s.picture = null; s.camera = false; s.rests = false; s.unsent = false; s.unwanted = false; s.voices = false; s.better = 0; s.line = WeakLine(); s.level = 0f; s.voice.rest(); s.waiting.clear() }
+    private fun leave(s: Seat) { s.place = Place.GONE; passage?.let { it.drop(s.who); it.changed(s.who) }; s.side = null; s.passed = false; s.straight = 0; s.through = ""; s.wire?.let(::closed); s.wire = null; s.device = 0; s.picture = null; s.camera = false; s.rests = false; s.unsent = false; s.unwanted = false; s.voices = false; s.better = 0; s.line = WeakLine(); s.level = 0f; s.voice.rest(); s.waiting.clear() }
 
     /** Ends the call when nobody is left who is in it or could still come. */
     private fun settle(c: Call, end: Int, note: String) {
@@ -1335,7 +1416,9 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
 
     private fun drop(c: Call) {
         c.stage = Stage.OVER
-        graph.tape.end(c)
+        // First of all, before anything that takes time or may go wrong: nobody hears or sees this phone any more.
+        room?.let { r -> runCatching { r.cut() } }
+        runCatching { graph.tape.end(c) }.onFailure { app.relay.core.Diary.note(app.relay.core.Diary.Kind.CALL_FAILED, it) }
         alarm?.cancel(); clock?.cancel()
         val begun = c.draft.trim()
         if (begun.isNotEmpty()) { c.draft = ""; c.kept = true; scope.launch { runCatching { e.chats.change(c.chat) { it.copy(draft = listOf(it.draft.trim(), begun).filter(String::isNotEmpty).joinToString("\n")) } } } }
@@ -1418,7 +1501,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         /** How long word of a group call is good for, and how often it is repeated. */
         const val LIVE = 300_000L
         const val LIVE_EVERY = 240_000L
-        fun intent(c: android.content.Context, act: String = "") = Intent(c, CallActivity::class.java).setAction(act).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        fun intent(c: android.content.Context, act: String = "", of: String? = null) = Intent(c, CallActivity::class.java).setAction(act).setData(of?.let { android.net.Uri.fromParts("call", it, null) }).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
 }
 
@@ -1427,6 +1510,7 @@ internal const val FIT_STEP = 120
 internal const val FEWER = "This phone shows ${Effort.SOME} pictures at a time, so that the voices stay clear."
 
 internal const val TAKEN = "The camera is in use by another app"
+internal const val RESTING = "Your camera rests while the call is not on the screen."
 internal const val UNHEARD = "Another app is using the microphone. The others cannot hear you yet."
 
 /** The size a "small" signal asks for: its number, a middle size for the older "yes", nothing for the call page. */

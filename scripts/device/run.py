@@ -10,6 +10,7 @@ sh(f"wm size {size}; wm density {dpi or 450}; cmd uimode night {'yes' if os.envi
 if os.environ.get('STEPS', '').startswith('older:'): older.fetch(os.environ['STEPS'].split()[0].partition(':')[2])
 e2e.install()
 emu.calm()
+sh('setprop log.tag.unseen DEBUG') # both accounts lie on this one phone: the app that is not in front films all the same, which a real phone never does
 bad = []
 if os.environ.get('STEPS', '').startswith('trial:'): # measuring only: nobody signs up, nothing goes to the service
     trial.ready()

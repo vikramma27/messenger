@@ -242,7 +242,7 @@ fun CallStrip(graph: Graph) {
                 Say(status(x).substringBefore(" \u00b7"), Type.caption, color = Ui.c.onSuccess, lines = 2)
             }
             Button("Decline", kind = Btn.TONAL, small = true) { graph.calls.decline() }
-            Button("Accept", kind = Btn.TONAL, small = true) { context.startActivity(Calls.intent(context, CallActivity.ANSWER)) }
+            Button("Accept", kind = Btn.TONAL, small = true) { context.startActivity(Calls.intent(context, CallActivity.ANSWER, x.id)) }
         }
         return
     }
@@ -572,7 +572,7 @@ private fun Waiting() {
             }
             Row(Modifier.align(Alignment.End)) {
                 Button("Decline", kind = Btn.TEXT, small = true) { calls.declineWaiting() }
-                Button("End and answer", kind = Btn.TEXT, small = true) { calls.endAndAnswer() }
+                Button("End and answer", kind = Btn.TEXT, small = true) { calls.endAndAnswer(x.id) }
             }
         }
     }
@@ -776,7 +776,7 @@ private fun Controls(c: Call, words: Words, onCamera: (Boolean) -> Unit, onShare
         val sound = when (way?.kind) { Route.Kind.BLUETOOTH -> "Bluetooth"; Route.Kind.WIRED -> "Headset"; else -> "Speaker" }
         if (!c.writing) Buttons(listOf(mute, sound, "Video", "More", "End"), 60.dp, Modifier.padding(horizontal = 8.dp)) { row ->
             @Composable fun flat(icon: Int, name: String, on: Boolean, act: () -> Unit) = Round(row, icon, name, 56.dp, if (on) p.ink else p.surface2, if (on) p.onInk else p.text, onClick = act)
-            flat(if (c.muted) R.drawable.ic_mic_off else R.drawable.ic_mic, mute, c.muted) { calls.mute(!c.muted) }
+            flat(if (c.muted) R.drawable.ic_mic_off else R.drawable.ic_mic, mute, c.muted) { calls.mute(!c.muted, c.id) }
             flat(when (way?.kind) { Route.Kind.BLUETOOTH -> R.drawable.ic_bluetooth; Route.Kind.WIRED -> R.drawable.ic_headphones; else -> R.drawable.ic_volume_up }, sound, way?.kind == Route.Kind.SPEAKER) {
                 if (ways.size > 2) pick = true else ways.find { it != way }?.let(calls.route::choose)
             }

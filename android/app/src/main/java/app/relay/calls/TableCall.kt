@@ -217,7 +217,7 @@ fun TableCall(room: String, content: @Composable () -> Unit) {
 
     // Sitting down: the others send pictures no larger than the table shows, and the voices are read for the rings.
     DisposableEffect(room) { tables.merge(room, 1, Int::plus); onDispose { tables.computeIfPresent(room) { _, n -> if (n > 1) n - 1 else null } } }
-    LaunchedEffect(c, seen) { if (c != null && seen) { calls.sitAt(room); calls.watched = true } }
+    LaunchedEffect(c, seen) { if (c != null && seen) { calls.sitAt(room); calls.watched = true; calls.wake() } } // a camera that rested while the app was away films again
     DisposableEffect(room) {
         onDispose {
             val x = calls.now.value ?: return@onDispose
@@ -255,10 +255,10 @@ fun TableCall(room: String, content: @Composable () -> Unit) {
         val self = Me(me, meNow.name.ifEmpty { "You" }, meNow.picture) { calls.room?.self }
         val buttons = RoomActs(
             reel = taping(c),
-            mute = { calls.mute(!c.muted) },
+            mute = { calls.mute(!c.muted, c.id) },
             camera = {
                 // The question for the camera is asked on the call page, where the answer can be shown.
-                if (c.camera || context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) { calls.camera(!c.camera); CallService.refresh(context) }
+                if (c.camera || context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) { calls.camera(!c.camera, c.id); CallService.refresh(context) }
                 else context.startActivity(Calls.intent(context))
             },
             route = if (ways.size > 1) ({ val i = ways.indexOfFirst { it == way }; calls.route.choose(ways[(i + 1).mod(ways.size)]) }) else null,

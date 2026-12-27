@@ -130,6 +130,7 @@ class FakeStudio : Studio {
     override var silent: () -> Unit = {}
     override var own: (Float) -> Unit = {}
     override var tap: (ByteArray, Int, Int) -> Unit = { _, _, _ -> }
+    override fun cut() { mic = false; camera = false; sharing = false }
     override fun close() { closed = true; mic = false; camera = false; sharing = false }
 }
 

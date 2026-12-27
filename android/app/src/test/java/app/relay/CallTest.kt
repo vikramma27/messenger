@@ -1710,6 +1710,47 @@ class CallTest {
     }
 
     /** Somebody is blocked in the middle of the call with them: they hear and see nothing more. */
+    @Test fun whoLeavesBeforeTheAnswerIsNotFilmedEither() {
+        a.graph.visible.value = true; a.calls.watched = true
+        a.ring(b.phone.id, true)
+        wait("ringing") { b.call?.stage == Stage.ASKING && a.studio.camera }
+        a.graph.visible.value = false
+        wait("the camera rests while it rings") { !a.studio.camera && !a.call!!.camera }
+        b.calls.answer(false)
+        wait("both hear each other") { a.call?.stage == Stage.ON && b.call?.stage == Stage.ON }
+        repeat(10) { tick(10) }
+        assertFalse("the answer turns no camera on", a.studio.camera || a.call!!.camera)
+        a.graph.visible.value = true; a.calls.wake()
+        assertTrue("back on the page it films", a.studio.camera && a.call!!.camera)
+    }
+
+    /** A question of Android stood longer than the call it was for: the answer to it counts for no other call. */
+    @Test fun aLateWordMeansNoOtherCall() {
+        a.ring(b.phone.id, true)
+        wait("ringing") { b.call?.stage == Stage.ASKING }
+        b.calls.answer(true, "gone")
+        assertEquals("a yes to a call that is over", Stage.ASKING, b.call!!.stage)
+        b.calls.answer(false, b.call!!.id)
+        wait("both hear each other") { a.call?.stage == Stage.ON && b.call?.stage == Stage.ON }
+        b.calls.camera(true, "gone"); b.calls.share("yes", "gone"); b.calls.mute(true, "gone")
+        assertFalse("nothing of it reaches this call", b.studio.camera || b.studio.sharing || b.call!!.muted)
+        assertTrue(b.studio.mic)
+        b.calls.mute(true, b.call!!.id)
+        b.calls.mute(false, "gone")
+        assertTrue("and nobody is heard by it", b.call!!.muted && !b.studio.mic)
+    }
+
+    /** Signed out from another phone in the middle of a call: this phone leaves it, and nothing falls over. */
+    @Test fun whoIsSignedOutIsOutOfTheCall() {
+        connect(video = true)
+        val was = a.phone.e.me.value
+        a.phone.e.me.value = null
+        wait("over") { a.free() }
+        assertFalse(a.studio.mic || a.studio.camera)
+        repeat(10) { tick(10) }
+        a.phone.e.me.value = was
+    }
+
     @Test fun whoIsBlockedIsOutOfTheCall() {
         connect(video = true)
         work { a.phone.e.chats.block(b.phone.id, true) }

@@ -524,7 +524,8 @@ class OutsideEdgesTest {
     @Test fun muteInTheSmallWindowOnlyMutes() {
         val c = call("button", Stage.ON); rule.runOnUiThread { bench.graph.calls.now.value = c }
         val s = org.robolectric.Robolectric.buildService(CallService::class.java).create()
-        for (n in 1..2) { s.get().onStartCommand(android.content.Intent(bench, CallService::class.java).setAction(CallService.MUTE), 0, n); assertTrue("press $n", c.muted) }
+        for (n in 1..2) { s.get().onStartCommand(android.content.Intent(bench, CallService::class.java).setAction(CallService.MUTE), 0, n); assertTrue("press $n of Mute", c.muted) }
+        for (n in 3..4) { s.get().onStartCommand(android.content.Intent(bench, CallService::class.java).setAction(CallService.UNMUTE), 0, n); assertFalse("press $n of Unmute", c.muted) }
         rule.runOnUiThread { bench.graph.calls.now.value = null }; s.destroy()
     }
 }

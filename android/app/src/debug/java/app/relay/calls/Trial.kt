@@ -52,7 +52,7 @@ class Trial : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         val g = c.graph
         g.scope.launch(Dispatchers.Default) {
-            val said = runCatching { i.getStringExtra("door")?.let { door(c.applicationContext, it) } ?: i.getStringExtra("knot")?.let { knot(c.applicationContext, it == "direct") } ?: i.getStringExtra("help")?.let { help(c.applicationContext) } ?: i.getStringExtra("film")?.let { film(c.applicationContext) } ?: run(c.applicationContext, i) }.getOrElse { JSONObject().put("broken", it.toString()) }
+            val said = runCatching { i.getStringExtra("door")?.let { door(c.applicationContext, it) } ?: i.getStringExtra("knot")?.let { knot(c.applicationContext, it == "direct") } ?: i.getStringExtra("help")?.let { help(c.applicationContext) } ?: i.getStringExtra("film")?.let { film(c.applicationContext) } ?: i.getStringExtra("leaks")?.let { leaks(c.applicationContext) } ?: run(c.applicationContext, i) }.getOrElse { JSONObject().put("broken", it.toString()) }
             Log.i(TAG, "result $said")
         }
     }
@@ -98,7 +98,7 @@ class Trial : BroadcastReceiver() {
         val mouth = JavaAudioDeviceModule.AudioBufferCallback { b, _, _, _, bytes, time -> for (k in 0 until bytes / 2) b.putShort(k * 2, if (k / 40 % 2 == 0) 3000 else -3000); time }
         val a = RtcStudio(app, null, mouth); val b = RtcStudio(app, null, mouth)
         try {
-            a.open(); b.open()
+            a.open(); b.open(); a.mic(true); b.mic(true)
             val up = AtomicInteger(); val both = CompletableDeferred<Unit>(); val withheld = AtomicInteger()
             class End : Wire.Events {
                 private var was = false
@@ -110,7 +110,7 @@ class Trial : BroadcastReceiver() {
             }
             val wa = a.wire(null, false, End()); val wb = b.wire(null, false, End())
             val t0 = System.nanoTime()
-            val offer = wa.offer(false); val answer = wb.answer(offer); wa.accept(answer)
+            val offer = wa.offer(false)!!; val answer = wb.answer(offer)!!; wa.accept(answer)
             listOf(wa, wb).forEachIndexed { n, w -> w.add(Ice("0", 0, "candidate:1 1 udp 1 ${here.hostAddress} ${doors[n].localPort} typ host")) }
             val joined = withTimeoutOrNull(30_000) { both.await() } != null
             val ms = (System.nanoTime() - t0) / 1_000_000
@@ -175,7 +175,7 @@ class Trial : BroadcastReceiver() {
         }
         val phones = names.indices.map { Phone(it) }; val hand = hand()
         try {
-            studios.forEach { it.open(); it.many = true }
+            studios.forEach { it.open(); it.mic(true); it.many = true }
             val both = CompletableDeferred<Unit>(); val n = AtomicInteger(); val withheld = AtomicInteger()
             suspend fun tie(a: Int, b: Int, open: Boolean) {
                 class End(val me: Int, val who: Int) : Wire.Events {
@@ -194,7 +194,7 @@ class Trial : BroadcastReceiver() {
                 val ea = End(a, b); val eb = End(b, a)
                 val wa = studios[a].wire(null, false, ea); val wb = studios[b].wire(null, false, eb)
                 phones[a].lines[names[b]] = wa; phones[b].lines[names[a]] = wb
-                val offer = wa.offer(false); val answer = wb.answer(offer); wa.accept(answer)
+                val offer = wa.offer(false)!!; val answer = wb.answer(offer)!!; wa.accept(answer)
                 ea.to(wb); eb.to(wa)
             }
             tie(0, 2, true); tie(1, 2, true); tie(0, 1, false)
@@ -226,7 +226,7 @@ class Trial : BroadcastReceiver() {
 
     /** Forces that moment: both ends stand in their callback before either goes on. [direct]: from there straight to the other end; else by a hand. Then one end is asked how it is, as the clock of a call does it. */
     private suspend fun knot(app: Context, direct: Boolean): JSONObject {
-        val a = RtcStudio(app); val b = RtcStudio(app); a.open(); b.open()
+        val a = RtcStudio(app); val b = RtcStudio(app); a.open(); b.open(); a.mic(true); b.mic(true)
         val hand = hand(); val armed = java.util.concurrent.atomic.AtomicBoolean(); val both = java.util.concurrent.CyclicBarrier(2); val met = AtomicInteger(); val given = AtomicInteger()
         class End : Wire.Events {
             @Volatile var other: Wire? = null
@@ -245,7 +245,7 @@ class Trial : BroadcastReceiver() {
             override fun loud(v: Float) = Unit
         }
         val ea = End(); val eb = End(); val wa = a.wire(null, false, ea); val wb = b.wire(null, false, eb)
-        val offer = wa.offer(false); val answer = wb.answer(offer); wa.accept(answer)
+        val offer = wa.offer(false)!!; val answer = wb.answer(offer)!!; wa.accept(answer)
         delay(1_500); ea.early.forEach(wb::add); eb.early.forEach(wa::add)
         val up = withTimeoutOrNull(20_000) { ea.on.await(); eb.on.await() } != null
         ea.other = wb; eb.other = wa; armed.set(true)
@@ -302,7 +302,7 @@ class Trial : BroadcastReceiver() {
         }
         val quiet = JavaAudioDeviceModule.AudioBufferCallback { b, _, _, _, bytes, at -> for (k in 0 until bytes / 2) b.putShort(k * 2, 0); at }
         val a = RtcStudio(app, null, mouth); val b = RtcStudio(app, far, quiet)
-        a.open(); b.open(); a.many = once
+        a.open(); b.open(); a.mic(true); b.mic(true); a.many = once
         val up = AtomicInteger(); val all = CompletableDeferred<Unit>()
         val eye = Eye(); val hand = hand()
         class End(val there: Boolean) : Wire.Events {
@@ -322,7 +322,7 @@ class Trial : BroadcastReceiver() {
             val ea = End(false); val eb = End(true)
             val wa = a.wire(null, false, ea); val wb = b.wire(null, false, eb)
             near += wa
-            val offer = wa.offer(false); val answer = wb.answer(offer); wa.accept(answer)
+            val offer = wa.offer(false)!!; val answer = wb.answer(offer)!!; wa.accept(answer)
             ea.to(wb); eb.to(wa)
         }
         val joined = withTimeoutOrNull(60_000) { all.await() } != null
@@ -355,6 +355,88 @@ class Trial : BroadcastReceiver() {
         feed?.second?.set(1)
         rest(hand); a.close(); Log.i(TAG, "closed near"); b.close(); Log.i(TAG, "closed far")
         return out
+    }
+
+    /**
+     * What must never leave a phone, measured at the other end of a real connection: nothing of a voice that is muted, no picture in a voice call, and
+     * nothing of either once somebody has hung up. This end speaks all the time, so that every gap is heard; what the microphone brings is laid in behind
+     * the first of its two locks, so the second one is measured alone. Everything runs on the main thread, as the calls do.
+     */
+    private suspend fun leaks(app: Context): JSONObject = kotlinx.coroutines.withContext(Dispatchers.Main) {
+        var turn = 0.0
+        val mouth = JavaAudioDeviceModule.AudioBufferCallback { b, _, channels, rate, bytes, at ->
+            val s = b.duplicate().order(java.nio.ByteOrder.nativeOrder())
+            for (k in 0 until bytes / 2) { if (k % channels == 0) turn += 1.0 / rate; s.putShort(k * 2, ((sin(turn * 1130) + sin(turn * 2890) * 0.6 + sin(turn * 6100) * 0.3) * 6000 * (0.5 + 0.5 * sin(turn * 9))).toInt().toShort()) }
+            at
+        }
+        val quiet = JavaAudioDeviceModule.AudioBufferCallback { b, _, _, _, bytes, at -> for (k in 0 until bytes / 2) b.putShort(k * 2, 0); at }
+        val a = RtcStudio(app, null, mouth); val b = RtcStudio(app, null, quiet); a.open(); b.open()
+        val loudest = AtomicInteger(); val parts = AtomicInteger(); val pictures = AtomicInteger(); val bright = AtomicInteger(); val lastLoud = AtomicLong(); val lastBright = AtomicLong()
+        // A track that is switched off may still send black pictures; a bright place means that something of the room is seen.
+        val eye = org.webrtc.VideoSink { f ->
+            val x = f.buffer.toI420() ?: return@VideoSink
+            try { pictures.incrementAndGet(); if ((8 until x.height step 24).any { r -> (8 until x.width step 24).any { c -> x.dataY.get(r * x.strideY + c).toInt() and 255 > 48 } }) { bright.incrementAndGet(); lastBright.set(System.nanoTime()) } } finally { x.release() }
+        }
+        class End(val far: Boolean) : Wire.Events {
+            private var other: Wire? = null; private val early = ArrayList<Ice>(); val on = CompletableDeferred<Unit>()
+            override fun ice(x: Ice) { app.graph.scope.launch { val o = other; if (o == null) early += x else o.add(x) } }
+            fun to(w: Wire) { other = w; early.forEach(w::add); early.clear() }
+            override fun up() { on.complete(Unit) }
+            override fun lost() = Unit
+            override fun picture(track: Any?) { if (far && track is org.webrtc.VideoTrack) track.addSink(eye) }
+            override fun loud(v: Float) = Unit
+            override fun sound(x: ByteBuffer, n: Int, rate: Int, channels: Int) {
+                if (!far || n < 2) return
+                val s = x.duplicate().order(java.nio.ByteOrder.nativeOrder()); val from = s.position(); var sum = 0.0
+                for (k in 0 until n / 2) { val v = s.getShort(from + k * 2).toDouble(); sum += v * v }
+                val rms = kotlin.math.sqrt(sum / (n / 2)).toInt()
+                parts.incrementAndGet(); loudest.accumulateAndGet(rms, ::maxOf); if (rms > QUIET) lastLoud.set(System.nanoTime())
+            }
+        }
+        suspend fun tie(): Pair<Wire, Wire> {
+            val ea = End(false); val eb = End(true); val wa = a.wire(null, false, ea); val wb = b.wire(null, false, eb)
+            val offer = wa.offer(false)!!; val answer = wb.answer(offer)!!; wa.accept(answer); ea.to(wb); eb.to(wa)
+            check(withTimeoutOrNull(30_000) { ea.on.await(); eb.on.await() } != null) { "no connection" }
+            return wa to wb
+        }
+        val out = JSONObject()
+        /** What the far end hears and sees in [ms], from a second after the switch on: what was under way by then has come in. */
+        suspend fun far(name: String, ms: Long = 3_000, after: Long = 1_000) {
+            delay(after); loudest.set(0); parts.set(0); pictures.set(0); bright.set(0); delay(ms)
+            out.put(name, JSONObject().put("loudest", loudest.get()).put("parts", parts.get()).put("pictures", pictures.get()).put("bright", bright.get())); Log.i(TAG, "$name ${out.get(name)}")
+        }
+        fun since(t: Long, last: AtomicLong) = maxOf(0L, last.get() - t) / 1_000_000
+        suspend fun until(ms: Long, ok: () -> Boolean) = withTimeoutOrNull(ms) { while (!ok()) delay(50) } != null
+        var w = tie()
+        far("shut") // nobody has opened the microphone yet
+        a.mic(true); far("speaks")
+        var t = System.nanoTime(); a.mic(false); far("muted"); out.put("mute_ms", since(t, lastLoud))
+        a.sound(false); a.thrift(true); w.first.share(1, true); a.sound(true); a.thrift(false); w.first.share(1, false)
+        w.second.answer(w.first.offer(true)!!)!!.let { w.first.accept(it) }; far("restart") // the way is looked for anew
+        w.first.close(); w.second.close(); w = tie(); far("anew") // the other person comes back with a new connection
+        val sent = totals(a.reports() + b.reports()); out.put("frames", sent.frames) // up to here it was a voice call
+        a.mic(true); far("again")
+        val films = a.camera(true, true); until(20_000) { bright.get() > 0 }; far("filmed"); out.put("films", films)
+        t = System.nanoTime(); a.camera(false, true); far("dark"); out.put("dark_ms", since(t, lastBright))
+        for (k in 0 until 8) { a.camera(true, k % 2 == 0); delay(k * 90L); a.camera(false, true) } // off again while it is still opening
+        far("quick")
+        a.camera(true, true); until(20_000) { bright.get() > 5 }; far("both", 1_500)
+        t = System.nanoTime(); a.cut(); far("cut"); out.put("cut_sound_ms", since(t, lastLoud)).put("cut_picture_ms", since(t, lastBright)) // the line itself still stands
+        a.mic(true); a.camera(true, true); a.screen(Intent()) {}; far("late") // whatever is asked for afterwards
+        a.close()
+        suspend fun came() = b.reports().sumOf { r -> r.statsMap.values.filter { it.type == "inbound-rtp" }.sumOf { (it.members["packetsReceived"] as? Number)?.toLong() ?: 0L } }
+        delay(500); val before = came(); delay(3_000); out.put("packets_after", came() - before)
+        b.close()
+        // Hung up while both are still agreeing, a moment later each time: nobody waits for ever, and the app does not fall over a connection that is gone.
+        val c = RtcStudio(app, null, quiet); val d = RtcStudio(app, null, quiet); c.open(); d.open(); var stood = 0; var agreed = 0
+        for (k in 0 until 60) {
+            val x = c.wire(null, false, End(false)); val y = d.wire(null, false, End(false))
+            val job = app.graph.scope.launch { val o = x.offer(false) ?: return@launch; val n = y.answer(o) ?: return@launch; x.accept(n); if (y.offer(true) != null) agreed++ }
+            delay(k * 2L); x.close(); y.close()
+            if (withTimeoutOrNull(3_000) { job.join() } == null) { stood++; job.cancel() }
+        }
+        c.close(); d.close()
+        out.put("stood", stood).put("agreed", agreed)
     }
 
     /** Keeps one picture as the far end shows it, its brightness only, to be laid beside the one that was filmed. */
@@ -418,5 +500,5 @@ class Trial : BroadcastReceiver() {
         return count to stop
     }
 
-    private companion object { const val TAG = "trial" }
+    private companion object { const val TAG = "trial"; /** Softer than this, of 32,767, nothing can be told of a voice. */ const val QUIET = 60 }
 }
