@@ -47,6 +47,23 @@ def stuck():
         if part.startswith('"') and re.search('waiting|locked|org.webrtc|app.relay|Blocked', part) and not re.match('"(Jit|Finalizer|Reference|HeapTask|Signal|binder|Render|Profile)', part):
             print('\n'.join('   ' + l[:200] for l in part.splitlines() if not l.startswith('  |'))[:2600], flush=True)
 
+def picture(raw, name):
+    """The brightness the far end showed (as the try-out wrote it down), and the same as a picture to look at."""
+    import struct, zlib
+    head, seen = raw.split(b'\n', 1); w, h = map(int, head.split()[1:3]); assert len(seen) == w * h, f'{head} {len(seen)}'
+    part = lambda kind, x: struct.pack('>I', len(x)) + kind + x + struct.pack('>I', zlib.crc32(kind + x))
+    rows = b''.join(b'\0' + seen[y * w:(y + 1) * w] for y in range(h))
+    open(f'{emu.OUT}{name}.png', 'wb').write(b'\x89PNG\r\n\x1a\n' + part(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 0, 0, 0, 0)) + part(b'IDAT', zlib.compress(rows)) + part(b'IEND', b''))
+    return w, h, seen
+def apart(w, h, seen, cut):
+    """How far it lies from what was filmed, left and right of the head, when [cut] columns were left out at the right."""
+    film = lambda x, y: 72 + int(x) // 16 + 20 * ((int(x) // 80 + int(y) // 90) % 2)
+    fx, fy = 1280 / (w + cut), 720 / h; worst = 0
+    for part in (range(0, w * 12 // 100, 2), range(w * 88 // 100, w, 2)):
+        off = [abs(seen[y * w + x] - sum(film((x + i) * fx, (y + j) * fy) for i in (.2, .5, .8) for j in (.2, .5, .8)) / 9) for y in range(0, h, 3) for x in part]
+        worst = max(worst, sum(off) / len(off))
+    return round(worst, 2)
+
 def one(people, once=True, video=True, real=0, talk=True, seconds=15, soft=False):
     adb('logcat', '-c', ok=False)
     b = lambda x: 'true' if x else 'false'
@@ -64,21 +81,16 @@ def one(people, once=True, video=True, real=0, talk=True, seconds=15, soft=False
     if real:
         # what the far end shows beside what was filmed: the pattern around the head stands still, so both must lie on each other
         name = f"seen-{people}-{'once' if once else 'each'}-{'soft' if soft else 'chip'}"; raw = adb('exec-out', f'cat /data/data/{B}/files/seen.pgm', raw=True, ok=False)
-        import io
-        from PIL import Image, ImageChops, ImageStat
-        seen = Image.open(io.BytesIO(raw)).convert('L'); seen.save(f'{emu.OUT}{name}.png'); w, h = seen.size
-        film = Image.new('L', (1280, 720)); film.putdata([min(235, int(72 + x // 16 + 20 * ((x // 80 + y // 90) % 2))) for y in range(720) for x in range(1280)])
-        def far(cut):
-            small = film.resize((w + cut, h), Image.BOX).crop((0, 0, w, h)); d = ImageChops.difference(seen, small)
-            return round(max(ImageStat.Stat(d.crop(b)).mean[0] for b in ((0, 0, w * 12 // 100, h), (w * 88 // 100, 0, w, h))), 2) # left and right of the head
-        r['off'] = {'as it is': far(0), 'one column cut': far(1)}; print('   seen', name, seen.size, 'differs from the film at its edges by', r['off'], flush=True)
+        w, h, seen = picture(raw, name)
+        far = lambda cut: apart(w, h, seen, cut)
+        r['off'] = {'as it is': far(0), 'one column cut': far(1)}; print('   seen', name, (w, h), 'differs from the film at its edges by', r['off'], flush=True)
     codec = sum(v for k, v in r['others_percent'].items() if 'codec' in k or 'c2' in k)
     r['app_mb'], r['free_mb'] = held
     r['app_and_codec'] = round(r.get('cpu_percent', 0) + codec, 1)
     rows.append(r); print(json.dumps(r), flush=True)
     json.dump(rows, open(emu.OUT + 'trial.json', 'w'), indent=1); table(); time.sleep(3)
     assert 'broken' not in r, r['broken']
-    if real: assert min(r['off'].values()) < 6, f"the picture is cut or squeezed: {r['off']}"
+    if real: assert min(r['off'].values()) < 3, f"the picture is cut or squeezed: {r['off']}"
     return r
 
 def table():
