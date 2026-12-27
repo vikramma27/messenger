@@ -78,7 +78,7 @@ class Taping(private val writer: ReelWriter, private val coder: SoundCoder, priv
     @Volatile private var rested = 0L
     @Volatile private var restFrom = 0L
     @Volatile private var going = true
-    /** Mixed sound on its way to the encoder: up to a minute of it. */
+    /** Mixed sound on its way to the encoder: up to three minutes of it, 17 MB, and usually none. */
     private val mixed = ArrayBlockingQueue<ShortArray>(WAITS)
     /** Blocks of sound that went through the encoder. */
     @Volatile private var made = 0L
@@ -110,15 +110,19 @@ class Taping(private val writer: ReelWriter, private val coder: SoundCoder, priv
         else { rested += time() - restFrom; restFrom = 0L }
     }
 
-    private val mix = Thread({ try { run() } catch (x: Throwable) { android.util.Log.w("record", "mixing: ${x.javaClass.simpleName}"); Diary.note(Diary.Kind.BACKGROUND_FAILED, x); tell("broken") } finally { give(LAST) } }, "reel mix")
+    /** The voices go before the picture: these two threads have little to do, and on a phone that is busy to its limits they get their turn all the same. */
+    private fun first() { runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_AUDIO) } }
+
+    private val mix = Thread({ first(); try { run() } catch (x: Throwable) { android.util.Log.w("record", "mixing: ${x.javaClass.simpleName}"); Diary.note(Diary.Kind.BACKGROUND_FAILED, x); tell("broken") } finally { give(LAST) } }, "reel mix")
     fun start() { encode.start(); mix.start() }
 
     /** The encoder has a thread of its own: on a phone that is busy to its limits it may be seconds late, and what is said meanwhile waits here. */
     private val encode = Thread({
+        first()
         runCatching { while (true) { val x = mixed.take(); if (x === LAST) break; coder.put(x, ::coded); made++ }; coder.end(::coded) }
             .onFailure { x -> android.util.Log.w("record", "encoding: ${x.javaClass.simpleName}"); Diary.note(Diary.Kind.BACKGROUND_FAILED, x); tell("broken") }
     }, "reel sound")
-    /** With a whole minute in arrears the mix waits, and then the voices are left out where they come in: the time stays right. */
+    /** With three whole minutes in arrears the mix waits, and then the voices are left out where they come in: the time stays right. */
     private fun give(x: ShortArray) { while (encode.isAlive && !mixed.offer(x, 1, TimeUnit.SECONDS)) Unit }
 
     private fun tell(why: String) { if (told.compareAndSet(false, true)) failed(why) }
@@ -162,7 +166,7 @@ class Taping(private val writer: ReelWriter, private val coder: SoundCoder, priv
 
     companion object {
         const val PIECE = 1_000_000_000L
-        private const val WAITS = 60 * Mixer.RATE / Mixer.BLOCK
+        private const val WAITS = 180 * Mixer.RATE / Mixer.BLOCK
         private val LAST = ShortArray(0)
         /** Less than this free: no recording begins. */
         const val START = 500_000_000L
