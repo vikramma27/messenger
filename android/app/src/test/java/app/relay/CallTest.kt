@@ -1415,6 +1415,26 @@ class CallTest {
         assertEquals("and who rang", a.phone.id, c.rows().first { it.end == CallEnd.MISSED }.caller)
     }
 
+    /** The same after a minute: the ring has run out on the service, and only what the one who rang leaves behind tells of the call. */
+    @Test fun whoseRingRanOutHearsAfterwardsWhoRang() = three { c, g ->
+        c.phone.e.wanted.value = false
+        wait("C is off") { c.phone.e.online.value == app.relay.core.Online.OFF }
+        a.graph.outside.post = { to, x -> a.phone.e.express(if (x.what == "ring") to - c.phone.id else to, x, g, 60, null) }
+        a.ring(g, false)
+        wait("B rings") { b.call?.stage == Stage.ASKING }
+        b.calls.answer(false)
+        wait("two talk") { talking(a, b) }
+        repeat(60) { tick(20, 1000) }
+        assertTrue("they still talk", talking(a, b))
+        a.calls.hangUp()
+        wait("over") { a.free() && b.free() }
+        tick(400)
+        c.phone.e.wanted.value = true
+        wait("C hears of it", 30) { c.rows().any { it.end == CallEnd.MISSED } }
+        assertEquals("and who rang", a.phone.id, c.rows().first { it.end == CallEnd.MISSED }.caller)
+        assertNull("nothing rings", c.call)
+    }
+
     /** Somebody comes in and falls silent before a connection was there (an empty battery): when all others have left, they hold nobody in the call. */
     @Test fun whoNeverConnectsHoldsNobodyInTheCall() = three { c, g ->
         a.ring(g, false)

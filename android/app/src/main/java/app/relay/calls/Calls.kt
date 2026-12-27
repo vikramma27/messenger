@@ -496,7 +496,6 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
     private fun giveUpRinging(c: Call) {
         val late = c.seats.filter { !it.here && it.place != Place.GONE && it.until <= SystemClock.elapsedRealtime() }
         if (c.stage == Stage.OVER || late.isEmpty()) return
-        missed(c, late)
         late.forEach { it.place = Place.GONE }
         settle(c, CallEnd.UNANSWERED, if (c.since > 0) "" else if (c.mine) "No answer" else "Nobody is in this call any more")
     }
