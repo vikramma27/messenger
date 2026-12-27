@@ -59,4 +59,5 @@ Tests: `PhotoWeightTest` (size and kind), `GalleryTest` (choosing), `CopiesTest`
 | A backup brings old pictures back | not copied again: only what is newer than the app on this phone | right | `whatIsOlderThanTheAppHereIsNotCopied` |
 | The message is deleted later | the copy stays, and the setting says so | right | `aCopyStaysWhenItsMessageIsDeleted` |
 | Reply from the large look | the chat opens with the picture quoted; not offered where nothing can be written | right | `aPictureIsAnsweredFromItsLargeLook` |
+| What is answered has no words of its own: a photo, a film, a voice message | above the field stood "Message" and nothing else, however the answer was begun | wrong | repaired: its kind and its small picture, as in the answer that is sent; `aPictureIsAnsweredFromItsLargeLook` |
 | GIF in the large look | moves, unless less movement is wanted | right | `aGifMovesInItsLargeLook`, `aGifStandsStillWhereNoMovementIsWanted` |

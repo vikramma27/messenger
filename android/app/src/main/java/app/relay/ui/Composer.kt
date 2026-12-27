@@ -122,6 +122,7 @@ import app.relay.core.Message
 import app.relay.core.Quote
 import app.relay.core.Rhythm
 import app.relay.core.Writes
+import app.relay.core.b64
 import app.relay.core.json
 import app.relay.games.Emblem
 import app.relay.games.about
@@ -331,7 +332,11 @@ fun Composer(chat: String, w: Writing, people: List<Contact>, name: (String) -> 
                 items(fit, { it.id }) { p -> Item(p.shown, "@${p.handle}", end = { Avatar(p.id, p.shown, p.avatar, 32.dp) }) { val tag = "@" + p.shown; w.name(p.id, tag, at.first) { w.text.edit { delete(at.first, w.text.selection.end); insert(at.first, "$tag ") } } } }
             }
         }
-        val quote = w.edit?.let { Quote(it.guid, it.sender, it.body) } ?: w.reply?.let { Quote(it.guid, it.sender, it.body) }
+        val about = w.edit ?: w.reply
+        // What it is, and its small picture, as in the quote that is sent. Without words nothing is said until that is known.
+        val file by produceState<Pair<String, FileRow?>?>(null, about?.guid) { value = about?.let { m -> m.guid to a.engine.tx { files(m.guid).firstOrNull() } } }
+        val f = file?.takeIf { it.first == about?.guid }
+        val quote = about?.takeIf { f != null || it.body.isNotBlank() }?.let { Quote(it.guid, it.sender, it.body, f?.second?.kind ?: -1, f?.second?.takeIf { x -> x.kind == FileKind.IMAGE || x.kind == FileKind.VIDEO }?.thumb?.b64().orEmpty()) }
         if (quote != null) Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 6.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
             Glyph(if (w.edit != null) R.drawable.ic_edit else R.drawable.ic_reply, Modifier.padding(horizontal = 6.dp), 20.dp, c.text2, if (w.edit != null) "Editing" else "Replying to")
             QuoteBlock(quote, false, name, Modifier.weight(1f))
