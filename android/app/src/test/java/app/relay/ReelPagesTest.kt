@@ -147,6 +147,12 @@ class ReelPagesTest {
         rule.tap("Search recordings"); rule.write("A name or a note", "bench"); rule.see("Plans for the garden"); rule.gone("Host"); rule.shot("reel-search"); rule.write("A name or a note", "zzz"); rule.see("Nothing found"); rule.shot("reel-nothing")
     }
 
+    /** Two people whose names differ only in capitals are two people. */
+    @Test fun byPersonNobodyIsLost() {
+        call(guest, "Guest", 2 * day, 47); call(host, "GUEST", 3 * day, 47); list(); rule.see("2 recordings"); rule.tap("By person")
+        rule.holds("both with their recording") { rule.words().split(" | ").count { it.equals("Guest", true) } >= 4 }
+    }
+
     @Test fun severalAreChosenAndDeleted() {
         fill(); list(); rule.see("Plans for the garden")
         rule.onAllNodes(hasText("Host", substring = true)).onLast().performTouchInput { longClick() }; rule.see("1 chosen"); rule.tap("Plans for the garden"); rule.see("2 chosen"); rule.shot("reel-chosen")

@@ -16,6 +16,7 @@ import app.relay.core.until
 import app.relay.ui.Attach
 import app.relay.ui.EditSteps
 import app.relay.ui.Layers
+import app.relay.ui.OnceMore
 import app.relay.ui.Page
 import app.relay.ui.PhotoEdit
 import app.relay.ui.PhotoLabel
@@ -78,10 +79,22 @@ class PicturesTest {
         assertEquals(3, some.size); assertEquals(30_000, some.first().from); assertEquals(230_000, some.last().to)
     }
 
+    /** Linking a phone without a network fails; the same code has to count again without leaving the page. */
+    @Test fun theSameCodeCountsAgainAfterAWhile() {
+        val x = OnceMore()
+        assertTrue(x.takes("one", 10_000)); assertFalse("seen again at once", x.takes("one", 10_040)); assertFalse(x.takes("one", 13_900))
+        assertTrue("after a while it counts again", x.takes("one", 14_100)); assertFalse(x.takes("one", 14_140))
+        assertTrue("another one at once", x.takes("two", 14_200))
+    }
+
     @Test fun videoSizeAndFrames() {
         assertEquals(720 to 1280, Shrink.outSize(1080, 1920, best = false))
         assertEquals(1920 to 1080, Shrink.outSize(3840, 2160, best = true))
         assertEquals(0 to 0, Shrink.outSize(0, 0, false))
+        assertEquals("a small film is not blown up", 480 to 270, Shrink.outSize(480, 270, false))
+        assertEquals("nor with HD", 270 to 480, Shrink.outSize(270, 480, true))
+        assertEquals("one between the two keeps its size with HD", 1600 to 900, Shrink.outSize(1600, 900, true))
+        assertEquals("the shorter side stays even", 478, Shrink.outSize(853, 479, false).second)
         val est = Shrink.estimate(60_000, 500_000_000, false, Shrink.Cut(0, 30_000))
         assertEquals("half a minute at the usual rate", (2_600_000L + 128_000) / 8 * 30, est)
         assertTrue("without sound it is smaller", Shrink.estimate(60_000, 500_000_000, false, Shrink.Cut(0, 30_000, true)) < est)

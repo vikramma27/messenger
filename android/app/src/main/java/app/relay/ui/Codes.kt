@@ -129,6 +129,12 @@ fun CodeScanner(reason: String, modifier: Modifier, active: Boolean, note: Strin
     }
 }
 
+/** The camera sees the same code many times in a second: it goes on once. */
+internal class OnceMore {
+    private var last = ""
+    fun takes(code: String, now: Long): Boolean { if (code == last) return false; last = code; return true }
+}
+
 @Composable
 private fun Finder(active: Boolean, onText: (String) -> Unit) {
     val c = LocalContext.current
@@ -141,9 +147,9 @@ private fun Finder(active: Boolean, onText: (String) -> Unit) {
         val worker = Executors.newSingleThreadExecutor()
         val provider = runCatching { ProcessCameraProvider.awaitInstance(c) }.getOrElse { failed = true; return@LaunchedEffect }
         try {
-            var last = ""
+            val fresh = OnceMore()
             val look = ImageAnalysis.Builder().setResolutionSelector(ResolutionSelector.Builder().setResolutionStrategy(ResolutionStrategy(Size(1280, 960), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER)).build()).build()
-            look.setAnalyzer(worker) { p -> p.use { if (on) read(it)?.let { t -> if (t != last) { last = t; view.post { say(t) } } } } }
+            look.setAnalyzer(worker) { p -> p.use { if (on) read(it)?.let { t -> if (fresh.takes(t, android.os.SystemClock.elapsedRealtime())) view.post { say(t) } } } }
             provider.unbindAll()
             val back = if (provider.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA)) CameraSelector.DEFAULT_BACK_CAMERA else CameraSelector.DEFAULT_FRONT_CAMERA
             provider.bindToLifecycle(owner, back, Preview.Builder().build().also { it.surfaceProvider = view.surfaceProvider }, look)

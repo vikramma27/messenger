@@ -2,12 +2,15 @@ package app.relay
 
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.core.view.WindowCompat
 import androidx.test.core.app.ApplicationProvider
+import app.relay.core.CallEnd
+import app.relay.core.CallRow
 import app.relay.core.ListItem
 import app.relay.core.Missed
 import app.relay.core.Phone
@@ -21,6 +24,7 @@ import app.relay.core.newId
 import app.relay.core.until
 import app.relay.ui.Page
 import app.relay.ui.Spot
+import app.relay.work.Rings
 import kotlinx.coroutines.flow.first
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -71,6 +75,41 @@ class QuietPagesTest {
         rule.holds("light signs on the cloth of the list") { !darkSigns() }
         rule.runOnUiThread { rule.activity.nav!!.go(Page.NewChat) }; rule.holds("dark signs on paper") { darkSigns() }
         rule.runOnUiThread { rule.activity.nav!!.back() }; rule.holds("light again") { !darkSigns() }
+    }
+
+    /** "Black" is a night as well: a touch on "Night", which is marked already, does not take it away. */
+    @Test fun nightLeavesBlackAlone() {
+        begin(friend = false); rule.work { e.save { it.copy(theme = Theme.BLACK) } }; go(Page.Settings()); rule.tap("Night")
+        repeat(30) { rule.waitForIdle(); Thread.sleep(50) }
+        assertEquals(Theme.BLACK, e.settings.value.theme)
+        rule.tap("Day"); rule.holds("day") { e.settings.value.theme == Theme.LIGHT }; rule.tap("Night"); rule.holds("night") { e.settings.value.theme == Theme.DARK }
+    }
+
+    /** What people in the chats remind of has a channel of its own, and it can be set as well. */
+    @Test fun remindersFromChatsCanBeSetInAndroid() {
+        begin(friend = false); go(Page.Settings("notifications")); rule.tap("Reminders from chats")
+        assertTrue("Android knows it", app.getSystemService(android.app.NotificationManager::class.java).getNotificationChannel(Rings.CHANNEL) != null)
+    }
+
+    /** One's own row in a group leads nowhere, so it does not answer to the finger either. */
+    @Test fun onesOwnRowInAGroupIsNoButton() {
+        begin(); val g = rule.work { e.chats.createGroup("Rope makers", listOf(other!!.id)) }; go(Page.Members(g)); rule.see("You")
+        fun buttons(name: String) = rule.onAllNodes(hasText(name) and hasClickAction()).fetchSemanticsNodes(false).size
+        rule.holds("the other one is a button") { buttons("Contact") == 1 }
+        assertEquals("one's own row is none", 0, buttons("You"))
+    }
+
+    /** More than 500 calls ago somebody was missed: the choice "Missed" finds it. */
+    @Test fun aMissedCallIsFoundHoweverManyCameAfterIt() {
+        begin(); val o = other!!.id
+        rule.work { e.tx {
+            put(CallRow("old", o, o, false, false, 1_000_000L, 0, 1_030_000L, CallEnd.MISSED))
+            repeat(501) { i -> put(CallRow("c$i", o, o, false, false, 3_000_000L + i * 60_000, 3_000_000L + i * 60_000, 3_005_000L + i * 60_000, CallEnd.DONE)) }
+        } }
+        rule.runOnUiThread { nav.home(); nav.tab = Spot.CALLS }; rule.tap("Missed")
+        rule.holds("the old one") { rule.words().let { "Contact" in it && "Nothing missed" !in it } }; rule.gone("Show more")
+        rule.work { e.tx { dropCalls(); put(CallRow("c", o, o, false, false, 3_000_000L, 3_000_000L, 3_005_000L, CallEnd.DONE)) } }
+        rule.see("Nothing missed"); rule.tap("All"); rule.gone("Nothing missed")
     }
 
     /** On a small phone the first thing to do, inviting somebody, lay under the bar of places and had to be found by scrolling. */
