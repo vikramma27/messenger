@@ -15,6 +15,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.webkit.MimeTypeMap
 import android.widget.ImageView
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
 import app.relay.core.FileKind
@@ -138,7 +139,7 @@ class CopiesTest {
         val g = comes(colour(Color.RED)); val f = e.dao.files(g).single()
         rule.runOnUiThread { rule.activity.nav!!.go(Page.Viewer(f.id, other.id)) }
         rule.tap("More"); rule.tap("Reply")
-        rule.see("Message"); rule.write("Message", "What a red"); rule.tap("Send")
+        rule.see("Message"); rule.holds("above the field it says that a photo is answered") { rule.onAllNodes(hasText("Photo"), useUnmergedTree = true).fetchSemanticsNodes(false).isNotEmpty() }; rule.write("Message", "What a red"); rule.tap("Send")
         rule.holds("the answer names the picture") { e.dao.latest(other.id, 5).any { it.message.mine && it.message.body == "What a red" && g in it.message.reply } }
     }
 

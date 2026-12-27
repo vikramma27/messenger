@@ -128,7 +128,11 @@ def gallery():
     while not tiles(): assert time.time() - t < 20, words()
     print('   pictures are there after', round(time.time() - t, 1), 's (each look at the screen takes about one of them)'); time.sleep(3); shot('own-3-pictures')
     def missed(pkg, act):
-        sh(f'dumpsys gfxinfo {pkg} reset'); act(); g = sh(f'dumpsys gfxinfo {pkg}'); n = int(re.search(r'Total frames rendered: (\d+)', g).group(1)); assert n >= 100, f'only {n} frames in {pkg}'
+        sh(f'dumpsys gfxinfo {pkg} reset'); t = time.time()
+        for _ in range(6): # a slow virtual phone draws few frames: until there are enough of them
+            act(); g = sh(f'dumpsys gfxinfo {pkg}'); n = int(re.search(r'Total frames rendered: (\d+)', g).group(1))
+            if n >= 200: break
+        assert n >= 100, f'only {n} frames in {pkg}'; print('  ', pkg, n, 'frames in', round(time.time() - t), 's;', '; '.join(re.findall(r'((?:Janky frames|50th percentile|90th percentile|Number Missed Vsync|Number Slow UI thread|Number Slow bitmap uploads|Number Slow issue draw commands): .*)', g)[:9]))
         return 100 * int(re.search(r'Janky frames: (\d+)', g).group(1)) / n, n, re.search(r'50th percentile: (\S+)', g).group(1), re.search(r'95th percentile: (\S+)', g).group(1)
     def flung():
         for _ in range(8): emu.swipe(540, 1900, 540, 700, 120); time.sleep(.5)
