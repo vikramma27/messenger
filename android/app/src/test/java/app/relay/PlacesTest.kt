@@ -257,10 +257,15 @@ class PlacesTest {
         begin(); rule.runOnUiThread { nav.tab = Spot.CALLS }; rule.see("No calls yet"); RuntimeEnvironment.setQualifiers("w640dp-h360dp-land"); rule.activityRule.scenario.recreate(); rule.see("No calls yet"); assertEquals(Spot.CALLS, nav.tab); assertEquals(emptyList<String>(), rule.stumbles()); rule.shot("film/1-turned")
         rule.runOnUiThread { nav.tab = Spot.CHATS }; rule.see("Bring both books")
     }
+    private fun picture(name: String): Int { val shot = java.io.File("build/shots/film/rest-$name.png"); captureScreenRoboImage(shot.path); val b = android.graphics.BitmapFactory.decodeFile(shot.path); val a = IntArray(b.width * b.height); b.getPixels(a, 0, b.width, 0, 0, b.width, b.height); return a.contentHashCode() }
+    /** The thread between this phone and its cloud swings out and hangs: it swung for as long as the page was open, and every picture of the screen was drawn anew. */
+    @Test fun theThreadOfTheBackupComesToRest() {
+        (app.graph as BenchGraph).google.possible = true; begin(false); moving(); go(Page.Backup); pass(7_000)
+        val a = picture("backup-1"); pass(1_000); val b = picture("backup-2"); pass(1_300); assertEquals("the page of the backup after nine seconds", listOf(a, a), listOf(b, picture("backup-3")))
+    }
     /** Nothing moves for ever: two pictures two seconds apart are the same. */
     @Test fun atRestNothingIsDrawnAnew() {
         begin(); moving()
-        fun picture(name: String): Int { val shot = java.io.File("build/shots/film/rest-$name.png"); captureScreenRoboImage(shot.path); val b = android.graphics.BitmapFactory.decodeFile(shot.path); val a = IntArray(b.width * b.height); b.getPixels(a, 0, b.width, 0, 0, b.width, b.height); return a.contentHashCode() }
         for (s in Spot.entries.filter { it != Spot.ASSISTANT }) {
             rule.runOnUiThread { nav.tab = s }; pass(1_000); if (s == Spot.PLAY) rule.waitUntil(20_000) { pass(16); Thread.sleep(20); app.graph.tables.fresh.value } // until the answer comes the page shows that it waits; then ten small scenes play on the cloths, and it is quiet
             pass(if (s == Spot.PLAY) 45_000 else 4_000); val a = picture("$s-1"); pass(2_000); assertEquals("$s", a, picture("$s-2")) }
