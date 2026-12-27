@@ -105,7 +105,7 @@ class LinkedEdgesTest {
     @Test fun aChatThatWasLostFromTheListComesBack() = runBlocking {
         val a = person("Host"); val b = person("Guest"); befriend(a, b)
         a.e.chats.clear(b.id, true)
-        a.e.tx { add(Message(guid = "lost-line", chat = b.id, sender = b.id, mine = false, at = 5_000L, kind = MessageKind.TEXT, body = "Are you there?")); add(Message(guid = "lost-other", chat = "nobody-known", sender = "nobody-known", mine = false, at = 5_000L, kind = MessageKind.TEXT, body = "?")) }
+        a.e.tx { add(Message(guid = "lost-line", chat = b.id, sender = b.id, mine = false, at = 5_000L, kind = MessageKind.TEXT, body = "Are you there?", read = false)); add(Message(guid = "lost-other", chat = "nobody-known", sender = "nobody-known", mine = false, at = 5_000L, kind = MessageKind.TEXT, body = "?")) }
         assertEquals("in no list", null, a.e.dao.chat(b.id))
         a.e.media.sweep()
         assertEquals("in the list, unread", 1, a.e.dao.chat(b.id)?.unread)
