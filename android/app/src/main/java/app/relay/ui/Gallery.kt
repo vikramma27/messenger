@@ -391,11 +391,12 @@ private fun BoxScope.Runner(grid: LazyGridState, list: List<Shot>, first: Int) {
     LaunchedEffect(grid.isScrollInProgress, held) { if (grid.isScrollInProgress || held) near = true else { delay(1_400); near = false } }
     val share by remember(grid) { derivedStateOf { val seen = grid.layoutInfo.visibleItemsInfo.size; (grid.firstVisibleItemIndex.toFloat() / (grid.layoutInfo.totalItemsCount - seen).coerceAtLeast(1)).coerceIn(0f, 1f) } }
     val seen = animateFloatAsState(if (near) 1f else 0f, androidx.compose.animation.core.tween(if (Ui.still) 0 else 200), label = "runner")
+    val there by remember { derivedStateOf { near || seen.value > 0f } } // until it has faded: gone at once, nobody saw it fade
     val c = Ui.c; val dye = Ui.dye.solid
     fun go(to: Float) { val n = grid.layoutInfo.totalItemsCount; if (n > 0) scope.launch { grid.scrollToItem((to.coerceIn(0f, 1f) * (n - 1)).roundToInt()) } }
     BoxWithConstraints(Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(vertical = 12.dp)) {
         val way = constraints.maxHeight - with(LocalDensity.current) { 56.dp.toPx() }
-        if (near) Row(Modifier.align(Alignment.TopEnd).offset { IntOffset(0, (share * way).roundToInt()) }.graphicsLayer { alpha = seen.value }, verticalAlignment = Alignment.CenterVertically) {
+        if (there) Row(Modifier.align(Alignment.TopEnd).offset { IntOffset(0, (share * way).roundToInt()) }.graphicsLayer { alpha = seen.value }, verticalAlignment = Alignment.CenterVertically) {
             if (held) { val at = now.getOrNull((grid.firstVisibleItemIndex - first).coerceAtLeast(0))?.at; if (at != null) Say(worded(at, "MMMMy"), Type.label, Modifier.background(c.text, Shape.s).padding(horizontal = 12.dp, vertical = 8.dp), c.bg, 1) }
             Box(Modifier.size(44.dp, 56.dp).pointerInput(Unit) {
                 var at = 0f

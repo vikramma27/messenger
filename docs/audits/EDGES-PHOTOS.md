@@ -60,4 +60,7 @@ Tests: `PhotoWeightTest` (size and kind), `GalleryTest` (choosing), `CopiesTest`
 | The message is deleted later | the copy stays, and the setting says so | right | `aCopyStaysWhenItsMessageIsDeleted` |
 | Reply from the large look | the chat opens with the picture quoted; not offered where nothing can be written | right | `aPictureIsAnsweredFromItsLargeLook` |
 | What is answered has no words of its own: a photo, a film, a voice message | above the field stood "Message" and nothing else, however the answer was begun | wrong | repaired: its kind and its small picture, as in the answer that is sent; `aPictureIsAnsweredFromItsLargeLook` |
+| What is answered may be seen once | its small picture would stand above the field, large enough to be made out | wrong | repaired: it is named, without a picture; `whatIsSeenOnceIsNotShownAboveTheField` |
+| The large look of a picture of a hidden chat, and "Reply" in it | asks for no lock again: it opens only from inside the chat that was unlocked, is covered, and closes with it when the app goes | right | `theLargeLookOfAHiddenChatClosesWithIt` |
+| The knot at the edge of the gallery, once the hand is gone | was taken away at once, its fading was never seen | wrong | repaired: it stays until nothing of it is seen; `theKnotAtTheEdgeFadesAway` |
 | GIF in the large look | moves, unless less movement is wanted | right | `aGifMovesInItsLargeLook`, `aGifStandsStillWhereNoMovementIsWanted` |

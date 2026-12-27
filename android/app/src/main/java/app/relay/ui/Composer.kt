@@ -333,10 +333,10 @@ fun Composer(chat: String, w: Writing, people: List<Contact>, name: (String) -> 
             }
         }
         val about = w.edit ?: w.reply
-        // What it is, and its small picture, as in the quote that is sent. Without words nothing is said until that is known.
+        // What it is, and its small picture, as in the quote that is sent; never the picture of what may be seen once. Without words nothing is said until that is known.
         val file by produceState<Pair<String, FileRow?>?>(null, about?.guid) { value = about?.let { m -> m.guid to a.engine.tx { files(m.guid).firstOrNull() } } }
         val f = file?.takeIf { it.first == about?.guid }
-        val quote = about?.takeIf { f != null || it.body.isNotBlank() }?.let { Quote(it.guid, it.sender, it.body, f?.second?.kind ?: -1, f?.second?.takeIf { x -> x.kind == FileKind.IMAGE || x.kind == FileKind.VIDEO }?.thumb?.b64().orEmpty()) }
+        val quote = about?.takeIf { f != null || it.body.isNotBlank() }?.let { Quote(it.guid, it.sender, it.body, f?.second?.kind ?: -1, f?.second?.takeIf { x -> !x.once && (x.kind == FileKind.IMAGE || x.kind == FileKind.VIDEO) }?.thumb?.b64().orEmpty()) }
         if (quote != null) Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 6.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
             Glyph(if (w.edit != null) R.drawable.ic_edit else R.drawable.ic_reply, Modifier.padding(horizontal = 6.dp), 20.dp, c.text2, if (w.edit != null) "Editing" else "Replying to")
             QuoteBlock(quote, false, name, Modifier.weight(1f))
