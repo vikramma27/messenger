@@ -50,6 +50,8 @@ Calls of two: when no direct way exists, a relay passes the encrypted call on. T
 
 **Calls end only when somebody ends them.** Whoever left the Wi-Fi at the moment a call rang or was answered could lose it, although both already talked: the word of the service that the ring or the answer arrived was lost. What the other phone does counts more now. And Android's own list of calls, which lets go of an entry by itself when the phone is busy or it rings for long, no longer ends the call; the app looks after the sound itself then.
 
+**A held message.** Held while the phone was busy for a moment, a message could take it for a short touch, and no menu came. Now the time the finger was down counts.
+
 **The page of a call opens at once.** Answered from a notification, everything on it was drawn in one picture, and a slow phone answered no touch for so long that Android could end the app and the call with it. Now the name and the buttons stand first; the face, the cloth and the cords follow within the twentieth part of a second.
 
 **The score of a game** shows the empty places of the pieces that are still on their way, also on the coloured plate of whoever has the turn.

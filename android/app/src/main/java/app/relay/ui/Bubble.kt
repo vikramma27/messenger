@@ -71,6 +71,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
@@ -528,13 +529,18 @@ private fun Modifier.onHold(/** Where the finger goes afterwards, and that it wa
     return pointerInput(Unit) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-            val short = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
-                do {
-                    val e = awaitPointerEvent(PointerEventPass.Initial)
-                    val still = e.changes.singleOrNull()?.let { it.pressed && (it.position - down.position).getDistance() < viewConfiguration.touchSlop } == true
-                } while (still)
+            val long = viewConfiguration.longPressTimeoutMillis
+            fun here(c: PointerInputChange) = (c.position - down.position).getDistance() < viewConfiguration.touchSlop
+            val short = withTimeoutOrNull(long) {
+                var only: PointerInputChange?
+                do { only = awaitPointerEvent(PointerEventPass.Initial).changes.singleOrNull() } while (only != null && only.pressed && here(only))
+                listOfNotNull(only)
             }
-            if (short == null) {
+            // A busy phone hands over the finger's coming and going at once, before the clock above has rung: how long it was down stands in the touch itself.
+            val late = short?.singleOrNull()?.takeIf { it.id == down.id && !it.pressed && here(it) && it.uptimeMillis - down.uptimeMillis >= long }
+            if (late != null) {
+                then(down.position, false); now(); then(late.position, true); late.consume()
+            } else if (short == null) {
                 then(down.position, false); now()
                 do { val e = awaitPointerEvent(PointerEventPass.Initial); e.changes.find { it.id == down.id }?.let { then(it.position, !it.pressed) }; e.changes.forEach { it.consume() } } while (e.changes.any { it.pressed })
             }
