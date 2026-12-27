@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
@@ -17,6 +18,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import app.relay.calls.Call
 import app.relay.calls.CallScreen
+import app.relay.calls.LocalFilm
 import app.relay.calls.Place
 import app.relay.calls.Seat
 import app.relay.calls.Stage
@@ -166,6 +168,7 @@ class NinePeopleTest {
             e.chats.closePoll(e.dao.message(shut)!!)
         }
         go(Page.Talk(g)); rule.see("Who brings the bread?"); both("poll")
+        assertTrue("the name of the group is read whole in the bar: ${rule.words()}", rule.uncut("Kites over the lake"))
         // Somebody else asked, it is over, and two choices are equal: both are tied.
         rule.work { e.tx {
             val m = latest(g, 5).first { it.message.body == "Who brings the bread?" }.message; val ask = "Which boat do we take?"
@@ -183,6 +186,14 @@ class NinePeopleTest {
     }
     @Test fun pollsAndEventsInAChat() = cards()
     @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun pollsAndEventsOnTheSmallestPhone() = cards()
+    /** The name of a group in the bar, beside two keys for calls: whole on a narrow phone with every size of letters, and the bar no higher for it. */
+    @Config(qualifiers = "w360dp-h640dp-xhdpi") @Test fun theNameOfAGroupInTheBar() {
+        begin(); val g = group(5); go(Page.Talk(g)); rule.see("6 members")
+        for ((theme, scale) in listOf(Theme.LIGHT to 1f, Theme.DARK to 1f, Theme.LIGHT to 2f)) {
+            look(theme, scale); rule.shot("nine-bar-${if (scale > 1f) "large" else if (theme == Theme.LIGHT) "light" else "dark"}")
+            assertTrue("whole at $scale", rule.uncut("Kites over the lake"))
+        }
+    }
 
     private fun forms() {
         begin(); chats(); go(Page.Meeting(id(0))); rule.see("Your event"); both("event-new", "Your event")
@@ -230,6 +241,16 @@ class NinePeopleTest {
         drawn("call-films", { crowd(8, true) }, { rule.see("You") }) { CallScreen(it, false, false, {}, {}) }
     }
     @Test fun aCallOfMany() = calls()
+    /** Bright pictures, as by a window: the seam has to be seen on them as well as on dark ones. */
+    private val bright: @Composable (Any?, Boolean, Modifier) -> Unit = { who, _, m -> androidx.compose.foundation.Canvas(m) {
+        val k = (who.hashCode() and 3) * 0.02f
+        drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0.98f - k, 0.98f, 1f), Color(1f, 0.95f - k, 0.86f))))
+        val r = size.minDimension * 0.2f; val at = androidx.compose.ui.geometry.Offset(size.width / 2, size.height * 0.36f)
+        drawCircle(Color(0xFFE9C7A8), r, at); drawCircle(Color(0xFFF3F0E8), r * 2f, at.copy(y = at.y + r * 3f))
+    } }
+    private fun brightCall() = drawn("call-bright", { crowd(8, true) }, { rule.see("You") }) { CompositionLocalProvider(LocalFilm provides bright) { CallScreen(it, false, false, {}, {}) } }
+    @Test fun aCallWithBrightPictures() = brightCall()
+    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun aCallWithBrightPicturesOnTheSmallestPhone() = brightCall()
     @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun aCallOfManyOnTheSmallestPhone() = calls()
 
     // ---- C3, C4, C5, C6: the lists
@@ -291,8 +312,8 @@ class NinePeopleTest {
             put(1, 0, noon, 2 * min, false); put(2, 1, noon - 40 * min, 50 * min, true, video = true); put(3, 2, noon - 90 * min, 0, false, CallEnd.MISSED)
             put(4, 3, noon - 4 * Engine.DAY, 6 * min, false); put(5, 4, noon - 4 * Engine.DAY - hour, 65 * min, false); put(6, 5, noon - 4 * Engine.DAY - 3 * hour, 14 * min, true)
         }
-        rule.runOnUiThread { nav.home(); nav.tab = Spot.CALLS }; rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Yesterday", substring = true)); rule.see("3 calls, 52 min"); both("calls", "50:00", scroll = true)
-        for (x in listOf("2:00", "50:00")) { rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(x, substring = true)); assertTrue("$x is read to its end", rule.uncut(x)) }
+        rule.runOnUiThread { nav.home(); nav.tab = Spot.CALLS }; rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Yesterday", substring = true)); rule.see("3 calls, 52 min"); both("calls", "50 min", scroll = true)
+        for (x in listOf("2 min", "50 min")) { rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(x)); assertTrue("$x is read to its end", rule.uncut(x)) }
         assertEquals(emptyList<String>(), rule.crooked())
     }
     @Test fun theDaysOfTheCalls() = called()

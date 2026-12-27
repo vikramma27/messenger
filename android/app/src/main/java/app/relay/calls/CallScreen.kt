@@ -621,7 +621,7 @@ private fun People(c: Call) = Column(Modifier.padding(top = 12.dp).testTag("peop
     val few = if (seats.size <= most) seats else names.mapNotNull { n -> seats.find { it.who == n } }
     var all by remember { mutableStateOf(false) }
     androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(6.dp)) { few.forEach { s ->
-        Row(Modifier.clip(Shape.full).background(ink.copy(alpha = 0.14f)).voiceFrame(s.voice, ink, 15.dp).padding(start = 4.dp, end = 10.dp, top = 3.dp, bottom = 3.dp).semantics(mergeDescendants = true) { if (s.voice.speaks) stateDescription = "Speaking" }, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+        Row(Modifier.clip(Shape.full).background(ink.copy(alpha = 0.14f)).voiceFrame(s.voice, ink, 100.dp /* round at both ends, however high large letters make it: more than half of the height is never taken */).padding(start = 4.dp, end = 10.dp, top = 3.dp, bottom = 3.dp).semantics(mergeDescendants = true) { if (s.voice.speaks) stateDescription = "Speaking" }, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
             Avatar(s.who, s.name, s.avatar, 22.dp)
             Say(s.name.substringBefore(' ') + place(s).let { if (it.isEmpty()) "" else ", $it" }, Type.caption, color = ink, lines = 1)
         }

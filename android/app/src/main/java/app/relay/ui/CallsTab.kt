@@ -147,13 +147,13 @@ private fun DayHem(day: String, calls: List<CallItem>, missed: Boolean) {
 
 @Composable
 private fun CallLine(x: CallItem, /** The longest call of the same day. */ longest: Long, time: String, drawn: () -> Float, modifier: Modifier, /** Missed, and nobody has called back yet. */ owed: Boolean, onOpen: () -> Unit, onCall: () -> Unit) { val hue = dyeOf(x.call.chat).solid; val c = Ui.c; val mend = rememberMend()
-    val torn = x.call.end == CallEnd.MISSED; val talked = x.talked; val foot = with(LocalDensity.current) { Type.meta.lineHeight.toDp() } + 10.dp // the thread and what stands at its end
+    val torn = x.call.end == CallEnd.MISSED; val talked = x.talked; val foot = with(LocalDensity.current) { Type.meta.lineHeight.toDp() } + 14.dp // the thread and what stands at its end, with more air below than above: it belongs to this row
     var said by remember { mutableIntStateOf(0) } // how wide the length is written
     /** How far the thread reaches into the page: the longest of the day to the edge, but for the words at its end. */
     fun Density.reach(wide: Float) = (if (torn) 0.24f else spanOf(talked, longest)) * (wide - (if (said > 0) 22.dp else 28.dp).toPx() - said) * Film.enter.transform(drawn())
     Box(modifier.fillMaxWidth().clickable(onClickLabel = "Details", onClick = onOpen).drawBehind {
     // Each call is a thread: it comes in from the left when they called and goes out to the right when you did, as long as you talked. A missed one is torn.
-    val y = size.height - foot.toPx() / 2 - 2.dp.toPx(); val u = Film.enter.transform(drawn())
+    val y = size.height - foot.toPx() / 2 - 4.dp.toPx(); val u = Film.enter.transform(drawn())
     val far = reach(size.width); if (far < 1f) return@drawBehind
     val way = if (x.call.mine) -1f else 1f; val from = if (x.call.mine) size.width + 4.dp.toPx() else -4.dp.toPx(); val end = Offset(from + way * far, y)
     val sag = 5.dp.toPx() * (1f - 0.6f * u); val w = 5.5.dp.toPx(); val dye = if (torn) c.danger else hue
@@ -182,10 +182,10 @@ private fun CallLine(x: CallItem, /** The longest call of the same day. */ longe
     if (owed && LocalDensity.current.fontScale <= 1.15f && androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 360) Button("Call back", Modifier.padding(end = 8.dp), Btn.TONAL, true) { mend.tie(); onCall() }
     else IconBtn(if (k.video) R.drawable.ic_videocam else R.drawable.ic_call, if (owed) "Call back" else if (k.video) "Video call" else "Voice call", tint = if (owed) Ui.c.danger else Ui.c.ink) { if (owed) mend.tie(); onCall() }
 }
-    // How long it was stands where its thread ends, behind the knot.
-    if (talked > 0) Say(length(talked), Type.meta, Modifier.align(Alignment.BottomStart).layout { m, k ->
+    // How long it was stands where its thread ends, behind the knot: "50 min", for "50:00" could be read as a time of day.
+    if (talked > 0) Say(inAll(talked), Type.meta, Modifier.align(Alignment.BottomStart).layout { m, k ->
         val p = m.measure(k.copy(minWidth = 0)); said = p.width
-        layout(k.maxWidth, p.height) { val gap = 13.dp.toPx(); val far = reach(k.maxWidth.toFloat()); p.placeWithLayer(((if (x.call.mine) k.maxWidth + 4.dp.toPx() - far - gap - p.width else far - 4.dp.toPx() + gap)).toInt(), -((foot.toPx() - p.height) / 2 + 2.dp.toPx()).toInt()) { alpha = drawn() } }
+        layout(k.maxWidth, p.height) { val gap = 13.dp.toPx(); val far = reach(k.maxWidth.toFloat()); p.placeWithLayer(((if (x.call.mine) k.maxWidth + 4.dp.toPx() - far - gap - p.width else far - 4.dp.toPx() + gap)).toInt(), -((foot.toPx() - p.height) / 2 + 4.dp.toPx()).toInt()) { alpha = drawn() } }
     }, c.text2, lines = 1)
 } }
 

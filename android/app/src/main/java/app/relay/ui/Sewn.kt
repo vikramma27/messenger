@@ -133,9 +133,12 @@ private fun Faces(all: List<OnThread>, dye: Color, hung: LinkedHashMap<String, H
             var from = 0f; val most = on.filter { !it.leaves }.maxOfOrNull { it.goal }
             fun whole(a: Float, b: Float) { if (b - a > 0.5f) cord(Path().apply { moveTo(a, y); lineTo(b, y) }, dye, w, false) }
             fun loose(a: Float, b: Float) { if (b - a > w) thread(Offset(a + w / 2, y), Offset(b - w / 2, y), soft, 2.dp.toPx(), effect = future()) }
-            for (h in on.filter { !it.leaves && it.tied.value < 1f && it.here.value > 0f }.sortedBy { it.goal }) {
-                val x = h.now(h.goal, page, still); val a = maxOf(from, x - half); val b = if (more == 0 && h.goal == most) size.width else minOf(size.width, x + half) // behind the last one there is nothing to hold it
-                val grown = half * h.tied.value; val clear = (r + 3.dp.toPx()) * (1f - h.tied.value)
+            // Whoever has no place of their own goes with the last one who has: not tied, their piece is dashed as well.
+            val rest = if (more == 0) 1f else shown.lastOrNull()?.let { hung[it.id]?.tied?.value } ?: if (who[shown.size].tied) 1f else 0f; val end = step * (places - 0.5f)
+            val open = on.filter { !it.leaves && it.tied.value < 1f && it.here.value > 0f }.sortedBy { it.goal }.map { Triple(it.now(it.goal, page, still), it.tied.value, more == 0 && it.goal == most) }
+            for ((x, tie, last) in if (rest < 1f) open + Triple(end, rest, true) else open) {
+                val a = maxOf(from, x - half); val b = if (last) size.width else minOf(size.width, x + half) // behind the last one there is nothing to hold it
+                val grown = half * tie; val clear = (r + 3.dp.toPx()) * (1f - tie)
                 whole(from, a); from = maxOf(from, b)
                 loose(a, minOf(x - clear, x - grown)); loose(maxOf(x + clear, x + grown), b)
                 if (grown > clear) { whole(x - grown, x - clear); whole(x + clear, x + grown) }
@@ -147,7 +150,10 @@ private fun Faces(all: List<OnThread>, dye: Color, hung: LinkedHashMap<String, H
                 drawLine(ink, Offset(x, y + down + if (tied < 1f) r * k else 0f), Offset(x, HANGS.toPx() + 1.dp.toPx() + down), 1.8.dp.toPx(), StrokeCap.Round, alpha = 1f - h.off.value)
                 if (k > 0f) { if (tied > 0f) drawCircle(dye, r * k * tied, Offset(x, y)); if (tied < 1f) drawCircle(ink, r * k - 1.dp.toPx() * k, Offset(x, y), style = Stroke(2.dp.toPx() * k)) }
             }
-            if (more > 0) { val x = step * (places - 0.5f); drawLine(dye, Offset(x, y), Offset(x, HANGS.toPx() + 1.dp.toPx()), 1.8.dp.toPx(), StrokeCap.Round) }
+            if (more > 0) {
+                drawLine(lerp(soft, dye, rest.coerceIn(0f, 1f)), Offset(end, y + r * (1f - rest).coerceIn(0f, 1f)), Offset(end, HANGS.toPx() + 1.dp.toPx()), 1.8.dp.toPx(), StrokeCap.Round)
+                if (rest < 1f) drawCircle(soft, r - 1.dp.toPx(), Offset(end, y), 1f - rest, Stroke(2.dp.toPx()))
+            }
         }
         for (h in on) key(h.who.id) {
             LaunchedEffect(h.goal, page, still) {

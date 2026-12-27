@@ -62,6 +62,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.positionInParent
 
 /** The people this person knows, and the ways to meet somebody new. */
 @Composable
@@ -345,6 +347,12 @@ fun FriendLink(invite: Invite, scanned: Boolean = false, onClose: () -> Unit) = 
 }
 
 /** People who asked to connect. */
+/** Words without an edge of their own: where they begin a line, they stand under what begins the line above, not [inset] further in. */
+private fun Modifier.flushFirst(inset: androidx.compose.ui.unit.Dp) = layout { m, k ->
+    val p = m.measure(k)
+    layout(p.width, p.height) { p.place(if ((coordinates?.positionInParent()?.x ?: 1f) < 1f) -inset.roundToPx() else 0, 0) }
+}
+
 @Composable
 fun AskedPage() {
     val a = LocalActs.current
@@ -359,7 +367,7 @@ fun AskedPage() {
                 var yes by remember { mutableStateOf(false) }
                 Reaching(p, yes) { nav.go(Page.Info(p.id)) }
                 if (p.hello.isNotBlank()) Say("\u201c${p.hello}\u201d", Type.body, Modifier.padding(start = 24.dp, end = 16.dp, top = 4.dp))
-                FlowRow(Modifier.padding(start = 24.dp, end = 16.dp, top = 10.dp), Arrangement.spacedBy(10.dp), Arrangement.spacedBy(8.dp)) { Button("Accept", small = true) { yes = true; a.run({ me?.let { nav.met = Met(p.id, it.id, p.shown, it.name, p.avatar, it.picture) } }) { chats.answer(p.id, true) } }; Button("Decline", kind = Btn.TONAL, small = true) { a.run { chats.answer(p.id, false) } }; Button("Block", kind = Btn.TEXT, small = true) { a.run { chats.block(p.id, true) } } }
+                FlowRow(Modifier.padding(start = 24.dp, end = 16.dp, top = 10.dp), Arrangement.spacedBy(10.dp), Arrangement.spacedBy(8.dp)) { Button("Accept", small = true) { yes = true; a.run({ me?.let { nav.met = Met(p.id, it.id, p.shown, it.name, p.avatar, it.picture) } }) { chats.answer(p.id, true) } }; Button("Decline", kind = Btn.TONAL, small = true) { a.run { chats.answer(p.id, false) } }; Button("Block", Modifier.flushFirst(14.dp), kind = Btn.TEXT, small = true) { a.run { chats.block(p.id, true) } } }
             } }
             if (asked.isNotEmpty()) { item { Section("Waiting for their answer") }; items(asked, { it.id }) { p -> Box(Modifier.reachingOut(me?.id.orEmpty())) { PersonRow(p, { Button("Take back", kind = Btn.TEXT, small = true) { a.run { chats.remove(p.id) } } }) { nav.go(Page.Info(p.id)) } } } }
         }
