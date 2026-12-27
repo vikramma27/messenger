@@ -137,11 +137,11 @@ def gallery():
             if n >= 200: break
         n >= 100 or bad.append(f'only {n} frames in {pkg}'); print('  ', pkg, n, 'frames in', round(time.time() - t), 's;', '; '.join(re.findall(r'((?:Janky frames|50th percentile|90th percentile|Number Missed Vsync|Number Slow UI thread|Number Slow bitmap uploads|Number Slow issue draw commands): .*)', g)[:9]))
         return 100 * int(re.search(r'Janky frames: (\d+)', g).group(1)) / max(n, 1), n, re.search(r'50th percentile: (\S+)', g).group(1), re.search(r'95th percentile: (\S+)', g).group(1)
-    def flung():
-        for _ in range(8): emu.swipe(540, 1900, 540, 700, 120); time.sleep(.5)
-        for _ in range(5): emu.swipe(540, 700, 540, 1900, 120); time.sleep(.5) # fewer than down: pulled at its top the page would close
-    flung(); here = missed(A, flung); shot('own-4-after-flinging'); sh('am start -W -a android.settings.SETTINGS', t=60); time.sleep(3); flung(); own = missed('com.android.settings', flung)
-    print('   frames missed in the gallery', here, 'in the settings of Android', own); emu.back(); e2e.front(A); time.sleep(2)
+    def flung(): # not shorter: where a frame takes longer than the whole way, Android's tool lifts the finger without having moved it, and that is a touch
+        for _ in range(8): emu.swipe(540, 1900, 540, 700, 280); time.sleep(.5)
+        for _ in range(5): emu.swipe(540, 700, 540, 1900, 280); time.sleep(.5) # fewer than down: pulled at its top the page would close
+    flung(); here = missed(A, flung); shot('own-4-after-flinging'); chosen = [w for w in words() if re.fullmatch(r'\d+ of 20', w)]; sh('am start -W -a android.settings.SETTINGS', t=60); time.sleep(3); flung(); own = missed('com.android.settings', flung)
+    print('   chosen by flinging:', chosen); chosen and bad.append(f'flinging has chosen a picture: {chosen}'); print('   frames missed in the gallery', here, 'in the settings of Android', own); emu.back(); e2e.front(A); time.sleep(2)
     if not tiles(): way(A, 'Contact')
     way(A, 'Contact'); time.sleep(2); was, top = tiles()[0][2:4]; w, h = map(int, sh('wm size').split()[-1].split('x')); dp = int(sh('wm density').split()[-1]) / 160
     # The knot goes 1.4 seconds after the pictures stand still, and whoever reads the screen waits for that: it is taken where it is drawn, 22 from the edge and 40 below the upper end of the pictures.
@@ -163,12 +163,14 @@ def gallery():
             len(tiles()) == 2 or bad.append(f'two pictures were allowed, and {len(tiles())} are seen')
         else: bad.append('Android offers no choice of some pictures'); emu.back()
     way(B, 'Local User'); see('Show your photos here?'); tap('Show my photos', exact=True); time.sleep(2); assert e2e.maybe('Don’t allow', 5) or e2e.maybe('Deny', 2) or e2e.maybe('DENY', 2), words(); time.sleep(3); shot('own-16-refused-androids-window')
+    if level < 30 and find('No items'): # the window for documents, which older phones have in place of one for pictures: are they in its places?
+        e2e.maybe('Show roots', 3); time.sleep(2); shot('own-17-its-places'); print('   its places:', words()[:20]); e2e.maybe('Images', 4); time.sleep(4); shot('own-18-its-pictures'); print('   in them:', words()[:12])
     assert not find('Show your photos here?') and not tiles(), words(); emu.back(); time.sleep(1); worst = max(0, here[0] - own[0]); worst <= 10 or bad.append(f'{worst:.1f} points more frames missed than in a list of Android itself'); assert not bad, bad
 
 def people():
     """A number from the phone's address book, chosen in the app."""
     for i, (name, numbers) in enumerate({'Guest': ['+1 555 0100', '+1 555 0102'], 'Host': ['+1 555 0144'], 'Player': ['+1 555 0177']}.items()):
-        sh('content insert --uri content://com.android.contacts/raw_contacts --bind account_type:n: --bind account_name:n:'); own = max(map(int, re.findall(r' _id=(\d+)', sh('content query --uri content://com.android.contacts/raw_contacts --projection _id'))))
+        sh('content insert --uri content://com.android.contacts/raw_contacts ' + ('--bind account_type:n: --bind account_name:n:' if api() >= 30 else '--bind starred:i:0')); own = max(map(int, re.findall(r' _id=(\d+)', sh('content query --uri content://com.android.contacts/raw_contacts --projection _id'))))
         sh(f"content insert --uri content://com.android.contacts/data --bind raw_contact_id:i:{own} --bind mimetype:s:vnd.android.cursor.item/name --bind data1:s:'{name}'")
         for x in numbers: sh(f"content insert --uri content://com.android.contacts/data --bind raw_contact_id:i:{own} --bind mimetype:s:vnd.android.cursor.item/phone_v2 --bind data1:s:'{x}' --bind data2:i:2")
     home(A); tap('Contact', exact=True); time.sleep(1.5); tap('Attach', exact=True); time.sleep(1.2); album.press('Contact'); time.sleep(1.5); tap('From your address book'); see('Show your address book here?'); shot('book-1-our-words')
