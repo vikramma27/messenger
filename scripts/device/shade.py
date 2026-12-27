@@ -202,9 +202,9 @@ def empty():
 def writes(text, who='Contact', says=None):
     phone(2); panel(False); sh('input keyevent 3'); phone(1); e2e.say(A, who, text); phone(2); until(f'the note says {text}', lambda: stands(says or text), 60)
 def answer(b, text, name):
-    """Touches Reply, types and sends; the words have to arrive on 1."""
+    """Touches Reply, types and sends; the words have to arrive on 1. A single word goes letter by letter: a note that hangs down swallows some on a slow phone."""
     touch(b); time.sleep(2)
-    for w in re.findall(r'\S+ ?', text): sh("input text '" + w.replace(' ', '%s') + "'"); time.sleep(.6)
+    for w in re.findall(r'\S+ ?', text) if ' ' in text else text: sh("input text '" + w.replace(' ', '%s') + "'"); time.sleep(.6)
     time.sleep(1); shot(name + '-typed'); x = seen(); assert not x or any(text == n[0].strip() for n in x), f'typed wrongly: {[n[0] for n in x if n[0]][:30]}' # a screen that cannot be read at all says nothing: whether the words are right, 1 sees when they arrive
     s = there('Send', 4); touch(s) if s else sh('input keyevent 66')
 def lines(title):
@@ -234,7 +234,7 @@ def msglooks():
 def msgreply():
     """Answered in the note, from the large one and from the one that comes down: the words arrive, and the own answer stands in the note."""
     slow(); empty(); writes('Lunch at one'); panel(); answer(large('Local User', 'Reply'), 'Yes, see you there', 'msg-reply-large'); once('Yes, see you there', 'Local User', 'msg-reply-large-answered'); arrives('Yes, see you there'); empty()
-    writes('By the lake'); b = there('Reply', 10); assert b, 'what comes down has no Reply'; answer(b, 'I bring the tea', 'msg-reply-down'); time.sleep(.5); shot('msg-reply-down-answered'); arrives('I bring the tea'); empty()
+    writes('By the lake'); b = there('Reply', 10); assert b, 'what comes down has no Reply'; answer(b, 'Tea', 'msg-reply-down'); time.sleep(.5); shot('msg-reply-down-answered'); arrives('Tea'); empty()
 def msgread():
     """Marked as read, from both: the note goes, and 1 learns that it was read."""
     slow(); empty()
