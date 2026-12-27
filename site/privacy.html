@@ -43,7 +43,7 @@
     <li><b>Files that wait:</b> sealed, with their size and who sent them. They go when every phone has them, after 30 days at the latest.</li>
     <li><b>Invitations:</b> for 7 days.</li>
     <li><b>Games:</b> the moves, and the scores between two people.</li>
-    <li><b>A safety copy:</b> once a day a copy of the accounts, devices, invitations, scores, sums for each day and the random numbers for copies in Google Drive is locked with a key that only the operator has. It is kept for 90 days in a closed place at GitHub, in case the service is lost. No messages and no files are in it.</li>
+    <li><b>A safety copy:</b> once a day a copy of the accounts, devices, invitations, scores, sums for each day and the random numbers for copies in people's own clouds is locked with a key that only the operator has. It is kept for 90 days in a closed place at GitHub, in case the service is lost. No messages and no files are in it.</li>
     <li><b>Internet addresses:</b> only to stop floods and mass sign-ups. The number of sign-ups from an address goes after two days at most. Cloudflare, which carries the traffic, sees the addresses too and keeps its own records.</li>
   </ul>
   <p>The service cannot read what you write, your files or your calls. It does not get your name, your picture, the names of groups or your address book.</p>
@@ -65,6 +65,7 @@
     <li><b>The person you write to:</b> while "Read receipts" is on, they learn when you have read their message and when you have played their voice message.</li>
     <li><b>Web pages, for link previews:</b> your phone opens the page of a link that you write, so its owner sees your internet address. The setting "Link previews" ends this.</li>
     <li><b>The other person in a call:</b> calls go straight from phone to phone where possible, so the other phone sees your internet address. Whoever is in a call with you can record it on their own phone, and the app does not tell you when somebody does. A recording stays on the phone that made it; it never comes to us.</li>
+    <li><b>The person you send a large file to:</b> files over 100 MB do not go through our service, but straight from phone to phone, so the other phone sees your internet address, and you see theirs. If you hide your address in calls, the app asks you first. To find the way, both phones ask an address finder of Cloudflare how they look from outside; it sees your internet address, and nothing of the file.</li>
     <li><b>Relays for calls, ExpressTURN and Metered:</b> when two phones cannot reach each other directly, or when you hide your internet address, the call goes through a relay. ExpressTURN is asked at every call, so it sees your internet address and when you call, also when the call then goes straight from phone to phone. Metered only helps voice calls that find no other way. What is said and shown stays encrypted between the phones: a relay passes on what it cannot read.</li>
     <li><b>GitHub,</b> which holds this website, the app to download and the assistant's models, sees who fetches them and counts how often the app is downloaded.</li>
   </ul>
