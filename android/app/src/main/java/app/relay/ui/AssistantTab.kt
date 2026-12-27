@@ -216,6 +216,17 @@ fun AssistantTab() {
         val dyes = (own + listOf(0, 4, 6, 2)).distinct().take(maxOf(4, own.size)).map { Ui.c.dyes[it].solid }
         val short = with(near) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp() } < 680.dp || near.fontScale > 1.3f // there the tasks need the room
         val talking = turns.isNotEmpty()
+        // What is merely offered makes way for the answer where there is little room, over the keyboard or with large letters, and what is chosen stays. What
+        // has no place beside the field stands at the top of the list: it is never gone.
+        val tight = with(near) { window.toDp() } / near.fontScale < 420.dp; val offered = scope == null && task == Task.ASK
+        val beside = if (fits == ALL_OF_IT) !(tight && talking && offered) else fits == WITH_BAR && !(talking && offered)
+        val about: @Composable (Modifier) -> Unit = { m ->
+            Row(m.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+                if (scope != null) scope?.let { Chip("Reading: ${it.second}  ✕", true) { brain.scope.value = null } }
+                else if (task == Task.ASK) Chip("Only one chat", false) { pick = Task.ASK }
+                if (task != Task.ASK) Chip((if (task == Task.TRANSLATE) "Translate to ${TONGUES.first { it.first == s.aiLanguage }.second}" else "Rewrite") + "  ✕", true) { task = Task.ASK }
+            }
+        }
         val slim = short || talking || typing
         val high by androidx.compose.animation.core.animateDpAsState(if (fits < ALL_OF_IT) 0.dp else if (slim) 40.dp else 92.dp, Motion.soft(Ui.still), label = "spindle")
         val bend = androidx.compose.animation.core.animateFloatAsState(if (talking) 1f else 0f, Motion.soft(Ui.still), label = "bend")
@@ -228,6 +239,7 @@ fun AssistantTab() {
             item("top") {
                 // The spun thread comes down from the spindle to the first answer, behind whatever stands here.
                 Column(Modifier.fillMaxWidth().drawBehind { if (talking) spun(SPUN.toPx(), -16.dp.toPx(), size.height + 1.dp.toPx(), dyes) }, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (!beside) about(if (talking) Modifier.padding(start = BESIDE) else Modifier)
                     if (turns.isEmpty()) { // what it can do comes before what it is made of
                         Pair2({ Quick("Sum up a chat", R.drawable.ic_summarize, 0, it) { if (scope != null) send(Task.SUM, "", scope) else pick = Task.SUM } }, { Quick("Translate a text", R.drawable.ic_translate, 4, it) { task = Task.TRANSLATE } })
                         Pair2({ Quick("Rewrite my text", R.drawable.ic_edit_note, 6, it) { task = Task.REWRITE } }, { Quick("Draft a reply", R.drawable.ic_reply, 2, it) { if (scope != null) send(Task.REPLY, "", scope) else pick = Task.REPLY } })
@@ -238,12 +250,7 @@ fun AssistantTab() {
             items(turns, { System.identityHashCode(it) }) { t -> TurnView(t, dyes, t === turns.lastOrNull(), mind is Mind.Ready, { send(Task.ASK, t.source, null, alone = true) }) { how -> val n = Turn(Task.ASK, how, t.text, t.chat); turns += n; val from = t.text; a.run(n) { ask(Task.REWRITE, if (how == "Shorter") "Make this much shorter:\n$from" else from, TONGUES.find { it.second == how }?.first ?: app.relay.ai.Simple.language(from)) } } }
         }
         Column(Modifier.fillMaxWidth().imePadding().padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(6.dp)) {
-            // With the keyboard and little room, what is merely offered makes way for the answer; what is chosen stays.
-            Folds(fits == ALL_OF_IT || fits == WITH_BAR && (!talking || scope != null || task != Task.ASK)) { Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
-                if (scope != null) scope?.let { Chip("Reading: ${it.second}  ✕", true) { brain.scope.value = null } }
-                else if (task == Task.ASK) Chip("Only one chat", false) { pick = Task.ASK }
-                if (task != Task.ASK) Chip((if (task == Task.TRANSLATE) "Translate to ${TONGUES.first { it.first == s.aiLanguage }.second}" else "Rewrite") + "  ✕", true) { task = Task.ASK }
-            } }
+            Folds(beside) { about(Modifier) }
             Row(verticalAlignment = Alignment.Bottom) {
                 Field(text, { text = it.take(4_000) }, "", Modifier.weight(1f), when (task) { Task.TRANSLATE -> "Text to translate"; Task.REWRITE -> "Text to rewrite"; else -> if (scope != null) "Ask about this chat" else "Ask about your chats" }, single = false, lines = 5, end = if (brain.ears.can) ({ Dictate(s.aiLanguage, { text }) { text = it.take(4_000) } }) else null)
                 val last = turns.lastOrNull()

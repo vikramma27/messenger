@@ -237,7 +237,9 @@ private class Loomed { val shader = RuntimeShader(DRAPE); val brush = ShaderBrus
 
 /** At night no shadow is seen on a dark page. What tells there that a cloth hangs before it is the light its dye throws below the hem: so strong at a crest, and so far. Words that stand in it are still read. */
 internal const val GLOW = 0.20f
-private val GLOW_FAR = 28.dp
+internal val GLOW_FAR = 28.dp
+/** That light from the edge of the cloth (0) to where it ends (1), for a straight edge. */
+internal fun lightOf(dye: Dye): Array<Pair<Float, Color>> = Array(9) { i -> val u = i / 8f; u to dye.solid.copy(alpha = 0.9f * GLOW * (1f - u).pow(1.4f)) }
 
 /** The size of a thread of the large cloths. */
 private val CELL = 3.dp
@@ -326,9 +328,10 @@ internal class Drapery(private val dye: Dye, private val light: Daylight, privat
 internal fun Modifier.castBelow(dye: Dye, high: Dp = 28.dp): Modifier {
     val night = (LocalPaper.current ?: Ui.c).dark; val page = LocalWindowInfo.current.containerSize.width
     return drawWithCache {
-        val far = high.toPx(); val ink = if (night) dye.solid else Color.Black
+        val far = high.toPx()
         fun soft(from: Float, to: Float, x: Float) = ((x - from) / (to - from)).coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }
-        val fall = Brush.verticalGradient(*Array(9) { i -> val u = i / 8f; u to ink.copy(alpha = if (night) 0.9f * GLOW * (1f - u).pow(1.4f) else 0.22f * exp(-3.2f * 1.35f * u) * soft(1f, 0.45f, u)) }, startY = size.height, endY = size.height + far)
+        val stops = if (night) lightOf(dye) else Array(9) { i -> val u = i / 8f; u to Color.Black.copy(alpha = 0.22f * exp(-3.2f * 1.35f * u) * soft(1f, 0.45f, u)) }
+        val fall = Brush.verticalGradient(*stops, startY = size.height, endY = size.height + far)
         // A cloth that is narrower than the page lies on it: what it throws ends softly within its sides. In narrow pieces, whole pixels wide, so that no seam shows between two of them.
         val edge = if (size.width >= page - 1f) 0f else minOf(14.dp.toPx(), size.width * 0.4f); val piece = 2.dp.roundToPx().coerceAtLeast(1)
         fun ends(x: Float) = if (edge <= 0f) 1f else soft(0f, edge, x) * soft(0f, edge, size.width - x)
