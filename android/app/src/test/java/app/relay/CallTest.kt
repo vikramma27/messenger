@@ -1421,7 +1421,7 @@ class CallTest {
         wait("both ring") { b.call?.stage == Stage.ASKING && c.call?.stage == Stage.ASKING }
         b.calls.answer(false)
         wait("two talk") { talking(a, b) }
-        Air.down = true
+        c.studio.gate = kotlinx.coroutines.CompletableDeferred() // it says yes, and nothing more comes from it
         c.calls.answer(false)
         wait("C is on the way in") { b.call!!.seats.first { it.who == c.phone.id }.place == Place.JOINING }
         c.phone.e.wanted.value = false
@@ -1429,6 +1429,21 @@ class CallTest {
         a.calls.hangUp()
         wait("A is gone") { b.call?.seats?.first { it.who == a.phone.id }?.place == Place.GONE || b.free() }
         pass("the call of B ends", 150) { b.free() }
+    }
+
+    /** The first of a group who answers cannot be reached. The other one still rings, and may well be: the call waits for them. */
+    @Test fun whoCannotBeReachedDoesNotEndTheRingingForTheOthers() = three { c, g ->
+        a.ring(g, false)
+        wait("both ring") { b.call?.stage == Stage.ASKING && c.call?.stage == Stage.ASKING }
+        b.studio.gate = kotlinx.coroutines.CompletableDeferred()
+        b.calls.answer(false)
+        wait("B is on the way in") { a.call!!.seats.first { it.who == b.phone.id }.place == Place.JOINING }
+        b.phone.e.wanted.value = false
+        repeat(36) { tick(20, 1000) }
+        assertTrue("it still rings at C", c.call?.stage == Stage.ASKING)
+        c.calls.answer(false)
+        wait("A and C talk") { talking(a, c) }
+        a.calls.hangUp()
     }
 
     /** Hung up while this phone was still getting ready, and somebody else rung: the late answer to the first call opens no line in the second. */
