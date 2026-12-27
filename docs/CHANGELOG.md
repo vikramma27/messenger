@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.4.0, 28 December 2026
+
+Every page that an independent reader had rated below 9 of 10 has a picture of its own now, which comes from what happens there.
+
+Pictures and files: what has been chosen hangs on a thread at the foot of the gallery, in its order. Albums are piles of folded cloth, and a thick pile is a full album. Whoever shares or forwards sees what goes and to whom, at once. The viewer ties a knot where a new day begins. The colours for drawing are spools. A longer share of a live location is a longer cord. A finished list is tied off.
+
+People and talks: the thread of a chat is whole as far as one has read, and dashed through what is new. Votes are beads, whoever comes to an event hangs on one thread, the card of an event is seen while it is written. The day of a status is a thread of 24 hours. The days of the calls list say how many calls there were and how long. In a call of more than eight, each person is a thread of the fringe that grows with the voice; the films of up to eight are patches of one cloth.
+
+Own things: the details of a message, scheduled messages, the backup, another cloud, devices, the recovery key, files on their way and the connection show on a thread how far they have come and where it waits. Folders of the vault are pockets. "Free up space" shows the phone as one band. "You" says on each tile what is in it. "About" says first what the service knows and what it never sees.
+
+Games: a full row of Beadfall becomes cloth. The seats of a table hang as tags, and whoever comes swings in. The way of each piece in Homeward is sewn. The seam round the table of Shades tells the colour that counts and the direction. While one types in Hushword, everything else steps back.
+
+Assistant: the thread that is spun runs beside the answer, is tied to the message it came from, and is cut by Stop. On a small phone with large letters or an open keyboard a large answer is whole.
+
+At night the cloths give light in their dye where by day they throw a shadow.
+
+Calls: a phone stops ringing five seconds before its caller gives up, so whoever can still touch "Answer" really is in the call. Before, somebody who answered in the last seconds was told that the call was over. Whoever declines a call of three or more is out of it for everybody at once.
+
 ## 1.3.0, 27 December 2026
 
 Assistant: it finds what was said and takes the thing itself out of it. "When is Contact's birthday?", "Where is the spare key?", "What is the wifi password?", "How much is the rent?": the day, the place, the number stands there large, with the message it came from, and a tap opens the chat at that place. It works without a language model, in all chats or in one, from the first message on, in English, Tamil and Tanglish. An answer that came in the next message is found, too ("When is your birthday?", "14 March"), and "tomorrow" is told as the day it was. Where nothing was written it says so; hidden chats are left alone, and an answer goes when its message is deleted.
