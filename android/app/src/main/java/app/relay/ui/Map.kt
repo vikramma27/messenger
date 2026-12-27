@@ -384,7 +384,7 @@ fun PlacePicker(title: String, start: Place?, onClose: () -> Unit, use: String =
         if (on) {
             if (!typing || !naming) Field(words, { words = it.take(120) }, "", Modifier.padding(horizontal = 16.dp).padding(bottom = 10.dp), hint = "Search for a place", keyboard = KeyboardOptions(imeAction = ImeAction.Search), actions = KeyboardActions(onSearch = { seek() }), end = { if (busy) Box(Modifier.size(48.dp), Alignment.Center) { Spinner(20.dp) } else IconBtn(R.drawable.ic_search, "Search") { seek() } })
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
-                val high = maxHeight; val flat = high < 240.dp // a low map: whose it is stands above the pin, for the tag needs the place below it
+                val high = maxHeight; val flat = high < 60.dp + 180.dp * LocalDensity.current.fontScale // a low map, or large letters: whose it is stands above the pin, for the tag needs the place below it
                 MapView(sight, listOfNotNull(here), Modifier.fillMaxSize())
                 Pinned(sight, label.trim(), color)
                 Steps(sight, Modifier.align(Alignment.BottomEnd).padding(if (high < 188.dp) 4.dp else 12.dp), if (high < 188.dp) 2.dp else 8.dp, high < 160.dp) { go { sight.look(it.latitude, it.longitude, 16f) } }

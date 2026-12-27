@@ -341,7 +341,9 @@ class NineMediaTest {
         rule.onRoot().performTouchInput { val m = Offset(width * 0.4f, height * 0.3f); down(m); repeat(6) { moveBy(Offset(-14f, 9f)) }; up() } // the point is chosen by moving the map
         rule.write("Name it, like", "Boat house, north quay"); Thread.sleep(1_500); rule.waitForIdle(); look("place", "Send this point")
         if (!size.endsWith("large")) { val times = listOf("Share live for 15 minutes", "Share live for 1 hour", "Share live for 8 hours").map(::box); assertTrue("one beside the other: $times", times.zipWithNext().all { (a, b) -> a.right <= b.left + 1 }) }
-        rule.keyboard(250); rule.shot("nine-place$size-keyboard-light"); assertTrue("the button is whole over the keyboard", rule.whole("Send this point")); rule.keyboard(0); rule.see("Search for a place")
+        rule.keyboard(250); rule.shot("nine-place$size-keyboard-light"); assertTrue("the button is whole over the keyboard", rule.whole("Send this point"))
+        if (size.endsWith("large")) { val whose = box("OpenStreetMap contributors"); val field = box("Boat house, north quay"); assertTrue("whose map it is stands above the pin, not on the name: $whose, field $field", whose.bottom < (whose.top + field.top) / 2) }
+        rule.keyboard(0); rule.see("Search for a place")
     }
     @Test @Config(qualifiers = USUAL) fun aPointHasItsNameOnATag() = placeLooks()
     @Test @Config(qualifiers = SMALL) fun aPointHasItsNameOnATagSmall() = placeLooks()
