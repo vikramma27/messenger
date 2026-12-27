@@ -35,10 +35,12 @@ SPOT = {}
 def spots():
     """Where the call's round buttons are, read while it rings: once the video runs they step aside after four seconds, faster than the words of a screen are read."""
     for name in ('Stop video', 'More', 'End'): b = see(name, 20, True)[3]; SPOT[name] = ((b[0] + b[2]) // 2, b[1] - 110)
-def lit():
+    SPOT['Stop video'] = (SPOT['Stop video'][0], SPOT['End'][1]) # it is read out for the whole button, the others for the name under it; all circles stand on one line
+FOOT = {1: 0, 2: 0} # how much lower the buttons stand on this phone than on the first: a phone may keep more room for its own bar below
+def lit(n=1):
     """Are the buttons shown? The red of End says so."""
     import io
-    r, g, b = Image.open(io.BytesIO(emu.adb('exec-out', 'screencap -p', raw=True))).convert('RGB').getpixel(SPOT['End']); return r > 140 and g < 80 and b < 80
+    r, g, b = Image.open(io.BytesIO(emu.adb('exec-out', 'screencap -p', raw=True))).convert('RGB').getpixel((SPOT['End'][0], SPOT['End'][1] + FOOT[n])); return r > 140 and g < 80 and b < 80
 def bars():
     for _ in range(8):
         if lit(): return
@@ -183,8 +185,8 @@ def _is(n, camera, mic, what, seconds=10, stays=3):
 def _press(n, name):
     """A round button of a call whose picture runs: the buttons go first, are called back by a touch and used at once."""
     on(n); w, h = map(int, sh('wm size').split()[-1].split('x')); end = time.time() + 15
-    while lit() and time.time() < end: time.sleep(.3)
-    sh(f'input tap {w // 2} {h // 2}; sleep 0.7; input tap %d %d' % SPOT[name])
+    while lit(n) and time.time() < end: time.sleep(.3)
+    x, y = SPOT[name]; sh(f'input tap {w // 2} {h // 2}; sleep 0.7; input tap {x} {y + FOOT[n]}')
 def _ring(kind):
     on(2); e2e.home(A); on(1); e2e.home(A); tap('Contact', exact=True); time.sleep(1.5); tap(kind)
 def _over(what):
@@ -199,6 +201,8 @@ def strict():
     both(lambda n: _is(n, False, False, 'before any call'))
     _ring('Voice call'); time.sleep(3); _is(2, False, False, 'a voice call rings'); _is(1, False, _uses(1)[1], 'who calls'); on(2); _take('Local User'); time.sleep(6)
     for n in (1, 2): _is(n, False, True, 'a voice call', stays=5)
+    for n in (1, 2): on(n); FOOT[n] = see('End', 15, True)[3][1]
+    FOOT[2] -= FOOT[1]; FOOT[1] = 0; print('the buttons of phone 2 stand', FOOT[2], 'lower than those of phone 1', flush=True)
     pair('two-strict-1-voice'); on(1); tap('Mute', exact=True); see('Unmute', 10); sh('input keyevent 3'); time.sleep(2); _line(); see('Unmute', 15); pair('two-strict-2-muted')
     on(1); tap('End', exact=True); _over('a voice call is over')
     for k in range(3): # ended while it rings, a little later each time
@@ -207,7 +211,7 @@ def strict():
     if any(_uses(1)): _press(1, 'End') # the touch only brought the buttons back
     _over('a video call ended right after the answer')
     _ring('Video call'); time.sleep(3); spots(); _is(2, False, False, 'a video call rings'); on(2); _take('Local User'); time.sleep(12)
-    for n in (1, 2): _is(n, True, True, 'a video call')
+    for n in (1, 2): _is(n, True, True, 'a video call', stays=5)
     _press(2, 'Stop video'); _is(2, False, True, 'the camera switched off', stays=5); time.sleep(2); pair('two-strict-3-one-camera')
     on(1); sh('input keyevent 3'); _is(1, False, True, 'the app left, nobody to be seen', stays=5); pair('two-strict-4-left')
     _line(); _is(1, True, True, 'back on the page'); time.sleep(2); pair('two-strict-5-back')
