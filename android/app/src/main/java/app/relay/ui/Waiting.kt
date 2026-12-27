@@ -330,13 +330,13 @@ fun WaitingPage(chat: String?) {
                 item("now") { Row(Modifier.padding(start = 44.dp, end = 20.dp).semantics(mergeDescendants = true) { }, Arrangement.spacedBy(8.dp)) { Say("Now", Type.titleSmall, Modifier.alignByBaseline()); Say(clock(c, a.wall(now)), Type.bodySmall, Modifier.alignByBaseline(), Ui.c.text2) } }
                 item("said") { Column { said(); if (!Timers.exact(c)) late() } }
                 shown.groupBy { day(a.wall(it.later.at)) }.forEach { (d, all) ->
-                    item("day/$d") { Text(d.uppercase(), Modifier.padding(start = 44.dp, top = 16.dp, bottom = 4.dp), color = Ui.c.text2, style = Type.labelSmall.copy(letterSpacing = 0.5.sp)) }
+                    item("day/$d") { Text(d.uppercase(), Modifier.animateItem().padding(start = 44.dp, top = 16.dp, bottom = 4.dp), color = Ui.c.text2, style = Type.labelSmall.copy(letterSpacing = 0.5.sp)) }
                     items(all, { it.later.guid }) { x ->
                         val g = gone.firstOrNull { it.x.later.guid == x.later.guid }
                         if (g != null) LaunchedEffect(g) { g.u.animateTo(1f, androidx.compose.animation.core.tween(460, easing = Film.glide)); gone.remove(g) }
                         Box(Modifier.animateItem().graphicsLayer { if (g != null) { val u = ((g.u.value - 0.35f) / 0.65f).coerceIn(0f, 1f); translationX = size.width * u; alpha = 1f - 0.6f * u } }) { Tied(x, if (x.later.guid == next) soon(x.later.at - now) else null, names[x.later.chat].orEmpty(), { a.run { chats.sendLaterNow(x.later.guid) } }, { opened = x.later.guid; part = "time" }) { what -> if (what == "chat") nav.talk(x.later.chat) else { opened = x.later.guid; part = what } } } }
                 }
-                item("end") { Text("NOTHING AFTER THIS", Modifier.padding(start = 44.dp, top = 20.dp), color = Ui.c.text3, style = Type.labelSmall.copy(letterSpacing = 0.5.sp)) }
+                item("end") { Text("NOTHING AFTER THIS", Modifier.animateItem().padding(start = 44.dp, top = 20.dp), color = Ui.c.text3, style = Type.labelSmall.copy(letterSpacing = 0.5.sp)) }
             }
         }
     }
