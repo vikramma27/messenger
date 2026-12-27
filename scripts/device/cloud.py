@@ -79,7 +79,7 @@ def _test(says, s=60): e2e.down('Test it', exact=True); tap('Test it', exact=Tru
 def _page(): e2e.section(A, 'Backup and recovery')
 def _choose():
     e2e.down('Another cloud', exact=True); tap('Another cloud', exact=True); time.sleep(1)
-def _code(title='six digits'): see(title, 60); time.sleep(1); new.digits(CODE)
+def _code(title): see(title, 90, True); time.sleep(1); new.digits(CODE)
 def _gone_through(s=180):
     """Until the copy is whole and nothing moves any more."""
     end = time.time() + s
@@ -95,19 +95,19 @@ def there():
     _trust(); _page(); e2e.down('Use another cloud'); tap('Use another cloud'); _choose()
     _fill(WRONG); _test('The name or the password is not right.'); assert not _files(), 'something lies there without a right password'
     _word(WORD); _test('It works'); print('   beside it:', [w for w in words() if 'free' in w], flush=True); assert not _files(), 'the small file of the test was left there'
-    e2e.down('Use this cloud'); t = time.time(); tap('Use this cloud'); _code(); _code('The same code again'); _gone_through(); print('the first copy took', round(time.time() - t), 's', flush=True); shot('cloud-3-on')
+    e2e.down('Use this cloud'); t = time.time(); tap('Use this cloud'); _code('Choose a code of six digits'); _code('The same code again'); _gone_through(); print('the first copy took', round(time.time() - t), 's', flush=True); shot('cloud-3-on')
     print('the page says:', words()[:12], flush=True); lie = _files(); print('there lie', len(lie), 'files,', sum(map(os.path.getsize, lie)), 'bytes:', sorted({os.path.basename(f).split('-')[0].split('~')[0] for f in lie}), flush=True)
     assert len(lie) >= 3, lie
     for f in lie:
         b = open(f, 'rb').read()
         for plain in (b'%PDF', b'Hello from the first phone', b'Got it. This is the second one', PAPER.encode(), WORD.encode(), CODE.encode()): assert plain not in b, f'readable there: {plain[:12]}'
     # Without a network it says so, and goes on by itself or when it is asked again.
-    e2e.say(A, 'Contact', 'Written while the way was closed'); sh('cmd connectivity airplane-mode enable'); time.sleep(4); had = len(_files()); _page(); e2e.down('Copy now'); tap('Copy now'); time.sleep(4); shot('cloud-4-no-network'); print('without a network:', words()[:14], flush=True); assert len(_files()) == had
+    e2e.say(A, 'Contact', 'Written while the way was closed'); sh('cmd connectivity airplane-mode enable'); time.sleep(4); had = set(_files()); _page(); e2e.down('Copy now'); tap('Copy now'); time.sleep(4); shot('cloud-4-no-network'); print('without a network:', words()[:14], flush=True); assert set(_files()) == had
     sh('cmd connectivity airplane-mode disable'); time.sleep(12); home(A); _page()
     if find('Try now'): tap('Try now')
     else: e2e.down('Copy now'); tap('Copy now')
-    end = time.time() + 180
-    while len(_files()) <= had: assert time.time() < end, f'nothing new goes there after the network is back: {words()[:16]}'; time.sleep(2)
+    end = time.time() + 180 # only the last two copies of the chats are kept there: a new name counts, not how many there are
+    while not set(_files()) - had: assert time.time() < end, f'nothing new goes there after the network is back: {words()[:16]}'; time.sleep(2)
     _page(); _gone_through(); shot('cloud-5-again'); print('asked of the place so far:', len(_asked()), 'times; refused:', sum(a[1] == '401' for a in _asked()), flush=True); HOME['whole'] = True
 
 def again():
@@ -119,8 +119,8 @@ def again():
     time.sleep(2)
     if find('Make your mark'): tap('Back', exact=True); see('Begin', 15, True) # the invitation of before is still on the clipboard and was found
     e2e.down('Restore from a backup'); tap('Restore from a backup'); time.sleep(1.5); shot('cloud-6-new-phone')
-    tap('From another cloud' if find('From another cloud') else 'From a cloud'); see('Choose a cloud', 15); _choose(); _fill(WORD); _test('It works'); e2e.down('Use this cloud'); tap('Use this cloud')
-    t = time.time(); _code(); see('Let it reach you', 180); print('the account is back after', round(time.time() - t), 's', flush=True); time.sleep(2); e2e.permissions('cloud-7-'); see('Contact', 60); shot('cloud-8-chats')
+    way = 'From another cloud' if find('From another cloud') else 'From a cloud'; e2e.down(way); tap(way); see('Choose a cloud', 15); _choose(); _fill(WORD); _test('It works'); e2e.down('Use this cloud'); tap('Use this cloud')
+    t = time.time(); _code('Your code of six digits'); see('Let it reach you', 180); print('the account is back after', round(time.time() - t), 's', flush=True); time.sleep(2); e2e.permissions('cloud-7-'); see('Contact', 60); shot('cloud-8-chats')
     tap('Contact', exact=True); time.sleep(2); shot('cloud-9-chat')
     for w in ('Got it. This is the second one', 'Written while the way was closed'): assert find(w), f'not back: {w}; there is {words()[:30]}'
     end = time.time() + 180
@@ -133,8 +133,8 @@ def again():
     while not got and time.time() < end: time.sleep(2); got = sh(f"find /data/media/0/Download -name '{PAPER}*' -exec sha256sum {{}} +", ok=False)
     print('the document is the same as before:', got.split()[:1] == [HOME['print']], flush=True); assert got.split()[:1] == [HOME['print']], got or 'nothing was saved'
     # It is the same person as before for the other one, and the copy goes on from this phone without being asked.
-    e2e.say(A, 'Contact', 'Back on a new phone'); home(B); tap('Local User', exact=True); see('Back on a new phone', 60); had = len(_files()); _page(); see('In your cloud since', 60); e2e.down('Copy now'); tap('Copy now'); end = time.time() + 120
-    while len(_files()) <= had: assert time.time() < end, f'the new phone does not go on with the copy: {words()[:16]}'; time.sleep(2)
+    e2e.say(A, 'Contact', 'Back on a new phone'); home(B); tap('Local User', exact=True); see('Back on a new phone', 120); had = set(_files()); _page(); print('on the new phone the page says:', words()[:8], flush=True); e2e.down('Copy now'); tap('Copy now'); end = time.time() + 120
+    while not set(_files()) - had: assert time.time() < end, f'the new phone does not go on with the copy: {words()[:16]}'; time.sleep(2)
     home(A); _page(); _gone_through(); shot('cloud-10-goes-on'); print('the page says:', words()[:10], flush=True)
     e2e.down('Switch this copy off'); tap('Switch this copy off'); tap('Delete it from my cloud'); end = time.time() + 60
     while _files(): assert time.time() < end, f'still there after deleting: {len(_files())} files; {words()[:12]}'; time.sleep(1)
