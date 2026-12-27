@@ -80,7 +80,7 @@ class _Ear:
         while time.time() < until and not hit:
             time.sleep(.5)
             with open(self.file, encoding='utf-8', errors='replace') as f: f.seek(since); all_ = sorted({l.strip()[:230] for l in f if l.strip()})
-            hit = any(l.startswith('open ') and end in l for l in all_)
+            hit = any(l.startswith('open ') and end.lower() in l.lower() for l in all_) # Android writes the names of its own files as it likes
         time.sleep(1.5)
         with open(self.file, encoding='utf-8', errors='replace') as f: f.seek(since); all_ = sorted({l.strip()[:230] for l in f if l.strip()})
         print(f'   {what}: {"HEARD" if hit else "not heard"} {end}. The player had:', *all_[:14], sep='\n     ', flush=True); return hit
