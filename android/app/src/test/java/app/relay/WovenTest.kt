@@ -227,7 +227,7 @@ class WovenTest {
 
     private val SAID = listOf("A scheduled message was not sent", "Downloading the assistant's model", "This phone was signed out", "Your answer was not sent", "Location sharing has stopped",
         "The others are waiting for you at the table", "The others are waiting for your move", "The others are waiting for your word", "The other one has stopped", "Your location is switched off",
-        "Google Drive has to be allowed again", "Your Google Drive is nearly full", "Your backup needs a new code", "Backups are not running", "New contact request")
+        "Google Drive has to be allowed again", "Your Nextcloud needs its password again", "Your Google Drive is nearly full", "Your backup needs a new code", "Backups are not running", "New contact request")
 
     // ---- pictures
 

@@ -108,7 +108,9 @@ private fun Tools(now: FileItem) {
     fun here(then: (FileRow) -> Unit) { a.run { if (f.state == FileState.READY) then(f) else if (load(f)) engine.tx { file(f.id) }?.let(then) } }
     Tint(ink) {
         IconBtn(R.drawable.ic_forward, "Forward", tint = ink) { nav.go(Page.Forward(listOf(f.message))) }
-        Menu(tint = ink, items = listOf(
+        val chat by remember(now.chat) { a.dao.chatFlow(now.chat) }.collectAsStateWithLifecycle(null)
+        Menu(tint = ink, items = listOfNotNull(
+            MenuItem("Reply", R.drawable.ic_reply) { nav.talk(now.chat, reply = f.message) }.takeIf { chat?.let(::writable) == true },
             MenuItem("Show in chat", R.drawable.ic_chat_bubble) { nav.talk(now.chat, f.message) },
             MenuItem("Save to this phone", R.drawable.ic_download) { here { saver.save(listOf(it)) } },
             MenuItem("Share outside the app", R.drawable.ic_share) { here { x -> ShareProvider.send(c, listOf(Triple(x.name.ifEmpty { "file" }, x.mime, { a.engine.media.open(x) }))) } },
@@ -174,12 +176,14 @@ private fun Look(f: FileRow, front: Boolean, frame: Frame, window: Boolean = tru
                 f.state == FileState.ASKED && e.straight.far(f.size) -> { val now by e.straight.now.collectAsStateWithLifecycle(); val online by e.online.collectAsStateWithLifecycle(); Trouble(farWords(f, now[f.id], net = online == app.relay.core.Online.ON), "Ask again", { Asking(48.dp, ink) }) { a.run { load(f) } } }
                 f.state == FileState.ASKED -> Trouble(FILE_ASKED, "Ask again", { Asking(48.dp, ink) }) { a.run { load(f) } }
                 f.state == FileState.GONE -> if (f.once) Trouble(FILE_GONE) else Trouble(FILE_GONE, "Try again") { a.run { load(f) } }
-                f.state == FileState.FAILED -> { val why by remember(f.id) { e.media.why(f.id) }.collectAsStateWithLifecycle(null); Trouble(notLoaded(why), "Try again") { a.run { load(f) } } }
+                f.state == FileState.FAILED -> { val why by remember(f.id) { e.media.why(f.id) }.collectAsStateWithLifecycle(null); val set by e.settings.collectAsStateWithLifecycle(); Trouble(notLoaded(why, set.atticPlace), "Try again") { a.run { load(f) } } }
                 else -> Spinner(48.dp, ink)
             }
         }
         f.kind == FileKind.VIDEO -> FilmPlayer(f.id + f.state * 31L, { e.media.seek(f) }, f.width, f.height, front, frame, keep = "f${f.id}", window = window && !f.once, title = f.name.ifEmpty { "Video" })
-        else -> Photo(f.id to f.path, { side -> decode({ e.media.open(f) }, side, CLOSE) }, frame, small = remember(f.id) { tiny(f.thumb) })
+        // One that moves does so here too, unless the person wants no movement.
+        else -> Photo(f.id to f.path, { side -> decode({ e.media.open(f) }, side, CLOSE) }, frame, small = remember(f.id) { tiny(f.thumb) },
+            live = if (android.os.Build.VERSION.SDK_INT >= 28 && !Ui.still && (f.mime == "image/gif" || f.mime == "image/webp")) { m -> Picture(f, m, ContentScale.Fit, blank = Color.Transparent) } else null)
     }
 }
 

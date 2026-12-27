@@ -122,8 +122,8 @@ class RoomPageTest {
     @Test fun deletingTheCopyAsksAboutWhatLiesOnlyThere() {
         enter(); val g = old("holiday.mp4"); copied(); rule.work { e.save { it.copy(clearAfter = 30) }; e.space.byItself(cloud) }; assertFalse(here(g))
         rule.runOnUiThread { nav.home(); nav.go(Page.Backup) }
-        rule.tap("Tap to use another account"); rule.see("1 file lies only in this Drive"); assertEquals("not asked yet", 0, google.chosen); rule.shot("room-other-account")
-        rule.runOnUiThread { nav.home() }; rule.waitForIdle(); rule.runOnUiThread { nav.go(Page.Backup) }; rule.gone("1 file lies only in this Drive")
+        rule.tap("Tap to use another account"); rule.see("1 file lies only in your Google Drive"); assertEquals("not asked yet", 0, google.chosen); rule.shot("room-other-account")
+        rule.runOnUiThread { nav.home() }; rule.waitForIdle(); rule.runOnUiThread { nav.go(Page.Backup) }; rule.gone("1 file lies only in your Google Drive")
         rule.tap("Switch this copy off"); rule.tap("Delete it from my Drive"); rule.see("1 file would be lost"); rule.shot("room-would-be-lost")
         assertEquals("nothing is gone", 1, cloud.names("f-").size); assertTrue(e.settings.value.attic)
         // On a full phone nothing can come back, so nothing is deleted there.

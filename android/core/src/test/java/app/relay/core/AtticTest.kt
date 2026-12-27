@@ -209,6 +209,23 @@ class AtticTest {
         n.e.attic.end(cloud, erase = true, lost = true); assertEquals(0, cloud.names("").size); assertNull(n.e.attic.state()); assertFalse(n.e.settings.value.attic)
     }
 
+    /** From one place to another and back again: nothing is mixed up, and what lies at the place of before is not called lost or at hand. */
+    @Test fun theCopyMovesToAnotherPlaceAndComesBack() = runBlocking {
+        val koofr = FolderShelf(JFiles.createTempDirectory("koofr").toFile(), "Koofr")
+        val a = person("Host", "host"); a.photo(a.id, 1); a.quiet()
+        a.e.attic.begin(cloud, code); assertTrue(a.e.attic.save(cloud)); assertEquals(1, cloud.names("f-").size); assertEquals("", a.e.settings.value.atticPlace)
+        assertEquals(Attic.Found.NOTHING, a.e.attic.look(koofr))
+        assertTrue("nobody has chosen it yet", a.e.attic.save(koofr)); assertEquals("so nothing goes there", 0, koofr.names("").size)
+        a.e.attic.begin(koofr, "730264"); assertEquals("Koofr", a.e.settings.value.atticPlace)
+        cloud.taken.clear(); assertTrue(a.e.attic.save(cloud)); assertEquals("nothing new goes to the old place", 0, cloud.taken.size)
+        assertTrue(a.e.attic.save(koofr)); assertEquals(1, koofr.names("f-").size); assertEquals(1, koofr.names("chats-").size); assertEquals("and there everything stays", 1, cloud.names("f-").size)
+        assertEquals(Attic.Found.MINE, a.e.attic.look(cloud)); a.photo(a.id, 2); a.quiet()
+        a.e.attic.goOn(cloud); assertEquals("", a.e.settings.value.atticPlace); assertTrue(a.e.attic.save(cloud)); assertEquals(2, cloud.names("f-").size); assertEquals(1, koofr.names("f-").size)
+        assertEquals(1, cloud.names("key").size); assertEquals(0, a.e.attic.onlyThere().size)
+        val n = fresh(); n.e.attic.open(cloud, relay.door(), "730264"); assertEquals("the new code opens it there as well", a.id, n.id); assertEquals("", n.e.settings.value.atticPlace)
+        koofr.dir.deleteRecursively(); Unit
+    }
+
     @Test fun codesThatEverybodyTriesFirstAreKnown() {
         for (c in listOf("111111", "121212", "123456", "654321", "000001")) assertTrue(c, Attic.plain(c))
         for (c in listOf("482915", "102938", "730264")) assertFalse(c, Attic.plain(c))

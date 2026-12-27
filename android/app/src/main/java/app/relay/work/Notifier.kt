@@ -579,7 +579,7 @@ class Notifier(private val graph: Graph) {
         .own(if (dark) "Switch it on to go on" else "In the chat you chose", if (dark) "The others see where you were last. Switch location on to go on." else "Only with the chat you chose")
     internal fun placeEnded() = base(REMIND, "Sharing has stopped", "", shown = "Location sharing has stopped", sign = R.drawable.ic_location_on).own("Share it again", "Android did not let the app go on sharing your location. Share it again from the chat.")
     internal fun backup(title: String, text: String) = base(QUIET, title, "", shown = title, sign = R.drawable.ic_backup).own("See Backup in Settings", text)
-    internal fun drive() = "Your Google Drive is nearly full".let { title -> base(QUIET, title, "", shown = title, sign = R.drawable.ic_storage).own("See Storage and data", "Under Storage and data you see what takes the room, and can keep only what you sent.") }
+    internal fun drive(cloud: String) = "Your $cloud is nearly full".let { title -> base(QUIET, title, "", shown = title, sign = R.drawable.ic_storage).own("See Storage and data", "Under Storage and data you see what takes the room, and can keep only what you sent.") }
     internal fun removed() = base(QUIET, "This phone was signed out", "", shown = "This phone was signed out", sign = R.drawable.ic_devices).own("Your messages stay here", "It was removed from your account. Your messages are still here.")
     /** An answer given in a notification did not go; [why] in a whole sentence. */
     internal fun unsent(chat: String?, long: Boolean, why: String) = base(QUIET, "Your answer was not sent", "", chat, shown = "Your answer was not sent", sign = R.drawable.ic_error).own(if (long) "It is too long" else "Open the chat to see why", why)

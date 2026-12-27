@@ -30,7 +30,7 @@ Each file has its own random key and is encrypted while it is written. The servi
 
 ## Calls
 
-DTLS-SRTP between the phones. The fingerprints that decide who is at the other end travel inside encrypted messages, so the service cannot put itself in between. "Hide my internet address in calls" sends the packets through Cloudflare's TURN relay, so the other person does not see your address; the relay sees only encrypted packets. That needs the Maintainer's optional TURN secrets. The app forces relayed routes when this is on. When the service has no relay, the option is greyed out, and a call with it switched on is not made at all and says why, rather than giving the address away.
+DTLS-SRTP between the phones. The fingerprints that decide who is at the other end travel inside encrypted messages, so the service cannot put itself in between. "Hide my internet address in calls" sends the packets through a TURN relay (ExpressTURN), so the other person does not see your address. The relay sees the addresses of both phones and when they talk, and only encrypted packets. The app forces relayed routes when this is on. When the service has no relay, the option is greyed out, and a call with it switched on is not made at all and says why, rather than giving the address away.
 
 ## Recorded calls
 

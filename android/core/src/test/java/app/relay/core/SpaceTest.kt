@@ -120,6 +120,18 @@ class SpaceTest {
         assertTrue(all.all { a.here(it) }); assertEquals(0L, a.e.space.known(all.map { a.row(it) }))
     }
 
+    /** Such a place says in its list what was read there once. Right before a file leaves, the chats are asked for anew like the file itself. */
+    @Test fun aListThatOnlyRemembersIsNotBelievedAboutTheChats() = runBlocking {
+        val other = FolderShelf(JFiles.createTempDirectory("other").toFile(), "Koofr"); other.remembers = true
+        val a = person("Host", "host"); val g = a.send(a.id, 1); a.quiet(); a.ages(g, 60); a.e.save { it.copy(clearAfter = 30) }
+        a.e.attic.begin(other, code); assertTrue(a.e.attic.save(other)); assertEquals("Koofr", a.e.settings.value.atticPlace); other.list()
+        other.files("chats-").forEach { it.writeBytes(ByteArray(it.length().toInt())) } // as long as before, and nothing in it
+        assertEquals("without the chats a file there opens nothing", Attic.OLD, (why { a.e.space.byItself(other) } as Attic.NoCopy).why); assertTrue(a.here(g))
+        assertEquals("another place is not asked at all", Attic.OLD, noCopy(a))
+        a.send(a.id, 2); a.quiet(); a.e.attic.save(other); assertEquals("a new copy of the chats lies there", 1, a.e.space.byItself(other).files); assertTrue(a.left(g))
+        other.dir.deleteRecursively(); Unit
+    }
+
     @Test fun inAFullCloudOnlyWhatFoundRoomCounts() = runBlocking {
         val (a, all) = keeper(3, saved = false)
         cloud.breaksAfter = 2; cloud.breaks = { ShelfTrouble(ShelfTrouble.Why.FULL) } // the chats and one video

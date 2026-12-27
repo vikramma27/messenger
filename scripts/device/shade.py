@@ -243,10 +243,16 @@ def msgchats():
     panel(); shot('msg-chats'); b = large('Circle', 'Reply'); shot('msg-chats-large'); answer(b, 'I bring it', 'msg-chats-reply'); once('I bring it', 'Circle', 'msg-chats-answered'); shot('msg-chats-one-left'); phone(1); e2e.home(A); tap('Circle', exact=True); emu.see('I bring it', 60); e2e.home(A); tap('Contact', exact=True); time.sleep(1.5)
     assert not find('I bring it'), 'the answer went to the other chat, too'; phone(2); assert stands('Lunch at one'), 'the other chat is gone'; panel(); assert there('Local User'), 'the other chat is not to be seen'; empty()
 def msgphoto():
-    """A photo stands in the large note, and it can be answered."""
+    """A photo, and then three together: the note says so in words, coming down and large, not only with a picture, and it can be answered."""
     import album, photos
-    slow(); empty(); phone(1); photos.put('Photo one.jpg'); e2e.home(A); tap('Contact', exact=True); time.sleep(1.5); tap('Attach', exact=True); time.sleep(1.2); album.press('Gallery'); time.sleep(2); photos.pick('Photo one.jpg'); emu.see('Add words', 40); time.sleep(4); tap('Send', exact=True)
-    phone(2); until('the note says Photo', lambda: stands('Photo'), 90); time.sleep(4); shot('msg-photo-down'); panel(); b = large('Local User', 'Reply'); shot('msg-photo-large'); answer(b, 'What a view', 'msg-photo-reply'); arrives('What a view'); empty()
+    def said(name):
+        w = [bare(n[1]) for n in seen()]; shot(name); assert any(x in ('Photo', 'Local User: Photo') for x in w), f'{name} does not say what came: {[x for x in w if x][:30]}' # n[1]: what is written, not what a picture is called
+    slow(); empty(); phone(1); [photos.put(n) for n in list(photos.MADE)[:3]]; pictures = e2e.A; photos.way(pictures, 'Contact'); album.chosen(); emu.see('Add words', 40); time.sleep(4); tap('Send', exact=True)
+    phone(2); until('the note says Photo', lambda: stands('Photo'), 90); time.sleep(3); said('msg-photo-down'); panel(); b = large('Local User', 'Reply'); said('msg-photo-large'); answer(b, 'What a view', 'msg-photo-reply'); arrives('What a view'); empty(); up()
+    slow(); phone(1); photos.way(pictures, 'Contact'); time.sleep(2)
+    for k in range(3): album.at(photos.tiles()[k])
+    emu.see('3 of 20', 20); tap('Next', exact=True); emu.see('1 of 3', 20); time.sleep(4); tap('Send', exact=True); phone(2); sh('input keyevent 3'); until('three came', lambda: re.search(r'number=3\b|android\.messages=Parcelable\[\] \((3|6)\)', notes()), 120); time.sleep(4); said('msg-photos-down')
+    up(); panel(); time.sleep(1); large('Local User', 'Reply'); said('msg-photos-large'); touch(arrow('Local User')); time.sleep(1.5); said('msg-photos-small'); panel(False); empty()
 def msghidden():
     """Nothing may be said: neither who nor what stands in the note, on the screen or in what Android keeps."""
     lasts(0); empty(); up(); slow(); e2e.section(A, 'Notifications and sounds'); e2e.down('Nothing', exact=True); tap('Nothing', exact=True); time.sleep(1.5)

@@ -83,6 +83,8 @@ internal fun Modifier.growsOut(id: Long?, shape: Float, f: Frame, there: State<F
     val over = if (stage == null || pane == null) this else with(stage) { this@growsOut.renderInSharedTransitionScopeOverlay(zIndexInOverlay = 1f, renderInOverlay = { pane.transition.isRunning || pane.transition.currentState != pane.transition.targetState }) }
     fun spot(k: Float): Rect? { val r = id?.let(Grown::rect); if (r != null && (from[0] != null || k < 0.3f || k > 0.95f)) from[0] = r; return from[0] }
     fun fit(s: Size): Size { val a = if (shape > 0f) shape else from[0]?.let { it.width / it.height } ?: (s.width / s.height); return if (s.width / s.height > a) Size(s.height * a, s.height) else Size(s.width, s.width / a) }
+    /** Between the bars a tall page is a little smaller, and its middle lies elsewhere: it takes that place on its way. */
+    fun rest(s: Size, v: Float): Pair<Float, Float> { val (k, d) = between(s, fit(s).let { it.width / it.height }, f.above, f.under); val t = if (f.barred) v else 0f; return mid(1f, k, t) to d * t }
     return over.onPlaced { here[0] = it }.graphicsLayer {
         val v = there.value; val k = gentle(v); val up = sin(PI.toFloat() * v); val w = size.width.coerceAtLeast(1f); val h = size.height.coerceAtLeast(1f)
         cameraDistance = 7f
@@ -91,15 +93,15 @@ internal fun Modifier.growsOut(id: Long?, shape: Float, f: Frame, there: State<F
         if (v >= 1f) return@graphicsLayer
         val r = spot(k); val me = here[0]
         if (r == null || me == null || !me.isAttached) { scaleX = 0.7f + 0.3f * k; scaleY = scaleX; alpha = k; return@graphicsLayer }
-        val full = fit(size); val s0 = max(r.width / full.width, r.height / full.height); val s = mid(s0, 1f, k) * (1f + 0.12f * up)
+        val full = fit(size) * rest(size, v).first; val s0 = max(r.width / full.width, r.height / full.height); val s = mid(s0, 1f, k) * (1f + 0.12f * up)
         scaleX = s; scaleY = s
         val c = me.positionInRoot() + Offset(w / 2, h / 2)
         translationX = (r.center.x - c.x) * (1 - k); translationY = (r.center.y - c.y) * (1 - k) - 34.dp.toPx() * up
     }.drawWithContent {
         val v = there.value; val r = from[0]
         if (v >= 1f || r == null) return@drawWithContent drawContent()
-        val k = gentle(v); val up = sin(PI.toFloat() * v); val full = fit(size); val s0 = max(r.width / full.width, r.height / full.height)
-        val s = Size(mid(min(r.width / s0, full.width), full.width, k), mid(min(r.height / s0, full.height), full.height, k)); val at = Offset((size.width - s.width) / 2, (size.height - s.height) / 2)
+        val k = gentle(v); val up = sin(PI.toFloat() * v); val (less, lower) = rest(size, v); val full = fit(size) * less; val s0 = max(r.width / full.width, r.height / full.height)
+        val s = Size(mid(min(r.width / s0, full.width), full.width, k), mid(min(r.height / s0, full.height), full.height, k)); val at = Offset((size.width - s.width) / 2, (size.height - s.height) / 2 + lower)
         val o = Path().apply { addRoundRect(RoundRect(Rect(at, s), CornerRadius(12.dp.toPx() / s0 * (1 - k)))) }
         val under = soft[0] ?: shadowOf(Path().apply { addRoundRect(RoundRect(Rect(Offset.Zero, size), CornerRadius(12.dp.toPx()))) }, size, 24.dp.toPx()).also { soft[0] = it }
         fill(under, Rect(at, s).inflate(-under.box.left * s.width / size.width).translate(8.dp.toPx() * up, 30.dp.toPx() * up), 0.6f * up)

@@ -15,24 +15,20 @@ STOCK = re.compile(
     r"|CreateDocument|OpenDocument|OpenDocumentTree|OpenMultipleDocuments|GetContent|GetMultipleContents|PickVisualMedia|PickMultipleVisualMedia|PickContact|TakePicture|TakeVideo)\b"
 )
 
-GALLERY = "the gallery is built on the branch photos"
+GALLERY = "only for whoever does not let the app see the photos: the app's own gallery is in the same file"
 PLACE = "a folder outside the app: only Android can hand it over"
 # file: {what: why it is still there}. An entry that is not needed any more is a fault too: it is to be taken out.
 LEFT = {
-    "ui/Cards.kt": {"ACTION_PICK": "the contacts are built on the branch photos"},
-    "ui/Codes.kt": {"PickVisualMedia": GALLERY},
-    "ui/Composer.kt": {"PickMultipleVisualMedia": GALLERY, "PickVisualMedia": GALLERY, "OpenMultipleDocuments": "files of other apps: only Android can hand them over"},
+    "ui/Cards.kt": {"ACTION_PICK": "only for whoever keeps the address book closed to the app: its own list is in ui/PhoneBook.kt"},
+    "ui/Composer.kt": {"OpenMultipleDocuments": "files of other apps: only Android can hand them over"},
     "ui/Devices.kt": {"OpenDocumentTree": PLACE},
+    "ui/Gallery.kt": {"PickMultipleVisualMedia": GALLERY, "PickVisualMedia": GALLERY},
     "ui/Onboarding.kt": {"OpenDocument": "a file of another place: only Android can hand it over"},
     "ui/Parts.kt": {"ModalBottomSheet": "only the frame that holds a sheet; its cloth, thread and handle are our own", "rememberModalBottomSheetState": "belongs to that frame"},
     "ui/Reels.kt": {"OpenDocumentTree": PLACE},
     "ui/Saving.kt": {"CreateDocument": "only for whoever wants another place than the downloads, and on Android 8 and 9: only Android can hand it over", "OpenDocumentTree": PLACE},
-    "ui/Status.kt": {"PickMultipleVisualMedia": GALLERY, "PickVisualMedia": GALLERY},
-    "ui/StatusTab.kt": {"PickMultipleVisualMedia": GALLERY, "PickVisualMedia": GALLERY},
     "ui/Tunes.kt": {"OpenDocument": "a file of another place: only Android can hand it over", "ACTION_RINGTONE_PICKER": "only on Android 8 and 9, which let no app add a sound, and only for a file of one's own"},
     "ui/VaultPage.kt": {"OpenMultipleDocuments": "files of other apps: only Android can hand them over"},
-    "ui/Wallpaper.kt": {"PickVisualMedia": GALLERY},
-    "ui/You.kt": {"PickVisualMedia": GALLERY},
 }
 
 

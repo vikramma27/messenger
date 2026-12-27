@@ -19,8 +19,15 @@
     <!-- Calls -->
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <uses-permission android:name="android.permission.CAMERA"/>
-    <!-- Android 8 and 9 only: recordings of calls in the shared Documents, so that they stay when the app is removed; asked for in the settings of recording -->
+    <!-- Choosing photos and videos in the app itself. Asked when the gallery is opened; without it Android's own window does the choosing. -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>
+    <!-- Android 8 and 9 only: recordings of calls in the shared Documents, so that they stay when the app is removed, and received photos in the phone's gallery; each is asked for where it is switched on -->
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28"/>
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO"/>
+    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED"/>
+    <!-- The same for giving a number of the address book to somebody. It is read while the list is open; nothing of it is kept or sent. -->
+    <uses-permission android:name="android.permission.READ_CONTACTS"/>
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
     <uses-permission android:name="android.permission.MANAGE_OWN_CALLS"/>

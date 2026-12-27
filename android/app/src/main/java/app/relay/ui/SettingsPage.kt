@@ -121,7 +121,7 @@ private fun Overview(s: Settings, set: ((Settings) -> Settings) -> Unit) {
         if (!s.vaultHidden) { Item("Vault", "Photos, documents and notes behind a PIN", R.drawable.ic_key) { nav.go(Page.Vault) }; Line() }
         val keyed by androidx.compose.runtime.produceState(false, s.backupLast, s.attic) { value = a.engine.account.recoveryKey() != null }
         val health = app.relay.work.Backups.health(s, keyed, System.currentTimeMillis())
-        Item("Backup and recovery", backupLine(health, app.relay.work.Backups.last(s), c), R.drawable.ic_backup, danger = health != null) { nav.go(Page.Backup) }; Line()
+        Item("Backup and recovery", backupLine(health, app.relay.work.Backups.last(s), c, place = s.atticPlace), R.drawable.ic_backup, danger = health != null) { nav.go(Page.Backup) }; Line()
         Item("Devices", "Use your account on a second phone or tablet", R.drawable.ic_devices) { nav.go(Page.Devices) }
     }
     Card {
@@ -188,6 +188,7 @@ private fun DeleteAccount(onClose: () -> Unit) {
     var typed by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     val cloud = remember { a.engine.settings.value.run { attic || atticMail.isNotEmpty() } }
+    val place = remember { a.engine.settings.value.atticPlace }
     var stuck by remember { mutableStateOf<String?>(null) }
     /** [leave]: the copy in the person's Drive could not be removed, and they said to go on all the same. */
     fun go(leave: Boolean) { busy = true; stuck = null; a.run {
@@ -196,11 +197,11 @@ private fun DeleteAccount(onClose: () -> Unit) {
             engine.account.deleteAccount(); graph.reset()
         } finally { busy = false }
     } }
-    stuck?.let { why -> Ask("The copy in your Google Drive is still there", "$why You can go on and remove it yourself: on Google Drive's page in a browser, open Settings, then Manage apps, and delete the hidden data of $name. Without your code nobody can read it.", "Delete the account anyway", onNo = { stuck = null }) { go(true) } }
+    stuck?.let { why -> Ask("The copy in your ${cloudName(place)} is still there", if (place.isNotEmpty()) "$why You can go on and remove it yourself: delete the folder $name there. Without your code nobody can read it." else "$why You can go on and remove it yourself: on Google Drive's page in a browser, open Settings, then Manage apps, and delete the hidden data of $name. Without your code nobody can read it.", "Delete the account anyway", onNo = { stuck = null }) { go(true) } }
     Sheet({ if (!busy) onClose() }) {
         Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp)) {
             Say("Delete your account?", Type.title)
-            Say("Your name, devices and waiting messages are deleted from the service. Chats, files, the vault and keys are deleted from this phone. Contacts keep what you sent them. ${if (cloud) "The copy in your Google Drive is deleted, too. " else ""}Nobody can undo this, not even with a backup file on the service's old account.", Type.body, color = Ui.c.text2)
+            Say("Your name, devices and waiting messages are deleted from the service. Chats, files, the vault and keys are deleted from this phone. Contacts keep what you sent them. ${if (cloud) "The copy in your ${cloudName(place)} is deleted, too. " else ""}Nobody can undo this, not even with a backup file on the service's old account.", Type.body, color = Ui.c.text2)
             Field(typed, { typed = it }, "Type DELETE", single = true)
             Button("Delete everything", Modifier.fillMaxWidth(), Btn.DANGER, enabled = typed.trim().equals("DELETE", true), busy = busy) {
                 if (host?.canLock() == true) host.confirm("Delete your $name account") { go(false) } else go(false)
@@ -352,6 +353,7 @@ private fun LookPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
 
 @Composable
 private fun StoragePart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
+    val a = LocalActs.current
     var which by remember { mutableStateOf<Boolean?>(null) }
     RoomPart(s, set)
     Section("Load by itself")
@@ -360,6 +362,11 @@ private fun StoragePart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     Say("Abroad, while the phone is roaming, only voice messages load by themselves.", Type.bodySmall, Modifier.padding(horizontal = 20.dp, vertical = 8.dp), Ui.c.text2)
     Section("Sending")
     Card { Toggle("Always send in HD", "Larger photos and sharper videos. They take longer and use more data. You can also choose HD for one sending, on the page before it goes.", s.bestQuality, icon = R.drawable.ic_hd) { on -> set { it.copy(bestQuality = on) } } }
+    Section("Received photos and videos")
+    val copy = app.relay.work.rememberMayCopy { set { it.copy(saveMedia = a.engine.now()) } }
+    Card { Toggle("Save to the phone's gallery", "What arrives from now on is copied there. Other apps can read the copies, and they stay when a message is deleted. Never what can be viewed once or disappears, and nothing of hidden chats. Each chat can have its own choice.", s.saveMedia > 0, icon = R.drawable.ic_save) { on -> if (on) copy() else set { it.copy(saveMedia = 0) } } }
+    Section("Choosing")
+    OwnWindows()
     which?.let { wifi ->
         Sheet({ which = null }) {
             Say(if (wifi) "On Wi-Fi" else "On mobile data", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))

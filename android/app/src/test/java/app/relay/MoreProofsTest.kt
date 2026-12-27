@@ -91,7 +91,7 @@ class MoreProofsTest {
         return Uri.fromFile(f)
     }
     private fun pick(vararg uris: Uri) {
-        rule.tap("Attach"); rule.tap("Gallery")
+        rule.toAndroidsPictures()
         var i: Intent? = null
         waitFor("a picker opens") { i = shadowOf(rule.activity).nextStartedActivityForResult?.intent; i != null }
         val data = if (uris.size == 1) Intent().setData(uris[0]) else Intent().apply { clipData = ClipData.newRawUri("", uris[0]).apply { uris.drop(1).forEach { addItem(ClipData.Item(it)) } } }

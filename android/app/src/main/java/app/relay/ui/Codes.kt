@@ -6,7 +6,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import android.Manifest
 import android.util.Size
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
@@ -97,12 +96,11 @@ fun CodeScanner(reason: String, modifier: Modifier, active: Boolean, note: Strin
     var ok by remember { mutableStateOf(access.has(Manifest.permission.CAMERA)) }
     var refused by remember { mutableStateOf(false) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok = it; refused = !it }
-    val lock = LocalActs.current.graph.lock
     var miss by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { u ->
-        lock.returned(u != null)
-        if (u != null) scope.launch {
+    val pick = rememberGallery { all ->
+        val u = all.first()
+        scope.launch {
             val t = withContext(Dispatchers.IO) { // a photo of 200 megapixels must neither stop the page nor fill the memory
                 runCatching { decode({ c.contentResolver.openInputStream(u)!! }, 1600, CLOSE) }.getOrNull()?.let { val px = IntArray(it.width * it.height); it.getPixels(px, 0, it.width, 0, 0, it.width, it.height); readQr(RGBLuminanceSource(it.width, it.height, px)) }
             }
@@ -126,7 +124,7 @@ fun CodeScanner(reason: String, modifier: Modifier, active: Boolean, note: Strin
         val said = note ?: if (miss) "There is no readable code in that picture." else null
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.Center, Alignment.CenterVertically) {
             if (said != null) Say(said, Type.bodySmall, Modifier.weight(1f), Ui.c.danger)
-            Button("Open a picture", kind = Btn.TEXT, small = true, icon = R.drawable.ic_image) { miss = false; lock.trip(); pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+            Button("Open a picture", kind = Btn.TEXT, small = true, icon = R.drawable.ic_image) { miss = false; pick.open() }
         }
     }
 }
