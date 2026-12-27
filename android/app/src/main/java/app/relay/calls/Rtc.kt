@@ -45,6 +45,30 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
+internal fun virtual(hardware: String) = hardware == "ranchu" || hardware == "goldfish"
+
+/** The voice a test lays in behind the microphone of a virtual phone (setprop log.tag.voice500 DEBUG), in hertz. A real phone never has one, whatever is asked. */
+internal fun pretended(hardware: String, asked: (String) -> Boolean): Int? = if (virtual(hardware)) listOf(500, 820).firstOrNull { asked("voice$it") } else null
+
+/**
+ * Speaks instead of the microphone, in syllables and in turn with the other phone, so that the way of a voice through a call and into a recording can
+ * be measured: the microphone of a virtual phone hands out silence when its computer is busy.
+ */
+internal class Pretended(private val hz: Int, private val clock: () -> Long = System::currentTimeMillis) : JavaAudioDeviceModule.AudioBufferCallback {
+    private var n = 0L
+    override fun onBuffer(buffer: java.nio.ByteBuffer, audioFormat: Int, channelCount: Int, sampleRate: Int, bytesRead: Int, captureTimeNs: Long): Long {
+        if (audioFormat != android.media.AudioFormat.ENCODING_PCM_16BIT) return captureTimeNs
+        val speaks = (clock() + if (hz == 500) 0 else 4_000) % 8_000 < 3_600
+        val out = buffer.duplicate().order(java.nio.ByteOrder.nativeOrder()).apply { clear() }.asShortBuffer()
+        while (out.remaining() >= channelCount) {
+            val t = n++ / sampleRate.toDouble(); val beat = kotlin.math.sin(Math.PI * (t % 0.4) / 0.4)
+            val v: Short = if (speaks) (beat * beat * (0.4 * kotlin.math.sin(2 * Math.PI * hz * t) + 0.12 * kotlin.math.sin(4 * Math.PI * hz * t)) * 32_767).toInt().toShort() else 0
+            repeat(channelCount) { out.put(v) }
+        }
+        return captureTimeNs
+    }
+}
+
 /** Sound and pictures through WebRTC. */
 class RtcStudio(private val app: Context) : Studio {
     private lateinit var factory: PeerConnectionFactory
@@ -85,7 +109,10 @@ class RtcStudio(private val app: Context) : Studio {
         synchronized(Companion) { if (!ready) { PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(app).createInitializationOptions()); ready = true } }
         module = JavaAudioDeviceModule.builder(app).setUseHardwareAcousticEchoCanceler(JavaAudioDeviceModule.isBuiltInAcousticEchoCancelerSupported()).setUseHardwareNoiseSuppressor(JavaAudioDeviceModule.isBuiltInNoiseSuppressorSupported())
             // WebRTC takes only 8000 a second on a virtual phone, and a busy computer then hands out silence. There it gets what real phones have; those keep their own.
-            .apply { if (android.os.Build.HARDWARE == "ranchu" || android.os.Build.HARDWARE == "goldfish") setSampleRate(48_000) }
+            .apply {
+                if (virtual(android.os.Build.HARDWARE)) setSampleRate(48_000)
+                pretended(android.os.Build.HARDWARE) { android.util.Log.isLoggable(it, android.util.Log.DEBUG) }?.let { setAudioBufferCallback(Pretended(it)) }
+            }
             .setAudioRecordErrorCallback(ear).setAudioRecordStateCallback(ear).setAudioTrackErrorCallback(ear)
             .setSamplesReadyCallback { if (it.audioFormat == android.media.AudioFormat.ENCODING_PCM_16BIT) { meter.bytes(it.data, it.sampleRate, it.channelCount); tap(it.data, it.sampleRate, it.channelCount) } }.createAudioDeviceModule()
         ear.module = module
