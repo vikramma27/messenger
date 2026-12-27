@@ -95,7 +95,7 @@ class OnboardingLooksTest {
     private fun Stage(still: Boolean) {
         val s = shown ?: return
         AppTheme(if (dark) Theme.DARK else Theme.LIGHT, 1f, still) {
-            CompositionLocalProvider(LocalHaptics provides false, LocalActs provides acts) { OnboardingView(s, Turns()) }
+            CompositionLocalProvider(LocalHaptics provides false, LocalActs provides acts) { OnboardingView(s, Turns(draw = { shown = shown?.copy(drawing = it) })) }
         }
     }
 
