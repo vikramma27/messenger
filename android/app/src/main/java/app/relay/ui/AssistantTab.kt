@@ -8,13 +8,13 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -28,7 +28,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -42,7 +41,6 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -63,6 +61,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -75,7 +74,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -115,6 +113,8 @@ class Turn(val task: Task, val shown: String, val source: String, val chat: Stri
     var nothing by mutableStateOf(false)
     /** What was lifted out of a message, when the answer is just that. */
     var fact by mutableStateOf<Fact?>(null)
+    /** The person stopped it: what is there is not the whole answer. */
+    var cut by mutableStateOf(false)
     var job: Job? = null
 }
 
@@ -216,16 +216,30 @@ fun AssistantTab() {
         val dyes = (own + listOf(0, 4, 6, 2)).distinct().take(maxOf(4, own.size)).map { Ui.c.dyes[it].solid }
         val short = with(near) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp() } < 680.dp || near.fontScale > 1.3f // there the tasks need the room
         val talking = turns.isNotEmpty()
+        // What is merely offered makes way for the answer where there is little room, over the keyboard or with large letters, and what is chosen stays. What
+        // has no place beside the field stands at the top of the list: it is never gone.
+        val tight = with(near) { window.toDp() } / near.fontScale < 420.dp; val offered = scope == null && task == Task.ASK
+        val beside = if (fits == ALL_OF_IT) !(tight && talking && offered) else fits == WITH_BAR && !(talking && offered)
+        val about: @Composable (Modifier) -> Unit = { m ->
+            Row(m.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+                if (scope != null) scope?.let { Chip("Reading: ${it.second}  ✕", true) { brain.scope.value = null } }
+                else if (task == Task.ASK) Chip("Only one chat", false) { pick = Task.ASK }
+                if (task != Task.ASK) Chip((if (task == Task.TRANSLATE) "Translate to ${TONGUES.first { it.first == s.aiLanguage }.second}" else "Rewrite") + "  ✕", true) { task = Task.ASK }
+            }
+        }
         val slim = short || talking || typing
         val high by androidx.compose.animation.core.animateDpAsState(if (fits < ALL_OF_IT) 0.dp else if (slim) 40.dp else 92.dp, Motion.soft(Ui.still), label = "spindle")
-        if (high > 1.dp) Spindle(dyes, turns.lastOrNull()?.busy == true, (mind as? Mind.Loading)?.share, Modifier.fillMaxWidth().height(high))
+        val bend = androidx.compose.animation.core.animateFloatAsState(if (talking) 1f else 0f, Motion.soft(Ui.still), label = "bend")
+        if (high > 1.dp) Spindle(dyes, turns.lastOrNull()?.busy == true, (mind as? Mind.Loading)?.share, Modifier.fillMaxWidth().height(high), 16.dp + SPUN) { bend.value }
         if (!slim) Say("Ask your chats", Type.headline, Modifier.padding(horizontal = 20.dp).padding(top = 6.dp).semantics { heading() })
         // During a talk the room belongs to the talk: the head folds to the spun thread alone, and while somebody types the languages go too.
         Folds(!talking && fits == ALL_OF_IT) { Say("Runs on this phone. It reads your chats here and sends nothing anywhere." + if (slim) "" else " Ask for a birthday, a place, an amount or any word that was written.", Type.bodySmall, Modifier.padding(horizontal = 20.dp).padding(top = if (slim) 6.dp else 0.dp), Ui.c.text2) }
-        Folds((!talking || (!typing && !short)) && fits == ALL_OF_IT) { Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp)) { TONGUES.forEach { (id, n) -> Chip(n, s.aiLanguage == id) { a.run { engine.save { it.copy(aiLanguage = id) } } } } } }
-        LazyColumn(Modifier.weight(1f).then(followEnd(at, talking, turns.size) { turns.lastOrNull()?.fact != null }).fades(at), at, PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Folds((!talking || (!typing && !short)) && fits == ALL_OF_IT) { Row(Modifier.fillMaxWidth().then(if (talking) Modifier.drawBehind { spun((16.dp + SPUN).toPx(), 0f, size.height, dyes) }.padding(start = 28.dp) else Modifier).horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp)) { TONGUES.forEach { (id, n) -> Chip(n, s.aiLanguage == id) { a.run { engine.save { it.copy(aiLanguage = id) } } } } } }
+        LazyColumn(Modifier.weight(1f).then(followEnd(at, talking, turns.size) { turns.lastOrNull()?.fact != null }).spunInto(at, dyes, 16.dp + SPUN, if (head > Stand.NONE && high <= 1.dp) HEM_ROOM else 0.dp, talking).fades(at), at, PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(BETWEEN)) {
             item("top") {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                // The spun thread comes down from the spindle to the first answer, behind whatever stands here.
+                Column(Modifier.fillMaxWidth().drawBehind { if (talking) spun(SPUN.toPx(), -16.dp.toPx(), size.height + 1.dp.toPx(), dyes) }, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (!beside) about(if (talking) Modifier.padding(start = BESIDE) else Modifier)
                     if (turns.isEmpty()) { // what it can do comes before what it is made of
                         Pair2({ Quick("Sum up a chat", R.drawable.ic_summarize, 0, it) { if (scope != null) send(Task.SUM, "", scope) else pick = Task.SUM } }, { Quick("Translate a text", R.drawable.ic_translate, 4, it) { task = Task.TRANSLATE } })
                         Pair2({ Quick("Rewrite my text", R.drawable.ic_edit_note, 6, it) { task = Task.REWRITE } }, { Quick("Draft a reply", R.drawable.ic_reply, 2, it) { if (scope != null) send(Task.REPLY, "", scope) else pick = Task.REPLY } })
@@ -233,18 +247,14 @@ fun AssistantTab() {
                     MindCard(mind) { nav.go(Page.Settings("assistant")) }
                 }
             }
-            items(turns, { System.identityHashCode(it) }) { t -> TurnView(t, mind is Mind.Ready, { send(Task.ASK, t.source, null, alone = true) }) { how -> val n = Turn(Task.ASK, how, t.text, t.chat); turns += n; val from = t.text; a.run(n) { ask(Task.REWRITE, if (how == "Shorter") "Make this much shorter:\n$from" else from, TONGUES.find { it.second == how }?.first ?: app.relay.ai.Simple.language(from)) } } }
+            items(turns, { System.identityHashCode(it) }) { t -> TurnView(t, dyes, t === turns.lastOrNull(), mind is Mind.Ready, { send(Task.ASK, t.source, null, alone = true) }) { how -> val n = Turn(Task.ASK, how, t.text, t.chat); turns += n; val from = t.text; a.run(n) { ask(Task.REWRITE, if (how == "Shorter") "Make this much shorter:\n$from" else from, TONGUES.find { it.second == how }?.first ?: app.relay.ai.Simple.language(from)) } } }
         }
         Column(Modifier.fillMaxWidth().imePadding().padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(6.dp)) {
-            Folds(fits > ONLY_FIELD) { Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
-                if (scope != null) scope?.let { Chip("Reading: ${it.second}  ✕", true) { brain.scope.value = null } }
-                else if (task == Task.ASK) Chip("Only one chat", false) { pick = Task.ASK }
-                if (task != Task.ASK) Chip((if (task == Task.TRANSLATE) "Translate to ${TONGUES.first { it.first == s.aiLanguage }.second}" else "Rewrite") + "  ✕", true) { task = Task.ASK }
-            } }
+            Folds(beside) { about(Modifier) }
             Row(verticalAlignment = Alignment.Bottom) {
                 Field(text, { text = it.take(4_000) }, "", Modifier.weight(1f), when (task) { Task.TRANSLATE -> "Text to translate"; Task.REWRITE -> "Text to rewrite"; else -> if (scope != null) "Ask about this chat" else "Ask about your chats" }, single = false, lines = 5, end = if (brain.ears.can) ({ Dictate(s.aiLanguage, { text }) { text = it.take(4_000) } }) else null)
                 val last = turns.lastOrNull()
-                if (last?.busy == true) IconBtn(R.drawable.ic_close, "Stop", tint = Ui.c.ink) { last.job?.cancel() }
+                if (last?.busy == true) IconBtn(R.drawable.ic_close, "Stop", tint = Ui.c.ink) { last.cut = true; last.job?.cancel() }
                 else Box(Modifier.padding(start = 8.dp, bottom = 3.dp).size(52.dp).clip(Shape.full).background(if (text.isBlank()) Ui.c.surface3 else Ui.c.ink).clickable(enabled = text.isNotBlank(), onClickLabel = "Send") { send(task, text.trim(), scope.takeIf { task == Task.ASK }); text = ""; keys?.hide() }.semantics { contentDescription = "Send" }, Alignment.Center) { Glyph(R.drawable.ic_arrow_upward, tint = if (text.isBlank()) Ui.c.text3 else Ui.c.onInk) }
             }
         }
@@ -358,47 +368,62 @@ private fun MindCard(m: Mind, onSettings: () -> Unit) {
     }
 }
 
+/** Which threads an answer is spun from: that of the chat it came from, those of several, or all that run into the spindle. */
 @Composable
-private fun TurnView(t: Turn, ready: Boolean, onAlone: () -> Unit, onMore: (String) -> Unit) = Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-    Say(t.shown, Type.body, Modifier.align(Alignment.End).widthIn(max = 320.dp).clip(Shape.l).background(Ui.c.ink).padding(horizontal = 16.dp, vertical = 11.dp), Ui.c.onInk)
+private fun strands(t: Turn, all: List<Color>): List<Color> {
+    val looks = LocalLooks.current; val c = Ui.c
+    if (t.bad) return listOf(c.warn)
+    if (t.none()) return listOf(c.lineStrong)
+    return (t.fact?.let { listOf(it.hit.message.chat) } ?: t.found.map { it.message.chat }.ifEmpty { listOfNotNull(t.chat) }).map { looks.dye(it) }.distinct().take(5).map { c.dyes[it].solid }.ifEmpty { all }
+}
+
+private fun Turn.none() = text.startsWith(NOTHING_FOUND) || text == app.relay.ai.NOTHING_WRITTEN
+private fun Turn.end(lost: Boolean = false) = if (busy) SpunEnd.RUNS else if (cut) SpunEnd.CUT else if (bad || lost || none()) SpunEnd.LOOSE else SpunEnd.TIED
+
+@Composable
+private fun TurnView(t: Turn, dyes: List<Color>, last: Boolean, ready: Boolean, onAlone: () -> Unit, onMore: (String) -> Unit) {
     val a = LocalActs.current
     val nav = LocalNav.current
     // From here the words go behind what is begun in that chat already: nothing written is lost.
     fun insert(w: String) { val chat = t.chat ?: return; a.run({ nav.talk(chat) }) { chats.change(chat) { it.copy(draft = listOf(it.draft.trim(), w).filter(String::isNotEmpty).joinToString("\n")) } } }
     val f = t.fact
-    if (f == null) {
-        Answer(t.text, t.busy, t.bad, if (t.chat != null) ::insert else null, if (ready && !t.bad && !t.nothing) onMore else null, keep = !t.text.startsWith(NOTHING_FOUND) && t.text !in listOf(NOT_CLEAR, NEAREST, app.relay.ai.NOTHING_WRITTEN))
-        if (t.nothing && ready) Chip("Answer without my chats", false, onClick = onAlone)
-    } else {
-        // Read again: with its message the answer goes, too.
-        val now by remember(f) { a.dao.messageFlow(f.hit.message.guid).map { m -> m?.message.let { if (it == null || it.deleted || it.away > 0) Still.GONE else if (it.body != f.hit.message.body) Still.CHANGED else Still.THERE } } }.collectAsStateWithLifecycle(Still.THERE, minActiveState = androidx.lifecycle.Lifecycle.State.CREATED)
-        when (now) {
-            Still.THERE -> Answer(if (f.quote) "“${f.said}”" else f.said, t.busy, false, if (t.chat != null) ::insert else null, null, f)
-            Still.GONE -> Answer("The message with the answer was deleted.", false, true, null, null)
-            Still.CHANGED -> Answer("The message with the answer was changed. Ask again.", false, true, null, null)
+    // Read again: with its message the answer goes, too.
+    val now = if (f == null) Still.THERE else remember(f) { a.dao.messageFlow(f.hit.message.guid).map { m -> m?.message.let { if (it == null || it.deleted || it.away > 0) Still.GONE else if (it.body != f.hit.message.body) Still.CHANGED else Still.THERE } } }.collectAsStateWithLifecycle(Still.THERE, minActiveState = androidx.lifecycle.Lifecycle.State.CREATED).value
+    val end = t.end(now != Still.THERE)
+    val own = if (now != Still.THERE) listOf(Ui.c.warn) else strands(t, dyes); val hangs = own.first().takeIf { end == SpunEnd.TIED }
+    BesideSpun(end, own, dyes, last) { way ->
+        Say(t.shown, Type.body, Modifier.align(Alignment.End).padding(start = BESIDE).widthIn(max = 320.dp).clip(Shape.l).background(Ui.c.ink).padding(horizontal = 16.dp, vertical = 11.dp), Ui.c.onInk)
+        if (f == null) {
+            Answer(way, t.text, t.busy, t.bad, if (t.chat != null) ::insert else null, if (ready && !t.bad && !t.nothing) onMore else null, keep = !t.none() && t.text !in listOf(NOT_CLEAR, NEAREST), cut = t.cut, hangs = hangs, ends = t.found.isEmpty())
+            if (t.nothing && ready) Chip("Answer without my chats", false, onClick = onAlone)
+        } else when (now) {
+            Still.THERE -> Answer(way, if (f.quote) "“${f.said}”" else f.said, t.busy, false, if (t.chat != null) ::insert else null, null, f, hangs = hangs, ends = t.found.isEmpty())
+            Still.GONE -> Answer(way, "The message with the answer was deleted.", false, true, null, null)
+            Still.CHANGED -> Answer(way, "The message with the answer was changed. Ask again.", false, true, null, null)
         }
+        if (t.found.isNotEmpty()) Found(t.found, way, end == SpunEnd.TIED, f?.said)
     }
-    if (t.found.isNotEmpty()) Found(t.found, f?.said)
 }
 
 private enum class Still { THERE, CHANGED, GONE }
 
 /** Where an answer comes from. A tap opens the message in its chat. */
 @Composable
-private fun Found(all: List<Hit>, said: String? = null) {
+private fun Found(all: List<Hit>, way: SpunWay, tied: Boolean, said: String? = null) {
     val a = LocalActs.current
     val nav = LocalNav.current
     val c = LocalContext.current
     var more by remember(all) { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().padding(start = 32.dp), Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.fillMaxWidth().padding(start = BESIDE), Arrangement.spacedBy(6.dp)) {
         // Under a thing that was lifted out stands first the message it came from; the others only touch on it.
         val few = if (said != null) 1 else 3
         Say(if (all.size == 1) "From one message" else if (said != null) "From this message" else "From ${all.size} messages", Type.captionBold, color = Ui.c.text2)
-        (if (more) all else all.take(few)).forEach { h -> androidx.compose.runtime.key(h.message.id) {
+        val shown = if (more) all else all.take(few)
+        shown.forEach { h -> androidx.compose.runtime.key(h.message.id) {
             // Read again: a message that was deleted or changed since does not stay readable here.
             val now by remember(h.message.guid) { a.dao.messageFlow(h.message.guid) }.collectAsStateWithLifecycle(null, minActiveState = androidx.lifecycle.Lifecycle.State.CREATED)
             val body = now?.message?.let { if (it.deleted || it.away > 0) "Message deleted" else it.body }.orEmpty()
-            Column(Modifier.fillMaxWidth().clip(Shape.m).background(Ui.c.surface2).clickable(onClickLabel = "Open the message") { nav.talk(h.message.chat, h.message.guid) }.padding(horizontal = 14.dp, vertical = 10.dp), Arrangement.spacedBy(2.dp)) {
+            Column(Modifier.fillMaxWidth().then(if (h === shown.last()) Modifier.onPlaced { way.source = way.y(it) + it.size.height / 2f } else Modifier).tiedTo(dyeOf(h.message.chat).solid, tied).clip(Shape.m).background(Ui.c.surface2).clickable(onClickLabel = "Open the message") { nav.talk(h.message.chat, h.message.guid) }.padding(horizontal = 14.dp, vertical = 10.dp), Arrangement.spacedBy(2.dp)) {
                 Say(listOfNotNull(h.title, (if (h.message.mine) "You" else h.senderName)?.takeIf { it != h.title }, dayAndTime(c, h.message.at)).joinToString(" · "), Type.caption, color = Ui.c.text2, lines = 1)
                 val part = remember(body, said) { if (said == null) null else pointed(body, said) }
                 if (part == null) Say(body, Type.bodySmall, lines = 2) else Text(part, color = Ui.c.text, style = Type.bodySmall.forText(body), maxLines = 4, overflow = TextOverflow.Ellipsis)
@@ -425,31 +450,16 @@ internal fun pointed(text: String, said: String): AnnotatedString? {
 /** What the app itself says when there is no answer: nothing in it is worth copying or sending. */
 private const val NOTHING_FOUND = "I found nothing about this in "; private const val NOT_CLEAR = "I found no clear answer. These messages come nearest."; private const val NEAREST = "This message comes nearest."
 
-/** A note, never a bubble: nobody should take it for a person. */
+/** A note beside the spun thread, never a bubble: nobody should take it for a person. What it proposes [hangs] on the thread by this dye, and there the thread [ends] when nothing comes below it. */
 @Composable
-private fun Answer(text: String, busy: Boolean, bad: Boolean, onInsert: ((String) -> Unit)?, onMore: ((String) -> Unit)?, fact: Fact? = null, keep: Boolean = true) {
+private fun Answer(way: SpunWay, text: String, busy: Boolean, bad: Boolean, onInsert: ((String) -> Unit)?, onMore: ((String) -> Unit)?, fact: Fact? = null, keep: Boolean = true, cut: Boolean = false, hangs: Color? = null, ends: Boolean = true) {
     val c = LocalContext.current
     val p = Ui.c
-    val still = Ui.still
     val bare = fact?.said ?: text // without the quotation marks
-    // Read only while drawing, so that the words are not laid out again on every frame of the sewing.
-    val sewing = if (busy && !still) androidx.compose.animation.core.rememberInfiniteTransition(label = "sewing").animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(700, easing = androidx.compose.animation.core.LinearEasing)), label = "pull") else null
-    // When the answer is complete the needle pulls the thread through once, and everything rests.
-    val through = rememberPluck()
-    var was by remember { mutableStateOf(busy) }
-    LaunchedEffect(busy) { if (was && !busy && !still) through.go(); was = busy }
-    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-        // The answer hangs from a needle: a dotted thread, because a machine wrote it and nobody has tied it yet.
-        androidx.compose.foundation.Canvas(Modifier.width(32.dp).fillMaxHeight()) {
-            val x = 10.dp.toPx(); val tip = 30.dp.toPx(); val color = if (bad) p.warn else p.text; val gap = 9.dp.toPx()
-            val pull = sewing?.value ?: 0f
-            thread(androidx.compose.ui.geometry.Offset(x, tip), androidx.compose.ui.geometry.Offset(x, size.height), if (bad) p.warn else p.lineStrong, 2.4.dp.toPx(), through, 5.dp.toPx(), 1f, androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 6.dp.toPx()), pull * gap))
-            val w = 3.4.dp.toPx()
-            drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(x, 0f); quadraticTo(x + w, tip * 0.55f, x + w * 0.8f, tip * 0.8f); quadraticTo(x, tip * 1.12f, x - w * 0.8f, tip * 0.8f); quadraticTo(x - w, tip * 0.55f, x, 0f); close() }, color)
-            drawOval(p.bg, androidx.compose.ui.geometry.Offset(x - 1.1.dp.toPx(), tip * 0.66f), androidx.compose.ui.geometry.Size(2.2.dp.toPx(), 6.dp.toPx()))
-        }
-        Column(Modifier.weight(1f).padding(top = 6.dp, bottom = 10.dp), Arrangement.spacedBy(10.dp)) {
-            Say(if (busy) "Thinking on this phone\u2026" else "Assistant", Type.captionBold, color = p.text2)
+    val line = with(androidx.compose.ui.platform.LocalDensity.current) { 14.dp.toPx() }
+    Column(Modifier.fillMaxWidth().onPlaced { way.from = way.y(it) + line }.padding(start = BESIDE, top = 6.dp, bottom = 10.dp), Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.fillMaxWidth().onPlaced { way.words = way.y(it) + it.size.height - line * 0.6f }, Arrangement.spacedBy(10.dp)) {
+            Say(if (busy) "Thinking on this phone\u2026" else if (cut) "Stopped" else "Assistant", Type.captionBold, color = p.text2)
             // A thing that was found stands large, it is what one came for; a sentence stands as it was said.
             if (text.isNotEmpty()) SelectionContainer { Say(text, if (fact == null) Type.body else if (text.length <= 28) Type.headline else Type.title, Modifier.semantics { if (!busy) liveRegion = LiveRegionMode.Polite }) }
             if (fact != null && !busy) {
@@ -457,9 +467,11 @@ private fun Answer(text: String, busy: Boolean, bad: Boolean, onInsert: ((String
                 if (means != null) Say(means, Type.bodySmall, color = p.text2)
                 if (fact.also != null) Say("Another message says: ${fact.also}. This one is newer or clearer.", Type.bodySmall, color = p.text2)
             }
-            if (!busy && text.isNotEmpty() && !bad && keep) Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+        }
+        if (!busy && text.isNotEmpty() && !bad && keep) {
+            if (onInsert != null) Proposal("Insert in chat", "It goes into the message field, after what you have begun. Nothing is sent.", hangs, if (hangs == null) Modifier else Modifier.onPlaced { if (ends) way.source = way.y(it) + it.size.height / 2f }.tiedTo(hangs, true)) { onInsert(bare) }
+            Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
                 Chip("Copy", false) { copy(c, bare) }
-                if (onInsert != null) Chip("Insert in chat", false) { onInsert(bare) }
                 if (onMore != null) { Chip("Shorter", false) { onMore("Shorter") }; TONGUES.forEach { (_, n) -> Chip(n, false) { onMore(n) } } }
             }
         }
@@ -504,7 +516,7 @@ fun AssistSheet(m: Message, onClose: () -> Unit, onInsert: ((String) -> Unit)? =
                 if (!m.mine) Chip("Draft a reply", false) { go(Task.REPLY, Simple.language(m.body)) }
                 if (m.mine) Chip("Write it better", false) { go(Task.REWRITE, Simple.language(m.body)) }
             }
-            turn?.let { Answer(it.text, it.busy, it.bad, onInsert, null) }
+            turn?.let { t -> androidx.compose.runtime.key(t) { BesideSpun(t.end(), strands(t, Ui.c.dyes.take(1).map { it.solid }), emptyList(), true, Ui.c.surface) { way -> Answer(way, t.text, t.busy, t.bad, onInsert, null, cut = t.cut, hangs = strands(t, Ui.c.dyes.take(1).map { it.solid }).first().takeIf { t.end() == SpunEnd.TIED }) } } }
         }
     }
 }

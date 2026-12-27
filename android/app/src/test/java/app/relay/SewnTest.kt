@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -52,12 +53,14 @@ import app.relay.ui.HEM_ROOM
 import app.relay.ui.Measured
 import app.relay.ui.Night
 import app.relay.ui.OnThread
+import app.relay.ui.Parting
 import app.relay.ui.PlaceStage
 import app.relay.ui.Say
 import app.relay.ui.Shape
 import app.relay.ui.Type
 import app.relay.ui.Ui
 import app.relay.ui.castBelow
+import app.relay.ui.laced
 import app.relay.ui.plain
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import org.junit.After
@@ -127,6 +130,27 @@ class SewnTest {
         page { Place(1) }; pass(1_000); val a = shot("cloth-rest"); pass(4_000); assertTrue("nobody touches it: nothing moves", a.sameAs(shot("cloth-rest")))
     }
 
+    /** The curtain before what is locked: closed, and while its two cloths fall. Beside their open edges it is darker by day and lighter at night, as below a hem. */
+    private fun parts(name: String, dye: Int) {
+        moves(true); var falls by mutableStateOf(false); var round by mutableIntStateOf(0); rule.mainClock.autoAdvance = false
+        page { key(round) { if (falls) Parting(Ui.c.dyes[dye]) { } else Box(Modifier.fillMaxSize().laced(Ui.c.dyes[dye]) { 0f }) } }
+        bothWays { t ->
+            falls = false; round++; pass(100); shot("$name-closed-$t")
+            falls = true; round++; pass(400); val b = shot("$name-parts-$t")
+            for (y in listOf(b.height / 3, b.height / 2, b.height * 2 / 3)) {
+                val row = (0 until b.width).map { bright(b.getPixel(it, y)) }; val ground = row[b.width / 2]
+                for (way in listOf(1, -1)) {
+                    val edge = generateSequence(b.width / 2) { it + way }.take(b.width / 2 - 1).first { kotlin.math.abs(row[it] - ground) > 2 }
+                    val side = (0 until 20).map { row[(edge + way * it).coerceIn(0, b.width - 1)] - ground }
+                    assertTrue("$name $t at $y, way $way: $side", if (t == "dark") side.none { it < 0 } && side.takeLast(5).min() >= 8 else side.all { it < 0 }) // at its far end the light goes over into the page dot by dot
+                }
+            }
+        }
+    }
+    @Test fun theCurtainGivesLightAtNight() = parts("curtain", 0)
+    @Test fun theCurtainOfAnOlderPhone() { plain = true; parts("old-curtain", 0) }
+    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun theCurtainOnASmallPhone() = parts("curtain-small", 5)
+
     /** What stands in the light can be read: every ink of the page, and the colour of the chat itself, on every dye. */
     @Test fun wordsInTheLightKeepTheirContrast() {
         val p = Night
@@ -147,7 +171,7 @@ class SewnTest {
             assertTrue("$t: below the broad one", b.line(103).all { it * s > 0 }); assertEquals("$t: and no further", listOf(0), b.line(130).distinct())
             val narrow = b.line(224) // the second cloth ends at 220 dp
             assertTrue("$t: below the narrow one ${narrow[360]}", narrow[360] * s > 0)
-            assertEquals("$t: nothing far beside it", 0, narrow[100]); assertTrue("$t: it ends softly: ${narrow[150]}, ${narrow[164]}, ${narrow[200]}", narrow[150] * s in 0..narrow[164] * s && narrow[164] * s <= narrow[200] * s)
+            assertEquals("$t: nothing beside it", 0, narrow[150]); assertTrue("$t: it ends softly: ${narrow[164]}, ${narrow[176]}, ${narrow[200]}", narrow[164] * s in 0..narrow[176] * s && narrow[176] * s <= narrow[200] * s)
         }
     }
 
@@ -189,18 +213,21 @@ class SewnTest {
     /** Somebody comes, somebody is tied, somebody goes: seen within 300 ms, and at rest after it. */
     @Test fun whoComesIsTiedAndWhoGoesSlipsOff() {
         moves(true); var who by mutableStateOf(people(3) { it != 2 }); rule.mainClock.autoAdvance = false
-        page { Box(Modifier.padding(16.dp)) { FaceThread(who, Ui.dye.solid, said = "Who comes") } }
+        var round by mutableIntStateOf(0)
+        page { Box(Modifier.padding(16.dp)) { key(round) { FaceThread(who, Ui.dye.solid, said = "Who comes") } } }
         pass(32); val first = shot("faces-moves-0"); pass(1_000); assertTrue("nothing moves when it first appears", first.sameAs(shot("faces-moves-0")))
         who = people(5) { true }.filter { it.id != "person_0" }
         pass(64); assertFalse("it answers at once", first.sameAs(shot("faces-moves-1")))
         pass(100); shot("faces-moves-2"); pass(100); shot("faces-moves-3"); pass(136); val end = shot("faces-moves-4"); pass(4_000); assertTrue("it rests after 400 ms", end.sameAs(shot("faces-moves-4")))
+        round++; pass(100); assertTrue("and stands as if it had begun so", end.sameAs(shot("faces-moves-5")))
     }
 
     @Test fun withLessMovementAllIsThereAtOnce() {
-        moves(true); var who by mutableStateOf(people(3) { it != 2 }); var share by mutableFloatStateOf(0.2f); rule.mainClock.autoAdvance = false
-        page(still = true) { Column(Modifier.padding(16.dp)) { FaceThread(who, Ui.dye.solid, said = "Who comes"); Measured(share) } }
+        moves(true); var who by mutableStateOf(people(3) { it != 2 }); var share by mutableFloatStateOf(0.2f); var round by mutableIntStateOf(0); rule.mainClock.autoAdvance = false
+        page(still = true) { Column(Modifier.padding(16.dp)) { key(round) { FaceThread(who, Ui.dye.solid, said = "Who comes"); Measured(share) } } }
         pass(100); who = people(5).drop(1); share = 0.9f
         pass(64); val a = shot("still"); pass(4_000); assertTrue("the end state stands there at once", a.sameAs(shot("still")))
+        round++; pass(100); assertTrue("everybody in their own place", a.sameAs(shot("still-anew")))
     }
 
     // ---- a thread as long as its share

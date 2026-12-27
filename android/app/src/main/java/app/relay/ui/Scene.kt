@@ -101,6 +101,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
+import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
@@ -189,7 +190,7 @@ half4 main(float2 p) {
     float ends = smoothstep(-14.0 * uDp, 10.0 * uDp, p.x - uSpan.x) * smoothstep(-14.0 * uDp, 10.0 * uDp, uSpan.y - p.x);
     half4 below = half4(0.0, 0.0, 0.0, half(0.30 * exp(-3.2 * under) * smoothstep(1.35, 0.6, under) * ends));
     if (uNight > 0.0) {
-        float fades = clamp(1.0 - low / (28.0 * mix(0.75, 1.0, crest)), 0.0, 1.0); float glow = uNight * mix(0.6, 1.0, crest) * fades * fades * ends;
+        float fades = clamp(1.0 - low / (28.0 * mix(0.75, 1.0, crest)), 0.0, 1.0); float glow = uNight * mix(0.7, 1.0, crest) * pow(fades, 1.4) * ends;
         below = half4(half3(float3(uGlow.rgb) * glow), half(glow));
     }
     if (inside * sides < 0.004) return below;
@@ -236,7 +237,9 @@ private class Loomed { val shader = RuntimeShader(DRAPE); val brush = ShaderBrus
 
 /** At night no shadow is seen on a dark page. What tells there that a cloth hangs before it is the light its dye throws below the hem: so strong at a crest, and so far. Words that stand in it are still read. */
 internal const val GLOW = 0.20f
-private val GLOW_FAR = 28.dp
+internal val GLOW_FAR = 28.dp
+/** That light from the edge of the cloth (0) to where it ends (1), for a straight edge. */
+internal fun lightOf(dye: Dye): Array<Pair<Float, Color>> = Array(9) { i -> val u = i / 8f; u to dye.solid.copy(alpha = 0.9f * GLOW * (1f - u).pow(1.4f)) }
 
 /** The size of a thread of the large cloths. */
 private val CELL = 3.dp
@@ -284,20 +287,18 @@ internal class Drapery(private val dye: Dye, private val light: Daylight, privat
     /** The same without the shader: pleats as soft strips, the hem as a line cut out of the tile. */
     private fun DrawScope.byHand(h: Hang, sun: Offset, r: Float, fig: Offset, shows: Float) {
         val dp = density; val wide = h.right - h.left; val n = 64
-        /** The cloth from [top] down to its hem, or to [low] below it, further under a crest than under a valley. */
-        fun cut(top: Float = 0f, low: Float = 0f) = Path().apply {
-            moveTo(h.left, top)
-            for (i in 0..n) { val x = wide * i / n; val s = sin(x / (8.6f * dp)); lineTo(h.left + x, h.high + dp * (4.6f * s + 3f * sin(x / (61f * dp) + 0.7f)) * (1f - 0.7f * h.gather) + low * (0.88f + 0.12f * s)) }
-            lineTo(h.right, top); close()
-        }
-        val hem = cut()
+        /** The hem, or a line [low] below it, further under a crest than under a valley. */
+        fun Path.edge(low: Float, begins: Boolean) { for (i in 0..n) { val x = wide * i / n; val s = sin(x / (8.6f * dp)); val y = h.high + dp * (4.6f * s + 3f * sin(x / (61f * dp) + 0.7f)) * (1f - 0.7f * h.gather) + low * (0.86f + 0.14f * s); if (i == 0 && begins) moveTo(h.left, y) else lineTo(h.left + x, y) } }
+        /** The cloth from [top] down to there. */
+        fun cut(top: Float = 0f, low: Float = 0f) = Path().apply { moveTo(h.left, top); edge(low, false); lineTo(h.right, top); close() }
+        val hem = cut(); val whole = Size(size.width, h.high + 12f * dp) // it hangs a little lower than its box
         if (night) {
             val m = 10
-            fun left(k: Int): Float { val u = 1f - k / m.toFloat(); return u * u }
-            for (k in 1..m) drawPath(cut(h.high - 12f * dp, GLOW_FAR.toPx() * k / m), dye.solid.copy(alpha = 0.85f * GLOW * (left(k - 1) - left(k))))
+            fun left(k: Int): Float = (1f - k / m.toFloat()).pow(1.4f)
+            for (k in 1..m) drawPath(cut(h.high - 12f * dp, GLOW_FAR.toPx() * k / m), dye.solid.copy(alpha = 0.9f * GLOW * (left(k - 1) - left(k))))
         } else for (k in 1..5) translate(0f, k * 3f * dp) { drawPath(hem, Color.Black.copy(alpha = 0.045f)) }
         clipPath(hem) {
-            drawRect(tile); val t = light.tint; drawRect(Color(t.red, t.green, t.blue), blendMode = BlendMode.Modulate)
+            drawRect(tile, size = whole); val t = light.tint; drawRect(Color(t.red, t.green, t.blue), size = whole, blendMode = BlendMode.Modulate)
             if (shows > 0f) drawImage(stitches, dstOffset = IntOffset(fig.x.roundToInt(), fig.y.roundToInt()), dstSize = IntSize((stitches.width * CELL.toPx()).roundToInt(), (stitches.height * CELL.toPx()).roundToInt()), alpha = shows, colorFilter = ColorFilter.tint(dye.onCloth), filterQuality = FilterQuality.None)
             if (r > 0f) {
                 drawCircle(dye.onCloth.copy(alpha = 0.10f), r * 1.8f, sun)
@@ -308,9 +309,9 @@ internal class Drapery(private val dye: Dye, private val light: Daylight, privat
             }
             var x = 0f; var k = 0
             while (x < wide) { val w = (13f + 9f * sin(k * 1.7f)) * dp; val s = h.sway; drawPath(Path().apply { moveTo(h.left + x, 0f); lineTo(h.left + x + w * 0.4f, 0f); lineTo(h.left + x + w * 0.8f + s, h.high * 1.1f); lineTo(h.left + x - w * 0.2f + s, h.high * 1.1f); close() }, Color.Black.copy(alpha = 0.11f))
-                if (night) { val b = h.left + x + 18f * dp; drawPath(Path().apply { moveTo(b, 0f); lineTo(b + 9f * dp, 0f); lineTo(b + 13f * dp + s, h.high * 1.1f); lineTo(b - 2f * dp + s, h.high * 1.1f); close() }, dye.solid.copy(alpha = 0.12f)) } // the crest beside the valley
+                if (night) { val b = h.left + x + 18f * dp; drawPath(Path().apply { moveTo(b, 0f); lineTo(b + 9f * dp, 0f); lineTo(b + 13f * dp + s, h.high * 1.1f); lineTo(b - 2f * dp + s, h.high * 1.1f); close() }, dye.solid.copy(alpha = 0.09f)) } // the crest beside the valley
                 x += 54f * dp * wide / size.width; k++ }
-            translate(0f, -10f * dp) { drawPath(hem, dye.onCloth.copy(alpha = 0.86f), style = Stroke(1.7f * dp, pathEffect = PathEffect.dashPathEffect(floatArrayOf(7.4f * dp, 4.6f * dp)))) }
+            translate(0f, -10f * dp) { drawPath(Path().apply { edge(0f, true) }, dye.onCloth.copy(alpha = 0.86f), style = Stroke(1.7f * dp, pathEffect = PathEffect.dashPathEffect(floatArrayOf(7.4f * dp, 4.6f * dp)))) }
         }
     }
 
@@ -325,18 +326,19 @@ internal class Drapery(private val dye: Dye, private val light: Daylight, privat
 /** What a cloth throws on the page below it: by day its shadow, at night the light of its dye. For cloths that are not the large one. It is drawn outside of what it belongs to: put it before a `clip`. */
 @Composable
 internal fun Modifier.castBelow(dye: Dye, high: Dp = 28.dp): Modifier {
-    val night = (LocalPaper.current ?: Ui.c).dark
+    val night = (LocalPaper.current ?: Ui.c).dark; val page = LocalWindowInfo.current.containerSize.width
     return drawWithCache {
-        val far = high.toPx(); val ink = if (night) dye.solid else Color.Black
+        val far = high.toPx()
         fun soft(from: Float, to: Float, x: Float) = ((x - from) / (to - from)).coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }
-        val fall = Brush.verticalGradient(*Array(9) { i -> val u = i / 8f; u to ink.copy(alpha = if (night) 0.9f * GLOW * (1f - u) * (1f - u) else 0.22f * exp(-3.2f * 1.35f * u) * soft(1f, 0.45f, u)) }, startY = size.height, endY = size.height + far)
-        // It ends softly to both sides: in narrow pieces, whole pixels wide, so that no seam shows between two of them.
-        val out = 14.dp.toPx(); val inner = minOf(10.dp.toPx(), size.width / 2); val piece = 2.dp.roundToPx().coerceAtLeast(1)
-        fun ends(x: Float) = soft(-out, 10.dp.toPx(), x) * soft(-out, 10.dp.toPx(), size.width - x)
-        val left = kotlin.math.floor(-out).toInt(); val a = kotlin.math.ceil(inner).toInt(); val b = kotlin.math.floor(size.width - inner).toInt().coerceAtLeast(a); val right = kotlin.math.ceil(size.width + out).toInt()
+        val stops = if (night) lightOf(dye) else Array(9) { i -> val u = i / 8f; u to Color.Black.copy(alpha = 0.22f * exp(-3.2f * 1.35f * u) * soft(1f, 0.45f, u)) }
+        val fall = Brush.verticalGradient(*stops, startY = size.height, endY = size.height + far)
+        // A cloth that is narrower than the page lies on it: what it throws ends softly within its sides. In narrow pieces, whole pixels wide, so that no seam shows between two of them.
+        val edge = if (size.width >= page - 1f) 0f else minOf(14.dp.toPx(), size.width * 0.4f); val piece = 2.dp.roundToPx().coerceAtLeast(1)
+        fun ends(x: Float) = if (edge <= 0f) 1f else soft(0f, edge, x) * soft(0f, edge, size.width - x)
+        val a = kotlin.math.ceil(edge).toInt(); val b = kotlin.math.floor(size.width - edge).toInt().coerceAtLeast(a); val right = kotlin.math.ceil(size.width).toInt()
         onDrawBehind {
             fun put(from: Int, to: Int) { if (to > from) drawRect(fall, Offset(from.toFloat(), size.height), Size((to - from).toFloat(), far), alpha = ends((from + to) / 2f)) }
-            for (x in left until a step piece) put(x, minOf(x + piece, a))
+            for (x in 0 until a step piece) put(x, minOf(x + piece, a))
             put(a, b)
             for (x in b until right step piece) put(x, minOf(x + piece, right))
         }

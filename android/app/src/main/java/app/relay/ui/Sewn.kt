@@ -6,6 +6,7 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -48,6 +49,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import kotlinx.coroutines.launch
 
 // Two things that are sewn on many pages: the faces of those who belong to one thing, on one thread, and a thread as long as its share.
@@ -74,8 +76,8 @@ private class Hung(var who: OnThread, from: Float, comes: Boolean, var wide: Int
     val here = Animatable(if (comes) 0f else 1f)
     val tied = Animatable(if (who.tied) 1f else 0f)
     val off = Animatable(0f)
-    /** The middle of the face. Where the page has another width than before, or nothing may move, it is there at once. */
-    fun now(page: Int) = if (wide == page) x.value else goal
+    /** The middle of the face on its way to [goal]. Where the page has another width than before, or nothing may move, it is there at once. */
+    fun now(goal: Float, page: Int, still: Boolean) = if (still || wide != page) goal else x.value
 }
 
 /** Asked how large it wants to be, the thread answers by itself: what is on it is not known before its width is. */
@@ -120,7 +122,7 @@ private fun Faces(all: List<OnThread>, dye: Color, hung: LinkedHashMap<String, H
     shown.forEachIndexed { i, o ->
         val x = step * (i + 0.5f); val comes = begun[0] && !still
         val h = hung.getOrPut(o.id) { Hung(o, if (comes) page + face / 2 else x, comes, page) }
-        h.who = o; h.leaves = false; h.goal = x; if (still) h.wide = -1
+        h.who = o; h.leaves = false; h.goal = x
     }
     if (still) hung.keys.retainAll(there) else hung.values.forEach { if (it.who.id !in there) it.leaves = true }
     val on = hung.values.toList()
@@ -128,18 +130,19 @@ private fun Faces(all: List<OnThread>, dye: Color, hung: LinkedHashMap<String, H
         Canvas(Modifier.matchParentSize()) {
             val y = LINE.toPx(); val r = 4.5.dp.toPx(); val w = 2.4.dp.toPx(); val half = step / 2; val soft = c.lineStrong
             // The thread is whole, but for the pieces of those who are not tied yet: there it is dashed, and grows whole when they are.
-            var from = 0f
+            var from = 0f; val most = on.filter { !it.leaves }.maxOfOrNull { it.goal }
             fun whole(a: Float, b: Float) { if (b - a > 0.5f) cord(Path().apply { moveTo(a, y); lineTo(b, y) }, dye, w, false) }
             fun loose(a: Float, b: Float) { if (b - a > w) thread(Offset(a + w / 2, y), Offset(b - w / 2, y), soft, 2.dp.toPx(), effect = future()) }
-            for (h in on.filter { !it.leaves && it.tied.value < 1f && it.here.value > 0f }.sortedBy { it.now(page) }) {
-                val x = h.now(page); val a = maxOf(from, x - half); val b = minOf(size.width, x + half); val grown = half * h.tied.value; val clear = r + 3.dp.toPx()
+            for (h in on.filter { !it.leaves && it.tied.value < 1f && it.here.value > 0f }.sortedBy { it.goal }) {
+                val x = h.now(h.goal, page, still); val a = maxOf(from, x - half); val b = if (more == 0 && h.goal == most) size.width else minOf(size.width, x + half) // behind the last one there is nothing to hold it
+                val grown = half * h.tied.value; val clear = (r + 3.dp.toPx()) * (1f - h.tied.value)
                 whole(from, a); from = maxOf(from, b)
                 loose(a, minOf(x - clear, x - grown)); loose(maxOf(x + clear, x + grown), b)
                 if (grown > clear) { whole(x - grown, x - clear); whole(x + clear, x + grown) }
             }
             whole(from, size.width)
             for (h in on) {
-                val x = h.now(page); val k = h.here.value * (1f - h.off.value); val tied = h.tied.value.coerceIn(0f, 1f); val ink = lerp(soft, dye, tied)
+                val x = h.now(h.goal, page, still); val k = h.here.value * (1f - h.off.value); val tied = h.tied.value.coerceIn(0f, 1f); val ink = lerp(soft, dye, tied)
                 val down = h.off.value * 14.dp.toPx()
                 drawLine(ink, Offset(x, y + down + if (tied < 1f) r * k else 0f), Offset(x, HANGS.toPx() + 1.dp.toPx() + down), 1.8.dp.toPx(), StrokeCap.Round, alpha = 1f - h.off.value)
                 if (k > 0f) { if (tied > 0f) drawCircle(dye, r * k * tied, Offset(x, y)); if (tied < 1f) drawCircle(ink, r * k - 1.dp.toPx() * k, Offset(x, y), style = Stroke(2.dp.toPx() * k)) }
@@ -154,10 +157,11 @@ private fun Faces(all: List<OnThread>, dye: Color, hung: LinkedHashMap<String, H
             }
             LaunchedEffect(h.who.tied, still) { val to = if (h.who.tied) 1f else 0f; if (still) h.tied.snapTo(to) else if (h.tied.value != to) h.tied.animateTo(to, tween(Film.WEAVE, easing = Film.glide)) }
             LaunchedEffect(h.leaves) { if (h.leaves) { h.off.animateTo(1f, tween(Film.UNPICK, easing = Film.leave)); hung.remove(h.who.id); gone++ } else if (h.off.value > 0f) h.off.animateTo(0f, Motion.medium()) }
-            Box(Modifier.graphicsLayer { translationX = h.now(page) - face / 2; translationY = HANGS.toPx() + h.off.value * 14.dp.toPx(); alpha = 1f - h.off.value }) { Avatar(h.who.id, h.who.name, h.who.picture, FACE) }
+            val goal = h.goal; val dyed = dyeOf(h.who.id).solid.copy(alpha = 0.35f)
+            Box(Modifier.graphicsLayer { translationX = h.now(goal, page, still) - face / 2; translationY = HANGS.toPx() + h.off.value * 14.dp.toPx(); alpha = 1f - h.off.value }) { Avatar(h.who.id, h.who.name, h.who.picture, FACE, Modifier.border(1.dp, dyed, Shape.full)) } // the edge: on a ground of the same colour it is still a face
         }
         // How many more: a patch as high as a face, on the last place.
-        if (more > 0) Box(Modifier.graphicsLayer { translationX = step * (places - 1) + 1.dp.toPx(); translationY = HANGS.toPx() }.size(with(d) { step.toDp() } - 2.dp, FACE).clip(Shape.full).background(c.surface3).padding(horizontal = 4.dp), Alignment.Center) { Whole("+$more", Type.captionBold, color = c.text, least = 0.4f) }
+        if (more > 0) Box(Modifier.graphicsLayer { translationX = step * (places - 1) + 1.dp.toPx(); translationY = HANGS.toPx() }.size(with(d) { step.toDp() } - 2.dp, FACE).clip(Shape.full).background(c.surface3).padding(horizontal = 4.dp), Alignment.Center) { Whole("+$more", Type.captionBold.copy(lineHeight = 1.2.em), color = c.text, least = 0.4f) }
     }
 }
 
