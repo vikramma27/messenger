@@ -85,6 +85,7 @@ import app.relay.record.Tape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.border
 
 /** One recorded call: the thread runs off its reel, the faces light up while they speak. */
 @Composable
@@ -240,7 +241,7 @@ private fun Listen.Open.loudness(i: Int, t: Long): Float {
 private fun Seamed(o: Listen.Open, most: Dp, onLarge: () -> Unit) {
     val a = LocalActs.current; val people = o.loud.people; val time = rememberTime(o.play); val dyes = dyesOf(o.loud); val me by a.engine.me.collectAsStateWithLifecycle(); val ground = Ui.c.bg
     Box(Modifier.fillMaxWidth(), Alignment.TopCenter) {
-        Box(Modifier.padding(start = 16.dp, end = 16.dp, bottom = SEAM / 2).heightIn(max = most).clip(Shape.xs).background(Color.Black), Alignment.Center) {
+        Box(Modifier.padding(start = 16.dp, end = 16.dp, bottom = SEAM / 2).heightIn(max = most).clip(Shape.xs).background(Color.Black).border(1.dp, Ui.c.line, Shape.xs), Alignment.Center) {
             Film(o.play, Modifier.aspectRatio(o.play.aspect.coerceIn(0.4f, 3f)))
             Box(Modifier.align(Alignment.TopEnd).padding(6.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.45f))) { PlayGlyph(Drawn.FULL, "Large picture", false, onClick = onLarge) }
         }

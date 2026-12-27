@@ -85,6 +85,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import androidx.compose.runtime.produceState
 
 object Cut {
     private const val SIDE = 512
@@ -286,10 +287,11 @@ fun StickerShelf(chat: String, reply: () -> Message?, modifier: Modifier, onSent
     LazyVerticalGrid(GridCells.Adaptive(84.dp), modifier.cloth(linen()), contentPadding = PaddingValues(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item { Column(Modifier.aspectRatio(1f).padding(3.dp).clip(Shape.m).dashed(if (c.dark) c.text else c.text2, 16.dp).clickable { nav.go(Page.Sketch(chat)) }, Arrangement.Center, Alignment.CenterHorizontally) { Glyph(R.drawable.ic_draw, tint = c.text); Whole("Draw one", Type.caption, Modifier.padding(horizontal = 4.dp), c.text, 0.5f) } }
         items(all, { it.id }) { f ->
+            val edge by produceState<Float?>(null, f.path) { value = withContext(Dispatchers.IO) { runCatching { upper(decode({ a.engine.media.open(f) }, 96)!!) }.getOrNull() } }
             Box(Modifier.aspectRatio(1f).clip(Shape.m).combinedClickable(onClickLabel = "Send", onLongClickLabel = "Remove", onLongClick = { drop = f }) { val r = reply(); a.run { chats.sendSticker(chat, f, r) }; onSent() }.semantics { contentDescription = "Sticker" }.drawWithContent {
                 drawContent()
-                val top = if (f.width > f.height && f.height > 0) (size.height - size.width * f.height / f.width) / 2 else 0f // its own upper edge, for a wide one stands in the middle
-                val x = size.width / 2; val y = maxOf(top, 4.dp.toPx()) + 4.dp.toPx(); val r = 7.dp.toPx(); val lean = 2.dp.toPx()
+                val e = edge ?: return@drawWithContent
+                val room = 5.dp.toPx(); val r = 7.dp.toPx(); val lean = 2.dp.toPx(); val x = size.width / 2; val y = maxOf(room + e * (size.height - 2 * room) + 3.dp.toPx(), r + 1.dp.toPx())
                 drawLine(Color.Black.copy(alpha = 0.28f), Offset(x - lean + 1.dp.toPx(), y - r + 1.5.dp.toPx()), Offset(x + lean + 1.dp.toPx(), y + r + 1.5.dp.toPx()), 3.2.dp.toPx(), StrokeCap.Round)
                 drawLine(dye, Offset(x - lean, y - r), Offset(x + lean, y + r), 3.2.dp.toPx(), StrokeCap.Round)
             }.padding(5.dp), Alignment.Center) { Picture(f, Modifier.fillMaxSize(), ContentScale.Fit, blank = Color.Transparent) }
@@ -297,6 +299,12 @@ fun StickerShelf(chat: String, reply: () -> Message?, modifier: Modifier, onSent
         if (all.isEmpty()) item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxOf(1, maxLineSpan - 1)) }) { Say("Your stickers stay here. Draw one, make one from a photo, or hold a sticker in a chat and keep it.", Type.bodySmall, Modifier.padding(8.dp), c.text) }
     }
     drop?.let { f -> Ask("Remove this sticker?", "It stays in chats where you sent it.", "Remove", onNo = { drop = null }) { drop = null; a.run { chats.dropSticker(f) } } }
+}
+
+/** Where a sticker begins in its middle when it is fitted into a square, from its upper side: 0 to 1. A heart is lower there than to the left and the right. */
+internal fun upper(b: Bitmap): Float {
+    val long = maxOf(b.width, b.height).toFloat(); val row = (0 until b.height).firstOrNull { b.getPixel(b.width / 2, it) ushr 24 > 127 } ?: 0
+    return ((long - b.height) / 2 + row) / long
 }
 
 @kotlinx.serialization.Serializable internal data class SketchLine(val color: Int, val wide: Float, val points: List<Float>)

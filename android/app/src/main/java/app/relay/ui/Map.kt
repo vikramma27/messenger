@@ -124,6 +124,9 @@ import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.Cache
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.unit.Dp
 
 /**
  * Map pictures and place names from OpenStreetMap, whose servers see the area on the screen and this
@@ -327,12 +330,16 @@ internal fun MapPicture(p: Place, modifier: Modifier, live: Boolean = false, onC
 }
 
 @Composable
-private fun Credit(modifier: Modifier) = Say("\u00a9 OpenStreetMap contributors", Type.caption, modifier.clip(Shape.xs).background(Ui.c.surface.copy(alpha = 0.85f)).padding(horizontal = 6.dp, vertical = 2.dp), Ui.c.text2)
+private fun Credit(modifier: Modifier, most: Dp? = null) {
+    val m = (if (most == null) modifier else modifier.widthIn(max = most)).clip(Shape.xs).background(Ui.c.surface.copy(alpha = 0.85f)).padding(horizontal = 6.dp, vertical = 2.dp); val words = "\u00a9 OpenStreetMap contributors"
+    if (most == null) Say(words, Type.caption, m, Ui.c.text2) else Whole(words, Type.caption, m, Ui.c.text2, 0.35f) // on a low map it stays one line
+}
 
 @Composable
-private fun Steps(s: Sight, modifier: Modifier, onHere: (() -> Unit)?) = Column(modifier, Arrangement.spacedBy(8.dp)) {
+private fun Steps(s: Sight, modifier: Modifier, gap: Dp = 8.dp, few: Boolean = false, onHere: (() -> Unit)?) = Column(modifier, Arrangement.spacedBy(gap)) {
     @Composable fun b(icon: Int, label: String, go: () -> Unit) = Box(Modifier.clip(Shape.full).background(Ui.c.surface)) { IconBtn(icon, label, onClick = go) }
     if (onHere != null) b(R.drawable.ic_navigation, "Where I am", onHere)
+    if (few) return@Column // over the keyboard there is room for one
     b(R.drawable.ic_add, "Closer") { s.zoom = (s.zoom + 1).coerceAtMost(19f) }
     b(R.drawable.ic_remove, "Farther") { s.zoom = (s.zoom - 1).coerceAtLeast(2f) }
 }
@@ -353,6 +360,7 @@ fun PlacePicker(title: String, start: Place?, onClose: () -> Unit, use: String =
     var here by remember { mutableStateOf<Pin?>(null) }
     var then by remember { mutableStateOf<((android.location.Location) -> Unit)?>(null) }
     var finding by remember { mutableStateOf<Job?>(null) }
+    var naming by remember { mutableStateOf(false) }
     var waiting by remember { mutableStateOf(false) } // a tapped button needs the phone's place; the first look at it blocks nothing
     val color = Ui.c.ink
     fun locate(asked: Boolean, go: (android.location.Location) -> Unit) {
@@ -372,21 +380,22 @@ fun PlacePicker(title: String, start: Place?, onClose: () -> Unit, use: String =
     BackHandler { if (found != null) found = null else onClose() }
     Column(Modifier.fillMaxSize().imePadding()) {
         TopBar(title, onClose, soft = false)
+        val small = clothFall() == 0.dp; val typing = WindowInsets.ime.getBottom(LocalDensity.current) > 0
         if (on) {
-            Field(words, { words = it.take(120) }, "", Modifier.padding(horizontal = 16.dp).padding(bottom = 10.dp), hint = "Search for a place", keyboard = KeyboardOptions(imeAction = ImeAction.Search), actions = KeyboardActions(onSearch = { seek() }), end = { if (busy) Box(Modifier.size(48.dp), Alignment.Center) { Spinner(20.dp) } else IconBtn(R.drawable.ic_search, "Search") { seek() } })
-            Box(Modifier.weight(1f).fillMaxWidth()) {
+            if (!small || !typing || !naming) Field(words, { words = it.take(120) }, "", Modifier.padding(horizontal = 16.dp).padding(bottom = 10.dp), hint = "Search for a place", keyboard = KeyboardOptions(imeAction = ImeAction.Search), actions = KeyboardActions(onSearch = { seek() }), end = { if (busy) Box(Modifier.size(48.dp), Alignment.Center) { Spinner(20.dp) } else IconBtn(R.drawable.ic_search, "Search") { seek() } })
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                val high = maxHeight; val flat = high < 240.dp // a low map: whose it is stands above the pin, for the tag needs the place below it
                 MapView(sight, listOfNotNull(here), Modifier.fillMaxSize())
                 Pinned(sight, label.trim(), color)
-                Steps(sight, Modifier.align(Alignment.BottomEnd).padding(12.dp)) { go { sight.look(it.latitude, it.longitude, 16f) } }
-                Credit(Modifier.align(Alignment.BottomStart).padding(8.dp))
+                Steps(sight, Modifier.align(Alignment.BottomEnd).padding(if (high < 188.dp) 4.dp else 12.dp), if (high < 188.dp) 2.dp else 8.dp, high < 160.dp) { go { sight.look(it.latitude, it.longitude, 16f) } }
+                Credit(Modifier.align(if (flat) Alignment.TopStart else Alignment.BottomStart).padding(if (flat) 6.dp else 8.dp), if (!flat) null else if (high < 140.dp) maxWidth / 2 - 24.dp else maxWidth - 76.dp)
                 found?.takeIf { it.isNotEmpty() }?.let { all -> Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(Shape.m).background(Ui.c.surface)) { all.take(5).forEach { f -> Item(f.name, f.more, R.drawable.ic_location_on) { sight.look(f.lat, f.lon, 16f); sight.moved = true; label = f.name; found = null } } } }
             }
         } else Box(Modifier.weight(1f)) { Empty("Maps are off", "Turn them on in Settings, under Privacy, to choose a point on a map. You can still send where you are.", action = "Turn maps on", scene = Bare.PIN) { a.run { engine.save { it.copy(maps = true) } } } }
-        val small = clothFall() == 0.dp; val typing = WindowInsets.ime.getBottom(LocalDensity.current) > 0
         val most = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } * 0.58f // the map keeps its room, also under the largest letters: what does not fit scrolls
         Column(Modifier.fillMaxWidth().background(Ui.c.bg).safeBottom().heightIn(max = most).verticalScroll(rememberScrollState()).padding(horizontal = if (small) 12.dp else 16.dp, vertical = if (small) 10.dp else 16.dp), Arrangement.spacedBy(if (small) 8.dp else 10.dp)) {
             if (refused) { Say("Android does not allow the app to know where you are. You can change that in the app\u2019s settings.", Type.bodySmall, color = Ui.c.text2); Button("Open settings", kind = Btn.TEXT, small = true) { Access(c).openDetails() } }
-            Field(label, { label = it.take(60) }, "", hint = "Name it, like \u201cat the gate\u201d")
+            Field(label, { label = it.take(60) }, "", Modifier.onFocusChanged { naming = it.hasFocus }, hint = "Name it, like \u201cat the gate\u201d")
             if (on) Button(use, Modifier.fillMaxWidth(), enabled = !waiting && (sight.moved || start != null || here != null)) { onPick(Place(sight.lat, sight.lon, label = label.trim())) }
             if (waiting) Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { Spinner(16.dp); Say("Finding where you are\u2026", Type.bodySmall, color = Ui.c.text2) }
             if (!small || !typing) more?.invoke({ f -> go(f) }, waiting) // over the keyboard a low phone keeps its room for the map
@@ -404,13 +413,14 @@ private fun Pinned(s: Sight, name: String, color: Color) {
     var up by remember { mutableStateOf(false) }
     LaunchedEffect(s) { var at = Triple(s.x, s.y, s.zoom); snapshotFlow { Triple(s.x, s.y, s.zoom) }.collectLatest { if (it != at) { at = it; up = true; kotlinx.coroutines.delay(180); up = false } } }
     val lift by animateFloatAsState(if (up && !Ui.still) 1f else 0f, Motion.tie(), label = "lift")
-    Box(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val flat = maxHeight < 190.dp; val letters = LocalDensity.current.fontScale
         Canvas(Modifier.fillMaxSize()) {
             val m = Offset(size.width / 2, size.height / 2)
             if (name.isNotEmpty()) drawLine(color, Offset(m.x, m.y - 14.dp.toPx() * lift), Offset(m.x, m.y + 22.dp.toPx() - 14.dp.toPx() * lift), 2.2.dp.toPx(), StrokeCap.Round)
             pin(m, color, 14.dp.toPx() * lift)
         }
-        if (name.isNotEmpty()) Say(name, Type.titleSmall, Modifier.layout { m, k ->
+        val tag = Modifier.layout { m, k ->
             val x = m.measure(k.copy(minWidth = 0, minHeight = 0, maxWidth = minOf(k.maxWidth - 2 * 66.dp.roundToPx(), 300.dp.roundToPx()).coerceAtLeast(1))) // beside it stand the keys of the map
             layout(k.maxWidth, k.maxHeight) { x.place((k.maxWidth - x.width) / 2, minOf(k.maxHeight / 2 + 14.dp.roundToPx(), k.maxHeight - x.height - 4.dp.roundToPx())) }
         }.graphicsLayer { translationY = -14.dp.toPx() * lift }.clearAndSetSemantics { }.drawBehind { // the field below says the same
@@ -418,7 +428,9 @@ private fun Pinned(s: Sight, name: String, color: Color) {
             val p = Path().apply { moveTo(cut, 0f); lineTo(w - cut, 0f); lineTo(w, cut); lineTo(w, h - r); quadraticTo(w, h, w - r, h); lineTo(r, h); quadraticTo(0f, h, 0f, h - r); lineTo(0f, cut); close() }
             shade(p, 5.dp.toPx()); drawPath(p, c.surface); drawPath(p, c.lineStrong, style = Stroke(1.2.dp.toPx()))
             val hole = Offset(w / 2, 9.dp.toPx()); drawCircle(c.bg, 4.dp.toPx(), hole); drawCircle(color, 4.dp.toPx(), hole, style = Stroke(1.4.dp.toPx())); drawLine(color, Offset(w / 2, 0f), hole, 2.2.dp.toPx(), StrokeCap.Round)
-        }.padding(start = 14.dp, end = 14.dp, top = 17.dp, bottom = 7.dp), c.text, 2, androidx.compose.ui.text.style.TextAlign.Center)
+        }.padding(start = 14.dp, end = 14.dp, top = 17.dp, bottom = 7.dp)
+        if (name.isEmpty()) return@BoxWithConstraints
+        if (flat) Whole(name, Type.titleSmall, tag, c.text, (0.8f / letters).coerceIn(0.4f, 0.8f)) else Say(name, Type.titleSmall, tag, c.text, 2, androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
 
@@ -518,7 +530,7 @@ fun SeePlacePage(guid: String) {
     val pins = listOf(Pin(p.lat, p.lon, name(x.sender), if (main) senderColor(x.sender) else Ui.c.ink, main, p.accuracy)) + live.map { (o, q) -> Pin(q.lat, q.lon, name(o.sender), senderColor(o.sender), true) }
     Column(Modifier.fillMaxSize()) {
         TopBar(p.label.ifEmpty { if (x.kind == MessageKind.MEET) x.body else if (p.until > 0) "Live location" else "Location" }, { nav.back() }, soft = false, note = if (main) listOfNotNull(name(x.sender), placeAge(now, maxOf(x.edited, x.at)), "until ${clock(c, p.until)}").joinToString(", ") else name(x.sender))
-        if (on) Box(Modifier.weight(1f).fillMaxWidth()) { MapView(sight, pins, Modifier.fillMaxSize()); Steps(sight, Modifier.align(Alignment.BottomEnd).padding(12.dp), null); Credit(Modifier.align(Alignment.BottomStart).padding(8.dp)) }
+        if (on) Box(Modifier.weight(1f).fillMaxWidth()) { MapView(sight, pins, Modifier.fillMaxSize()); Steps(sight, Modifier.align(Alignment.BottomEnd).padding(12.dp), onHere = null); Credit(Modifier.align(Alignment.BottomStart).padding(8.dp)) }
         else Box(Modifier.weight(1f)) { Empty("Maps are off", "%.5f, %.5f".format(java.util.Locale.ROOT, p.lat, p.lon), action = "Turn maps on", scene = Bare.PIN) { a.run { engine.save { it.copy(maps = true) } } } }
         Column(Modifier.fillMaxWidth().safeBottom().padding(vertical = 8.dp)) {
             if (main && x.mine && p.until > now) remember { PlaceService.weak(c) }?.let { Say(it, Type.caption, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), Ui.c.text2) }

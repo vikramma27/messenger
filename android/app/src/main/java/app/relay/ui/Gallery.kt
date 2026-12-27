@@ -331,7 +331,7 @@ internal fun GalleryOwn(hand: Hand, most: Int, films: Boolean, onCamera: (() -> 
                 val shown = remember(seen, now) { val first = now.take(HUNG).toHashSet(); all.filter { it.mark in first }.associateBy { it.mark } }
                 @Composable fun count(m: Modifier) = Say("${now.size} of $most", Type.label, m, Ui.c.text2, 1)
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) { ChosenThread(now, shown, thumbs, moving[0]); if (!beside) count(Modifier.padding(top = 2.dp)) }
+                    Column(Modifier.weight(1f)) { ChosenThread(now, shown, thumbs, moving[0], !beside); if (!beside) count(Modifier.padding(top = 2.dp)) }
                     if (beside) count(Modifier)
                     Button("Next", small = true) { give(picked.toList()) }
                 }
@@ -495,19 +495,23 @@ private val PITCH = 41.dp
 
 /**
  * What is chosen, in the order it goes: small patches on one thread that leads to "Next". A new one comes from there, one that is taken back slips off.
- * As many as there is room for; the last place says how many more. [moving]: not while the page is just being built.
+ * As many as there is room for; the last place says how many more. [moving]: not while the page is just being built. [on]: the thread runs on into the button beside it.
  */
 @Composable
-private fun ChosenThread(picked: List<Long>, shots: Map<Long, Shot>, thumbs: Thumbs, moving: Boolean) {
+private fun ChosenThread(picked: List<Long>, shots: Map<Long, Shot>, thumbs: Thumbs, moving: Boolean, on: Boolean) {
     val c = Ui.c; val dye = Ui.dye.solid; val still = Ui.still || !moving
-    BoxWithConstraints(Modifier.fillMaxWidth().height(50.dp).clearAndSetSemantics { contentDescription = "The chosen ones, in the order they go" }.drawBehind { val y = 6.dp.toPx(); thread(Offset(-16.dp.toPx(), y), Offset(size.width + 6.dp.toPx(), y), dye, 2.4.dp.toPx()) }) {
+    val known = remember { HashMap<Long, Shot>() }; known.putAll(shots) // the picture of one that slips off is still needed
+    BoxWithConstraints(Modifier.fillMaxWidth().height(50.dp).clearAndSetSemantics { contentDescription = "The chosen ones, in the order they go" }.drawBehind {
+        val y = 6.dp.toPx(); val w = size.width; val low = (52.dp.toPx() + Type.label.lineHeight.toPx()) / 2 // the middle of the button
+        drawPath(Path().apply { moveTo(-16.dp.toPx(), y); if (on) { lineTo(w - 12.dp.toPx(), y); cubicTo(w + 3.dp.toPx(), y, w - 3.dp.toPx(), low, w + 13.dp.toPx(), low) } else lineTo(w + 6.dp.toPx(), y) }, dye, style = Stroke(2.4.dp.toPx(), cap = StrokeCap.Round))
+    }) {
         val room = ((maxWidth + 5.dp) / PITCH).toInt().coerceIn(1, HUNG)
         val shown = if (picked.size > room) picked.take(room - 1) else picked
         val wide = with(LocalDensity.current) { maxWidth.toPx() }; val step = with(LocalDensity.current) { PITCH.toPx() }
         // What was taken back stays for the moment in which it slips off.
         val before = remember { arrayOf(shown) }; val leaving = remember { mutableStateMapOf<Long, Int>() }
         if (before[0] != shown) { if (!still) before[0].forEachIndexed { i, m -> if (m !in picked) leaving[m] = i }; shown.forEach { leaving.remove(it) }; before[0] = shown }
-        for ((mark, i) in leaving.toMap()) key("off", mark) { OnThreadPatch(shots[mark], thumbs, i * step, i * step, false) { leaving.remove(mark) } }
+        for ((mark, i) in leaving.toMap()) key("off", mark) { OnThreadPatch(known[mark], thumbs, i * step, i * step, false) { leaving.remove(mark) } }
         shown.forEachIndexed { i, mark -> key(mark) { OnThreadPatch(shots[mark], thumbs, i * step, if (still) i * step else wide, true) {} } }
         if (shown.size < picked.size) Box(Modifier.offset(PITCH * shown.size, 12.dp).size(38.dp, 36.dp), Alignment.Center) { Whole("+${picked.size - shown.size}", Type.label, color = c.text, least = 0.5f) }
     }

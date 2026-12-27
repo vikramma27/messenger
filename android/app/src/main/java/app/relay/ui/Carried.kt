@@ -102,7 +102,7 @@ internal fun goesOn(list: List<Message>?): Goes {
 
 /** The patch that goes out: it hangs from the hem of the cloth on two short threads. Several things lie on each other. Without a title there are two lines of the words. */
 @Composable
-internal fun HungPatch(x: Goes, dye: Dye, modifier: Modifier = Modifier) {
+internal fun HungPatch(x: Goes, dye: Dye, modifier: Modifier = Modifier, large: Boolean = false) {
     val c = Ui.c; val still = Ui.still
     val down = remember { Animatable(if (still) 1f else 0f) }
     LaunchedEffect(Unit) { if (down.value < 1f) down.animateTo(1f, Motion.sag()) } // let down once, when the page comes
@@ -113,10 +113,10 @@ internal fun HungPatch(x: Goes, dye: Dye, modifier: Modifier = Modifier) {
                 drawRoundRect(c.surface, cornerRadius = r); drawRoundRect(if (c.dark) c.lineStrong else c.line, Offset(w / 2, w / 2), Size(size.width - w, size.height - w), r, Stroke(w))
                 val i = 5.dp.toPx(); drawRoundRect(dye.solid, Offset(i, i), Size(size.width - 2 * i, size.height - 2 * i), CornerRadius(11.dp.toPx()), Stroke(1.6.dp.toPx(), cap = StrokeCap.Round, pathEffect = seam()), alpha = 0.6f)
                 for (at in listOf(28.dp.toPx(), size.width - 28.dp.toPx())) { thread(Offset(at, -HEM_ROOM.toPx() - 6.dp.toPx()), Offset(at, 0f), dye.solid, 2.4.dp.toPx()); knot(Offset(at, 0f), dye.solid, c.bg, 4.dp.toPx(), ring = 1.5.dp.toPx()) }
-            }.heightIn(min = 60.dp).padding(horizontal = 12.dp, vertical = 10.dp),
+            }.heightIn(min = 60.dp).padding(horizontal = 14.dp, vertical = 12.dp),
             Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
         ) {
-            if (x.sign != null) Box(Modifier.padding(start = 2.dp).size(44.dp).drawBehind {
+            if (x.sign != null) Box(Modifier.padding(start = 2.dp).size(if (large) 76.dp else 44.dp).drawBehind {
                 // More than one: what lies below looks out.
                 val one = CornerRadius(8.dp.toPx())
                 for ((n, turn) in listOf(3 to 9f, 2 to -7f)) if (x.many >= n) rotate(turn) { drawRoundRect(c.surface3, cornerRadius = one); drawRoundRect(c.lineStrong, cornerRadius = one, style = Stroke(1.dp.toPx())) }
@@ -126,7 +126,7 @@ internal fun HungPatch(x: Goes, dye: Dye, modifier: Modifier = Modifier) {
                 else Box(Modifier.fillMaxSize().clip(Shape.xs).background(c.surface2).border(1.dp, c.line, Shape.xs), Alignment.Center) { Glyph(x.sign, size = 24.dp, tint = c.text2) }
             }
             Column(Modifier.padding(end = 6.dp)) {
-                if (x.title.isNotEmpty()) Say(x.title, Type.titleSmall, color = c.text, lines = if (x.words.isBlank()) 2 else 1)
+                if (x.title.isNotEmpty()) Say(x.title, if (large) Type.title else Type.titleSmall, color = c.text, lines = if (x.words.isBlank()) 2 else 1)
                 if (x.words.isNotBlank() || x.sign == null) Say(x.words.trim().ifEmpty { "Nothing written yet" }, Type.bodySmall, color = if (x.words.isBlank()) c.text3 else if (x.title.isEmpty()) c.text else c.text2, lines = if (x.title.isEmpty()) 2 else 1)
             }
         }
@@ -162,9 +162,10 @@ internal fun Handed(x: Goes, who: List<OnThread>, dye: Dye, foot: @Composable (s
         val side = lying || k.maxHeight < 330.dp.roundToPx()
         val below = subcompose("foot") { Box(Modifier.background(Ui.c.surface).navigationBarsPadding().padding(horizontal = 12.dp, vertical = if (side) 8.dp else 12.dp)) { foot(side) } }.first().measure(wide.copy(maxHeight = k.maxHeight))
         val free = k.maxHeight - below.height; val rows = (if (side) 132.dp else 164.dp).roundToPx()
-        val hung = (HEM_ROOM + maxOf(64.dp, 20.dp + Type.bodySmall.lineHeight.toDp() * 2)).roundToPx(); val faces = 60.dp.roundToPx()
+        val large = !side && k.maxHeight >= 560.dp.roundToPx() // there the picture has the room to be recognised
+        val hung = (HEM_ROOM + maxOf(if (large) 100.dp else 68.dp, 24.dp + Type.bodySmall.lineHeight.toDp() * 2)).roundToPx(); val faces = 60.dp.roundToPx()
         val patch = free - hung >= rows; val threaded = if (lying) patch else free - hung - faces >= rows
-        val top = if (!patch) null else subcompose("patch") { if (lying) Row(verticalAlignment = Alignment.CenterVertically) { HungPatch(x, dye, Modifier.weight(1f)); Gets(who, dye, Modifier.weight(1f).padding(top = HEM_ROOM)) } else HungPatch(x, dye) }.first().measure(Constraints(maxWidth = k.maxWidth))
+        val top = if (!patch) null else subcompose("patch") { if (lying) Row(verticalAlignment = Alignment.CenterVertically) { HungPatch(x, dye, Modifier.weight(1f)); Gets(who, dye, Modifier.weight(1f).padding(top = HEM_ROOM)) } else HungPatch(x, dye, large = large) }.first().measure(Constraints(maxWidth = k.maxWidth))
         val onIt = if (!threaded || lying) null else subcompose("faces") { Column(Modifier.background(Ui.c.surface)) { Line(); Gets(who, dye, Modifier.padding(top = 8.dp, start = 6.dp, end = 6.dp)) } }.first().measure(wide)
         val middle = (free - (top?.height ?: 0) - (onIt?.height ?: 0)).coerceAtLeast(0)
         val chats = subcompose("chats") { list(Modifier.padding(top = if (patch) 4.dp else HEM_ROOM - 8.dp)) }.first().measure(Constraints.fixed(k.maxWidth, middle))

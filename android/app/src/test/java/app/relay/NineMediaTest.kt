@@ -25,10 +25,12 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.test.core.app.ApplicationProvider
 import app.relay.core.FileKind
 import app.relay.core.ListItem
@@ -36,6 +38,7 @@ import app.relay.core.Phone
 import app.relay.core.Recording
 import app.relay.core.Relay
 import app.relay.core.Reminder
+import app.relay.core.SendState
 import app.relay.core.Shared
 import app.relay.core.Theme
 import app.relay.core.befriend
@@ -118,7 +121,7 @@ class NineMediaTest {
     }
     private fun sent(to: String, text: String, vararg pictures: ByteArray, at: Long = 0): String = rule.work {
         val g = e.chats.send(to, text, pictures.map { p -> e.media.prepare(FileKind.IMAGE, "image/jpeg", width = 600, height = 450) { it.write(p) } })
-        if (at > 0) e.tx { message(g)?.let { update(it.copy(at = at)) } }
+        if (at > 0) { until("it has gone out") { e.dao.message(g)!!.state >= SendState.SENT }; e.tx { message(g)?.let { update(it.copy(at = at)) } } } // on its way it still gets its own time
         g
     }
     private fun heard(who: Phone, text: String): String = rule.work { who.e.chats.send(me, text).also { g -> until("it arrives") { e.dao.message(g) != null } } }
@@ -170,11 +173,13 @@ class NineMediaTest {
     private fun allow() = shadowOf(app).grantPermissions(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO)
     private fun pictures() = rule.onAllNodes(hasContentDescription("Photo, ", substring = true))
     private fun gallery() { allow(); rule.runOnUiThread { nav.talk(contact.id) }; rule.see("Message"); rule.tap("Attach"); rule.tap("Gallery"); rule.holds("the pictures") { pictures().fetchSemanticsNodes(false).size > 5 } }
+    /** The small pictures are made beside the page; time for those that are in sight. */
+    private fun settled() = repeat(12) { rule.waitForIdle(); Thread.sleep(150) }
     private fun choose(n: Int) = repeat(n) { i -> pictures()[i].performClick(); rule.waitForIdle() }
     private fun chosenLooks() {
         for (i in 1L..120L) shelf.put(i, 600 + (i % 12).toInt(), "Camera")
         gallery(); choose(7); rule.see("7 of 20")
-        rule.onNode(hasScrollToIndexAction() and hasAnyDescendant(hasContentDescription("Photo, ", substring = true))).performScrollToIndex(80); rule.waitForIdle(); Thread.sleep(600)
+        rule.onNode(hasScrollToIndexAction() and hasAnyDescendant(hasContentDescription("Photo, ", substring = true))).performScrollToIndex(80); settled()
         look("gallery-chosen", "7 of 20", "Next"); box("The chosen ones, in the order they go")
     }
     @Test @Config(qualifiers = USUAL) fun theChosenOnesHangOnAThread() = chosenLooks()
@@ -184,9 +189,9 @@ class NineMediaTest {
     private val albums = listOf("Camera" to 130, "Screens" to 46, "Harbour" to 6, "Garden in spring" to 12, "Received" to 104, "Recipes and lists" to 3, "Paintings" to 28, "Old house" to 1)
     private fun albumLooks() {
         var id = 1L; albums.forEachIndexed { a, (name, n) -> repeat(n) { shelf.put(id++, 600 + (a * 5 + it) % 12, name) } }
-        gallery(); rule.tap("All photos and videos"); rule.see("Harbour"); Thread.sleep(600); look("albums", "All photos and videos")
+        gallery(); rule.tap("All photos and videos"); rule.see("Old house"); settled(); look("albums", "All photos and videos")
         for ((name, _) in albums) { rule.onAllNodes(hasScrollToNodeAction()).onLast().performScrollToNode(hasText(name)); assertTrue("$name is read to its end$size", rule.uncut(name)) }
-        Thread.sleep(600); theme(Theme.LIGHT); rule.shot("nine-albums$size-end-light"); theme(Theme.DARK); rule.shot("nine-albums$size-end-dark"); sound("albums, the end")
+        settled(); theme(Theme.LIGHT); rule.shot("nine-albums$size-end-light"); theme(Theme.DARK); rule.shot("nine-albums$size-end-dark"); sound("albums, the end")
     }
     @Test @Config(qualifiers = USUAL) fun albumsAreFoldedPiles() = albumLooks()
     @Test @Config(qualifiers = SMALL) fun albumsAreFoldedPilesSmall() = albumLooks()
@@ -199,7 +204,7 @@ class NineMediaTest {
         gallery(); choose(4); rule.tap("Next"); rule.see("Picture 1 of 4"); rule.write("Words for all of them", "From the weekend at the lake"); rule.holds("it is weighed") { rule.words().contains(" · ") }
         rule.tap("Picture 2 of 4"); look("send")
         val strip = rule.see("Picture 2 of 4").fetchSemanticsNode().boundsInRoot; val photo = rule.onAllNodes(hasContentDescription("Photo to send", substring = true)).fetchSemanticsNodes(false).map { it.boundsInRoot }.maxOfOrNull { it.height } ?: 0f
-        println("SEND$size: strip at ${strip.top / high}, place of the photo ${photo / high} of the height")
+        assertTrue("the picture has half of the height$size: ${photo / high}, the row begins at ${strip.top / high}", photo >= high * 0.5f)
         listOf("Words for all", "Take this one out").forEach { assertTrue("\"$it\" is whole", rule.whole(it)) }
     }
     @Test @Config(qualifiers = USUAL) fun photosHangOnTheirThreadBeforeTheyGo() = sendLooks()
@@ -251,7 +256,7 @@ class NineMediaTest {
     private fun listLooks() {
         go(Page.OneList(list(3))); rule.see("3 of 8"); look("list", "3 of 8", "Bread"); rule.keyboard(250); theme(Theme.LIGHT); rule.shot("nine-list$size-keyboard-light")
         val seen = things.count { rule.whole(it) }; assertTrue("three things stay in sight over the keyboard, and there are $seen", seen >= 3 || size.endsWith("large")); rule.keyboard(0)
-        go(Page.OneList(list(8))); rule.see("8 of 8"); rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Everything is done")); look("list-done", "8 of 8", "Everything is done")
+        go(Page.OneList(list(8))); rule.see("8 of 8"); repeat(2) { rule.onAllNodes(hasScrollToNodeAction()).onFirst().performTouchInput { swipeUp() }; rule.waitForIdle() }; look("list-done", "8 of 8", "Everything is done")
     }
     @Test @Config(qualifiers = USUAL) fun aListIsTiedOffWhenAllIsDone() = listLooks()
     @Test @Config(qualifiers = SMALL) fun aListIsTiedOffWhenAllIsDoneSmall() = listLooks()
@@ -330,9 +335,11 @@ class NineMediaTest {
     }
     private fun placeLooks() = onAMap {
         shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
-        go(Page.PickPlace(contact.id)); rule.see("Send this point"); rule.write("Name it, like", "Boat house, north quay"); Thread.sleep(1_500); rule.waitForIdle(); look("place", "Send this point")
+        go(Page.PickPlace(contact.id)); rule.see("Send this point")
+        rule.onRoot().performTouchInput { val m = Offset(width * 0.4f, height * 0.3f); down(m); repeat(6) { moveBy(Offset(-14f, 9f)) }; up() } // the point is chosen by moving the map
+        rule.write("Name it, like", "Boat house, north quay"); Thread.sleep(1_500); rule.waitForIdle(); look("place", "Send this point")
         if (!size.endsWith("large")) { val times = listOf("Share live for 15 minutes", "Share live for 1 hour", "Share live for 8 hours").map(::box); assertTrue("one beside the other: $times", times.zipWithNext().all { (a, b) -> a.right <= b.left + 1 }) }
-        rule.keyboard(250); rule.shot("nine-place$size-keyboard-light"); rule.keyboard(0)
+        rule.keyboard(250); rule.shot("nine-place$size-keyboard-light"); assertTrue("the button is whole over the keyboard", rule.whole("Send this point")); rule.keyboard(0); rule.see("Search for a place")
     }
     @Test @Config(qualifiers = USUAL) fun aPointHasItsNameOnATag() = placeLooks()
     @Test @Config(qualifiers = SMALL) fun aPointHasItsNameOnATagSmall() = placeLooks()

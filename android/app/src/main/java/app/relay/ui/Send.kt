@@ -108,6 +108,8 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Density
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 
 /** A picture, video or file about to be sent, and what the person changed on it. Positions are shares of the picture, so they fit every size. */
 @Stable
@@ -344,7 +346,8 @@ fun SendPage(chat: String, uris: List<Uri>, asDocs: Boolean, text: String, reply
                 if (bare.isNotEmpty()) Say(Attach.placedWords(drafts.size > 1), Type.caption, Modifier.padding(horizontal = 12.dp, vertical = 4.dp), tint.copy(alpha = 0.8f))
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = if (close) 5.dp else 12.dp), Arrangement.spacedBy(10.dp), Alignment.Bottom) {
                     val mine = each && visual && drafts.size > 1 && now != null
-                    Field(if (mine) now!!.caption else words, { t -> if (mine) now!!.caption = t.take(4000) else words = t.take(4000) }, "", Modifier.weight(1f), hint = if (mine) "Words for this one" else if (drafts.size > 1) "Words for all of them" else "Add words", single = false, lines = 4)
+                    val writing = WindowInsets.ime.getBottom(LocalDensity.current) > 0; val large = (LocalLetters.current ?: LocalDensity.current.fontScale) > 1.3f // on a low phone the picture has the room when nobody writes
+                    Field(if (mine) now!!.caption else words, { t -> if (mine) now!!.caption = t.take(4000) else words = t.take(4000) }, "", Modifier.weight(1f), hint = if (mine) "Words for this one" else if (drafts.size > 1) "Words for all of them" else "Add words", single = false, lines = if (!close) 4 else if (writing) 3 else if (large) 1 else 2)
                     if (busy.isEmpty() && !once && status == null) IconBtn(R.drawable.ic_schedule, "Send later", Modifier.padding(vertical = 4.dp), tint) { later = true }
                     if (busy.isNotEmpty()) Box(Modifier.size(56.dp), Alignment.Center) { Spinner() }
                     else Box(Modifier.size(56.dp).clip(Shape.full).background(Ui.c.ink).clickable(onClickLabel = if (status != null) "Share" else "Send", onClick = { send() }).semantics { contentDescription = if (status != null) "Share" else "Send" }, Alignment.Center) { Glyph(R.drawable.ic_arrow_upward, tint = Ui.c.onInk) }
