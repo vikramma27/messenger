@@ -209,14 +209,21 @@ def mobile(n):
             print(f'   phone {n} has no mobile network yet: switched off and on', flush=True); sh('svc data disable', ok=False); time.sleep(3); sh('svc data enable', ok=False)
         raise AssertionError(f'the virtual phone {n} has no mobile network at all: this says nothing about the app')
     finally: sh('svc wifi enable', ok=False); until(f'phone {n} is back on the Wi-Fi', net, 60); time.sleep(6)
+def rest():
+    """How many seconds until Google looks at its line by itself: it does so when nothing has come over it for nine or ten minutes."""
+    m = re.search(r'Heartbeat: alarm\((\d+):(\d+)', '\n'.join(line())); return int(m[1]) * 60 + int(m[2]) if m else None
 def stillness():
-    """Why the first call after a quiet time does not always ring here: six and a half minutes nobody touches anything, then a call as it is; once more, and Google is asked to look at its line first."""
+    """Why the first call after a quiet time does not always ring here: nothing comes until shortly before Google would look at its line, then a call as it is; once more, and Google is
+    asked to look at it first. It waits a minute for an answer before it opens a new one."""
     for n in (1, 2): phone(n); sh('logcat -G 16M', ok=False)
     got = {}
     for asked in (False, True):
-        phone(2); sh('input keyevent 3'); time.sleep(390); print('   before the call:', *line(), sep='\n      ', flush=True)
-        t = time.time(); what = 'Google was asked' if asked else 'as it is'
-        try: ring(what, asked); got[what] = f'rang after {time.time() - t:.0f} s'
+        phone(2); sh('input keyevent 3'); end = time.time() + 620; phone(2)
+        while time.time() < end and (rest() or 999) > 45: time.sleep(8)
+        what = 'Google was asked' if asked else 'as it is'; print('   before the call:', *line()[:5], sep='\n      ', flush=True)
+        if asked: e2e.heartbeat(); time.sleep(80); print('   after Google was asked:', *line()[:5], sep='\n      ', flush=True)
+        t = time.time()
+        try: ring(what, False); got[what] = f'rang after {time.time() - t:.0f} s'
         except AssertionError:
             logs(what); phone(2); end = time.time() + 600; got[what] = 'did not ring, and nothing came within ten minutes'
             while time.time() < end:
