@@ -284,7 +284,7 @@ private fun CallsPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     app.relay.calls.CallChoices(s, set, relay)
     Card { Item("Calls on the lock screen", if (full) "Allowed. A call fills the screen and rings." else "Not allowed. A call only shows as a notification while the phone is locked.", R.drawable.ic_call, end = { if (!full) Button("Allow", kind = Btn.TEXT, small = true) { access.askFullScreen() } }) { if (!full) access.askFullScreen() else access.openDetails() } }
     Card { Item("Ringtone", Tone.title(c, s.ringTone, true), R.drawable.ic_music_note, end = { Glyph(R.drawable.ic_chevron_right, tint = Ui.c.text3) }) { nav.go(Page.Sounds(Notifier.CALLS)) } }
-    Say("Up to 6 people can talk in one call, up to 4 with video. Every phone sends its sound and picture to each of the others, so nobody in between can listen.", Type.bodySmall, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
+    Say("Up to ${app.relay.calls.Calls.PEOPLE} people can talk in one call, up to ${app.relay.calls.Calls.VIDEO_PEOPLE} with video; ${app.relay.calls.Calls.OLD_PEOPLE} and ${app.relay.calls.Calls.OLD_VIDEO} while somebody in it has an older version of the app. Every phone sends its sound and picture to each of the others, so nobody in between can listen.", Type.bodySmall, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
 }
 
 @Composable

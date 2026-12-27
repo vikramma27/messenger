@@ -36,6 +36,8 @@ Large look: a long page stands between the bars and comes to the width of the sc
 
 Another place for the copy: instead of Google Drive it can lie at Koofr, InfiniCLOUD or any cloud with an address for other apps (WebDAV). It is tried with a small file before it is used, encrypted like the other, and opened on a new phone with the same code of six digits.
 
+Larger calls: up to 32 people can talk, up to 8 with video, still straight from phone to phone. The picture is made once for everybody, only what is on somebody's screen is sent, and who is silent costs almost nothing; a phone that does not keep up asks for smaller pictures, then for fewer. Two phones that cannot reach each other are connected through a third one in the call, which can read nothing. Of many people the page shows who speaks, and a touch shows all. While somebody has an older version it stays at 6 and 4.
+
 Repaired: an answer to a photo or video to be seen once carried its small picture along, and there it stayed. None is made any more, and those kept so far are taken away.
 
 Calls of two: when no direct way exists, a relay passes the encrypted call on. Two free ones, no card; the service hands out short-lived access.

@@ -75,7 +75,12 @@ internal const val RESTS = "rests"
 
 internal const val ON_WIFI = "Video only on Wi-Fi: your camera starts there. Tap Video again to keep it off."
 internal const val SHARE_ON_WIFI = "Your screen can be shared on Wi-Fi. You chose \"Video only on Wi-Fi\" in the settings."
-internal const val VOICES_ONLY = "This connection only has room for voices. For video, call again from another network."
+internal const val VOICES_ONLY = "This connection only has room for voices. Your camera comes back on a better one."
+internal const val SHARE_LATER = "This connection only has room for voices. Your screen can be shared on a better one."
+/** What the page says while the camera waits; it goes when the camera may film again. */
+internal val WAITING = setOf(ON_WIFI, SHARE_ON_WIFI, VOICES_ONLY, SHARE_LATER)
+/** "filmless" says it when the call goes over the small relay of who sends it. */
+internal const val VOICES = "voices"
 
 /** Who does not get this phone's picture now although it films or shares its screen, and why; empty when all get it. */
 internal fun unseenWords(c: Call): String {
@@ -93,5 +98,7 @@ internal fun pictureless(c: Call, s: Seat) = when {
     s.camera -> "The picture is coming"
     s.rests -> "Weak connection, picture paused"
     c.offWifi && c.video -> "Video only on Wi-Fi"
+    c.reserve && c.video -> "Only room for voices"
+    c.crowded && c.video -> "Too many people for pictures"
     else -> "Camera off"
 }

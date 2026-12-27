@@ -9,7 +9,7 @@ Short records: what, why, what it costs. Newest last. A record that was replaced
 5. **Groups by sending to each person.** No group secrets on the service, and every message has full forward secrecy. Cost: 100 people at most, more upload.
 6. **No sealed sender.** The host is part of the circle; the gain is small, the complexity large. Said openly in the threat model.
 7. **No push service** (replaced by 39). Google would learn when messages arrive, and a project would have to be kept. Cost: a quiet notification while connected, or messages after up to 15 minutes. The person chooses.
-8. **Mesh calls.** End-to-end encryption without a trick, and no media server. Cost: 6 people, 4 with video.
+8. **Mesh calls.** End-to-end encryption without a trick, and no media server. Cost: every phone sends to all the others, so there is an end: 32 people, 8 with video. In a call of more than two each picture is encoded once for all ([Once](../android/app/src/main/java/app/relay/calls/Once.kt)), only what is seen is sent, and silence costs almost nothing.
 9. **The server referees games.** Fair dice and hidden cards need a neutral place. Cost: it can see the moves. Chat during a game stays encrypted. *Still true, with the service in the role of the server (21).*
 10. **Own games with own rules, names and pictures.** Hushword, Beadfall, Homeward, Shades and Rosewood are in the style of well-known games but copy no protected name, board or picture.
 11. **The phone's own language model first, then a downloaded one, then honest simple helpers.** Nobody needs to download 2 GB to write a message. Without a model the app does not pretend to be clever.

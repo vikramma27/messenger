@@ -31,14 +31,26 @@ class FakeWire(private val on: Wire.Events) : Wire {
     var closed = false
     /** What the connection says about itself. */
     @Volatile var weak = false
+    /** Whether their picture stutters here. */
+    @Volatile var poor: Boolean? = null
     var restarts = 0
     /** How the way to the other phone is; the next look takes it. */
     @Volatile var reach: app.relay.calls.Reach? = null
     /** The step the picture was set to, and whether the relay for voices was added. */
     @Volatile var step = 0
     @Volatile var relayed = false
+    /** Whether the way goes over the small relay, and whether pictures are allowed at all; [filmed]: they were, while the way was that one. */
+    @Volatile var small: Boolean? = null
+    @Volatile var films = true
+    @Volatile var filmed = false
     /** What the calls asked this connection to send at most: (people, less data). */
     var shared: Pair<Int, Boolean>? = null
+
+    /** The threads from which this connection was asked for anything. */
+    val by: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    private fun touched() { by += Thread.currentThread().name }
+    /** Everything WebRTC tells while a connection holds, on the thread of whoever calls this. */
+    fun tells() { on.ice(Ice("0", 0, "another route of $id")); on.up(); on.picture("another picture"); on.turned(); on.sided(); on.loud(0.5f); gets(ByteArray(20)); sound(ByteArray(960)) }
 
     init { Air.wires[id] = this }
 
@@ -49,22 +61,34 @@ class FakeWire(private val on: Wire.Events) : Wire {
         p.go()
     }
 
-    override suspend fun offer(restart: Boolean): String { if (restart) { restarts++; open = false }; on.ice(Ice("0", 0, "route of $id")); return "offer $id" }
+    override suspend fun offer(restart: Boolean): String { touched(); if (restart) { restarts++; open = false }; on.ice(Ice("0", 0, "route of $id")); return "offer $id" }
     override suspend fun answer(offer: String): String { peer = Air.wires[offer.removePrefix("offer ")]; open = false; on.ice(Ice("0", 0, "route of $id")); return "answer $id" }
     override suspend fun accept(answer: String) { peer = Air.wires[answer.removePrefix("answer ")]; go() }
-    override fun add(x: Ice) { got += x.sdp; routes++; go() }
+    override fun add(x: Ice) { touched(); got += x.sdp; routes++; go() }
     /** The addresses the other phone told, in their order. */
     val got = java.util.concurrent.CopyOnWriteArrayList<String>()
     /** One more address is found at which this phone can be reached. */
     fun finds(what: String) = on.ice(Ice("0", 0, what))
-    override suspend fun health(): Wire.Health { if (Air.slow > 0) { Air.asked = true; kotlinx.coroutines.delay(Air.slow); Air.asked = false }; return Wire.Health(0.3f, weak, reach) }
-    override fun share(people: Int, thrift: Boolean) { shared = people to thrift }
+    /** It never says how it is, like a connection whose answer is lost while it closes. */
+    @Volatile var silent = false
+    override suspend fun health(): Wire.Health { touched(); if (silent) kotlinx.coroutines.awaitCancellation(); if (Air.slow > 0) { Air.asked = true; kotlinx.coroutines.delay(Air.slow); Air.asked = false }; if (open && small == true && films) filmed = true; return Wire.Health(0.3f, weak, reach, small, passed, poor) }
+    override fun share(people: Int, thrift: Boolean) { touched(); shared = people to thrift }
     /** The size the other phone said it shows this one at; -1 until it says. */
     var fitted = -1
     override fun fit(px: Int) { fitted = px }
-    override fun step(n: Int) { step = n }
-    override fun relay(t: Turn) { relayed = true }
-    override fun close() { closed = true; Air.wires.remove(id) }
+    override fun step(n: Int) { touched(); step = n }
+    override fun relay(t: Turn) { relayed = true; small = true }
+    override fun films(on: Boolean) { touched(); films = on }
+    /** The port of the passage at which the other one is reached, whether sound goes that way, and what was sent straight. */
+    @Volatile var way: java.net.InetSocketAddress? = null
+    @Volatile var passed: Boolean? = false
+    val aside = java.util.concurrent.CopyOnWriteArrayList<Int>()
+    override val beside get() = open
+    override fun side(packet: java.nio.ByteBuffer): Boolean { aside += packet.remaining(); return open }
+    override fun way(at: java.net.InetSocketAddress?) { touched(); way = at }
+    /** The other phone sends a packet beside sound and pictures. */
+    fun gets(packet: ByteArray) = on.side(java.nio.ByteBuffer.wrap(packet))
+    override fun close() { touched(); closed = true; Air.wires.remove(id) }
 
     fun cut() { open = false; on.lost() }
 
@@ -82,6 +106,7 @@ class FakeStudio : Studio {
     var hasCamera = true
     var thrift = false
     var sharing = false
+    override var many = false
     override suspend fun open() { openTimes++; closed = false }
     override fun wire(turn: Turn?, relayOnly: Boolean, on: Wire.Events) = FakeWire(on).also { wires += it }
     override fun mic(on: Boolean) { mic = on }
@@ -104,9 +129,18 @@ class FakeOutside : Calls.Outside {
     /** What the service answers when a call asks for a relay (true: for the small one); null: the service of the tests is asked. */
     @Volatile var relays: ((Boolean) -> Turn)? = null
     val asked = java.util.concurrent.CopyOnWriteArrayList<Boolean>()
+    /** Takes the signals of the calls instead of the service: for calls with people who are only pretended. */
+    /** The part that passes on between two others, when a test looks at it; and whether this phone's battery has enough for that. */
+    @Volatile var passage: ((app.relay.calls.Passage.Host) -> app.relay.calls.Passage)? = null
+    @Volatile var strong = true
+    override fun strong(): Boolean = strong
+    override fun passage(me: String, host: app.relay.calls.Passage.Host): app.relay.calls.Passage? = passage?.invoke(host)
+    @Volatile var post: (suspend (List<String>, app.relay.core.CallSignal) -> Unit)? = null
     override val route = Route()
     val log = ArrayList<String>()
     override var sim = false
+    @Volatile var hot = false
+    override fun hot(): Boolean = hot
     override var hidden = false
     override fun incoming(c: Call) { log += if (c.soft) "incoming softly" else "incoming" }
     override fun joined(c: Call) { log += "joined" }

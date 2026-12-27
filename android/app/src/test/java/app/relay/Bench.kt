@@ -134,7 +134,7 @@ open class BenchGraph(app: Application, val phone: Phone, private val studio: Fa
     override val deviceName get() = phone.name
     override fun openEngine(): Engine = phone.e
     override fun openVault() = Vault(File(phone.root, "vault"), secrets, { name, _ -> Room.databaseBuilder(app, VaultDb::class.java, File(phone.root, name).path).allowMainThreadQueries().build() }, { File(phone.root, it).delete() })
-    override val calls by lazy { Calls(this, { studio }, outside) { e, reserve -> outside.asked += reserve; outside.relays?.invoke(reserve) ?: e.net().turn(reserve) } }
+    override val calls by lazy { Calls(this, { studio }, outside, { e, reserve -> outside.asked += reserve; outside.relays?.invoke(reserve) ?: e.net().turn(reserve) }) { e, to, x, group, ttl, sync -> outside.post?.invoke(to, x) ?: e.express(to, x, group, ttl, sync) } }
     /** Large files meet the other phones of a test here, without a network in between. */
     val between = Between()
     override val cables get() = between
