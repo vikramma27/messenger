@@ -5,13 +5,18 @@ import android.provider.Settings.Global
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.relay.ai.Assistant.Task
+import app.relay.ai.Brain
+import app.relay.ai.Mind
 import app.relay.core.Chat
 import app.relay.core.ChatKind
 import app.relay.core.Contact
+import app.relay.core.Hit
 import app.relay.core.Message
 import app.relay.core.Phone
 import app.relay.core.Relay
@@ -27,6 +32,8 @@ import app.relay.ui.Talk
 import app.relay.ui.Turn
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -99,7 +106,19 @@ class NineAssistantTest {
         rule.tap("By the way"); rule.see("When are you free?") // the way to the message is as short as before
     }
 
-    @Test fun severalChatsAreSeveralThreads() { page(); ask("What did we discuss about the boat?"); bothWays { t -> rule.shot("nine-assistant-several-$t") } }
+    @Test fun severalChatsAreSeveralThreads() {
+        fun hit(guid: String, name: String) = rule.work { Hit(e.dao.messageFlow(guid).first()!!.message, name, name) }
+        page(); val found = listOf(hit("nine-3", "Guest"), hit("nine-5", "Player"))
+        rule.runOnUiThread { Talk.turns += Turn(Task.ASK, "What is blue?", "What is blue?", null).apply { text = "The boat, and the pot over the spare key."; this.found = found; busy = false } }
+        rule.see("The boat is blue"); rule.see("The spare key is")
+        bothWays { t ->
+            rule.shot("nine-assistant-several-$t"); even(); val dyes = (if (t == "dark") Night else Day).dyes; val on = line("nine-assistant-several-$t", "The boat, and the pot over the spare key.")
+            for (id in listOf("guest_two", "player_two")) assertTrue("$t: the dye of $id", dyes[Looks.natural(id)].solid.toArgb() in on)
+        }
+    }
+
+    /** A sentence out of one chat that lies beside others from it: the thread is that chat's. */
+    @Test fun oneOfTwoMessagesHoldsTheAnswer() { page(); ask("What did we discuss about the boat?"); rule.see("The boat is blue"); bothWays { t -> rule.shot("nine-assistant-one-$t"); even() } }
 
     @Test fun nothingHoldsWhatWasNotFound() { page(); ask("What is the name of the dentist?"); rule.see("I found nothing about this"); bothWays { t -> rule.shot("nine-assistant-nothing-$t") } }
 
@@ -108,25 +127,44 @@ class NineAssistantTest {
         bothWays { t -> rule.shot("nine-assistant-writes-$t") }
         rule.tap("Stop"); rule.see("Stopped"); rule.see("there are places for")
         bothWays { t -> rule.shot("nine-assistant-stopped-$t"); even() }
-        ask("Where is the spare key?"); rule.shot("nine-assistant-after-stopped-light")
+        ask("Where is the spare key?"); rule.see("The spare key is"); bothWays { t -> rule.shot("nine-assistant-after-stopped-$t") }
     }
 
     /** What the assistant can do in the app says what will happen, before it happens. */
     @Test fun aProposalSaysWhatWillHappen() {
-        page(); rule.runOnUiThread { Talk.turns += Turn(Task.REPLY, "Draft a reply to Host", "", "host").apply { text = "Happy birthday! See you on Saturday."; busy = false } }
-        rule.see("Nothing is sent."); bothWays { t -> rule.shot("nine-assistant-proposal-$t"); even() }
-        rule.tap("Insert in chat"); rule.holds("it stands in the field of that chat") { "Happy birthday! See you on Saturday." in rule.words() }
+        val id = other.id; val before = rule.work { e.chats.change(id) { it.copy(draft = "Dear Contact,") }; e.dao.newestId(id) }
+        page(); rule.runOnUiThread { Talk.turns += Turn(Task.REPLY, "Draft a reply to Contact", "", id).apply { text = "Happy birthday! See you on Saturday."; busy = false } }
+        rule.see("Nothing is sent."); bothWays { t ->
+            rule.shot("nine-assistant-proposal-$t"); even()
+            assertTrue("$t: it hangs on the thread of that chat", (if (t == "dark") Night else Day).dyes[Looks.natural(id)].solid.toArgb() in line("nine-assistant-proposal-$t", "Insert in chat"))
+        }
+        rule.tap("Insert in chat"); rule.holds("it stands in the field of that chat, behind what was begun") { "[Dear Contact,\nHappy birthday! See you on Saturday.]" in rule.words() }
+        assertEquals("and nothing was sent", before, rule.work { e.dao.newestId(id) })
     }
+
+    /** The small page over a chat: help with one message. [text]: what the model writes; null when there is none. */
+    private fun sheet(name: String, text: String?) {
+        text?.let { says -> val a = app.graph.assistant
+            val b = object : Brain { override val name = "Model"; override val reach = 5_000; override fun ask(rules: String, text: String) = flowOf(says); override fun close() = Unit }
+            a.javaClass.getDeclaredField("brain").apply { isAccessible = true }.set(a, b); a.mind.value = Mind.Ready(b.name)
+        }
+        rule.runOnUiThread { nav.talk("host") }; rule.see("By the way").performTouchInput { longClick() }
+        rule.tap("Translate, explain or summarise"); rule.see("Help with this message"); rule.tap("Draft a reply"); rule.see(if (text != null) "Nothing is sent." else "This needs a language model")
+        bothWays { t -> rule.shot("nine-assistant-$name-$t"); even() }
+    }
+    @Test fun helpWithOneMessage() = sheet("sheet", "Happy birthday in advance! I will bring the cake.")
+    @Test fun helpWithOneMessageWithoutAModel() = sheet("sheet-none", null)
+    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun helpWithOneMessageOnASmallPhone() = sheet("sheet-small", "Happy birthday in advance! I will bring the cake.")
 
     private fun narrow(name: String) {
         page(); rule.shot("nine-assistant-$name-empty"); even()
         ask("When is Host's birthday?"); bothWays { t -> rule.shot("nine-assistant-$name-found-$t"); even() }
         assertTrue("whole: ${rule.words()}", rule.whole("14 March 1998"))
-        rule.keyboard(260); rule.shot("nine-assistant-$name-keyboard"); rule.keyboard(0)
+        rule.keyboard(260); bothWays { t -> rule.shot("nine-assistant-$name-keyboard-$t") }; rule.keyboard(0)
     }
     @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun onASmallPhone() = narrow("small")
     @Config(qualifiers = "w320dp-h568dp-xhdpi", fontScale = 2f) @Test fun onASmallPhoneWithLargeLetters() { page(); ask("When is Host's birthday?"); bothWays { t -> rule.shot("nine-assistant-small-large-$t") } }
-    @Config(qualifiers = "w900dp-h1200dp-xhdpi") @Test fun onATablet() { page(); ask("When is Host's birthday?"); rule.shot("nine-assistant-tablet") }
+    @Config(qualifiers = "w900dp-h1200dp-xhdpi") @Test fun onATablet() { page(); ask("When is Host's birthday?"); rule.see("By the way"); rule.shot("nine-assistant-tablet") }
 
     /** The thread grows with the words, is tied when they are complete, and rests. */
     @Test fun itGrowsWithTheWordsAndRests() {

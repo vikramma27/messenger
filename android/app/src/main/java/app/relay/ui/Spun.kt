@@ -10,6 +10,7 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -28,9 +29,14 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
@@ -41,6 +47,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.collectLatest
 
@@ -123,13 +130,25 @@ internal fun Modifier.tiedTo(dye: Color, on: Boolean): Modifier = if (!on) this 
     drawLine(dye, Offset(x, m), Offset(0f, m), 2.4.dp.toPx(), StrokeCap.Round); drawCircle(dye, 5.dp.toPx(), Offset(x, m))
 }
 
-/** Something the assistant can do in the app hangs there as a tag. What will happen stands on it, before it happens. */
+/** The thread comes into a list from [above] it. Where the list fades at its upper edge the thread is whole, and only what is scrolled goes away under it. */
+internal fun Modifier.spunInto(list: ScrollableState, dyes: List<Color>, x: Dp, above: Dp, on: Boolean): Modifier = if (!on) this else drawWithContent {
+    drawContent(); val h = 10.dp.toPx(); val w = 4.dp.toPx(); val at = x.toPx()
+    spun(at, -above.toPx(), 0f, dyes)
+    if (list.canScrollBackward) {
+        val piece = Rect(at - w, 0f, at + w, h); val canvas = drawContext.canvas; canvas.saveLayer(piece, Paint())
+        spun(at, -w, h + w, dyes); drawRect(Brush.verticalGradient(listOf(Color.Black, Color.Transparent), 0f, h), piece.topLeft, piece.size, blendMode = BlendMode.DstIn)
+        canvas.restore()
+    }
+}
+
+/** Something the assistant can do in the app hangs there as a tag. What will happen stands on it, before it happens. [dye]: that of the thread which goes through its hole. */
 @Composable
-internal fun Proposal(what: String, then: String, onClick: () -> Unit) {
+internal fun Proposal(what: String, then: String, dye: Color?, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val c = Ui.c
     Column(
-        Modifier.clip(Shape.m).background(c.surface2).clickable(role = Role.Button, onClick = onClick).drawBehind {
+        modifier.clip(Shape.m).background(c.surface2).clickable(role = Role.Button, onClick = onClick).drawBehind {
             val o = Offset(17.dp.toPx(), size.height / 2)
+            if (dye != null) drawLine(dye, Offset(0f, o.y), Offset(o.x - 5.dp.toPx(), o.y), 2.4.dp.toPx())
             drawCircle(c.bg, 5.dp.toPx(), o); drawCircle(c.lineStrong, 5.dp.toPx(), o, style = Stroke(1.6.dp.toPx())) // the hole of a tag
         }.heightIn(min = 48.dp).padding(start = 34.dp, end = 16.dp, top = 9.dp, bottom = 9.dp), Arrangement.spacedBy(1.dp, androidx.compose.ui.Alignment.CenterVertically),
     ) { Say(what, Type.label, color = c.text); Say(then, Type.bodySmall, color = c.text2) }

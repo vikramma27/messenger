@@ -224,7 +224,7 @@ fun AssistantTab() {
         // During a talk the room belongs to the talk: the head folds to the spun thread alone, and while somebody types the languages go too.
         Folds(!talking && fits == ALL_OF_IT) { Say("Runs on this phone. It reads your chats here and sends nothing anywhere." + if (slim) "" else " Ask for a birthday, a place, an amount or any word that was written.", Type.bodySmall, Modifier.padding(horizontal = 20.dp).padding(top = if (slim) 6.dp else 0.dp), Ui.c.text2) }
         Folds((!talking || (!typing && !short)) && fits == ALL_OF_IT) { Row(Modifier.fillMaxWidth().then(if (talking) Modifier.drawBehind { spun((16.dp + SPUN).toPx(), 0f, size.height, dyes) }.padding(start = 28.dp) else Modifier).horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp)) { TONGUES.forEach { (id, n) -> Chip(n, s.aiLanguage == id) { a.run { engine.save { it.copy(aiLanguage = id) } } } } } }
-        LazyColumn(Modifier.weight(1f).then(followEnd(at, talking, turns.size) { turns.lastOrNull()?.fact != null }).fades(at), at, PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(BETWEEN)) {
+        LazyColumn(Modifier.weight(1f).then(followEnd(at, talking, turns.size) { turns.lastOrNull()?.fact != null }).spunInto(at, dyes, 16.dp + SPUN, if (head > Stand.NONE && high <= 1.dp) HEM_ROOM else 0.dp, talking).fades(at), at, PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(BETWEEN)) {
             item("top") {
                 // The spun thread comes down from the spindle to the first answer, behind whatever stands here.
                 Column(Modifier.fillMaxWidth().drawBehind { if (talking) spun(SPUN.toPx(), -16.dp.toPx(), size.height + 1.dp.toPx(), dyes) }, verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -238,7 +238,8 @@ fun AssistantTab() {
             items(turns, { System.identityHashCode(it) }) { t -> TurnView(t, dyes, t === turns.lastOrNull(), mind is Mind.Ready, { send(Task.ASK, t.source, null, alone = true) }) { how -> val n = Turn(Task.ASK, how, t.text, t.chat); turns += n; val from = t.text; a.run(n) { ask(Task.REWRITE, if (how == "Shorter") "Make this much shorter:\n$from" else from, TONGUES.find { it.second == how }?.first ?: app.relay.ai.Simple.language(from)) } } }
         }
         Column(Modifier.fillMaxWidth().imePadding().padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(6.dp)) {
-            Folds(fits > ONLY_FIELD) { Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+            // With the keyboard and little room, what is merely offered makes way for the answer; what is chosen stays.
+            Folds(fits == ALL_OF_IT || fits == WITH_BAR && (!talking || scope != null || task != Task.ASK)) { Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
                 if (scope != null) scope?.let { Chip("Reading: ${it.second}  ✕", true) { brain.scope.value = null } }
                 else if (task == Task.ASK) Chip("Only one chat", false) { pick = Task.ASK }
                 if (task != Task.ASK) Chip((if (task == Task.TRANSLATE) "Translate to ${TONGUES.first { it.first == s.aiLanguage }.second}" else "Rewrite") + "  ✕", true) { task = Task.ASK }
@@ -382,13 +383,14 @@ private fun TurnView(t: Turn, dyes: List<Color>, last: Boolean, ready: Boolean, 
     // Read again: with its message the answer goes, too.
     val now = if (f == null) Still.THERE else remember(f) { a.dao.messageFlow(f.hit.message.guid).map { m -> m?.message.let { if (it == null || it.deleted || it.away > 0) Still.GONE else if (it.body != f.hit.message.body) Still.CHANGED else Still.THERE } } }.collectAsStateWithLifecycle(Still.THERE, minActiveState = androidx.lifecycle.Lifecycle.State.CREATED).value
     val end = t.end(now != Still.THERE)
-    BesideSpun(end, if (now != Still.THERE) listOf(Ui.c.warn) else strands(t, dyes), dyes, last) { way ->
+    val own = if (now != Still.THERE) listOf(Ui.c.warn) else strands(t, dyes); val hangs = own.first().takeIf { end == SpunEnd.TIED }
+    BesideSpun(end, own, dyes, last) { way ->
         Say(t.shown, Type.body, Modifier.align(Alignment.End).padding(start = BESIDE).widthIn(max = 320.dp).clip(Shape.l).background(Ui.c.ink).padding(horizontal = 16.dp, vertical = 11.dp), Ui.c.onInk)
         if (f == null) {
-            Answer(way, t.text, t.busy, t.bad, if (t.chat != null) ::insert else null, if (ready && !t.bad && !t.nothing) onMore else null, keep = !t.none() && t.text !in listOf(NOT_CLEAR, NEAREST), cut = t.cut)
+            Answer(way, t.text, t.busy, t.bad, if (t.chat != null) ::insert else null, if (ready && !t.bad && !t.nothing) onMore else null, keep = !t.none() && t.text !in listOf(NOT_CLEAR, NEAREST), cut = t.cut, hangs = hangs, ends = t.found.isEmpty())
             if (t.nothing && ready) Chip("Answer without my chats", false, onClick = onAlone)
         } else when (now) {
-            Still.THERE -> Answer(way, if (f.quote) "“${f.said}”" else f.said, t.busy, false, if (t.chat != null) ::insert else null, null, f)
+            Still.THERE -> Answer(way, if (f.quote) "“${f.said}”" else f.said, t.busy, false, if (t.chat != null) ::insert else null, null, f, hangs = hangs, ends = t.found.isEmpty())
             Still.GONE -> Answer(way, "The message with the answer was deleted.", false, true, null, null)
             Still.CHANGED -> Answer(way, "The message with the answer was changed. Ask again.", false, true, null, null)
         }
@@ -441,9 +443,9 @@ internal fun pointed(text: String, said: String): AnnotatedString? {
 /** What the app itself says when there is no answer: nothing in it is worth copying or sending. */
 private const val NOTHING_FOUND = "I found nothing about this in "; private const val NOT_CLEAR = "I found no clear answer. These messages come nearest."; private const val NEAREST = "This message comes nearest."
 
-/** A note beside the spun thread, never a bubble: nobody should take it for a person. */
+/** A note beside the spun thread, never a bubble: nobody should take it for a person. What it proposes [hangs] on the thread by this dye, and there the thread [ends] when nothing comes below it. */
 @Composable
-private fun Answer(way: SpunWay, text: String, busy: Boolean, bad: Boolean, onInsert: ((String) -> Unit)?, onMore: ((String) -> Unit)?, fact: Fact? = null, keep: Boolean = true, cut: Boolean = false) {
+private fun Answer(way: SpunWay, text: String, busy: Boolean, bad: Boolean, onInsert: ((String) -> Unit)?, onMore: ((String) -> Unit)?, fact: Fact? = null, keep: Boolean = true, cut: Boolean = false, hangs: Color? = null, ends: Boolean = true) {
     val c = LocalContext.current
     val p = Ui.c
     val bare = fact?.said ?: text // without the quotation marks
@@ -460,7 +462,7 @@ private fun Answer(way: SpunWay, text: String, busy: Boolean, bad: Boolean, onIn
             }
         }
         if (!busy && text.isNotEmpty() && !bad && keep) {
-            if (onInsert != null) Proposal("Insert in chat", "It goes behind what you have begun to write there. Nothing is sent.") { onInsert(bare) }
+            if (onInsert != null) Proposal("Insert in chat", "It goes into the message field, after what you have begun. Nothing is sent.", hangs, if (hangs == null) Modifier else Modifier.onPlaced { if (ends) way.source = way.y(it) + it.size.height / 2f }.tiedTo(hangs, true)) { onInsert(bare) }
             Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
                 Chip("Copy", false) { copy(c, bare) }
                 if (onMore != null) { Chip("Shorter", false) { onMore("Shorter") }; TONGUES.forEach { (_, n) -> Chip(n, false) { onMore(n) } } }
@@ -507,7 +509,7 @@ fun AssistSheet(m: Message, onClose: () -> Unit, onInsert: ((String) -> Unit)? =
                 if (!m.mine) Chip("Draft a reply", false) { go(Task.REPLY, Simple.language(m.body)) }
                 if (m.mine) Chip("Write it better", false) { go(Task.REWRITE, Simple.language(m.body)) }
             }
-            turn?.let { t -> androidx.compose.runtime.key(t) { BesideSpun(t.end(), strands(t, Ui.c.dyes.take(1).map { it.solid }), emptyList(), true, Ui.c.surface) { way -> Answer(way, t.text, t.busy, t.bad, onInsert, null) } } }
+            turn?.let { t -> androidx.compose.runtime.key(t) { BesideSpun(t.end(), strands(t, Ui.c.dyes.take(1).map { it.solid }), emptyList(), true, Ui.c.surface) { way -> Answer(way, t.text, t.busy, t.bad, onInsert, null, cut = t.cut, hangs = strands(t, Ui.c.dyes.take(1).map { it.solid }).first().takeIf { t.end() == SpunEnd.TIED }) } } }
         }
     }
 }
