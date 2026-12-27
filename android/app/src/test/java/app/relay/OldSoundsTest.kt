@@ -22,7 +22,8 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.relay.calls.PhoneOutside
@@ -176,10 +177,11 @@ class OldSoundsTest {
         rule.work { e.save { it.copy(theme = theme) } }
         open("Calls"); rule.tap("A file of your own"); answer(false, again = false); rule.see("switch on Storage under Permissions"); rule.shot("tunes/old-$name")
         assertEquals(emptyList<String>(), rule.stumbles()); assertEquals(emptyList<String>(), rule.crooked())
-        // The sounds of the phone keep their room. (Not by the bench's own touch: its way to a row never ends when that row closes the list to the hair.)
-        rule.onAllNodes(hasScrollToNodeAction()).onLast().performScrollToNode(hasText("Tide bell"))
-        val row = rule.onAllNodes(hasText("Tide bell") and hasClickAction()).onLast(); val seen = row.fetchSemanticsNode()
-        assertEquals("the row is there in full", seen.size.height.toFloat(), seen.boundsInRoot.height, 1.5f); row.performClick(); rule.see("Use Tide bell")
+        // The sounds of the phone keep their room. Reached with a finger: the scrolling of the test library does not come to an end on this short list.
+        rule.onAllNodes(hasScrollToNodeAction()).onLast().performTouchInput { swipeUp() }; rule.waitForIdle()
+        val row = rule.onAllNodes(hasText("Tide bell") and hasClickAction()).onLast(); val seen = row.fetchSemanticsNode(); val list = rule.onAllNodes(hasScrollToNodeAction()).onLast().fetchSemanticsNode()
+        assertEquals("the row is there in full; at ${seen.positionInRoot} and ${seen.size} high, in a list at ${list.positionInRoot} and ${list.size} high", seen.size.height.toFloat(), seen.boundsInRoot.height, 1.5f)
+        row.performClick(); rule.see("Use Tide bell")
     }
     @Test fun looksByNight() = refused("night", Theme.DARK)
     @Config(sdk = [28], qualifiers = "w320dp-h568dp-xhdpi", fontScale = 2f) @Test fun looksSmallWithLargeText() = refused("small-large", Theme.LIGHT)
