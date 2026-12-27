@@ -9,7 +9,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.derivedStateOf
@@ -59,6 +59,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -91,6 +92,8 @@ import app.relay.core.Message
 import app.relay.core.Settings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
@@ -262,6 +265,36 @@ private fun ColumnScope.Folds(shown: Boolean, content: @Composable () -> Unit) {
     AnimatedVisibility(shown, enter = if (still) EnterTransition.None else expandVertically(Motion.soft()) + fadeIn(), exit = if (still) ExitTransition.None else shrinkVertically(Motion.soft()) + fadeOut()) { content() }
 }
 
+/** How many there are, and how large the last one in sight is. */
+private fun LazyListState.shape() = layoutInfo.let { it.totalItemsCount to it.visibleItemsInfo.lastOrNull()?.size }
+private fun LazyListState.last() = layoutInfo.let { l -> l.visibleItemsInfo.lastOrNull()?.takeIf { it.index == l.totalItemsCount - 1 } }
+/** How far its end lies out of sight; null when the last one is not there at all. */
+private fun LazyListState.short(): Int? = last()?.let { it.offset + it.size + layoutInfo.afterContentPadding - layoutInfo.viewportEndOffset }
+private fun LazyListState.overfull(): Boolean = last()?.let { it.size > layoutInfo.viewportEndOffset - layoutInfo.viewportStartOffset - layoutInfo.beforeContentPadding - layoutInfo.afterContentPadding } == true
+
+/**
+ * Goes after the end until it is reached, from picture to picture: a glide with a goal of its own would be begun anew with every change of size, as while the
+ * keyboard closes or a row unfolds, and would leave the end cut off until all of that stands still. Where only the room has changed and not what
+ * was written ([known]), the end goes along at once.
+ */
+private suspend fun LazyListState.chase(still: Boolean, follows: () -> Boolean, known: () -> Any?, found: () -> Boolean) {
+    // While a finger holds the list it cannot be moved from here; the next picture tries again.
+    suspend fun held(move: suspend () -> Unit) = try { move() } catch (_: CancellationException) { currentCoroutineContext().ensureActive() }
+    var was = 0L
+    while (follows() && canScrollForward) {
+        if (found() && overfull()) {
+            held { scrollToItem(layoutInfo.totalItemsCount - 1) }
+            snapshotFlow { !follows() || !found() || !overfull() }.first { it } // with the keyboard gone there may be room for all of it
+            withFrameNanos { }; was = 0L; continue
+        }
+        val far = short()
+        if (far != null && shape() == known()) { held { scrollBy(maxOf(1f, far.toFloat())) }; if (canScrollForward) withFrameNanos { }; was = 0L; continue }
+        val now = withFrameNanos { it }; val past = if (was == 0L) 16_666_667L else now - was; was = now
+        val m = short()
+        held { if (still || m == null) scrollToItem(layoutInfo.totalItemsCount - 1, 1_000_000) else scrollBy(maxOf(1f, m * (1f - kotlin.math.exp(-past / 80_000_000f)))) }
+    }
+}
+
 /**
  * Keeps the end of a growing list in sight. Whoever scrolls reads in peace; back at the end, or with something new ([again]), it
  * follows again. Only what a finger, a wheel or a screen reader moves comes by here as scrolling, not the list's own following.
@@ -273,16 +306,10 @@ internal fun followEnd(at: LazyListState, on: Boolean, again: Any, found: () -> 
     val still = Ui.still
     LaunchedEffect(again) { follow = true }
     LaunchedEffect(at, on, still) {
-        if (on) snapshotFlow {
-            val l = at.layoutInfo
-            if (follow && at.canScrollForward) Triple(l.totalItemsCount, l.visibleItemsInfo.lastOrNull()?.let { it.index to it.size }, l.viewportSize.height) else null
-        }.collectLatest {
-            if (it == null) return@collectLatest
-            val l = at.layoutInfo; val end = l.visibleItemsInfo.lastOrNull()
-            if (found() && end != null && end.index == l.totalItemsCount - 1 && end.size > l.viewportEndOffset - l.viewportStartOffset - l.beforeContentPadding - l.afterContentPadding) { at.scrollToItem(end.index); return@collectLatest } // it goes on following: with the keyboard gone there may be room for all of it
-            if (still || end == null || end.index < l.totalItemsCount - 1) at.scrollToItem(l.totalItemsCount - 1, 1_000_000)
-            else at.animateScrollBy((end.offset + end.size + l.afterContentPadding - l.viewportEndOffset).toFloat(), Motion.soft())
-        }
+        if (!on) return@LaunchedEffect
+        var known: Any? = null // what stood there when the end was last in sight
+        launch { snapshotFlow { if (at.canScrollForward) null else at.shape() }.collect { if (it != null) known = it } }
+        snapshotFlow { follow && at.canScrollForward }.collectLatest { if (it) at.chase(still, { follow }, { known }, found) }
     }
     return Modifier.nestedScroll(remember(at) { object : NestedScrollConnection {
         override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
