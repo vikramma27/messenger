@@ -76,13 +76,18 @@ def over():
             time.sleep(4)
     for n in (1, 2): phone(n); until(f'the call is over on phone {n}', lambda: not serves(A) and not note(), 25)
     time.sleep(2)
+def logs(name):
+    """What both phones wrote down lately, into the pictures: why a call ended by itself cannot be seen on a screen."""
+    for n in (1, 2):
+        try: phone(n); open(emu.OUT + f'LOG-{name.replace(" ", "-")}-{n}.txt', 'w', encoding='utf-8').write('\n'.join(emu.adb('logcat', '-d', '-b', 'main,system,events,crash', '-v', 'time', ok=False).splitlines()[-9000:]))
+        except Exception as x: print('   no log of phone', n, str(x)[:200], flush=True)
 def rows(*steps):
     """Every way by itself: one that fails is written down, and the next one is tried all the same."""
     bad = []
     for name, f in steps:
         t = time.time()
         try: f(name); print(f'   {name}: ok, {time.time() - t:.0f} s', flush=True)
-        except Exception as x: bad.append(name); shot('FAIL-' + name.replace(' ', '-')); print(f'   {name}: NOT RIGHT, {str(x)[:500]}', flush=True)
+        except Exception as x: bad.append(name); shot('FAIL-' + name.replace(' ', '-')); print(f'   {name}: NOT RIGHT, {str(x)[:500]}', flush=True); logs(name)
         try: over()
         except Exception as x: bad.append(name + ', the end'); print('   the end:', str(x)[:300], flush=True)
     assert not bad, bad
