@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -41,7 +40,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -64,7 +62,6 @@ import app.relay.core.Content
 import app.relay.core.Meet
 import app.relay.core.MessageItem
 import app.relay.core.PersonCard
-import app.relay.core.Place
 import app.relay.core.Reminder
 import app.relay.core.json
 import app.relay.core.unb64
@@ -73,6 +70,25 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Calendar
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.GenericShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.text.style.TextOverflow
 
 // ---- somebody to write or call
 
@@ -194,19 +210,67 @@ internal fun nextGoodHour(now: Long = System.currentTimeMillis()): Long = Calend
     if (hour !in 8..21) set(Calendar.HOUR_OF_DAY, 10)
 }.timeInMillis
 
-/** The leaf of a calendar on which an event stands, in the form as in the chat. Another day is another leaf: the old one goes up and away. */
+/** A leaf that was torn off: its upper edge is ragged. */
+private val Ripped = GenericShape { s, _ ->
+    val d = s.width / 52f; val r = 9 * d
+    moveTo(0f, 7 * d); lineTo(5 * d, 10 * d); lineTo(11 * d, 6.5f * d); lineTo(16 * d, 9 * d); lineTo(24 * d, 4 * d); lineTo(29 * d, 7.5f * d); lineTo(36 * d, 3 * d); lineTo(41 * d, 6 * d); lineTo(47 * d, 1.5f * d); lineTo(s.width, 4 * d)
+    lineTo(s.width, s.height - r); quadraticTo(s.width, s.height, s.width - r, s.height); lineTo(r, s.height); quadraticTo(0f, s.height, 0f, s.height - r); close()
+}
+
+/** The leaf of a calendar on which an event stands, in the form as in the chat. Another day is another leaf: the old one goes up and away. [gone]: the day is over, the leaf is torn off. */
 @Composable
-private fun DayLeaf(at: Long, ink: androidx.compose.ui.graphics.Color) {
+private fun DayLeaf(at: Long, ink: Color, gone: Boolean = false) {
     val still = Ui.still
-    androidx.compose.animation.AnimatedContent(worded(at, "d") to worded(at, "MMM"), Modifier.clip(Shape.s).background(ink.copy(alpha = 0.14f)), transitionSpec = {
+    androidx.compose.animation.AnimatedContent(worded(at, "d") to worded(at, "MMM"), Modifier.clip(if (gone) Ripped else Shape.s).background(ink.copy(alpha = if (gone) 0.10f else 0.14f)), transitionSpec = {
         if (still) androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
         else (slideInVertically(tween(260, easing = Film.glide)) { it / 3 } + fadeIn(tween(200))) togetherWith (slideOutVertically(tween(200)) { -it } + fadeOut(tween(160)))
     }, label = "leaf") { (day, month) ->
-        Column(Modifier.width(52.dp).padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.width(52.dp).padding(top = if (gone) 10.dp else 6.dp, bottom = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Say(day, Type.headline, color = ink)
             Say(month, Type.captionBold, color = ink)
         }
     }
+}
+
+/**
+ * What everybody sees of an event: its leaf, what it is, when and where, the map and the note. In the chat and, while it is written, in the form.
+ * [onTime]: in the form a touch on the leaf and its words chooses the time. [small]: only the leaf and the title, beside a keyboard.
+ */
+@Composable
+private fun MeetFace(m: Meet, mine: Boolean, gone: Boolean, onTime: (() -> Unit)? = null, small: Boolean = false, onMap: (() -> Unit)? = null) {
+    val c = LocalContext.current
+    val quiet = if (mine) Ui.c.bubbleOutMeta else Ui.c.text2
+    val strong = if (mine) Ui.c.onBubbleOut else Ui.c.ink
+    Row(if (onTime == null) Modifier else Modifier.fillMaxWidth().clip(Shape.s).clickable(onClickLabel = "Choose the time", onClick = onTime), Arrangement.spacedBy(12.dp), if (small) Alignment.CenterVertically else Alignment.Top) {
+        DayLeaf(m.from, if (gone) quiet else strong, gone)
+        Column(Modifier.weight(1f)) {
+            if (m.title.isBlank()) Say("Your event", Type.titleSmall, color = quiet)
+            else Text(m.title, maxLines = if (small) 2 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis, style = Type.titleSmall.copy(textDecoration = if (m.off) TextDecoration.LineThrough else null))
+            if (small) return@Column
+            Say(if (m.off) "Called off" else dayAndTime(c, m.from) + if (m.to > 0) " \u2013 ${clock(c, m.to)}" else "", Type.bodySmall, color = if (m.off && !mine) Ui.c.danger else quiet)
+            if (onTime != null) Say("Tap to change the time", Type.caption, color = quiet)
+            if (m.where.isNotBlank()) Say(m.where, Type.bodySmall, color = quiet, lines = 2)
+        }
+    }
+    if (small) return
+    m.place?.let { p -> MapPicture(p, Modifier.fillMaxWidth().heightIn(min = 110.dp, max = 110.dp).clip(Shape.s)) { onMap?.invoke() } }
+    if (m.note.isNotBlank()) Say(m.note, Type.bodySmall.written(), lines = if (onTime != null) 3 else Int.MAX_VALUE)
+}
+
+/** Who comes, on one thread: a tied knot for those who said so, an open one for those who say perhaps. It lies in a bubble, so its colours are the bubble's. */
+@Composable
+private fun Comers(who: List<OnThread>, dye: Color, ground: Color, quiet: Color, said: String, onAll: () -> Unit) = BoxWithConstraints(Modifier.fillMaxWidth().height(52.dp).clip(Shape.s).clickable(role = Role.Button, onClickLabel = "All answers", onClick = onAll).clearAndSetSemantics { contentDescription = said; role = Role.Button; onClick("All answers") { onAll(); true } }) {
+    val step = 46.dp; val room = (maxWidth / step).toInt().coerceAtLeast(1)
+    val shown = if (who.size > room) who.take(room - 1) else who
+    val far = shown.indexOfLast { it.tied } // whole as far as somebody is sure to come, dashed from there
+    Canvas(Modifier.matchParentSize()) {
+        val y = 7.dp.toPx(); val x = if (far < 0) 0f else (step * far + 20.dp).toPx()
+        if (far >= 0) thread(Offset(1.dp.toPx(), y), Offset(x, y), dye, 2.8.dp.toPx())
+        if (far < shown.lastIndex || shown.size < who.size) thread(Offset(x, y), Offset((step * shown.lastIndex + 20.dp).toPx() + if (shown.size < who.size) step.toPx() else 0f, y), dye, 2.dp.toPx(), effect = future())
+        shown.forEachIndexed { i, o -> knot(Offset((step * i + 20.dp).toPx(), y), dye, ground, 4.5.dp.toPx(), !o.tied, 2.dp.toPx()) }
+    }
+    shown.forEachIndexed { i, o -> Avatar(o.id, o.name, o.picture, 36.dp, Modifier.offset(step * i + 2.dp, 15.dp)) }
+    if (shown.size < who.size) Box(Modifier.offset(step * shown.size, 15.dp).size(40.dp, 36.dp), Alignment.Center) { Whole("+${who.size - shown.size}", Type.label, color = quiet) }
 }
 
 /** A new event, or a change to one of mine. */
@@ -230,11 +294,20 @@ fun MeetingPage(chat: String, guid: String?) {
     var timing by rememberSaveable { mutableStateOf(false) }
     val title = kept.value.m.title; val from = kept.value.m.from; val last = kept.value.last; val where = kept.value.m.where; val note = kept.value.m.note; val place = kept.value.m.place
     if (kept.value.map) return PlacePicker("Where is it?", place, { change { it.copy(map = false) } }, "Use this point") { p -> change { d -> d.copy(m = d.m.copy(place = p, where = d.m.where.ifBlank { p.label }), map = false) } }
+    // On top stands what the others will get, filled in while one writes. Beside the keyboard only its leaf and its title have room; lying down it moves with the page.
+    val typing = WindowInsets.isImeVisible
+    val low = with(LocalDensity.current) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp() } < 480.dp
+    @Composable fun card(small: Boolean) = Tint(Ui.c.onBubbleOut) {
+        Column(Modifier.widthIn(max = 312.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp, 6.dp, 20.dp, 20.dp)).background(Ui.c.bubbleOut).testTag("event-card").padding(if (small) 8.dp else 12.dp), Arrangement.spacedBy(10.dp)) {
+            MeetFace(Meet(title.trim(), from, if (last > 0) from + last * 3_600_000 else 0, where.trim(), note.trim(), place), true, false, { timing = true }, small) { change { it.copy(map = true) } }
+        }
+    }
     Column(Modifier.fillMaxSize().imePadding()) {
         TopBar(if (o == null) "New event" else "Change the event", { nav.back() })
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp), Arrangement.spacedBy(14.dp)) {
+        if (typing && !low) Box(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 6.dp), Alignment.CenterEnd) { card(true) } // below where the bar fades out
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp, if (typing && !low) 8.dp else 14.dp, 20.dp, 20.dp), Arrangement.spacedBy(14.dp)) {
+            if (!typing || low) Box(Modifier.fillMaxWidth(), Alignment.CenterEnd) { card(typing) }
             Field(title, { t -> change { it.copy(m = it.m.copy(title = t.take(120))) } }, "What is it?", hint = "Dinner, match, call with everyone…")
-            Item(dayAndTime(c, from), "Tap to change the time", null, Modifier.clip(Shape.m).background(Ui.c.surface), front = { Dyed(chat) { DayLeaf(from, Ui.dye.solid) } }) { timing = true }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { LENGTHS.forEach { (n, h) -> Chip(n, last == h) { change { it.copy(last = h) } } } }
             Field(where, { t -> change { it.copy(m = it.m.copy(where = t.take(120))) } }, "Where?", hint = "A place or a link")
             Item(if (place == null) "Add a point on the map" else "Point on the map added", if (place == null) null else "Tap to move it", R.drawable.ic_map, Modifier.clip(Shape.m).background(Ui.c.surface), end = if (place == null) null else { { IconBtn(R.drawable.ic_close, "Take the point away") { change { it.copy(m = it.m.copy(place = null)) } } } }) { change { it.copy(map = true) } }
@@ -266,16 +339,12 @@ internal fun MeetPiece(x: MessageItem, t: Thread, meta: @Composable () -> Unit) 
     var who by remember { mutableStateOf(false) }
     val over = maxOf(m.to, m.from + 3_600_000) < System.currentTimeMillis()
     Column(Modifier.asCard().padding(12.dp), Arrangement.spacedBy(10.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            DayLeaf(m.from, strong)
-            Column(Modifier.weight(1f)) {
-                Text(m.title, style = Type.titleSmall.copy(textDecoration = if (m.off) TextDecoration.LineThrough else null))
-                Say(if (m.off) "Called off" else dayAndTime(c, m.from) + if (m.to > 0) " \u2013 ${clock(c, m.to)}" else "", Type.bodySmall, color = if (m.off && !mine) Ui.c.danger else quiet)
-                if (m.where.isNotEmpty()) Say(m.where, Type.bodySmall, color = quiet, lines = 2)
-            }
-        }
-        m.place?.let { p -> MapPicture(p, Modifier.fillMaxWidth().heightIn(min = 110.dp, max = 110.dp).clip(Shape.s)) { nav.go(Page.SeePlace(x.message.guid)) } }
-        if (m.note.isNotEmpty()) Say(m.note, Type.bodySmall.written())
+        MeetFace(m, mine, over || m.off) { nav.go(Page.SeePlace(x.message.guid)) }
+        val coming = said.filterValues { it == 0 }.keys; val perhaps = said.filterValues { it == 1 }.keys
+        if (!m.off && coming.size + perhaps.size > 0) Comers(
+            (coming.map { it to true } + perhaps.map { it to false }).map { (id, sure) -> OnThread(id, t.name(id), t.picture(id), sure) }, if (mine) dyeOnBubble() else Ui.dye.solid, if (mine) Ui.c.bubbleOut else if (t.group) dyeOf(x.message.sender).tint else Ui.dye.tint, quiet,
+            listOf((if (over) "Came: " else "Coming: ") to coming, "Perhaps: " to perhaps).filter { it.second.isNotEmpty() }.joinToString(". ") { (w, all) -> w + all.joinToString { t.name(it) } },
+        ) { who = true }
         if (!m.off && !over) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("Coming", "Perhaps", "Cannot").forEachIndexed { i, w ->
                 val n = said.values.count { it == i }

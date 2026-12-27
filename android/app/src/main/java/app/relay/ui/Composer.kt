@@ -9,6 +9,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -80,6 +82,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -831,7 +834,7 @@ private fun PollSheet(chat: String, onClose: () -> Unit) = Sheet(onClose, own = 
     LazyColumn(Modifier.padding(horizontal = 20.dp).weight(1f, false).fades(at, Ui.c.surface).animateContentSize(), at, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item { Say("Poll", Type.title) }
         item { Field(q, { k.value = k.value.copy(q = it.take(200)) }, "Question", single = false, lines = 3, keyboard = KeyboardOptions(KeyboardCapitalization.Sentences)) }
-        items(options.size) { i -> Field(options[i], { t -> val o = k.value.options.toMutableList().also { it[i] = t.take(100) }; if (i == o.lastIndex && t.isNotEmpty() && o.size < 12) o += ""; k.value = k.value.copy(options = o) }, "", hint = "Choice ${i + 1}", keyboard = KeyboardOptions(KeyboardCapitalization.Sentences)) }
+        items(options.size) { i -> PollChoice(i, options) { Field(options[i], { t -> val o = k.value.options.toMutableList().also { it[i] = t.take(100) }; if (i == o.lastIndex && t.isNotEmpty() && o.size < 12) o += ""; k.value = k.value.copy(options = o) }, "", hint = "Choice ${i + 1}", keyboard = KeyboardOptions(KeyboardCapitalization.Sentences)) } }
         item { Box(Modifier.outBy(20.dp)) { Toggle("Several choices", null, many) { k.value = k.value.copy(many = it) } } }
         item { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Say("Closes by itself", Type.label, color = Ui.c.text2)
@@ -840,6 +843,22 @@ private fun PollSheet(chat: String, onClose: () -> Unit) = Sheet(onClose, own = 
     }
     // Below the part that moves, so that it stands whole over the keyboard.
     Button("Send", Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp), enabled = q.isNotBlank() && good.size >= 2) { if (sent) return@Button; sent = true; k.done(); onClose(); a.run { chats.sendPoll(chat, app.relay.core.Poll(q.trim(), good, many, until = if (d.lasts > 0) engine.now() + d.lasts else 0)) } }
+}
+
+/** A choice of a poll being written, on the thread of all of them: its knot is open until it has words, and the last one, which nobody needs, is only dashed. */
+@Composable
+private fun PollChoice(i: Int, all: List<String>, field: @Composable () -> Unit) {
+    val dye = Ui.dye.solid; val ground = Ui.c.surface; val soft = Ui.c.lineStrong
+    val tied by animateFloatAsState(if (all[i].isNotBlank()) 1f else 0f, if (Ui.still) snap() else Motion.tie(), label = "tied")
+    val follows = i < all.lastIndex; val whole = follows && all[i + 1].isNotBlank(); val loose = i == all.lastIndex && all[i].isBlank()
+    Box(Modifier.drawBehind {
+        val o = Offset(10.dp.toPx(), size.height / 2); val far = size.height + 10.dp.toPx() // to the knot of the next one
+        if (follows) thread(o, o + Offset(0f, far), if (whole) dye else soft, (if (whole) 3.dp else 2.dp).toPx(), effect = if (whole) null else future())
+        val r = 6.5.dp.toPx(); val w = 2.2.dp.toPx()
+        drawCircle(ground, r + 3.dp.toPx(), o)
+        drawCircle(if (tied > 0f) dye else soft, r - w / 2, o, style = Stroke(w, pathEffect = if (loose) PathEffect.dashPathEffect(floatArrayOf(2.6.dp.toPx(), 2.6.dp.toPx())) else null))
+        if (tied > 0f) drawCircle(dye, r * tied.coerceIn(0f, 1.2f), o)
+    }.padding(start = 30.dp)) { field() }
 }
 
 @Composable

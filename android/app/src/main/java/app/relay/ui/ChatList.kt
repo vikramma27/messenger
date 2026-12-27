@@ -74,6 +74,13 @@ import app.relay.core.SendState
 import app.relay.core.json
 import app.relay.work.Reach
 import kotlinx.coroutines.delay
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.semantics.heading
 
 /** The chat with oneself, by the same name everywhere. */
 const val NOTES = "Note to self"
@@ -189,16 +196,17 @@ fun ChatList() {
                             Chip("Folder", icon = R.drawable.ic_add) { folder = 0 }
                         }
                     }
-                    if (asked.isNotEmpty()) item("asked") { Nudge(R.drawable.ic_person_add, if (asked.size == 1) "${asked[0].shown} wants to connect" else "${asked.size} people want to connect", "See who it is before you answer.") { nav.go(Page.Asked) } }
-                    if (unanswered.isNotEmpty()) item("unanswered") { Nudge(R.drawable.ic_hourglass_empty, if (unanswered.size == 1) "Waiting for ${unanswered[0].shown}" else "Waiting for ${unanswered.size} people", "The chat opens here by itself once their phone has answered.") { nav.go(Page.Asked) } }
+                    // While there is nothing else, a notice hangs from the end of the loose thread instead of lying above it.
+                    val hung = if (shown.isEmpty() && filter == Filter.All && archived == 0) ArrayList<HungNote>() else null
+                    fun note(key: String, @DrawableRes icon: Int, title: String, body: String, onClose: (() -> Unit)? = null, onClick: () -> Unit) { if (hung != null) hung += HungNote(title, body, onClose, onClick) else item(key) { Nudge(icon, title, body, onClose, onClick) } }
+                    if (asked.isNotEmpty()) note("asked", R.drawable.ic_person_add, if (asked.size == 1) "${asked[0].shown} wants to connect" else "${asked.size} people want to connect", "See who it is before you answer.") { nav.go(Page.Asked) }
+                    if (unanswered.isNotEmpty()) note("unanswered", R.drawable.ic_hourglass_empty, if (unanswered.size == 1) "Waiting for ${unanswered[0].shown}" else "Waiting for ${unanswered.size} people", "The chat opens here by itself once their phone has answered.") { nav.go(Page.Asked) }
                     val backups = app.relay.work.Backups.health(s, keyed, System.currentTimeMillis()) // stays until the first file exists; back when they stop
                     if (backups != null && open.any { it.last?.kind == MessageKind.TEXT }) item("key") { backupTrouble(backups, app.relay.work.Backups.last(s), s.atticPlace).let { (t, b) -> Nudge(R.drawable.ic_key, t, b) { nav.go(Page.Backup) } } }
                     else if (!keyed && !s.backupNoted && open.any { it.last?.kind == MessageKind.TEXT }) item("key") {
                         Nudge(R.drawable.ic_key, "Keep a copy of your chats", "Without one, nobody can bring them back on a new phone.", { a.run { engine.save { it.copy(backupNoted = true) } } }) { nav.go(Page.Backup) }
                     }
-                    if (s.missedLocked && !access.first.fullScreen) item("screen") {
-                        Nudge(R.drawable.ic_call, "You missed a call on the lock screen", "Allow full-screen calls, so your phone can show them.", { a.run { engine.save { it.copy(missedLocked = false) } } }) { access.first.askFullScreen() }
-                    }
+                    if (s.missedLocked && !access.first.fullScreen) note("screen", R.drawable.ic_call, "You missed a call on the lock screen", "Allow full-screen calls, so your phone can show them.", { a.run { engine.save { it.copy(missedLocked = false) } } }) { access.first.askFullScreen() }
                     if (locked > 0) item("locked") { Shelf(R.drawable.ic_visibility_off, "Hidden chats", locked) { nav.go(Page.Archive(true)) } }
                     if (archived > 0) item("archived") { Shelf(R.drawable.ic_archive, "Archived", archived) { nav.go(Page.Archive()) } }
                     items(shown, { it.chat.id }) { x ->
@@ -216,7 +224,7 @@ fun ChatList() {
                         @Composable fun under(most: Dp) = maxOf(placeHigh(most + rows) - rows, 228.dp).let { if (said > 0.dp) maxOf(it - said, minOf(it, 180.dp)) else it }
                         Box(Modifier.fillParentMaxWidth().padding(top = 10.dp).heightIn(min = 360.dp)) {
                             when (filter) {
-                                Filter.All -> if (archived > 0) Empty("All put away", "Your chats are in the archive. A new message brings its chat back here, unless the chat is muted.", Modifier.heightIn(max = under(460.dp)), scene = Bare.SPOOL) else Dyed(a.engine.me.collectAsStateWithLifecycle().value?.id.orEmpty()) { Empty("No threads yet", "Every person you add gets a thread here, in a colour of their own. Send somebody your invitation, or scan theirs.", Modifier.heightIn(max = under(560.dp)), "Invite someone", "Scan an invitation", { nav.go(Page.Scan(Scan.INVITE)) }) { nav.go(Page.Invite()) } }
+                                Filter.All -> if (archived > 0) Empty("All put away", "Your chats are in the archive. A new message brings its chat back here, unless the chat is muted.", Modifier.heightIn(max = under(460.dp)), scene = Bare.SPOOL) else Dyed(a.engine.me.collectAsStateWithLifecycle().value?.id.orEmpty()) { if (!hung.isNullOrEmpty()) HungEmpty(hung, { nav.go(Page.Scan(Scan.INVITE)) }) { nav.go(Page.Invite()) } else Empty("No threads yet", "Every person you add gets a thread here, in a colour of their own. Send somebody your invitation, or scan theirs.", Modifier.heightIn(max = under(560.dp)), "Invite someone", "Scan an invitation", { nav.go(Page.Scan(Scan.INVITE)) }) { nav.go(Page.Invite()) } }
                                 Filter.Unread -> Empty("All read", "New messages show up here until you open them.", Modifier.heightIn(max = under(460.dp)))
                                 Filter.Later -> Unit
                                 Filter.Groups -> Empty("No groups yet", "Bring up to ${app.relay.core.Engine.MAX_GROUP} people together.", Modifier.heightIn(max = under(520.dp)), "New group", scene = Bare.MEET) { nav.go(Page.NewGroup()) }
@@ -299,6 +307,48 @@ internal fun Nudge(@DrawableRes icon: Int, title: String, body: String, onClose:
     if (onClose != null) IconBtn(R.drawable.ic_close, "Not now", tint = Ui.c.text2, size = 20.dp, onClick = onClose) else Glyph(R.drawable.ic_chevron_right, Modifier.padding(end = 12.dp), tint = Ui.c.text2)
 }
 
+/** Something the empty list has to say. */
+private class HungNote(val title: String, val body: String, val onClose: (() -> Unit)?, val onClick: () -> Unit)
+
+/** The empty list while there is a notice: it hangs as a tag from the end of the loose thread, above the words and the two ways on. Without one the thread lies as [Empty] draws it. */
+@Composable
+private fun HungEmpty(all: List<HungNote>, onScan: () -> Unit, onInvite: () -> Unit) = Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
+    val low = with(LocalDensity.current) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp() } < 640.dp
+    all.forEachIndexed { i, n -> HungTag(n, i == 0, low) }
+    Column(Modifier.padding(start = 24.dp, end = 24.dp, top = if (low) 12.dp else 24.dp), Arrangement.spacedBy(10.dp)) {
+        Say("No threads yet", Type.headline, Modifier.semantics { heading() })
+        if (!low) Say("Every person you add gets a thread here, in a colour of their own. Send somebody your invitation, or scan theirs.", Type.body, Modifier.widthIn(max = 420.dp), Ui.c.text2)
+        Button("Invite someone", Modifier.padding(top = if (low) 0.dp else 10.dp).widthIn(max = 420.dp), onClick = onInvite)
+        Button("Scan an invitation", Modifier.widthIn(max = 420.dp), Btn.OUTLINE, onClick = onScan)
+    }
+}
+
+/** A tag with a notice on it. The [first] one hangs from the loose thread that comes in from the left edge, the next ones from the tag above. */
+@Composable
+private fun HungTag(n: HungNote, first: Boolean, low: Boolean) {
+    val c = Ui.c; val dye = Ui.dye; val paper = if (c.dark) dye.tint else c.surface; val edge = if (c.dark) c.lineStrong.copy(alpha = 0.6f) else c.lineStrong
+    val air = if (!first) 14.dp else if (low) 20.dp else 44.dp; val hole = 14.dp
+    Box(Modifier.fillMaxWidth().drawBehind {
+        val side = 24.dp.toPx(); val top = air.toPx(); val cut = 16.dp.toPx(); val r = 12.dp.toPx(); val right = minOf(size.width - side, side + 420.dp.toPx())
+        val x = side + (right - side) * 0.42f; val eye = Offset(x, top + hole.toPx())
+        val tag = Path().apply {
+            moveTo(side + cut, top); lineTo(right - cut, top); lineTo(right, top + cut); lineTo(right, size.height - r); quadraticTo(right, size.height, right - r, size.height)
+            lineTo(side + r, size.height); quadraticTo(side, size.height, side, size.height - r); lineTo(side, top + cut); close()
+        }
+        translate(0f, 2.dp.toPx()) { drawPath(tag, Color.Black.copy(alpha = if (c.dark) 0.3f else 0.10f)) }
+        drawPath(tag, paper); drawPath(tag, edge, style = Stroke(1.2.dp.toPx()))
+        drawCircle(c.bg, 5.dp.toPx(), eye); drawCircle(edge, 5.dp.toPx(), eye, style = Stroke(1.5.dp.toPx()))
+        val line = Path().apply { if (first) { moveTo(-8.dp.toPx(), top * 0.35f); cubicTo(x * 0.5f, top * 0.1f - 4.dp.toPx(), x + 6.dp.toPx(), top * 0.1f, eye.x, eye.y) } else { moveTo(x, -1.dp.toPx()); lineTo(eye.x, eye.y) } }
+        cord(line, dye.solid, (if (first && !low) 5.dp else 4.dp).toPx())
+        knot(eye, dye.solid, paper, 4.dp.toPx(), ring = 0f)
+    }.padding(start = 24.dp, end = 24.dp, top = air)) {
+        Row(Modifier.widthIn(max = 420.dp).fillMaxWidth().clip(Shape.s).combinedClickable(role = Role.Button, onClick = n.onClick).heightIn(min = 64.dp).padding(start = 16.dp, top = hole + 10.dp, bottom = 12.dp, end = 4.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) { Say(n.title, Type.titleSmall); Say(n.body, Type.bodySmall, color = c.text2) }
+            if (n.onClose != null) IconBtn(R.drawable.ic_close, "Not now", tint = c.text2, size = 20.dp, onClick = n.onClose) else Glyph(R.drawable.ic_chevron_right, Modifier.padding(end = 12.dp), tint = c.text2)
+        }
+    }
+}
+
 @Composable
 private fun Shelf(@DrawableRes icon: Int, name: String, n: Int = 0, note: String? = null, onClick: () -> Unit) = Row(
     Modifier.fillMaxWidth().combinedClickable(role = Role.Button, onClick = onClick).heightIn(min = if (note == null) 48.dp else 64.dp).padding(start = 32.dp, end = 20.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
@@ -322,7 +372,7 @@ fun SwipeRow(modifier: Modifier, @DrawableRes icon: Int, label: String, enabled:
 
 /** One conversation. It hangs on a thread in its own colour while something in it waits for you; a chat you have read hangs on nothing. */
 @Composable
-fun ChatRow(x: ChatItem, picked: Boolean = false, waiting: Int = 0, onLong: (() -> Unit)? = null, onClick: () -> Unit) {
+fun ChatRow(x: ChatItem, picked: Boolean = false, waiting: Int = 0, onLong: (() -> Unit)? = null, /** The chat is put away: its thread is wound up. */ wound: Boolean = false, /** It is taken back: the thread unwinds. */ back: Boolean = false, onClick: () -> Unit) {
     val a = LocalActs.current
     val c = Ui.c
     val chat = x.chat
@@ -341,11 +391,18 @@ fun ChatRow(x: ChatItem, picked: Boolean = false, waiting: Int = 0, onLong: (() 
     val graph = LocalActs.current.graph
     val draft = remember(chat.id, chat.draft) { graph.going.without(chat.id, chat.draft) } // what was sent this moment is no draft
     LaunchedEffect(writing.firstOrNull()?.heard) { if (typing && !still) pluck.go() } // the thread is plucked at each of their signals, in their rhythm
+    val loose by androidx.compose.animation.core.animateFloatAsState(if (back) 1f else 0f, if (still) androidx.compose.animation.core.snap() else androidx.compose.animation.core.tween(300, easing = Film.glide), label = "unwound")
     Row(
         Modifier.fillMaxWidth().background(if (picked) c.surface2 else Color.Transparent).combinedClickable(role = Role.Button, onLongClick = onLong?.let { { tap.play(Tap.LONG); it() } }, onLongClickLabel = "Select", onClick = onClick)
             .semantics { selected = picked }.drawBehind {
+                if (wound) return@drawBehind coil(dye.solid, c.bg, if (new) chat.unread.coerceIn(1, 3) else 0, loose)
                 if (!new && !typing) return@drawBehind
                 val at = 22.dp.toPx(); val swing = 4.5.dp.toPx()
+                // At night what is new lies in the light of its own thread; by day the paper is light enough.
+                if (new && c.dark && !picked) {
+                    val far = size.width * 0.5f; val k = size.height * 0.56f / far
+                    scale(1f, k, Offset(at, size.height / 2)) { drawCircle(Brush.radialGradient(0f to dye.solid.copy(alpha = 0.30f), 0.4f to dye.solid.copy(alpha = 0.13f), 1f to Color.Transparent, center = Offset(at, size.height / 2), radius = far), far, Offset(at, size.height / 2)) }
+                }
                 thread(Offset(at, 0f), Offset(at, size.height), dye.solid, 3.5.dp.toPx(), pluck, swing, 1f)
                 repeat(minOf(chat.unread, 3).coerceAtLeast(if (chat.markedUnread) 1 else 0)) { i ->
                     val y = 26.dp.toPx() + i * 13.dp.toPx()
@@ -362,10 +419,13 @@ fun ChatRow(x: ChatItem, picked: Boolean = false, waiting: Int = 0, onLong: (() 
             if (picked) Box(Modifier.align(Alignment.BottomEnd).size(22.dp).clip(Shape.full).background(c.bg).padding(2.dp).clip(Shape.full).background(c.ink), Alignment.Center) { Glyph(R.drawable.ic_check, size = 13.dp, tint = c.onInk, label = "Selected") }
         }
         Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
+            // With the largest letters the time goes to its own line, so that the name is read to its end.
+            val big = LocalDensity.current.fontScale > 1.7f
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Say(x.shown, Type.titleSmall, Modifier.weight(1f), lines = 1)
-                Text(moment(LocalContext.current, last?.at ?: chat.lastAt), color = if (new) c.text else c.text2, style = if (new) Type.meta.copy(fontWeight = FontWeight(680)) else Type.meta)
+                if (!big) Text(moment(LocalContext.current, last?.at ?: chat.lastAt), color = if (new) c.text else c.text2, style = if (new) Type.meta.copy(fontWeight = FontWeight(680)) else Type.meta)
             }
+            if (big) Text(moment(LocalContext.current, last?.at ?: chat.lastAt), color = c.text2, style = Type.meta)
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
                 val tone = if (new) c.text else c.text2
                 when {
@@ -391,6 +451,23 @@ fun ChatRow(x: ChatItem, picked: Boolean = false, waiting: Int = 0, onLong: (() 
             }
         }
     }
+}
+
+/** The thread of a chat that was put away: wound up on itself where it hangs in the list. What has come since hangs out of it, a knot for each up to three. [loose]: how far it is unwound, 0 to 1. */
+private fun DrawScope.coil(dye: Color, ground: Color, knots: Int, loose: Float) {
+    val x = 16.dp.toPx(); val r = 10.dp.toPx(); val w = 2.6.dp.toPx(); val y = if (knots > 0) 25.dp.toPx() else size.height / 2
+    if (knots > 0 && loose < 1f) {
+        val end = minOf(y + r + (9 + 11 * knots).dp.toPx(), size.height - 3.dp.toPx())
+        cord(Path().apply { moveTo(x + r * 0.9f, y); cubicTo(x + r * 1.1f, y + r, x + 2.dp.toPx(), y + r + 2.dp.toPx(), x + 3.dp.toPx(), end) }, dye, w)
+        repeat(knots) { i -> knot(Offset(x + 3.dp.toPx(), minOf(y + r + (9 + 11 * i).dp.toPx(), size.height - 6.dp.toPx())), dye, ground, 3.8.dp.toPx(), ring = 1.6.dp.toPx()) }
+    }
+    val turns = 2.6f * (1 - loose)
+    if (turns > 0.05f) {
+        val path = Path(); val n = 72
+        for (i in 0..n) { val u = i / n.toFloat(); val a = 2 * Math.PI.toFloat() * turns * u; val q = r * (0.2f + 0.8f * u) * (1 - 0.4f * loose); val o = Offset(x + q * kotlin.math.cos(a), y + q * kotlin.math.sin(a)); if (i == 0) path.moveTo(o.x, o.y) else path.lineTo(o.x, o.y) }
+        cord(path, dye, w)
+    }
+    if (loose > 0f) thread(Offset(22.dp.toPx(), y - y * loose), Offset(22.dp.toPx(), y + (size.height - y) * loose), dye, 3.5.dp.toPx() * loose.coerceAtLeast(0.6f))
 }
 
 @DrawableRes
@@ -521,7 +598,11 @@ fun ArchivePage(locked: Boolean) {
             shown.isEmpty() -> Empty(if (locked) "No hidden chats" else "Nothing archived", if (locked) "Select a chat in the list to hide it behind the lock." else "Swipe a chat to the left to put it away.", Modifier.padding(top = HEM_ROOM), scene = if (locked) Bare.EYE else Bare.SPOOL)
             else -> LazyColumn(Modifier.weight(1f).safeBottom(), contentPadding = PaddingValues(top = HEM_ROOM - 8.dp)) {
                 items(shown, { it.chat.id }) { x ->
-                    SwipeRow(Modifier.animateItem(), R.drawable.ic_unarchive, if (locked) "Show again" else "Take back", true, { if (locked) a.run { chats.change(x.chat.id) { it.copy(locked = false) } } else archive(a, x, false) }) { ChatRow(x) { nav.go(Page.Talk(x.chat.id)) } }
+                    val still = Ui.still; var back by remember { mutableStateOf(false) }
+                    // The thread unwinds before the eyes, then the row goes. The work belongs to the app, not to this page: leaving it loses nothing.
+                    SwipeRow(Modifier.animateItem(), R.drawable.ic_unarchive, if (locked) "Show again" else "Take back", !back, {
+                        if (!back) { back = true; a.run { if (!still) delay(260); if (locked) chats.change(x.chat.id) { it.copy(locked = false) } else archive(a, x, false) } }
+                    }) { ChatRow(x, wound = true, back = back) { nav.go(Page.Talk(x.chat.id)) } }
                 }
             }
         }

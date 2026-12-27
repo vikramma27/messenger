@@ -6,7 +6,10 @@ import android.widget.ImageView
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -37,6 +40,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -63,6 +67,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
@@ -144,6 +149,7 @@ class Thread(
     /** How far the thread of the page is off its line beside a message, while it swings. */ val sway: (String) -> Float = { 0f }, val fresh: (Message) -> Boolean = { false },
     /** Whether a new message takes over the thread its sender was working ([Handover]). */ val tied: (Message) -> Boolean = { false },
     /** Set in the notes to oneself: there every message is a patch on the cloth ([NotesHead]). */ val kept: Patches? = null,
+    /** How many people belong to the chat. */ val crowd: () -> Int = { Int.MAX_VALUE },
 )
 
 /** Position in a run of messages from one sender. */
@@ -808,18 +814,27 @@ private fun PollPiece(x: MessageItem, t: Thread) {
     val my = votes[t.me].orEmpty()
     val people = votes.count { it.value.isNotEmpty() }
     var who by remember { mutableStateOf(false) }
+    val ink = if (mine) c.onBubbleOut else Ui.dye.solid
+    val ground = if (mine) c.bubbleOut else if (t.group) dyeOf(x.message.sender).tint else Ui.dye.tint
+    val few = t.crowd() <= HANDFUL
+    val most = p.options.indices.maxOfOrNull { i -> votes.count { i in it.value } } ?: 0
     Column(Modifier.asCard().padding(12.dp), Arrangement.spacedBy(6.dp)) {
         Say(p.question, Type.titleSmall)
         Say(if (over) "Closed" else (if (p.many) "Choose one or more" else "Choose one") + if (p.until > 0) ", until ${dayAndTimeIn(here, p.until)}" else "", Type.caption, color = quiet)
         p.options.forEachIndexed { i, o ->
             val n = votes.count { i in it.value }
             val on = i in my
-            Column(Modifier.fillMaxWidth().clip(Shape.s).clickable(enabled = !over) { a.run { chats.pick(x.message, i) } }.padding(vertical = 6.dp).semantics(mergeDescendants = true) { contentDescription = "$o, ${plural(n, "vote")}" + if (on) ", your choice" else "" }) {
+            val won = over && n > 0 && n == most // the one that won, or all that are equal
+            val pale = over && !won
+            val beads = if (few) votes.filter { i in it.value }.keys.sortedWith(compareBy({ it != t.me }, { it })).map { id -> dyeOf(id).let { if (mine) dyeOnBubble(it) else it.solid }.let { if (pale) it.copy(alpha = 0.45f) else it } } else null
+            Column(Modifier.fillMaxWidth().clip(Shape.s).clickable(enabled = !over) { a.run { chats.pick(x.message, i) } }.padding(vertical = 6.dp).semantics(mergeDescendants = true) { contentDescription = "$o, ${plural(n, "vote")}" + (if (on) ", your choice" else "") + if (won) ", the most" else "" }) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(20.dp).clip(if (p.many) Shape.xs else Shape.full).then(if (on) Modifier.background(if (mine) Ui.c.onBubbleOut else Ui.dye.solid) else Modifier.border(1.5.dp, quiet, if (p.many) Shape.xs else Shape.full)), Alignment.Center) { if (on) Glyph(R.drawable.ic_check, size = 14.dp, tint = if (mine) c.ink else c.onInk) }
-                    Say(o, Type.bodySmall, Modifier.weight(1f)); Text("$n", style = Type.meta)
+                    // Once it is over there is nothing to tick any more: only one's own choice keeps its mark.
+                    Box(Modifier.size(20.dp).clip(if (p.many) Shape.xs else Shape.full).then(if (on) Modifier.background(if (pale) quiet else ink) else if (over) Modifier else Modifier.border(1.5.dp, quiet, if (p.many) Shape.xs else Shape.full)), Alignment.Center) { if (on) Glyph(R.drawable.ic_check, size = 14.dp, tint = ground) }
+                    Say(o, if (won) Type.bodySmall.copy(fontWeight = FontWeight(720)) else Type.bodySmall, Modifier.weight(1f), if (pale) quiet else LocalContentColor.current)
+                    Text("$n", color = if (pale) quiet else LocalContentColor.current, style = if (won) Type.meta.copy(fontWeight = FontWeight(720)) else Type.meta)
                 }
-                Box(Modifier.padding(start = 28.dp, top = 4.dp).fillMaxWidth().height(4.dp).clip(Shape.full).background(quiet.copy(alpha = 0.25f))) { if (n > 0) Box(Modifier.fillMaxWidth(n.toFloat() / people.coerceAtLeast(1)).height(4.dp).clip(Shape.full).background(if (mine) Ui.c.onBubbleOut else Ui.dye.solid)) }
+                Votes(n, people, beads, if (pale) quiet.copy(alpha = 0.6f) else ink, quiet.copy(alpha = 0.5f), ground, won, Modifier.padding(start = 28.dp))
             }
         }
         Timed({ Meta(x, t) }) { Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -830,6 +845,42 @@ private fun PollPiece(x: MessageItem, t: Thread) {
     if (who) Sheet({ who = false }) {
         Say(p.question, Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
         p.options.forEachIndexed { i, o -> val all = votes.filter { i in it.value }.keys; if (all.isNotEmpty()) { Section(o); all.forEach { Item(t.name(it)) } } }
+    }
+}
+
+/** In a chat of so many people or fewer one sees who chose what. */
+private const val HANDFUL = 8
+
+/**
+ * What a choice has got, as thread: while the chat is small a bead for every vote, in the colour of the person; else a thread as long as its
+ * share of the [people] who voted. The rest is dashed. [tied]: the poll is over and nothing has more: its thread is tied off.
+ * Hidden from a screen reader, the choice says its number itself.
+ */
+@Composable
+private fun Votes(n: Int, people: Int, beads: List<Color>?, ink: Color, soft: Color, ground: Color, tied: Boolean, modifier: Modifier) {
+    val still = Ui.still
+    val to = if (beads != null) beads.size.toFloat() else n.toFloat() / people.coerceAtLeast(1)
+    val at by animateFloatAsState(to, if (still) snap() else tween(300), label = "votes")
+    val end by animateFloatAsState(if (tied) 1f else 0f, if (still) snap() else tween(300), label = "tied")
+    val last = remember { arrayOf(emptyList<Color>()) } // the colours of beads that are on their way off
+    if (beads != null && beads.size >= last[0].size || at == to) last[0] = beads.orEmpty()
+    val shown = last[0]
+    Canvas(modifier.fillMaxWidth().height(18.dp).clearAndSetSemantics { }) {
+        val m = size.height / 2; val w = size.width; val tail = 14.dp.toPx() // room for the ends of a tied thread
+        val step = minOf(22.dp.toPx(), (w - tail) / HANDFUL)
+        val x = if (beads != null) at * step else at * (w - tail)
+        if (x < w - 1) thread(Offset(x + (tail - 2.dp.toPx()) * end, m), Offset(w, m), soft, 1.6.dp.toPx(), effect = future())
+        if (x > 0.5f) cord(Path().apply { moveTo(1.dp.toPx(), m); lineTo(x, m) }, ink, (if (beads != null) 2.4.dp else 4.dp).toPx())
+        if (beads != null) shown.forEachIndexed { k, color ->
+            val s = (at - k).coerceIn(0f, 1f); if (s <= 0f) return@forEachIndexed
+            val o = Offset((k + 0.5f) * step, m); val r = 6.5.dp.toPx() * s
+            drawCircle(ground, r + 1.5.dp.toPx(), o); drawCircle(color, r, o); drawCircle(Color.White.copy(alpha = 0.4f), r * 0.24f, o + Offset(-0.34f * r, -0.36f * r))
+        }
+        if (end > 0f && x > 0.5f) { // tied off: a knot, and the two ends that stick out of it
+            val k = Offset(x + 2.dp.toPx(), m); val far = 9.dp.toPx() * end
+            for (q in -1..1 step 2) drawLine(ink, k, k + Offset(far, q * far * 0.62f), 2.4.dp.toPx(), StrokeCap.Round)
+            drawCircle(ground, 5.5.dp.toPx() * end, k); drawCircle(ink, 4.dp.toPx() * end, k)
+        }
     }
 }
 

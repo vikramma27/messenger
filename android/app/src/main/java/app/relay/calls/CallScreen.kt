@@ -117,6 +117,7 @@ import app.relay.ui.Sheet
 import app.relay.ui.Stitched
 import app.relay.ui.Type
 import app.relay.ui.Ui
+import app.relay.ui.Whole
 import app.relay.ui.length
 import app.relay.ui.ReelSign
 import app.relay.ui.rememberTold
@@ -126,6 +127,22 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.webrtc.VideoTrack
 import kotlin.math.roundToInt
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.runtime.key
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
+import app.relay.ui.future
+import app.relay.ui.thread
+import app.relay.ui.dyeOf
 
 private class Pick(val chat: String, val video: Boolean, val people: List<Pair<String, String>>)
 
@@ -589,10 +606,12 @@ private fun Sharing(onStop: () -> Unit) = Row(Modifier.fillMaxWidth().clip(Shape
 private fun quality(c: Call) = when { c.stage != Stage.ON -> " "; c.held -> " "; c.others.isEmpty() -> "Waiting for the others"; c.others.any { it.rests } -> "Weak connection, picture paused"; c.weak -> "Weak connection"; c.helps > 0 -> "Your phone connects others in this call"; else -> "Good connection · Encrypted" }
 
 @Composable
-private fun People(c: Call) = androidx.compose.foundation.layout.FlowRow(Modifier.padding(top = 12.dp).testTag("people"), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Arrangement.spacedBy(6.dp)) {
+private fun People(c: Call) = Column(Modifier.padding(top = 12.dp).testTag("people"), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
     val ink = Ui.dye.onCloth
     // Of many only a few names have room: whoever speaks is among them, and a touch shows all.
-    val most = if (LocalConfiguration.current.screenHeightDp < 640 || androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f) 3 else 6
+    val low = LocalConfiguration.current.screenHeightDp < 640; val large = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
+    val hangs = c.seats.count { it.place != Place.GONE } + 1 > FRINGE
+    val most = if (low && large && hangs) 2 else if (low || large) 3 else 6
     val seats = c.seats.toList()
     val spoke = remember { HashMap<String, Long>() }
     val stand = remember { arrayOf(emptyList<String>()) }
@@ -601,14 +620,63 @@ private fun People(c: Call) = androidx.compose.foundation.layout.FlowRow(Modifie
     val names = remember(here, speak, most) { val t = android.os.SystemClock.elapsedRealtime(); speak.forEach { spoke[it] = t }; inFront(stand[0], here, speak, most) { spoke[it] ?: 0L }.also { stand[0] = it } }
     val few = if (seats.size <= most) seats else names.mapNotNull { n -> seats.find { it.who == n } }
     var all by remember { mutableStateOf(false) }
-    few.forEach { s ->
+    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(6.dp)) { few.forEach { s ->
         Row(Modifier.clip(Shape.full).background(ink.copy(alpha = 0.14f)).voiceFrame(s.voice, ink, 15.dp).padding(start = 4.dp, end = 10.dp, top = 3.dp, bottom = 3.dp).semantics(mergeDescendants = true) { if (s.voice.speaks) stateDescription = "Speaking" }, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
             Avatar(s.who, s.name, s.avatar, 22.dp)
             Say(s.name.substringBefore(' ') + place(s).let { if (it.isEmpty()) "" else ", $it" }, Type.caption, color = ink, lines = 1)
         }
     }
-    if (few.size < seats.size) Row(Modifier.clip(Shape.full).background(ink.copy(alpha = 0.14f)).clickable(role = Role.Button, onClickLabel = "Show everybody in the call") { all = true }.heightIn(min = 28.dp).padding(horizontal = 12.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) { Say("${seats.size - few.size} more", Type.caption, color = ink, lines = 1) }
+    if (few.size < seats.size && !hangs) Row(Modifier.clip(Shape.full).background(ink.copy(alpha = 0.14f)).clickable(role = Role.Button, onClickLabel = "Show everybody in the call") { all = true }.heightIn(min = 28.dp).padding(horizontal = 12.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) { Say("${seats.size - few.size} more", Type.caption, color = ink, lines = 1) }
+    }
+    if (hangs) Column(Modifier.fillMaxWidth().clip(Shape.s).clickable(role = Role.Button, onClickLabel = "Show everybody in the call") { all = true }.heightIn(min = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Fringe(c, if (low) 26.dp else 40.dp)
+        if (few.size < seats.size) Say("${seats.size - few.size} more", Type.caption, color = ink, lines = 1)
+    }
     if (all) Everybody(c) { all = false }
+}
+
+/** With more people than this in a call, everybody hangs in its fringe. */
+private const val FRINGE = 8
+
+/** Somebody in the fringe. */
+private class Hanging(val voice: Voice, val color: Color, val there: Boolean, val muted: Boolean, val open: androidx.compose.runtime.State<Float>)
+
+/**
+ * Everybody in a call of many, also this person, as the fringe of its cloth: a short thread for each, in their colour. Whoever speaks has a longer and
+ * brighter one, that goes with their voice; who is muted has no knot at its end, and who is not there yet hangs dashed. It moves only while somebody
+ * speaks. [row]: how high one row is; there are as many rows as the width asks for.
+ */
+@Composable
+private fun Fringe(c: Call, row: Dp) = BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val ink = Ui.dye.onCloth; val still = Ui.still
+    val all = c.seats.filter { it.place != Place.GONE }.map { s -> key(s.who) { Hanging(s.voice, filmDye(s.who), s.place == Place.ON, s.muted, opening(s.voice)) } } + Hanging(c.voice, filmDye("me"), true, c.muted, opening(c.voice))
+    val time = beats(!still && all.any { it.voice.speaks })
+    val rows = ((all.size - 1) / (maxWidth / 13.dp).toInt().coerceAtLeast(1)) + 1; val each = (all.size + rows - 1) / rows
+    Canvas(Modifier.fillMaxWidth().height(row * rows + 4.dp)) {
+        val now = time.longValue; val high = row.toPx(); val step = minOf(size.width / each, 24.dp.toPx()); val left = (size.width - step * (each - 1)) / 2
+        repeat(rows) { r -> thread(Offset(left - step * 0.4f, r * high + 2.dp.toPx()), Offset(size.width - left + step * 0.4f, r * high + 2.dp.toPx()), ink.copy(alpha = 0.7f), 1.8.dp.toPx()) }
+        all.forEachIndexed { i, p ->
+            val a = Offset(left + step * (i % each), (i / each) * high + 2.dp.toPx())
+            if (!p.there) return@forEachIndexed thread(a, a + Offset(0f, high * 0.55f), ink.copy(alpha = 0.6f), 1.8.dp.toPx(), effect = future())
+            val open = p.open.value; val color = lerp(p.color, Color.White, 0.3f + 0.45f * open)
+            val b = a + Offset(0f, high * (0.44f + open * (if (still) 0.28f else 0.14f + 0.22f * p.voice.near(1 - p.voice.since(now))))); val w = (2.8f + 1.2f * open).dp.toPx()
+            drawLine(Color.Black.copy(alpha = 0.22f), a + Offset(0.3f * w, 0.5f * w), b + Offset(0.3f * w, 0.5f * w), w, StrokeCap.Round); drawLine(color, a, b, w, StrokeCap.Round)
+            if (!p.muted) drawCircle(color, 1.35f * w, b)
+        }
+    }
+}
+
+/** 1 while they speak, 0 while they do not, and the short way between. */
+@Composable
+private fun opening(v: Voice) = animateFloatAsState(if (v.speaks) 1f else 0f, if (Ui.still) snap() else tween(if (v.speaks) 160 else 420), label = "speaks")
+
+/** The time thirty times a second, only while [on] and while the page is seen. */
+@Composable
+private fun beats(on: Boolean): androidx.compose.runtime.LongState {
+    val seen = awake()
+    val t = remember { androidx.compose.runtime.mutableLongStateOf(0L) }
+    LaunchedEffect(on, seen) { if (on && seen) { var last = 0L; while (true) withInfiniteAnimationFrameNanos { if (it - last > 30_000_000) { last = it; t.longValue = System.nanoTime() } } } }
+    return t
 }
 
 private fun place(s: Seat) = when (s.place) { Place.ASKED -> "calling"; Place.RINGING -> "ringing"; Place.JOINING -> "connecting"; Place.ON -> if (s.muted) "muted" else ""; Place.LOST -> "reconnecting"; Place.GONE -> "not in the call" }
@@ -707,10 +775,13 @@ private fun Films(c: Call, live: List<Seat>, wide: Boolean, under: Dp, head: Dp,
     val lift by androidx.compose.animation.core.animateDpAsState(if (tight && open) 8.dp else foot.coerceAtMost(room / rows.size - 42.dp).coerceAtLeast(8.dp), Motion.snappy(true), label = "names")
     // What each part is at its largest: this much of a picture is asked for, and it stays the same while the buttons come and go.
     val most = with(androidx.compose.ui.platform.LocalDensity.current) { maxOf((room / rows.size).roundToPx(), (LocalConfiguration.current.screenWidthDp.dp / rows[0].size).roundToPx()) }
-    Column(Modifier.fillMaxSize().padding(top = top, bottom = base), Arrangement.spacedBy(2.dp)) { rows.forEachIndexed { n, row -> Row(Modifier.weight(1f).fillMaxWidth(), Arrangement.spacedBy(2.dp)) { row.forEach { s ->
+    // The pictures are patches of one cloth: a seam holds them together, and round whoever speaks it is sewn in their colour.
+    val sewn = all.map { s -> key(s?.who ?: "me") { Hanging(s?.voice ?: c.voice, filmDye(s?.who ?: "me"), true, false, opening(s?.voice ?: c.voice)) } }
+    val still = Ui.still; val time = beats(!still && sewn.any { it.voice.speaks }); val cloth = Ui.dye.cloth
+    Column(Modifier.fillMaxSize().padding(top = top, bottom = base).background(cloth).drawWithContent { drawContent(); patches(rows.map { it.size }, 2.dp.toPx(), sewn, cloth, if (still) null else time.longValue) }, Arrangement.spacedBy(2.dp)) { rows.forEachIndexed { n, row -> Row(Modifier.weight(1f).fillMaxWidth(), Arrangement.spacedBy(2.dp)) { row.forEach { s ->
         val voice = s?.voice ?: c.voice; val dye = filmDye(s?.who ?: "me")
-        Box(Modifier.weight(1f).fillMaxHeight().background(Color(0xFF1B1A20)).voiceFrame(voice, dye, 0.dp, 3.dp), Alignment.Center) {
-            val on = if (s == null) c.camera else s.shown
+        val on = if (s == null) c.camera else s.shown
+        Box(Modifier.weight(1f).fillMaxHeight().then(if (on) Modifier.background(Color(0xFF1B1A20)) else Modifier.woven(dyeOf(s?.who ?: "me").cloth)), Alignment.Center) {
             if (on) film(if (s == null) mine else s.picture, s == null && c.front, (if (s != null) Modifier.watching(s.picture, shows, most) else Modifier).fillMaxSize())
             else { // a face stands whole in what can be seen of its part, between the name of the call and the buttons; where that is too little, the name alone says who it is
                 val above = if (n == 0 && !tight) head else 0.dp; val below = if (tight) plate + (if (n == rows.lastIndex) lift - 8.dp else 0.dp) else if (n == rows.lastIndex) (lift - 8.dp).coerceAtLeast(0.dp) else 0.dp
@@ -718,11 +789,33 @@ private fun Films(c: Call, live: List<Seat>, wide: Boolean, under: Dp, head: Dp,
                 if (free >= if (tight) 36.dp else 52.dp) Box(Modifier.fillMaxSize().padding(top = above, bottom = below), Alignment.Center) { Avatar(s?.who ?: "me", s?.name ?: "You", s?.avatar, minOf(72.dp, free - 8.dp), Modifier.testTag("face-${s?.who ?: "me"}")) }
             }
             // The voice comes out of the name and runs to the edge of the picture.
-            Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = if (n == rows.lastIndex) lift else 8.dp), verticalAlignment = Alignment.CenterVertically) { Row(Modifier.weight(if (s?.muted ?: c.muted) 8f else 3f, false).testTag("name-${s?.who ?: "me"}").onSizeChanged { val h = with(dots) { it.height.toDp() }; if (h != named) named = h }.clip(Shape.full).background(Color.Black.copy(alpha = 0.5f)).padding(horizontal = 8.dp, vertical = 3.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) { if (s?.muted ?: c.muted) Glyph(R.drawable.ic_mic_off, size = 12.dp, tint = Color.White, label = "Muted"); if (s?.rests ?: unseenWords(c).isNotEmpty()) Glyph(R.drawable.ic_wifi_off, size = 12.dp, tint = Color.White, label = "Picture paused"); Say(s?.name ?: if (c.sharing) "You, sharing your screen" else "You", Type.caption, color = Color.White, lines = 1) }
+            Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = if (n == rows.lastIndex) lift else 8.dp), verticalAlignment = Alignment.CenterVertically) { Row(Modifier.weight(if (s?.muted ?: c.muted) 8f else 3f, false).testTag("name-${s?.who ?: "me"}").onSizeChanged { val h = with(dots) { it.height.toDp() }; if (h != named) named = h }.clip(Shape.full).background(Color.Black.copy(alpha = 0.5f)).padding(horizontal = 8.dp, vertical = 3.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) { if (s?.muted ?: c.muted) Glyph(R.drawable.ic_mic_off, size = 12.dp, tint = Color.White, label = "Muted"); if (s?.rests ?: unseenWords(c).isNotEmpty()) Glyph(R.drawable.ic_wifi_off, size = 12.dp, tint = Color.White, label = "Picture paused"); (s?.name ?: if (c.sharing) "You, sharing your screen" else "You").let { if (dots.fontScale > 1.7f) Whole(it, Type.caption, color = Color.White, least = 0.5f) else Say(it, Type.caption, color = Color.White, lines = 1) } }
                 Box(Modifier.weight(2f).heightIn(min = 30.dp)) { VoiceThread(voice, dye, Color.White, Modifier.fillMaxWidth().height(30.dp).testTag("voice-${s?.who ?: "me"}"), Out.START, if (s == null) "" else s.name, 2.5.dp) }
             }
         }
     } } } }
+}
+
+/** The seams between the pictures of a call, [row] by row so many side by side with a [gap] between them; round whoever speaks the seam is in their colour and swells with the voice. */
+private fun DrawScope.patches(row: List<Int>, gap: Float, all: List<Hanging>, cloth: Color, now: Long?) {
+    val high = (size.height - gap * (row.size - 1)) / row.size
+    val dash = PathEffect.dashPathEffect(floatArrayOf(8.dp.toPx(), 5.dp.toPx())); val cream = Color(0xFFF8F6F1)
+    // Dark below and light above: it is seen on a bright picture and on a dark one.
+    fun seam(a: Offset, b: Offset) { drawLine(lerp(cloth, Color.Black, 0.35f), a, b, 4.dp.toPx()); drawLine(cream.copy(alpha = 0.9f), a, b, 1.8.dp.toPx(), StrokeCap.Round, dash) }
+    fun patch(r: Int, k: Int): Rect { val w = (size.width - gap * (row[r] - 1)) / row[r]; return Rect(Offset(k * (w + gap), r * (high + gap)), Size(w, high)) }
+    for (r in row.indices) {
+        for (k in 0 until row[r] - 1) patch(r, k).let { seam(Offset(it.right + gap / 2, it.top), Offset(it.right + gap / 2, it.bottom)) }
+        if (r < row.lastIndex) patch(r, 0).let { seam(Offset(0f, it.bottom + gap / 2), Offset(size.width, it.bottom + gap / 2)) }
+    }
+    var i = 0
+    for (r in row.indices) for (k in 0 until row[r]) {
+        val p = all.getOrNull(i++) ?: continue; val open = p.open.value
+        if (open <= 0f) continue
+        val w = 3.dp.toPx() * (1f + if (now == null) 0.4f else p.voice.near(1 - p.voice.since(now)))
+        val q = patch(r, k).inflate(gap / 2).let { Rect(maxOf(it.left, w / 2 + gap), maxOf(it.top, w / 2 + gap), minOf(it.right, size.width - w / 2 - gap), minOf(it.bottom, size.height - w / 2 - gap)) }
+        drawRect(lerp(cloth, Color.Black, 0.35f), q.topLeft, q.size, open, Stroke(w + 2.5.dp.toPx()))
+        drawRect(p.color, q.topLeft, q.size, open, Stroke(w, cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(11.dp.toPx(), 4.dp.toPx() + w))))
+    }
 }
 
 /** This phone's own picture: drag it to any corner. [under] is how high the buttons at the bottom stand; it keeps above them, and goes along when they grow or the page is turned. [head]: it hangs below the name and the time. */

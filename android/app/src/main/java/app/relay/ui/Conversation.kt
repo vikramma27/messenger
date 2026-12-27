@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -44,6 +45,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -53,12 +55,19 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -93,6 +102,7 @@ import app.relay.core.MessageItem
 import app.relay.core.MessageKind
 import app.relay.core.Notes
 import app.relay.work.ShareProvider
+import kotlin.math.ceil
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -104,7 +114,20 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** Where the list starts: how many messages are new, and the position to show first. [top]: the message that had come last when the page opened. */
-private class Start(val fresh: Int, val index: Int, val draft: String, val first: String?, val names: String = "", val top: Long = 0)
+private class Start(val fresh: Int, val index: Int, val draft: String, val first: String?, val names: String = "", val top: Long = 0, /** How many messages stand from the first new one down to the newest. */ val behind: Int = 0)
+
+/**
+ * How far one has read while the page is open, as its thread shows it. It is only drawn; what counts as read is decided elsewhere.
+ * [behind]: so many of the newest messages have not been in sight yet, the last of them perhaps in part.
+ */
+private class ReadSoFar(behind: Int) { var behind by mutableFloatStateOf(behind.toFloat()) }
+
+/** So many of the newest messages lie below the edge of the page, the last of them perhaps in part. [below]: rows that stand under the newest one. */
+private fun LazyListState.outOfSight(below: Int): Float {
+    val l = layoutInfo
+    val low = l.visibleItemsInfo.firstOrNull { it.index > below } ?: return Float.MAX_VALUE
+    return low.index - 1 - below + ((l.viewportStartOffset - low.offset) / low.size.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
+}
 
 @Composable
 fun Conversation(chat: String, jump: String?, embedded: Boolean = false, write: Boolean = false, /** The words by which [jump] was found: the chat opens with them marked. */ find: String? = null, reply: String? = null) = key(chat) {
@@ -114,7 +137,7 @@ fun Conversation(chat: String, jump: String?, embedded: Boolean = false, write: 
             val waiting = unread(chat)
             val fresh = waiting.size
             val target = jump?.let(::message)
-            Start(fresh, if (target != null) (if (!embedded && chat(chat)?.kind == ChatKind.SELF) newerNotes(chat, target.at, target.id) else newerThan(chat, target.at, target.id)) else if (fresh > 6) fresh - 1 else 0, a.graph.going.without(chat, chat(chat)?.draft.orEmpty()), waiting.firstOrNull()?.guid, with(a.chats) { namesOf(chat) }, latest(chat, 5).maxOfOrNull { it.message.id } ?: 0)
+            Start(fresh, if (target != null) (if (!embedded && chat(chat)?.kind == ChatKind.SELF) newerNotes(chat, target.at, target.id) else newerThan(chat, target.at, target.id)) else if (fresh > 6) fresh - 1 else 0, a.graph.going.without(chat, chat(chat)?.draft.orEmpty()), waiting.firstOrNull()?.guid, with(a.chats) { namesOf(chat) }, latest(chat, 5).maxOfOrNull { it.message.id } ?: 0, waiting.firstOrNull()?.let { newerThan(chat, it.at, it.id) + 1 } ?: 0)
         }
     }
     val item by remember { a.dao.chatFlow(chat) }.collectAsStateWithLifecycle(null)
@@ -211,12 +234,36 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
         withTimeoutOrNull(4_000) { snapshotFlow { items.itemCount }.first { it > start.index }; show(start.index, if (jump != null) 0.4f else 0.7f) }
         placed = true
     }
+    // The thread becomes whole as what is new comes into sight: at first in the pace of reading, later it keeps up with the finger.
+    val read = remember { ReadSoFar(start.behind) }
+    LaunchedEffect(placed) {
+        if (!placed) return@LaunchedEffect
+        if (read.behind > 0f) delay(if (still) 1_000 else 600)
+        val pace = (read.behind - list.outOfSight(low)).coerceAtLeast(1f) / 1.6f; var begun = false
+        while (true) {
+            snapshotFlow { list.outOfSight(low) < read.behind }.first { it }
+            if (still) { read.behind = list.outOfSight(low); continue }
+            var last = withFrameNanos { it }
+            while (true) {
+                val now = withFrameNanos { it }; val passed = ((now - last) / 1e9f).coerceIn(0f, 0.05f); last = now
+                val to = list.outOfSight(low); val gap = read.behind - to
+                if (gap <= 0f) break
+                read.behind = (read.behind - passed * if (begun || list.isScrollInProgress) maxOf(pace, 4f + 12f * gap) else pace).coerceAtLeast(to)
+            }
+            begun = true
+        }
+    }
     var below by remember { mutableIntStateOf(0) }
     val top = remember { longArrayOf(start.top) }
     LaunchedEffect(newest?.message?.guid) {
         val m = newest?.message ?: return@LaunchedEffect
         // One that was there already when the page opened, or that only changed its place, moves nothing: who jumped to an old message stays there.
-        val came = m.id > top[0]; if (came) top[0] = m.id
+        val came = m.id > top[0]
+        if (came) {
+            val more = (0 until minOf(items.itemCount, 60)).indexOfFirst { items.peek(it)?.message?.id == top[0] }.coerceAtLeast(1)
+            if (!m.mine || read.behind > 0f) read.behind += more // it has not been in sight yet; one's own has
+            top[0] = m.id
+        }
         if (!placed || !came) Unit else if (m.mine && m.at > e.now() - 5_000 || !away) { list.animateScrollToItem(0); below = 0 } else if (away && !m.mine && !m.read) below++
         if (s.sounds && !m.mine && !m.read) Sounds.pluck(context, looks.dye(m.sender))
         if (!m.mine && m.at > e.now() - 4_000 && !still) pluck.go()
@@ -286,8 +333,9 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
     }
     fun pick(m: MessageItem) { picked = if (m.message.guid in picked) picked - m.message.guid else picked + (m.message.guid to m) }
     val hand = remember(chat) { Handover() } // a message that comes out of a worked thread takes its place
+    val crowd by rememberUpdatedState(members.size)
     val thread = remember(who, me) { Thread(me, group, x.chat.kind == ChatKind.SELF, ::name, { names[it]?.avatar }, { actions = it }, ::pick, { if (w.edit != null) w.unchange(); w.reply = it; w.focus.requestFocus() }, { nav.go(Page.Forward(listOf(it.guid))) }, { jumpTo(it) }, ::openFile, { if (it != me) nav.go(Page.Info(it)) }, ::play, { v -> call(chat, v) }, { id -> if (pluck.still) 0f else list.layoutInfo.let { l -> l.visibleItemsInfo.find { it.key == id }?.let { i -> SWING * density * pluck.at(1f - (i.offset + i.size) / l.viewportSize.height.toFloat()) } ?: 0f } }, { it.at > e.now() - 3_000 }, tied = { hand.take(it.sender) },
-        kept = if (self) Patches({ t -> sieve = if (sieve == "#$t") "" else "#$t"; scope.launch { list.scrollToItem(0) } }, { m, on -> a.run { chats.react(m.message, if (on) Notes.DONE else null) } }, bells) else null) }
+        kept = if (self) Patches({ t -> sieve = if (sieve == "#$t") "" else "#$t"; scope.launch { list.scrollToItem(0) } }, { m, on -> a.run { chats.react(m.message, if (on) Notes.DONE else null) } }, bells) else null, crowd = { crowd }) }
     BackHandler(picked.isNotEmpty()) { picked = emptyMap() }
     // Found by the common search: back goes to what was found there. Else it only ends the search.
     fun unseek() { if (find != null && stands != null && sought == find) nav.back() else { seeking = false; sought = ""; stands = null; asking = false } }
@@ -325,7 +373,14 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
                 val oldest = l.visibleItemsInfo.lastOrNull()?.takeIf { it.index == l.totalItemsCount - 1 }?.let { top(it) + 20.dp.toPx() } ?: 0f
                 val now = l.visibleItemsInfo.find { it.key == "now" }?.let { top(it) + 17.dp.toPx() }
                 val end = now ?: if (l.visibleItemsInfo.firstOrNull()?.let { ahead > 0 && it.index >= ahead } != false || ahead == 0) h else 0f
-                if (items.itemCount > 0 && end > oldest) thread(Offset(x, oldest.coerceAtLeast(0f)), Offset(x, end), dye.solid, 4.dp.toPx(), pluck, SWING.dp.toPx())
+                // Whole as far as it was read, and dashed through what has not been in sight yet.
+                val far = read.behind; val at = ceil(far).toInt() + ahead // the row through which the end of the whole part runs
+                val upTo = if (far <= 0f) end else l.visibleItemsInfo.find { it.index == at }?.let { top(it) + it.size * (ceil(far) - far) } ?: if ((l.visibleItemsInfo.firstOrNull { it.index > ahead }?.index ?: 0) > at) end else 0f
+                if (items.itemCount > 0 && end > oldest) {
+                    val from = Offset(x, oldest.coerceAtLeast(0f))
+                    if (upTo > from.y) clipRect(-size.width, -h, size.width, if (upTo >= end) 2 * h else upTo) { thread(from, Offset(x, end), dye.solid, 4.dp.toPx(), pluck, SWING.dp.toPx()) }
+                    if (upTo < end) clipRect(-size.width, maxOf(upTo, from.y) + 2.dp.toPx(), size.width, 2 * h) { thread(from, Offset(x, end), dye.solid, 2.4.dp.toPx(), pluck, SWING.dp.toPx(), effect = future()) }
+                }
                 if (ahead > 0 && end < h) thread(Offset(x, end), Offset(x, h), dye.solid, 2.4.dp.toPx(), effect = future())
             }
             CompositionLocalProvider(LocalSought provides marks) { LazyColumn(Modifier.fillMaxSize().then(if (stage == null) Modifier else Modifier.nestedScroll(remember(stage) { object : NestedScrollConnection { override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset { stage.scrolled(consumed.y); return Offset.Zero } } }).graphicsLayer { translationY = trip.value * size.height }).alpha(if (placed) 1f else 0f).semantics { contentDescription = "Messages" }, list, PaddingValues(top = 12.dp, bottom = 8.dp), reverseLayout = true) {
@@ -449,12 +504,26 @@ private fun PinnedStrip(chat: String, name: (String) -> String, onJump: (String)
     if (all.isEmpty()) return
     val m = all[i % all.size]
     val kind by produceState(-1, m.guid) { value = a.engine.tx { files(m.guid).firstOrNull()?.kind } ?: -1 } // a voice message is not called a photo
-    Row(Modifier.fillMaxWidth().background(Ui.c.surface).clickable(onClickLabel = "Go to the message") { onJump(m.guid); i++ }.heightIn(min = 44.dp).padding(horizontal = 16.dp, vertical = 6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        Glyph(R.drawable.ic_push_pin_fill, size = 18.dp, tint = Ui.dye.solid)
-        Column(Modifier.weight(1f)) { Say("Pinned · ${name(m.sender)}", Type.captionBold, color = Ui.dye.solid); Say(preview(m, kind.takeIf { m.body.isBlank() } ?: -1), Type.bodySmall, lines = 1) }
-        if (all.size > 1) Text("${i % all.size + 1} of ${all.size}", color = Ui.c.text3, style = Type.meta)
+    // A tag, fastened to the page with one stitch through its hole.
+    val dye = Ui.dye; val c = Ui.c
+    Row(Modifier.fillMaxWidth().background(c.surface).padding(horizontal = 12.dp, vertical = 4.dp).drawBehind { pinnedTag(dye.tint, if (c.dark) c.lineStrong.copy(alpha = 0.5f) else c.line, dye.solid) }.clip(Shape.s).clickable(onClickLabel = "Go to the message") { onJump(m.guid); i++ }.heightIn(min = 48.dp).padding(start = 40.dp, end = 12.dp, top = 5.dp, bottom = 5.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) { Say("Pinned · ${name(m.sender)}", Type.captionBold, color = c.text2); Say(preview(m, kind.takeIf { m.body.isBlank() } ?: -1), Type.bodySmall, lines = 1) }
+        if (all.size > 1) Text("${i % all.size + 1} of ${all.size}", color = c.text2, style = Type.meta)
     }
     Line()
+}
+
+/** The tag of what is pinned: its left end is cut like a label's, and one stitch goes from the page into it. */
+private fun DrawScope.pinnedTag(paper: Color, edge: Color, dye: Color) {
+    val cut = 14.dp.toPx(); val r = 8.dp.toPx(); val w = size.width; val h = size.height
+    val tag = Path().apply {
+        moveTo(cut, 0f); lineTo(w - r, 0f); quadraticTo(w, 0f, w, r); lineTo(w, h - r); quadraticTo(w, h, w - r, h); lineTo(cut, h)
+        lineTo(0f, h / 2 + cut * 0.8f); lineTo(0f, h / 2 - cut * 0.8f); close()
+    }
+    drawPath(tag, paper); drawPath(tag, edge, style = Stroke(1.dp.toPx()))
+    val o = Offset(20.dp.toPx(), h / 2)
+    drawCircle(edge, 5.dp.toPx(), o, style = Stroke(1.5.dp.toPx())) // the eyelet
+    cord(Path().apply { moveTo(-6.dp.toPx(), h / 2 - 3.dp.toPx()); quadraticTo(6.dp.toPx(), h / 2 - 5.dp.toPx(), o.x, o.y) }, dye, 3.6.dp.toPx())
 }
 
 /** Why nothing can be written here, and what can be done about it. */

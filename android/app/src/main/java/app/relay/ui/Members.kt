@@ -2,6 +2,7 @@ package app.relay.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -9,8 +10,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -20,7 +24,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -45,15 +57,40 @@ private fun Contact.fits(word: String) = word.isEmpty() || shown.contains(word, 
 
 /** One member of a group: the face, the name, and what they may do in it. */
 @Composable
-internal fun MemberRow(p: Person2, me: String?, creator: String?, onClick: () -> Unit) =
-    Row(Modifier.fillMaxWidth().bead(p.contact.id, dyeOf(p.contact.id).solid).then(if (p.contact.id != me) Modifier.clickable(onClick = onClick) else Modifier.semantics(mergeDescendants = true) {}).padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+internal fun MemberRow(p: Person2, me: String?, creator: String?, /** What is looked for: the letters found are sewn under. */ words: String = "", modifier: Modifier = Modifier, onClick: () -> Unit) =
+    Row(modifier.fillMaxWidth().bead(p.contact.id, dyeOf(p.contact.id).solid).then(if (p.contact.id != me) Modifier.clickable(onClick = onClick) else Modifier.semantics(mergeDescendants = true) {}).padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Avatar(p.contact.id, p.contact.shown, p.contact.avatar, 40.dp)
         // With large letters what they are here stands under the name, so that neither is cut.
         FlowRow(Modifier.weight(1f), Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.padding(end = 12.dp)) { Say(if (p.contact.id == me) "You" else p.contact.shown, Type.titleSmall, lines = 1); if (p.contact.handle.isNotEmpty()) Say("@${p.contact.handle}", Type.bodySmall, color = Ui.c.text2, lines = 1) }
+            Column(Modifier.padding(end = 12.dp)) { 
+                val name = if (p.contact.id == me) "You" else p.contact.shown; val hue = dyeOf(p.contact.id).solid
+                Found(name, words, hue, Type.titleSmall, Ui.c.text)
+                if (p.contact.handle.isNotEmpty()) Found("@${p.contact.handle}", if (name.contains(words, true)) "" else words, hue, Type.bodySmall, Ui.c.text2)
+            }
             if (p.contact.id == creator) Say("Made the group", Type.caption, color = Ui.c.ink) else if (p.admin) Say("Admin", Type.caption, color = Ui.c.ink)
         }
     }
+
+/** One line of words, with a seam under the first place where [words] stand in it. */
+@Composable
+private fun Found(text: String, words: String, thread: Color, style: TextStyle, color: Color) {
+    val at = if (words.isEmpty()) -1 else text.indexOf(words, ignoreCase = true)
+    if (at < 0) Say(text, style, color = color, lines = 1) else Seamed(AnnotatedString(text), listOf(at until at + words.length), thread, style.forText(text), color, lines = 1)
+}
+
+/** How a member hangs on the thread of the group: tied who leads it, on an open ring everybody else; the first of a [letter] carries it there. */
+@Composable
+private fun Hangs(leads: Boolean, letter: String?, first: Boolean, last: Boolean, content: @Composable () -> Unit) {
+    val dye = Ui.dye.solid; val ground = Ui.c.bg; val grown = minOf(LocalDensity.current.fontScale, 1.4f) // the ring holds the letter, however large the letters are
+    Row(Modifier.fillMaxWidth().drawBehind {
+        val x = 26.dp.toPx(); val y = size.height / 2; val r = (if (letter != null) 11 * grown else if (leads) 7f else 5f).dp.toPx()
+        thread(Offset(x, if (first) y else 0f), Offset(x, if (last) y else size.height), dye, 3.dp.toPx())
+        knot(Offset(x, y), dye, ground, r, open = !leads, ring = 2.dp.toPx())
+    }, verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.padding(start = 12.dp).width(28.dp).clearAndSetSemantics { }, Alignment.Center) { if (letter != null) with(LocalDensity.current) { Whole(letter, Type.caption.copy(fontSize = (12.dp * grown).toSp(), lineHeight = (16.dp * grown).toSp(), fontWeight = FontWeight.Bold, textAlign = TextAlign.Center), Modifier.widthIn(max = 16.dp * grown), Ui.c.text, 0.5f) } }
+        content()
+    }
+}
 
 /** What can be done with a member of the group [group]. */
 @Composable
@@ -70,9 +107,9 @@ internal fun MemberSheet(group: String, creator: String?, p: Person2, admin: Boo
     }
 }
 
-/** Everybody in a group, admins first, with a search. */
+/** Everybody in a group on its thread: you, who leads it, and then the others by their names; with a search. */
 @Composable
-fun MembersPage(chat: String) {
+fun MembersPage(chat: String) = Dyed(chat) {
     val a = LocalActs.current
     val nav = LocalNav.current
     val item by remember(chat) { a.dao.chatFlow(chat) }.collectAsStateWithLifecycle(null)
@@ -81,13 +118,21 @@ fun MembersPage(chat: String) {
     var text by rememberSaveable { mutableStateOf("") }
     var whoId by rememberSaveable { mutableStateOf("") }
     val hub = rememberHub() // back from a member's page shows their sheet again
-    val x = item?.chat ?: return
-    val list = people.filter { it.contact.fits(text.trim()) }
+    val x = item?.chat ?: return@Dyed
+    val word = text.trim()
+    val list = remember(people, word, me?.id, x.creator) { people.filter { it.contact.fits(word) }.sortedBy { if (it.contact.id == me?.id) 0 else if (it.contact.id == x.creator) 1 else if (it.admin) 2 else 3 } }
+    // The first of each letter among those who are sorted by their names carries it.
+    val letters = remember(list, me?.id) {
+        var was = ""
+        list.map { p -> if (p.admin || p.contact.id == x.creator || p.contact.id == me?.id) null else p.contact.shown.trim().let { n -> if (n.isEmpty()) "" else String(Character.toChars(n.codePointAt(0))).uppercase() }.let { l -> if (l == was || l.isEmpty() || !Character.isLetterOrDigit(l.codePointAt(0))) null else l.also { was = it } } }
+    }
     Column(Modifier.fillMaxSize().imePadding()) {
         TopBar(plural(people.size, "member"), { nav.back() }, note = x.title)
         Field(text, { text = it }, "", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), "Search")
         LazyColumn(Modifier.weight(1f).safeBottom()) {
-            items(list, { it.contact.id }) { p -> MemberRow(p, me?.id, x.creator) { whoId = p.contact.id; hub.show() } }
+            itemsIndexed(list, { _, p -> p.contact.id }) { i, p ->
+                Hangs(p.admin || p.contact.id == x.creator, letters.getOrNull(i), i == 0, i == list.lastIndex) { MemberRow(p, me?.id, x.creator, word.removePrefix("@")) { whoId = p.contact.id; hub.show() } }
+            }
             if (list.isEmpty() && text.isNotBlank()) item { Nobody() }
         }
     }

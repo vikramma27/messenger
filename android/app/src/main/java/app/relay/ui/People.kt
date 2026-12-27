@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -55,6 +54,14 @@ import app.relay.core.FileRow
 import app.relay.core.Found
 import app.relay.core.Invite
 import app.relay.core.Refused
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 
 /** The people this person knows, and the ways to meet somebody new. */
 @Composable
@@ -349,13 +356,53 @@ fun AskedPage() {
         if (asking?.isEmpty() == true && asked.isEmpty()) Empty("No requests", "When somebody finds your handle and asks to connect, it appears here.", Modifier.padding(top = HEM_ROOM), scene = Bare.ENDS)
         else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(top = HEM_ROOM - 8.dp, bottom = 24.dp)) {
             items(asking.orEmpty(), { it.id }) { p -> Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                PersonRow(p) { nav.go(Page.Info(p.id)) }
-                if (p.hello.isNotBlank()) Say("\u201c${p.hello}\u201d", Type.body, Modifier.padding(start = 74.dp, end = 16.dp))
-                Row(Modifier.padding(start = 74.dp, top = 8.dp), Arrangement.spacedBy(10.dp)) { Button("Accept", small = true) { a.run({ me?.let { nav.met = Met(p.id, it.id, p.shown, it.name, p.avatar, it.picture) } }) { chats.answer(p.id, true) } }; Button("Decline", kind = Btn.TONAL, small = true) { a.run { chats.answer(p.id, false) } }; Button("Block", kind = Btn.TEXT, small = true) { a.run { chats.block(p.id, true) } } }
+                var yes by remember { mutableStateOf(false) }
+                Reaching(p, yes) { nav.go(Page.Info(p.id)) }
+                if (p.hello.isNotBlank()) Say("\u201c${p.hello}\u201d", Type.body, Modifier.padding(start = 24.dp, end = 16.dp, top = 4.dp))
+                FlowRow(Modifier.padding(start = 24.dp, end = 16.dp, top = 10.dp), Arrangement.spacedBy(10.dp), Arrangement.spacedBy(8.dp)) { Button("Accept", small = true) { yes = true; a.run({ me?.let { nav.met = Met(p.id, it.id, p.shown, it.name, p.avatar, it.picture) } }) { chats.answer(p.id, true) } }; Button("Decline", kind = Btn.TONAL, small = true) { a.run { chats.answer(p.id, false) } }; Button("Block", kind = Btn.TEXT, small = true) { a.run { chats.block(p.id, true) } } }
             } }
-            if (asked.isNotEmpty()) { item { Section("Waiting for their answer") }; items(asked, { it.id }) { p -> PersonRow(p, { Button("Take back", kind = Btn.TEXT, small = true) { a.run { chats.remove(p.id) } } }) { nav.go(Page.Info(p.id)) } } }
+            if (asked.isNotEmpty()) { item { Section("Waiting for their answer") }; items(asked, { it.id }) { p -> Box(Modifier.reachingOut(me?.id.orEmpty())) { PersonRow(p, { Button("Take back", kind = Btn.TEXT, small = true) { a.run { chats.remove(p.id) } } }) { nav.go(Page.Info(p.id)) } } } }
         }
     }
+}
+
+/**
+ * Somebody who asks to connect: their thread comes in from the left edge as in the list of calls, dashed, because it holds nothing yet, and ends in an open
+ * loop at their face. [tied]: this person said yes, and it is pulled tight.
+ */
+@Composable
+private fun Reaching(p: Contact, tied: Boolean, onClick: () -> Unit) {
+    val dye = dyeOf(p.id).solid; val ground = Ui.c.bg
+    val k by animateFloatAsState(if (tied) 1f else 0f, if (Ui.still) snap() else tween(260, easing = Film.enter), label = "tied")
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).drawBehind {
+        val u = 1.dp.toPx(); val m = size.height / 2; val e = 66 * u // where the loop lies, beside the face
+        val sag = 1 - k
+        val way = Path().apply { moveTo(-4 * u, m - 16 * u * sag); cubicTo(18 * u, m - 20 * u * sag, 30 * u, m + 16 * u * sag, e - 20 * u * sag, m + 10 * u * sag) }
+        if (k < 1f) {
+            drawPath(way, dye, 1 - k, Stroke(3 * u, cap = StrokeCap.Round, pathEffect = future()))
+            val loop = Path().apply { moveTo(e - 20 * u, m + 10 * u); cubicTo(e - 6 * u, m + 8 * u, e + 3 * u, m - 2 * u, e - 4 * u, m - 9 * u); cubicTo(e - 11 * u, m - 14 * u, e - 19 * u, m - 5 * u, e - 11 * u, m + 1 * u); cubicTo(e - 7 * u, m + 4 * u, e - 2 * u, m + 6 * u, e + 3 * u, m + 6 * u) }
+            drawPath(loop, dye, 1 - k, Stroke(3 * u, cap = StrokeCap.Round))
+        }
+        if (k > 0f) { drawPath(way, dye, k, Stroke(4 * u, cap = StrokeCap.Round)); knot(Offset(e, m), dye, ground, 5.5f * u * k) }
+    }.padding(start = 74.dp, end = 16.dp, top = 9.dp, bottom = 9.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+        Avatar(p.id, p.shown, p.avatar, 52.dp)
+        Column(Modifier.weight(1f)) {
+            Say(p.shown, Type.titleSmall, lines = 2)
+            val under = listOf(p.labels, if (p.handle.isEmpty()) "" else "@${p.handle}").filter { it.isNotBlank() }.joinToString(" · ")
+            if (under.isNotEmpty()) Say(under, Type.bodySmall, color = Ui.c.text2, lines = 1)
+        }
+    }
+}
+
+/** Below somebody I have asked: my own thread goes out to the right, dashed, and ends open. */
+@Composable
+private fun Modifier.reachingOut(me: String): Modifier {
+    val dye = dyeOf(me).solid
+    return padding(bottom = 4.dp).drawBehind {
+        val u = 1.dp.toPx(); val y = size.height - 3 * u; val e = size.width - 40 * u
+        drawPath(Path().apply { moveTo(16 * u, y - 5 * u); cubicTo(26 * u, y + 2 * u, 40 * u, y, 60 * u, y); lineTo(e, y) }, dye, style = Stroke(3 * u, cap = StrokeCap.Round, pathEffect = future()))
+        drawPath(Path().apply { moveTo(e + 4 * u, y); cubicTo(e + 16 * u, y, e + 24 * u, y - 8 * u, e + 17 * u, y - 13 * u); cubicTo(e + 9 * u, y - 17 * u, e + 3 * u, y - 9 * u, e + 9 * u, y - 4 * u) }, dye, style = Stroke(3 * u, cap = StrokeCap.Round))
+    }.padding(bottom = 10.dp)
 }
 
 /** What "Send as a link" hands to the other apps: a sentence and an https link that can be tapped anywhere. */

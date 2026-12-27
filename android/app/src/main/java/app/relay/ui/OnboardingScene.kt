@@ -362,6 +362,7 @@ internal fun Scene(s: Story, l: Live, modifier: Modifier) {
         val ring = Stroke(2.5f * dp)
         val dash2 = Stroke(2 * dp, cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(5 * dp, 6 * dp)))
         val light = Brush.radialGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.16f)), Offset(size.width * 0.35f, size.height * 0.25f), size.maxDimension)
+        val glow = c.dyes[s.dye].solid.let { Brush.verticalGradient(listOf(it.copy(alpha = 0.18f), it.copy(alpha = 0.065f), it.copy(alpha = 0f)), 0f, 28 * dp) }
         val cover = hypot(size.width, size.height) / 2 + 12 * dp
         onDrawBehind {
             val cloth = l.cloth.value
@@ -383,6 +384,8 @@ internal fun Scene(s: Story, l: Live, modifier: Modifier) {
             val clothH = size.height * (1 - land)
             if (flood < 1f) { val r = cover * flood; val at = Offset(size.width / 2, size.height / 2); if (b != null) drawCircle(b, r, at) else drawCircle(cloth, r, at) }
             else if (clothH > 0f) { if (b != null) drawRect(b, size = Size(size.width, clothH)) else { drawRect(cloth, size = Size(size.width, clothH)); drawRect(light, size = Size(size.width, clothH)) } }
+            // at night the cloth throws the light of its dye on the page below its hem, while it falls and when it hangs, as everywhere in the app
+            if (c.dark && flood >= 1f && land > 0f && clothH > 0f) translate(0f, clothH) { drawRect(glow, size = Size(size.width, 28 * dp)) }
 
             // the thread's line
             val tipX = l.tx.value + l.px.value; val tipY = l.ty.value + l.py.value
@@ -483,6 +486,8 @@ private fun DrawScope.vignette(i: Int, v: Float, p: Float, k: Float, r: Rect, cl
     val night = if (i == 0) 0f else 1f
     val pw = r.width; val ph = r.height
     val rad = CornerRadius(pw * 0.17f)
+    // at night it stands in the light of a lamp: one soft circle that lies still, and no glow round the lines
+    if (dark) { val wide = maxOf(ph * 0.72f, pw * 1.15f); drawCircle(Brush.radialGradient(listOf(you.copy(alpha = 0.42f * v), you.copy(alpha = 0.26f * v), you.copy(alpha = 0f)), r.center, wide), wide, r.center) }
     drawRoundRect(Color.Black.copy(alpha = (0.14f + 0.2f * night) * v), r.topLeft, r.size, rad)
     drawRoundRect(CREAM.copy(alpha = 0.9f * v), r.topLeft, r.size, rad, thin)
     drawLine(CREAM.copy(alpha = 0.6f * v), Offset(r.center.x - pw * 0.1f, r.top + 7 * dp), Offset(r.center.x + pw * 0.1f, r.top + 7 * dp), 2 * dp, StrokeCap.Round)
