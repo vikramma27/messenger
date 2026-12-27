@@ -44,7 +44,7 @@ class Show : BroadcastReceiver() {
                         val second = Call("second", who, false, false, who, "Contact", null, g.engine.now(), false).also { it.seats += Seat(who, "Contact", null); it.stage = Stage.ASKING }
                         withContext(Dispatchers.Main) { g.calls.waiting.value = second; PhoneOutside(g).waiting(second) }
                     }
-                    else -> { Rings.channel(c); val n = every(g, who).first { it.first == what }.second; shade.notify("show", 90, n); title = n.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: "" }
+                    else -> { Rings.channel(c); val n = every(g, who).first { it.first == what }.second; shade.notify(what, 90, n); title = n.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: "" }
                 }
                 done.resultData = "shown $what|$title"
             } catch (x: Exception) { x.printStackTrace(); done.resultData = "not shown $what: $x" } finally { done.finish() }

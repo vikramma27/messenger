@@ -296,6 +296,24 @@ def kind(n, k, bad):
             if B not in top: bad.append(f'{k}: its button does nothing')
             sh('input keyevent 3')
     panel(False); show('clear')
+def alone():
+    """Beside "Ready to receive" a missed call, a shared location and a download stand singly in the app's own look, their button one touch away at most, also all three at once; when they are cleared no empty head of a group is left."""
+    mine = lambda: [r for r in re.split(r'\n(?=\s+NotificationRecord\()', sh('dumpsys notification --noredact', ok=False)) if f'pkg={B} ' in r[:400]]
+    heads = lambda: [' '.join(r[:260].split()) for r in mine() if 'id=2147483647' in r[:400] or 'GROUP_SUMMARY' in r[:900]] # the number Android gives the heads it makes itself
+    e2e.home(A); tap('Contact', exact=True); time.sleep(1.5); sh('input keyevent 3'); show('clear'); bad = []; three = ('missed', 'location', 'download')
+    for k in three:
+        title = show(k); time.sleep(4); panel(); shot(f'alone-{k}'); word = BUTTONS[k][0].lower(); said = lambda: [bare(x[0]).lower() for x in seen() if x[0]] # Android 16 looks once more after three seconds
+        if heads(): bad.append(f'{k}: folded by Android: {heads()}')
+        if word not in said():
+            o = arrow(title); touch(o) if o else None; time.sleep(1.2); shot(f'alone-{k}-large')
+            if word not in said(): bad.append(f'{k}: "{word}" is not one touch away')
+        panel(False); show('clear')
+    titles = [show(k) for k in three]; time.sleep(4); panel(); shot('alone-three'); w = [bare(x[0]) for x in seen()]; bad += [f'at once: {t} is not to be seen by itself' for t in titles if w.count(bare(t)) != 1]
+    if heads(): bad.append(f'at once: folded by Android: {heads()}')
+    panel(False); show('clear'); time.sleep(4); left = [' '.join(r[:200].split()) for r in mine()]; panel(); shot('alone-cleared'); panel(False)
+    sdk = int(sh('getprop ro.build.version.sdk')); print('   Android with API', sdk, 'folds:', bad or 'nothing', '| left when cleared:', len(left), flush=True)
+    assert not heads(), f'an empty head is left: {heads()}'; assert len(left) == 1, f'only "Ready to receive" may be left: {left}'
+    assert not bad or sdk >= 36, bad # from 16 on Android folds whatever it likes but calls
 def kinds():
     """Every kind as it comes down, small and large in the panel; and the app's own buttons answer to a touch there."""
     e2e.home(A); tap('Contact', exact=True); time.sleep(1.5); sh('input keyevent 3'); bad = [] # what stood there is read

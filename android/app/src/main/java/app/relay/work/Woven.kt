@@ -45,6 +45,9 @@ class Press(val word: CharSequence, val go: PendingIntent?, val kind: Kind = Kin
     enum class Kind(val layout: Int) { MAIN(R.layout.woven_main), QUIET(R.layout.woven_quiet), YES(R.layout.woven_yes), NO(R.layout.woven_no) }
 }
 
+/** The group of notes that stand singly, see [Woven]. */
+private fun alone(channel: String) = "alone/$channel"
+
 /**
  * A notification in the app's own look. Whoever fills it says what every notification says (title, words, buttons, how far it is), and gets a
  * small, a large and a coming-down content drawn by the app: a sign on a piece of cloth, the title in the app's letters, messages as knots on a
@@ -78,6 +81,12 @@ class Woven(private val app: Context, private val channel: String) : Notificatio
     private var long: CharSequence? = null
     private var call: List<Press>? = null
     private var since: Long? = null
+
+    /**
+     * Every note names a group, by its channel; messages and calls name their own afterwards. Android 15 folds two notes of an app that name none:
+     * beside "Ready to receive" a missed call was a grey line of Android's, with its button inside. A group without a head is not drawn as one.
+     */
+    init { setGroup(alone(channel)) }
 
     override fun setContentTitle(title: CharSequence?): Woven { this.title = title ?: ""; super.setContentTitle(title); return this }
     override fun setContentText(text: CharSequence?): Woven { words = text; super.setContentText(text); return this }
@@ -247,7 +256,7 @@ class Woven(private val app: Context, private val channel: String) : Notificatio
      */
     internal fun plays(all: List<Press>): Notification.Builder {
         val own = if (Build.VERSION.SDK_INT >= 31) null else runCatching { player(all) }.getOrNull()
-        return Notification.Builder(app, channel).setSmallIcon(R.drawable.mark).setColor(Day.dyes[dye].solid.toArgb()).setContentTitle(title).setContentText(words)
+        return Notification.Builder(app, channel).setSmallIcon(R.drawable.mark).setColor(Day.dyes[dye].solid.toArgb()).setContentTitle(title).setContentText(words).setGroup(alone(channel))
             .setLargeIcon(if (Build.VERSION.SDK_INT < 30) null else Drawn.art(dye)).setCustomContentView(own).setCustomBigContentView(own)
             .apply { for (x in all) addAction(Notification.Action.Builder(Icon.createWithResource(app, x.icon), x.word, x.go).build()) }
     }

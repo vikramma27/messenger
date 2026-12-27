@@ -236,6 +236,7 @@ class NotifyLevelsTest {
                 val s = shown(Notifier.SUMMARY)!!
                 assertEquals("2 new messages from 2 chats", s.extras.getString(NotificationCompat.EXTRA_TITLE))
                 assertTrue("it is the group's summary", s.flags and Notification.FLAG_GROUP_SUMMARY != 0)
+                assertEquals("both chats and their summary belong together", setOf(Notifier.GROUP), setOf(s.group, shown(b.id)!!.group, shown(c.id)!!.group))
                 val t = s.text()
                 assertEquals("names at $level: $t", level != Preview.NOTHING, t.contains("Host") && t.contains("Guest"))
                 assertEquals("words at $level: $t", level == Preview.ALL, t.contains("Bring the map") && t.contains("Two tickets"))
@@ -246,6 +247,7 @@ class NotifyLevelsTest {
                 assertEquals("1 new message", shown(Notifier.SUMMARY)?.extras?.getString(NotificationCompat.EXTRA_TITLE))
                 rule.work { e.chats.read(c.id) }
                 waitFor("all read") { android.activeNotifications.none { it.id == Notifier.MESSAGE && it.tag in setOf(b.id, c.id, Notifier.SUMMARY) } }
+                assertEquals("no head of a group is left", emptyList<String>(), android.activeNotifications.filter { it.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0 }.map { it.tag })
             }
         } finally { c.close() }
     }
