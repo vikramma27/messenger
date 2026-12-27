@@ -15,6 +15,7 @@ import android.os.CancellationSignal
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import android.provider.OpenableColumns
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasContentDescription
@@ -26,6 +27,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.test.core.app.ApplicationProvider
 import app.relay.core.FileKind
 import app.relay.core.Phone
@@ -251,6 +253,22 @@ class GalleryTest {
         rule.see("Screens"); rule.see("1 of 20"); assertTrue("$before were seen, and now ${days()}", days().count { it in before } >= 6)
         rule.tap("Screens"); rule.tap("Camera"); rule.holds("the top of the other album") { days().firstOrNull().let { it != null && it !in before && it == newest("Camera") } }
         rule.see("1 of 20")
+    }
+
+    /** The knot at the edge goes as it came: it stays until nothing of it is seen any more, and is not cut off while it fades. */
+    @Test fun theKnotAtTheEdgeFadesAway() {
+        android.provider.Settings.Global.putFloat(app.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f); rule.activityRule.scenario.recreate() // with movement, as on most phones
+        for (i in 10L..600L) shelf.rows += PhoneShelf.Row(i, 1, 320, "Camera", 0)
+        allowPhotos(); gallery(); rule.holds("pictures are there") { count() > 6 }
+        fun knot() = rule.onAllNodes(hasContentDescription("Through all pictures"))
+        fun there() = knot().fetchSemanticsNodes(false).isNotEmpty()
+        pictures()[7].performTouchInput { swipeUp() }; rule.holds("it is there while they move") { there() }
+        val before = days(); rule.mainClock.autoAdvance = false
+        knot().onFirst().performTouchInput { down(center); repeat(4) { moveBy(Offset(0f, 40f)) }; up() }
+        var ms = 0; while (there() && ms < 5_000) { rule.mainClock.advanceTimeBy(16); ms += 16 }
+        rule.mainClock.autoAdvance = true; rule.waitForIdle()
+        println("the knot is gone $ms ms after it was let go"); assertTrue("it was drawn", days() != before)
+        assertTrue("it stays 1400 ms and fades for 200 more, and was gone after $ms", ms in 1_550..2_500)
     }
     private fun newest(folder: String) = "Photo, " + day(1_700_000_000_000L + shelf.rows.filter { it.folder == folder }.maxOf { it.id } * 86_400_000L)
     private fun days() = pictures().fetchSemanticsNodes(false).map { it.config[SemanticsProperties.ContentDescription].first() }

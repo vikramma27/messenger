@@ -15,8 +15,11 @@ import android.view.View
 import android.view.ViewGroup
 import android.webkit.MimeTypeMap
 import android.widget.ImageView
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.relay.core.FileKind
 import app.relay.core.FileState
@@ -63,8 +66,8 @@ class CopiesTest {
 
     private fun colour(c: Int) = ByteArrayOutputStream().also { Bitmap.createBitmap(64, 48, Bitmap.Config.ARGB_8888).apply { eraseColor(c) }.compress(Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()
     /** The other one sends a picture; back comes its message, once the picture is on this phone. */
-    private fun comes(bytes: ByteArray, mime: String = "image/WebP", once: Boolean = false, kind: Int = FileKind.IMAGE): String = rule.work {
-        val g = other.e.chats.send(me, "", listOf(other.e.media.prepare(kind, mime, once = once) { it.write(bytes) }))
+    private fun comes(bytes: ByteArray, mime: String = "image/WebP", once: Boolean = false, kind: Int = FileKind.IMAGE, thumb: ByteArray? = null): String = rule.work {
+        val g = other.e.chats.send(me, "", listOf(other.e.media.prepare(kind, mime, thumb = thumb, once = once) { it.write(bytes) }))
         until("the message") { e.dao.files(g).isNotEmpty() }
         e.media.fetch(e.dao.files(g).single().id); until("its picture") { e.dao.files(g).single().state == FileState.READY }
         g
@@ -141,6 +144,34 @@ class CopiesTest {
         rule.tap("More"); rule.tap("Reply")
         rule.see("Message"); rule.holds("above the field it says that a photo is answered") { rule.onAllNodes(hasText("Photo"), useUnmergedTree = true).fetchSemanticsNodes(false).isNotEmpty() }; rule.write("Message", "What a red"); rule.tap("Send")
         rule.holds("the answer names the picture") { e.dao.latest(other.id, 5).any { it.message.mine && it.message.body == "What a red" && g in it.message.reply } }
+    }
+
+    /** Above the field stands what is answered with its small picture, but never the picture of what may be seen once. */
+    @Test fun whatIsSeenOnceIsNotShownAboveTheField() {
+        val red = colour(Color.RED)
+        /** Red dots in the strip right above the field, where the answered message stands. */
+        fun reds(name: String): Int {
+            rule.shot(name); val seen = android.graphics.BitmapFactory.decodeFile("build/shots/$name.png"); val dp = app.resources.displayMetrics.density
+            val field = rule.onNode(hasSetTextAction() and hasContentDescription("Message")).fetchSemanticsNode().positionOnScreen.y
+            return ((field - 60 * dp).toInt()..(field - 24 * dp).toInt()).sumOf { y -> (0 until seen.width).count { x -> seen.getPixel(x, y).let { Color.red(it) > 200 && Color.green(it) < 70 && Color.blue(it) < 70 } } }
+        }
+        fun answers(g: String) { rule.runOnUiThread { rule.activity.nav!!.home() }; rule.waitForIdle(); rule.runOnUiThread { rule.activity.nav!!.talk(other.id, reply = g) }; rule.see("Replying to") }
+        answers(comes(red, thumb = red)); rule.holds("a photo stands there small") { reds("answer-photo") > 500 }
+        rule.tap("Cancel"); rule.gone("Replying to")
+        answers(comes(red, once = true, thumb = red)); quiet()
+        val n = reds("answer-once"); assertTrue("$n dots of a picture that may be seen once", n < 50)
+    }
+
+    /** The way from the large look into its chat opens nothing that was shut: that look belongs to the hidden chat, is covered as the chat is, and closes with it. */
+    @Test fun theLargeLookOfAHiddenChatClosesWithIt() {
+        val f = e.dao.files(comes(colour(Color.RED))).single(); val nav = rule.activity.nav!!
+        rule.work { e.chats.change(other.id) { it.copy(locked = true) } }
+        fun secure() = rule.activity.window.attributes.flags and android.view.WindowManager.LayoutParams.FLAG_SECURE != 0
+        fun leave() { rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED); rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED); rule.waitForIdle() }
+        fun look() { rule.runOnUiThread { nav.talk(other.id); nav.go(Page.Viewer(f.id, other.id)) }; rule.holds("the large look is covered") { secure() } }
+        look(); leave(); assertEquals("after leaving the large look", listOf<Any>(Page.Home), nav.stack.toList())
+        look(); rule.tap("More"); rule.tap("Reply"); rule.see("Replying to"); assertTrue("the chat is covered", secure())
+        leave(); assertEquals("after leaving the answer", listOf<Any>(Page.Home), nav.stack.toList())
     }
 
     private fun pictures(v: View): List<ImageView> = if (v is ImageView) listOf(v) else if (v is ViewGroup) (0 until v.childCount).flatMap { pictures(v.getChildAt(it)) } else emptyList()
