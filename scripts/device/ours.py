@@ -175,7 +175,7 @@ def _ownsound(ear):
     if not (message and call): print('   what the players wrote:', *[l[:230] for l in adb('logcat', '-d', '-t', '6000', ok=False).splitlines() if any(k in l for k in ('NotificationPlayer', 'RingtonePlayer', 'MediaPlayer', 'NotificationService', 'MediaProvider', 'MediaExtractor'))][-40:], sep='\n     ', flush=True)
     _hang(); phone = None
     if not message: # is it the file, or every sound?
-        _voices(); sheet('Messages'); row = next(n[0] for n in nodes() if n[0] and n[3][1] > _box('of this phone')[3] and n[0] not in ('Close', 'A file of your own', 'Morning tune')); tap(row, exact=True); time.sleep(3); tap(f'Use {row}', exact=True); time.sleep(1.5); sh('input keyevent 3'); time.sleep(2)
+        _voices(); sheet('Messages'); title = see('of this phone', 10)[3]; row = next(n[0] for n in nodes() if n[0] and n[3][1] > title[3] and n[0] not in ('Close', 'A file of your own', 'Morning tune')); tap(row, exact=True); time.sleep(3); tap(f'Use {row}', exact=True); time.sleep(1.5); sh('input keyevent 3'); time.sleep(2)
         phone = comes('Shall I wait', '/media/audio/notifications/', f'a message with a sound of the phone, {row}')
     print(f'   heard: another app {other}, a message with the sound of the app {loom}, a message with the file {message}, a call with the file {call}, a message with a sound of the phone {phone}', flush=True); assert message and call, 'the file of one\'s own was not heard for both'
 
