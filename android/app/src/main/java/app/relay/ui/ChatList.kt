@@ -197,8 +197,8 @@ fun ChatList() {
                         }
                     }
                     // While there is nothing else, a notice hangs from the end of the loose thread instead of lying above it.
-                    val hung = if (shown.isEmpty() && filter == Filter.All && archived == 0) ArrayList<Hung>() else null
-                    fun note(key: String, @DrawableRes icon: Int, title: String, body: String, onClose: (() -> Unit)? = null, onClick: () -> Unit) { if (hung != null) hung += Hung(title, body, onClose, onClick) else item(key) { Nudge(icon, title, body, onClose, onClick) } }
+                    val hung = if (shown.isEmpty() && filter == Filter.All && archived == 0) ArrayList<HungNote>() else null
+                    fun note(key: String, @DrawableRes icon: Int, title: String, body: String, onClose: (() -> Unit)? = null, onClick: () -> Unit) { if (hung != null) hung += HungNote(title, body, onClose, onClick) else item(key) { Nudge(icon, title, body, onClose, onClick) } }
                     if (asked.isNotEmpty()) note("asked", R.drawable.ic_person_add, if (asked.size == 1) "${asked[0].shown} wants to connect" else "${asked.size} people want to connect", "See who it is before you answer.") { nav.go(Page.Asked) }
                     if (unanswered.isNotEmpty()) note("unanswered", R.drawable.ic_hourglass_empty, if (unanswered.size == 1) "Waiting for ${unanswered[0].shown}" else "Waiting for ${unanswered.size} people", "The chat opens here by itself once their phone has answered.") { nav.go(Page.Asked) }
                     val backups = app.relay.work.Backups.health(s, keyed, System.currentTimeMillis()) // stays until the first file exists; back when they stop
@@ -308,11 +308,11 @@ internal fun Nudge(@DrawableRes icon: Int, title: String, body: String, onClose:
 }
 
 /** Something the empty list has to say. */
-private class Hung(val title: String, val body: String, val onClose: (() -> Unit)?, val onClick: () -> Unit)
+private class HungNote(val title: String, val body: String, val onClose: (() -> Unit)?, val onClick: () -> Unit)
 
 /** The empty list while there is a notice: it hangs as a tag from the end of the loose thread, above the words and the two ways on. Without one the thread lies as [Empty] draws it. */
 @Composable
-private fun HungEmpty(all: List<Hung>, onScan: () -> Unit, onInvite: () -> Unit) = Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
+private fun HungEmpty(all: List<HungNote>, onScan: () -> Unit, onInvite: () -> Unit) = Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
     val low = with(LocalDensity.current) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp() } < 640.dp
     all.forEachIndexed { i, n -> HungTag(n, i == 0, low) }
     Column(Modifier.padding(start = 24.dp, end = 24.dp, top = if (low) 12.dp else 24.dp), Arrangement.spacedBy(10.dp)) {
@@ -325,7 +325,7 @@ private fun HungEmpty(all: List<Hung>, onScan: () -> Unit, onInvite: () -> Unit)
 
 /** A tag with a notice on it. The [first] one hangs from the loose thread that comes in from the left edge, the next ones from the tag above. */
 @Composable
-private fun HungTag(n: Hung, first: Boolean, low: Boolean) {
+private fun HungTag(n: HungNote, first: Boolean, low: Boolean) {
     val c = Ui.c; val dye = Ui.dye; val paper = if (c.dark) dye.tint else c.surface; val edge = if (c.dark) c.lineStrong.copy(alpha = 0.6f) else c.lineStrong
     val air = if (!first) 14.dp else if (low) 20.dp else 44.dp; val hole = 14.dp
     Box(Modifier.fillMaxWidth().drawBehind {
