@@ -97,11 +97,15 @@ def smooth(name):
     seen[name] = r; print('CALL', name, json.dumps(r), flush=True)
 
 def signs(n, wanted):
-    """What phone n says about recording. A screen that could not be read says nothing: it is read again, up to half a minute. Where a sign must stand, it is given that time to come; where none may stand, the first screen that can be read counts."""
-    on(n); end = time.time() + 30
+    """What phone n says about recording. A screen that could not be read says nothing: it is read again, up to a minute. Where a sign must stand, it is given that time to come; where none may stand, the first screen that can be read counts."""
+    on(n); end = time.time() + 60
     while True:
         w = words(); r = [x for x in w if 'ecord' in x]
-        if w and (r or not wanted) or time.time() > end: assert w, f'phone {n}: the screen could not be read for half a minute'; return r
+        if not w: # over a running picture without its buttons Android's reader often finds no page: it says why, the buttons are called back by a touch, and it looks at once
+            print(f'   phone {n}: no page to read:', sh('uiautomator dump /sdcard/page.xml', ok=False)[-160:].strip(), flush=True)
+            try: main().SPOT and main().bars(); w = words(); r = [x for x in w if 'ecord' in x]
+            except AssertionError as x: print('  ', x, flush=True)
+        if w and (r or not wanted) or time.time() > end: assert w, f'phone {n}: the screen could not be read for a minute'; return r
         time.sleep(1.5)
 def talk(name, kind, seconds, recorded):
     try: talked(name, kind, seconds, recorded)
