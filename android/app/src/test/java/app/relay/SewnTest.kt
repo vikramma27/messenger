@@ -200,8 +200,8 @@ class SewnTest {
         for (hour in listOf(6f, 7.5f, 9f, 12f, 16f, 18f, 19.4f)) {
             Daylight.held = hour; val b = shot("$name-${hour.toInt()}")
             val arrow = rule.onNode(hasContentDescription("Back")).fetchSemanticsNode().boundsInRoot; val key = rule.onNode(hasTestTag("key0")).fetchSemanticsNode().boundsInRoot; val title = rule.onAllNodes(hasText("Calls")).onLast().fetchSemanticsNode().boundsInRoot
-            // Between the row of the arrow and the title nothing is as light as the sun and its rays.
-            val sun = (0 until b.width).filter { x -> (100 until title.top.toInt()).count { y -> bright(b.getPixel(x, y)) > 430 } >= 3 }
+            // Between the row of the arrow and the title nothing is as light as the sun and its rays. On a small phone it stands in that row, and is looked for from the arrow on.
+            val low = title.top > 200; val sun = ((if (low) 0 else arrow.right.toInt() - 18) until b.width).filter { x -> ((if (low) 100 else 0) until title.top.toInt()).count { y -> bright(b.getPixel(x, y)) > 430 } >= 3 }
             assertTrue("$name at $hour: there is a sun", sun.size > 60)
             assertTrue("$name at $hour: from ${sun.first()} to ${sun.last()}, the arrow ends at ${arrow.right}, the keys begin at ${key.left}", sun.first() >= arrow.right - 18 && sun.last() <= key.left + 18)
         }
