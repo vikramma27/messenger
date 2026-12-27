@@ -3,7 +3,7 @@ run.py), and a call that is answered and declined from each place it can be (STE
 people on one, Android's own phone service ends the call that goes out when the one that comes in is answered."""
 import re, time, xml.etree.ElementTree as E
 import emu, e2e
-from emu import sh, adb, tap, shot, find
+from emu import sh, adb, tap, shot, find, see, back, words, write
 A, B = e2e.A, e2e.B
 def phone(n): pass # two.py puts its own here: 1 calls, 2 is called
 
@@ -231,6 +231,29 @@ def stillness():
                 time.sleep(3)
         print('   ', what, ':', got[what], flush=True); over()
     assert got['Google was asked'].startswith('rang'), got
+def signs():
+    """What one person sees of the other: online, typing, recording, last here; and what becomes of a message: waiting, sent, delivered, read, all four in one picture."""
+    def says(what, text, s=60): until(f'{text!r} is {what}', lambda: any(text in w and w.rstrip().endswith(what) for w in words()), s)
+    def top(what, s=40): until(f'the line under the name: {what}', lambda: any(w.startswith(what) for w in words()), s)
+    def tell(text): write('Message', text); tap('Send', exact=True); time.sleep(1.5); e2e.hide()
+    def field(): b = see('Message', exact=True)[3]; sh(f'input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}'); time.sleep(1.5)
+    phone(2); sh(f'pm grant {A} android.permission.RECORD_AUDIO', ok=False); e2e.home(A); tap('Local User', exact=True); phone(1); e2e.home(A); tap('Contact', exact=True)
+    top('Online'); shot('si-1-online'); tell('Are you coming tonight?'); says('read', 'Are you coming tonight?')
+    phone(2); field(); sh("nohup sh -c 'for w in Yes, %sI %swill %sbe %sthere %sat %seight %sand %sbring %sthe %sbread %sfrom %sthe %sbakery %sby %sthe %slake %sif %sit %sis %sopen %suntil %sthen; do input text $w; sleep 1; done' >/dev/null 2>&1 &")
+    phone(1); time.sleep(3)
+    for k in range(4): shot(f'si-2-typing-{k}'); time.sleep(.6)
+    top('typing', 15); back(); time.sleep(1.5); shot('si-3-typing-list'); assert any('typing' in w for w in words()), words()[:30]; tap('Contact', exact=True)
+    phone(2); time.sleep(12); tap('Send', exact=True); time.sleep(2); e2e.hide(); b = see('Record a voice message')[3]; x, y = (b[0] + b[2]) // 2, (b[1] + b[3]) // 2
+    sh(f"nohup sh -c 'input swipe {x} {y} {x} {y} 14000' >/dev/null 2>&1 &"); phone(1); time.sleep(4)
+    for k in range(3): shot(f'si-4-recording-{k}'); time.sleep(.8)
+    print('   while they record:', words()[:4], flush=True); time.sleep(10)
+    phone(2); sh('input keyevent 3'); phone(1); top('Last here', 90); shot('si-5-last-here')
+    phone(2); e2e.heartbeat(); phone(1); tell('I will save you a seat'); says('delivered', 'I will save you a seat', 90)
+    phone(2); sh('cmd connectivity airplane-mode enable'); time.sleep(5); phone(1); tell('Call me when you leave'); says('sent', 'Call me when you leave')
+    sh('cmd connectivity airplane-mode enable'); time.sleep(4); tell('The door is open'); says('waiting', 'The door is open'); time.sleep(1); shot('si-6-all-four'); print('  ', [w for w in words() if w.startswith('You: ')], flush=True)
+    back(); time.sleep(1.5); shot('si-7-list-waiting'); tap('Contact', exact=True)
+    for n in (1, 2): phone(n); sh('cmd connectivity airplane-mode disable')
+    phone(2); time.sleep(8); e2e.home(A); tap('Local User', exact=True); see('The door is open', 90); phone(1); says('read', 'The door is open', 60); shot('si-8-all-read')
 def first():
     """The very first call between two new phones, as it is. When it does not ring: what Google's part of the called phone says about its line, until the missed call is told."""
     for n in (1, 2): phone(n); sh('logcat -G 16M', ok=False)
