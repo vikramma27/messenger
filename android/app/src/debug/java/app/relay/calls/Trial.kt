@@ -204,7 +204,7 @@ class Trial : BroadcastReceiver() {
             delay(17_000)
             val got = JSONArray(); val passed = JSONArray(); val heard = JSONArray()
             ears.entries.sortedBy { it.key.first * 3 + it.key.second }.forEach { (k, ear) -> heard.put(ear.said().put("at", names[k.first]).put("from", names[k.second]).put("pitch", PITCHES[k.second])) }
-            for (k in 0..1) { val w = phones[k].lines[names[1 - k]]!!; passed.put(w.health().passed) }
+            for (k in 0..1) { val w = phones[k].lines[names[1 - k]]!!; passed.put(w.health()?.passed) }
             // the voice that came over the line between the first two, at each end: its line is the one without an address of its own
             for (k in 0..1) studios[k].reports().forEach { r -> r.statsMap.values.filter { it.type == "inbound-rtp" && it.members["kind"] == "audio" }.forEach { got.put((it.members["packetsReceived"] as? Number)?.toLong() ?: 0L) } }
             return JSONObject().put("help", true).put("before", alone).put("joined", joined).put("ms", ms).put("withheld", withheld.get()).put("passed", passed).put("voice_packets", got).put("heard", heard)
@@ -229,20 +229,21 @@ class Trial : BroadcastReceiver() {
         val a = RtcStudio(app, null, mouth); val b = RtcStudio(app, far, quiet)
         a.open(); b.open(); a.many = once
         val up = AtomicInteger(); val all = CompletableDeferred<Unit>()
-        class End : Wire.Events {
+        val eye = Eye()
+        class End(val far: Boolean) : Wire.Events {
             var other: Wire? = null; val early = ArrayList<Ice>()
             @Synchronized override fun ice(x: Ice) { val o = other; if (o == null) early += x else o.add(x) }
             @Synchronized fun to(w: Wire) { other = w; early.forEach(w::add); early.clear() }
             var was = false
             override fun up() { if (!was) { was = true; if (up.incrementAndGet() == lines * 2) all.complete(Unit) } }
             override fun lost() = Unit
-            override fun picture(track: Any?) = Unit
+            override fun picture(track: Any?) { if (far && track is org.webrtc.VideoTrack) track.addSink(eye) }
             override fun loud(v: Float) = Unit
         }
         val t0 = System.nanoTime()
         val near = ArrayList<Wire>()
         repeat(lines) {
-            val ea = End(); val eb = End()
+            val ea = End(false); val eb = End(true)
             val wa = a.wire(null, false, ea); val wb = b.wire(null, false, eb)
             near += wa
             val offer = wa.offer(false); val answer = wb.answer(offer); wa.accept(answer)
@@ -262,7 +263,8 @@ class Trial : BroadcastReceiver() {
         val wall = (System.nanoTime() - w0) / 1e9
         val cpu = Process.getElapsedCpuTime() - cpu0; val th = threads()
         Log.i(TAG, "end")
-        val after = totals(a.reports()); val end = b.reports()
+        if (i.getIntExtra("real", 0) > 0) eye.take(File(app.filesDir, "seen.pgm"))
+        val after = totals(a.reports()); Log.i(TAG, "counted near"); val end = b.reports(); Log.i(TAG, "counted far")
         val out = JSONObject().put("people", people).put("once", once).put("video", video).put("talk", talk).put("real", i.getIntExtra("real", 0)).put("seconds", wall).put("joined", joined).put("up", up.get()).put("connect_ms", connect)
             .put("cpu_percent", cpu / wall / 10).put("memory_mb", Runtime.getRuntime().let { (it.totalMemory() - it.freeMemory()) / 1_000_000 }).put("native_mb", android.os.Debug.getNativeHeapAllocatedSize() / 1_000_000)
             .put("threads", JSONObject().apply { th.map { (k, v) -> k to v - (th0[k] ?: 0) }.sortedByDescending { it.second }.take(9).forEach { (k, v) -> put(k, Math.round(v * 10 / wall / 10 * 10) / 10.0) } })
@@ -273,10 +275,25 @@ class Trial : BroadcastReceiver() {
             .put("got_fps_each", (far.got.get() - got0) / wall / maxOf(1, lines - i.getIntExtra("real", 0))).put("got_keys", far.keys.get() - keys0).put("made", a.once.made.get() - made0).put("made_keys", a.once.keys.get() - k0).put("given", a.once.given.get() - given0).put("encoders", a.once.running)
         val inside = JSONArray()
         end.forEach { r -> r.statsMap.values.filter { it.type == "inbound-rtp" && it.members["kind"] == "video" && ((it.members["framesDecoded"] as? Number)?.toLong() ?: 0) > 0 }.forEach { x -> inside.put(JSONObject().put("decoded", x.members["framesDecoded"]).put("dropped", x.members["framesDropped"]).put("froze", x.members["freezeCount"]).put("w", x.members["frameWidth"]).put("ms", ((x.members["totalDecodeTime"] as? Number)?.toDouble() ?: 0.0) * 1000 / ((x.members["framesDecoded"] as Number).toLong())).put("by", x.members["decoderImplementation"])) } }
-        out.put("decoded", inside)
+        out.put("decoded", inside).put("seen", eye.size)
         feed?.second?.set(1)
-        a.close(); b.close()
+        a.close(); Log.i(TAG, "closed near"); b.close(); Log.i(TAG, "closed far")
         return out
+    }
+
+    /** Keeps one picture as the far end shows it, its brightness only, to be laid beside the one that was filmed. */
+    private class Eye : org.webrtc.VideoSink {
+        @Volatile var size = ""
+        @Volatile private var asked: Pair<File, java.util.concurrent.CountDownLatch>? = null
+        fun take(f: File) { val done = java.util.concurrent.CountDownLatch(1); asked = f to done; done.await(3, java.util.concurrent.TimeUnit.SECONDS) }
+        override fun onFrame(f: VideoFrame) {
+            val (to, done) = synchronized(this) { asked.also { asked = null } } ?: return
+            val x = f.buffer.toI420() ?: return done.countDown()
+            try {
+                size = "${x.width}x${x.height}"
+                java.io.BufferedOutputStream(to.outputStream()).use { o -> o.write("P5 ${x.width} ${x.height} 255\n".toByteArray()); for (r in 0 until x.height) for (c in 0 until x.width) o.write(x.dataY.get(r * x.strideY + c).toInt()) }
+            } finally { x.release(); done.countDown() }
+        }
     }
 
     private class Totals { var frames = 0L; var bytes = 0L; var sound = 0L; var time = 0.0; var pli = 0L; var size = ""; var by = ""; var codec = ""; var limited = "" }

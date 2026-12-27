@@ -152,6 +152,24 @@ class ManyTest {
         wait("$n others are in the call") { on() == n }
     }
 
+    /** A connection never says how it is, because its answer was lost while it closed: the clock of the call goes on, and with it everything it does for the others. */
+    @Test fun aLineThatNeverAnswersHoldsNothingUp() {
+        rung(4); together(4)
+        fun wire(k: Int) = call!!.seats[k].wire as FakeWire
+        wire(0).silent = true
+        repeat(10) { tick(10, 500) }
+        for (k in 1..3) wire(k).weak = true
+        repeat(60) { tick(10, 500) }
+        assertTrue("the others are still asked: ${call!!.seats.map { it.weak }}", (1..3).all { call!!.seats[it].weak }); assertFalse(call!!.seats[0].weak)
+        Air.down = true; wire(1).cut(); val tries = wire(1).restarts
+        repeat(30) { tick(10, 500) }
+        assertTrue("a lost line is still mended: ${wire(1).restarts} after $tries", wire(1).restarts > tries + 1)
+        assertEquals("nobody else is lost", listOf(Place.ON, Place.LOST, Place.ON, Place.ON), call!!.seats.map { it.place })
+        wire(0).weak = true; wire(0).silent = false
+        repeat(60) { tick(10, 500) }
+        assertTrue("it is asked again later", call!!.seats[0].weak)
+    }
+
     @Test fun thirtyTwoPeopleTalk() {
         rung(31); together(31)
         assertEquals("one connection for each", 31, studio.wires.count { !it.closed })

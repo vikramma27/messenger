@@ -55,12 +55,24 @@ def one(people, once=True, video=True, real=0, talk=True, seconds=15, soft=False
     except AssertionError: print('it hangs after the measuring; it said:', lines()[-4:]); stuck(); raise
     r = json.loads(said[len('result '):])
     r['others_percent'] = {k: round((c1[k] - c0.get(k, 0)) / (t1 - t0), 1) for k in sorted(c1, key=lambda k: c0.get(k, 0) - c1[k])[:6] if c1[k] - c0.get(k, 0) > (t1 - t0)}
+    if real:
+        # what the far end shows beside what was filmed: the pattern around the head stands still, so both must lie on each other
+        name = f"seen-{people}-{'once' if once else 'each'}-{'soft' if soft else 'chip'}"; raw = adb('exec-out', f'cat /data/data/{B}/files/seen.pgm', raw=True, ok=False)
+        import io
+        from PIL import Image, ImageChops, ImageStat
+        seen = Image.open(io.BytesIO(raw)).convert('L'); seen.save(f'{emu.OUT}{name}.png'); w, h = seen.size
+        film = Image.new('L', (1280, 720)); film.putdata([min(235, int(72 + x // 16 + 20 * ((x // 80 + y // 90) % 2))) for y in range(720) for x in range(1280)])
+        def far(cut):
+            small = film.resize((w + cut, h), Image.BOX).crop((0, 0, w, h)); d = ImageChops.difference(seen, small)
+            return round(max(ImageStat.Stat(d.crop(b)).mean[0] for b in ((0, 0, w * 12 // 100, h), (w * 88 // 100, 0, w, h))), 2) # left and right of the head
+        r['off'] = {'as it is': far(0), 'one column cut': far(1)}; print('   seen', name, seen.size, 'differs from the film at its edges by', r['off'], flush=True)
     codec = sum(v for k, v in r['others_percent'].items() if 'codec' in k or 'c2' in k)
     r['app_mb'], r['free_mb'] = held
     r['app_and_codec'] = round(r.get('cpu_percent', 0) + codec, 1)
     rows.append(r); print(json.dumps(r), flush=True)
     json.dump(rows, open(emu.OUT + 'trial.json', 'w'), indent=1); table(); time.sleep(3)
     assert 'broken' not in r, r['broken']
+    if real: assert min(r['off'].values()) < 6, f"the picture is cut or squeezed: {r['off']}"
     return r
 
 def table():
@@ -109,8 +121,8 @@ def video():
     for n in (3, 4, 6, 8, 12, 16): one(n)
 def see():
     """Receiving: the far end decodes what one phone of a call would get."""
-    for n in (4, 5, 6, 8): one(n, real=n - 1, soft=True)
-    one(4, once=False, real=3, soft=True)
+    for n in (3, 4, 6, 8): one(n, real=n - 1, soft=True)
+    for n in (3, 8): one(n, once=False, real=n - 1, soft=True)
 def chip():
     """The same with the decoders a call takes by itself: here those of the emulator."""
     for n in (4, 5, 6, 8): one(n, real=n - 1)

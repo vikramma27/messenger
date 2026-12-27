@@ -34,6 +34,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 enum class Stage { ASKING, CALLING, JOINING, ON, LOST, OVER }
 enum class Place { ASKED, RINGING, JOINING, ON, LOST, GONE }
@@ -64,6 +65,8 @@ class Seat(val who: String, val name: String, val avatar: String?) {
     internal var line = WeakLine()
     /** Since when this phone tries to reach theirs. */
     internal var tried = 0L
+    /** Their connection did not say how it is: it is left alone until then. */
+    internal var askAfter = 0L
     var picture by mutableStateOf<Any?>(null)
     @Volatile internal var wire: Wire? = null
     /** Another phone of the call passes on between them and this one: its name; empty: they are reached straight. */
@@ -269,7 +272,8 @@ interface Wire {
     suspend fun answer(offer: String): String
     suspend fun accept(answer: String)
     fun add(x: Ice)
-    suspend fun health(): Health
+    /** Null when it does not say: an answer may never come while a connection closes. */
+    suspend fun health(): Health?
     fun share(people: Int, thrift: Boolean)
     /** The largest picture the other phone shows of this one is [px] on its longer side (0: as large as it comes). */
     fun fit(px: Int) {}
@@ -1137,7 +1141,10 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
                 delay(if (watched || c.atTable != null) 250 else 2_000) // nobody looks: the levels can wait, the connections are still watched
                 for (s in c.seats.toList()) { // somebody may be added while a connection is asked
                     val w = s.wire ?: continue
-                    val h = runCatching { w.health() }.getOrNull() ?: continue
+                    if (SystemClock.elapsedRealtime() < s.askAfter) continue
+                    // The clock waits for nobody for long: mending, the weak line and the way through somebody else hang on it, for all the others too.
+                    val h = runCatching { withTimeoutOrNull(ANSWER) { w.health() } }.getOrNull()
+                    if (h == null) { s.askAfter = SystemClock.elapsedRealtime() + LATER; continue }
                     s.level = s.level * 0.5f + h.level * 0.5f
                     s.weak = h.weak; s.poor = h.poor
                     if (s.place == Place.ON) h.small?.let { way(c, s, it, SystemClock.elapsedRealtime()) }
@@ -1179,7 +1186,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         s.wire?.close()
         s.device = device
         s.place = Place.JOINING
-        s.tried = SystemClock.elapsedRealtime()
+        s.tried = SystemClock.elapsedRealtime(); s.askAfter = 0
         s.told = ""; s.hid = 0; s.passed = false; s.straight = 0; s.view = 0; s.unseen = false // a new connection knows nothing of the one before
         r.many = c.many // before the connection is made: it decides which encoder it gets
         if (c.stage == Stage.CALLING) { c.stage = Stage.JOINING; outside.answered(c); watch(c) } // who was called has said so already
@@ -1322,6 +1329,9 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
     companion object {
         const val RING = 45_000L
         const val PATIENCE = 30_000L
+        /** So long a connection may think about how it is, and so long it is left alone when it did not say. */
+        const val ANSWER = 3_000L
+        const val LATER = 20_000L
         /** So long whoever left a group's call takes it to go on, until the others say so themselves. */
         private const val AFTER = 15_000L
         /** So long a call between two looks for a way before it asks for the small relay; [watch] and the answering phone give up after 30 seconds. */

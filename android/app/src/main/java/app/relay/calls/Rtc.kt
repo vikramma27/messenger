@@ -13,6 +13,7 @@ import app.relay.core.Turn
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.webrtc.AudioTrack
 import org.webrtc.Camera2Enumerator
 import org.webrtc.CameraVideoCapturer
@@ -150,7 +151,7 @@ class RtcStudio(private val app: Context, private val decoders: VideoDecoderFact
 
     /** For measuring: pictures come from the try-out instead of the camera, and what each connection says about itself. */
     internal fun feed(): org.webrtc.CapturerObserver { look.setEnabled(true); return film.capturerObserver }
-    internal suspend fun reports(): List<RTCStatsReport> = wires.toList().map { it.report() }
+    internal suspend fun reports(): List<RTCStatsReport> = wires.toList().mapNotNull { it.report() }
 
     private fun microphone(gone: Boolean) {
         if (closed || gone == missing) return
@@ -465,11 +466,12 @@ private class RtcWire(private val factory: PeerConnectionFactory, voice: AudioTr
         }
     }
 
-    suspend fun report(): RTCStatsReport = suspendCancellableCoroutine { k -> pc.getStats { if (k.isActive) k.resume(it) } }
+    /** Null when nothing comes: a connection that closes meanwhile never answers. */
+    suspend fun report(): RTCStatsReport? = if (closed) null else withTimeoutOrNull(3_000) { suspendCancellableCoroutine { k -> pc.getStats { if (k.isActive) k.resume(it) } } }
 
-    override suspend fun health(): Wire.Health {
+    override suspend fun health(): Wire.Health? {
         if (closed) return Wire.Health(0f, false)
-        val all = report().statsMap.values
+        val all = report()?.statsMap?.values ?: return null
         val sound = all.firstOrNull { it.type == "inbound-rtp" && it.members["kind"] == "audio" }?.members
         val t = System.currentTimeMillis()
         var reach: Reach? = null

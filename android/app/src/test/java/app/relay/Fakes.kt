@@ -63,7 +63,9 @@ class FakeWire(private val on: Wire.Events) : Wire {
     val got = java.util.concurrent.CopyOnWriteArrayList<String>()
     /** One more address is found at which this phone can be reached. */
     fun finds(what: String) = on.ice(Ice("0", 0, what))
-    override suspend fun health(): Wire.Health { if (Air.slow > 0) { Air.asked = true; kotlinx.coroutines.delay(Air.slow); Air.asked = false }; if (open && small == true && films) filmed = true; return Wire.Health(0.3f, weak, reach, small, passed, poor) }
+    /** It never says how it is, like a connection whose answer is lost while it closes. */
+    @Volatile var silent = false
+    override suspend fun health(): Wire.Health { if (silent) kotlinx.coroutines.awaitCancellation(); if (Air.slow > 0) { Air.asked = true; kotlinx.coroutines.delay(Air.slow); Air.asked = false }; if (open && small == true && films) filmed = true; return Wire.Health(0.3f, weak, reach, small, passed, poor) }
     override fun share(people: Int, thrift: Boolean) { shared = people to thrift }
     /** The size the other phone said it shows this one at; -1 until it says. */
     var fitted = -1

@@ -52,10 +52,12 @@ internal class Once(private val now: () -> Long = System::nanoTime, private val 
 
         override fun initEncode(s: VideoEncoder.Settings, callback: VideoEncoder.Callback): VideoCodecStatus {
             release()
-            if (s.width % 2 != 0 || s.height % 2 != 0) return VideoCodecStatus.ERR_SIZE
+            // The encoders know even sizes only, and a third of 1280 is 427: the last column or row is left out then, which nobody sees.
+            val w = s.width and 1.inv(); val h = s.height and 1.inv()
+            if (w == 0 || h == 0) return VideoCodecStatus.ERR_SIZE
             synchronized(gate) { to = callback }
             rate = s.startBitrate * 1000; pace = s.maxFramerate
-            layer = enter(this, info, s.width, s.height) ?: return VideoCodecStatus.FALLBACK_SOFTWARE
+            layer = enter(this, info, w, h) ?: return VideoCodecStatus.FALLBACK_SOFTWARE
             return VideoCodecStatus.OK
         }
 
@@ -183,7 +185,11 @@ internal class Once(private val now: () -> Long = System::nanoTime, private val 
             val said = runCatching {
                 val x = VideoEncoder.EncodeInfo(arrayOf(if (p.key) EncodedImage.FrameType.VideoFrameKey else EncodedImage.FrameType.VideoFrameDelta))
                 if (b.width == w && b.height == h) c.encode(f, x)
-                else { val small = VideoFrame(b.cropAndScale(0, 0, b.width, b.height, w, h), f.rotation, p.at); try { c.encode(small, x) } finally { small.release() } }
+                else {
+                    val near = b.width - w in 0..1 && b.height - h in 0..1 // cut, not squeezed: that costs nothing
+                    val small = VideoFrame(if (near) b.cropAndScale(0, 0, w, h, w, h) else b.cropAndScale(0, 0, b.width, b.height, w, h), f.rotation, p.at)
+                    try { c.encode(small, x) } finally { small.release() }
+                }
             }.getOrElse { Log.w("calls", "encoder: ${it.javaClass.simpleName}"); VideoCodecStatus.ERROR }
             when (said) {
                 VideoCodecStatus.OK -> Unit

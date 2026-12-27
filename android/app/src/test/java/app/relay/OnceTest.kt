@@ -47,13 +47,14 @@ class OnceTest {
         override fun getImplementationName() = "pretended"
     }
 
-    private class Look(private val w: Int, private val h: Int) : VideoFrame.Buffer {
+    private val cuts = CopyOnWriteArrayList<List<Int>>()
+    private inner class Look(private val w: Int, private val h: Int) : VideoFrame.Buffer {
         override fun getWidth() = w
         override fun getHeight() = h
         override fun toI420(): VideoFrame.I420Buffer? = null
         override fun retain() = Unit
         override fun release() = Unit
-        override fun cropAndScale(x: Int, y: Int, cw: Int, ch: Int, sw: Int, sh: Int): VideoFrame.Buffer = Look(sw, sh)
+        override fun cropAndScale(x: Int, y: Int, cw: Int, ch: Int, sw: Int, sh: Int): VideoFrame.Buffer { cuts += listOf(x, y, cw, ch, sw, sh); return Look(sw, sh) }
     }
 
     private val chips = CopyOnWriteArrayList<Chip>()
@@ -77,9 +78,9 @@ class OnceTest {
 
     private var clock = 1_000_000_000L
     /** The camera gives [n] pictures, 33 ms apart; each connection gets each of them, a little apart from the others. */
-    private fun film(lines: List<Line>, n: Int, real: Long = 2) = repeat(n) {
+    private fun film(lines: List<Line>, n: Int, real: Long = 2, w: Int = 1280, h: Int = 720) = repeat(n) {
         clock += 33_333_333
-        lines.forEachIndexed { i, l -> val f = VideoFrame(Look(1280, 720), 90, clock + i * 1_000); l.take(f); f.release() }
+        lines.forEachIndexed { i, l -> val f = VideoFrame(Look(w, h), 90, clock + i * 1_000); l.take(f); f.release() }
         Thread.sleep(real)
     }
     private fun wait(what: String, ok: () -> Boolean) { val end = System.currentTimeMillis() + 10_000; while (!ok()) { check(System.currentTimeMillis() < end) { "timed out: $what" }; Thread.sleep(5) } }
@@ -142,6 +143,25 @@ class OnceTest {
         assertEquals(3, chips.size); assertEquals(3, once.running)
         assertEquals(setOf(1280 to 720, 320 to 180), chips.map { it.size }.toSet())
         assertTrue((large + small + other).all { it.whole })
+    }
+
+    /** A picture of 1280 made three times smaller is 427 wide, one and a half times 853: the encoders know even sizes only. One column is cut off, nothing is squeezed, and it is still encoded once for all. */
+    @Test fun anOddSizeIsEncodedOnceToo() {
+        for ((w, even) in listOf(427 to 426, 853 to 852)) {
+            chips.clear(); cuts.clear()
+            val h = if (w == 427) 240 else 480
+            val lines = List(7) { Line(w, h) }
+            assertTrue("it is not refused: ${lines.map { it.began }}", lines.all { it.began == VideoCodecStatus.OK })
+            film(lines, 20, 8, w, h)
+            wait("all have all") { lines.all { it.got.size == 20 } }
+            assertEquals("one encoder", 1, chips.size); assertEquals(even to h, chips[0].size); assertTrue(lines.all { it.whole })
+            assertEquals("cut, not squeezed", setOf(listOf(0, 0, even, h, even, h)), cuts.toSet())
+            lines.forEach { it.e.release() }
+        }
+        val both = List(2) { Line(641, 361) }; cuts.clear()
+        film(both, 5, 8) // a camera picture of another size is made smaller as a whole
+        wait("they have all") { both.all { it.got.size == 5 } }
+        assertEquals(setOf(listOf(0, 0, 1280, 720, 640, 360)), cuts.toSet())
     }
 
     /** Settings change by leaving and coming back at once: the encoder stays. When the last one is gone it is given back. */
