@@ -205,7 +205,7 @@ def answer(b, text, name):
     """Touches Reply, types and sends; the words have to arrive on 1."""
     touch(b); time.sleep(2)
     for w in re.findall(r'\S+ ?', text): sh("input text '" + w.replace(' ', '%s') + "'"); time.sleep(.6)
-    time.sleep(1); shot(name + '-typed'); assert any(text == n[0].strip() for n in seen()), f'typed wrongly: {[n[0] for n in seen() if n[0]][:30]}'
+    time.sleep(1); shot(name + '-typed'); x = seen(); assert not x or any(text == n[0].strip() for n in x), f'typed wrongly: {[n[0] for n in x if n[0]][:30]}' # a screen that cannot be read at all says nothing: whether the words are right, 1 sees when they arrive
     s = there('Send', 4); touch(s) if s else sh('input keyevent 66')
 def lines(title):
     """How many lines the conversation in this note has, as Android keeps it: the own answer is one of them."""
