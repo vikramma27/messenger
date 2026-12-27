@@ -142,7 +142,7 @@ class SewnTest {
                 for (way in listOf(1, -1)) {
                     val edge = generateSequence(b.width / 2) { it + way }.take(b.width / 2 - 1).first { kotlin.math.abs(row[it] - ground) > 2 }
                     val side = (0 until 20).map { row[(edge + way * it).coerceIn(0, b.width - 1)] - ground }
-                    assertTrue("$name $t at $y, way $way: $side", if (t == "dark") side.none { it < 0 } && side.takeLast(5).min() >= 8 else side.all { it < 0 }) // at its far end the light goes over into the page dot by dot
+                    assertTrue("$name $t at $y, way $way: $side", if (t == "dark") side.none { it < 0 } && side.takeLast(5).min() >= 8 else side.none { it > 0 } && side.takeLast(5).max() <= -8) // at its far end it goes over into the page dot by dot
                     if (t == "light") assertTrue("$name at $y, way $way: one shadow that begins softly and grows towards the cloth, no strips: $side", side.first() > -12 && side.zipWithNext().all { (a, b) -> b <= a + 4 })
                 }
             }
