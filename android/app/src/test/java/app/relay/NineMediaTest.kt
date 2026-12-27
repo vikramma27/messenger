@@ -279,11 +279,20 @@ class NineMediaTest {
 
     // ---- A9, A10: drawing, stickers
 
-    private fun line(vararg p: Offset) { rule.onNode(hasContentDescription("Drawing sheet")).performTouchInput { fun at(o: Offset) = Offset(width * o.x, height * o.y); down(at(p[0])); for (i in 1 until p.size) { val a = at(p[i - 1]); val b = at(p[i]); for (k in 1..6) moveTo(a + (b - a) * (k / 6f)) }; up() }; rule.waitForIdle() }
+    /** A line on the sheet through these points, given as shares of its sides. */
+    private fun line(p: List<Offset>) {
+        rule.onNode(hasContentDescription("Drawing sheet")).performTouchInput {
+            val all = p.map { Offset(width * it.x, height * it.y) }
+            down(all[0])
+            all.zipWithNext().forEach { (a, b) -> for (k in 1..6) moveTo(a + (b - a) * (k / 6f)) }
+            up()
+        }
+        rule.waitForIdle()
+    }
     private fun drawLooks() {
-        go(Page.Sketch(contact.id)); rule.see("Draw with a finger"); line(Offset(0.15f, 0.7f), Offset(0.35f, 0.4f), Offset(0.55f, 0.65f), Offset(0.85f, 0.3f))
+        go(Page.Sketch(contact.id)); rule.see("Draw with a finger"); line(listOf(Offset(0.15f, 0.7f), Offset(0.35f, 0.4f), Offset(0.55f, 0.65f), Offset(0.85f, 0.3f)))
         val spools = rule.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)).fetchSemanticsNodes(false).map { it.config[SemanticsProperties.ContentDescription].first() }
-        println("DRAW: $spools"); rule.tap(spools[4]); line(Offset(0.2f, 0.85f), Offset(0.5f, 0.8f), Offset(0.8f, 0.86f)); rule.tap(spools[5]); look("draw", "Send as sticker", "Send as picture")
+        println("DRAW: $spools"); rule.tap(spools[4]); line(listOf(Offset(0.2f, 0.85f), Offset(0.5f, 0.8f), Offset(0.8f, 0.86f))); rule.tap(spools[5]); look("draw", "Send as sticker", "Send as picture")
         rule.tap(spools[0]); theme(Theme.DARK); rule.shot("nine-draw$size-first-dark")
     }
     @Test @Config(qualifiers = USUAL) fun coloursAreSpools() = drawLooks()
@@ -374,7 +383,7 @@ class NineMediaTest {
         rule.mainClock.advanceTimeBy(170); captured("nine-list-done-half-light"); rule.mainClock.autoAdvance = true; rule.waitForIdle(); rule.see("8 of 8"); rule.shot("nine-list-done-moved-light")
     }
     @Test @Config(qualifiers = USUAL) fun drawingAndThePlaceComeToRest() = onAMap {
-        moving(); go(Page.Sketch(contact.id)); rule.see("Draw with a finger"); line(Offset(0.2f, 0.3f), Offset(0.8f, 0.6f)); rule.waitForIdle()
+        moving(); go(Page.Sketch(contact.id)); rule.see("Draw with a finger"); line(listOf(Offset(0.2f, 0.3f), Offset(0.8f, 0.6f))); rule.waitForIdle()
         go(Page.PickPlace(contact.id)); rule.see("Send this point"); rule.write("Name it, like", "Boat house"); rule.waitForIdle(); go(Page.Reminders); rule.waitForIdle()
     }
 }
