@@ -481,17 +481,23 @@ def attach_more():
         take('media-drawing', 'Send as sticker'); tap('Send as sticker'); time.sleep(3); take('media-drawing-sent', 'Sticker')
     do('media-drawing media-drawing-sent', drawing)
 
+    def looks():
+        """Two more pages without a place in the list: the stickers and the camera."""
+        for way in ('Sticker', 'Camera'):
+            attach(way); time.sleep(2); shot('media-' + way.lower() + '-page'); back(); time.sleep(1)
+    do('', looks)
+
     def card():
         attach('Contact'); take('media-contact-card', 'Type it in')
     do('media-contact-card', card)
 
     def poll():
-        attach('Poll'); write('Question', 'Where on Sunday?'); hide(); tap('Choice 1'); sh("input text 'The%shills'"); hide(); tap('Choice 2'); sh("input text 'The%slake'"); hide()
+        attach('Poll'); write('Question', 'Where on Sunday?'); hide(); tap('Choice 1'); sh("input text 'The%shills'"); hide(); tap('Choice 2'); sh("input text 'The%slake'"); time.sleep(1); shot('media-poll-keys'); hide(); shot('media-poll-form')
         press('Send'); time.sleep(3); take('media-poll', 'Where on Sunday?')
     do('media-poll', poll)
 
     def event():
-        attach('Event'); write('What is it?', 'Picnic by the lake'); hide(); press('Send to the chat'); time.sleep(3); take('media-event', 'Picnic by the lake')
+        attach('Event'); write('What is it?', 'Picnic by the lake'); hide(); shot('media-event-form'); press('Send to the chat'); time.sleep(3); take('media-event', 'Picnic by the lake')
     do('media-event', event)
 
     def shopping():
