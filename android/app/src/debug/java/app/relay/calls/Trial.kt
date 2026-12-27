@@ -38,6 +38,9 @@ import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReferenceArray
 import kotlin.math.sin
 
+/** At which pitch each of three clients speaks, in hertz. */
+private val PITCHES = listOf(500, 820, 1240)
+
 /**
  * Only in the second app for the try-outs: one phone of a call of [people] in this process, with real connections, real encoders and real
  * sealing; the other people are only the far ends of its lines. It measures what one phone has to do in such a call.
@@ -127,8 +130,6 @@ class Trial : BroadcastReceiver() {
      * Three real clients. The first two never hear each other's addresses; both reach the third, which passes on, with the part and the data
      * lines the app has. It says how long they took, whether their voices came, and what kinds of packets the third one saw.
      */
-    private val PITCHES = listOf(500, 820, 1240)
-
     /** What arrives of a voice, measured at the pitches of all three: in tenths of a second, so that they are told apart by far. */
     private class Ear {
         private val part = DoubleArray(4_800); private var n = 0
