@@ -63,12 +63,12 @@ class OnceTest {
     private val once = Once { Chip(slow) { broken }.also { chips += it } }
 
     /** One connection: what it takes for its encoder, and what it gets from it. */
-    private inner class Line(w: Int = 640, h: Int = 360, rate: Int = 500, codec: String = "H264") {
+    private inner class Line(w: Int = 640, h: Int = 360, rate: Int = 500, codec: String = "H264", val slow: () -> Unit = {}) {
         val got = CopyOnWriteArrayList<Got>()
         val e = once.encoder(VideoCodecInfo(codec, emptyMap(), emptyList()))
         private var asks = true
         val began = e.initEncode(VideoEncoder.Settings(1, w, h, rate, 30, 1, false, VideoEncoder.Capabilities(false))) { i, _ ->
-            val b = i.buffer.duplicate(); got += Got(b.getInt(0), b.getInt(4), i.frameType == EncodedImage.FrameType.VideoFrameKey, i.captureTimeNs)
+            val b = i.buffer.duplicate(); got += Got(b.getInt(0), b.getInt(4), i.frameType == EncodedImage.FrameType.VideoFrameKey, i.captureTimeNs); slow()
         }
         fun lost() { asks = true }
         fun take(f: VideoFrame): VideoCodecStatus = e.encode(f, VideoEncoder.EncodeInfo(arrayOf(if (asks) EncodedImage.FrameType.VideoFrameKey else EncodedImage.FrameType.VideoFrameDelta))).also { asks = false }
@@ -162,6 +162,22 @@ class OnceTest {
         film(both, 5, 8) // a camera picture of another size is made smaller as a whole
         wait("they have all") { both.all { it.got.size == 5 } }
         assertEquals(setOf(listOf(0, 0, 1280, 720, 640, 360)), cuts.toSet())
+    }
+
+    /** One connection stands still while it takes its picture, and others close at that moment: they wait for nobody else. Only its own closing waits until the picture is taken. */
+    @Test fun whoLeavesWaitsForNobodyElse() {
+        val inside = java.util.concurrent.CountDownLatch(1); val go = java.util.concurrent.CountDownLatch(1)
+        val still = Line(slow = { inside.countDown(); go.await(20, java.util.concurrent.TimeUnit.SECONDS) }); val others = List(3) { Line() }
+        film(listOf(still) + others, 1) // who asks first is served by the thread of the encoder
+        assertTrue("it stands in its picture", inside.await(10, java.util.concurrent.TimeUnit.SECONDS))
+        val left = java.util.concurrent.CountDownLatch(3)
+        others.forEach { l -> Thread { l.e.release(); left.countDown() }.start() }
+        assertTrue("the others are gone at once", left.await(3, java.util.concurrent.TimeUnit.SECONDS))
+        val own = java.util.concurrent.CountDownLatch(1); Thread { still.e.release(); own.countDown() }.start()
+        assertFalse("its own closing waits", own.await(300, java.util.concurrent.TimeUnit.MILLISECONDS))
+        go.countDown()
+        assertTrue("and goes on afterwards", own.await(3, java.util.concurrent.TimeUnit.SECONDS))
+        wait("the encoder is given back") { once.running == 0 && chips.all { it.gone } }
     }
 
     /** Settings change by leaving and coming back at once: the encoder stays. When the last one is gone it is given back. */

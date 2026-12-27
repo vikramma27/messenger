@@ -113,6 +113,7 @@ A list from an earlier project (26 December 2026). What other lists cover alread
 | One line is much slower than the others | the rate follows it down to half of the best, not further | new | `OnceTest.theRateFollowsTheSlowerLineButNotBelowHalf` |
 | People come and go while it films | everybody gets pictures they can read, and there is no second encoder left over | new | `OnceTest.peopleComeAndGoWhileItFilms` |
 | The picture comes out with an odd size (a third of 1280 is 427, with 3 people 853) | the last column or row is cut off, nothing is squeezed, and it is still encoded once for all | wrong: with 3, 8 and more people each connection got an encoder of its own again | `OnceTest.anOddSizeIsEncodedOnceToo`; trial:see |
+| One connection stands still while it takes its picture, and others close at that moment | the others close at once; the encoder is given back when the last one is gone | new | `OnceTest.whoLeavesWaitsForNobodyElse` |
 | A connection never says how it is, because its answer is lost while it closes | after three seconds the clock of the call goes on and asks that one again later; the others are looked after as before | wrong: everything the clock does stood still for all | `ManyTest.aLineThatNeverAnswersHoldsNothingUp` |
 | Heat and battery in a long call of many | less work than an encoder for each | better possible | PHONE: a virtual phone has neither a chip for pictures nor a battery |
 
