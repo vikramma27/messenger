@@ -5,6 +5,9 @@ import android.app.NotificationManager
 import android.app.RemoteInput
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.view.View
@@ -302,17 +305,17 @@ class NotifyLevelsTest {
 
     /** Android fits a picture whole into the notification: of a page twenty times as tall as wide a thin strip was left. Its upper part goes there now; a usual photo goes whole. */
     @Test fun ofAVeryTallPictureTheUpperPartShows() {
-        fun jpeg(w: Int, h: Int) = java.io.ByteArrayOutputStream().also { o -> Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { b -> android.graphics.Canvas(b).apply { drawColor(android.graphics.Color.BLUE); clipRect(0, 0, w, h / 10); drawColor(android.graphics.Color.RED) } }.compress(Bitmap.CompressFormat.JPEG, 90, o) }.toByteArray()
+        fun jpeg(w: Int, h: Int) = java.io.ByteArrayOutputStream().also { o -> Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { b -> Canvas(b).apply { drawColor(Color.BLUE); clipRect(0, 0, w, h / 10); drawColor(Color.RED) } }.compress(Bitmap.CompressFormat.JPEG, 90, o) }.toByteArray()
         fun arrive(guid: String, w: Int, h: Int): Bitmap {
             val m = Message(guid = guid, chat = b.id, sender = b.id, mine = false, at = e.now(), read = false); val before = shown(b.id)?.let { NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(it)!!.messages.last().dataUri }
             rule.work { e.tx { add(m); add(FileRow(message = guid, kind = FileKind.IMAGE, mime = "image/jpeg", size = 900, key = "k", thumb = jpeg(w, h))) } }; e.events.tryEmit(Event.Incoming(m, false))
             fun uri() = shown(b.id)?.let { NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(it)!!.messages.last().dataUri }
             waitFor("the picture of $guid") { uri().let { it != null && it != before } }
-            return app.contentResolver.openInputStream(uri()!!)!!.use { android.graphics.BitmapFactory.decodeStream(it) }
+            return app.contentResolver.openInputStream(uri()!!)!!.use { BitmapFactory.decodeStream(it) }
         }
         val tall = arrive("page", 60, 1200)
         assertTrue("a shape that can be seen: ${tall.width} x ${tall.height}", tall.height <= tall.width * 3 / 2 && tall.width >= 30)
-        assertTrue("its upper part", android.graphics.Color.red(tall.getPixel(tall.width / 2, tall.height / 2)) > 200)
+        assertTrue("its upper part", Color.red(tall.getPixel(tall.width / 2, tall.height / 2)) > 200)
         val usual = arrive("photo", 90, 200); assertEquals("a usual photo goes whole", 90 to 200, usual.width to usual.height)
     }
 
