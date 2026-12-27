@@ -120,8 +120,8 @@ def rows(*steps):
 
 def heads(word, then):
     def f(name):
-        ring(name); b = there(word, 10); shot('own-' + name.replace(' ', '-')); assert b, f'{word} does not come down: {[n[0] for n in seen() if n[0]][:30]}'
-        time.sleep(15); assert there(word, 4), 'it went away while it was still ringing'; assert rings(), 'it does not ring any more'
+        ring(name); t = time.time(); b = there(word, 10); shot('own-' + name.replace(' ', '-')); assert b, f'{word} does not come down: {[n[0] for n in seen() if n[0]][:30]}'
+        time.sleep(max(0, 15 - (time.time() - t))); assert there(word, 4), 'it went away while it was still ringing'; assert rings(), 'it does not ring any more'
         press(word, then, name)
     return f
 def drawn(word, then):
@@ -184,6 +184,11 @@ def hold(name):
     ring(name); panel(); press('Answer', talks, 'it runs'); panel(False); until('the clock runs', counts); adb('emu', 'gsm', 'call', '5550100')
     try:
         until('the phone itself rings', lambda: 'mCallState=1' in sh('dumpsys telephony.registry'), 20); time.sleep(2); sh('input keyevent 5')
+        taken = lambda: 'mCallState=1' not in sh('dumpsys telephony.registry')
+        end = time.time() + 6
+        while not taken() and time.time() < end: time.sleep(.5)
+        if not taken(): # the key was lost: then with the finger, on the note of the phone itself
+            b = next((x[3] for x in seen() if bare(x[0]).lower() == 'answer'), None); print('   the key did not take it: touched', b, flush=True); b and touch(b); until('the ordinary call is taken', taken, 10)
         until('the note says that it waits', lambda: 'On hold' in note() and not counts(), 25); time.sleep(3); sh('input keyevent 3'); time.sleep(1.5); panel(); shot('own-on-hold'); panel(False)
     finally: adb('emu', 'gsm', 'cancel', '5550100', ok=False); time.sleep(4)
     if 'On hold' in note(): e2e.callpage(A); shot('own-on-hold-page'); tap('Back to this call')
