@@ -204,6 +204,38 @@ fun EditGroupPage(chat: String) {
     }
 }
 
+/** It has just been hung up, and swings until it rests; each new [again] hangs it up once more. */
+@Composable
+internal fun rememberSwing(again: Any): androidx.compose.animation.core.Animatable<Float, androidx.compose.animation.core.AnimationVector1D> {
+    val still = Ui.still
+    val swing = remember { androidx.compose.animation.core.Animatable(if (still) 0f else -5f) }
+    androidx.compose.runtime.LaunchedEffect(again) { if (!still) { swing.snapTo(-5f); swing.animateTo(0f, androidx.compose.animation.core.spring(0.22f, 60f)) } }
+    return swing
+}
+
+/** A paper tag on a string, on the cloth of the person it belongs to. [turned]: from its front, 0, to its back, 1. */
+@Composable
+internal fun HungTag(swing: () -> Float, turned: () -> Float = { 0f }, back: (@Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit)? = null, front: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    val over by remember { androidx.compose.runtime.derivedStateOf { turned() >= 0.5f } }
+    Box(Modifier.fillMaxWidth().cloth(Ui.dye.cloth).padding(bottom = 32.dp), Alignment.TopCenter) {
+        Column(Modifier.graphicsLayer {
+            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f); rotationZ = swing()
+            val t = turned(); rotationY = if (t < 0.5f) 180f * t else 180f * t - 180f; cameraDistance = 18f
+        }, horizontalAlignment = Alignment.CenterHorizontally) {
+            val paper = Ui.c.surface; val hole = Ui.dye.cloth
+            androidx.compose.foundation.Canvas(Modifier.size(300.dp, 76.dp)) {
+                cord(androidx.compose.ui.graphics.Path().apply { moveTo(center.x - 9.dp.toPx(), 0f); quadraticTo(center.x - 7.dp.toPx(), 40.dp.toPx(), center.x, 64.dp.toPx()) }, androidx.compose.ui.graphics.Color(0xFFF8F6F1), 4.dp.toPx(), false)
+                // The top of the tag, with its corners cut and a hole for the string.
+                val y = 46.dp.toPx(); val cut = 26.dp.toPx()
+                drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(0f, size.height); lineTo(0f, y + cut); lineTo(cut, y); lineTo(size.width - cut, y); lineTo(size.width, y + cut); lineTo(size.width, size.height); close() }, paper)
+                drawCircle(hole, 7.dp.toPx(), androidx.compose.ui.geometry.Offset(center.x, 64.dp.toPx()))
+                cord(androidx.compose.ui.graphics.Path().apply { moveTo(center.x, 64.dp.toPx()); quadraticTo(center.x + 8.dp.toPx(), 40.dp.toPx(), center.x + 9.dp.toPx(), 0f) }, androidx.compose.ui.graphics.Color(0xFFF8F6F1), 4.dp.toPx(), false)
+            }
+            Column(Modifier.width(300.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(bottomStart = 26.dp, bottomEnd = 26.dp)).background(Ui.c.surface).padding(start = 20.dp, end = 20.dp, bottom = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) { if (over && back != null) back() else front() }
+        }
+    }
+}
+
 /** A code that connects one person: a tag on a string. Made fresh each time, so that an old picture of it is worthless. */
 @Composable
 fun InvitePage() {
@@ -215,9 +247,7 @@ fun InvitePage() {
     val me by a.engine.me.collectAsStateWithLifecycle()
     val code by produceState<Invite?>(null, again) { value = null; error = null; try { value = a.engine.account.friendCode(false) } catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (x: Exception) { error = explain(x) } }
     val x = code
-    val still = Ui.still
-    val swing = remember { androidx.compose.animation.core.Animatable(if (still) 0f else -5f) }
-    androidx.compose.runtime.LaunchedEffect(again) { if (!still) { swing.snapTo(-5f); swing.animateTo(0f, androidx.compose.animation.core.spring(0.22f, 60f)) } }
+    val swing = rememberSwing(again)
     Private()
     // On a low screen, or with large letters, what is done with the code stays below the page: it lay under the edge, and nothing said that there was more.
     val near = androidx.compose.ui.platform.LocalDensity.current
@@ -233,27 +263,14 @@ fun InvitePage() {
     Dyed(me?.id.orEmpty()) { Column(Modifier.fillMaxSize()) {
         TopBar("Your invitation", { nav.back() }) { IconBtn(R.drawable.ic_qr_code_scanner, "Scan a code") { nav.go(Page.Scan(Scan.INVITE)) } }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).then(if (low) Modifier else Modifier.safeBottom()), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.fillMaxWidth().cloth(Ui.dye.cloth).padding(bottom = 32.dp), Alignment.TopCenter) {
-                Column(Modifier.graphicsLayer { transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f); rotationZ = swing.value }, horizontalAlignment = Alignment.CenterHorizontally) {
-                    val paper = Ui.c.surface; val hole = Ui.dye.cloth
-                    androidx.compose.foundation.Canvas(Modifier.size(300.dp, 76.dp)) {
-                        cord(androidx.compose.ui.graphics.Path().apply { moveTo(center.x - 9.dp.toPx(), 0f); quadraticTo(center.x - 7.dp.toPx(), 40.dp.toPx(), center.x, 64.dp.toPx()) }, androidx.compose.ui.graphics.Color(0xFFF8F6F1), 4.dp.toPx(), false)
-                        // The top of the tag, with its corners cut and a hole for the string.
-                        val y = 46.dp.toPx(); val cut = 26.dp.toPx()
-                        drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(0f, size.height); lineTo(0f, y + cut); lineTo(cut, y); lineTo(size.width - cut, y); lineTo(size.width, y + cut); lineTo(size.width, size.height); close() }, paper)
-                        drawCircle(hole, 7.dp.toPx(), androidx.compose.ui.geometry.Offset(center.x, 64.dp.toPx()))
-                        cord(androidx.compose.ui.graphics.Path().apply { moveTo(center.x, 64.dp.toPx()); quadraticTo(center.x + 8.dp.toPx(), 40.dp.toPx(), center.x + 9.dp.toPx(), 0f) }, androidx.compose.ui.graphics.Color(0xFFF8F6F1), 4.dp.toPx(), false)
-                    }
-                    Column(Modifier.width(300.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(bottomStart = 26.dp, bottomEnd = 26.dp)).background(Ui.c.surface).padding(start = 20.dp, end = 20.dp, bottom = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(Modifier.size(side).semantics { if (x != null) contentDescription = "Invitation code from ${me?.name}" }, Alignment.Center) {
-                            if (x != null) Qr(x.link(BuildConfig.SCHEME), Modifier.fillMaxSize(), "Invitation code")
-                            else if (error != null) Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) { Say(error!!, Type.body, align = TextAlign.Center); Button("Try again", kind = Btn.TONAL, small = true) { again++ } }
-                            else Spinner(36.dp)
-                        }
-                        Row(Modifier.fillMaxWidth().padding(top = 16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                            me?.let { m -> Avatar(m.id, m.name, m.picture, 44.dp); Column(Modifier.weight(1f)) { Say(m.name, Type.titleSmall, lines = 1); Say("@${m.handle}", Type.bodySmall, color = Ui.c.text2, lines = 1) } }
-                        }
-                    }
+            HungTag({ swing.value }) {
+                Box(Modifier.size(side).semantics { if (x != null) contentDescription = "Invitation code from ${me?.name}" }, Alignment.Center) {
+                    if (x != null) Qr(x.link(BuildConfig.SCHEME), Modifier.fillMaxSize(), "Invitation code")
+                    else if (error != null) Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) { Say(error!!, Type.body, align = TextAlign.Center); Button("Try again", kind = Btn.TONAL, small = true) { again++ } }
+                    else Spinner(36.dp)
+                }
+                Row(Modifier.fillMaxWidth().padding(top = 16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                    me?.let { m -> Avatar(m.id, m.name, m.picture, 44.dp); Column(Modifier.weight(1f)) { Say(m.name, Type.titleSmall, lines = 1); Say("@${m.handle}", Type.bodySmall, color = Ui.c.text2, lines = 1) } }
                 }
             }
             Column(Modifier.widthIn(max = 480.dp).padding(horizontal = 24.dp, vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {

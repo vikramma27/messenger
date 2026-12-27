@@ -13,12 +13,13 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -128,15 +129,32 @@ private fun LinkPage(onClose: () -> Unit) {
             if (who == null) { code = null; bad = "The code was not used in five minutes, so it no longer works." }
         } catch (x: CancellationException) { throw x } catch (x: Exception) { code = null; bad = explain(x) }
     }
-    Column(Modifier.fillMaxSize()) {
-        TopBar("Link a device", { if (!busy) stop() })
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(24.dp).safeBottom(), Arrangement.spacedBy(20.dp), Alignment.CenterHorizontally) {
-            val c = code; val n = who
-            when {
-                bad != null -> { Say(bad!!, Type.body, align = TextAlign.Center); Button("Show a new code") { turn++ } }
-                n != null && c != null -> {
-                    Say("Does “${n.name}” show the same digits?", Type.title, align = TextAlign.Center)
-                    Say(n.check.chunked(3).joinToString(" "), Type.number, Modifier.padding(vertical = 12.dp), align = TextAlign.Center)
+    // The code hangs on a tag, like an invitation. Once the new phone has read it, the tag turns over, and on its back stand the digits to compare.
+    val swing = rememberSwing(turn); val still = Ui.still
+    val turned = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(who != null) { val to = if (who != null) 1f else 0f; if (still) turned.snapTo(to) else if (turned.value != to) turned.animateTo(to, androidx.compose.animation.core.tween(420, easing = Film.glide)) }
+    val near = androidx.compose.ui.platform.LocalDensity.current
+    val low = with(near) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp() / fontScale.coerceIn(1f, 1.35f) } < 780.dp
+    val side = if (low) 200.dp else 248.dp
+    val c = code; val n = who
+    Dyed(me?.id.orEmpty()) { Column(Modifier.fillMaxSize()) {
+        TopBar("Link a device", { if (!busy) stop() }, soft = false)
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).safeBottom(), horizontalAlignment = Alignment.CenterHorizontally) {
+            HungTag({ swing.value }, { turned.value }, back = {
+                Column(Modifier.fillMaxWidth().heightIn(min = 132.dp).padding(top = 4.dp), Arrangement.spacedBy(12.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+                    if (n != null) { Say("Does “${n.name}” show the same digits?", Type.titleSmall, align = TextAlign.Center); Whole(n.check.chunked(3).joinToString(" "), Type.number, color = Ui.c.text) }
+                }
+            }) {
+                Box(Modifier.heightIn(min = side).widthIn(min = side), Alignment.Center) {
+                    when {
+                        bad != null -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) { Say(bad!!, Type.body, align = TextAlign.Center); Button("Show a new code", kind = Btn.TONAL, small = true) { turn++ } }
+                        c != null -> Qr(c.text(BuildConfig.SCHEME), Modifier.size(side), "Code for linking a device")
+                        else -> Spinner(36.dp)
+                    }
+                }
+            }
+            Column(Modifier.widthIn(max = 480.dp).fillMaxWidth().padding(horizontal = 24.dp, vertical = 20.dp), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
+                if (n != null && c != null) {
                     Say("If the digits differ, somebody else read your code. Tap “Stop”.", Type.bodySmall, color = Ui.c.text2, align = TextAlign.Center)
                     Card(out = 0.dp) { Toggle("Copy my chats", "Chats appear on the new device at once. Photos and files follow in the background while this phone is online.", history, enabled = !busy) { history = it } }
                     if (busy) Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { Spinner(); Say("Copying. Keep both apps open.", Type.body) }
@@ -144,16 +162,13 @@ private fun LinkPage(onClose: () -> Unit) {
                         Button("Stop", Modifier.weight(1f), Btn.TONAL) { stop() }
                         Button("They match", Modifier.weight(1f)) { busy = true; a.run({ a.say(if (history) "“${n.name}” is linked. Keep this phone online while it gets the photos and files." else "“${n.name}” is linked"); me?.let { nav.met = Met(it.id, n.check, it.name, n.name, it.picture) }; onClose() }) { try { engine.account.admit(c, n, history) } finally { busy = false } } }
                     }
-                }
-                c != null -> {
-                    Qr(c.text(BuildConfig.SCHEME), Modifier.widthIn(max = 300.dp).fillMaxWidth().aspectRatio(1f), "Code for linking a device")
+                } else if (bad == null) {
                     Say("On the new device, open the app, choose “Link to my other phone” and point its camera at this code.", Type.body, align = TextAlign.Center)
                     Say("Show it to nobody. It works once, for five minutes.", Type.bodySmall, color = Ui.c.text2, align = TextAlign.Center)
                 }
-                else -> Box(Modifier.fillMaxWidth().height(300.dp), Alignment.Center) { Spinner() }
             }
         }
-    }
+    } }
 }
 
 // ---- backup
