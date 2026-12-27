@@ -30,6 +30,7 @@ import app.relay.ui.Talk
 import app.relay.ui.Walls
 import app.relay.work.Attics
 import app.relay.work.Backups
+import app.relay.work.Copies
 import app.relay.work.Delivery
 import app.relay.work.Pusher
 import app.relay.work.RtcCables
@@ -124,8 +125,8 @@ open class Graph(val app: Application) {
     /** Google's wake-up signal; tests put a stand-in here. */
     open val pusher: Pusher by lazy { googlePush(app) }
     val delivery by lazy { Delivery(this) }
-    /** The copy in the person's own Google Drive; tests put a folder here. */
-    open val attics by lazy { Attics(app, googleGrant(app)) }
+    /** The copy in the person's own cloud; tests put a folder here. */
+    open val attics by lazy { Attics(app, googleGrant(app), secrets) }
     /** How many bytes recordings of calls take. They lie outside the files of the chats: the page about room only counts them. */
     @Volatile var recorded: suspend () -> Long = { 0L }
 
@@ -163,6 +164,8 @@ open class Graph(val app: Application) {
                 return@launch
             }
             lock.begin(e)
+            attics.place = { e.settings.value.atticPlace }
+            if (e.settings.value.atticPlace.isEmpty()) attics.clean()
             e.attic.shelf = { attics.shelf }
             state.value = State.Open(e)
             launch(Dispatchers.Main) { run(e) }
@@ -211,6 +214,7 @@ open class Graph(val app: Application) {
             }
         }
         scope.launch { combine(e.me, e.settings) { me, s -> me != null && s.attic }.distinctUntilChanged().collect { Attics.plan(app, it) } }
+        Copies.start(app, e, scope)
         scope.launch { runCatching { if (e.me.value != null) Backups.warn(app, e) } } // the daily job may not have run for days
         // Android drops an app's alarms when it is stopped by force, and a backup or a linked phone brings reminders that never had one here.
         scope.launch { e.me.map { it != null }.distinctUntilChanged().collect { if (it) Timers.plan(app, e) } }

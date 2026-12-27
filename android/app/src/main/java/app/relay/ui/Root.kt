@@ -263,7 +263,7 @@ private fun Shown(stack: MutableList<NavKey>, nav: Nav, home: @Composable () -> 
 @Composable
 private fun pages(home: @Composable () -> Unit): (NavKey) -> androidx.navigation3.runtime.NavEntry<NavKey> = remember(home) { entryProvider<NavKey> {
             entry<Page.Home> { home() }
-            entry<Page.Talk> { Conversation(it.chat, it.jump, write = it.write, find = it.find) }
+            entry<Page.Talk> { Conversation(it.chat, it.jump, write = it.write, find = it.find, reply = it.reply) }
             entry<Page.Info> { ChatInfo(it.chat) }
             entry<Page.Members> { MembersPage(it.chat) }
             entry<Page.Gallery> { GalleryPage(it.chat) }

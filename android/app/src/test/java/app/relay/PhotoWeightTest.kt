@@ -27,6 +27,10 @@ import app.relay.core.befriend
 import app.relay.core.join
 import app.relay.core.until
 import app.relay.ui.Attach
+import app.relay.ui.CLOSE
+import app.relay.ui.decode
+import app.relay.ui.inOnePiece
+import app.relay.ui.onePiece
 import app.relay.work.ShareProvider
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -96,13 +100,27 @@ class PhotoWeightTest {
         assertEquals("the same in HD", 4000 to 3000, Attach.fit(4000, 3000, 4096, 1440))
         assertEquals("a small one stays as it is", 640 to 480, Attach.fit(640, 480, 2048, 1080))
         assertEquals("a page of the screen keeps every dot", 1080 to 2340, Attach.fit(1080, 2340, 2048, 1080))
-        assertEquals("a long page stays readable", 1080 to 12_000, Attach.fit(1080, 12_000, 2048, 1080))
+        assertEquals("a page of three screens keeps every dot", 1080 to 7_000, Attach.fit(1080, 7_000, 2048, 1080))
+        assertEquals("a long page stays readable", 983 to 8_192, Attach.fit(1080, 9_000, 2048, 1080))
         for ((w, h) in listOf(1080 to 40_000, 12_000 to 9_000, 65_000 to 400, 400 to 65_000, 30_000 to 30_000, 1 to 65_000, 16_000 to 2_500)) for ((side, least) in listOf(2048 to 1080, 4096 to 1440)) {
             val (x, y) = Attach.fit(w, h, side, least)
             assertTrue("$w x $h goes as $x x $y: more dots than the other phone opens", x.toLong() * y <= 16_800_000)
-            assertTrue("$w x $h goes as $x x $y: longer than the format can be", x in 1..16_383 && y in 1..16_383)
+            assertTrue("$w x $h goes as $x x $y: longer than a phone with Android 8 and version 1.1.0 draws", x in 1..8_192 && y in 1..8_192)
             assertTrue("$w x $h goes as $x x $y: larger than it is", x <= w && y <= h)
         }
+    }
+
+    /** In a chat a picture is drawn as it was opened: never longer than the phone draws in one piece. */
+    @Test fun noPictureOfAPageIsLongerThanThePhoneDraws() {
+        assertEquals(4096, inOnePiece(26)); assertEquals(4096, inOnePiece(27)); assertEquals("the system divides it itself", Int.MAX_VALUE, inOnePiece(28))
+        val whole = onePiece; val out = java.io.ByteArrayOutputStream(); Bitmap.createBitmap(300, 2001, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, out)
+        try {
+            for ((most, long) in listOf(4096 to 2001..2001, 2000 to 1000..1001, 600 to 500..501)) {
+                onePiece = most; val b = decode({ out.toByteArray().inputStream() }, 720)!!
+                assertTrue("a chip that takes $most: ${b.width} x ${b.height}", b.height in long)
+            }
+            assertEquals("looked at closely it is divided, and keeps every dot", 2001, decode({ out.toByteArray().inputStream() }, 720, CLOSE)!!.height)
+        } finally { onePiece = whole }
     }
 
     // ---- how heavy, and as what
@@ -164,15 +182,14 @@ class PhotoWeightTest {
     /** Android looks for apps letter by letter: one that asks for "image/webp" would not be offered for "image/WebP". */
     @Test fun outsideTheAppAPhotoHasTheTypeAllOthersWrite() {
         val f = goes(keep("scene.jpg", scene(400, 300))).first
-        while (shadowOf(app).nextStartedActivity != null) { }
         ShareProvider.send(app, listOf(Triple("photo", f.mime) { e.media.open(f) }))
-        @Suppress("DEPRECATION") val sent = shadowOf(app).nextStartedActivity!!.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!
+        val sent = app.graph.passing.value!!.what
         assertEquals("shared", "image/webp", sent.type)
         @Suppress("DEPRECATION") val u = sent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)!!
         assertEquals("asked of the file itself", "image/webp", app.contentResolver.getType(u))
         ShareProvider.view(app, "photo", f.mime) { e.media.open(f) }
-        @Suppress("DEPRECATION") val seen = shadowOf(app).nextStartedActivity!!.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!
-        assertEquals("opened with another app", "image/webp", seen.type)
+        val seen = app.graph.passing.value!!.what
+        assertEquals("opened with another app", "image/webp", seen.type); app.graph.passing.value = null
     }
 
     @Test fun whatIsNothingInAPictureIsWhite() {
@@ -185,7 +202,7 @@ class PhotoWeightTest {
     // ---- HD for one sending
 
     private fun pick(u: Uri) {
-        rule.tap("Attach"); rule.tap("Gallery")
+        rule.toAndroidsPictures()
         var i: Intent? = null
         rule.holds("a picker opens") { i = shadowOf(rule.activity).nextStartedActivityForResult?.intent; i != null }
         rule.runOnUiThread { shadowOf(rule.activity).receiveResult(i!!, Activity.RESULT_OK, Intent().setData(u)) }
@@ -228,6 +245,19 @@ class PhotoWeightTest {
         assertTrue("the setting for all stays as it was", e.settings.value.bestQuality)
     }
 
+    /** The size comes a moment after the page. A finger that is on its way to "View once" must still find it there. */
+    @Test fun theOtherButtonsStayWhereTheyAreWhenTheSizeComes() {
+        val shelf = org.robolectric.Robolectric.buildContentProvider(PhoneShelf::class.java).create("media").get().also { it.dir = File(app.cacheDir, "shelf").apply { mkdirs() }; it.put(1, 1200, "Camera") }
+        val gate = java.util.concurrent.CountDownLatch(1); shelf.gate = gate
+        fun left() = rule.onAllNodes(hasText("View once")).onFirst().fetchSemanticsNode().boundsInRoot.left / app.resources.displayMetrics.density
+        rule.runOnUiThread { rule.activity.nav!!.talk(other.id) }; rule.see("Message")
+        pick(android.content.ContentUris.withAppendedId(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, 1)); rule.see("View once")
+        assertTrue("not weighed yet", chip("about").fetchSemanticsNodes(false).isEmpty())
+        val before = left(); gate.countDown()
+        rule.holds("the size is there") { chip("Standard · about").fetchSemanticsNodes(false).isNotEmpty() }
+        assertEquals("it stays under the finger", before, left(), 24f)
+    }
+
     /** What the button says must be about true, or nobody can choose by it. */
     @Test fun theSizeOnTheButtonIsAboutRight() {
         for ((name, b) in listOf("wide.jpg" to scene(3000, 2000), "tall.jpg" to scene(1500, 2600), "small.jpg" to scene(600, 400), "page.png" to screen(1080, 2340))) {
@@ -236,5 +266,25 @@ class PhotoWeightTest {
             assertTrue("$name: HD is not the smaller one", said.best >= said.usual)
             assertEquals("half of the picture, about half of the bytes", said.usual / 2, said.of(false, 0.5f))
         }
+    }
+
+    /** Like the page that went on a phone on 26 December: numbered lines, an even ground, a dark strip above and one below. The button said 88 kB, and 200 kB went. */
+    private fun numbered(h: Int) = Bitmap.createBitmap(1080, h, Bitmap.Config.ARGB_8888).also { b ->
+        val c = Canvas(b); val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 34f }
+        c.drawColor(Color.rgb(250, 247, 240)); p.color = Color.rgb(30, 30, 30)
+        for ((i, y) in (80 until h - 30 step 60).withIndex()) c.drawText("${i + 1}. The boat leaves at half past seven, bring a coat", 50f, y.toFloat(), p)
+        p.color = Color.rgb(60, 90, 70); c.drawRect(0f, 0f, 1080f, 30f, p); p.color = Color.rgb(150, 60, 40); c.drawRect(0f, h - 30f, 1080f, h.toFloat(), p); b.setHasAlpha(false)
+    }
+    /** A page of the screen with a photo in its middle, and nothing at all below. */
+    private fun mixed() = numbered(2340).also { b -> Canvas(b).apply { drawBitmap(scene(1000, 700), 40f, 500f, null); drawRect(0f, 1500f, 1080f, 2340f, Paint().apply { color = Color.WHITE }) } }
+
+    /** Six small pieces say little about a page of text: letters stand here and nothing there. So it is weighed as a whole, the way it goes. */
+    @Test fun theSizeOnTheButtonIsRightForAPageOfText() {
+        val wrong = ArrayList<String>()
+        for ((name, b) in listOf("page.png" to numbered(2340), "long.png" to numbered(9000), "mixed.png" to mixed())) {
+            val u = keep(name, b); val said = rule.work { Attach.weigh(app, Attach.look(app, u)) }!!
+            for (hd in listOf(false, true)) { val real = goes(u, hd).second.size; println("$name HD $hd: said ${said.of(hd)}, it is $real"); if (said.of(hd) !in real * 9L / 10..real * 11L / 10) wrong += "$name (HD: $hd): said ${said.of(hd)}, it is $real" }
+        }
+        assertEquals("more than a tenth away", emptyList<String>(), wrong)
     }
 }

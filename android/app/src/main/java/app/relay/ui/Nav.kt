@@ -24,7 +24,7 @@ import kotlinx.serialization.Serializable
 @Serializable
 sealed interface Page : NavKey {
     @Serializable data object Home : Page
-    @Serializable data class Talk(val chat: String, val jump: String? = null, /** With the keyboard open, as for a quick note. */ val write: Boolean = false, /** The words the message was found by: they are marked. */ val find: String? = null) : Page
+    @Serializable data class Talk(val chat: String, val jump: String? = null, /** With the keyboard open, as for a quick note. */ val write: Boolean = false, /** The words the message was found by: they are marked. */ val find: String? = null, /** The message that is answered as soon as the chat is open. */ val reply: String? = null) : Page
     @Serializable data class Info(val chat: String) : Page
     @Serializable data class Members(val chat: String) : Page
     @Serializable data class Gallery(val chat: String?) : Page
@@ -100,7 +100,7 @@ class Nav(val stack: MutableList<NavKey>, spot: MutableState<Spot> = mutableStat
     fun back() { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
     fun replace(p: Page) { if (stack.size > 1) stack[stack.lastIndex] = p else stack.add(p) }
     /** Opens a chat as if from the list, whatever was open before. */
-    fun talk(chat: String, jump: String? = null, write: Boolean = false) { while (stack.size > 1) stack.removeAt(stack.lastIndex); tab = Spot.CHATS; stack.add(Page.Talk(chat, jump, write)) }
+    fun talk(chat: String, jump: String? = null, write: Boolean = false, reply: String? = null) { while (stack.size > 1) stack.removeAt(stack.lastIndex); tab = Spot.CHATS; stack.add(Page.Talk(chat, jump, write, reply = reply)) }
     fun home() { while (stack.size > 1) stack.removeAt(stack.lastIndex) }
     /** Work begun on [page] is done and leads to [chat]: only if nothing else is in front by now, such as a second text that was shared meanwhile. Says whether it went there. */
     fun talkFrom(page: NavKey?, chat: String): Boolean = (page != null && stack.lastOrNull() == page).also { if (it) talk(chat) }
@@ -157,7 +157,7 @@ class Acts(val graph: Graph, private val scope: CoroutineScope) {
                 else -> "The phone of ${engine.tx { contact(who) }?.shown ?: "somebody in this chat"} has it and sends it as soon as it can."
             })
             FileState.GONE -> say(if (f.once) "This can no longer be opened." else "No phone in this chat has this file any more.")
-            else -> engine.media.whyNow(f.id).let { why -> if (why == app.relay.core.LoadTrouble.FULL) say(notLoaded(why), "Free up space") { freeSpace(graph.app) } else say(notLoaded(why)) }
+            else -> engine.media.whyNow(f.id).let { why -> if (why == app.relay.core.LoadTrouble.FULL) say(notLoaded(why), "Free up space") { freeSpace(graph.app) } else say(notLoaded(why, engine.settings.value.atticPlace)) }
         }
         return false
     }

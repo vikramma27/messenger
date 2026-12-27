@@ -1,9 +1,6 @@
 package app.relay.ui
 
 import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -189,7 +186,7 @@ fun StatusTab() {
             }
         }
     }
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { a.graph.lock.returned(it.isNotEmpty()); if (it.isNotEmpty()) { StatusDraft.picked = it; nav.go(Page.NewStatus(false)) } }
+    val pick = rememberGallery(10, films = true, onCamera = { nav.go(Page.NewStatus(true)) }) { StatusDraft.picked = it; nav.go(Page.NewStatus(false)) }
     val c = androidx.compose.ui.platform.LocalContext.current
     var unposted by remember { mutableStateOf(0) }
     LaunchedEffect(posting) { unposted = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Unposted.count(c) } }
@@ -197,7 +194,7 @@ fun StatusTab() {
     val state = StatusBoardState(mine, posting.map { (k, v) -> Making(k, v.share, v.left) }, people, StatusWho.words(choice, friends.size), unposted, me?.let { PersonFace(it.id, it.name, it.picture) }, ring)
     StatusBoard(state, StatusActs(
         open = { nav.go(Page.Status(it)) }, openMine = { me?.id?.let { nav.go(Page.Status(it)) } }, seenBy = { me?.id?.let { nav.go(Page.Status(it, seen = true)) } }, camera = { nav.go(Page.NewStatus(true)) }, words = { nav.go(Page.NewStatus(false)) },
-        gallery = { a.graph.lock.trip(); pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
+        gallery = { pick.open() },
         mute = { id, on -> a.run { chats.changeContact(id) { it.copy(hideStory = on) }; say(if (on) "Their status is muted." else "Their status shows again.") } },
         chat = { nav.go(Page.Talk(it)) }, page = { nav.go(Page.Info(it)) }, // back from there is the status place again
         retry = { a.engine.media.retry("story:$it") }, stop = { a.engine.media.stopPosting(it) },

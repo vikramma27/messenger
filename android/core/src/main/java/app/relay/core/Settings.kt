@@ -58,6 +58,8 @@ data class Settings(
     val autoWifi: Set<Int> = setOf(FileKind.IMAGE, FileKind.VOICE, FileKind.STICKER, FileKind.VIDEO, FileKind.AUDIO, FileKind.FILE),
     val autoMobile: Set<Int> = setOf(FileKind.IMAGE, FileKind.VOICE, FileKind.STICKER),
     val bestQuality: Boolean = false,
+    val saveMedia: Long = 0, // what arrives after this time is also laid into the phone's gallery; 0: nothing
+    val saveChats: Map<String, Long> = emptyMap(), // the same as chosen for one chat; 0: nothing of it
     // assistant on the phone
     val ai: Boolean = false,
     val aiEngine: String = "", // empty: the best one available
@@ -75,6 +77,7 @@ data class Settings(
     val atticMobile: Boolean = false, // also over mobile data
     val atticLast: Long = 0,
     val atticMail: String = "", // whose cloud it is, as the person sees it at Google
+    val atticPlace: String = "", // where the copy lies: empty for Google Drive, or what the person calls the place. How to get in there is no setting: see work/Ways.kt
     val atticError: String = "",
     val atticKeep: Int = Keep.ALL, // which photos and files lie there
     val atticFull: Boolean = false, // the person was told that the cloud is nearly full

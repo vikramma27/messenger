@@ -3,7 +3,7 @@
 The rule (owner, 25 December 2026): every feature is tried in all its edge cases and rare situations, each one is triggered and tested, and what
 goes wrong is repaired. It holds until the app is finished.
 
-**1765 cases, 0 of them open.**
+**1841 cases, 0 of them open.**
 
 | List | What it covers | Cases | Open |
 |---|---|---|---|
@@ -20,6 +20,7 @@ goes wrong is repaired. It holds until the app is finished.
 | EDGES-NUMBERS.md | the owner's numbers: counting, the private link, the page | 31 | 0 |
 | EDGES-PAGES.md | voice messages and music, notes, lists, reminders, sharing, assistant, viewer, sounds, wallpapers, linked phones | 100 | 0 |
 | EDGES-PEOPLE.md | the start, contacts, groups, several phones, settings, assistant | 69 | 0 |
+| EDGES-PHOTOS.md | photos, videos and contacts: choosing, sending, saving, the large look | 49 | 0 |
 | EDGES-PLACES.md | the large movements of the places: cloth, opening, turning room, rows that become pages | 36 | 0 |
 | EDGES-RECORDING.md | recording calls: file, sound, picture, when, the place for them | 63 | 0 |
 | EDGES-REVIEW.md | what a second reading of the whole app found | 174 | 0 |
@@ -29,8 +30,8 @@ goes wrong is repaired. It holds until the app is finished.
 | EDGES-MOMENTS.md | the last seconds, the living score and the end, in every game | 105 | 0 |
 | EDGES-SMALL.md | calling back, played, words with a forward, the bar for bold, leaving quietly, polls with an end, the thread through Settings, profile and details | 51 | 0 |
 | EDGES-BIGGROUPS.md | groups of up to a hundred people, and apps from before | 23 | 0 |
-| EDGES-BIGFILES.md | room on the phone, and large files from phone to phone | 61 | 0 |
-| EDGES-OWNTIME.md | our own windows: day and time, sliders, menus, notices, sounds of the phone, passing on, saving | 52 | 0 |
+| EDGES-BIGFILES.md | room on the phone, and large files from phone to phone | 76 | 0 |
+| EDGES-OWNTIME.md | our own windows: day and time, sliders, menus, notices, sounds of the phone, passing on, saving | 64 | 0 |
 
 ## What closes a case
 

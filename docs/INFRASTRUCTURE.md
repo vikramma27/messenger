@@ -19,7 +19,7 @@ There is no other server: no machine at home, no database server, no media serve
 | `Home` | 1 | accounts, devices, keys, invitations, mailboxes, game rooms, pairing boxes, counters |
 | `Files` | 16 (`FILE_SHARDS`) | file bytes in rows of at most 1 MiB, chosen by the file id |
 
-Ports and certificates are Cloudflare's: HTTPS and WSS on 443 with public certificates. Calls go phone to phone; the service only hands out STUN addresses and, if the optional TURN secrets are set, TURN credentials.
+Ports and certificates are Cloudflare's: HTTPS and WSS on 443 with public certificates. Calls go phone to phone; the service only hands out STUN addresses and, if the secrets of a relay are set, the way to it.
 
 ## Limits
 
@@ -32,7 +32,7 @@ Limits are per UTC day and end at 00:00 UTC. When one is reached the service sto
 | Messages per account and day | 6,000 stored, each 8 KB of a message as one; one handed straight to a connected phone counts a tenth; what else is written counts too | `SENDER_PER_DAY` |
 | Message database size | 400,000,000 bytes | `MAIL_QUOTA_BYTES` |
 | All files together | 4,500,000,000 bytes; one account at most a quarter | `BLOB_QUOTA_BYTES` |
-| Largest file; per account and day | 100 MB; 2 GB | `MAX_BLOB_MB`; 20 times that |
+| Largest file on the service; per account and day | 100 MB; 2 GB (larger ones, up to 2 GB each, go straight from phone to phone and never touch it) | `MAX_BLOB_MB`; 20 times that |
 | Time a message or file waits for a phone that has not fetched it | 30 days (messages: also at most 10,000 for each device, 5,000 of them from one sender) | `BLOB_DAYS`; `MAILBOX_LIMIT`, `MAILBOX_SHARE` |
 | How often one sender can have one phone woken through Google | 60 times quickly, then once a minute; for a call 10 times quickly, then once in three minutes | `SENDER_WAKES`, `SENDER_URGENT` in `cloud/src/wake.ts` |
 | Accounts | 2,000; 20 new ones per internet address and day | `ACCOUNT_CEILING`; `SIGNUP_PER_ADDRESS_PER_DAY` |

@@ -118,7 +118,7 @@ fun Onboarding(graph: Graph, link: String?, onLinkTaken: () -> Unit) {
     var typed by rememberSaveable { mutableStateOf("") }
     var file by rememberSaveable { mutableStateOf<Uri?>(null) }
     var key by rememberSaveable { mutableStateOf("") }
-    /** The copy in the person's own cloud: "code" asks for the six digits, "key" for the recovery key. */
+    /** The copy in the person's own cloud: "place" asks where it lies, "code" for the six digits, "key" for the recovery key. */
     var cloud by rememberSaveable { mutableStateOf("") }
     var check by remember { mutableStateOf<String?>(null) }
     var code by remember { mutableStateOf<Accounts.LinkCode?>(null) }
@@ -195,12 +195,16 @@ fun Onboarding(graph: Graph, link: String?, onLinkTaken: () -> Unit) {
     val shown = problem ?: bad?.takeIf { !taken }?.let(::explain)
     LaunchedEffect(shown, taken) { if (shown != null || taken) tap.play(Tap.ERROR) }
 
-    val drive = rememberDrive(graph.attics.grant, { busy = false; problem = it }) {
-        scope.launch {
-            try { if (e.attic.look(graph.attics.shelf) == app.relay.core.Attic.Found.NOTHING) problem = whyNot(IllegalStateException("nothing")) else cloud = "code" }
-            catch (x: CancellationException) { throw x } catch (x: Exception) { problem = explain(x) } finally { busy = false }
-        }
-    }
+    val attics = graph.attics
+    fun look() { busy = true; problem = null; scope.launch {
+        try { if (e.attic.look(attics.goal) == app.relay.core.Attic.Found.NOTHING) { problem = whyNot(IllegalStateException("nothing"), attics.goal.place); attics.chooseNothing() } else cloud = "code" }
+        catch (x: CancellationException) { throw x } catch (x: Exception) { problem = explain(x); attics.chooseNothing() } finally { busy = false }
+    } }
+    val drive = rememberDrive(attics.grant, { busy = false; problem = it }) { look() }
+    // The password typed for the place was only in memory: when the app was closed meanwhile, it is asked for again.
+    var at0 by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(Unit) { if (cloud == "code" || cloud == "key") { if (at0 != attics.goal.place) cloud = "" } }
+    LaunchedEffect(cloud) { if (cloud == "code") at0 = attics.goal.place }
 
     fun back() {
         if (busy || check != null) return
@@ -240,8 +244,8 @@ fun Onboarding(graph: Graph, link: String?, onLinkTaken: () -> Unit) {
             if (cloud == "key") {
                 busy = true; problem = null
                 scope.launch {
-                    try { whole { e.attic.openWithKey(graph.attics.shelf, key) }; station = -1; chapter = Chapter.REACH }
-                    catch (x: CancellationException) { throw x } catch (x: Exception) { problem = whyNot(x) } finally { busy = false }
+                    try { whole { e.attic.openWithKey(attics.goal, key); attics.settle() }; station = -1; chapter = Chapter.REACH }
+                    catch (x: CancellationException) { throw x } catch (x: Exception) { problem = whyNot(x, attics.goal.place) } finally { busy = false }
                 }
             } else if (f != null) {
                 busy = true; problem = null
@@ -251,7 +255,8 @@ fun Onboarding(graph: Graph, link: String?, onLinkTaken: () -> Unit) {
                 }
             }
         },
-        drive = { busy = true; problem = null; drive(true) },
+        drive = { busy = true; problem = null; attics.chooseGoogle(); drive(true) },
+        otherCloud = { problem = null; cloud = "place" },
         linkCode = { t -> problem = null; Accounts.LinkCode.parse(t, BuildConfig.SCHEME)?.let { code = it } ?: run { problem = "That is not a device code." } },
         allow = { i ->
             when (i) {
@@ -267,17 +272,18 @@ fun Onboarding(graph: Graph, link: String?, onLinkTaken: () -> Unit) {
     )
     val story = Story(
         chapter, at, invite?.who?.takeIf { it.isNotEmpty() }, name, handle, dye, drawn, busy, slow, shown, taken, typed, file != null || cloud == "key", key, check, allowed,
-        asked && !allowed[0], self?.id, cloud = graph.attics.grant.possible, fromCloud = cloud == "key",
+        asked && !allowed[0], self?.id, cloud = attics.grant.possible, fromCloud = cloud == "key", place = attics.goal.place,
     )
-    if (chapter == Chapter.RESTORE && cloud == "code") CloudBack(e.attic, { cloud = "" }, { problem = null; key = ""; cloud = "key" }) { x ->
-        whole { e.attic.open(graph.attics.shelf, graph.home, x) }; station = -1; chapter = Chapter.REACH
+    if (chapter == Chapter.RESTORE && cloud == "place") PlacePage(attics, null, false, null, { cloud = "" }) { cloud = ""; look() }
+    else if (chapter == Chapter.RESTORE && cloud == "code") CloudBack(e.attic, attics.goal.place, { cloud = ""; attics.chooseNothing() }, { problem = null; key = ""; cloud = "key" }) { x ->
+        whole { e.attic.open(attics.goal, graph.home, x); attics.settle() }; station = -1; chapter = Chapter.REACH
     } else OnboardingView(story, turns, sound)
     others?.let { way ->
         Ask("The chats of another account are here", "This phone was signed out of the account they belong to. To keep them, go back and link this phone to that account again. To use another account here, they have to be erased first.", "Erase them", onNo = { others = null }) {
             others = null
             busy = true
             scope.launch {
-                try { e.account.eraseHere(); busy = false; if (way == Chapter.MARK) begin() else problem = "The old chats are erased. Now show a new code on the other phone." }
+                try { e.account.eraseHere(); attics.clean(); busy = false; if (way == Chapter.MARK) begin() else problem = "The old chats are erased. Now show a new code on the other phone." }
                 catch (x: CancellationException) { throw x } catch (x: Exception) { busy = false; problem = explain(x) }
             }
         }

@@ -91,7 +91,7 @@ internal fun ExportItem(chat: String) {
     val c = LocalContext.current
     val host = LocalHost.current
     val item by remember(chat) { a.dao.chatFlow(chat) }.collectAsStateWithLifecycle(null)
-    val save = rememberPlace("application/zip") { u, down ->
+    val save = rememberPlace({ "application/zip" }) { u, down ->
         a.run {
             say("The chat is being exported.")
             val left = whole(c, u) { Export.write(engine, chat, it) }

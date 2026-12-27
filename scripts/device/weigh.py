@@ -107,6 +107,8 @@ def measure():
         if l[0] != 'W': print(' | '.join(l), flush=True); continue
         _, name, side, how, size, w, h, made, read, small = l; end = {'J': 'jpg', 'W': 'webp', 'A': 'avif'}[how[0]]
         path = f'{WORK}/out/{name}-{side}-{how}.{end}'; plain = f'{WORK}/out/{name}-{side}-plain.png'
+        try: picture(path)
+        except (subprocess.CalledProcessError, OSError): print('unreadable, as the phone wrote it |', name, '|', side, '|', how, '|', size, 'bytes', flush=True); continue # AVIF of a phone without a real encoder: said, and the rest goes on
         whole, worst, colour, at = alike(picture(plain), picture(path)); png = path + '.png'; picture(path).save(png, compress_level=1)
         rows.append({'name': name, 'side': int(side), 'how': how, 'bytes': int(size), 'w': int(w), 'h': int(h), 'made': float(made), 'read': float(read), 'small': float(small), 'ssim': whole, 'worst': worst, 'colour': colour, 'eye': other(plain, png), 'at': at}); os.remove(png)
     json.dump(rows, open(emu.OUT + 'photos.json', 'w'), indent=0); table(rows)

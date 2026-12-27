@@ -20,7 +20,7 @@ Recorded calls play inside the app: the head of the file now says how long it is
 
 Large files: up to 2 GB go straight from phone to phone, encrypted like every file, when both are online. A break costs nothing, it goes on where it stopped. An app from before says in plain words that it needs an update for that.
 
-Sounds, passing on, saving: the sounds of the phone, the apps something can be passed on to, and the place where a file is saved are chosen in our own windows. Android's own come only for what Android hands out itself.
+Sounds, passing on, saving: the sounds of the phone, the apps something can be passed on to, and the place where a file is saved are chosen in our own windows. Android's own come only for what Android hands out itself. On Android 8 and 9 a sound file of one's own can now really be used for calls and messages. A file that is saved at another place is now known to the phone as what it is: a PDF is no longer offered to the calendar.
 
 Large files on a weak line: only what really went counts towards the limit of a day, so a line that breaks again and again still brings the file; a line that fell silent is left after a few seconds instead of a minute.
 
@@ -29,6 +29,12 @@ Questions on a phone that lies down, or with large letters: the cloth is wider, 
 Calls on a weak line: the voice goes first. The picture gets smaller in steps, rests, and comes back when the line is good again; both sides read why there is none. "Video only on Wi-Fi" (off as delivered) keeps calls on mobile data to voices.
 
 Repaired: a call that sometimes did not connect, because an address found late was never told to the other phone; a call that ended when a second phone of the same person was idle; whoever leaves the call of a group and calls again at once comes back into the same call.
+
+Gallery: photos and videos are chosen in the app itself, woven between threads, with albums, in one's own order, and a large look when one is held. The address book for giving a number to somebody opens in the app, too. Whoever does not allow it, or prefers it, gets Android's own windows. Photos and videos that arrive can be copied to the phone's gallery: for all chats or for one, off as delivered.
+
+Large look: a long page stands between the bars and comes to the width of the screen with two taps; pictures that move do so there, too; "Reply" answers a photo from there. The writing field says that a photo is answered, with its small picture.
+
+Another place for the copy: instead of Google Drive it can lie at Koofr, InfiniCLOUD or any cloud with an address for other apps (WebDAV). It is tried with a small file before it is used, encrypted like the other, and opened on a new phone with the same code of six digits.
 
 Repaired: an answer to a photo or video to be seen once carried its small picture along, and there it stayed. None is made any more, and those kept so far are taken away.
 

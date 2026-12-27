@@ -46,7 +46,7 @@ A group is a list of people that only the phones know. A group message is encryp
 
 ### Calls
 
-A call is a set of WebRTC connections between the phones, one for each pair (at most 6 people, 4 with video). Offers, answers and network routes travel as normal encrypted messages, so the keys of the sound and the pictures never reach the service in readable form. The service always hands out STUN addresses. If two phones cannot reach each other directly, Cloudflare's TURN relay forwards the encrypted packets, but only when the Maintainer has added the two optional TURN secrets (capped at 300 credentials a month). Without them two phones behind strict mobile networks may fail to connect a call. What somebody writes during a call is a normal message of that chat, shown over the call (`calls/CallWords.kt`).
+A call is a set of WebRTC connections between the phones, one for each pair (at most 6 people, 4 with video). Offers, answers and network routes travel as normal encrypted messages, so the keys of the sound and the pictures never reach the service in readable form. The service always hands out STUN addresses. If two phones cannot reach each other directly, a TURN relay forwards the encrypted packets: ExpressTURN, and for voice calls that still find no way a small reserve at Metered. Both are free accounts of the Maintainer without a card, and the service counts how often it hands them out in a month (`cloud/README.md`). When neither answers, two phones behind strict mobile networks may fail to connect a call. What somebody writes during a call is a normal message of that chat, shown over the call (`calls/CallWords.kt`).
 
 ### Games
 

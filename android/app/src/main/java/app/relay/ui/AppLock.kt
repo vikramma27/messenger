@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,8 +51,9 @@ private fun appFinger(c: Context) = Finger(c, "app.finger", "Use the code")
 internal fun Over(onClose: () -> Unit, content: @Composable () -> Unit) = Waits { waits ->
     Dialog(onClose, DialogProperties(dismissOnClickOutside = false, usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         val window = (LocalView.current.parent as? DialogWindowProvider)?.window
-        SideEffect { window?.let { WindowCompat.getInsetsController(it, it.decorView).run { isAppearanceLightStatusBars = false; isAppearanceLightNavigationBars = false } } } // on the cloth of the keypad the clock must stay readable
-        Box(Modifier.fillMaxSize().background(Ui.c.bg)) { waits(content) } } }
+        val signs = remember { Signs() }; val top = signs.pages.lastOrNull()?.dark ?: true; val low = signs.pages.lastOrNull { it.bottom }?.dark ?: true // white, for the cloth of the keypad, unless the page wants others
+        SideEffect { window?.let { WindowCompat.getInsetsController(it, it.decorView).run { isAppearanceLightStatusBars = !top; isAppearanceLightNavigationBars = !low } } }
+        Box(Modifier.fillMaxSize().background(Ui.c.bg)) { CompositionLocalProvider(LocalSigns provides signs) { waits(content) } } } }
 
 /** Asks for the app's own code, or for the finger that stands in for it. */
 @Composable

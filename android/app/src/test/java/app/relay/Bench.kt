@@ -40,6 +40,7 @@ import app.relay.core.VaultDb
 import app.relay.record.Listen
 import app.relay.record.Tape
 import app.relay.work.Attics
+import app.relay.work.Dav
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import java.io.File
 import org.robolectric.Robolectric
@@ -105,6 +106,8 @@ private fun aNewProcess(app: Application) {
         for (n in listOf("startedCounter", "resumedCounter")) field(n).setInt(owner, 0)
         for (n in listOf("pauseSent", "stopSent")) field(n).setBoolean(owner, true)
         field("registry").set(owner, LifecycleRegistry(owner)) // the apps of the tests before are gone and hear nothing more
+        // Below Android 10 a part of each page tells how it lives. What puts it there is set up once in a process, too, for the first app only.
+        if (android.os.Build.VERSION.SDK_INT < 29) (Class.forName("androidx.lifecycle.LifecycleDispatcher").getDeclaredField("initialized").apply { isAccessible = true }.get(null) as java.util.concurrent.atomic.AtomicBoolean).set(false)
         ProcessLifecycleInitializer().create(app)
     }
     begun = true
@@ -144,7 +147,7 @@ open class BenchGraph(app: Application, val phone: Phone, private val studio: Fa
     /** The person's Google Drive is a folder of this computer. A test says whether this phone has Google at all. */
     val google = FakeGrant()
     val cloud = FolderShelf(File(phone.root, "cloud"))
-    override val attics by lazy { Attics(app, google) { cloud } }
+    override val attics by lazy { Attics(app, google, secrets, { cloud }, { w, seen -> Dav(seen, w.address, w.user, w.word, "Wagtongue", w.place, nap = 1, plain = true) }) }
     /** How often the app would have ended itself; here that would end the tests. */
     @Volatile var ended = 0
     override fun end() { ended++ }
@@ -195,6 +198,9 @@ fun Rule.tap(text: String, seconds: Int = 20) {
     n.performClick()
     waitForIdle()
 }
+
+/** From an open chat to Android's own window for pictures, the way of somebody who does not let the app see the photos. */
+fun Rule.toAndroidsPictures() { tap("Attach"); tap("Gallery"); if (!app.relay.ui.Ways.refused(activity, app.relay.ui.Ways.PHOTOS)) tap("Use Android's window") }
 
 fun Rule.write(label: String, text: String) {
     val m = hasSetTextAction() and (hasText(label, substring = true) or hasContentDescription(label, substring = true))

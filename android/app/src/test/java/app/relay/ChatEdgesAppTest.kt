@@ -79,7 +79,7 @@ class ChatEdgesAppTest {
     private fun pick(): File {
         val f = File(bench.cacheDir, "beach.jpg")
         f.outputStream().use { Bitmap.createBitmap(640, 480, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF2E6F95.toInt()) }.compress(Bitmap.CompressFormat.JPEG, 90, it) }
-        rule.tap("Attach"); rule.tap("Gallery")
+        rule.toAndroidsPictures()
         var i: Intent? = null
         rule.waitUntil(10_000) { rule.waitForIdle(); i = shadowOf(rule.activity).nextStartedActivityForResult?.intent; i != null }
         rule.runOnUiThread { shadowOf(rule.activity).receiveResult(i!!, Activity.RESULT_OK, Intent().setData(Uri.fromFile(f))) }
