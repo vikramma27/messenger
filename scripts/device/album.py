@@ -750,11 +750,11 @@ def assistant():
         other('By the way, my birthday is on 14 March 1998'); other('The wifi password is Sunflower22'); other('naalaiku kaalaila 7 mani ku kalyanam'); other('Good night')
         def ask(q, field='Ask about your chats'): write(field, q); tap('Send', exact=True); time.sleep(4); hide()
         tab('Assistant'); ask("When is Contact's birthday?"); take('assistant-finds', '14 March 1998', 'From one message')
-        ask('kalyanam eppo?'); take('assistant-finds-tanglish', 'kaalaila 7 mani', 'That is')
         tap('my birthday is on'); see('Good night', 20); take('assistant-finds-message', '14 March 1998')
+        tab('Assistant'); ask('kalyanam eppo?'); take('assistant-finds-tanglish', 'kaalaila 7 mani', 'That is')
         chat(); tap('More', exact=True); tap('Ask about this chat'); see('Reading: Contact', 15); ask('What is the wifi password?', 'Ask about this chat'); take('assistant-finds-in-chat', 'Sunflower22', 'Reading: Contact')
         ask('Where is the volcano?', 'Ask about this chat'); take('assistant-finds-nothing', 'I found nothing about this in this chat')
-    do('assistant-finds assistant-finds-tanglish assistant-finds-message assistant-finds-in-chat assistant-finds-nothing', finds)
+    do('assistant-finds assistant-finds-message assistant-finds-tanglish assistant-finds-in-chat assistant-finds-nothing', finds)
 
     def help_():
         chat(); hold('blanket'); press('Translate, explain or summarise'); time.sleep(1.5); take('assistant-help', 'Translate to')

@@ -772,17 +772,19 @@ private fun Controls(c: Call, words: Words, onCamera: (Boolean) -> Unit, onShare
         if (c.note.isNotEmpty()) Say(c.note, Type.bodySmall, Modifier.padding(bottom = 10.dp, start = 16.dp, end = 16.dp), p.warn, align = TextAlign.Center)
         if (c.writing) WriteLine(c, words)
         else if (c.stage == Stage.ON && !c.held) WriteHandle(c, words, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp))
-        val mute = if (c.muted) "Unmute" else "Mute"
+        // The buttons do what they show, even when a headset has changed it in the very moment of the touch.
+        val off = c.muted; val films = c.camera
+        val mute = if (off) "Unmute" else "Mute"
         val sound = when (way?.kind) { Route.Kind.BLUETOOTH -> "Bluetooth"; Route.Kind.WIRED -> "Headset"; else -> "Speaker" }
         if (!c.writing) Buttons(listOf(mute, sound, "Video", "More", "End"), 60.dp, Modifier.padding(horizontal = 8.dp)) { row ->
             @Composable fun flat(icon: Int, name: String, on: Boolean, act: () -> Unit) = Round(row, icon, name, 56.dp, if (on) p.ink else p.surface2, if (on) p.onInk else p.text, onClick = act)
-            flat(if (c.muted) R.drawable.ic_mic_off else R.drawable.ic_mic, mute, c.muted) { calls.mute(!c.muted, c.id) }
+            flat(if (off) R.drawable.ic_mic_off else R.drawable.ic_mic, mute, off) { calls.mute(!off, c.id) }
             flat(when (way?.kind) { Route.Kind.BLUETOOTH -> R.drawable.ic_bluetooth; Route.Kind.WIRED -> R.drawable.ic_headphones; else -> R.drawable.ic_volume_up }, sound, way?.kind == Route.Kind.SPEAKER) {
                 if (ways.size > 2) pick = true else ways.find { it != way }?.let(calls.route::choose)
             }
             // A long press chooses what the others see; the screen is shared from there, out of the way. Screen readers get the same as actions.
-            Round(row, if (c.camera) R.drawable.ic_videocam else R.drawable.ic_videocam_off, "Video", 56.dp, if (c.camera) p.ink else p.surface2, if (c.camera) p.onInk else p.text, says = if (c.camera) "Stop video" else "Video",
-                onLong = { tick.play(app.relay.ui.Tap.LONG); seen = true }, actions = looks) { onCamera(!c.camera) }
+            Round(row, if (films) R.drawable.ic_videocam else R.drawable.ic_videocam_off, "Video", 56.dp, if (films) p.ink else p.surface2, if (films) p.onInk else p.text, says = if (films) "Stop video" else "Video",
+                onLong = { tick.play(app.relay.ui.Tap.LONG); seen = true }, actions = looks) { onCamera(!films) }
             flat(R.drawable.ic_more_vert, "More", false) { more = true }
             Round(row, R.drawable.ic_call_end, "End", 60.dp, p.danger, p.onDanger) { calls.hangUp() }
         }
@@ -843,7 +845,7 @@ private fun Over(c: Call) {
         Say(c.name, Type.display, Modifier.padding(top = 4.dp, start = 24.dp, end = 24.dp), align = TextAlign.Center, lines = 2)
         Say(c.note.ifEmpty { "Call ended" }, Type.body, Modifier.padding(top = 6.dp, start = 24.dp, end = 24.dp).widthIn(max = 420.dp).semantics { liveRegion = LiveRegionMode.Polite }, Ui.c.text2, align = TextAlign.Center)
         if (c.kept) Say("What you wrote waits in the chat.", Type.bodySmall, Modifier.padding(top = 6.dp, start = 24.dp, end = 24.dp).widthIn(max = 420.dp), Ui.c.text2, align = TextAlign.Center)
-        if (c.note.isNotEmpty()) { Spacer(Modifier.height(28.dp)); Button("Call again", Modifier.padding(horizontal = 24.dp).widthIn(max = 420.dp), icon = R.drawable.ic_call) { c.stays = true; again(c.chat, c.video) }; Button("Close", kind = Btn.TEXT) { calls.close() } }
+        if (c.note.isNotEmpty()) { Spacer(Modifier.height(28.dp)); Button("Call again", Modifier.padding(horizontal = 24.dp).widthIn(max = 420.dp), icon = R.drawable.ic_call) { c.stays = true; again(c.chat, c.chosen) }; Button("Close", kind = Btn.TEXT) { calls.close() } }
     }
 }
 

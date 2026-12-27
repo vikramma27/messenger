@@ -220,7 +220,7 @@ fun TableCall(room: String, content: @Composable () -> Unit) {
     LaunchedEffect(c, seen) { if (c != null && seen) { calls.sitAt(room); calls.watched = true; calls.wake() } } // a camera that rested while the app was away films again
     DisposableEffect(room) {
         onDispose {
-            val x = calls.now.value ?: return@onDispose
+            val x = calls.now.value ?: run { calls.watched = false; return@onDispose }
             val a = context.activity()
             if (x.atTable != room || a?.isChangingConfigurations == true) return@onDispose
             // The app's lock lies over the table: the person still sits there, and nothing may open over the lock.
@@ -253,12 +253,13 @@ fun TableCall(room: String, content: @Composable () -> Unit) {
     val roomUi = if (c == null || me == null || meNow == null) null else {
         val accounts = remember(c, me, c.seats.map { it.who to it.place }) { (listOf(me) + c.seats.filter { it.place != Place.GONE }.map { it.who }).toSet() }
         val self = Me(me, meNow.name.ifEmpty { "You" }, meNow.picture) { calls.room?.self }
+        val off = c.muted; val films = c.camera // the buttons do what they showed when they were drawn
         val buttons = RoomActs(
             reel = taping(c),
-            mute = { calls.mute(!c.muted, c.id) },
+            mute = { calls.mute(!off, c.id) },
             camera = {
                 // The question for the camera is asked on the call page, where the answer can be shown.
-                if (c.camera || context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) { calls.camera(!c.camera, c.id); CallService.refresh(context) }
+                if (films || context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) { calls.camera(!films, c.id); CallService.refresh(context) }
                 else context.startActivity(Calls.intent(context))
             },
             route = if (ways.size > 1) ({ val i = ways.indexOfFirst { it == way }; calls.route.choose(ways[(i + 1).mod(ways.size)]) }) else null,
