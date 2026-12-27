@@ -80,6 +80,22 @@ class NetTest {
         rule.gone("The service cannot be reached. Messages will go when it is back.", 20)
     }
 
+    /** Each page counted its own four seconds: the line slid in on every page anew and pushed the list down, and a touch meant for a chat met what stood above it. */
+    @Test fun theLineStandsAtOnceOnEveryPage() {
+        relay.down()
+        rule.see("The service cannot be reached.", 40)
+        fun there() = rule.onAllNodes(hasText("The service cannot be reached.", substring = true), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        rule.runOnUiThread { rule.activity.nav!!.go(app.relay.ui.Page.Archive()) }; rule.waitForIdle(); rule.mainClock.advanceTimeBy(2_000); assertFalse("a page without the line", there())
+        rule.mainClock.autoAdvance = false
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        repeat(20) { rule.mainClock.advanceTimeBy(100); rule.waitForIdle() } // two of the four seconds
+        assertTrue("back in the list the line stands from the start", there())
+        rule.mainClock.autoAdvance = true
+        rule.shot("net-back-in-the-list")
+        relay.up(); e.kick(); rule.work { bench.phone.online() }
+        rule.gone("The service cannot be reached. Messages will go when it is back.", 20)
+    }
+
     /** The sentence keeps room for whole words: beside a long key, with large letters on a small phone, it had a strip a few letters wide. */
     private fun roomFor(name: String, scale: Float) {
         rule.work { e.save { it.copy(textScale = scale) } }; relay.down(); rule.see("The service cannot be reached.", 40)
