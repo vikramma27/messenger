@@ -1,9 +1,11 @@
 package app.relay
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.provider.Settings.Global
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -16,9 +18,11 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.relay.core.Accounts
 import app.relay.core.Attic
@@ -50,12 +54,15 @@ import app.relay.ui.DeviceCard
 import app.relay.ui.Ends
 import app.relay.ui.Gadget
 import app.relay.ui.Gap
+import app.relay.ui.Met
 import app.relay.ui.Page
 import app.relay.ui.Ui
 import app.relay.ui.ago
 import app.relay.ui.farEnds
 import app.relay.ui.gadget
 import app.relay.ui.soon
+import com.github.takahirom.roborazzi.captureScreenRoboImage
+import kotlinx.coroutines.flow.first
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -303,4 +310,31 @@ class NineOwnTest {
     // ---- B16
 
     @Test fun theThreeReels() { begin(); go(Page.Settings("recording")); both("reels", "Every call", "Only chosen people") }
+
+    // ---- what moves, and that it comes to rest
+
+    private fun moving() {
+        Global.putFloat(bench.contentResolver, Global.ANIMATOR_DURATION_SCALE, 1f)
+        rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED); rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED); rule.waitForIdle(); rule.mainClock.autoAdvance = false; pass(1_500)
+    }
+    private fun pass(ms: Long) { rule.waitForIdle(); rule.mainClock.advanceTimeBy(ms); rule.waitForIdle() }
+    private fun look(name: String): Bitmap { captureScreenRoboImage("build/shots/nine-moves-$name.png"); return BitmapFactory.decodeFile("build/shots/nine-moves-$name.png") }
+    private fun rests(name: String) { pass(4_000); val a = look("$name-rest"); pass(4_000); assertTrue("$name rests", a.sameAs(look("$name-rest"))) }
+    private fun waits(what: String, ok: () -> Boolean) { for (i in 0..400) { if (ok()) return; Thread.sleep(40); pass(16) }; throw AssertionError("not so: $what. There is: ${rule.words()}") }
+
+    @Test fun everythingRestsThatNobodyTouches() {
+        begin(friend = true); val b = other!!
+        val m = rule.work { val g = e.chats.send(b.id, "Lamp oil"); until("arrived") { e.dao.message(g)!!.state == 2 }; g }
+        moving()
+        go(Page.Settings("delivery")); rests("connection")
+        rule.onAllNodes(hasText("Test the connection", substring = true)).onLast().performClick(); for (i in 1..4) { pass(120); look("connection-$i") }; waits("an answer") { " ms" in rule.words() }; rests("connection-tested")
+        go(Page.MessageInfo(m)); rests("details"); go(Page.Safety(b.id)); rests("safety"); go(Page.You); rests("you"); go(Page.Backup); rests("backup"); go(Page.Devices); waits("the devices") { "This phone" in rule.words() }; rests("devices")
+        // Two devices are linked: their threads are tied into one knot, over this page.
+        rule.runOnUiThread { nav.met = Met(me, "check", "Local User", "Galaxy Tab S9") }; for (t in listOf(300, 400, 300)) { pass(t.toLong()); look("linked-$t-${rule.mainClock.currentTime % 100_000}") }
+        // One that waited goes out while one looks.
+        rule.work { e.chats.schedule(b.id, e.now() + 40 * 60_000, "Two wicks"); e.chats.schedule(b.id, e.now() + 3 * Engine.DAY, "And a match") }
+        go(Page.Waiting(null)); waits("both") { "Two wicks" in rule.words() }; pass(1_500)
+        rule.work { e.chats.sendLaterNow(e.dao.laterFlow(null).first().first { it.later.body == "Two wicks" }.later.guid) }; for (i in 1..6) { pass(100); look("waiting-goes-$i") }
+        waits("it has left") { "Two wicks" !in rule.words() }; assertTrue("And a match" in rule.words())
+    }
 }
