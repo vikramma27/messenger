@@ -16,30 +16,57 @@ import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree
 import androidx.annotation.RequiresApi
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import app.relay.R
 import app.relay.work.ShareProvider
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** The folder of this app among the person's downloads. It needs no permission from Android 10 on, and no window of Android at all. */
 internal object Downloads {
@@ -86,14 +113,75 @@ internal fun unmake(c: Context, u: Uri) {
 
 internal const val NO_PLACE = "This phone has no app to choose a place for files."
 
-/** Asks where a copy is to go. Another place than the downloads is shown by Android, because only Android can hand over a folder of another app. */
+/**
+ * Asks where a copy is to go. Another place than the downloads is shown by Android, because only Android can hand over a folder of another app. [what]: the
+ * name of the file, or how many there are, on a tag; from its knot a thread leads to either place. The way that is taken becomes whole, the other comes loose.
+ */
 @Composable
-internal fun WhereTo(onClose: () -> Unit, onOther: () -> Unit, onDownloads: () -> Unit) {
+internal fun WhereTo(onClose: () -> Unit, onOther: () -> Unit, what: String = "", onDownloads: () -> Unit) {
     val brand = stringResource(R.string.app_name)
+    val scope = rememberCoroutineScope(); val still = Ui.still
+    var way by remember { mutableIntStateOf(-1) }
+    // It begins at once; the sheet stays for the moment in which the way is seen.
+    fun take(i: Int, go: () -> Unit) { if (way >= 0) return; way = i; if (still) { onClose(); go() } else { go(); scope.launch { delay(240); onClose() } } }
     Sheet(onClose) {
         Say("Where should it be saved?", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp).semantics { heading() })
-        Item("In Downloads", "On this phone, in the folder $brand.", R.drawable.ic_download) { onClose(); onDownloads() }
-        Item("Another place", "A folder or an app you choose. Android shows its own window for that.", R.drawable.ic_folder) { onClose(); onOther() }
+        if (what.isNotEmpty()) FileTag(what)
+        Way(0, way, "In Downloads", "On this phone, in the folder $brand.", R.drawable.ic_download) { take(0, onDownloads) }
+        Way(1, way, "Another place", "A folder or an app you choose. Android shows its own window for that.", R.drawable.ic_folder) { take(1, onOther) }
+    }
+}
+
+/** The two threads run down this far from the edge, a little beside each other. */
+private val TRUNK = 38.dp
+private val ASIDE = 2.6.dp
+
+/** What is saved, on a tag of paper. */
+@Composable
+private fun FileTag(what: String) {
+    val c = Ui.c; val dye = Ui.dye.solid
+    Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp).drawBehind {
+        val cut = 10.dp.toPx(); val r = 9.dp.toPx(); val w = size.width; val h = size.height
+        val p = Path().apply { moveTo(cut, 0f); lineTo(w - r, 0f); quadraticTo(w, 0f, w, r); lineTo(w, h - r); quadraticTo(w, h, w - r, h); lineTo(cut, h); lineTo(0f, h - cut); lineTo(0f, cut); close() }
+        drawPath(p, c.surface2); drawPath(p, c.lineStrong, style = Stroke(1.2.dp.toPx()))
+        val at = Offset((TRUNK - 20.dp).toPx(), h / 2)
+        for (k in listOf(-1, 1)) drawPath(Path().apply { moveTo(at.x, at.y); quadraticTo(at.x + k * ASIDE.toPx(), at.y + 8.dp.toPx(), at.x + k * ASIDE.toPx(), h + 1.dp.toPx()) }, dye, style = Stroke(2.4.dp.toPx(), cap = StrokeCap.Round))
+        knot(at, dye, c.surface2, 5.5.dp.toPx(), ring = 1.5.dp.toPx())
+    }.heightIn(min = 48.dp).padding(start = 36.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) { Ended(what, Type.titleSmall) }
+}
+
+/** A name in at most two lines. Of one that is too long the middle is left out, so that its ending is always seen. */
+@Composable
+private fun Ended(name: String, style: TextStyle) = BoxWithConstraints {
+    val by = rememberTextMeasurer(24); val here = LocalDensity.current; val letters = LocalLetters.current ?: here.fontScale; val wide = constraints.maxWidth - 2
+    val shown = remember(name, wide, letters, here) {
+        fun fits(t: String) = !by.measure(t, style.forText(t), maxLines = 2, constraints = Constraints(maxWidth = wide.coerceAtLeast(1)), density = Density(here.density, letters)).hasVisualOverflow
+        if (fits(name)) name else {
+            val end = name.takeLast(minOf(14, name.length / 2)); var low = 0; var high = name.length - end.length
+            while (low < high) { val m = (low + high + 1) / 2; if (fits(name.take(m) + "…" + end)) low = m else high = m - 1 }
+            name.take(low).trimEnd() + "…" + end
+        }
+    }
+    Say(shown, style, Modifier.semantics { contentDescription = name }, Ui.c.text, 2)
+}
+
+/** One place to save at, at the end of its thread: [i] is its number, [taken] the way that was chosen, -1 before. */
+@Composable
+private fun Way(i: Int, taken: Int, title: String, note: String, icon: Int, onClick: () -> Unit) {
+    val c = Ui.c; val dye = Ui.dye.solid
+    val loose by animateFloatAsState(if (taken >= 0 && taken != i) 1f else 0f, if (Ui.still) snap() else tween(200), label = "loose")
+    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).drawBehind {
+        val y = size.height / 2; val r = 18.dp.toPx(); val tip = 70.dp.toPx()
+        fun trunk(k: Int) = TRUNK.toPx() + if (k == 0) ASIDE.toPx() else -ASIDE.toPx()
+        fun look(k: Int) = Stroke((if (taken == k) 3.6f else 2.4f).dp.toPx(), cap = StrokeCap.Round, pathEffect = if (taken == k) null else future())
+        val x = trunk(i)
+        if (i == 0) drawPath(Path().apply { moveTo(trunk(1), 0f); lineTo(trunk(1), size.height) }, if (taken == 0) c.lineStrong else dye, style = look(1)) // the other one passes by
+        val end = Offset(tip - 8.dp.toPx() * loose, y + 16.dp.toPx() * loose)
+        drawPath(Path().apply { moveTo(x, 0f); lineTo(x, y - r); cubicTo(x, y - r * 0.3f, x + r * 0.4f, y + 12.dp.toPx() * loose, end.x, end.y) }, androidx.compose.ui.graphics.lerp(dye, c.lineStrong, loose), style = look(i))
+        if (loose == 0f) knot(end, dye, c.surface, 5.dp.toPx(), taken != i, 2.dp.toPx())
+    }.heightIn(min = 72.dp).padding(start = 84.dp, end = 20.dp, top = 10.dp, bottom = 10.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+        Glyph(icon, size = 24.dp, tint = c.text)
+        Column(Modifier.weight(1f)) { Say(title, Type.titleSmall, color = c.text); Say(note, Type.bodySmall, color = c.text2) }
     }
 }
 
@@ -112,7 +200,7 @@ internal fun rememberPlace(mime: () -> String = { SOME_FILE }, trip: Boolean = t
         try { other.launch(name) } catch (_: ActivityNotFoundException) { back(); if (trip) a.graph.lock.stayed(); a.say(NO_PLACE) }
     }
     asked.value?.let { name ->
-        WhereTo({ asked.value = null }, { elsewhere(name) }) { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) a.run { onPlace(withContext(Dispatchers.IO) { Downloads.make(c, name, mime()) }, true) } }
+        WhereTo({ asked.value = null }, { elsewhere(name) }, name) { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) a.run { onPlace(withContext(Dispatchers.IO) { Downloads.make(c, name, mime()) }, true) } }
     }
     return { if (Downloads.there) asked.value = it else elsewhere(it) }
 }
@@ -184,7 +272,7 @@ internal fun <T : Any> rememberCopies(key: (T) -> String, find: suspend (String)
     }
     // Choosing where to is a trip out and back: neither the lock nor the closing of a hidden chat may come between.
     fun folder() { a.graph.lock.trip(); try { many.launch(null) } catch (_: ActivityNotFoundException) { a.graph.lock.stayed(); a.say(NO_PLACE) } }
-    if (where) WhereTo({ where = false }, ::folder) {
+    if (where) WhereTo({ where = false }, ::folder, plural(all.size, "file")) {
         val keys = all
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) a.run { val n = put(keys) { Downloads.make(c, name(it), mime(it)) }; val words = savedWords(n, keys.size, true); if (n > 0) saved(c, words) else say(words) }
     }

@@ -82,6 +82,9 @@ import app.relay.games.lay
 import app.relay.record.Listen
 import app.relay.record.Loud
 import app.relay.record.Tape
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.graphicsLayer
 
 /** One recorded call: the thread runs off its reel, the faces light up while they speak. */
 @Composable
@@ -108,9 +111,11 @@ fun ReelPage(id: String) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val half = maxWidth > 700.dp || lying
             val low = !half && r.video && maxHeight < 560.dp // a small phone: picture, thread and the keys stand on one page
+            val sewn = low && o != null && trouble == null && o.loud.people.size in 1..4 // there the thread is the lower seam of the picture, and the faces sit on it
             @Composable fun top(m: Modifier) = Box(m, Alignment.Center) { when {
                 trouble != null -> Column(Modifier.padding(24.dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) { Glyph(R.drawable.ic_error, size = 40.dp, tint = Ui.c.warn); Say(trouble!!, align = TextAlign.Center); if (r.state == RecordingState.GONE) Button("Take it off the list", Modifier.widthIn(max = 420.dp), Btn.OUTLINE) { nav.back(); a.run { graph.tape.delete(r) } } }
                 o == null -> Spinner(40.dp)
+                sewn -> Seamed(o, (this@BoxWithConstraints.maxHeight * 0.4f).coerceAtLeast(150.dp)) { large = true }
                 r.video -> Box(Modifier.padding(horizontal = 16.dp).heightIn(max = if (half) this@BoxWithConstraints.maxHeight * 0.8f else if (low) (this@BoxWithConstraints.maxHeight * 0.26f).coerceAtLeast(120.dp) else (this@BoxWithConstraints.maxHeight * 0.38f).coerceAtLeast(150.dp)).clip(Shape.xs).background(Color.Black), Alignment.Center) { // a rounder corner cuts the names in the film
                     Film(o.play, Modifier.aspectRatio(o.play.aspect.coerceIn(0.4f, 3f)))
                     Box(Modifier.align(Alignment.BottomEnd).padding(6.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.45f))) { PlayGlyph(Drawn.FULL, "Large picture", false) { large = true } }
@@ -119,8 +124,8 @@ fun ReelPage(id: String) {
             } }
             @Composable fun below(m: Modifier) = Column(m, Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
                 if (o != null) {
-                    if (r.video) Faces(o, true)
-                    RunningThread(o, Modifier.fillMaxWidth().height(if (low) 68.dp else 96.dp))
+                    if (r.video && !sewn) Faces(o, true)
+                    if (!sewn) RunningThread(o, Modifier.fillMaxWidth().height(if (low) 68.dp else 96.dp))
                     WholeThread(o, Modifier.padding(horizontal = 20.dp).fillMaxWidth())
                     Keys(o, listen)
                     if (o.play.failed) Say("This phone cannot play the recording.", Type.bodySmall, Modifier.padding(horizontal = 20.dp), Ui.c.danger, align = TextAlign.Center)
@@ -211,9 +216,7 @@ private fun Faces(o: Listen.Open, small: Boolean = false) {
                 Box(Modifier.size(size + if (small) 10.dp else 24.dp), Alignment.Center) {
                     val room = if (small) 5.dp else 12.dp
                     Canvas(Modifier.fillMaxSize()) {
-                        val t = time(); val s = (t / Loud.SLOT).toInt(); val u = (t % Loud.SLOT) / Loud.SLOT.toFloat()
-                        fun v(k: Int) = ((o.loud.at(i, k) - Loud.SPOKEN + 24) / 80f).coerceIn(0f, 1f).takeIf { o.loud.at(i, k) >= Loud.SPOKEN } ?: 0f
-                        val loud = if (o.play.playing || t > 0) v(s) + (v(s + 1) - v(s)) * u else 0f
+                        val loud = o.loudness(i, time())
                         if (loud > 0.02f) drawCircle(dyes[i].copy(alpha = 0.35f + 0.65f * loud), (this.size.minDimension - room.toPx()) / 2, style = Stroke(room.toPx() * (0.25f + 0.75f * loud)))
                     }
                     Avatar(if (own) me?.id ?: "me" else p.id, p.name, face, size)
@@ -223,6 +226,40 @@ private fun Faces(o: Listen.Open, small: Boolean = false) {
         }
     }
 }
+
+/** How loud the person with number [i] is at [t], 0 to 1; nobody is before the call has begun to play. */
+private fun Listen.Open.loudness(i: Int, t: Long): Float {
+    if (!play.playing && t <= 0) return 0f
+    val s = (t / Loud.SLOT).toInt(); val u = (t % Loud.SLOT) / Loud.SLOT.toFloat()
+    fun v(k: Int) = ((loud.at(i, k) - Loud.SPOKEN + 24) / 80f).coerceIn(0f, 1f).takeIf { loud.at(i, k) >= Loud.SPOKEN } ?: 0f
+    return v(s) + (v(s + 1) - v(s)) * u
+}
+
+/** On a small phone the thread of the call is the lower seam of its picture: it runs along the edge, and the faces sit on it, to the left and the right of the needle. Whoever speaks is larger, with a ring. */
+@Composable
+private fun Seamed(o: Listen.Open, most: Dp, onLarge: () -> Unit) {
+    val a = LocalActs.current; val people = o.loud.people; val time = rememberTime(o.play); val dyes = dyesOf(o.loud); val me by a.engine.me.collectAsStateWithLifecycle(); val ground = Ui.c.bg
+    Box(Modifier.fillMaxWidth(), Alignment.TopCenter) {
+        Box(Modifier.padding(start = 16.dp, end = 16.dp, bottom = SEAM / 2).heightIn(max = most).clip(Shape.xs).background(Color.Black), Alignment.Center) {
+            Film(o.play, Modifier.aspectRatio(o.play.aspect.coerceIn(0.4f, 3f)))
+            Box(Modifier.align(Alignment.TopEnd).padding(6.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.45f))) { PlayGlyph(Drawn.FULL, "Large picture", false, onLarge) }
+        }
+        RunningThread(o, Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(SEAM))
+        Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(SEAM).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            people.forEachIndexed { i, p ->
+                if (i == (people.size + 1) / 2) Spacer(Modifier.weight(1f)) // the needle stands in the middle
+                val own = p.id == Tape.ME
+                val face by produceState<String?>(null, p.id, me) { value = if (own) me?.picture else a.engine.tx { contact(p.id)?.avatar } }
+                Box(Modifier.size(52.dp).graphicsLayer { val k = 0.72f + 0.28f * (o.loudness(i, time()) * 2.5f).coerceAtMost(1f); scaleX = k; scaleY = k }.drawBehind {
+                    val loud = o.loudness(i, time()); val r = size.minDimension / 2
+                    drawCircle(ground, r - 1.dp.toPx()); drawCircle(dyes[i].copy(alpha = 0.45f + 0.55f * loud), r - 3.dp.toPx(), style = Stroke((2f + 3f * loud).dp.toPx()))
+                }, Alignment.Center) { Avatar(if (own) me?.id ?: "me" else p.id, p.name, face, 40.dp) }
+            }
+            if (people.size == 1) Spacer(Modifier.weight(1f))
+        }
+    }
+}
+private val SEAM = 68.dp
 
 /** How much of the call one second of thread is wide. */
 private val SECOND = 52.dp

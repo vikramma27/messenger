@@ -9,42 +9,56 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -52,12 +66,19 @@ import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -74,22 +95,6 @@ import app.relay.core.b64
 import app.relay.core.json
 import app.relay.core.unb64
 import app.relay.work.PlaceService
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
-import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonPrimitive
-import okhttp3.Cache
-import okhttp3.OkHttpClient
-import okhttp3.Request
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -102,6 +107,23 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sinh
 import kotlin.math.tan
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.Cache
+import okhttp3.OkHttpClient
+import okhttp3.Request
 
 /**
  * Map pictures and place names from OpenStreetMap, whose servers see the area on the screen and this
@@ -354,20 +376,91 @@ fun PlacePicker(title: String, start: Place?, onClose: () -> Unit, use: String =
             Field(words, { words = it.take(120) }, "", Modifier.padding(horizontal = 16.dp).padding(bottom = 10.dp), hint = "Search for a place", keyboard = KeyboardOptions(imeAction = ImeAction.Search), actions = KeyboardActions(onSearch = { seek() }), end = { if (busy) Box(Modifier.size(48.dp), Alignment.Center) { Spinner(20.dp) } else IconBtn(R.drawable.ic_search, "Search") { seek() } })
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 MapView(sight, listOfNotNull(here), Modifier.fillMaxSize())
-                Canvas(Modifier.fillMaxSize()) { pin(Offset(size.width / 2, size.height / 2), color, 0f) }
+                Pinned(sight, label.trim(), color)
                 Steps(sight, Modifier.align(Alignment.BottomEnd).padding(12.dp)) { go { sight.look(it.latitude, it.longitude, 16f) } }
                 Credit(Modifier.align(Alignment.BottomStart).padding(8.dp))
                 found?.takeIf { it.isNotEmpty() }?.let { all -> Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(Shape.m).background(Ui.c.surface)) { all.take(5).forEach { f -> Item(f.name, f.more, R.drawable.ic_location_on) { sight.look(f.lat, f.lon, 16f); sight.moved = true; label = f.name; found = null } } } }
             }
         } else Box(Modifier.weight(1f)) { Empty("Maps are off", "Turn them on in Settings, under Privacy, to choose a point on a map. You can still send where you are.", action = "Turn maps on", scene = Bare.PIN) { a.run { engine.save { it.copy(maps = true) } } } }
-        Column(Modifier.fillMaxWidth().background(Ui.c.bg).padding(16.dp).safeBottom(), Arrangement.spacedBy(10.dp)) {
+        val small = clothFall() == 0.dp; val typing = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+        val most = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } * 0.58f // the map keeps its room, also under the largest letters: what does not fit scrolls
+        Column(Modifier.fillMaxWidth().background(Ui.c.bg).safeBottom().heightIn(max = most).verticalScroll(rememberScrollState()).padding(horizontal = if (small) 12.dp else 16.dp, vertical = if (small) 10.dp else 16.dp), Arrangement.spacedBy(if (small) 8.dp else 10.dp)) {
             if (refused) { Say("Android does not allow the app to know where you are. You can change that in the app\u2019s settings.", Type.bodySmall, color = Ui.c.text2); Button("Open settings", kind = Btn.TEXT, small = true) { Access(c).openDetails() } }
             Field(label, { label = it.take(60) }, "", hint = "Name it, like \u201cat the gate\u201d")
             if (on) Button(use, Modifier.fillMaxWidth(), enabled = !waiting && (sight.moved || start != null || here != null)) { onPick(Place(sight.lat, sight.lon, label = label.trim())) }
             if (waiting) Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { Spinner(16.dp); Say("Finding where you are\u2026", Type.bodySmall, color = Ui.c.text2) }
-            more?.invoke({ f -> go(f) }, waiting)
+            if (!small || !typing) more?.invoke({ f -> go(f) }, waiting) // over the keyboard a low phone keeps its room for the map
         }
     }
+}
+
+/**
+ * The pin stands still in the middle while the map moves below it. So long it is lifted, and it is set down where the map comes to rest. The name that is
+ * typed hangs from it on a tag.
+ */
+@Composable
+private fun Pinned(s: Sight, name: String, color: Color) {
+    val c = Ui.c
+    var up by remember { mutableStateOf(false) }
+    LaunchedEffect(s) { var at = Triple(s.x, s.y, s.zoom); snapshotFlow { Triple(s.x, s.y, s.zoom) }.collectLatest { if (it != at) { at = it; up = true; kotlinx.coroutines.delay(180); up = false } } }
+    val lift by animateFloatAsState(if (up && !Ui.still) 1f else 0f, Motion.tie(), label = "lift")
+    Box(Modifier.fillMaxSize()) {
+        Canvas(Modifier.fillMaxSize()) {
+            val m = Offset(size.width / 2, size.height / 2)
+            if (name.isNotEmpty()) drawLine(color, Offset(m.x, m.y - 14.dp.toPx() * lift), Offset(m.x, m.y + 22.dp.toPx() - 14.dp.toPx() * lift), 2.2.dp.toPx(), StrokeCap.Round)
+            pin(m, color, 14.dp.toPx() * lift)
+        }
+        if (name.isNotEmpty()) Say(name, Type.titleSmall, Modifier.layout { m, k ->
+            val x = m.measure(k.copy(minWidth = 0, minHeight = 0, maxWidth = minOf(k.maxWidth - 2 * 66.dp.roundToPx(), 300.dp.roundToPx()).coerceAtLeast(1))) // beside it stand the keys of the map
+            layout(k.maxWidth, k.maxHeight) { x.place((k.maxWidth - x.width) / 2, minOf(k.maxHeight / 2 + 14.dp.roundToPx(), k.maxHeight - x.height - 4.dp.roundToPx())) }
+        }.graphicsLayer { translationY = -14.dp.toPx() * lift }.clearAndSetSemantics { }.drawBehind { // the field below says the same
+            val cut = 10.dp.toPx(); val r = 9.dp.toPx(); val w = size.width; val h = size.height
+            val p = Path().apply { moveTo(cut, 0f); lineTo(w - cut, 0f); lineTo(w, cut); lineTo(w, h - r); quadraticTo(w, h, w - r, h); lineTo(r, h); quadraticTo(0f, h, 0f, h - r); lineTo(0f, cut); close() }
+            shade(p, 5.dp.toPx()); drawPath(p, c.surface); drawPath(p, c.lineStrong, style = Stroke(1.2.dp.toPx()))
+            val hole = Offset(w / 2, 9.dp.toPx()); drawCircle(c.bg, 4.dp.toPx(), hole); drawCircle(color, 4.dp.toPx(), hole, style = Stroke(1.4.dp.toPx())); drawLine(color, Offset(w / 2, 0f), hole, 2.2.dp.toPx(), StrokeCap.Round)
+        }.padding(start = 14.dp, end = 14.dp, top = 17.dp, bottom = 7.dp), c.text, 2, androidx.compose.ui.text.style.TextAlign.Center)
+    }
+}
+
+/** How long one's own place can be shared: words, the sentence for a screen reader, minutes. */
+private val SPANS = listOf(Triple("15 min", "15 minutes", 15L), Triple("1 h", "1 hour", 60L), Triple("8 h", "8 hours", 480L))
+
+/** Sharing live is a cord into the time to come: each knot on it lies farther along. Touched, the cord is whole up to there. With large letters each has a row of its own. */
+@Composable
+private fun LiveCord(dye: Color, enabled: Boolean, modifier: Modifier, onPick: (Long) -> Unit) {
+    val c = Ui.c; val still = Ui.still
+    val touch = remember { List(SPANS.size) { MutableInteractionSource() } }; val down = touch.map { it.collectIsPressedAsState().value }
+    var taken by remember { mutableIntStateOf(-1) }
+    val on = down.indexOf(true).let { if (it >= 0) it else if (!enabled) taken else -1 }
+    val large = LocalDensity.current.fontScale > 1.3f
+    @Composable fun Modifier.touched(i: Int) = clip(Shape.s).clickable(touch[i], LocalIndication.current, enabled, role = Role.Button) { taken = i; onPick(SPANS[i].third) }.semantics { contentDescription = "Share live for ${SPANS[i].second}" }
+    Column(modifier) {
+        Say("Share live", Type.caption, color = c.text2)
+        if (large) SPANS.forEachIndexed { i, x ->
+            val far by animateFloatAsState(if (on >= i) 1f else 0f, if (still) snap() else tween(160), label = "live")
+            Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).touched(i), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+                Canvas(Modifier.width((34 + 38 * i).dp).height(20.dp)) { val y = size.height / 2; val end = size.width - 9.dp.toPx(); live(0f, end, end * far, y, dye, c.lineStrong); knot(Offset(end, y), dye, c.bg, 8.dp.toPx(), on != i) }
+                Say(x.first, Type.titleSmall, Modifier.clearAndSetSemantics { }, c.text, 1)
+            }
+        } else BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val shares = if (maxWidth >= 190.dp) listOf(1f, 1.3f, 1.7f) else listOf(1f, 1f, 1f); val all = shares.sum()
+            val places = shares.indices.map { i -> (shares.take(i).sum() + shares[i] / 2) / all }
+            val far by animateFloatAsState(if (on < 0) 0f else places[on], if (still) snap() else tween(160), label = "live")
+            Row(Modifier.fillMaxWidth().drawBehind {
+                val y = 11.dp.toPx(); live(0f, size.width * places.last(), size.width * far, y, dye, c.lineStrong)
+                places.forEachIndexed { i, x -> val at = Offset(size.width * x, y); drawLine(dye, at, Offset(at.x, y + 14.dp.toPx()), 2.dp.toPx()); knot(at, dye, c.bg, 7.dp.toPx(), on < i) }
+            }) {
+                SPANS.forEachIndexed { i, x -> Box(Modifier.weight(shares[i]).heightIn(min = 50.dp).touched(i).padding(top = 22.dp), Alignment.TopCenter) {
+                    Say(x.first, Type.label, Modifier.clearAndSetSemantics { }.clip(Shape.xs).background(c.surface).border(1.2.dp, c.line, Shape.xs).padding(horizontal = 5.dp, vertical = 3.dp), if (enabled) c.text else c.text3, 1)
+                } }
+            }
+        }
+    }
+}
+
+private fun DrawScope.live(from: Float, to: Float, whole: Float, y: Float, dye: Color, soft: Color) {
+    if (whole < to) thread(Offset(from + whole, y), Offset(to, y), soft, 2.dp.toPx(), effect = future())
+    if (whole > 0f) cord(Path().apply { moveTo(from, y); lineTo(from + whole, y) }, dye, 4.dp.toPx(), shadow = false)
 }
 
 @Composable
@@ -390,11 +483,11 @@ fun PickPlacePage(chat: String) {
     }
     val weak = remember { PlaceService.weak(c) }
     PlacePicker("Location", null, { nav.back() }, more = { go, busy ->
-        if (weak != null) Say(weak, Type.caption, Modifier.padding(bottom = 6.dp), Ui.c.text2)
-        Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            Button("Where I am", kind = Btn.TONAL, small = true, enabled = !busy && !sending, icon = R.drawable.ic_navigation) { go { send(Place(it.latitude, it.longitude, it.accuracy)) } }
-            listOf("Live 15 min" to 15L, "Live 1 h" to 60L, "Live 8 h" to 480L).forEach { (n, m) -> Button(n, kind = Btn.TONAL, small = true, enabled = !busy && !sending) { go { send(Place(it.latitude, it.longitude, it.accuracy), m * 60_000) } } }
-        }
+        if (weak != null) Say(weak, Type.caption, color = Ui.c.text2)
+        val free = !busy && !sending; val large = LocalDensity.current.fontScale > 1.3f
+        @Composable fun here(m: Modifier) = Button("Where I am", m, kind = Btn.TONAL, small = true, enabled = free, icon = R.drawable.ic_navigation) { go { send(Place(it.latitude, it.longitude, it.accuracy)) } }
+        @Composable fun live(m: Modifier) = LiveCord(dyeOf(chat).solid, free, m) { min -> go { send(Place(it.latitude, it.longitude, it.accuracy), min * 60_000) } }
+        if (large) { here(Modifier); live(Modifier.fillMaxWidth()) } else Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { here(Modifier); live(Modifier.weight(1f)) }
     }) { send(it) }
 }
 

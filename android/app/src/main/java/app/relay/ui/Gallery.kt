@@ -17,7 +17,9 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -39,19 +41,23 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -67,17 +73,22 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size as GeometrySize
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.progressBarRangeInfo
@@ -91,6 +102,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.core.content.ContextCompat
 import app.relay.R
+import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
+import kotlin.coroutines.resume
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
@@ -102,10 +117,6 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
-import java.util.concurrent.Executors
-import java.util.concurrent.RejectedExecutionException
-import kotlin.coroutines.resume
-import kotlin.math.roundToInt
 
 // ---- choosing from the pictures of this phone, in the app itself
 
@@ -278,6 +289,7 @@ internal fun GalleryOwn(hand: Hand, most: Int, films: Boolean, onCamera: (() -> 
     val some = remember(again) { Ways.sight(c) == PhotoSight.SOME }
     val more = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { acts.graph.lock.returned(true); if (Ways.sight(c) == PhotoSight.NONE) onClose() else again++ }
     val album = hand.album; val picked = hand.picked
+    val moving = remember { booleanArrayOf(false) }; LaunchedEffect(Unit) { moving[0] = true } // what was chosen before a new start of the page hangs there at once
     var folders by rememberSaveable { mutableStateOf(false) }
     var look by rememberSaveable { mutableStateOf<Long?>(null) }
     val all = seen?.all.orEmpty()
@@ -313,9 +325,16 @@ internal fun GalleryOwn(hand: Hand, most: Int, films: Boolean, onCamera: (() -> 
                 else if (seen == null && hand.known) Unit // opened again, by a new start of the page: a moment of nothing keeps the place
                 else Woven(hand.grid, list, across, most, picked, thumbs, seen == null, onCamera, { look = it.mark }, ::touch)
             }
-            if (most > 1 && picked.isNotEmpty() && !folders) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                Say("${picked.size} of $most", Type.label, Modifier.weight(1f), Ui.c.text2)
-                Button("Next", small = true) { give(picked.toList()) }
+            if (most > 1 && picked.isNotEmpty() && !folders) {
+                val beside = this@BoxWithConstraints.maxWidth >= 400.dp && (LocalLetters.current ?: LocalDensity.current.fontScale) < 1.3f
+                val now = picked.toList()
+                val shown = remember(seen, now) { val first = now.take(HUNG).toHashSet(); all.filter { it.mark in first }.associateBy { it.mark } }
+                @Composable fun count(m: Modifier) = Say("${now.size} of $most", Type.label, m, Ui.c.text2, 1)
+                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) { ChosenThread(now, shown, thumbs, moving[0]); if (!beside) count(Modifier.padding(top = 2.dp)) }
+                    if (beside) count(Modifier)
+                    Button("Next", small = true) { give(picked.toList()) }
+                }
             }
         }
         BackHandler(folders) { folders = false }
@@ -411,19 +430,102 @@ private fun BoxScope.Runner(grid: LazyGridState, list: List<Shot>, first: Int) {
     }
 }
 
+/** The albums of the phone lie there like folded cloth: the newest picture on top, below it more folds the more there are, and a tag with the name tied to the pile. */
 @Composable
-private fun Folders(all: List<Album>, whole: List<Shot>, name: String, thumbs: Thumbs, onAlbum: (Long?) -> Unit) = LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
-    whole.firstOrNull()?.let { s -> item("all") { FolderRow(name, whole.size, s, thumbs) { onAlbum(null) } } }
-    items(all, { it.id }) { x -> FolderRow(x.name, x.count, x.cover, thumbs) { onAlbum(x.id) } }
+private fun Folders(all: List<Album>, whole: List<Shot>, name: String, thumbs: Thumbs, onAlbum: (Long?) -> Unit) = BoxWithConstraints(Modifier.fillMaxSize()) {
+    val large = (LocalLetters.current ?: LocalDensity.current.fontScale) > 1.3f // the name needs the whole width beside the pile
+    val across = if (large) 1 else maxOf(2, ((maxWidth - 20.dp) / 172.dp).toInt())
+    LazyVerticalGrid(GridCells.Fixed(across), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(if (large) 10.dp else 16.dp)) {
+        if (whole.isNotEmpty()) item("all", { GridItemSpan(maxLineSpan) }) { Folder(name, whole.size, whole.take(if (large) 1 else across * 2), if (large) 1 else across * 2, large, thumbs) { onAlbum(null) } }
+        items(all, { it.id }) { x -> Folder(x.name, x.count, listOf(x.cover), 1, large, thumbs) { onAlbum(x.id) } }
+    }
+}
+
+/** So much of each fold looks out below the one above. */
+private val EDGE = 8.dp
+
+@Composable
+private fun Folder(name: String, count: Int, covers: List<Shot>, cells: Int, beside: Boolean, thumbs: Thumbs, onClick: () -> Unit) {
+    val folds = if (count <= 10) 1 else if (count <= 100) 2 else 3
+    val touch = Modifier.fillMaxWidth().clip(Shape.m).clickable(role = Role.Button, onClick = onClick).semantics(mergeDescendants = true) { }
+    if (beside) Row(touch.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) { Pile(covers, cells, folds, thumbs, Modifier.width(92.dp)); NameTag(name, count, Modifier.weight(1f).padding(start = 22.dp), null) }
+    else Column(touch) { Pile(covers, cells, folds, thumbs, Modifier.fillMaxWidth()); NameTag(name, count, Modifier.padding(top = 10.dp), 10.dp + EDGE * (3 - folds)) }
 }
 
 @Composable
-private fun FolderRow(name: String, count: Int, cover: Shot, thumbs: Thumbs, onClick: () -> Unit) {
-    val pic by produceState(thumbs.known(cover), cover.mark, thumbs) { if (value == null) value = thumbs.get(cover) }
-    val ground = Ui.c.surface2
-    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).semantics(mergeDescendants = true) { }.padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-        Box(Modifier.size(64.dp).clip(Shape.s).drawBehind { val b = pic; if (b != null) mounted(b) else drawRect(ground) })
-        Column(Modifier.weight(1f)) { Say(name, Type.titleSmall, lines = 2); Say("%,d".format(count), Type.bodySmall, color = Ui.c.text2) }
+private fun Pile(covers: List<Shot>, cells: Int, folds: Int, thumbs: Thumbs, modifier: Modifier) {
+    val c = Ui.c
+    val pics = covers.map { s -> key(s.mark) { produceState(thumbs.known(s), s.mark, thumbs) { if (value == null) value = thumbs.get(s) } } }
+    Box(modifier.padding(bottom = EDGE * 3).aspectRatio(cells.toFloat()).drawBehind {
+        // The lowest first: each one a little narrower, round where the cloth is folded.
+        for (k in folds downTo 1) {
+            val i = 5.dp.toPx() * k; val from = size.height - 20.dp.toPx(); val r = CornerRadius(9.dp.toPx()); val high = 20.dp.toPx() + EDGE.toPx() * k; val w = 1.2.dp.toPx()
+            drawRoundRect(if (k % 2 == 1) c.surface2 else c.surface3, Offset(i, from), GeometrySize(size.width - 2 * i, high), r)
+            drawRoundRect(c.lineStrong, Offset(i + w / 2, from), GeometrySize(size.width - 2 * i - w, high - w / 2), r, Stroke(w))
+        }
+    }.clip(Shape.s).drawBehind {
+        drawRect(c.surface2)
+        val gap = 2.dp.toPx(); val cell = (size.width - gap * (cells - 1)) / cells
+        pics.forEachIndexed { i, p -> val x = (cell + gap) * i; p.value?.let { b -> inset(x, 0f, size.width - x - cell, 0f) { mounted(b) } } }
+    })
+}
+
+/** A tag of paper with a hole, on a short thread from what it names: from [up] above it, or from the left. */
+@Composable
+private fun NameTag(name: String, count: Int, modifier: Modifier, up: androidx.compose.ui.unit.Dp?) {
+    val c = Ui.c; val dye = Ui.dye.solid
+    Column(modifier.drawBehind {
+        val cut = 9.dp.toPx(); val r = 8.dp.toPx(); val w = size.width; val h = size.height
+        val hole = Offset(14.dp.toPx(), if (up == null) h / 2 else 17.dp.toPx())
+        val p = Path().apply { moveTo(cut, 0f); lineTo(w - r, 0f); quadraticTo(w, 0f, w, r); lineTo(w, h - r); quadraticTo(w, h, w - r, h); lineTo(cut, h); lineTo(0f, h - cut); lineTo(0f, cut); close() }
+        drawPath(p, c.surface); drawPath(p, if (c.dark) c.lineStrong else c.line, style = Stroke(1.2.dp.toPx()))
+        drawCircle(c.bg, 4.5.dp.toPx(), hole); drawCircle(c.lineStrong, 4.5.dp.toPx(), hole, style = Stroke(1.2.dp.toPx()))
+        val cord = Path().apply { if (up == null) { moveTo(-24.dp.toPx(), hole.y); quadraticTo(-6.dp.toPx(), hole.y + 7.dp.toPx(), hole.x, hole.y) } else { moveTo(30.dp.toPx(), -up.toPx() - 1.dp.toPx()); cubicTo(31.dp.toPx(), 2.dp.toPx(), 20.dp.toPx(), 1.dp.toPx(), hole.x, hole.y) } }
+        drawPath(cord, dye, style = Stroke(2.2.dp.toPx(), cap = StrokeCap.Round))
+    }.widthIn(min = 96.dp).padding(start = 27.dp, end = 12.dp, top = 6.dp, bottom = 7.dp)) {
+        Whole(name, Type.titleSmall, color = c.text, least = 0.7f, lines = 3); Say("%,d".format(count), Type.bodySmall, color = c.text2)
+    }
+}
+
+// ---- what is chosen, on its thread
+
+/** More than this fit on no phone and no tablet. */
+private const val HUNG = 24
+private val PITCH = 41.dp
+
+/**
+ * What is chosen, in the order it goes: small patches on one thread that leads to "Next". A new one comes from there, one that is taken back slips off.
+ * As many as there is room for; the last place says how many more. [moving]: not while the page is just being built.
+ */
+@Composable
+private fun ChosenThread(picked: List<Long>, shots: Map<Long, Shot>, thumbs: Thumbs, moving: Boolean) {
+    val c = Ui.c; val dye = Ui.dye.solid; val still = Ui.still || !moving
+    BoxWithConstraints(Modifier.fillMaxWidth().height(50.dp).clearAndSetSemantics { contentDescription = "The chosen ones, in the order they go" }.drawBehind { val y = 6.dp.toPx(); thread(Offset(-16.dp.toPx(), y), Offset(size.width + 6.dp.toPx(), y), dye, 2.4.dp.toPx()) }) {
+        val room = ((maxWidth + 5.dp) / PITCH).toInt().coerceIn(1, HUNG)
+        val shown = if (picked.size > room) picked.take(room - 1) else picked
+        val wide = with(LocalDensity.current) { maxWidth.toPx() }; val step = with(LocalDensity.current) { PITCH.toPx() }
+        // What was taken back stays for the moment in which it slips off.
+        val before = remember { arrayOf(shown) }; val leaving = remember { mutableStateMapOf<Long, Int>() }
+        if (before[0] != shown) { if (!still) before[0].forEachIndexed { i, m -> if (m !in picked) leaving[m] = i }; shown.forEach { leaving.remove(it) }; before[0] = shown }
+        for ((mark, i) in leaving.toMap()) key("off", mark) { OnThreadPatch(shots[mark], thumbs, i * step, i * step, false) { leaving.remove(mark) } }
+        shown.forEachIndexed { i, mark -> key(mark) { OnThreadPatch(shots[mark], thumbs, i * step, if (still) i * step else wide, true) {} } }
+        if (shown.size < picked.size) Box(Modifier.offset(PITCH * shown.size, 12.dp).size(38.dp, 36.dp), Alignment.Center) { Whole("+${picked.size - shown.size}", Type.label, color = c.text, least = 0.5f) }
+    }
+}
+
+/** One of them, tied to the thread by a small knot. It goes to [at], from [from] when it is new; not [here]: it slips off. */
+@Composable
+private fun OnThreadPatch(s: Shot?, thumbs: Thumbs, at: Float, from: Float, here: Boolean, onGone: () -> Unit) {
+    val c = Ui.c; val dye = Ui.dye.solid; val still = Ui.still
+    val x = remember { Animatable(from) }; val off = remember { Animatable(0f) }
+    LaunchedEffect(at) { if (still) x.snapTo(at) else if (x.value != at) x.animateTo(at, tween(300, easing = Film.glide)) }
+    if (!here) LaunchedEffect(Unit) { off.animateTo(1f, tween(Film.UNPICK, easing = Film.leave)); onGone() }
+    var last by remember { mutableStateOf(s) }; if (s != null && last !== s) last = s
+    val pic by produceState(last?.let { thumbs.known(it) }, last?.mark, thumbs) { val shot = last; if (value == null && shot != null) value = thumbs.get(shot) }
+    Box(Modifier.offset { IntOffset(x.value.roundToInt(), 12.dp.roundToPx()) }.size(36.dp).graphicsLayer { val o = off.value; alpha = 1f - o; translationY = o * 26.dp.toPx(); rotationZ = 14f * o }
+        .drawBehind { val k = Offset(size.width / 2, -6.dp.toPx()); drawLine(dye, k, Offset(k.x, 3.dp.toPx()), 2.2.dp.toPx()); knot(k, dye, c.bg, 3.6.dp.toPx(), ring = 1.4.dp.toPx()) }
+        .clip(Shape.xs).drawBehind { val b = pic; if (b != null) mounted(b) else drawRect(c.surface3) }.border(1.dp, c.lineStrong, Shape.xs), Alignment.BottomEnd) {
+        if (last?.film == true) Glyph(R.drawable.ic_play_arrow, Modifier.padding(2.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.55f)), 14.dp, Color.White)
     }
 }
 

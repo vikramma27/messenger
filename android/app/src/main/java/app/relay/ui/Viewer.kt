@@ -75,6 +75,7 @@ fun Viewer(file: Long, chat: String?) {
         foot = { i -> list.getOrNull(i)?.body?.takeIf { it.isNotBlank() }?.let { PictureWords(it) } },
         thumb = { i -> list.getOrNull(i)?.let { Picture(it.file, Modifier.fillMaxSize(), side = 160) } },
         what = "Photos and videos of this chat",
+        day = { i -> list.getOrNull(i)?.let { day(it.at) } },
         from = { i -> list.getOrNull(i)?.file?.let { it.id to if (it.width > 0 && it.height > 0) it.width.toFloat() / it.height else 0f } }, // grows out of its bubble, and falls back into it
         pager = pager,
     ) { i, front ->

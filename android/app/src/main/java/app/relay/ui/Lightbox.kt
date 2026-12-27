@@ -5,7 +5,9 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.calculateTargetValue
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -34,8 +36,8 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -77,10 +79,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.painter.BitmapPainter
-import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -107,14 +110,14 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp as mix
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 // "Held to the light": a photo, a film or a page is lifted out of the chat and held up on its thread. Its surroundings take a
 // quiet light from its own colours; the other pictures of the chat hang on a thread below it, the present one tied as the knot.
@@ -219,6 +222,7 @@ internal fun between(box: Size, aspect: Float, above: Float, under: Float): Pair
  * The light box: [count] pictures (or pages) side by side, starting at [start]. Swiping goes to the next one with depth: the one
  * that leaves sinks back, the next one comes over it. [film]: a video, for which the room goes dark. [glow] gives the light of a
  * picture; [thumb] draws the small picture for the thread at the bottom (none: no thread, as for a picture that opens once).
+ * [day]: the day of a picture; each new day has a knot of its own on the thread, and while one goes along it the day in front is said.
  * [from] is the picture in its bubble, which it comes from and goes back to: its file, and its width by its height.
  */
 @Composable
@@ -231,6 +235,7 @@ fun Lightbox(
     foot: @Composable ColumnScope.(Int) -> Unit = {},
     thumb: (@Composable (Int) -> Unit)? = null,
     what: String = "Pictures",
+    day: ((Int) -> String?)? = null,
     from: (Int) -> Pair<Long, Float>? = { null },
     onPage: (Int) -> Unit = {},
     pager: PagerState = rememberPagerState(start.coerceIn(0, (count - 1).coerceAtLeast(0))) { count },
@@ -344,7 +349,7 @@ fun Lightbox(
                         .onSizeChanged { frame.below = it.height },
                 ) {
                     foot(now)
-                    if (thumb != null && count > 1) Strip(pager, count, thumb, what, ink)
+                    if (thumb != null && count > 1) Strip(pager, count, thumb, what, ink, day)
                 }
             }
         }
@@ -374,13 +379,16 @@ private fun Modifier.drawGround(top: Color, low: Color, dark: Boolean, alpha: ()
 
 /** The thread at the bottom: the small pictures hang from it, the one in front is the knot. Dragging along it goes through them. */
 @Composable
-private fun Strip(pager: PagerState, count: Int, thumb: @Composable (Int) -> Unit, what: String, ink: Color) {
+private fun Strip(pager: PagerState, count: Int, thumb: @Composable (Int) -> Unit, what: String, ink: Color, day: ((Int) -> String?)?) {
     val scope = rememberCoroutineScope()
     val still = Ui.still
     val haptic = haptics()
     val dye = Ui.dye.solid
-    val pitch = 50.dp
+    val pitch = 45.dp
     val now = pager.currentPage
+    var held by remember { mutableStateOf(false) }; var told by remember { mutableStateOf(false) }
+    LaunchedEffect(held, pager.isScrollInProgress) { if (held || pager.isScrollInProgress) told = true else if (told) { kotlinx.coroutines.delay(900); told = false } }
+    val seen = animateFloatAsState(if (told) 1f else 0f, if (still) snap() else tween(160), label = "day")
     BoxWithConstraints(
         Modifier.fillMaxWidth().height(STRIP)
             .pointerInput(count) {
@@ -392,7 +400,7 @@ private fun Strip(pager: PagerState, count: Int, thumb: @Composable (Int) -> Uni
             }
             .pointerInput(count) {
                 var from = 0; var moved = 0f; var at = 0
-                detectHorizontalDragGestures(onDragStart = { from = pager.currentPage; moved = 0f; at = from }) { c, dx ->
+                detectHorizontalDragGestures(onDragStart = { from = pager.currentPage; moved = 0f; at = from; held = true }, onDragEnd = { held = false }, onDragCancel = { held = false }) { c, dx ->
                     c.consume(); moved += dx
                     val to = (from - moved / pitch.toPx()).roundToInt().coerceIn(0, count - 1)
                     if (to != at) { at = to; haptic.play(Tap.PICK); scope.launch { pager.scrollToPage(to) } }
@@ -407,6 +415,9 @@ private fun Strip(pager: PagerState, count: Int, thumb: @Composable (Int) -> Uni
     ) {
         val mid = constraints.maxWidth / 2f
         val half = (maxWidth / pitch / 2).toInt() + 2
+        val some = maxOf(0, now - half)..minOf(count - 1, now + half)
+        val days = remember(day, some) { if (day == null) emptyMap() else (maxOf(0, some.first - 1)..some.last).associateWith { day(it) } }
+        fun begins(i: Int) = day != null && days[i] != null && (i == 0 || days[i] != days[i - 1])
         Canvas(Modifier.fillMaxSize().clearAndSetSemantics { }) {
             val pos = pager.currentPage + pager.currentPageOffsetFraction
             val y = 14.dp.toPx(); val p = pitch.toPx()
@@ -414,19 +425,30 @@ private fun Strip(pager: PagerState, count: Int, thumb: @Composable (Int) -> Uni
             for (i in maxOf(0, now - half)..minOf(count - 1, now + half)) {
                 val x = mid + (i - pos) * p
                 drawLine(ink.copy(alpha = 0.45f), Offset(x, y), Offset(x, y + 10.dp.toPx()), 1.dp.toPx(), StrokeCap.Round)
+                if (begins(i)) drawCircle(ink, 3.6.dp.toPx(), Offset(x, y)) // here a day begins
             }
             knot(Offset(mid, y), dye, Color.Transparent, 5.dp.toPx(), ring = 0f)
         }
         for (i in maxOf(0, now - half)..minOf(count - 1, now + half)) Box(
-            Modifier.offset { IntOffset((mid + (i - (pager.currentPage + pager.currentPageOffsetFraction)) * pitch.toPx() - 20.dp.toPx()).roundToInt(), 24.dp.roundToPx()) }
-                .size(40.dp)
+            Modifier.offset { IntOffset((mid + (i - (pager.currentPage + pager.currentPageOffsetFraction)) * pitch.toPx() - 17.dp.toPx()).roundToInt(), 24.dp.roundToPx()) }
+                .size(34.dp)
                 .graphicsLayer {
                     val k = 1f - abs(i - (pager.currentPage + pager.currentPageOffsetFraction)).coerceIn(0f, 1f)
-                    scaleX = 1f + 0.28f * k; scaleY = scaleX; transformOrigin = TransformOrigin(0.5f, 0f)
+                    scaleX = 1f + 10f / 34f * k; scaleY = scaleX; transformOrigin = TransformOrigin(0.5f, 0f)
                     alpha = 0.72f + 0.28f * k
                 }
                 .clip(Shape.xs).clearAndSetSemantics { },
         ) { thumb(i) }
+        // The day of the one in front stands over its knot, on a ground of its own, and never beyond an edge.
+        val said = days[now]
+        if (said != null && (told || seen.value > 0f)) {
+            var first = now; while (first > some.first && days[first - 1] == said) first--
+            Say(said, Type.label, Modifier.layout { m, k ->
+                val e = 8.dp.roundToPx(); val x = m.measure(Constraints(maxWidth = (k.maxWidth - 2 * e).coerceAtLeast(1)))
+                val knot = mid + (first - (pager.currentPage + pager.currentPageOffsetFraction)) * pitch.toPx()
+                layout(0, 0) { x.place((knot - x.width / 2f).roundToInt().coerceIn(e, maxOf(e, k.maxWidth - e - x.width)), 5.dp.roundToPx() - x.height) }
+            }.graphicsLayer { alpha = seen.value }.clearAndSetSemantics { }.clip(Shape.s).background(ink).padding(horizontal = 11.dp, vertical = 5.dp), if (ink.luminance() > 0.5f) Color.Black else Color.White, 1)
+        }
     }
 }
 
