@@ -300,6 +300,8 @@ if __name__ == '__main__':
             bad.append(name); traceback.print_exc(limit=3)
             try: pair('FAIL-' + name)
             except Exception: pass
+            import shade; shade.phone = on # what both phones wrote down: without it a call that did not ring cannot be explained afterwards
+            shade.logs('FAIL-' + name)
             both(lambda n: print('   phone', n, words()[:36], flush=True)); return False
     for n, (avd, port, who) in PHONES.items(): on(n); emu.start(avd, port, f'videofile:{PEOPLE}/{who}.mp4' if PEOPLE else None, ear=record.ear(n) if 'choose' in wanted and 'quiet' not in wanted else None); 'choose' in wanted and 'quiet' not in wanted and record.hears(port)
     size, _, dpi = os.environ.get('SIZE', '720x1560/300').partition('/')
