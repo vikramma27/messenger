@@ -104,9 +104,9 @@ class Woven(private val app: Context, private val channel: String) : Notificatio
 
     /**
      * Fixed words of the app: [short] stands there whole where the note is folded or comes down, and is what Android puts into its own lines;
-     * [whole] says it at length where the note is large.
+     * [whole] says it at length where the note is large, and in the data for whoever reads that.
      */
-    fun own(short: CharSequence, whole: CharSequence? = null): Woven { fixed = true; long = whole; return setContentText(short) }
+    fun own(short: CharSequence, whole: CharSequence? = null): Woven { fixed = true; long = whole; if (whole != null) extras.putCharSequence(NotificationCompat.EXTRA_BIG_TEXT, whole); return setContentText(short) }
 
     /** Messages of a chat: they hang on a thread, and Android keeps its buttons (see above). [n]: how many are unread. */
     fun talk(n: Int): Woven { talk = true; count = n; return this }

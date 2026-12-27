@@ -100,7 +100,8 @@ class Show : BroadcastReceiver() {
                 "a backup" to backupTrouble(Backups.Health.ASK, 0).let { (title, said) -> notes.backup(title, said).build() },
                 "another cloud" to backupTrouble(Backups.Health.ASK, 0, "Nextcloud").let { (title, said) -> notes.backup(title, said).build() },
                 "signed out" to notes.removed().build(),
-                "not answered" to notes.unsent(null, false, "You can no longer write in this chat.").build(),
+                "not answered" to notes.unsent(null, "This chat is closed", "You can no longer write in this chat.").build(),
+                "a full phone" to notes.unsent(null, "This phone is full", "This phone is full. Free some space, then try again.").build(),
                 "connected" to notes.friends(who, "Host").of(4, face).build(),
             )
         }

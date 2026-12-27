@@ -581,9 +581,9 @@ class Notifier(private val graph: Graph) {
     internal fun placeEnded() = base(REMIND, "Sharing has stopped", "", shown = "Location sharing has stopped", sign = R.drawable.ic_location_on).own("Share it again", "Android did not let the app go on sharing your location. Share it again from the chat.")
     internal fun backup(title: String, text: String) = base(QUIET, title, "", shown = title, sign = R.drawable.ic_backup).own("See Backup in Settings", text)
     internal fun drive(cloud: String) = "Your $cloud is nearly full".let { title -> base(QUIET, title, "", shown = title, sign = R.drawable.ic_storage).own("See Storage and data", "Under Storage and data you see what takes the room, and can keep only what you sent.") }
-    internal fun removed() = base(QUIET, "This phone was signed out", "", shown = "This phone was signed out", sign = R.drawable.ic_devices).own("Your messages stay here", "It was removed from your account. Your messages are still here.")
-    /** An answer given in a notification did not go; [why] in a whole sentence. */
-    internal fun unsent(chat: String?, long: Boolean, why: String) = base(QUIET, "Your answer was not sent", "", chat, shown = "Your answer was not sent", sign = R.drawable.ic_error).own(if (long) "It is too long" else "Open the chat to see why", why)
+    internal fun removed() = base(QUIET, "This phone was signed out", "", shown = "This phone was signed out", sign = R.drawable.ic_devices).own("Messages stay here", "It was removed from your account. Your messages are still here.")
+    /** An answer given in a notification did not go: [short] says why, [why] in a whole sentence. */
+    internal fun unsent(chat: String?, short: String, why: String) = base(QUIET, "Your answer was not sent", "", chat, shown = "Your answer was not sent", sign = R.drawable.ic_error).own(short, why)
     /** Somebody has become a contact; without a [name] where nothing may be said. */
     internal fun friends(id: String, name: String) = base(QUIET, "You are connected", name, id, shown = "You are connected", sign = R.drawable.ic_handshake).apply { if (name.isNotEmpty()) own(name, "$name can now message and call you") }
 
@@ -674,7 +674,12 @@ class ActionReceiver : BroadcastReceiver() {
             } catch (x: RuntimeException) { // left or no longer connected meanwhile, or far too long
                 if (x is kotlinx.coroutines.CancellationException) throw x
                 c.graph.notifier.clear(chat)
-                if (i.action == Notifier.REPLY) c.graph.notifier.run { show("n-$chat", unsent(chat, x.message == "too_long", if (x.message == "too_long") "It is too long for one message." else if (Trouble.storage(x) || x.message == "admins_write") explain(x) else "You can no longer write in this chat.")) }
+                if (i.action == Notifier.REPLY) c.graph.notifier.run { show("n-$chat", when {
+                    x.message == "too_long" -> unsent(chat, "It is too long", "It is too long for one message.")
+                    x.message == "admins_write" -> unsent(chat, "Only admins write", explain(x))
+                    Trouble.storage(x) -> unsent(chat, if (Trouble.of(x) == Trouble.FULL) "This phone is full" else "Please try again", explain(x))
+                    else -> unsent(chat, "This chat is closed", "You can no longer write in this chat.")
+                }) }
             } finally { done.finish() }
         }
     }
