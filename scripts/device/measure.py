@@ -223,3 +223,22 @@ def table():
     open(OUT + 'measurements.md', 'w', encoding='utf-8').write(text)
     if os.environ.get('GITHUB_STEP_SUMMARY'): open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8').write(text)
     print(text)
+
+def again():
+    """How long the first pictures take when the app comes back from the background: Android has let go of what the graphics chip had built, and all of it is built once more.
+    For the list of chats, "You" and a chat; five times each, the last time after Android has asked for all memory. In milliseconds, the longest picture of each time."""
+    import re, time
+    import emu, e2e
+    from emu import sh, tap
+    pages = (('chats', lambda: e2e.home(e2e.A)), ('you', lambda: e2e.myself(e2e.A)), ('chat', lambda: (e2e.home(e2e.A), tap('Contact', exact=True))))
+    for name, go in pages:
+        go(); time.sleep(4); took = []
+        for k in range(5):
+            sh('input keyevent 3'); time.sleep(3)
+            if k == 4: sh(f'am send-trim-memory {e2e.A} COMPLETE', ok=False); time.sleep(2)
+            sh(f'dumpsys gfxinfo {e2e.A} reset', ok=False); e2e.front(e2e.A); time.sleep(9)
+            rows = [r.split(',') for r in re.findall(r'^\d+(?:,-?\d+){12,}', sh(f'dumpsys gfxinfo {e2e.A} framestats', ok=False), re.M)]
+            head = next((l.split(',') for l in sh(f'dumpsys gfxinfo {e2e.A} framestats', ok=False).splitlines() if l.startswith('Flags,')), [])
+            if not rows or 'IntendedVsync' not in head: took.append(-1); continue
+            a, b = head.index('IntendedVsync'), head.index('FrameCompleted'); took.append(max((int(r[b]) - int(r[a])) // 1000000 for r in rows if int(r[b]) < 9e18))
+        print(f'   back to {name}: longest picture {took} ms, stuck {len(emu.stuck(e2e.A)) > 0}, fell {len(emu.ended(e2e.A)) > 0}', flush=True)
