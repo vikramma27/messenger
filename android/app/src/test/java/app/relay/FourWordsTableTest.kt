@@ -85,7 +85,7 @@ class FourWordsTableTest {
         go(Page.Game(t.id)); other.e.net().at(t.id)
         until("both here") { tables()[t.id]?.here == listOf(0, 1) }
         rule.tap("Start the game")
-        until("it has begun") { tables()[t.id]?.let { it.status == "playing" && it.startsIn <= 0 || it.status == "playing" && it.got > 0 && mono() > it.got + it.startsIn } == true }
+        until("it has begun") { tables()[t.id]?.let { it.status == "playing" && it.startsIn <= 0 || it.status == "playing" && it.got > 0 && mono() > it.got + it.startsIn + 500 } == true } // half a second more: on a busy machine the way to the service is guessed too long, and it still said "not yet"
         assertTrue("four words", now(t.id).fourWords)
         return now(t.id)
     }
@@ -159,7 +159,7 @@ class FourWordsTableTest {
     @Test fun withTwoComputersTheLettersOfEachAreSeen() {
         val t = rule.work { app.graph.tables.create("words").also { app.graph.tables.op(it.id, "addBot"); app.graph.tables.op(it.id, "addBot") } }
         go(Page.Game(t.id)); rule.see("Four words in a row"); rule.tap("Start the game")
-        until("it has begun") { now(t.id).let { it.fourWords && mono() > it.got + it.startsIn } }
+        until("it has begun") { now(t.id).let { it.fourWords && mono() > it.got + it.startsIn + 500 } }
         assertEquals("three share eight rows", 8, now(t.id).game!!.int("tries"))
         val typing = HashSet<Int>()
         until("each of them types, letter by letter", 60) {
