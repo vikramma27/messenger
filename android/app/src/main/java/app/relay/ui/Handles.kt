@@ -209,6 +209,12 @@ fun Stitched(on: Boolean, enabled: Boolean = true) {
     }
 }
 
+/** The thread in a knot that is pulled tight lies as a tick. Two turns that crossed looked like the cross of a "no". */
+internal fun androidx.compose.ui.graphics.drawscope.DrawScope.tick(o: Offset, s: Float, ink: Color) {
+    val d = density * s
+    drawPath(Path().apply { moveTo(o.x - 4.8f * d, o.y + 0.3f * d); lineTo(o.x - 1.4f * d, o.y + 3.7f * d); lineTo(o.x + 4.9f * d, o.y - 3.3f * d) }, ink, s, Stroke(2.3f * density, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+}
+
 /** One of several: a loose loop of thread. Chosen, it is pulled tight to a knot. What is beside it takes the touch. */
 @Composable
 fun Tied(on: Boolean, enabled: Boolean = true) {
@@ -222,7 +228,7 @@ fun Tied(on: Boolean, enabled: Boolean = true) {
         if (s < 1f) drawCircle(loose, r, o, 1f - s, Stroke(w))
         if (s > 0f) {
             drawCircle(ink, r, o, s)
-            for (q in listOf(-1f, 1f)) drawPath(Path().apply { moveTo(o.x - 5.5f * d * s, o.y + q * 4.2f * d); cubicTo(o.x - d, o.y + q * 4.6f * d, o.x + d, o.y - q * 4.6f * d, o.x + 5.5f * d * s, o.y - q * 4.2f * d) }, c.onInk, s, Stroke(2 * d, cap = StrokeCap.Round))
+            tick(o, s, c.onInk)
         }
     }
 }

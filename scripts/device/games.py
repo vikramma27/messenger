@@ -253,10 +253,12 @@ def atcall():
     for p in (A, B):
         for r in ('RECORD_AUDIO', 'CAMERA'): sh(f'pm grant {p} android.permission.{r}', ok=False)
     home(A); tap('Contact', exact=True); time.sleep(1.5); tap('Voice call'); time.sleep(6); sh('cmd statusbar expand-notifications'); time.sleep(2); answer(); time.sleep(6)
-    callpage(A); shot('g-call-a'); press('More'); time.sleep(1); tap('Play a game together'); time.sleep(1); shot('g-call-choice'); tap('Homeward'); time.sleep(3); shot('g-call-asks')
+    callpage(A); shot('g-call-a'); press('More'); time.sleep(1); tap('Play a game together'); time.sleep(1); shot('g-call-choice'); tap('Homeward'); time.sleep(3); shot('g-call-asks'); time.sleep(3); shot('g-call-asks-later')
     callpage(B); time.sleep(1.5); shot('g-call-invited'); tap('Join', exact=True); time.sleep(3); shot('g-call-table-b'); front(A); time.sleep(1.5); shot('g-call-table-a'); print(words()[:24])
     if tapif('Roll', exact=True): time.sleep(2); shot('g-call-rolled')
-    back(); time.sleep(1.5); shot('g-call-back'); print('after back:', words()[:12]); press('End'); time.sleep(3); shot('g-call-ended'); print('after the call:', words()[:12])
+    back()
+    for i in range(5): shot(f'g-call-back-{i}' if i < 4 else 'g-call-back'); time.sleep(0.8) # the way from the table to the page of the call, and that it is whole at the end
+    print('after back:', words()[:12]); press('End'); time.sleep(3); shot('g-call-ended'); print('after the call:', words()[:12])
 def tablewindow():
     """A video call at a game table: leaving the app keeps the other person in a small window, coming back brings the table, the call's end closes the window.
     A voice call at the table leaves no window: there is nothing to see."""

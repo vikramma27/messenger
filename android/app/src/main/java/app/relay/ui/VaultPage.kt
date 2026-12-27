@@ -394,12 +394,13 @@ private fun Inside(v: Vault, trips: Trips) {
         else if (shown != null) VaultViewer(v, shown, { touched++ }, { acts = shown }) { open = null }
         else {
             BackHandler { if (text != null) text = null else if (folder != null) folder = null else { close(); nav.back() } }
-            Column(Modifier.fillMaxSize()) {
-                TopBar(folder?.name ?: "Vault", { if (folder != null) folder = null else { close(); nav.back() } }) {
-                    IconBtn(R.drawable.ic_search, "Search") { text = if (text == null) "" else null }
-                    IconBtn(R.drawable.ic_fingerprint, "Lock now") { close() }
-                    Menu(listOfNotNull(MenuItem("New folder", R.drawable.ic_create_new_folder) { newFolder = true }, folder?.let { MenuItem("Rename this folder", R.drawable.ic_edit) { renameFolder = true } }, folder?.let { f -> MenuItem("Remove this folder", R.drawable.ic_delete) { folder = null; a.run { space.dao.emptyFolder(f.id); space.dao.dropFolder(f.id) } } }, MenuItem("PIN and fingerprint", R.drawable.ic_settings) { settings = true }))
-                }
+            // Behind the parted seam it is the same cloth that hangs over the open vault.
+            Hall(folder?.name ?: "Vault", if (folder != null) R.drawable.ic_folder else R.drawable.ic_key, Ui.c.dyes[0], { if (folder != null) folder = null else { close(); nav.back() } }, actions = {
+                    IconBtn(R.drawable.ic_search, "Search", tint = Ui.c.text) { text = if (text == null) "" else null }
+                    IconBtn(R.drawable.ic_fingerprint, "Lock now", tint = Ui.c.text) { close() }
+                    Menu(listOfNotNull(MenuItem("New folder", R.drawable.ic_create_new_folder) { newFolder = true }, folder?.let { MenuItem("Rename this folder", R.drawable.ic_edit) { renameFolder = true } }, folder?.let { f -> MenuItem("Remove this folder", R.drawable.ic_delete) { folder = null; a.run { space.dao.emptyFolder(f.id); space.dao.dropFolder(f.id) } } }, MenuItem("PIN and fingerprint", R.drawable.ic_settings) { settings = true }), tint = Ui.c.text)
+            }) {
+                Spacer(Modifier.height(HEM_ROOM - 8.dp))
                 text?.let { t -> Field(t, { text = it }, "Search names and notes", Modifier.padding(horizontal = 16.dp), start = { Glyph(R.drawable.ic_search, size = 20.dp, tint = Ui.c.text3) }) }
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
                     listOf(-1 to "All", VaultKind.PHOTO to "Photos and videos", VaultKind.DOCUMENT to "Documents", VaultKind.NOTE to "Notes").forEach { (k, n) -> Chip(n, kind == k) { kind = k } }

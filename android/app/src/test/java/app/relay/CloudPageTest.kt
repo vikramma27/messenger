@@ -58,7 +58,7 @@ class CloudPageTest {
     @Test fun aFewTouchesAndEverythingLiesInTheOwnDrive() {
         enter(); note("Lamp oil"); photo(3); page()
         rule.see("Your own copy in Google Drive"); rule.see("Use a folder"); rule.shot("cloud-off")
-        fun left(t: String) = rule.see(t).fetchSemanticsNode().boundsInRoot.left
+        fun left(t: String) = rule.see(t).fetchSemanticsNode().positionInRoot.x // also of what lies below the edge
         assertEquals("the heading stands in line with the words under it", left("The same, as one encrypted file"), left("OR A FILE OF YOUR OWN"), 1f)
         rule.tap("Connect Google Drive"); assertEquals("Google asks which account", 1, google.chosen)
         rule.see("Choose a code of six digits"); rule.shot("cloud-code")

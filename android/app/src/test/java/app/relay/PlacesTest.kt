@@ -7,6 +7,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -101,6 +102,28 @@ class PlacesTest {
         rule.work { e.chats.change(other.id) { it.copy(archived = true) } }; pass(200); rule.runOnUiThread { nav.back() }; pass(1_000); assertTrue(top() is Page.Home); assertTrue(there("Archived"))
     }
     @Test fun aPageThatNobodyTouchedForComesToo() { begin(); moving(); pass(3_000); rule.runOnUiThread { nav.go(Page.Info(other.id)) }; pass(1_000); soon("Safety code"); rule.runOnUiThread { nav.back() }; pass(1_000); assertTrue(top() is Page.Home) }
+
+    /** A notice at the foot of a page lay over the round button for eight seconds, with a rim of it showing above. */
+    @Test @Config(qualifiers = "w412dp-h892dp-xhdpi") fun theRoundButtonStandsClearOfANotice() {
+        begin(); rule.see("New chat")
+        fun button() = rule.onAllNodes(hasContentDescription("New chat")).onLast().fetchSemanticsNode().boundsInRoot
+        val before = button()
+        rule.runOnUiThread { app.graph.words.tryEmit("Something was put away") }; rule.see("Something was put away"); rule.waitForIdle(); rule.shot("a-notice-and-the-button")
+        val said = rule.onAllNodes(hasText("Something was put away")).onLast().fetchSemanticsNode().boundsInRoot
+        assertTrue("the button at ${button()} stands above the notice at $said", button().bottom <= said.top)
+        rule.waitUntil(20_000) { !there("Something was put away") }; rule.waitForIdle()
+        assertEquals("it comes down again", before.top, button().top, 1f)
+    }
+
+    /** The last chat was put away: the notice with "Undo" lay over the last line of the words on the page. */
+    @Test @Config(qualifiers = "w412dp-h892dp-xhdpi") fun aNoticeCoversNoWordOfAnEmptyPage() {
+        begin(); rule.work { e.chats.change(other.id) { it.copy(archived = true) } }; rule.see("All put away")
+        rule.runOnUiThread { app.graph.words.tryEmit("Something was put away") }; rule.see("Something was put away"); rule.waitForIdle(); rule.shot("a-notice-and-the-words")
+        fun at(what: SemanticsMatcher) = rule.onAllNodes(what).onLast().fetchSemanticsNode().boundsInRoot
+        val words = at(hasText("Your chats are in the archive", substring = true)); val said = at(hasText("Something was put away")); val button = at(hasContentDescription("New chat"))
+        assertTrue("the words at $words end above the notice at $said", words.bottom <= said.top)
+        assertTrue("and the button at $button covers none of them", words.bottom <= button.top)
+    }
 
     /** Something is shared from another app while a chat is open: the page to choose from takes the place of the chat, and nothing of the chat stays above it. */
     @Test @Config(qualifiers = "w412dp-h892dp-xhdpi") fun aPageThatTakesThePlaceOfAnotherIsAloneThere() {
@@ -234,10 +257,15 @@ class PlacesTest {
         begin(); rule.runOnUiThread { nav.tab = Spot.CALLS }; rule.see("No calls yet"); RuntimeEnvironment.setQualifiers("w640dp-h360dp-land"); rule.activityRule.scenario.recreate(); rule.see("No calls yet"); assertEquals(Spot.CALLS, nav.tab); assertEquals(emptyList<String>(), rule.stumbles()); rule.shot("film/1-turned")
         rule.runOnUiThread { nav.tab = Spot.CHATS }; rule.see("Bring both books")
     }
+    private fun picture(name: String): Int { val shot = java.io.File("build/shots/film/rest-$name.png"); captureScreenRoboImage(shot.path); val b = android.graphics.BitmapFactory.decodeFile(shot.path); val a = IntArray(b.width * b.height); b.getPixels(a, 0, b.width, 0, 0, b.width, b.height); return a.contentHashCode() }
+    /** The thread between this phone and its cloud swings out and hangs: it swung for as long as the page was open, and every picture of the screen was drawn anew. */
+    @Test fun theThreadOfTheBackupComesToRest() {
+        (app.graph as BenchGraph).google.possible = true; begin(false); moving(); go(Page.Backup); pass(7_000)
+        val a = picture("backup-1"); pass(1_000); val b = picture("backup-2"); pass(1_300); assertEquals("the page of the backup after nine seconds", listOf(a, a), listOf(b, picture("backup-3")))
+    }
     /** Nothing moves for ever: two pictures two seconds apart are the same. */
     @Test fun atRestNothingIsDrawnAnew() {
         begin(); moving()
-        fun picture(name: String): Int { val shot = java.io.File("build/shots/film/rest-$name.png"); captureScreenRoboImage(shot.path); val b = android.graphics.BitmapFactory.decodeFile(shot.path); val a = IntArray(b.width * b.height); b.getPixels(a, 0, b.width, 0, 0, b.width, b.height); return a.contentHashCode() }
         for (s in Spot.entries.filter { it != Spot.ASSISTANT }) {
             rule.runOnUiThread { nav.tab = s }; pass(1_000); if (s == Spot.PLAY) rule.waitUntil(20_000) { pass(16); Thread.sleep(20); app.graph.tables.fresh.value } // until the answer comes the page shows that it waits; then ten small scenes play on the cloths, and it is quiet
             pass(if (s == Spot.PLAY) 45_000 else 4_000); val a = picture("$s-1"); pass(2_000); assertEquals("$s", a, picture("$s-2")) }

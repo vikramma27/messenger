@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -310,7 +311,7 @@ fun SendPage(chat: String, uris: List<Uri>, asDocs: Boolean, text: String, reply
                     drafts.add(to, drafts.removeAt(from))
                     if (here == from) scope.launch { pager.scrollToPage(to) }
                 }
-                if (visual) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp)) {
+                if (visual) FlowRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp)) { // all of them in sight, also who sees a status
                     if (drafts.any { it.photo && !it.unreadable || it.video }) Weighed(quality(c, drafts, hd), hd) { hd = !hd }
                     if (drafts.size > 1) Chip(if (each) "Words for each" else "Words for all", each, R.drawable.ic_text_fields) { each = !each }
                     if (drafts.size > 1 && now != null) Chip("Take this one out", false, R.drawable.ic_delete) { picked = -1; drafts.remove(now) }

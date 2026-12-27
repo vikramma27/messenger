@@ -146,15 +146,14 @@ fun TogetherPage(chat: String) {
     val mine = item?.chat?.kind == ChatKind.SELF
     val group = item?.chat?.kind == ChatKind.GROUP
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize()) {
-            TopBar("Lists, notes and reminders", { nav.back() }, note = if (mine) "Only you" else item?.shown)
-            if (lists == null || nudges == null) return@Column Skeleton()
-            if (lists!!.isEmpty() && nudges!!.isEmpty()) return@Column Empty(
+        Hall("Lists, notes and reminders", R.drawable.ic_checklist, dyeOf(chat), { nav.back() }, note = if (mine) "Only you" else item?.shown) {
+            if (lists == null || nudges == null) return@Hall Box(Modifier.padding(top = HEM_ROOM)) { Skeleton() }
+            if (lists!!.isEmpty() && nudges!!.isEmpty()) return@Hall Empty(
                 "Nothing kept here yet",
                 if (mine) "Lists, notes and reminders for yourself." else "What you keep here is the same on every phone of this chat, also when one is offline. A reminder rings on the other phone at the time you choose.",
-                action = "New reminder", second = "New list or note", onSecond = { new = true }, scene = Bare.TICKS,
+                Modifier.padding(top = HEM_ROOM), action = "New reminder", second = "New list or note", onSecond = { new = true }, scene = Bare.TICKS,
             ) { nav.go(Page.Nudge(chat)) }
-            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 112.dp)) {
+            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(top = HEM_ROOM - 8.dp, bottom = 112.dp)) {
                 val ns = nudges.orEmpty()
                 if (ns.isNotEmpty()) item("rh") { Section("Reminders", Modifier.semantics { heading() }) }
                 items(ns, { "n/" + it.id }) { n ->
@@ -351,7 +350,7 @@ fun NudgePage(chat: String, id: String?) {
             }
             Say("At", Type.label, color = Ui.c.text2)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                times.sorted().forEach { t -> Chip(minuteWords(c, t), true, R.drawable.ic_close) { if (times.size > 1) times = times - t } }
+                times.sorted().forEach { t -> Chip(minuteWords(c, t), true, R.drawable.ic_close) { if (times.size > 1) times = times - t else a.say("A reminder needs at least one time.") } }
                 if (times.size < app.relay.core.Together.MOST_TIMES) {
                     listOf("Morning" to 8 * 60, "Noon" to 12 * 60, "Evening" to 18 * 60, "Night" to 21 * 60).filter { it.second !in times }.forEach { (w, t) -> Chip("$w ${minuteWords(c, t)}", icon = R.drawable.ic_add) { times = (times + t).sorted() } }
                     Chip("Other time", icon = R.drawable.ic_schedule) {

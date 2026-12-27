@@ -329,13 +329,15 @@ internal val Shot.mark get() = if (film) -id else id
 /** The pictures lie between threads: down the whole page they are drawn once, across they belong to their row and go over one thread and under the next. */
 @Composable
 private fun Woven(grid: LazyGridState, list: List<Shot>, across: Int, most: Int, picked: List<Long>, thumbs: Thumbs, loading: Boolean, onCamera: (() -> Unit)?, onHold: (Shot) -> Unit, onTap: (Shot) -> Unit) {
-    val line = Ui.c.lineStrong; val gap = 6.dp; val first = if (onCamera != null) 1 else 0
+    val line = Ui.c.line; val gap = 6.dp; val first = if (onCamera != null) 1 else 0
     val top = list.firstOrNull()?.mark
     LaunchedEffect(top) { if (onCamera == null && grid.firstVisibleItemIndex <= 1 && !grid.isScrollInProgress) grid.requestScrollToItem(0) } // a new one is seen, not hidden above the edge
     Box(Modifier.fillMaxSize()) {
         LazyVerticalGrid(GridCells.Fixed(across), Modifier.fillMaxSize().drawBehind {
             val cell = (size.width - gap.toPx() * (across + 1)) / across
-            for (k in 1 until across) { val x = gap.toPx() * (k + 0.5f) + cell * k; drawLine(line, Offset(x, 0f), Offset(x, size.height), 1.6.dp.toPx()) }
+            // They end with the last picture: below it there is nothing to hold.
+            val last = grid.layoutInfo.visibleItemsInfo.lastOrNull(); val end = if (last != null && last.index == grid.layoutInfo.totalItemsCount - 1) minOf(size.height, last.offset.y - grid.layoutInfo.viewportStartOffset + last.size.height + gap.toPx()) else size.height
+            for (k in 1 until across) { val x = gap.toPx() * (k + 0.5f) + cell * k; drawLine(line, Offset(x, 0f), Offset(x, end), 1.6.dp.toPx()) }
         }, grid, PaddingValues(6.dp), horizontalArrangement = Arrangement.spacedBy(gap), verticalArrangement = Arrangement.spacedBy(gap)) {
             if (onCamera != null) item("camera", contentType = "camera") { CameraTile(Modifier.weft(0, across, line, gap), onCamera) }
             if (loading && list.isEmpty()) items(across * 6, contentType = { "empty" }) { i -> Box(Modifier.weft(i + first, across, line, gap).aspectRatio(1f).background(Ui.c.surface2, Shape.xs)) }

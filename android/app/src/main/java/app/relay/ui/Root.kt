@@ -53,6 +53,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
@@ -165,7 +167,8 @@ fun Notes(acts: Acts, modifier: Modifier = Modifier) {
     }
     Box(if (playing) modifier.fillMaxSize().statusBarsPadding().padding(top = 60.dp) else modifier.fillMaxSize().navigationBarsPadding().imePadding().padding(bottom = 76.dp), if (playing) Alignment.TopCenter else Alignment.BottomCenter) {
         // Only its button takes touches; the notice itself must not block what lies under it. A rim in the colour of the page keeps it apart from a black button below.
-        (n ?: last)?.let { x -> key(x) { Told(x, Modifier.widthIn(max = 600.dp).padding(horizontal = 12.dp, vertical = 10.dp).graphicsLayer { alpha = 1f - away.value; translationY = -12.dp.toPx() * away.value }.letDown(Ui.dye.solid).border(2.dp, Ui.c.bg, Shape.s).padding(2.dp)) { if (acts.note === x) { acts.clear(); x.onAction() } } } }
+        (n ?: last)?.let { x -> key(x) { if (!playing) androidx.compose.runtime.DisposableEffect(x) { onDispose { acts.noteTop = Float.MAX_VALUE } }
+            Told(x, Modifier.onGloballyPositioned { if (!playing) acts.noteTop = it.positionInRoot().y }.widthIn(max = 600.dp).padding(horizontal = 12.dp, vertical = 10.dp).graphicsLayer { alpha = 1f - away.value; translationY = -12.dp.toPx() * away.value }.letDown(Ui.dye.solid).border(2.dp, Ui.c.bg, Shape.s).padding(2.dp)) { if (acts.note === x) { acts.clear(); x.onAction() } } } }
     }
 }
 
@@ -199,6 +202,8 @@ private fun Pages(host: MainActivity, door: Door?, opens: Boolean) {
                     // The recording that plays, from Android's media controls; that of a hidden chat behind the lock.
                     "recording" -> acts.engine.tx { recording(t[1])?.let { it to (chat(it.chat)?.locked == true) } }?.let { (r, locked) -> nav.home(); if (!locked) nav.go(Page.Recorded(r.id)) else host.confirm("Open a hidden chat") { nav.go(Page.Recorded(r.id)) } } ?: nav.home()
                     "play" -> { nav.home(); nav.tab = Spot.PLAY }
+                    "backup" -> { nav.home(); nav.go(Page.Backup) }
+                    "storage" -> { nav.home(); nav.go(Page.Settings("storage")) }
                     else -> nav.home()
                 }
             }

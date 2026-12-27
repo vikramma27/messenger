@@ -558,6 +558,14 @@ fun PlaceStage(
     }
 }
 
+/**
+ * A place one step below another one, with a cloth of its own: what scrolls goes out of sight under the hem, never at a bare edge. What stands
+ * first in it leaves [HEM_ROOM] free.
+ */
+@Composable
+internal fun Hall(title: String, @DrawableRes sign: Int, dye: Dye, onBack: () -> Unit, note: String? = null, actions: @Composable RowScope.() -> Unit = {}, body: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) =
+    PlaceStage(title, dye, Figure.Icon(sign), onBack = onBack, note = note, woven = true, actions = actions) { androidx.compose.foundation.layout.Column(Modifier.fillMaxSize(), content = body) }
+
 /** What stands on a cloth at [x] goes with it: squeezed with the pleats while the cloth, [wide] when it hangs open, is drawn aside; and there only when the cloth has fallen. */
 private fun androidx.compose.ui.graphics.GraphicsLayerScope.ride(turn: RoomTurn?, opening: Dawn?, x: Int, wide: Int) {
     val t = (turn?.away?.invoke() ?: 0f).coerceIn(0f, 1f)

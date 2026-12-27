@@ -90,9 +90,13 @@ fun rememberNow(every: Long = 1_000): Long {
     return now
 }
 
-/** The delivery state as a drawn shape: a clock, a ring, a ring with a dot, a filled dot, a warning. */
+/** The colour of the chat as it can be seen on one's own bubble, which is dark by day and light by night. */
 @Composable
-fun StateMark(state: Int, color: Color, modifier: Modifier = Modifier) {
+internal fun dyeOnBubble(d: Dye = Ui.dye): Color { val c = Ui.c; val i = c.dyes.indexOfFirst { it.name == d.name }.coerceAtLeast(0); return (if (c.dark) Day else Night).dyes[i].solid }
+
+/** The delivery state as a drawn shape: a clock, a ring, a ring with a dot, a filled dot, a warning. Read is also told by its colour, [read]: it is the one state that people look for. */
+@Composable
+fun StateMark(state: Int, color: Color, modifier: Modifier = Modifier, read: Color = color) {
     if (state == SendState.FAILED) return Glyph(R.drawable.ic_error, modifier, 14.dp, Ui.c.danger, "Not sent")
     val said = when (state) { SendState.WAITING -> "Waiting"; SendState.SENT -> "Sent"; SendState.DELIVERED -> "Delivered"; else -> "Read" }
     Canvas(modifier.size(14.dp).semantics { contentDescription = said }) {
@@ -106,7 +110,7 @@ fun StateMark(state: Int, color: Color, modifier: Modifier = Modifier) {
             }
             SendState.SENT -> drawCircle(color, r, style = s)
             SendState.DELIVERED -> { drawCircle(color, r, style = s); drawCircle(color, r * 0.42f) }
-            else -> drawCircle(color, r + 0.8.dp.toPx())
+            else -> drawCircle(read, r + 0.8.dp.toPx())
         }
     }
 }
@@ -190,7 +194,7 @@ fun ChatList() {
                     val backups = app.relay.work.Backups.health(s, keyed, System.currentTimeMillis()) // stays until the first file exists; back when they stop
                     if (backups != null && open.any { it.last?.kind == MessageKind.TEXT }) item("key") { backupTrouble(backups, app.relay.work.Backups.last(s), s.atticPlace).let { (t, b) -> Nudge(R.drawable.ic_key, t, b) { nav.go(Page.Backup) } } }
                     else if (!keyed && !s.backupNoted && open.any { it.last?.kind == MessageKind.TEXT }) item("key") {
-                        Nudge(R.drawable.ic_key, "Make a recovery key", "With it you can restore your chats on a new phone. Without it nobody can.", { a.run { engine.save { it.copy(backupNoted = true) } } }) { nav.go(Page.Backup) }
+                        Nudge(R.drawable.ic_key, "Keep a copy of your chats", "Without one, nobody can bring them back on a new phone.", { a.run { engine.save { it.copy(backupNoted = true) } } }) { nav.go(Page.Backup) }
                     }
                     if (s.missedLocked && !access.first.fullScreen) item("screen") {
                         Nudge(R.drawable.ic_call, "You missed a call on the lock screen", "Allow full-screen calls, so your phone can show them.", { a.run { engine.save { it.copy(missedLocked = false) } } }) { access.first.askFullScreen() }
@@ -207,7 +211,9 @@ fun ChatList() {
                     if (few && shown.size <= 2) item("more") { Shelf(R.drawable.ic_person_add, "Bring somebody in", note = "A code or a link for one person") { nav.go(Page.Invite()) } }
                     if (shown.isEmpty()) item("empty") {
                         val rows = 48.dp * (if (locked > 0) 1 else 0) + 48.dp * (if (archived > 0) 1 else 0) // of what stands above it already
-                        @Composable fun under(most: Dp) = maxOf(placeHigh(most + rows) - rows, 228.dp)
+                        // A notice at the foot and the button above it cover no word: the page stays above both as long as they are there.
+                        val said by androidx.compose.animation.core.animateDpAsState(if (LocalSaid.current?.note != null) 140.dp else 0.dp, if (Ui.still) androidx.compose.animation.core.snap() else androidx.compose.animation.core.tween(220, easing = Film.glide), label = "notice")
+                        @Composable fun under(most: Dp) = maxOf(placeHigh(most + rows) - rows, 228.dp).let { if (said > 0.dp) maxOf(it - said, minOf(it, 180.dp)) else it }
                         Box(Modifier.fillParentMaxWidth().padding(top = 10.dp).heightIn(min = 360.dp)) {
                             when (filter) {
                                 Filter.All -> if (archived > 0) Empty("All put away", "Your chats are in the archive. A new message brings its chat back here, unless the chat is muted.", Modifier.heightIn(max = under(460.dp)), scene = Bare.SPOOL) else Dyed(a.engine.me.collectAsStateWithLifecycle().value?.id.orEmpty()) { Empty("No threads yet", "Every person you add gets a thread here, in a colour of their own. Send somebody your invitation, or scan theirs.", Modifier.heightIn(max = under(560.dp)), "Invite someone", "Scan an invitation", { nav.go(Page.Scan(Scan.INVITE)) }) { nav.go(Page.Invite()) } }
@@ -368,7 +374,7 @@ fun ChatRow(x: ChatItem, picked: Boolean = false, waiting: Int = 0, onLong: (() 
                     draft.isNotEmpty() && !new -> { Say("Draft:", Type.bodySmall, color = c.warn); Say(draft.replace('\n', ' '), Type.bodySmall, Modifier.weight(1f), c.text2, 1) }
                     last == null -> Say(if (chat.until > 0) "Goes away ${dayAndTimeIn(LocalContext.current, chat.until)}" else "", Type.bodySmall, Modifier.weight(1f), tone, 1)
                     else -> {
-                        if (last.mine && last.kind != MessageKind.CALL && last.kind != MessageKind.NOTICE && chat.kind != ChatKind.SELF) StateMark(last.state, tone)
+                        if (last.mine && last.kind != MessageKind.CALL && last.kind != MessageKind.NOTICE && chat.kind != ChatKind.SELF) StateMark(last.state, tone, read = dye.solid)
                         icon(x)?.let { Glyph(it, size = 16.dp, tint = tone) }
                         val text = if (last.kind == MessageKind.NOTICE) noticeWords(json.decodeFromString(Notice.serializer(), last.extra)) { id -> if (id == a.engine.me.value?.id) "You" else x.contact?.shown ?: x.lastName ?: "Somebody" }
                         else (if (chat.kind == ChatKind.GROUP && !last.mine && last.kind != MessageKind.CALL) "${x.lastName}: " else "") + preview(last, x.lastFile ?: -1)
@@ -488,8 +494,8 @@ private fun FolderSheet(f: app.relay.core.Folder?, all: List<ChatItem>, inside: 
 @Composable
 fun PickRow(id: String, name: String, picture: String?, note: String?, on: Boolean, group: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) = Item(
     name, note, modifier = Modifier.semantics { selected = on }, enabled = enabled, onClick = onClick,
+    front = { Avatar(id, name, picture, 40.dp, group = group) }, // the face stands before the name, as in every other list
     end = {
-        Avatar(id, name, picture, 40.dp, group = group)
         Box(Modifier.size(24.dp).clip(Shape.full).then(if (on) Modifier.background(Ui.c.ink) else Modifier.border(2.dp, Ui.c.lineStrong, Shape.full)), Alignment.Center) { if (on) Glyph(R.drawable.ic_check, size = 16.dp, tint = Ui.c.onInk) }
     },
 )
@@ -508,13 +514,12 @@ fun ArchivePage(locked: Boolean) {
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) { if (locked && host != null) open = false }
     if (code) CodeFirst({ code = false }) { code = false; open = true }
     if (locked) Private()
-    Column(Modifier.fillMaxSize()) {
-        TopBar(if (locked) "Hidden chats" else "Archived", { nav.back() })
+    Hall(if (locked) "Hidden chats" else "Archived", if (locked) R.drawable.ic_visibility_off else R.drawable.ic_archive, placeDye(Spot.CHATS), { nav.back() }) {
         val shown = all.filter { if (locked) it.chat.locked else it.chat.archived && !it.chat.locked }
         when {
-            !open -> Empty("Hidden", "Confirm that it is you.", action = "Open", scene = Bare.EYE) { if (host?.canLock() == false) code = true else host?.confirm("Open hidden chats") { open = true } }
-            shown.isEmpty() -> Empty(if (locked) "No hidden chats" else "Nothing archived", if (locked) "Select a chat in the list to hide it behind the lock." else "Swipe a chat to the left to put it away.", scene = if (locked) Bare.EYE else Bare.SPOOL)
-            else -> LazyColumn(Modifier.safeBottom()) {
+            !open -> Empty("Hidden", "Confirm that it is you.", Modifier.padding(top = HEM_ROOM), action = "Open", scene = Bare.EYE) { if (host?.canLock() == false) code = true else host?.confirm("Open hidden chats") { open = true } }
+            shown.isEmpty() -> Empty(if (locked) "No hidden chats" else "Nothing archived", if (locked) "Select a chat in the list to hide it behind the lock." else "Swipe a chat to the left to put it away.", Modifier.padding(top = HEM_ROOM), scene = if (locked) Bare.EYE else Bare.SPOOL)
+            else -> LazyColumn(Modifier.weight(1f).safeBottom(), contentPadding = PaddingValues(top = HEM_ROOM - 8.dp)) {
                 items(shown, { it.chat.id }) { x ->
                     SwipeRow(Modifier.animateItem(), R.drawable.ic_unarchive, if (locked) "Show again" else "Take back", true, { if (locked) a.run { chats.change(x.chat.id) { it.copy(locked = false) } } else archive(a, x, false) }) { ChatRow(x) { nav.go(Page.Talk(x.chat.id)) } }
                 }

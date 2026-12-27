@@ -55,7 +55,7 @@ import app.relay.games.SeatChip
 import app.relay.games.Rosewood
 import app.relay.games.Shades
 import app.relay.games.TableWithRoom
-import app.relay.games.TurnStrip
+import app.relay.games.TurnNews
 import app.relay.games.absentWords
 import app.relay.games.roomCardsOf
 import app.relay.games.rose
@@ -186,8 +186,7 @@ class TableRoomTest {
             val cards = remember(t.id) { mutableStateOf<List<SeatChip>>(emptyList()) }
             CompositionLocalProvider(LocalHaptics provides false, LocalCallRoom provides ui, LocalCallStrip provides if (alone) ({ androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) }) else null, LocalFilm provides film, LocalTurnClock provides clock, LocalRoomCards provides cards) {
                 Column(Modifier.then(if (high > 0) Modifier.fillMaxWidth().height(high.dp) else Modifier.fillMaxSize()).background(Ui.c.bg)) {
-                    TopBar(app.relay.ui.gameName(t.kind), {})
-                    if (t.status == "playing") TurnStrip(t, names, true, false, {}, {}, {}, {})
+                    TopBar(app.relay.ui.gameName(t.kind), {}, news = if (t.status == "playing") { name -> TurnNews(t, names, true, false, {}, {}, {}, {}, name) } else null)
                     androidx.compose.foundation.layout.Box(Modifier.weight(1f)) {
                         TableWithRoom(ui, roomCardsOf(t, names, cards.value, false), t.kind, t.status == "lobby") {
                             if (t.status == "lobby") Lobby(t, names, false, { _, _ -> }, {}, {}, {}, {}, {}, false, {})

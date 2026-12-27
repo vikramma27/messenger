@@ -3,7 +3,7 @@ The list of pictures is album_list.py; the sheets and the index come from ../alb
 All words of the app that are looked for stand in this file. A feature that cannot be reached is written into missed.json."""
 import glob, json, math, os, shutil, struct, subprocess, tempfile, time, types, wave, zlib
 import emu, e2e, games, new
-from emu import sh, adb, see, tap, write, back, words, find, nodes
+from emu import sh, adb, see, tap, write, back, shot, words, find, nodes
 from e2e import A, B, home, front, hide, maybe, down
 from album_list import BY_NAME, file_name
 
@@ -357,8 +357,13 @@ def put_away():
 
     def archive():
         home(A); b = see('Contact', 10, True)[3]; y = (b[1] + b[3]) // 2; w = emu.high() * 1080 // 2340
-        sh(f'input swipe {w * 9 // 10} {y} {w // 20} {y} 250'); time.sleep(2); take('chats-archived', 'Archived', pause=0); time.sleep(6)
-        home(A); emu.swipe(540, 1200, 540, 1700, 350); press('Archived'); time.sleep(1.5); see('Contact', 5, True); emu.shot('chats-archive-page'); back(); time.sleep(1); maybe('Archived', 1); front(A)
+        sh(f'input swipe {w * 9 // 10} {y} {w // 20} {y} 250'); time.sleep(2); take('chats-archived', 'Archived', pause=0)
+        # The page of the archive itself. The notice has the same name as the row that leads there, so it has to be gone; and the chat goes back into the list from there.
+        for _ in range(12):
+            if not find('Undo', exact=True): break
+            time.sleep(1.5)
+        tap('Archived'); time.sleep(1.5); see('Contact', 10); shot('chats-archive-page')
+        b = see('Contact', 10, True)[3]; y = (b[1] + b[3]) // 2; sh(f'input swipe {w * 9 // 10} {y} {w // 20} {y} 250'); time.sleep(2)
     do('chats-archived', archive)
 
 
@@ -476,17 +481,23 @@ def attach_more():
         take('media-drawing', 'Send as sticker'); tap('Send as sticker'); time.sleep(3); take('media-drawing-sent', 'Sticker')
     do('media-drawing media-drawing-sent', drawing)
 
+    def looks():
+        """Two more pages without a place in the list: the stickers and the camera."""
+        for way in ('Sticker', 'Camera'):
+            attach(way); time.sleep(2); shot('media-' + way.lower() + '-page'); back(); time.sleep(1)
+    do('', looks)
+
     def card():
         attach('Contact'); take('media-contact-card', 'Type it in')
     do('media-contact-card', card)
 
     def poll():
-        attach('Poll'); write('Question', 'Where on Sunday?'); hide(); tap('Choice 1'); sh("input text 'The%shills'"); hide(); tap('Choice 2'); sh("input text 'The%slake'"); hide()
+        attach('Poll'); write('Question', 'Where on Sunday?'); hide(); tap('Choice 1'); sh("input text 'The%shills'"); hide(); tap('Choice 2'); sh("input text 'The%slake'"); time.sleep(1); shot('media-poll-keys'); hide(); shot('media-poll-form')
         press('Send'); time.sleep(3); take('media-poll', 'Where on Sunday?')
     do('media-poll', poll)
 
     def event():
-        attach('Event'); write('What is it?', 'Picnic by the lake'); hide(); press('Send to the chat'); time.sleep(3); take('media-event', 'Picnic by the lake')
+        attach('Event'); write('What is it?', 'Picnic by the lake'); hide(); shot('media-event-form'); press('Send to the chat'); time.sleep(3); take('media-event', 'Picnic by the lake')
     do('media-event', event)
 
     def shopping():
@@ -626,7 +637,7 @@ def vault():
     def open_():
         you('Vault'); take('vault-start', 'A place of its own', private=True); tap('Choose a PIN', exact=True); take('vault-pin', 'Choose a PIN', private=True)
         new.digits(new.CODE); see('The same PIN again'); new.digits(new.CODE); time.sleep(3); take('vault-empty', 'Nothing here yet', private=True)
-        _add('Note'); write('Title', 'Locker'); write('Note', 'The spare key is with the neighbour'); take('vault-note', 'Locker', private=True); hide(); back(); time.sleep(2)
+        _add('Note'); write('Title', 'Locker'); write('Note', 'The spare key is with the neighbour'); take('vault-note', 'The spare key', private=True); hide(); back(); time.sleep(2)
     do('vault-start vault-pin vault-empty vault-note', open_)
 
     def _inside():

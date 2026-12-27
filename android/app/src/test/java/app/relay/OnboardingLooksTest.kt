@@ -11,10 +11,13 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import app.relay.core.Theme
 import app.relay.ui.Acts
@@ -92,7 +95,7 @@ class OnboardingLooksTest {
     private fun Stage(still: Boolean) {
         val s = shown ?: return
         AppTheme(if (dark) Theme.DARK else Theme.LIGHT, 1f, still) {
-            CompositionLocalProvider(LocalHaptics provides false, LocalActs provides acts) { OnboardingView(s, Turns()) }
+            CompositionLocalProvider(LocalHaptics provides false, LocalActs provides acts) { OnboardingView(s, Turns(draw = { shown = shown?.copy(drawing = it) })) }
         }
     }
 
@@ -166,6 +169,27 @@ class OnboardingLooksTest {
     @Config(qualifiers = "w360dp-h640dp-xhdpi", fontScale = 2f) @Test fun theCameraCanBeAskedWithDoubleText() = theCameraCanBeAsked("double")
     @Config(qualifiers = "w780dp-h360dp-xhdpi") @Test fun theCameraCanBeAskedLyingDown() = theCameraCanBeAsked("lying")
     @Test fun theColoursDoNotTouch() { for (w in listOf(320, 360, 412, 800)) { val each = androidx.compose.ui.unit.Dp((w - 48) / 8f); assertTrue("$w dp", (20f + 1.25f) * dotShare(each) <= each.value / 2) } }
+
+    /** On a low phone the step was longer than its place: with a finger in a field its name was cut in two and the tag was as small as a coin. */
+    private fun wholeMark(name: String, tag: Float) {
+        shown = named
+        rule.setContent { Stage(true) }; rule.waitForIdle(); shot("still", "mark-whole-$name")
+        val d = rule.density.density; val page = rule.onRoot().fetchSemanticsNode().size
+        rule.onAllNodes(hasSetTextAction() and hasText("local_user", substring = true)).onLast().performClick(); rule.waitForIdle(); shot("still", "mark-whole-$name-typing")
+        for (w in listOf("Make your mark", "Continue")) {
+            val n = rule.onNode(hasText(w)).fetchSemanticsNode()
+            assertTrue("$name: $w is whole, ${n.boundsInRoot} of ${n.size}", n.boundsInRoot.height >= n.size.height - 1 && n.boundsInRoot.bottom <= page.height)
+        }
+        assertTrue("$name: the way back is in sight", rule.onNode(hasContentDescription("Back")).fetchSemanticsNode().let { it.boundsInRoot.height >= it.size.height - 1 })
+        val drawn = { rule.onNode(hasContentDescription("Drawing area", substring = true)).fetchSemanticsNode().boundsInRoot }
+        if (drawn().width < 104 * d) { // too small for a finger: a touch makes it large
+            rule.onNode(hasContentDescription("Drawing area", substring = true)).performClick(); rule.waitForIdle(); shot("still", "mark-whole-$name-large")
+        }
+        assertTrue("$name: there is room to draw, ${drawn().width / d} dp", drawn().width >= tag * d)
+    }
+    @Config(qualifiers = "w360dp-h640dp-xhdpi") @Test fun theMarkIsWholeOnALowPhone() = wholeMark("low", 104f)
+    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun theMarkIsWholeOnTheSmallestPhone() = wholeMark("small", 150f)
+    @Config(qualifiers = "w412dp-h892dp-xhdpi", fontScale = 2f) @Test fun theMarkIsWholeWithTheLargestLetters() = wholeMark("large", 150f)
 
     /** What a step asks for has to be in sight without scrolling, whatever the phone: nobody looks for a button below the edge. */
     private fun actions(name: String) {

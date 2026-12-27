@@ -827,7 +827,8 @@ private fun PollSheet(chat: String, onClose: () -> Unit) = Sheet(onClose, own = 
     val d = k.value
     val q = d.q; val options = d.options; val many = d.many
     val good = options.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
-    LazyColumn(Modifier.padding(horizontal = 20.dp).weight(1f, false).animateContentSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    val at = androidx.compose.foundation.lazy.rememberLazyListState()
+    LazyColumn(Modifier.padding(horizontal = 20.dp).weight(1f, false).fades(at, Ui.c.surface).animateContentSize(), at, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item { Say("Poll", Type.title) }
         item { Field(q, { k.value = k.value.copy(q = it.take(200)) }, "Question", single = false, lines = 3, keyboard = KeyboardOptions(KeyboardCapitalization.Sentences)) }
         items(options.size) { i -> Field(options[i], { t -> val o = k.value.options.toMutableList().also { it[i] = t.take(100) }; if (i == o.lastIndex && t.isNotEmpty() && o.size < 12) o += ""; k.value = k.value.copy(options = o) }, "", hint = "Choice ${i + 1}", keyboard = KeyboardOptions(KeyboardCapitalization.Sentences)) }
@@ -836,8 +837,9 @@ private fun PollSheet(chat: String, onClose: () -> Unit) = Sheet(onClose, own = 
             Say("Closes by itself", Type.label, color = Ui.c.text2)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { POLL_ENDS.forEach { (name, ms) -> Chip(name, d.lasts == ms) { k.value = k.value.copy(lasts = ms) } } }
         } }
-        item { Button("Send", enabled = q.isNotBlank() && good.size >= 2) { if (sent) return@Button; sent = true; k.done(); onClose(); a.run { chats.sendPoll(chat, app.relay.core.Poll(q.trim(), good, many, until = if (d.lasts > 0) engine.now() + d.lasts else 0)) } } }
     }
+    // Below the part that moves, so that it stands whole over the keyboard.
+    Button("Send", Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp), enabled = q.isNotBlank() && good.size >= 2) { if (sent) return@Button; sent = true; k.done(); onClose(); a.run { chats.sendPoll(chat, app.relay.core.Poll(q.trim(), good, many, until = if (d.lasts > 0) engine.now() + d.lasts else 0)) } }
 }
 
 @Composable

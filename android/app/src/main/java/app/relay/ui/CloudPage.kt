@@ -156,7 +156,7 @@ internal fun CloudCard(s: Settings, enabled: Boolean, onPlace: () -> Unit, onCod
         }
         val wrong by produceState(0, s.atticLast) { value = e.attic.wrong() }
         if (wrong in 1 until Attic.TRIES) NoticeCard("$wrong wrong codes were tried for your copy. If that was not you, change the password of your ${if (google) "Google account" else name}.", "New code", onCode)
-        Card(out = 0.dp) {
+        Card(out = 0.dp, tie = true) {
             val now = at?.let { if (!it.files) "Copying the chats" else "Copying photos and files: ${size(c, it.done)} of ${size(c, it.all)}" }
             Item(now ?: if (s.atticLast > 0) "In your $short since ${dayAndTimeIn(c, s.atticLast)}" else "Nothing is there yet",
                 if (held.first > 0) "The chats, and ${plural(held.first, "photo or file", "photos and files")}, ${size(c, held.second)}" else "The chats", R.drawable.ic_backup, end = { if (at != null) Spinner() }); Line()
@@ -313,15 +313,17 @@ internal fun TwinCloth(part: Float, moving: Boolean, on: Boolean, modifier: Modi
     val second = c.dyes[(c.dyes.indexOfFirst { it.solid == own }.coerceAtLeast(0) + 3) % c.dyes.size].solid
     val still = Ui.still
     val run = if (moving && !still) rememberInfiniteTransition(label = "copy").animateFloat(0f, 1f, infiniteRepeatable(tween(2_400, easing = LinearEasing), RepeatMode.Restart), label = "run") else null
-    val sway = if (!still) rememberInfiniteTransition(label = "air").animateFloat(0f, 1f, infiniteRepeatable(tween(6_000, easing = LinearEasing), RepeatMode.Restart), label = "sway") else null
+    // The page opens, or the copy begins and ends: a breath of air, and after four seconds the thread hangs still. A page nobody touches draws nothing anew.
+    val air = remember { androidx.compose.animation.core.Animatable(if (still) 1f else 0f) }
+    LaunchedEffect(on, moving, still) { if (still) air.snapTo(1f) else { air.snapTo(0f); air.animateTo(1f, tween(4_000, easing = LinearEasing)) } }
     val words = when { moving && back -> "Coming back from your cloud"; moving -> "Being copied into your cloud"; on && part >= 1f -> "This phone and your cloud hold the same"; on -> "Waiting for the first copy"; else -> "This phone, and an empty place in your cloud" }
     val line = Path(); val measure = PathMeasure()
     Canvas(modifier.fillMaxWidth().widthIn(max = 420.dp).height(132.dp).clearAndSetSemantics { contentDescription = words }) {
         val side = 72.dp.toPx(); val y = (size.height - side * (CLOUD_UP + CLOUD_DOWN)) / 2 + side * CLOUD_UP
         val w = minOf(size.width, 380.dp.toPx()); val x0 = (size.width - w) / 2; val rim = 4.dp.toPx()
-        val swing = sin((sway?.value ?: 0f) * 2 * PI).toFloat()
+        val swing = 2.4f * (1 - air.value) * (1 - air.value) * sin(air.value * 5 * PI).toFloat()
         val left = Offset(x0 + rim, y); val right = Offset(x0 + w - rim - side * (1 + CLOUD_OUT), y)
-        // the thread between them hangs, and moves a little in the air
+        // the thread between them hangs; the air of what has just happened moves it
         val from = Offset(left.x + side, y + side * 0.62f); val to = Offset(right.x, right.y + side * 0.5f)
         line.reset(); line.moveTo(from.x, from.y)
         val low = maxOf(from.y, to.y) + (18.dp.toPx() + 3.dp.toPx() * swing)

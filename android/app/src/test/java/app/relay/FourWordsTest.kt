@@ -181,7 +181,7 @@ class FourWordsTest {
             .let { t -> t.copy(clock = 30, seats = t.seats.orEmpty().mapIndexed { i, s -> s.copy(played = if (i == 0) mine else 0) }) }
         rule.mainClock.autoAdvance = false
         var t by mutableStateOf(at(1, 1, 1, 0))
-        rule.setContent { AppTheme(Theme.LIGHT, 1f, true) { app.relay.games.TurnStrip(t, listOf("You", "Contact"), true, false, {}, {}, {}, {}) } }
+        rule.setContent { AppTheme(Theme.LIGHT, 1f, true) { app.relay.games.TurnNews(t, listOf("You", "Contact"), true, false, {}, {}, {}, {}) { } } }
         fun put(x: Table, ms: Long) { t = x; rule.waitForIdle(); rule.mainClock.advanceTimeBy(ms); rule.waitForIdle() }
         fun said() = "Your time ran out, so the app guessed for you." in rule.wordsHere()
         put(t, 100); assertFalse("nothing has run out", said())

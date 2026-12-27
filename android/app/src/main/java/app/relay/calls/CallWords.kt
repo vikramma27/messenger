@@ -84,6 +84,7 @@ import app.relay.ui.Say
 import app.relay.ui.Shape
 import app.relay.ui.StateMark
 import app.relay.ui.StrandMark
+import app.relay.ui.dyeOnBubble
 import app.relay.ui.Tap
 import app.relay.ui.Type
 import app.relay.ui.Ui
@@ -251,7 +252,7 @@ private fun Said(c: Call, m: MessageItem, who: String, whole: Boolean, modifier:
             if (who.isNotEmpty()) Say(who, Type.label, color = dye, lines = 1)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
                 Say(words, Type.body, Modifier.weight(1f, false), if (mine) p.onBubbleOut else p.text, if (whole) Int.MAX_VALUE else 5)
-                if (mine) StateMark(m.message.state, p.bubbleOutMeta, Modifier.padding(bottom = 4.dp))
+                if (mine) StateMark(m.message.state, p.bubbleOutMeta, Modifier.padding(bottom = 4.dp), read = dyeOnBubble())
             }
             if (lost) Say("Not sent. Touch to try again.", Type.caption, color = p.onBubbleOut)
         }

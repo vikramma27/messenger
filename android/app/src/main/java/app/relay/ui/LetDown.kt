@@ -88,6 +88,8 @@ internal class Drop(val run: Animatable<Float, *>) {
     fun above(): Float { val t = run.value * LONG; return if (t < FALL) 1f - (t / FALL).let { 0.35f * it + 0.65f * it * it } else -0.035f * exp(-(t - FALL) / 95f) * sin((t - FALL) / 46f) }
     /** How it swings, in degrees. */
     fun swing(): Float { val t = run.value * LONG; return if (t < FALL) -3.2f * (t / FALL) else if (run.value >= 1f) 0f else -3.2f * exp(-(t - FALL) / 170f) * kotlin.math.cos((t - FALL) / 88f) * (1f - run.value.let { it * it * it }) }
+    /** 0 while it falls, 1 when it hangs still. */
+    fun rest(): Float = gentle((run.value - 0.45f) / 0.55f)
     suspend fun go() { run.animateTo(1f, tween(LONG.toInt(), easing = LinearEasing)) }
     companion object { const val LONG = 900f; const val FALL = 250f }
 }
@@ -100,11 +102,16 @@ internal fun rememberDrop(): Drop {
     return d
 }
 
-/** Two threads from [top] down to a cloth whose upper edge is at [y] and that is [w] wide. */
-internal fun DrawScope.threads(w: Float, y: Float, top: Float, color: Color, a: Float = 1f) {
+/**
+ * Two threads from [top] down to a cloth whose upper edge is at [y] and that is [w] wide. [rest]: 1 once it hangs still. Then the threads are
+ * seen only just above it and lose themselves higher up, where they would stand like strokes through the words of the page behind.
+ */
+internal fun DrawScope.threads(w: Float, y: Float, top: Float, color: Color, a: Float = 1f, rest: Float = 0f) {
+    fun fade(c: Color) = Brush.verticalGradient(listOf(c.copy(alpha = c.alpha * (1f - rest)), c), y - 92.dp.toPx(), y)
+    val shade = fade(Color.Black); val line = fade(color)
     for (x in floatArrayOf(w * 0.14f, w * 0.86f)) {
-        drawLine(Color.Black, Offset(x + 2.dp.toPx(), top), Offset(x + 2.dp.toPx(), y), 3.2.dp.toPx(), alpha = 0.22f * a)
-        drawLine(color, Offset(x, top), Offset(x, y + 9.dp.toPx()), 3.2.dp.toPx(), StrokeCap.Round, alpha = a)
+        drawLine(shade, Offset(x + 2.dp.toPx(), top), Offset(x + 2.dp.toPx(), y), 3.2.dp.toPx(), alpha = 0.22f * a)
+        drawLine(line, Offset(x, top), Offset(x, y + 9.dp.toPx()), 3.2.dp.toPx(), StrokeCap.Round, alpha = a)
         drawCircle(color, 5.dp.toPx(), Offset(x, y + 9.dp.toPx()), a)
     }
 }
@@ -133,7 +140,7 @@ internal fun Modifier.letDown(d: Drop, thread: Color, cloth: Color, edge: () -> 
     translationY = -(y + size.height) * d.above(); rotationZ = d.swing() * 0.55f; transformOrigin = TransformOrigin(0.5f, 0f)
 }.drawBehind {
     val y = edge() ?: return@drawBehind
-    threads(size.width, y, -size.height - y, thread)
+    threads(size.width, y, -size.height - y, thread, rest = d.rest())
     // While it bounces and swings no gap is seen below it, nor beside it where it is as wide as the page.
     if (d.run.value < 1f && d.above() < 0.03f) { val more = if (size.width >= page - 1) 24.dp.toPx() else 0f; val low = y + 40.dp.toPx(); drawRect(cloth, Offset(-more, low), Size(size.width + 2 * more, size.height + 90.dp.toPx() - 40.dp.toPx())) }
 } }
@@ -206,7 +213,7 @@ internal fun Hanging(title: String, danger: Boolean, onNo: () -> Unit, onYes: ()
                     .graphicsLayer { translationY = -way * d.above(); rotationZ = d.swing(); transformOrigin = TransformOrigin(0.5f, -1f) }
                     .drawWithContent {
                         val q = rip.value; val down = fall.value
-                        threads(size.width, 0f, -size.height * 4, thread)
+                        threads(size.width, 0f, -size.height * 4, thread, rest = d.rest())
                         if (q <= 0f) { torn.edge = null; return@drawWithContent drawContent() }
                         val tip = size.width * q; val step = 9.dp.toPx()
                         val line = torn.edge?.takeIf { torn.size == size && torn.y == seamY } ?: Path().apply { moveTo(-60f, seamY); var x = 0f; var i = 0; while (x <= size.width + step) { lineTo(x, seamY + (if (i % 2 == 0) -4 else 4).dp.toPx() * (0.6f + 0.8f * lot(i))); x += step; i++ }; lineTo(size.width + 60f, seamY); lineTo(size.width + 60f, size.height * 2); lineTo(-60f, size.height * 2); close() }.also { torn.edge = it; torn.size = size; torn.y = seamY; layer.record { this@drawWithContent.drawContent() } } // the sheet and its edge are taken once, as it begins to tear

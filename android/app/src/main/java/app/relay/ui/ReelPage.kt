@@ -107,10 +107,11 @@ fun ReelPage(id: String) {
     }) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val half = maxWidth > 700.dp || lying
+            val low = !half && r.video && maxHeight < 560.dp // a small phone: picture, thread and the keys stand on one page
             @Composable fun top(m: Modifier) = Box(m, Alignment.Center) { when {
                 trouble != null -> Column(Modifier.padding(24.dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) { Glyph(R.drawable.ic_error, size = 40.dp, tint = Ui.c.warn); Say(trouble!!, align = TextAlign.Center); if (r.state == RecordingState.GONE) Button("Take it off the list", Modifier.widthIn(max = 420.dp), Btn.OUTLINE) { nav.back(); a.run { graph.tape.delete(r) } } }
                 o == null -> Spinner(40.dp)
-                r.video -> Box(Modifier.padding(horizontal = 16.dp).heightIn(max = if (half) this@BoxWithConstraints.maxHeight * 0.8f else (this@BoxWithConstraints.maxHeight * 0.38f).coerceAtLeast(150.dp)).clip(Shape.xs).background(Color.Black), Alignment.Center) { // a rounder corner cuts the names in the film
+                r.video -> Box(Modifier.padding(horizontal = 16.dp).heightIn(max = if (half) this@BoxWithConstraints.maxHeight * 0.8f else if (low) (this@BoxWithConstraints.maxHeight * 0.26f).coerceAtLeast(120.dp) else (this@BoxWithConstraints.maxHeight * 0.38f).coerceAtLeast(150.dp)).clip(Shape.xs).background(Color.Black), Alignment.Center) { // a rounder corner cuts the names in the film
                     Film(o.play, Modifier.aspectRatio(o.play.aspect.coerceIn(0.4f, 3f)))
                     Box(Modifier.align(Alignment.BottomEnd).padding(6.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.45f))) { PlayGlyph(Drawn.FULL, "Large picture", false) { large = true } }
                 }
@@ -119,7 +120,7 @@ fun ReelPage(id: String) {
             @Composable fun below(m: Modifier) = Column(m, Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
                 if (o != null) {
                     if (r.video) Faces(o, true)
-                    RunningThread(o, Modifier.fillMaxWidth().height(96.dp))
+                    RunningThread(o, Modifier.fillMaxWidth().height(if (low) 68.dp else 96.dp))
                     WholeThread(o, Modifier.padding(horizontal = 20.dp).fillMaxWidth())
                     Keys(o, listen)
                     if (o.play.failed) Say("This phone cannot play the recording.", Type.bodySmall, Modifier.padding(horizontal = 20.dp), Ui.c.danger, align = TextAlign.Center)
@@ -130,7 +131,7 @@ fun ReelPage(id: String) {
                 if (r.name.isNotEmpty() || r.note.isNotEmpty()) Card(Modifier.padding(top = 10.dp)) { Item(r.name.ifEmpty { "Note" }, listOfNotNull(if (r.name.isNotEmpty()) "With ${r.title}" else null, r.note.ifEmpty { null }).joinToString("\n"), R.drawable.ic_sticky_note_2) { edit = true } }
             }
             if (half) Row(Modifier.fillMaxSize().padding(top = HEM_ROOM)) { top(Modifier.weight(1f).fillMaxHeight()); below(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).safeBottom()) }
-            else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = HEM_ROOM, bottom = 24.dp).safeBottom(), Arrangement.spacedBy(16.dp)) { top(Modifier.fillMaxWidth().heightIn(min = 150.dp)); below(Modifier.fillMaxWidth()) }
+            else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = HEM_ROOM, bottom = 24.dp).safeBottom(), Arrangement.spacedBy(if (low) 8.dp else 16.dp)) { top(Modifier.fillMaxWidth().heightIn(min = if (low) 120.dp else 150.dp)); below(Modifier.fillMaxWidth()) }
         }
     }
     if (edit) EditReel(r) { edit = false }

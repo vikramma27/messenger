@@ -32,6 +32,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -64,8 +65,10 @@ import app.relay.core.Everyone
 import app.relay.core.FileItem
 import app.relay.core.FileKind
 import app.relay.core.FileState
+import app.relay.core.MessageItem
 import app.relay.core.MessageKind
 import app.relay.core.Person2
+import kotlinx.coroutines.flow.map
 
 val TIMERS = listOf(0 to "Off", 3_600 to "1 hour", 86_400 to "1 day", 604_800 to "1 week", 2_592_000 to "30 days")
 
@@ -341,8 +344,8 @@ fun GalleryPage(chat: String?) {
     val nav = LocalNav.current
     var tab by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) } // the same tab after a photo was opened
     val kinds = when (tab) { 0 -> listOf(FileKind.IMAGE, FileKind.VIDEO); 1 -> listOf(FileKind.FILE); 2 -> listOf(FileKind.VOICE, FileKind.AUDIO); else -> emptyList() }
-    Column(Modifier.fillMaxSize()) {
-        TopBar(if (chat == null) "Photos and files" else "Shared here", { nav.back() })
+    Hall(if (chat == null) "Photos and files" else "Shared here", R.drawable.ic_image, if (chat == null) Ui.c.dyes[3] else dyeOf(chat), { nav.back() }) {
+        Spacer(Modifier.height(HEM_ROOM - 8.dp))
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp), Arrangement.spacedBy(8.dp)) { listOf("Photos", "Documents", "Voice", "Links").forEachIndexed { i, n -> Chip(n, tab == i) { tab = i } } }
         if (tab == 3) Links(chat) else {
             val whose = if (chat == null) "your chats" else "this chat"
@@ -405,16 +408,19 @@ fun MessageInfoPage(guid: String) {
     val a = LocalActs.current
     val nav = LocalNav.current
     val c = LocalContext.current
-    val x by remember { a.dao.messageFlow(guid) }.collectAsStateWithLifecycle(null)
+    val now by remember { a.dao.messageFlow(guid).map { listOf(it) } }.collectAsStateWithLifecycle(null)
+    val last = remember { arrayOfNulls<MessageItem>(1) } // what stood here stays in sight while the page closes
+    val x = now?.single()?.also { last[0] = it } ?: last[0]
+    val gone = now != null && now!!.single() == null
+    LaunchedEffect(gone) { if (gone && nav.stack.lastOrNull() == Page.MessageInfo(guid)) { a.say(DELETED); nav.back() } }
     val receipts by remember { a.dao.receiptsFlow(guid) }.collectAsStateWithLifecycle(emptyList())
     val old by remember { a.dao.oldTextFlow(guid) }.collectAsStateWithLifecycle(emptyList())
     val everyone by remember { a.dao.everyoneFlow() }.collectAsStateWithLifecycle(emptyList())
     val names = remember(everyone) { everyone.associateBy { it.id } }
     val m = x?.message
-    Column(Modifier.fillMaxSize()) {
-        TopBar("Details", { nav.back() })
-        if (m == null) return@Column
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).safeBottom()) {
+    if (m == null) return Box(Modifier.fillMaxSize()) // for a moment: the colour of its chat is not known yet
+    Hall("Details", R.drawable.ic_info, dyeOf(m.chat), { nav.back() }) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = HEM_ROOM).safeBottom()) {
             Card {
                 Say(preview(m, x!!.files.firstOrNull()?.kind ?: -1), Type.body, Modifier.padding(16.dp))
                 Line(); Item("Sent", dayAndTime(c, m.at), R.drawable.ic_schedule)
@@ -473,7 +479,7 @@ fun SafetyPage(who: String) {
     var note by remember { mutableStateOf<String?>(null) }
     val x = p ?: return
     if (scan) return Column(Modifier.fillMaxSize()) {
-        TopBar("Scan their code", { scan = false })
+        TopBar("Scan their code", { scan = false }, soft = false)
         CodeScanner("To compare the safety code on the other phone. The camera is used only while this screen is open.", Modifier.weight(1f).safeBottom(), true, note) { t ->
             val bytes = runCatching { android.util.Base64.decode(t.removePrefix("safety:"), android.util.Base64.NO_WRAP or android.util.Base64.URL_SAFE) }.getOrNull()
             if (!t.startsWith("safety:") || bytes == null) note = "That is not a safety code."
@@ -484,11 +490,13 @@ fun SafetyPage(who: String) {
         TopBar("Safety code", { nav.back() })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).safeBottom(), horizontalAlignment = Alignment.CenterHorizontally) {
             if (x.changedAt > 0) Say("The code with ${x.shown} has changed. This happens when they move to a new phone without a backup. It could also mean that somebody has put themselves in between.", Type.body, Modifier.clip(Shape.m).background(Ui.c.surface2).padding(16.dp), Ui.c.warn)
-            Say("Meet ${x.shown}, or read the digits to each other in a call. If both phones show the same, nobody can read along.", Type.body, Modifier.padding(vertical = 16.dp), Ui.c.text2, align = TextAlign.Center)
+            // Whether it was compared is seen before it is read: two loose ends, or one knot. It closes while one looks.
+            me?.let { m -> TwoThreads({ Avatar(m.id, m.name, m.picture, 64.dp) }, { Avatar(who, x.shown, x.avatar, 64.dp) }, dyeOf(m.id).solid, dyeOf(who).solid, x.verified && x.changedAt == 0L) }
+            Say("Meet ${x.shown}, or read the digits to each other in a call. If both phones show the same, nobody can read along.", Type.body, Modifier.padding(top = 4.dp, bottom = 16.dp), Ui.c.text2, align = TextAlign.Center)
             val code = s
             if (code == null && looked) Say("There is no code yet. It is made with the first message between you and ${x.shown}.", Type.body, Modifier.padding(vertical = 16.dp), align = TextAlign.Center)
             else if (code == null) Spinner() else {
-                Qr("safety:" + android.util.Base64.encodeToString(code.code, android.util.Base64.NO_WRAP or android.util.Base64.URL_SAFE), Modifier.size(220.dp), "Safety code for ${x.shown}")
+                Qr("safety:" + android.util.Base64.encodeToString(code.code, android.util.Base64.NO_WRAP or android.util.Base64.URL_SAFE), Modifier.size(if (emptyHigh(5_000.dp) < 440.dp) 180.dp else 220.dp), "Safety code for ${x.shown}")
                 BoxWithConstraints(Modifier.padding(vertical = 20.dp)) {
                     // As many groups in a row as stand there whole: a digit that slips into the next line is read out in the wrong place.
                     val look = Type.title.copy(fontFeatureSettings = "tnum"); val ruler = rememberTextMeasurer(); val groups = code.digits.chunked(5); val room = maxWidth

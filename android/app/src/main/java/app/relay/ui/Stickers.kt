@@ -146,7 +146,7 @@ fun SketchPage(chat: String) {
     }
     BackHandler(lines.isNotEmpty()) { leave = true }
     Column(Modifier.fillMaxSize()) {
-        TopBar("Draw", { if (lines.isEmpty()) nav.back() else leave = true }) {
+        TopBar("Draw", { if (lines.isEmpty()) nav.back() else leave = true }, soft = false) {
             IconBtn(R.drawable.ic_undo, "Take the last line back", enabled = lines.isNotEmpty()) { lines.removeAt(lines.lastIndex) }
             IconBtn(R.drawable.ic_delete, "Start again", enabled = lines.isNotEmpty()) { lines.clear() }
         }

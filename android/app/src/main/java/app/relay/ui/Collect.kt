@@ -75,11 +75,10 @@ fun StarredPage() {
     val c = LocalContext.current
     val all by remember { a.dao.starredFlow() }.collectAsStateWithLifecycle(null)
     val names = titles()
-    Column(Modifier.fillMaxSize()) {
-        TopBar("Starred messages", { nav.back() })
+    Hall("Starred messages", R.drawable.ic_star_fill, Ui.c.dyes[1], { nav.back() }) {
         val list = all
-        if (list == null) Skeleton() else if (list.isEmpty()) Empty("No stars yet", "Press a message for long and choose the star to find it again here.", scene = Bare.STAR)
-        else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
+        if (list == null) Box(Modifier.padding(top = HEM_ROOM)) { Skeleton() } else if (list.isEmpty()) Empty("No stars yet", "Press a message for long and choose the star to find it again here.", Modifier.padding(top = HEM_ROOM), scene = Bare.STAR)
+        else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(top = HEM_ROOM - 4.dp, bottom = 24.dp)) {
             items(list, { it.message.id }) { x ->
                 val m = x.message
                 Row(Modifier.fillMaxWidth().clickable { nav.go(Page.Talk(m.chat, m.guid)) }.padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 12.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
@@ -116,11 +115,10 @@ fun ListsPage() {
     var where by remember { mutableStateOf(false) }
     var new by remember { mutableStateOf<String?>(null) }
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize()) {
-            TopBar("Lists", { nav.back() })
+        Hall("Lists", R.drawable.ic_checklist, Ui.c.dyes[2], { nav.back() }) {
             val list = all
-            if (list == null) Skeleton() else if (list.isEmpty()) Empty("No lists yet", "Shopping, packing, plans: everybody in the chat adds to the same list and ticks things off.", action = "New list", scene = Bare.TICKS) { where = true }
-            else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (list == null) Box(Modifier.padding(top = HEM_ROOM)) { Skeleton() } else if (list.isEmpty()) Empty("No lists yet", "Shopping, packing, plans: everybody in the chat adds to the same list and ticks things off.", Modifier.padding(top = HEM_ROOM), action = "New list", scene = Bare.TICKS) { where = true }
+            else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = HEM_ROOM, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(list, { it.id }) { l ->
                     val items by remember(l.id) { a.dao.itemsFlow(l.id) }.collectAsStateWithLifecycle(emptyList())
                     Dyed(l.chat) {
@@ -180,7 +178,7 @@ fun ListPage(id: String) {
     Column(Modifier.fillMaxSize().imePadding()) {
         TopBar(list?.title.orEmpty(), { nav.back() }, note = list?.let { kindName(it.kind) + " · " + if (it.chat == me) "Only you" else "Shared with ${names[it.chat] ?: "a chat"}" }) {
             Menu(listOf(MenuItem("Rename", R.drawable.ic_edit) { rename = true }, MenuItem("Open the chat", R.drawable.ic_chat_bubble) { list?.let { nav.talk(it.chat) } },
-                MenuItem("Take out what is done", R.drawable.ic_check_circle) { val done = all.orEmpty().filter { it.done }; if (list != null) if (done.isNotEmpty()) a.run {
+                MenuItem("Take out what is done", R.drawable.ic_check_circle) { val done = all.orEmpty().filter { it.done }; if (list != null) if (done.isEmpty()) a.say("Nothing is done yet.") else a.run {
                     done.forEach { chats.putItem(list, it) { now -> now.copy(gone = true) } }
                     a.say("${plural(done.size, "thing")} taken out for everybody", "Undo") { a.run { done.forEach { chats.putItem(list, it) { now -> now.copy(gone = false) } } } }
                 } },
@@ -266,14 +264,13 @@ fun RemindersPage() {
     var asked by rememberSaveable { mutableStateOf<String?>(null) } // the words of a new one, while its time is chosen
     fun save(r: Reminder) = a.run { if (r.at <= System.currentTimeMillis()) return@run say("Choose a time that is still to come."); engine.tx { put(r) }; app.relay.work.Timers.plan(c, engine) }
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize()) {
-            TopBar("Reminders", { nav.back() })
+        Hall("Reminders", R.drawable.ic_alarm, Ui.c.dyes[6], { nav.back() }) {
             val list = all
-            if (list == null) Skeleton() else if (list.isEmpty() && hidden.isEmpty()) Empty("Nothing to remember", "Set one here, or press a message for long and choose “Remind me”.", action = "New reminder", scene = Bare.BELL) { new = true }
+            if (list == null) Box(Modifier.padding(top = HEM_ROOM)) { Skeleton() } else if (list.isEmpty() && hidden.isEmpty()) Empty("Nothing to remember", "Set one here, or press a message for long and choose “Remind me”.", Modifier.padding(top = HEM_ROOM), action = "New reminder", scene = Bare.BELL) { new = true }
             else {
                 val ink = Ui.c.ink
                 // The same picture as the messages that wait for their time: a dashed thread for what is to come, and a tie for each moment.
-                LazyColumn(Modifier.weight(1f).drawBehind { val x = 22.dp.toPx(); thread(Offset(x, 0f), Offset(x, size.height), ink, 2.4.dp.toPx(), effect = future()) }, contentPadding = PaddingValues(bottom = 96.dp)) {
+                LazyColumn(Modifier.weight(1f).drawBehind { val x = 22.dp.toPx(); thread(Offset(x, 0f), Offset(x, size.height), ink, 2.4.dp.toPx(), effect = future()) }, contentPadding = PaddingValues(top = HEM_ROOM - 8.dp, bottom = 96.dp)) {
                     (list + if (see) hidden else emptyList()).groupBy { if (it.missed != app.relay.core.Missed.NO) "Earlier" else day(it.at) }.forEach { (d, some) ->
                         item("day/$d") { Text(d.uppercase(), Modifier.padding(start = 44.dp, top = 16.dp, bottom = 4.dp).semantics { heading() }, color = if (d == "Earlier") Ui.c.danger else Ui.c.text2, style = Type.labelSmall.copy(letterSpacing = 0.5.sp)) }
                         items(some, { it.id }) { r ->
@@ -348,7 +345,9 @@ private fun ChatTicks(picked: Set<String>, most: Int, modifier: Modifier = Modif
             if (fits(NOTES)) item(self) { row(self, NOTES, me?.picture, false) }
             val recent = list.filter { open(it) && it.chat.id != self && fits(it.shown) }
             items(recent, { it.chat.id }) { x -> row(x.chat.id, x.shown, if (x.chat.kind == ChatKind.GROUP) x.chat.avatar else x.contact?.avatar, x.chat.kind == ChatKind.GROUP) }
-            items(friends.filter { f -> list.none { it.chat.id == f.id } && fits(f.shown) }, { it.id }) { f -> row(f.id, f.shown, f.avatar, false) }
+            val others = friends.filter { f -> list.none { it.chat.id == f.id } && fits(f.shown) }
+            items(others, { it.id }) { f -> row(f.id, f.shown, f.avatar, false) }
+            if (!fits(NOTES) && recent.isEmpty() && others.isEmpty()) item("nobody") { Say("No chat has this name.", Type.body, Modifier.padding(horizontal = 16.dp, vertical = 12.dp), color = Ui.c.text2) }
         }
     }
 }

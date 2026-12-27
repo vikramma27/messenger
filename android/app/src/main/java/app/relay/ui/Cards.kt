@@ -1,5 +1,11 @@
 package app.relay.ui
 
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.core.tween
 import kotlinx.serialization.builtins.nullable
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -188,6 +194,21 @@ internal fun nextGoodHour(now: Long = System.currentTimeMillis()): Long = Calend
     if (hour !in 8..21) set(Calendar.HOUR_OF_DAY, 10)
 }.timeInMillis
 
+/** The leaf of a calendar on which an event stands, in the form as in the chat. Another day is another leaf: the old one goes up and away. */
+@Composable
+private fun DayLeaf(at: Long, ink: androidx.compose.ui.graphics.Color) {
+    val still = Ui.still
+    androidx.compose.animation.AnimatedContent(worded(at, "d") to worded(at, "MMM"), Modifier.clip(Shape.s).background(ink.copy(alpha = 0.14f)), transitionSpec = {
+        if (still) androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
+        else (slideInVertically(tween(260, easing = Film.glide)) { it / 3 } + fadeIn(tween(200))) togetherWith (slideOutVertically(tween(200)) { -it } + fadeOut(tween(160)))
+    }, label = "leaf") { (day, month) ->
+        Column(Modifier.width(52.dp).padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Say(day, Type.headline, color = ink)
+            Say(month, Type.captionBold, color = ink)
+        }
+    }
+}
+
 /** A new event, or a change to one of mine. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -213,7 +234,7 @@ fun MeetingPage(chat: String, guid: String?) {
         TopBar(if (o == null) "New event" else "Change the event", { nav.back() })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp), Arrangement.spacedBy(14.dp)) {
             Field(title, { t -> change { it.copy(m = it.m.copy(title = t.take(120))) } }, "What is it?", hint = "Dinner, match, call with everyone…")
-            Item(dayAndTime(c, from), "Tap to change the time", R.drawable.ic_schedule, Modifier.clip(Shape.m).background(Ui.c.surface)) { timing = true }
+            Item(dayAndTime(c, from), "Tap to change the time", null, Modifier.clip(Shape.m).background(Ui.c.surface), front = { Dyed(chat) { DayLeaf(from, Ui.dye.solid) } }) { timing = true }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { LENGTHS.forEach { (n, h) -> Chip(n, last == h) { change { it.copy(last = h) } } } }
             Field(where, { t -> change { it.copy(m = it.m.copy(where = t.take(120))) } }, "Where?", hint = "A place or a link")
             Item(if (place == null) "Add a point on the map" else "Point on the map added", if (place == null) null else "Tap to move it", R.drawable.ic_map, Modifier.clip(Shape.m).background(Ui.c.surface), end = if (place == null) null else { { IconBtn(R.drawable.ic_close, "Take the point away") { change { it.copy(m = it.m.copy(place = null)) } } } }) { change { it.copy(map = true) } }
@@ -246,10 +267,7 @@ internal fun MeetPiece(x: MessageItem, t: Thread, meta: @Composable () -> Unit) 
     val over = maxOf(m.to, m.from + 3_600_000) < System.currentTimeMillis()
     Column(Modifier.asCard().padding(12.dp), Arrangement.spacedBy(10.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(Modifier.clip(Shape.s).background(strong.copy(alpha = 0.14f)).width(52.dp).padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Say(worded(m.from, "d"), Type.headline, color = strong)
-                Say(worded(m.from, "MMM"), Type.captionBold, color = strong)
-            }
+            DayLeaf(m.from, strong)
             Column(Modifier.weight(1f)) {
                 Text(m.title, style = Type.titleSmall.copy(textDecoration = if (m.off) TextDecoration.LineThrough else null))
                 Say(if (m.off) "Called off" else dayAndTime(c, m.from) + if (m.to > 0) " \u2013 ${clock(c, m.to)}" else "", Type.bodySmall, color = if (m.off && !mine) Ui.c.danger else quiet)
