@@ -56,7 +56,7 @@ class PageFaultsTest {
     private fun talk(chat: String = other.id) { rule.runOnUiThread { nav.home(); nav.talk(chat) }; rule.see("Attach") }
     private fun top() = nav.stack.last()
     /** The chat, opened afresh with nothing picked, and the list gone: its row carries the same words. */
-    private fun open(chat: String, says: String) { rule.runOnUiThread { nav.home() }; rule.see("New chat"); rule.runOnUiThread { nav.talk(chat) }; rule.gone("New chat"); rule.see(says) }
+    private fun open(chat: String, says: String) { rule.runOnUiThread { nav.home() }; rule.see("Status"); rule.runOnUiThread { nav.talk(chat) }; rule.gone("Status"); rule.see(says) }
     private fun hold(text: String) { rule.see(text).performTouchInput { longClick() }; rule.waitForIdle() }
 
     /** What it asks before a message is deleted, for one that is held and for one that is picked. */
