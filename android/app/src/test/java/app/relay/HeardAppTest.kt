@@ -68,7 +68,7 @@ class HeardAppTest {
         rule.work { other.e.chats.heard(g) }
         rule.see("Played"); rule.shot("heard-played")
         rule.runOnUiThread { rule.activity.nav!!.go(Page.MessageInfo(g)) }
-        rule.see("PLAYED"); rule.see("READ"); rule.shot("heard-details")
+        rule.see("Played"); rule.see("Read"); rule.shot("heard-details")
         assertEquals(emptyList<String>(), rule.stumbles())
     }
 

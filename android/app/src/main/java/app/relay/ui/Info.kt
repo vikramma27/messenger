@@ -1,5 +1,16 @@
 package app.relay.ui
 
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.heading
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.background
@@ -355,16 +366,33 @@ fun GalleryPage(chat: String?) {
                 items(items.itemCount) { i -> items[i]?.let { f ->
                     Box(Modifier.aspectRatio(1f).clickable(onClickLabel = "Open") { nav.go(Page.Viewer(f.file.id, f.chat)) }.semantics { contentDescription = (if (f.file.kind == FileKind.VIDEO) "Video" else "Photo") + ", " + day(f.at) }) {
                         Picture(f.file, Modifier.fillMaxSize(), side = 360)
+                        monthOf(f.at, i, if (i > 0) items.peek(i - 1)?.at else null)?.let { MonthPatch(it, Modifier.align(Alignment.TopStart).padding(5.dp).widthIn(max = 100.dp)) }
                         if (f.file.kind == FileKind.VIDEO) Text(length(f.file.millis), Modifier.align(Alignment.BottomEnd).padding(6.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.5f)).padding(horizontal = 6.dp, vertical = 1.dp), color = Color.White, style = Type.meta)
                     }
                 } }
-            } else LazyColumn(Modifier.fillMaxSize()) { items(items.itemCount) { i -> items[i]?.let { FileEntry(it) } } }
+            } else LazyColumn(Modifier.fillMaxSize()) { items(items.itemCount) { i -> items[i]?.let { FileEntry(it, monthOf(it.at, i, if (i > 0) items.peek(i - 1)?.at else null)) } } }
         }
     }
 }
 
+/** The month of what stands at place [i], when it is the first one of it: the one [before] is of another month. Null also while that one is not known yet. */
+private fun monthOf(at: Long, i: Int, before: Long?): String? = if (i > 0 && (before == null || sameMonth(before, at))) null else monthName(at)
+
+/** The name of a month on a small patch that is sewn on: it brings its own ground, so it can be read on any picture. */
 @Composable
-private fun FileEntry(f: FileItem) {
+private fun MonthPatch(name: String, modifier: Modifier = Modifier, small: Boolean = false, seam: Color = Ui.dye.solid) = Box(modifier.clip(Shape.xs).background(Ui.c.surface).clearAndSetSemantics { }.drawBehind {
+    val e = 2.5.dp.toPx(); drawRoundRect(seam, Offset(e, e), androidx.compose.ui.geometry.Size(size.width - 2 * e, size.height - 2 * e), androidx.compose.ui.geometry.CornerRadius(4.dp.toPx()), androidx.compose.ui.graphics.drawscope.Stroke(1.1.dp.toPx(), pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 2.4.dp.toPx()))))
+}.padding(horizontal = if (small) 5.dp else 8.dp, vertical = if (small) 3.dp else 5.dp), Alignment.Center) { Whole(if (small) name.replace(' ', '\n') else name, if (small) Type.meta.copy(textAlign = TextAlign.Center) else Type.labelSmall, color = Ui.c.text, lines = if (small) 2 else 1) }
+
+/** The sign of a row in the lists of files, all of one width; the first one of a month has the month sewn on below it. */
+@Composable
+private fun Dated(@androidx.annotation.DrawableRes icon: Int, month: String?) = Column(Modifier.width(44.dp), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
+    Glyph(icon, tint = Ui.c.text2)
+    if (month != null) MonthPatch(month, small = true)
+}
+
+@Composable
+private fun FileEntry(f: FileItem, month: String?) {
     val a = LocalActs.current
     val nav = LocalNav.current
     val c = LocalContext.current
@@ -372,7 +400,7 @@ private fun FileEntry(f: FileItem) {
     val name by produceState("", f.sender) { value = if (f.sender == a.engine.me.value?.id) "You" else a.engine.tx { contact(f.sender) }?.shown ?: "Somebody" }
     val now by a.graph.voice.now.collectAsStateWithLifecycle()
     val on = now?.file?.id == f.file.id && now?.playing == true
-    Item(if (sound) f.file.name.ifEmpty { "Voice message" } else f.file.name.ifEmpty { "Document" }, "$name · ${dayAndTime(c, f.at)} · " + if (sound) length(f.file.millis) else size(c, f.file.size), if (sound) (if (on) R.drawable.ic_pause else R.drawable.ic_play_arrow) else R.drawable.ic_description,
+    Item(if (sound) f.file.name.ifEmpty { "Voice message" } else f.file.name.ifEmpty { "Document" }, "$name · ${dayAndTime(c, f.at)} · " + if (sound) length(f.file.millis) else size(c, f.file.size), front = { Dated(if (sound) (if (on) R.drawable.ic_pause else R.drawable.ic_play_arrow) else R.drawable.ic_description, month) },
         onLong = { nav.talk(f.chat, f.file.message) }, end = { IconBtn(R.drawable.ic_chat_bubble, "Show in chat", tint = Ui.c.text3, size = 20.dp) { nav.talk(f.chat, f.file.message) } }) {
         when {
             f.file.state != FileState.READY -> a.run { load(f.file) }
@@ -393,9 +421,9 @@ private fun Links(chat: String?) {
     val all by remember(most) { a.dao.linksFlow(chat, most + 1) }.collectAsStateWithLifecycle(emptyList())
     val rows = remember(all) { all.take(most).flatMap { m -> links(m.body).map { it.value to m } } }
     if (rows.isEmpty()) Empty("Nothing yet", "Links from ${if (chat == null) "your chats" else "this chat"} appear here.", scene = Bare.CHAIN)
-    else LazyColumn(Modifier.fillMaxSize()) { items(rows + if (all.size > most) listOf(null) else emptyList()) { row ->
-        val (url, m) = row ?: return@items Button("Show more", Modifier.padding(16.dp), Btn.TONAL) { most += 300 }
-        Item(url.substringAfter("://").trimEnd('/'), dayAndTime(c, m.at), R.drawable.ic_link, onLong = { nav.talk(m.chat, m.guid) }, end = { IconBtn(R.drawable.ic_chat_bubble, "Show in chat", tint = Ui.c.text3, size = 20.dp) { nav.talk(m.chat, m.guid) } }) {
+    else LazyColumn(Modifier.fillMaxSize()) { itemsIndexed(rows + if (all.size > most) listOf(null) else emptyList()) { i, row ->
+        val (url, m) = row ?: return@itemsIndexed Button("Show more", Modifier.padding(16.dp), Btn.TONAL) { most += 300 }
+        Item(url.substringAfter("://").trimEnd('/'), dayAndTime(c, m.at), front = { Dated(R.drawable.ic_link, monthOf(m.at, i, rows.getOrNull(i - 1)?.second?.at)) }, onLong = { nav.talk(m.chat, m.guid) }, end = { IconBtn(R.drawable.ic_chat_bubble, "Show in chat", tint = Ui.c.text3, size = 20.dp) { nav.talk(m.chat, m.guid) } }) {
             if (runCatching { c.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }.isFailure) a.say("There is no browser on this phone.")
         }
     } }
@@ -421,15 +449,40 @@ fun MessageInfoPage(guid: String) {
     if (m == null) return Box(Modifier.fillMaxSize()) // for a moment: the colour of its chat is not known yet
     Hall("Details", R.drawable.ic_info, dyeOf(m.chat), { nav.back() }) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = HEM_ROOM).safeBottom()) {
-            Card {
-                Say(preview(m, x!!.files.firstOrNull()?.kind ?: -1), Type.body, Modifier.padding(16.dp))
-                Line(); Item("Sent", dayAndTime(c, m.at), R.drawable.ic_schedule)
-                if (m.expiresAt > 0) { Line(); Item("Disappears", dayAndTime(c, m.expiresAt), R.drawable.ic_timer) } else if (m.timer > 0) { Line(); Item("Disappears", "${span(m.timer)} after it was read", R.drawable.ic_timer) }
+            // The message as it hangs in its chat: its own side, its own colour.
+            val tint = if (m.mine) Ui.c.bubbleOut else dyeOf(m.sender).tint
+            Box(Modifier.fillMaxWidth().padding(start = if (m.mine) 48.dp else 16.dp, end = if (m.mine) 16.dp else 48.dp, top = 12.dp, bottom = 18.dp), if (m.mine) Alignment.TopEnd else Alignment.TopStart) {
+                Say(preview(m, x!!.files.firstOrNull()?.kind ?: -1), Type.bubble, Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp, 20.dp, if (m.mine) 6.dp else 20.dp, if (m.mine) 20.dp else 6.dp)).background(tint).padding(horizontal = 14.dp, vertical = 10.dp), if (m.mine) Ui.c.onBubbleOut else Ui.c.text, lines = 8) // a very long one would push away what happened to it; the chat has all of it
             }
-            if (m.mine) {
-                val people by produceState(emptyList<String>()) { value = a.engine.tx { members(m.chat).filter { it != a.engine.me.value?.id }.ifEmpty { listOf(m.chat) } } }
-                val by = receipts.associateBy { it.who }
+            val known by produceState<List<String>?>(null) { value = if (!m.mine || m.chat == a.engine.me.value?.id) emptyList() else a.engine.tx { members(m.chat).filter { it != a.engine.me.value?.id }.ifEmpty { listOf(m.chat) } } }
+            val people = known ?: emptyList(); val by = receipts.associateBy { it.who }
+            val heard by remember { a.engine.chats.heardFlow(guid) }.collectAsStateWithLifecycle(emptyMap())
+            // What has happened to it, on one thread: whole and tied up to now, dashed for what is still to come.
+            if (known != null) Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 8.dp)) {
+                val gone = if (m.mine) m.state != app.relay.core.SendState.WAITING && m.state != app.relay.core.SendState.FAILED || receipts.isNotEmpty() else true
+                val steps = buildList {
+                    add(Happened("Sent", dayAndTime(c, m.at).takeIf { gone }, if (m.state == app.relay.core.SendState.FAILED) "It could not be sent" else "Not yet"))
+                    if (people.size == 1) {
+                        val r = by[people[0]]; val read = r?.read ?: 0L; val came = r?.delivered?.takeIf { it > 0 } ?: read; val played = heard[people[0]] ?: 0L
+                        add(Happened("Delivered", came.takeIf { it > 0 }?.let { dayAndTime(c, it) }, "Not yet"))
+                        add(Happened("Read", read.takeIf { it > 0 }?.let { dayAndTime(c, it) }, "Not yet, or their read receipts are off"))
+                        if (played > 0 || x!!.files.any { it.kind == FileKind.VOICE }) add(Happened("Played", played.takeIf { it > 0 }?.let { dayAndTime(c, it) }, "Not yet"))
+                    } else if (people.size > 1) {
+                        val read = people.mapNotNull { by[it]?.read?.takeIf { t -> t > 0 } }
+                        add(Happened("Read", if (read.isEmpty()) null else if (read.size == 1) dayAndTime(c, read[0]) else "First ${dayAndTimeIn(c, read.min())}\nLast ${dayAndTimeIn(c, read.max())}", "By nobody yet"))
+                    }
+                    if (m.expiresAt > 0) add(Happened("Disappears", null, dayAndTime(c, m.expiresAt))) else if (m.timer > 0) add(Happened("Disappears", null, "${span(m.timer)} after it was read"))
+                }
+                steps.forEachIndexed { i, s -> Step(s, steps.getOrNull(i + 1), i == 0) }
+            }
+            if (people.size > 1) {
                 val large = people.size >= Engine.SMALL_GROUP
+                val readers = people.filter { (by[it]?.read ?: 0) > 0 }.sortedByDescending { by[it]!!.read }
+                Say("${readers.size} of ${people.size} ${if (readers.size == 1) "has" else "have"} read it", Type.title, Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 6.dp).semantics { heading() })
+                Measured(readers.size / people.size.toFloat(), Modifier.padding(horizontal = 20.dp), tied = readers.isNotEmpty())
+                if (readers.isNotEmpty()) Coming(readers[0], Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
+                    FaceThread(readers.take(40).map { OnThread(it, names[it]?.shown ?: "Somebody", names[it]?.avatar) }, Ui.dye.solid, said = "Read last by " + readers.take(3).joinToString(", ") { names[it]?.shown ?: "Somebody" })
+                }
                 @Composable fun part(title: String, who: List<String>, at: (String) -> Long) { if (who.isNotEmpty()) {
                     var all by rememberSaveable(title) { mutableStateOf(false) }
                     Section(if (large) "$title: ${who.size}" else title)
@@ -438,7 +491,6 @@ fun MessageInfoPage(guid: String) {
                         if (!all && who.size > FOLD) { Line(); Item("Show all ${who.size}", icon = R.drawable.ic_groups) { all = true } }
                     }
                 } }
-                val heard by remember { a.engine.chats.heardFlow(guid) }.collectAsStateWithLifecycle(emptyMap())
                 part("Played", people.filter { it in heard }) { heard.getValue(it) }
                 part("Read", people.filter { (by[it]?.read ?: 0) > 0 }) { by[it]!!.read }
                 if (large) { // there the phones say only that something was read, not that it came
@@ -453,6 +505,32 @@ fun MessageInfoPage(guid: String) {
             Spacer(Modifier.height(24.dp))
         }
     }
+}
+
+/** One thing that happens to a message: [at] is when it did, or null, and then [still] says what is to come. */
+private class Happened(val what: String, val at: String?, val still: String)
+
+/** It stands at its knot on the thread of the message; the piece to the [next] one is whole when that has happened, too. */
+@Composable
+private fun Step(s: Happened, next: Happened?, first: Boolean) {
+    val ink = Ui.dye.solid; val soft = Ui.c.lineStrong; val bg = Ui.c.bg; val line = lineHigh(Type.titleSmall); val done = s.at != null
+    Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { }.drawBehind {
+        val at = Offset(9.dp.toPx(), line.toPx() / 2 + 2.dp.toPx()); val r = 7.dp.toPx(); val w = 3.dp.toPx()
+        if (!first) thread(Offset(at.x, 0f), at, if (done) ink else soft, w, effect = if (done) null else future())
+        if (next != null) thread(at, Offset(at.x, size.height), if (next.at != null) ink else soft, w, effect = if (next.at != null) null else future())
+        knot(at, if (done) ink else soft, bg, r, open = !done, ring = 2.4.dp.toPx())
+    }.padding(start = 34.dp, top = 2.dp, bottom = if (next != null) 14.dp else 4.dp)) {
+        Say(s.what, Type.titleSmall, color = if (done) Ui.c.text else Ui.c.text2)
+        Say(s.at ?: s.still, Type.bodySmall, color = Ui.c.text2)
+    }
+}
+
+/** Whoever is new in front, [who], comes along the thread from its beginning; the others make room. */
+@Composable
+private fun Coming(who: String, modifier: Modifier, content: @Composable () -> Unit) {
+    val still = Ui.still; val from = remember { androidx.compose.animation.core.Animatable(0f) }; val was = remember { arrayOf(who) }
+    LaunchedEffect(who) { if (was[0] != who) { was[0] = who; if (!still) { from.snapTo(-48f); from.animateTo(0f, Motion.soft()) } } }
+    Box(modifier.fillMaxWidth().clipToBounds()) { Box(Modifier.graphicsLayer { translationX = from.value * density }) { content() } }
 }
 
 /** Somebody who has a message, or not yet: the face, the name, and when. */
@@ -474,7 +552,12 @@ fun SafetyPage(who: String) {
     val p by remember { a.dao.contactFlow(who) }.collectAsStateWithLifecycle(null)
     val me by a.engine.me.collectAsStateWithLifecycle()
     var looked by remember { mutableStateOf(false) }
-    val s by produceState<app.relay.core.Crypto.Safety?>(null, p?.changedAt) { value = runCatching { a.engine.safety(who) }.getOrNull(); looked = true }
+    // Only one that ran to its end has looked: a try that was called off, because the person came in meanwhile, must not say that there is no code.
+    val s by produceState<app.relay.core.Crypto.Safety?>(null, p == null, p?.changedAt) {
+        if (p == null) return@produceState
+        value = try { a.engine.safety(who) } catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (_: Exception) { null }
+        looked = true
+    }
     var scan by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf<String?>(null) }
     val x = p ?: return
@@ -488,16 +571,23 @@ fun SafetyPage(who: String) {
     }
     Column(Modifier.fillMaxSize()) {
         TopBar("Safety code", { nav.back() })
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).safeBottom(), horizontalAlignment = Alignment.CenterHorizontally) {
+        val scroll = rememberScrollState(); val sure = x.verified && x.changedAt == 0L; val was = remember { booleanArrayOf(sure) }
+        Column(Modifier.weight(1f).fades(scroll).verticalScroll(scroll).padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             if (x.changedAt > 0) Say("The code with ${x.shown} has changed. This happens when they move to a new phone without a backup. It could also mean that somebody has put themselves in between.", Type.body, Modifier.clip(Shape.m).background(Ui.c.surface2).padding(16.dp), Ui.c.warn)
             // Whether it was compared is seen before it is read: two loose ends, or one knot. It closes while one looks.
-            me?.let { m -> TwoThreads({ Avatar(m.id, m.name, m.picture, 64.dp) }, { Avatar(who, x.shown, x.avatar, 64.dp) }, dyeOf(m.id).solid, dyeOf(who).solid, x.verified && x.changedAt == 0L) }
-            Say("Meet ${x.shown}, or read the digits to each other in a call. If both phones show the same, nobody can read along.", Type.body, Modifier.padding(top = 4.dp, bottom = 16.dp), Ui.c.text2, align = TextAlign.Center)
-            val code = s
+            // From where they meet hangs the tag with the square: it is the code of these two.
+            val code = s; val low = lowScreen()
+            Box(Modifier.fillMaxWidth(), Alignment.TopCenter) {
+                if (code != null) PaperTag(18.dp, Modifier.padding(top = 86.dp), thread = Ui.c.ink, spread = if (sure) 1.dp else 13.dp, edge = if (x.changedAt > 0) Ui.c.warn else Ui.c.lineStrong, wrong = x.changedAt > 0) {
+                    Qr("safety:" + android.util.Base64.encodeToString(code.code, android.util.Base64.NO_WRAP or android.util.Base64.URL_SAFE), Modifier.size(if (!low) 212.dp else if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.25f) 148.dp else 168.dp), "Safety code for ${x.shown}")
+                }
+                me?.let { m -> TwoThreads({ Avatar(m.id, m.name, m.picture, 64.dp) }, { Avatar(who, x.shown, x.avatar, 64.dp) }, dyeOf(m.id).solid, dyeOf(who).solid, sure) }
+            }
+            Say("Meet ${x.shown}, or read the digits to each other in a call. If both phones show the same, nobody can read along.", Type.body, Modifier.padding(top = 14.dp, bottom = 14.dp), Ui.c.text2, align = TextAlign.Center)
             if (code == null && looked) Say("There is no code yet. It is made with the first message between you and ${x.shown}.", Type.body, Modifier.padding(vertical = 16.dp), align = TextAlign.Center)
             else if (code == null) Spinner() else {
-                Qr("safety:" + android.util.Base64.encodeToString(code.code, android.util.Base64.NO_WRAP or android.util.Base64.URL_SAFE), Modifier.size(if (emptyHigh(5_000.dp) < 440.dp) 180.dp else 220.dp), "Safety code for ${x.shown}")
-                BoxWithConstraints(Modifier.padding(vertical = 20.dp)) {
+                // The digits on a patch: its seam is pale, sewn once round in full colour when they were compared, and open when the code is another one.
+                androidx.compose.runtime.key(sure) { BoxWithConstraints(Modifier.clip(Shape.m).background(Ui.c.surface).then(if (x.changedAt > 0) Modifier.openSeam(Ui.c.warn, 16.dp) else Modifier.sewn(Ui.dye.solid, 16.dp, sure && !was[0], !sure)).padding(horizontal = 16.dp, vertical = 14.dp)) {
                     // As many groups in a row as stand there whole: a digit that slips into the next line is read out in the wrong place.
                     val look = Type.title.copy(fontFeatureSettings = "tnum"); val ruler = rememberTextMeasurer(); val groups = code.digits.chunked(5); val room = maxWidth
                     val wide = with(LocalDensity.current) { groups.maxOf { ruler.measure(it, look, softWrap = false).size.width }.toDp() } + 1.dp
@@ -505,14 +595,30 @@ fun SafetyPage(who: String) {
                     Column(Modifier.semantics(mergeDescendants = true) { }, Arrangement.spacedBy(6.dp)) {
                         groups.chunked(most).forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(if (most == 1) 0.dp else minOf(18.dp, (room - wide * most) / (most - 1)))) { row.forEach { Text(it, color = Ui.c.text, style = look, softWrap = false, maxLines = 1) } } }
                     }
-                }
-                Button("Scan their code", icon = R.drawable.ic_qr_code_scanner) { note = null; scan = true }
+                } }
                 Spacer(Modifier.height(8.dp))
-                if (x.verified && x.changedAt == 0L) Button("Checked. Take it back", kind = Btn.TEXT) { a.run { engine.acceptIdentity(who, false) } }
-                else Button("I compared the digits: they match", kind = Btn.TONAL) { a.run { engine.acceptIdentity(who, true); say("Marked as checked.") } }
                 if (x.changedAt > 0) Button("Go on without checking", kind = Btn.TEXT) { a.run { engine.acceptIdentity(who, false); nav.back() } }
             }
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(12.dp))
+        }
+        // Both ways to compare are in sight, however low the phone; with large letters the words need the room of the sign.
+        val tall = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.25f
+        if (s != null) Column(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 480.dp).fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 8.dp).safeBottom(), Arrangement.spacedBy(8.dp)) {
+            Button("Scan their code", Modifier.fillMaxWidth(), icon = if (tall) null else R.drawable.ic_qr_code_scanner) { note = null; scan = true }
+            // The knot, the seam and this button say that it is done; nothing is laid over the way to scan.
+            if (sure) Button("Checked. Take it back", Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }, Btn.TEXT) { a.run { engine.acceptIdentity(who, false) } }
+            else Button("I compared the digits: they match", Modifier.fillMaxWidth(), Btn.TONAL) { a.run { engine.acceptIdentity(who, true) } }
         }
     }
+}
+
+/** A seam that has come open at the right: the rest of it still holds, and the thread hangs out. */
+@Composable
+private fun Modifier.openSeam(color: Color, corner: androidx.compose.ui.unit.Dp): Modifier = drawWithContent {
+    drawContent()
+    val e = 4.dp.toPx(); val r = corner.toPx() - e; val w = 1.8.dp.toPx()
+    val edge = androidx.compose.ui.graphics.Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(e, e, size.width - e, size.height - e, androidx.compose.ui.geometry.CornerRadius(r))) }
+    val m = androidx.compose.ui.graphics.PathMeasure().apply { setPath(edge, true) }; val part = androidx.compose.ui.graphics.Path(); m.getSegment(m.length * 0.2f, m.length, part, true)
+    drawPath(part, color, style = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.5.dp.toPx()))))
+    fray(m.getPosition(m.length * 0.2f), 2.2f, color, 1.2.dp.toPx(), 9.dp.toPx())
 }

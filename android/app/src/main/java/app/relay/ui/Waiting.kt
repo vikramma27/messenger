@@ -1,5 +1,9 @@
 package app.relay.ui
 
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlinx.coroutines.delay
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -295,24 +299,42 @@ fun WaitingPage(chat: String?) {
     var opened by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     var part by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     fun close() { opened = null; part = "" }
+    // No clock ticks here: the time is told anew once a minute, and when the page comes back.
+    var now by remember { mutableLongStateOf(a.engine.now()) }
+    LaunchedEffect(Unit) { while (true) { delay(60_000L - a.engine.now() % 60_000L); now = a.engine.now() } }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_START) { now = a.engine.now() }
+    // What goes out while the page is open leaves before one's eyes; what the person deletes is gone at once.
+    val still = Ui.still
+    val seen = remember(chat) { arrayOf<List<LaterItem>?>(null) }; val gone = remember(chat) { mutableStateListOf<Gone>() }; val dropped = remember { HashSet<String>() }
+    all?.let { l -> if (seen[0] !== l) { if (!still) seen[0]?.forEach { o -> val g = o.later.guid; if (g !in dropped && l.none { it.later.guid == g } && gone.none { it.x.later.guid == g }) gone += Gone(o) }; seen[0] = l } }
     Hall("Scheduled messages", R.drawable.ic_schedule, Ui.c.dyes[3], { nav.back() }) {
         val list = all
         if (list == null) Box(Modifier.padding(top = HEM_ROOM)) { Skeleton() }
-        else if (list.isEmpty()) Empty("Nothing waiting", "Hold the send button in any chat to choose a time.", Modifier.padding(top = HEM_ROOM), scene = Bare.CLOCK)
+        else if (list.isEmpty() && gone.isEmpty()) Empty("Nothing waiting", "Hold the send button in any chat to choose a time.", Modifier.padding(top = HEM_ROOM), scene = Bare.CLOCK)
         else {
             @Composable fun said() = Say("${list.size} waiting. They go from this phone. If it is off then, they go once it is back on; after 12 hours they wait for your word.", Type.bodySmall, Modifier.padding(start = 44.dp, top = 6.dp, end = 20.dp, bottom = 4.dp), Ui.c.text2)
             @Composable fun late() = Box(Modifier.padding(start = 44.dp, end = 20.dp)) { PermissionRow(R.drawable.ic_alarm, "Exact times", "Without this Android may send scheduled messages some minutes late.", false, false) { access.askExact() } }
             val ink = Ui.c.ink; val ground = Ui.c.bg
-            val rows = androidx.compose.foundation.lazy.rememberLazyListState()
+            val rows = androidx.compose.foundation.lazy.rememberLazyListState(); val line = lineHigh(Type.titleSmall)
+            val shown = if (gone.isEmpty()) list else (list + gone.map { it.x }.filter { o -> list.none { it.later.guid == o.later.guid } }).sortedBy { it.later.at }
+            val next = list.firstOrNull { it.later.failed.isEmpty() && it.later.at > now }?.later?.guid
             LazyColumn(Modifier.weight(1f).drawBehind {
+                val top = rows.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "now" }?.let { it.offset - rows.layoutInfo.viewportStartOffset + line.toPx() / 2 }
                 val x = 22.dp.toPx(); val last = rows.layoutInfo.visibleItemsInfo.lastOrNull(); val end = if (last?.key == "end") minOf(size.height, last.offset - rows.layoutInfo.viewportStartOffset + last.size - 9.dp.toPx()) else size.height // the thread ends where nothing follows
-                thread(Offset(x, 0f), Offset(x, end), ink, 2.4.dp.toPx(), effect = future())
+                thread(Offset(x, top ?: 0f), Offset(x, end), ink, 2.4.dp.toPx(), effect = future())
+                // Up to one that has just gone out, the time has come: that piece is whole.
+                for (g in gone) rows.layoutInfo.visibleItemsInfo.firstOrNull { it.key == g.x.later.guid }?.let { val to = it.offset - rows.layoutInfo.viewportStartOffset + 44.dp.toPx(); val from = top ?: 0f; thread(Offset(x, from), Offset(x, from + (to - from) * (g.u.value * 1.6f).coerceAtMost(1f)), ink, 3.4.dp.toPx()) }
+                if (top != null) knot(Offset(x, top), ink, ground, 7.dp.toPx())
                 if (last?.key == "end") knot(Offset(x, end), ink, ground, 5.dp.toPx())
             }, rows, contentPadding = PaddingValues(top = HEM_ROOM, bottom = 32.dp)) {
+                item("now") { Row(Modifier.padding(start = 44.dp, end = 20.dp).semantics(mergeDescendants = true) { }, Arrangement.spacedBy(8.dp)) { Say("Now", Type.titleSmall, Modifier.alignByBaseline()); Say(clock(c, a.wall(now)), Type.bodySmall, Modifier.alignByBaseline(), Ui.c.text2) } }
                 item("said") { Column { said(); if (!Timers.exact(c)) late() } }
-                list.groupBy { day(a.wall(it.later.at)) }.forEach { (d, all) ->
+                shown.groupBy { day(a.wall(it.later.at)) }.forEach { (d, all) ->
                     item("day/$d") { Text(d.uppercase(), Modifier.padding(start = 44.dp, top = 16.dp, bottom = 4.dp), color = Ui.c.text2, style = Type.labelSmall.copy(letterSpacing = 0.5.sp)) }
-                    items(all, { it.later.guid }) { x -> Box(Modifier.animateItem()) { Tied(x, names[x.later.chat].orEmpty(), { a.run { chats.sendLaterNow(x.later.guid) } }, { opened = x.later.guid; part = "time" }) { what -> if (what == "chat") nav.talk(x.later.chat) else { opened = x.later.guid; part = what } } } }
+                    items(all, { it.later.guid }) { x ->
+                        val g = gone.firstOrNull { it.x.later.guid == x.later.guid }
+                        if (g != null) LaunchedEffect(g) { g.u.animateTo(1f, androidx.compose.animation.core.tween(460, easing = Film.glide)); gone.remove(g) }
+                        Box(Modifier.animateItem().graphicsLayer { if (g != null) { val u = ((g.u.value - 0.35f) / 0.65f).coerceIn(0f, 1f); translationX = size.width * u; alpha = 1f - 0.6f * u } }) { Tied(x, if (x.later.guid == next) soon(x.later.at - now) else null, names[x.later.chat].orEmpty(), { a.run { chats.sendLaterNow(x.later.guid) } }, { opened = x.later.guid; part = "time" }) { what -> if (what == "chat") nav.talk(x.later.chat) else { opened = x.later.guid; part = what } } } }
                 }
                 item("end") { Text("NOTHING AFTER THIS", Modifier.padding(start = 44.dp, top = 20.dp), color = Ui.c.text3, style = Type.labelSmall.copy(letterSpacing = 0.5.sp)) }
             }
@@ -323,14 +345,24 @@ fun WaitingPage(chat: String?) {
     when (part) {
         "time" -> TimeSheet("Send later", WAITS_HERE, "Send", ::close) { t -> close(); a.run { chats.reschedule(guid, due(t)); say("It goes out ${dayAndTimeIn(c, t)}.") } }
         "text" -> RewriteSheet(guid, x.later.body, x.files.isEmpty(), ::close) { t -> close(); a.run { chats.rewriteLater(guid, t) } }
-        "drop" -> Ask("Delete this scheduled message?", "It will not be sent. This cannot be undone.", "Delete", onNo = ::close) { close(); a.run { chats.cancelLater(guid) } }
+        "drop" -> Ask("Delete this scheduled message?", "It will not be sent. This cannot be undone.", "Delete", onNo = ::close) { close(); dropped += guid; a.run { chats.cancelLater(guid) } }
         else -> close()
     }
 }
 
-/** One waiting message, tied to the thread at its time. */
+/** One that has just gone out, and how far it has left the page. */
+@androidx.compose.runtime.Stable
+private class Gone(val x: LaterItem) { val u = Animatable(0f) }
+
+/** How long it still takes, as people say it. */
+internal fun soon(ms: Long): String {
+    val m = ((ms + 30_000) / 60_000).toInt()
+    return if (m < 1) "in less than a minute" else if (m < 60) "in ${plural(m, "minute")}" else if (m < 24 * 60) "in about ${plural((m + 30) / 60, "hour")}" else "in ${plural((m + 720) / 1_440, "day")}"
+}
+
+/** One waiting message, tied to the thread at its time. [soon]: how long until then, for the one that goes next. */
 @Composable
-private fun Tied(x: LaterItem, name: String, onNow: () -> Unit, onTime: () -> Unit, onMore: (String) -> Unit) = Dyed(x.later.chat) {
+private fun Tied(x: LaterItem, soon: String?, name: String, onNow: () -> Unit, onTime: () -> Unit, onMore: (String) -> Unit) = Dyed(x.later.chat) {
     val a = LocalActs.current
     val c = LocalContext.current
     val ink = Ui.c.ink; val bg = Ui.c.bg
@@ -345,11 +377,11 @@ private fun Tied(x: LaterItem, name: String, onNow: () -> Unit, onTime: () -> Un
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Avatar(x.later.chat, name, null, 40.dp)
-            Column(Modifier.weight(1f)) { Say(name, Type.titleSmall, lines = 1); Say(if (bad) trouble(x.later.failed) else clock(c, a.wall(x.later.at)), Type.bodySmall, color = if (bad) Ui.c.danger else Ui.c.text2) }
+            Column(Modifier.weight(1f)) { Say(name, Type.titleSmall, lines = 1); Say(if (bad) trouble(x.later.failed) else clock(c, a.wall(x.later.at)) + (soon?.let { ", $it" } ?: ""), Type.bodySmall, color = if (bad) Ui.c.danger else Ui.c.text2) }
             Menu(listOf(MenuItem("Change the words", R.drawable.ic_edit) { onMore("text") }, MenuItem("Open the chat", R.drawable.ic_chat_bubble) { onMore("chat") }, MenuItem("Delete", R.drawable.ic_delete, true) { onMore("drop") }))
         }
         Say(waits(x), Type.body, Modifier.padding(end = 8.dp).fillMaxWidth().dashed(Ui.c.lineStrong, 16.dp).padding(horizontal = 14.dp, vertical = 10.dp), lines = 6)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Button("Send now", kind = Btn.TONAL, small = true, onClick = onNow); Button("Change time", kind = Btn.TONAL, small = true, onClick = onTime) }
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { Button("Send now", kind = Btn.TONAL, small = true, onClick = onNow); Button("Change time", kind = Btn.TONAL, small = true, onClick = onTime) }
     }
 }
 

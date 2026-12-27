@@ -1,5 +1,9 @@
 package app.relay.ui
 
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.semantics.semantics
 import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
@@ -73,37 +77,102 @@ fun DevicesPage() {
         val all = list
         Threaded(cloth, woad.solid, inside = PaddingValues(top = HEM_ROOM, bottom = 24.dp), gap = 12.dp) {
             Say("Every device has its own keys. Messages are encrypted for each of them separately.", Type.bodySmall, Modifier.padding(start = 20.dp, top = 6.dp, end = 20.dp), Ui.c.text2)
-            copying?.let { k -> Card { Item("Getting photos and files: ${k.done} of ${k.all}", "They come from your other device in the background. Keep it online until all are here.", R.drawable.ic_image, end = { Spinner() }) } }
+            if (all == null) copying?.let { k -> Card { Coming(k.done, k.all, "They come from your other device in the background. Keep it online until all are here.", Modifier.padding(16.dp)) } }
             if (all == null) { if (bad == null) Skeleton(2) else Box(Modifier.padding(horizontal = 16.dp)) { NoticeCard(bad!!, "Try again") { again++ } } }
             else {
-                val ink = Ui.dye.solid; val c = Ui.c; val some = all.devices.sortedByDescending { it.id == all.current }
-                // The devices hang on one thread, this phone first; a dashed end is left for the next one.
-                Card {
-                    some.forEachIndexed { i, d ->
-                        if (i > 0) Line(Modifier.padding(start = 56.dp))
-                        val here = d.id == all.current
-                        Item(
-                            d.name.ifEmpty { "Phone" }, if (here) "This phone" else others[d.id]?.let { "Getting photos and files: ${it.done} of ${it.all}. Keep this phone online until all are there." } ?: "Last used ${day(d.seenDay * DAY).replaceFirstChar { it.lowercase() }}",
-                            modifier = Modifier.drawBehind {
-                                val at = Offset(28.dp.toPx(), size.height / 2); val last = i == some.lastIndex
-                                if (i > 0) thread(Offset(at.x, 0f), at, ink, 3.dp.toPx())
-                                if (!last) thread(at, Offset(at.x, size.height), ink, 3.dp.toPx()) else if (some.size < 5) thread(at, Offset(at.x, size.height), c.lineStrong, 2.dp.toPx(), effect = future())
-                                knot(at, ink, c.surface, 9.dp.toPx(), open = !here, ring = 3.dp.toPx())
-                            }.padding(start = 40.dp),
-                            end = { if (!here) Button("Remove", kind = Btn.TEXT, small = true) { drop = d } },
-                        )
-                    }
-                    if (some.size < 5) Say(if (some.size == 4) "Room for one more" else "Room for ${5 - some.size} more", Type.bodySmall, Modifier.fillMaxWidth().drawBehind {
-                        val at = Offset(28.dp.toPx(), size.height / 2)
-                        thread(Offset(at.x, 0f), at, c.lineStrong, 2.dp.toPx(), effect = future()); knot(at, c.lineStrong, c.surface, 7.dp.toPx(), open = true, ring = 2.dp.toPx())
-                    }.padding(start = 56.dp, end = 16.dp, top = 12.dp, bottom = 18.dp), c.text2)
-                }
-                Button("Link a device", Modifier.fillMaxWidth().padding(horizontal = 16.dp), icon = R.drawable.ic_qr_code, enabled = all.devices.size < 5) { if (host?.canLock() == true) host.confirm("Link a device") { link = true } else link = true }
+                DeviceCard(all, copying, others, { drop = it }) { if (host?.canLock() == true) host.confirm("Link a device") { link = true } else link = true }
                 Say(if (all.devices.size < 5) "Install the app on the other device and choose “Link to my other phone” there. Up to five devices can be linked." else "Five devices are linked, which is the most. Remove one to link another.", Type.bodySmall, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
             }
         }
     }
     drop?.let { d -> Ask("Remove “${d.name}”?", "It is signed out at once. $SIGNED_OUT The chats on it stay there until they are erased on it, and it can be linked again.", "Remove", onNo = { drop = null }) { drop = null; a.run({ again++ }) { engine.account.removeDevice(d.id) } } }
+}
+
+/** The devices of the person on one thread, and at its dashed end the way to one more. */
+@Composable
+internal fun DeviceCard(all: DeviceList, copying: Accounts.Copying?, others: Map<Int, Accounts.Copying>, onDrop: (DeviceInfo) -> Unit, onLink: () -> Unit) {
+    val ink = Ui.dye.solid; val c = Ui.c; val some = all.devices.sortedByDescending { it.id == all.current }
+    // The devices hang on one thread, this phone first; a dashed end is left for the next one.
+    Card {
+        some.forEachIndexed { i, d ->
+            if (i > 0) Line(Modifier.padding(start = 56.dp))
+            val here = d.id == all.current
+            val days = System.currentTimeMillis() / DAY - d.seenDay; val old = !here && days >= 30
+            val gets = if (here) copying?.let { it.done to it.all } else others[d.id]?.let { it.done to it.all }
+            val what = if (here) thisGadget() else gadget(d.name); val large = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.25f
+            var head by remember { mutableStateOf(0) } // how high the name with its sign is: the knot stands beside them, whatever follows below
+            Column(Modifier.fillMaxWidth().drawBehind {
+                val more = gets != null || !here && large
+                val at = Offset(28.dp.toPx(), if (more && head > 0) 10.dp.toPx() + head / 2f else size.height / 2); val last = i == some.lastIndex
+                if (i > 0) thread(Offset(at.x, 0f), at, ink, 3.dp.toPx())
+                if (!last) thread(at, Offset(at.x, size.height), ink, 3.dp.toPx()) else if (some.size < 5) thread(at, Offset(at.x, size.height), c.lineStrong, 2.dp.toPx(), effect = future())
+                // Tied: it is in use. An open ring: nobody has seen it for a month.
+                knot(at, if (old) c.warn else ink, c.surface, (if (here) 10 else 8).dp.toPx(), open = old, ring = 3.dp.toPx())
+            }.heightIn(min = 64.dp).padding(start = 52.dp, end = 8.dp, top = 10.dp, bottom = 10.dp), Arrangement.Center) {
+                Row(Modifier.onSizeChanged { head = it.height }, Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+                    GadgetSign(what)
+                    Column(Modifier.weight(1f).semantics(mergeDescendants = true) { }) {
+                        Say(d.name.ifEmpty { "Phone" }, Type.titleSmall)
+                        Say(if (here) (if (what == Gadget.TABLET) "This tablet" else "This phone") else if (old) "Not seen for ${ago(days)}" else "Last used ${day(d.seenDay * DAY).let { if (it == "Today" || it == "Yesterday") it.lowercase() else it }}", Type.bodySmall, color = if (old) c.warn else c.text2)
+                    }
+                    if (!here && !large) Button("Remove", kind = Btn.TEXT, small = true) { onDrop(d) }
+                }
+                gets?.let { (n, of) -> Coming(n, of, if (here) "They come from your other device in the background. Keep it online until all are here." else "Keep this phone online until all are there.", Modifier.padding(start = 38.dp, end = 8.dp, top = 8.dp)) }
+                if (!here && large) Button("Remove", Modifier.padding(start = 28.dp), Btn.TEXT, small = true) { onDrop(d) }
+            }
+        }
+        // The dashed end of the thread is the way to the next one.
+        if (some.size < 5) Row(Modifier.fillMaxWidth().clickable(role = androidx.compose.ui.semantics.Role.Button) { onLink() }.drawBehind {
+            val at = Offset(28.dp.toPx(), size.height / 2); val r = 10.dp.toPx(); val k = 4.4.dp.toPx(); val w = 2.2.dp.toPx()
+            thread(Offset(at.x, 0f), at, c.lineStrong, 2.dp.toPx(), effect = future()); knot(at, ink, c.surface, r, open = true, ring = w)
+            drawLine(ink, at - Offset(k, 0f), at + Offset(k, 0f), w, androidx.compose.ui.graphics.StrokeCap.Round); drawLine(ink, at - Offset(0f, k), at + Offset(0f, k), w, androidx.compose.ui.graphics.StrokeCap.Round)
+        }.heightIn(min = 72.dp).padding(start = 52.dp, end = 16.dp, top = 12.dp, bottom = 14.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+            Glyph(R.drawable.ic_qr_code, tint = ink)
+            Column(Modifier.weight(1f)) { Say("Link a device", Type.titleSmall, color = ink); Say(if (some.size == 4) "Room for one more" else "Room for ${5 - some.size} more", Type.bodySmall, color = c.text2) }
+        }
+    }
+}
+
+/** What a device is, as far as its name tells. */
+internal enum class Gadget { PHONE, TABLET, COMPUTER, OTHER }
+internal fun gadget(name: String): Gadget {
+    val n = " ${name.lowercase()} "
+    fun any(vararg w: String) = w.any { it in n }
+    return when {
+        any("tablet", "ipad", "matepad", "mediapad", " pad ", " tab ", "sm-t", "sm-x", "kindle") -> Gadget.TABLET
+        any("laptop", "notebook", "macbook", "chromebook", "desktop", "computer", "windows", "linux", "imac", " pc ") -> Gadget.COMPUTER
+        any("phone", "pixel", "galaxy", "sm-", "redmi", "oneplus", "moto", "nokia", "xperia", "huawei", "honor", "oppo", "vivo", "realme", "poco") -> Gadget.PHONE
+        else -> Gadget.OTHER
+    }
+}
+/** This one is known without its name. */
+@Composable
+private fun thisGadget() = if (androidx.compose.ui.platform.LocalConfiguration.current.smallestScreenWidthDp >= 600) Gadget.TABLET else Gadget.PHONE
+
+/** So long ago, in weeks and then in months. */
+internal fun ago(days: Long): String = if (days < 90) plural((days / 7).toInt(), "week") else plural((days / 30).toInt(), "month")
+
+@Composable
+private fun GadgetSign(what: Gadget) {
+    val c = Ui.c.text2
+    if (what == Gadget.OTHER) return Glyph(R.drawable.ic_devices, tint = c)
+    androidx.compose.foundation.Canvas(Modifier.size(24.dp)) {
+        val k = size.width / 24f; val s = androidx.compose.ui.graphics.drawscope.Stroke(2f * k, cap = androidx.compose.ui.graphics.StrokeCap.Round); val r = androidx.compose.ui.geometry.CornerRadius(2.4f * k)
+        fun box(x: Float, y: Float, w: Float, h: Float) = drawRoundRect(c, Offset(x * k, y * k), androidx.compose.ui.geometry.Size(w * k, h * k), r, s)
+        when (what) {
+            Gadget.PHONE -> { box(6.5f, 2.5f, 11f, 19f); drawLine(c, Offset(11 * k, 18.4f * k), Offset(13 * k, 18.4f * k), 1.8f * k, androidx.compose.ui.graphics.StrokeCap.Round) }
+            Gadget.TABLET -> { box(1.6f, 4.5f, 20.8f, 15f); drawCircle(c, 1.1f * k, Offset(19.2f * k, 12 * k)) }
+            else -> { box(4f, 4.5f, 16f, 11.5f); drawLine(c, Offset(1.6f * k, 19.6f * k), Offset(22.4f * k, 19.6f * k), 2.2f * k, androidx.compose.ui.graphics.StrokeCap.Round) }
+        }
+    }
+}
+
+/** Photos and files that come to a device by and by: the thread is as long as what has arrived. */
+@Composable
+private fun Coming(done: Int, all: Int, note: String, modifier: Modifier) = Column(modifier.fillMaxWidth().semantics(mergeDescendants = true) { }, Arrangement.spacedBy(4.dp)) {
+    Say("Getting photos and files: $done of $all", Type.bodySmall)
+    Sewing(done / all.coerceAtLeast(1).toFloat(), ink = Ui.dye.solid)
+    Say(note, Type.bodySmall, color = Ui.c.text2)
 }
 
 /** The old phone's side of linking: a code, then the same six digits on both screens. */
@@ -252,17 +321,49 @@ private fun spaced(key: String) = key.chunked(5).joinToString("-")
 
 private fun folderName(tree: String): String = if (tree.isEmpty()) "" else runCatching { DocumentsContract.getTreeDocumentId(Uri.parse(tree)).let { it.substringAfter(':').ifEmpty { it.substringBefore(':') } } }.getOrDefault("Chosen folder")
 
-/** The key on a patch that is sewn on once round, while its groups come one after the other. */
+/**
+ * The key on a patch that is sewn on once round. One thread leads through its groups in the order they are read: out of one group into the
+ * number of the next, and from the end of a line back to the beginning of the one below.
+ */
 @Composable
 private fun KeyBlock(key: String) {
-    val still = Ui.still; val done = remember(key) { androidx.compose.animation.core.Animatable(if (still) 1f else 0f) }
-    LaunchedEffect(done) { if (done.value < 1f) done.animateTo(1f, androidx.compose.animation.core.tween(760, 120, androidx.compose.animation.core.LinearEasing)) }
-    Column(Modifier.fillMaxWidth().clip(Shape.l).background(Ui.c.surface2).sewn(Ui.dye.solid, 24.dp, fresh = true, done = false).padding(vertical = 22.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
-        val across = if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.25f) 2 else 3 // three large groups would each shrink by itself, to different sizes
-        key.chunked(5).chunked(across).forEachIndexed { y, row ->
-            Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp).clearAndSetSemantics { text = androidx.compose.ui.text.AnnotatedString(row.joinToString("  ")) }) {
-                row.forEachIndexed { x, it -> Box(Modifier.weight(1f).padding(horizontal = 4.dp).graphicsLayer { val t = (done.value * 7f - (y * across + x)).coerceIn(0f, 1f); alpha = t; translationY = 8.dp.toPx() * (1f - t) * (1f - t) }, Alignment.Center) { Whole(it, Type.title.copy(letterSpacing = 1.5.sp), color = Ui.c.text, least = 0.4f) } }
+    val groups = key.chunked(5); val ink = Ui.dye.solid; val on = Ui.dye.onSolid; val near = androidx.compose.ui.platform.LocalDensity.current
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().clip(Shape.l).background(Ui.c.surface2).sewn(ink, 24.dp, fresh = true, done = false).padding(horizontal = 16.dp, vertical = 20.dp)) {
+        val across = if (maxWidth > 420.dp && near.fontScale <= 1.25f) 3 else 2; val cell = maxWidth / across
+        // All groups in one size: the largest at which the widest of them stands beside its number, with a piece of thread after it.
+        val ruler = androidx.compose.ui.text.rememberTextMeasurer(); val ball = 20.dp; val room = with(near) { (cell - ball - 6.dp - 16.dp).toPx() }
+        val letters = (LocalLetters.current ?: near.fontScale) / near.fontScale // a sheet knows only the size of the phone's letters
+        val (look, wide) = remember(key, room, near, letters) {
+            // Tried and measured, not calculated: Android sets small letters larger than their share.
+            fun at(k: Float) = Type.title.run { copy(fontSize = fontSize * (letters * k), lineHeight = lineHeight * (letters * k), letterSpacing = (1.5f * k).sp) }.let { s -> s to groups.map { ruler.measure(it, s, softWrap = false).size.width.toFloat() } }
+            generateSequence(1f) { it - 0.05f }.takeWhile { it > 0.4f }.map(::at).firstOrNull { it.second.max() <= room } ?: at(0.4f)
+        }
+        val high = maxOf(lineHigh(look), ball) + 4.dp; val gap = 22.dp; val digit = Type.captionBold
+        Column(Modifier.fillMaxWidth().drawBehind {
+            val r = ball.toPx() / 2; val c = cell.toPx(); val h = high.toPx(); val g = gap.toPx(); val w = 2.4.dp.toPx(); val pad = 6.dp.toPx(); val end = size.width - w
+            fun y(row: Int) = row * (h + g) + h / 2
+            groups.indices.forEach { i ->
+                val row = i / across; val col = i % across; val from = col * c + 2 * r + pad + wide[i] + pad; val m = y(row)
+                if (i < groups.lastIndex) {
+                    if (col < across - 1) thread(Offset(from, m), Offset((col + 1) * c, m), ink, w)
+                    else { // round the end of the line and back below it
+                        val low = m + h / 2 + g / 2; val b = minOf(8.dp.toPx(), end - from).coerceAtLeast(1f)
+                        drawPath(androidx.compose.ui.graphics.Path().apply {
+                            moveTo(from, m); lineTo(end - b, m); quadraticTo(end, m, end, m + b); lineTo(end, low - b); quadraticTo(end, low, end - b, low)
+                            lineTo(r + b, low); quadraticTo(r, low, r, low + b); lineTo(r, y(row + 1) - r)
+                        }, ink, style = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+                    }
+                }
             }
+        }, Arrangement.spacedBy(gap)) {
+            groups.chunked(across).forEachIndexed { y, row -> Row(Modifier.fillMaxWidth().height(high), verticalAlignment = Alignment.CenterVertically) {
+                row.forEachIndexed { x, it -> val n = y * across + x + 1
+                    Row(Modifier.width(cell).clearAndSetSemantics { text = androidx.compose.ui.text.AnnotatedString("Group $n: ${it.toList().joinToString(" ")}") }, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+                        Box(Modifier.size(ball).clip(Shape.full).background(ink), Alignment.Center) { androidx.compose.foundation.text.BasicText("$n", style = digit.copy(color = on, fontSize = with(near) { 12.dp.toSp() }, lineHeight = with(near) { 14.dp.toSp() })) }
+                        androidx.compose.foundation.text.BasicText(it, style = look.copy(color = Ui.c.text), softWrap = false, maxLines = 1)
+                    }
+                }
+            } }
         }
     }
 }
@@ -280,17 +381,16 @@ private fun NewKeyPage(onClose: () -> Unit, onDone: () -> Unit) {
     var typed by remember { mutableStateOf("") }
     Private()
     BackHandler { if (check) check = false else onClose() }
-    val tight = with(androidx.compose.ui.platform.LocalDensity.current) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp() } < 640.dp // there the way on would lie below the edge
+    val tight = with(androidx.compose.ui.platform.LocalDensity.current) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp() / fontScale } < 640.dp // there the key itself needs the room
     Column(Modifier.fillMaxSize().imePadding()) { // around the part that moves: inside it, the part behind the keyboard would count as in sight
         TopBar(if (check) "Check the key" else "Your recovery key", { if (check) check = false else onClose() })
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).oneColumn().padding(20.dp).safeBottom(), Arrangement.spacedBy(16.dp)) {
+        val at = rememberScrollState()
+        Column(Modifier.weight(1f).fillMaxWidth().fades(at).verticalScroll(at).oneColumn().padding(20.dp).then(if (check) Modifier.safeBottom() else Modifier), Arrangement.spacedBy(16.dp)) {
             if (!check) {
-                BareSign(Bare.SPOOL, Modifier.fillMaxWidth().height(if (tight) 64.dp else 120.dp)) // the same spool that stands for a backup while one is brought back
+                if (!tight) BareSign(Bare.SPOOL, Modifier.fillMaxWidth().height(120.dp)) // the same spool that stands for a backup while one is brought back
                 Say("Write this down and keep it away from this phone. It is the only thing that opens a backup. Nobody can give it to you again.", Type.body, color = Ui.c.text2)
                 KeyBlock(key)
                 Button("Copy", kind = Btn.TONAL, icon = R.drawable.ic_content_copy) { copy(c, spaced(key), true) }
-                Spacer(Modifier.height(8.dp))
-                Button("I have written it down", Modifier.fillMaxWidth()) { check = true }
             } else {
                 val names = listOf("first", "second", "third", "fourth", "fifth", "sixth")
                 val same = a.engine.account.let { it.tidy(typed.padEnd(30, '0'))?.take(5) } == key.substring(part * 5, part * 5 + 5) && typed.count { it.isLetterOrDigit() } == 5
@@ -299,5 +399,7 @@ private fun NewKeyPage(onClose: () -> Unit, onDone: () -> Unit) {
                 Button("Turn backups on", Modifier.fillMaxWidth(), enabled = same) { a.run({ onDone() }) { engine.account.setRecoveryKey(key); engine.save { it.copy(backupNoted = true) } } }
             }
         }
+        // The way on is in sight, however low the phone and large the letters.
+        if (!check) Button("I have written it down", Modifier.fillMaxWidth().oneColumn().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 12.dp).safeBottom()) { check = true }
     }
 }

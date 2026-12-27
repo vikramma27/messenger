@@ -1,5 +1,8 @@
 package app.relay.ui
 
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -46,6 +49,26 @@ internal fun farWords(f: FileRow, now: Straight.Now?, had: Int = 0, people: Int 
     }
 }
 
+/** The same as a thread between the two phones: a gap where it waits, and so much of it whole as has arrived. */
+internal fun farEnds(f: FileRow, now: Straight.Now?, had: Int = 0, people: Int = 1, net: Boolean = true): Ends {
+    val part = if (now == null) 0f else (now.done.toFloat() / now.size.coerceAtLeast(1)).coerceIn(0f, 1f)
+    return when (now?.step) {
+        Step.WIFI, Step.ADDRESS, Step.HELD, Step.FULL, Step.TURN -> Ends(gap = Gap.MINE)
+        Step.WAITS, Step.THEIR_WIFI, Step.THEIR_ADDRESS, Step.THEIR_HOLD -> Ends(gap = Gap.THEIRS)
+        Step.NO_WAY -> Ends(gap = Gap.MIDDLE)
+        Step.MEETS -> Ends(dashed = true)
+        Step.GETS -> Ends(part, back = true)
+        Step.GIVES -> Ends(part)
+        Step.CHECKS -> Ends(knot = false)
+        null -> when {
+            f.state != FileState.READY -> Ends(gap = if (f.state == FileState.ASKED) Gap.THEIRS else Gap.MINE)
+            had == 0 -> Ends(gap = if (net) Gap.THEIRS else Gap.MINE)
+            had < people -> Ends(had / people.toFloat())
+            else -> Ends(knot = true)
+        }
+    }
+}
+
 /** How long it takes from now on, rounded as people say it. */
 internal fun remains(seconds: Long): String = when {
     seconds < 60 -> "less than a minute"
@@ -72,18 +95,23 @@ internal fun FarLine(m: Message, f: FileRow, color: Color, modifier: Modifier = 
     var open by remember(f.id) { mutableStateOf(false) }
     val had = (has - setOfNotNull(me?.id)).size
     val words = farWords(f, now, had, others, online == Online.ON)
-    Say(words, Type.bodySmall, modifier.clickable(onClickLabel = "More about this") { open = true }.padding(vertical = 6.dp), color)
-    if (open) FarSheet(f, now, words, given && (now != null || had < others)) { open = false }
+    val ends = farEnds(f, now, had, others, online == Online.ON)
+    Column(modifier.clickable(onClickLabel = "More about this") { open = true }.padding(vertical = 6.dp).width(IntrinsicSize.Max).widthIn(min = 168.dp), Arrangement.spacedBy(3.dp)) {
+        Say(words, Type.bodySmall, color = color)
+        SmallEnds(ends, now?.step == Step.GETS || now?.step == Step.GIVES, color)
+    }
+    if (open) FarSheet(f, now, words, ends, if (m.chat == me?.id) "Your other device" else if (others > 1) "The other phones" else titles()[m.chat] ?: "The other phone", given && (now != null || had < others)) { open = false }
 }
 
 @Composable
-private fun FarSheet(f: FileRow, now: Straight.Now?, words: String, goes: Boolean, onClose: () -> Unit) = Sheet(onClose) {
+private fun FarSheet(f: FileRow, now: Straight.Now?, words: String, ends: Ends, other: String, goes: Boolean, onClose: () -> Unit) = Sheet(onClose) {
     val a = LocalActs.current
     val c = LocalContext.current
     Column(Modifier.padding(horizontal = 20.dp).fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
         Say("${size(c, f.size)}, straight from phone to phone", Type.title)
-        Say("A file this large does not go through the service. It goes directly from one phone to the other while both are online. After a break it goes on where it stopped.", Type.body, color = Ui.c.text2)
+        TwoEnds(ends, "This phone", other, "This phone and $other: $words", Modifier.padding(top = 4.dp))
         Say(words, Type.titleSmall, Modifier.heightIn(min = 24.dp))
+        Say("A file this large does not go through the service. It goes directly from one phone to the other while both are online. After a break it goes on where it stopped.", Type.body, color = Ui.c.text2)
         when (now?.step) {
             Step.WIFI -> Button("Go now over mobile data", Modifier.fillMaxWidth()) { a.run { engine.straight.allow(f.id) }; onClose() }
             Step.ADDRESS -> {

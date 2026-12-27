@@ -253,7 +253,7 @@ class EvenTest {
         even("a message and a file", hit, box("Contact sheet.pdf").left)
         val name = rule.onAllNodes(hasText("Contact"), useUnmergedTree = true).fetchSemanticsNodes().map { it.boundsInRoot.inDp().left }
         assertTrue("a chat and a message: $name and $hit", name.any { abs(it - hit) <= 1f })
-        go(Page.MessageInfo(sent)); rule.see("Details"); rule.see("DELIVERED"); rule.shot("even-details")
+        go(Page.MessageInfo(sent)); rule.see("Details"); rule.see("Delivered"); rule.shot("even-details")
     }
 
     /** Eight lines of three words beside the switch of the maps: a longer explanation goes below, over the whole card. */

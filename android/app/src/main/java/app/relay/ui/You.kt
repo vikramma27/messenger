@@ -1,5 +1,13 @@
 package app.relay.ui
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.WindowInsets
 import android.content.ClipData
@@ -85,11 +93,12 @@ fun YouPage() {
                 if (!hidden) { Line(); Item("Vault", "Photos, documents and notes behind a PIN", R.drawable.ic_key) { nav.go(Page.Vault) } }
             }
             Section("Kept for you")
+            val kept = rememberKeptWords()
             val own = me?.let { dyeOf(it.id).solid } ?: Ui.dye.solid
             Card { me?.let { m -> Item(NOTES, "Thoughts, links, photos and voice, only for you", R.drawable.ic_edit_note) { a.run { chats.change(m.id) { it }; nav.talk(m.id) } } } }
             Spacer(Modifier.height(10.dp))
-            Pair2({ Kept("Lists", Bare.TICKS, own, it) { nav.go(Page.Lists) } }, { Kept("Starred messages", Bare.STAR, own, it) { nav.go(Page.Starred) } }, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp).tied(at = 40.dp))
-            Pair2({ Kept("Reminders", Bare.BELL, own, it) { nav.go(Page.Reminders) } }, { Kept("Scheduled messages", Bare.CLOCK, own, it) { nav.go(Page.Waiting(null)) } }, Modifier.padding(horizontal = 16.dp).tied(at = 40.dp))
+            Pair2({ Kept("Lists", Bare.TICKS, own, kept.lists, it) { nav.go(Page.Lists) } }, { Kept("Starred messages", Bare.STAR, own, kept.stars, it) { nav.go(Page.Starred) } }, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp).tied(at = 40.dp))
+            Pair2({ Kept("Reminders", Bare.BELL, own, kept.bells, it) { nav.go(Page.Reminders) } }, { Kept("Scheduled messages", Bare.CLOCK, own, kept.later, it) { nav.go(Page.Waiting(null)) } }, Modifier.padding(horizontal = 16.dp).tied(at = 40.dp))
             Section("This phone and the app")
             Card {
                 Item("Devices", null, R.drawable.ic_devices) { nav.go(Page.Devices) }; Line()
@@ -101,11 +110,45 @@ fun YouPage() {
     }
 }
 
-/** The way to something that was kept: the same figure stands there when its page is empty. */
+/** What a place holds in a few words, and whether there is anything. Null for a moment, until it is known. */
+private class Holds(val words: String, val any: Boolean)
+private class KeptHolds(val lists: Holds?, val stars: Holds?, val bells: Holds?, val later: Holds?)
+
+/** From the same tables as the four pages themselves. */
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 @Composable
-private fun Kept(name: String, what: Bare, dye: Color, modifier: Modifier, onClick: () -> Unit) = Column(modifier.clip(Shape.l).background(Ui.c.surface).border(1.dp, Ui.c.line, Shape.l).clickable(role = Role.Button, onClick = onClick)) {
-    BareSign(what, Modifier.fillMaxWidth().height(72.dp), dye)
-    Say(name, Type.titleSmall, Modifier.padding(start = 14.dp, end = 10.dp, top = 6.dp, bottom = 12.dp))
+private fun rememberKeptWords(): KeptHolds {
+    val a = LocalActs.current; val c = androidx.compose.ui.platform.LocalContext.current
+    val stars by remember { a.dao.starredFlow().map { all -> Holds(if (all.isEmpty()) "None yet" else plural(all.size, "star"), all.isNotEmpty()) } }.collectAsStateWithLifecycle(null)
+    val lists by remember { a.dao.listsFlow(null).flatMapLatest { all ->
+        if (all.isEmpty()) flowOf(Holds("None yet", false))
+        else combine(all.map { a.dao.itemsFlow(it.id) }) { each -> val done = each.count { i -> i.isNotEmpty() && i.all { it.done } }; Holds(if (done == 0) plural(all.size, "list") else "$done of ${plural(all.size, "list")} done", true) }
+    } }.collectAsStateWithLifecycle(null)
+    // A reminder in a hidden chat is not betrayed here, and it is not said either that there is none.
+    val bells by remember { combine(a.dao.remindersFlow(), a.dao.hiddenRemindersFlow()) { all, hidden ->
+        val missed = all.count { it.missed != app.relay.core.Missed.NO }; val next = all.filter { it.missed == app.relay.core.Missed.NO }.minByOrNull { it.at }
+        if (missed > 0) Holds("$missed missed", true) else if (next != null) Holds("Next: ${dayAndTimeIn(c, next.at)}", true) else Holds(if (hidden.isEmpty()) "None set" else "None to show here", false)
+    } }.collectAsStateWithLifecycle(null)
+    val later by remember { a.dao.laterFlow(null).map { all -> val bad = all.count { it.later.failed.isNotEmpty() }; Holds(if (all.isEmpty()) "Nothing waiting" else if (bad > 0) "$bad could not go" else "${all.size} waiting", all.isNotEmpty()) } }.collectAsStateWithLifecycle(null)
+    return KeptHolds(lists, stars, bells, later)
+}
+
+/** The way to something that was kept, and what is in it: the same figure stands there when its page is empty. Its knot is tied when there is something; otherwise the thread hangs loose. */
+@Composable
+private fun Kept(name: String, what: Bare, dye: Color, holds: Holds?, modifier: Modifier, onClick: () -> Unit) = Column(modifier.clip(Shape.l).background(Ui.c.surface).border(1.dp, Ui.c.line, Shape.l).clickable(role = Role.Button, onClick = onClick)) {
+    val pale = Ui.c.text3; val ground = Ui.c.surface; val none = holds != null && !holds.any
+    BareSign(what, Modifier.fillMaxWidth().height(72.dp), if (none) pale else dye)
+    Say(name, Type.titleSmall, Modifier.padding(start = 14.dp, end = 10.dp, top = 6.dp))
+    // The line keeps its place while the numbers come.
+    Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 10.dp, top = 2.dp, bottom = 12.dp), androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        androidx.compose.foundation.Canvas(Modifier.size(18.dp, 14.dp)) {
+            if (holds == null) return@Canvas
+            val y = size.height / 2; val w = 2.4.dp.toPx()
+            if (holds.any) { thread(Offset(0f, y), Offset(size.width, y), dye, w); knot(center, dye, ground, 4.4.dp.toPx(), ring = 1.2.dp.toPx()) }
+            else drawPath(Path().apply { moveTo(0f, y - 2.dp.toPx()); cubicTo(size.width * 0.35f, y - 6.dp.toPx(), size.width * 0.5f, y + 7.dp.toPx(), size.width * 0.72f, y + 1.dp.toPx()); quadraticTo(size.width * 0.86f, y - 3.dp.toPx(), size.width, y + 4.dp.toPx()) }, pale, style = Stroke(w * 0.8f, cap = StrokeCap.Round))
+        }
+        Whole(holds?.words ?: " ", Type.bodySmall, Modifier.weight(1f), Ui.c.text2)
+    }
 }
 
 @Composable

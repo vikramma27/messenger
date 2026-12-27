@@ -1,5 +1,14 @@
 package app.relay.ui
 
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.draw.drawWithContent
 import android.content.Context
 import android.media.MediaMetadataRetriever
@@ -406,17 +415,21 @@ private fun Inside(v: Vault, trips: Trips) {
                     listOf(-1 to "All", VaultKind.PHOTO to "Photos and videos", VaultKind.DOCUMENT to "Documents", VaultKind.NOTE to "Notes").forEach { (k, n) -> Chip(n, kind == k) { kind = k } }
                 }
                 if (busy.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Spinner(); Say(busy, Type.bodySmall) }
-                val dirs = if (top) folders else emptyList()
+                val dirs = if (top) folders else emptyList(); val wideWords = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.25f; val strand = Ui.c.lineStrong
                 if (list.itemCount == 0 && list.loadState.refresh is LoadState.Loading) Skeleton() else if (list.itemCount == 0 && dirs.isEmpty()) Empty(if (text.isNullOrBlank()) "Nothing here yet" else "Nothing found", if (text.isNullOrBlank()) "What you add is encrypted before it is written to this phone." else "Try a shorter word.", Modifier.weight(1f), scene = if (!text.isNullOrBlank()) Bare.LENS else when (kind) { VaultKind.PHOTO -> Bare.FRAMES; VaultKind.DOCUMENT, VaultKind.NOTE -> Bare.SHEETS; else -> Bare.LOCK })
                 else {
-                    LazyVerticalGrid(GridCells.Adaptive(112.dp), Modifier.weight(1f), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        items(dirs, { "f${it.id}" }, { GridItemSpan(maxLineSpan) }) { f -> Card(out = 0.dp) { Item(f.name, null, R.drawable.ic_folder) { folder = f } } }
+                    LazyVerticalGrid(GridCells.Adaptive(112.dp), Modifier.weight(1f), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                        // The folders are pockets, two in a row; one with large letters.
+                        items(dirs.chunked(if (wideWords) 1 else 2), { "f${it.first().id}" }, { GridItemSpan(maxLineSpan) }) { row ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { row.forEach { f -> Pocket(space, f, Modifier.weight(1f)) { folder = f } }; if (row.size == 1 && !wideWords) Spacer(Modifier.weight(1f)) }
+                        }
                         items(list.itemCount, list.itemKey { it.id }, { i -> GridItemSpan(if (list.peek(i)?.picture == true) 1 else maxLineSpan) }) { i ->
                             val x = list[i] ?: return@items
                             if (!x.picture) Card(out = 0.dp) { Item(x.title.ifEmpty { x.body.lineSequence().firstOrNull().orEmpty().ifEmpty { "Note" } }, if (x.kind == VaultKind.NOTE) x.body.lineSequence().firstOrNull { it.isNotBlank() }?.take(80) else size(c, x.size), if (x.kind == VaultKind.NOTE) R.drawable.ic_sticky_note_2 else R.drawable.ic_description, onLong = { acts = x }, end = { if (x.pinned) Glyph(R.drawable.ic_push_pin_fill, size = 16.dp, tint = Ui.c.text3); Say(moment(c, x.changedAt), Type.meta, color = Ui.c.text2, lines = 1) }) { if (x.kind == VaultKind.NOTE) note = x else if (x.kind == VaultKind.DOCUMENT && isPdf(x.mime) && Pdf.possible) open = x else acts = x } }
                             else {
                                 val b by produceState<ImageBitmap?>(null, x.id) { value = withContext(Dispatchers.Default) { tiny(x.thumb) } }
-                                Box(Modifier.aspectRatio(1f).clip(Shape.s).background(Ui.c.surface2).combinedClickable(onLongClickLabel = "More", onLongClick = { acts = x }, onClickLabel = "Open") { open = x }.semantics { contentDescription = if (x.kind == VaultKind.VIDEO) "Video ${x.title}" else "Photo ${x.title}" }, Alignment.Center) {
+                                // Pictures lie between threads, as in the gallery.
+                                Box(Modifier.aspectRatio(1f).drawBehind { for (y in listOf(-4.5.dp.toPx(), size.height + 4.5.dp.toPx())) drawLine(strand, Offset(-3.dp.toPx(), y), Offset(size.width + 3.dp.toPx(), y), 1.4.dp.toPx()) }.clip(Shape.s).background(Ui.c.surface2).combinedClickable(onLongClickLabel = "More", onLongClick = { acts = x }, onClickLabel = "Open") { open = x }.semantics { contentDescription = if (x.kind == VaultKind.VIDEO) "Video ${x.title}" else "Photo ${x.title}" }, Alignment.Center) {
                                     b?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
                                     if (x.kind == VaultKind.VIDEO) Glyph(R.drawable.ic_play_arrow, tint = Color.White, size = 32.dp)
                                 }
@@ -561,3 +574,29 @@ private fun PinSheet(title: String, names: List<String>, onClose: () -> Unit, no
 
 private const val LOCKED_HALFWAY = "The vault locked itself meanwhile, so not everything went in. Open it and look what is there."
 private const val LOCKED_MEANWHILE = "The vault locked itself meanwhile, so nothing was done. Open it and try again."
+
+/** A folder as a pocket: sewn on three sides, open on top, and the edges of what is in it look out, up to three. An empty one lies flat. */
+@Composable
+private fun Pocket(space: Vault.Space, f: VaultFolder, modifier: Modifier, onClick: () -> Unit) {
+    val dye = Ui.c.dyes[0]; val c = Ui.c
+    // Only the first three are read, and how many follow them.
+    val n by produceState<Int?>(null, f.id) { space.dao.changes().collect { runCatching { space.dao.paged(f.id, false, -1, "").load(androidx.paging.PagingSource.LoadParams.Refresh(null, 3, false)) }.onFailure { if (it is CancellationException) throw it }.getOrNull().let { p -> if (p is androidx.paging.PagingSource.LoadResult.Page<Int, VaultItem>) value = p.data.size + maxOf(p.itemsAfter, 0) } } } // a vault that locks itself meanwhile says nothing more
+    val count = n ?: 0
+    Column(modifier.clip(Shape.m).clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick).drawBehind {
+        val lip = 20.dp.toPx(); val e = 1.dp.toPx(); val r = 14.dp.toPx(); val w = size.width; val h = size.height
+        for (i in minOf(count, 3) - 1 downTo 0) { // the hindmost first
+            val x = 16.dp.toPx() + i * 9.dp.toPx(); val y = 13.dp.toPx() - i * 5.dp.toPx(); val wide = w - 2 * x
+            rotate(listOf(-1.6f, 2.2f, -3f)[i] * minOf(1f, 150.dp.toPx() / w), Offset(w / 2, h)) {
+                drawRoundRect(c.surface3, Offset(x, y), Size(wide, h / 2), CornerRadius(5.dp.toPx())); drawRoundRect(c.text3, Offset(x, y), Size(wide, h / 2), CornerRadius(5.dp.toPx()), Stroke(e))
+            }
+        }
+        val body = Path().apply { moveTo(0f, lip); if (count > 0) quadraticTo(w / 2, lip + 9.dp.toPx(), w, lip) else lineTo(w, lip); lineTo(w, h - r); quadraticTo(w, h, w - r, h); lineTo(r, h); quadraticTo(0f, h, 0f, h - r); close() }
+        drawPath(body, dye.cloth)
+        val i = 5.dp.toPx()
+        val seam = Path().apply { moveTo(i, lip + i); lineTo(i, h - r); quadraticTo(i, h - i, r, h - i); lineTo(w - r, h - i); quadraticTo(w - i, h - i, w - i, h - r); lineTo(w - i, lip + i) }
+        drawPath(seam, dye.onCloth.copy(alpha = 0.75f), style = Stroke(1.6.dp.toPx(), cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.5.dp.toPx()))))
+    }.heightIn(min = 112.dp).padding(start = 16.dp, end = 14.dp, top = 40.dp, bottom = 16.dp)) {
+        Say(f.name, Type.titleSmall, color = dye.onCloth, lines = 2)
+        Say(when (n) { null -> " "; 0 -> "Empty"; 1 -> "1 thing"; else -> "$n things" }, Type.bodySmall, color = dye.onCloth.copy(alpha = 0.85f))
+    }
+}

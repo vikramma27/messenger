@@ -1,5 +1,17 @@
 package app.relay.ui
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.Role
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -41,6 +53,20 @@ private fun word(x: Int) = when (x) { Recorded.EVERY -> "every call"; Recorded.C
 /** One line for the way to the choices. */
 fun recordLine(s: Settings): String = if (s.recordVoice == s.recordVideo) (if (s.recordVoice == Recorded.NEVER) "Off" else "Voice and video: ${word(s.recordVoice)}") else "Voice: ${word(s.recordVoice)} · Video: ${word(s.recordVideo)}"
 
+/** A choice with its reel: wound full when every call goes on it, bare when none does, and half wound with a loose end when somebody still chooses. */
+@Composable
+private fun Wound(title: String, note: String?, on: Boolean, what: Int, onClick: () -> Unit) = Item(title, note, modifier = Modifier.selectable(on, role = Role.RadioButton, onClick = onClick), front = {
+    val dye = Ui.dye.solid; val wood = Ui.c.lineStrong; val dark = Ui.c.text3
+    Box(Modifier.size(34.dp, 28.dp)) {
+        if (what == Recorded.NEVER) Canvas(Modifier.fillMaxSize()) { // two pieces of wood and the bare core between them
+            val s = 4.dp.toPx(); val r = CornerRadius(1.8.dp.toPx())
+            drawRoundRect(wood, Offset(s * 0.7f, size.height * 0.36f), Size(size.width - 1.4f * s, size.height * 0.28f), r)
+            for (x in listOf(0f, size.width - s)) { drawRoundRect(dark, Offset(x, 0f), Size(s, size.height), r) }
+        } else BobbinPicture("", dye, if (what == Recorded.EVERY) 1f else 0f, Modifier.fillMaxSize())
+        if (what == Recorded.CHOSEN) Canvas(Modifier.fillMaxSize()) { val p = Path().apply { moveTo(size.width * 0.62f, size.height * 0.66f); quadraticTo(size.width * 0.7f, size.height * 1.02f, size.width * 0.98f, size.height * 0.9f); quadraticTo(size.width * 1.16f, size.height * 0.84f, size.width * 1.24f, size.height * 1.06f) }; drawPath(p, dye, style = Stroke(2.2.dp.toPx(), cap = StrokeCap.Round)) }
+    }
+}, end = { Tied(on) })
+
 /** The choices about recording calls, a page of the settings. */
 @Composable
 fun RecordPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
@@ -50,9 +76,9 @@ fun RecordPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     @Composable fun kind(title: String, now: Int, icon: Int, change: (Int) -> Unit) {
         Section(title)
         Card {
-            Choice("Off", null, now == Recorded.NEVER) { change(Recorded.NEVER) }; Line()
-            Choice("Every call", "Each call is recorded by itself", now == Recorded.EVERY) { told { change(Recorded.EVERY) } }; Line()
-            Choice("Only chosen people", "You choose them on their own page, under \u201cRecord calls\u201d", now == Recorded.CHOSEN) { told { change(Recorded.CHOSEN) } }
+            Wound("Off", null, now == Recorded.NEVER, Recorded.NEVER) { change(Recorded.NEVER) }; Line()
+            Wound("Every call", "Each call is recorded by itself", now == Recorded.EVERY, Recorded.EVERY) { told { change(Recorded.EVERY) } }; Line()
+            Wound("Only chosen people", "You choose them on their own page, under \u201cRecord calls\u201d", now == Recorded.CHOSEN, Recorded.CHOSEN) { told { change(Recorded.CHOSEN) } }
         }
     }
     Card { Item("Your recordings", "Listen, search, share, delete", R.drawable.ic_record, end = { Glyph(R.drawable.ic_chevron_right, tint = Ui.c.text3) }) { nav.go(Page.Recordings()) } }
