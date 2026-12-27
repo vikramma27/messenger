@@ -98,7 +98,9 @@ import kotlinx.serialization.json.put
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.asin
+import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import app.relay.core.Room as Table
@@ -617,7 +619,7 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
                 val nameH = (if (low) 20f else 22f) * fs; val lineH = maxOf(28f, nameH)
                 val seatH = fanH + nameH + if (low) 2f else 4f
                 val atSide = n / 2; val inMiddle = around && n % 2 == 1
-                val aside = if (n <= 3) 10f else 14f // room for the seam round the table
+                val aside = if (n <= 3) 10f else if (low) 14f else 24f // room for the seam round the table, and for the signs in its corners
                 val curve = if (low || n < 3) 0f else minOf(28f, tH * 0.06f)
                 val top = if (!low) 12f else if (n > 3 || tH >= 230f) 30f else 12f // past the signs in the corners
                 val seatsBottom = if (around) (if (inMiddle) 12f + lineH else 12f) else top + seatH + curve
@@ -633,7 +635,7 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
                 val seatAt = others.mapIndexed { i, s ->
                     val x = aside + (W - 2 * aside) * (i + 0.5f) / n
                     val edge = abs(x - W / 2) / (W / 2)
-                    s to if (!around) Offset(x + if (n < 4 || low) 0f else if (i == 0) 10f else if (i == n - 1) -10f else 0f, top + seatH / 2 + curve * edge * edge)
+                    s to if (!around) Offset(x, top + seatH / 2 + curve * edge * edge)
                     else if (inMiddle && i == atSide) Offset(cx, 12f + lineH / 2)
                     else { // up along the left side, down along the right one
                         val left = i < atSide; val down = if (left) atSide - 1 - i else i - (n - atSide)
@@ -866,9 +868,9 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
                                 }
                         }
                         val lift by animateFloatAsState(if (low && hold >= 0) 1f else 0f, if (still) snap() else tween(160), label = "held up") // without a fan the number rises when they hold a card up
-                        // Ten cards and more: both digits have to find room beside the sign, so they are a little smaller where the seats are narrow. A digit takes 1.08 of its height.
-                        val figures = if (count > 9) 2 else 1; val pad = if (signed) 9f else if (figures == 2) 4f else 5f
-                        val digit = (fanH * 0.36f).coerceIn(15f, 26f).let { if (signed) it else minOf(it, (seatW - 20f - 2 * pad) / (figures * 1.08f)) }
+                        // Ten cards and more: both digits have to find room beside the sign, so both are a little smaller where the seats are narrow. A digit takes 1.08 of its height.
+                        val figures = if (count > 9) 2 else 1; val pad = if (signed) 9f else if (figures == 2) 4f else 5f; val mark = if (figures == 2) 13f else 16f; val gap = if (figures == 2) 2f else 3f
+                        val digit = (fanH * 0.36f).coerceIn(15f, 26f).let { if (signed) it else minOf(it, (seatW - 5f - mark - gap - 2 * pad) / (figures * 1.08f)) }
                         val number: @Composable (Modifier) -> Unit = { m ->
                                 // How many are left, large over the fan: the fewer the better, and one step before the end it stands in gold.
                                 val left = Points(count, 0, Stuff.CARD, near = count == 1, less = true)
@@ -876,8 +878,8 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
                                 val lastOne by remember(tally) { derivedStateOf { tally.value.value == 1f } } // the gold comes with the number
                                 val flights = LocalFlights.current; val ink = if (lastOne) Color.Black else c.text
                                 Box(m.onGloballyPositioned { flights?.posts?.put(s, it) }.graphicsLayer { translationY = -4.dp.toPx() * lift }.clip(Shape.full).background(if (lastOne) glowNow else c.surface).padding(horizontal = pad.dp)) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        if (!signed) SeatFace(accounts.getOrElse(s) { "" }, Modifier.size(16.dp).then(if (s == restTurn) Modifier.border(1.5.dp, c.text, Shape.full) else Modifier), s)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(gap.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        if (!signed) SeatFace(accounts.getOrElse(s) { "" }, Modifier.size(mark.dp).then(if (s == restTurn) Modifier.border(1.5.dp, c.text, Shape.full) else Modifier), s)
                                         ScoreNumber(left, tally, ink, digit.dp, lit = ink)
                                     }
                                 }
@@ -1049,7 +1051,7 @@ private fun RailKey(label: String, enabled: Boolean, lit: Boolean, modifier: Mod
     ) { Whole(label, Type.label.copy(textAlign = TextAlign.Center), color = fg, lines = 2) }
 }
 
-/** Somebody's hand, face down: one back for every card, fanned tighter the more there are; past a dozen the number says it. */
+/** Somebody's hand, face down: one back for every card, fanned tighter the more there are; past a dozen the number says it. It is never wider than its seat: the number of the next one stays whole. */
 @Composable
 private fun Fan(seat: Int, count: Int, fanH: Float, reel: Reel, plan: ShadesPlan, still: Boolean, hold: Int = -1) {
     val back = if (Ui.c.dark) BACK_NIGHT else BACK_DAY
@@ -1057,10 +1059,11 @@ private fun Fan(seat: Int, count: Int, fanH: Float, reel: Reel, plan: ShadesPlan
         val ms = reel.ms
         val held = plan.held(seat, count, ms)
         val n = held.coerceAtMost(12)
-        // The whole fan stands above the name: its lowest corner, that of the card turned furthest, ends where the name begins.
-        val ch = fanH.dp.toPx() * 0.7f; val cw = ch / 1.5f
-        val o = Offset(size.width / 2, size.height - ch * 0.18f - 2.dp.toPx())
-        val most = asin(((size.width / 2 + 10.dp.toPx() - cw / 2) / (ch * 1.05f)).coerceIn(0.2f, 1f)) * 360f / PI.toFloat() // many cards lie closer rather than on the seam
+        // The whole fan stands above the name: its lowest corner, that of the card turned furthest, ends where the name begins. In a narrow seat the cards are smaller.
+        val room = fanH.dp.toPx() * 0.7f; val ch = minOf(room, size.width * 0.72f); val cw = ch / 1.5f
+        val o = Offset(size.width / 2, size.height - ch * 0.18f - 2.dp.toPx() - (room - ch) * 0.55f)
+        // How far the outermost card may turn until its upper corner stands at the edge of the seat.
+        val most = (asin(((size.width / 2 - 2.5f.dp.toPx()) / hypot(cw / 2, ch * 1.05f)).coerceIn(0f, 1f)) - atan2(cw / 2, ch * 1.05f)).coerceAtLeast(0f) * 360f / PI.toFloat()
         val spread = minOf(80f, 8f + held * 7f, most) // degrees the whole fan opens
         val step = if (n <= 1) 0f else spread / (n - 1)
         // The card that is about to leave rises out of the fan first.
