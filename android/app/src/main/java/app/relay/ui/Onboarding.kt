@@ -110,7 +110,6 @@ fun Onboarding(graph: Graph, link: String?, onLinkTaken: () -> Unit) {
     var own by rememberSaveable { mutableStateOf(false) }
     var dye by rememberSaveable { mutableIntStateOf(java.security.SecureRandom().nextInt(8)) }
     var drawn by rememberSaveable { mutableStateOf("") }
-    var drawing by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var slow by remember { mutableStateOf(false) }
     var bad by remember { mutableStateOf<Throwable?>(null) }
@@ -126,7 +125,7 @@ fun Onboarding(graph: Graph, link: String?, onLinkTaken: () -> Unit) {
     /** The way in that met the chats of an account this phone was signed out of. */
     var others by remember { mutableStateOf<Chapter?>(null) }
 
-    fun go(c: Chapter) { problem = null; bad = null; drawing = false; chapter = c }
+    fun go(c: Chapter) { problem = null; bad = null; chapter = c }
     /** Runs to its end also when the page changes meanwhile, as it does the moment the account is here: what follows then must not be left half done. */
     suspend fun whole(work: suspend () -> Unit) = graph.scope.async { work() }.await()
     fun take(text: String): Boolean {
@@ -209,7 +208,6 @@ fun Onboarding(graph: Graph, link: String?, onLinkTaken: () -> Unit) {
 
     fun back() {
         if (busy || check != null) return
-        if (drawing) { drawing = false; return }
         if (chapter == Chapter.RESTORE && cloud == "key") { problem = null; cloud = "code"; return }
         when (chapter) {
             Chapter.PASTE -> go(Chapter.INVITE)
@@ -234,7 +232,7 @@ fun Onboarding(graph: Graph, link: String?, onLinkTaken: () -> Unit) {
 
     val turns = Turns(
         go = ::go, back = ::back,
-        name = { name = it }, handle = { own = true; handle = it; if (taken) bad = null }, dye = { dye = it }, drawn = { drawn = it }, draw = { drawing = it },
+        name = { name = it }, handle = { own = true; handle = it; if (taken) bad = null }, dye = { dye = it }, drawn = { drawn = it },
         join = ::begin,
         typed = { typed = it; problem = null },
         paste = { problem = if (take(Invite.find(typed, BuildConfig.SCHEME) ?: typed)) null else "That is not an invitation. Ask for a new link or code." },
@@ -273,7 +271,7 @@ fun Onboarding(graph: Graph, link: String?, onLinkTaken: () -> Unit) {
         landed = { graph.scope.launch { e.save { it.copy(introDone = true) } } },
     )
     val story = Story(
-        chapter, at, invite?.who?.takeIf { it.isNotEmpty() }, name, handle, dye, drawn, drawing && chapter == Chapter.MARK, busy, slow, shown, taken, typed, file != null || cloud == "key", key, check, allowed,
+        chapter, at, invite?.who?.takeIf { it.isNotEmpty() }, name, handle, dye, drawn, busy, slow, shown, taken, typed, file != null || cloud == "key", key, check, allowed,
         asked && !allowed[0], self?.id, cloud = attics.grant.possible, fromCloud = cloud == "key", place = attics.goal.place,
     )
     if (chapter == Chapter.RESTORE && cloud == "place") PlacePage(attics, null, false, null, { cloud = "" }) { cloud = ""; look() }
@@ -324,9 +322,6 @@ internal fun Fact(name: String, value: String, color: Color = Ui.c.text, @Drawab
     Say(value, Type.bodySmall, Modifier.weight(1f), color)
 }
 
-/** A mark holds six lines and 190 points: small enough to travel with every profile. */
-internal fun markFull(lines: List<List<Pair<Int, Int>>>) = lines.size >= 6 || 190 - lines.sumOf { it.size } < 2
-
 /** The sheet to draw on. A drawing is kept as few points: small enough to travel with every profile. */
 @Composable
 internal fun MarkPad(drawn: String, dye: Int, onDrawn: (String) -> Unit) {
@@ -342,7 +337,7 @@ internal fun MarkPad(drawn: String, dye: Int, onDrawn: (String) -> Unit) {
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val first = awaitFirstDown(); first.consume()
-                    if (markFull(have)) { tap.play(Tap.ERROR); return@awaitEachGesture }
+                    if (have.size >= 6) return@awaitEachGesture
                     now.clear(); now += first.position; tap.play(Tap.PICK)
                     do { val e = awaitPointerEvent(); e.changes.first().let { if (it.pressed) { now += it.position; it.consume() } } } while (e.changes.any { it.pressed })
                     val room = 190 - have.sumOf { it.size }
@@ -371,7 +366,7 @@ internal fun dotShare(room: Dp): Float = minOf(1f, room / 43.dp)
 
 /** The eight colours. Each has a name, so nobody has to tell them apart by eye. */
 @Composable
-internal fun Swatches(at: Int, label: String = "Thread colour", tight: Boolean = false, onPick: (Int) -> Unit) = Column(Modifier.fillMaxWidth().padding(vertical = if (tight) 4.dp else 10.dp)) {
+internal fun Swatches(at: Int, label: String = "Thread colour", onPick: (Int) -> Unit) = Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
     val c = Ui.c
     Row(Modifier.fillMaxWidth().selectableGroup()) {
         c.dyes.forEachIndexed { i, d ->

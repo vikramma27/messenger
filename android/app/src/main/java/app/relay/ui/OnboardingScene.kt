@@ -66,7 +66,6 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -92,7 +91,6 @@ internal val CREAM = Color(0xFFF8F6F1)
 private val INK = Color(0xFF1A1814)
 private const val N = 112 // points of the thread: two runs of 56
 private const val TAG = 112 // dp, the radius the tag is drawn at before it is scaled
-private const val FINGER = 54 // dp, the smallest radius of a tag that a finger can draw on
 
 // ---- where things stand in each chapter
 
@@ -125,9 +123,9 @@ internal fun poseOf(s: Story, fw: Float, fh: Float, ft: Float, sw: Float, sh: Fl
         Chapter.INVITE, Chapter.PASTE -> pose(left, ft + 0.16f * avail, 0.34f * fw, ft + 0.30f * avail, 38f, 0.54f * fw, fh + 40 * dp, 90f, depth = 150 * dp)
         Chapter.MARK -> {
             val tagTop = ft + 34 * dp
-            val wordsTop = low - 18 * dp - if (s.drawing) 0f else words // while it is drawn on, the tag has the cloth to itself
-            val r = minOf((wordsTop - 16 * dp - tagTop) / 2, fw * (if (s.drawing) 0.36f else 0.30f), TAG * dp)
-            if (r >= FINGER * dp) pose(left, ft + 0.10f * avail, fw / 2, tagTop - 10 * dp, 90f, fw / 2, tagTop - 10 * dp, 90f, fw / 2, tagTop + r, r, depth = 280 * dp)
+            val wordsTop = low - 18 * dp - words
+            val r = minOf((wordsTop - 16 * dp - tagTop) / 2, fw * 0.30f, TAG * dp)
+            if (r >= 54 * dp) pose(left, ft + 0.10f * avail, fw / 2, tagTop - 10 * dp, 90f, fw / 2, tagTop - 10 * dp, 90f, fw / 2, tagTop + r, r, depth = 280 * dp)
             else {
                 val q = ((low - ft - 44 * dp) / 2).coerceIn(26 * dp, 78 * dp)
                 val gx = 24 * dp + q; val gy = ft + 30 * dp + q
@@ -244,7 +242,7 @@ internal fun rememberLive(s: Story, pose: Pose, measured: Boolean, sound: Chime?
     l.depth = glide(pose.depth, go, k, 40f, 1f)
     val ch = s.chapter
     l.appA = glide(if (ch == Chapter.BEGIN) 1f else 0f, go, k, 260f, 1f)
-    l.nameA = glide(if (ch == Chapter.MARK && !s.drawing || ch == Chapter.REACH) 1f else 0f, go, k, 260f, 1f)
+    l.nameA = glide(if (ch == Chapter.MARK || ch == Chapter.REACH) 1f else 0f, go, k, 260f, 1f)
     l.tagA = glide(if (ch == Chapter.MARK || ch == Chapter.REACH || ch == Chapter.LAND) 1f else 0f, go, k, 260f, 1f)
     l.tongueA = glide(if (ch == Chapter.BEGIN || ch == Chapter.INVITE || ch == Chapter.PASTE || ch == Chapter.LINK) 1f else 0f, go, k, 260f, 1f)
     l.spoolA = glide(if (ch == Chapter.RESTORE) 1f else 0f, go, k, 220f, 1f)
@@ -594,7 +592,7 @@ private fun sample(p: Path): FloatArray {
 
 /** A paper tag hanging from the thread. While you make your mark you draw on it; later it is your picture at the top of the page. */
 @Composable
-internal fun Tag(s: Story, l: Live, onLarge: () -> Unit, onDrawn: (String) -> Unit) {
+internal fun Tag(s: Story, l: Live, onDrawn: (String) -> Unit) {
     val c = Ui.c
     val dye = c.dyes[s.dye]
     val tap = haptics()
@@ -604,22 +602,17 @@ internal fun Tag(s: Story, l: Live, onLarge: () -> Unit, onDrawn: (String) -> Un
     val drawing = s.chapter == Chapter.MARK
     val change by rememberUpdatedState(onDrawn)
     val have by rememberUpdatedState(own)
-    val dp = androidx.compose.ui.platform.LocalDensity.current.density
-    // Too small for a finger, beside the keyboard or on a low phone: a touch makes it large first.
-    val tiny = drawing && !s.drawing && l.pose.let { it != null && it.gr < FINGER * dp }
-    val little by rememberUpdatedState(tiny); val large by rememberUpdatedState(onLarge)
     val paper = if (c.dark) c.surface2 else CREAM
+    val dp = androidx.compose.ui.platform.LocalDensity.current.density
     Box(Modifier.fillMaxSize().hang({ l.gx.value - l.gr.value + l.wagOffset(16 * dp).x }, { l.gy.value + l.gr.value + l.wagOffset(16 * dp).y }, { l.gr.value / (TAG * dp) }, { l.tagA.value })
         .then(if (!drawing) Modifier.clearAndSetSemantics { } else Modifier)) {
         Box(Modifier.size((2 * TAG).dp).then(if (drawing) Modifier.semantics {
             contentDescription = if (own.isEmpty()) "Drawing area. Your picture is drawn for you if you leave it empty." else "Drawing area. Your drawing has ${own.size} ${if (own.size == 1) "line" else "lines"}."
             if (own.isNotEmpty()) customActions = listOf(CustomAccessibilityAction("Clear the drawing") { change(""); true })
-            if (tiny) onClick("Draw on it") { large(); true }
         }.pointerInput(Unit) {
             awaitEachGesture {
                 val first = awaitFirstDown(); first.consume()
-                if (little) { tap.play(Tap.PICK); large(); return@awaitEachGesture }
-                if (markFull(have)) { tap.play(Tap.ERROR); return@awaitEachGesture }
+                if (have.size >= 6) return@awaitEachGesture
                 now.clear(); now += first.position; tap.play(Tap.PICK)
                 do { val e = awaitPointerEvent(); e.changes.first().let { if (it.pressed) { now += it.position; it.consume() } } } while (e.changes.any { it.pressed })
                 val room = 190 - have.sumOf { it.size }
@@ -654,7 +647,7 @@ internal fun Tag(s: Story, l: Live, onLarge: () -> Unit, onDrawn: (String) -> Un
                     if (now.size > 1) { live.reset(); live.moveTo(now[0].x, now[0].y); for (i in 1 until now.size) { val a = now[i - 1]; val b = now[i]; live.quadraticTo(a.x, a.y, (a.x + b.x) / 2, (a.y + b.y) / 2) }; drawPath(live, dye.solid, style = pen) }
                 }
             })
-            if (drawing && own.isEmpty() && now.isEmpty()) { if (tiny) Glyph(R.drawable.ic_edit, size = 88.dp, tint = c.text2) else Say("Draw here", Type.title, color = c.text2) }
+            if (drawing && own.isEmpty() && now.isEmpty()) Say("Draw here", Type.title, color = c.text2)
         }
     }
 }

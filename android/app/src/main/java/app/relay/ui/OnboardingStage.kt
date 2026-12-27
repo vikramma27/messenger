@@ -17,7 +17,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Path
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.Text
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -60,7 +59,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
@@ -76,7 +74,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.relay.BuildConfig
 import app.relay.R
-import app.relay.core.Mark
 
 /** Where the story is. One scene runs through all of them; only the paper panel changes its words. */
 internal enum class Chapter { BEGIN, INVITE, PASTE, MARK, RESTORE, LINK, REACH, LAND }
@@ -90,8 +87,6 @@ internal data class Story(
     /** The person whose invitation was read. */
     val who: String? = null,
     val name: String = "", val handle: String = "", val dye: Int = 0, val drawn: String = "",
-    /** MARK: the tag lies large and alone, to be drawn on. Where there is little height it is too small for a finger beside the fields. */
-    val drawing: Boolean = false,
     val busy: Boolean = false,
     /** The sign-up puzzle takes longer than a few seconds. */
     val slow: Boolean = false,
@@ -125,7 +120,6 @@ internal class Turns(
     val handle: (String) -> Unit = {},
     val dye: (Int) -> Unit = {},
     val drawn: (String) -> Unit = {},
-    val draw: (Boolean) -> Unit = {},
     val join: () -> Unit = {},
     val typed: (String) -> Unit = {},
     val paste: () -> Unit = {},
@@ -165,21 +159,19 @@ internal fun OnboardingView(s: Story, t: Turns, sound: Chime? = null) {
         var panel by remember { mutableIntStateOf(0) }
         val fw = if (wide) sw / 2 else sw
         val fh = if (wide) sh else (sh - panel + with(d) { 32.dp.toPx() }).coerceAtLeast(sh * 0.22f)
-        val pose = remember(s.chapter, s.station, s.drawing, s.who != null, s.check != null, fw, fh, top, sw, sh, d.fontScale) { poseOf(s, fw, fh, top, sw, sh, d.density, d.fontScale) }
+        val pose = remember(s.chapter, s.station, s.who != null, s.check != null, fw, fh, top, sw, sh, d.fontScale) { poseOf(s, fw, fh, top, sw, sh, d.density, d.fontScale) }
         val l = rememberLive(s, pose, wide || panel > 0, sound, t)
         val still = Ui.still
         // The clock and the battery stand on dyed cloth here: light signs, also at the end, where the cloth of the list takes its place.
         if (!wide) LightBars(bottom = false)
         Scene(s, l, Modifier.fillMaxSize())
         Words(s, l, (if (wide) maxWidth / 2 else maxWidth) - 48.dp)
-        val focus = LocalFocusManager.current
-        Tag(s, l, { focus.clearFocus(true); t.draw(true) }, t.drawn) // the keyboard gives its room to the tag
+        Tag(s, l, t.drawn)
         if (s.chapter == Chapter.LAND) Landing(l, wide)
         val sheet = if (wide) Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(maxWidth / 2).background(c.bg).windowInsetsPadding(WindowInsets.safeDrawing)
         else Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(max = maxHeight - 96.dp).onSizeChanged { panel = it.height }.clip(Shape.sheet).background(c.bg).windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
         val least = 250.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.6f) // for the field of the camera with its words and its button; the panel can be moved
         val room = (maxHeight * 0.44f).coerceIn(least, maxOf(least, 420.dp))
-        val few = maxHeight / d.fontScale.coerceIn(1f, 1.6f) < 720.dp // little height for its letters: fewer words, so that a step stands there whole
         Box(
             Modifier.matchParentSize().layout { m, k -> val p = m.measure(k); layout(p.width, p.height) { p.placeWithLayer(0, 0) { val rise = l.rise.value; val land = l.land.value; translationY = (1 - rise) * 120.dp.toPx(); alpha = (rise * (1 - land * 2.2f)).coerceIn(0f, 1f) } } },
         ) {
@@ -191,7 +183,7 @@ internal fun OnboardingView(s: Story, t: Turns, sound: Chime? = null) {
                     // The step's main action stays pinned under the words, so it is never scrolled out of sight.
                     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                         Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(top = 14.dp, bottom = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Column(Modifier.widthIn(max = 520.dp).fillMaxWidth()) { Panel(now, t, room, few) }
+                            Column(Modifier.widthIn(max = 520.dp).fillMaxWidth()) { Panel(now, t, room) }
                         }
                         if (pinned(now)) Column(Modifier.widthIn(max = 568.dp).fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 10.dp, top = 4.dp)) { Foot(now, t) }
                     }
@@ -205,7 +197,7 @@ private fun pinned(s: Story) = s.chapter == Chapter.MARK || s.chapter == Chapter
 
 @Composable
 private fun Foot(s: Story, t: Turns) = when (s.chapter) {
-    Chapter.MARK -> Dyed(Ui.c.dyes[s.dye]) { if (s.drawing) Button("Done") { t.draw(false) } else Button(if (s.busy) "Making your account" else "Continue", enabled = s.name.isNotBlank() && HANDLE.matches(s.handle), busy = s.busy, onClick = t.join) }
+    Chapter.MARK -> Dyed(Ui.c.dyes[s.dye]) { Button(if (s.busy) "Making your account" else "Continue", enabled = s.name.isNotBlank() && HANDLE.matches(s.handle), busy = s.busy, onClick = t.join) }
     Chapter.REACH -> Dyed(Ui.c.dyes[s.dye]) {
         val i = s.station; val d = LocalDensity.current
         val beside = with(d) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp() } < 480.dp && d.fontScale < 1.25f // lying down the words need the height
@@ -221,7 +213,7 @@ private fun Foot(s: Story, t: Turns) = when (s.chapter) {
     else -> Button("Restore", enabled = s.keyWhole, busy = s.busy, onClick = t.restore)
 }
 
-private fun panelKey(s: Story) = when (s.chapter) { Chapter.MARK -> if (s.drawing) 30 else 31; Chapter.REACH -> 100 + s.station; Chapter.LINK -> if (s.check != null) 51 else 50; else -> s.chapter.ordinal }
+private fun panelKey(s: Story) = when (s.chapter) { Chapter.REACH -> 100 + s.station; Chapter.LINK -> if (s.check != null) 51 else 50; else -> s.chapter.ordinal }
 
 /** The name on the cloth: the app's at first, then yours as you type it. */
 @Composable
@@ -285,8 +277,6 @@ private fun Landing(l: Live, wide: Boolean) = Box(Modifier.fillMaxSize().clearAn
 
 // ---- the paper panel
 
-private const val FULL = "Your mark has all the lines it can hold. Clear it to begin again."
-
 /** How much of the handle is seen under a name of the size [k]: all of it beside the tag on a phone (0.6), nothing in the small line of the later pages (0.42). */
 internal fun handleShows(k: Float) = ((k - 0.44f) / 0.12f).coerceIn(0f, 1f)
 
@@ -306,7 +296,7 @@ private fun Head(onBack: (() -> Unit)?, end: @Composable () -> Unit = {}) = Row(
 private fun Title(text: String) = Say(text, Type.headline, Modifier.padding(bottom = 8.dp).semantics { heading() })
 
 @Composable
-private fun Panel(s: Story, t: Turns, room: Dp, few: Boolean) {
+private fun Panel(s: Story, t: Turns, room: Dp) {
     val c = Ui.c
     when (s.chapter) {
         Chapter.BEGIN -> {
@@ -335,29 +325,15 @@ private fun Panel(s: Story, t: Turns, room: Dp, few: Boolean) {
             Button("Continue", enabled = s.typed.isNotBlank(), onClick = t.paste)
         }
         Chapter.MARK -> Dyed(c.dyes[s.dye]) {
-            val full = markFull(Mark.lines("0|${s.drawn}"))
-            if (s.drawing) {
-                Head({ t.draw(false) }) { if (s.drawn.isNotEmpty()) Button("Clear the drawing", kind = Btn.TEXT, small = true) { t.drawn("") } }
-                Title("Draw your mark")
-                Say(if (full) FULL else "It is your picture until you choose a photo. Leave it empty and one is drawn for you.", Type.bodySmall, Modifier.padding(bottom = 4.dp), c.text2)
-                Swatches(s.dye, onPick = t.dye)
-                return@Dyed
-            }
-            if (few) Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (!s.busy) IconBtn(R.drawable.ic_arrow_back, "Back", Modifier.offset(x = (-12).dp), onClick = t.back)
-                Whole("Make your mark", Type.headline, Modifier.weight(1f).semantics { heading() })
-                if (s.drawn.isNotEmpty()) Button("Clear", kind = Btn.TEXT, small = true) { t.drawn("") }
-            } else {
-                Head(if (s.busy) null else t.back) { if (s.drawn.isNotEmpty()) Button("Clear the drawing", kind = Btn.TEXT, small = true) { t.drawn("") } }
-                Title("Make your mark")
-            }
+            Head(if (s.busy) null else t.back) { if (s.drawn.isNotEmpty()) Button("Clear the drawing", kind = Btn.TEXT, small = true) { t.drawn("") } }
+            Title("Make your mark")
             if (s.who != null) Say("${s.who} will be your first contact.", Type.label, Modifier.padding(bottom = 6.dp), Ui.dye.solid)
-            Say(if (full) FULL else if (few) "Draw your picture on the tag, or leave it empty: then one is drawn for you." else "Draw on the tag. It is your picture until you choose a photo. Leave it empty and one is drawn for you.", Type.bodySmall, Modifier.padding(bottom = 4.dp), c.text2)
-            Swatches(s.dye, tight = few, onPick = t.dye)
+            Say("Draw on the tag. It is your picture until you choose a photo. Leave it empty and one is drawn for you.", Type.bodySmall, Modifier.padding(bottom = 4.dp), c.text2)
+            Swatches(s.dye, onPick = t.dye)
             Field(s.name, { t.name(it.take(40)) }, "Your name", keyboard = KeyboardOptions(KeyboardCapitalization.Words, imeAction = ImeAction.Next))
-            Spacer(Modifier.height(if (few) 10.dp else 14.dp))
+            Spacer(Modifier.height(14.dp))
             Field(s.handle, { t.handle(it.lowercase().filter { ch -> ch in 'a'..'z' || ch in '0'..'9' || ch == '_' }.take(24)) }, "Handle", start = { Say("@", color = c.text2) }, keyboard = KeyboardOptions(KeyboardCapitalization.None, false, KeyboardType.Ascii),
-                bad = s.taken, note = if (s.taken) "That handle is taken. Try another." else if (few) "3 to 24 letters, digits or underscores." else "Friends can find you by it. 3 to 24 letters, digits or underscores.")
+                bad = s.taken, note = if (s.taken) "That handle is taken. Try another." else "Friends can find you by it. 3 to 24 letters, digits or underscores.")
             if (s.problem != null) Say(s.problem, Type.bodySmall, Modifier.padding(top = 10.dp), c.danger)
             if (s.busy && s.slow) Say("This phone is solving a small puzzle that the service asks of every new account, so that nobody can open thousands of them. It can take up to a minute.", Type.bodySmall, Modifier.padding(top = 10.dp), c.text2)
         }
