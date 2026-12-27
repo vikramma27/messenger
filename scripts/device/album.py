@@ -781,8 +781,9 @@ def lock():
     do('lock-hidden', hidden)
 
 
-def site():
+def site(only=None):
     """The pictures of the website (site/shots), at its own size: -f size=824x1784/320, once by day and once at night. After album:connect."""
+    one = lambda name, f: only in (None, name) and do(name, f)
     def talk():
         say('I saved you a place by the water'); other('I will bring the blanket'); say('Then I bring lunch')
         push('dusk'); home(B); tap('Local User', exact=True); time.sleep(1.5); tap('Attach', exact=True); time.sleep(1.2); press('Gallery'); time.sleep(2); chosen()
@@ -793,7 +794,7 @@ def site():
         except AssertionError as x: print('   no Tamil line', str(x)[:200], flush=True)
         chat('Local User', B); b = see('Record a voice message', 20)[3]; x, y = (b[0] + b[2]) // 2, (b[1] + b[3]) // 2; sh(f'input swipe {x} {y} {x} {y} 6000'); time.sleep(3)
         chat(); time.sleep(2); hold('The boats are back'); tap('\u2764\ufe0f', 10, True); time.sleep(2); take('site-talk', 'The boats are back', pause=2)
-    do('site-talk', talk)
+    one('site-talk', talk)
 
     def table():
         # without the camera: a virtual phone films only a test picture
@@ -803,22 +804,24 @@ def site():
             for p in (A, B):
                 front(p); time.sleep(1.2); maybe('Roll', 1) and time.sleep(2.5); maybe('Move here', 1) and time.sleep(2)
         front(A); time.sleep(3); take('site-table', 'in the call', pause=2); e2e.callpage(A); e2e.press('End'); time.sleep(3)
-    do('site-table', table)
+    one('site-table', table)
 
     def voice():
         _ring(False); _pick_up(); _accept(); e2e.callpage(A); maybe('Back to this call', 3); time.sleep(6); take('site-call', 'End', keys=True, pause=2); e2e.press('End'); time.sleep(3)
-    do('site-call', voice)
+    one('site-call', voice)
 
     def plans():
         say('Ready when you are'); chat(); write('Message', 'Happy birthday. Lunch at twelve'); hide(); tap('Send later', exact=True); time.sleep(1.5); print('   later:', words()[:30], flush=True)
         maybe('Tomorrow at 8:00', 2) or maybe('Tomorrow morning', 2) or tap('In 1 hour'); time.sleep(2); you('Scheduled messages'); take('site-later', 'Lunch at twelve')
-    do('site-later', plans)
+    one('site-later', plans)
 
     def assistant_():
         other('Yes, Sunday at ten by the lake. I bring bread and fruit.'); tab('Assistant'); time.sleep(1); maybe('Turn it on', 4); time.sleep(2)
         tap('Sum up a chat', 10); time.sleep(1); tap('Contact'); time.sleep(9); take('site-assistant', 'Days and times')
-    do('site-assistant', assistant_)
-
+    one('site-assistant', assistant_)
+def sitetable():
+    """Only the game in a call, when nothing else has changed."""
+    site('site-table')
 
 def site2():
     """The rest of them, in a visit of its own: one run has no time for all."""
