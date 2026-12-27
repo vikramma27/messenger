@@ -122,11 +122,19 @@ def inside():
     print('louder'); speaking()
     for n in (1, 2): on(n); tap('Mute'); time.sleep(1); tap('Mute' if find('Mute', exact=True) else 'Unmute')
     time.sleep(2); print('muted and back again'); speaking(); listening(1); hang()
-def tape(): talk('voice', 'Voice call', LONG, True); sealed('voice')
+def whole():
+    """Not one block of the voices was left out: the recorder says so itself when it closes the file."""
+    on(1); end = time.time() + 90
+    while True:
+        said = sh('logcat -d -s record', ok=False)[-1500:]
+        if 'sound: ' in said or time.time() > end: break
+        time.sleep(3) # a busy phone is still encoding what came last
+    print('THE RECORDER', said, sep='\n', flush=True); assert QUIET or 'sound: whole' in said, 'sound is missing in the recording'
+def tape(): talk('voice', 'Voice call', LONG, True); sealed('voice'); whole()
 def bare():
     """The same video call without a recording, to compare with."""
     talk('bare', 'Video call', min(LONG, 75), False)
-def film(): videos(); talk('video', 'Video call', LONG, True); print(sh('logcat -d -s record', ok=False)[-1500:]); sealed('video')
+def film(): videos(); talk('video', 'Video call', LONG, True); sealed('video'); whole()
 
 def sealed(name):
     """The file as it lies on the phone: nothing in it can be read, its name says only when."""
@@ -172,12 +180,16 @@ def file(name='saved', least=0.8):
     openit(); tap('More', exact=True); tap('Save as ordinary file'); see('An ordinary file is not locked'); emu.shot('rec-warning'); tap('Go on', exact=True); see('Where should it be saved?', 10); time.sleep(1); emu.shot('rec-save'); tap('In Downloads'); see('Saved in Downloads', 40)
     f = sh('ls -t /sdcard/Download/*/Call*').splitlines()[0].strip(); p = f'{emu.OUT}{name}{os.path.splitext(f)[1]}'; emu.adb('pull', f, p, t=300); print('ordinary file:', os.path.basename(f), os.path.getsize(p), flush=True)
     info = json.loads(subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration,size:stream=codec_name,width,height,avg_frame_rate,nb_frames,duration', '-of', 'json', p], capture_output=True, check=True, text=True).stdout); print('FILE', name, json.dumps(info), flush=True)
-    broken = subprocess.run(['ffmpeg', '-v', 'error', '-i', p, '-f', 'null', '-'], capture_output=True, text=True).stderr; assert not broken.strip(), broken[:500]
+    # Decoded from beginning to end without a complaint. The tool's own output counts pictures by their usual pace; a slow phone brings less than one a second, so two may fall on one count there: the times in the file itself are looked at instead.
+    broken = '\n'.join(l for l in subprocess.run(['ffmpeg', '-v', 'error', '-i', p, '-f', 'null', '-'], capture_output=True, text=True).stderr.splitlines() if l.strip() and 'dts to muxer' not in l and 'Last message repeated' not in l); assert not broken, broken[:500]
+    for k in 'va':
+        t = [float(x) for x in subprocess.run(['ffprobe', '-v', 'error', '-select_streams', k, '-show_entries', 'packet=dts_time', '-of', 'csv=p=0', p], capture_output=True, text=True, check=True).stdout.replace(',', '').split()]; assert all(b > a for a, b in zip(t, t[1:])), 'the times do not rise: ' + k
     q = heard(p); s = float(info['format']['duration']); one = sum(a > .01 and a > 3 * b for a, b in q); other = sum(b > .01 and b > 3 * a for a, b in q); loud = lambda k: round(sorted(x[k] for x in q)[int(len(q) * .9)], 3)
     print('HEARD', name, json.dumps(dict(seconds=round(s, 1), own=one, other=other, of=len(q), own_loud=loud(0), other_loud=loud(1), megabytes_an_hour=round(int(info['format']['size']) / s * 3600 / 1e6, 1))), flush=True)
     if any('width' in x for x in info['streams']):
         for at in (2, s / 2, s - 3): subprocess.run(['ffmpeg', '-loglevel', 'error', '-y', '-ss', str(at), '-i', p, '-frames:v', '1', f'{emu.OUT}{name}-{int(at)}.png'], check=True)
     assert QUIET or one > len(q) * .15 and other > len(q) * .15, 'one of the voices is missing'
+    hush = max((len(x) for x in ''.join('.' if max(a, b) < .01 else 'x' for a, b in q).split('x')), default=0) / 4; print('longest silence', hush, 's', flush=True) # they speak in turns, so more than a second says that something is missing: read together with whole()
     sh(f"rm '{f}'"); return s
 def cut():
     """The app is killed in the middle of a recorded call. At its next start everything up to then is there."""

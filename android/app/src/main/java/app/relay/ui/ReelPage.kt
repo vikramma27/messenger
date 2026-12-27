@@ -152,12 +152,13 @@ private fun EditReel(r: Recording, onClose: () -> Unit) = Sheet(onClose) {
 
 /** The picture of the recording. The page and the large view each have their own surface; whoever came last keeps it. */
 @Composable
-private fun Film(p: Playback, modifier: Modifier) = AndroidView({ x -> TextureView(x).apply { surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+private fun Film(p: Playback, modifier: Modifier) = AndroidView({ x -> TextureView(x).apply { contentDescription = PICTURE; surfaceTextureListener = object : TextureView.SurfaceTextureListener {
     override fun onSurfaceTextureAvailable(s: SurfaceTexture, w: Int, h: Int) { owner = this; p.surface(Surface(s)); if (!p.playing) p.seek(p.at) }
     override fun onSurfaceTextureSizeChanged(s: SurfaceTexture, w: Int, h: Int) = Unit
     override fun onSurfaceTextureDestroyed(s: SurfaceTexture): Boolean { if (owner === this) { owner = null; p.surface(null) }; return true }
     override fun onSurfaceTextureUpdated(s: SurfaceTexture) = Unit
-} } }, modifier.semantics { contentDescription = "The picture of the call" })
+} } }, modifier.semantics { contentDescription = PICTURE })
+private const val PICTURE = "The picture of the call" // on the view itself, too: a screen reader gets the view and not the words around it
 private var owner: Any? = null
 
 /** Nothing but the picture, with the thread and the keys over its foot until they step aside. */
