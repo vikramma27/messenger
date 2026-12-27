@@ -153,6 +153,19 @@ def talk():
     home(B); see('Hello from the first phone', 30); shot('b-home'); tap('Local User'); write('Message', 'Got it. This is the second one'); tap('Send'); time.sleep(2); shot('b-talk')
     front(A); see('Got it. This is the second one', 30); shot('a-talk2')
 
+def delete_chat():
+    """A deletes the chat with B, the way a person does it."""
+    home(A); see('Contact', 30); tap('Contact'); see('Message', 20); hide(); tap('More', exact=True); tap('Chat details', exact=True); time.sleep(1.5); down('Delete messages'); tap('Delete messages', exact=True)
+    tap('Delete the chat', exact=True); time.sleep(3); shot('a-erased'); home(A); time.sleep(2)
+    assert not find('Got it. This is the second one'), f'the deleted chat still stands in the list. There is: {words()}'
+
+def erased():
+    """A deletes the chat: it is in the list no more. B writes: it is there again, with this message alone."""
+    delete_chat(); say(B, 'Local User', 'Written after the chat was deleted'); time.sleep(2); shot('b-after-erased')
+    home(A); see('Written after the chat was deleted', 40); shot('a-there-again')
+    tap('Written after the chat was deleted'); time.sleep(2); shot('a-erased-open')
+    see('Written after the chat was deleted', 10); assert not find('Hello from the first phone'), 'what was deleted is there again'
+
 def notify():
     """B writes while A is in the background: A shows a notification."""
     front(B); write('Message', 'Are you there'); tap('Send'); time.sleep(4)

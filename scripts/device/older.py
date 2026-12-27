@@ -45,6 +45,16 @@ def update():
     # What the older app did not have yet has its place in the older data too.
     home(A); tap('You', exact=True); time.sleep(1); tap('Note to self'); time.sleep(1.5); write('Message', 'First note after the update'); tap('Send', exact=True); time.sleep(1.5); e2e.hide(); see('First note after the update'); shot('up-6-note')
 
+def lost():
+    """In the older app A deletes the chat and B writes: the chat is in no list there. The new version goes over it: the chat is in the list, with what B wrote."""
+    both(); e2e.delete_chat()
+    e2e.say(B, 'Local User', 'Written while the older app hid it'); time.sleep(6); home(A); time.sleep(3); shot('lost-1-older')
+    print('the older app shows it:', bool(find('Written while the older app hid it')))
+    over(A, NEW); time.sleep(8); home(A); see('Written while the older app hid it', 90); shot('lost-2-back')
+    tap('Written while the older app hid it'); time.sleep(2); see('Written while the older app hid it', 10); shot('lost-3-open')
+    assert not find('Hello from the first phone'), 'what was deleted is there again'
+    e2e.say(A, 'Contact', 'Found it'); home(B); see('Found it', 60)
+
 def _voice(pkg, who, ms=4000):
     """Records in the open chat, by holding the round button."""
     home(pkg); tap(who, exact=True); time.sleep(1.5); e2e.hide(); r = see('Record a voice message', 20)[3]; x, y = (r[0] + r[2]) // 2, (r[1] + r[3]) // 2
