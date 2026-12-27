@@ -278,7 +278,9 @@ class GalleryTest {
         fun there() = knot().fetchSemanticsNodes(false).isNotEmpty()
         pictures()[7].performTouchInput { swipeUp() }; rule.holds("it is there while they move") { there() }
         val before = days(); rule.mainClock.autoAdvance = false
-        knot().onFirst().performTouchInput { down(center); repeat(4) { moveBy(Offset(0f, 40f)) }; up() }
+        knot().onFirst().performTouchInput { down(center); repeat(4) { moveBy(Offset(0f, 40f)) } }; rule.mainClock.advanceTimeBy(100)
+        val said = rule.words(); assertTrue("the month with its whole year, for \"November 24\" is a day. There is: $said", Regex("[A-Z][a-z]+ 20\\d\\d\\b").containsMatchIn(said))
+        knot().onFirst().performTouchInput { up() }
         var ms = 0; while (there() && ms < 5_000) { rule.mainClock.advanceTimeBy(16); ms += 16 }
         rule.mainClock.autoAdvance = true; rule.waitForIdle()
         println("the knot is gone $ms ms after it was let go"); assertTrue("it was drawn", days() != before)

@@ -42,7 +42,7 @@ Tests: `PhotoWeightTest` (size and kind), `GalleryTest` (choosing), `CopiesTest`
 | A chosen picture is deleted elsewhere | leaves the choice, the numbers close up | right | `aNewPictureAppearsByItselfAndADeletedOneGoes` |
 | More than twenty | the twenty-first is refused in words | right | `theTwentyFirstIsRefusedInWords` |
 | Ten thousand pictures | the first three hundred are shown at once, small pictures only for what is seen | right | `tenThousandPicturesAreNotTenThousandLoads`; step `photos:gallery` |
-| A finger flings through ten thousand pictures | on a virtual phone without a graphics chip no worse than Android's own list of settings, within the limit of 10 points: 96.6 of 100 frames late against 91.3, the middle one 85 ms against 89. | right | step `photos:gallery`, Android 16. PHONE: whether it is smooth on a real phone is not shown by this |
+| A finger flings through ten thousand pictures | on a virtual phone without a graphics chip somewhat behind Android's own list of settings, within the limit of 10 points. Two runs: 96.6 and 98.0 of 100 frames late against 91.3 and 88.5; the middle one 85 and 109 ms against 89 and 93 | right | step `photos:gallery`, Android 16. PHONE: whether it is smooth on a real phone is not shown by this |
 | A file the phone lists and cannot open | a sign instead of the picture; the send page says it goes as a file | right | `aFileThatIsNoPictureGoesAsAFile` |
 | The phone has no pictures | says so; with a camera the tile alone | right | `aPhoneWithoutPicturesOffersTheCamera` |
 | A number twice in the address book, from two accounts | stands there once | right | `oneNumberOfTheAddressBookIsChosenInTheApp` |
@@ -64,5 +64,6 @@ Tests: `PhotoWeightTest` (size and kind), `GalleryTest` (choosing), `CopiesTest`
 | What is answered may be seen once | its small picture would stand above the field, large enough to be made out | wrong | repaired: it is named, without a picture; `whatIsSeenOnceIsNotShownAboveTheField` |
 | The large look of a picture of a hidden chat, and "Reply" in it | asks for no lock again: it opens only from inside the chat that was unlocked, is covered, and closes with it when the app goes | right | `theLargeLookOfAHiddenChatClosesWithIt` |
 | The knot at the edge of the gallery, once the hand is gone | was taken away at once, its fading was never seen | wrong | repaired: it stays until nothing of it is seen; `theKnotAtTheEdgeFadesAway` |
+| The knot is held, far back in the years | beside it stood "November 24" for November 2024: one reads a day | wrong | repaired: the month with its whole year; `theKnotAtTheEdgeFadesAway` |
 | The large look of a held picture, by day | the clock and the battery were white on the light ground: its window took the signs of the keypad, and the wish of the page went to the window below | wrong | repaired: each window has its own signs; `theClockIsSeenOverTheHeldPicture` |
 | GIF in the large look | moves, unless less movement is wanted | right | `aGifMovesInItsLargeLook`, `aGifStandsStillWhereNoMovementIsWanted` |

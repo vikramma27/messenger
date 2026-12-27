@@ -397,7 +397,7 @@ private fun BoxScope.Runner(grid: LazyGridState, list: List<Shot>, first: Int) {
     BoxWithConstraints(Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(vertical = 12.dp)) {
         val way = constraints.maxHeight - with(LocalDensity.current) { 56.dp.toPx() }
         if (there) Row(Modifier.align(Alignment.TopEnd).offset { IntOffset(0, (share * way).roundToInt()) }.graphicsLayer { alpha = seen.value }, verticalAlignment = Alignment.CenterVertically) {
-            if (held) { val at = now.getOrNull((grid.firstVisibleItemIndex - first).coerceAtLeast(0))?.at; if (at != null) Say(worded(at, "MMMMy"), Type.label, Modifier.background(c.text, Shape.s).padding(horizontal = 12.dp, vertical = 8.dp), c.bg, 1) }
+            if (held) { val at = now.getOrNull((grid.firstVisibleItemIndex - first).coerceAtLeast(0))?.at; if (at != null) Say(worded(at, "MMMMyyyy"), Type.label, Modifier.background(c.text, Shape.s).padding(horizontal = 12.dp, vertical = 8.dp), c.bg, 1) }
             Box(Modifier.size(44.dp, 56.dp).pointerInput(Unit) {
                 var at = 0f
                 detectVerticalDragGestures(onDragStart = { at = share * way; held = true }, onDragEnd = { held = false }, onDragCancel = { held = false }) { e, dy -> e.consume(); at += dy; go(at / way.coerceAtLeast(1f)) }
