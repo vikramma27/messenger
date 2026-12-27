@@ -128,6 +128,16 @@ class OnboardingLooksTest {
     @Config(qualifiers = "w412dp-h892dp-xhdpi")
     @Test fun phoneDark() { moving(); dark = true; opening("dark"); walk("dark", all, middle = false) }
 
+    /** The last cloth falls over the app by night: its hem has a light of its own on the black, on the way as well as below. */
+    private fun fall(name: String) {
+        moving(); dark = true; rule.mainClock.autoAdvance = false; shown = reach.copy(station = 4)
+        rule.setContent { Stage(false) }; pass(3_000)
+        shown = reach.copy(chapter = Chapter.LAND, station = 4); rule.mainClock.advanceTimeByFrame(); rule.waitForIdle()
+        for (i in 1..4) { pass(200); shot("night", "nine-fall-$name$i") }
+    }
+    @Config(qualifiers = "w412dp-h892dp-xhdpi") @Test fun theFallByNight() = fall("")
+    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun theFallByNightOnTheSmallestPhone() = fall("small-")
+
     @Config(qualifiers = "w320dp-h568dp-xhdpi")
     @Test fun small() { moving(); opening("small"); walk("small", all, middle = false) }
 
