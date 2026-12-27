@@ -35,7 +35,9 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -69,9 +71,15 @@ internal fun Modifier.casts(shape: androidx.compose.ui.graphics.Shape, dye: Dye,
     val night = Ui.c.dark
     return drawWithCache {
         val edge = Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawWithCache)) }
-        val far = (if (night) 28.dp else 16.dp).toPx(); val ink = if (night) dye.solid else Color.Black; val most = if (night) 0.24f else 0.20f; val steps = 10
+        val far = (if (night) 28.dp else 16.dp).toPx(); val ink = if (night) dye.solid else Color.Black; val most = if (night) 0.24f else 0.20f; val steps = 18
+        val under = 32.dp.toPx(); val soft = 14.dp.toPx() // what lies further up is behind the cloth; it gets narrower on its way down, so that it ends softly to both sides
         fun left(k: Int) = (1f - k / steps.toFloat()).let { it * it }
-        onDrawBehind { val s = strength(); if (s > 0f) for (k in 1..steps) translate(0f, far * k / steps) { drawPath(edge, ink, most * s * (left(k - 1) - left(k))) } }
+        onDrawBehind {
+            val s = strength(); if (s <= 0f || size.width <= 2 * soft) return@onDrawBehind
+            clipRect(0f, size.height - under, size.width, size.height + 2 * far) {
+                for (k in 1..steps) withTransform({ translate(0f, far * k / steps); scale(1f - 2 * soft * k / steps / size.width, 1f, Offset(size.width / 2, 0f)) }) { drawPath(edge, ink, most * s * (left(k - 1) - left(k))) }
+            }
+        }
     }
 }
 

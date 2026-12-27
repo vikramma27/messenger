@@ -607,8 +607,11 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
                 val short = tH < 300f
                 val fanH = if (short) 30f else (tH * 0.16f).coerceIn(44f, 92f)
                 val seatH = fanH + 22f * fs + 4f
-                val aside = if (n <= 3) 10f else 14f; val face = if (n <= 3) 20f else 14f // room for the seam round the table, and for whole names
+                val aside = if (n <= 3) 10f else 14f // room for the seam round the table
                 val seatW = ((W - 2 * aside) / n).coerceAtMost(maxOf(132f, fanH * 2.4f))
+                // Every name is whole, and all of them are of one size. More than three of them have the room below their fan for themselves: then the sign stands beside the number.
+                val nameW = if (n <= 3) seatW - 28f else seatW - 4f
+                val named = Type.labelSmall.let { it.copy(fontSize = it.fontSize * (nameW / (0.6f * with(LocalDensity.current) { it.fontSize.toDp().value } * (others.maxOfOrNull { s -> nameAt(names, s).length } ?: 1).coerceAtLeast(1))).coerceIn(0.4f, 1f)) }
                 val curve = if (short || n < 3) 0f else minOf(28f, tH * 0.06f)
                 val seatAt = others.mapIndexed { i, s ->
                     val x = aside + (W - 2 * aside) * (i + 0.5f) / n
@@ -843,12 +846,17 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
                                 val tally = tallyOf(s, left, on)
                                 val lastOne by remember(tally) { derivedStateOf { tally.value.value == 1f } } // the gold comes with the number
                                 val flights = LocalFlights.current; val ink = if (lastOne) Color.Black else c.text
-                                Box(Modifier.align(Alignment.Center).onGloballyPositioned { flights?.posts?.put(s, it) }.clip(Shape.full).background(if (lastOne) glowNow else c.surface).padding(horizontal = 9.dp)) { ScoreNumber(left, tally, ink, (fanH * 0.36f).coerceIn(15f, 26f).dp, lit = ink) }
+                                Box(Modifier.align(Alignment.Center).onGloballyPositioned { flights?.posts?.put(s, it) }.clip(Shape.full).background(if (lastOne) glowNow else c.surface).padding(horizontal = if (n <= 3) 9.dp else 5.dp)) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        if (n > 3) SeatFace(accounts.getOrElse(s) { "" }, Modifier.size(16.dp).then(if (s == restTurn) Modifier.border(1.5.dp, c.text, Shape.full) else Modifier), s)
+                                        ScoreNumber(left, tally, ink, (fanH * 0.36f).coerceIn(15f, 26f).dp, lit = ink)
+                                    }
+                                }
                                 if (chip != null) Say(chip, Type.meta, Modifier.align(Alignment.BottomStart).clip(Shape.full).background(if (catchMe) c.warn else c.surface).padding(horizontal = 5.dp), if (catchMe) c.onInk else c.text, lines = 1)
                             }
                             Row(Modifier.height((22f * fs).dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                SeatFace(accounts.getOrElse(s) { "" }, Modifier.size(face.dp).then(if (s == restTurn) Modifier.border(2.dp, on, Shape.full) else Modifier), s)
-                                Whole(nameAt(names, s) + t.presence(s).let { if (it.isEmpty()) "" else " · $it" }, Type.labelSmall, Modifier.widthIn(max = (seatW - face - (if (n <= 3) 8f else 4f)).dp), on, 0.55f)
+                                if (n <= 3) SeatFace(accounts.getOrElse(s) { "" }, Modifier.size(20.dp).then(if (s == restTurn) Modifier.border(2.dp, on, Shape.full) else Modifier), s)
+                                Whole(nameAt(names, s) + t.presence(s).let { if (it.isEmpty()) "" else " · $it" }, named, Modifier.widthIn(max = nameW.dp), on)
                             }
                         }
                     }
