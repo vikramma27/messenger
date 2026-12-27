@@ -188,5 +188,8 @@ def copies():
 def huge():
     """A picture of 100 megapixels, as the newest phones take them: it goes, and nothing runs out of memory."""
     im = _photo().resize((12240, 8160)); os.makedirs(album.MADE, exist_ok=True); local = os.path.join(album.MADE, 'huge.jpg'); im.save(local, quality=88); print('  ', os.path.getsize(local) // 1_000_000, 'MB'); adb('push', local, '/sdcard/Pictures/huge.jpg', t=300); known('/sdcard/Pictures/huge.jpg')
-    way(A, 'Contact'); album.chosen(); see('Add words', 60); time.sleep(5); shot('huge-1-before-it-goes'); print('   the button says', [w for w in words() if w.startswith(('Standard', 'HD'))]); t = time.time(); tap('Send', exact=True); time.sleep(3)
-    home(B); tap('Local User', exact=True); see('Photo', 90); print('   it has arrived', round(time.time() - t), 's after the touch'); time.sleep(4); shot('huge-2-arrived')
+    # The step before this one leaves the app two pictures only, and the newest of those went instead of this one, unnoticed: now it may see all, and its sun is looked for.
+    if api() >= 33: [sh(f'pm grant {A} android.permission.{r}', ok=False) for r in ('READ_MEDIA_IMAGES', 'READ_MEDIA_VIDEO')]; time.sleep(1)
+    def sun(p, box=None): n = sum(c for c, q in Image.open(p).convert('RGB').crop(box or (0, 0, 9999, 9999)).getcolors(1 << 24) if all(abs(u - v) < 16 for u, v in zip(q, (245, 231, 194)))); print('   dots of its sun:', n); assert n > 800, 'another picture went'
+    way(A, 'Contact'); album.chosen(); see('Add words', 60); time.sleep(5); sun(shot('huge-1-before-it-goes')); print('   the button says', [w for w in words() if w.startswith(('Standard', 'HD'))]); t = time.time(); tap('Send', exact=True); time.sleep(3)
+    home(B); tap('Local User', exact=True); see('Photo', 90); print('   it has arrived', round(time.time() - t), 's after the touch'); time.sleep(4); last = max((n[3] for n in nodes() if n[2] == 'Photo' and n[3][3] - n[3][1] > 150), key=lambda b: b[3]); sun(shot('huge-2-arrived'), last)
