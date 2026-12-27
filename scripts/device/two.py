@@ -87,7 +87,7 @@ def _moves(n, who):
     """The other person is seen there and moves: the middle of the screen is not the same a second later. My own small picture stands at the edge and does not count."""
     import io
     from PIL import ImageChops, ImageStat
-    _until(n, f'Video of {who}', 30)
+    _until(n, f'Video of {who}', 40, touch=True) # over a running picture nothing can be read until the buttons are back
     def middle(): x = Image.open(io.BytesIO(emu.adb('exec-out', 'screencap -p', raw=True))).convert('L'); return x.crop((x.width // 20, x.height // 4, x.width * 6 // 10, x.height * 6 // 10))
     a = middle(); seen = []
     for _ in range(8): time.sleep(1); b = middle(); seen.append(round(ImageStat.Stat(ImageChops.difference(a, b)).mean[0], 2)); a = b
@@ -103,7 +103,7 @@ def old():
         on(a); bars(); sh('input tap %d %d' % SPOT['End']); time.sleep(4)
         for n in (1, 2):
             on(n); end = time.time() + 20
-            while any('Video of ' in x for x in words()): assert time.time() < end, f'phone {n}: the call is still there after the end'; time.sleep(1)
+            while not (w := words()) or any('Video of ' in x for x in w): assert time.time() < end, f'phone {n}: the call is still there after the end, or nothing can be read: {w}'; time.sleep(1)
 def _until(n, text, seconds, there=True, touch=False):
     """Waits until phone [n] shows [text], or shows it no longer; says how long that took. [touch]: over a running video the buttons are called back for each look."""
     on(n); t = time.time()
