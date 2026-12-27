@@ -364,6 +364,21 @@ class OutsideEdgesTest {
         }
     }
 
+    /** Both ring each other at the same moment: one of the two calls gives way. Android's list keeps no entry of it that rings on for ever. */
+    @Test fun aCallThatGivesWayLeavesAndroidsList() {
+        val mine = Call("gives-way", b.id, false, true, bench.phone.id, "Host", null, e.now(), false).also { it.seats += Seat(b.id, "Host", null) }
+        val all = java.util.concurrent.CopyOnWriteArrayList<FakeBooks>()
+        val out = PhoneOutside(bench.graph) { c, taken, over, runs, rests, block -> val x = FakeBooks { CallControlResult.Success() }; all += x; x.add(c, taken, over, runs, rests, block) }
+        rule.runOnUiThread { bench.graph.calls.now.value = mine; out.outgoing(mine) }
+        waitFor("Android has the first") { all.size == 1 && all[0].ends != null }
+        val theirs = call("theirs", Stage.ASKING)
+        rule.runOnUiThread { bench.graph.calls.now.value = theirs; out.incoming(theirs) }
+        waitFor("Android has the second") { all.size == 2 && all[1].ends != null }
+        waitFor("the first is gone: ${all[0].asked}") { "disconnect" in all[0].asked }
+        assertTrue("the second stays: ${all[1].asked}", "disconnect" !in all[1].asked)
+        rule.runOnUiThread { out.ended(theirs, CallEnd.DONE); bench.graph.calls.now.value = null }
+    }
+
     /** Too many people, or a screen Android does not hand over: the page says why nothing is shared, and the call goes on. */
     @Test fun sharingThatCannotBeginIsSaid() {
         val c = call("share", Stage.ON)

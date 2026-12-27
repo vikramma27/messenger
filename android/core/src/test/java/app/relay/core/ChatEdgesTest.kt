@@ -60,6 +60,20 @@ class ChatEdgesTest {
         assertTrue(a.e.dao.message(g)!!.deleted)
     }
 
+    /** Whoever left the group, or is connected no more, reaches nobody: it is said, instead of a message that only looks deleted on this phone. */
+    @Test fun nothingIsDeletedForEverybodyFromOutside() = runBlocking {
+        val (a, b) = pair()
+        val g = a.e.chats.createGroup("Circle", listOf(b.id))
+        val m = a.e.chats.send(g, "said in the group"); val d = a.e.chats.send(b.id, "said to one")
+        until("both arrive") { b.text(g).isNotEmpty() && b.text(a.id).isNotEmpty() }
+        a.e.chats.leave(g); a.e.chats.remove(b.id)
+        assertEquals("left", said { a.e.chats.delete(listOf(a.e.dao.message(m)!!), everywhere = true) })
+        assertEquals("not_connected", said { a.e.chats.delete(listOf(a.e.dao.message(d)!!), everywhere = true) })
+        assertTrue("both stand as they were", listOf(m, d).none { a.e.dao.message(it)!!.deleted })
+        a.e.chats.delete(listOf(m, d).map { a.e.dao.message(it)!! }, everywhere = false)
+        assertTrue("on this phone they can go", listOf(m, d).all { x -> a.e.dao.message(x).let { it == null || it.away > 0 } })
+    }
+
     @Test fun noReactionOnAMessageThatWent() = runBlocking {
         val (a, b) = pair()
         val g = a.e.chats.send(b.id, "soon gone")

@@ -80,6 +80,10 @@ class Seat(val who: String, val name: String, val avatar: String?) {
     internal var lostAt = 0L
     /** They are rung until then (elapsedRealtime); each ask begins its own time, so an older one never ends a newer. */
     internal var until = 0L
+    /** This phone rang them: when they do not come, it is the one that tells them of the call. */
+    internal var rung = false
+    /** When this phone stopped waiting for them (elapsedRealtime): their phone may have come on late and still ring. */
+    internal var given = 0L
     /** They show the call at a game table: the pictures they show are small. */
     var small by mutableStateOf(false)
     /** The size, in pixels of its longer side, of the largest picture of this phone that they show; 0: as large as it comes. */
@@ -173,6 +177,10 @@ class Call(val id: String, val chat: String, val group: Boolean, val mine: Boole
     internal var blind = ""
     /** It filmed when the call was put on hold, and films again afterwards. */
     internal var filmed = false
+    /** The camera was wanted from the start, and another app had it. */
+    internal var taken = false
+    /** When this phone rang or answered (elapsedRealtime). */
+    internal var begun = 0L
     /** "Call again" was tapped on the last page: it stays until the new call begins or the person closes it (whom to ring may be asked first). */
     internal var stays = false
     var answeredAt = 0L
@@ -402,7 +410,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         if (people.isEmpty()) return "Nobody else is in this group yet."
         val first = people.first().second
         val c = Call(newId(), chat, group, true, me.id, if (group) item!!.title else first?.shown.orEmpty(), if (group) item!!.avatar else first?.avatar, e.now(), video)
-        people.forEach { (id, p) -> c.seats += Seat(id, p?.shown ?: "Somebody", p?.avatar) }
+        people.forEach { (id, p) -> c.seats += Seat(id, p?.shown ?: "Somebody", p?.avatar).also { it.rung = true } }
         c.table = table
         c.camera = video && people.size < VIDEO_PEOPLE
         begin(c)
@@ -428,7 +436,12 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         now.value = c
         outside.joined(c)
         answer(video)
-        scope.launch { delay(30_000); if (now.value === c) giveUpRinging(c) } // who did not come in time is not waited for
+        scope.launch { // who did not come in time is not waited for
+            delay(30_000)
+            if (now.value !== c) return@launch
+            giveUpRinging(c)
+            if (c.stage == Stage.OVER && c.since == 0L) forget(l.chat) // they all left without a word that reached this phone
+        }
         return null
     }
 
@@ -474,14 +487,24 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
 
     /** "ring" reaches who never had this call; "again" also who has it in the history already. */
     private suspend fun asks(c: Call, to: List<String>) {
+        c.seats.forEach { if (it.who in to) it.rung = true }
         val all = c.seats.map { it.who } + me.id
         send(c, to, signal(c, "ring", people = all), RING / 1000)
         send(c, to, signal(c, "again", people = all), RING / 1000)
         delay(RING); if (now.value === c) giveUpRinging(c)
     }
 
-    /** Who was not asked again meanwhile, and did not come, is not waited for any longer. */
-    private fun giveUpRinging(c: Call) = c.seats.filter { !it.here && it.place != Place.GONE && it.until <= SystemClock.elapsedRealtime() }.forEach { it.place = Place.GONE }
+    /** Who was not asked again meanwhile, and did not come, is not waited for any longer, and learns from the one who rang that there was a call. When everybody else has left by then, it ends. */
+    private fun giveUpRinging(c: Call) {
+        val late = c.seats.filter { !it.here && it.place != Place.GONE && it.until <= SystemClock.elapsedRealtime() }
+        if (c.stage == Stage.OVER || late.isEmpty()) return
+        missed(c, late)
+        late.forEach { it.place = Place.GONE; it.given = SystemClock.elapsedRealtime() }
+        settle(c, CallEnd.UNANSWERED, if (c.since > 0) "" else if (c.mine) "No answer" else "Nobody is in this call any more")
+    }
+
+    /** Nobody waits for them any more, but a ring that reached their phone at the last moment may still go on there: they hear too that this phone has left. */
+    private fun perhaps(c: Call) = c.seats.filter { it.place == Place.GONE && it.given > 0 && SystemClock.elapsedRealtime() - it.given < RING + 10_000 }.map { it.who }
 
     fun answer(video: Boolean) {
         val c = now.value?.takeIf { it.stage == Stage.ASKING } ?: return
@@ -498,8 +521,10 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
             if (c.stage == Stage.JOINING) {
                 val there = c.others.map { it.who }
                 unreachable(c, there)
-                end(c, CallEnd.FAILED, apart(c))
+                return@launch end(c, CallEnd.FAILED, apart(c))
             }
+            delay(RING - 30_000) // by then nobody rings any more who was rung together with this phone
+            if (now.value === c) giveUpRinging(c)
         }
     }
 
@@ -521,7 +546,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
     }
 
     private fun leaveCall(c: Call, note: String = "") {
-        val there = c.seats.filter { it.place != Place.GONE }.map { it.who }
+        val there = c.seats.filter { it.place != Place.GONE }.map { it.who } + perhaps(c)
         scope.launch { send(c, there, signal(c, "hangup")) }
         missed(c)
         val on = c.others.filter { it.place == Place.ON || it.place == Place.LOST }.map { it.who }
@@ -582,7 +607,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         if (on && c.filmless) { c.filmed = !c.filmed; c.note = if (c.filmed) later(c) else ""; tell(c); return }
         val ok = room?.camera(on, c.front) != false
         c.camera = on && ok
-        c.note = if (on && !ok) "The camera is in use by another app" else ""
+        c.note = if (on && !ok) TAKEN else ""
         if (c.camera && !c.video) { c.video = true; route.prefer(true) }
         if (c.camera) c.denied = ""
         retry(c)
@@ -966,7 +991,8 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
             "invite" -> {
                 val new = s.people.filter { id -> id != me.id && c.seats.none { it.who == id } }
                 val names = e.tx { new.map { it to contact(it) } }
-                names.forEach { (id, p) -> c.seats += Seat(id, p?.shown ?: "Somebody", p?.avatar) }
+                names.forEach { (id, p) -> c.seats += Seat(id, p?.shown ?: "Somebody", p?.avatar).also { it.until = SystemClock.elapsedRealtime() + RING } }
+                scope.launch { delay(RING + 1_000); if (now.value === c && c.stage != Stage.ASKING) giveUpRinging(c) }
             }
             "hangup" -> { leave(seat); settle(c, if (c.stage == Stage.ASKING) CallEnd.MISSED else CallEnd.DONE, "") }
             "unreachable" -> { leave(seat); settle(c, CallEnd.FAILED, apart(c)) }
@@ -990,7 +1016,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
     private fun own(x: Event.Call, c: Call?) {
         if (c == null) return
         when {
-            c.stage == Stage.ASKING -> end(c, if (x.signal.what == "reject") CallEnd.DECLINED else CallEnd.ELSEWHERE, "")
+            c.stage == Stage.ASKING -> end(c, if (x.signal.what == "reject" || x.signal.what == "busy") CallEnd.DECLINED else CallEnd.ELSEWHERE, "")
             x.signal.what == "accept" && !c.mine && x.device < me.device -> end(c, CallEnd.ELSEWHERE, "Answered on another device")
         }
     }
@@ -1074,8 +1100,8 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
     }
 
     /** Tells people who never answered that there was a call; waits on the server until their phone is on. */
-    private fun missed(c: Call) {
-        val to = c.seats.filter { it.device == 0 && it.place != Place.GONE }.map { it.who }
+    private fun missed(c: Call, late: List<Seat> = c.seats) {
+        val to = late.filter { it.rung && it.device == 0 && it.place != Place.GONE }.map { it.who }
         if (to.isNotEmpty()) scope.launch { e.later(to, CallSignal(c.id, "missed", c.video, people = listOf(c.startedAt.toString())), c.chat.takeIf { c.group }, 7 * 86_400) }
     }
 
@@ -1119,6 +1145,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
 
     private fun begin(c: Call) {
         now.value = c
+        c.begun = SystemClock.elapsedRealtime()
         route.fresh()
         turn = null
         val r = studio(graph)
@@ -1128,15 +1155,18 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         if (c.offWifi && c.camera) { c.camera = false; c.filmed = true; c.note = ON_WIFI }
         opening = scope.launch {
             r.open()
+            if (c.stage == Stage.OVER) return@launch
             turn = runCatching { relays(e, false) }.getOrNull()
-            r.mic(!c.muted)
+            if (c.stage == Stage.OVER) return@launch // hung up meanwhile: neither the microphone nor the camera goes on for a moment
+            r.mic(!c.muted && !c.held)
+            if (c.held) r.sound(false)
             r.thrift(c.saving)
             r.lost = { scope.launch { cameraLost() } }
             r.own = { v -> if (!c.muted && !c.held && c.stage == Stage.ON) c.voice.add(v, if (c.echo) Voice.ABOVE_ECHO else Voice.ENOUGH) }
             r.tap = { x, rate, channels -> if (!c.muted && !c.held && c.stage != Stage.OVER) graph.tape.own(x, rate, channels) }
             r.unheard = { yes -> scope.launch { if (c.stage != Stage.OVER) { if (yes) c.note = UNHEARD else if (c.note == UNHEARD) c.note = "" } } }
             r.silent = { scope.launch { if (now.value === c && c.stage != Stage.OVER && c.stage != Stage.ASKING) leaveCall(c, "This phone could not play the sound of the call.") } }
-            if (c.camera && !r.camera(true, c.front)) c.camera = false
+            if (c.camera && !r.camera(true, c.front)) { c.camera = false; c.taken = true; c.note = TAKEN; tell(c) }
         }
         clock?.cancel()
         clock = scope.launch {
@@ -1162,6 +1192,11 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
                 val t = SystemClock.elapsedRealtime()
                 if (t - looked < 4_000) continue
                 looked = t
+                // Whoever came in and was never reached holds nobody in a call that all the others have left.
+                if (c.stage != Stage.ASKING && c.others.isNotEmpty() && c.others.all { it.place != Place.ON && it.place != Place.LOST && t - maxOf(it.tried, c.begun) > NEVER }) {
+                    unreachable(c, c.others.map { it.who }); c.others.toList().forEach(::leave)
+                    settle(c, CallEnd.FAILED, if (c.since > 0) "The connection was lost" else apart(c)); continue
+                }
                 c.seats.filter { it.place == Place.LOST }.forEach { s ->
                     if (t - s.lostAt > PATIENCE) { leave(s); settle(c, if (c.answeredAt > 0) CallEnd.DONE else CallEnd.FAILED, "The connection was lost") } else mend(s)
                 }
@@ -1186,6 +1221,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
     private suspend fun join(c: Call, s: Seat, device: Int) {
         if (s.wire != null && s.device == device) return
         opening?.join()
+        if (now.value !== c || c.stage == Stage.OVER) return // hung up while this phone got ready; another call may have begun
         val r = room ?: return
         s.wire?.close()
         s.device = device
@@ -1224,6 +1260,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
                     c.table?.takeIf { it.mine }?.let { send(c, listOf(s.who), tableSignal(c, it)) }
                     if (c.atTable != null) send(c, listOf(s.who), signal(c, "small", sdp = smallWords(c)))
                     if (c.offWifi || c.small) filmless(c, listOf(s))
+                    if (c.taken && !c.camera) state(c, s) // they were promised a picture before this phone knew that there is none
                 }
             }
             override fun lost() { scope.launch { if (s.place != Place.GONE && s.place != Place.LOST) { s.place = Place.LOST; s.level = 0f; s.voice.rest(); s.lostAt = SystemClock.elapsedRealtime(); restage(c); mend(s); passage?.changed(s.who) } } }
@@ -1245,7 +1282,13 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
     }
 
     /** The caller waits as long for a connection as the answering phone, and then knows why it did not come. */
-    private fun watch(c: Call) = scope.launch { delay(32_000); if (now.value === c && c.stage == Stage.JOINING) { val there = c.others.map { it.who }; end(c, CallEnd.FAILED, apart(c)); unreachable(c, there) } }
+    private fun watch(c: Call) = scope.launch {
+        delay(32_000)
+        if (now.value !== c || c.stage != Stage.JOINING) return@launch
+        val there = c.others.map { it.who }
+        if (c.seats.any { !it.here && it.place != Place.GONE }) { c.others.toList().forEach(::leave); c.stage = Stage.CALLING } else end(c, CallEnd.FAILED, apart(c)) // the others of a group still ring, and may well be reached
+        unreachable(c, there)
+    }
 
     /** Newer phones hear the reason, older ones only the hangup; the reason goes first, and has a moment to be read first. */
     private fun unreachable(c: Call, to: List<String>) = scope.launch {
@@ -1285,6 +1328,8 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
     private fun settle(c: Call, end: Int, note: String) {
         crowd(c)
         if (c.others.isNotEmpty() || c.stage != Stage.ASKING && c.seats.any { it.place == Place.ASKED || it.place == Place.RINGING }) { restage(c); return tellLive(c) }
+        val late = perhaps(c)
+        if (late.isNotEmpty()) scope.launch { send(c, late, signal(c, "hangup")) }
         end(c, if (c.answeredAt > 0) CallEnd.DONE else end, note)
     }
 
@@ -1336,6 +1381,8 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         /** So long a connection may think about how it is, and so long it is left alone when it did not say. */
         const val ANSWER = 3_000L
         const val LATER = 20_000L
+        /** After so long without a first connection somebody counts as never reached. */
+        const val NEVER = 60_000L
         /** So long whoever left a group's call takes it to go on, until the others say so themselves. */
         private const val AFTER = 15_000L
         /** So long a call between two looks for a way before it asks for the small relay; [watch] and the answering phone give up after 30 seconds. */
@@ -1379,6 +1426,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
 internal const val FIT_STEP = 120
 internal const val FEWER = "This phone shows ${Effort.SOME} pictures at a time, so that the voices stay clear."
 
+internal const val TAKEN = "The camera is in use by another app"
 internal const val UNHEARD = "Another app is using the microphone. The others cannot hear you yet."
 
 /** The size a "small" signal asks for: its number, a middle size for the older "yes", nothing for the call page. */

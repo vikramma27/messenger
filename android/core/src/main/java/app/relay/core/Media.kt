@@ -65,10 +65,10 @@ class Media internal constructor(private val e: Engine) {
             key = s.key, hash = s.hash, path = s.path, once = once)
     }
 
-    /** The same encrypted bytes under a new name, so that deleting one message leaves the other alone. */
+    /** The same encrypted bytes under a new name, so that deleting one message leaves the other alone. Of a copy that found no room nothing stays: it would take the last of it. */
     suspend fun copy(f: FileRow): FileRow = withContext(Dispatchers.IO) {
         val path = e.files.newPath()
-        e.files.file(f.path!!).copyTo(e.files.file(path))
+        try { e.files.file(f.path!!).copyTo(e.files.file(path)) } catch (x: Throwable) { e.files.drop(path); throw x }
         f.copy(id = 0, message = "", path = path, blob = "")
     }
 
@@ -569,7 +569,9 @@ class Media internal constructor(private val e: Engine) {
     /** What lies whole in this person's own cloud goes without any doubt; it is asked first. The rest only because the person said so for these files. */
     suspend fun free(all: List<FileRow>): Long { val sure = e.space.known(all); return sure + e.tx {
         val alone = e.me.value.let { it == null || devices(it.id).none { d -> d.device != it.device } } || with(e.account) { giving() }
-        fun only(f: FileRow, m: Message) = m.mine && (m.state == SendState.WAITING || m.state == SendState.FAILED) || alone && chat(m.chat)?.kind == ChatKind.SELF
+        // Nor does a large file that goes only from phone to phone, while nobody of the chat has it yet: they could never get it.
+        fun far(f: FileRow, m: Message) = m.mine && e.straight.far(f.size) && with(e.finder) { near(f, true) }.isNotEmpty() && kvStarting(Straight.GOT + m.guid + "/" + f.hash + "/").isEmpty()
+        fun only(f: FileRow, m: Message) = m.mine && (m.state == SendState.WAITING || m.state == SendState.FAILED) || far(f, m) || alone && chat(m.chat)?.kind == ChatKind.SELF
         all.mapNotNull { file(it.id) }.filter { it.path != null && message(it.message)?.let { m -> only(it, m) } != true }.onEach { f ->
             update(f.copy(path = null, state = if (f.once) FileState.GONE else FileState.REMOTE)); if (!f.once) put(Kv(Space.CLEARED + f.hash, ByteArray(0))); after { e.files.drop(f.path) } }.sumOf { it.size }
     } }

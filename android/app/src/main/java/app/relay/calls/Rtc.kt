@@ -114,6 +114,8 @@ class RtcStudio(private val app: Context, private val decoders: VideoDecoderFact
     private val wires = ArrayList<RtcWire>()
     private var listening = true
     private var closed = false
+    /** Sound and camera are there. What is asked for before that is done by whoever opens this. */
+    @Volatile private var opened = false
     override var self: Any? = null
         private set
     /** More than two people: every picture is encoded once for all of them ([Once]). A call of two keeps an encoder of its own. */
@@ -148,6 +150,7 @@ class RtcStudio(private val app: Context, private val decoders: VideoDecoderFact
         voice = factory.createAudioTrack("voice", factory.createAudioSource(MediaConstraints()))
         film = factory.createVideoSource(false)
         look = factory.createVideoTrack("look", film).apply { setEnabled(false) }
+        opened = true
     }
 
     override fun wire(turn: Turn?, relayOnly: Boolean, on: Wire.Events): Wire = RtcWire(factory, voice, look, turn, relayOnly, listening, { many }, on) { wires -= it }.also { wires += it }
@@ -164,11 +167,12 @@ class RtcStudio(private val app: Context, private val decoders: VideoDecoderFact
         unheard(gone)
     }
 
-    override fun mic(on: Boolean) { if (!closed) voice.setEnabled(on) }
+    override fun mic(on: Boolean) { if (opened && !closed) voice.setEnabled(on) }
     override fun sound(on: Boolean) { listening = on; wires.forEach { it.sound(on) } }
 
     override fun camera(on: Boolean, front: Boolean): Boolean {
         if (closed) return false
+        if (!opened) return true // it begins with the call, or stays off
         if (!on) { stopLens(); look.setEnabled(false); self = null; return true }
         if (lens != null && front == isFront) return true
         stopLens()
@@ -217,6 +221,7 @@ class RtcStudio(private val app: Context, private val decoders: VideoDecoderFact
 
     override fun screen(grant: Any?, stopped: () -> Unit): Boolean {
         if (closed) return false
+        if (!opened) return grant == null
         stopLens()
         if (grant !is Intent) { look.setEnabled(false); self = null; return grant == null }
         return try {

@@ -332,6 +332,29 @@ class StraightTest {
         assertFalse(b.e.files.part(b.file(g).path!!).exists()); assertEquals(0, relay.count("blobs"))
     }
 
+    /** The others get a large file only from this phone. As long as nobody has it, it does not leave to make room, or nobody could ever get it. */
+    @Test fun theOnlyCopyOfALargeFileDoesNotLeaveThisPhone() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); befriend(a, b); b.away()
+        val g = a.e.chats.send(b.id, "", listOf(a.film())); until("the words have gone") { a.e.dao.outboxFlow().first() == 0 }
+        assertEquals("nothing became free", 0L, a.e.media.free(listOf(a.file(g)))); assertEquals(FileState.READY, a.file(g).state)
+        b.again(); b.has(g); assertArrayEquals(bytes, b.content(g))
+        until("the sender hears that it has arrived") { b.id in a.e.straight.has(g, a.file(g).hash).first() }
+        assertTrue("now it may go", a.e.media.free(listOf(a.file(g))) > 0); assertEquals(FileState.REMOTE, a.file(g).state)
+    }
+
+    /** Every chat gets a copy of its own of a forwarded file. When there is no room for all of them that is known before the first one gets anything. */
+    @Test fun whatDoesNotFitIsNotForwardedToHalfOfTheChats() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); val c = person("Third"); befriend(a, b); befriend(a, c)
+        val g = a.e.chats.send(a.id, "", listOf(a.film())); val m = a.e.tx { message(g)!! }; val size = a.file(g).size
+        val before = a.e.files.dir.list().orEmpty().size
+        a.e.straight.room = { size * 3 / 2 }
+        val why = runCatching { a.e.chats.forward(listOf(m), listOf(b.id, c.id), "look at this") }.exceptionOrNull()
+        assertEquals("no_space", why?.message); assertEquals(Trouble.FULL, Trouble.of(why!!))
+        assertTrue("nobody got half of it", a.text(b.id).isEmpty() && a.text(c.id).isEmpty()); assertEquals("nothing is left over", before, a.e.files.dir.list().orEmpty().size)
+        a.e.straight.room = { size * 3 }
+        assertEquals(1, a.e.chats.forward(listOf(m), listOf(b.id, c.id)).sent)
+    }
+
     /** The sender holds it back in the middle; that holds also after their app was closed, and a yes for mobile data does not lift it. */
     @Test fun theSenderHoldsItBackAndLetsItGoOn() = runBlocking {
         val a = person("Host"); val b = person("Guest"); befriend(a, b)

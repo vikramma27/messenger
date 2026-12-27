@@ -79,6 +79,14 @@ class NotifyLevelsTest {
         throw AssertionError("$what. Shown: ${android.activeNotifications.map { it.tag + ": " + it.notification.text() }}", x)
     }
 
+    /** A notification that names a page leads to that page, not to the list of chats. */
+    @Test fun whatSpeaksOfAPageLeadsThere() {
+        fun way(n: Notification) = shadowOf(n.contentIntent).savedIntent.data.toString()
+        val n = app.graph.notifier
+        assertEquals("open:backup", way(n.backup("Backups do not run", "The folder is gone.").build()))
+        assertEquals("open:storage", way(n.drive("Google Drive").build()))
+    }
+
     /** Every piece of text a notification carries, also inside its messages and in the content that the app draws, small, large and coming down. */
     private fun Notification.text(): String {
         fun all(x: Any?): List<String> = when (x) {

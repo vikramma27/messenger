@@ -261,6 +261,18 @@ class SpaceTest {
         assertEquals("never what waits to be sent", listOf(a.row(waiting).id), a.e.space.clear(cloud, listOf(a.row(waiting).id)).kept)
     }
 
+    /** A file that goes only from phone to phone, and that the other one does not have yet: a copy in this person's cloud helps nobody else. It stays, also when it was chosen by hand. */
+    @Test fun whatOnlyThisPhoneCanGiveTheOthersStays() = runBlocking {
+        val a = person("Host", "host"); val b = person("Guest", "guest"); befriend(a, b)
+        a.e.straight.over = 10_000; b.e.wanted.value = false; until("Guest is off") { b.e.online.value == Online.OFF }
+        val g = a.send(b.id, 1); a.quiet()
+        a.e.attic.begin(cloud, code); assertTrue(a.e.attic.save(cloud))
+        assertTrue("it is not offered", a.e.space.ready(cloud, true).isEmpty())
+        val r = a.e.space.clear(cloud, listOf(a.row(g).id))
+        assertEquals("nor does it go when it is chosen", listOf(a.row(g).id), r.kept); assertTrue(a.here(g))
+        assertEquals(0L, a.e.media.free(listOf(a.row(g)))); assertTrue(a.here(g))
+    }
+
     /** "Free up space" and "off this phone" used to be undone by the next connection: files of the last month came back by themselves. */
     @Test fun whatWasTakenOffDoesNotComeBackByItself() = runBlocking {
         val a = person("Host", "host"); val b = person("Guest", "guest"); befriend(a, b)
