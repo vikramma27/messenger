@@ -109,9 +109,11 @@ internal object Tunes {
         try {
             (r.openInputStream(from) ?: throw IOException("not readable")).use { i -> (r.openOutputStream(to) ?: throw IOException("not writable")).use { i.copyTo(it, 1 shl 16) } }
             r.update(to, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
-        } catch (x: Exception) { runCatching { r.delete(to, null, null) }; throw x }
+        } catch (x: Exception) { runCatching { r.delete(to, null, null) }; throw torn(x) }
         return to
     }
+    /** What breaks while a sound is copied is a trouble of the file or of this phone: no network has a part in it. */
+    private fun torn(x: Exception) = if (x is IOException && Trouble.of(x) == Trouble.NETWORK) FileNotFoundException(x.message) else x
 
     /**
      * Android 8 and 9, with the right to files: a file in the folder of the sounds, and a line in Android's list. It gets its name only when it is
@@ -125,7 +127,7 @@ internal object Tunes {
         val half = File(folder, ".half-a-sound"); var fresh: File? = null
         try {
             try { (r.openInputStream(from) ?: throw IOException("not readable")).use { i -> half.outputStream().use { o -> i.copyTo(o, 1 shl 16); o.fd.sync() } } }
-            catch (x: IOException) { throw if (Trouble.of(x) == Trouble.NETWORK) FileNotFoundException(x.message) else x } // no network has a part in this
+            catch (x: IOException) { throw torn(x) }
             val what by lazy { mark(half) }
             val there = folder.listFiles().orEmpty().find { it.isFile && it != half && it.length() == half.length() && mark(it).contentEquals(what) }
             val file = there ?: free(folder, called(name, type)).also { if (!half.renameTo(it)) throw IOException(NO_PLACE); fresh = it }

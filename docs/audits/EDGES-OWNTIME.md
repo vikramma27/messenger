@@ -55,6 +55,7 @@ Area: choosing a day and a time, sliders, marks, menus, short notices, the list 
 | Access refused once, refused for good, given later in the settings | A sentence with "Ask again"; a sentence with "Open settings"; back from there the row is there again. The sound stays what it was | NEW | OldSoundsTest.whoSaysNoIsToldWhatIsMissing |
 | Access taken away again after the choice | A call rings with the voice of the app, the choice stays | RIGHT | OldSoundsTest.aFileOfOnesOwnRingsForACall |
 | Android 8 and 9: the same file chosen twice; another file of the same name | It lies there once; the other gets a number | NEW | OldSoundsTest.theSameSoundLiesThereOnlyOnce |
+| Android 10 and newer: the copy breaks off | wrong: it said "No connection to the service"; repaired: nothing stays behind, and it is said that the file cannot be read | NEW | TunesTest.aTornFileOfOnesOwn |
 | Android 8 and 9: the copy breaks off | Nothing stays behind, and it is said that the file cannot be read | NEW | OldSoundsTest.halfASoundIsTakenAway |
 | Android 8 and 9: a name without an ending, with signs no folder takes, or very long | A name the phone can keep, with an ending that stands for a sound | NEW | OldSoundsTest.namesThatAPhoneCanKeep |
 
