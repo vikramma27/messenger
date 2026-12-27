@@ -140,7 +140,8 @@ private fun LinkPage(onClose: () -> Unit) {
     val c = code; val n = who
     Dyed(me?.id.orEmpty()) { Column(Modifier.fillMaxSize()) {
         TopBar("Link a device", { if (!busy) stop() }, soft = false)
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).safeBottom(), horizontalAlignment = Alignment.CenterHorizontally) {
+        val at = rememberScrollState(); val asks = n != null && c != null // the answer stands fast below, whatever the phone and the letters
+        Column(Modifier.weight(1f).fades(at).verticalScroll(at).then(if (asks) Modifier else Modifier.safeBottom()), horizontalAlignment = Alignment.CenterHorizontally) {
             HungTag({ swing.value }, { turned.value }, back = {
                 Column(Modifier.fillMaxWidth().heightIn(min = 132.dp).padding(top = 4.dp), Arrangement.spacedBy(12.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
                     if (n != null) { Say("Does “${n.name}” show the same digits?", Type.titleSmall, align = TextAlign.Center); Whole(n.check.chunked(3).joinToString(" "), Type.number, color = Ui.c.text) }
@@ -158,15 +159,17 @@ private fun LinkPage(onClose: () -> Unit) {
                 if (n != null && c != null) {
                     Say("If the digits differ, somebody else read your code. Tap “Stop”.", Type.bodySmall, color = Ui.c.text2, align = TextAlign.Center)
                     Card(out = 0.dp) { Toggle("Copy my chats", "Chats appear on the new device at once. Photos and files follow in the background while this phone is online.", history, enabled = !busy) { history = it } }
-                    if (busy) Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { Spinner(); Say("Copying. Keep both apps open.", Type.body) }
-                    else Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
-                        Button("Stop", Modifier.weight(1f), Btn.TONAL) { stop() }
-                        Button("They match", Modifier.weight(1f)) { busy = true; a.run({ a.say(if (history) "“${n.name}” is linked. Keep this phone online while it gets the photos and files." else "“${n.name}” is linked"); me?.let { nav.met = Met(it.id, n.check, it.name, n.name, it.picture) }; onClose() }) { try { engine.account.admit(c, n, history) } finally { busy = false } } }
-                    }
                 } else if (bad == null) {
                     Say("On the new device, open the app, choose “Link to my other phone” and point its camera at this code.", Type.body, align = TextAlign.Center)
                     Say("Show it to nobody. It works once, for five minutes.", Type.bodySmall, color = Ui.c.text2, align = TextAlign.Center)
                 }
+            }
+        }
+        if (n != null && c != null) Row(Modifier.widthIn(max = 480.dp).fillMaxWidth().align(Alignment.CenterHorizontally).padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 12.dp).safeBottom().heightIn(min = 56.dp), Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+            if (busy) { Spinner(); Say("Copying. Keep both apps open.", Type.body) }
+            else {
+                Button("Stop", Modifier.weight(1f), Btn.TONAL) { stop() }
+                Button("They match", Modifier.weight(1f)) { busy = true; a.run({ a.say(if (history) "“${n.name}” is linked. Keep this phone online while it gets the photos and files." else "“${n.name}” is linked"); me?.let { nav.met = Met(it.id, n.check, it.name, n.name, it.picture) }; onClose() }) { try { engine.account.admit(c, n, history) } finally { busy = false } } }
             }
         }
     } }
@@ -255,9 +258,10 @@ private fun KeyBlock(key: String) {
     val still = Ui.still; val done = remember(key) { androidx.compose.animation.core.Animatable(if (still) 1f else 0f) }
     LaunchedEffect(done) { if (done.value < 1f) done.animateTo(1f, androidx.compose.animation.core.tween(760, 120, androidx.compose.animation.core.LinearEasing)) }
     Column(Modifier.fillMaxWidth().clip(Shape.l).background(Ui.c.surface2).sewn(Ui.dye.solid, 24.dp, fresh = true, done = false).padding(vertical = 22.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
-        key.chunked(5).chunked(3).forEachIndexed { y, row ->
+        val across = if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.25f) 2 else 3 // three large groups would each shrink by itself, to different sizes
+        key.chunked(5).chunked(across).forEachIndexed { y, row ->
             Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp).clearAndSetSemantics { text = androidx.compose.ui.text.AnnotatedString(row.joinToString("  ")) }) {
-                row.forEachIndexed { x, it -> Box(Modifier.weight(1f).padding(horizontal = 4.dp).graphicsLayer { val t = (done.value * 7f - (y * 3 + x)).coerceIn(0f, 1f); alpha = t; translationY = 8.dp.toPx() * (1f - t) * (1f - t) }, Alignment.Center) { Whole(it, Type.title.copy(letterSpacing = 1.5.sp), color = Ui.c.text, least = 0.4f) } }
+                row.forEachIndexed { x, it -> Box(Modifier.weight(1f).padding(horizontal = 4.dp).graphicsLayer { val t = (done.value * 7f - (y * across + x)).coerceIn(0f, 1f); alpha = t; translationY = 8.dp.toPx() * (1f - t) * (1f - t) }, Alignment.Center) { Whole(it, Type.title.copy(letterSpacing = 1.5.sp), color = Ui.c.text, least = 0.4f) } }
             }
         }
     }
@@ -276,11 +280,12 @@ private fun NewKeyPage(onClose: () -> Unit, onDone: () -> Unit) {
     var typed by remember { mutableStateOf("") }
     Private()
     BackHandler { if (check) check = false else onClose() }
+    val tight = with(androidx.compose.ui.platform.LocalDensity.current) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp() } < 640.dp // there the way on would lie below the edge
     Column(Modifier.fillMaxSize().imePadding()) { // around the part that moves: inside it, the part behind the keyboard would count as in sight
         TopBar(if (check) "Check the key" else "Your recovery key", { if (check) check = false else onClose() })
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).oneColumn().padding(20.dp).safeBottom(), Arrangement.spacedBy(16.dp)) {
             if (!check) {
-                BareSign(Bare.SPOOL, Modifier.fillMaxWidth().height(120.dp)) // the same spool that stands for a backup while one is brought back
+                BareSign(Bare.SPOOL, Modifier.fillMaxWidth().height(if (tight) 64.dp else 120.dp)) // the same spool that stands for a backup while one is brought back
                 Say("Write this down and keep it away from this phone. It is the only thing that opens a backup. Nobody can give it to you again.", Type.body, color = Ui.c.text2)
                 KeyBlock(key)
                 Button("Copy", kind = Btn.TONAL, icon = R.drawable.ic_content_copy) { copy(c, spaced(key), true) }

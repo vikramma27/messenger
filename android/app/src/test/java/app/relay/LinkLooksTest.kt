@@ -3,6 +3,7 @@ package app.relay
 import android.app.KeyguardManager
 import android.graphics.BitmapFactory
 import android.hardware.biometrics.BiometricManager
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
 import app.relay.core.Accounts
@@ -19,6 +20,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -55,6 +57,12 @@ class LinkLooksTest {
         return readQr(RGBLuminanceSource(b.width, b.height, px)) ?: throw AssertionError("the code in $picture cannot be read")
     }
 
+    /** What one has to press is in sight without scrolling. */
+    private fun inSight(words: String) {
+        val n = rule.see(words).fetchSemanticsNode(); val page = rule.onRoot().fetchSemanticsNode().size
+        assertTrue("$words is whole: ${n.boundsInRoot} of ${n.size} on $page", n.boundsInRoot.height >= n.size.height - 1 && n.boundsInRoot.bottom <= page.height)
+    }
+
     private fun looks(name: String) {
         rule.runOnUiThread { rule.activity.nav!!.go(Page.Devices) }; rule.tap("Link a device"); rule.see("Code for linking a device")
         both("code-$name", "Show it to nobody"); assertEquals(emptyList<String>(), rule.stumbles())
@@ -64,9 +72,9 @@ class LinkLooksTest {
         val code = Accounts.LinkCode.parse(texts[0], BuildConfig.SCHEME)!!
         away.launch { runCatching { fresh.e.account.link(code) { digits = it } } }
         rule.see("show the same digits?"); rule.holds("the new phone has its digits") { digits.isNotEmpty() }
-        rule.see(digits.chunked(3).joinToString(" ")); both("digits-$name", "They match"); assertEquals(emptyList<String>(), rule.stumbles())
+        rule.see(digits.chunked(3).joinToString(" ")); both("digits-$name", "They match"); inSight("Stop"); inSight("They match"); assertEquals(emptyList<String>(), rule.stumbles())
         rule.tap("Stop"); rule.see("This phone")
-        rule.runOnUiThread { rule.activity.nav!!.go(Page.Backup) }; rule.tap("Turn backups on"); both("key-$name", "I have written it down")
+        rule.runOnUiThread { rule.activity.nav!!.go(Page.Backup) }; rule.tap("Turn backups on"); both("key-$name", "I have written it down"); if (name != "large") inSight("I have written it down")
     }
     @Test fun onAUsualPhone() = looks("usual")
     @Test @Config(qualifiers = "w320dp-h568dp-xhdpi") fun onTheSmallestPhone() = looks("small")

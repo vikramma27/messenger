@@ -194,7 +194,7 @@ fun ChatList() {
                     val backups = app.relay.work.Backups.health(s, keyed, System.currentTimeMillis()) // stays until the first file exists; back when they stop
                     if (backups != null && open.any { it.last?.kind == MessageKind.TEXT }) item("key") { backupTrouble(backups, app.relay.work.Backups.last(s), s.atticPlace).let { (t, b) -> Nudge(R.drawable.ic_key, t, b) { nav.go(Page.Backup) } } }
                     else if (!keyed && !s.backupNoted && open.any { it.last?.kind == MessageKind.TEXT }) item("key") {
-                        Nudge(R.drawable.ic_key, "Keep a copy of your chats", "With a copy you go on where you left off on a new phone. Without one, nobody can bring your chats back.", { a.run { engine.save { it.copy(backupNoted = true) } } }) { nav.go(Page.Backup) }
+                        Nudge(R.drawable.ic_key, "Keep a copy of your chats", "Without one, nobody can bring them back on a new phone.", { a.run { engine.save { it.copy(backupNoted = true) } } }) { nav.go(Page.Backup) }
                     }
                     if (s.missedLocked && !access.first.fullScreen) item("screen") {
                         Nudge(R.drawable.ic_call, "You missed a call on the lock screen", "Allow full-screen calls, so your phone can show them.", { a.run { engine.save { it.copy(missedLocked = false) } } }) { access.first.askFullScreen() }
