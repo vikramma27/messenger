@@ -111,12 +111,13 @@ fun ReelPage(id: String) {
     }) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val half = maxWidth > 700.dp || lying
-            val low = !half && r.video && maxHeight < 560.dp // a small phone: picture, thread and the keys stand on one page
+            val low = !half && r.video && maxHeight < 740.dp // a phone: picture, thread and all keys stand on one page
             val sewn = low && o != null && trouble == null && o.loud.people.size in 1..4 // there the thread is the lower seam of the picture, and the faces sit on it
+            val big = LocalDensity.current.fontScale > 1.3f // the times and the keys below need more room then, and the picture gives it
             @Composable fun top(m: Modifier) = Box(m, Alignment.Center) { when {
                 trouble != null -> Column(Modifier.padding(24.dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) { Glyph(R.drawable.ic_error, size = 40.dp, tint = Ui.c.warn); Say(trouble!!, align = TextAlign.Center); if (r.state == RecordingState.GONE) Button("Take it off the list", Modifier.widthIn(max = 420.dp), Btn.OUTLINE) { nav.back(); a.run { graph.tape.delete(r) } } }
                 o == null -> Spinner(40.dp)
-                sewn -> Seamed(o, (this@BoxWithConstraints.maxHeight * 0.4f).coerceAtLeast(150.dp)) { large = true }
+                sewn -> Seamed(o, if (big) (this@BoxWithConstraints.maxHeight * 0.3f).coerceAtLeast(120.dp) else (this@BoxWithConstraints.maxHeight * 0.4f).coerceAtLeast(150.dp)) { large = true }
                 r.video -> Box(Modifier.padding(horizontal = 16.dp).heightIn(max = if (half) this@BoxWithConstraints.maxHeight * 0.8f else if (low) (this@BoxWithConstraints.maxHeight * 0.26f).coerceAtLeast(120.dp) else (this@BoxWithConstraints.maxHeight * 0.38f).coerceAtLeast(150.dp)).clip(Shape.xs).background(Color.Black), Alignment.Center) { // a rounder corner cuts the names in the film
                     Film(o.play, Modifier.aspectRatio(o.play.aspect.coerceIn(0.4f, 3f)))
                     Box(Modifier.align(Alignment.BottomEnd).padding(6.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.45f))) { PlayGlyph(Drawn.FULL, "Large picture", false) { large = true } }
@@ -236,7 +237,7 @@ private fun Listen.Open.loudness(i: Int, t: Long): Float {
     return v(s) + (v(s + 1) - v(s)) * u
 }
 
-/** On a small phone the thread of the call is the lower seam of its picture: it runs along the edge, and the faces sit on it, to the left and the right of the needle. Whoever speaks is larger, with a ring. */
+/** On a phone the thread of the call is the lower seam of its picture: it runs along the edge, and the faces sit on it, to the left and the right of the needle. Whoever speaks is larger, with a ring. */
 @Composable
 private fun Seamed(o: Listen.Open, most: Dp, onLarge: () -> Unit) {
     val a = LocalActs.current; val people = o.loud.people; val time = rememberTime(o.play); val dyes = dyesOf(o.loud); val me by a.engine.me.collectAsStateWithLifecycle(); val ground = Ui.c.bg

@@ -337,7 +337,7 @@ private fun Credit(modifier: Modifier, most: Dp? = null) {
 
 @Composable
 private fun Steps(s: Sight, modifier: Modifier, gap: Dp = 8.dp, few: Boolean = false, onHere: (() -> Unit)?) = Column(modifier, Arrangement.spacedBy(gap)) {
-    @Composable fun b(icon: Int, label: String, go: () -> Unit) = Box(Modifier.clip(Shape.full).background(Ui.c.surface)) { IconBtn(icon, label, onClick = go) }
+    @Composable fun b(icon: Int, label: String, go: () -> Unit) = Box(Modifier.clip(Shape.full).background(Ui.c.surface).border(1.dp, if (Ui.c.dark) Ui.c.lineStrong else Ui.c.line, Shape.full)) { IconBtn(icon, label, onClick = go) } // on the dark map they need an edge
     if (onHere != null) b(R.drawable.ic_navigation, "Where I am", onHere)
     if (few) return@Column // over the keyboard there is room for one
     b(R.drawable.ic_add, "Closer") { s.zoom = (s.zoom + 1).coerceAtMost(19f) }

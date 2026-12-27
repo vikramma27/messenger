@@ -372,7 +372,7 @@ private fun Choices(said: List<String>, signs: Int, close: Boolean, content: @Co
             return n }
         generateSequence(minOf(letters, 1.2f)) { it - 0.05f }.takeWhile { it > 0.6f }.firstOrNull { lines(it) <= 2 } ?: 0.6f
     }
-    CompositionLocalProvider(LocalDensity provides Density(d.density, fit), LocalLetters provides fit) { FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp), Arrangement.spacedBy(1.dp)) { content(Modifier.height((20 * fit).coerceAtLeast(20f).dp + 17.dp)) } }
+    CompositionLocalProvider(LocalDensity provides Density(d.density, fit), LocalLetters provides fit) { FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp), Arrangement.spacedBy(6.dp)) { content(Modifier.height((20 * fit).coerceAtLeast(20f).dp + 17.dp)) } }
 }
 
 /** How the photos go, and how much that is. Until it is known its room is kept: a button beside it that jumps aside would be missed by the finger. */
