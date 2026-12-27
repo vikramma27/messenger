@@ -464,17 +464,17 @@ private fun TalkBar(x: ChatItem, notes: Int, members: List<Contact>, me: String,
     val width = LocalConfiguration.current.screenWidthDp
     var cut by remember(status, width) { mutableStateOf(false) } // then only how many there are, instead of half a word
     TopBar("", { nav.back() }, line = false, actions = {
-        Row(Modifier.weight(1000f).clip(Shape.m).clickable(onClickLabel = "Chat details") { nav.go(Page.Info(x.chat.id)) }.padding(vertical = if (width < 360) 3.dp else 6.dp), Arrangement.spacedBy(if (width < 360) 8.dp else 10.dp), Alignment.CenterVertically) {
+        Row(Modifier.weight(1000f).clip(Shape.m).clickable(onClickLabel = "Chat details") { nav.go(Page.Info(x.chat.id)) }.heightIn(min = 52.dp).padding(vertical = 2.dp), Arrangement.spacedBy(if (width < 360) 8.dp else 10.dp), Alignment.CenterVertically) {
             if (x.chat.kind == ChatKind.SELF) ClothTile(40.dp) else if (!group) StatusRing(x.chat.id, 40.dp, Modifier.padding(start = 4.dp)) { Avatar(x.chat.id, x.shown, x.avatar, 40.dp, Modifier.shared(Travel.face(x.chat.id), Shape.full)) } // their ring while they have a status
             else Avatar(x.chat.id, x.shown, x.avatar, 40.dp, Modifier.shared(Travel.face(x.chat.id), Shape.full), group = group)
             Column {
-                // A long name gets smaller before it is cut, also with the largest letters; what has no room in one line even then gets a second one, and the bar keeps its height. The lines come closer with the letters.
+                // A long name gets smaller before it is cut, also with the largest letters; what has no room in one line even then gets a second one, and the bar keeps its height. The lines come closer with the letters; two of them are as high as 2.6 letters, for these stand 1.41 high.
                 val tamil = x.shown.any { it in '\u0B80'..'\u0BFF' } // taller letters
-                val high = with(androidx.compose.ui.platform.LocalDensity.current) { maxOf(38.dp, 19.sp.toDp() * 1.25f) } * if (tamil) 1.16f else 1f
+                val high = with(androidx.compose.ui.platform.LocalDensity.current) { maxOf(if (tamil) 45.dp else 41.dp, 19.sp.toDp() * 1.45f) }
                 Text(x.shown, Modifier.heightIn(max = high), style = (if (width < 360) Type.titleSmall else Type.title).forText(x.shown).copy(lineHeight = if (tamil) 1.4.em else 1.2.em), maxLines = 2, overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(with(androidx.compose.ui.platform.LocalDensity.current) { 15.dp.toSp() }.let { if (it.value < 15f) it else 15.sp }, 19.sp, 0.5.sp))
                 Row(verticalAlignment = Alignment.CenterVertically) { // the small strand at the name, in the writer's dye
                     writing.firstOrNull()?.let { StrandMark(it, if (group) dyeOf(it.id).solid else Ui.dye.solid, Modifier.padding(end = 5.dp)) }
-                    Whole(if (cut) status.removeSuffix(" · Encrypted") else status, Type.caption.copy(lineHeight = 1.35.em), color = if (writing.isNotEmpty()) Ui.dye.solid else c.text2, least = 0.5f, onCut = { cut = true }) // "45 notes · only on y…" with large text
+                    Whole(if (cut) status.removeSuffix(" · Encrypted") else status, Type.caption.copy(lineHeight = 1.35.em), color = if (writing.isNotEmpty()) Ui.dye.solid else c.text2, least = if (cut) 0.5f else 0.8f, onCut = { cut = true }) // "45 notes · only on y…" with large text
                 }
             }
         }
