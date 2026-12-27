@@ -8,6 +8,7 @@ import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -82,6 +83,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -330,6 +332,9 @@ fun FourWords(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -
     }
     val calm by remember(stirs) { derivedStateOf { stirs.indices.all { k -> stirs[k].value >= When.ends(words[k].rows.lastOrNull()?.whole == true) } } }
     fun skip() { if (!calm) { skipped?.longValue = t.rev; scope.launch { stirs.forEachIndexed { k, x -> x.snapTo(When.ends(words[k].rows.lastOrNull()?.whole == true).toFloat()) } } } }
+    // While I type, my line comes first: what the others found steps back, and what is no letter loses its outline. An answer brings everything forward for as long as it is shown.
+    val quiet = playing && now.open && calm && (letters().isNotEmpty() || onWay?.cloth == at)
+    val hush = animateFloatAsState(if (quiet) 1f else 0f, if (still) snap() else tween(240), label = "hush")
     // The points are counted when they have arrived.
     val shownPoints by remember(stirs, players) {
         derivedStateOf {
@@ -451,7 +456,7 @@ fun FourWords(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -
                 val table = (LocalLow.current || players.size > 2) && LocalDensity.current.fontScale <= 1.3f
                 Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) { if (keyFirst) header(); FourResult(words, players, names, table, par); if (!keyFirst) header() }
             },
-            seats = if (low && !inCall) null else { { Box(Modifier.onGloballyPositioned { row = it.boundsInRoot() }) { if (crowd && !inCall) Hands(chips, names, shownPoints, { i -> if (i == me) said.word else live[i]?.word.orEmpty() }, finder) else SeatRow(chips, seats.map { it.account }) } } },
+            seats = if (low && !inCall) null else { { Box(Modifier.onGloballyPositioned { row = it.boundsInRoot() }) { if (crowd && !inCall) Hands(chips, names, shownPoints, { i -> if (i == me) said.word else live[i]?.word.orEmpty() }, finder, me, quiet) { hush.value } else SeatRow(chips, seats.map { it.account }) } } },
             square = false,
             stacked = true, // the loom is higher than wide: beside a column of keys an upright tablet left a third of its room empty
             closing = true,
@@ -474,7 +479,7 @@ fun FourWords(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -
                 if (stands > 0f) Box(Modifier.fillMaxSize().graphicsLayer { alpha = stands }) { Board(
                     words, hand, at, if (playing && now.open) letters() else null, onWay?.takeIf { d -> d.cloth == at && now.open && now.rows.none { it.by == me && it.word == d.word } }, if (other in typists) other else -1, live[other], me.coerceAtLeast(0), names, tries, par, players.size, stirs, { shake.value }, { row }, finder,
                     playing, asking == 0 && playing, lampOk && hand == at, !busy, typists.filter { live[it]?.word?.isNotEmpty() == true }.map { nameAt(names, it) }, { take(it) }, { skip() }, { fingers.enter() }, { asked = it },
-                    low, if (inCall) null else { { SmallPoints(players.indices.map { shownPoints.getOrElse(it) { 0 } }, names, { i -> if (!crowd || i == me) "" else live[i]?.word.orEmpty() }, finder, { if (players[it].flag("out")) ", left" else if (players[it].flag("done") && !over) ", stopped" else "" }, Modifier.onGloballyPositioned { row = it.boundsInRoot() }) } },
+                    low, if (inCall) null else { { SmallPoints(players.indices.map { shownPoints.getOrElse(it) { 0 } }, names, { i -> if (!crowd || i == me) "" else live[i]?.word.orEmpty() }, finder, { if (players[it].flag("out")) ", left" else if (players[it].flag("done") && !over) ", stopped" else "" }, Modifier.onGloballyPositioned { row = it.boundsInRoot() }) } }, { hush.value },
                 ) }
             },
         ) } }
@@ -690,7 +695,7 @@ private class Pass(val from: Int, val to: Int, val fresh: Boolean)
 private fun Board(
     words: List<Cloth4>, hand: Int, at: Int, typed: String?, onWay: Draft?, other: Int, draft: Draft?, me: Int, names: List<String>, tries: Int, par: Int, people: Int, stirs: List<Animatable<Float, AnimationVector1D>>,
     shake: () -> Float, seats: () -> Rect, finder: (Int) -> Dye, playing: Boolean, keys: Boolean, lampOk: Boolean, ready: Boolean, typing: List<String>, take: (Int) -> Unit, skip: () -> Unit, enter: () -> Unit, ask: (Int) -> Unit,
-    low: Boolean = false, points: (@Composable () -> Unit)? = null,
+    low: Boolean = false, points: (@Composable () -> Unit)? = null, hush: () -> Float = { 0f },
 ) {
     val c = Ui.c
     val d = LocalDensity.current
@@ -738,7 +743,7 @@ private fun Board(
 
         val busyHand = !draft?.word.isNullOrEmpty()
         val breath = rememberBreath(busyHand && !still)
-        Weaving(words, hand, at, typed, onWay, sent, own, their, other, draft, me, people, tries, par, stirs, shake, { pass }, { if (pass.to != hand && !still) 0f else passing.value }, { step.value }, { seats().translate(-where.x, -where.y) }, finder, breath, g)
+        Weaving(words, hand, at, typed, onWay, sent, own, their, other, draft, me, people, tries, par, stirs, shake, { pass }, { if (pass.to != hand && !still) 0f else passing.value }, { step.value }, { seats().translate(-where.x, -where.y) }, finder, breath, g, hush)
 
         // What a finger and a screen reader reach: the loom, the four cloths of the way, and the two small keys.
         val taken by rememberUpdatedState(take)
@@ -764,7 +769,11 @@ private fun Board(
             })
         }
         @Composable fun small(modifier: Modifier, label: String, spoken: String, icon: (DrawScope.(Color) -> Unit)?, press: () -> Unit) = Column(
-            modifier.fillMaxWidth().clip(Shape.s).background(c.surface.copy(alpha = 0.92f)).border(1.dp, c.line, Shape.s)
+            modifier.fillMaxWidth().clip(Shape.s).drawBehind { // a frame only while they are what comes next: not while a word is being typed
+                val k = 1f - hush(); if (k <= 0f) return@drawBehind
+                val e = 0.5f.dp.toPx(); val round = CornerRadius(12.dp.toPx())
+                drawRoundRect(c.surface.copy(alpha = 0.92f * k), cornerRadius = round); drawRoundRect(c.line.copy(alpha = k), Offset(e, e), Size(this.size.width - 2 * e, this.size.height - 2 * e), round, style = Stroke(2 * e))
+            }
                 .clickable(enabled = ready, role = Role.Button, onClick = press).padding(horizontal = 3.dp).semantics(mergeDescendants = true) { contentDescription = spoken },
             Arrangement.spacedBy(1.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
         ) {
@@ -803,7 +812,7 @@ private fun handsHigh(n: Int, wide: Dp): Dp { val cols = abreast(n, wide); val l
  * their dye. My own is among them: it is what the others see of me.
  */
 @Composable
-private fun Hands(people: List<SeatChip>, names: List<String>, points: List<Int>, letters: (Int) -> String, finder: (Int) -> Dye) = BoxWithConstraints(Modifier.fillMaxWidth().testTag("hands")) {
+private fun Hands(people: List<SeatChip>, names: List<String>, points: List<Int>, letters: (Int) -> String, finder: (Int) -> Dye, me: Int, quiet: Boolean, hush: () -> Float) = BoxWithConstraints(Modifier.fillMaxWidth().testTag("hands")) {
     val c = Ui.c
     val cols = abreast(people.size, maxWidth)
     val style = handStyle(); val probe = digitsOf(20.dp); val digits = with(LocalDensity.current) { style.fontSize.toDp() } * (0.78f * maxOf(2, points.maxOfOrNull { "$it".length } ?: 0) * probe.step / probe.high) + 1.dp
@@ -812,19 +821,23 @@ private fun Hands(people: List<SeatChip>, names: List<String>, points: List<Int>
         people.chunked(cols).forEach { line ->
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
                 line.forEach { p ->
-                    val word = letters(p.seat); val dye = finder(p.seat); val away = isAway(p.seat)
+                    val word = letters(p.seat); val dye = finder(p.seat); val away = isAway(p.seat); val back = quiet && p.seat != me; val edge = if (word.isNotEmpty()) dye.solid else c.line
                     Column(
-                        Modifier.weight(1f).graphicsLayer { alpha = if (away) 0.5f else 1f }.clip(Shape.s).background(c.surface).border(1.dp, if (word.isNotEmpty()) dye.solid else c.line, Shape.s).padding(horizontal = 6.dp, vertical = 4.dp)
+                        Modifier.weight(1f).graphicsLayer { alpha = if (away) 0.5f else 1f }.clip(Shape.s).drawBehind {
+                            val k = if (p.seat == me) 1f else 1f - hush(); if (k <= 0f) return@drawBehind
+                            val e = 0.5f.dp.toPx(); val round = CornerRadius(12.dp.toPx())
+                            drawRoundRect(c.surface.copy(alpha = k), cornerRadius = round); drawRoundRect(edge.copy(alpha = k), Offset(e, e), Size(size.width - 2 * e, size.height - 2 * e), round, style = Stroke(2 * e))
+                        }.padding(horizontal = 6.dp, vertical = 4.dp)
                             .clearAndSetSemantics { contentDescription = "${p.name}, ${shapeNames.getOrElse(p.seat) { "" }}, ${p.note}" + if (word.isNotEmpty()) ", typing ${word.uppercase().toList().joinToString(" ")}" else "" },
                         Arrangement.spacedBy(3.dp),
                     ) {
                         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) {
                             Mark(p.seat, 12.dp)
-                            Text(p.name, Modifier.weight(1f), c.text, style = called.forText(p.name), maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+                            Text(p.name, Modifier.weight(1f), if (back) c.text2 else c.text, style = called.forText(p.name), maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
                             val now = Points(points.getOrElse(p.seat) { 0 }, 0, Stuff.LETTER)
                             ScoreNumber(now, tallyOf(p.seat, now, dye.solid), dye.solid, with(LocalDensity.current) { style.fontSize.toDp() } * 0.78f)
                         }
-                        BoxWithConstraints { Spelling(word, minOf((maxWidth - 8.dp) / FIVE, HAND_TILE), dye) }
+                        BoxWithConstraints { Spelling(word, minOf((maxWidth - 8.dp) / FIVE, HAND_TILE), dye, back) }
                     }
                 }
                 repeat(cols - line.size) { Spacer(Modifier.weight(1f)) }
@@ -835,13 +848,13 @@ private fun Hands(people: List<SeatChip>, names: List<String>, points: List<Int>
 
 /** Five small places with the letters somebody is typing, edged with their dye; the place for the next one shows where they are. */
 @Composable
-private fun Spelling(word: String, side: Dp, dye: Dye) = Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+private fun Spelling(word: String, side: Dp, dye: Dye, back: Boolean = false) = Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
     val c = Ui.c
     val px = with(LocalDensity.current) { (side * 0.66f).toSp() } // as large as its place, whatever the size of text
     for (j in 0 until FIVE) {
         val ch = word.getOrNull(j)
-        Box(Modifier.size(side).clip(RoundedCornerShape(4.dp)).background(if (ch != null) dye.tint else Color.Transparent).border(if (ch != null) 1.4.dp else 1.dp, if (ch != null || word.isNotEmpty() && j == word.length) dye.solid else c.line, RoundedCornerShape(4.dp)), Alignment.Center) {
-            if (ch != null) Say(ch.uppercase(), Type.label.copy(fontSize = px, lineHeight = TextUnit.Unspecified), color = c.text, lines = 1)
+        Box(Modifier.size(side).clip(RoundedCornerShape(4.dp)).background(if (ch != null) dye.tint else Color.Transparent).border(if (ch != null) 1.4.dp else 1.dp, if (back) Color.Transparent else if (ch != null || word.isNotEmpty() && j == word.length) dye.solid else c.line, RoundedCornerShape(4.dp)), Alignment.Center) {
+            if (ch != null) Say(ch.uppercase(), Type.label.copy(fontSize = px, lineHeight = TextUnit.Unspecified), color = if (back) c.text2 else c.text, lines = 1)
         }
     }
 }
@@ -880,7 +893,7 @@ private fun Place(r: Rect, modifier: Modifier = Modifier, inside: @Composable ()
 @Composable
 private fun Weaving(
     words: List<Cloth4>, hand: Int, at: Int, typed: String?, onWay: Draft?, sent: Int, own: Int, their: Int, other: Int, draft: Draft?, me: Int, people: Int, tries: Int, par: Int, stirs: List<Animatable<Float, AnimationVector1D>>,
-    shake: () -> Float, pass: () -> Pass, passing: () -> Float, step: () -> Float, seats: () -> Rect, finder: (Int) -> Dye, breath: () -> Float, g: FourGeo,
+    shake: () -> Float, pass: () -> Pass, passing: () -> Float, step: () -> Float, seats: () -> Rect, finder: (Int) -> Dye, breath: () -> Float, g: FourGeo, hush: () -> Float,
 ) {
     val c = Ui.c
     val measurer = rememberTextMeasurer(128)
@@ -903,36 +916,37 @@ private fun Weaving(
         /** A word no wider than [room]. */
         fun DrawScope.fitted(s: String, mid: Offset, px: Float, room: Float, color: Color) { val l = word(s, px).size.width; write(s, mid, if (l > room) px * room / l else px, color) }
 
-        /** A letter that is what [mark] says, found by whoever [by] is, on a square of the side [u]. */
-        fun DrawScope.woven(tl: Offset, u: Float, corner: CornerRadius, mark: Char, ch: Char?, by: Int, lamp: Boolean, turn: Float = 0f) {
+        /** A letter that is what [mark] says, found by whoever [by] is, on a square of the side [u]. [soft] up to 1: it steps back to about 60 % and has no outline; its letter stays as easy to read. */
+        fun DrawScope.woven(tl: Offset, u: Float, corner: CornerRadius, mark: Char, ch: Char?, by: Int, lamp: Boolean, turn: Float = 0f, soft: Float = 0f) {
             val dy = finder(by); val s = Size(u, u); val mid = tl + Offset(u / 2, u / 2)
             when (mark) {
                 'g' -> {
-                    drawRoundRect(dy.solid, tl, s, corner)
-                    if (u > 14.dp.toPx()) texture(tl, s, corner, 'g', dy.onSolid.copy(alpha = 0.14f))
-                    if (lamp || by == LAMP) flame(Offset(tl.x + u * 0.8f, tl.y + u * 0.2f), u * 0.1f, dy.onSolid) else drawCircle(dy.onSolid, u * 0.065f, Offset(tl.x + u * 0.82f, tl.y + u * 0.18f))
-                    if (ch != null) write(ch.uppercase(), mid, u * 0.5f, dy.onSolid)
+                    val on = lerp(dy.onSolid, c.text, soft)
+                    drawRoundRect(lerp(dy.solid, c.bg, 0.4f * soft), tl, s, corner)
+                    if (u > 14.dp.toPx()) texture(tl, s, corner, 'g', dy.onSolid.copy(alpha = 0.14f * (1f - soft)))
+                    if (lamp || by == LAMP) flame(Offset(tl.x + u * 0.8f, tl.y + u * 0.2f), u * 0.1f, on) else drawCircle(on, u * 0.065f, Offset(tl.x + u * 0.82f, tl.y + u * 0.18f))
+                    if (ch != null) write(ch.uppercase(), mid, u * 0.5f, on)
                 }
                 'y' -> withTransform({ rotate(turn, Offset(mid.x, tl.y)) }) {
                     drawRoundRect(dy.tint, tl, s, corner)
                     texture(tl, s, corner, 'y', dy.solid.copy(alpha = 0.16f))
                     val b = (u * 0.055f).coerceAtLeast(1.6.dp.toPx())
-                    drawRoundRect(dy.solid, tl + Offset(b / 2, b / 2), Size(u - b, u - b), corner, style = Stroke(b))
+                    if (soft < 1f) drawRoundRect(dy.solid.copy(alpha = 1f - soft), tl + Offset(b / 2, b / 2), Size(u - b, u - b), corner, style = Stroke(b))
                     drawCircle(dy.solid, u * 0.075f, Offset(tl.x + u * 0.80f, tl.y + u * 0.20f), style = Stroke(u * 0.035f))
                     if (ch != null) write(ch.uppercase(), mid, u * 0.5f, c.text)
                 }
-                '-' -> { drawRoundRect(c.surface3, tl, s, corner); if (ch != null) write(ch.uppercase(), mid, u * 0.5f, c.text2) }
+                '-' -> { drawRoundRect(c.surface3.copy(alpha = 1f - 0.4f * soft), tl, s, corner); if (ch != null) write(ch.uppercase(), mid, u * 0.5f, c.text2) }
                 else -> drawRoundRect(c.lineStrong.copy(alpha = 0.6f), tl, s, corner, style = Stroke(hair, pathEffect = dashes))
             }
         }
 
         /** A letter that somebody is typing: on paper, edged with their dye. [next]: the place for the next one. */
-        fun DrawScope.typing(tl: Offset, u: Float, corner: CornerRadius, ch: Char?, dy: Dye, next: Boolean, refused: Boolean = false, lifted: Float = 0f, waits: Boolean = false) {
+        fun DrawScope.typing(tl: Offset, u: Float, corner: CornerRadius, ch: Char?, dy: Dye, next: Boolean, refused: Boolean = false, lifted: Float = 0f, waits: Boolean = false, soft: Float = 0f) {
             val p = tl - Offset(0f, lifted * u * 0.06f)
             if (lifted > 0f) drawRoundRect(Color.Black.copy(alpha = 0.12f), tl + Offset(0f, u * 0.05f), Size(u, u), corner)
             drawRoundRect(if (ch != null) c.surface else c.surface.copy(alpha = if (waits) 0.4f else 0.7f), p, Size(u, u), corner)
             val b = (u * 0.05f).coerceAtLeast(if (ch != null) 1.6.dp.toPx() else hair)
-            drawRoundRect(if (refused) c.danger else if (ch != null || next) dy.solid else if (waits) dy.solid.copy(alpha = 0.55f) else c.lineStrong, p + Offset(b / 2, b / 2), Size(u - b, u - b), corner, style = Stroke(b, pathEffect = if (waits && ch == null && !next) dashes else null))
+            if (soft < 1f) drawRoundRect(if (refused) c.danger else (if (ch != null || next) dy.solid else if (waits) dy.solid.copy(alpha = 0.55f) else c.lineStrong).let { it.copy(alpha = it.alpha * (1f - soft)) }, p + Offset(b / 2, b / 2), Size(u - b, u - b), corner, style = Stroke(b, pathEffect = if (waits && ch == null && !next) dashes else null))
             if (ch != null) write(ch.uppercase(), p + Offset(u / 2, u / 2), u * 0.5f, c.text)
         }
 
@@ -944,6 +958,7 @@ private fun Weaving(
             val lit = w.rows.lastOrNull()
             val whole = lit?.whole == true
             val stirring = ms < When.ends(whole)
+            val quiet = if (n == at) hush() else 0f
             fun strung(from: Float, long: Float) = ((grown - from) / long).coerceIn(0f, 1f)
             val foot = g.y(maxOf(tries, if (n == at && w.open) their + 1 else 0) - 1, roll) + r + 0.18f * r // the threads end below the last letters, also when the other one's stand under the last row
             val under = if (g.rolls) g.end + 0.1f * r else size.height
@@ -970,17 +985,17 @@ private fun Weaving(
 
             fun row(i: Int) {
                 val q = w.rows[i]; val shown = i == last && stirring; val y = g.y(i, roll) + r / 2
-                val dq = finder(q.by)
+                val dq = finder(q.by); val soft = if (q.by == me || shown) 0f else quiet
                 val share = if (shown) out3((ms / Shed.lands(4)).coerceIn(0f, 1f)) else 1f
-                drawLine(dq.solid.copy(alpha = 0.7f), Offset(g.x(0) - 0.2f * r, y), Offset(g.x(0) - 0.2f * r + (g.right - g.x(0) + 0.4f * r) * share, y), 1.6.dp.toPx(), StrokeCap.Round)
+                drawLine(dq.solid.copy(alpha = 0.7f - 0.35f * soft), Offset(g.x(0) - 0.2f * r, y), Offset(g.x(0) - 0.2f * r + (g.right - g.x(0) + 0.4f * r) * share, y), 1.6.dp.toPx(), StrokeCap.Round)
                 val tied = shown && whole && ms > Shed.ROW - 260 // the cord's ends take the places at both sides
-                if (!tied) seatShape(q.by, g.sideOf(i, roll), r * 0.17f, dq.solid)
+                if (!tied) seatShape(q.by, g.sideOf(i, roll), r * 0.17f, lerp(dq.solid, c.bg, 0.4f * soft))
                 val before = if (shown) ms else 1e6f
                 val box = Rect(g.x(0), g.y(i, roll), g.right, g.y(i, roll) + r)
                 if (shown && whole) wholeWord(box, ms, listOf(dq.solid) + warm, c.text, c.bg, true)
                 for (j in 0 until FIVE) {
                     val by = w.owner(i, j)
-                    turning(g.tile(i, j, roll), r, round, before, j, if (shown && whole) leap(ms, j, r) else 0f, { typing(it, r, round, q.char(j), dq, false) }) { woven(it, r, round, q.mark(j), q.char(j), by, q.lamp && j == q.pos, if (shown && q.mark(j) == 'y') swing(ms, j) else 0f) }
+                    turning(g.tile(i, j, roll), r, round, before, j, if (shown && whole) leap(ms, j, r) else 0f, { typing(it, r, round, q.char(j), dq, false) }) { woven(it, r, round, q.mark(j), q.char(j), by, q.lamp && j == q.pos, if (shown && q.mark(j) == 'y') swing(ms, j) else 0f, soft) }
                 }
                 if (shown) {
                     for (j in 0 until FIVE) if (!q.lamp || j == q.pos) sign(q.mark(j), g.tile(i, j, roll), r, ms, j, finder(w.owner(i, j)).solid, c.text, q.lamp || q.find(j) != '-')
@@ -989,7 +1004,7 @@ private fun Weaving(
                     if (k < 1f) shuttle(Offset(g.x(0) - 0.4f * r + (g.right - g.x(0) + 0.8f * r) * k, y), r * 0.5f, dq.solid, c.bg)
                     if (whole) wholeWord(box, ms, listOf(dq.solid) + warm, c.text, c.bg, false)
                 }
-                if (q.points > 0 && !tied && (!shown || ms >= Shed.ROW - 260)) write("+${q.points}", g.pointsOf(i, roll), r * 0.36f, if (c.dark) dq.onCloth else c.text)
+                if (q.points > 0 && !tied && (!shown || ms >= Shed.ROW - 260)) write("+${q.points}", g.pointsOf(i, roll), r * 0.36f, lerp(if (c.dark) dq.onCloth else c.text, c.text2, soft))
             }
             fun near(i: Int) = !g.rolls || i > roll - 1f && i < roll + g.rows
             fun kept(draw: () -> Unit) = if (g.rolls) clipRect(-size.width, g.beam + 0.1f * r, 2 * size.width, under) { draw() } else draw()
@@ -1004,7 +1019,7 @@ private fun Weaving(
                 // Rows nobody has woven yet.
                 if (w.open) for (i in w.rows.size until tries) if (near(i)) {
                     val k = out3(strung(0.42f + i * 0.055f, 0.2f)); if (k <= 0f) continue
-                    for (j in 0 until FIVE) { val o = g.tile(i, j, roll) + Offset(0f, (1f - k) * r * 0.3f); drawRoundRect(c.surface.copy(alpha = 0.55f * k), o, Size(r, r), round); drawRoundRect(c.line.copy(alpha = k), o, Size(r, r), round, style = Stroke(hair, pathEffect = if (i >= par) dashes else null)) }
+                    for (j in 0 until FIVE) { val o = g.tile(i, j, roll) + Offset(0f, (1f - k) * r * 0.3f); drawRoundRect(c.surface.copy(alpha = 0.55f * k), o, Size(r, r), round); drawRoundRect(c.line.copy(alpha = k * (1f - quiet)), o, Size(r, r), round, style = Stroke(hair, pathEffect = if (i >= par) dashes else null)) }
                 }
             }
             if (lit != null && stirring) {
@@ -1028,7 +1043,7 @@ private fun Weaving(
                 }
                 if (their >= 0) {
                     val s = draft?.word.orEmpty(); val o = g.sideOf(their, roll); val dt = finder(other)
-                    for (j in 0 until FIVE) typing(g.tile(their, j, roll), r, round, s.getOrNull(j), dt, s.isNotEmpty() && j == s.length, waits = true)
+                    for (j in 0 until FIVE) typing(g.tile(their, j, roll), r, round, s.getOrNull(j), dt, s.isNotEmpty() && j == s.length, waits = true, soft = quiet)
                     if (s.isNotEmpty()) drawCircle(dt.solid.copy(alpha = 0.14f + 0.2f * breath()), r * 0.3f, o)
                     seatShape(other, o, r * 0.17f, dt.solid.copy(alpha = if (s.isEmpty()) 0.6f else 1f))
                 }

@@ -47,8 +47,10 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
@@ -86,6 +88,7 @@ import kotlinx.serialization.json.put
 // to the lowest free place. Four of one player in a line, across, up or slanting, are tied together by a thread,
 // and the whole frame rings with it. A bead that would let the other finish four is held back once ("Second look");
 // the pull takes one own bead off the bottom.
+// Behind the cords hangs the linen it is woven on, with a loop for every place; a row that is full from post to post becomes cloth.
 // What is drawn is the act the reel is playing, never a newer table: two quick moves are seen one after the other.
 
 private val WOOD_DAY = Color(0xFF8A6446)
@@ -131,6 +134,40 @@ private fun DrawScope.bead(seat: Int, at: Offset, r: Float, color: Color, alpha:
     seatShape(seat, at + Offset(r * 0.1f, r * 0.14f), r * 0.78f, Color.Black.copy(alpha = 0.10f * alpha))
     seatShape(seat, at + Offset(-r * 0.22f, -r * 0.26f), r * 0.42f, Color.White.copy(alpha = 0.20f * alpha))
     drawCircle(Color.White.copy(alpha = 0.55f * alpha), r * 0.13f, at + Offset(-r * 0.34f, -r * 0.38f))
+}
+
+/** How many threads of weft go through one row. */
+private const val PICKS = 10
+
+/**
+ * The cloth of [picks] threads that lie on each other from [foot] upwards, the lowest is number [first]. One dye lies over the other in a slant that turns
+ * back with every row, as in herringbone.
+ */
+private fun DrawScope.weft(g: BeadGeo, foot: Float, first: Int, picks: Int, one: Color, two: Color, linen: Color, strength: Float) {
+    val pick = g.q / PICKS; val wave = g.p / 3.6f; val under = lerp(two, linen, 0.5f); val over = lerp(one, linen, 0.4f); val gap = Color.Black.copy(alpha = 0.10f)
+    for (j in 0 until picks) {
+        val y = foot - (j + 0.5f) * pick; val turn = (first + j).mod(2 * PICKS); val step = if (turn < PICKS) turn else 2 * PICKS - 1 - turn
+        val a = Offset(g.postL, y); val b = Offset(g.postR, y)
+        drawLine(under, a, b, pick * 1.04f, alpha = strength)
+        drawLine(over, a, b, pick * 1.04f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(wave / 2, wave / 2), (step * wave / 5).mod(wave)), alpha = strength)
+        drawLine(gap, a + Offset(0f, pick / 2), b + Offset(0f, pick / 2), pick * 0.16f, alpha = strength)
+    }
+}
+
+/**
+ * A row that is full from post to post: the weft has gone through it. [share]: how much of it is through, [left]: it comes from the left post.
+ * [strength] is less where something else is to be seen first.
+ */
+private fun DrawScope.woven(g: BeadGeo, row: Int, share: Float, left: Boolean, one: Color, two: Color, linen: Color, strength: Float) {
+    if (share <= 0f) return
+    val wide = (g.postR - g.postL) * share
+    val from = if (left) g.postL else g.postR - wide
+    val top = g.y(row) - g.q / 2
+    clipRect(from, top, from + wide, top + g.q) { weft(g, top + g.q, row * PICKS, PICKS, one, two, linen, strength) }
+    if (share < 1f) { // the shuttle that carries it
+        val x = if (left) from + wide else from
+        drawOval(one, Offset(x - 0.2f * g.p, top + g.q / 2 - 0.07f * g.p), Size(0.4f * g.p, 0.14f * g.p)); drawOval(linen, Offset(x - 0.1f * g.p, top + g.q / 2 - 0.025f * g.p), Size(0.2f * g.p, 0.05f * g.p))
+    }
 }
 
 // ---- the timing of one act
@@ -322,6 +359,7 @@ fun Beadfall(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
     val fresh = cells.all { it < 0 } && events.isEmpty() && !over
     val shownTurn = if (reel.playing) (events.firstOrNull { it.seat >= 0 }?.seat ?: turn) else turn
     val wood = if (c.dark) WOOD_NIGHT else WOOD_DAY
+    val linen = if (c.dark) c.surface2 else c.surface
     val pathCache = remember { Array(cols) { Path() } }
     val tiePath = remember { Path() }
     val tieWhole = remember { Path() }
@@ -356,11 +394,16 @@ fun Beadfall(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                 val g = BeadGeo(size, cols, rows)
                 val p = g.p
                 val post = Size(0.24f * p, g.floor - g.rail + 0.9f * p)
-                val glass = Brush.verticalGradient(listOf(c.surface.copy(alpha = if (c.dark) 0.30f else 0.55f), c.surface.copy(alpha = if (c.dark) 0.18f else 0.35f)), g.rail, g.floor)
+                // The linen: a fine weave from post to post, and a loop for the bead on every place.
+                val weft = Path(); val warp = Path(); val fine = p / 9; val foot = g.floor + 0.5f * p
+                var at = g.rail + fine / 2; while (at < foot) { weft.moveTo(g.postL, at); weft.lineTo(g.postR, at); at += fine }
+                at = g.postL + fine / 2; while (at < g.postR) { warp.moveTo(at, g.rail); warp.lineTo(at, foot); at += fine }
+                val weave = c.text2.copy(alpha = if (c.dark) 0.07f else 0.08f); val loop = c.lineStrong.copy(alpha = if (c.dark) 0.75f else 0.62f)
                 val grain = Brush.horizontalGradient(listOf(Color.White.copy(alpha = 0.16f), Color.Transparent, Color.Black.copy(alpha = 0.18f)))
                 onDrawBehind {
-                    // The warp space between the posts: a pane of evening light.
-                    drawRoundRect(glass, Offset(g.postL, g.rail), Size(g.postR - g.postL, g.floor - g.rail + 0.5f * p), CornerRadius(0.3f * p))
+                    drawRect(linen, Offset(g.postL, g.rail), Size(g.postR - g.postL, foot - g.rail))
+                    drawPath(weft, weave, style = Stroke(fine * 0.5f)); drawPath(warp, weave, style = Stroke(fine * 0.4f))
+                    for (k in 0 until cols) for (row in 0 until rows) drawCircle(loop, 0.17f * p, Offset(g.x(k), g.y(row)), style = Stroke(maxOf(0.035f * p, 1.2f.dp.toPx())))
                     // The posts, with their shadows on the wall.
                     for (x in listOf(g.postL - 0.24f * p, g.postR)) {
                         drawRoundRect(Color.Black.copy(alpha = 0.18f), Offset(x + 0.1f * p, g.rail - 0.25f * p + 0.15f * p), post, CornerRadius(0.08f * p))
@@ -399,6 +442,28 @@ fun Beadfall(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                 val lit = if (pulling) pick else if (look >= 0) look else aim
                 if (lit >= 0) drawRoundRect(if (look >= 0 && !pulling) c.danger.copy(alpha = 0.12f) else Color.White.copy(alpha = if (c.dark) 0.08f else 0.35f), Offset(g.x(lit) - 0.46f * p, g.rail + 0.15f * p), Size(0.92f * p, g.floor - g.rail + 0.2f * p), CornerRadius(0.46f * p))
 
+                // Rows that are full are cloth. The one that was closed just now gets its weft when the bead has landed, from the side of whoever closed it;
+                // when a bead is pulled and a row opens, its weft slips out again.
+                val sinking = plan.pullCol >= 0 && ms != REST && ms < plan.sinkAt + 400
+                val glow = if (ms == REST || plan.fourAt < 0) (if (line.isNotEmpty()) 1f else 0f) else span(ms, plan.fourAt + 300, plan.fourAt + 900)
+                val strength = 1f - 0.62f * glow
+                fun full(row: Int, but: Int = -1) = (0 until cols).all { it == but || cells[row * cols + it] >= 0 }
+                val closing = if (plan.dropTo in cells.indices) plan.dropTo / cols else -1
+                val through = if (ms == REST || plan.landAt < 0) 1f else out3(span(ms, plan.landAt, plan.landAt + BOUNCE))
+                // Every cloth begins with a few threads at the foot, from which the rows grow.
+                clipRect(g.postL, g.floor, g.postR, g.floor + 0.42f * p) { weft(g, g.floor + 0.5f * g.q, -PICKS / 2, PICKS / 2, dyes[0], dyes[1], linen, strength) }
+                for (row in 0 until rows) if (full(row)) woven(g, row, if (row == closing) through else 1f, plan.dropSeat == me, dyes[0], dyes[1], linen, strength)
+                if (sinking && plan.pullCol < cols) {
+                    val was = (0 until rows).count { cells[it * cols + plan.pullCol] >= 0 }
+                    if (was < rows && full(was, plan.pullCol)) woven(g, was, 1f - inOut(span(ms, plan.sinkAt, plan.sinkAt + 300)), plan.pullSeat == me, dyes[0], dyes[1], linen, strength)
+                }
+                /** The cloth has reached this place: the bead sits in an eyelet, so that its shape stays plain. */
+                fun inCloth(i: Int): Boolean {
+                    val row = i / cols; if (!full(row)) return false
+                    val share = if (row == closing) through else 1f; val x = (g.x(i % cols) - g.postL) / (g.postR - g.postL)
+                    return if (plan.dropSeat == me) x < share else 1f - x < share
+                }
+
                 // The cords. They ring when a bead lands on them, and all of them, outwards from the line, when four are tied.
                 val landCol = if (plan.dropTo >= 0) plan.dropTo % cols else -1
                 val mid = if (line.isNotEmpty()) line.sumOf { it % cols } / line.size.toFloat() else 0f
@@ -423,9 +488,7 @@ fun Beadfall(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                 }
 
                 // Beads.
-                val sinking = plan.pullCol >= 0 && ms != REST && ms < plan.sinkAt + 400
                 val sink = if (sinking) 1f - out3(span(ms, plan.sinkAt, plan.sinkAt + 300)) else 0f
-                val glow = if (ms == REST || plan.fourAt < 0) (if (line.isNotEmpty()) 1f else 0f) else span(ms, plan.fourAt + 300, plan.fourAt + 900)
                 for (i in cells.indices) {
                     val seat = cells[i]
                     if (seat < 0) continue
@@ -443,8 +506,9 @@ fun Beadfall(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                     }
                     if (k == plan.pullCol && sinking) y -= sink * g.q
                     val inLine = glow > 0f && i in line
+                    if (inCloth(i)) seatShape(seat, Offset(x, y), g.r * 1.15f, linen)
                     if (inLine) drawCircle(dye(seat).copy(alpha = 0.35f * glow), g.r * (1.5f + 0.3f * glow), Offset(x, y))
-                    bead(seat, Offset(x, y), g.r * (if (inLine) 1f + 0.08f * sin(PI.toFloat() * glow) else 1f), dye(seat), if (pulling && k == pick && i / cols == 0) 0.45f else 1f)
+                    bead(seat, Offset(x, y), g.r * (if (inLine) 1f + 0.08f * sin(PI.toFloat() * glow) else 1f), if (inLine) dye(seat) else lerp(dye(seat), linen, 0.5f * glow), if (pulling && k == pick && i / cols == 0) 0.45f else 1f)
                     if (i == last && fall == 0f && line.isEmpty()) knot(Offset(x, y), c.surface, dye(seat), 0.1f * p, ring = 0f)
                 }
                 // The pulled bead slips off the side of its cord.
