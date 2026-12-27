@@ -1765,11 +1765,11 @@ class CallTest {
         a.calls.add(listOf(c.phone.id))
         wait("C rings") { c.call?.stage == Stage.ASKING }
         c.calls.decline()
-        wait("C declined") { a.call!!.seats.any { it.who == c.phone.id && it.place == Place.GONE } }
+        wait("C declined, and both know it") { listOf(a, b).all { x -> x.call!!.seats.any { it.who == c.phone.id && it.place == Place.GONE } } }
         work { a.phone.e.chats.block(b.phone.id, true) }
         wait("over") { a.free() }
         assertFalse(a.studio.mic || a.studio.camera)
-        pass("for them too, at the latest when a third could no longer come", 60) { b.free() } // who declined tells only the one who asked
+        wait("for them too, for they know that nobody comes any more") { b.free() }
     }
 
     /** Blocked in a call of three: only the way to that one closes, nobody rings them again, and the third stays. */

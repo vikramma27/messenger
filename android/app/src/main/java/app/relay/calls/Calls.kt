@@ -595,9 +595,13 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
     private fun apart(c: Call) = if (turn?.username.isNullOrEmpty() && c.extra == null) "These two networks do not let the phones reach each other. Try Wi-Fi on one side."
         else "The phones could not reach each other, even through the relay. Check both connections and try again."
 
+    /** Whoever learns that this person does not come: in a call this one was asked into, everybody in it. Else whoever stays there alone waits as long as it could still have rung here. */
+    private fun waiters(c: Call) = if (c.group) listOf(c.caller) else c.seats.map { it.who }.filter { it == c.caller || it !in barred }
+
     fun decline() {
         val c = now.value?.takeIf { it.stage == Stage.ASKING } ?: return
-        scope.launch { send(c, listOf(c.caller), signal(c, if (c.soft) "busy" else "reject"), sync = true) }
+        val to = waiters(c)
+        scope.launch { send(c, to, signal(c, if (c.soft) "busy" else "reject"), sync = true) }
         end(c, CallEnd.DECLINED, "")
     }
 
@@ -625,7 +629,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
     fun declineWaiting() {
         val w = waiting.value ?: return
         stopWaiting()
-        scope.launch { send(w, listOf(w.caller), signal(w, "busy"), sync = true); record(w, CallEnd.DECLINED, false) }
+        scope.launch { send(w, waiters(w), signal(w, "busy"), sync = true); record(w, CallEnd.DECLINED, false) }
     }
 
     /** Ends the running call and answers the second one. */
