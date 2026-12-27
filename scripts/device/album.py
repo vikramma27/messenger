@@ -3,7 +3,7 @@ The list of pictures is album_list.py; the sheets and the index come from ../alb
 All words of the app that are looked for stand in this file. A feature that cannot be reached is written into missed.json."""
 import glob, json, math, os, shutil, struct, subprocess, tempfile, time, types, wave, zlib
 import emu, e2e, games, new
-from emu import sh, adb, see, tap, write, back, words, find, nodes
+from emu import sh, adb, see, tap, write, back, shot, words, find, nodes
 from e2e import A, B, home, front, hide, maybe, down
 from album_list import BY_NAME, file_name
 
@@ -418,7 +418,13 @@ def chats():
 
     def archive():
         home(A); b = see('Contact', 10, True)[3]; y = (b[1] + b[3]) // 2; w = emu.high() * 1080 // 2340
-        sh(f'input swipe {w * 9 // 10} {y} {w // 20} {y} 250'); time.sleep(2); take('chats-archived', 'Archived', pause=0); maybe('Undo', 2)
+        sh(f'input swipe {w * 9 // 10} {y} {w // 20} {y} 250'); time.sleep(2); take('chats-archived', 'Archived', pause=0)
+        # The page of the archive itself. The notice has the same name as the row that leads there, so it has to be gone; and the chat goes back into the list from there.
+        for _ in range(12):
+            if not find('Undo', exact=True): break
+            time.sleep(1.5)
+        tap('Archived'); time.sleep(1.5); see('Contact', 10); shot('chats-archive-page')
+        b = see('Contact', 10, True)[3]; y = (b[1] + b[3]) // 2; sh(f'input swipe {w * 9 // 10} {y} {w // 20} {y} 250'); time.sleep(2)
     do('chats-archived', archive)
 
 

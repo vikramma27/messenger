@@ -211,7 +211,9 @@ fun ChatList() {
                     if (few && shown.size <= 2) item("more") { Shelf(R.drawable.ic_person_add, "Bring somebody in", note = "A code or a link for one person") { nav.go(Page.Invite()) } }
                     if (shown.isEmpty()) item("empty") {
                         val rows = 48.dp * (if (locked > 0) 1 else 0) + 48.dp * (if (archived > 0) 1 else 0) // of what stands above it already
-                        @Composable fun under(most: Dp) = maxOf(placeHigh(most + rows) - rows, 228.dp)
+                        // A notice at the foot and the button above it cover no word: the page stays above both as long as they are there.
+                        val said by androidx.compose.animation.core.animateDpAsState(if (LocalSaid.current?.note != null) 140.dp else 0.dp, if (Ui.still) androidx.compose.animation.core.snap() else androidx.compose.animation.core.tween(220, easing = Film.glide), label = "notice")
+                        @Composable fun under(most: Dp) = maxOf(placeHigh(most + rows) - rows, 228.dp).let { if (said > 0.dp) maxOf(it - said, minOf(it, 180.dp)) else it }
                         Box(Modifier.fillParentMaxWidth().padding(top = 10.dp).heightIn(min = 360.dp)) {
                             when (filter) {
                                 Filter.All -> if (archived > 0) Empty("All put away", "Your chats are in the archive. A new message brings its chat back here, unless the chat is muted.", Modifier.heightIn(max = under(460.dp)), scene = Bare.SPOOL) else Dyed(a.engine.me.collectAsStateWithLifecycle().value?.id.orEmpty()) { Empty("No threads yet", "Every person you add gets a thread here, in a colour of their own. Send somebody your invitation, or scan theirs.", Modifier.heightIn(max = under(560.dp)), "Invite someone", "Scan an invitation", { nav.go(Page.Scan(Scan.INVITE)) }) { nav.go(Page.Invite()) } }
