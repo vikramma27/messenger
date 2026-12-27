@@ -83,14 +83,24 @@ def _take(by):
         if not shade and not any(by in (x[0] or '') and 'call' in ' '.join(y[0] or '' for y in n).lower() for x in n): sh('cmd statusbar expand-notifications'); shade = True
         time.sleep(.5)
     else: raise AssertionError(f'nothing to answer with: {words()[:30]}')
+CLOTHES = {'Contact': (193, 80, 58), 'Local User': (61, 91, 165)} # what the two wear in front of their pretended cameras
+def _screen():
+    import io
+    return Image.open(io.BytesIO(emu.adb('exec-out', 'screencap -p', raw=True))).convert('RGB')
+def _sees(n, who, seconds=40):
+    """Phone [n] shows [who] on the whole screen, known by the clothes. Over a running picture no words can be read: the time in the call changes every second, and the reader waits for a screen that stands still."""
+    on(n); end = time.time() + seconds
+    while True:
+        x = _screen(); c = x.getpixel((x.width // 5, x.height * 9 // 10))
+        if all(abs(a - b) < 40 for a, b in zip(c, CLOTHES[who])): return x
+        if time.time() > end: shot(f'FAIL-sees-{n}'); raise AssertionError(f'phone {n} does not show {who}: {c} where the clothes are')
+        time.sleep(1)
 def _moves(n, who):
     """The other person is seen there and moves: the middle of the screen is not the same a second later. My own small picture stands at the edge and does not count."""
-    import io
     from PIL import ImageChops, ImageStat
-    _until(n, f'Video of {who}', 40, touch=True) # over a running picture nothing can be read until the buttons are back
-    def middle(): x = Image.open(io.BytesIO(emu.adb('exec-out', 'screencap -p', raw=True))).convert('L'); return x.crop((x.width // 20, x.height // 4, x.width * 6 // 10, x.height * 6 // 10))
-    a = middle(); seen = []
-    for _ in range(8): time.sleep(1); b = middle(); seen.append(round(ImageStat.Stat(ImageChops.difference(a, b)).mean[0], 2)); a = b
+    def middle(x): return x.convert('L').crop((x.width // 20, x.height // 4, x.width * 6 // 10, x.height * 6 // 10))
+    a = middle(_sees(n, who)); seen = []
+    for _ in range(8): time.sleep(1); b = middle(_screen()); seen.append(round(ImageStat.Stat(ImageChops.difference(a, b)).mean[0], 2)); a = b
     print('phone', n, 'sees', who, 'move:', seen, flush=True); assert sum(x > .1 for x in seen) >= 4, f'phone {n}: the picture of {who} stands still: {seen}'
 def old():
     """The newest app on the first phone and an older one on the second: STEPS="two:older51980190964,old". Each calls the other with a picture, and both pictures run."""
@@ -100,10 +110,11 @@ def old():
         on(b); e2e.home(A); on(a); e2e.home(A); tap(who, exact=True); time.sleep(1.5); tap('Video call'); time.sleep(3); spots()
         on(b); _take(by); time.sleep(10)
         _moves(a, who); _moves(b, by); pair(f'two-old-{name}')
-        on(a); bars(); sh('input tap %d %d' % SPOT['End']); time.sleep(4)
+        x = _sees(a, who); sh(f'input tap {x.width // 2} {x.height // 2}; sleep 0.7; input tap %d %d' % SPOT['End']); time.sleep(4)
         for n in (1, 2):
-            on(n); end = time.time() + 20
+            on(n); end = time.time() + 30
             while not (w := words()) or any('Video of ' in x for x in w): assert time.time() < end, f'phone {n}: the call is still there after the end, or nothing can be read: {w}'; time.sleep(1)
+            print('phone', n, 'after the call:', w[:6], flush=True)
 def _until(n, text, seconds, there=True, touch=False):
     """Waits until phone [n] shows [text], or shows it no longer; says how long that took. [touch]: over a running video the buttons are called back for each look."""
     on(n); t = time.time()
