@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
@@ -187,7 +186,7 @@ private fun Line(row: Int, list: List<Hung>, columns: Int, high: Dp, wait: () ->
             val n = one.n; val calm = if (one.broad) 0.4f else 1f // a broad cloth hangs heavier
             Flag(
                 one.kind, one.broad,
-                Modifier.weight(one.wide.toFloat()).padding(top = top(i)).then(if (one.broad) Modifier.heightIn(min = high) else Modifier.height(high)) // the one with a sentence on it grows before a word is cut
+                Modifier.weight(one.wide.toFloat()).padding(top = top(i)).heightIn(min = high) // a cloth grows before a word on it is cut
                     .onGloballyPositioned { onSeen(n, it.boundsInWindow().height > it.size.height * 0.9f) },
                 { out3(part(rise.value * HANG, begins(i), begins(i) + 560f)) },
                 { calm * (leans(rise.value * HANG, begins(i) + 380f, HANG - begins(i) - 380f, i + row, 2.8f) + leans(breeze.value * BREEZE, i * 60f, 700f, i + row, 1.6f)) },
@@ -251,7 +250,7 @@ private fun Flag(kind: String, broad: Boolean, modifier: Modifier, down: () -> F
             Emblem(kind, if (tight) 80.dp else emblem, ink, dye, play)
             Column(Modifier.weight(1f)) {
                 Whole(gameName(kind), Type.headline, color = ink) // a name is never cut: beside the picture it gets smaller
-                Say(about(kind), Type.bodySmall, Modifier.padding(top = 2.dp, bottom = 6.dp), ink, 4)
+                Say(about(kind), Type.bodySmall, Modifier.padding(top = 2.dp, bottom = 6.dp), ink)
                 Say(crowd(kind), Type.caption, color = ink, lines = 1)
             }
         } } else Column(horizontalAlignment = Alignment.CenterHorizontally) {

@@ -607,7 +607,7 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
                 val short = tH < 300f
                 val fanH = if (short) 30f else (tH * 0.16f).coerceIn(44f, 92f)
                 val seatH = fanH + 22f * fs + 4f
-                val aside = if (n <= 3) 10f else 4f // room for the seam round the table
+                val aside = if (n <= 3) 10f else 14f; val face = if (n <= 3) 20f else 14f // room for the seam round the table, and for whole names
                 val seatW = ((W - 2 * aside) / n).coerceAtMost(maxOf(132f, fanH * 2.4f))
                 val curve = if (short || n < 3) 0f else minOf(28f, tH * 0.06f)
                 val seatAt = others.mapIndexed { i, s ->
@@ -847,8 +847,8 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
                                 if (chip != null) Say(chip, Type.meta, Modifier.align(Alignment.BottomStart).clip(Shape.full).background(if (catchMe) c.warn else c.surface).padding(horizontal = 5.dp), if (catchMe) c.onInk else c.text, lines = 1)
                             }
                             Row(Modifier.height((22f * fs).dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                SeatFace(accounts.getOrElse(s) { "" }, Modifier.size(20.dp).then(if (s == restTurn) Modifier.border(2.dp, on, Shape.full) else Modifier), s)
-                                Say(nameAt(names, s) + t.presence(s).let { if (it.isEmpty()) "" else " · $it" }, Type.labelSmall, Modifier.widthIn(max = (seatW - 28f).dp), on, lines = 1)
+                                SeatFace(accounts.getOrElse(s) { "" }, Modifier.size(face.dp).then(if (s == restTurn) Modifier.border(2.dp, on, Shape.full) else Modifier), s)
+                                Whole(nameAt(names, s) + t.presence(s).let { if (it.isEmpty()) "" else " · $it" }, Type.labelSmall, Modifier.widthIn(max = (seatW - face - (if (n <= 3) 8f else 4f)).dp), on, 0.55f)
                             }
                         }
                     }

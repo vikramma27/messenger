@@ -16,6 +16,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -83,7 +84,7 @@ class NineGamesTest {
             val t = shown
             CompositionLocalProvider(LocalHaptics provides false, LocalDrafts provides drafts, LocalHere provides t?.seats?.indices?.toList()) {
                 Column(Modifier.fillMaxSize().background(Ui.c.bg)) {
-                    if (loft) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 24.dp)) { Loft(gameKinds, 2, 172.dp) {} }
+                    if (loft) Column(Modifier.fillMaxSize().testTag("loft").verticalScroll(rememberScrollState()).padding(top = 24.dp)) { Loft(gameKinds, 2, 172.dp) {} }
                     else if (t != null) {
                         TopBar(gameName(t.kind), {})
                         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -179,10 +180,14 @@ class NineGamesTest {
             show(s.t, night, s.typed, s.others)
             val name = s.name + when { suffix.isNotEmpty() -> "-$suffix"; night -> "-dark"; else -> "-light" }
             shot(name); right(name)
+            if (s.t == null) { // a cloth is as high as its words
+                val page = rule.onNodeWithTag("loft").fetchSemanticsNode().boundsInRoot
+                for (n in rule.onAllNodes(hasText(" people", substring = true), useUnmergedTree = true).fetchSemanticsNodes(false)) if (n.positionInRoot.y + n.size.height < page.bottom) assertTrue("$name: ${n.boundsInRoot} of ${n.size}", n.boundsInRoot.height >= n.size.height - 1)
+            }
             if (s.t?.status == "lobby") {
                 if (s.t.you == 0) inSight("Start the game", name)
-                // Six seats in two rows and a page lying down are moved with a finger; everywhere else all who sit here are seen at once.
-                if (suffix !in listOf("large", "lying") && !(suffix == "small" && s.t.maxSeats > 4)) for (i in s.t.seats!!.indices) inSight(names[i], name)
+                // Six seats in two rows on the smallest phone, and the list of the large letters, are moved with a finger; everywhere else all who sit here are seen at once.
+                if (suffix != "large" && !(suffix == "small" && s.t.maxSeats > 4)) for (i in s.t.seats!!.indices) inSight(names[i], name)
             }
         }
     }

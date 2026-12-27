@@ -35,6 +35,7 @@ import app.relay.core.GameInvite
 import app.relay.core.Message
 import app.relay.core.Online
 import app.relay.ui.Skeleton
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import app.relay.ui.Btn
 import app.relay.ui.Button
@@ -71,8 +72,9 @@ fun GameHead(kind: String, line: String) = Dyed(gameDye(kind)) {
     val still = Ui.still
     val scene = remember(kind) { Animatable(if (still) 1f else 0f) }
     LaunchedEffect(kind) { if (scene.value < 1f) scene.animateTo(1f, tween(2300, 420, LinearEasing)) }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).shared("cloth/$kind", Shape.l, bounds = true).casts(Shape.l, Ui.dye).clip(Shape.l).cloth(Ui.dye.cloth).padding(22.dp), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) {
-        Emblem(kind, 104.dp, Ui.dye.onCloth, Ui.dye.cloth) { scene.value }
+    val low = LocalConfiguration.current.screenHeightDp < 480 // lying down: whoever sits at the table is more than the cloth they hang from
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).shared("cloth/$kind", Shape.l, bounds = true).casts(Shape.l, Ui.dye).clip(Shape.l).cloth(Ui.dye.cloth).padding(horizontal = 22.dp, vertical = if (low) 12.dp else 22.dp), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) {
+        Emblem(kind, if (low) 60.dp else 104.dp, Ui.dye.onCloth, Ui.dye.cloth) { scene.value }
         Column(Modifier.weight(1f)) { Say(crowd(kind), Type.label, color = Ui.dye.onCloth); Say(line, Type.body, Modifier.padding(top = 4.dp), Ui.dye.onCloth) }
     }
 }
