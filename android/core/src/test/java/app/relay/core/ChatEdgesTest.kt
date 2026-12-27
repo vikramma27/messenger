@@ -166,6 +166,45 @@ class ChatEdgesTest {
         until("the sender reads Opened") { a.e.dao.files(h).single().opened }
     }
 
+    private val look = byteArrayOf(9, 8, 7)
+    private fun Message?.quoted() = json.decodeFromString(Quote.serializer(), this!!.reply)
+    private suspend fun aPhotoOnce(a: Phone, b: Phone): String {
+        val h = a.e.chats.send(b.id, "", listOf(a.e.media.prepare(FileKind.IMAGE, "image/jpeg", width = 40, height = 30, thumb = look, once = true) { it.write(randomBytes(3000)) }))
+        until("the photo to be seen once is there") { b.e.dao.files(h).size == 1 }
+        return h
+    }
+
+    @Test fun aPhotoToBeSeenOnceLeavesNoSmallPictureAnywhere() = runBlocking {
+        val (a, b) = pair(); val h = aPhotoOnce(a, b)
+        assertNull("not on the way", b.e.dao.files(h).single().thumb); assertNull("not with the sender", a.e.dao.files(h).single().thumb)
+        // An app before 1.2.0 made one and kept it: an answer never takes it along.
+        for (x in listOf(a, b)) x.e.tx { files(h).forEach { update(it.copy(thumb = look)) } }
+        val own = a.e.chats.send(b.id, "look soon", reply = a.e.dao.message(h)); val other = b.e.chats.send(a.id, "later", reply = b.e.dao.message(h))
+        until("both answers are there") { b.e.dao.message(own) != null && a.e.dao.message(other) != null }
+        for (x in listOf(a, b)) for (g in listOf(own, other)) { val q = x.e.dao.message(g).quoted(); assertEquals(h, q.id); assertEquals("what it was is said", FileKind.IMAGE, q.kind); assertEquals("without its picture", "", q.thumb) }
+    }
+
+    @Test fun whatAnOlderAppSendsAlongOfAPhotoToBeSeenOnceIsLeftOut() = runBlocking {
+        val (a, b) = pair(); val h = aPhotoOnce(a, b)
+        a.e.tx { with(a.e) { post(Text("look soon", reply = Quote(h, a.id, "", FileKind.IMAGE, look.b64())), listOf(b.id), chat = b.id) } }
+        until("the answer is there") { b.text(a.id).any { it.body == "look soon" } }
+        assertEquals("", b.text(a.id).single { it.body == "look soon" }.quoted().thumb)
+        val f = FileRef(FileKind.IMAGE, "image/jpeg", 3000, "b", "k", "h", thumb = look.b64())
+        assertNull(f.copy(once = true).row("m").thumb); assertTrue("any other keeps it", f.row("m").thumb.contentEquals(look))
+    }
+
+    @Test fun whatWasKeptOfPhotosToBeSeenOnceIsTakenAwayWithTheUpdate() = runBlocking {
+        val (a, b) = pair(); val h = aPhotoOnce(a, b)
+        val usual = a.e.chats.send(b.id, "", listOf(a.e.media.prepare(FileKind.IMAGE, "image/jpeg", width = 40, height = 30, thumb = look) { it.write(randomBytes(3000)) }))
+        val one = a.e.chats.send(b.id, "about the one", reply = a.e.dao.message(h)); val two = a.e.chats.send(b.id, "about the other", reply = a.e.dao.message(usual))
+        // As version 1.1.0 left it behind.
+        a.e.tx { files(h).forEach { update(it.copy(thumb = look)) }; message(one)!!.let { update(it.copy(reply = json.encodeToString(Quote.serializer(), it.quoted().copy(thumb = look.b64())))) }; dropKv("onceLooks") }
+        a.e.media.sweep()
+        until("taken away") { a.e.dao.files(h).single().thumb == null && a.e.dao.message(one).quoted().thumb.isEmpty() }
+        assertEquals("the words stay", "about the one", a.e.dao.message(one)!!.body); assertEquals(h, a.e.dao.message(one).quoted().id)
+        assertTrue("other photos keep theirs", a.e.dao.message(two).quoted().thumb.unb64().contentEquals(look)); assertTrue(a.e.dao.files(usual).single().thumb.contentEquals(look))
+    }
+
     @Test fun theVoiceThatFollowsIsFoundAlsoFarBackInALongChat() = runBlocking {
         val (a, b) = pair()
         fun voice() = runBlocking { b.e.media.prepare(FileKind.VOICE, "audio/ogg", millis = 3000) { it.write(ByteArray(500)) } }
