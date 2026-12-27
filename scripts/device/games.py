@@ -21,18 +21,32 @@ def word(w):
     at(k['Send the guess']); time.sleep(2.2)
 def scroll(up=True): emu.swipe(540, 1800 if up else 800, 540, 800 if up else 1800); time.sleep(.8)
 def shadesapp():
-    """Shades against the app, opened four times beside a waiting table: once the app was gone right after it."""
-    for k in range(4):
-        play(A)
-        for _ in range(5):
-            if find('Shades'): break
-            scroll()
-        tap('Shades'); time.sleep(1.5); tap('Play against the app'); time.sleep(3); there = words(); fell = emu.ended(A); shot(f'g-shades-open{k}')
-        print('   round', k + 1, there[:14], flush=True)
-        if fell: print('\n'.join('   ! ' + x[:260] for x in fell[:90]), flush=True)
-        assert not fell and (find('Start the game', exact=True) or find('Draw a card', exact=True)), 'Shades does not stand open'
-        if find('Start the game', exact=True): start_game()
-        see('Draw a card', 40); shot(f'g-shades{k}'); print('   it plays', flush=True)
+    """Shades against five players of the app, for two dozen turns: the fullest table. Once the packed app was gone as soon as it was opened."""
+    play(A)
+    for _ in range(5):
+        if find('Shades'): break
+        scroll()
+    tap('Shades'); time.sleep(1.5); tap('Play against the app'); time.sleep(3); there = words(); shot('g-shades-open'); print('   open:', there[:14], flush=True)
+    assert not emu.ended(A) and find('2 of 6 seats are taken'), 'the table does not stand open'
+    for _ in range(4): down('Add a computer player', exact=True); tap('Add a computer player', exact=True); time.sleep(1.5)
+    start_game(); see('Draw pile', 40); time.sleep(4); shot('g-shades-six'); did = {}
+    for i in range(40):
+        w = ' | '.join(words())
+        if 'Play again' in w or emu.ended(A): break
+        c = [x for x in nodes() if ', can be played' in (x[2] or '')]
+        if c and find('Your turn'):
+            b = c[0][3]; sh(f'input tap {b[0] + (b[2] - b[0]) // 4} {(b[1] + b[3]) // 2}'); time.sleep(.9); did['card'] = did.get('card', 0) + 1
+            for _ in range(3):
+                if find('Choose a colour'): shot('g-shades-colours'); at((find('Ink', exact=True) or find('Ink'))[3]); time.sleep(1); did['colour'] = did.get('colour', 0) + 1
+                seat = [x for x in nodes() if (x[2] or '').startswith('Choose ')]
+                if seat: at(seat[0][3]); time.sleep(1); did['seat'] = did.get('seat', 0) + 1
+                g = [x for x in nodes() if ', can be given' in (x[2] or '')]
+                if g: b = g[0][3]; sh(f'input tap {b[0] + (b[2] - b[0]) // 4} {(b[1] + b[3]) // 2}'); time.sleep(1.2)
+        elif find('Draw a card', exact=True) and find('Your turn'): tap('Draw a card', exact=True); time.sleep(1.2); maybe('Pass', 1); did['draw'] = did.get('draw', 0) + 1
+        else: time.sleep(1.5)
+        if i % 5 == 0: shot(f'g-shades-six{i:02}')
+        if sum(did.values()) >= 24: break
+    shot('g-shades-last'); print('   played:', did, words()[:12], flush=True); assert not emu.ended(A) and did.get('card'), 'Shades did not go on'
 def tab():
     """The Play page of both, and what a new table offers."""
     play(A); shot('g-play'); print(words())

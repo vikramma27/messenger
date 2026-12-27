@@ -545,7 +545,7 @@ def status():
     do('status-who-sees', who)
 
     def view():
-        tab('Status', B); time.sleep(3); tap('Local User'); time.sleep(1.5); take('status-view', pause=0.2)
+        tab('Status', B); time.sleep(3); down('Local User'); tap('Local User'); time.sleep(1.5); take('status-view', pause=0.2)
     do('status-view', view)
 
     def seen():
@@ -771,11 +771,11 @@ def assistant():
 
 def settings():
     def top():
-        e2e.myself(A); take('settings-you', 'Starred messages'); press('Settings'); take('settings-home', 'Privacy', 'Notifications')
+        e2e.myself(A); take('settings-you', 'Note to self'); press('Settings'); take('settings-home', 'Privacy', 'Notifications')
     do('settings-you settings-home', top)
 
     def profile():
-        you('Settings'); tap('@local_user'); time.sleep(1.5); take('settings-profile', 'Your name')
+        you('Settings'); tap('@local_user'); time.sleep(1.5); take('settings-profile', 'Your mark')
     do('settings-profile', profile)
 
     def privacy():
