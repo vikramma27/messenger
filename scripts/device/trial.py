@@ -40,6 +40,12 @@ def stuck():
         if l.startswith('"'): now = l.split('"')[1]
         elif ' pc ' in l and not re.search('Jit|Profile|Finalizer|Reference|HeapTask|Signal Catcher|binder|RenderThread|hwui|perfetto|ADB', now): keep.append(now + ': ' + l.split(' pc ')[1][17:190])
     print('\n'.join('   ' + x for x in keep[:420]), flush=True)
+    # The same from the side of Java, with who holds which lock.
+    sh(f'kill -3 {pid[0]}', ok=False); time.sleep(5)
+    said = sh('cat $(ls -t /data/anr/* | head -1)', ok=False); print('-- locks', flush=True)
+    for part in re.split(r'\n\n', said):
+        if part.startswith('"') and re.search('waiting|locked|org.webrtc|app.relay|Blocked', part) and not re.match('"(Jit|Finalizer|Reference|HeapTask|Signal|binder|Render|Profile)', part):
+            print('\n'.join('   ' + l[:200] for l in part.splitlines() if not l.startswith('  |'))[:2600], flush=True)
 
 def one(people, once=True, video=True, real=0, talk=True, seconds=15, soft=False):
     adb('logcat', '-c', ok=False)
@@ -135,5 +141,17 @@ def voice():
             if n == 32: break
             sh(f'am force-stop {B}'); time.sleep(3); sh(f'am start -n {B}{e2e.MAIN}'); time.sleep(6); help() # what hangs does not disturb the next one; the second try with six shows whether it comes again
     assert not bad, bad
+def again(times=36):
+    """The same small call again and again on a busy phone, each opened, asked and closed: whether one of them ever stands still."""
+    for _ in range(3): adb('shell', "nohup sh -c 'while :; do :; done' >/dev/null 2>&1 &", ok=False)
+    hung = 0
+    for k in range(times):
+        try: one(6, video=False, seconds=2)
+        except AssertionError as x:
+            hung += 1; print(f'   round {k + 1} stood still: {str(x)[:200]}', flush=True)
+            if hung == 2: break
+            sh(f'am force-stop {B}'); time.sleep(3); sh(f'am start -n {B}{e2e.MAIN}'); time.sleep(8); help()
+    print(f'{k + 1} rounds, {hung} stood still', flush=True)
+    assert not hung, f'{hung} of {k + 1} stood still'
 def short():
     one(4, once=False, real=1); one(4, real=1); one(8, video=False)
