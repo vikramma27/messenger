@@ -56,6 +56,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 
 /** Finds chats, messages and files on this phone. The server has no index and no text to search. */
 @Composable
@@ -135,7 +136,7 @@ fun HitRow(h: Hit, words: String, chat: ChatItem?, after: Boolean = false, befor
             Text(moment(LocalContext.current, h.message.at), color = Ui.c.text3, style = Type.meta)
         }
         val body = remember(h.message.body, words) { around(h.message.body, words) }
-        Seamed(marked(body, words), remember(body, words) { found(body, words) }, dye, Type.bodySmall.forText(body), Ui.c.text2, lines = 2)
+        Seamed(marked(body, words), remember(body, words) { found(body, words) }, dye, Type.bodySmall.forText(body), Ui.c.text2, lines = if (LocalDensity.current.fontScale > 1.7f) 4 else 2) // what was found is read whole, also with the largest letters
     }
 } }
 
