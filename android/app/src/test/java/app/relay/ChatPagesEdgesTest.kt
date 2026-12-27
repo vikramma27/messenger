@@ -3,6 +3,8 @@ package app.relay
 import android.app.AlarmManager
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.os.SystemClock
+import android.view.MotionEvent
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
@@ -79,6 +81,19 @@ class ChatPagesEdgesTest {
         rule.onAllNodes(hasSetTextAction()).onLast().performTextReplacement("quixotic")
         rule.see("Nothing found")
         rule.see("Try a shorter word")
+    }
+
+    /** A busy phone hands over the finger's coming and going at once: how long it was down stands in the touch itself, and a message that was held opens its menu. */
+    @Test fun aMessageHeldWhileThePhoneIsBusyOpensItsMenu() {
+        hears("The boat leaves at nine"); talk()
+        val at = rule.see("The boat leaves at nine").fetchSemanticsNode().boundsInWindow.center
+        fun touch(ms: Long) = rule.runOnUiThread {
+            val t = SystemClock.uptimeMillis(); val page = rule.activity.window.decorView
+            for ((what, late) in listOf(MotionEvent.ACTION_DOWN to 0L, MotionEvent.ACTION_UP to ms)) { val m = MotionEvent.obtain(t, t + late, what, at.x, at.y, 0); page.dispatchTouchEvent(m); m.recycle() }
+        }
+        touch(900); rule.see("More reactions"); rule.shot("held-while-busy")
+        back(); rule.gone("More reactions")
+        touch(120); rule.waitForIdle(); rule.mainClock.advanceTimeBy(1_000); assertFalse("a short touch holds nothing", "More reactions" in rule.words())
     }
 
     @Test fun backClosesTheEmojiBeforeTheChat() {
