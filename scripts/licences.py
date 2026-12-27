@@ -25,7 +25,8 @@ from xml.etree import ElementTree
 
 ROOT = Path(__file__).resolve().parent.parent
 CACHE = Path(os.environ.get("GRADLE_USER_HOME", Path.home() / ".gradle")) / "caches/modules-2/files-2.1"
-PLACES = ("https://dl.google.com/dl/android/maven2/", "https://repo1.maven.org/maven2/", "https://build-artifacts.signal.org/libraries/maven/")
+PLACES = ("https://dl.google.com/dl/android/maven2/", "https://repo1.maven.org/maven2/", "https://build-artifacts.signal.org/libraries/maven/",
+          "https://maven-central.storage-download.googleapis.com/maven2/")  # the last one: a copy of the second, which turns a busy test computer away at times
 NAMES = [
     (r"general public licen[cs]e.*classpath", "GPL-2.0 with Classpath Exception"),
     (r"apache", "Apache-2.0"), (r"agpl|affero", "AGPL-3.0"), (r"\bmit\b", "MIT"), (r"bsd.*3|3.*clause|new bsd|revised bsd", "BSD-3-Clause"),
