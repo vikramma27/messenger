@@ -85,7 +85,7 @@ private object TagShape : androidx.compose.ui.graphics.Shape {
     }
 }
 
-private val HOLE = 9.dp // from the upper edge of a tag to the middle of its hole
+private val EYELET = 9.dp // from the upper edge of a tag to the middle of its hole
 private val FACE = 40.dp
 private val LEAD = 14.dp // so much of the thread is seen between its row and the tag
 
@@ -136,7 +136,7 @@ private fun tagHigh() = with(LocalDensity.current) { 18.dp + FACE + 6.dp + 20.sp
 
 /** The thread from the hem, or from the cord, to the hole. */
 private fun DrawScope.hangs(from: Dp, color: Color, tied: Boolean, ground: Color) {
-    val x = size.width / 2; val top = Offset(x, from.toPx()); val hole = Offset(x, (LEAD + HOLE).toPx())
+    val x = size.width / 2; val top = Offset(x, from.toPx()); val hole = Offset(x, (LEAD + EYELET).toPx())
     drawLine(color, top, hole, 2.2f.dp.toPx(), StrokeCap.Round, if (tied) null else PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 5.dp.toPx())))
     if (tied) knot(hole, color, ground, 3.2f.dp.toPx(), ring = 1.6f.dp.toPx()) else drawCircle(color, 3.2f.dp.toPx(), hole, style = Stroke(1.6f.dp.toPx()))
 }
