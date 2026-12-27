@@ -200,15 +200,16 @@ class SewnTest {
         for (hour in listOf(6f, 7.5f, 9f, 12f, 16f, 18f, 19.4f)) {
             Daylight.held = hour; val b = shot("$name-${hour.toInt()}")
             val arrow = rule.onNode(hasContentDescription("Back")).fetchSemanticsNode().boundsInRoot; val key = rule.onNode(hasTestTag("key0")).fetchSemanticsNode().boundsInRoot; val title = rule.onAllNodes(hasText("Calls")).onLast().fetchSemanticsNode().boundsInRoot
-            // Between the row of the arrow and the title nothing is as light as the sun and its rays. On a small phone it stands in that row, and is looked for from the arrow on.
-            val low = title.top > 200; val sun = ((if (low) 0 else arrow.right.toInt() - 18) until b.width).filter { x -> ((if (low) 100 else 0) until title.top.toInt()).count { y -> bright(b.getPixel(x, y)) > 430 } >= 3 }
+            // Between the row of the arrow and the title nothing is as light as the sun and its rays. Where the title is so high that it stands in that row, it is looked for from the arrow on. A phone less than 750 dp high has no sun: its cloth is a bar.
+            val low = title.top > 200; val sun = ((if (low) 0 else arrow.right.toInt() - 22) until b.width).filter { x -> ((if (low) 100 else 0) until title.top.toInt()).count { y -> bright(b.getPixel(x, y)) > 430 } >= 3 }
             assertTrue("$name at $hour: there is a sun", sun.size > 60)
-            assertTrue("$name at $hour: from ${sun.first()} to ${sun.last()}, the arrow ends at ${arrow.right}, the keys begin at ${key.left}", sun.first() >= arrow.right - 18 && sun.last() <= key.left + 18)
+            // 8 dp at the edge of a key are empty, and the sun is made of whole stitches of 3 dp: the last one may stand across the line.
+            assertTrue("$name at $hour: from ${sun.first()} to ${sun.last()}, the arrow ends at ${arrow.right}, the keys begin at ${key.left}", sun.first() >= arrow.right - 22 && sun.last() <= key.left + 22)
         }
     }
     @Test fun theSunStandsBesideTheKeys() = besideTheKeys("sun")
     @Test fun theSunStandsBesideTheKeysOnAnOlderPhone() { plain = true; besideTheKeys("old-sun") }
-    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun theSunStandsBesideTheKeysOnASmallPhone() = besideTheKeys("small-sun")
+    @Config(qualifiers = "w320dp-h800dp-xhdpi") @Test fun theSunStandsBesideTheKeysOnANarrowPhone() = besideTheKeys("narrow-sun")
 
     @Test fun theSunHasRoomAtEveryHour() {
         for (wide in listOf(320f, 360f, 412f, 600f, 1_280f)) for (keys in 0..4) for (arrow in listOf(0f, 44f)) for (i in 0..95) {
