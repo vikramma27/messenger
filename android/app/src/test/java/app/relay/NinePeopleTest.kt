@@ -10,8 +10,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
@@ -237,6 +239,13 @@ class NinePeopleTest {
     private fun lists() {
         begin(); chats(); rule.see("Contact"); both("list", "Contact")
         rule.tap("Search"); rule.write("Search chats and messages", "lake"); rule.see("MESSAGES"); both("search", "MESSAGES")
+        for ((theme, scale) in looks) { // the seam of the cloth runs clear below the field, and there is one
+            look(theme, scale); val at = rule.onAllNodes(hasSetTextAction()).onLast().fetchSemanticsNode().boundsInRoot; val dp = rule.activity.resources.displayMetrics.density
+            val b = android.graphics.BitmapFactory.decodeFile("build/shots/${called("search", theme, scale)}.png")
+            fun thread(from: Float, to: Float) = ((at.bottom + from * dp).toInt()..(at.bottom + to * dp).toInt()).sumOf { y -> ((at.left + 24 * dp).toInt()..(at.right - 24 * dp).toInt()).count { x -> android.graphics.Color.blue(b.getPixel(x, y)) > 110 } }
+            assertEquals("letters $scale: nothing of the seam at the field", 0, thread(0.5f, 1.2f)); assertTrue("letters $scale: the seam is below it", thread(1.2f, 10f) > 100)
+        }
+        look(Theme.LIGHT)
         // Whatever the size of the letters: what was found is read whole, also far inside a long message.
         val laid = ArrayList<androidx.compose.ui.text.TextLayoutResult>()
         for (n in rule.onAllNodes(hasText("the whole lake", substring = true), useUnmergedTree = true).fetchSemanticsNodes(false)) n.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult)?.action?.invoke(laid)

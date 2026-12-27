@@ -143,6 +143,7 @@ class SewnTest {
                     val edge = generateSequence(b.width / 2) { it + way }.take(b.width / 2 - 1).first { kotlin.math.abs(row[it] - ground) > 2 }
                     val side = (0 until 20).map { row[(edge + way * it).coerceIn(0, b.width - 1)] - ground }
                     assertTrue("$name $t at $y, way $way: $side", if (t == "dark") side.none { it < 0 } && side.takeLast(5).min() >= 8 else side.all { it < 0 }) // at its far end the light goes over into the page dot by dot
+                    if (t == "light") assertTrue("$name at $y, way $way: one shadow that begins softly and grows towards the cloth, no strips: $side", side.first() > -12 && side.zipWithNext().all { (a, b) -> b <= a + 4 })
                 }
             }
         }
@@ -174,6 +175,22 @@ class SewnTest {
             assertEquals("$t: nothing beside it", 0, narrow[150]); assertTrue("$t: it ends softly: ${narrow[164]}, ${narrow[176]}, ${narrow[200]}", narrow[164] * s in 0..narrow[176] * s && narrow[176] * s <= narrow[200] * s)
         }
     }
+
+    // ---- the figure and the letters
+
+    /** Where a long title lies on the embroidered figure, the figure is paler; everywhere else it is as it was. */
+    private fun titled(name: String) {
+        var title by mutableStateOf("Storage"); page { PlaceStage(title, Ui.c.dyes[4], Figure.Icon(R.drawable.ic_storage), onBack = { }) { } }
+        bothWays { t ->
+            title = "Storage"; val short = shot("$name-short-$t"); title = "Storage and data"; val long = shot("$name-$t")
+            val at = rule.onAllNodes(hasText("Storage and data")).onLast().fetchSemanticsNode().boundsInRoot; assertTrue("$name $t: it reaches the figure: $at", at.right > 824 - 300)
+            fun paler(rows: IntRange) = rows.sumOf { y -> (824 - 320 until 824 - 30).count { x -> bright(long.getPixel(x, y)) < bright(short.getPixel(x, y)) - 24 } }
+            val inside = paler(at.top.toInt()..at.bottom.toInt()); assertTrue("$name $t: paler below the letters: $inside", inside > 1_500)
+            assertEquals("$name $t: and as before above them", 0, paler(at.top.toInt() - 160..at.top.toInt() - 30))
+        }
+    }
+    @Test fun aLongTitleIsNotCrossedByTheFigure() = titled("title")
+    @Test fun aLongTitleOnAnOlderPhone() { plain = true; titled("old-title") }
 
     // ---- faces on one thread
 
@@ -220,6 +237,19 @@ class SewnTest {
         pass(64); assertFalse("it answers at once", first.sameAs(shot("faces-moves-1")))
         pass(100); shot("faces-moves-2"); pass(100); shot("faces-moves-3"); pass(136); val end = shot("faces-moves-4"); pass(4_000); assertTrue("it rests after 400 ms", end.sameAs(shot("faces-moves-4")))
         round++; pass(100); assertTrue("and stands as if it had begun so", end.sameAs(shot("faces-moves-5")))
+    }
+
+    /** Those who are only counted: their piece says the same as the pieces of the faces beside it, and becomes whole together with them. */
+    @Test fun whoIsOnlyCountedIsTiedWithTheOthers() {
+        moves(true); var tied by mutableStateOf(false); rule.mainClock.autoAdvance = false; val asked = people(25) { false }; val inside = people(25)
+        page { Box(Modifier.padding(16.dp)) { FaceThread(if (tied) inside else asked, Ui.c.dyes[0].solid, said = "25 ask") } }
+        bothWays { t ->
+            tied = false; pass(1_000)
+            fun dyed(b: Bitmap): Int = (712 until 788).count { x -> val p = b.getPixel(x, 44); android.graphics.Color.red(p) - android.graphics.Color.blue(p) > 70 } // red wool, and not the grey of what is open
+            val open = shot("faces-asked-$t"); assertEquals("$t: nothing of their piece is in yet", 0, dyed(open))
+            tied = true; pass(130); val half = dyed(shot("faces-asked-grows-$t")); pass(400); val whole = dyed(shot("faces-asked-in-$t"))
+            assertTrue("$t: it grows, $half, and is whole, $whole", half in 1 until whole && whole > 60)
+        }
     }
 
     @Test fun withLessMovementAllIsThereAtOnce() {
