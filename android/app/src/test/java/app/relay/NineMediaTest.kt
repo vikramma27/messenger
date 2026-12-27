@@ -174,8 +174,8 @@ class NineMediaTest {
     private fun allow() = shadowOf(app).grantPermissions(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO)
     private fun pictures() = rule.onAllNodes(hasContentDescription("Photo, ", substring = true))
     private fun gallery() { allow(); rule.runOnUiThread { nav.talk(contact.id) }; rule.see("Message"); rule.tap("Attach"); rule.tap("Gallery"); rule.holds("the pictures") { pictures().fetchSemanticsNodes(false).size > 5 } }
-    /** The small pictures are made beside the page; time for those that are in sight. */
-    private fun settled() = repeat(12) { rule.waitForIdle(); Thread.sleep(150) }
+    /** The small pictures are made beside the page, a moment after they came into sight, and that moment is told by the clock of the test. */
+    private fun settled() = repeat(12) { rule.mainClock.advanceTimeBy(50); rule.waitForIdle(); Thread.sleep(150) }
     private fun choose(n: Int) = repeat(n) { i -> pictures()[i].performClick(); rule.waitForIdle() }
     private fun chosenLooks() {
         for (i in 1L..120L) shelf.put(i, 600 + (i % 12).toInt(), "Camera")
@@ -192,7 +192,7 @@ class NineMediaTest {
         var id = 1L; albums.forEachIndexed { a, (name, n) -> repeat(n) { shelf.put(id++, 600 + (a * 5 + it) % 12, name) } }
         gallery(); rule.tap("All photos and videos"); rule.see("Old house"); settled(); look("albums", "All photos and videos")
         for ((name, _) in albums) { rule.onAllNodes(hasScrollToNodeAction()).onLast().performScrollToNode(hasText(name)); assertTrue("$name is read to its end$size", rule.uncut(name)) }
-        settled(); theme(Theme.LIGHT); rule.shot("nine-albums$size-end-light"); theme(Theme.DARK); rule.shot("nine-albums$size-end-dark"); sound("albums, the end")
+        rule.onAllNodes(hasScrollToNodeAction()).onLast().performScrollToNode(hasText("Camera")); settled(); theme(Theme.LIGHT); rule.shot("nine-albums$size-end-light"); theme(Theme.DARK); rule.shot("nine-albums$size-end-dark"); sound("albums, the end")
     }
     @Test @Config(qualifiers = USUAL) fun albumsAreFoldedPiles() = albumLooks()
     @Test @Config(qualifiers = SMALL) fun albumsAreFoldedPilesSmall() = albumLooks()
@@ -204,8 +204,9 @@ class NineMediaTest {
         for (i in 1L..12L) shelf.put(i, 600 + (i % 12).toInt(), "Camera")
         gallery(); choose(4); rule.tap("Next"); rule.see("Picture 1 of 4"); rule.write("Words for all of them", "From the weekend at the lake"); rule.holds("it is weighed") { rule.words().contains(" · ") }
         rule.tap("Picture 2 of 4"); look("send")
-        val strip = rule.see("Picture 2 of 4").fetchSemanticsNode().boundsInRoot; val photo = rule.onAllNodes(hasContentDescription("Photo to send", substring = true)).fetchSemanticsNodes(false).map { it.boundsInRoot }.maxOfOrNull { it.height } ?: 0f
-        assertTrue("the picture has half of the height$size: ${photo / high}, the row begins at ${strip.top / high}", photo >= high * 0.5f)
+        // A wide photo reaches from side to side and is no higher than that: what the page decides is the room between the keys above it and the thread below it.
+        val room = rule.see("Picture 2 of 4").fetchSemanticsNode().boundsInRoot.top - 14 * rule.activity.resources.displayMetrics.density - rule.see("Cut and turn").fetchSemanticsNode().boundsInRoot.bottom
+        assertTrue("a photo has half of the height$size: ${room / high}", room >= high * 0.5f)
         listOf("Words for all", "Take this one out").forEach { assertTrue("\"$it\" is whole", rule.whole(it)) }
     }
     @Test @Config(qualifiers = USUAL) fun photosHangOnTheirThreadBeforeTheyGo() = sendLooks()
@@ -273,7 +274,7 @@ class NineMediaTest {
     private val strip get() = rule.see("Photos and videos of this chat")
     private fun viewerLooks() {
         go(Page.Viewer(fourDays(), contact.id)); strip; rule.holds("it is the fifth") { strip.fetchSemanticsNode().config[SemanticsProperties.StateDescription] == "5 of 10" }; Thread.sleep(500)
-        look("viewer"); rule.mainClock.autoAdvance = false
+        look("viewer"); assertTrue("the day and the time are read to their end$size", rule.uncut("PM") || rule.uncut("AM")); rule.mainClock.autoAdvance = false
         strip.performTouchInput { down(center); moveBy(Offset(-30f, 0f)); repeat(4) { moveBy(Offset(-24f, 0f)) } }; repeat(20) { rule.mainClock.advanceTimeBy(32); Thread.sleep(15) }
         captured("nine-viewer$size-dragged-bright"); strip.performTouchInput { repeat(4) { moveBy(Offset(-24f, 0f)) } }; repeat(20) { rule.mainClock.advanceTimeBy(32); Thread.sleep(15) }
         captured("nine-viewer$size-dragged-dark"); strip.performTouchInput { up() }; rule.mainClock.autoAdvance = true; rule.waitForIdle(); rule.gone("Today")
