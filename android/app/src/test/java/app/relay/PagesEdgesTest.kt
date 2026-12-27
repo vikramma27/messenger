@@ -479,6 +479,15 @@ class PagesEdgesTest {
         assertEquals("cut off", emptyList<String>(), cut)
     }
 
+    /** 360 x 640 dp less Android's bar with three buttons: the example kept its full height there, and the names under the wallpapers were cut through the middle. */
+    @Config(qualifiers = "w360dp-h566dp-xhdpi") @Test fun theNamesUnderTheWallpapersStandWhole() {
+        fun whole(what: String) = rule.onAllNodes(hasText(what), useUnmergedTree = true).onLast().fetchSemanticsNode().let { n -> assertTrue("$what: ${n.boundsInRoot.height} of ${n.size.height}", n.size.height > 0 && n.boundsInRoot.height >= n.size.height - 1f) }
+        rule.runOnUiThread { nav.go(Page.Settings("look")) }; rule.tap("Wallpaper"); rule.see("Set for all chats"); rule.shot("small-wallpaper-buttons"); whole("Plain weave"); whole("Set for all chats"); whole("Yes. Leaving at noon.")
+        // One of a single chat has a second button below: that one may be pushed for, but no name is cut.
+        rule.work { Walls.of(app).set(other.id, Wallcloth.TWILL, null) }
+        rule.runOnUiThread { nav.home(); nav.go(Page.Info(other.id)) }; rule.see("Wallpaper"); rule.tap("Wallpaper"); rule.see("Plain weave"); rule.shot("small-wallpaper-chat"); whole("Plain weave"); whole("Yes. Leaving at noon.")
+    }
+
     /** A sheet with more in it than fits, on the smallest phone with the largest text: the last button is still reached. */
     @Config(qualifiers = "w320dp-h480dp-xhdpi", fontScale = 2f) @Test fun theLastButtonOfALongSheetIsReached() {
         fun last(text: String) { rule.see(text); rule.onAllNodes(hasText(text) and hasClickAction()).onLast().performScrollTo().assertIsDisplayed() }
