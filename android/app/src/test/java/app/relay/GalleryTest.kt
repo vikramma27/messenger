@@ -174,6 +174,20 @@ class GalleryTest {
         rule.tap("Back"); rule.see("1 of 20")
     }
 
+    /** The large look lies in a window of its own: the clock over it must be seen on its ground, by day and at night. */
+    @Test fun theClockIsSeenOverTheHeldPicture() {
+        allowPhotos()
+        for (night in listOf(false, true)) {
+            RuntimeEnvironment.setQualifiers("w411dp-h891dp-" + if (night) "night" else "notnight"); rule.activityRule.scenario.recreate(); rule.runOnUiThread { rule.activity.nav!!.home() }
+            gallery(); rule.holds("nine") { count() == 9 }
+            pictures().onFirst().performTouchInput { longClick() }; rule.see("Choose this one"); rule.waitForIdle()
+            var top = false; var low = false
+            rule.runOnUiThread { val w = org.robolectric.shadows.ShadowDialog.getLatestDialog().window!!; androidx.core.view.WindowCompat.getInsetsController(w, w.decorView).run { top = isAppearanceLightStatusBars; low = isAppearanceLightNavigationBars } }
+            assertEquals("a dark clock on the light ground, night: $night", !night, top); assertEquals("and the signs below, night: $night", !night, low)
+            rule.tap("Back"); rule.holds("the grid again") { count() == 9 }; rule.tap("Close")
+        }
+    }
+
     @Test fun onlySomePhotosWithAWayToMore() {
         allow(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED); gallery()
         rule.see("You let the app see some photos only."); rule.shot("gallery-some")
