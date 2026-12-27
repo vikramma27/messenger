@@ -306,6 +306,10 @@ class PhoneOutside internal constructor(private val graph: Graph, private val bo
 
     private fun register(c: Call) {
         val calls = graph.calls
+        // The call that gave way to this one (both rang each other at the same moment) leaves nothing behind.
+        val job = telecom
+        if (job != null) { val x = control; control = null; scope.launch { if (x != null) runCatching { x.disconnect(DisconnectCause(DisconnectCause.LOCAL)) }; job.cancel() } }
+        fallback?.end(); fallback = null
         telecom = scope.launch {
             var lone = false
             try {
@@ -383,7 +387,9 @@ class PhoneOutside internal constructor(private val graph: Graph, private val bo
 
         private fun look(choose: Boolean) {
             val all = devices().mapNotNull { d -> kind(d.type)?.let { k -> Route.Way(k.name, when (k) { Route.Kind.EARPIECE -> "Phone"; Route.Kind.SPEAKER -> "Loudspeaker"; Route.Kind.WIRED -> "Wired headset"; Route.Kind.BLUETOOTH -> d.productName.toString() }, k) } }.distinct()
+            val headset = all.any { it !in route.ways.value && (it.kind == Route.Kind.BLUETOOTH || it.kind == Route.Kind.WIRED) }
             route.ways.value = all
+            if (choose && !headset && route.now.value in all) return // the sound stays where it is, above all where the person put it; only a headset that comes takes it
             if (choose) (all.find { it.kind == Route.Kind.BLUETOOTH } ?: all.find { it.kind == Route.Kind.WIRED } ?: all.find { it.kind == if (video) Route.Kind.SPEAKER else Route.Kind.EARPIECE } ?: all.firstOrNull())?.let(::use)
         }
 

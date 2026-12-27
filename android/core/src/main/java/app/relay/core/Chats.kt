@@ -398,6 +398,9 @@ class Chats internal constructor(private val e: Engine) {
             if (state != FileState.READY) lost[f.kind] = (lost[f.kind] ?: 0) + 1
             getting(--left)
         }
+        // Each chat gets copies of its own. Without room for all of them nothing goes, rather than to some of the chats.
+        val copies = e.tx { list.filter { it.kind == MessageKind.TEXT }.flatMap { files(it.guid) } }.filter { it.state == FileState.READY && !it.once }.sumOf { it.size } * to.size
+        if (copies > 0 && copies > e.straight.room()) throw java.io.IOException("no_space")
         var sent = 0
         var empty = 0
         var refused = 0

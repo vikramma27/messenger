@@ -61,7 +61,7 @@ class Space internal constructor(private val e: Engine) {
     private suspend fun let(x: SpaceFile, sure: Attic.Sure, starred: Boolean): Long {
         val file = e.files.file(x.file.path!!)
         val size = file.length()
-        if (!sure.certain(x.file, x.number)) return 0
+        if (e.tx { awaited(x) } || !sure.certain(x.file, x.number)) return 0
         return e.tx {
             val now = leavingOne(x.file.id)?.takeIf { it.file.path == x.file.path && it.file.hash == x.file.hash && (starred || message(it.file.message)?.starred == false) } ?: return@tx 0L
             update(now.file.copy(path = null, state = FileState.REMOTE))
