@@ -1769,7 +1769,7 @@ class CallTest {
         work { a.phone.e.chats.block(b.phone.id, true) }
         wait("over") { a.free() }
         assertFalse(a.studio.mic || a.studio.camera)
-        wait("for them too") { b.free() }
+        pass("for them too, at the latest when a third could no longer come", 60) { b.free() } // who declined tells only the one who asked
     }
 
     /** Blocked in a call of three: only the way to that one closes, nobody rings them again, and the third stays. */
