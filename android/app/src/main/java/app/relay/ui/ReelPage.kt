@@ -242,7 +242,7 @@ private fun Seamed(o: Listen.Open, most: Dp, onLarge: () -> Unit) {
     Box(Modifier.fillMaxWidth(), Alignment.TopCenter) {
         Box(Modifier.padding(start = 16.dp, end = 16.dp, bottom = SEAM / 2).heightIn(max = most).clip(Shape.xs).background(Color.Black), Alignment.Center) {
             Film(o.play, Modifier.aspectRatio(o.play.aspect.coerceIn(0.4f, 3f)))
-            Box(Modifier.align(Alignment.TopEnd).padding(6.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.45f))) { PlayGlyph(Drawn.FULL, "Large picture", false, onLarge) }
+            Box(Modifier.align(Alignment.TopEnd).padding(6.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.45f))) { PlayGlyph(Drawn.FULL, "Large picture", false, onClick = onLarge) }
         }
         RunningThread(o, Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(SEAM))
         Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(SEAM).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
