@@ -152,6 +152,17 @@ class SewnTest {
     @Test fun theCurtainOfAnOlderPhone() { plain = true; parts("old-curtain", 0) }
     @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun theCurtainOnASmallPhone() = parts("curtain-small", 5)
 
+    /** The open edges of the falling curtain are drawn without a gradient, in layers: together they are as strong as it at every place. */
+    @Test fun layersLieAsAGradientWould() {
+        for ((name, cast) in listOf("shade" to SHADE) + Night.dyes.map { it.name to lightOf(it) }) {
+            val all = layersOf(cast); val each = (cast.size - 1).toFloat() / all.size
+            for (k in all.indices) {
+                val i = (k * each).toInt(); val want = cast[i].second.alpha + (cast[i + 1].second.alpha - cast[i].second.alpha) * (k * each - i); val got = all.drop(k).fold(0f) { x, c -> x + c.alpha }
+                assertEquals("$name at $k of ${all.size}", want, got, 0.006f)
+            }
+        }
+    }
+
     /** What stands in the light can be read: every ink of the page, and the colour of the chat itself, on every dye. */
     @Test fun wordsInTheLightKeepTheirContrast() {
         val p = Night
