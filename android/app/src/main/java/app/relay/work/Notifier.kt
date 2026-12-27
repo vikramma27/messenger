@@ -469,13 +469,16 @@ class Notifier(private val graph: Graph) {
 
     /**
      * Of a picture far taller than wide, such as a photographed page of the web, the upper part: Android fits the whole one into the
-     * notification, and a strip as thin as a thread is left of it. Every other picture goes as it is.
+     * notification, and a strip as thin as a thread is left of it. A small one, such as the preview before the photo itself is here, is drawn larger:
+     * Android shows it dot for dot, and it was a speck. Every other picture goes as it is.
      */
     private fun upper(open: () -> java.io.InputStream): java.io.InputStream = runCatching {
         val (w, h) = bounds(open) ?: return@runCatching null
-        if (h < w * 5 / 2) return@runCatching null
+        if (h < w * 5 / 2 && minOf(w, h) >= LEAST) return@runCatching null
         val all = decode(open, 720) ?: return@runCatching null
-        val part = android.graphics.Bitmap.createBitmap(all, 0, 0, all.width, minOf(all.height, maxOf(1, all.width * 4 / 3)))
+        val cut = if (h < w * 5 / 2) all else android.graphics.Bitmap.createBitmap(all, 0, 0, all.width, minOf(all.height, maxOf(1, all.width * 4 / 3)))
+        val more = minOf(LEAST.toFloat() / minOf(cut.width, cut.height), LEAST * 4f / maxOf(cut.width, cut.height))
+        val part = if (more <= 1) cut else android.graphics.Bitmap.createScaledBitmap(cut, Math.round(cut.width * more), maxOf(1, Math.round(cut.height * more)), true)
         val out = java.io.ByteArrayOutputStream()
         if (part.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, out)) out.toByteArray().inputStream() else null
     }.getOrNull() ?: open()
@@ -643,6 +646,8 @@ class Notifier(private val graph: Graph) {
         const val MESSAGE = 1; const val LINK = 2; const val CALL = 3; const val PLACE = 4; const val MODEL = 5
         const val REPLY = "reply"; const val READ = "read"
         /** The group of all chats' notifications, its summary, and what each chat tells the summary. */
+        /** The shorter side of a picture in a notification, in dots. */
+        private const val LEAST = 320
         const val GROUP = "messages"; const val SUMMARY = "summary"; private const val LINE = "relay.line"; private const val COUNT = "relay.count"
         /** The length of a voice message, as 0:12. */
         fun length(ms: Long): String { val t = (ms + 500) / 1000; return "${t / 60}:${(t % 60).toString().padStart(2, '0')}" }
