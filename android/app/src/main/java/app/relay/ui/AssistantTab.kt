@@ -217,7 +217,7 @@ fun AssistantTab() {
         val short = with(near) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp() } < 680.dp || near.fontScale > 1.3f // there the tasks need the room
         val talking = turns.isNotEmpty()
         // What is merely offered makes way for the answer where there is little room, over the keyboard or with large letters, and what is chosen stays. What
-        // has no place beside the field stands in the list, before the first question: it is never gone.
+        // has no place beside the field stands at the top of the list: it is never gone.
         val tight = with(near) { window.toDp() } / near.fontScale < 420.dp; val offered = scope == null && task == Task.ASK
         val beside = if (fits == ALL_OF_IT) !(tight && talking && offered) else fits == WITH_BAR && !(talking && offered)
         val about: @Composable (Modifier) -> Unit = { m ->
@@ -239,12 +239,12 @@ fun AssistantTab() {
             item("top") {
                 // The spun thread comes down from the spindle to the first answer, behind whatever stands here.
                 Column(Modifier.fillMaxWidth().drawBehind { if (talking) spun(SPUN.toPx(), -16.dp.toPx(), size.height + 1.dp.toPx(), dyes) }, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (!beside) about(if (talking) Modifier.padding(start = BESIDE) else Modifier)
                     if (turns.isEmpty()) { // what it can do comes before what it is made of
                         Pair2({ Quick("Sum up a chat", R.drawable.ic_summarize, 0, it) { if (scope != null) send(Task.SUM, "", scope) else pick = Task.SUM } }, { Quick("Translate a text", R.drawable.ic_translate, 4, it) { task = Task.TRANSLATE } })
                         Pair2({ Quick("Rewrite my text", R.drawable.ic_edit_note, 6, it) { task = Task.REWRITE } }, { Quick("Draft a reply", R.drawable.ic_reply, 2, it) { if (scope != null) send(Task.REPLY, "", scope) else pick = Task.REPLY } })
                     }
                     MindCard(mind) { nav.go(Page.Settings("assistant")) }
-                    if (!beside) about(if (talking) Modifier.padding(start = BESIDE) else Modifier)
                 }
             }
             items(turns, { System.identityHashCode(it) }) { t -> TurnView(t, dyes, t === turns.lastOrNull(), mind is Mind.Ready, { send(Task.ASK, t.source, null, alone = true) }) { how -> val n = Turn(Task.ASK, how, t.text, t.chat); turns += n; val from = t.text; a.run(n) { ask(Task.REWRITE, if (how == "Shorter") "Make this much shorter:\n$from" else from, TONGUES.find { it.second == how }?.first ?: app.relay.ai.Simple.language(from)) } } }
