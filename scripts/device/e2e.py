@@ -53,7 +53,8 @@ def join(pkg, name, handle, pre):
     sh(f'pm clear {pkg}')
     front(pkg); see('Begin', 60); time.sleep(3); shot(pre + '01-welcome')
     tap('Begin'); see('Make your mark'); time.sleep(1)
-    mark(1 if handle.startswith('local_user') else 0)
+    kind = 1 if handle.startswith('local_user') else 0; mark(kind); time.sleep(1)
+    if find('Done', exact=True): mark(kind); time.sleep(1); shot(pre + '02-mark-large'); tap('Done', exact=True); see('Your name'); time.sleep(1) # on a low phone the first touch makes the tag large
     write('Your name', name); hide(); tap('Handle'); sh('input keyevent 123; input keyevent ' + ' '.join(['67'] * 24)); write('Handle', handle); hide(); shot(pre + '02-mark'); print([n[1] for n in emu.nodes() if 'EditText' in (n[4] or '')])
     t = time.time(); tap('Continue'); see('Let it reach you', 60); print(f'signed up in {time.time() - t:.1f}s'); time.sleep(3); permissions(pre)
     see('No threads yet', 40); time.sleep(2); shot(pre + '04-home')
