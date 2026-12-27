@@ -127,9 +127,35 @@ class Trial : BroadcastReceiver() {
      * Three real clients. The first two never hear each other's addresses; both reach the third, which passes on, with the part and the data
      * lines the app has. It says how long they took, whether their voices came, and what kinds of packets the third one saw.
      */
+    private val PITCHES = listOf(500, 820, 1240)
+
+    /** What arrives of a voice, measured at the pitches of all three: in tenths of a second, so that they are told apart by far. */
+    private class Ear {
+        private val part = DoubleArray(4_800); private var n = 0
+        private val power = DoubleArray(PITCHES.size); private var loud = 0; private var all = 0
+        @Synchronized fun hears(x: ByteBuffer, bytes: Int, rate: Int, channels: Int) {
+            val s = x.duplicate().order(java.nio.ByteOrder.nativeOrder()); val from = s.position()
+            for (k in 0 until bytes / 2 / channels) { part[n++] = s.getShort(from + k * 2 * channels).toDouble(); if (n == rate / 10) { weigh(rate); n = 0 } }
+        }
+        private fun weigh(rate: Int) {
+            all++
+            var sum = 0.0; for (k in 0 until n) sum += part[k] * part[k]
+            if (kotlin.math.sqrt(sum / n) < 300) return
+            loud++
+            PITCHES.forEachIndexed { i, hz ->
+                var re = 0.0; var im = 0.0
+                for (k in 0 until n) { val w = 0.5 - 0.5 * kotlin.math.cos(2 * Math.PI * k / n); val a = 2 * Math.PI * hz * k / rate; re += part[k] * w * kotlin.math.cos(a); im += part[k] * w * sin(a) }
+                power[i] += re * re + im * im
+            }
+        }
+        /** Power at each pitch, as a share of the strongest; how many tenths of a second were loud, of how many that came. */
+        @Synchronized fun said(): JSONObject { val top = power.max().coerceAtLeast(1.0); return JSONObject().put("share", JSONArray(power.map { Math.round(it / top * 1e5) / 1e5 })).put("loud", loud).put("of", all) }
+    }
+
     private suspend fun help(app: Context): JSONObject {
-        val mouth = JavaAudioDeviceModule.AudioBufferCallback { b, _, _, _, bytes, time -> for (k in 0 until bytes / 2) b.putShort(k * 2, if (k / 40 % 2 == 0) 3000 else -3000); time }
-        val names = listOf("Guest", "Player", "Host"); val studios = names.map { RtcStudio(app, null, mouth) }
+        // Each speaks at a pitch of its own, so that what arrives says whose voice it is.
+        val names = listOf("Guest", "Player", "Host"); val studios = PITCHES.map { RtcStudio(app, null, Pretended(it)) }
+        val ears = java.util.concurrent.ConcurrentHashMap<Pair<Int, Int>, Ear>()
         class Phone(val n: Int) : Passage.Host {
             val lines = java.util.concurrent.ConcurrentHashMap<String, Wire>(); val up = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
             val passer = Passer(names[n], this, android.os.SystemClock::elapsedRealtime)
@@ -159,6 +185,7 @@ class Trial : BroadcastReceiver() {
                     override fun sided() = phones[me].passer.changed(names[who])
                     override fun picture(track: Any?) = Unit
                     override fun loud(v: Float) = Unit
+                    override fun sound(x: ByteBuffer, n: Int, rate: Int, channels: Int) { ears.getOrPut(me to who) { Ear() }.hears(x, n, rate, channels) }
                 }
                 val ea = End(a, b); val eb = End(b, a)
                 val wa = studios[a].wire(null, false, ea); val wb = studios[b].wire(null, false, eb)
@@ -172,12 +199,14 @@ class Trial : BroadcastReceiver() {
             phones[0].passer.seek(names[1]); phones[1].passer.seek(names[0])
             val joined = withTimeoutOrNull(40_000) { both.await() } != null
             val ms = (System.nanoTime() - t0) / 1_000_000
-            delay(8_000)
-            val got = JSONArray(); val passed = JSONArray()
+            ears.clear() // from here on, and for two turns of both voices
+            delay(17_000)
+            val got = JSONArray(); val passed = JSONArray(); val heard = JSONArray()
+            ears.entries.sortedBy { it.key.first * 3 + it.key.second }.forEach { (k, ear) -> heard.put(ear.said().put("at", names[k.first]).put("from", names[k.second]).put("pitch", PITCHES[k.second])) }
             for (k in 0..1) { val w = phones[k].lines[names[1 - k]]!!; passed.put(w.health().passed) }
             // the voice that came over the line between the first two, at each end: its line is the one without an address of its own
             for (k in 0..1) studios[k].reports().forEach { r -> r.statsMap.values.filter { it.type == "inbound-rtp" && it.members["kind"] == "audio" }.forEach { got.put((it.members["packetsReceived"] as? Number)?.toLong() ?: 0L) } }
-            return JSONObject().put("help", true).put("before", alone).put("joined", joined).put("ms", ms).put("withheld", withheld.get()).put("passed", passed).put("voice_packets", got)
+            return JSONObject().put("help", true).put("before", alone).put("joined", joined).put("ms", ms).put("withheld", withheld.get()).put("passed", passed).put("voice_packets", got).put("heard", heard)
                 .put("ports", phones[0].ports.get() + phones[1].ports.get()).put("helping", phones[2].passer.helping.value.size)
                 .put("search", phones[2].search.get()).put("keys", phones[2].keys.get()).put("media", phones[2].media.get()).put("other", phones[2].other.get())
         } finally { phones.forEach { it.passer.close() }; studios.forEach { it.close() } }
