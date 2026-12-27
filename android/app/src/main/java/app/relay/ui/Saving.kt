@@ -12,6 +12,7 @@ import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.webkit.MimeTypeMap
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree
 import androidx.annotation.RequiresApi
@@ -48,10 +49,22 @@ internal object Downloads {
     @RequiresApi(Build.VERSION_CODES.Q)
     fun make(c: Context, name: String, mime: String): Uri = c.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, ContentValues().apply {
         put(MediaStore.MediaColumns.DISPLAY_NAME, name)
-        put(MediaStore.MediaColumns.MIME_TYPE, MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase()) ?: mime)
+        put(MediaStore.MediaColumns.MIME_TYPE, kind(name, mime))
         put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/${c.getString(R.string.app_name)}")
         put(MediaStore.MediaColumns.IS_PENDING, 1)
     }) ?: throw IOException("no place")
+}
+
+private const val PLAIN = "application/octet-stream"
+
+/** What a file is: the ending of its name says it where Android knows the ending; else it stays the type it came with. Never none, and never "any". */
+private fun kind(name: String, came: String) = MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase())
+    ?: ShareProvider.usual(came).takeIf { '/' in it && '*' !in it } ?: PLAIN
+
+/** Android's window for one new file, which is told what the file is: its downloads go by that when the file is opened, and not by the name. */
+private class NewFile(private val mime: () -> String) : ActivityResultContract<String, Uri?>() {
+    override fun createIntent(context: Context, input: String): Intent = CreateDocument(kind(input, mime())).createIntent(context, input)
+    override fun parseResult(resultCode: Int, intent: Intent?): Uri? = CreateDocument(PLAIN).parseResult(resultCode, intent)
 }
 
 /**
@@ -85,20 +98,21 @@ internal fun WhereTo(onClose: () -> Unit, onOther: () -> Unit, onDownloads: () -
 }
 
 /**
- * One new file at a place of the person's choice. [onPlace] gets its address, and whether it lies in the downloads. [trip]: the lock does not
+ * One new file at a place of the person's choice. [mime] is asked when it is made, for a name whose ending says nothing.
+ * [onPlace] gets its address, and whether it lies in the downloads. [trip]: the lock does not
  * come between while Android's window is open; [away] and [back] frame that time. [asked]: the name of the file while the question stands.
  */
 @Composable
-internal fun rememberPlace(mime: String = "application/octet-stream", trip: Boolean = true, away: () -> Unit = {}, back: () -> Unit = {}, asked: MutableState<String?> = rememberSaveable { mutableStateOf(null) }, onPlace: (Uri, Boolean) -> Unit): (String) -> Unit {
+internal fun rememberPlace(mime: () -> String = { PLAIN }, trip: Boolean = true, away: () -> Unit = {}, back: () -> Unit = {}, asked: MutableState<String?> = rememberSaveable { mutableStateOf(null) }, onPlace: (Uri, Boolean) -> Unit): (String) -> Unit {
     val a = LocalActs.current
     val c = LocalContext.current
-    val other = rememberLauncherForActivityResult(CreateDocument(mime)) { u -> back(); if (trip) a.graph.lock.returned(u != null); if (u != null) onPlace(u, false) }
+    val other = rememberLauncherForActivityResult(NewFile(mime)) { u -> back(); if (trip) a.graph.lock.returned(u != null); if (u != null) onPlace(u, false) }
     fun elsewhere(name: String) {
         away(); if (trip) a.graph.lock.trip()
         try { other.launch(name) } catch (_: ActivityNotFoundException) { back(); if (trip) a.graph.lock.stayed(); a.say(NO_PLACE) }
     }
     asked.value?.let { name ->
-        WhereTo({ asked.value = null }, { elsewhere(name) }) { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) a.run { onPlace(withContext(Dispatchers.IO) { Downloads.make(c, name, mime) }, true) } }
+        WhereTo({ asked.value = null }, { elsewhere(name) }) { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) a.run { onPlace(withContext(Dispatchers.IO) { Downloads.make(c, name, mime()) }, true) } }
     }
     return { if (Downloads.there) asked.value = it else elsewhere(it) }
 }
@@ -150,14 +164,14 @@ internal fun <T : Any> rememberCopies(key: (T) -> String, find: suspend (String)
     val c = LocalContext.current
     var all by rememberSaveable { mutableStateOf(emptyArray<String>()) }
     val asked = rememberSaveable { mutableStateOf<String?>(null) }; var where by rememberSaveable { mutableStateOf(false) }
-    fun type(x: T) = ShareProvider.usual(mime(x))
+    var came by rememberSaveable { mutableStateOf("") } // the type of the one file, while the question stands
     /** How many became whole; what is not on this phone any more did not. */
     suspend fun put(keys: Array<String>, create: suspend (T) -> Uri?): Int {
         val list = keys.mapNotNull { find(it) }
         val slow = if (list.sumOf { size(it) } > LARGE) { a.say("Saving. A large file takes a while.", stays = true); a.note } else null
         try { return saveAll(list, { withContext(Dispatchers.IO) { create(it) } }) { x, u -> whole(c, u) { o -> open(x).use { it.copyTo(o, 1 shl 16) } } } } finally { if (slow != null && a.note === slow) a.clear() }
     }
-    val one = rememberPlace("*/*", asked = asked) { u, down ->
+    val one = rememberPlace({ came }, asked = asked) { u, down ->
         val keys = all
         a.run { if (put(keys) { u } == 0) { withContext(Dispatchers.IO) { unmake(c, u) }; say("It could not be saved.") } else if (down) saved(c, placed("Saved", true), u) else say("Saved") }
     }
@@ -165,14 +179,14 @@ internal fun <T : Any> rememberCopies(key: (T) -> String, find: suspend (String)
         a.graph.lock.returned(t != null); val keys = all
         if (t != null) a.run {
             val folder = DocumentsContract.buildDocumentUriUsingTree(t, DocumentsContract.getTreeDocumentId(t))
-            say(savedWords(put(keys) { DocumentsContract.createDocument(c.contentResolver, folder, type(it), name(it)) }, keys.size))
+            say(savedWords(put(keys) { DocumentsContract.createDocument(c.contentResolver, folder, kind(name(it), mime(it)), name(it)) }, keys.size))
         }
     }
     // Choosing where to is a trip out and back: neither the lock nor the closing of a hidden chat may come between.
     fun folder() { a.graph.lock.trip(); try { many.launch(null) } catch (_: ActivityNotFoundException) { a.graph.lock.stayed(); a.say(NO_PLACE) } }
     if (where) WhereTo({ where = false }, ::folder) {
         val keys = all
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) a.run { val n = put(keys) { Downloads.make(c, name(it), type(it)) }; val words = savedWords(n, keys.size, true); if (n > 0) saved(c, words) else say(words) }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) a.run { val n = put(keys) { Downloads.make(c, name(it), mime(it)) }; val words = savedWords(n, keys.size, true); if (n > 0) saved(c, words) else say(words) }
     }
-    return remember { Saver({ all = Array(it.size) { i -> key(it[i]) }; if (it.size == 1) one(name(it[0])) else if (Downloads.there) where = true else folder() }, { asked.value != null || where }) }
+    return remember { Saver({ all = Array(it.size) { i -> key(it[i]) }; if (it.size == 1) { came = mime(it[0]); one(name(it[0])) } else if (Downloads.there) where = true else folder() }, { asked.value != null || where }) }
 }
