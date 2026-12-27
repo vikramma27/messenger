@@ -211,7 +211,7 @@ internal fun nextGoodHour(now: Long = System.currentTimeMillis()): Long = Calend
 }.timeInMillis
 
 /** A leaf that was torn off: its upper edge is ragged. */
-private val Torn = GenericShape { s, _ ->
+private val Ripped = GenericShape { s, _ ->
     val d = s.width / 52f; val r = 9 * d
     moveTo(0f, 7 * d); lineTo(5 * d, 10 * d); lineTo(11 * d, 6.5f * d); lineTo(16 * d, 9 * d); lineTo(24 * d, 4 * d); lineTo(29 * d, 7.5f * d); lineTo(36 * d, 3 * d); lineTo(41 * d, 6 * d); lineTo(47 * d, 1.5f * d); lineTo(s.width, 4 * d)
     lineTo(s.width, s.height - r); quadraticTo(s.width, s.height, s.width - r, s.height); lineTo(r, s.height); quadraticTo(0f, s.height, 0f, s.height - r); close()
@@ -221,7 +221,7 @@ private val Torn = GenericShape { s, _ ->
 @Composable
 private fun DayLeaf(at: Long, ink: Color, gone: Boolean = false) {
     val still = Ui.still
-    androidx.compose.animation.AnimatedContent(worded(at, "d") to worded(at, "MMM"), Modifier.clip(if (gone) Torn else Shape.s).background(ink.copy(alpha = if (gone) 0.10f else 0.14f)), transitionSpec = {
+    androidx.compose.animation.AnimatedContent(worded(at, "d") to worded(at, "MMM"), Modifier.clip(if (gone) Ripped else Shape.s).background(ink.copy(alpha = if (gone) 0.10f else 0.14f)), transitionSpec = {
         if (still) androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
         else (slideInVertically(tween(260, easing = Film.glide)) { it / 3 } + fadeIn(tween(200))) togetherWith (slideOutVertically(tween(200)) { -it } + fadeOut(tween(160)))
     }, label = "leaf") { (day, month) ->
