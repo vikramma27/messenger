@@ -250,7 +250,10 @@ def unlocked():
     new.digits(new.CODE); see('The same code again'); new.digits(new.CODE); time.sleep(2); e2e.down('Lock after'); tap('Lock after'); tap('At once', exact=True); time.sleep(1); took = []
     try:
         for k in range(12):
-            sh('input keyevent 3'); time.sleep(2); sh(f'dumpsys gfxinfo {A} reset', ok=False); e2e.front(A); see('Your code for this app', 20)
+            sh('input keyevent 3'); t = time.time() # Android counts the app as left when it has put it away; on a slow phone that takes seconds, and until then nothing asks for the code
+            while time.time() - t < 15 and not re.search(r'state=(STOPPED|DESTROYED)', sh(f'dumpsys activity activities | grep -A80 "ActivityRecord.*{A}/app.relay.MainActivity" | grep -m1 "state="', ok=False)): time.sleep(.3)
+            if time.time() - t > 4: print(f'   round {k}: put away after {time.time() - t:.1f} s', flush=True)
+            time.sleep(1.5); sh(f'dumpsys gfxinfo {A} reset', ok=False); e2e.front(A); see('Your code for this app', 20)
             if k % 2: album._console(emu.OUT + f'unlocked-{k}.png')
             new.digits(new.CODE); time.sleep(3); see('Lock after', 20); took.append(longest(A))
     finally: print(f'   opened from behind the code: {len(took)} of 12, longest pictures {took} ms', flush=True)
