@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
@@ -186,8 +187,10 @@ class ScenesTest {
         rule.gone("Ask your chats") // the page is there for the answer now
         look(true); rule.waitForIdle(); rule.shot("scene-spindle-dark")
     }
-    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun theAssistantOnASmallPhone() { look(false); rule.work { e.save { it.copy(ai = true) } }; at(Spot.ASSISTANT); rule.see("Draft a reply"); rule.gone("Ask your chats"); rule.shot("scene-spindle-small") }
-    @Config(fontScale = 2f) @Test fun theAssistantInLargeText() { look(false); rule.work { e.save { it.copy(ai = true) } }; at(Spot.ASSISTANT); rule.see("Draft a reply"); rule.gone("Ask your chats"); rule.shot("scene-spindle-large-text") }
+    /** The field may say the same few words; as a line over the page they need too much room there. */
+    private fun noHeading() = assertTrue("a heading on a low page", rule.onAllNodes(hasText("Ask your chats") and isHeading()).fetchSemanticsNodes(false).isEmpty())
+    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun theAssistantOnASmallPhone() { look(false); rule.work { e.save { it.copy(ai = true) } }; at(Spot.ASSISTANT); rule.see("Draft a reply"); noHeading(); rule.shot("scene-spindle-small") }
+    @Config(fontScale = 2f) @Test fun theAssistantInLargeText() { look(false); rule.work { e.save { it.copy(ai = true) } }; at(Spot.ASSISTANT); rule.see("Draft a reply"); noHeading(); rule.shot("scene-spindle-large-text") }
 
     /** Hushword for two: the room opens, the other one's letters come, their guess is woven in, and what it found flies to its cloth on the way and to its finder. */
     @Test fun fourWordsOnOneTable() {

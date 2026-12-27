@@ -69,6 +69,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -85,6 +86,7 @@ import app.relay.ai.Assistant.Task
 import app.relay.ai.Mind
 import app.relay.ai.Recall
 import app.relay.ai.Simple
+import app.relay.core.ChatKind
 import app.relay.core.Hit
 import app.relay.core.Message
 import app.relay.core.Settings
@@ -216,10 +218,11 @@ fun AssistantTab() {
         val dyes = (own + listOf(0, 4, 6, 2)).distinct().take(maxOf(4, own.size)).map { Ui.c.dyes[it].solid }
         val short = with(near) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp() } < 680.dp || near.fontScale > 1.3f // there the tasks need the room
         val talking = turns.isNotEmpty()
-        // What is merely offered makes way for the answer where there is little room, over the keyboard or with large letters, and what is chosen stays. What
-        // has no place beside the field stands at the top of the list: it is never gone.
-        val tight = with(near) { window.toDp() } / near.fontScale < 420.dp; val offered = scope == null && task == Task.ASK
-        val beside = if (fits == ALL_OF_IT) !(tight && talking && offered) else fits == WITH_BAR && !(talking && offered)
+        // Where there is little room, over the keyboard or with large letters, the choice makes way for the answer. It stands at the top of the list then and is
+        // never gone; which chat is read, the field says by itself, with the face and the name of it.
+        val tight = with(near) { window.toDp() } / near.fontScale < 420.dp
+        val beside = if (fits == ALL_OF_IT) !(tight && talking) else fits == WITH_BAR && !talking
+        val alone = scope?.takeIf { !beside && task == Task.ASK }
         val about: @Composable (Modifier) -> Unit = { m ->
             Row(m.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
                 if (scope != null) scope?.let { Chip("Reading: ${it.second}  ✕", true) { brain.scope.value = null } }
@@ -233,7 +236,7 @@ fun AssistantTab() {
         if (high > 1.dp) Spindle(dyes, turns.lastOrNull()?.busy == true, (mind as? Mind.Loading)?.share, Modifier.fillMaxWidth().height(high), 16.dp + SPUN) { bend.value }
         if (!slim) Say("Ask your chats", Type.headline, Modifier.padding(horizontal = 20.dp).padding(top = 6.dp).semantics { heading() })
         // During a talk the room belongs to the talk: the head folds to the spun thread alone, and while somebody types the languages go too.
-        Folds(!talking && fits == ALL_OF_IT) { Say("Runs on this phone. It reads your chats here and sends nothing anywhere." + if (slim) "" else " Ask for a birthday, a place, an amount or any word that was written.", Type.bodySmall, Modifier.padding(horizontal = 20.dp).padding(top = if (slim) 6.dp else 0.dp), Ui.c.text2) }
+        Folds(!talking && fits == ALL_OF_IT) { Say(if (short) "Runs on this phone and sends nothing." else "Runs on this phone. It reads your chats here and sends nothing anywhere." + if (slim) "" else " Ask for a birthday, a place, an amount or any word that was written.", Type.bodySmall, Modifier.padding(horizontal = 20.dp).padding(top = if (slim) 6.dp else 0.dp), Ui.c.text2) }
         Folds((!talking || (!typing && !short)) && fits == ALL_OF_IT) { Row(Modifier.fillMaxWidth().then(if (talking) Modifier.drawBehind { spun((16.dp + SPUN).toPx(), 0f, size.height, dyes) }.padding(start = 28.dp) else Modifier).horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp)) { TONGUES.forEach { (id, n) -> Chip(n, s.aiLanguage == id) { a.run { engine.save { it.copy(aiLanguage = id) } } } } } }
         LazyColumn(Modifier.weight(1f).then(followEnd(at, talking, turns.size) { turns.lastOrNull()?.fact != null }).spunInto(at, dyes, 16.dp + SPUN, if (head > Stand.NONE && high <= 1.dp) HEM_ROOM else 0.dp, talking).fades(at), at, PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(BETWEEN)) {
             item("top") {
@@ -241,8 +244,10 @@ fun AssistantTab() {
                 Column(Modifier.fillMaxWidth().drawBehind { if (talking) spun(SPUN.toPx(), -16.dp.toPx(), size.height + 1.dp.toPx(), dyes) }, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (!beside) about(if (talking) Modifier.padding(start = BESIDE) else Modifier)
                     if (turns.isEmpty()) { // what it can do comes before what it is made of
-                        Pair2({ Quick("Sum up a chat", R.drawable.ic_summarize, 0, it) { if (scope != null) send(Task.SUM, "", scope) else pick = Task.SUM } }, { Quick("Translate a text", R.drawable.ic_translate, 4, it) { task = Task.TRANSLATE } })
-                        Pair2({ Quick("Rewrite my text", R.drawable.ic_edit_note, 6, it) { task = Task.REWRITE } }, { Quick("Draft a reply", R.drawable.ic_reply, 2, it) { if (scope != null) send(Task.REPLY, "", scope) else pick = Task.REPLY } })
+                        Column(verticalArrangement = Arrangement.spacedBy(if (short) 4.dp else 10.dp)) { // all four in sight, on the smallest phone too
+                            Pair2({ Quick("Sum up a chat", R.drawable.ic_summarize, 0, it, short) { if (scope != null) send(Task.SUM, "", scope) else pick = Task.SUM } }, { Quick("Translate a text", R.drawable.ic_translate, 4, it, short) { task = Task.TRANSLATE } })
+                            Pair2({ Quick("Rewrite my text", R.drawable.ic_edit_note, 6, it, short) { task = Task.REWRITE } }, { Quick("Draft a reply", R.drawable.ic_reply, 2, it, short) { if (scope != null) send(Task.REPLY, "", scope) else pick = Task.REPLY } })
+                        }
                     }
                     MindCard(mind) { nav.go(Page.Settings("assistant")) }
                 }
@@ -252,10 +257,16 @@ fun AssistantTab() {
         Column(Modifier.fillMaxWidth().imePadding().padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(6.dp)) {
             Folds(beside) { about(Modifier) }
             Row(verticalAlignment = Alignment.Bottom) {
-                Field(text, { text = it.take(4_000) }, "", Modifier.weight(1f), when (task) { Task.TRANSLATE -> "Text to translate"; Task.REWRITE -> "Text to rewrite"; else -> if (scope != null) "Ask about this chat" else "Ask about your chats" }, single = false, lines = 5, end = if (brain.ears.can) ({ Dictate(s.aiLanguage, { text }) { text = it.take(4_000) } }) else null)
+                // The words in the empty field stand there whole: on a narrow phone, with large letters or beside a face there are fewer of them.
+                val ruler = rememberTextMeasurer(); val room = with(near) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width - (24 + 60 + 32 + (if (brain.ears.can) 56 else 0) + if (alone != null) 34 else 0).dp.toPx() }
+                fun fitting(vararg words: String) = words.firstOrNull { ruler.measure(it, Type.body.forText(it), softWrap = false, maxLines = 1).size.width <= room } ?: words.last()
+                val hint = when { task == Task.TRANSLATE -> fitting("Text to translate", "Translate"); task == Task.REWRITE -> fitting("Text to rewrite", "Rewrite"); alone != null -> fitting("Ask about ${alone.second}", "About ${alone.second}", alone.second); scope != null -> fitting("Ask about this chat", "Ask this chat", "Ask"); else -> fitting("Ask about your chats", "Ask your chats", "Ask") }
+                Field(text, { text = it.take(4_000) }, "", Modifier.weight(1f), hint, single = false, lines = 5, start = alone?.let { (id, name) -> ({ Box(Modifier.semantics { contentDescription = "Only this chat is read: $name" }) { val x = chats.firstOrNull { it.chat.id == id }; Avatar(id, name, x?.avatar, 26.dp, group = x?.chat?.kind == ChatKind.GROUP) } }) }, end = if (brain.ears.can) ({ Dictate(s.aiLanguage, { text }) { text = it.take(4_000) } }) else null)
                 val last = turns.lastOrNull()
-                if (last?.busy == true) IconBtn(R.drawable.ic_close, "Stop", tint = Ui.c.ink) { last.cut = true; last.job?.cancel() }
-                else Box(Modifier.padding(start = 8.dp, bottom = 3.dp).size(52.dp).clip(Shape.full).background(if (text.isBlank()) Ui.c.surface3 else Ui.c.ink).clickable(enabled = text.isNotBlank(), onClickLabel = "Send") { send(task, text.trim(), scope.takeIf { task == Task.ASK }); text = ""; keys?.hide() }.semantics { contentDescription = "Send" }, Alignment.Center) { Glyph(R.drawable.ic_arrow_upward, tint = if (text.isBlank()) Ui.c.text3 else Ui.c.onInk) }
+                // One round key in one place: it sends, and while an answer is written it stops it.
+                @Composable fun key(name: String, sign: Int, on: Boolean, go: () -> Unit) = Box(Modifier.padding(start = 8.dp, bottom = 3.dp).size(52.dp).clip(Shape.full).background(if (on) Ui.c.ink else Ui.c.surface3).clickable(enabled = on, onClickLabel = name, onClick = go).semantics { contentDescription = name }, Alignment.Center) { Glyph(sign, tint = if (on) Ui.c.onInk else Ui.c.text3) }
+                if (last?.busy == true) key("Stop", R.drawable.ic_close, true) { last.cut = true; last.job?.cancel() }
+                else key("Send", R.drawable.ic_arrow_upward, text.isNotBlank()) { send(task, text.trim(), scope.takeIf { task == Task.ASK }); text = ""; keys?.hide() }
             }
         }
     } }
@@ -330,7 +341,7 @@ internal fun followEnd(at: LazyListState, on: Boolean, again: Any, found: () -> 
 }
 
 @Composable
-private fun Quick(text: String, icon: Int, dye: Int, modifier: Modifier, onClick: () -> Unit) {
+private fun Quick(text: String, icon: Int, dye: Int, modifier: Modifier, low: Boolean, onClick: () -> Unit) {
     val c = Ui.c
     val d = c.dyes[dye]
     val pluck = rememberPluck()
@@ -338,11 +349,11 @@ private fun Quick(text: String, icon: Int, dye: Int, modifier: Modifier, onClick
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     // A task hangs on a thread of its own, as a chat does; touching it plucks the thread.
     Row(
-        modifier.fillMaxHeight().heightIn(min = 72.dp).clip(Shape.m).clickable { if (!still) scope.launch { pluck.go() }; onClick() }.drawBehind {
+        modifier.fillMaxHeight().heightIn(min = if (low) 52.dp else 72.dp).clip(Shape.m).clickable { if (!still) scope.launch { pluck.go() }; onClick() }.drawBehind {
             val x = 12.dp.toPx(); val swing = 4.dp.toPx()
             thread(androidx.compose.ui.geometry.Offset(x, 0f), androidx.compose.ui.geometry.Offset(x, size.height), d.solid, 3.5.dp.toPx(), pluck, swing, 1f)
             knot(androidx.compose.ui.geometry.Offset(x + swing * pluck.at(0.5f, 1f), size.height / 2), d.solid, c.bg, 5.dp.toPx(), ring = 2.dp.toPx())
-        }.padding(start = 28.dp, top = 10.dp, end = 8.dp, bottom = 10.dp),
+        }.padding(start = 28.dp, end = 8.dp).padding(vertical = if (low) 4.dp else 10.dp),
         Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
     ) { Glyph(icon, tint = d.solid, size = 26.dp); Say(text, Type.label) }
 }

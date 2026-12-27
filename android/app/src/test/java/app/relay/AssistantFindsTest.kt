@@ -63,8 +63,8 @@ class AssistantFindsTest {
         val at = from.atTime(LocalTime.of(10, 0)).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
         texts.forEachIndexed { i, s -> add(Message(guid = "find-${n++}", chat = id, sender = if (s.startsWith("Me: ")) "" else id, mine = s.startsWith("Me: "), at = at + i * 60_000L, body = s.removePrefix("Me: "))) }
     } }
-    private fun page() { rule.runOnUiThread { nav.home(); nav.tab = Spot.ASSISTANT }; rule.see("Runs on this phone.") }
-    private fun ask(q: String, field: String = "Ask about your chats") { rule.write(field, q); rule.tap("Send"); rule.holds("an answer to \"$q\"") { Talk.turns.lastOrNull()?.let { !it.busy } == true } }
+    private fun page() { rule.runOnUiThread { nav.home(); nav.tab = Spot.ASSISTANT }; rule.see("Runs on this phone") }
+    private fun ask(q: String, field: String = "Ask") { rule.write(field, q); rule.tap("Send"); rule.holds("an answer to \"$q\"") { Talk.turns.lastOrNull()?.let { !it.busy } == true } }
     /** The thing itself stands there alone, not only somewhere in a message. */
     private fun alone(text: String) = rule.holds("\"$text\" stands alone") { rule.onAllNodes(hasText(text)).fetchSemanticsNodes(false).isNotEmpty() }
 

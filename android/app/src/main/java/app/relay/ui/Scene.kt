@@ -55,6 +55,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ImageShader
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.ShaderBrush
@@ -171,10 +172,11 @@ private fun rememberStitches(f: Figure): ImageBitmap {
 // ---- the cloth
 
 private const val DRAPE = """
-uniform float2 uBox; uniform float2 uSpan; uniform float uDp; uniform float uCell; uniform float4 uMove; uniform float4 uSun; uniform float3 uTint; uniform float3 uRun; uniform float2 uFig; uniform float uFigLight; uniform float uNight;
+uniform float2 uBox; uniform float2 uSpan; uniform float uDp; uniform float uCell; uniform float4 uMove; uniform float4 uSun; uniform float3 uTint; uniform float3 uRun; uniform float2 uFig; uniform float uFigLight; uniform float4 uWords; uniform float4 uNote; uniform float uNight;
 layout(color) uniform half4 uDye; layout(color) uniform half4 uOld; layout(color) uniform half4 uThread; layout(color) uniform half4 uGlow;
 uniform shader uFigure;
 float hash(float n) { return fract(sin(n) * 43758.5453); }
+float beside(float4 r, float2 p) { float2 d = max(r.xy - p, p - r.zw); return smoothstep(0.0, 12.0 * uDp, max(d.x, d.y)); }
 half4 main(float2 p) {
     float W = uBox.x; float H = max(uBox.y, 1.0); float wide = max(uSpan.y - uSpan.x, 1.0);
     float bunch = 1.0 - wide / W; float gather = uMove.x; float v = clamp(p.y / H, 0.0, 1.3);
@@ -196,7 +198,7 @@ half4 main(float2 p) {
     if (inside * sides < 0.004) return below;
     float2 q = float2(x, p.y + 1.6 * uDp * sin(a) * deep);
     float2 g = q / uCell; float2 cell = floor(g); float2 f = fract(g); float2 mid = (cell + 0.5) * uCell;
-    float fig = step(0.5, float(uFigure.eval(cell - uFig + 0.5).a)) * uFigLight;
+    float fig = step(0.5, float(uFigure.eval(cell - uFig + 0.5).a)) * uFigLight * mix(0.22, 1.0, min(beside(uWords, p), beside(uNote, p)));
     float lit = 0.0;
     if (uSun.z > 0.5) {
         float2 to = mid - uSun.xy; float d = length(to) / uSun.z; float veil = mod(cell.x + 2.0 * cell.y, 5.0) / 5.0;
@@ -241,6 +243,14 @@ internal val GLOW_FAR = 28.dp
 /** That light from the edge of the cloth (0) to where it ends (1), for a straight edge. */
 internal fun lightOf(dye: Dye): Array<Pair<Float, Color>> = Array(9) { i -> val u = i / 8f; u to dye.solid.copy(alpha = 0.9f * GLOW * (1f - u).pow(1.4f)) }
 
+/** From 0 at [from] to 1 at [to], without a corner at either end. */
+private fun eased(from: Float, to: Float, x: Float) = ((x - from) / (to - from)).coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }
+/** The shadow by day, from the edge of the cloth (0) to where it ends (1), for a straight edge. */
+internal val SHADE: Array<Pair<Float, Color>> = Array(9) { i -> val u = i / 8f; u to Color.Black.copy(alpha = 0.22f * exp(-3.2f * 1.35f * u) * eased(1f, 0.45f, u)) }
+
+/** So much is left of the figure where letters lie on it, and so far beside them it is whole again. */
+private const val PALE = 0.22f
+private val CLEAR = 12.dp
 /** The size of a thread of the large cloths. */
 private val CELL = 3.dp
 
@@ -252,6 +262,8 @@ internal class Hang(
     val whole: Boolean = false,
     /** Where the title begins: sun and moon stay above it, smaller where there is little room. */
     val roof: Float = Float.MAX_VALUE,
+    /** Where the title lies, and the words below it: the figure is paler there. */
+    val words: Rect = Rect.Zero, val note: Rect = Rect.Zero,
 )
 
 /** Half of the sun's disc: whole with its rays (twice as far out) between the edge of the screen and the title, and no sun at all where only a dot would be left. */
@@ -276,6 +288,7 @@ internal class Drapery(private val dye: Dye, private val light: Daylight, privat
             s.setFloatUniform("uBox", size.width, h.high); s.setFloatUniform("uSpan", h.left, h.right); s.setFloatUniform("uDp", density); s.setFloatUniform("uCell", c)
             s.setFloatUniform("uMove", h.gather, h.sway, h.wave, h.time); s.setFloatUniform("uSun", sun.x, sun.y, r, if (light.day) 1f else 0f); s.setFloatUniform("uTint", light.tint.red, light.tint.green, light.tint.blue)
             s.setFloatUniform("uRun", h.runAt.x, h.runAt.y, h.run); s.setFloatUniform("uFig", kotlin.math.floor(fig.x), kotlin.math.floor(fig.y)); s.setFloatUniform("uFigLight", shows)
+            s.setFloatUniform("uWords", h.words.left, h.words.top, h.words.right, h.words.bottom); s.setFloatUniform("uNote", h.note.left, h.note.top, h.note.right, h.note.bottom)
             s.setColorUniform("uDye", dye.cloth.toArgb()); s.setColorUniform("uOld", (if (h.run >= 0f) h.old else dye.cloth).toArgb()); s.setColorUniform("uThread", dye.onCloth.toArgb())
             s.setFloatUniform("uNight", if (night) GLOW else 0f); s.setColorUniform("uGlow", dye.solid.toArgb())
             // Only as wide as the cloth hangs: while the room turns there are two of them, and each point of them costs.
@@ -299,7 +312,16 @@ internal class Drapery(private val dye: Dye, private val light: Daylight, privat
         } else for (k in 1..5) translate(0f, k * 3f * dp) { drawPath(hem, Color.Black.copy(alpha = 0.045f)) }
         clipPath(hem) {
             drawRect(tile, size = whole); val t = light.tint; drawRect(Color(t.red, t.green, t.blue), size = whole, blendMode = BlendMode.Modulate)
-            if (shows > 0f) drawImage(stitches, dstOffset = IntOffset(fig.x.roundToInt(), fig.y.roundToInt()), dstSize = IntSize((stitches.width * CELL.toPx()).roundToInt(), (stitches.height * CELL.toPx()).roundToInt()), alpha = shows, colorFilter = ColorFilter.tint(dye.onCloth), filterQuality = FilterQuality.None)
+            if (shows > 0f) {
+                val large = Size(stitches.width * CELL.toPx(), stitches.height * CELL.toPx()); val soft = CLEAR.toPx(); val rings = 6
+                fun figure(share: Float) = drawImage(stitches, dstOffset = IntOffset(fig.x.roundToInt(), fig.y.roundToInt()), dstSize = IntSize(large.width.roundToInt(), large.height.roundToInt()), alpha = shows * share, colorFilter = ColorFilter.tint(dye.onCloth), filterQuality = FilterQuality.None)
+                fun near(k: Int) = Path().apply { addRect(h.words.inflate(soft * k / rings)); addRect(h.note.inflate(soft * k / rings)) }
+                if (listOf(h.words, h.note).none { it.inflate(soft).overlaps(Rect(fig, large)) }) figure(1f) else {
+                    clipPath(near(rings), ClipOp.Difference) { figure(1f) }
+                    for (k in 1..rings) clipPath(near(k)) { clipPath(near(k - 1), ClipOp.Difference) { figure(PALE + (1f - PALE) * eased(0f, 1f, (k - 0.5f) / rings)) } }
+                    clipPath(near(0)) { figure(PALE) }
+                }
+            }
             if (r > 0f) {
                 drawCircle(dye.onCloth.copy(alpha = 0.10f), r * 1.8f, sun)
                 val disc = Path().apply { addOval(Rect(sun, r)) }
@@ -329,12 +351,11 @@ internal fun Modifier.castBelow(dye: Dye, high: Dp = 28.dp): Modifier {
     val night = (LocalPaper.current ?: Ui.c).dark; val page = LocalWindowInfo.current.containerSize.width
     return drawWithCache {
         val far = high.toPx()
-        fun soft(from: Float, to: Float, x: Float) = ((x - from) / (to - from)).coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }
-        val stops = if (night) lightOf(dye) else Array(9) { i -> val u = i / 8f; u to Color.Black.copy(alpha = 0.22f * exp(-3.2f * 1.35f * u) * soft(1f, 0.45f, u)) }
+        val stops = if (night) lightOf(dye) else SHADE
         val fall = Brush.verticalGradient(*stops, startY = size.height, endY = size.height + far)
         // A cloth that is narrower than the page lies on it: what it throws ends softly within its sides. In narrow pieces, whole pixels wide, so that no seam shows between two of them.
         val edge = if (size.width >= page - 1f) 0f else minOf(14.dp.toPx(), size.width * 0.4f); val piece = 2.dp.roundToPx().coerceAtLeast(1)
-        fun ends(x: Float) = if (edge <= 0f) 1f else soft(0f, edge, x) * soft(0f, edge, size.width - x)
+        fun ends(x: Float) = if (edge <= 0f) 1f else eased(0f, edge, x) * eased(0f, edge, size.width - x)
         val a = kotlin.math.ceil(edge).toInt(); val b = kotlin.math.floor(size.width - edge).toInt().coerceAtLeast(a); val right = kotlin.math.ceil(size.width).toInt()
         onDrawBehind {
             fun put(from: Int, to: Int) { if (to > from) drawRect(fall, Offset(from.toFloat(), size.height), Size((to - from).toFloat(), far), alpha = ends((from + to) / 2f)) }
@@ -361,6 +382,8 @@ class HeadCloth(private val kept: FloatArray, private val scope: CoroutineScope,
     internal var fall = 0f // how much longer it is when it hangs open; set by the layout
     internal var dp = 1f
     internal var roof = 0f // where the title begins; set by the layout
+    internal var words by mutableStateOf(Rect.Zero) // where it lies on the page, and the words below it; the figure is drawn anew when they are others
+    internal var note by mutableStateOf(Rect.Zero)
     private var speed = 0f; private var swinging: Job? = null; private var letting: Job? = null; private var felt = false
 
     /** The wave that runs down a cloth that was plucked. */
@@ -460,6 +483,8 @@ val HEM_ROOM = 20.dp
 /** The page reaches this far under the cloth, or paper would show through between two pleats. */
 private val UNDER = 8.dp
 private val SLIM = 64.dp
+/** So much more cloth below a field that stands in the slim bar: the seam runs 10 dp above the hem, and the folds lift it. */
+private val BELOW_FIELD = 12.dp
 /** How long the rows of a page take to be woven in. */
 private const val WOVEN = 420
 
@@ -485,7 +510,8 @@ internal fun placeHigh(most: Dp): Dp = minOf(most, maxOf(emptyHigh(5_000.dp) - c
 /**
  * A place: its cloth hangs over the top, with the [title] large on it, and the list comes out from under the hem. Scrolling up gathers the cloth
  * into a slim bar, pulling down lets it fall open, pulling further plucks it. [face]: somebody's picture, which becomes small with the bar.
- * [bar]: stands in the slim row in place of everything, such as the actions for picked chats or a field to search with. [steady]: the page
+ * [bar]: stands in the slim row in place of everything, such as the actions for picked chats or a field to search with; a [tight] cloth hangs
+ * lower then, so that the seam runs clear below the field. [steady]: the page
  * keeps the height it has under the slim bar, for one that is built anew for every height. [woven]: its rows are woven in from the seam when
  * it is opened.
  */
@@ -541,7 +567,7 @@ fun PlaceStage(
             val down = if (compact) 0f else top.getTop(this).toFloat() // beside the rail the clock stands on paper
             val r = run.value
             val h = Hang((size.height - down) * drop, if (s > 0f) size.width * t else 0f, if (s < 0f) size.width * (1f - t) else size.width, cloth.gather.let { if (cloth.fall <= 0f) 1f else it }, cloth.sway, cloth.wave, cloth.struck.coerceAtLeast(0f),
-                if (fresh && r < 0f && !still && lit[0] == night) 0f else if (r < 0f) -1f else { val near = (from[0].y - size.height).coerceAtLeast(0f); near + r * (2f - r) * (hypot(maxOf(from[0].x, size.width - from[0].x), from[0].y) + 90.dp.toPx() - near) }, from[0], before[0], roof = cloth.roof - down)
+                if (fresh && r < 0f && !still && lit[0] == night) 0f else if (r < 0f) -1f else { val near = (from[0].y - size.height).coerceAtLeast(0f); near + r * (2f - r) * (hypot(maxOf(from[0].x, size.width - from[0].x), from[0].y) + 90.dp.toPx() - near) }, from[0], before[0], roof = cloth.roof - down, words = cloth.words.translate(0f, -down), note = cloth.note.translate(0f, -down))
             turn?.hem = size.height
             translate(0f, down) { with(drapery) { draw(h) } }
         })
@@ -577,7 +603,7 @@ fun PlaceStage(
         cloth.fall = more.toFloat()
         val g = if (more == 0) 1f else cloth.gather
         val far = cloth.pull.roundToInt()
-        val head = clock + if (stand == Stand.NONE) 0 else maxOf(bar, row?.height ?: 0) + (more * (1f - g)).roundToInt() + far
+        val head = clock + if (stand == Stand.NONE) 0 else maxOf(bar, row?.height ?: 0) + (if (row != null && tight) BELOW_FIELD.roundToPx() else 0) + (more * (1f - g)).roundToInt() + far
         val under = if (stand == Stand.NONE) 0 else UNDER.roundToPx()
         val page = of("body")!!.measure(Constraints.fixed(w, (c.maxHeight - (if (steady) clock + bar else head - far) + under).coerceAtLeast(0)))
         val sheet = of("cloth")!!.measure(Constraints.fixed(w, head))
@@ -598,7 +624,8 @@ fun PlaceStage(
                 val nameX = mix(wideX.toFloat(), slimX.toFloat()).roundToInt(); cloth.roof = y
                 name.placeWithLayer(IntOffset(nameX, y.roundToInt())) { transformOrigin = TransformOrigin(0f, 0f); scaleX = k; scaleY = k; ride(turn, opening, nameX, w) }
                 line?.placeWithLayer(IntOffset(nameX, (y + name.height * k + 2.dp.toPx()).roundToInt())) { alpha = (1f - 2.6f * g).coerceIn(0f, 1f); if (turn != null || opening != null) { val own = alpha; alpha = 1f; ride(turn, opening, nameX, w); alpha *= own } }
-            }
+                val under = y + name.height * k; cloth.words = Rect(nameX.toFloat(), y, nameX + name.width * k, under); cloth.note = line?.let { Rect(Offset(nameX.toFloat(), under + 2.dp.toPx()), Size(it.width.toFloat(), it.height.toFloat())) } ?: Rect.Zero
+            } else { cloth.words = Rect.Zero; cloth.note = Rect.Zero }
         }
     }
 }

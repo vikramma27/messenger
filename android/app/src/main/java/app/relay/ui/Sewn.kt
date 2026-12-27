@@ -96,8 +96,8 @@ private class LineSize(private val many: Int) : MeasurePolicy {
 
 /**
  * Several people who belong to one thing: their faces hang from one thread, 52 dp high at every letter size. As many as there is room for; the last
- * place then says how many more. Somebody new comes along the thread from the right and is tied, who goes slips off. [said]: the one sentence for a
- * screen reader. [onAll]: the whole line is one touch.
+ * place then says how many more, and is tied when all of those are. Somebody new comes along the thread from the right and is tied, who goes slips
+ * off. [said]: the one sentence for a screen reader. [onAll]: the whole line is one touch.
  */
 @Composable
 internal fun FaceThread(who: List<OnThread>, dye: Color, modifier: Modifier = Modifier, said: String, onAll: (() -> Unit)? = null) {
@@ -117,6 +117,8 @@ private fun Faces(all: List<OnThread>, dye: Color, hung: LinkedHashMap<String, H
     val places = (page / with(d) { NEAR.toPx() }).toInt().coerceAtLeast(1)
     val fits = who.size <= places
     val shown = if (fits) who else who.take(places - 1); val more = who.size - shown.size
+    // Those who are only counted hang on one piece: it is whole when all of them are tied, as the piece of a face is.
+    val rest = animateFloatAsState(if (remember(who, shown.size) { who.subList(shown.size, who.size).all { it.tied } }) 1f else 0f, if (still) snap() else tween(Film.WEAVE, easing = Film.glide), label = "rest")
     val step = if (fits) minOf(usual, page.toFloat() / who.size.coerceAtLeast(1)) else page.toFloat() / places
     val there = gone.let { shown.mapTo(HashSet<String>()) { it.id } }
     shown.forEachIndexed { i, o ->
@@ -133,21 +135,25 @@ private fun Faces(all: List<OnThread>, dye: Color, hung: LinkedHashMap<String, H
             var from = 0f; val most = on.filter { !it.leaves }.maxOfOrNull { it.goal }
             fun whole(a: Float, b: Float) { if (b - a > 0.5f) cord(Path().apply { moveTo(a, y); lineTo(b, y) }, dye, w, false) }
             fun loose(a: Float, b: Float) { if (b - a > w) thread(Offset(a + w / 2, y), Offset(b - w / 2, y), soft, 2.dp.toPx(), effect = future()) }
-            for (h in on.filter { !it.leaves && it.tied.value < 1f && it.here.value > 0f }.sortedBy { it.goal }) {
-                val x = h.now(h.goal, page, still); val a = maxOf(from, x - half); val b = if (more == 0 && h.goal == most) size.width else minOf(size.width, x + half) // behind the last one there is nothing to hold it
-                val grown = half * h.tied.value; val clear = (r + 3.dp.toPx()) * (1f - h.tied.value)
+            fun piece(x: Float, last: Boolean, tied: Float) {
+                val a = maxOf(from, x - half); val b = if (last) size.width else minOf(size.width, x + half) // behind the last one there is nothing to hold it
+                val grown = half * tied; val clear = (r + 3.dp.toPx()) * (1f - tied)
                 whole(from, a); from = maxOf(from, b)
                 loose(a, minOf(x - clear, x - grown)); loose(maxOf(x + clear, x + grown), b)
                 if (grown > clear) { whole(x - grown, x - clear); whole(x + clear, x + grown) }
             }
-            whole(from, size.width)
-            for (h in on) {
-                val x = h.now(h.goal, page, still); val k = h.here.value * (1f - h.off.value); val tied = h.tied.value.coerceIn(0f, 1f); val ink = lerp(soft, dye, tied)
-                val down = h.off.value * 14.dp.toPx()
-                drawLine(ink, Offset(x, y + down + if (tied < 1f) r * k else 0f), Offset(x, HANGS.toPx() + 1.dp.toPx() + down), 1.8.dp.toPx(), StrokeCap.Round, alpha = 1f - h.off.value)
+            /** The knot of one of them and what hangs from it: [k] how much of it is there, [off] how far it has slipped off. */
+            fun knot(x: Float, tied: Float, k: Float, off: Float) {
+                val ink = lerp(soft, dye, tied); val down = off * 14.dp.toPx()
+                drawLine(ink, Offset(x, y + down + if (tied < 1f) r * k else 0f), Offset(x, HANGS.toPx() + 1.dp.toPx() + down), 1.8.dp.toPx(), StrokeCap.Round, alpha = 1f - off)
                 if (k > 0f) { if (tied > 0f) drawCircle(dye, r * k * tied, Offset(x, y)); if (tied < 1f) drawCircle(ink, r * k - 1.dp.toPx() * k, Offset(x, y), style = Stroke(2.dp.toPx() * k)) }
             }
-            if (more > 0) { val x = step * (places - 0.5f); drawLine(dye, Offset(x, y), Offset(x, HANGS.toPx() + 1.dp.toPx()), 1.8.dp.toPx(), StrokeCap.Round) }
+            for (h in on.filter { !it.leaves && it.tied.value < 1f && it.here.value > 0f }.sortedBy { it.goal }) piece(h.now(h.goal, page, still), more == 0 && h.goal == most, h.tied.value)
+            val end = step * (places - 0.5f); val tiedRest = rest.value.coerceIn(0f, 1f)
+            if (more > 0 && tiedRest < 1f) piece(end, true, tiedRest)
+            whole(from, size.width)
+            for (h in on) knot(h.now(h.goal, page, still), h.tied.value.coerceIn(0f, 1f), h.here.value * (1f - h.off.value), h.off.value)
+            if (more > 0) knot(end, tiedRest, 1f, 0f)
         }
         for (h in on) key(h.who.id) {
             LaunchedEffect(h.goal, page, still) {
