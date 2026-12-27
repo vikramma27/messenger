@@ -405,6 +405,6 @@ if __name__ == '__main__':
             if not step(n, globals()[n]) and n in ('call', 'table'): break
     for n in (1, 2): on(n); step(f'wipe {n}', lambda: e2e.wipe(A))
     def last(n):
-        c = emu.fallen(e2e.ID); print('crashes on phone', n, len(c)); print('\n'.join(c[:30])); bad.extend(c[:1])
+        c = emu.ended(e2e.ID); print('crashes on phone', n, len(c)); print('\n'.join(c[:30])); bad.extend(c[:1])
         still = emu.stuck(A); print('stuck on phone', n, len(still)); print('\n'.join(still[:80])); bad.extend(still[:1]); emu.stop()
     both(last); print('not right:', bad or 'nothing'); sys.exit(1 if bad else 0)

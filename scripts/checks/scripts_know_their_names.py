@@ -34,6 +34,12 @@ def check():
     for name, tree in trees.items():
         rel = f"scripts/device/{name}.py"
         own = known[name] | given
+        first = {}
+        for n in tree.body:
+            if isinstance(n, ast.FunctionDef):
+                if n.name in first:
+                    found.append((rel, n.lineno, f"{n.name} is already defined in line {first[n.name]}: the later one silently replaces it"))
+                first.setdefault(n.name, n.lineno)
         for n in ast.walk(tree):
             if isinstance(n, ast.ImportFrom) and n.module in known:
                 lost = [a.name for a in n.names if a.name != "*" and a.name not in known[n.module]]

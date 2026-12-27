@@ -27,7 +27,7 @@ def shadesapp():
         for _ in range(5):
             if find('Shades'): break
             scroll()
-        tap('Shades'); time.sleep(1.5); tap('Play against the app'); time.sleep(3); there = words(); fell = emu.fallen(A); shot(f'g-shades-open{k}')
+        tap('Shades'); time.sleep(1.5); tap('Play against the app'); time.sleep(3); there = words(); fell = emu.ended(A); shot(f'g-shades-open{k}')
         print('   round', k + 1, there[:14], flush=True)
         if fell: print('\n'.join('   ! ' + x[:260] for x in fell[:90]), flush=True)
         assert not fell and (find('Start the game', exact=True) or find('Draw a card', exact=True)), 'Shades does not stand open'
