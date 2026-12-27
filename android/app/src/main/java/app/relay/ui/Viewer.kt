@@ -90,7 +90,7 @@ private fun ColumnScope.Who(now: FileItem) {
     val a = LocalActs.current
     val name by produceState("", now.sender) { value = if (now.sender == a.engine.me.value?.id) "You" else a.engine.tx { contact(now.sender) }?.shown ?: "Somebody" }
     Say(name, Type.titleSmall, color = LocalContentColor.current, lines = 1)
-    Say(dayAndTime(LocalContext.current, now.at), Type.caption, color = LocalContentColor.current.copy(alpha = 0.78f), lines = 1)
+    Whole(dayAndTime(LocalContext.current, now.at), Type.caption, color = LocalContentColor.current.copy(alpha = 0.78f), least = 0.5f)
 }
 
 /** The words that came with a picture; long ones scroll in their own place, above the thread. */

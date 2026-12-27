@@ -380,10 +380,10 @@ fun PlacePicker(title: String, start: Place?, onClose: () -> Unit, use: String =
     BackHandler { if (found != null) found = null else onClose() }
     Column(Modifier.fillMaxSize().imePadding()) {
         TopBar(title, onClose, soft = false)
-        val small = clothFall() == 0.dp; val typing = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+        val small = clothFall() == 0.dp; val typing = WindowInsets.ime.getBottom(LocalDensity.current) > 0 && (small || LocalDensity.current.fontScale > 1.3f) // where the keyboard, or the letters, leave little: the map comes first
         if (on) {
-            if (!small || !typing || !naming) Field(words, { words = it.take(120) }, "", Modifier.padding(horizontal = 16.dp).padding(bottom = 10.dp), hint = "Search for a place", keyboard = KeyboardOptions(imeAction = ImeAction.Search), actions = KeyboardActions(onSearch = { seek() }), end = { if (busy) Box(Modifier.size(48.dp), Alignment.Center) { Spinner(20.dp) } else IconBtn(R.drawable.ic_search, "Search") { seek() } })
-            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            if (!typing || !naming) Field(words, { words = it.take(120) }, "", Modifier.padding(horizontal = 16.dp).padding(bottom = 10.dp), hint = "Search for a place", keyboard = KeyboardOptions(imeAction = ImeAction.Search), actions = KeyboardActions(onSearch = { seek() }), end = { if (busy) Box(Modifier.size(48.dp), Alignment.Center) { Spinner(20.dp) } else IconBtn(R.drawable.ic_search, "Search") { seek() } })
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
                 val high = maxHeight; val flat = high < 240.dp // a low map: whose it is stands above the pin, for the tag needs the place below it
                 MapView(sight, listOfNotNull(here), Modifier.fillMaxSize())
                 Pinned(sight, label.trim(), color)
@@ -398,7 +398,7 @@ fun PlacePicker(title: String, start: Place?, onClose: () -> Unit, use: String =
             Field(label, { label = it.take(60) }, "", Modifier.onFocusChanged { naming = it.hasFocus }, hint = "Name it, like \u201cat the gate\u201d")
             if (on) Button(use, Modifier.fillMaxWidth(), enabled = !waiting && (sight.moved || start != null || here != null)) { onPick(Place(sight.lat, sight.lon, label = label.trim())) }
             if (waiting) Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { Spinner(16.dp); Say("Finding where you are\u2026", Type.bodySmall, color = Ui.c.text2) }
-            if (!small || !typing) more?.invoke({ f -> go(f) }, waiting) // over the keyboard a low phone keeps its room for the map
+            if (!typing) more?.invoke({ f -> go(f) }, waiting)
         }
     }
 }
