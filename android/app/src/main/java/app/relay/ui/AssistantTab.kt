@@ -182,8 +182,8 @@ fun AssistantTab() {
                         // The thing itself is there: it is given as it was written, at once and without a model, which could only make mistakes in it.
                         told?.said != null && from != null && (!told.whole || !ready) -> { turn.fact = Fact(from, told.said, told.means, told.whole, r.also); flowOf(told.said) }
                         chat != null && ready -> aboutChat(chat.first, false, body, r.all.sortedBy { it.message.at })
-                        r.all.isEmpty() -> if (chat != null && lines(chat.first, 1).isEmpty() && lines(chat.first).isEmpty()) flowOf(app.relay.ai.NOTHING_WRITTEN) else flowOf("I found nothing about this in " + if (chat != null) "this chat." else "your chats.")
-                        else -> (if (ready) answer(body, r.all.sortedBy { it.message.at }) else null) ?: flowOf(if (told == null && r.all.size > 1) "I found no clear answer. These messages come nearest." else "This message comes nearest.")
+                        r.all.isEmpty() -> if (chat != null && lines(chat.first, 1).isEmpty() && lines(chat.first).isEmpty()) flowOf(app.relay.ai.NOTHING_WRITTEN) else flowOf(NOTHING_FOUND + if (chat != null) "this chat." else "your chats.")
+                        else -> (if (ready) answer(body, r.all.sortedBy { it.message.at }) else null) ?: flowOf(if (told == null && r.all.size > 1) NOT_CLEAR else NEAREST)
                     }
                 }
                 // A text to rewrite stays in its own language, whatever the chip says.
@@ -263,7 +263,7 @@ private fun ColumnScope.Folds(shown: Boolean, content: @Composable () -> Unit) {
 }
 
 /**
- * Keeps the end of a growing list in sight. Whoever scrolls up reads in peace; back at the end, or with something new ([again]), it
+ * Keeps the end of a growing list in sight. Whoever scrolls reads in peace; back at the end, or with something new ([again]), it
  * follows again. Only what a finger, a wheel or a screen reader moves comes by here as scrolling, not the list's own following.
  * What is [found] at once and does not fit is shown from its beginning: the answer stands there, and where it comes from below it.
  */
@@ -279,14 +279,14 @@ internal fun followEnd(at: LazyListState, on: Boolean, again: Any, found: () -> 
         }.collectLatest {
             if (it == null) return@collectLatest
             val l = at.layoutInfo; val end = l.visibleItemsInfo.lastOrNull()
-            if (found() && end != null && end.index == l.totalItemsCount - 1 && end.size > l.viewportEndOffset - l.viewportStartOffset - l.beforeContentPadding - l.afterContentPadding) { follow = false; at.scrollToItem(end.index); return@collectLatest }
+            if (found() && end != null && end.index == l.totalItemsCount - 1 && end.size > l.viewportEndOffset - l.viewportStartOffset - l.beforeContentPadding - l.afterContentPadding) { at.scrollToItem(end.index); return@collectLatest } // it goes on following: with the keyboard gone there may be room for all of it
             if (still || end == null || end.index < l.totalItemsCount - 1) at.scrollToItem(l.totalItemsCount - 1, 1_000_000)
             else at.animateScrollBy((end.offset + end.size + l.afterContentPadding - l.viewportEndOffset).toFloat(), Motion.soft())
         }
     }
     return Modifier.nestedScroll(remember(at) { object : NestedScrollConnection {
         override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-            if (consumed.y > 0f) follow = false else if (!at.canScrollForward) follow = true
+            if (consumed.y != 0f || available.y != 0f) follow = !at.canScrollForward
             return Offset.Zero
         }
     } })
@@ -340,7 +340,7 @@ private fun TurnView(t: Turn, ready: Boolean, onAlone: () -> Unit, onMore: (Stri
     fun insert(w: String) { val chat = t.chat ?: return; a.run({ nav.talk(chat) }) { chats.change(chat) { it.copy(draft = listOf(it.draft.trim(), w).filter(String::isNotEmpty).joinToString("\n")) } } }
     val f = t.fact
     if (f == null) {
-        Answer(t.text, t.busy, t.bad, if (t.chat != null) ::insert else null, if (ready && !t.bad && !t.nothing) onMore else null)
+        Answer(t.text, t.busy, t.bad, if (t.chat != null) ::insert else null, if (ready && !t.bad && !t.nothing) onMore else null, keep = !t.text.startsWith(NOTHING_FOUND) && t.text !in listOf(NOT_CLEAR, NEAREST, app.relay.ai.NOTHING_WRITTEN))
         if (t.nothing && ready) Chip("Answer without my chats", false, onClick = onAlone)
     } else {
         // Read again: with its message the answer goes, too.
@@ -395,9 +395,12 @@ internal fun pointed(text: String, said: String): AnnotatedString? {
     }
 }
 
+/** What the app itself says when there is no answer: nothing in it is worth copying or sending. */
+private const val NOTHING_FOUND = "I found nothing about this in "; private const val NOT_CLEAR = "I found no clear answer. These messages come nearest."; private const val NEAREST = "This message comes nearest."
+
 /** A note, never a bubble: nobody should take it for a person. */
 @Composable
-private fun Answer(text: String, busy: Boolean, bad: Boolean, onInsert: ((String) -> Unit)?, onMore: ((String) -> Unit)?, fact: Fact? = null) {
+private fun Answer(text: String, busy: Boolean, bad: Boolean, onInsert: ((String) -> Unit)?, onMore: ((String) -> Unit)?, fact: Fact? = null, keep: Boolean = true) {
     val c = LocalContext.current
     val p = Ui.c
     val still = Ui.still
@@ -427,7 +430,7 @@ private fun Answer(text: String, busy: Boolean, bad: Boolean, onInsert: ((String
                 if (means != null) Say(means, Type.bodySmall, color = p.text2)
                 if (fact.also != null) Say("Another message says: ${fact.also}. This one is newer or clearer.", Type.bodySmall, color = p.text2)
             }
-            if (!busy && text.isNotEmpty() && !bad) Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+            if (!busy && text.isNotEmpty() && !bad && keep) Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
                 Chip("Copy", false) { copy(c, bare) }
                 if (onInsert != null) Chip("Insert in chat", false) { onInsert(bare) }
                 if (onMore != null) { Chip("Shorter", false) { onMore("Shorter") }; TONGUES.forEach { (_, n) -> Chip(n, false) { onMore(n) } } }
