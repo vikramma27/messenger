@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -147,7 +148,7 @@ class SewnTest {
             assertTrue("$t: below the broad one", b.line(103).all { it * s > 0 }); assertEquals("$t: and no further", listOf(0), b.line(130).distinct())
             val narrow = b.line(224) // the second cloth ends at 220 dp
             assertTrue("$t: below the narrow one ${narrow[360]}", narrow[360] * s > 0)
-            assertEquals("$t: nothing far beside it", 0, narrow[100]); assertTrue("$t: it ends softly: ${narrow[150]}, ${narrow[164]}, ${narrow[200]}", narrow[150] * s in 0..narrow[164] * s && narrow[164] * s <= narrow[200] * s)
+            assertEquals("$t: nothing beside it", 0, narrow[150]); assertTrue("$t: it ends softly: ${narrow[164]}, ${narrow[176]}, ${narrow[200]}", narrow[164] * s in 0..narrow[176] * s && narrow[176] * s <= narrow[200] * s)
         }
     }
 
@@ -189,18 +190,21 @@ class SewnTest {
     /** Somebody comes, somebody is tied, somebody goes: seen within 300 ms, and at rest after it. */
     @Test fun whoComesIsTiedAndWhoGoesSlipsOff() {
         moves(true); var who by mutableStateOf(people(3) { it != 2 }); rule.mainClock.autoAdvance = false
-        page { Box(Modifier.padding(16.dp)) { FaceThread(who, Ui.dye.solid, said = "Who comes") } }
+        var round by mutableIntStateOf(0)
+        page { Box(Modifier.padding(16.dp)) { key(round) { FaceThread(who, Ui.dye.solid, said = "Who comes") } } }
         pass(32); val first = shot("faces-moves-0"); pass(1_000); assertTrue("nothing moves when it first appears", first.sameAs(shot("faces-moves-0")))
         who = people(5) { true }.filter { it.id != "person_0" }
         pass(64); assertFalse("it answers at once", first.sameAs(shot("faces-moves-1")))
         pass(100); shot("faces-moves-2"); pass(100); shot("faces-moves-3"); pass(136); val end = shot("faces-moves-4"); pass(4_000); assertTrue("it rests after 400 ms", end.sameAs(shot("faces-moves-4")))
+        round++; pass(100); assertTrue("and stands as if it had begun so", end.sameAs(shot("faces-moves-5")))
     }
 
     @Test fun withLessMovementAllIsThereAtOnce() {
-        moves(true); var who by mutableStateOf(people(3) { it != 2 }); var share by mutableFloatStateOf(0.2f); rule.mainClock.autoAdvance = false
-        page(still = true) { Column(Modifier.padding(16.dp)) { FaceThread(who, Ui.dye.solid, said = "Who comes"); Measured(share) } }
+        moves(true); var who by mutableStateOf(people(3) { it != 2 }); var share by mutableFloatStateOf(0.2f); var round by mutableIntStateOf(0); rule.mainClock.autoAdvance = false
+        page(still = true) { Column(Modifier.padding(16.dp)) { key(round) { FaceThread(who, Ui.dye.solid, said = "Who comes"); Measured(share) } } }
         pass(100); who = people(5).drop(1); share = 0.9f
         pass(64); val a = shot("still"); pass(4_000); assertTrue("the end state stands there at once", a.sameAs(shot("still")))
+        round++; pass(100); assertTrue("everybody in their own place", a.sameAs(shot("still-anew")))
     }
 
     // ---- a thread as long as its share
