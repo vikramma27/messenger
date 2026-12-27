@@ -143,12 +143,9 @@ def gallery():
     flung(); here = missed(A, flung); shot('own-4-after-flinging'); sh('am start -W -a android.settings.SETTINGS', t=60); time.sleep(3); flung(); own = missed('com.android.settings', flung)
     print('   frames missed in the gallery', here, 'in the settings of Android', own); emu.back(); e2e.front(A); time.sleep(2)
     if not tiles(): way(A, 'Contact')
-    for _ in range(5): # it goes 1.4 seconds after the pictures stand still, and reading the screen takes about as long
-        emu.swipe(540, 1900, 540, 700, 120); time.sleep(.3); knot = find('Through all pictures')
-        if knot: break
-    print('   the knot at the edge:', knot and knot[3]); knot or bad.append('the knot at the edge is not seen'); was = tiles()[0][2]
-    if knot:
-        b = knot[3]; x, y = (b[0] + b[2]) // 2, (b[1] + b[3]) // 2; h = emu.high(); emu.swipe(540, 1900, 540, 1600, 120); sh(f'input swipe {x} {y} {x} {int(h * .8)} 2500 & sleep 2; screencap -p /data/local/tmp/knot.png; wait'); adb('pull', '/data/local/tmp/knot.png', emu.OUT + 'own-5-the-knot.png'); time.sleep(2); shot('own-6-far-down'); far = tiles()[0][2]; print('   the knot was drawn from', was, 'to', far); far.split(', ')[1:] != was.split(', ')[1:] or bad.append(f'the knot was drawn, and it stands at {far} as before')
+    way(A, 'Contact'); time.sleep(2); was, top = tiles()[0][2:4]; w, h = map(int, sh('wm size').split()[-1].split('x')); dp = int(sh('wm density').split()[-1]) / 160
+    # The knot goes 1.4 seconds after the pictures stand still, and whoever reads the screen waits for that: it is taken where it is drawn, 22 from the edge and 40 below the upper end of the pictures.
+    x, y = int(w - 22 * dp), int(top[1] - 6 * dp + 40 * dp); sh(f'input swipe {w // 2} {int(h * .8)} {w // 2} {int(h * .5)} 150; input swipe {x} {y} {x} {int(h * .8)} 2500 & sleep 2.2; screencap -p /data/local/tmp/knot.png; wait'); adb('pull', '/data/local/tmp/knot.png', emu.OUT + 'own-5-the-knot.png'); time.sleep(2); shot('own-6-far-down'); far = tiles()[0][2]; print('   the knot was drawn from', was, 'to', far); (re.search(r'\b20\d\d\b', far) if level >= 30 else far != was) or bad.append(f'the knot was drawn down, and it stands at {far}: not in another year') # ten thousand reach back three years
     way(A, 'Contact'); time.sleep(2); tap('All photos and videos'); time.sleep(2); shot('own-7-albums'); tap('Holiday'); time.sleep(3); shot('own-8-one-album')
     for k in (4, 0, 2): t = tiles()[k]; print('   touched:', t[2:4]); album.at(t)
     see('3 of 20'); time.sleep(1); shot('own-9-chosen'); b = tiles()[1][3]; x, y = (b[0] + b[2]) // 2, (b[1] + b[3]) // 2; sh(f'input swipe {x} {y} {x} {y} 900'); time.sleep(3); shot('own-10-large'); see('Choose this one'); emu.back(); time.sleep(1)
@@ -157,7 +154,14 @@ def gallery():
     any(p.getpixel(((n[3][0] + n[3][2]) // 2, (n[3][1] + n[3][3]) // 2))[1] < 60 for n in tiles()[:3]) or bad.append('the picture taken a moment ago is not among the first three')
     if level >= 34:
         for r in ('READ_MEDIA_IMAGES', 'READ_MEDIA_VIDEO'): sh(f'pm revoke {A} android.permission.{r}')
-        sh(f'pm grant {A} android.permission.READ_MEDIA_VISUAL_USER_SELECTED'); time.sleep(1); way(A, 'Contact'); see('You let the app see some photos only.'); shot('own-14-only-some'); tap('Choose more', exact=True); time.sleep(3); shot('own-15-androids-choice'); emu.back(); time.sleep(1)
+        sh(f'pm grant {A} android.permission.READ_MEDIA_VISUAL_USER_SELECTED'); time.sleep(1); way(A, 'Contact'); see('You let the app see some photos only.'); shot('own-14-only-some'); tap('Choose more', exact=True); time.sleep(3); shot('own-15-androids-choice')
+        if e2e.maybe('Allow limited access', 5): # two of ten thousand
+            end = time.time() + 30
+            while len(theirs := sorted((n for n in nodes() if re.match(r'(Photo|Media) taken', n[2] or '')), key=lambda n: (n[3][1], n[3][0]))) < 3 and time.time() < end: time.sleep(1)
+            for n in theirs[:2]: album.at(n)
+            time.sleep(1); shot('own-15-two-of-them'); done = [n for n in nodes() if (n[1] or '').startswith(('Allow', 'Add', 'Done'))]; print('   Android offers', [n[1] for n in done]); done and album.at(done[-1]); time.sleep(4); shot('own-15-only-these-two')
+            len(tiles()) == 2 or bad.append(f'two pictures were allowed, and {len(tiles())} are seen')
+        else: bad.append('Android offers no choice of some pictures'); emu.back()
     way(B, 'Local User'); see('Show your photos here?'); tap('Show my photos', exact=True); time.sleep(2); assert e2e.maybe('Don’t allow', 5) or e2e.maybe('Deny', 2) or e2e.maybe('DENY', 2), words(); time.sleep(3); shot('own-16-refused-androids-window')
     assert not find('Show your photos here?') and not tiles(), words(); emu.back(); time.sleep(1); worst = max(0, here[0] - own[0]); worst <= 10 or bad.append(f'{worst:.1f} points more frames missed than in a list of Android itself'); assert not bad, bad
 
