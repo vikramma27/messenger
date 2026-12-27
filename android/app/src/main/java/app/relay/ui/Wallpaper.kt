@@ -312,8 +312,8 @@ fun WallpaperSheet(chat: String?, onClose: () -> Unit) {
     // enough, with large letters, it keeps its size and the sheet is pushed.
     val large = LocalDensity.current.fontScale.coerceAtLeast(1f)
     val left = emptyHigh(5_000.dp) + 208.dp - 416.dp - 160.dp * (large - 1f)
-    fun fits(room: Dp) = room.takeIf { it >= 132.dp * large }?.coerceAtMost(268.dp)
-    val high = fits(left - if (chat != null && all[key] != null) 52.dp else 0.dp) ?: fits(left) ?: fits(left + 60.dp) ?: 268.dp
+    fun fits(room: Dp) = room.takeIf { it >= 122.dp * large }?.coerceAtMost(268.dp)
+    val high = fits(left - if (chat != null && all[key] != null) 25.dp else 0.dp) ?: fits(left + 60.dp) ?: 268.dp // the second button takes 52 dp, and the line above is one shorter there
     Sheet(onClose) {
         Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp)) {
             Say("Wallpaper", Type.headline)
@@ -366,6 +366,6 @@ private fun Swatch(w: Wallcloth, on: Boolean, onClick: () -> Unit) {
                 else -> Cloth(w, null, Modifier.matchParentSize())
             }
         }
-        Say(w.title, Type.caption, Modifier.widthIn(max = 72.dp), if (on) c.text else c.text2, 2, androidx.compose.ui.text.style.TextAlign.Center)
+        Say(w.title, Type.caption, Modifier.widthIn(max = 72.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)), if (on) c.text else c.text2, 2, androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
