@@ -117,11 +117,12 @@ class AssistantFindsTest {
         assertFalse("nobody takes that sentence along: ${rule.words()}", rule.words().split(" | ").any { it == "Copy" || it == "Insert in chat" })
     }
 
-    /** Over the keyboard there is no room for the whole answer. When the keyboard goes, the page lies at its end again, with nothing cut off. */
-    @Test fun whenTheKeyboardGoesTheAnswerIsWhole() {
+    /** Over the keyboard there is no room for the whole answer. When the keyboard goes, the page lies at its end again, with nothing cut off.
+     * As on the phone where it was seen: high enough that the row of languages comes back below the head then and takes room away once more. */
+    @Config(qualifiers = "w384dp-h832dp-xxhdpi") @Test fun whenTheKeyboardGoesTheAnswerIsWhole() {
         chat("host", "Host", "By the way, my birthday is on 14 March 1998", "The wifi password is Sunflower22", "The spare key is under the blue pot")
         page(); ask("When is Host's birthday?"); ask("What is the wifi password?")
-        rule.keyboard(300); ask("Where is the spare key?"); alone("Under the blue pot")
+        rule.keyboard(330); ask("Where is the spare key?"); alone("Under the blue pot")
         rule.keyboard(0)
         rule.holds("the page is at its end") { rule.onAllNodes(hasScrollToIndexAction()).fetchSemanticsNodes(false).last().config[SemanticsProperties.VerticalScrollAxisRange].let { it.value() >= it.maxValue() } }
         rule.shot("assistant-finds-keyboard-gone")
