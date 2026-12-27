@@ -118,6 +118,17 @@ class CallLookTest {
         val all = every().toMap(); assertNotEquals("each stands by itself", all["runs"]!!.group, all["a second one"]!!.group)
     }
 
+    /** Every note of a call, on every Android from 11 to 16 but 12L, as Android itself builds it: its buttons are there and can be touched, large and while it comes down. */
+    @Config(sdk = [30, 31, 33, 34, 35, 36], qualifiers = "w412dp-h892dp-xhdpi") @Test fun noCallLosesItsButtons() {
+        val theirs = Build.VERSION.SDK_INT >= 31 // there the words are Android's
+        val rings = setOf("decline", "answer"); val runs = setOf(if (theirs) "hang up" else "end")
+        val want = mapOf("rings" to rings, "rings with a picture" to if (theirs) setOf("decline", "video") else rings, "a long name" to rings, "rings, locked" to rings, "a second one" to rings,
+            "runs" to runs, "on hold" to runs, "shares the screen" to runs + "stop sharing")
+        val all = every(); assertEquals(want.keys, all.map { it.first }.toSet())
+        val bad = all.flatMap { (what, n) -> n.offers(bench).mapNotNull { (size, got) -> if (got.toSet() == want[what] && got.size == want[what]!!.size) null else "$what, $size: $got, not ${want[what]}" } }
+        assertEquals("Android ${Build.VERSION.SDK_INT}", emptyList<String>(), bad)
+    }
+
     /** The page opens right after the note, before the database has answered it: it showed a stranger's face and colour for that moment. */
     @Test fun thePageBeginsWithTheFaceOfTheNote() {
         val other = (app.relay.ui.Looks.natural(b.id) + 3) % 8

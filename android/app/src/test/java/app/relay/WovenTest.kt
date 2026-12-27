@@ -60,6 +60,19 @@ fun View.press(word: String) { all().single { (it is Button && it.text.toString(
 @Suppress("DEPRECATION")
 fun Notification.drawn(c: Context): List<String> = listOfNotNull(contentView, bigContentView, headsUpContentView).flatMap { it.open(c).said() }
 
+/**
+ * The buttons that can be seen and touched in what Android itself builds from a note: large, and while it comes down. Looking only at what the app hands
+ * over is not enough: around an own content Android leaves out the buttons it was given.
+ */
+fun Notification.offers(c: Context): Map<String, List<String>> {
+    fun RemoteViews?.words(): List<String> = this?.open(c)?.let { top ->
+        top.all().filter { v -> v.hasOnClickListeners() && (v is Button || v is ImageButton) && generateSequence(v) { p -> p.parent as? View }.all { it.visibility == View.VISIBLE } }
+            .map { ((it as? Button)?.text ?: it.contentDescription ?: "").toString().filter { x -> x.isLetterOrDigit() || x == ' ' }.trim().lowercase() }
+    }.orEmpty()
+    val b = Notification.Builder.recoverBuilder(c, this)
+    return mapOf("large" to b.createBigContentView().words(), "coming down" to b.createHeadsUpContentView().words())
+}
+
 /** Every kind in every size on one sheet, in the frame that this Android draws around it. No word of a button may be cut. */
 fun sheet(bench: Context, all: List<Pair<String, Notification>>, name: String, night: Boolean, scale: Float = 1f, wide: Int = 380) {
     val c = bench.createConfigurationContext(Configuration(bench.resources.configuration).apply { uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or if (night) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO })
@@ -108,12 +121,12 @@ class WovenTest {
 
     @Test fun messagesHangOnAThreadAndStayAConversation() {
         rule.work { b.e.chats.send(bench.phone.id, "Lunch at one?"); b.e.chats.send(bench.phone.id, "By the lake"); until("both") { e.dao.latest(b.id, 9).count { !it.message.mine } >= 2 } }
-        rule.holds("both are shown") { shown(b.id)?.let { "By the lake" in it.drawn(bench) && "Lunch at one?" in it.drawn(bench) } == true }
-        val n = shown(b.id)!!
+        rule.holds("both are shown") { shown(b.id)?.let { "By the lake" in it.drawn(bench) && NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(it)!!.messages.size == 2 } == true }
+        val n = shown(b.id)!!; val made = Notification.Builder.recoverBuilder(bench, n)
         val small = n.contentView.open(bench).said()
         assertEquals("who, the last words, how many", listOf("Host", "By the lake", "2"), small)
-        assertEquals(listOf("Host", "2 new messages", "Lunch at one?", "By the lake"), n.bigContentView.open(bench).said())
-        assertEquals("while it comes down over another app", small, n.headsUpContentView.open(bench).said())
+        val large = made.createBigContentView().open(bench).said(); assertTrue("Android draws the large one: $large", large.containsAll(listOf("Lunch at one?", "By the lake")))
+        val down = made.createHeadsUpContentView().open(bench).said(); assertTrue("and the one that comes down: $down", "By the lake" in down)
         // what Android, a car and a watch need of it
         assertEquals(2, NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(n)!!.messages.size)
         assertEquals(b.id, n.shortcutId)
@@ -121,19 +134,39 @@ class WovenTest {
         assertEquals("the locked screen", listOf("New message"), n.publicVersion.contentView.open(bench).said())
     }
 
-    /** What Android itself makes of the note, not only what the app gave it: from Android 12 on its frame around an own content leaves out the row of buttons. */
-    private fun answered() {
+    /** Every kind of note that has buttons, on every Android from 11 to 16 but 12L: they are there and can be touched, large and while it comes down. A new kind with buttons has to be named here. */
+    @Config(sdk = [30, 31, 33, 34, 35, 36], qualifiers = "w412dp-h892dp-xhdpi") @Test fun noNoteLosesItsButtons() {
+        val all = every(); assertEquals("every kind that is named is there", emptySet<String>(), BUTTONS.keys - all.map { it.first }.toSet())
+        val bad = all.flatMap { (what, n) ->
+            val want = BUTTONS[what].orEmpty()
+            if (want.isEmpty() && (n.actions != null || NotificationCompat.WearableExtender(n).actions.isNotEmpty())) listOf("$what has buttons and is not named")
+            else n.offers(bench).mapNotNull { (size, got) -> if (got.filter { it in want } == want) null else "$what, $size: $got, not $want" }
+        }
+        assertEquals("Android ${Build.VERSION.SDK_INT}", emptyList<String>(), bad)
+    }
+
+    /** The same for a message that really came, with the field for an answer. */
+    @Config(sdk = [30, 31, 33, 34, 35, 36], qualifiers = "w412dp-h892dp-xhdpi") @Test fun aMessageIsAnsweredFromItsNote() {
         rule.work { b.e.chats.send(bench.phone.id, "Lunch at one?"); until("it came") { e.dao.latest(b.id, 9).any { !it.message.mine } } }
         rule.holds("it is shown") { shown(b.id) != null }
-        val n = shown(b.id)!!; val m = Notification.Builder.recoverBuilder(bench, n)
-        for ((where, v) in listOf("large" to m.createBigContentView(), "coming down" to m.createHeadsUpContentView())) {
-            val said = v?.open(bench)?.said().orEmpty()
-            for (word in listOf("Reply", "Mark as read")) assertTrue("$where, $word: $said", said.any { it.equals(word, true) })
-        }
+        val n = shown(b.id)!!
+        for ((size, got) in n.offers(bench)) assertEquals("Android ${Build.VERSION.SDK_INT}, $size", listOf("reply", "mark as read"), got.filter { it in listOf("reply", "mark as read") })
+        assertEquals("the field opens in the note", 1, n.actions.first { it.title.toString() == "Reply" }.remoteInputs?.size)
         assertEquals("a conversation", 1, NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(n)!!.messages.size)
     }
-    @Test fun aMessageIsAnsweredFromItsNote() = answered()
-    @Config(sdk = [30], qualifiers = "w412dp-h892dp-xhdpi") @Test fun aMessageIsAnsweredFromItsNoteOnAndroid11() = answered()
+
+    /** Two chats stand there when the night begins: both get its colours. */
+    @Config(sdk = [30], qualifiers = "w412dp-h892dp-xhdpi") @Test fun theNightReachesEveryMessageThatStands() {
+        val g = rule.work { relay.join("Guest", "guest_one") }
+        try {
+            rule.work { befriend(bench.phone, g); b.e.chats.send(bench.phone.id, "Lunch at one?"); g.e.chats.send(bench.phone.id, "Who brings the map?") }
+            rule.holds("both are shown") { shown(b.id) != null && shown(g.id) != null }
+            fun ink(id: String) = shown(id)!!.bigContentView.open(bench).all().filterIsInstance<TextView>().first { it.text.toString().equals("Reply", true) }.currentTextColor
+            val was = listOf(b.id, g.id).associateWith(::ink)
+            rule.runOnUiThread { val c = Configuration(bench.resources.configuration).apply { uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or Configuration.UI_MODE_NIGHT_YES }; bench.resources.updateConfiguration(c, bench.resources.displayMetrics); bench.onConfigurationChanged(c) }
+            for ((id, old) in was) rule.holds("drawn anew") { ink(id) != old }
+        } finally { g.close() }
+    }
 
     /** The title is drawn beforehand: letters that are made larger, or a night that begins up to Android 11, reach a message that stands only because it is drawn anew. */
     private fun follows(change: android.content.res.Configuration.() -> Unit, look: (Notification) -> Any) {
@@ -147,7 +180,7 @@ class WovenTest {
     @Test fun largerLettersReachAMessageThatStands() = follows({ fontScale = 1.3f }) { it.contentView.open(bench).findViewById<android.widget.ImageView>(R.id.woven_name).drawable.intrinsicHeight }
     @Config(sdk = [30], qualifiers = "w412dp-h892dp-xhdpi") @Test fun theNightReachesAMessageThatStands() = follows({ uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or Configuration.UI_MODE_NIGHT_YES }) { n -> n.bigContentView.open(bench).all().filterIsInstance<TextView>().first { it.text.toString().equals("Reply", true) }.currentTextColor } // the frame is Android's, made beforehand in the colours of that moment
 
-    @Test fun aPhotoIsInTheLargeContent() {
+    @Config(sdk = [30], qualifiers = "w412dp-h892dp-xhdpi") @Test fun aPhotoIsInTheLargeContent() {
         val b0 = Bitmap.createBitmap(1200, 800, Bitmap.Config.ARGB_8888)
         val p = Drawn.photo(bench, b0)
         val d = bench.resources.displayMetrics.density
@@ -205,7 +238,8 @@ class WovenTest {
         val d = bench.resources.displayMetrics.density
         fun high(v: RemoteViews) = v.open(bench).let { it.measure(View.MeasureSpec.makeMeasureSpec((wide * d).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED); it.measuredHeight / d }
         val (small, down) = if (Build.VERSION.SDK_INT >= 31) 48f to 88f else 92f to 148f
-        for ((what, n) in every()) { assertTrue("$what, small: ${high(n.contentView)} dp", high(n.contentView) <= small + 0.5f); assertTrue("$what, coming down: ${high(n.headsUpContentView)} dp", high(n.headsUpContentView) <= down + 0.5f); if (Build.VERSION.SDK_INT >= 31) assertTrue("$what, large: ${high(n.bigContentView)} dp", high(n.bigContentView) <= 252.5f) }
+        for ((what, n) in every()) for ((size, v, most) in listOf(Triple("small", n.contentView, small), Triple("coming down", n.headsUpContentView, down), Triple("large", n.bigContentView.takeIf { Build.VERSION.SDK_INT >= 31 }, 252f)))
+            if (v != null) assertTrue("$what, $size: ${high(v)} dp", high(v) <= most + 0.5f) else assertTrue("$what, $size: nothing given", size == "large" || Build.VERSION.SDK_INT >= 31 && what in TALKS)
     }
     @Test fun theyFitInTheRoomThatAndroidLeaves() = fits(250)
 
@@ -237,5 +271,10 @@ class WovenTest {
         assertEquals(listOf("Reply"), n.actions.map { it.title.toString() })
         val p = Press("Pause", null, icon = R.drawable.ic_pause)
         assertEquals(listOf("Host", "Voice message", "Pause"), Woven(bench, Notifier.ONGOING).setContentTitle("Host").setContentText("Voice message").player(listOf(p)).open(bench).said())
+    }
+
+    private companion object {
+        val TALKS = setOf("one message", "a long one", "a photo", "a group")
+        val BUTTONS = TALKS.associateWith { listOf("reply", "mark as read") } + mapOf("missed" to listOf("call back"), "reminder" to listOf("done", "in 10 minutes"), "location" to listOf("stop"), "download" to listOf("stop"))
     }
 }

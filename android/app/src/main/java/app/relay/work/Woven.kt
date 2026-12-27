@@ -49,7 +49,8 @@ class Press(val word: CharSequence, val go: PendingIntent?, val kind: Kind = Kin
  *
  * From Android 12 on Android draws a frame around every content (its sign, its arrow) and leaves 48 dp for a small one. Before that nothing is
  * drawn around it, and the paper is the app's own, except for messages: only Android's own button can open the field for an answer, so they
- * keep Android's row of buttons, which it draws in the frame of [Notification.DecoratedCustomViewStyle].
+ * keep Android's row of buttons, which it draws in the frame of [Notification.DecoratedCustomViewStyle]. From Android 12 on that frame would cost
+ * a message its place among the conversations, and any other leaves the buttons out: there only the small content of a message is the app's.
  */
 class Woven(private val app: Context, private val channel: String) : NotificationCompat.Builder(app, channel) {
     private class Line(val who: CharSequence?, val words: CharSequence, val dye: Int)
@@ -132,7 +133,9 @@ class Woven(private val app: Context, private val channel: String) : Notificatio
             setCustomContentView(ring(keys, R.layout.woven_call_small)); setCustomBigContentView(ring(keys, R.layout.woven_call, true)); setCustomHeadsUpContentView(ring(keys, R.layout.woven_call))
             return
         }
-        setCustomContentView(paper(content(Size.SMALL))); setCustomBigContentView(paper(content(Size.LARGE))); setCustomHeadsUpContentView(paper(content(Size.DOWN)))
+        setCustomContentView(paper(content(Size.SMALL)))
+        if (talk && Build.VERSION.SDK_INT >= 31) return // Android draws the other two, with "Reply"
+        setCustomBigContentView(paper(content(Size.LARGE))); setCustomHeadsUpContentView(paper(content(Size.DOWN)))
     }
 
     private fun content(size: Size) = views(R.layout.woven).apply {

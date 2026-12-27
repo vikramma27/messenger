@@ -65,6 +65,9 @@ A row is closed by the named test, by a step on the virtual phone (`shade:...`),
 | Page of a call opens before the database answers | began with a stranger's face and colour, seen on Android 15 | wrong | repaired: `thePageBeginsWithTheFaceOfTheNote`, `shade:locked` |
 | Rings for a while, nobody touches it | it stays over the other app | right | `shade:headsup` |
 | Pushed up or aside while it rings | rings on, stays in the panel | right | `shade:panels` |
+| Message, large or coming down, Android 12 and later | no "Reply" and no "Mark as read": Android leaves buttons out beside an own content | wrong | repaired: Android draws these two; `aMessageIsAnsweredFromItsNote`, `noNoteLosesItsButtons` |
+| Every kind with buttons, Android 11 to 16 | buttons are there in what Android builds | right | `noNoteLosesItsButtons`, `noCallLosesItsButtons` |
+| Several chats stand there when the night begins, Android 8 to 11 | all are drawn anew | right | `theNightReachesEveryMessageThatStands` |
 | Running call beside another note of the app, Android 15 | folded into one line with "Ready to receive": no clock, no button to end it, seen on the phone | wrong | repaired: `aNoteOfACallIsNeverFoldedAway`, `shade:ended` |
 | Running call pushed aside | stays | right | `shade:ended` |
 | Phone lies dark and locked | lights up, the page of the call fills it, answered without the code | right | `shade:locked` |

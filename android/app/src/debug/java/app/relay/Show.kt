@@ -9,6 +9,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import androidx.core.app.NotificationCompat
+import androidx.core.app.Person
 import app.relay.calls.Call
 import app.relay.calls.PhoneOutside
 import app.relay.calls.Seat
@@ -17,6 +18,9 @@ import app.relay.work.Drawn
 import app.relay.work.Face
 import app.relay.work.Notifier
 import app.relay.work.Rings
+import app.relay.work.ShareProvider
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -31,16 +35,16 @@ class Show : BroadcastReceiver() {
         val shade = c.getSystemService(NotificationManager::class.java)
         g.scope.launch {
             try {
-                val who = g.engine.tx { friends().first().id }
+                val who = g.engine.tx { friends().first().id }; var title = ""
                 when (what) {
                     "clear" -> { shade.cancelAll(); withContext(Dispatchers.Main) { g.calls.waiting.value = null } }
                     "waiting" -> {
                         val second = Call("second", who, false, false, who, "Contact", null, g.engine.now(), false).also { it.seats += Seat(who, "Contact", null); it.stage = Stage.ASKING }
                         withContext(Dispatchers.Main) { g.calls.waiting.value = second; PhoneOutside(g).waiting(second) }
                     }
-                    else -> { Rings.channel(c); shade.notify("show", 90, every(g, who).first { it.first == what }.second) }
+                    else -> { Rings.channel(c); val n = every(g, who).first { it.first == what }.second; shade.notify("show", 90, n); title = n.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: "" }
                 }
-                done.resultData = "shown $what"
+                done.resultData = "shown $what|$title"
             } catch (x: Exception) { x.printStackTrace(); done.resultData = "not shown $what: $x" } finally { done.finish() }
         }
     }
@@ -53,13 +57,29 @@ class Show : BroadcastReceiver() {
             val words = "The train leaves at seven, so we should be at the station by half past six at the latest. I will bring the tickets and something to eat."
             val face = notes.faces(e, null, who); val group = notes.faces(e, null, "circle", true)
             val shot = Bitmap.createBitmap(900, 600, Bitmap.Config.ARGB_8888).also { Canvas(it).apply { drawColor(0xFF7FA8C9.toInt()); drawRect(0f, 380f, 900f, 600f, Paint().apply { color = 0xFF5B7A4A.toInt() }) } }
-            fun talk(title: String, n: Int, dye: Int, f: Face) = notes.base(Notifier.MESSAGES, title, "").of(dye, f).talk(n).also { it.addAction(NotificationCompat.Action.Builder(R.drawable.ic_reply, "Reply", go()).build()); it.addAction(R.drawable.ic_done_all, "Mark as read", go()) }
+            val messages = Notifier.channel(Notifier.MESSAGES, e.settings.value)
+            /** As the app makes it: the own lines, and beside them the conversation that Android draws from. */
+            suspend fun talk(title: String, dye: Int, f: Face, vararg all: Triple<String?, String, Int>, photo: Boolean = false): Notification {
+                val circle = all.any { it.first != null }
+                val style = NotificationCompat.MessagingStyle(Person.Builder().setName("You").setKey("me").build()).setConversationTitle(title.takeIf { circle }).setGroupConversation(circle)
+                val b = notes.base(messages, title, "").of(dye, f).talk(all.size)
+                all.forEachIndexed { n, (name, said, hue) ->
+                    val p = Person.Builder().setName(name ?: title).setKey(name ?: who).setIcon(notes.face(e, null, name ?: who)).build()
+                    val m = NotificationCompat.MessagingStyle.Message(said, e.now() - 1000L * (all.size - n), p)
+                    if (photo && n == all.size - 1) m.setData("image/jpeg", ShareProvider.keep(app, "n-show", "photo.jpg", "image/jpeg") { ByteArrayInputStream(ByteArrayOutputStream().also { shot.compress(Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()) })
+                    style.addMessage(m); b.line(name, said, hue)
+                }
+                if (photo) b.picture(Drawn.photo(app, shot))
+                b.setCategory(NotificationCompat.CATEGORY_MESSAGE).setStyle(style)
+                b.addAction(NotificationCompat.Action.Builder(R.drawable.ic_reply, "Reply", go()).build()); b.addAction(R.drawable.ic_done_all, "Mark as read", go())
+                return b.build()
+            }
             return listOf(
-                "one message" to talk("Host", 1, 4, face).line(null, "Lunch at one?", 4).build(),
-                "a long one" to talk(long, 1, 4, face).line(null, words, 4).build(),
-                "a photo" to talk("Host", 2, 4, face).line(null, "Look at this", 4).line(null, "Photo", 4).picture(Drawn.photo(app, shot)).build(),
-                "a group" to talk("Circle", 5, 2, group).line("Host", "Who brings the map?", 4).line("Guest", "I do", 7).line("Host", "And who knows the way? The path is new since the winter", 4).line("Player", "நாளைக்கு எத்தனை மணிக்கு?", 1).line("Guest", "At nine 👍", 7).build(),
-                "nothing said" to notes.base(Notifier.MESSAGES, app.getString(R.string.app_name), "3 new messages").build(),
+                "one message" to talk("Host", 4, face, Triple(null, "Lunch at one?", 4)),
+                "a long one" to talk(long, 4, face, Triple(null, words, 4)),
+                "a photo" to talk("Host", 4, face, Triple(null, "Look at this", 4), Triple(null, "Photo", 4), photo = true),
+                "a group" to talk("Circle", 2, group, Triple("Host", "Who brings the map?", 4), Triple("Guest", "I do", 7), Triple("Host", "And who knows the way? The path is new since the winter", 4), Triple("Player", "நாளைக்கு எத்தனை மணிக்கு?", 1), Triple("Guest", "At nine 👍", 7)),
+                "nothing said" to notes.base(messages, app.getString(R.string.app_name), "3 new messages").build(),
                 "reaction" to notes.base(Notifier.QUIET, "Host reacted 👍", "Dinner at eight", sign = R.drawable.ic_mood).of(4, face).build(),
                 "missed" to notes.missed("Missed call", "Host").of(4, face).addAction(R.drawable.ic_call, "Call back", go()).build(),
                 "missed, no name" to notes.missed("Missed call", "").build(),
