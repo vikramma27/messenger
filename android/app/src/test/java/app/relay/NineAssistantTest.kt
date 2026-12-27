@@ -131,7 +131,8 @@ class NineAssistantTest {
     @Test fun nothingHoldsWhatWasNotFound() { page(); ask("What is the name of the dentist?"); rule.see("I found nothing about this"); bothWays { t -> rule.shot("nine-assistant-nothing-$t") } }
 
     @Test fun whoStopsItCutsTheThread() {
-        page(); fun key(name: String) = rule.onAllNodes(hasContentDescription(name)).onLast().fetchSemanticsNode().boundsInRoot; val send = key("Send")
+        fun key(name: String) = rule.onAllNodes(hasContentDescription(name)).onLast().fetchSemanticsNode().boundsInRoot
+        page(); val send = key("Send")
         writes("The boat leaves at six from the old bridge. It is blue, and there are places for"); assertEquals("what stops it stands where the key to send was, as large", send, key("Stop"))
         bothWays { t -> rule.shot("nine-assistant-writes-$t") }
         rule.tap("Stop"); rule.see("Stopped"); rule.see("there are places for")

@@ -624,7 +624,7 @@ fun PlaceStage(
                 val nameX = mix(wideX.toFloat(), slimX.toFloat()).roundToInt(); cloth.roof = y
                 name.placeWithLayer(IntOffset(nameX, y.roundToInt())) { transformOrigin = TransformOrigin(0f, 0f); scaleX = k; scaleY = k; ride(turn, opening, nameX, w) }
                 line?.placeWithLayer(IntOffset(nameX, (y + name.height * k + 2.dp.toPx()).roundToInt())) { alpha = (1f - 2.6f * g).coerceIn(0f, 1f); if (turn != null || opening != null) { val own = alpha; alpha = 1f; ride(turn, opening, nameX, w); alpha *= own } }
-                val under = y + name.height * k; cloth.words = Rect(nameX.toFloat(), y, nameX + name.width * k, under); cloth.note = line?.let { Rect(Offset(nameX.toFloat(), under + 2.dp.toPx()), Size(it.width.toFloat(), it.height.toFloat())) } ?: Rect.Zero
+                val ends = y + name.height * k; cloth.words = Rect(nameX.toFloat(), y, nameX + name.width * k, ends); cloth.note = line?.let { Rect(Offset(nameX.toFloat(), ends + 2.dp.toPx()), Size(it.width.toFloat(), it.height.toFloat())) } ?: Rect.Zero
             } else { cloth.words = Rect.Zero; cloth.note = Rect.Zero }
         }
     }
