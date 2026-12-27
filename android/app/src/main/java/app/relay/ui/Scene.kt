@@ -42,11 +42,13 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -246,7 +248,7 @@ internal fun sunSize(full: Float, roof: Float) = minOf(full, roof / 4.3f).let { 
 internal var plain = false
 
 /** Large cloth in pleats over the upper part of the page, with its shadow on what lies below it. Below Android 13 the same picture is put together from a woven tile and lines. */
-internal class Drapery(private val dye: Dye, private val light: Daylight, private val stitches: ImageBitmap) {
+internal class Drapery(private val dye: Dye, private val light: Daylight, private val stitches: ImageBitmap, private val night: Boolean = false) {
     private val loom: Any? = if (Build.VERSION.SDK_INT >= 33 && !plain) runCatching { Loomed().also { it.shader.setInputShader("uFigure", BitmapShader(stitches.asAndroidBitmap(), Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)) } }.getOrNull() else null
     private val tile by lazy { ShaderBrush(ImageShader(tile(dye.cloth, 3), TileMode.Repeated, TileMode.Repeated)) }
 
@@ -298,6 +300,17 @@ internal class Drapery(private val dye: Dye, private val light: Daylight, privat
         fun shade(f: Float) = Color(c.red * f, c.green * f, c.blue * f).toArgb()
         for (y in 0 until 4 * k) for (x in 0 until 4 * k) { val i = x / (2 * k); val j = y / (2 * k); val along = if ((i + j) % 2 == 0) x % (2 * k) else y % (2 * k); b.setPixel(x, y, shade(if (along == 0) 0.86f else if ((i + j) % 2 == 0) 0.98f else 0.94f)) }
         return b.asImageBitmap()
+    }
+}
+
+/** What a cloth throws on the page below it: by day its shadow, at night the light of its dye. For cloths that are not the large one. */
+@Composable
+internal fun Modifier.castBelow(dye: Dye, high: Dp = 28.dp): Modifier {
+    val night = Ui.c.dark
+    return drawWithCache {
+        val far = high.toPx(); val ink = if (night) dye.solid.copy(alpha = 0.18f) else Color.Black.copy(alpha = 0.22f)
+        val fall = Brush.verticalGradient(listOf(ink, ink.copy(alpha = ink.alpha * 0.36f), ink.copy(alpha = 0f)), size.height, size.height + far)
+        onDrawBehind { drawRect(fall, Offset(0f, size.height), Size(size.width, far)) }
     }
 }
 
@@ -453,7 +466,8 @@ fun PlaceStage(
 ) {
     val light = rememberDaylight()
     val stitches = rememberStitches(figure)
-    val drapery = remember(dye, light, stitches) { Drapery(dye, light, stitches) }
+    val dark = Ui.c.dark
+    val drapery = remember(dye, light, stitches, dark) { Drapery(dye, light, stitches, dark) }
     val still = Ui.still
     val compact = room() == Room.COMPACT
     val turn = LocalTurn.current
