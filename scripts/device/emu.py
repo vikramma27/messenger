@@ -26,7 +26,7 @@ def beside(p, port):
 def painter():
     """Which program draws for the emulator. The usual one ends the whole emulator (segmentation fault, 7 of 7 on Android 14, 15 and 16, also with older versions of the app) when the last
     seconds of a turn are drawn; with SwANGLE and with lavapipe the same moments run through."""
-    return os.environ.get('GPU') or ('swangle_indirect' if re.search(r'\b(live|clock)\b', os.environ.get('STEPS', '')) else 'swiftshader_indirect')
+    return os.environ.get('GPU') or ('swangle_indirect' if re.search(r'\b(live|clock|otherpainter)\b', os.environ.get('STEPS', '')) else 'swiftshader_indirect')
 def start(avd=None, port=5580, face=None, memory=3072, ear=None):
     """[face]: what the front camera sees, for example videofile:/path.mp4. [ear]: where its microphone and loudspeaker are, as PulseAudio wants to be told; without it the phone is deaf and mute."""
     a = [SDK + 'emulator/emulator' + EXE, '-avd', avd or os.environ.get('AVD', 'relay_s26u'), '-port', str(port), '-no-window', '-no-audio', '-no-boot-anim', '-no-snapshot', '-dns-server', '1.1.1.1', '-gpu', painter(), '-memory', str(memory), '-cores', '4']
