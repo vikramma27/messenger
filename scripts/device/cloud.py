@@ -79,7 +79,7 @@ def _test(says, s=60): e2e.down('Test it', exact=True); tap('Test it', exact=Tru
 def _page(): e2e.section(A, 'Backup and recovery')
 def _choose():
     e2e.down('Another cloud', exact=True); tap('Another cloud', exact=True); time.sleep(1)
-def _code(): see('six digits', 60); time.sleep(1); new.digits(CODE)
+def _code(title='six digits'): see(title, 60); time.sleep(1); new.digits(CODE)
 def _gone_through(s=180):
     """Until the copy is whole and nothing moves any more."""
     end = time.time() + s
@@ -95,7 +95,7 @@ def there():
     _trust(); _page(); e2e.down('Use another cloud'); tap('Use another cloud'); _choose()
     _fill(WRONG); _test('The name or the password is not right.'); assert not _files(), 'something lies there without a right password'
     _word(WORD); _test('It works'); print('   beside it:', [w for w in words() if 'free' in w], flush=True); assert not _files(), 'the small file of the test was left there'
-    e2e.down('Use this cloud'); t = time.time(); tap('Use this cloud'); _code(); see('The same code again', 15); _code(); _gone_through(); print('the first copy took', round(time.time() - t), 's', flush=True); shot('cloud-3-on')
+    e2e.down('Use this cloud'); t = time.time(); tap('Use this cloud'); _code(); _code('The same code again'); _gone_through(); print('the first copy took', round(time.time() - t), 's', flush=True); shot('cloud-3-on')
     print('the page says:', words()[:12], flush=True); lie = _files(); print('there lie', len(lie), 'files,', sum(map(os.path.getsize, lie)), 'bytes:', sorted({os.path.basename(f).split('-')[0].split('~')[0] for f in lie}), flush=True)
     assert len(lie) >= 3, lie
     for f in lie:
@@ -108,13 +108,16 @@ def there():
     else: e2e.down('Copy now'); tap('Copy now')
     end = time.time() + 180
     while len(_files()) <= had: assert time.time() < end, f'nothing new goes there after the network is back: {words()[:16]}'; time.sleep(2)
-    _page(); _gone_through(); shot('cloud-5-again'); print('asked of the place so far:', len(_asked()), 'times; refused:', sum(a[1] == '401' for a in _asked()), flush=True)
+    _page(); _gone_through(); shot('cloud-5-again'); print('asked of the place so far:', len(_asked()), 'times; refused:', sum(a[1] == '401' for a in _asked()), flush=True); HOME['whole'] = True
 
 def again():
     """The app is taken off the phone, with everything it had. Installed anew, it brings the chats and the document back from there."""
+    assert HOME.get('whole'), 'nothing whole lies there: the app stays on the phone, its account could not be brought back'
     print('taken off:', adb('uninstall', A, t=120)); print('put on:', adb('install', '-r', '-t', e2e.REL, t=300).splitlines()[-1]); sh('rm -rf /sdcard/Download/*', ok=False)
-    e2e.front(A); see('Begin', 60); time.sleep(2)
-    if not find('Restore from a backup'): tap('Begin'); see('Make your mark', 20)
+    e2e.front(A); end = time.time() + 60
+    while not find('Begin', exact=True) and not find('Make your mark'): assert time.time() < end, words(); time.sleep(1)
+    time.sleep(2)
+    if find('Make your mark'): tap('Back', exact=True); see('Begin', 15, True) # the invitation of before is still on the clipboard and was found
     e2e.down('Restore from a backup'); tap('Restore from a backup'); time.sleep(1.5); shot('cloud-6-new-phone')
     tap('From another cloud' if find('From another cloud') else 'From a cloud'); see('Choose a cloud', 15); _choose(); _fill(WORD); _test('It works'); e2e.down('Use this cloud'); tap('Use this cloud')
     t = time.time(); _code(); see('Let it reach you', 180); print('the account is back after', round(time.time() - t), 's', flush=True); time.sleep(2); e2e.permissions('cloud-7-'); see('Contact', 60); shot('cloud-8-chats')
