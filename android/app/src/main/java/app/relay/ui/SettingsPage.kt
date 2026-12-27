@@ -1,5 +1,17 @@
 package app.relay.ui
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.TransformOrigin
@@ -300,10 +312,23 @@ private fun DeliveryPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     val delivery = c.graph.delivery
     val google by delivery.viaGoogle.collectAsStateWithLifecycle()
     var result by remember { mutableStateOf<String?>(null) }
+    var took by remember { mutableStateOf<Long?>(null) } // milliseconds, over and back
     var busy by remember { mutableStateOf(false) }
+    val run = rememberErrand(busy && online == Online.ON)
     Card {
+        // Whole, dashed or torn: the thread between this phone and the service, and at this end what still waits.
+        TwoEnds(when (online) { Online.ON -> Ends(knot = true); Online.CONNECTING -> Ends(dashed = true); Online.OFF -> Ends(gap = Gap.MIDDLE) }, "This phone", "The service",
+            when (online) { Online.ON -> "This phone is connected to the service."; Online.CONNECTING -> "This phone looks for the service."; Online.OFF -> "This phone has no connection to the service." } + if (waiting > 0) " ${plural(waiting, "message waits", "messages wait")} at this end." else "",
+            Modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 12.dp), house = R.drawable.ic_dns, waiting = waiting, run = run, over = took?.takeIf { online == Online.ON }?.let { "$it ms" })
+        Line()
         Item(when (online) { Online.ON -> "Connected"; Online.CONNECTING -> "Connecting…"; Online.OFF -> "Not connected" }, me?.server?.host, if (online == Online.ON) R.drawable.ic_check_circle else R.drawable.ic_wifi_off)
         if (waiting > 0) { Line(); Item(if (waiting == 1) "1 message is waiting" else "$waiting messages are waiting", "They leave by themselves as soon as there is a connection.", R.drawable.ic_schedule) }
+        Line()
+        // It stands right under the thread, which swings while the question is on its way.
+        Item("Test the connection", result ?: "Asks the service for an answer and measures the time.", R.drawable.ic_speed, enabled = !busy, end = { if (busy) Spinner() }) {
+            busy = true; took = null
+            a.run { try { val t = System.nanoTime(); val i = engine.net().info(); val ms = (System.nanoTime() - t) / 1_000_000; took = ms; result = "${i.name} answered in $ms ms" + if (engine.online.value == Online.ON) ". Messages arrive at once." else ". Waiting for the message line." } catch (x: Exception) { result = explain(x) } finally { busy = false } }
+        }
     }
     Card {
         if (delivery.possible) {
@@ -313,12 +338,6 @@ private fun DeliveryPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
         if (!google) {
             Toggle("Stay connected", "Messages and calls arrive at once. Android shows a small permanent notification for it. Without it this phone looks for messages about every 15 minutes, and calls may not ring.", s.stayConnected, icon = R.drawable.ic_sync) { on -> set { it.copy(stayConnected = on) } }; Line()
             Item("Battery saving", if (battery) "Android lets the connection stay open." else "Android may cut the connection when the phone rests.", R.drawable.ic_battery_full, end = { if (!battery) Button("Allow", kind = Btn.TEXT, small = true) { access.askBattery() } }) { if (!battery) access.askBattery() else access.openDetails() }
-        }
-    }
-    Card {
-        Item("Test the connection", result ?: "Asks the service for an answer and measures the time.", R.drawable.ic_speed, enabled = !busy, end = { if (busy) Spinner() }) {
-            busy = true
-            a.run { try { val t = System.nanoTime(); val i = engine.net().info(); result = "${i.name} answered in ${(System.nanoTime() - t) / 1_000_000} ms" + if (engine.online.value == Online.ON) ". Messages arrive at once." else ". Waiting for the message line." } catch (x: Exception) { result = explain(x) } finally { busy = false } }
         }
     }
     Say(if (google) "Google only wakes this phone. The app then fetches everything itself from the service: Google never gets a message, a name or a number."
@@ -388,14 +407,14 @@ private fun AboutPart() {
     var record by remember { mutableStateOf(false) }
     val info by produceState<String?>(null) { value = runCatching { a.engine.net().info().let { "Version ${it.version}. It passes on files of up to ${size(c, it.maxBlob)}; larger ones go straight from phone to phone." } }.getOrNull() }
     Card {
-        Item(stringResource(R.string.app_name), "Version ${remember { c.packageManager.getPackageInfo(c.packageName, 0).let { "${it.versionName}, build ${androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(it)}" } }}", R.drawable.mark); Line()
+        NameOnCloth(stringResource(R.string.app_name), "Version ${remember { c.packageManager.getPackageInfo(c.packageName, 0).let { "${it.versionName}, build ${androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(it)}" } }}")
         Item("The service", listOfNotNull("Always on, nobody has to run anything for it.", info).joinToString("\n"), R.drawable.ic_dns); Line()
         Item("Encryption", "Signal protocol with post-quantum key agreement (PQXDH) and a new key for every message. Files: AES-256-GCM. Calls: DTLS-SRTP with keys sent through the encrypted chat.", R.drawable.ic_key); Line()
         Item("Open-source parts", "Who wrote what this app is built from", R.drawable.ic_description) { parts = true }; Line()
         Item("What went wrong", "A record of errors without names or texts, to read and pass on", R.drawable.ic_error) { record = true }
     }
     if (record) EventRecord { record = false }
-    Say("The service sees which accounts exchange data, when, how much, and from which internet address. It cannot read messages, files, names of groups or calls.", Type.bodySmall, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
+    SeesAndNot()
     Say(RECORDABLE, Type.bodySmall, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
     if (parts) Sheet({ parts = false }, full = true, own = true) {
         Say("Open-source parts", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
@@ -415,5 +434,37 @@ fun NoticeCard(text: String, action: String, onClick: () -> Unit) = androidx.com
             if (!big) Button(action, kind = Btn.TEXT, small = true, onClick = onClick)
         }
         if (big) Button(action, Modifier.align(Alignment.End), kind = Btn.TEXT, small = true, onClick = onClick)
+    }
+}
+
+/** The name of the app on a piece of its cloth, and its version on a tag that hangs from the hem. */
+@Composable
+private fun NameOnCloth(name: String, version: String) = Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { }, horizontalAlignment = Alignment.CenterHorizontally) {
+    val dye = Ui.dye; val hem = 14.dp
+    Box(Modifier.fillMaxWidth().cloth(dye.cloth).drawBehind {
+        val y = size.height - 7.dp.toPx(); drawLine(dye.onCloth.copy(alpha = 0.6f), Offset(0f, y), Offset(size.width, y), 1.6.dp.toPx(), StrokeCap.Round, PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 5.dp.toPx())))
+    }.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 26.dp), Alignment.Center) { Whole(name, Type.display.copy(textAlign = TextAlign.Center), color = dye.onCloth) }
+    PaperTag(hem + 8.dp, Modifier.offset(y = -7.dp).padding(horizontal = 16.dp)) { Say(version, Type.titleSmall, align = TextAlign.Center) }
+    Spacer(Modifier.height(6.dp))
+}
+
+/** What the service sees and what it cannot read, side by side; one below the other where that is too narrow for the words. */
+@Composable
+private fun SeesAndNot() {
+    val c = Ui.c
+    @Composable fun part(title: String, icon: Int, all: List<String>, sees: Boolean, m: Modifier) = Column(m.clip(Shape.l).background(c.surface).border(1.dp, c.line, Shape.l).padding(16.dp), Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { Glyph(icon, tint = if (sees) c.text2 else Ui.dye.solid); Say(title, Type.titleSmall, Modifier.semantics { heading() }) }
+        val ink = if (sees) c.text2 else Ui.dye.solid
+        all.forEach { w -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            val line = lineHigh(Type.bodySmall)
+            Canvas(Modifier.size(12.dp, line)) { knot(center, ink, c.surface, 4.5.dp.toPx(), open = sees, ring = 1.8.dp.toPx()) }
+            Say(w, Type.bodySmall, color = c.text2)
+        } }
+    }
+    val one: @Composable (Modifier) -> Unit = { part("The service sees", R.drawable.ic_visibility, listOf("Which accounts exchange data", "When, and how much", "From which internet address"), true, it) }
+    val two: @Composable (Modifier) -> Unit = { part("It cannot read", R.drawable.ic_visibility_off, listOf("Messages", "Files", "Names of groups", "Calls"), false, it) }
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+        if (maxWidth < 340.dp * LocalDensity.current.fontScale.coerceAtLeast(1f).let { if (it > 1.1f) 1.6f else 1f }) Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { one(Modifier.fillMaxWidth()); two(Modifier.fillMaxWidth()) }
+        else Row(Modifier.height(IntrinsicSize.Max), Arrangement.spacedBy(10.dp)) { one(Modifier.weight(1f).fillMaxHeight()); two(Modifier.weight(1f).fillMaxHeight()) }
     }
 }

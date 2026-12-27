@@ -314,7 +314,9 @@ internal fun NotesCloth(rows: List<NoteRow>, small: Boolean, at: () -> Float, se
 }
 
 private fun month(at: Long) = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).let { it.year * 12 + it.monthValue }
-private fun monthName(at: Long) = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).let { d -> d.month.getDisplayName(TextStyle.SHORT_STANDALONE, Locale.getDefault()) + if (d.year == java.time.LocalDate.now().year) "" else " ${d.year}" }
+/** Whether both are of one month of one year. */
+internal fun sameMonth(a: Long, b: Long) = month(a) == month(b)
+internal fun monthName(at: Long) = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).let { d -> d.month.getDisplayName(TextStyle.SHORT_STANDALONE, Locale.getDefault()) + if (d.year == java.time.LocalDate.now().year) "" else " ${d.year}" }
 
 /** The small boat that carries the thread. */
 private fun DrawScope.shuttle(at: Offset, thread: Color, ink: Color, ground: Color, turn: Float) = rotate(turn, at) {

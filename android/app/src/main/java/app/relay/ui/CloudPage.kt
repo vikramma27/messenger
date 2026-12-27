@@ -1,5 +1,14 @@
 package app.relay.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import android.app.Activity
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -129,7 +138,40 @@ internal fun CloudCard(s: Settings, enabled: Boolean, onPlace: () -> Unit, onCod
 
     val at = going
     val part by animateFloatAsState(if (at == null) (if (s.atticLast > 0 && s.attic) 1f else 0f) else if (!at.files) 0.12f * at.part() else 0.12f + 0.88f * at.part(), tween(500), label = "cloth")
-    TwinCloth(part, moving = at != null, on = s.attic, Modifier.padding(vertical = 4.dp))
+    val large = LocalDensity.current.fontScale > 1.25f
+    // On a low screen, or with large letters, the picture is smaller: the tag has to be read, and the button below it seen.
+    val small = large || lowScreen()
+    val side = if (small) 48.dp else 72.dp; val high = if (small) 88.dp else 132.dp
+    val trouble = if (s.attic && at == null) s.atticError else ""
+    /** What is missing there yet: new messages, or photos that wait for Wi-Fi. */
+    val newer by produceState(false, s.attic, s.atticLast, s.atticError, s.atticMedia, s.atticMobile, at == null) { value = s.attic && at == null && e.attic.due() }
+    val since = if (s.atticLast > 0) "In your $short since ${dayAndTimeIn(c, s.atticLast)}" else ""
+    val lies = if (held.first > 0) "The chats, and ${plural(held.first, "photo or file", "photos and files")}, ${size(c, held.second)}" else "The chats"
+    Box(Modifier.fillMaxWidth(), Alignment.TopCenter) {
+        TwinCloth(part, moving = at != null, on = s.attic, Modifier.padding(vertical = 4.dp), loose = if (trouble.isEmpty()) null else if (trouble == Attic.PHONE_FULL) Loose.HERE else Loose.THERE, side = side, high = high)
+        if (s.attic) {
+            // The answer hangs from the knot between the two: it stands [CLOUD_OUT] of a cloth, halved, to the left of the middle.
+            val swing = rememberSwing(trouble)
+            Box(Modifier.fillMaxWidth().padding(top = 4.dp + high / 2 + side * 0.215f + 20.dp, end = side * CLOUD_OUT), Alignment.TopCenter) {
+                PaperTag(if (small) 16.dp else 22.dp, Modifier.widthIn(max = 340.dp).semantics(mergeDescendants = true) { if (at == null) liveRegion = LiveRegionMode.Polite }, edge = if (trouble.isEmpty()) Ui.c.lineStrong else Ui.c.danger, wrong = trouble.isNotEmpty(), swing = { swing.value }) {
+                    @Composable fun told(title: String, note: String) { Say(title, Type.titleSmall, align = TextAlign.Center); if (note.isNotEmpty()) Say(note, Type.bodySmall, color = Ui.c.text2, align = TextAlign.Center) }
+                    when {
+                        at != null && !at.files -> told("Copying the chats", "Photos and files follow.")
+                        at != null -> { told("${size(c, at.done)} of ${size(c, at.all)}", "Copying photos and files"); Sewing(at.part(), Modifier.width(180.dp), Ui.dye.solid) }
+                        trouble == Attic.ASK -> if (google) told("Google asks again", "Google asks you to allow this app its folder again.") else told("The way in is closed", "Your $name does not take the name or the password any more. Nothing new goes there.")
+                        trouble == Attic.FULL -> told("No room there", "Your $name is full. Free some space there, or leave photos and files out.")
+                        trouble == Attic.PHONE_FULL -> told("No room here", "This phone is full: the copy could not be prepared.")
+                        trouble == Attic.CODE -> told("A new code is needed", "Somebody typed ten wrong codes, so the old code no longer opens the copy.")
+                        trouble.isNotEmpty() -> told("Not copied", "The last copy did not get through. It is tried again by itself.")
+                        s.atticLast == 0L -> told("Nothing is there yet", "")
+                        newer -> told("Nearly all safe", since)
+                        else -> told("All safe", since)
+                    }
+                    if (!large && at == null && trouble.isEmpty() && s.atticLast > 0) Say(lies, Type.bodySmall, color = Ui.c.text2, align = TextAlign.Center)
+                }
+            }
+        }
+    }
     if (!s.attic) {
         if (s.atticError == Attic.MOVED) NoticeCard("Another phone of yours keeps the copy in $called now.", "Keep it here") { if (google) start(false) else meet() }
         Column(Modifier.padding(start = 4.dp, end = 4.dp, bottom = 6.dp), Arrangement.spacedBy(10.dp)) {
@@ -146,20 +188,21 @@ internal fun CloudCard(s: Settings, enabled: Boolean, onPlace: () -> Unit, onCod
         } else if (attics.grant.possible) Button("Connect Google Drive", Modifier.fillMaxWidth(), busy = busy, enabled = enabled) { start(true) }
         Button("Use another cloud", Modifier.fillMaxWidth(), if (google && !attics.grant.possible) Btn.PRIMARY else Btn.TONAL, enabled = enabled && !busy, onClick = onPlace)
     } else {
-        when (s.atticError) {
-            Attic.ASK -> if (google) NoticeCard("Google asks you to allow this app its folder again.", "Allow") { start(false) } else NoticeCard("Your $name does not take the name or the password any more. Nothing new goes there.", "Type them again", onPlace)
-            Attic.FULL -> NoticeCard("Your $name is full. Free some space there, or leave photos and files out.", "Try again") { copy(a) }
-            Attic.PHONE_FULL -> NoticeCard("This phone is full: the copy could not be prepared.", "Free up space") { freeSpace(c) }
-            Attic.CODE -> NoticeCard("Somebody typed ten wrong codes, so the old code no longer opens the copy.", "New code", onCode)
+        // Below the tag only what one can do now: what helps, then a copy at once.
+        when (trouble) {
             "" -> Unit
-            else -> if (at == null) NoticeCard("The last copy did not get through. It is tried again by itself.", "Try now") { copy(a) }
+            Attic.ASK -> if (google) Button("Allow", Modifier.fillMaxWidth(), busy = busy, enabled = enabled) { start(false) } else Button("Type them again", Modifier.fillMaxWidth(), enabled = enabled && !busy, onClick = onPlace)
+            Attic.FULL -> Button("Try again", Modifier.fillMaxWidth(), enabled = enabled && !busy) { copy(a) }
+            Attic.PHONE_FULL -> Button("Free up space", Modifier.fillMaxWidth()) { freeSpace(c) }
+            Attic.CODE -> Button("New code", Modifier.fillMaxWidth(), enabled = enabled && !busy, onClick = onCode)
+            else -> Button("Try now", Modifier.fillMaxWidth(), enabled = enabled && !busy) { copy(a) }
         }
+        Button("Copy now", Modifier.fillMaxWidth(), if (trouble.isEmpty()) Btn.PRIMARY else Btn.TONAL, busy = at != null, enabled = !busy && enabled) { copy(a) }
+        val more = listOf(if (newer && trouble.isEmpty() && s.atticLast > 0) "What is newer, or waits for Wi-Fi, follows by itself." else "", if (trouble.isNotEmpty() || at != null) since else "", if ((large || trouble.isNotEmpty() || at != null) && s.atticLast > 0) lies else "").filter { it.isNotEmpty() }
+        if (more.isNotEmpty()) Say(more.joinToString("\n"), Type.bodySmall, Modifier.padding(horizontal = 4.dp), Ui.c.text2)
         val wrong by produceState(0, s.atticLast) { value = e.attic.wrong() }
         if (wrong in 1 until Attic.TRIES) NoticeCard("$wrong wrong codes were tried for your copy. If that was not you, change the password of your ${if (google) "Google account" else name}.", "New code", onCode)
         Card(out = 0.dp, tie = true) {
-            val now = at?.let { if (!it.files) "Copying the chats" else "Copying photos and files: ${size(c, it.done)} of ${size(c, it.all)}" }
-            Item(now ?: if (s.atticLast > 0) "In your $short since ${dayAndTimeIn(c, s.atticLast)}" else "Nothing is there yet",
-                if (held.first > 0) "The chats, and ${plural(held.first, "photo or file", "photos and files")}, ${size(c, held.second)}" else "The chats", R.drawable.ic_backup, end = { if (at != null) Spinner() }); Line()
             val mail = owner?.mail ?: s.atticMail
             val room = owner?.room?.let { "${size(c, it)} free there. " }.orEmpty()
             Item(mail.ifEmpty { if (google) "Google account" else called.replaceFirstChar(Char::uppercase) }, if (google) "${room}Tap to use another account." else "${room}Tap to type the password again, or to change the place.", R.drawable.ic_person, enabled = at == null && !busy) { if (!google) onPlace() else a.run { only = onlyThere(a); if (only == null) start(true) else leaves = "account" } }; Line()
@@ -169,7 +212,6 @@ internal fun CloudCard(s: Settings, enabled: Boolean, onPlace: () -> Unit, onCod
             Item("Change the code", "Six digits for a new phone.", R.drawable.ic_key, enabled = at == null && !busy, onClick = onCode); Line()
             Item("Switch this copy off", null, R.drawable.ic_close, danger = true, enabled = !busy) { stuck = null; off = true }
         }
-        Button("Copy now", Modifier.fillMaxWidth(), busy = at != null, enabled = !busy && enabled) { copy(a) }
     }
     other?.takeIf { met == attics.goal.place }?.let { f ->
         fun no() { other = null; attics.chooseNothing() }
@@ -302,12 +344,16 @@ internal fun CloudBack(attic: Attic, place: String, onClose: () -> Unit, onKey: 
     }
 }
 
+/** Where the thread has come off: at this phone, or at the cloud. */
+internal enum class Loose { HERE, THERE }
+
 /**
  * Two cloths of the same weave and a thread between them: this phone and the person's cloud. While a copy is made, the second one is
  * woven row by row and closed knots run along the thread. [back]: from the cloud to a new phone. [part]: how much of it is woven.
+ * [loose]: on that side the thread has come off, and hangs down. [tied]: they are connected, whatever lies there. [said]: for a screen reader, in place of the words for a copy.
  */
 @Composable
-internal fun TwinCloth(part: Float, moving: Boolean, on: Boolean, modifier: Modifier = Modifier, back: Boolean = false) {
+internal fun TwinCloth(part: Float, moving: Boolean, on: Boolean, modifier: Modifier = Modifier, back: Boolean = false, loose: Loose? = null, tied: Boolean = false, said: String? = null, side: Dp = 72.dp, high: Dp = 132.dp) {
     val c = Ui.c
     val own = Ui.dye.solid
     val second = c.dyes[(c.dyes.indexOfFirst { it.solid == own }.coerceAtLeast(0) + 3) % c.dyes.size].solid
@@ -316,10 +362,10 @@ internal fun TwinCloth(part: Float, moving: Boolean, on: Boolean, modifier: Modi
     // The page opens, or the copy begins and ends: a breath of air, and after four seconds the thread hangs still. A page nobody touches draws nothing anew.
     val air = remember { androidx.compose.animation.core.Animatable(if (still) 1f else 0f) }
     LaunchedEffect(on, moving, still) { if (still) air.snapTo(1f) else { air.snapTo(0f); air.animateTo(1f, tween(4_000, easing = LinearEasing)) } }
-    val words = when { moving && back -> "Coming back from your cloud"; moving -> "Being copied into your cloud"; on && part >= 1f -> "This phone and your cloud hold the same"; on -> "Waiting for the first copy"; else -> "This phone, and an empty place in your cloud" }
-    val line = Path(); val measure = PathMeasure()
-    Canvas(modifier.fillMaxWidth().widthIn(max = 420.dp).height(132.dp).clearAndSetSemantics { contentDescription = words }) {
-        val side = 72.dp.toPx(); val y = (size.height - side * (CLOUD_UP + CLOUD_DOWN)) / 2 + side * CLOUD_UP
+    val words = said ?: when { loose != null -> "The thread between this phone and your cloud has come loose"; moving && back -> "Coming back from your cloud"; moving -> "Being copied into your cloud"; on && part >= 1f -> "This phone and your cloud hold the same"; on -> "Waiting for the first copy"; else -> "This phone, and an empty place in your cloud" }
+    val line = Path(); val measure = PathMeasure(); val wide = side
+    Canvas(modifier.fillMaxWidth().widthIn(max = 420.dp).height(high).clearAndSetSemantics { contentDescription = words }) {
+        val side = wide.toPx(); val y = (size.height - side * (CLOUD_UP + CLOUD_DOWN)) / 2 + side * CLOUD_UP
         val w = minOf(size.width, 380.dp.toPx()); val x0 = (size.width - w) / 2; val rim = 4.dp.toPx()
         val swing = 2.4f * (1 - air.value) * (1 - air.value) * sin(air.value * 5 * PI).toFloat()
         val left = Offset(x0 + rim, y); val right = Offset(x0 + w - rim - side * (1 + CLOUD_OUT), y)
@@ -328,11 +374,18 @@ internal fun TwinCloth(part: Float, moving: Boolean, on: Boolean, modifier: Modi
         line.reset(); line.moveTo(from.x, from.y)
         val low = maxOf(from.y, to.y) + (18.dp.toPx() + 3.dp.toPx() * swing)
         line.cubicTo(from.x + (to.x - from.x) * 0.3f, low, from.x + (to.x - from.x) * 0.7f, low, to.x, to.y)
-        drawPath(line, if (on || moving) own else c.lineStrong, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round, pathEffect = if (on || moving) null else future()))
+        measure.setPath(line, false)
+        if (loose != null) { // one end still holds; the other one hangs down where it came off
+            val l = measure.length; val here = loose == Loose.HERE; val w = 2.5.dp.toPx(); val way = if (here) -1f else 1f
+            val held = Path(); val stump = Path(); val end = measure.getPosition(l * if (here) 0.32f else 0.68f); val low = end + Offset(way * 11.dp.toPx(), 17.dp.toPx())
+            if (here) { measure.getSegment(l * 0.32f, l, held, true); measure.getSegment(0f, l * 0.08f, stump, true) } else { measure.getSegment(0f, l * 0.68f, held, true); measure.getSegment(l * 0.92f, l, stump, true) }
+            for (p in listOf(held, stump, Path().apply { moveTo(end.x, end.y); quadraticTo(end.x + way * 10.dp.toPx(), end.y + 2.dp.toPx(), low.x, low.y) })) drawPath(p, own, style = Stroke(w, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            fray(low, (PI / 2).toFloat(), own, 1.3.dp.toPx(), 8.dp.toPx())
+            fray(measure.getPosition(l * if (here) 0.08f else 0.92f), if (here) 0.9f else PI.toFloat() - 0.9f, own, 1.3.dp.toPx(), 7.dp.toPx())
+        } else drawPath(line, if (on || moving) own else c.lineStrong, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round, pathEffect = if (on || moving) null else future()))
         cloud(right, side, c.lineStrong)
         cloth(left, side, if (back) part else 1f, own, second, c.line)
         cloth(right, side, if (back) 1f else part, own, second, c.line)
-        measure.setPath(line, false)
         if (moving) for (i in 0..2) { // what travels is closed: knots, not beads
             val u = (((run?.value ?: 0.5f) + i / 3f) % 1f).let { if (back) 1 - it else it }
             knot(measure.getPosition(measure.length * u), if (i == 1) second else own, c.bg, 4.dp.toPx())
@@ -340,7 +393,8 @@ internal fun TwinCloth(part: Float, moving: Boolean, on: Boolean, modifier: Modi
         if (moving) { // the shuttle weaves the row that is being made
             val at = if (back) left else right; val u = 0.5f - 0.5f * kotlin.math.cos((run?.value ?: 0.25f) * 4 * PI).toFloat()
             shuttle(Offset(at.x + side * u, at.y + side * (1 - part.coerceIn(0f, 0.98f))), own, c.text)
-        } else if (on && part >= 1f) knot(measure.getPosition(measure.length / 2), own, c.bg, 7.dp.toPx())
+        } else if (loose != null && on) knot(measure.getPosition(measure.length / 2), c.danger, c.bg, 7.dp.toPx(), open = true)
+        else if (loose == null && (tied || on && part >= 1f)) knot(measure.getPosition(measure.length / 2), own, c.bg, 7.dp.toPx())
     }
 }
 

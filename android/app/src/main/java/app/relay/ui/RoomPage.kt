@@ -1,5 +1,6 @@
 package app.relay.ui
 
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -193,6 +194,25 @@ private fun Ribbon(parts: List<Pair<Color, Long>>, free: Long = 0) {
     }
 }
 
+/** The room of this phone on one thread: what stays of this app's files, what goes now, [go] bytes of it, and what is free. */
+@Composable
+private fun PhoneRibbon(go: Long) {
+    val a = LocalActs.current; val c = LocalContext.current
+    val kinds by remember { a.dao.kindsFlow() }.collectAsStateWithLifecycle(null)
+    val files = kinds?.sumOf { it.bytes } ?: return Spacer(Modifier.height(74.dp)) // for a moment; what stands below keeps its place
+    val free = remember(files) { phoneFree(c) } ?: 0L
+    val goes by androidx.compose.animation.core.animateFloatAsState(go.toFloat(), if (Ui.still) androidx.compose.animation.core.snap() else androidx.compose.animation.core.tween(300), label = "goes")
+    val ink = Ui.c.ink; val rest = Ui.c.text3; val soft = Ui.c.lineStrong; val bg = Ui.c.surface; val stay = (files - go).coerceAtLeast(0)
+    // The free part has no end on most phones: it is shown shorter than it is, and its number is said.
+    Ribbon(listOf(rest to (files - goes.toLong()).coerceAtLeast(0), ink to goes.toLong()), minOf(free, files).coerceAtLeast(1))
+    FlowRow(Modifier.padding(horizontal = 24.dp).semantics(mergeDescendants = true) { }, Arrangement.spacedBy(18.dp)) {
+        @Composable fun one(words: String, mark: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit) = Row(Modifier.heightIn(min = 26.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { Canvas(Modifier.size(12.dp)) { mark() }; Say(words, Type.bodySmall) }
+        one("Stays ${size(c, stay)}") { knot(center, rest, bg, 5.dp.toPx(), ring = 0f) }
+        one(if (go > 0) "Goes ${size(c, go)}" else "Nothing goes") { knot(center, ink, bg, 5.dp.toPx(), open = go == 0L, ring = 1.8.dp.toPx()) }
+        one("Free ${size(c, free)}") { thread(Offset(0f, center.y), Offset(size.width, center.y), soft, 2.dp.toPx(), effect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 4.dp.toPx()))) }
+    }
+}
+
 /** What lies whole in the Drive and could go now; the person takes out of the list what stays. */
 @Composable
 private fun FreeNow(onClose: () -> Unit) = Sheet(onClose, own = true) {
@@ -214,9 +234,12 @@ private fun FreeNow(onClose: () -> Unit) = Sheet(onClose, own = true) {
     val list = all
     val go = list.orEmpty().filter { it.file.id !in stays }
     val why = wrong
+    val most = list.orEmpty().maxOfOrNull { it.file.size } ?: 1L; val roomy = !lowScreen() && LocalDensity.current.fontScale <= 1.25f
+    @Composable fun line() { if (why == null && !list.isNullOrEmpty()) PhoneRibbon(go.sumOf { it.file.size }) }
+    if (roomy) { Say("Free up now", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp)); line() }
     LazyColumn(Modifier.weight(1f, false)) { // the words go up with the list: with very large letters they would leave no room for the button
         item("head") { Column {
-            Say("Free up now", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+            if (!roomy) { Say("Free up now", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp)); line() }
             Say("These lie whole in your ${cloudName(place)}. The messages stay, and a tap brings a file back. Hidden chats are left out.", Type.bodySmall, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
             Toggle("Photos, too", null, photos, enabled = !busy) { photos = it }
             if (why != null) Column(Modifier.padding(20.dp), Arrangement.spacedBy(12.dp)) { Say(why, Type.body, color = Ui.c.text2); Button("Try again", kind = Btn.TONAL) { again++ } }
@@ -225,8 +248,9 @@ private fun FreeNow(onClose: () -> Unit) = Sheet(onClose, own = true) {
         } }
         if (why == null) items(list.orEmpty(), { it.file.id }) { x ->
             val on = x.file.id !in stays
-            Item(x.file.name.ifBlank { kindWord(x.file.kind) }, listOfNotNull(size(c, x.file.size), day(x.at), names[x.chat]).joinToString(" · "), modifier = Modifier.semantics { selected = on }, enabled = !busy,
+            Column { Item(x.file.name.ifBlank { kindWord(x.file.kind) }, listOfNotNull(size(c, x.file.size), day(x.at), names[x.chat]).joinToString(" · "), modifier = Modifier.semantics { selected = on }, enabled = !busy,
                 end = { Glyph(if (on) R.drawable.ic_check_circle else R.drawable.ic_remove, tint = if (on) Ui.c.ink else Ui.c.text3, label = if (on) "Goes" else "Stays") }) { stays = if (on) stays + x.file.id else stays - x.file.id }
+                Dyed(x.chat) { Measured(x.file.size / most.toFloat(), Modifier.padding(start = 20.dp, end = 20.dp, bottom = 4.dp), ink = if (on) Ui.dye.solid else Ui.c.text3, tied = on) } }
         }
     }
     if (why == null) Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
@@ -269,7 +293,8 @@ private fun StorageSheet(s: Settings, l: StoreLook, go: (StoreLook) -> Unit, onC
             val list = all
             if (list == null) Skeleton(4) else if (list.isEmpty()) Say("No files on this phone.", Type.body, Modifier.padding(20.dp), Ui.c.text2)
             else LazyColumn(Modifier.weight(1f, false)) {
-                items(list, { it.chat }) { x -> Item(names[x.chat] ?: "Chat", "${size(c, x.bytes)} · ${plural(x.count, "file")}", end = { Glyph(R.drawable.ic_chevron_right, tint = Ui.c.text3) }) { go(StoreLook.Files(names[x.chat] ?: "Chat", x.chat, 0, 0)) } }
+                items(list, { it.chat }) { x -> Column { Item(names[x.chat] ?: "Chat", "${size(c, x.bytes)} · ${plural(x.count, "file")}", end = { Glyph(R.drawable.ic_chevron_right, tint = Ui.c.text3) }) { go(StoreLook.Files(names[x.chat] ?: "Chat", x.chat, 0, 0)) }
+                    Dyed(x.chat) { Measured(x.bytes / list.maxOf { it.bytes }.coerceAtLeast(1).toFloat(), Modifier.padding(start = 20.dp, end = 20.dp, bottom = 4.dp)) } } }
             }
         }
         is StoreLook.Files -> {
@@ -281,13 +306,16 @@ private fun StorageSheet(s: Settings, l: StoreLook, go: (StoreLook) -> Unit, onC
             val chosen = list.orEmpty().filter { it.file.id in picked }
             Say(l.title, Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
             if (l.chat == null) Say("Hidden chats are left out.", Type.caption, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
+            val most = list.orEmpty().maxOfOrNull { it.file.size } ?: 1L
+            if (!list.isNullOrEmpty() && !lowScreen() && LocalDensity.current.fontScale <= 1.25f) PhoneRibbon(chosen.sumOf { it.file.size })
             if (list == null) Skeleton(4) else if (list.isEmpty()) Say("Nothing here.", Type.body, Modifier.padding(20.dp), Ui.c.text2)
             else LazyColumn(Modifier.weight(1f, false)) {
                 items(list, { it.file.id }) { x ->
                     val on = x.file.id in picked
-                    Item(x.file.name.ifBlank { kindWord(x.file.kind) }, "${size(c, x.file.size)} · ${day(x.at)}", modifier = Modifier.semantics { selected = on }, end = { if (on) Glyph(R.drawable.ic_check_circle, tint = Ui.c.ink, label = "Chosen") }) {
+                    Column { Item(x.file.name.ifBlank { kindWord(x.file.kind) }, "${size(c, x.file.size)} · ${day(x.at)}", modifier = Modifier.semantics { selected = on }, end = { if (on) Glyph(R.drawable.ic_check_circle, tint = Ui.c.ink, label = "Chosen") }) {
                         picked = if (on) picked - x.file.id else picked + x.file.id
                     }
+                        Dyed(x.chat) { Measured(x.file.size / most.toFloat(), Modifier.padding(start = 20.dp, end = 20.dp, bottom = 4.dp), ink = if (on) Ui.c.ink else Ui.dye.solid) } }
                 }
             }
             Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
