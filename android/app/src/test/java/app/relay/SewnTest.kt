@@ -53,12 +53,14 @@ import app.relay.ui.HEM_ROOM
 import app.relay.ui.Measured
 import app.relay.ui.Night
 import app.relay.ui.OnThread
+import app.relay.ui.Parting
 import app.relay.ui.PlaceStage
 import app.relay.ui.Say
 import app.relay.ui.Shape
 import app.relay.ui.Type
 import app.relay.ui.Ui
 import app.relay.ui.castBelow
+import app.relay.ui.laced
 import app.relay.ui.plain
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import org.junit.After
@@ -127,6 +129,27 @@ class SewnTest {
         moves(true); theme = Theme.DARK; Daylight.held = 22.5f; rule.mainClock.autoAdvance = false
         page { Place(1) }; pass(1_000); val a = shot("cloth-rest"); pass(4_000); assertTrue("nobody touches it: nothing moves", a.sameAs(shot("cloth-rest")))
     }
+
+    /** The curtain before what is locked: closed, and while its two cloths fall. Beside their open edges it is darker by day and lighter at night, as below a hem. */
+    private fun parts(name: String, dye: Int) {
+        moves(true); var falls by mutableStateOf(false); var round by mutableIntStateOf(0); rule.mainClock.autoAdvance = false
+        page { key(round) { if (falls) Parting(Ui.c.dyes[dye]) { } else Box(Modifier.fillMaxSize().laced(Ui.c.dyes[dye]) { 0f }) } }
+        bothWays { t ->
+            falls = false; round++; pass(100); shot("$name-closed-$t")
+            falls = true; round++; pass(400); val b = shot("$name-parts-$t")
+            for (y in listOf(b.height / 3, b.height / 2, b.height * 2 / 3)) {
+                val row = (0 until b.width).map { bright(b.getPixel(it, y)) }; val ground = row[b.width / 2]
+                for (way in listOf(1, -1)) {
+                    val edge = generateSequence(b.width / 2) { it + way }.take(b.width / 2 - 1).first { kotlin.math.abs(row[it] - ground) > 2 }
+                    val side = (0 until 20).map { row[(edge + way * it).coerceIn(0, b.width - 1)] - ground }
+                    assertTrue("$name $t at $y, way $way: $side", if (t == "dark") side.all { it > 0 } && side.max() >= 8 else side.all { it < 0 })
+                }
+            }
+        }
+    }
+    @Test fun theCurtainGivesLightAtNight() = parts("curtain", 0)
+    @Test fun theCurtainOfAnOlderPhone() { plain = true; parts("old-curtain", 0) }
+    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun theCurtainOnASmallPhone() = parts("curtain-small", 5)
 
     /** What stands in the light can be read: every ink of the page, and the colour of the chat itself, on every dye. */
     @Test fun wordsInTheLightKeepTheirContrast() {

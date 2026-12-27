@@ -3,11 +3,14 @@ package app.relay
 import android.graphics.BitmapFactory
 import android.provider.Settings.Global
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.relay.ai.Assistant.Task
@@ -142,6 +145,39 @@ class NineAssistantTest {
         assertEquals("and nothing was sent", before, rule.work { e.dao.newestId(id) })
     }
 
+    /** Scrolls up as a finger does, until the choice between all chats and one stands whole. */
+    private fun up() {
+        for (i in 0 until 12) if (!rule.whole("Only one chat")) { rule.onAllNodes(hasScrollToNodeAction()).onLast().performTouchInput { swipeDown() }; rule.waitForIdle() }
+        assertTrue("it is reached: ${rule.words()}", rule.whole("Only one chat"))
+    }
+    /** The choice between all chats and one made way and is still there: up in the list a chat is chosen, and then all of them again. */
+    private fun choice(name: String, keys: Int) {
+        assertFalse("it made way: ${rule.words()}", rule.whole("Only one chat"))
+        up()
+        bothWays { t -> rule.shot("nine-assistant-$name-top-$t"); even() }
+        rule.tap("Only one chat"); rule.see("Ask about which chat?"); rule.tap("Host"); rule.see("Reading: Host"); rule.keyboard(keys)
+        assertTrue("what is chosen is in sight: ${rule.words()}", rule.whole("Reading: Host")); rule.shot("nine-assistant-$name-chosen")
+        rule.tap("Reading: Host"); rule.gone("Reading: Host  ✕")
+    }
+    /** The answer lies whole between the head and the field, clear of the edge that fades. */
+    private fun clear(t: String) {
+        val list = rule.onAllNodes(hasScrollToNodeAction()).onLast().fetchSemanticsNode().boundsInRoot; val n = rule.onAllNodes(hasText("14 March 1998")).onFirst().fetchSemanticsNode()
+        assertTrue("$t: ${n.boundsInRoot} of ${n.size} in $list", n.boundsInRoot.height >= n.size.height - 1 && n.boundsInRoot.top >= list.top + 20 && n.boundsInRoot.bottom <= list.bottom - 20)
+    }
+    @Config(qualifiers = "w320dp-h568dp-xhdpi", fontScale = 2f) @Test fun aLargeAnswerIsWholeOnASmallPhone() {
+        page(); assertTrue("before the talk it stands beside the field", rule.whole("Only one chat"))
+        ask("When is Host's birthday?"); bothWays { t -> rule.shot("nine-assistant-large-$t"); even(); clear(t) }
+        choice("large", 0)
+    }
+    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun overTheKeyboardTheChoiceIsStillReached() {
+        page(); ask("When is Host's birthday?"); rule.keyboard(260); bothWays { t -> rule.shot("nine-assistant-keys-$t"); even(); clear(t) }
+        choice("keys", 260)
+    }
+    /** So little room that only the field stands over the keyboard. */
+    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun withOnlyTheFieldTheChoiceIsStillReached() {
+        page(); ask("When is Host's birthday?"); rule.keyboard(390); rule.shot("nine-assistant-field-light"); up(); bothWays { t -> rule.shot("nine-assistant-field-top-$t") }
+    }
+
     /** The small page over a chat: help with one message. [text]: what the model writes; null when there is none. */
     private fun sheet(name: String, text: String?) {
         text?.let { says -> val a = app.graph.assistant
@@ -163,7 +199,6 @@ class NineAssistantTest {
         rule.keyboard(260); bothWays { t -> rule.shot("nine-assistant-$name-keyboard-$t") }; rule.keyboard(0)
     }
     @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun onASmallPhone() = narrow("small")
-    @Config(qualifiers = "w320dp-h568dp-xhdpi", fontScale = 2f) @Test fun onASmallPhoneWithLargeLetters() { page(); ask("When is Host's birthday?"); bothWays { t -> rule.shot("nine-assistant-small-large-$t") } }
     @Config(qualifiers = "w900dp-h1200dp-xhdpi") @Test fun onATablet() { page(); ask("When is Host's birthday?"); rule.see("By the way"); rule.shot("nine-assistant-tablet") }
 
     /** The thread grows with the words, is tied when they are complete, and rests. */
