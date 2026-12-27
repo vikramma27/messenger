@@ -68,9 +68,16 @@ def clock():
 def talks():
     """It runs on both phones, not only in the words of one."""
     phone(1); one = clock(); phone(2); return one and 'Call in progress' in note() and clock()
-def ring(name):
-    """1 calls; 2 lies there with its home screen in front, and rings."""
-    phone(2); sh('input keyevent 3'); phone(1); e2e.home(A); tap('Contact', exact=True); time.sleep(1.2); tap('Voice call'); phone(2); until(f'{name}: it rings', rings, 40)
+def line():
+    """What Google's part of this phone says about its own line, without the long numbers that name the phone."""
+    t = sh("dumpsys activity service com.google.android.gms/.gcm.GcmService", ok=False)
+    return [re.sub(r'\d{9,}', '...', x.strip())[:170] for x in t.splitlines() if re.search(r'connect|heartbeat|alive|last (ping|ack)|socket', x, re.I)][:14]
+def ring(name, asked=True):
+    """1 calls; 2 lies there with its home screen in front, and rings. Android takes the internet away from an app a few seconds after it has left the screen: from then on only
+    Google's line reaches it, and the network around these phones drops that one unseen (e2e.heartbeat), so Google is asked to look at it first."""
+    phone(2); sh('input keyevent 3')
+    if asked: e2e.heartbeat()
+    phone(1); e2e.home(A); tap('Contact', exact=True); time.sleep(1.2); tap('Voice call'); phone(2); until(f'{name}: it rings', rings, 40)
 def over():
     """Ended on the page of the call; nothing of it is left, on neither side."""
     for n in (1, 2):
@@ -86,6 +93,8 @@ def logs(name):
     for n in (1, 2):
         try: phone(n); open(emu.OUT + f'LOG-{name.replace(" ", "-")}-{n}.txt', 'w', encoding='utf-8').write('\n'.join(emu.adb('logcat', '-d', '-b', 'main,system,events,crash', '-v', 'time', ok=False).splitlines()[-9000:]))
         except Exception as x: print('   no log of phone', n, str(x)[:200], flush=True)
+        try: print(f"   Google's line on phone {n}:", *line(), sep='\n      ', flush=True)
+        except Exception as x: print("   nothing about Google's line", n, str(x)[:200], flush=True)
         try:
             for f, t in traces(): open(emu.OUT + f'TRACE-{name.replace(" ", "-")}-{n}-{f}.txt', 'w', encoding='utf-8').write(t)
         except Exception as x: print('   no traces of phone', n, str(x)[:200], flush=True)
@@ -187,6 +196,34 @@ def answers():
     def stays(name): drawn('Answer', talks)(name); time.sleep(15); assert talks(), 'it ended by itself'
     for n in (1, 2): phone(n); sh('logcat -G 16M', ok=False)
     rows(*[(f'{what} {k}', f) for k in range(1, 8) for what, f in (('declined', heads('Decline', gone)), ('answered', stays))])
+def net(): return re.search(r'Active default network: (\d+)', sh('dumpsys connectivity | grep -m1 "Active default network"', ok=False)) is not None
+def mobile(n):
+    """Without the Wi-Fi this phone has another network. Now and then a virtual phone starts without one, and then no app can go on talking."""
+    try:
+        sh('svc wifi disable'); time.sleep(4)
+        for k in range(3):
+            end = time.time() + 30
+            while time.time() < end:
+                if net(): print(f'   phone {n} has a mobile network', flush=True); return
+                time.sleep(1)
+            print(f'   phone {n} has no mobile network yet: switched off and on', flush=True); sh('svc data disable', ok=False); time.sleep(3); sh('svc data enable', ok=False)
+        raise AssertionError(f'the virtual phone {n} has no mobile network at all: this says nothing about the app')
+    finally: sh('svc wifi enable', ok=False); until(f'phone {n} is back on the Wi-Fi', net, 60); time.sleep(6)
+def stillness():
+    """Why the first call after a quiet time does not always ring here: six and a half minutes nobody touches anything, then a call as it is; once more, and Google is asked to look at its line first."""
+    for n in (1, 2): phone(n); sh('logcat -G 16M', ok=False)
+    got = {}
+    for asked in (False, True):
+        phone(2); sh('input keyevent 3'); time.sleep(390); print('   before the call:', *line(), sep='\n      ', flush=True)
+        t = time.time(); what = 'Google was asked' if asked else 'as it is'
+        try: ring(what, asked); got[what] = f'rang after {time.time() - t:.0f} s'
+        except AssertionError:
+            logs(what); phone(2); end = time.time() + 600; got[what] = 'did not ring, and nothing came within ten minutes'
+            while time.time() < end:
+                if any(f'pkg={A} ' in r and 'Missed ' in r[:6000] for r in re.split(r'\n(?=\s+NotificationRecord\()', sh('dumpsys notification --noredact', ok=False))): got[what] = f'did not ring; the missed call was told after {time.time() - t:.0f} s'; break
+                time.sleep(3)
+        print('   ', what, ':', got[what], flush=True); over()
+    assert got['Google was asked'].startswith('rang'), got
 def leaves():
     """One of both leaves the Wi-Fi while the call rings, is answered or has just begun: it goes on over the mobile network."""
     def off(n, wait):
@@ -200,7 +237,7 @@ def leaves():
                 until(f'{name}: they talk', talks, 60); time.sleep(20); assert talks(), 'it ended by itself'
             finally: phone(n); sh('svc wifi enable', ok=False); time.sleep(6); phone(2)
         return f
-    for n in (1, 2): phone(n); sh('logcat -G 16M', ok=False)
+    for n in (1, 2): phone(n); sh('logcat -G 16M', ok=False); mobile(n)
     rows(*[(f'phone {n} leaves {what}', off(n, s)) for n in (1, 2) for what, s in (('while it rings', -1), ('as it is answered', 0), ('three seconds later', 3), ('eight seconds later', 8))])
 
 def closed(): return re.search(r'(KeyguardShowing|mKeyguardShowing|showing)=true', sh('dumpsys activity activities | grep -i keyguard', ok=False)) is not None
@@ -211,7 +248,7 @@ def open_up():
 def dark(word, then):
     def f(name):
         phone(2); open_up(); sh('input keyevent 3; input keyevent 223'); time.sleep(3); assert 'mWakefulness=Awake' not in sh('dumpsys power', ok=False), 'the phone does not sleep'
-        phone(1); e2e.home(A); tap('Contact', exact=True); time.sleep(1.2); tap('Voice call'); phone(2); until('it rings', rings, 40); time.sleep(4)
+        e2e.heartbeat(); phone(1); e2e.home(A); tap('Contact', exact=True); time.sleep(1.2); tap('Voice call'); phone(2); until('it rings', rings, 40); time.sleep(4)
         on = 'mWakefulness=Awake' in sh('dumpsys power', ok=False); shot('own-' + name.replace(' ', '-')); assert on, 'the screen stays dark'; assert closed(), 'the phone was not locked'
         top = sh("dumpsys activity activities | grep -E 'ResumedActivity|topResumed'", ok=False); assert 'CallActivity' in top, f'the page of the call is not in front: {top[:300]}'
         press(word, then, name); print('   still locked:', closed(), flush=True); shot('own-' + name.replace(' ', '-') + '-after')
