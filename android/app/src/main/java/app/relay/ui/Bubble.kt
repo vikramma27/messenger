@@ -746,7 +746,7 @@ private fun CallPiece(x: MessageItem, t: Thread, /** Nobody can be called from h
     @Composable fun Time(m: Modifier = Modifier) = Text(clock(LocalContext.current, x.message.at), m.semantics { testTag = "time" }, color = if (x.message.mine) Ui.c.bubbleOutMeta else Ui.c.text2, style = Type.meta)
     Column(Modifier.asCard()) { Row(Modifier.clickable(onClickLabel = if (missed) "Call back" else "Call") { t.onCall(n.video) }.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = if (back) 4.dp else 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Box(Modifier.size(40.dp).clip(Shape.full).background(if (x.message.mine) Ui.c.onBubbleOut.copy(alpha = 0.12f) else Ui.c.surface.copy(alpha = 0.7f)), Alignment.Center) { Glyph(if (n.video) R.drawable.ic_videocam else R.drawable.ic_call, size = 20.dp, tint = if (missed) Ui.c.danger else LocalTint()) }
-        Column(Modifier.weight(1f)) { Say(callWords(n, x.message.mine), Type.titleSmall); if (!missed) Say(if (n.millis > 0) length(n.millis) else "Tap to call", Type.bodySmall, color = if (x.message.mine) Ui.c.bubbleOutMeta else Ui.c.text2); if (high) Time() }
+        Column(Modifier.weight(1f)) { Say(callWords(n, x.message.mine), Type.titleSmall); if (!missed) Say(if (n.millis > 0) length(n.millis) else "Tap to call", Type.bodySmall, color = if (x.message.mine) Ui.c.bubbleOutMeta else Ui.c.text2); if (high) Time(Modifier.align(Alignment.End)) }
         if (!high) Time(Modifier.align(Alignment.Bottom))
     }
         if (back) CallBackRow(Modifier.padding(end = 10.dp, bottom = 6.dp)) { t.onCall(n.video) }

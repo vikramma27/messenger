@@ -46,9 +46,9 @@ Calls of two: when no direct way exists, a relay passes the encrypted call on. T
 
 **Android's own three buttons.** On a phone with them, the words of a long page stood between the buttons while it was scrolled. The page's own colour covers them there. And a sound of one's own that breaks off while it is copied is no longer told as a trouble of the network.
 
-**Small phones.** The button under the keys of a code, the one under the wallpapers and the one on the first page of the vault are in sight without a push. The digits of the safety code stay together in groups of five. In a notification a very tall picture shows its upper part instead of a thin strip.
+**Small phones.** The button under the keys of a code, the one under the wallpapers and the one on the first page of the vault are in sight without a push. The digits of the safety code stay together in groups of five. In a notification a very tall picture shows its upper part instead of a thin strip. With large text the time of a call stands at the right edge of its card, as on every other one.
 
-**Notifications on Android 15.** A missed call, a shared location or a running download stands by itself beside "Ready to receive", with its button. Android had folded two notes of the app into one grey line.
+**Notifications on Android 15.** A missed call, a shared location or a running download stands by itself beside "Ready to receive", with its button. Android had folded two notes of the app into one grey line. Android 16 may still fold them.
 
 ## 1.1.0, 26 December 2026
 

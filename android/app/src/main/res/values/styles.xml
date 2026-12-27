@@ -32,12 +32,12 @@
         <item name="android:textSize">15sp</item>
     </style>
     <style name="Emoji" parent="App">
-        <item name="android:colorAccent">#2B3A9E</item>
-        <item name="colorAccent">#2B3A9E</item>
+        <item name="android:colorAccent">#17150F</item>
+        <item name="colorAccent">#17150F</item>
     </style>
     <style name="EmojiDark" parent="android:Theme.Material.NoActionBar">
-        <item name="android:colorAccent">#AAB4FF</item>
-        <item name="colorAccent">#AAB4FF</item>
+        <item name="android:colorAccent">#F1EEE7</item>
+        <item name="colorAccent">#F1EEE7</item>
     </style>
     <style name="App.Start" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/ground</item>

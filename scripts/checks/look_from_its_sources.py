@@ -2,12 +2,13 @@
 differ from the design documents."""
 import importlib.util
 import os
+import re
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
-from common import ROOT, text
+from common import ROOT, lines, text, tracked
 
 DRAWABLE = "android/app/src/main/res/drawable/"
 
@@ -21,6 +22,11 @@ def check():
         name = path.relative_to(ROOT).as_posix()
         if (text(name) or "").replace("\r", "") != made:
             found.append((name, 1, "differs from what scripts/tokens.py makes of docs/design/v2/tokens.json"))
+    ours = set(re.findall(r"0xFF([0-9A-F]{6})", text("android/app/src/main/java/app/relay/ui/Tokens.kt")))
+    for name in tracked():
+        if re.match(r"android/app/src/main/res/values[^/]*/(styles|colors)\.xml$", name):  # an old accent stayed there for days, in the field for emoji
+            for n, line in lines(name):
+                found += [(name, n, f"#{c} is none of the app's colours") for c in re.findall(r"#([0-9A-Fa-f]{6})\b", line) if c.upper() not in ours]
     with tempfile.TemporaryDirectory() as folder:
         subprocess.run([sys.executable, str(ROOT / "scripts/icon.py")], env={**os.environ, "ICON_OUT": folder}, check=True, capture_output=True)
         made = sorted(Path(folder).glob("*.xml"))
