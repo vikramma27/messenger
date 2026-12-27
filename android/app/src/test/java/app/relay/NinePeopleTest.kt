@@ -197,6 +197,7 @@ class NinePeopleTest {
         // How wide the same letter stands in both lines: the size in the style is the one that was asked for, not the one it became.
         fun letter(words: String): Float { val all = mutableListOf<androidx.compose.ui.text.TextLayoutResult>(); rule.onAllNodes(hasText(words, substring = true), useUnmergedTree = true).fetchSemanticsNodes().first().config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!(all); return all[0].getBoundingBox(words.indexOf('e')).width }
         assertTrue("an e in the name is ${letter("Kites over the lake")} wide, below it ${letter("6 members")}", letter("6 members") < letter("Kites over the lake"))
+        if (scale == 2f) { assertTrue("and it does not become tiny to have more words", letter("6 members") > letter("Kites over the lake") * 0.68f); assertTrue(rule.onAllNodes(hasText("6 members · Encrypted", substring = true)).fetchSemanticsNodes(false).isEmpty()) }
     }
     /** The name of a group in the bar, beside two keys for calls: whole on a narrow phone with every size of letters, and the bar no higher for it. */
     @Config(qualifiers = "w360dp-h640dp-xhdpi") @Test fun theNameOfAGroupInTheBar() {
