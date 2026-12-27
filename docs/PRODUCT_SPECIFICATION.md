@@ -53,7 +53,7 @@ A private messenger for people who know each other: family, friends, a club. Nob
 | Web, desktop, iPhone | the requirements ask for Android |
 | Public channels, strangers, bots | a private circle |
 | Calls with more than 6 people | they would need a media server |
-| Calls behind strict mobile networks, without TURN | TURN is optional and capped; without it such calls may fail |
+| Every call between two strict mobile networks | they go through a free relay with a limit for each month; when it is used up or does not answer, such a call may fail |
 | Cloud assistant | cost and privacy |
 
 ## Quality goals

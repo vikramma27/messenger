@@ -19,7 +19,7 @@ There is no other server: no machine at home, no database server, no media serve
 | `Home` | 1 | accounts, devices, keys, invitations, mailboxes, game rooms, pairing boxes, counters |
 | `Files` | 16 (`FILE_SHARDS`) | file bytes in rows of at most 1 MiB, chosen by the file id |
 
-Ports and certificates are Cloudflare's: HTTPS and WSS on 443 with public certificates. Calls go phone to phone; the service only hands out STUN addresses and, if the optional TURN secrets are set, TURN credentials.
+Ports and certificates are Cloudflare's: HTTPS and WSS on 443 with public certificates. Calls go phone to phone; the service only hands out STUN addresses and, if the secrets of a relay are set, the way to it.
 
 ## Limits
 
