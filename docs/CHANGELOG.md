@@ -44,6 +44,8 @@ Repaired: an answer to a photo or video to be seen once carried its small pictur
 
 Calls of two: when no direct way exists, a relay passes the encrypted call on. Two free ones, no card; the service hands out short-lived access.
 
+**Android's own three buttons.** On a phone with them, the words of a long page stood between the buttons while it was scrolled. The page's own colour covers them there. And a sound of one's own that breaks off while it is copied is no longer told as a trouble of the network.
+
 ## 1.1.0, 26 December 2026
 
 Games: Rosewood gives a fresh turn time for each coin, passes the turn at once when the time is up, shows the power while pulling back and celebrates a run of pockets. The last three seconds are told around the board, never over it. The ends and the points are drawn anew and move.

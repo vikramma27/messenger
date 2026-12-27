@@ -35,10 +35,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.tappableElement
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
@@ -670,8 +672,20 @@ internal fun LightBars(dark: Boolean = true, bottom: Boolean = true) {
 /** What stands behind the clock decides its colour: the line of a call over every page first, then the page that came last, then the theme. */
 internal class Signs {
     class Wish(val dark: Boolean, val bottom: Boolean)
+    /** A page whose content scrolls away under the lower edge, and the colour it lies on. */
+    class Foot(val ground: Color)
     val pages = androidx.compose.runtime.mutableStateListOf<Wish>()
+    val feet = androidx.compose.runtime.mutableStateListOf<Foot>()
     var line by mutableStateOf<Boolean?>(null)
+}
+
+/** Android's own three buttons stand in the middle of what scrolls away under them. There the page's own colour lies between: the words end at its edge. Not over the line for the finger, which nobody has to read. */
+@Composable
+internal fun androidx.compose.foundation.layout.BoxScope.Feet(signs: Signs) {
+    val ground = signs.feet.lastOrNull()?.ground ?: return
+    val here = androidx.compose.ui.platform.LocalDensity.current; val bar = WindowInsets.navigationBars.getBottom(here)
+    val high = if (android.os.Build.VERSION.SDK_INT < 29) bar else minOf(bar, WindowInsets.tappableElement.getBottom(here)) // older phones know no other bar than the one with buttons
+    if (high > 0) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(with(here) { high.toDp() }).background(ground.copy(alpha = ground.alpha * 0.94f)))
 }
 
 @Composable

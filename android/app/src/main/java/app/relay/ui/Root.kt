@@ -245,6 +245,7 @@ private fun Pages(host: MainActivity, door: Door?, opens: Boolean) {
                     Box(Modifier.weight(1f).fillMaxHeight()) { pages() }
                 } else if (alone) Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) { pages() } // clear of the camera and of buttons at the side
                 else pages()
+                Feet(host.signs)
                 VoiceStrip()
                 if (dawn != null && room() == Room.COMPACT && stack.size == 1) Daybreak(dawn, firstBead())
             }
