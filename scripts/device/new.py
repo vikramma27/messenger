@@ -94,16 +94,16 @@ def finger():
 def touch(n=1): adb('emu', 'finger', 'touch', str(n)); time.sleep(.6); adb('emu', 'finger', 'remove'); time.sleep(1.2)
 def sounds():
     e2e.section(A, 'Notifications and sounds'); e2e.down('Loom'); tap('Loom', exact=True); time.sleep(1.5); see('Calls', exact=True); shot('s-1'); print(words())
-    # Every kind must be heard while the choices are swiped: Android's own list says which players of this app have started.
-    def started(): return len(re.findall(r'event:started', sh("dumpsys audio | sed -n '/playback activity/,$p'")))
+    # Every kind must be heard while the choices are swiped: Android's own list says which players of this app have started. It keeps only the last hundred lines or so: the lines are compared, not counted.
+    def started(): return {l.strip() for l in sh("dumpsys audio | sed -n '/playback activity/,$p'").splitlines() if 'event:started' in l}
     quiet = []
     for kind in ('Calls', 'Groups', 'Messages'):
         tap(kind, exact=True); time.sleep(2)
         for i in range(3):
             n = started(); emu.swipe(850, 900, 300, 900, 250); time.sleep(2)
-            if started() <= n: quiet.append(f'{kind} {i}')
+            if not started() - n: quiet.append(f'{kind} {i}')
         shot('s-2-' + kind)
-    print('heard:', 9 - len(quiet), 'of 9', quiet or ''); assert not quiet, f'nothing is heard: {quiet}'
+    print(*sorted(started())[-3:], sep='\n'); print('heard:', 9 - len(quiet), 'of 9', quiet or ''); assert not quiet, f'nothing is heard: {quiet}'
     b = [w for w in words() if w.startswith('Use ')][0]; tap(b); time.sleep(1.5); print(b, '->', [w for w in words() if 'in use' in w])
     print(sh("dumpsys notification | grep -E 'NotificationChannel.*messages\\.' | head -3")[:700]); shot('s-3')
 def scores():
