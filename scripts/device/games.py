@@ -20,7 +20,7 @@ def word(w):
     for c in w.upper(): at(k[c]); time.sleep(.15)
     at(k['Send the guess']); time.sleep(2.2)
 def scroll(up=True): emu.swipe(540, 1800 if up else 800, 540, 800 if up else 1800); time.sleep(.8)
-def shades():
+def shadesapp():
     """Shades against the app, opened four times beside a waiting table: once the app was gone right after it."""
     for k in range(4):
         play(A)
