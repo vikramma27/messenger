@@ -96,10 +96,23 @@ def smooth(name):
     a, b = said[1], said[-1]; s = (b['ms'] - a['ms']) / 1000; r = {k: round((b[k] - a[k]) / s, 2) for k in ('got', 'sent')}; r['stood'] = b['stood'] - a['stood']; r['seconds'] = round(s); r['processor'] = sh(f'top -b -n 2 -d 3 -p $(pidof {A()}) | tail -1', ok=False).split()[8:9]
     seen[name] = r; print('CALL', name, json.dumps(r), flush=True)
 
+def signs(n, wanted):
+    """What phone n says about recording. A screen that could not be read says nothing: it is read again, up to half a minute. Where a sign must stand, it is given that time to come; where none may stand, the first screen that can be read counts."""
+    on(n); end = time.time() + 30
+    while True:
+        w = words(); r = [x for x in w if 'ecord' in x]
+        if w and (r or not wanted) or time.time() > end: assert w, f'phone {n}: the screen could not be read for half a minute'; return r
+        time.sleep(1.5)
 def talk(name, kind, seconds, recorded):
-    ring(kind); time.sleep(8); on(1); sign = [w for w in words() if 'ecord' in w]; pair(f'rec-{name}-call'); print('the sign:', sign, flush=True)
+    try: talked(name, kind, seconds, recorded)
+    except BaseException:
+        try: calling() and hang() # a call left behind makes every step after it red
+        except Exception as x: print('   and it could not be ended:', x, flush=True)
+        raise
+def talked(name, kind, seconds, recorded):
+    ring(kind); time.sleep(8); sign = signs(1, recorded); pair(f'rec-{name}-call'); print('the sign:', sign, flush=True)
     assert bool(sign) == recorded, f'recorded: {recorded}, on the page: {words()[:40]}'
-    on(2); told = [w for w in words() if 'ecord' in w]; assert not told, f'the other phone knows of it: {told}'
+    told = signs(2, False); assert not told, f'the other phone knows of it: {told}'
     if not QUIET and kind == 'Voice call': listening(1); listening(2); said = speaking(); assert min(v[0] for k, v in said.items() if k[0] == 'm') > 3000, 'the voices before the phones are silent'
     time.sleep(max(0, seconds - 14)); smooth(name); hang(); time.sleep(4)
 def inside():
