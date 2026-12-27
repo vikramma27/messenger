@@ -5,6 +5,7 @@ import android.app.NotificationManager
 import android.app.RemoteInput
 import android.content.Intent
 import android.graphics.Bitmap
+import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.widget.RemoteViews
@@ -342,7 +343,7 @@ class NotifyLevelsTest {
             val n = shown(b.id)!!; val build = Notification.Builder.recoverBuilder(app, n)
             for ((size, v) in listOf("small" to build.createContentView(), "large" to build.createBigContentView(), "coming down" to build.createHeadsUpContentView())) {
                 val seen = v.seen()
-                assertTrue("$what, $size, Android ${android.os.Build.VERSION.SDK_INT}: $seen", seen.any { it == words })
+                assertTrue("$what, $size, Android ${Build.VERSION.SDK_INT}: $seen", seen.any { it == words })
             }
             rule.work { e.chats.read(b.id) }; waitFor("$what is read") { shown(b.id) == null }
         }
