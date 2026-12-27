@@ -389,9 +389,9 @@ private fun SeenBy(seen: List<app.relay.core.Contact>, felt: Int, /** What the r
         if (seen.isNotEmpty()) Box(Modifier.height(28.dp).width((28 + 18 * (minOf(seen.size, 4) - 1)).dp)) {
             seen.take(4).forEachIndexed { i, p -> Box(Modifier.padding(start = (18 * i).dp).size(28.dp).clip(Shape.full).background(ground).padding(2.dp)) { Avatar(p.id, p.shown, p.avatar, 24.dp) } }
         }
-        androidx.compose.foundation.layout.FlowRow(Modifier.weight(1f), Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) { // with large letters the reactions stand below, whole
+        androidx.compose.foundation.layout.FlowRow(Modifier.weight(1f), Arrangement.spacedBy(10.dp), itemVerticalAlignment = Alignment.CenterVertically) { // with large letters the reactions stand below, whole
             Say(if (seen.isEmpty()) "Nobody has seen it yet" else "Seen by ${seen.size}", Type.label, color = if (seen.isEmpty()) c.text3 else c.text, lines = 1)
-            if (felt > 0) Say("· ${plural(felt, "reaction")}", Type.caption, color = c.text2, lines = 1)
+            if (felt > 0) Say(plural(felt, "reaction"), Type.caption, color = c.text2, lines = 1)
         }
         if (seen.isNotEmpty()) { Glyph(R.drawable.ic_chevron_right, tint = c.text3, size = 20.dp) }
     }

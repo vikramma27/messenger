@@ -236,6 +236,21 @@ class BareLooksTest {
         assertTrue("the words are ${words.width / 2} dp wide", words.width / 2 >= 200)
     }
 
+    /** On a small phone the loose thread has a low place. Its loop was pressed flat there, and the thread ran together into a blot. */
+    @Test fun theLoopStaysOpenInALowPlace() {
+        for (wide in listOf(320, 360, 412)) for (high in 40..95 step 5) {
+            val at = app.relay.ui.loopPoints(wide.toFloat(), 0f, high.toFloat(), 1f); val b = Bitmap.createBitmap(wide * 2, high * 2, Bitmap.Config.ARGB_8888)
+            val pen = android.graphics.Paint().apply { color = android.graphics.Color.BLACK; strokeWidth = 14f; strokeCap = android.graphics.Paint.Cap.ROUND; style = android.graphics.Paint.Style.STROKE }
+            android.graphics.Canvas(b).let { c -> for (i in 0 until at.size / 2 - 1) c.drawLine(at[2 * i] * 2, at[2 * i + 1] * 2, at[2 * i + 2] * 2, at[2 * i + 3] * 2, pen) }
+            val dots = IntArray(b.width * b.height); b.getPixels(dots, 0, b.width, 0, 0, b.width, b.height); val free = BooleanArray(dots.size) { dots[it] ushr 24 < 128 }
+            // What is free and cannot be reached from the edge lies inside the loop.
+            val next = ArrayDeque<Int>(); fun reach(i: Int) { if (free[i]) { free[i] = false; next.add(i) } }
+            for (x in 0 until b.width) { reach(x); reach(dots.size - 1 - x) }; for (y in 0 until b.height) { reach(y * b.width); reach(y * b.width + b.width - 1) }
+            while (next.isNotEmpty()) { val i = next.removeLast(); val x = i % b.width; if (x > 0) reach(i - 1); if (x < b.width - 1) reach(i + 1); if (i >= b.width) reach(i - b.width); if (i + b.width < dots.size) reach(i + b.width) }
+            assertTrue("$wide x $high dp: ${free.count { it } / 4} square dp inside the loop", free.count { it } / 4 >= 90)
+        }
+    }
+
     /** The sun on the cloth is whole, with its rays, between the edge of the screen and the title, or there is none. */
     @Test fun theSunIsWholeOrNotThere() {
         for (roof in 0..200) { val r = app.relay.ui.sunSize(21f, roof.toFloat()); assertTrue("$roof: $r", r == 0f || r >= 8.4f && roof - r * 2.2f - r * 2f >= 0f) }

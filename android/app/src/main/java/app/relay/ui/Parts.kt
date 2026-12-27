@@ -511,7 +511,7 @@ fun Field(
     }
     BasicTextField(
         value, onChange, Modifier.fillMaxWidth().bringIntoViewRequester(near).onSizeChanged { room = it }.semantics { contentDescription = label.ifEmpty { hint } }.onFocusChanged { focused = it.isFocused }, textStyle = Type.body.forText(value).written().copy(color = c.text), singleLine = single, maxLines = if (single) 1 else lines,
-        cursorBrush = SolidColor(Ui.dye.solid), keyboardOptions = keyboard, keyboardActions = actions, visualTransformation = visual,
+        cursorBrush = SolidColor(if (LocalPaper.current != null) c.text else Ui.dye.solid) /* on cloth of the same dye it was hardly seen */, keyboardOptions = keyboard, keyboardActions = actions, visualTransformation = visual,
         decorationBox = { inner ->
             Row(Modifier.heightIn(min = 58.dp).clip(Shape.m).background(c.surface).border(if (focused || bad) 2.dp else 1.2.dp, if (bad) c.danger else if (focused) c.ink else c.lineStrong, Shape.m).padding(horizontal = 16.dp, vertical = 4.dp),
                 Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { // with a button inside a field is as high as without one

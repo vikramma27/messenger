@@ -128,7 +128,7 @@ internal fun spanOf(millis: Long, most: Long = 3_600_000): Float = (0.10f + 0.90
 private val CallItem.talked: Long get() = if (call.answeredAt > 0) maxOf(call.endedAt - call.answeredAt, 0L) else 0L
 
 /** "48 min", "1 h 5 min"; under a minute the seconds. */
-private fun inAll(millis: Long): String { val s = millis / 1000; return if (s < 60) "$s s" else if (s < 3600) "${s / 60} min" else "${s / 3600} h" + (s % 3600 / 60).let { if (it > 0) " $it min" else "" } }
+internal fun inAll(millis: Long): String { val s = millis / 1000; return if (s < 60) "$s s" else if (s < 3600) "${s / 60} min" else "${s / 3600} h" + (s % 3600 / 60).let { if (it > 0) " $it min" else "" } }
 
 /** Where a day of calls begins: a hem across the page, and on it the day, how many calls it had and how long they were together. */
 @Composable

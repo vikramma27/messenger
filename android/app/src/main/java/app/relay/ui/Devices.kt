@@ -206,13 +206,16 @@ private fun LinkPage(onClose: () -> Unit) {
     val near = androidx.compose.ui.platform.LocalDensity.current
     val low = with(near) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp() / fontScale.coerceIn(1f, 1.35f) } < 780.dp
     val side = if (low) 200.dp else 248.dp
+    val tight = low && near.fontScale > 1.3f // then the digits, what to do when they differ and both keys still stand on one page
+    // The words on both keys have one size and one line each: so large that the longer one has room on its key.
+    val wide = with(near) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width.toDp() }.value.coerceAtMost(480f); val fit = minOf(near.fontScale, ((wide - 60f) * 0.6f - 40f) / 84f).coerceAtLeast(1f)
     val c = code; val n = who
     Dyed(me?.id.orEmpty()) { Column(Modifier.fillMaxSize()) {
         TopBar("Link a device", { if (!busy) stop() }, soft = false)
         val at = rememberScrollState(); val asks = n != null && c != null // the answer stands fast below, whatever the phone and the letters
         Column(Modifier.weight(1f).fades(at).verticalScroll(at).then(if (asks) Modifier else Modifier.safeBottom()), horizontalAlignment = Alignment.CenterHorizontally) {
             HungTag({ swing.value }, { turned.value }, back = {
-                Column(Modifier.fillMaxWidth().heightIn(min = 132.dp).padding(top = 4.dp), Arrangement.spacedBy(12.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+                Column(Modifier.fillMaxWidth().heightIn(min = 132.dp).padding(top = if (tight) 0.dp else 4.dp), Arrangement.spacedBy(if (tight) 6.dp else 12.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
                     if (n != null) { Say("Does “${n.name}” show the same digits?", Type.titleSmall, align = TextAlign.Center); Whole(n.check.chunked(3).joinToString(" "), Type.number, color = Ui.c.text) }
                 }
             }) {
@@ -224,9 +227,9 @@ private fun LinkPage(onClose: () -> Unit) {
                     }
                 }
             }
-            Column(Modifier.widthIn(max = 480.dp).fillMaxWidth().padding(horizontal = 24.dp, vertical = 20.dp), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
+            Column(Modifier.widthIn(max = 480.dp).fillMaxWidth().padding(horizontal = 24.dp, vertical = if (tight) 12.dp else 20.dp), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
                 if (n != null && c != null) {
-                    Say("If the digits differ, somebody else read your code. Tap “Stop”.", Type.bodySmall, color = Ui.c.text2, align = TextAlign.Center)
+                    Say(if (tight) "If they differ, tap “Stop”." else "If the digits differ, somebody else read your code. Tap “Stop”.", Type.bodySmall, color = Ui.c.text2, align = TextAlign.Center)
                     Card(out = 0.dp) { Toggle("Copy my chats", "Chats appear on the new device at once. Photos and files follow in the background while this phone is online.", history, enabled = !busy) { history = it } }
                 } else if (bad == null) {
                     Say("On the new device, open the app, choose “Link to my other phone” and point its camera at this code.", Type.body, align = TextAlign.Center)
@@ -237,8 +240,9 @@ private fun LinkPage(onClose: () -> Unit) {
         if (n != null && c != null) Row(Modifier.widthIn(max = 480.dp).fillMaxWidth().align(Alignment.CenterHorizontally).padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 12.dp).safeBottom().heightIn(min = 56.dp), Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
             if (busy) { Spinner(); Say("Copying. Keep both apps open.", Type.body) }
             else {
-                Button("Stop", Modifier.weight(1f), Btn.TONAL) { stop() }
-                Button("They match", Modifier.weight(1f)) { busy = true; a.run({ a.say(if (history) "“${n.name}” is linked. Keep this phone online while it gets the photos and files." else "“${n.name}” is linked"); me?.let { nav.met = Met(it.id, n.check, it.name, n.name, it.picture) }; onClose() }) { try { engine.account.admit(c, n, history) } finally { busy = false } } }
+                val one: @Composable (@Composable () -> Unit) -> Unit = { key -> androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(near.density, fit), LocalLetters provides fit) { key() } }
+                one { Button("Stop", Modifier.weight(if (tight) 0.8f else 1f), Btn.TONAL) { stop() } }
+                one { Button("They match", Modifier.weight(if (tight) 1.2f else 1f)) { busy = true; a.run({ a.say(if (history) "“${n.name}” is linked. Keep this phone online while it gets the photos and files." else "“${n.name}” is linked"); me?.let { nav.met = Met(it.id, n.check, it.name, n.name, it.picture) }; onClose() }) { try { engine.account.admit(c, n, history) } finally { busy = false } } } }
             }
         }
     } }

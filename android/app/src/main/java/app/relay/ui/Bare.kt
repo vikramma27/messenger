@@ -51,6 +51,19 @@ private fun Path.round(m: Offset, rx: Float, ry: Float, from: Float, to: Float, 
     for (i in 0..n) { val a = (from + (to - from) * i / n) * PI.toFloat() / 180f; val x = m.x + rx * cos(a); val y = m.y + ry * sin(a); if (i == 0 && begin) moveTo(x, y) else lineTo(x, y) }
 }
 
+/** In a place lower than this the loop of the loose thread would be pressed flat and run together. */
+internal val LOW_LOOP = 96.dp
+/** How thick the loose thread is in a place so high. The start hands its thread over to the list, so both ask here. */
+internal fun looseWide(high: Float, dp: Float) = if (high < LOW_LOOP.value * dp) 4.5f * dp else 7 * high / 190f
+
+/** The loose thread in a low place: it runs along the foot, goes round once in the whole height that is there, so that the loop stays open, and on a little. [s]: how far it swings. */
+internal fun lowLoop(w: Float, edge: Float, top: Float, high: Float, dp: Float, s: Float = 0f) = Path().apply {
+    val r = high / 2 - 5 * dp; val x = 0.52f * w; val y = top + high / 2
+    moveTo(edge, y + 0.3f * r); cubicTo(w * 0.2f, y + 0.2f * r, x - 2.2f * r, y + r, x - 0.4f * r, y + 0.72f * r)
+    cubicTo(x + 0.35f * r, y + 0.6f * r, x + r + s, y + 0.3f * r, x + r + s, y - 0.15f * r); cubicTo(x + r + s, y - 0.7f * r, x + 0.55f * r + s, y - r, x + s, y - r)
+    cubicTo(x - 0.55f * r + s, y - r, x - 0.95f * r + s, y - 0.6f * r, x - 0.95f * r + s, y - 0.05f * r); cubicTo(x - 0.95f * r + s, y + 0.7f * r, x + 0.2f * r, y + r, x + 1.9f * r, y + 0.8f * r)
+}
+
 /**
  * Draws [what] into this place and never beyond it. [share]: how far the thread has run out, 0 to 1. [sway]: one short swing, about -1 to 1.
  * All sizes grow with the height; on a wide page the figure stands where the words below it begin.
@@ -81,7 +94,8 @@ internal fun DrawScope.bare(what: Bare, dye: Color, c: Palette, share: Float, sw
     when (what) {
         Bare.LOOP -> {
             val wide = right; val s = 7 * e * sway
-            run(Path().apply { moveTo(edge, 20 * e); cubicTo(wide * 0.3f, 14 * e, wide * 0.52f, 52 * e, wide * 0.6f, 98 * e); cubicTo(wide * 0.65f, 140 * e, wide * 0.52f + s / 2, 184 * e, wide * 0.44f + s, 166 * e); cubicTo(wide * 0.4f + s, 152 * e, wide * 0.47f + s, 128 * e, wide * 0.55f + s, 138 * e) })
+            if (size.height < LOW_LOOP.toPx()) run(lowLoop(wide, edge, 0f, size.height, density, s), wide = looseWide(size.height, density))
+            else run(Path().apply { moveTo(edge, 20 * e); cubicTo(wide * 0.3f, 14 * e, wide * 0.52f, 52 * e, wide * 0.6f, 98 * e); cubicTo(wide * 0.65f, 140 * e, wide * 0.52f + s / 2, 184 * e, wide * 0.44f + s, 166 * e); cubicTo(wide * 0.4f + s, 152 * e, wide * 0.47f + s, 128 * e, wide * 0.55f + s, 138 * e) })
         }
         // A bell, and its clapper is the knot.
         Bare.BELL -> rotate(7 * sway, p(0f, 34f)) {

@@ -117,8 +117,8 @@ class NineOwnTest {
     }
     private fun small(name: String, vararg says: String) { night(true); says.forEach { rule.see(it) }; rule.shot("nine-$name-small"); sound(name); night(false) }
     /** What one has to press is on the screen without scrolling, and all of it. */
-    private fun inSight(words: String) {
-        val n = rule.onAllNodes(hasText(words, substring = true) or hasContentDescription(words)).onLast().fetchSemanticsNode(); val page = rule.onAllNodes(isRoot()).onLast().fetchSemanticsNode().size // a sheet has a window of its own
+    private fun inSight(words: String, or: String = words) {
+        val n = rule.onAllNodes(hasText(words, substring = true) or hasContentDescription(words) or hasText(or, substring = true)).onLast().fetchSemanticsNode(); val page = rule.onAllNodes(isRoot()).onLast().fetchSemanticsNode().size // a sheet has a window of its own
         assertTrue("$words: ${n.boundsInRoot} of ${n.size} on $page", n.boundsInRoot.height >= n.size.height - 1 && n.boundsInRoot.bottom <= page.height)
     }
     /** What the app says for a moment at the foot has gone: it would lie over the page in the picture. */
@@ -283,7 +283,9 @@ class NineOwnTest {
         val b = BitmapFactory.decodeFile("build/shots/nine-linking-code-$name.png"); val px = IntArray(b.width * b.height); b.getPixels(px, 0, b.width, 0, 0, b.width, b.height)
         val code = Accounts.LinkCode.parse(readQr(RGBLuminanceSource(b.width, b.height, px))!!, BuildConfig.SCHEME)!!; var digits = ""; val fresh = Phone("New phone").also { other = it }
         kotlin.concurrent.thread(isDaemon = true) { runCatching { kotlinx.coroutines.runBlocking { fresh.e.account.link(code) { digits = it } } } }
-        rule.see("show the same digits?"); rule.holds("the new phone has its digits") { digits.isNotEmpty() }; rule.see(digits.chunked(3).joinToString(" ")); rule.shot("nine-linking-digits-$name"); inSight("They match"); inSight("Stop"); sound("linking")
+        rule.see("show the same digits?"); rule.holds("the new phone has its digits") { digits.isNotEmpty() }; rule.see(digits.chunked(3).joinToString(" ")); rule.shot("nine-linking-digits-$name"); inSight("They match"); inSight("Stop"); inSight("tap “Stop”", "Tap “Stop”"); sound("linking")
+        fun key(words: String) = rule.onAllNodes(hasText(words)).onLast().fetchSemanticsNode().boundsInRoot
+        assertEquals("both keys are equally high", key("Stop").height, key("They match").height, 1f); assertEquals("and stand on one line", key("Stop").top, key("They match").top, 1f)
         rule.tap("Stop"); rule.see("This phone"); quiet(); moving()
         rule.runOnUiThread { nav.met = Met(me, "check", "Local User", "Galaxy Tab S9") }; for (i in 1..3) { pass(if (i == 2) 400 else 300); look("linked-$name-$i") }
     }

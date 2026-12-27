@@ -232,8 +232,8 @@ private fun saving(): Boolean {
 /** Pages on black, such as the camera: night colours whatever the theme, so that nothing dark lands on dark. */
 @Composable
 fun OnBlack(on: Boolean = true, content: @Composable () -> Unit) {
-    val c = if (on) Night else Ui.c
-    CompositionLocalProvider(LocalPalette provides c, LocalContentColor provides c.text, content = content)
+    val c = if (on) Night else Ui.c; val dye = LocalDye.current?.let { d -> c.dyes.find { it.name == d.name } ?: d } // the thread and the cursor too: the dye of the day is too dark there
+    CompositionLocalProvider(LocalPalette provides c, LocalDye provides dye, LocalContentColor provides c.text, content = content)
 }
 
 internal val Wide = 0.08.em // section labels, Latin only

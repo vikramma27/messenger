@@ -413,9 +413,13 @@ internal fun Scene(s: Story, l: Live, modifier: Modifier) {
             val color = lerp(lerp(c.dyes[0].solid, CREAM, flood), c.dyes[s.dye].solid, land)
             val ply = Color.Black.copy(alpha = 0.13f)
             val phase = plies[(l.spin * 10).toInt().mod(8)]
+            // While it lands it becomes as thin as the thread of the list, which goes on from here.
+            val thick = if (land > 0f) w + ((if (l.loopHigh > 0) looseWide(l.loopHigh.toFloat(), dp) else w) - w) * land else w
+            val body = if (thick == w) main else Stroke(thick, cap = StrokeCap.Round, join = StrokeJoin.Round); val below = if (thick == w) shade else Stroke(1.1f * thick, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            val turns = if (thick == w) phase else Stroke(0.8f * thick, pathEffect = PathEffect.dashPathEffect(floatArrayOf(0.16f * thick, 0.46f * thick), (l.spin * 10).toInt().mod(8) * 0.62f * thick / 8), cap = StrokeCap.Butt)
             fun rope(p: Path, k: Color = color) {
-                translate(0.35f * w, 0.6f * w) { drawPath(p, Color.Black.copy(alpha = 0.16f * k.alpha), style = shade) }
-                drawPath(p, k, style = main); drawPath(p, ply.copy(alpha = ply.alpha * k.alpha), style = phase)
+                translate(0.35f * thick, 0.6f * thick) { drawPath(p, Color.Black.copy(alpha = 0.16f * k.alpha), style = below) }
+                drawPath(p, k, style = body); drawPath(p, ply.copy(alpha = ply.alpha * k.alpha), style = turns)
             }
             val v = l.vis
             val reach = s.chapter == Chapter.REACH
@@ -579,7 +583,8 @@ private fun knotPoints(cx: Float, cy: Float, s: Float): FloatArray {
 }
 
 /** The loose loop of the empty list of chats (Parts.Empty), where the thread comes to rest. [top] is the top of its drawing, [high] its height. */
-private fun loopPoints(w: Float, top: Float, high: Float, dp: Float): FloatArray {
+internal fun loopPoints(w: Float, top: Float, high: Float, dp: Float): FloatArray {
+    if (high < LOW_LOOP.value * dp) return sample(lowLoop(w, -12 * dp, top, high, dp))
     val k = high / 190
     val p = Path().apply {
         moveTo(-12 * dp, top + 20 * k); cubicTo(w * 0.3f, top + 14 * k, w * 0.52f, top + 52 * k, w * 0.6f, top + 98 * k)

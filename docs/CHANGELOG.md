@@ -16,6 +16,10 @@ Assistant: the thread that is spun runs beside the answer, is tied to the messag
 
 At night the cloths give light in their dye where by day they throw a shadow.
 
+The last reading of all pages found four small faults, and they are gone. On a small phone the loose thread of an empty list goes round in an open loop; it was pressed flat into a blot, at the end of the welcome too. With the largest letters both keys for linking a device are equal, and what to do when the digits differ is read whole. The line below a long name in a chat is never larger than the name. With six players in Shades no fan lies over a neighbour's number.
+
+On pages that are always black the thread and the cursor have the dye of the night. On cloth the cursor is light. The chat says the length of a call in minutes, like the list of calls.
+
 The sun on a cloth keeps clear of the keys at the top. In the evening it stood behind the first of three, a white sign on white rays, and in the morning behind the arrow.
 
 Calls: a phone stops ringing five seconds before its caller gives up, so whoever can still touch "Answer" really is in the call. Before, somebody who answered in the last seconds was told that the call was over. Whoever declines a call of three or more is out of it for everybody at once.
