@@ -302,7 +302,6 @@ class Trial : BroadcastReceiver() {
         }
         val quiet = JavaAudioDeviceModule.AudioBufferCallback { b, _, _, _, bytes, at -> for (k in 0 until bytes / 2) b.putShort(k * 2, 0); at }
         val a = RtcStudio(app, null, mouth); val b = RtcStudio(app, far, quiet)
-        val mute = AtomicInteger(); a.silent = { mute.incrementAndGet() }; b.silent = { mute.incrementAndGet() }
         a.open(); b.open(); a.many = once
         val up = AtomicInteger(); val all = CompletableDeferred<Unit>()
         val eye = Eye(); val hand = hand()
@@ -352,8 +351,7 @@ class Trial : BroadcastReceiver() {
             .put("got_fps_each", (far.got.get() - got0) / wall / maxOf(1, lines - i.getIntExtra("real", 0))).put("got_keys", far.keys.get() - keys0).put("made", a.once.made.get() - made0).put("made_keys", a.once.keys.get() - k0).put("given", a.once.given.get() - given0).put("encoders", a.once.running)
         val inside = JSONArray()
         end.forEach { r -> r.statsMap.values.filter { it.type == "inbound-rtp" && it.members["kind"] == "video" && ((it.members["framesDecoded"] as? Number)?.toLong() ?: 0) > 0 }.forEach { x -> inside.put(JSONObject().put("decoded", x.members["framesDecoded"]).put("dropped", x.members["framesDropped"]).put("froze", x.members["freezeCount"]).put("w", x.members["frameWidth"]).put("ms", ((x.members["totalDecodeTime"] as? Number)?.toDouble() ?: 0.0) * 1000 / ((x.members["framesDecoded"] as Number).toLong())).put("by", x.members["decoderImplementation"])) } }
-        val from = b.head(); delay(1_000)
-        out.put("decoded", inside).put("seen", eye.size).put("mute", mute.get()).put("plays", b.head() - from)
+        out.put("decoded", inside).put("seen", eye.size)
         feed?.second?.set(1)
         rest(hand); a.close(); Log.i(TAG, "closed near"); b.close(); Log.i(TAG, "closed far")
         return out

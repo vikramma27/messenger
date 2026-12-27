@@ -139,17 +139,6 @@ def film():
     assert 'broken' not in r, r['broken']
     assert len(r) == 6 and sum(1 for _, without in r.values() if without) >= 4, 'no picture tears without the setting either: this proves nothing'
     assert not any(mine for mine, _ in r.values()), 'a recorded picture is torn'
-def deaf():
-    """Android's sound service starts anew in the middle of a call, again and again: does the loudspeaker play on afterwards, and does nobody lose the call?"""
-    adb('logcat', '-c', ok=False)
-    sh(f'am broadcast --receiver-foreground -n {B}/app.relay.calls.Trial --ei people 2 --ei seconds 40 --ez video false')
-    until('begin', 120)
-    for _ in range(3): time.sleep(5); print('sound service', sh('pidof audioserver').strip(), 'is ended', sh('pkill -9 audioserver; echo done').strip(), flush=True)
-    time.sleep(5); print('sound service now', sh('pidof audioserver').strip(), flush=True)
-    r = json.loads(until('result', 90)[len('result '):]); print('deaf', json.dumps({k: r.get(k) for k in ('joined', 'mute', 'plays', 'broken', 'sound_kbit_each')}), flush=True)
-    print('\n'.join(x[-200:] for x in adb('logcat', '-d', ok=False).splitlines() if 'loudspeaker' in x or 'WebRtcAudioTrack' in x)[-3500:], flush=True)
-    assert 'broken' not in r, r['broken']
-    assert r['mute'] == 0 and r['plays'] > 4000, 'the loudspeaker stayed silent'
 def ready():
     adb('root', ok=False); time.sleep(4)
     sh(f'pm grant {B} android.permission.RECORD_AUDIO', ok=False); sh(f'pm grant {B} android.permission.CAMERA', ok=False)

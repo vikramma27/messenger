@@ -99,15 +99,7 @@ class RtcStudio(private val app: Context, private val decoders: VideoDecoderFact
     private val meter = Meter { own(it) }
     private val main = Handler(Looper.getMainLooper())
     private var missing = false
-    private val ear = Ear({ gone -> main.post { microphone(gone) } }, { main.post { mute() } })
-    private val tries = Tries(4, 60_000)
-    /** The loudspeaker of a running call gave up. It is begun again; only when that fails too, or it gives up time after time, the call has no sound. */
-    private fun mute() {
-        if (closed) return
-        val wait = tries.next(android.os.SystemClock.elapsedRealtime())
-        android.util.Log.w("calls", "loudspeaker: stopped" + if (wait == null) ", for good" else "")
-        if (wait == null) silent() else main.postDelayed({ if (!closed && !ear.play()) silent() }, wait)
-    }
+    private val ear = Ear({ gone -> main.post { microphone(gone) } }, { main.post { if (!closed) silent() } })
     /** WebRTC asks for the microphone when a voice starts to be sent, so the voices are stopped and started anew until it is there. */
     private val again = object : Runnable {
         override fun run() {
@@ -162,8 +154,6 @@ class RtcStudio(private val app: Context, private val decoders: VideoDecoderFact
 
     /** For measuring: pictures come from the try-out instead of the camera, and what each connection says about itself. */
     internal fun feed(): org.webrtc.CapturerObserver { look.setEnabled(true); return film.capturerObserver }
-    /** How much the loudspeaker has played since it began. */
-    internal fun head(): Int = ear.head()
     internal suspend fun reports(): List<RTCStatsReport> = wires.toList().mapNotNull { it.report() }
 
     private fun microphone(gone: Boolean) {
@@ -269,18 +259,6 @@ class RtcStudio(private val app: Context, private val decoders: VideoDecoderFact
     }
 }
 
-/** How often something that failed is begun again: [most] times within [span] milliseconds, each time a little later. What failed long ago does not count. */
-internal class Tries(private val most: Int, private val span: Long) {
-    private val past = ArrayList<Long>()
-    /** After how many milliseconds; null: no more. */
-    fun next(now: Long): Long? {
-        past.removeAll { now - it > span }
-        if (past.size >= most) return null
-        past += now
-        return 200L * past.size * past.size
-    }
-}
-
 /**
  * Hears from WebRTC how the microphone and the loudspeaker are doing. Another app can hold the microphone; before Android 10 only
  * one app gets it. WebRTC then asks a second time and trips over its own mark "called twice", which would end the app. The mark is
@@ -295,28 +273,6 @@ internal class Ear(private val gone: (Boolean) -> Unit, private val silent: () -
             (input.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(input) as AtomicBoolean).set(false)
         }.onFailure { android.util.Log.w("calls", "microphone: ${it.javaClass.simpleName}") }
     }
-
-    internal fun head(): Int = runCatching {
-        val out = JavaAudioDeviceModule::class.java.getDeclaredField("audioOutput").apply { isAccessible = true }.get(module)!!
-        (out.javaClass.getDeclaredField("audioTrack").apply { isAccessible = true }.get(out) as android.media.AudioTrack).playbackHeadPosition
-    }.getOrDefault(0)
-
-    /**
-     * Begins the loudspeaker again after Android stopped it, with the same measures. WebRTC never does by itself, and its own switch for the sound only stops it.
-     * What WebRTC calls for a beginning is called here, and its mark of the thread it belongs to is taken off for that moment. False: nothing plays.
-     */
-    fun play(): Boolean = runCatching {
-        val out = JavaAudioDeviceModule::class.java.getDeclaredField("audioOutput").apply { isAccessible = true }.get(module)!!
-        fun part(name: String) = out.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(out)
-        fun does(name: String, vararg x: Pair<Class<*>, Any>) = out.javaClass.getDeclaredMethod(name, *x.map { it.first }.toTypedArray()).apply { isAccessible = true }.invoke(out, *x.map { it.second }.toTypedArray())
-        val old = part("audioTrack") as android.media.AudioTrack; val rate = old.sampleRate; val channels = old.channelCount
-        val mark = part("threadChecker")!!; val off = mark.javaClass.getMethod("detachThread")
-        off.invoke(mark)
-        try {
-            does("stopPlayout")
-            (does("initPlayout", Int::class.java to rate, Int::class.java to channels, Double::class.java to 1.0) as Int) >= 0 && does("startPlayout") as Boolean
-        } finally { off.invoke(mark) }
-    }.onFailure { android.util.Log.w("calls", "loudspeaker: ${(it.cause ?: it).javaClass.simpleName}") }.getOrDefault(false).also { android.util.Log.i("calls", "loudspeaker: begun again, $it") }
 
     override fun onWebRtcAudioRecordInitError(why: String?) { unmark("nativeCalledInitRecording"); gone(true) }
     override fun onWebRtcAudioRecordStartError(code: JavaAudioDeviceModule.AudioRecordStartErrorCode?, why: String?) { unmark("nativeCalledStartRecording"); gone(true) }
