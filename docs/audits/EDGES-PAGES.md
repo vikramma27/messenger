@@ -138,3 +138,4 @@ Read by a fresh reader on 25 December 2026, then each case brought about on purp
 | The first page on a low phone | the thread ran through the letters of the name; it keeps above them | `OnboardingLooksTest.theThreadNeverRunsThroughTheName` |
 | A long page on a phone with Android's own three buttons | the words that scrolled away stood between the buttons; there the colour of the page lies over them now. With the line for the finger nothing is covered | `PagesEdgesTest.nothingShowsBetweenAndroidsButtons` |
 | The only chat is hidden | the last button of the empty page was cut off by the bar below, because the row "Hidden chats" stands over it; the page is lower by that row now | `PagesEdgesTest.theEmptyPageLeavesRoomForTheRowOfHiddenChats` |
+| A code or a PIN on a low phone | the button "Continue" lay half or wholly below the edge, seen by nobody; the keys give way now until it is in sight | `LockTest.theButtonUnderTheKeysIsInSightOnASmallPhone` |
