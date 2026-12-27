@@ -391,6 +391,31 @@ class CallLooksTest {
         assertEquals("the page waits for the answer", c, app.graph.calls.now.value)
     }
 
+    /** Only the other one had a camera on: "Call again" is a voice call as before, and films nobody. */
+    @Test fun callAgainFilmsNobodyWhoWasNotFilmed() {
+        org.robolectric.Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.RECORD_AUDIO, android.Manifest.permission.CAMERA)
+        for ((mine, then) in listOf(false to false, true to true)) {
+            val c = call(Stage.OVER).also { it.video = true; it.camera = mine; it.note = "The connection was lost" }
+            app.graph.calls.now.value = c
+            show(Theme.LIGHT) { CallScreen(c, false, false, {}, {}) }
+            rule.tap("Call again")
+            rule.holds("it rings") { app.graph.calls.now.value.let { it != null && it !== c } }
+            assertEquals("filmed before: $mine", then, app.graph.calls.now.value!!.let { it.video && it.camera })
+            rule.runOnUiThread { app.graph.calls.hangUp(); app.graph.calls.close() }
+        }
+    }
+
+    /** The headset mutes between the drawing of the button and the touch: "Mute" never means "heard again". */
+    @Test fun theMuteButtonDoesWhatItShows() {
+        val c = call(); app.graph.calls.now.value = c
+        show(Theme.LIGHT) { CallScreen(c, false, false, {}, {}) }
+        rule.see("Mute")
+        val press = rule.onAllNodes(hasContentDescription("Mute") and hasClickAction()).fetchSemanticsNodes(false).last().config[androidx.compose.ui.semantics.SemanticsActions.OnClick].action!!
+        rule.runOnUiThread { app.graph.calls.hush(c, true); press() }
+        assertTrue("still muted", c.muted)
+        rule.tap("Unmute"); assertFalse(c.muted)
+    }
+
     /** The caller gives up while an answer is being written: the words wait in the chat; closing the sheet does not lose them either. */
     @Test fun wordsForTheCallerWaitInTheChatWhenTheRingingEnds() {
         val c = call(Stage.ASKING)

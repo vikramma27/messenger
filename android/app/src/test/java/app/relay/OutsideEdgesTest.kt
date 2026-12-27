@@ -491,7 +491,7 @@ class OutsideEdgesTest {
         says(true); says(false); assertTrue("still by hand", c.muted)
         rule.runOnUiThread { calls.mute(false) }
         says(true); assertTrue("muted at the headset", c.muted)
-        says(false); assertFalse("and lifted there", c.muted)
+        books.mutes.tryEmit(false); waitFor("and lifted there") { !c.muted }
         says(true); rule.runOnUiThread { calls.hold(true) }; says(false); rule.runOnUiThread { calls.hold(false) }
         assertTrue("a hold in between lifts nothing", c.muted)
         over(out, c)
@@ -500,6 +500,26 @@ class OutsideEdgesTest {
         more.mutes.tryEmit(true); rule.work { delay(200) }
         assertTrue("muted at the headset while it still rang", early.muted)
         over(o, early)
+    }
+
+    /**
+     * Muted at a headset, and then the headset is taken off or its battery is empty: Android forgets the "Mute" together with it and says "not muted". Nobody
+     * pressed anything, so nobody is heard. Whoever presses at the device that muted is heard after a moment.
+     */
+    @Test fun aMuteAtTheHeadsetOutlivesTheHeadset() {
+        val calls = bench.graph.calls; val ear = app.relay.calls.Route.Way("1", "Headset", app.relay.calls.Route.Kind.BLUETOOTH); val phone = app.relay.calls.Route.Way("2", "Phone", app.relay.calls.Route.Kind.EARPIECE)
+        val c = call("outlives", Stage.ON).also { it.since = 1 }; val books = FakeBooks { CallControlResult.Success() }; val out = registered(c, books)
+        waitFor("it listens") { books.mutes.subscriptionCount.value > 0 }
+        calls.route.now.value = ear
+        books.mutes.tryEmit(true); waitFor("muted at the headset") { c.muted }
+        calls.route.now.value = phone; books.mutes.tryEmit(false); rule.work { delay(1_500) }
+        assertTrue("the headset is gone, the mute is not", c.muted)
+        books.mutes.tryEmit(true); rule.work { delay(200) }
+        books.mutes.tryEmit(false); rule.work { delay(100) }; calls.route.now.value = ear; rule.work { delay(1_500) }
+        assertTrue("the headset comes back in the same moment", c.muted)
+        books.mutes.tryEmit(true); rule.work { delay(200) }; books.mutes.tryEmit(false)
+        waitFor("pressed at the device that muted") { !c.muted }
+        over(out, c); calls.route.now.value = null
     }
 
     /** Whoever answers at a headset, a watch or in a car does not see the page: they are heard, and not filmed. */

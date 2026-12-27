@@ -1758,4 +1758,129 @@ class CallTest {
         assertFalse(a.studio.mic || a.studio.camera)
         wait("for them too") { b.free() }
     }
+
+    /** The same after a third was asked and declined: the call counts as one of several then, and whoever is blocked is out of it all the same. */
+    @Test fun whoIsBlockedIsOutAlsoAfterAThirdDeclined() = three { c, _ ->
+        connect(video = true)
+        a.calls.add(listOf(c.phone.id))
+        wait("C rings") { c.call?.stage == Stage.ASKING }
+        c.calls.decline()
+        wait("C declined") { a.call!!.seats.any { it.who == c.phone.id && it.place == Place.GONE } }
+        work { a.phone.e.chats.block(b.phone.id, true) }
+        wait("over") { a.free() }
+        assertFalse(a.studio.mic || a.studio.camera)
+        wait("for them too") { b.free() }
+    }
+
+    /** Blocked in a call of three: only the way to that one closes, nobody rings them again, and the third stays. */
+    @Test fun whoIsBlockedLeavesACallOfThree() = three { c, _ ->
+        connect(video = true)
+        a.calls.add(listOf(c.phone.id))
+        wait("C rings") { c.call?.stage == Stage.ASKING }
+        c.calls.answer(true)
+        wait("all three", 30) { talking(a, b, c) }
+        work { a.phone.e.chats.block(b.phone.id, true) }
+        wait("the way to B is closed") { a.call!!.seats.first { it.who == b.phone.id }.let { it.place == Place.GONE && it.wire == null } }
+        assertEquals("C stays", listOf(c.phone.id), a.call!!.others.map { it.who })
+        assertTrue(a.call!!.stage == Stage.ON && a.studio.mic)
+        wait("B hears of it") { b.call!!.seats.first { it.who == a.phone.id }.place == Place.GONE }
+        a.calls.ringAgain(); repeat(10) { tick(10) }
+        assertEquals("not rung again", Place.GONE, a.call!!.seats.first { it.who == b.phone.id }.place)
+    }
+
+    /** Blocked while they ring: it stops. */
+    @Test fun whoIsBlockedRingsNoMore() {
+        a.ring(b.phone.id, true)
+        wait("ringing") { b.call?.stage == Stage.ASKING }
+        work { b.phone.e.chats.block(a.phone.id, true) }
+        wait("it is quiet") { b.free() }
+        assertFalse(b.studio.mic || b.studio.camera)
+    }
+
+    /** The app has left the screen, also from a game table: whatever a camera waited for, it films nobody until somebody looks again. */
+    @Test fun whatWaitedFilmsNobodyWhileTheAppIsAway() {
+        a.graph.visible.value = true
+        runBlocking { a.phone.e.save { it.copy(callWifi = true) } }
+        connect(video = true); a.calls.watched = true; a.calls.sitAt("t")
+        a.phone.e.media.metered = { true }
+        pass("mobile data: the camera rests", 30, 500) { !a.studio.camera }
+        a.graph.visible.value = false; repeat(5) { tick(10) }
+        a.phone.e.media.metered = { false }
+        pass("Wi-Fi is noticed", 30, 500) { !a.call!!.offWifi }
+        assertFalse("nobody looks", a.studio.camera || a.call!!.camera)
+        a.graph.visible.value = true; repeat(5) { tick(10) }; a.calls.wake()
+        assertTrue("back, and it films", a.studio.camera && a.call!!.camera)
+        a.calls.hold(true); a.graph.visible.value = false; repeat(5) { tick(10) }; a.calls.hold(false)
+        assertFalse("the ordinary call is over, and still nobody looks", a.studio.camera || a.call!!.camera)
+        a.graph.visible.value = true; repeat(5) { tick(10) }; a.calls.wake()
+        assertTrue(a.studio.camera && a.call!!.camera)
+    }
+
+    /** Once a call is gone nobody looks at one: a later one that is answered at a headset is not filmed because of it. */
+    @Test fun nobodyLooksAtACallThatIsGone() {
+        connect(video = true); a.calls.watched = true
+        a.calls.hangUp()
+        pass("the page is closed", 30, 500) { a.call == null }
+        assertFalse(a.calls.watched)
+    }
+
+    /** The other phone says after a long while that pictures go again: that alone turns no camera on, the person does. After a short while it comes back as it went. */
+    @Test fun theWordOfTheOtherStartsNoCameraAfterALongWhile() {
+        connect(video = true); a.calls.watched = true
+        fun says(words: String) = work { b.phone.e.express(listOf(a.phone.id), app.relay.core.CallSignal(a.call!!.id, "filmless", video = true, sdp = words, camera = true, can = Calls.CAN)) }
+        says("voices"); wait("the camera rests") { !a.studio.camera && a.call!!.filmed }
+        says(""); wait("a moment later it goes on") { a.studio.camera && a.call!!.camera }
+        says("voices"); wait("it rests again") { !a.studio.camera && a.call!!.filmed }
+        repeat(150) { tick(4, 1_000) }
+        says(""); wait("the page says that it may") { "Touch" in a.call!!.note }
+        assertFalse("nobody is filmed by the word of another", a.studio.camera || a.call!!.camera)
+        a.calls.camera(true)
+        assertTrue(a.studio.camera); assertEquals("", a.call!!.note)
+    }
+
+    /** The camera had stopped, and then the screen was shared: coming back to the page does not end the sharing and film instead. */
+    @Test fun whoSharesTheScreenIsNotFilmedInstead() {
+        connect(video = true)
+        a.studio.lost(); wait("the camera stopped") { !a.call!!.camera }
+        a.calls.share("yes"); assertTrue(a.studio.sharing)
+        a.calls.wake()
+        assertTrue("still shared", a.studio.sharing && a.call!!.sharing)
+        assertFalse(a.studio.camera || a.call!!.camera)
+    }
+
+    /** Hung up while the service is slow to answer: the camera and the microphone are given back at once, not when it answers. */
+    @Test fun aSlowServiceKeepsNothingOpen() {
+        val never = kotlinx.coroutines.CompletableDeferred<Unit>()
+        a.graph.outside.slowly = { never.await() }
+        a.ring(b.phone.id, false)
+        wait("it opens") { a.call?.stage == Stage.CALLING && a.graph.outside.asked.isNotEmpty() }
+        a.calls.camera(true); assertTrue(a.studio.lens)
+        a.calls.hangUp()
+        wait("all given back", 5) { a.studio.closed && !a.studio.lens }
+        never.complete(Unit)
+    }
+
+    /** Two touches on the call button in the same moment ring once. */
+    @Test fun twoTouchesRingOnce() {
+        a.ring(b.phone.id, true); a.ring(b.phone.id, true)
+        wait("ringing") { b.call?.stage == Stage.ASKING }
+        repeat(20) { tick(10) }
+        assertEquals("opened once", 1, a.studio.openTimes)
+        assertEquals("one call", b.call!!.id, a.call!!.id)
+        assertEquals(null, b.calls.waiting.value)
+        a.calls.hangUp()
+        wait("over on both") { a.free() && b.free() }
+        assertFalse(a.studio.mic || a.studio.camera || b.studio.mic || b.studio.camera)
+        wait("closed") { a.studio.closed }
+        assertEquals("the history has it once", 1, a.rows().size)
+    }
+
+    /** An old line to somebody that was replaced says that it broke: that is no word about the new one. */
+    @Test fun anOldLineSaysNothingOfTheNewOne() {
+        connect()
+        val old = a.studio.wires.single(); val seat = a.call!!.seats[0]
+        seat.wire = null // the other phone answers anew, and this one makes a second line
+        old.cut(); repeat(5) { tick(10) }
+        assertEquals(Place.ON, seat.place)
+    }
 }

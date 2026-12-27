@@ -108,6 +108,8 @@ class FakeStudio : Studio {
     var hasCamera = true
     var thrift = false
     var sharing = false
+    /** The camera or the screen is held open, also while its picture goes nowhere; only turning it off or closing gives it back. */
+    var lens = false
     override var many = false
     /** The phone needs a while until it is ready for a call; null: it is at once. */
     @Volatile var gate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
@@ -119,10 +121,10 @@ class FakeStudio : Studio {
     override fun wire(turn: Turn?, relayOnly: Boolean, on: Wire.Events) = FakeWire(on) { if (mic) stillOut += "voice"; if (camera || sharing) stillOut += "picture" }.also { wires += it }
     override fun mic(on: Boolean) { mic = on; asks += if (on) "mic on" else "mic off" }
     override fun sound(on: Boolean) { sound = on }
-    override fun camera(on: Boolean, front: Boolean): Boolean { if (on) asks += "camera"; camera = on && hasCamera; return hasCamera || !on }
+    override fun camera(on: Boolean, front: Boolean): Boolean { if (on) asks += "camera"; camera = on && hasCamera; lens = camera; return hasCamera || !on }
     /** As Android's own "stop sharing" in its bar does it. */
     var stopShare: () -> Unit = {}
-    override fun screen(grant: Any?, stopped: () -> Unit): Boolean { sharing = grant != null; if (sharing) asks += "screen"; if (sharing) camera = false; stopShare = { sharing = false; stopped() }; return true }
+    override fun screen(grant: Any?, stopped: () -> Unit): Boolean { sharing = grant != null; if (sharing) asks += "screen"; if (sharing) camera = false; lens = sharing; stopShare = { sharing = false; stopped() }; return true }
     override fun thrift(on: Boolean) { thrift = on }
     override val self: Any? = "me"
     override var lost: () -> Unit = {}
@@ -131,13 +133,15 @@ class FakeStudio : Studio {
     override var own: (Float) -> Unit = {}
     override var tap: (ByteArray, Int, Int) -> Unit = { _, _, _ -> }
     override fun cut() { mic = false; camera = false; sharing = false }
-    override fun close() { closed = true; mic = false; camera = false; sharing = false }
+    override fun close() { closed = true; mic = false; camera = false; sharing = false; lens = false }
 }
 
 class FakeOutside : Calls.Outside {
     /** What the service answers when a call asks for a relay (true: for the small one); null: the service of the tests is asked. */
     @Volatile var relays: ((Boolean) -> Turn)? = null
     val asked = java.util.concurrent.CopyOnWriteArrayList<Boolean>()
+    /** The service takes its time with that answer. */
+    @Volatile var slowly: (suspend () -> Unit)? = null
     /** Takes the signals of the calls instead of the service: for calls with people who are only pretended. */
     /** The part that passes on between two others, when a test looks at it; and whether this phone's battery has enough for that. */
     @Volatile var passage: ((app.relay.calls.Passage.Host) -> app.relay.calls.Passage)? = null
