@@ -342,6 +342,26 @@ def opens(name):
     print(sh("dumpsys input | grep -iE -A14 'RecentQueue|TouchStates|FocusedWindows|Windows:'", ok=False)[:5000], flush=True)
     print('\n'.join('   < ' + l[:220] for l in sh('logcat -d -v time', ok=False).splitlines()[:160]), flush=True)
     sh(at); time.sleep(3); second = bool(find('Send something', True)); print('   the second touch:', 'opens it' if second else 'does nothing either', flush=True); assert second, f'"+" {name} does not open'
+def pauses():
+    """Does "+" open after the phone was left alone for a while, and to which window does Android give the touch? Android's home screen watches the lower
+    edge for its own swipe. Touched as a finger does (80 ms) and as adb does (0 ms), after 1, 6 and 12 seconds, and a place higher up to compare with."""
+    if 'uid=0' not in sh('id', ok=False): adb('root', ok=False); time.sleep(4); adb('wait-for-device', ok=False); time.sleep(2)
+    for t in ('OutboundEvent', 'DispatchCycle', 'TouchOcclusion', 'Focus'): sh(f'setprop log.tag.InputDispatcher{t} DEBUG', ok=False)
+    print('   ', sh('wm size; wm density', ok=False).split('\n'), 'the lower edge:', sh("dumpsys window | grep -iE 'mandatorySystemGestures|systemGestures' | head -4", ok=False)[:400], flush=True)
+    home(A); tap('Contact', exact=True); time.sleep(2); high = int(sh('wm size').split()[-1].split('x')[1]); bad = []
+    for k in range(2):
+        for ms in (80, 0):
+            for rest in (1, 6, 12):
+                name = f'{ms} ms, {rest} s after the last touch'
+                b = see('Attach', 20, True)[3]; x, y = (b[0] + b[2]) // 2, (b[1] + b[3]) // 2; sh('input tap 360 700'); time.sleep(rest); sh('logcat -c', ok=False)
+                sh(f'input swipe {x} {y} {x} {y} {ms}' if ms else f'input tap {x} {y}'); t = time.time(); up = False
+                while time.time() - t < 5 and not up: up = bool(find('Send something', True))
+                log = [l for l in sh('logcat -d -v time', ok=False).splitlines() if re.search(r'InputDispatcher|OtherActivityInputConsumer\(.*(ACTION|finishTouchTracking: is)|startRecentsTransition|pilfer|ACTION_CANCEL', l)]
+                print(f'   {name}: {"open" if up else "NOT OPEN"}, {high - y} of {high} from the lower edge', flush=True)
+                if not up or k == 0: print('\n'.join('      < ' + l[6:240] for l in log[:26]), flush=True)
+                if up: sh('input keyevent 4'); time.sleep(1.2)
+                else: bad.append(name); shot(f'pauses-{len(bad)}')
+    print('   not open:', bad or 'none', flush=True); assert not bad, bad
 def plus2():
     """The way through the map four times, just as the long visit goes it."""
     for k in range(4): print('   round', k + 1, flush=True); ways()
