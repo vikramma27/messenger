@@ -25,7 +25,7 @@ def beside(p, port):
 
 def start(avd=None, port=5580, face=None, memory=3072, ear=None):
     """[face]: what the front camera sees, for example videofile:/path.mp4. [ear]: where its microphone and loudspeaker are, as PulseAudio wants to be told; without it the phone is deaf and mute."""
-    a = [SDK + 'emulator/emulator' + EXE, '-avd', avd or os.environ.get('AVD', 'relay_s26u'), '-port', str(port), '-no-window', '-no-audio', '-no-boot-anim', '-no-snapshot', '-dns-server', '1.1.1.1', '-gpu', 'swiftshader_indirect', '-memory', str(memory), '-cores', '4']
+    a = [SDK + 'emulator/emulator' + EXE, '-avd', avd or os.environ.get('AVD', 'relay_s26u'), '-port', str(port), '-no-window', '-no-audio', '-no-boot-anim', '-no-snapshot', '-dns-server', '1.1.1.1', '-gpu', os.environ.get('GPU', 'swiftshader_indirect'), '-memory', str(memory), '-cores', '4']
     if face: a += ['-camera-front', face]
     if ear: a[a.index('-no-audio')] = '-allow-host-audio'; a.remove('-no-window') # without a window the emulator never asks for the sound server: it gets one that nobody sees, see record.voices
     os.makedirs(OUT, exist_ok=True); log = f'{OUT}emulator{"" if port == 5580 else port}.log'
