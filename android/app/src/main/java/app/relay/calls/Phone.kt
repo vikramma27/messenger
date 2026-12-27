@@ -78,8 +78,24 @@ class Route {
     }
 }
 
+/** Android's own list of the calls on this phone. Tests bring one of their own. */
+internal fun interface Books {
+    /** Returns when the call has ended for Android; [over]: somebody hung up outside the app, or Android itself ended its entry. */
+    suspend fun add(c: CallAttributesCompat, taken: suspend (Int) -> Unit, over: suspend (DisconnectCause) -> Unit, runs: suspend () -> Unit, rests: suspend () -> Unit, block: CallControlScope.() -> Unit)
+
+    companion object {
+        fun of(app: Context) = Books { c, taken, over, runs, rests, block ->
+            check(app.packageManager.hasSystemFeature(PackageManager.FEATURE_TELECOM) || app.packageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY))
+            val m = CallsManager(app)
+            m.registerAppWithTelecom(CallsManager.CAPABILITY_BASELINE or CallsManager.CAPABILITY_SUPPORTS_VIDEO_CALLING)
+            m.addCall(c, taken, over, runs, rests, block)
+        }
+    }
+}
+
 /** The real phone around a call. */
-class PhoneOutside(private val graph: Graph) : Calls.Outside {
+class PhoneOutside internal constructor(private val graph: Graph, private val books: Books) : Calls.Outside {
+    constructor(graph: Graph) : this(graph, Books.of(graph.app))
     private val app get() = graph.app
     private val scope get() = graph.scope
     override val route = Route()
@@ -288,11 +304,8 @@ class PhoneOutside(private val graph: Graph) : Calls.Outside {
         val calls = graph.calls
         telecom = scope.launch {
             try {
-                check(app.packageManager.hasSystemFeature(PackageManager.FEATURE_TELECOM) || app.packageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY))
-                val m = CallsManager(app)
-                m.registerAppWithTelecom(CallsManager.CAPABILITY_BASELINE or CallsManager.CAPABILITY_SUPPORTS_VIDEO_CALLING)
                 // Android gets a neutral address: the name is only used on this phone, for example by a car.
-                m.addCall(CallAttributesCompat(c.title, Uri.fromParts("relay", "call", null), if (c.mine) CallAttributesCompat.DIRECTION_OUTGOING else CallAttributesCompat.DIRECTION_INCOMING, type(c), CallAttributesCompat.SUPPORTS_SET_INACTIVE),
+                books.add(CallAttributesCompat(c.title, Uri.fromParts("relay", "call", null), if (c.mine) CallAttributesCompat.DIRECTION_OUTGOING else CallAttributesCompat.DIRECTION_INCOMING, type(c), CallAttributesCompat.SUPPORTS_SET_INACTIVE),
                     { calls.answer(c.video) }, { if (calls.now.value === c) calls.hangUp() }, { calls.hold(false) }, { calls.hold(true) }) {
                     control = this
                     launch { availableEndpoints.collect { all -> ends = all; route.ways.value = all.mapNotNull(::way); if (c.video) route.prefer(true) } }

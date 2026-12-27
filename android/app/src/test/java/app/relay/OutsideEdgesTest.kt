@@ -9,11 +9,17 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Looper
 import android.os.Vibrator
+import android.telecom.DisconnectCause
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.content.pm.ShortcutManagerCompat
+import androidx.core.telecom.CallAttributesCompat
+import androidx.core.telecom.CallControlResult
+import androidx.core.telecom.CallControlScope
+import androidx.core.telecom.CallException
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.WorkManager
+import app.relay.calls.Books
 import app.relay.calls.Call
 import app.relay.calls.CallService
 import app.relay.calls.PhoneOutside
@@ -34,7 +40,12 @@ import app.relay.work.BootReceiver
 import app.relay.work.LinkService
 import app.relay.work.Notifier
 import app.relay.work.Voice
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -50,6 +61,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowMediaPlayer
 import org.robolectric.shadows.util.DataSource
+import java.lang.reflect.Proxy
 
 /** The real phone around a call and around the messages, in its rare moments: a second call, a sound that is gone, silence, an app or a phone started again. */
 @RunWith(RobolectricTestRunner::class)
@@ -278,6 +290,78 @@ class OutsideEdgesTest {
             assertEquals("mode $mode", busy, out.sim)
         }
         audio.mode = AudioManager.MODE_NORMAL
+    }
+
+    /** Android's list of calls as a test plays it: [says] is its answer when it hears that both talk, and [over] ends its entry. */
+    private inner class FakeBooks(private val says: (Int) -> CallControlResult) : Books {
+        val asked = java.util.concurrent.CopyOnWriteArrayList<String>()
+        @Volatile var ends: ((DisconnectCause) -> Unit)? = null
+        private val gone = CompletableDeferred<Unit>()
+        override suspend fun add(c: CallAttributesCompat, taken: suspend (Int) -> Unit, over: suspend (DisconnectCause) -> Unit, runs: suspend () -> Unit, rests: suspend () -> Unit, block: CallControlScope.() -> Unit) = coroutineScope {
+            val here = coroutineContext
+            ends = { why -> launch { over(why); gone.complete(Unit) } }
+            block(Proxy.newProxyInstance(CallControlScope::class.java.classLoader, arrayOf(CallControlScope::class.java)) { _, m, _ ->
+                when (m.name) {
+                    "getCoroutineContext" -> here
+                    "answer", "setActive" -> { asked += m.name; says(asked.size) }
+                    "disconnect" -> { asked += m.name; gone.complete(Unit); CallControlResult.Success() }
+                    "getAvailableEndpoints", "getCurrentCallEndpoint", "isMuted" -> emptyFlow<Any>()
+                    else -> null
+                }
+            } as CallControlScope)
+            gone.await()
+            coroutineContext.cancelChildren()
+        }
+    }
+    private fun registered(c: Call, books: FakeBooks): PhoneOutside {
+        audio.mode = AudioManager.MODE_NORMAL
+        val out = PhoneOutside(bench.graph, books)
+        rule.runOnUiThread { bench.graph.calls.now.value = c; if (c.mine) out.outgoing(c) else out.incoming(c) }
+        waitFor("Android has the call") { books.ends != null }
+        return out
+    }
+
+    /**
+     * Android ends its entry of a call by itself when its state did not change for five seconds: on a busy phone, and in newer versions of Android while it still
+     * rings at the other end. Nobody hung up, so the call goes on, and the app looks after its sound itself. Whoever hangs up in a car or on a headset ends it.
+     */
+    @Test fun androidEndsItsOwnEntryAndTheCallGoesOn() {
+        for (stage in listOf(Stage.CALLING, Stage.ON)) {
+            val c = Call("mine-$stage", b.id, false, true, bench.phone.id, "Host", null, e.now(), false).also { it.seats += Seat(b.id, "Host", null); it.stage = stage }
+            val books = FakeBooks { CallControlResult.Success() }; val out = registered(c, books)
+            books.ends!!(DisconnectCause(DisconnectCause.ERROR, "state_timeout"))
+            waitFor("$stage: its sound is the app's own now; ${audio.mode}, ${c.stage}") { audio.mode == AudioManager.MODE_IN_COMMUNICATION }
+            assertEquals("the call is still there", stage, c.stage); assertTrue(bench.graph.calls.now.value === c)
+            rule.runOnUiThread { out.ended(c, CallEnd.DONE); bench.graph.calls.now.value = null }
+            assertEquals("the phone sounds as before", AudioManager.MODE_NORMAL, audio.mode)
+        }
+        val c = call("headset", Stage.ON); val books = FakeBooks { CallControlResult.Success() }; val out = registered(c, books)
+        books.ends!!(DisconnectCause(DisconnectCause.LOCAL))
+        waitFor("hung up on the headset") { c.stage == Stage.OVER }
+        rule.runOnUiThread { out.ended(c, CallEnd.DONE); bench.graph.calls.now.value = null }
+    }
+
+    /** While it still rings here nothing of the sound changes: a phone in the mode of a call would ring in its earpiece. With the answer the call begins as always. */
+    @Test fun androidForgetsACallThatRingsHere() {
+        val c = call("rings", Stage.ASKING); val books = FakeBooks { CallControlResult.Success() }; val out = registered(c, books)
+        books.ends!!(DisconnectCause(DisconnectCause.ERROR, "state_timeout")); rule.work { delay(1_000) }
+        assertEquals("it rings on", Stage.ASKING, c.stage); assertEquals("loud", AudioManager.MODE_NORMAL, audio.mode)
+        rule.runOnUiThread { c.stage = Stage.JOINING; out.answered(c) }
+        waitFor("answered: the sound of a call") { audio.mode == AudioManager.MODE_IN_COMMUNICATION }
+        rule.runOnUiThread { out.ended(c, CallEnd.DONE); bench.graph.calls.now.value = null }
+    }
+
+    /** A busy phone misses Android's own five seconds: it is told again that both talk. When it never takes it, its entry goes and the call stays. */
+    @Test fun androidIsToldAgainThatBothTalk() {
+        val late = CallControlResult.Error(CallException.ERROR_OPERATION_TIMED_OUT)
+        for ((taken, name) in listOf(2 to "the second time", 99 to "never")) {
+            val c = call("late-$taken", Stage.ASKING); val books = FakeBooks { n -> if (n < taken) late else CallControlResult.Success() }; val out = registered(c, books)
+            rule.runOnUiThread { c.stage = Stage.JOINING; out.answered(c) }
+            if (taken == 2) { waitFor("$name: ${books.asked}") { books.asked.size == 2 }; rule.work { delay(1_500) }; assertEquals(listOf("answer", "setActive"), books.asked.toList()); assertEquals("Android has it", AudioManager.MODE_NORMAL, audio.mode) }
+            else { waitFor("$name: ${books.asked}") { audio.mode == AudioManager.MODE_IN_COMMUNICATION }; assertEquals("nothing half ringing stays with Android", "disconnect", books.asked.last()) }
+            assertEquals("the call goes on", Stage.JOINING, c.stage)
+            rule.runOnUiThread { out.ended(c, CallEnd.DONE); bench.graph.calls.now.value = null }
+        }
     }
 
     /** Too many people, or a screen Android does not hand over: the page says why nothing is shared, and the call goes on. */
