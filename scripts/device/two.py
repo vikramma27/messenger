@@ -219,6 +219,38 @@ def strict():
     _line(); _is(1, True, True, 'back on the page'); time.sleep(2); pair('two-strict-5-back')
     on(1); sh('input keyevent 223'); _is(1, False, True, 'the screen dark', stays=5); sh('input keyevent 224; wm dismiss-keyguard', ok=False); time.sleep(2); _is(1, True, True, 'the screen lit'); pair('two-strict-6-lit')
     _press(1, 'End'); _over('a video call is over')
+def gap():
+    """Phone 2 leaves the Wi-Fi in the very moment it answers, each time a little later: what it says just then is lost. The call comes about all the same.
+    Then phone 1 leaves it in the moment it hangs up: phone 2 hears of it, and does not sit in a call that is over."""
+    import re
+    both(lambda n: sh(f'pm grant {A} android.permission.RECORD_AUDIO', ok=False)); bad = []
+    def wifi_on(n):
+        on(n); sh('svc wifi enable'); end = time.time() + 60
+        while 'is connected to' not in sh('cmd wifi status', ok=False) and time.time() < end: time.sleep(1)
+        time.sleep(4) # and the line to the service with it
+    try:
+        for after in ('0', '0.1', '0.3', '0.8', '1.5', '3'):
+            wifi_on(1); wifi_on(2); _ring('Voice call'); on(2); b = see('Accept', 40, True)[3]; t = time.time()
+            sh(f'input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}; sleep {after}; svc wifi disable'); on_since = {}
+            while time.time() - t < 45 and len(on_since) < 2:
+                for n in (1, 2):
+                    on(n)
+                    if n not in on_since and any(re.fullmatch(r'\d+:\d\d', x) for x in words()): on_since[n] = round(time.time() - t, 1)
+            print(f'   answered, the Wi-Fi gone {after} s later: in the call after', on_since, 's', flush=True)
+            if len(on_since) < 2: pair(f'FAIL-gap-{after}'); bad.append(f'answered, {after} s'); print('   there is:', words()[:12], flush=True)
+            time.sleep(3); both(lambda n: bad.append(f'{after} s: phone {n} is out again') if len(on_since) == 2 and not any(re.fullmatch(r'\d+:\d\d', x) for x in words()) else None)
+            if after == '0.3': pair('two-gap-in-the-call')
+            on(1)
+            if find('End', exact=True): b = find('End', exact=True)[3]; sh(f'input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}; sleep {after}; svc wifi disable'); t = time.time()
+            took = {}
+            while time.time() - t < 60 and len(took) < 2:
+                for n in (1, 2):
+                    if n not in took and not _uses(n)[1]: took[n] = round(time.time() - t, 1)
+            print(f'   hung up, the Wi-Fi gone {after} s later: microphone off after', took, 's', flush=True)
+            if took.get(1, 99) > 10 or took.get(2, 99) > 20: bad.append(f'hung up, {after} s: {took}')
+            for n in (1, 2): _until_quiet(n)
+    finally: both(lambda n: sh('svc wifi enable', ok=False))
+    assert not bad, bad
 def _line():
     """Back to the call by the line at the top of the app."""
     on(1); e2e.front(A); time.sleep(1); w, h = map(int, sh('wm size').split()[-1].split('x')); b = next((x[3] for x in nodes() if (x[0] or '').startswith('Contact') and x[3][3] < h * .12), (w // 3, 70, w * 2 // 3, 110))

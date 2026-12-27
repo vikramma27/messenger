@@ -12,7 +12,13 @@ def _stock():
     """No window of Android lies over the app."""
     top = sh('dumpsys activity activities | grep -m1 -E "topResumedActivity|mResumedActivity"', ok=False); assert e2e.A in top or e2e.B in top, f'another window is in front: {top}'
 
-def _api(): return int(sh('getprop ro.build.version.sdk'))
+def _api():
+    """The version of Android. A phone under load now and then says nothing: asked again."""
+    for _ in range(10):
+        x = sh('getprop ro.build.version.sdk', ok=False).strip()
+        if x.isdigit(): return int(x)
+        time.sleep(1)
+    raise AssertionError('the phone does not say which Android it has')
 def _tell(far):
     """An old phone takes a file into its lists only when it is told to."""
     for to in ('', ' -n com.android.providers.media/.MediaScannerReceiver'): sh(f"am broadcast{to} -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d 'file://{far.replace(' ', '%20')}'", ok=False)
