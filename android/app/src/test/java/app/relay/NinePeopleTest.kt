@@ -194,8 +194,9 @@ class NinePeopleTest {
         assertTrue("the name of the group is whole in the bar at $scale", rule.uncut("Kites over the lake") && rule.uncut("6 members"))
         val high = rule.onNode(hasContentDescription("Back")).fetchSemanticsNode().boundsInRoot.center.y * 2 / rule.activity.resources.displayMetrics.density
         if (scale == 1f) assertTrue("the bar is $high dp high", high <= 65f)
-        fun letters(words: String): Float { val all = mutableListOf<androidx.compose.ui.text.TextLayoutResult>(); rule.onAllNodes(hasText(words, substring = true), useUnmergedTree = true).fetchSemanticsNodes().first().config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!(all); return with(all[0].layoutInput) { with(density) { style.fontSize.toPx() } } }
-        assertTrue("the name ${letters("Kites over the lake")}, below it ${letters("6 members")}", letters("6 members") < letters("Kites over the lake"))
+        // How wide the same letter stands in both lines: the size in the style is the one that was asked for, not the one it became.
+        fun letter(words: String): Float { val all = mutableListOf<androidx.compose.ui.text.TextLayoutResult>(); rule.onAllNodes(hasText(words, substring = true), useUnmergedTree = true).fetchSemanticsNodes().first().config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!(all); return all[0].getBoundingBox(words.indexOf('e')).width }
+        assertTrue("an e in the name is ${letter("Kites over the lake")} wide, below it ${letter("6 members")}", letter("6 members") < letter("Kites over the lake"))
     }
     /** The name of a group in the bar, beside two keys for calls: whole on a narrow phone with every size of letters, and the bar no higher for it. */
     @Config(qualifiers = "w360dp-h640dp-xhdpi") @Test fun theNameOfAGroupInTheBar() {
