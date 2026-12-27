@@ -38,6 +38,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import app.relay.calls.Tries
 import app.relay.calls.barsMayHide
 import app.relay.calls.tableWords
 import app.relay.calls.answerWords
@@ -176,6 +177,14 @@ class CallTest {
         assertTrue(a.call!!.stage == Stage.ON && b.call!!.stage == Stage.ON)
         b.studio.unheard(false)
         wait("and taken back when it is there") { b.call!!.note.isEmpty() }
+    }
+
+    /** A loudspeaker that gives up is begun again, a little later each time; what happened long ago does not count. */
+    @Test fun theLoudspeakerIsBegunAgainAFewTimes() {
+        val t = Tries(4, 60_000)
+        assertEquals(listOf(200L, 800L, 1_800L, 3_200L, null), List(5) { t.next(1_000L + it * 5_000) })
+        assertEquals("the first of them is forgotten", 3_200L, t.next(61_500))
+        assertEquals("a new day", 200L, t.next(500_000))
     }
 
     @Test fun aCallThatCannotBePlayedEndsAndSaysWhy() {
