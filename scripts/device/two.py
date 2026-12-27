@@ -169,6 +169,55 @@ def states():
     on(1); tap('Contact, in the call'); time.sleep(1.5); pair('two-10-large'); time.sleep(4); faces('after the large face') # it grows small again by itself after 2.5 s: a back here would leave the table
     on(2); tap('Stop video', exact=True); time.sleep(3); pair('two-11-camera-off'); tap('Video', exact=True); time.sleep(4); faces('camera on again')
     on(1); sh('input keyevent 3'); time.sleep(3); pair('two-12-left'); e2e.front(A); time.sleep(3); pair('two-13-back'); print('after coming back:', words()[:20])
+def _uses(n):
+    """Whether the app on phone [n] holds the camera and the microphone right now, as Android itself knows it: what its green dot goes by."""
+    on(n); return tuple('running' in sh(f'cmd appops get {A} {op}', ok=False) for op in ('CAMERA', 'RECORD_AUDIO'))
+def _is(n, camera, mic, what, seconds=10, stays=3):
+    """Camera and microphone of phone [n] are so within [seconds], and stay so."""
+    t = time.time()
+    while (got := _uses(n)) != (camera, mic) and time.time() - t < seconds: time.sleep(.3)
+    took = round(time.time() - t, 1); seen = [got]
+    for _ in range(stays): time.sleep(1); seen.append(_uses(n))
+    print(f'phone {n}, {what}: camera {got[0]}, microphone {got[1]} after {took} s', flush=True)
+    if any(x != (camera, mic) for x in seen): print(sh(f'cmd appops get {A} CAMERA; cmd appops get {A} RECORD_AUDIO; dumpsys media.camera | grep -A4 "Active Camera Clients"', ok=False), flush=True); raise AssertionError(f'phone {n}, {what}: camera, microphone {seen}, not {(camera, mic)}')
+def _press(n, name):
+    """A round button of a call whose picture runs: the buttons go first, are called back by a touch and used at once."""
+    on(n); w, h = map(int, sh('wm size').split()[-1].split('x')); end = time.time() + 15
+    while lit() and time.time() < end: time.sleep(.3)
+    sh(f'input tap {w // 2} {h // 2}; sleep 0.7; input tap %d %d' % SPOT[name])
+def _ring(kind):
+    on(2); e2e.home(A); on(1); e2e.home(A); tap('Contact', exact=True); time.sleep(1.5); tap(kind)
+def _over(what):
+    for n in (1, 2): _is(n, False, False, what, 6)
+    for n in (1, 2): _until_quiet(n)
+def _until_quiet(n):
+    on(n); end = time.time() + 30
+    while any('Video of ' in x or x == 'End' for x in words()) and time.time() < end: time.sleep(1)
+def strict():
+    """Nothing of a phone is open that the call does not need: Android itself is asked who holds camera and microphone, before the answer, during it, away from it and after it."""
+    both(lambda n: [sh(f'pm grant {A} android.permission.{r}', ok=False) for r in ('RECORD_AUDIO', 'CAMERA')])
+    both(lambda n: _is(n, False, False, 'before any call'))
+    _ring('Voice call'); time.sleep(3); _is(2, False, False, 'a voice call rings'); _is(1, False, _uses(1)[1], 'who calls'); on(2); _take('Local User'); time.sleep(6)
+    for n in (1, 2): _is(n, False, True, 'a voice call', stays=5)
+    pair('two-strict-1-voice'); on(1); tap('Mute', exact=True); see('Unmute', 10); sh('input keyevent 3'); time.sleep(2); _line(); see('Unmute', 15); pair('two-strict-2-muted')
+    on(1); tap('End', exact=True); _over('a voice call is over')
+    for k in range(3): # ended while it rings, a little later each time
+        _ring('Video call'); see('End', 15, True); time.sleep(k * 1.2); on(1); tap('End', exact=True); _over(f'a video call ended while it rang, {k + 1}')
+    _ring('Video call'); time.sleep(3); spots(); on(2); _take('Local User'); on(1); sh('input tap %d %d' % SPOT['End']); time.sleep(.5)
+    if any(_uses(1)): _press(1, 'End') # the touch only brought the buttons back
+    _over('a video call ended right after the answer')
+    _ring('Video call'); time.sleep(3); spots(); _is(2, False, False, 'a video call rings'); on(2); _take('Local User'); time.sleep(12)
+    for n in (1, 2): _is(n, True, True, 'a video call')
+    _press(2, 'Stop video'); _is(2, False, True, 'the camera switched off', stays=5); time.sleep(2); pair('two-strict-3-one-camera')
+    on(1); sh('input keyevent 3'); _is(1, False, True, 'the app left, nobody to be seen', stays=5); pair('two-strict-4-left')
+    _line(); _is(1, True, True, 'back on the page'); time.sleep(2); pair('two-strict-5-back')
+    on(1); sh('input keyevent 223'); _is(1, False, True, 'the screen dark', stays=5); sh('input keyevent 224; wm dismiss-keyguard', ok=False); time.sleep(2); _is(1, True, True, 'the screen lit'); pair('two-strict-6-lit')
+    _press(1, 'End'); _over('a video call is over')
+def _line():
+    """Back to the call by the line at the top of the app."""
+    on(1); e2e.front(A); time.sleep(1); w, h = map(int, sh('wm size').split()[-1].split('x')); b = next((x[3] for x in nodes() if (x[0] or '').startswith('Contact') and x[3][3] < h * .12), (w // 3, 70, w * 2 // 3, 110))
+    sh(f'input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}'); time.sleep(2)
+
 def end():
     """The call ends; the game stays."""
     on(1); e2e.front(A); tap('End the call'); time.sleep(4); pair('two-14-call-ended'); print('game after the call:', words()[:24])
