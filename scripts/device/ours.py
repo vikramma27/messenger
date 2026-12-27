@@ -51,9 +51,18 @@ def when():
     b = _box('Minute'); x = (b[0] + b[2]) // 2; y = (b[1] + b[3]) // 2; sh(f'input swipe {x} {y} {x} {y - (b[3] - b[1]) // 2} 120'); time.sleep(.25); shot('when-minute-runs'); time.sleep(2); shot('when-minute')
     said = [w for w in words() if w.startswith('Remind me ')]; print('the button says:', said); tap(said[-1], exact=True); see('Reminder set for', 10); shot('when-set'); print([w for w in words() if 'Reminder set' in w])
 
+def _voices():
+    """The page of the sounds. Its name stands in several rows, and the last one can lie behind Android's bar at the bottom, where a touch goes to the bar: the topmost is taken, well above it."""
+    e2e.section(A, 'Notifications and sounds'); e2e.down('Loom')
+    for _ in range(4):
+        time.sleep(.8); b = min((n[3] for n in nodes() if 'Loom' in (n[1], n[2])), key=lambda b: b[1])
+        if b[3] < emu.high() * .88: break
+        emu.swipe(540, 1500, 540, 1100, 400)
+    sh(f'input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}'); see('Calls', 10, True); time.sleep(1)
+
 def sounds():
     """The sounds of a real phone in our own list."""
-    e2e.section(A, 'Notifications and sounds'); e2e.down('Loom'); tap('Loom', exact=True); time.sleep(1.5); tap('Calls', exact=True); time.sleep(1); e2e.down('Pick a sound'); tap('Pick a sound'); see('of this phone', 10); time.sleep(2); _stock(); shot('sounds-list')
+    _voices(); tap('Calls', exact=True); time.sleep(1); e2e.down('Pick a sound'); tap('Pick a sound'); see('of this phone', 10); time.sleep(2); _stock(); shot('sounds-list')
     rows = [n for n in nodes() if n[0] and n[3][1] > emu.high() * .3 and n[0] not in ('A file of your own', 'Use this sound')]; assert rows, words(); print('sounds:', [n[0] for n in rows][:12])
     b = rows[1][3]; sh(f'input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}'); time.sleep(.6); shot('sounds-playing'); time.sleep(1); use = [w for w in words() if w.startswith('Use ')]; assert use and use[-1] != 'Use this sound', words()
     tap(use[-1], exact=True); time.sleep(1.5); shot('sounds-used'); assert find(use[-1][4:]), words()
@@ -61,7 +70,7 @@ def sounds():
 LISTEN = """while true; do
 for p in $(pidof mediaserver media.extractor mediaextractor); do ls -l /proc/$p/fd; done 2>/dev/null | grep -E '[.](wav|ogg|mp3|apk)$' | sed 's/.* -> /open /'
 dumpsys audio 2>/dev/null | grep 'state:started'
-usleep 100000 || sleep 1
+usleep 250000 || sleep 1
 done
 """
 class _Ear:
@@ -104,7 +113,7 @@ def _ownsound(ear):
     """Below Android 10: a file of one's own for calls and for messages. Android asks for access only at the touch, a no is told; after a new start of the app a message and a call really play the file."""
     assert _api() < 29; album.push('tune'); sent = open(os.path.join(album.MADE, album.THINGS['tune'][1]), 'rb').read()
     def sheet(kind): tap(kind, exact=True); time.sleep(1); e2e.down('Pick a sound'); tap('Pick a sound'); see('of this phone', 10); time.sleep(1.5)
-    e2e.section(A, 'Notifications and sounds'); e2e.down('Loom'); tap('Loom', exact=True); time.sleep(1.5); sheet('Calls'); _stock(); shot('old-own-before')
+    _voices(); sheet('Calls'); _stock(); shot('old-own-before')
     at = ear.now(); tap('Andromeda', exact=True); assert ear.heard('/Andromeda.ogg', 'a sound of the phone, as a trial', at, 10), 'the listener is deaf: this says nothing about the app'
     tap('A file of your own', exact=True); time.sleep(2); shot('old-own-asked'); print('   Android asks:', words(), flush=True); _no()
     see('allow access to files when Android asks', 10); shot('old-own-no'); tap('Ask again', exact=True); time.sleep(2); tap('ask again'); time.sleep(.8); shot('old-own-asked-again'); _no()
