@@ -685,7 +685,7 @@ internal fun androidx.compose.foundation.layout.BoxScope.ButtonGround(signs: Sig
     val ground = signs.feet.lastOrNull()?.ground ?: return
     val here = androidx.compose.ui.platform.LocalDensity.current; val bar = WindowInsets.navigationBars.getBottom(here)
     val high = if (android.os.Build.VERSION.SDK_INT < 29) bar else minOf(bar, WindowInsets.tappableElement.getBottom(here)) // older phones know no other bar than the one with buttons
-    if (high > 0) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(with(here) { high.toDp() }).background(ground.copy(alpha = ground.alpha * 0.94f)))
+    if (high > 0) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(with(here) { high.toDp() }).background(ground))
 }
 
 @Composable

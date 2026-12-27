@@ -410,8 +410,8 @@ class PagesEdgesTest {
         assertTrue(app.graph.lock.shown.value)
     }
 
-    /** The only chat is hidden: the row for it stands over the empty page, and the last button of that page was cut off by the bar below. */
-    @Test fun theEmptyPageLeavesRoomForTheRowOfHiddenChats() {
+    /** The only chat is hidden: the row for it stands over the empty page, and the last button of that page was cut off by the bar below. The height is that of a usual phone without its clock and its line for the finger. */
+    @org.robolectric.annotation.Config(qualifiers = "w412dp-h844dp-xhdpi") @Test fun theEmptyPageLeavesRoomForTheRowOfHiddenChats() {
         rule.work { e.chats.change(other.id) { it.copy(locked = true) } }; rule.runOnUiThread { nav.home() }
         rule.see("No threads yet"); rule.see("Hidden chats"); rule.shot("hidden-and-empty")
         for (name in listOf("Invite someone", "Scan an invitation")) {
