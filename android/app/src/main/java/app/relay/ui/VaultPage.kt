@@ -586,7 +586,7 @@ private fun Pocket(space: Vault.Space, f: VaultFolder, modifier: Modifier, onCli
         val lip = 20.dp.toPx(); val e = 1.dp.toPx(); val r = 14.dp.toPx(); val w = size.width; val h = size.height
         for (i in minOf(count, 3) - 1 downTo 0) { // the hindmost first
             val x = 16.dp.toPx() + i * 9.dp.toPx(); val y = 13.dp.toPx() - i * 5.dp.toPx(); val wide = w - 2 * x
-            rotate(listOf(-1.6f, 2.2f, -3f)[i], Offset(w / 2, h)) {
+            rotate(listOf(-1.6f, 2.2f, -3f)[i] * minOf(1f, 150.dp.toPx() / w), Offset(w / 2, h)) {
                 drawRoundRect(c.surface3, Offset(x, y), Size(wide, h / 2), CornerRadius(5.dp.toPx())); drawRoundRect(c.text3, Offset(x, y), Size(wide, h / 2), CornerRadius(5.dp.toPx()), Stroke(e))
             }
         }

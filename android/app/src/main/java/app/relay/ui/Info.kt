@@ -1,5 +1,7 @@
 package app.relay.ui
 
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.layout.widthIn
@@ -457,7 +459,7 @@ fun MessageInfoPage(guid: String) {
             val heard by remember { a.engine.chats.heardFlow(guid) }.collectAsStateWithLifecycle(emptyMap())
             // What has happened to it, on one thread: whole and tied up to now, dashed for what is still to come.
             if (known != null) Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 8.dp)) {
-                val gone = if (m.mine) m.state != app.relay.core.SendState.WAITING && m.state != app.relay.core.SendState.FAILED else true
+                val gone = if (m.mine) m.state != app.relay.core.SendState.WAITING && m.state != app.relay.core.SendState.FAILED || receipts.isNotEmpty() else true
                 val steps = buildList {
                     add(Happened("Sent", dayAndTime(c, m.at).takeIf { gone }, if (m.state == app.relay.core.SendState.FAILED) "It could not be sent" else "Not yet"))
                     if (people.size == 1) {
@@ -572,7 +574,7 @@ fun SafetyPage(who: String) {
             val code = s; val low = lowScreen()
             Box(Modifier.fillMaxWidth(), Alignment.TopCenter) {
                 if (code != null) PaperTag(18.dp, Modifier.padding(top = 86.dp), thread = Ui.c.ink, spread = if (sure) 1.dp else 13.dp, edge = if (x.changedAt > 0) Ui.c.warn else Ui.c.lineStrong, wrong = x.changedAt > 0) {
-                    Qr("safety:" + android.util.Base64.encodeToString(code.code, android.util.Base64.NO_WRAP or android.util.Base64.URL_SAFE), Modifier.size(if (low) 168.dp else 212.dp), "Safety code for ${x.shown}")
+                    Qr("safety:" + android.util.Base64.encodeToString(code.code, android.util.Base64.NO_WRAP or android.util.Base64.URL_SAFE), Modifier.size(if (!low) 212.dp else if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.25f) 148.dp else 168.dp), "Safety code for ${x.shown}")
                 }
                 me?.let { m -> TwoThreads({ Avatar(m.id, m.name, m.picture, 64.dp) }, { Avatar(who, x.shown, x.avatar, 64.dp) }, dyeOf(m.id).solid, dyeOf(who).solid, sure) }
             }
@@ -594,11 +596,13 @@ fun SafetyPage(who: String) {
             }
             Spacer(Modifier.height(12.dp))
         }
-        // Both ways to compare are in sight, however low the phone.
+        // Both ways to compare are in sight, however low the phone; with large letters the words need the room of the sign.
+        val tall = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.25f
         if (s != null) Column(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 480.dp).fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 8.dp).safeBottom(), Arrangement.spacedBy(8.dp)) {
-            Button("Scan their code", Modifier.fillMaxWidth(), icon = R.drawable.ic_qr_code_scanner) { note = null; scan = true }
-            if (sure) Button("Checked. Take it back", Modifier.fillMaxWidth(), Btn.TEXT) { a.run { engine.acceptIdentity(who, false) } }
-            else Button("I compared the digits: they match", Modifier.fillMaxWidth(), Btn.TONAL) { a.run { engine.acceptIdentity(who, true); say("Marked as checked.") } }
+            Button("Scan their code", Modifier.fillMaxWidth(), icon = if (tall) null else R.drawable.ic_qr_code_scanner) { note = null; scan = true }
+            // The knot, the seam and this button say that it is done; nothing is laid over the way to scan.
+            if (sure) Button("Checked. Take it back", Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }, Btn.TEXT) { a.run { engine.acceptIdentity(who, false) } }
+            else Button("I compared the digits: they match", Modifier.fillMaxWidth(), Btn.TONAL) { a.run { engine.acceptIdentity(who, true) } }
         }
     }
 }

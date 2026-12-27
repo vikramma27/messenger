@@ -199,7 +199,7 @@ class NineOwnTest {
         // A group of a hundred people.
         val g = rule.work { e.chats.createGroup("Kites over the lake", listOf(b.id)) }; fun id(i: Int) = "guest-$i-".padEnd(26, 'x')
         rule.work { e.tx { for (i in 1..98) { put(Contact(id(i), "Guest $i", "guest_$i", bond = Bond.FRIEND)); put(Member(g, id(i), false)) } } }
-        val w = rule.work { e.chats.send(g, "The wind is right at five.") }; go(Page.MessageInfo(w)); if (tiny) small("group-none", "0 of 99") else both("group-none", "0 of 99")
+        val w = rule.work { e.chats.send(g, "The wind is right at five.") }; rule.work { e.tx { message(w)?.let { update(it.copy(state = 1)) } } }; go(Page.MessageInfo(w)); if (tiny) small("group-none", "0 of 99") else both("group-none", "0 of 99")
         rule.work { e.tx { for (i in 1..31) put(Receipt(w, id(i), 0, e.now() - i * 60_000L)) } }; if (tiny) small("group", "31 of 99 have read it") else both("group", "31 of 99 have read it", "Whoever has switched off read receipts")
     }
     @Test fun whatHappenedToAMessage() = details(false)
@@ -292,8 +292,9 @@ class NineOwnTest {
                 val g = e.chats.send(if (i % 3 == 0) me else b, "", listOf(e.media.prepare(FileKind.VIDEO, "video/mp4", "Film ${i + 1}.mp4") { it.write(ByteArray(60_000 + i * i * 9_000) { x -> (x * (i + 3)).toByte() }) }))
                 until("gone") { e.dao.message(g)!!.state != 0 }; e.tx { message(g)?.let { update(it.copy(at = e.now() - 60 * Engine.DAY)) } }; e.files.file(e.dao.files(g).single().path!!).setLastModified(System.currentTimeMillis() - 60 * Engine.DAY)
             }
-            e.attic.begin(graph.cloud, "482915"); e.attic.save(graph.cloud)
+            e.attic.begin(graph.cloud, "482915"); e.attic.save(graph.cloud); e.chats.send(b, "", listOf(e.media.prepare(FileKind.FILE, "application/pdf", "Only here.pdf") { it.write(ByteArray(2_600_000) { x -> (x * 7).toByte() }) }))
         }
+        org.robolectric.shadows.ShadowStatFs.registerStats(bench.filesDir.path, 4_000_000, 900_000, 900_000)
         go(Page.Settings("storage")); rule.see("Large files"); if (!tiny) both("storage"); rule.tap("Free up now"); rule.see("Take 12 files off")
         if (tiny) small("room-all") else both("room-all", "Stays ", "Goes ", "Free "); inSight("Take 12 files off")
         fun off(i: Int) { rule.onAllNodes(hasScrollToNodeAction()).onLast().performScrollToNode(hasText("Film $i.mp4")); rule.tap("Film $i.mp4") }
