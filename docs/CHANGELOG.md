@@ -48,6 +48,8 @@ Calls of two: when no direct way exists, a relay passes the encrypted call on. T
 
 **Small phones.** The button under the keys of a code, the one under the wallpapers and the one on the first page of the vault are in sight without a push. The digits of the safety code stay together in groups of five. In a notification a very tall picture shows its upper part instead of a thin strip.
 
+**Notifications on Android 15.** A missed call, a shared location or a running download stands by itself beside "Ready to receive", with its button. Android had folded two notes of the app into one grey line.
+
 ## 1.1.0, 26 December 2026
 
 Games: Rosewood gives a fresh turn time for each coin, passes the turn at once when the time is up, shows the power while pulling back and celebrates a run of pockets. The last three seconds are told around the board, never over it. The ends and the points are drawn anew and move.

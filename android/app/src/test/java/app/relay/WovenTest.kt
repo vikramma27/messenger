@@ -36,6 +36,7 @@ import app.relay.work.Rings
 import app.relay.work.Woven
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -149,6 +150,12 @@ class WovenTest {
             else n.offers(bench).mapNotNull { (size, got) -> if (got.filter { it in want } == want) null else "$what, $size: $got, not $want" }
         }
         assertEquals("Android ${Build.VERSION.SDK_INT}", emptyList<String>(), bad)
+    }
+
+    /** Android 15 folds notes that name no group, and two are enough: beside "Ready to receive" a missed call, a shared location and a download were one grey line of Android's, their buttons inside. */
+    @Test fun noNoteIsFoldedAway() {
+        for ((what, n) in every()) { assertNotNull("$what names no group", n.group); assertEquals(what, 0, n.flags and Notification.FLAG_GROUP_SUMMARY); assertNotEquals("$what goes with the messages", Notifier.GROUP, n.group) }
+        assertNotNull("what plays names no group", Woven(bench, Notifier.ONGOING).setContentTitle("Voice message").plays(emptyList()).build().group)
     }
 
     /** The same for a message that really came, with the field for an answer. */
