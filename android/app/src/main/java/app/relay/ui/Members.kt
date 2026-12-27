@@ -20,6 +20,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -45,7 +46,7 @@ private fun Contact.fits(word: String) = word.isEmpty() || shown.contains(word, 
 /** One member of a group: the face, the name, and what they may do in it. */
 @Composable
 internal fun MemberRow(p: Person2, me: String?, creator: String?, onClick: () -> Unit) =
-    Row(Modifier.fillMaxWidth().bead(p.contact.id, dyeOf(p.contact.id).solid).clickable { if (p.contact.id != me) onClick() }.padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().bead(p.contact.id, dyeOf(p.contact.id).solid).then(if (p.contact.id != me) Modifier.clickable(onClick = onClick) else Modifier.semantics(mergeDescendants = true) {}).padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Avatar(p.contact.id, p.contact.shown, p.contact.avatar, 40.dp)
         // With large letters what they are here stands under the name, so that neither is cut.
         FlowRow(Modifier.weight(1f), Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {

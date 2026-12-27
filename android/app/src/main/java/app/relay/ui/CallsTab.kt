@@ -41,6 +41,7 @@ import app.relay.calls.rememberCaller
 import app.relay.core.CallEnd
 import app.relay.core.CallItem
 import app.relay.core.CallNote
+import kotlinx.coroutines.flow.flowOf
 
 /** So many calls are read at once. */
 internal const val MANY_CALLS = 500
@@ -57,7 +58,9 @@ fun CallsTab() {
     var new by remember { mutableStateOf(false) }
     var clear by remember { mutableStateOf(false) }
     LaunchedEffect(all?.firstOrNull()?.call?.id) { a.run { engine.tx { callsSeen() } }; all?.map { it.call.chat }?.distinct()?.forEach { a.graph.notifier.cancel("m-$it") } }
-    val list = all?.filter { !missed || it.call.end == CallEnd.MISSED }
+    // The missed ones are looked for among all calls, not only among the newest that are read here.
+    val lost by remember(most, missed) { if (missed) a.dao.lostCallsFlow(most + 1) else flowOf(null) }.collectAsStateWithLifecycle(null)
+    val list = if (missed) lost else all
     val going by a.graph.calls.live.collectAsStateWithLifecycle()
     val mine by a.graph.calls.now.collectAsStateWithLifecycle()
     val (access, seen) = rememberAccess()
@@ -76,13 +79,13 @@ fun CallsTab() {
                 items(open, { "live" + it.chat }) { l -> Going(l) { call(l.chat, false) } }
                 if (all?.isNotEmpty() == true) item("chips") { Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), Arrangement.spacedBy(8.dp)) { Chip("All", !missed) { missed = false }; Chip("Missed", missed) { missed = true } } }
                 when {
-                    list == null -> item("wait") { Skeleton() }
+                    all == null || list == null -> item("wait") { Skeleton() }
                     all!!.isEmpty() && open.isNotEmpty() -> Unit
                     all!!.isEmpty() -> item("none") { Empty("No calls yet", "Voice and video calls go straight from phone to phone, encrypted.", Modifier.heightIn(max = placeHigh(520.dp)), action = "New call", scene = Bare.COIL) { new = true } }
                     list.isEmpty() -> item("none") { Empty("Nothing missed", "Calls you did not answer appear here.", Modifier.heightIn(max = placeHigh(460.dp)), scene = Bare.COIL) }
                     else -> {
                         itemsIndexed(list.take(most), { _, x -> x.call.id }) { i, x -> CallLine(x, moment(c, x.call.startedAt), { ((drawn.value * 1.6f) - minOf(i, 8) * 0.075f).coerceIn(0f, 1f) }, Modifier.leads("call/${x.call.chat}"), x.call.id in owed, { nav.go(Page.Info(x.call.chat)) }) { call(x.call.chat, x.call.video) } }
-                        if (all!!.size > most) item("more") { Button("Show more", Modifier.padding(16.dp), Btn.TONAL) { most += MANY_CALLS } }
+                        if (list.size > most) item("more") { Button("Show more", Modifier.padding(16.dp), Btn.TONAL) { most += MANY_CALLS } }
                     }
                 }
             }

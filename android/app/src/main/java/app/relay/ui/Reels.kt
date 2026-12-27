@@ -150,7 +150,7 @@ fun ReelsPage(chat: String?) {
                 done.isEmpty() -> item("none") { Empty(if (running != null) "Recording now" else "No recordings yet", "A call you record is kept here, wound up on its own bobbin. Only this phone has it.", Modifier.heightIn(max = placeHigh(560.dp)), action = "Choose what to record", second = "Find older recordings", onSecond = { find() }, scene = Bare.SPOOL) { nav.go(Page.Settings("recording")) } }
                 list.isEmpty() -> item("nothing") { Empty(if (starred && words.isNullOrBlank()) "No stars yet" else "Nothing found", if (starred && words.isNullOrBlank()) "A recording with a star stays, whatever is cleared after 30 or 90 days." else "Names and notes were searched.", Modifier.heightIn(max = placeHigh(460.dp)), scene = Bare.LENS) }
                 else -> {
-                    val groups = if (people && chat == null) list.groupBy { it.title }.toSortedMap(String.CASE_INSENSITIVE_ORDER).toList() else list.groupBy { month(it.startedAt) }.toList()
+                    val groups = if (people && chat == null) list.groupBy { it.title }.toList().sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.first }) else list.groupBy { month(it.startedAt) }.toList()
                     var before = 0
                     groups.forEach { (head, rows) ->
                         item("head/$head") { Section(head) }

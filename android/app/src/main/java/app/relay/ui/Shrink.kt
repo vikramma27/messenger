@@ -42,10 +42,13 @@ object Shrink {
     /** The part of a video that goes, in milliseconds ([to] 0: to the end), whether its sound stays, and what is drawn and written on it. */
     data class Cut(val from: Long = 0, val to: Long = 0, val mute: Boolean = false, val look: PhotoEdit = PhotoEdit())
 
+    /** The shorter side of what goes. A small film keeps its own: larger frames would only make the file larger. Even, as encoders want it. */
+    private fun short(w: Int, h: Int, best: Boolean): Int { val most = if (best) 1080 else 720; val own = minOf(w, h); return if (own <= 1) most else minOf(most, own / 2 * 2) }
+
     /** The size of the frames that come out of a video of [w] by [h] as it is seen (turned already). */
     fun outSize(w: Int, h: Int, best: Boolean): Pair<Int, Int> {
         if (w <= 0 || h <= 0) return 0 to 0
-        val k = (if (best) 1080f else 720f) / minOf(w, h)
+        val k = short(w, h, best).toFloat() / minOf(w, h)
         return (w * k).roundToInt() to (h * k).roundToInt()
     }
 
@@ -53,7 +56,7 @@ object Shrink {
     fun item(u: Uri, best: Boolean, cut: Cut, w: Int = 0, h: Int = 0): EditedMediaItem {
         val clip = MediaItem.ClippingConfiguration.Builder().setStartPositionMs(cut.from.coerceAtLeast(0)).apply { if (cut.to > cut.from) setEndPositionMs(cut.to) }.build()
         val media = MediaItem.Builder().setUri(u).setClippingConfiguration(clip).build()
-        val video = mutableListOf<Effect>(Presentation.createForShortSide(if (best) 1080 else 720))
+        val video = mutableListOf<Effect>(Presentation.createForShortSide(short(w, h, best)))
         val (ow, oh) = outSize(w, h, best)
         if (ow > 0) Layers.over(ow, oh, cut.look)?.let { video += OverlayEffect(com.google.common.collect.ImmutableList.of<androidx.media3.effect.TextureOverlay>(BitmapOverlay.createStaticBitmapOverlay(it))) } // the words and the drawing, frame by frame
         return EditedMediaItem.Builder(media).setRemoveAudio(cut.mute).setEffects(Effects(emptyList(), video)).build()
@@ -85,7 +88,7 @@ object Shrink {
 
     /** [share] goes from 0 to 1 while it works. Stopping the coroutine stops the encoder and leaves no file. */
     suspend fun video(c: Context, u: Uri, best: Boolean, cut: Cut = Cut(), share: (Float) -> Unit = {}): File = withContext(Dispatchers.Main) {
-        val size = if (cut.look.plain) 0 to 0 else withContext(Dispatchers.IO) { seen(c, u) }
+        val size = withContext(Dispatchers.IO) { seen(c, u) }
         val out = File.createTempFile("video", ".mp4", c.cacheDir)
         try {
             coroutineScope {

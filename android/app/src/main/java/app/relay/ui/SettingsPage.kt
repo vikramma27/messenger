@@ -51,6 +51,7 @@ import app.relay.core.Settings
 import app.relay.core.Theme
 import app.relay.graph
 import app.relay.work.Notifier
+import app.relay.work.Rings
 import app.relay.work.Tone
 import app.relay.work.tone
 
@@ -109,7 +110,7 @@ private fun Overview(s: Settings, set: ((Settings) -> Settings) -> Unit) {
             }
         }
     } }
-    Segment(listOf("Day", "Night", "Device"), when (s.theme) { Theme.LIGHT -> 0; Theme.SYSTEM -> 2; else -> 1 }, Modifier.padding(horizontal = 16.dp).tied(at = Dp.Unspecified)) { i -> listOf(Theme.LIGHT, Theme.DARK, Theme.SYSTEM)[i].let { t -> light(t) { set { it.copy(theme = t) } } } }
+    Segment(listOf("Day", "Night", "Device"), when (s.theme) { Theme.LIGHT -> 0; Theme.SYSTEM -> 2; else -> 1 }, Modifier.padding(horizontal = 16.dp).tied(at = Dp.Unspecified)) { i -> if (i != 1 || s.theme != Theme.BLACK) listOf(Theme.LIGHT, Theme.DARK, Theme.SYSTEM)[i].let { t -> light(t) { set { it.copy(theme = t) } } } }
     Card {
         Item("Text size and look", if (s.textScale == 1f) "Movement, black screen, vibration" else "${(s.textScale * 100).toInt()} % text size", R.drawable.ic_access, onClick = go("look")); Line()
         Item("Chats", "Typing, stickers, disappearing messages", R.drawable.ic_chat_bubble, onClick = go("chats")); Line()
@@ -262,9 +263,9 @@ private fun NotificationsPart(s: Settings, set: ((Settings) -> Settings) -> Unit
         }
         Section("Vibration and importance, set in Android")
         Card {
-            listOf(Notifier.MESSAGES to "Messages", Notifier.GROUPS to "Groups", Notifier.CALLS to "Calls", Notifier.GAMES to "Game turns", Notifier.REMIND to "Reminders").forEachIndexed { i, (kind, n) ->
+            listOf(Notifier.MESSAGES to "Messages", Notifier.GROUPS to "Groups", Notifier.CALLS to "Calls", Notifier.GAMES to "Game turns", Notifier.REMIND to "Reminders", Rings.CHANNEL to "Reminders from chats").forEachIndexed { i, (kind, n) ->
                 if (i > 0) Line()
-                Item(n, end = { Glyph(R.drawable.ic_open_in_new, size = 18.dp, tint = Ui.c.text3) }) { runCatching { c.startActivity(Intent(ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(EXTRA_APP_PACKAGE, c.packageName).putExtra(EXTRA_CHANNEL_ID, Notifier.channel(kind, s))) }.onFailure { access.openNotifications() } }
+                Item(n, end = { Glyph(R.drawable.ic_open_in_new, size = 18.dp, tint = Ui.c.text3) }) { Rings.channel(c); runCatching { c.startActivity(Intent(ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(EXTRA_APP_PACKAGE, c.packageName).putExtra(EXTRA_CHANNEL_ID, Notifier.channel(kind, s))) }.onFailure { access.openNotifications() } }
             }
         }
     }

@@ -129,10 +129,10 @@ fun CodeScanner(reason: String, modifier: Modifier, active: Boolean, note: Strin
     }
 }
 
-/** The camera sees the same code many times in a second: it goes on once. */
+/** The camera sees the same code many times in a second: it goes on once, and once more after a while, for what was tried with it may have failed. */
 internal class OnceMore {
-    private var last = ""
-    fun takes(code: String, now: Long): Boolean { if (code == last) return false; last = code; return true }
+    private var last = ""; private var at = 0L
+    fun takes(code: String, now: Long): Boolean { if (code == last && now - at < 4_000) return false; last = code; at = now; return true }
 }
 
 @Composable
