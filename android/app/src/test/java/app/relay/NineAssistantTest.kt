@@ -5,10 +5,14 @@ import android.provider.Settings.Global
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.relay.ai.Assistant.Task
+import app.relay.ai.Brain
+import app.relay.ai.Mind
 import app.relay.core.Chat
 import app.relay.core.ChatKind
 import app.relay.core.Contact
@@ -29,6 +33,7 @@ import app.relay.ui.Turn
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -136,6 +141,20 @@ class NineAssistantTest {
         rule.tap("Insert in chat"); rule.holds("it stands in the field of that chat, behind what was begun") { "[Dear Contact,\nHappy birthday! See you on Saturday.]" in rule.words() }
         assertEquals("and nothing was sent", before, rule.work { e.dao.newestId(id) })
     }
+
+    /** The small page over a chat: help with one message. [text]: what the model writes; null when there is none. */
+    private fun sheet(name: String, text: String?) {
+        text?.let { says -> val a = app.graph.assistant
+            val b = object : Brain { override val name = "Model"; override val reach = 5_000; override fun ask(rules: String, text: String) = flowOf(says); override fun close() = Unit }
+            a.javaClass.getDeclaredField("brain").apply { isAccessible = true }.set(a, b); a.mind.value = Mind.Ready(b.name)
+        }
+        rule.runOnUiThread { nav.talk("host") }; rule.see("By the way").performTouchInput { longClick() }
+        rule.tap("Translate, explain or summarise"); rule.see("Help with this message"); rule.tap("Draft a reply"); rule.see(if (text != null) "Nothing is sent." else "This needs a language model")
+        bothWays { t -> rule.shot("nine-assistant-$name-$t"); even() }
+    }
+    @Test fun helpWithOneMessage() = sheet("sheet", "Happy birthday in advance! I will bring the cake.")
+    @Test fun helpWithOneMessageWithoutAModel() = sheet("sheet-none", null)
+    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun helpWithOneMessageOnASmallPhone() = sheet("sheet-small", "Happy birthday in advance! I will bring the cake.")
 
     private fun narrow(name: String) {
         page(); rule.shot("nine-assistant-$name-empty"); even()
