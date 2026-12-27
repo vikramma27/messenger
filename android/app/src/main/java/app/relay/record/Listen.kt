@@ -57,6 +57,8 @@ class Listen(private val graph: Graph, private val player: (Context, () -> Seeka
     /** Silence is left out, for this and all later recordings while the app runs. */
     var brisk by mutableStateOf(false)
     private var watch: Job? = null
+    /** Counts what was asked for: reading a long recording takes a moment, and meanwhile the person may have gone on to another. */
+    private var turn = 0
     private val c get() = graph.app
     private val manager by lazy { c.getSystemService(AudioManager::class.java) }
     private var holding = false
@@ -73,10 +75,11 @@ class Listen(private val graph: Graph, private val player: (Context, () -> Seeka
     /** Opens [r] where it was left. What cannot be opened is said in the words that come back, else null. */
     suspend fun open(r: Recording): String? {
         if (now.value?.r?.id == r.id) return null
-        close()
+        close(); val mine = ++turn
         val reel = try { withContext(Dispatchers.IO) { graph.tape.open(r) } } catch (_: IOException) { graph.tape.gone(r); return "The file is no longer in its folder. It was moved or deleted outside the app." } catch (_: Exception) { return "The file cannot be read at the moment." }
             ?: return "This file cannot be opened. It was changed or is damaged."
-        val loud = withContext(Dispatchers.Default) { Loud(reel) }; reel.close()
+        val loud = try { withContext(Dispatchers.Default) { Loud(reel) } } finally { reel.close() }
+        if (mine != turn) return null // the one asked for last counts; a player for this one would stay for ever, with nobody to stop it
         val all = java.util.concurrent.CopyOnWriteArrayList<Reel>()
         val p = player(c) { Mp4((graph.tape.open(r) ?: throw IOException("closed")).also { all += it }) } // whoever reads, the player or the small pictures, has a file of its own
         val o = Open(r, p, loud) { all.any { it.damaged > 0 } }
