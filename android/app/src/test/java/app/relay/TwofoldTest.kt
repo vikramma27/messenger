@@ -48,7 +48,7 @@ import app.relay.games.SeatChip
 import app.relay.games.Sign
 import app.relay.games.TableWithRoom
 import app.relay.games.TrayGeo
-import app.relay.games.TurnStrip
+import app.relay.games.TurnNews
 import app.relay.games.Twofold
 import app.relay.games.bestWords
 import app.relay.games.manyOf
@@ -153,8 +153,7 @@ class TwofoldTest {
             val cards = remember(t.id) { mutableStateOf<List<SeatChip>>(emptyList()) }
             CompositionLocalProvider(LocalHaptics provides false, LocalTurnClock provides clock, LocalSigns provides signs, LocalCallRoom provides ui, LocalRoomCards provides cards, LocalHere provides null, LocalTell provides { w, v -> told += "$w $v" }) {
                 Column(Modifier.fillMaxSize().background(Ui.c.bg)) {
-                    TopBar("Twofold", {})
-                    if (t.status == "playing") TurnStrip(t, who, true, false, {}, {}, {}, {})
+                    TopBar("Twofold", {}, news = if (t.status == "playing") { name -> TurnNews(t, who, true, false, {}, {}, {}, {}, name) } else null)
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         TableWithRoom(ui, roomCardsOf(t, who, cards.value, false), "pairs", false) {
                             val header: @Composable () -> Unit = {

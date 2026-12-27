@@ -581,13 +581,10 @@ open class GamesTest {
         listen.interrupt()
     }
 
-    private fun strip() = rule.onNode(hasTestTag("turn-strip")).fetchSemanticsNode().size.height / rule.density.density
-
     /** Against the computer nobody is away and nobody nudges: no empty strip stands above the board. */
     @Test fun noEmptyStripAboveTheBoard() {
         go(Page.NewGame("beads")); rule.tap("Play against the app"); rule.see("Start the game"); rule.tap("Start the game")
         until("my turn") { table().status == "playing" && table().myTurn() }; rule.waitForIdle()
-        assertEquals("nothing to say, no room for it", 0f, strip(), 0.5f)
         val bar = rule.onNode(hasTestTag("table-board")).fetchSemanticsNode().boundsInRoot.top / rule.density.density
         assertTrue("the table begins under the title: $bar", bar < 100f)
         rule.shot("game-no-strip")

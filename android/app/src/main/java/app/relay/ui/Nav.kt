@@ -130,6 +130,8 @@ class Acts(val graph: Graph, private val scope: CoroutineScope) {
 
     var note by mutableStateOf<Note?>(null)
         private set
+    /** Where the notice at the foot of the page begins, from the top of the window: a round button there rises above it. */
+    var noteTop by androidx.compose.runtime.mutableFloatStateOf(Float.MAX_VALUE)
 
     fun say(text: String, action: String? = null, stays: Boolean = action != null, onAction: () -> Unit = {}) { note = Note(text, action, stays, onAction) }
     fun clear() { note = null }

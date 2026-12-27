@@ -596,7 +596,7 @@ fun HeadToHeadPage(with: String) {
     val name = personName(p)
     val scores = byPerson(Tally.scores(with).orEmpty())[with].orEmpty()
     Column(Modifier.fillMaxSize()) {
-        TopBar(name, { nav.back() }, note = "Head to head")
+        TopBar(name, { nav.back() }, note = "Head to head", soft = false)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).safeBottom(), horizontalAlignment = Alignment.CenterHorizontally) {
             HeadToHeadBody(with, name, scores, Modifier.widthIn(max = 640.dp)) { kind -> nav.go(Page.NewGame(kind, with)) }
         }

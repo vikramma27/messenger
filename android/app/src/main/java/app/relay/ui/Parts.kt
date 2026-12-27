@@ -77,6 +77,7 @@ import androidx.paging.PagingConfig
 import androidx.paging.PagingSource
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -90,8 +91,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -177,7 +182,7 @@ fun Button(text: String, modifier: Modifier = Modifier, kind: Btn = Btn.PRIMARY,
     Box(modifier.then(if (big) Modifier.fillMaxWidth() else Modifier).defaultMinSize(minHeight = 48.dp), Alignment.Center, propagateMinConstraints = false) {
         Row(
             Modifier.graphicsLayer { scaleX = press; scaleY = press }.then(if (big) Modifier.widthIn(max = 480.dp).fillMaxWidth() else Modifier).heightIn(min = if (small) 40.dp else if (kind == Btn.TEXT) 44.dp else 56.dp).clip(shape).background(ground)
-                .then(if (kind == Btn.OUTLINE) Modifier.border(1.5.dp, if (enabled) c.lineStrong else c.line, shape) else if (kind == Btn.TONAL && small) Modifier.border(1.2.dp, c.line, shape) else Modifier)
+                .then(if (kind == Btn.OUTLINE || !enabled && filled && LocalPaper.current != null) Modifier.border(1.5.dp, if (enabled) c.lineStrong else c.line, shape) /* on cloth the empty place would hardly be seen */ else if (kind == Btn.TONAL && small) Modifier.border(1.2.dp, c.line, shape) else Modifier)
                 .clickable(touch, ripple(), enabled && !busy, role = Role.Button, onClick = onClick).padding(horizontal = if (small) 14.dp else 20.dp, vertical = 6.dp),
             Arrangement.Center, Alignment.CenterVertically,
         ) {
@@ -356,16 +361,32 @@ fun rememberOnce(go: () -> Unit): () -> Unit {
     return remember { { val t = android.os.SystemClock.uptimeMillis(); if (t - last[0] > 500 || last[0] == 0L) { last[0] = t; now.value() } } }
 }
 
+/** So far below a paper bar what scrolls up fades out. */
+private val SOFT = 10.dp
+
+/** What scrolls between two rows of the bare page fades out where its place ends, as long as there is more of it there. */
 @Composable
-fun TopBar(title: String, onBack: (() -> Unit)? = null, modifier: Modifier = Modifier, line: Boolean = false, note: String? = null, actions: @Composable RowScope.() -> Unit = {}) {
+internal fun Modifier.fades(at: androidx.compose.foundation.gestures.ScrollableState): Modifier {
+    val c = Ui.c.bg
+    return drawWithContent {
+        drawContent(); val h = SOFT.toPx(); val none = c.copy(alpha = 0f)
+        if (at.canScrollBackward) drawRect(Brush.verticalGradient(listOf(c, none), 0f, h), size = Size(size.width, h))
+        if (at.canScrollForward) drawRect(Brush.verticalGradient(listOf(none, c), size.height - h, size.height), Offset(0f, size.height - h), Size(size.width, h))
+    }
+}
+
+@Composable
+fun TopBar(title: String, onBack: (() -> Unit)? = null, modifier: Modifier = Modifier, line: Boolean = false, note: String? = null, /** What scrolls up fades out below the bar and is not cut through; not over a map, a camera or a game. */ soft: Boolean = !line && title.isNotEmpty(), /** What may stand in the place of the name for a while; it gets the name to draw. */ news: (@Composable (name: @Composable () -> Unit) -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}) {
     val c = Ui.c
+    val fades = soft && LocalPaper.current == null
     Row(
-        modifier.fillMaxWidth().background(c.bg).drawBehind { if (line) drawLine(c.line, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx()) }
+        modifier.zIndex(if (fades) 1f else 0f).fillMaxWidth().background(c.bg).drawBehind { if (fades) drawRect(Brush.verticalGradient(listOf(c.bg, c.bg.copy(alpha = 0f)), size.height, size.height + SOFT.toPx()), Offset(0f, size.height), Size(size.width, SOFT.toPx())) }.drawBehind { if (line) drawLine(c.line, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx()) }
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).heightIn(min = 64.dp).padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onBack != null) IconBtn(R.drawable.ic_arrow_back, "Back", onClick = rememberOnce(onBack)) else Spacer(Modifier.size(14.dp))
-        Column(Modifier.weight(1f).padding(horizontal = 4.dp)) { Whole(title, if (onBack == null) Type.tab else if (!note.isNullOrEmpty()) Type.title else Type.headline, Modifier.semantics { heading() }); if (!note.isNullOrEmpty()) Say(note, Type.caption, color = c.text3, lines = 1) }
+        val name: @Composable () -> Unit = { Column { Whole(title, if (onBack == null) Type.tab else if (!note.isNullOrEmpty()) Type.title else Type.headline, Modifier.semantics { heading() }); if (!note.isNullOrEmpty()) Say(note, Type.caption, color = c.text3, lines = 1) } }
+        Box(Modifier.weight(1f).padding(horizontal = 4.dp)) { if (news == null) name() else news(name) }
         actions()
     }
 }
@@ -385,8 +406,8 @@ internal fun Pair2(one: @Composable (Modifier) -> Unit, two: @Composable (Modifi
 
 /** A group of rows on one quiet card. */
 @Composable
-fun Card(modifier: Modifier = Modifier, out: Dp = 16.dp, content: @Composable ColumnScope.() -> Unit) {
-    val board = if (out == 16.dp) rememberBoard() else null // on a page with a thread it is tied to it
+fun Card(modifier: Modifier = Modifier, out: Dp = 16.dp, /** It stands 16 dp from the edge of the page, by itself or by the room of its column. */ tie: Boolean = out == 16.dp, content: @Composable ColumnScope.() -> Unit) {
+    val board = if (tie) rememberBoard() else null // on a page with a thread it is tied to it
     Column(modifier.fillMaxWidth().padding(horizontal = out).tied(board).clip(Shape.l).background(Ui.c.surface).border(1.dp, Ui.c.line, Shape.l).plucks(board)) {
         CompositionLocalProvider(LocalInCard provides true, LocalBoard provides board) { content() }
     }
@@ -403,7 +424,7 @@ private val LocalInCard = androidx.compose.runtime.staticCompositionLocalOf { fa
 @Composable
 fun Item(
     title: String, note: String? = null, @DrawableRes icon: Int? = null, modifier: Modifier = Modifier, danger: Boolean = false, enabled: Boolean = true,
-    onLong: (() -> Unit)? = null, end: @Composable (RowScope.() -> Unit)? = null, onClick: (() -> Unit)? = null,
+    onLong: (() -> Unit)? = null, front: @Composable (RowScope.() -> Unit)? = null, end: @Composable (RowScope.() -> Unit)? = null, onClick: (() -> Unit)? = null,
 ) {
     val c = Ui.c
     // A longer explanation goes below, from edge to edge, and not beside the switch in a column of three words.
@@ -415,6 +436,7 @@ fun Item(
     ) {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
             // What cannot be used now steps back, but its words can still be read.
+            front?.invoke(this)
             if (icon != null) Glyph(icon, tint = if (!enabled) c.text3 else if (danger) c.danger else c.text2)
             Column(Modifier.weight(1f)) {
                 Say(title, Type.titleSmall, color = if (!enabled) c.text3 else if (danger) c.danger else c.text)
@@ -610,9 +632,12 @@ fun Empty(
     } }
 }, modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) { (sign, words), room ->
     val w = words.measure(Constraints(maxWidth = room.maxWidth)); val most = (if (second != null) 128.dp else 190.dp).roundToPx() // two buttons need the room
-    val s = sign.measure(Constraints.fixed(room.maxWidth, (room.minHeight - w.height).coerceIn(40.dp.roundToPx(), most)))
-    val high = maxOf(room.minHeight, s.height + w.height)
-    layout(room.maxWidth, high) { val top = (high - s.height - w.height) / 2; s.place(0, top); w.place(0, top + s.height) }
+    val free = room.minHeight - w.height; val least = 40.dp.roundToPx()
+    // Where not even a low sign has room beside the words and the buttons, it stays away: the last button is not cut off for it.
+    val drawn = free >= least || !cord || free < -least
+    val s = sign.measure(Constraints.fixed(room.maxWidth, free.coerceIn(least, most))); val above = if (drawn) s.height else 0
+    val high = maxOf(room.minHeight, above + w.height)
+    layout(room.maxWidth, high) { val top = (high - above - w.height) / 2; if (drawn) s.place(0, top); w.place(0, top + above) }
 }
 
 /** Grey rows in the shape of what is coming. */
@@ -634,7 +659,11 @@ fun Skeleton(rows: Int = 8) = Column(Modifier.fillMaxWidth()) {
 @Composable
 fun Fab(@DrawableRes icon: Int, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val c = Ui.c
-    Box(modifier.size(60.dp).drawBehind { shade(androidx.compose.ui.graphics.Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(0f, 0f, size.width, size.height, androidx.compose.ui.geometry.CornerRadius(20.dp.toPx()))) }, 8.dp.toPx()) }.clip(Shape.fab).background(c.ink).clickable(onClickLabel = label, role = Role.Button, onClick = onClick), Alignment.Center) { Glyph(icon, size = 26.dp, tint = c.onInk, label = label) }
+    // While a notice lies where it stands, it stands above the notice.
+    val acts = LocalSaid.current; var foot by remember { mutableFloatStateOf(0f) }; val still = Ui.still
+    val over = with(LocalDensity.current) { if (acts?.note == null || foot <= acts.noteTop) 0f else foot - acts.noteTop + 2.dp.toPx() }
+    val lift by animateFloatAsState(over, if (still) androidx.compose.animation.core.snap() else tween(220, easing = LinearOutSlowInEasing), label = "above the notice")
+    Box(modifier.onGloballyPositioned { foot = it.positionInRoot().y + it.size.height }.graphicsLayer { translationY = -lift }.size(60.dp).drawBehind { shade(androidx.compose.ui.graphics.Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(0f, 0f, size.width, size.height, androidx.compose.ui.geometry.CornerRadius(20.dp.toPx()))) }, 8.dp.toPx()) }.clip(Shape.fab).background(c.ink).clickable(onClickLabel = label, role = Role.Button, onClick = onClick), Alignment.Center) { Glyph(icon, size = 26.dp, tint = c.onInk, label = label) }
 }
 
 @Composable

@@ -56,7 +56,7 @@ import app.relay.games.SeatChip
 import app.relay.games.Shades
 import app.relay.games.TableWithRoom
 import app.relay.games.TurnMark
-import app.relay.games.TurnStrip
+import app.relay.games.TurnNews
 import app.relay.games.Twofold
 import app.relay.games.burnsFrom
 import app.relay.games.Points
@@ -150,8 +150,7 @@ internal class Moment {
             ) {
                 val who = names.take(t.seats!!.size)
                 Column(Modifier.fillMaxSize().background(Ui.c.bg)) {
-                    TopBar(gameName(t.kind), {})
-                    if (t.status == "playing") TurnStrip(t, who, true, false, {}, {}, {}, {})
+                    TopBar(gameName(t.kind), {}, news = if (t.status == "playing") { name -> TurnNews(t, who, true, false, {}, {}, {}, {}, name) } else null)
                     Box(Modifier.weight(1f)) {
                         TableWithRoom(ui, roomCardsOf(t, who, cards.value, reel.playing), t.kind, false, t.status == "done" && !reel.playing) {
                             val end: @Composable () -> Unit = { if (t.status == "done" && !reel.playing) Finished(t, who, false, {}, {}) }

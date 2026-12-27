@@ -53,6 +53,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
@@ -165,7 +167,8 @@ fun Notes(acts: Acts, modifier: Modifier = Modifier) {
     }
     Box(if (playing) modifier.fillMaxSize().statusBarsPadding().padding(top = 60.dp) else modifier.fillMaxSize().navigationBarsPadding().imePadding().padding(bottom = 76.dp), if (playing) Alignment.TopCenter else Alignment.BottomCenter) {
         // Only its button takes touches; the notice itself must not block what lies under it. A rim in the colour of the page keeps it apart from a black button below.
-        (n ?: last)?.let { x -> key(x) { Told(x, Modifier.widthIn(max = 600.dp).padding(horizontal = 12.dp, vertical = 10.dp).graphicsLayer { alpha = 1f - away.value; translationY = -12.dp.toPx() * away.value }.letDown(Ui.dye.solid).border(2.dp, Ui.c.bg, Shape.s).padding(2.dp)) { if (acts.note === x) { acts.clear(); x.onAction() } } } }
+        (n ?: last)?.let { x -> key(x) { if (!playing) androidx.compose.runtime.DisposableEffect(x) { onDispose { acts.noteTop = Float.MAX_VALUE } }
+            Told(x, Modifier.onGloballyPositioned { if (!playing) acts.noteTop = it.positionInRoot().y }.widthIn(max = 600.dp).padding(horizontal = 12.dp, vertical = 10.dp).graphicsLayer { alpha = 1f - away.value; translationY = -12.dp.toPx() * away.value }.letDown(Ui.dye.solid).border(2.dp, Ui.c.bg, Shape.s).padding(2.dp)) { if (acts.note === x) { acts.clear(); x.onAction() } } } }
     }
 }
 
