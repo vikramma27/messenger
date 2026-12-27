@@ -185,6 +185,7 @@ jobs:
           rm -f /tmp/release.jks app/google-services.json
           for f in ../dist/*arm64*.apk; do s=$(stat -c %s "$f"); echo "$f $s bytes"; [ "$s" -lt 50000000 ] || { echo "The app must stay under 50 MB"; exit 1; }; done
           T=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
+          python3 ../scripts/packed.py "$T/dexdump" ../dist/*.apk
           for f in ../dist/*.apk; do "$T/aapt2" dump resources "$f" | grep -oE 'raw/[a-z_]+' | sort -u > /tmp/in; for s in app/src/main/res/raw/*.ogg; do n="raw/$(basename "$s" .ogg)"; grep -qx "$n" /tmp/in || { echo "$n is missing in $f"; exit 1; }; done; done; echo "every sound is in the app"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with: { name: "${{ inputs.server && 'app-test' || 'app' }}", path: "dist/*.apk", if-no-files-found: error }
@@ -216,6 +217,30 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with: { name: evidence-lint, path: "android/app/build/reports/lint-*", retention-days: 14 }
+
+  parts:
+    if: ${{ !inputs.server && !inputs.check && !inputs.play && !inputs.repro }}
+    name: Android takes every part of the packed app
+    needs: android
+    permissions: { contents: read, actions: read }
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env: { GH_TOKEN: "${{ github.token }}", OUT: "${{ github.workspace }}/pictures", AVD: phone, ANDROID_AVD_HOME: /home/runner/.android/avd, STEPS: "parts:app", IMAGE: "system-images;android-36;google_apis;x86_64" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: The app and the phone
+        run: |
+          gh run download "$GITHUB_RUN_ID" -n app -D dist
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules && sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          SDK="$ANDROID_HOME/cmdline-tools/latest/bin"
+          yes | "$SDK/sdkmanager" --licenses > /dev/null || true
+          "$SDK/sdkmanager" "emulator" "platform-tools" "$IMAGE" > /dev/null
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$SDK/avdmanager" create avd -n phone -k "$IMAGE"
+      - name: Examine
+        working-directory: scripts/device
+        env: { REL: "${{ github.workspace }}/dist/app-x86_64.apk" }
+        run: python3 run.py
 
   repro:
     if: ${{ inputs.repro }}

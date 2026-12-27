@@ -678,6 +678,156 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
                     return Triple(spotOf(plan.actor.takeIf { it >= 0 } ?: restTurn), 0f, Offset(cx, cy))
                 }
 
+                // The parts of the table that are many or large are functions of their own. In one piece with the rest they needed more than 256 registers, and there the tool that packs
+                // the app (R8 of AGP 9.5.3) writes a wrong instruction: Android then refuses the whole page, and the app was gone as soon as Shades was opened. scripts/packed.py counts them.
+                val seat: @Composable (Int) -> Unit = seat@{ s ->
+                    val p = players.firstOrNull { it.int("seat") == s } ?: return@seat
+                    val at = seatAt[s] ?: return@seat
+                    val count = p.int("count", 0)
+                    val open = cardsOf(p, "open")
+                    val target = a != null && a.target < 0 && s in a.targets
+                    val catchMe = s == catchable
+                    val away = hereTop != null && s !in hereTop
+                    val hold = if (s == restTurn) holdBy.getOrElse(s) { -1 } else -1
+                    val words = (if (hold >= 0) "holding a card up, " else "") + "${nameAt(names, s)}, ${shapeNames[s % 6]}, ${if (count == 1) "1 card" else "$count cards"}" +
+                        (if (open.isNotEmpty()) ", you know " + open.joinToString(" and ") { it.name } else "") +
+                        (if (p.flag("last")) ", called last card" else "") + (if (catchMe) ", did not call last card" else "") +
+                        (if (s == restTurn) ", playing now" else "") + t.presence(s).let { if (it.isEmpty()) "" else ", $it" }
+                    val line = inLine(s); val wide = if (line) 2 * reachX else seatW; val high = if (line) lineH else seatH
+                    // The cards I know lie open: beside the number where the seat is wide; with many at the table below the name; on a low table in place of the name, whose sign stands in the number.
+                    val beside = signed && !low
+                    val chip = when { catchMe -> "Did not call"; p.flag("last") && (open.isEmpty() || beside) -> "Last card"; else -> null }
+                    val laid = if (chip != null && !beside) emptyList() else open.takeLast(3)
+                    val mini = when { beside -> minOf(fanH * 0.42f, 32f); low -> if (signed) 14f else 12.5f; else -> ((cy - cardW * 0.75f - seatsBottom - 6f) / 1.875f).coerceIn(14f, 22f) }
+                    val step = if (beside || signed) mini * 0.55f else minOf(mini * 0.875f, (seatW - mini * 1.25f) / 2f)
+                    val under = when { low -> 0f; chip != null -> 3f + wordHigh; laid.isNotEmpty() && !beside -> 3f + mini * 1.875f; else -> 0f } // on the free cloth below the name
+                    val stands = Modifier.offset((at.x - wide / 2).dp, (at.y - high / 2).dp).size(wide.dp, (high + under).dp).graphicsLayer { alpha = if (away) 0.5f else 1f }
+                            .then(
+                                if (target) Modifier.clip(Shape.m).background(on.copy(alpha = 0.16f)).border(2.dp, on, Shape.m).clickable(role = Role.Button, onClickLabel = "Choose") { chooseSeat(s) }
+                                else if (catchMe && !busy) Modifier.clickable(role = Role.Button, onClickLabel = "Catch") { send(action("catch") { put("seat", s) }) }
+                                else Modifier,
+                            )
+                            .clearAndSetSemantics {
+                                contentDescription = if (target) "Choose ${nameAt(names, s)}. $words" else words
+                                if (target) { role = Role.Button; onClick { chooseSeat(s); true } }
+                                else if (catchMe && !busy) { role = Role.Button; onClick { send(action("catch") { put("seat", s) }); true } }
+                            }
+                    val known: @Composable BoxScope.(Float, Float) -> Unit = { right, up ->
+                            // Glassy while the ray passes.
+                            laid.forEachIndexed { k, card ->
+                                val fresh = card.id in (opened[s] ?: emptySet())
+                                val ray = plan.rays.lastOrNull { it.to == s }
+                                CardFace(card, mini.dp, Modifier.align(Alignment.BottomEnd).offset((-right - k * step).dp, (-up).dp).graphicsLayer {
+                                    val ms = reel.ms
+                                    rotationZ = 8f - k * 5f
+                                    if (fresh && ray != null && ms != REST && !still) {
+                                        val turnOver = span(ms, ray.at + SWEEP + GLASS, ray.at + SWEEP + GLASS + TURN_OVER)
+                                        alpha = if (ms < ray.at + SWEEP + GLASS) 0f else 1f
+                                        scaleX = abs(cos(PI.toFloat() * (1f - turnOver) / 2f)).coerceAtLeast(0.05f) * 1.25f
+                                        scaleY = 1.25f
+                                    } else { scaleX = 1.25f; scaleY = 1.25f }
+                                    shadowElevation = 3.dp.toPx(); shape = SMALL_CARD; clip = false
+                                }, glass = {
+                                    val ms = reel.ms
+                                    if (fresh && ray != null && ms != REST) 1f - span(ms, ray.at + SWEEP + GLASS + TURN_OVER, ray.at + SWEEP + GLASS + TURN_OVER + 500) else 0f
+                                })
+                            }
+                    }
+                    val lift by animateFloatAsState(if (low && hold >= 0) 1f else 0f, if (still) snap() else tween(160), label = "held up") // without a fan the number rises when they hold a card up
+                    // Ten cards and more: both digits have to find room beside the sign, so both are a little smaller where the seats are narrow. A digit takes 1.08 of its height.
+                    val figures = if (count > 9) 2 else 1; val pad = if (signed) 9f else if (figures == 2) 4f else 5f; val mark = if (figures == 2) 13f else 16f; val gap = if (figures == 2) 2f else 3f
+                    val digit = (fanH * 0.36f).coerceIn(15f, 26f).let { if (signed) it else minOf(it, (seatW - 5f - mark - gap - 2 * pad) / (figures * 1.08f)) }
+                    val number: @Composable (Modifier) -> Unit = { m ->
+                            // How many are left, large over the fan: the fewer the better, and one step before the end it stands in gold.
+                            val left = Points(count, 0, Stuff.CARD, near = count == 1, less = true)
+                            val tally = tallyOf(s, left, on)
+                            val lastOne by remember(tally) { derivedStateOf { tally.value.value == 1f } } // the gold comes with the number
+                            val flights = LocalFlights.current; val ink = if (lastOne) Color.Black else c.text
+                            Box(m.onGloballyPositioned { flights?.posts?.put(s, it) }.graphicsLayer { translationY = -4.dp.toPx() * lift }.clip(Shape.full).background(if (lastOne) glowNow else c.surface).padding(horizontal = pad.dp)) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(gap.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    if (!signed) SeatFace(accounts.getOrElse(s) { "" }, Modifier.size(mark.dp).then(if (s == restTurn) Modifier.border(1.5.dp, c.text, Shape.full) else Modifier), s)
+                                    ScoreNumber(left, tally, ink, digit.dp, lit = ink)
+                                }
+                            }
+                    }
+                    val badge: @Composable (Modifier, Float) -> Unit = { m, most -> if (chip != null) Whole(chip, Type.meta, m.widthIn(max = most.dp).clip(Shape.full).background(if (catchMe) c.warn else c.surface).padding(horizontal = 5.dp), if (catchMe) c.onInk else c.text) }
+                    // In the line above the piles the name gives way, never the number.
+                    val nameMost = if (!line) nameW else minOf(nameW, wide - 50f - figures * digit * 1.08f - (if (chip != null) 58f else 0f) - if (laid.isEmpty()) 0f else 26f + (laid.size - 1) * step).coerceAtLeast(40f)
+                    val who: @Composable () -> Unit = {
+                            if (signed) SeatFace(accounts.getOrElse(s) { "" }, Modifier.size(20.dp).then(if (s == restTurn) Modifier.border(2.dp, on, Shape.full) else Modifier), s)
+                            Whole(nameAt(names, s) + t.presence(s).let { if (it.isEmpty()) "" else " · $it" }, named, Modifier.widthIn(max = nameMost.dp), on)
+                    }
+                    if (line) Row(stands, Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+                        who(); number(Modifier); badge(Modifier, 72f)
+                        if (laid.isNotEmpty()) Box(Modifier.size((20f + (laid.size - 1) * step).dp, fanH.dp)) { known(4f, 2f) }
+                    } else Column(stands, horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(Modifier.fillMaxWidth().height(fanH.dp)) {
+                            if (!low) Fan(s, count, fanH, reel, plan, still, hold)
+                            if (beside) known(maxOf(mini * 0.125f + 2f, seatW / 2 - 20f - mini * 1.125f - (laid.size - 1) * step), mini * 0.1875f + 1f) else if (low && signed) known(4f, 2f)
+                            if (low) Row(Modifier.align(Alignment.Center), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) { number(Modifier); if (signed) badge(Modifier, seatW - 42f) }
+                            else number(Modifier.align(Alignment.Center))
+                        }
+                        val unseen by remember(plan, s, still) { derivedStateOf { !still && reel.ms != REST && plan.rays.any { it.to == s && reel.ms < it.at + SWEEP + GLASS } } } // until the ray has passed the name stays
+                        val row: @Composable () -> Unit = { Box(Modifier.requiredSize((mini * 1.25f + (laid.size - 1) * step).dp, (mini * 1.875f).dp)) { known(mini * 0.125f, mini * 0.1875f) } }
+                        Row(Modifier.height(nameH.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) { if (!low || signed) who() else if (chip != null) badge(Modifier, seatW) else if (laid.isNotEmpty() && !unseen) row() else who() }
+                        if (under > 0f) Box(Modifier.padding(top = 3.dp)) { if (chip != null) badge(Modifier, seatW) else row() }
+                    }
+                }
+                val density = LocalDensity.current
+                val flying: @Composable (Flight) -> Unit = { f ->
+                    val from = if (f.from == me && f.kind == Fly.PLAY && launch.value.isSpecified) launch.value else place(f.from)
+                    val to = place(f.to)
+                    val faceUp = f.card != null
+                    val mine = f.to == me && f.kind != Fly.GATHER
+                    val small = 0.32f
+                    val handScale = cwH / cardW
+                    Box(Modifier.offset { IntOffset(with(density) { (from.x - cardW / 2).dp.roundToPx() }, with(density) { (from.y - cardW * 0.75f).dp.roundToPx() }) }.clearAndSetSemantics { }.graphicsLayer {
+                        val ms = reel.ms
+                        val x = if (ms == REST) 1f else span(ms, f.at, f.at + f.ms)
+                        alpha = if (ms == REST || x <= 0f || x >= 1f) 0f else 1f
+                        val e = inOut(x)
+                        translationX = ((to.x - from.x) * e).dp.toPx()
+                        translationY = ((to.y - from.y) * e - sin(PI.toFloat() * x) * f.arc).dp.toPx()
+                        rotationZ = f.turn * e + (if (f.kind == Fly.GATHER || f.kind == Fly.SHUFFLE) 0f else (1 - e) * 10f)
+                        val s0 = if (f.from >= 0 && f.from != me) small else if (f.from == me) handScale else 1f
+                        val s1 = if (f.to >= 0 && f.to != me) small else if (f.to == me) handScale else 1f
+                        val lift = 1f + 0.12f * sin(PI.toFloat() * x) // nearer the lamp half way: bigger
+                        val sc = (s0 + (s1 - s0) * e) * lift
+                        scaleX = sc * (if (faceUp || mine) abs(cos(PI.toFloat() * minOf(1f, x * 1.3f))).coerceAtLeast(0.02f) else 1f); scaleY = sc
+                        shadowElevation = (4f + 10f * sin(PI.toFloat() * x)).dp.toPx(); shape = CARD; clip = false
+                    }) {
+                        val face = f.card
+                        val turnAt = 0.5f / 1.3f
+                        CardBack(cardW.dp, Modifier.graphicsLayer { val ms = reel.ms; val x = if (ms == REST) 1f else span(ms, f.at, f.at + f.ms); alpha = if ((face != null || mine) && x > turnAt) 0f else 1f }, tied = f.kind == Fly.GIFT)
+                        if (face != null) CardFace(face, cardW.dp, Modifier.graphicsLayer { val ms = reel.ms; val x = if (ms == REST) 1f else span(ms, f.at, f.at + f.ms); alpha = if (x > turnAt) 1f else 0f })
+                        else if (mine) Box(Modifier.size(cardW.dp, (cardW * 1.5f).dp).clip(CARD).background(PAPER).graphicsLayer { val ms = reel.ms; val x = if (ms == REST) 1f else span(ms, f.at, f.at + f.ms); alpha = if (x > turnAt) 1f else 0f })
+                    }
+                }
+                val colours: @Composable (Int) -> Unit = { wild ->
+                    val offered = (plays[wild]?.get("suits") as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.content }.orEmpty().sortedBy { suitIds.indexOf(it) }
+                    val bloom = remember(wild) { Animatable(if (still) 1f else 0f) }
+                    LaunchedEffect(wild) { bloom.animateTo(1f, Motion.tie(still)) }
+                    Box(Modifier.size(W.dp, tH.dp).background(Color.Black.copy(alpha = 0.35f)).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { choosing = null }.clearAndSetSemantics { })
+                    val pw = (cardW * 1.25f).coerceIn(84f, 130f); val ph = 52f * fs
+                    offered.forEachIndexed { k, colour ->
+                        val sk = suitIds.indexOf(colour).coerceIn(0, 3)
+                        val dx = if (k % 2 == 0) -1f else 1f; val dy = if (k < 2) -1f else 1f
+                        val px = (cx + dx * (pw / 2 + 6f)).coerceIn(pw / 2 + 4f, W - pw / 2 - 4f); val py = (cy + dy * (ph / 2 + 6f)).coerceIn(ph / 2 + 4f, tH - ph / 2 - 4f)
+                        Row(
+                            Modifier.offset((px - pw / 2).dp, (py - ph / 2).dp).size(pw.dp, ph.dp).graphicsLayer {
+                                val o = ((bloom.value - k * 0.08f) / 0.76f).coerceIn(0f, 1.2f)
+                                scaleX = 0.5f + 0.5f * o; scaleY = scaleX; alpha = o.coerceIn(0f, 1f)
+                                translationX = -dx * (1f - o.coerceIn(0f, 1f)) * (pw / 2).dp.toPx(); translationY = -dy * (1f - o.coerceIn(0f, 1f)) * (ph / 2).dp.toPx()
+                                shadowElevation = 8.dp.toPx(); shape = Shape.m; clip = false
+                            }.clip(Shape.m).background(c.players[sk]).clickable(role = Role.Button) { play(wild, colour) }.padding(horizontal = 12.dp),
+                            Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+                        ) {
+                            Box(Modifier.clip(Shape.full).background(Color.White).padding(3.dp)) { SuitMark(sk, 16.dp) }
+                            Whole(suitName(colour), Type.label, color = Color.White, least = 0.5f)
+                        }
+                    }
+                }
+
                 // The camera: the table (not my hand, not my controls) leans towards a turning point.
                 Box(Modifier.fillMaxSize().graphicsLayer {
                     val ms = reel.ms
@@ -814,99 +964,7 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
                     }
 
                     // The others: a face, a name and the real fan of their hand.
-                    for (s in others) {
-                        val p = players.firstOrNull { it.int("seat") == s } ?: continue
-                        val at = seatAt[s] ?: continue
-                        val count = p.int("count", 0)
-                        val open = cardsOf(p, "open")
-                        val target = a != null && a.target < 0 && s in a.targets
-                        val catchMe = s == catchable
-                        val away = hereTop != null && s !in hereTop
-                        val hold = if (s == restTurn) holdBy.getOrElse(s) { -1 } else -1
-                        val words = (if (hold >= 0) "holding a card up, " else "") + "${nameAt(names, s)}, ${shapeNames[s % 6]}, ${if (count == 1) "1 card" else "$count cards"}" +
-                            (if (open.isNotEmpty()) ", you know " + open.joinToString(" and ") { it.name } else "") +
-                            (if (p.flag("last")) ", called last card" else "") + (if (catchMe) ", did not call last card" else "") +
-                            (if (s == restTurn) ", playing now" else "") + t.presence(s).let { if (it.isEmpty()) "" else ", $it" }
-                        val line = inLine(s); val wide = if (line) 2 * reachX else seatW; val high = if (line) lineH else seatH
-                        // The cards I know lie open: beside the number where the seat is wide; with many at the table below the name; on a low table in place of the name, whose sign stands in the number.
-                        val beside = signed && !low
-                        val chip = when { catchMe -> "Did not call"; p.flag("last") && (open.isEmpty() || beside) -> "Last card"; else -> null }
-                        val laid = if (chip != null && !beside) emptyList() else open.takeLast(3)
-                        val mini = when { beside -> minOf(fanH * 0.42f, 32f); low -> if (signed) 14f else 12.5f; else -> ((cy - cardW * 0.75f - seatsBottom - 6f) / 1.875f).coerceIn(14f, 22f) }
-                        val step = if (beside || signed) mini * 0.55f else minOf(mini * 0.875f, (seatW - mini * 1.25f) / 2f)
-                        val under = when { low -> 0f; chip != null -> 3f + wordHigh; laid.isNotEmpty() && !beside -> 3f + mini * 1.875f; else -> 0f } // on the free cloth below the name
-                        val stands = Modifier.offset((at.x - wide / 2).dp, (at.y - high / 2).dp).size(wide.dp, (high + under).dp).graphicsLayer { alpha = if (away) 0.5f else 1f }
-                                .then(
-                                    if (target) Modifier.clip(Shape.m).background(on.copy(alpha = 0.16f)).border(2.dp, on, Shape.m).clickable(role = Role.Button, onClickLabel = "Choose") { chooseSeat(s) }
-                                    else if (catchMe && !busy) Modifier.clickable(role = Role.Button, onClickLabel = "Catch") { send(action("catch") { put("seat", s) }) }
-                                    else Modifier,
-                                )
-                                .clearAndSetSemantics {
-                                    contentDescription = if (target) "Choose ${nameAt(names, s)}. $words" else words
-                                    if (target) { role = Role.Button; onClick { chooseSeat(s); true } }
-                                    else if (catchMe && !busy) { role = Role.Button; onClick { send(action("catch") { put("seat", s) }); true } }
-                                }
-                        val known: @Composable BoxScope.(Float, Float) -> Unit = { right, up ->
-                                // Glassy while the ray passes.
-                                laid.forEachIndexed { k, card ->
-                                    val fresh = card.id in (opened[s] ?: emptySet())
-                                    val ray = plan.rays.lastOrNull { it.to == s }
-                                    CardFace(card, mini.dp, Modifier.align(Alignment.BottomEnd).offset((-right - k * step).dp, (-up).dp).graphicsLayer {
-                                        val ms = reel.ms
-                                        rotationZ = 8f - k * 5f
-                                        if (fresh && ray != null && ms != REST && !still) {
-                                            val turnOver = span(ms, ray.at + SWEEP + GLASS, ray.at + SWEEP + GLASS + TURN_OVER)
-                                            alpha = if (ms < ray.at + SWEEP + GLASS) 0f else 1f
-                                            scaleX = abs(cos(PI.toFloat() * (1f - turnOver) / 2f)).coerceAtLeast(0.05f) * 1.25f
-                                            scaleY = 1.25f
-                                        } else { scaleX = 1.25f; scaleY = 1.25f }
-                                        shadowElevation = 3.dp.toPx(); shape = SMALL_CARD; clip = false
-                                    }, glass = {
-                                        val ms = reel.ms
-                                        if (fresh && ray != null && ms != REST) 1f - span(ms, ray.at + SWEEP + GLASS + TURN_OVER, ray.at + SWEEP + GLASS + TURN_OVER + 500) else 0f
-                                    })
-                                }
-                        }
-                        val lift by animateFloatAsState(if (low && hold >= 0) 1f else 0f, if (still) snap() else tween(160), label = "held up") // without a fan the number rises when they hold a card up
-                        // Ten cards and more: both digits have to find room beside the sign, so both are a little smaller where the seats are narrow. A digit takes 1.08 of its height.
-                        val figures = if (count > 9) 2 else 1; val pad = if (signed) 9f else if (figures == 2) 4f else 5f; val mark = if (figures == 2) 13f else 16f; val gap = if (figures == 2) 2f else 3f
-                        val digit = (fanH * 0.36f).coerceIn(15f, 26f).let { if (signed) it else minOf(it, (seatW - 5f - mark - gap - 2 * pad) / (figures * 1.08f)) }
-                        val number: @Composable (Modifier) -> Unit = { m ->
-                                // How many are left, large over the fan: the fewer the better, and one step before the end it stands in gold.
-                                val left = Points(count, 0, Stuff.CARD, near = count == 1, less = true)
-                                val tally = tallyOf(s, left, on)
-                                val lastOne by remember(tally) { derivedStateOf { tally.value.value == 1f } } // the gold comes with the number
-                                val flights = LocalFlights.current; val ink = if (lastOne) Color.Black else c.text
-                                Box(m.onGloballyPositioned { flights?.posts?.put(s, it) }.graphicsLayer { translationY = -4.dp.toPx() * lift }.clip(Shape.full).background(if (lastOne) glowNow else c.surface).padding(horizontal = pad.dp)) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(gap.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        if (!signed) SeatFace(accounts.getOrElse(s) { "" }, Modifier.size(mark.dp).then(if (s == restTurn) Modifier.border(1.5.dp, c.text, Shape.full) else Modifier), s)
-                                        ScoreNumber(left, tally, ink, digit.dp, lit = ink)
-                                    }
-                                }
-                        }
-                        val badge: @Composable (Modifier, Float) -> Unit = { m, most -> if (chip != null) Whole(chip, Type.meta, m.widthIn(max = most.dp).clip(Shape.full).background(if (catchMe) c.warn else c.surface).padding(horizontal = 5.dp), if (catchMe) c.onInk else c.text) }
-                        // In the line above the piles the name gives way, never the number.
-                        val nameMost = if (!line) nameW else minOf(nameW, wide - 50f - figures * digit * 1.08f - (if (chip != null) 58f else 0f) - if (laid.isEmpty()) 0f else 26f + (laid.size - 1) * step).coerceAtLeast(40f)
-                        val who: @Composable () -> Unit = {
-                                if (signed) SeatFace(accounts.getOrElse(s) { "" }, Modifier.size(20.dp).then(if (s == restTurn) Modifier.border(2.dp, on, Shape.full) else Modifier), s)
-                                Whole(nameAt(names, s) + t.presence(s).let { if (it.isEmpty()) "" else " · $it" }, named, Modifier.widthIn(max = nameMost.dp), on)
-                        }
-                        if (line) Row(stands, Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
-                            who(); number(Modifier); badge(Modifier, 72f)
-                            if (laid.isNotEmpty()) Box(Modifier.size((20f + (laid.size - 1) * step).dp, fanH.dp)) { known(4f, 2f) }
-                        } else Column(stands, horizontalAlignment = Alignment.CenterHorizontally) {
-                            Box(Modifier.fillMaxWidth().height(fanH.dp)) {
-                                if (!low) Fan(s, count, fanH, reel, plan, still, hold)
-                                if (beside) known(maxOf(mini * 0.125f + 2f, seatW / 2 - 20f - mini * 1.125f - (laid.size - 1) * step), mini * 0.1875f + 1f) else if (low && signed) known(4f, 2f)
-                                if (low) Row(Modifier.align(Alignment.Center), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) { number(Modifier); if (signed) badge(Modifier, seatW - 42f) }
-                                else number(Modifier.align(Alignment.Center))
-                            }
-                            val unseen by remember(plan, s, still) { derivedStateOf { !still && reel.ms != REST && plan.rays.any { it.to == s && reel.ms < it.at + SWEEP + GLASS } } } // until the ray has passed the name stays
-                            val row: @Composable () -> Unit = { Box(Modifier.requiredSize((mini * 1.25f + (laid.size - 1) * step).dp, (mini * 1.875f).dp)) { known(mini * 0.125f, mini * 0.1875f) } }
-                            Row(Modifier.height(nameH.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) { if (!low || signed) who() else if (chip != null) badge(Modifier, seatW) else if (laid.isNotEmpty() && !unseen) row() else who() }
-                            if (under > 0f) Box(Modifier.padding(top = 3.dp)) { if (chip != null) badge(Modifier, seatW) else row() }
-                        }
-                    }
+                    for (s in others) seat(s)
 
                     // The ray of the X-ray, from the one who played it across the hand it looks into.
                     if (plan.rays.isNotEmpty()) Box(Modifier.size(W.dp, H.dp).drawBehind {
@@ -952,63 +1010,11 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
                 ) { use(it) }
 
                 // Everything that flies in this act, over the table and my hand.
-                val density = LocalDensity.current
-                for (f in plan.flights) {
-                    val from = if (f.from == me && f.kind == Fly.PLAY && launch.value.isSpecified) launch.value else place(f.from)
-                    val to = place(f.to)
-                    val faceUp = f.card != null
-                    val mine = f.to == me && f.kind != Fly.GATHER
-                    val small = 0.32f
-                    val handScale = cwH / cardW
-                    Box(Modifier.offset { IntOffset(with(density) { (from.x - cardW / 2).dp.roundToPx() }, with(density) { (from.y - cardW * 0.75f).dp.roundToPx() }) }.clearAndSetSemantics { }.graphicsLayer {
-                        val ms = reel.ms
-                        val x = if (ms == REST) 1f else span(ms, f.at, f.at + f.ms)
-                        alpha = if (ms == REST || x <= 0f || x >= 1f) 0f else 1f
-                        val e = inOut(x)
-                        translationX = ((to.x - from.x) * e).dp.toPx()
-                        translationY = ((to.y - from.y) * e - sin(PI.toFloat() * x) * f.arc).dp.toPx()
-                        rotationZ = f.turn * e + (if (f.kind == Fly.GATHER || f.kind == Fly.SHUFFLE) 0f else (1 - e) * 10f)
-                        val s0 = if (f.from >= 0 && f.from != me) small else if (f.from == me) handScale else 1f
-                        val s1 = if (f.to >= 0 && f.to != me) small else if (f.to == me) handScale else 1f
-                        val lift = 1f + 0.12f * sin(PI.toFloat() * x) // nearer the lamp half way: bigger
-                        val sc = (s0 + (s1 - s0) * e) * lift
-                        scaleX = sc * (if (faceUp || mine) abs(cos(PI.toFloat() * minOf(1f, x * 1.3f))).coerceAtLeast(0.02f) else 1f); scaleY = sc
-                        shadowElevation = (4f + 10f * sin(PI.toFloat() * x)).dp.toPx(); shape = CARD; clip = false
-                    }) {
-                        val face = f.card
-                        val turnAt = 0.5f / 1.3f
-                        CardBack(cardW.dp, Modifier.graphicsLayer { val ms = reel.ms; val x = if (ms == REST) 1f else span(ms, f.at, f.at + f.ms); alpha = if ((face != null || mine) && x > turnAt) 0f else 1f }, tied = f.kind == Fly.GIFT)
-                        if (face != null) CardFace(face, cardW.dp, Modifier.graphicsLayer { val ms = reel.ms; val x = if (ms == REST) 1f else span(ms, f.at, f.at + f.ms); alpha = if (x > turnAt) 1f else 0f })
-                        else if (mine) Box(Modifier.size(cardW.dp, (cardW * 1.5f).dp).clip(CARD).background(PAPER).graphicsLayer { val ms = reel.ms; val x = if (ms == REST) 1f else span(ms, f.at, f.at + f.ms); alpha = if (x > turnAt) 1f else 0f })
-                    }
-                }
+                for (f in plan.flights) flying(f)
 
                 // A wild card: the four colours open round the played pile, and the chosen one is played.
                 val wild = choosing
-                if (wild != null) {
-                    val offered = (plays[wild]?.get("suits") as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.content }.orEmpty().sortedBy { suitIds.indexOf(it) }
-                    val bloom = remember(wild) { Animatable(if (still) 1f else 0f) }
-                    LaunchedEffect(wild) { bloom.animateTo(1f, Motion.tie(still)) }
-                    Box(Modifier.size(W.dp, tH.dp).background(Color.Black.copy(alpha = 0.35f)).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { choosing = null }.clearAndSetSemantics { })
-                    val pw = (cardW * 1.25f).coerceIn(84f, 130f); val ph = 52f * fs
-                    offered.forEachIndexed { k, colour ->
-                        val sk = suitIds.indexOf(colour).coerceIn(0, 3)
-                        val dx = if (k % 2 == 0) -1f else 1f; val dy = if (k < 2) -1f else 1f
-                        val px = (cx + dx * (pw / 2 + 6f)).coerceIn(pw / 2 + 4f, W - pw / 2 - 4f); val py = (cy + dy * (ph / 2 + 6f)).coerceIn(ph / 2 + 4f, tH - ph / 2 - 4f)
-                        Row(
-                            Modifier.offset((px - pw / 2).dp, (py - ph / 2).dp).size(pw.dp, ph.dp).graphicsLayer {
-                                val o = ((bloom.value - k * 0.08f) / 0.76f).coerceIn(0f, 1.2f)
-                                scaleX = 0.5f + 0.5f * o; scaleY = scaleX; alpha = o.coerceIn(0f, 1f)
-                                translationX = -dx * (1f - o.coerceIn(0f, 1f)) * (pw / 2).dp.toPx(); translationY = -dy * (1f - o.coerceIn(0f, 1f)) * (ph / 2).dp.toPx()
-                                shadowElevation = 8.dp.toPx(); shape = Shape.m; clip = false
-                            }.clip(Shape.m).background(c.players[sk]).clickable(role = Role.Button) { play(wild, colour) }.padding(horizontal = 12.dp),
-                            Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
-                        ) {
-                            Box(Modifier.clip(Shape.full).background(Color.White).padding(3.dp)) { SuitMark(sk, 16.dp) }
-                            Whole(suitName(colour), Type.label, color = Color.White, least = 0.5f)
-                        }
-                    }
-                }
+                if (wild != null) colours(wild)
             }
         }
     })
