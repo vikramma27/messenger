@@ -4,5 +4,6 @@
         <receiver android:name="app.relay.Fill" android:exported="true" android:permission="android.permission.DUMP" />
         <receiver android:name="app.relay.calls.Trial" android:exported="true" android:permission="android.permission.DUMP" />
         <receiver android:name="app.relay.Show" android:exported="true" android:permission="android.permission.DUMP" />
+        <activity android:name="app.relay.calls.FirstLook" android:exported="true" android:permission="android.permission.DUMP" android:taskAffinity=".look" android:theme="@style/App" />
     </application>
 </manifest>

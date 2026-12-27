@@ -139,6 +139,21 @@ def film():
     assert 'broken' not in r, r['broken']
     assert len(r) == 6 and sum(1 for _, without in r.values() if without) >= 4, 'no picture tears without the setting either: this proves nothing'
     assert not any(mine for mine, _ in r.values()), 'a recorded picture is torn'
+def first():
+    """The page of a call as the first thing the app draws: how long it stands still at a stretch, with everything in one picture and with one thing in each.
+    What Android keeps of the shaders from before is thrown away, so each start is the first one."""
+    got = {}
+    for k in range(3):
+        for n, name in ((0, 'words and buttons'), (1, 'and the face'), (2, 'and the cloth'), (3, 'everything at once'), (-1, 'as the app does it')):
+            sh(f'am force-stop {B}; rm -rf /data/user_de/0/{B}/code_cache/* /data/user/0/{B}/code_cache/*', ok=False); time.sleep(2); adb('logcat', '-c', ok=False)
+            sh(f'am start -n {B}/app.relay.calls.FirstLook --ei drawn {n}'); r = json.loads(until('result', 90)[len('result '):]); draws = []
+            for block in sh(f'dumpsys gfxinfo {B} framestats', ok=False).split('---PROFILEDATA---')[1::2]:
+                t = [l.split(',') for l in block.strip().splitlines()]; h = t[0]; at = {w: h.index(w) for w in ('IntendedVsync', 'IssueDrawCommandsStart', 'SwapBuffers', 'FrameCompleted') if w in h}
+                draws += [round((int(x[at['SwapBuffers']]) - int(x[at['IssueDrawCommandsStart']])) / 1e6) for x in t[1:] if len(x) > max(at.values()) and x[0] in ('0', '1')]
+            got.setdefault(name, []).append(r['stood']); print(f'   {name}: stood still {r["stood"]} ms; the first pictures took', draws[:9], 'ms to draw', flush=True)
+            if k == 0: emu.shot(f'first-{n}')
+    said = {k: sorted(v)[1] for k, v in got.items()}; print('first look, middle of three:', json.dumps(said), flush=True)
+    assert said['as the app does it'] < said['everything at once'], said
 def ready():
     adb('root', ok=False); time.sleep(4)
     sh(f'pm grant {B} android.permission.RECORD_AUDIO', ok=False); sh(f'pm grant {B} android.permission.CAMERA', ok=False)

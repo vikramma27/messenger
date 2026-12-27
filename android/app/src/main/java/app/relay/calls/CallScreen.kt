@@ -47,12 +47,16 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -271,20 +275,40 @@ fun CallGoingOn(chat: String) {
 fun liveLine(l: Live) = "Call going on, ${l.people.size} ${if (l.people.size == 1) "person" else "people"}" + if (l.full) " · Full" else ""
 
 @Composable
-fun CallScreen(c: Call, small: Boolean, refused: Boolean, onAnswer: (Boolean) -> Unit, onCamera: (Boolean) -> Unit, onShare: (Boolean) -> Unit = {}, onTable: (String) -> Unit = {}, onShrink: () -> Unit = {}) {
+fun CallScreen(c: Call, small: Boolean, refused: Boolean, onAnswer: (Boolean) -> Unit, onCamera: (Boolean) -> Unit, onShare: (Boolean) -> Unit = {}, onTable: (String) -> Unit = {}, onShrink: () -> Unit = {}, drawn: Int = unfolding()) {
     val filmed = c.stage != Stage.ASKING && c.stage != Stage.OVER && (c.others.any { it.camera && it.picture != null } || c.camera)
     if (c.stage != Stage.OVER && (filmed || c.stage == Stage.ASKING)) KeepScreenOn()
     BackHandler(c.stage != Stage.OVER) { if (c.stage != Stage.ASKING) onShrink() }
     if (small) return Small(c)
-    Dyed(if (c.veiled) "" else if (c.group) c.chat else c.others.firstOrNull()?.who ?: c.chat) { Box(Modifier.fillMaxSize().background(if (filmed) Color.Black else Ui.c.bg)) {
+    CompositionLocalProvider(LocalDrawn provides drawn) { Dyed(if (c.veiled) "" else if (c.group) c.chat else c.others.firstOrNull()?.who ?: c.chat) { Box(Modifier.fillMaxSize().background(if (filmed) Color.Black else Ui.c.bg)) {
         when {
             c.stage == Stage.ASKING -> Incoming(c, onAnswer)
             c.stage == Stage.OVER -> Over(c)
             else -> Talking(c, filmed, onCamera, onShare, onShrink, onTable)
         }
         if ((refused || c.denied.isNotEmpty()) && c.stage != Stage.OVER) Denied(c, Modifier.align(Alignment.TopCenter))
-    } }
+    } } }
 }
+
+/** How much of the page is drawn by now: 0 the colour, the words and the buttons, 1 the face too, 2 the woven cloth, 3 the cords. */
+internal const val WHOLE = 3
+internal val LocalDrawn = compositionLocalOf { WHOLE }
+
+/**
+ * Answered from a notification, the app wakes in the background, and this page is the first thing the graphics chip has to learn. With everything in one
+ * picture a weak phone answered no touch for up to ten seconds, and Android ended the app and the call with it. So the page stands at once, and what is
+ * costly follows, one thing in each picture: on a usual phone within the twentieth part of a second.
+ */
+@Composable
+internal fun unfolding(): Int {
+    var n by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) { while (n < WHOLE) { withFrameNanos { }; withFrameNanos { }; n++ } } // the first one of the two is the picture that shows what came last
+    return n
+}
+
+/** The woven cloth, and before it is its turn its plain colour. */
+@Composable
+private fun Modifier.woven(color: Color, ripple: Float = 0f, origin: Offset? = null, phase: () -> Float = { 0f }) = if (LocalDrawn.current >= 2) cloth(color, ripple, origin, phase) else background(color)
 
 /** Android refused the camera or the microphone: said plainly, with the way to change it. */
 @Composable
@@ -327,10 +351,11 @@ private fun Stage2(c: Call, line: String, note: String, low: Dp, ringing: Boolea
     val faceless = !flat && said + 12.dp > centre - face / 2 // large print on a small phone: who it is counts more than the picture
     val top by androidx.compose.animation.core.animateDpAsState(if (beside) centre + face / 2 + 4.dp else if (told) 56.dp + high + 12.dp else if (flat) 0.dp else 40.dp, Motion.snappy(true), label = "words")
     val at = with(androidx.compose.ui.platform.LocalDensity.current) { Offset(maxWidth.toPx() * (if (flat) 0.75f else 0.5f), centre.toPx()) }
-    Box(Modifier.fillMaxWidth().height(space + 32.dp).cloth(dye.cloth, if (ringing && !still) 0.6f else 0f, at) { phase.floatValue }) {
+    val drawn = LocalDrawn.current
+    Box(Modifier.fillMaxWidth().height(space + 32.dp).woven(dye.cloth, if (ringing && !still) 0.6f else 0f, at) { phase.floatValue }) {
         Box((if (flat) Modifier.align(Alignment.TopEnd).fillMaxWidth(0.5f) else Modifier.fillMaxWidth()).fillMaxHeight()) {
-            if (!beside && !faceless) Cords(ringing, together, level, centre, face, Modifier.testTag("call-cords"), awake = seen, sound = sound)
-            if (!faceless) Avatar(c.key, c.name, c.face, face, Modifier.align(Alignment.TopCenter).offset(y = centre - face / 2).testTag("call-face"), group = c.group)
+            if (!beside && !faceless && drawn >= 3) Cords(ringing, together, level, centre, face, Modifier.testTag("call-cords"), awake = seen, sound = sound)
+            if (!faceless && drawn >= 1) Avatar(c.key, c.name, c.face, face, Modifier.align(Alignment.TopCenter).offset(y = centre - face / 2).testTag("call-face"), group = c.group)
         }
         Column((if (beside) Modifier.fillMaxWidth(0.5f).align(Alignment.TopEnd) else if (flat) Modifier.fillMaxWidth(0.5f).align(Alignment.CenterStart).statusBarsPadding() else Modifier.fillMaxWidth().onSizeChanged { said = with(d) { it.height.toDp() } }.statusBarsPadding()).padding(start = 24.dp, end = 24.dp, top = top), horizontalAlignment = Alignment.CenterHorizontally) {
             Say(line, Type.label.copy(letterSpacing = 0.6.sp), Modifier.semantics { if (!together) liveRegion = LiveRegionMode.Polite }, dye.onCloth, align = TextAlign.Center)
@@ -647,7 +672,7 @@ private fun Films(c: Call, live: List<Seat>, wide: Boolean, under: Dp, head: Dp,
             // Their face stands in the middle of what is left between the name and the panel below, also while somebody writes above the keyboard.
             val free = room - head - foot
             val from by androidx.compose.animation.core.animateDpAsState(foot.coerceIn(0.dp, room), Motion.snappy(true), label = "face")
-            BoxWithConstraints(Modifier.fillMaxSize().cloth(Ui.dye.cloth).padding(top = head, bottom = from), Alignment.Center) {
+            BoxWithConstraints(Modifier.fillMaxSize().woven(Ui.dye.cloth).padding(top = head, bottom = from), Alignment.Center) {
                 val clear = if (c.camera) (maxWidth - 240.dp).coerceAtLeast(56.dp) else maxWidth // on a narrow phone it stays clear of one's own picture, 96 wide and 16 from the edge
                 val face = @Composable { Avatar(c.key, c.name, c.face, minOf(clear, if (free < 150.dp) 56.dp else if (free < 260.dp) 88.dp else if (seen) 96.dp else 120.dp), Modifier.testTag("film-face"), group = c.group) } // also until the first picture is there
                 // Why there is no picture stands under the face; on a phone lying down there is no room below, but beside it.
