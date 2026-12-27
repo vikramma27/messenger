@@ -328,7 +328,7 @@ internal fun GalleryOwn(hand: Hand, most: Int, films: Boolean, onCamera: (() -> 
             if (most > 1 && picked.isNotEmpty() && !folders) {
                 val beside = this@BoxWithConstraints.maxWidth >= 400.dp && (LocalLetters.current ?: LocalDensity.current.fontScale) < 1.3f
                 val now = picked.toList()
-                val shown = remember(seen, now) { val first = now.take(HUNG).toHashSet(); all.filter { it.mark in first }.associateBy { it.mark } }
+                val shown = remember(seen, now) { val last = now.takeLast(HUNG).toHashSet(); all.filter { it.mark in last }.associateBy { it.mark } }
                 @Composable fun count(m: Modifier) = Say("${now.size} of $most", Type.label, m, Ui.c.text2, 1)
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) { ChosenThread(now, shown, thumbs, moving[0], !beside); if (!beside) count(Modifier.padding(top = 2.dp)) }
@@ -435,7 +435,7 @@ private fun BoxScope.Runner(grid: LazyGridState, list: List<Shot>, first: Int) {
 private fun Folders(all: List<Album>, whole: List<Shot>, name: String, thumbs: Thumbs, onAlbum: (Long?) -> Unit) = BoxWithConstraints(Modifier.fillMaxSize()) {
     val large = (LocalLetters.current ?: LocalDensity.current.fontScale) > 1.3f // the name needs the whole width beside the pile
     val across = if (large) 1 else maxOf(2, ((maxWidth - 20.dp) / 172.dp).toInt())
-    LazyVerticalGrid(GridCells.Fixed(across), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(if (large) 10.dp else 16.dp)) {
+    LazyVerticalGrid(GridCells.Fixed(across), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (whole.isNotEmpty()) item("all", { GridItemSpan(maxLineSpan) }) { Folder(name, whole.size, whole.take(if (large) 1 else across * 2), if (large) 1 else across * 2, large, thumbs) { onAlbum(null) } }
         items(all, { it.id }) { x -> Folder(x.name, x.count, listOf(x.cover), 1, large, thumbs) { onAlbum(x.id) } }
     }
@@ -448,8 +448,8 @@ private val EDGE = 8.dp
 private fun Folder(name: String, count: Int, covers: List<Shot>, cells: Int, beside: Boolean, thumbs: Thumbs, onClick: () -> Unit) {
     val folds = if (count <= 10) 1 else if (count <= 100) 2 else 3
     val touch = Modifier.fillMaxWidth().clip(Shape.m).clickable(role = Role.Button, onClick = onClick).semantics(mergeDescendants = true) { }
-    if (beside) Row(touch.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) { Pile(covers, cells, folds, thumbs, Modifier.width(92.dp)); NameTag(name, count, Modifier.weight(1f).padding(start = 22.dp), null) }
-    else Column(touch) { Pile(covers, cells, folds, thumbs, Modifier.fillMaxWidth()); NameTag(name, count, Modifier.padding(top = 10.dp), 10.dp + EDGE * (3 - folds)) }
+    if (beside) Row(touch.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) { Pile(covers, cells, folds, thumbs, Modifier.width(92.dp)); NameTag(name, count, Modifier.weight(1f).padding(start = 22.dp, end = 2.dp), null) }
+    else Column(touch) { Pile(covers, cells, folds, thumbs, Modifier.fillMaxWidth()); NameTag(name, count, Modifier.padding(start = 2.dp, top = 10.dp, end = 2.dp, bottom = 6.dp), 10.dp + EDGE * (3 - folds)) } // the round corners of what is touched must not cut the tag
 }
 
 @Composable
@@ -495,7 +495,7 @@ private val PITCH = 41.dp
 
 /**
  * What is chosen, in the order it goes: small patches on one thread that leads to "Next". A new one comes from there, one that is taken back slips off.
- * As many as there is room for; the last place says how many more. [moving]: not while the page is just being built. [on]: the thread runs on into the button beside it.
+ * The newest, as many as there is room for: what was just touched is seen. The first place then says how many hang before them. [moving]: not while the page is just being built. [on]: the thread runs on into the button beside it.
  */
 @Composable
 private fun ChosenThread(picked: List<Long>, shots: Map<Long, Shot>, thumbs: Thumbs, moving: Boolean, on: Boolean) {
@@ -506,14 +506,14 @@ private fun ChosenThread(picked: List<Long>, shots: Map<Long, Shot>, thumbs: Thu
         drawPath(Path().apply { moveTo(-16.dp.toPx(), y); if (on) { lineTo(w - 12.dp.toPx(), y); cubicTo(w + 3.dp.toPx(), y, w - 3.dp.toPx(), low, w + 13.dp.toPx(), low) } else lineTo(w + 6.dp.toPx(), y) }, dye, style = Stroke(2.4.dp.toPx(), cap = StrokeCap.Round))
     }) {
         val room = ((maxWidth + 5.dp) / PITCH).toInt().coerceIn(1, HUNG)
-        val shown = if (picked.size > room) picked.take(room - 1) else picked
+        val first = if (picked.size > room) 1 else 0; val shown = if (first > 0) picked.takeLast(room - 1) else picked // the place of the number
         val wide = with(LocalDensity.current) { maxWidth.toPx() }; val step = with(LocalDensity.current) { PITCH.toPx() }
         // What was taken back stays for the moment in which it slips off.
-        val before = remember { arrayOf(shown) }; val leaving = remember { mutableStateMapOf<Long, Int>() }
-        if (before[0] != shown) { if (!still) before[0].forEachIndexed { i, m -> if (m !in picked) leaving[m] = i }; shown.forEach { leaving.remove(it) }; before[0] = shown }
+        val before = remember { arrayOf(shown to first) }; val leaving = remember { mutableStateMapOf<Long, Int>() }
+        if (before[0] != shown to first) { if (!still) before[0].let { (was, at) -> was.forEachIndexed { i, m -> if (m !in picked) leaving[m] = i + at } }; shown.forEach { leaving.remove(it) }; before[0] = shown to first }
         for ((mark, i) in leaving.toMap()) key("off", mark) { OnThreadPatch(known[mark], thumbs, i * step, i * step, false) { leaving.remove(mark) } }
-        shown.forEachIndexed { i, mark -> key(mark) { OnThreadPatch(shots[mark], thumbs, i * step, if (still) i * step else wide, true) {} } }
-        if (shown.size < picked.size) Box(Modifier.offset(PITCH * shown.size, 12.dp).size(38.dp, 36.dp), Alignment.Center) { Whole("+${picked.size - shown.size}", Type.label, color = c.text, least = 0.5f) }
+        shown.forEachIndexed { i, mark -> val at = (i + first) * step; key(mark) { OnThreadPatch(shots[mark], thumbs, at, if (still) at else if (i == shown.lastIndex) wide else 0f, true) {} } } // a new one comes from "Next", one that was only counted comes back from the left
+        if (first > 0) Box(Modifier.offset(0.dp, 12.dp).size(38.dp, 36.dp), Alignment.Center) { Whole("+${picked.size - shown.size}", Type.label, color = c.text, least = 0.5f) }
     }
 }
 

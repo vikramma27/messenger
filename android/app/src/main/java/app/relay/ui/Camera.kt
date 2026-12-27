@@ -13,12 +13,16 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -31,15 +35,32 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.relay.R
 import app.relay.calls.Stage
 import app.relay.work.ShareProvider
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -162,24 +183,59 @@ fun Shutter(onClose: () -> Unit, longest: Long = 0, vault: Boolean = false, onTa
     var asked by rememberSaveable { mutableStateOf(false) }
     androidx.compose.runtime.LaunchedEffect(Unit) { if (!asked) { asked = true; take(Taken.last(c)) } }
     BackHandler(onBack = onClose)
-    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+    Halves({
         IconBtn(R.drawable.ic_close, "Close", Modifier.padding(4.dp), onClick = onClose)
-        Say("Take it with your phone's camera", Type.headline, Modifier.padding(horizontal = 24.dp, vertical = 8.dp).semantics { heading() })
+        Whole("Take it with your phone's camera", Type.headline, Modifier.padding(horizontal = 24.dp, vertical = 8.dp).semantics { heading() }, lines = 2)
         if (refused) Box(Modifier.padding(horizontal = 16.dp)) { NoticeCard("Android is not allowing the camera. You can change that in the app's settings.", "Open settings") { access.openDetails() } }
-        Column(Modifier.weight(1f).fillMaxWidth().padding(16.dp), Arrangement.spacedBy(16.dp)) {
-            Half("Photo", R.drawable.ic_photo_camera, 0) { take(false) }
-            Half("Video", R.drawable.ic_videocam, 1) { take(true) }
-        }
+    }, { Half("Photo", false, 0) { take(false) } }, { Half("Video", true, 1) { take(true) } }) {
         if (vault) Say("Some camera apps also keep a copy in the gallery. Look there if nobody shall find it.", Type.caption, Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), Ui.c.text2, align = TextAlign.Center)
     }
 }
 
-/** Half of the page is the button: easy to hit with the thumb, also with large text. */
+/** The two large buttons share what [head] and [foot] leave of the page. They are never lower than a thumb needs: under the largest letters the page scrolls instead. */
 @Composable
-private fun ColumnScope.Half(name: String, icon: Int, dye: Int, onClick: () -> Unit) =
-    Box(Modifier.weight(1f).fillMaxWidth().clip(Shape.xl).cloth(Ui.c.dyes[dye].cloth).clickable(role = Role.Button, onClick = onClick), Alignment.Center) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
-            Glyph(icon, size = 56.dp, tint = Ui.c.dyes[dye].onCloth)
-            Say(name, Type.headline, color = Ui.c.dyes[dye].onCloth)
+private fun Halves(head: @Composable ColumnScope.() -> Unit, one: @Composable () -> Unit, two: @Composable () -> Unit, foot: @Composable ColumnScope.() -> Unit) = BoxWithConstraints(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+    val high = maxHeight
+    Layout({ Column(content = head); one(); two(); Column(content = foot) }, Modifier.verticalScroll(rememberScrollState())) { all, k ->
+        val w = k.maxWidth; val edge = 16.dp.roundToPx(); val whole = Constraints(minWidth = w, maxWidth = w)
+        val top = all[0].measure(whole); val end = all[3].measure(whole)
+        val each = ((high.roundToPx() - top.height - end.height - 3 * edge) / 2).coerceAtLeast(96.dp.roundToPx()); val own = Constraints.fixed((w - 2 * edge).coerceAtLeast(0), each)
+        val a = all[1].measure(own); val b = all[2].measure(own)
+        layout(w, top.height + end.height + 3 * edge + 2 * each) { top.place(0, 0); a.place(edge, top.height + edge); b.place(edge, top.height + 2 * edge + each); end.place(0, top.height + 3 * edge + 2 * each) }
+    }
+}
+
+/**
+ * Half of the page is the button: easy to hit with the thumb, also with large text. An eyelet is sewn into its cloth, open like a lens. A low cloth has a
+ * smaller one, and where the two do not fit one above the other, the word stands beside it.
+ */
+@Composable
+private fun Half(name: String, runs: Boolean, dye: Int, onClick: () -> Unit) {
+    val ink = Ui.c.dyes[dye].onCloth
+    BoxWithConstraints(Modifier.clip(Shape.xl).cloth(Ui.c.dyes[dye].cloth).clickable(role = Role.Button, onClick = onClick), Alignment.Center) {
+        val far = maxWidth; val tall = maxHeight; val side = minOf(tall - with(LocalDensity.current) { Type.headline.lineHeight.toDp() } - 44.dp, 76.dp)
+        if (side >= 40.dp) Column(verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Spacer(Modifier.size(side).eyelet(ink, runs, far / 2)); Whole(name, Type.headline, color = ink)
+        } else Row(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(18.dp), Alignment.CenterVertically) {
+            Whole(name, Type.headline, Modifier.weight(1f, false), ink, 0.5f); Spacer(Modifier.size(minOf(tall - 24.dp, 48.dp)).eyelet(ink, runs, far))
         }
     }
+}
+
+/** An eyelet, close stitches round a hole, with a cord round it. For a photo the cord is a closed ring. [runs]: for a video it goes on and on, to the edge of the cloth, [far] from the middle. */
+private fun Modifier.eyelet(ink: Color, runs: Boolean, far: Dp) = drawWithCache {
+    val m = Offset(size.width / 2, size.height / 2); val r = size.minDimension / 2; val w = r * 0.1f; val q = r - w
+    val close = Path().apply { for (i in 0 until CLOSE_BY) { val t = i * 2 * PI.toFloat() / CLOSE_BY; val d = Offset(cos(t), sin(t)); moveTo(m.x + d.x * r * 0.5f, m.y + d.y * r * 0.5f); lineTo(m.x + d.x * r * 0.74f, m.y + d.y * r * 0.74f) } }
+    val cord = Path().apply {
+        if (!runs) addOval(Rect(m, q))
+        else { arcTo(Rect(m, q), 440f, -350f, true); val x = maxOf(far.toPx(), 2 * r) + w; cubicTo(m.x + r * 0.9f, m.y + q, m.x + x * 0.6f, m.y + r * 0.1f, m.x + x, m.y + r * 0.45f) }
+    }
+    val round = Stroke(w, cap = StrokeCap.Round); val thick = Stroke(w * 1.3f, cap = StrokeCap.Round); val twist = Stroke(w * 1.3f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(w * 0.35f, w * 1.1f))); val dark = Color.Black.copy(alpha = 0.24f)
+    onDrawBehind {
+        drawCircle(Color.Black.copy(alpha = 0.45f), r * 0.52f, m)
+        drawArc(ink.copy(alpha = 0.6f), 195f, 65f, false, Offset(m.x - r * 0.3f, m.y - r * 0.3f), Size(r * 0.6f, r * 0.6f), style = round) // the light in it
+        translate(0f, 1.6.dp.toPx()) { drawPath(close, dark, style = round); drawPath(cord, dark, style = thick) }
+        drawPath(close, ink, style = round); drawPath(cord, ink, style = thick); drawPath(cord, dark, style = twist)
+    }
+}
+private const val CLOSE_BY = 28

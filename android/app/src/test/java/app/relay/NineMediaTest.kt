@@ -18,6 +18,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasScrollToNodeAction
@@ -27,6 +28,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
@@ -139,6 +141,9 @@ class NineMediaTest {
     }
     private fun box(said: String) = rule.see(said).fetchSemanticsNode().let { n -> assertTrue("\"$said\" is cut on $size: ${n.boundsInRoot} of ${n.size}", n.boundsInRoot.height >= n.size.height - 1 && n.boundsInRoot.width >= n.size.width - 1); n.boundsInRoot }
     private val high get() = rule.activity.window.decorView.height.toFloat()
+    private val dp get() = rule.activity.resources.displayMetrics.density
+    /** Whatever of these stands above another one leaves so much between them. */
+    private fun apart(gap: Int, vararg said: String) { val all = said.associateWith(::box); for ((a, x) in all) for ((b, y) in all) if (x.bottom <= y.top + 8 * dp && a != b && y.top > x.top + 8 * dp) assertTrue("\"$a\" and \"$b\" touch each other on $size: $x, $y", y.top - x.bottom >= gap * dp - 1) }
     /** With movement, as on most phones. Whatever goes on for ever is found by itself: the rule never comes to rest then. */
     private fun moving() { Global.putFloat(app.contentResolver, Global.ANIMATOR_DURATION_SCALE, 1f); rule.activityRule.scenario.recreate(); rule.waitForIdle() }
 
@@ -208,6 +213,7 @@ class NineMediaTest {
         val room = rule.see("Picture 2 of 4").fetchSemanticsNode().boundsInRoot.top - 14 * rule.activity.resources.displayMetrics.density - rule.see("Cut and turn").fetchSemanticsNode().boundsInRoot.bottom
         assertTrue("a photo has half of the height$size: ${room / high}", room >= high * 0.5f)
         listOf("Words for all", "Take this one out").forEach { assertTrue("\"$it\" is whole", rule.whole(it)) }
+        apart(5, "Standard", "Words for all", "Take this one out")
     }
     @Test @Config(qualifiers = USUAL) fun photosHangOnTheirThreadBeforeTheyGo() = sendLooks()
     @Test @Config(qualifiers = SMALL) fun photosHangOnTheirThreadBeforeTheyGoSmall() = sendLooks()
@@ -242,7 +248,7 @@ class NineMediaTest {
     private fun reminderLooks() {
         val now = System.currentTimeMillis(); val day = 86_400_000L
         rule.work { e.tx { put(Reminder(text = "Call the Host", at = now + 25 * 60_000 + 20_000)); put(Reminder(text = "Water the plants", at = now + day)); put(Reminder(text = "Bring the blanket back to the lake house", at = now + 4 * day)) } }
-        go(Page.Reminders); rule.see("In 25 minutes"); look("reminders", "In 25 minutes", "Call the Host"); assertEquals("only the next one says how long it is", 1, rule.onAllNodes(hasText("In ", substring = true)).fetchSemanticsNodes(false).size)
+        go(Page.Reminders); rule.see("In 25 minutes"); look("reminders", "In 25 minutes", "Call the Host"); val (done, other) = listOf("Done", "Another time").map { rule.onAllNodes(hasText(it) and hasClickAction()).onFirst().fetchSemanticsNode().size.height }; assertEquals("no button breaks its words", done, other); assertEquals("only the next one says how long it is", 1, rule.onAllNodes(hasText("In ", substring = true)).fetchSemanticsNodes(false).size)
     }
     @Test @Config(qualifiers = USUAL) fun theThreadIsWholeUpToTheNextReminder() = reminderLooks()
     @Test @Config(qualifiers = SMALL) fun theThreadIsWholeUpToTheNextReminderSmall() = reminderLooks()
@@ -299,7 +305,7 @@ class NineMediaTest {
     private fun drawLooks() {
         go(Page.Sketch(contact.id)); rule.see("Draw with a finger"); line(listOf(Offset(0.15f, 0.7f), Offset(0.35f, 0.4f), Offset(0.55f, 0.65f), Offset(0.85f, 0.3f)))
         val spools = rule.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)).fetchSemanticsNodes(false).map { it.config[SemanticsProperties.ContentDescription].first() }
-        println("DRAW: $spools"); rule.tap(spools[4]); line(listOf(Offset(0.2f, 0.85f), Offset(0.5f, 0.8f), Offset(0.8f, 0.86f))); rule.tap(spools[5]); look("draw", "Send as sticker", "Send as picture")
+        println("DRAW: $spools"); rule.tap(spools[4]); line(listOf(Offset(0.2f, 0.85f), Offset(0.5f, 0.8f), Offset(0.8f, 0.86f))); rule.tap(spools[5]); look("draw", "Send as sticker", "Send as picture"); apart(7, "Send as sticker", "Send as picture")
         rule.tap(spools[0]); theme(Theme.DARK); rule.shot("nine-draw$size-first-dark")
     }
     @Test @Config(qualifiers = USUAL) fun coloursAreSpools() = drawLooks()
@@ -367,19 +373,35 @@ class NineMediaTest {
     private fun reelLooks() {
         val r = call(240); val graph = app.graph as BenchGraph; go(Page.Recorded(r.id)); rule.holds("it is open") { graph.tape.listen.now.value?.r?.id == r.id }
         val p = graph.tape.listen.now.value!!.play as ReelPlayback; rule.runOnUiThread { p.long(r.millis); p.to(105_000) }; rule.waitForIdle(); look("reel"); box("The picture of the call")
-        if (size == "-small") { val keys = rule.see("Play").fetchSemanticsNode().boundsInRoot; assertTrue("the keys are in sight without scrolling: $keys of $high", keys.bottom <= high) }
+        val keys = rule.see("Play").fetchSemanticsNode().boundsInRoot; assertTrue("the keys are in sight without scrolling$size: $keys of $high", keys.bottom <= high - 12 * dp)
+        if (!size.endsWith("large")) for (s in listOf("2\u00d7", "Skip silence")) { val b = box(s); assertTrue("\"$s\" is in sight as well$size: $b of $high", b.bottom <= high - 4 * dp) }
     }
     @Test @Config(qualifiers = USUAL) fun theThreadOfACallWithAPicture() = reelLooks()
+    @Test @Config(qualifiers = USUAL, fontScale = 2f) fun theThreadOfACallWithAPictureLarge() = reelLooks()
     @Test @Config(qualifiers = SMALL) fun theThreadIsTheSeamOfThePictureSmall() = reelLooks()
 
-    // ---- A13: the first look of the camera, only seen
+    // ---- A13: the first look of the camera
 
-    private fun cameraLooks() {
+    /** Without a picture one comes back to the choice. Not [allowed]: with the card that says why, when the page has the least room. */
+    private fun cameraLooks(allowed: Boolean = false) {
+        if (allowed) shadowOf(app).grantPermissions(Manifest.permission.CAMERA)
         go(Page.Camera(contact.id)); var i: Intent? = null; rule.holds("the camera is asked for") { i = shadowOf(rule.activity).nextStartedActivityForResult?.intent ?: i; i != null }
-        rule.runOnUiThread { shadowOf(rule.activity).receiveResult(i!!, Activity.RESULT_CANCELED, null) }; rule.see("Take it with your phone's camera"); look("camera", "Photo")
+        rule.runOnUiThread { shadowOf(rule.activity).receiveResult(i!!, Activity.RESULT_CANCELED, null) }; rule.see("Take it with your phone's camera"); assertEquals(!allowed, "not allowing" in rule.words()); look(if (allowed) "camera-ready" else "camera")
+        for (name in listOf("Photo", "Video")) {
+            val cloth = rule.onNode(hasText(name) and hasClickAction()); if (size == "-small-large") cloth.performScrollTo()
+            val whole = cloth.fetchSemanticsNode().boundsInRoot; val word = rule.onNode(hasText(name) and !hasClickAction(), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            assertTrue("$name is a place for the thumb$size: $whole", whole.height >= 95 * dp && whole.bottom <= high)
+            assertTrue("the word $name does not lie on the edge of its cloth$size: $word in $whole", word.top - whole.top >= 7 * dp && whole.bottom - word.bottom >= 7 * dp)
+        }
+        if (size == "-small-large") rule.shot("nine-camera$size-end-light")
     }
-    @Test @Config(qualifiers = USUAL) fun theCameraAsItIs() = cameraLooks()
-    @Test @Config(qualifiers = SMALL) fun theCameraAsItIsSmall() = cameraLooks()
+    @Test @Config(qualifiers = USUAL) fun anEyeletForAPhotoAndAThreadForAFilm() = cameraLooks()
+    @Test @Config(qualifiers = USUAL) fun anEyeletForAPhotoAndAThreadForAFilmAllowed() = cameraLooks(true)
+    @Test @Config(qualifiers = SMALL) fun anEyeletForAPhotoAndAThreadForAFilmSmall() = cameraLooks()
+    @Test @Config(qualifiers = SMALL) fun anEyeletForAPhotoAndAThreadForAFilmSmallAllowed() = cameraLooks(true)
+    @Test @Config(qualifiers = USUAL, fontScale = 2f) fun anEyeletForAPhotoAndAThreadForAFilmLarge() = cameraLooks()
+    @Test @Config(qualifiers = USUAL, fontScale = 2f) fun anEyeletForAPhotoAndAThreadForAFilmLargeAllowed() = cameraLooks(true)
+    @Test @Config(qualifiers = SMALL, fontScale = 2f) fun anEyeletForAPhotoAndAThreadForAFilmSmallLarge() = cameraLooks()
 
     // ---- with movement: every page comes to rest, and what is touched answers
 

@@ -201,7 +201,7 @@ fun SketchPage(chat: String) {
         @Composable fun sticker(m: Modifier) = Button("Send as sticker", m, enabled = lines.isNotEmpty(), busy = busy, tight = true) { send(true) }
         @Composable fun picture(m: Modifier) = Button("Send as picture", m, Btn.TONAL, enabled = lines.isNotEmpty() && !busy, tight = true) { send(false) }
         val foot = Modifier.padding(horizontal = 16.dp, vertical = if (lying) 8.dp else 12.dp).safeBottom()
-        if (LocalDensity.current.fontScale > 1.3f && !lying) Column(foot, Arrangement.spacedBy(4.dp)) { sticker(Modifier); picture(Modifier) }
+        if (LocalDensity.current.fontScale > 1.3f && !lying) Column(foot, Arrangement.spacedBy(8.dp)) { sticker(Modifier); picture(Modifier) }
         else Row(foot, Arrangement.spacedBy(10.dp)) { sticker(Modifier.weight(1f)); picture(Modifier.weight(1f)) }
     }
     Column(Modifier.fillMaxSize()) {

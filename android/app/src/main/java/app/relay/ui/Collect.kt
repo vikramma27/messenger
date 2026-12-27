@@ -10,6 +10,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -46,6 +47,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -406,7 +408,7 @@ private fun Due(r: Reminder, soon: String?, time: String, chat: String?, modifie
             if (chat != null) Say(chat, Type.caption, Modifier.widthIn(max = 150.dp), dye, 1)
         }
         Say(r.text, Type.body, color = c.text, lines = 4)
-        Row(Modifier.padding(top = 4.dp), Arrangement.spacedBy(8.dp)) { Button("Done", kind = Btn.TONAL, small = true, icon = R.drawable.ic_check, onClick = onDone); Button("Another time", kind = Btn.TONAL, small = true, onClick = onTime) }
+        FlowRow(Modifier.padding(top = 4.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) { Button("Done", kind = Btn.TONAL, small = true, icon = R.drawable.ic_check, onClick = onDone); Button("Another time", kind = Btn.TONAL, small = true, onClick = onTime) }
     }
 }
 
@@ -415,13 +417,13 @@ private fun Due(r: Reminder, soon: String?, time: String, chat: String?, modifie
 private fun open(x: ChatItem) = !x.chat.left && !x.chat.locked && (x.chat.kind != ChatKind.DIRECT || x.contact?.bond == Bond.FRIEND)
 
 @Composable
-private fun ChatTicks(picked: Set<String>, most: Int, modifier: Modifier = Modifier, onChange: (Set<String>) -> Unit) {
+private fun ChatTicks(picked: Set<String>, most: Int, modifier: Modifier = Modifier, ground: Color = Ui.c.bg, onChange: (Set<String>) -> Unit) {
     val a = LocalActs.current
     val me by a.engine.me.collectAsStateWithLifecycle()
     val chats by remember { a.dao.chatListFlow() }.collectAsStateWithLifecycle(null)
     val friends by remember { a.dao.friendsFlow() }.collectAsStateWithLifecycle(emptyList())
     var text by rememberSaveable { mutableStateOf("") }
-    val list = chats
+    val list = chats; val state = rememberLazyListState()
     Column(modifier.fillMaxWidth()) {
         Field(text, { text = it }, "", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), "Search", start = { Glyph(R.drawable.ic_search, size = 20.dp, tint = Ui.c.text3) })
         fun fits(s: String) = text.isBlank() || s.contains(text.trim(), true)
@@ -431,7 +433,7 @@ private fun ChatTicks(picked: Set<String>, most: Int, modifier: Modifier = Modif
             Say(name, Type.titleSmall, Modifier.weight(1f), lines = 1)
             if (id in picked) Glyph(R.drawable.ic_check_circle, tint = Ui.c.ink, label = "Chosen")
         }
-        if (list == null) Skeleton(4) else LazyColumn(Modifier.weight(1f, false)) {
+        if (list == null) Skeleton(4) else LazyColumn(Modifier.weight(1f, false).fades(state, ground), state) {
             val self = me?.id.orEmpty()
             if (fits(NOTES)) item(self) { row(self, NOTES, me?.picture, false) }
             val recent = list.filter { open(it) && it.chat.id != self && fits(it.shown) }
@@ -447,7 +449,7 @@ private fun ChatTicks(picked: Set<String>, most: Int, modifier: Modifier = Modif
 fun PickChats(title: String, most: Int, onClose: () -> Unit, onDone: (List<String>) -> Unit) = Sheet(onClose, own = true) {
     var picked by remember { mutableStateOf(emptySet<String>()) }
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) { Say(title, Type.title, Modifier.weight(1f)); if (most > 1) Button("Done", small = true, enabled = picked.isNotEmpty()) { onDone(picked.toList()) } }
-    ChatTicks(picked, most, Modifier.weight(1f, false)) { if (most == 1 && it.isNotEmpty()) onDone(it.toList()) else picked = it }
+    ChatTicks(picked, most, Modifier.weight(1f, false), Ui.c.surface) { if (most == 1 && it.isNotEmpty()) onDone(it.toList()) else picked = it }
 }
 
 /** Takes what another app shared and asks which chats get it. */
