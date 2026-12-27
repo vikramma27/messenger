@@ -516,6 +516,60 @@ class CallTest {
         }
     }
 
+    /** One phone changes its network in the very moment it says something: what it said is lost, or arrives and nobody hears that it did. It is said again, and the call comes about. */
+    @Test fun aWordLostWhileTheNetworkChangesIsSaidAgain() {
+        for ((who, what) in listOf(b to "accept", b to "accept, arrived", a to "offer", b to "offer", a to "answer", b to "answer")) {
+            val word = what.substringBefore(','); val arrives = ',' in what
+            var lost = 0
+            // Where the answer did arrive, the other phone's next word takes a while: this phone hears "no" first and must not give up.
+            if (arrives) a.graph.outside.post = { to, x -> if (x.what == "offer" || x.what == "here") while (lost == 0) kotlinx.coroutines.delay(20); if (x.what == "offer" || x.what == "here") kotlinx.coroutines.delay(500); a.phone.e.express(to, x, null, 60, null) }
+            who.graph.outside.post = { to, x ->
+                val gone = x.what == word && lost < 2
+                if (!gone || arrives) who.phone.e.express(to, x, null, 60, null)
+                if (gone) { lost++; throw java.io.IOException("the network is gone") }
+            }
+            a.ring(b.phone.id, false)
+            wait("$what: ringing") { b.call?.stage == Stage.ASKING && a.call?.seats?.first()?.place == Place.RINGING }
+            b.calls.answer(false)
+            pass("$what of ${who.phone.name}: both hear each other", 25, 500) { a.call?.stage == Stage.ON && b.call?.stage == Stage.ON || who.call?.stage == Stage.OVER }
+            assertTrue("$what of ${who.phone.name}, lost $lost times: A ${a.call?.stage} ${a.call?.note}, B ${b.call?.stage} ${b.call?.note}", a.call?.stage == Stage.ON && b.call?.stage == Stage.ON)
+            a.graph.outside.post = null; b.graph.outside.post = null
+            a.calls.hangUp()
+            wait("$what: both free") { a.free() && b.free() }
+            assertTrue("$what: a call for both", listOf(a, b).all { x -> x.rows().first().let { it.end == CallEnd.DONE && it.answeredAt > 0 } })
+            pass("screens closed", 15) { a.call == null && b.call == null }
+        }
+    }
+
+    /** "I hung up" and "no" are said again too: the other phone does not stay in a call that is over, nor ring somebody who has declined. */
+    @Test fun theEndIsSaidAgainWhereItWasLost() {
+        fun loses(who: Side, word: String) { var lost = 0; who.graph.outside.post = { to, x -> if (x.what == word && lost++ < 2) throw java.io.IOException("the network is gone"); who.phone.e.express(to, x, null, 60, null) } }
+        connect()
+        loses(a, "hangup"); a.calls.hangUp()
+        assertTrue("silent at once, whoever hears of it", a.free() && a.studio.closed)
+        pass("the other one hears it", 16, 500) { b.free() }
+        a.graph.outside.post = null
+        pass("screens closed", 15) { a.call == null && b.call == null }
+        a.ring(b.phone.id, false)
+        wait("ringing") { b.call?.stage == Stage.ASKING && a.call?.seats?.first()?.place == Place.RINGING }
+        loses(b, "reject"); b.calls.decline()
+        pass("the caller hears no", 16, 500) { a.free() }
+        assertEquals("Declined", a.call?.note)
+        b.graph.outside.post = null
+    }
+
+    /** Without any connection nobody waits for ever: the phone that answered says so. */
+    @Test fun anAnswerThatNeverGetsOutSaysSo() {
+        a.ring(b.phone.id, false)
+        wait("ringing") { b.call?.stage == Stage.ASKING }
+        b.graph.outside.post = { _, _ -> throw java.io.IOException("the network is gone") }
+        b.calls.answer(false)
+        tick(5, 500); assertEquals("it does not give up at once", Stage.JOINING, b.call?.stage)
+        pass("it gives up", 60, 500) { b.free() }
+        assertEquals("No connection to the service", b.call?.note)
+        b.graph.outside.post = null
+    }
+
     /** The same while it still rings over there: it goes on ringing, and can be answered. */
     @Test fun aLateNoDoesNotEndACallThatRings() {
         a.graph.outside.post = { to, x ->

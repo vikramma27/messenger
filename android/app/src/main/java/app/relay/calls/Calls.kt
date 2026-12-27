@@ -403,7 +403,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         val out = c.seats.filter { it.who in barred && it.place != Place.GONE }
         if (out.isEmpty()) return
         if (c.seats.none { it.who !in barred && it.place != Place.GONE }) return hangUp()
-        scope.launch { send(c, out.map { it.who }, signal(c, "hangup")) }
+        scope.launch { insist(c, out.map { it.who }, { signal(c, "hangup") }) { true } }
         out.forEach(::leave)
         settle(c, CallEnd.DONE, "")
     }
@@ -451,6 +451,24 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         true
     } catch (x: CancellationException) { throw x } catch (_: Exception) { false }
 
+    /**
+     * Says a word that must arrive again and again, for [INSIST] at most and only while it is still [wanted]: a phone that changes its network in this very
+     * moment loses it, or loses only the word that it did arrive. Heard twice it does nothing more. True: the service has it.
+     */
+    private suspend fun insist(c: Call, to: List<String>, x: () -> CallSignal, sync: Boolean = false, wanted: () -> Boolean): Boolean {
+        val end = SystemClock.elapsedRealtime() + INSIST
+        var pause = 1_000L
+        while (!send(c, to, x(), sync = sync)) { // made anew each time: somebody may have muted meanwhile
+            if (!wanted() || SystemClock.elapsedRealtime() > end) return false
+            delay(pause); pause += 1_000
+            if (!wanted()) return false
+        }
+        return true
+    }
+
+    /** This phone is out of [c]. Said until it is heard, unless the person is in that very call again meanwhile. */
+    private suspend fun parted(c: Call, to: List<String>, word: String, sync: Boolean = false) = insist(c, to, { signal(c, word) }, sync) { now.value.let { it == null || it === c || it.id != c.id } }
+
     // ---- this person acts
 
     /**
@@ -474,7 +492,10 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         outside.outgoing(c)
         if (!hidden(c)) return null
         // The ring may have arrived although the word of the service that it did was lost, as when somebody leaves the Wi-Fi just then: whoever rings or is in the call shows it.
-        if (!send(c, people.map { it.first }, signal(c, "ring", people = people.map { it.first } + me.id), RING / 1000) && c.stage == Stage.CALLING && c.seats.none { it.place == Place.RINGING || it.here }) { end(c, CallEnd.FAILED, "No connection to the service"); return null }
+        if (!send(c, people.map { it.first }, signal(c, "ring", people = people.map { it.first } + me.id), RING / 1000) && c.stage == Stage.CALLING && c.seats.none { it.place == Place.RINGING || it.here }) {
+            scope.launch { parted(c, people.map { it.first }, "hangup") } // it may ring over there all the same
+            end(c, CallEnd.FAILED, "No connection to the service"); return null
+        }
         alarm = scope.launch { delay(RING); if (c.stage == Stage.CALLING) { missed(c); end(c, CallEnd.UNANSWERED, "No answer") } else giveUpRinging(c) }
         return null
     }
@@ -578,8 +599,10 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         begin(c)
         outside.answered(c)
         scope.launch {
-            if (!hidden(c)) return@launch send(c, c.others.map { it.who }, signal(c, "hangup")).let {}
-            if (!send(c, asked.map { it.who }, signal(c, "accept"), sync = true) && c.stage == Stage.JOINING && c.seats.none { it.wire != null }) return@launch end(c, CallEnd.FAILED, "No connection to the service") // with a connection it did arrive
+            if (!hidden(c)) return@launch parted(c, c.others.map { it.who }, "hangup").let {}
+            // With a connection it did arrive.
+            val waits = { now.value === c && c.stage == Stage.JOINING && c.seats.none { it.wire != null } }
+            if (!insist(c, asked.map { it.who }, { signal(c, "accept") }, sync = true, wanted = waits) && waits()) return@launch end(c, CallEnd.FAILED, "No connection to the service")
             delay(30_000)
             if (c.stage == Stage.JOINING) {
                 val there = c.others.map { it.who }
@@ -601,7 +624,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
     fun decline() {
         val c = now.value?.takeIf { it.stage == Stage.ASKING } ?: return
         val to = waiters(c)
-        scope.launch { send(c, to, signal(c, if (c.soft) "busy" else "reject"), sync = true) }
+        scope.launch { parted(c, to, if (c.soft) "busy" else "reject", sync = true) }
         end(c, CallEnd.DECLINED, "")
     }
 
@@ -614,7 +637,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
 
     private fun leaveCall(c: Call, note: String = "") {
         val there = c.seats.filter { it.place != Place.GONE }.map { it.who } + perhaps(c)
-        scope.launch { send(c, there, signal(c, "hangup")) }
+        scope.launch { parted(c, there, "hangup") }
         missed(c)
         val on = c.others.filter { it.place == Place.ON || it.place == Place.LOST }.map { it.who }
         end(c, if (c.answeredAt > 0) CallEnd.DONE else CallEnd.UNANSWERED, note)
@@ -629,7 +652,8 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
     fun declineWaiting() {
         val w = waiting.value ?: return
         stopWaiting()
-        scope.launch { send(w, waiters(w), signal(w, "busy"), sync = true); record(w, CallEnd.DECLINED, false) }
+        val to = waiters(w)
+        scope.launch { record(w, CallEnd.DECLINED, false); insist(w, to, { signal(w, "busy") }, sync = true) { true } }
     }
 
     /** Ends the running call and answers the second one. */
@@ -1076,7 +1100,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
                 if (rest.size >= (if (s.can < 1 || rest.any { it.can < 1 }) OLD_PEOPLE else PEOPLE) - 1) return express(x, "full")
                 seat.camera = s.camera; seat.muted = s.muted
                 join(c, seat, x.device)
-                if (leads(seat)) offer(c, seat, false) else if (s.what == "accept") send(c, listOf(seat.who), signal(c, "here", seat))
+                if (leads(seat)) offer(c, seat, false) else if (s.what == "accept") agree(c, seat) { signal(c, "here", seat) }
             }
             "offer" -> {
                 if (c.stage == Stage.ASKING) return
@@ -1086,7 +1110,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
                 val a = w.answer(s.sdp) ?: return
                 if (seat.wire !== w) return // hung up, or connected anew, while it was agreed on
                 drain(seat)
-                send(c, listOf(seat.who), signal(c, "answer", seat, a))
+                agree(c, seat) { signal(c, "answer", seat, a) }
             }
             "answer" -> { seat.wire?.accept(s.sdp); drain(seat) }
             "ice" -> { seat.waiting += s.ice; if (seat.wire != null) drain(seat) }
@@ -1368,7 +1392,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
                     found += x
                     if (telling?.isActive != true) telling = scope.launch {
                         var failed = 0
-                        while (found.isNotEmpty() && failed < 5) {
+                        while (found.isNotEmpty() && failed < 20) { // as long as [INSIST]
                             delay(if (failed == 0) 120L else 1_000L)
                             if (s.wire !== own) return@launch
                             val all = found.toList(); found.clear()
@@ -1424,7 +1448,13 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         send(c, to, signal(c, "hangup"))
     }
 
-    private suspend fun offer(c: Call, s: Seat, restart: Boolean) { val w = s.wire ?: return; val x = w.offer(restart) ?: return; if (s.wire === w) send(c, listOf(s.who), signal(c, "offer", s, x)) }
+    private suspend fun offer(c: Call, s: Seat, restart: Boolean) { val w = s.wire ?: return; val x = w.offer(restart) ?: return; if (s.wire === w) agree(c, s) { signal(c, "offer", s, x) } }
+
+    /** The two agree on their first connection: without this word they would wait for each other. It does not hold up what else is heard. A later one is asked for anew by [mend]. */
+    private suspend fun agree(c: Call, s: Seat, x: () -> CallSignal) {
+        val w = s.wire
+        if (!send(c, listOf(s.who), x())) scope.launch { delay(1_000); if (s.wire === w && s.place == Place.JOINING) insist(c, listOf(s.who), x) { now.value === c && s.wire === w && s.place == Place.JOINING } }
+    }
     private fun drain(s: Seat) { s.waiting.forEach { s.wire?.add(it) }; s.waiting.clear() }
 
     /** Looks for a new way to the other phone after the old one broke. */
@@ -1456,7 +1486,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         crowd(c)
         if (c.others.isNotEmpty() || c.stage != Stage.ASKING && c.seats.any { it.place == Place.ASKED || it.place == Place.RINGING }) { restage(c); return tellLive(c) }
         val late = perhaps(c)
-        if (late.isNotEmpty()) scope.launch { send(c, late, signal(c, "hangup")) }
+        if (late.isNotEmpty()) scope.launch { parted(c, late, "hangup") }
         end(c, if (c.answeredAt > 0) CallEnd.DONE else end, note)
     }
 
@@ -1510,6 +1540,8 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         const val RING = 45_000L
         /** So long "not muted" has to stand before anybody is heard by it. */
         const val LIFT = 600L
+        /** So long a word that must arrive is said again; a phone that changes its network has the new one long before. */
+        const val INSIST = 20_000L
         const val PATIENCE = 30_000L
         /** So long a connection may think about how it is, and so long it is left alone when it did not say. */
         const val ANSWER = 3_000L
