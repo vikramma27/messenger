@@ -74,7 +74,7 @@ class PlacePageTest {
 
     @Test fun aPlaceIsTriedBeforeItIsUsed() {
         enter(); note("Lamp oil"); photo(3); page()
-        rule.see("Or a cloud of your own".uppercase()); rule.tap("Use a cloud"); rule.see("Koofr"); rule.see("InfiniCLOUD"); rule.gone("Google Drive"); rule.shot("place-list")
+        rule.see("Or a cloud of your own".uppercase()); rule.tap("Use a cloud"); rule.see("Koofr"); rule.see("InfiniCLOUD"); rule.see("New accounts have to wait for a place there"); rule.gone("Google Drive"); rule.shot("place-list")
         rule.tap("Koofr"); rule.see("Make a new password for apps there"); rule.see("E-mail address of your account"); assertTrue("its address is known", rule.onAllNodes(hasSetTextAction() and hasText("https://")).fetchSemanticsNodes().isEmpty()); rule.shot("place-koofr")
         back(); rule.tap("InfiniCLOUD"); rule.see("turn on Apps Connection"); rule.shot("place-infini"); back()
         rule.tap("Another cloud"); fill(password = "not this one"); rule.tap("Test it"); rule.see("The name or the password is not right."); rule.shot("place-wrong")

@@ -44,7 +44,8 @@ private fun known(app: String) = listOf(
         "Sign in at app.koofr.net in your browser. In the preferences, open Password.",
         "Make a new password for apps there, name it $app, and copy it.",
         "Type it here, together with the e-mail address of your account."), "E-mail address of your account", "Password for apps"),
-    Known(Way.INFINI, "InfiniCLOUD", "infini-cloud.net", "", listOf(
+    // Their notice of 20 April 2026, still so on 27 December 2026. When it ends, the second sentence goes.
+    Known(Way.INFINI, "InfiniCLOUD", "infini-cloud.net. New accounts have to wait for a place there at the moment.", "", listOf(
         "Sign in at infini-cloud.net in your browser, open My Page, and turn on Apps Connection.",
         "The page shows an address, an ID and a password for apps. That password is shown only once: copy it.",
         "Type all three here."), "Connection ID", "Apps password"),
