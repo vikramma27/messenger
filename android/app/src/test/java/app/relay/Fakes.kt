@@ -107,7 +107,9 @@ class FakeStudio : Studio {
     var thrift = false
     var sharing = false
     override var many = false
-    override suspend fun open() { openTimes++; closed = false }
+    /** The phone needs a while until it is ready for a call; null: it is at once. */
+    @Volatile var gate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+    override suspend fun open() { openTimes++; closed = false; gate?.await() }
     override fun wire(turn: Turn?, relayOnly: Boolean, on: Wire.Events) = FakeWire(on).also { wires += it }
     override fun mic(on: Boolean) { mic = on }
     override fun sound(on: Boolean) { sound = on }

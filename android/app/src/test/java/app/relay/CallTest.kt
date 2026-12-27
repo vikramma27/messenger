@@ -1366,4 +1366,140 @@ class CallTest {
         b.calls.answer(false)
         wait("talking") { a.call?.stage == Stage.ON && b.call?.stage == Stage.ON }
     }
+
+    // ---- who is left alone, and what a call leaves behind
+
+    /** A group call that the third never answered: once the other one hangs up nobody can still come, and the call does not stand open with an open microphone for ever. */
+    @Test fun whoIsLeftAloneIsNotKeptInTheCall() = three { c, g ->
+        c.phone.e.wanted.value = false
+        wait("C is off") { c.phone.e.online.value == app.relay.core.Online.OFF }
+        a.ring(g, false)
+        wait("B rings") { b.call?.stage == Stage.ASKING }
+        b.calls.answer(false)
+        wait("two talk") { talking(a, b) }
+        a.calls.hangUp()
+        wait("A is gone") { b.free() || b.call?.others?.isEmpty() == true }
+        pass("the call of B ends too", 100) { b.free() }
+    }
+
+    /** The same for the one who rang: whoever answered has left, the third never came. */
+    @Test fun whoRangAndIsLeftAloneIsNotKeptInTheCall() = three { c, g ->
+        c.phone.e.wanted.value = false
+        wait("C is off") { c.phone.e.online.value == app.relay.core.Online.OFF }
+        a.ring(g, false)
+        wait("B rings") { b.call?.stage == Stage.ASKING }
+        b.calls.answer(false)
+        wait("two talk") { talking(a, b) }
+        b.calls.hangUp()
+        wait("B is gone") { a.free() || a.call?.others?.isEmpty() == true }
+        pass("the call of A ends too", 100) { a.free() }
+    }
+
+    /** Whoever was off while the others talked learns afterwards that there was a call, and whose it was. */
+    @Test fun whoWasOffDuringAGroupCallHearsWhoRang() = three { c, g ->
+        c.phone.e.wanted.value = false
+        wait("C is off") { c.phone.e.online.value == app.relay.core.Online.OFF }
+        a.ring(g, false)
+        wait("B rings") { b.call?.stage == Stage.ASKING }
+        b.calls.answer(false)
+        wait("two talk") { talking(a, b) }
+        repeat(60) { tick(20, 1000) }
+        assertTrue("they still talk", talking(a, b))
+        b.calls.hangUp()
+        wait("over") { b.free() }
+        if (!a.free()) a.calls.hangUp()
+        wait("over for A") { a.free() }
+        tick(400)
+        c.phone.e.wanted.value = true
+        wait("C hears of it", 30) { c.rows().any { it.end == CallEnd.MISSED } }
+        assertEquals("and who rang", a.phone.id, c.rows().first { it.end == CallEnd.MISSED }.caller)
+    }
+
+    /** Somebody comes in and falls silent before a connection was there (an empty battery): when all others have left, they hold nobody in the call. */
+    @Test fun whoNeverConnectsHoldsNobodyInTheCall() = three { c, g ->
+        a.ring(g, false)
+        wait("both ring") { b.call?.stage == Stage.ASKING && c.call?.stage == Stage.ASKING }
+        b.calls.answer(false)
+        wait("two talk") { talking(a, b) }
+        Air.down = true
+        c.calls.answer(false)
+        wait("C is on the way in") { b.call!!.seats.first { it.who == c.phone.id }.place == Place.JOINING }
+        c.phone.e.wanted.value = false
+        wait("C is off") { c.phone.e.online.value == app.relay.core.Online.OFF }
+        a.calls.hangUp()
+        wait("A is gone") { b.call?.seats?.first { it.who == a.phone.id }?.place == Place.GONE || b.free() }
+        pass("the call of B ends", 150) { b.free() }
+    }
+
+    /** Hung up while this phone was still getting ready, and somebody else rung: the late answer to the first call opens no line in the second. */
+    @Test fun aLateAnswerOpensNothingInTheNextCall() = three { c, _ ->
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        a.studio.gate = gate
+        a.ring(b.phone.id, false)
+        wait("B rings") { b.call?.stage == Stage.ASKING }
+        b.calls.answer(false)
+        wait("A has heard the answer") { b.call?.stage == Stage.JOINING }
+        repeat(20) { tick(50) }
+        a.calls.hangUp()
+        a.ring(c.phone.id, false)
+        wait("C rings") { c.call?.stage == Stage.ASKING && a.call?.chat == c.phone.id }
+        gate.complete(Unit)
+        repeat(20) { tick(50) }
+        assertEquals("no line to B in the call with C", 0, a.studio.wires.size)
+        a.calls.hangUp()
+    }
+
+    /** An ordinary call comes in while this phone is still getting ready: on hold means that nothing is heard, also then. */
+    @Test fun onHoldFromTheFirstMomentNobodyIsHeard() {
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        a.studio.gate = gate
+        a.ring(b.phone.id, false)
+        wait("it calls") { a.call != null }
+        a.calls.hold(true)
+        gate.complete(Unit)
+        repeat(20) { tick(50) }
+        assertFalse("the microphone rests", a.studio.mic)
+        a.calls.hold(false)
+        assertTrue("and is there again", a.studio.mic)
+        a.calls.hangUp()
+    }
+
+    /** The first call after the start of the app needs a moment until sound and camera are there: whoever touches a button before that ends nothing. */
+    @Test fun aButtonTouchedBeforeTheCallIsReadyBreaksNothing() {
+        val s = app.relay.calls.RtcStudio(a.graph.app)
+        s.mic(false); s.sound(false); s.thrift(true)
+        assertTrue("nothing to switch off yet", s.camera(false, true))
+        assertTrue("it begins with the call", s.camera(true, true))
+        assertTrue(s.screen(null) {})
+        s.close()
+    }
+
+    /** Another app has the camera when a video call begins: it goes on without a picture, and both sides know. */
+    @Test fun aCameraThatIsTakenFromTheStartIsSaid() {
+        for ((one, two) in listOf(a to b, b to a)) {
+            one.studio.hasCamera = false
+            a.ring(b.phone.id, true)
+            wait("ringing") { b.call?.stage == Stage.ASKING }
+            b.calls.answer(true)
+            wait("both hear each other") { a.call?.stage == Stage.ON && b.call?.stage == Stage.ON }
+            assertFalse(one.call!!.camera)
+            assertEquals("The camera is in use by another app", one.call!!.note)
+            wait("the other one waits for no picture") { !two.call!!.seats[0].camera }
+            one.studio.hasCamera = true
+            a.calls.hangUp()
+            wait("over") { a.free() && b.free() }
+            a.calls.close(); b.calls.close()
+        }
+    }
+
+    /** One of two phones is busy with an ordinary call and rings softly; declined there, the other one notes "declined" and not that somebody answered. */
+    @Test fun declinedOnABusyPhoneIsDeclinedOnTheOther() = second(b) { n ->
+        b.graph.outside.sim = true
+        a.ring(b.phone.id, false)
+        wait("both phones ring") { b.call?.stage == Stage.ASKING && n.call?.stage == Stage.ASKING }
+        b.calls.decline()
+        wait("both are silent") { b.free() && n.free() }
+        wait("noted") { n.rows().isNotEmpty() }
+        assertEquals(CallEnd.DECLINED, n.rows().single().end)
+    }
 }
