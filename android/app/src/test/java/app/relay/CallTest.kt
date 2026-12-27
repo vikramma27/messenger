@@ -1827,7 +1827,7 @@ class CallTest {
     /** The other phone says after a long while that pictures go again: that alone turns no camera on, the person does. After a short while it comes back as it went. */
     @Test fun theWordOfTheOtherStartsNoCameraAfterALongWhile() {
         connect(video = true); a.calls.watched = true
-        fun says(words: String) = work { b.phone.e.express(listOf(a.phone.id), app.relay.core.CallSignal(a.call!!.id, "filmless", video = true, sdp = words, camera = true, can = Calls.CAN)) }
+        fun says(words: String) = work { b.phone.e.express(listOf(a.phone.id), app.relay.core.CallSignal(a.call!!.id, "filmless", video = true, sdp = words, camera = true, can = app.relay.calls.Calls.CAN)) }
         says("voices"); wait("the camera rests") { !a.studio.camera && a.call!!.filmed }
         says(""); wait("a moment later it goes on") { a.studio.camera && a.call!!.camera }
         says("voices"); wait("it rests again") { !a.studio.camera && a.call!!.filmed }
