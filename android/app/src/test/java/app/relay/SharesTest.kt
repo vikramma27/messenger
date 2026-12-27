@@ -6,6 +6,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onFirst
@@ -103,7 +104,7 @@ class SharesTest : FilmBench() {
     }
     @Test fun aGroupThatIsMadeLateDoesNotTakeThePageThatCameMeanwhile() {
         ready(); rule.runOnUiThread { rule.activity.nav!!.go(app.relay.ui.Page.NewGroup()) }
-        waits("the page of a new group") { there("New group") }; frames(500); rule.onNode(hasSetTextAction()).performTextReplacement("Weekend"); frames(64)
+        waits("the page of a new group") { there("New group") }; frames(500); rule.onNode(hasSetTextAction() and hasContentDescription("Name")).performTextReplacement("Weekend"); frames(64) // by its name: the page before it may still be sliding away
         waits("the people are there") { rule.onAllNodes(hasText("Contact") and hasClickAction()).fetchSemanticsNodes(false).isNotEmpty() }; row.performSemanticsAction(SemanticsActions.OnClick); frames(64)
         meanwhile({ rule.onNode(hasText("Create") and hasClickAction()).performClick() }) { rule.work { e.tx { chats() }.any { it.title == "Weekend" } } }
     }
