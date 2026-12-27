@@ -36,13 +36,14 @@ Tests: `PhotoWeightTest` (size and kind), `GalleryTest` (choosing), `CopiesTest`
 |---|---|---|---|
 | First time | our own words, then Android's question | right | `ourOwnWordsComeBeforeAndroidsQuestion` |
 | Refused, to us or to Android | Android's window at once, now and later; the way back is in Settings, Storage and data | right | `whoSaysNoGetsAndroidsWindowNowAndLater` |
+| Refused, on Android 9 | the window for documents opens, as it did in 1.1.0. On the virtual phone it said "No items", and its side list had "Recent" and "Downloads" but no "Images", though Android's own list of pictures knew all 151, none older than 16 days. The cause is not found; the way back in Settings stays | right | step `photos:gallery`, Android 9. PHONE: whether a real phone with Android 9 or older offers its pictures there |
 | Only some photos (Android 14 and later) | a line says so, "Choose more" opens Android's choice | right | `onlySomePhotosWithAWayToMore` |
 | The right is taken away while the app is closed | asked again in our words | right | `aRightThatWasTakenAwayIsAskedForAgain` |
 | A picture taken while the gallery is open | appears by itself, the choice stays | right | `aNewPictureAppearsByItselfAndADeletedOneGoes` |
 | A chosen picture is deleted elsewhere | leaves the choice, the numbers close up | right | `aNewPictureAppearsByItselfAndADeletedOneGoes` |
 | More than twenty | the twenty-first is refused in words | right | `theTwentyFirstIsRefusedInWords` |
 | Ten thousand pictures | the first three hundred are shown at once, small pictures only for what is seen | right | `tenThousandPicturesAreNotTenThousandLoads`; step `photos:gallery` |
-| A finger flings through ten thousand pictures | on a virtual phone without a graphics chip somewhat behind Android's own list of settings, within the limit of 10 points. Two runs: 96.6 and 98.0 of 100 frames late against 91.3 and 88.5; the middle one 85 and 109 ms against 89 and 93 | right | step `photos:gallery`, Android 16. PHONE: whether it is smooth on a real phone is not shown by this |
+| A finger flings through very many pictures | on virtual phones without a graphics chip behind Android's own list of settings, within the limit of 10 points of late frames. Android 16, ten thousand, two runs: 96.6 and 98.0 of 100 late against 91.3 and 88.5, the middle frame 85 and 109 ms against 89 and 93. Android 9, 150 pictures, two runs: 99.6 and 100 against 96.0 and 97.0, the middle frame 101 and 150 ms against 73 and 89 | right | step `photos:gallery`. PHONE: whether it is smooth on a real phone is not shown by this |
 | A file the phone lists and cannot open | a sign instead of the picture; the send page says it goes as a file | right | `aFileThatIsNoPictureGoesAsAFile` |
 | The phone has no pictures | says so; with a camera the tile alone | right | `aPhoneWithoutPicturesOffersTheCamera` |
 | A number twice in the address book, from two accounts | stands there once | right | `oneNumberOfTheAddressBookIsChosenInTheApp` |
