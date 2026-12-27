@@ -1,5 +1,6 @@
 package app.relay.work
 
+import android.app.ActivityManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -421,11 +422,10 @@ class Notifier(private val graph: Graph) {
         val style = NotificationCompat.MessagingStyle(me).setConversationTitle(title.takeIf { group }).setGroupConversation(group)
         for ((m, c, file) in list) {
             val p = Person.Builder().setName(c?.shown ?: "Contact").setKey(m.sender).setIcon(face(e, c?.avatar, m.sender)).build()
-            val line = NotificationCompat.MessagingStyle.Message(if (level == Preview.ALL) words(m, file) else "New message", m.at, p)
+            val said = if (level == Preview.ALL) words(m, file) else "New message"
             val shot = if (level == Preview.ALL && !m.deleted && file != null) picture(e, file) else null
-            shot?.let { line.setData("image/jpeg", it) }
-            style.addMessage(line)
-            b.line(if (group) c?.shown ?: "Contact" else null, line.text ?: "", looks.dye(m.sender))
+            style.came(app, said, m.at, p, shot)
+            b.line(if (group) c?.shown ?: "Contact" else null, said, looks.dye(m.sender))
             if (m === list.last().first) b.picture(shot?.let { u -> runCatching { decode({ app.contentResolver.openInputStream(u)!! }, 540)?.let { Drawn.photo(app, it) } }.getOrNull() })
         }
         for (answer in answers) { style.addMessage(answer, e.now(), null as Person?); b.line("You", answer, looks.dye(e.me.value?.id.orEmpty())).picture(null) }
@@ -436,6 +436,15 @@ class Notifier(private val graph: Graph) {
             .addRemoteInput(RemoteInput.Builder(REPLY).setLabel("Message").build()).setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY).setAllowGeneratedReplies(false).setShowsUserInterface(false).setAuthenticationRequired(true).build())
         b.addAction(NotificationCompat.Action.Builder(R.drawable.ic_done_all, "Mark as read", action(READ, chat.id, false)).setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ).setShowsUserInterface(false).build())
         return b.build()
+    }
+
+    /**
+     * One message in the conversation that Android draws. Of a message with a picture it shows the picture alone, never the words (MessagingImageMessage):
+     * so the words come first, in a line of their own. A phone with little memory shows words only, there they stand once.
+     */
+    internal fun NotificationCompat.MessagingStyle.came(app: Context, said: String, at: Long, who: Person, shot: Uri?) {
+        addMessage(NotificationCompat.MessagingStyle.Message(said, at, who))
+        if (shot != null && !app.getSystemService(ActivityManager::class.java).isLowRamDevice) addMessage(NotificationCompat.MessagingStyle.Message(said, at, who).setData("image/jpeg", shot))
     }
 
     /** The words of one message in a notification: a voice message says how long it is. */

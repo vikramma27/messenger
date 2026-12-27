@@ -67,9 +67,8 @@ class Show : BroadcastReceiver() {
                 val b = notes.base(messages, title, "").of(dye, f).talk(all.size)
                 all.forEachIndexed { n, (name, said, hue) ->
                     val p = Person.Builder().setName(name ?: title).setKey(name ?: who).setIcon(notes.face(e, null, name ?: who)).build()
-                    val m = NotificationCompat.MessagingStyle.Message(said, e.now() - 1000L * (all.size - n), p)
-                    if (photo && n == all.size - 1) m.setData("image/jpeg", ShareProvider.keep(app, "n-show", "photo.jpg", "image/jpeg") { ByteArrayInputStream(ByteArrayOutputStream().also { shot.compress(Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()) })
-                    style.addMessage(m); b.line(name, said, hue)
+                    val picture = if (photo && n == all.size - 1) ShareProvider.keep(app, "n-show", "photo.jpg", "image/jpeg") { ByteArrayInputStream(ByteArrayOutputStream().also { shot.compress(Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()) } else null
+                    notes.apply { style.came(app, said, e.now() - 1000L * (all.size - n), p, picture) }; b.line(name, said, hue)
                 }
                 if (photo) b.picture(Drawn.photo(app, shot))
                 b.setCategory(NotificationCompat.CATEGORY_MESSAGE).setStyle(style)

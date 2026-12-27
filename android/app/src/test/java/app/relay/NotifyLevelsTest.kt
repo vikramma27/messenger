@@ -6,6 +6,9 @@ import android.app.RemoteInput
 import android.content.Intent
 import android.graphics.Bitmap
 import android.os.Bundle
+import android.view.View
+import android.widget.RemoteViews
+import android.widget.TextView
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
@@ -41,6 +44,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
 
 /**
  * What notifications give away, kind by kind, at every level of "Who and what / Who / Nothing", for a chat that is hidden
@@ -295,23 +299,53 @@ class NotifyLevelsTest {
         fun lines() = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(shown(b.id)!!)!!.messages
         arrive("photo", FileRow(message = "", kind = FileKind.IMAGE, mime = "image/jpeg", size = 900, key = "k", thumb = small))
         waitFor("the photo") { shown(b.id) != null }
-        val photo = lines().single()
+        val (said, photo) = lines()
+        assertEquals("Android shows no words beside a picture, so they stand before it", listOf("Photo", null), listOf(said.text.toString(), said.dataUri))
         assertEquals("Photo", photo.text.toString())
         assertNotNull("a small picture of the photo", photo.dataUri)
 
         arrive("once", FileRow(message = "", kind = FileKind.IMAGE, mime = "image/jpeg", size = 900, key = "k", thumb = small, once = true))
-        waitFor("the photo to be seen once") { shown(b.id)?.let { lines().size == 2 } == true }
+        waitFor("the photo to be seen once") { shown(b.id)?.let { lines().size == 3 } == true }
         assertNull("never a picture of what is seen once", lines().last().dataUri)
 
         arrive("voice", FileRow(message = "", kind = FileKind.VOICE, mime = "audio/ogg", size = 900, key = "k", millis = 12_400))
-        waitFor("the voice message") { shown(b.id)?.let { lines().size == 3 } == true }
+        waitFor("the voice message") { shown(b.id)?.let { lines().size == 4 } == true }
         assertEquals("Voice message (0:12)", lines().last().text.toString())
 
         // nothing of the picture when notifications may not show what
         rule.work { e.save { it.copy(preview = Preview.NAME) } }
         arrive("photo2", FileRow(message = "", kind = FileKind.IMAGE, mime = "image/jpeg", size = 900, key = "k", thumb = small))
-        waitFor("the second photo") { shown(b.id)?.let { lines().size == 4 } == true }
-        assertTrue(lines().all { it.dataUri == null && it.text.toString() == "New message" })
+        waitFor("the second photo, without a picture") { shown(b.id)?.let { lines().size == 4 } == true && lines().all { it.dataUri == null && it.text.toString() == "New message" } }
+    }
+
+    /** Somebody who cannot see the picture still learns what came: in the small note, in the large one and in the one that comes down, in what Android builds of them, in the words of the chat list. */
+    @Config(sdk = [30, 31, 36]) @Test fun whatCameIsSaidInWords() {
+        val small = java.io.ByteArrayOutputStream().also { Bitmap.createBitmap(64, 48, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.JPEG, 80, it) }.toByteArray()
+        fun file(kind: Int, once: Boolean = false, millis: Long = 0, thumb: ByteArray? = small) = FileRow(message = "", kind = kind, mime = "x/y", size = 900, name = "plan.pdf", key = "k", thumb = thumb, once = once, millis = millis)
+        val came = listOf(
+            Triple("one photo", "Photo", listOf("" to file(FileKind.IMAGE))),
+            Triple("three photos", "Photo", List(3) { "" to file(FileKind.IMAGE) }),
+            Triple("a photo with words", "Look at this", listOf("Look at this" to file(FileKind.IMAGE))),
+            Triple("a video", "Video", listOf("" to file(FileKind.VIDEO, millis = 9_000))),
+            Triple("a voice message", "Voice message (0:12)", listOf("" to file(FileKind.VOICE, millis = 12_400, thumb = null))),
+            Triple("a file", "Document", listOf("" to file(FileKind.FILE, thumb = null))),
+            Triple("a photo to be seen once", "Photo", listOf("" to file(FileKind.IMAGE, once = true, thumb = null))))
+        fun RemoteViews.seen(): List<String> = open(app).let { top ->
+            top.measure(View.MeasureSpec.makeMeasureSpec((380 * app.resources.displayMetrics.density).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED); top.layout(0, 0, top.measuredWidth, top.measuredHeight)
+            top.all().filterIsInstance<TextView>().filter { it.width > 0 && it.height > 0 }.map { it.text.toString() }
+        }
+        for ((what, words, all) in came) {
+            val rows = all.mapIndexed { i, (body, f) -> Message(guid = "$what $i", chat = b.id, sender = b.id, mine = false, at = e.now(), body = body, read = false) to f }
+            rule.work { e.tx { rows.forEach { (m, f) -> add(m); add(f.copy(message = m.guid)) } } }
+            rows.forEach { (m, _) -> e.events.tryEmit(Event.Incoming(m, false)) }
+            waitFor(what) { shown(b.id)?.number == all.size }
+            val n = shown(b.id)!!; val build = Notification.Builder.recoverBuilder(app, n)
+            for ((size, v) in listOf("small" to build.createContentView(), "large" to build.createBigContentView(), "coming down" to build.createHeadsUpContentView())) {
+                val seen = v.seen()
+                assertTrue("$what, $size, Android ${android.os.Build.VERSION.SDK_INT}: $seen", seen.any { it == words })
+            }
+            rule.work { e.chats.read(b.id) }; waitFor("$what is read") { shown(b.id) == null }
+        }
     }
 
     @Test fun editedDeletedAnsweredAndAfterARestart() {
