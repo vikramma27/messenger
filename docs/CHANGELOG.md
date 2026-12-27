@@ -23,10 +23,14 @@ Large files: up to 2 GB go straight from phone to phone, encrypted like every fi
 Sounds, passing on, saving: the sounds of the phone, the apps something can be passed on to, and the place where a file is saved are chosen in our own windows. Android's own come only for what Android hands out itself.
 
 Large files on a weak line: only what really went counts towards the limit of a day, so a line that breaks again and again still brings the file; a line that fell silent is left after a few seconds instead of a minute.
+
 Questions on a phone that lies down, or with large letters: the cloth is wider, the title goes with the words, and what goes on below fades out instead of being cut.
+
 Calls on a weak line: the voice goes first. The picture gets smaller in steps, rests, and comes back when the line is good again; both sides read why there is none. "Video only on Wi-Fi" (off as delivered) keeps calls on mobile data to voices.
 
 Repaired: a call that sometimes did not connect, because an address found late was never told to the other phone; a call that ended when a second phone of the same person was idle; whoever leaves the call of a group and calls again at once comes back into the same call.
+
+Repaired: an answer to a photo or video to be seen once carried its small picture along, and there it stayed. None is made any more, and those kept so far are taken away.
 
 Calls of two: when no direct way exists, a relay passes the encrypted call on. Two free ones, no card; the service hands out short-lived access.
 

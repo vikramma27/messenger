@@ -46,6 +46,7 @@ Verdicts: RIGHT, WRONG (repaired unless said), BETTER (a better way exists), OPE
 | "Free up space" and a file in My notes, with one phone only | the only copy was deleted, although the words say that a tap brings it back (core Media.kt free) | WRONG | it stays until another phone of one's own has it; `EngineEdgesTest.aFileInMyNotesIsNotFreedWhileItIsNowhereElse` |
 | A photo to be seen once is looked at on one of two phones of the same person | the other phone was told without the name of the chat, took no notice, and showed it once more (core Media.kt lookOnce) | WRONG | it is told with the chat and lets go of its copy; `EngineEdgesTest.aPhotoToBeSeenOnceIsSeenOnceOnAllPhonesTogether` |
 | A photo to be seen once is still loading here while it is opened on another phone | the loading wrote the old row back, and it could be opened again (core Media.kt load) | WRONG | the row is read again before it is written; `EngineEdgesTest.aPhotoToBeSeenOnceIsNotReadableAgainOnTheOtherPhone` |
+| Somebody answers a photo to be seen once | its small picture (64 dots) went along in the quote and stayed in both chats, also after the look; so in 1.1.0 | WRONG | no small picture is made of it, none is taken from an older app, and what 1.1.0 kept is taken away with the update (`ChatEdgesTest.aPhotoToBeSeenOnceLeavesNoSmallPictureAnywhere`, `whatAnOlderAppSendsAlongOfAPhotoToBeSeenOnceIsLeftOut`, `whatWasKeptOfPhotosToBeSeenOnceIsTakenAwayWithTheUpdate`) |
 
 ## Sharing in and out (MainActivity.kt, work/ShareProvider.kt)
 

@@ -71,7 +71,7 @@ def ring(kind):
     a = A(); main().both(lambda n: [sh(f'pm grant {a} android.permission.{r}', ok=False) for r in ('RECORD_AUDIO', 'CAMERA')])
     # The microphone of a virtual phone hands out silence when the computer is busy: each voice is laid in right behind it, see Rtc.kt. All the rest of its way is real.
     if not QUIET: main().both(lambda n: sh(f'setprop log.tag.voice{TONES[n]} DEBUG'))
-    on(2); e2e.home(a); on(1); sh('logcat -c'); e2e.home(a); tap('Contact', exact=True); time.sleep(1.5); tap(kind); on(2); end = time.time() + 40; t = None
+    on(2); e2e.home(a); on(1); sh('logcat -c'); e2e.home(a); tap('Contact', exact=True); time.sleep(1.5); tap(kind); kind == 'Video call' and (time.sleep(2), main().spots()); on(2); end = time.time() + 40; t = None
     while time.time() < end:
         n = nodes(); k = next((x for x in n if x[0] == 'Accept'), None)
         if k: b = k[3]; sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); t = time.time(); time.sleep(.5)
@@ -80,12 +80,13 @@ def ring(kind):
     raise AssertionError(f'nothing to answer with: {words()[:30]}')
 def calling(): return 'CallService' in sh(f'dumpsys activity services {A()}', ok=False)
 def hang():
-    """Over a picture the buttons go by themselves, so a touch can come too late: it counts when the call is over."""
+    """Over a running picture the buttons step aside faster than a screen is read: they are called back and End is touched in one go, where it stood while it rang. It counts when the call is over."""
     on(1); w, h = map(int, sh('wm size').split()[-1].split('x')); assert calling(), 'no call is running'
     for _ in range(8):
         n = find('End', exact=True) or find('End the call', exact=True)
-        if not n: sh(f'input tap {w // 2} {h // 2}'); time.sleep(.4); continue
-        b = n[3]; sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(3)
+        if n: b = n[3]; sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}')
+        else: sh(f'input tap {w // 2} {h // 2}' + ('; sleep 0.7; input tap %d %d' % main().SPOT['End'] if main().SPOT else ''))
+        time.sleep(3)
         if not calling(): return
     raise AssertionError(f'the call does not end: {words()[:30]}')
 def smooth(name):
