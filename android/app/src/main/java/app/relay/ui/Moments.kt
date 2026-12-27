@@ -35,6 +35,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -243,7 +244,7 @@ internal fun Modifier.laced(dye: Dye, pull: () -> Float): Modifier {
 }
 
 @Composable
-private fun rememberCurtain(dye: Dye): Drapery { val light = rememberDaylight(); return remember(dye, light) { Drapery(dye, light, ImageBitmap(4, 4)) } }
+private fun rememberCurtain(dye: Dye): Drapery { val light = rememberDaylight(); val night = (LocalPaper.current ?: Ui.c).dark; return remember(dye, light, night) { Drapery(dye, light, ImageBitmap(4, 4), night) } }
 
 private fun DrawScope.curtain(c: Drapery, left: Float, right: Float, sway: Float) = clipRect(left, 0f, right, size.height) {
     with(c) { draw(Hang(this@curtain.size.height + 60.dp.toPx(), 0f, this@curtain.size.width, 0f, sway, 0f, 0f, whole = true)) }
@@ -273,14 +274,21 @@ private fun DrawScope.lace(dye: Dye, cut: Float, pull: Float) {
 @Composable
 internal fun Parting(dye: Dye, onDone: () -> Unit) {
     val still = Ui.still; val cloth = rememberCurtain(dye); val u = remember { Animatable(0f) }
+    val night = (LocalPaper.current ?: Ui.c).dark; val light = remember(dye) { lightOf(dye) }
     LaunchedEffect(Unit) { if (!still) u.animateTo(1f, tween(PARTED, easing = LinearEasing)); onDone() }
     if (still) return
     Canvas(Modifier.fillMaxSize().clearAndSetSemantics { }) {
         val v = u.value; val cut = part(v, 0f, 0.42f); val g = part(v, 0.26f, 1f); val fall = g * g * (1.6f - 0.6f * g)
-        for (s in listOf(-1f, 1f)) withTransform({
+        fun fallen(s: Float, what: DrawScope.() -> Unit) = withTransform({
             translate(s * size.width * 0.62f * fall, size.height * 0.30f * fall * fall); rotate(-s * 15f * fall, Offset(if (s < 0) 0f else size.width, 0f))
-        }) {
-            if (g > 0f) for (k in 1..6) { val x = size.width / 2 - s * k * 4.dp.toPx(); drawLine(Color.Black.copy(alpha = 0.05f), Offset(x, 0f), Offset(x, size.height), 9.dp.toPx()) } // its shadow on the light of the inside
+        }, what)
+        // On a dark page the open edges throw the light of their dye, as a hem does; both before the cloths, so that neither lights the other.
+        if (night && g > 0f) for (s in listOf(-1f, 1f)) fallen(s) {
+            val m = size.width / 2; val far = GLOW_FAR.toPx()
+            drawRect(Brush.horizontalGradient(*light, startX = m, endX = m - s * far), Offset(if (s < 0) m else m - far, 0f), Size(far, size.height))
+        }
+        for (s in listOf(-1f, 1f)) fallen(s) {
+            if (!night && g > 0f) for (k in 1..6) { val x = size.width / 2 - s * k * 4.dp.toPx(); drawLine(Color.Black.copy(alpha = 0.05f), Offset(x, 0f), Offset(x, size.height), 9.dp.toPx()) } // its shadow on the light of the inside
             if (s < 0) curtain(cloth, 0f, size.width / 2, -18.dp.toPx() * fall) else curtain(cloth, size.width / 2, size.width, 18.dp.toPx() * fall)
         }
         if (cut < 1f) lace(dye, cut, 0f)

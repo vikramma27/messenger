@@ -31,9 +31,10 @@ import kotlin.math.sin
 
 // ---- the spindle and the loose ends: what the threads of the chats do where no chat is
 //
-// On the assistant's page the threads of the person's own chats run in from the side, through an eye, and leave it as one twisted
-// cord: many conversations become one answer. Under a short list of chats the same threads run on through the empty page, twist
-// together, make one loop, and end at the pencil: from there a new one begins.
+// On the assistant's page the threads of the person's own chats run in from the right, through an eye, and leave it as one twisted
+// cord: many conversations become one answer. While there is a talk the cord bends down and runs on beside the answers (Spun.kt).
+// Under a short list of chats the same threads run on through the empty page, twist together, make one loop, and end at the pencil:
+// from there a new one begins.
 
 private fun turn(a: Float, b: Float, u: Float) = a + (b - a) * u
 private fun smooth(u: Float) = u.coerceIn(0f, 1f).let { it * it * (3 - 2 * it) }
@@ -47,10 +48,10 @@ private fun DrawScope.threads(all: List<Pair<Path, Color>>, share: Float, wide: 
 
 /**
  * [dyes]: the colours of the chats whose threads run in. [spinning]: the assistant works; the threads run through and the cord turns.
- * [share]: how much of the model is here, shown on the eye; null when nothing is on its way.
+ * [share]: how much of the model is here, shown on the eye; null when nothing is on its way. [bend]: 0, the cord runs out at the left side; 1, it goes down at [foot].
  */
 @Composable
-internal fun Spindle(dyes: List<Color>, spinning: Boolean, share: Float?, modifier: Modifier = Modifier) {
+internal fun Spindle(dyes: List<Color>, spinning: Boolean, share: Float?, modifier: Modifier = Modifier, foot: androidx.compose.ui.unit.Dp = 26.dp, bend: () -> Float = { 0f }) {
     val c = Ui.c
     val still = Ui.still
     var seen by rememberSaveable { mutableStateOf(false) }
@@ -64,16 +65,22 @@ internal fun Spindle(dyes: List<Color>, spinning: Boolean, share: Float?, modifi
     }
     Spacer(modifier.drawWithCache {
         val w = size.width; val h = size.height; val n = dyes.size
-        val eye = Offset(w * 0.6f, h * 0.48f); val r = minOf(h * 0.24f, 27.dp.toPx())
+        val eye = Offset(w * 0.4f, h * 0.48f); val r = minOf(h * 0.24f, 27.dp.toPx())
         val ys = List(n) { i -> h * if (n == 1) 0.5f else turn(0.06f, 0.94f, i / (n - 1f)) }
         // The way of each thread from the edge to the eye, as a curve that can also be asked for a point.
-        fun way(i: Int): List<Offset> { val y = ys[i]; val e = eye + Offset(0f, (i - (n - 1) / 2f) * 2.2.dp.toPx()); return listOf(Offset(-10.dp.toPx(), y), Offset(w * 0.24f, y), Offset(eye.x - w * 0.22f, turn(eye.y, y, 0.12f)), e) }
+        fun way(i: Int): List<Offset> { val y = ys[i]; val e = eye + Offset(0f, (i - (n - 1) / 2f) * 2.2.dp.toPx()); return listOf(Offset(w + 10.dp.toPx(), y), Offset(w * 0.76f, y), Offset(eye.x + w * 0.22f, turn(eye.y, y, 0.12f)), e) }
         val ways = List(n, ::way)
         fun at(p: List<Offset>, u: Float): Offset { val v = 1 - u; return p[0] * (v * v * v) + p[1] * (3 * v * v * u) + p[2] * (3 * v * u * u) + p[3] * (u * u * u) }
         val lines = ways.mapIndexed { i, p -> Path().apply { moveTo(p[0].x, p[0].y); cubicTo(p[1].x, p[1].y, p[2].x, p[2].y, p[3].x, p[3].y) } to dyes[i] }
-        val out = w + 12.dp.toPx() - eye.x; val steps = 56; val wide = 3.dp.toPx(); val ring = 4.5.dp.toPx()
+        val out = eye.x + 12.dp.toPx(); val low = foot.toPx()
+        /** The middle of the cord behind the eye: out at the side, or, with [b], in a bend down to the answers. */
+        fun middle(u: Float, b: Float): Offset {
+            val side = Offset(eye.x - out * u, eye.y + h * 0.16f * smooth(u) + sin(u * 3.1f) * 3.dp.toPx())
+            return if (b <= 0f) side else side + (at(listOf(eye, Offset(turn(eye.x, low, 0.6f), eye.y + h * 0.1f), Offset(low, eye.y), Offset(low, h + 1f)), u) - side) * b
+        }
+        val steps = 56; val wide = 3.dp.toPx(); val ring = 4.5.dp.toPx()
         onDrawBehind {
-            val t = run.value; val d = drawn.value
+            val t = run.value; val d = drawn.value; val b = bend()
             threads(lines, (d / 0.6f).coerceAtMost(1f), wide)
             // Little knots travel with the threads while it works.
             if (spinning) ways.forEachIndexed { i, p -> for (k in 0..1) { val u = (t * 0.42f + i * 0.37f + k * 0.5f) % 1f; knot(at(p, u), dyes[i], c.bg, 2.8.dp.toPx() * minOf(1f, 6 * (1 - u)), ring = 1.5.dp.toPx()) } }
@@ -83,7 +90,8 @@ internal fun Spindle(dyes: List<Color>, spinning: Boolean, share: Float?, modifi
                 val from = 2 * PI.toFloat() * i / n
                 fun strand(k: Int): Pair<Offset, Float> {
                     val u = k / steps.toFloat(); val a = from + u * 26f - t * 5f; val grip = smooth(u * 5f)
-                    return Offset(eye.x + out * u, eye.y + h * 0.16f * smooth(u) + sin(u * 3.1f) * 3.dp.toPx() + sin(a) * 4.6.dp.toPx() * grip) to cos(a)
+                    val on = middle(u + 0.01f, b) - middle(u - 0.01f, b); val l = on.getDistance().coerceAtLeast(0.01f)
+                    return middle(u, b) + Offset(-on.y / l, on.x / l) * (sin(a) * 4.6.dp.toPx() * grip * (1f - b * smooth((u - 0.6f) / 0.4f))) to cos(a) // at its foot it is as slim as the thread that runs on
                 }
                 var was = strand(0)
                 for (k in 1..(steps * gone).toInt()) { val now = strand(k); if ((now.second >= 0f) == front) drawLine(if (front) dyes[i] else dyes[i].copy(alpha = 0.55f), was.first, now.first, wide * 1.15f, StrokeCap.Round); was = now }
