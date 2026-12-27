@@ -142,6 +142,27 @@ class CallLooksTest {
         rule.waitUntil(10_000) { rule.waitForIdle(); app.graph.calls.now.value?.stage.let { it == null || it == Stage.OVER } }
     }
 
+    /**
+     * Answered from a notification, the app wakes in the background and the page of the call is the first thing the graphics chip has to learn. With
+     * everything in one picture a weak phone answered no touch for seven seconds, and Android ended the app and the call with it.
+     */
+    @Test fun thePageOfACallStandsBeforeItsCordsAreDrawn() {
+        fun there(tag: String) = rule.onAllNodes(androidx.compose.ui.test.hasTestTag(tag), useUnmergedTree = true).fetchSemanticsNodes(false).isNotEmpty()
+        for (stage in listOf(Stage.JOINING, Stage.ASKING)) {
+            val c = call(stage)
+            rule.mainClock.autoAdvance = false
+            show(Theme.LIGHT) { CallScreen(c, false, false, {}, {}) }
+            assertTrue("the name and the buttons stand at once ($stage): ${rule.words()}", "Host" in rule.words() && (if (stage == Stage.ASKING) "Decline" else "End") in rule.words())
+            assertFalse("the cords are in the first picture ($stage)", there("call-cords")); assertFalse("the face is in the first picture ($stage)", there("call-face"))
+            repeat(10) { rule.mainClock.advanceTimeByFrame(); rule.waitForIdle() }
+            assertTrue("the whole page after ten pictures ($stage)", there("call-cords") && there("call-face"))
+            c.stage = Stage.ON; c.seats[0].place = Place.ON
+            repeat(2) { rule.mainClock.advanceTimeByFrame(); rule.waitForIdle() }
+            assertTrue("what stood there stays when they talk ($stage)", there("call-cords") && there("call-face"))
+            rule.mainClock.autoAdvance = true
+        }
+    }
+
     @Test fun aHiddenChatsCallOverALockedPhone() {
         rule.work { app.graph.code.set("2580"); e.chats.change(b.id) { it.copy(locked = true) } }
         val c = call()
