@@ -16,6 +16,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import app.relay.core.Theme
@@ -174,7 +175,7 @@ class OnboardingLooksTest {
         shown = named
         rule.setContent { Stage(true) }; rule.waitForIdle(); shot("still", "mark-whole-$name")
         val d = rule.density.density; val page = rule.onRoot().fetchSemanticsNode().size
-        rule.onNode(hasText("Handle") and hasSetTextAction()).performClick(); rule.waitForIdle(); shot("still", "mark-whole-$name-typing")
+        rule.onAllNodes(hasSetTextAction() and hasText("local_user", substring = true)).onLast().performClick(); rule.waitForIdle(); shot("still", "mark-whole-$name-typing")
         for (w in listOf("Make your mark", "Continue")) {
             val n = rule.onNode(hasText(w)).fetchSemanticsNode()
             assertTrue("$name: $w is whole, ${n.boundsInRoot} of ${n.size}", n.boundsInRoot.height >= n.size.height - 1 && n.boundsInRoot.bottom <= page.height)
