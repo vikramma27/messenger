@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
@@ -25,6 +26,8 @@ import app.relay.calls.Call
 import app.relay.calls.CallActivity
 import app.relay.calls.CallScreen
 import app.relay.calls.LocalFilm
+import app.relay.calls.ON_WIFI
+import app.relay.calls.unseenWords
 import app.relay.calls.Place
 import app.relay.calls.QUICK
 import app.relay.calls.Seat
@@ -138,6 +141,18 @@ class CallWordsTest {
         rule.onAllNodes(isRoot()).onFirst().performTouchInput { click(center) }
         rule.tap("Write to Contact"); rule.see(t)
         assertTrue(stays("Yes") >= 6_000 && stays("a".repeat(5_000)) <= 25_000)
+    }
+
+    /** Seen on two phones: the picture of this one rested on a weak line, and the words about it stood on buttons that had stepped aside. */
+    @Test fun somethingNewAboutTheCallBringsTheButtonsBack() {
+        val c = call(); show(c)
+        rule.see("End"); rule.mainClock.advanceTimeBy(6_000); rule.waitForIdle(); rule.gone("End")
+        val said = "Weak connection. Contact hears you, but your picture is paused."
+        rule.runOnUiThread { c.note = said }
+        rule.see(said); rule.see("End")
+        rule.mainClock.advanceTimeBy(6_000); rule.waitForIdle(); assertTrue("long enough to read: ${rule.words()}", said in rule.words())
+        rule.mainClock.advanceTimeBy(4_000); rule.waitForIdle(); rule.gone(said); rule.gone("End")
+        rule.runOnUiThread { c.note = "" }; rule.mainClock.advanceTimeBy(500); rule.waitForIdle(); rule.gone("End")
     }
 
     /** One's own small picture, pulled down to the buttons, would stand where the words are. */
@@ -310,6 +325,36 @@ class CallWordsTest {
         rule.tap("Write to Contact"); rule.see("Send"); rule.shot("words-$name-write")
         rule.tap("Back to the buttons"); rule.see("End")
     }
+    /** A picture that rests is said on both sides, in one line that is whole, and the call page keeps its buttons. */
+    private fun paused(name: String, scale: Float = 1f) {
+        for ((look, theme) in listOf("light" to Theme.LIGHT, "dark" to Theme.DARK)) {
+            // their line is weak: my camera goes on, their face stands where their picture was
+            val c = call().also { it.seats[0].camera = false; it.seats[0].rests = true }
+            show(c, theme, scale); rule.see("Weak connection, picture paused"); rule.shot("paused-theirs-$name-$look"); good("$name $look theirs")
+            // my line is weak
+            val d = call().also { it.seats[0].unsent = true; it.note = unseenWords(it) }
+            show(d, theme, scale); val said = rule.see("Weak connection. Contact hears you, but your picture is paused.").fetchSemanticsNode().boundsInRoot.top; rule.see("End")
+            clear("own-small", said, name)
+            assertTrue("my own picture says it too", shown("own-paused")); rule.shot("paused-mine-$name-$look"); good("$name $look mine")
+            // both on mobile data: no camera at all
+            val w = call().also { it.camera = false; it.offWifi = true; it.note = ON_WIFI; it.seats[0].camera = false }
+            show(w, theme, scale); rule.see(ON_WIFI); rule.see("End"); rule.shot("paused-wifi-$name-$look"); good("$name $look Wi-Fi")
+            val g = call(group = true, more = 2).also { it.seats[1].camera = false; it.seats[1].rests = true; it.seats[2].unsent = true; it.note = unseenWords(it) }
+            show(g, theme, scale); val note = rule.see("Weak connection. Host hears you, but your picture is paused.").fetchSemanticsNode().boundsInRoot.top; rule.shot("paused-group-$name-$look"); good("$name $look group")
+            for (who in listOf("Host", "You")) rule.onAllNodes(hasText(who), true).fetchSemanticsNodes().let { all -> assertTrue("$who stands whole above the buttons, $name: ${all.map { it.boundsInRoot }}, the notice at $note", all.isNotEmpty() && all.all { it.boundsInRoot.bottom <= note - 20 }) }
+            clear("face-guest0", note, name)
+        }
+    }
+    /** What carries this [tag] is there, and ends above the panel whose first words stand at [note]. */
+    private fun clear(tag: String, note: Float, name: String) = rule.onAllNodes(hasTestTag(tag), true).fetchSemanticsNodes(false).map { it.boundsInRoot }.let { all -> assertTrue("$tag stands whole above the buttons, $name: $all, the notice at $note", all.isNotEmpty() && all.all { it.bottom <= note - 20 }) }
+    private fun good(at: String) = assertEquals(at, emptyList<String>(), rule.stumbles())
+
+    @Config(qualifiers = "w412dp-h892dp-xhdpi") @Test fun aPausedPictureIsSaid() = paused("phone")
+    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun aPausedPictureIsSaidOnTheNarrowestPhone() = paused("narrow")
+    @Config(qualifiers = "w892dp-h412dp-xhdpi") @Test fun aPausedPictureIsSaidLyingDown() = paused("flat")
+    @Config(qualifiers = "w360dp-h780dp-xhdpi") @Test fun aPausedPictureIsSaidInLargeText() = paused("large", 1.6f)
+    @Config(qualifiers = "w840dp-h1000dp-xhdpi") @Test fun aPausedPictureIsSaidOnATablet() = paused("tablet")
+
     @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun onTheNarrowestPhone() = fits("narrow")
     @Config(qualifiers = "w892dp-h412dp-xhdpi") @Test fun lyingDown() = fits("flat")
     @Config(qualifiers = "w360dp-h780dp-xhdpi") @Test fun withLargeText() = fits("large", 1.6f)

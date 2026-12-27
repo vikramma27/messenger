@@ -45,6 +45,30 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
+internal fun virtual(hardware: String) = hardware == "ranchu" || hardware == "goldfish"
+
+/** The voice a test lays in behind the microphone of a virtual phone (setprop log.tag.voice500 DEBUG), in hertz. A real phone never has one, whatever is asked. */
+internal fun pretended(hardware: String, asked: (String) -> Boolean): Int? = if (virtual(hardware)) listOf(500, 820).firstOrNull { asked("voice$it") } else null
+
+/**
+ * Speaks instead of the microphone, in syllables and in turn with the other phone, so that the way of a voice through a call and into a recording can
+ * be measured: the microphone of a virtual phone hands out silence when its computer is busy.
+ */
+internal class Pretended(private val hz: Int, private val clock: () -> Long = System::currentTimeMillis) : JavaAudioDeviceModule.AudioBufferCallback {
+    private var n = 0L
+    override fun onBuffer(buffer: java.nio.ByteBuffer, audioFormat: Int, channelCount: Int, sampleRate: Int, bytesRead: Int, captureTimeNs: Long): Long {
+        if (audioFormat != android.media.AudioFormat.ENCODING_PCM_16BIT) return captureTimeNs
+        val speaks = (clock() + if (hz == 500) 0 else 4_000) % 8_000 < 3_600
+        val out = buffer.duplicate().order(java.nio.ByteOrder.nativeOrder()).apply { clear() }.asShortBuffer()
+        while (out.remaining() >= channelCount) {
+            val t = n++ / sampleRate.toDouble(); val beat = kotlin.math.sin(Math.PI * (t % 0.4) / 0.4)
+            val v: Short = if (speaks) (beat * beat * (0.4 * kotlin.math.sin(2 * Math.PI * hz * t) + 0.12 * kotlin.math.sin(4 * Math.PI * hz * t)) * 32_767).toInt().toShort() else 0
+            repeat(channelCount) { out.put(v) }
+        }
+        return captureTimeNs
+    }
+}
+
 /** Sound and pictures through WebRTC. */
 class RtcStudio(private val app: Context) : Studio {
     private lateinit var factory: PeerConnectionFactory
@@ -85,7 +109,10 @@ class RtcStudio(private val app: Context) : Studio {
         synchronized(Companion) { if (!ready) { PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(app).createInitializationOptions()); ready = true } }
         module = JavaAudioDeviceModule.builder(app).setUseHardwareAcousticEchoCanceler(JavaAudioDeviceModule.isBuiltInAcousticEchoCancelerSupported()).setUseHardwareNoiseSuppressor(JavaAudioDeviceModule.isBuiltInNoiseSuppressorSupported())
             // WebRTC takes only 8000 a second on a virtual phone, and a busy computer then hands out silence. There it gets what real phones have; those keep their own.
-            .apply { if (android.os.Build.HARDWARE == "ranchu" || android.os.Build.HARDWARE == "goldfish") setSampleRate(48_000) }
+            .apply {
+                if (virtual(android.os.Build.HARDWARE)) setSampleRate(48_000)
+                pretended(android.os.Build.HARDWARE) { android.util.Log.isLoggable(it, android.util.Log.DEBUG) }?.let { setAudioBufferCallback(Pretended(it)) }
+            }
             .setAudioRecordErrorCallback(ear).setAudioRecordStateCallback(ear).setAudioTrackErrorCallback(ear)
             .setSamplesReadyCallback { if (it.audioFormat == android.media.AudioFormat.ENCODING_PCM_16BIT) { meter.bytes(it.data, it.sampleRate, it.channelCount); tap(it.data, it.sampleRate, it.channelCount) } }.createAudioDeviceModule()
         ear.module = module
@@ -236,12 +263,16 @@ private class RtcWire(factory: PeerConnectionFactory, voice: AudioTrack, look: V
     private var weak = false
     private var heard: AudioTrack? = null
     private val meter = Meter(on::loud)
+    private val cfg: PeerConnection.RTCConfiguration
+    private var step = WeakLine.FULL
+    /** How many bits a second the picture may take now. */
+    private var most = 0
+    private var lastTold = 0.0
     /** The same sound for a recording; when none runs it is left after one look. */
     private val sound = org.webrtc.AudioTrackSink { x, bits, rate, channels, frames, _ -> if (bits == 16) on.sound(x, minOf(frames * channels * 2, x.capacity()), rate, channels) }
 
     init {
-        val servers = turn?.let { t -> listOf(PeerConnection.IceServer.builder(t.urls).setUsername(t.username).setPassword(t.credential).createIceServer()) }.orEmpty()
-        val cfg = PeerConnection.RTCConfiguration(servers).apply {
+        cfg = PeerConnection.RTCConfiguration(turn?.let { listOf(server(it)) }.orEmpty()).apply {
             sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
             bundlePolicy = PeerConnection.BundlePolicy.MAXBUNDLE
             rtcpMuxPolicy = PeerConnection.RtcpMuxPolicy.REQUIRE
@@ -267,6 +298,10 @@ private class RtcWire(factory: PeerConnectionFactory, voice: AudioTrack, look: V
         pc.addTrack(voice, listOf("talk"))
         pc.addTrack(look, listOf("talk"))
     }
+
+    private fun server(t: Turn) = PeerConnection.IceServer.builder(t.urls).setUsername(t.username).setPassword(t.credential).createIceServer()
+
+    override fun relay(t: Turn) { if (closed) return; cfg.iceServers = cfg.iceServers + server(t); pc.setConfiguration(cfg) }
 
     private suspend fun make(block: (SdpObserver) -> Unit): SessionDescription = suspendCancellableCoroutine { k ->
         block(object : SdpObserver { override fun onCreateSuccess(d: SessionDescription) = k.resume(d); override fun onCreateFailure(s: String?) = k.resumeWithException(IllegalStateException("sdp")); override fun onSetSuccess() = Unit; override fun onSetFailure(s: String?) = Unit })
@@ -317,15 +352,19 @@ private class RtcWire(factory: PeerConnectionFactory, voice: AudioTrack, look: V
 
     override fun fit(px: Int) { if (px == want) return; want = px; share(people, thrift) }
 
+    override fun step(n: Int) { if (n == step) return; step = n; share(people, thrift) }
+
     override fun share(people: Int, thrift: Boolean) {
         this.people = people
         this.thrift = thrift
         if (closed) return
-        val r = fitted(rates(people, thrift), want, if (thrift) 360 else 720)
+        val short = if (thrift) 360 else 720
+        val r = stepped(fitted(rates(people, thrift), want, short), step, short)
+        most = r.video
         pc.senders.forEach { s ->
             val kind = s.track()?.kind() ?: return@forEach
             val p = s.parameters
-            if (kind == MediaStreamTrack.VIDEO_TRACK_KIND) p.encodings.forEach { it.maxBitrateBps = r.video; it.scaleResolutionDownBy = r.scale }
+            if (kind == MediaStreamTrack.VIDEO_TRACK_KIND) p.encodings.forEach { it.active = step < WeakLine.REST; it.maxBitrateBps = r.video; it.scaleResolutionDownBy = r.scale }
             else p.encodings.forEach { it.maxBitrateBps = r.sound }
             runCatching { s.setParameters(p) }
         }
@@ -337,6 +376,7 @@ private class RtcWire(factory: PeerConnectionFactory, voice: AudioTrack, look: V
         val all = r.statsMap.values
         val sound = all.firstOrNull { it.type == "inbound-rtp" && it.members["kind"] == "audio" }?.members
         val t = System.currentTimeMillis()
+        var reach: Reach? = null
         if (t - lastLook > 3_000) {
             val lost = (sound?.get("packetsLost") as? Number)?.toLong() ?: 0
             val got = (sound?.get("packetsReceived") as? Number)?.toLong() ?: 0
@@ -344,13 +384,23 @@ private class RtcWire(factory: PeerConnectionFactory, voice: AudioTrack, look: V
             val dl = lost - lastLost; val dg = got - lastGot
             weak = lastLook > 0 && dl + dg > 0 && dl.toDouble() / (dl + dg) > 0.08 || (delay?.toDouble() ?: 0.0) > 0.6
             lastLost = lost; lastGot = got; lastLook = t
+            reach = measured(all)
             // For measuring on a phone (setprop log.tag.calls DEBUG): how many pictures came and went, and how often they stood still. Nothing about who or what.
             if (Log.isLoggable(COUNTS, Log.DEBUG)) {
                 fun of(type: String, name: String) = (all.firstOrNull { it.type == type && it.members["kind"] == "video" }?.members?.get(name) as? Number)?.toLong() ?: 0
                 Log.d(COUNTS, "frames {\"ms\":$t,\"got\":${of("inbound-rtp", "framesDecoded")},\"sent\":${of("outbound-rtp", "framesEncoded")},\"stood\":${of("inbound-rtp", "freezeCount")}}")
             }
         }
-        return Wire.Health((sound?.get("audioLevel") as? Number)?.toFloat() ?: 0f, weak)
+        return Wire.Health((sound?.get("audioLevel") as? Number)?.toFloat() ?: 0f, weak, reach)
+    }
+
+    /** What the other phone last told of what it got from this one: of the voice when that is news, else of the picture. Null while it told nothing new. */
+    private fun measured(all: Collection<org.webrtc.RTCStats>): Reach? {
+        val told = all.filter { it.type == "remote-inbound-rtp" && it.timestampUs > lastTold && it.members["fractionLost"] is Number }
+        val x = told.firstOrNull { it.members["kind"] == "audio" } ?: told.firstOrNull() ?: return null
+        lastTold = told.maxOf { it.timestampUs }
+        val pair = all.filter { it.type == "candidate-pair" && it.members["nominated"] == true && it.members["state"] == "succeeded" }.mapNotNull { it.members["availableOutgoingBitrate"] as? Number }.maxOfOrNull { it.toDouble() }
+        return Reach((x.members["fractionLost"] as Number).toDouble(), (x.members["roundTripTime"] as? Number)?.toDouble() ?: 0.0, pair?.toInt() ?: 0, most)
     }
 
     override fun close() { if (closed) return; closed = true; onClose(this); runCatching { heard?.removeSink(meter); heard?.removeSink(sound) }; pc.dispose() }

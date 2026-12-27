@@ -165,7 +165,7 @@ class FarPageTest {
         fun step(g: String, n: Straight.Now) { val id = row(g).id; rule.runOnUiThread { e.straight.now.value = e.straight.now.value + (id to n) }; rule.waitForIdle() }
         step(film, Straight.Now(Step.GETS, b.id, 120_000_000, 240_000_000, 900_000)); step(zip, Straight.Now(Step.NO_WAY, b.id)); step(own, Straight.Now(Step.THEIR_ADDRESS, b.id))
         // Lying down, or with very large letters, not all of them are on the screen at once.
-        fun to(words: String) { rule.onAllNodes(hasScrollToNodeAction()).onLast().performScrollToNode(hasText(words, substring = true)); rule.see(words) }
+        fun to(words: String) { rule.holds("\"$words\" is on the page") { runCatching { rule.onAllNodes(hasScrollToNodeAction()).onLast().performScrollToNode(hasText(words, substring = true)) }.isSuccess }; rule.see(words) } // the last message may only just be on its way to the page
         for ((i, w) in listOf("Waits for a yes on the other phone", "50 % · 2 minutes", "No way to the other phone right now").withIndex()) {
             to(w); assertEquals(emptyList<String>(), rule.crooked()); assertEquals(emptyList<String>(), rule.stumbles()); rule.shot("far-$name-$i")
         }

@@ -217,7 +217,8 @@ class Api(val server: ServerRef, private val signIn: suspend (Api) -> String) {
     suspend fun removeDevice(id: Int) { ask<JsonObject>("DELETE", "/v1/devices/$id") }
     suspend fun find(handle: String): Found = get("/v1/handles/$handle")
     suspend fun invite(): NewInvite = ask("POST", "/v1/invites")
-    suspend fun turn(): Turn = get("/v1/turn")
+    /** [reserve]: the small relay for a voice call that finds no other way. */
+    suspend fun turn(reserve: Boolean = false): Turn = get(if (reserve) "/v1/turn?reserve=1" else "/v1/turn")
     /** Where Google can wake this phone; the service checks it with Google first. */
     suspend fun wakeAt(address: String) { ask<JsonObject>("PUT", "/v1/wake", buildJsonObject { put("address", address) }) }
     suspend fun noWake() { ask<JsonObject>("DELETE", "/v1/wake") }

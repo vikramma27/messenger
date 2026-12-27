@@ -1,12 +1,19 @@
 package app.relay
 
 import android.view.WindowManager
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasTestTag
@@ -28,6 +35,7 @@ import androidx.activity.compose.setContent
 import androidx.test.core.app.ApplicationProvider
 import app.relay.calls.Call
 import app.relay.calls.CallActivity
+import app.relay.calls.CallChoices
 import app.relay.calls.CallScreen
 import app.relay.calls.CallStrip
 import app.relay.calls.Place
@@ -53,7 +61,9 @@ import app.relay.ui.Acts
 import app.relay.ui.AppTheme
 import app.relay.ui.LocalActs
 import app.relay.ui.LocalHaptics
+import app.relay.ui.Ui
 import app.relay.ui.gameName
+import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -185,6 +195,26 @@ class CallLooksTest {
             rule.shot("call-games-$look-$name-end")
         }
     }
+    private fun choices(name: String, scale: Float = 1f) {
+        for ((look, theme) in listOf("light" to Theme.LIGHT, "dark" to Theme.DARK)) {
+            show(theme, scale) {
+                val s by e.settings.collectAsState()
+                Column(Modifier.fillMaxSize().background(Ui.c.bg).verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(12.dp)) { CallChoices(s, { change -> app.graph.scope.launch { e.save(change) } }, true) }
+            }
+            rule.onAllNodes(hasText("Video only on Wi-Fi")).onFirst().performScrollTo()
+            rule.shot("call-choices-$name-$look")
+            assertEquals(emptyList<String>(), rule.stumbles())
+            val was = e.settings.value.callWifi
+            rule.tap("Video only on Wi-Fi")
+            rule.work { until("the choice is kept") { e.settings.value.callWifi != was } }
+        }
+    }
+    @Config(qualifiers = "w412dp-h892dp-xhdpi") @Test fun theChoicesAboutCalls() = choices("phone")
+    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun theChoicesAboutCallsOnTheNarrowestPhone() = choices("narrow")
+    @Config(qualifiers = "w892dp-h412dp-xhdpi") @Test fun theChoicesAboutCallsLyingDown() = choices("flat")
+    @Config(qualifiers = "w360dp-h780dp-xhdpi") @Test fun theChoicesAboutCallsInLargeText() = choices("large", 1.6f)
+    @Config(qualifiers = "w840dp-h1000dp-xhdpi") @Test fun theChoicesAboutCallsOnATablet() = choices("tablet")
+
     @Config(qualifiers = "w412dp-h892dp-xhdpi") @Test fun gamesOverACall() = games("phone")
     @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun gamesOverACallOnASmallPhone() = games("small")
 

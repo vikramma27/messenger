@@ -12,6 +12,11 @@ import app.relay.calls.Route
 import app.relay.calls.Saver
 import app.relay.calls.Stage
 import app.relay.calls.UNHEARD
+import app.relay.calls.Reach
+import app.relay.calls.ON_WIFI
+import app.relay.calls.SHARE_ON_WIFI
+import app.relay.calls.VOICES_ONLY
+import app.relay.calls.WeakLine
 import app.relay.calls.callTable
 import app.relay.calls.liveLine
 import app.relay.calls.setTable
@@ -279,6 +284,195 @@ class CallTest {
         wait("noticed") { a.call?.stage == Stage.LOST }
         pass("ended", 60) { a.free() && b.free() }
         wait("everything off") { a.studio.closed && b.studio.closed }
+    }
+
+    /** [two] has a second phone, which is there. */
+    private fun second(two: Side, block: (Side) -> Unit) {
+        val tablet = Phone("Tablet")
+        try {
+            work {
+                val code = two.phone.e.account.openLink()
+                val joining = async { tablet.e.account.link(code) {} }
+                two.phone.e.account.admit(code, two.phone.e.account.awaitNewcomer(code)!!, history = true)
+                joining.await()
+            }
+            wait("the second phone is there") { tablet.e.online.value == app.relay.core.Online.ON }
+            block(Side(tablet))
+        } finally { tablet.close() }
+    }
+
+    /** One person, two phones: both ring, one is answered, the other falls silent and keeps no missed call. The one that was not answered does not end the call either. */
+    @Test fun answeredOnOnePhoneTheOtherStopsRinging() {
+        val (one, two) = if (a.phone.id < b.phone.id) a to b else b to a // the smaller name makes the offer, and the offer reaches both phones of the other
+        second(two) { n ->
+            one.ring(two.phone.id, false)
+            wait("both phones ring") { two.call?.stage == Stage.ASKING && n.call?.stage == Stage.ASKING }
+            n.calls.answer(false)
+            wait("the first phone is silent") { two.free() }
+            wait("the two talk") { one.call?.stage == Stage.ON && n.call?.stage == Stage.ON }
+            repeat(20) { tick(50) }
+            assertTrue("they still talk", one.call?.stage == Stage.ON && n.call?.stage == Stage.ON)
+            assertEquals("one connection, not two", 1, one.call!!.others.size)
+            wait("no missed call where it was not answered") { two.rows().singleOrNull()?.end == CallEnd.ELSEWHERE }
+            n.calls.hangUp()
+            wait("the phone that is in the call ends it") { one.free() && n.free() }
+        }
+    }
+
+    /** Declined on one of two phones: the other falls silent too, and whoever calls is told. */
+    @Test fun declinedOnOnePhoneItRingsOnNeither() = second(b) { n ->
+        a.ring(b.phone.id, false)
+        wait("both phones ring") { b.call?.stage == Stage.ASKING && n.call?.stage == Stage.ASKING }
+        n.calls.decline()
+        wait("whoever calls is told") { a.call?.stage == Stage.OVER && a.call?.note == "Declined" }
+        wait("neither phone rings") { b.free() && n.free() }
+        wait("declined, not missed, where nobody touched it") { b.rows().singleOrNull()?.end == CallEnd.DECLINED }
+    }
+
+    /** Whoever calls hangs up while it rings: both phones of the other fall silent. */
+    @Test fun hungUpWhileItRingsBothPhonesFallSilent() = second(b) { n ->
+        a.ring(b.phone.id, false)
+        wait("both phones ring") { b.call?.stage == Stage.ASKING && n.call?.stage == Stage.ASKING }
+        a.calls.hangUp()
+        wait("neither phone rings") { b.free() && n.free() }
+        for (s in listOf(b, n)) wait("a missed call on each") { s.rows().singleOrNull()?.end == CallEnd.MISSED }
+    }
+
+    /** Rung from one phone and again from the other one: the end that the second one says counts. */
+    @Test fun theEndCountsFromThePhoneThatRangLast() = second(b) { n ->
+        val id = app.relay.core.newId(); val people = listOf(a.phone.id, b.phone.id)
+        work { b.phone.e.express(listOf(a.phone.id), CallSignal(id, "ring", people = people)) }
+        wait("it rings") { a.call?.stage == Stage.ASKING }
+        work { n.phone.e.express(listOf(a.phone.id), CallSignal(id, "again", people = people)); n.phone.e.express(listOf(a.phone.id), CallSignal(id, "hangup")) }
+        wait("it rings no more") { a.free() }
+    }
+
+    /** The phone in the call loses its line and finds it again: when it hangs up afterwards, the call ends. */
+    @Test fun afterALostLineTheEndStillCounts() = second(b) { n ->
+        b.ring(a.phone.id, false)
+        wait("ringing") { a.call?.stage == Stage.ASKING }
+        a.calls.answer(false)
+        wait("the two talk") { talking(a, b) }
+        Air.down = true
+        (a.studio.wires + b.studio.wires).forEach { it.cut() }
+        wait("noticed") { a.call?.stage == Stage.LOST && b.call?.stage == Stage.LOST }
+        Air.down = false
+        pass("back again", 25) { talking(a, b) }
+        b.calls.hangUp()
+        wait("it ends for both") { a.free() && b.free() && n.free() }
+    }
+
+    /** In a group each seat belongs to the phone that sits in it: after a lost line, back on the same phone, or on the other one, that phone can leave; the one left behind ends nothing. */
+    @Test fun everySeatOfAGroupKnowsItsPhone() = three { c, g ->
+        second(c) { n ->
+            fun out() = a.call?.others?.size == 1 && b.call?.others?.size == 1
+            wait("the tablet knows the group") { n.phone.e.dao.chat(g) != null }
+            a.ring(g, false)
+            wait("all ring") { listOf(b, c, n).all { it.call?.stage == Stage.ASKING } }
+            b.calls.answer(false); c.calls.answer(false)
+            wait("all three, and the tablet is silent", 30) { talking(a, b, c) && n.free() }
+            Air.down = true
+            (a.studio.wires + b.studio.wires + c.studio.wires).filter { !it.closed }.forEach { it.cut() }
+            wait("noticed") { listOf(a, b, c).all { s -> s.call!!.seats.any { it.place == Place.LOST } } }
+            Air.down = false
+            pass("back again", 100, 250, 50) { talking(a, b, c) } // three connections over the real service: thirty seconds of the call are six real ones here
+            c.calls.hangUp()
+            wait("C is out") { c.free() && out() }
+            c.ring(g, false)
+            wait("C is back on the same phone", 30) { talking(a, b, c) }
+            c.calls.hangUp()
+            wait("and out again") { c.free() && out() }
+            wait("the tablet sees the call", 30) { n.calls.fresh(g)?.people?.size == 2 }
+            n.ring(g, false)
+            wait("C comes in on the tablet", 30) { talking(a, b, n) }
+            work { c.phone.e.express(listOf(a.phone.id, b.phone.id), CallSignal(a.call!!.id, "hangup"), g) }
+            repeat(20) { tick(50) }
+            assertTrue("the phone left behind ends nothing", talking(a, b, n))
+            n.calls.hangUp()
+            wait("the tablet does") { n.free() && out() }
+        }
+    }
+
+    /** Addresses are found in bursts: one that is found while the last ones are just being sent goes out after them, and does not wait for a next one that may never come. */
+    @Test fun anAddressFoundWhileOthersAreSentIsToldToo() {
+        a.ring(b.phone.id, false)
+        wait("ringing") { b.call?.stage == Stage.ASKING }
+        b.calls.answer(false)
+        wait("the two talk") { a.call?.stage == Stage.ON && b.call?.stage == Stage.ON }
+        val here = a.studio.wires.last { !it.closed }; val there = b.studio.wires.last { !it.closed }
+        wait("the first ones are told") { there.got.isNotEmpty() }
+        repeat(6) { tick(50) }
+        val held = java.util.concurrent.CountDownLatch(1) // nothing leaves the phone meanwhile
+        CoroutineScope(Dispatchers.IO).launch { a.phone.e.tx { held.await(20, java.util.concurrent.TimeUnit.SECONDS) } }
+        Thread.sleep(200)
+        here.finds("one"); repeat(6) { tick(50) }
+        assertFalse("it is still on its way", "one" in there.got)
+        here.finds("two"); repeat(6) { tick(50) }
+        held.countDown()
+        wait("both are told") { there.got.takeLast(2) == listOf("one", "two") }
+    }
+
+    /** An address of the connection before is of no use to the one that took its place, and is not told as one of its own. */
+    @Test fun anAddressOfTheLastConnectionIsNotToldAsOneOfTheNext() = three { c, g ->
+        a.ring(g, false)
+        wait("both ring") { listOf(b, c).all { it.call?.stage == Stage.ASKING } }
+        b.calls.answer(false); c.calls.answer(false)
+        wait("all three", 30) { talking(a, b, c) }
+        val before = a.studio.wires.filter { !it.closed }
+        c.calls.hangUp()
+        wait("C is out") { c.free() && a.call?.others?.size == 1 && b.call?.others?.size == 1 }
+        val old = before.single { it.closed }
+        c.ring(g, false)
+        wait("C is back", 30) { talking(a, b, c) }
+        repeat(6) { tick(50) }
+        old.finds("too late"); a.studio.wires.last { !it.closed }.finds("in time")
+        wait("the new one is told") { c.studio.wires.any { "in time" in it.got } }
+        repeat(10) { tick(50) }
+        assertTrue("the old one is not", c.studio.wires.none { "too late" in it.got })
+    }
+
+    /** Who calls has a second phone that lies idle: it hears the answer too, and does not end the call. */
+    @Test fun whoCallsMayHaveASecondPhone() = second(b) { n ->
+        b.ring(a.phone.id, false)
+        wait("ringing") { a.call?.stage == Stage.ASKING }
+        a.calls.answer(false)
+        wait("the two talk") { a.call?.stage == Stage.ON && b.call?.stage == Stage.ON }
+        repeat(20) { tick(50) }
+        assertTrue("they still talk", a.call?.stage == Stage.ON && b.call?.stage == Stage.ON)
+        assertTrue("the second phone has no call", n.free())
+        // the same from a phone of version 1.1.0, whose idle second phone does say "hangup"
+        work { n.phone.e.express(listOf(a.phone.id), CallSignal(a.call!!.id, "hangup")) }
+        repeat(20) { tick(50) }
+        assertEquals("it is not the phone in the call", Stage.ON, a.call?.stage)
+        b.calls.hangUp()
+        wait("the phone that called ends it") { a.free() && b.free() }
+    }
+
+    /** "You were called" travels another way than the ring and may be there first: then nothing rings for a call that is over. */
+    @Test fun aRingThatComesAfterItsOwnEndRingsNowhere() {
+        val id = app.relay.core.newId()
+        work { a.phone.e.express(listOf(b.phone.id), app.relay.core.CallSignal(id, "missed", people = listOf(System.currentTimeMillis().toString()))) }
+        wait("the missed call is kept") { b.rows().any { it.id == id && it.end == CallEnd.MISSED } }
+        work { a.phone.e.express(listOf(b.phone.id), app.relay.core.CallSignal(id, "ring", people = listOf(a.phone.id, b.phone.id))) }
+        // the next call comes after it on the same line: once that one rings, the late ring has been read
+        a.ring(b.phone.id, false)
+        wait("the next call rings") { b.call?.stage == Stage.ASKING }
+        assertTrue("it is the new one", b.call!!.id != id)
+        assertEquals(1, b.rows().count { it.id == id })
+    }
+
+    /** Sound goes from phone to phone: the service may go away meanwhile, and whoever hangs up then does not leave the other one hanging. */
+    @Test fun theCallOutlivesTheService() {
+        connect()
+        relay.down()
+        wait("both notice") { a.phone.e.online.value != app.relay.core.Online.ON && b.phone.e.online.value != app.relay.core.Online.ON }
+        repeat(60) { tick(5, 1_000) }
+        assertTrue("a minute later they still talk", a.call?.stage == Stage.ON && b.call?.stage == Stage.ON)
+        a.calls.hangUp()
+        assertTrue(a.free())
+        b.studio.wires.single().cut() // what WebRTC says when the other end is gone
+        pass("the other phone ends it by itself", 60) { b.free() }
+        relay.up()
     }
 
     @Test fun bothCallAtOnce() {
@@ -626,6 +820,161 @@ class CallTest {
         val full = rates(1, false); val less = rates(1, true)
         assertTrue(less.video < full.video / 4 && less.scale > full.scale && less.sound!! < 32_000)
         assertTrue(rates(3, true).video < rates(3, false).video)
+    }
+
+    private val bad = Reach(0.5, 0.3, 60_000, 1_800_000)
+    private val fine = Reach(0.0, 0.1, 3_000_000, 1_800_000)
+
+    /** The voice goes first: the picture rests, both sides are told, and it comes back by itself. */
+    @Test fun onAWeakLineThePictureRestsAndTheVoiceStays() {
+        connect(video = true)
+        wait("pictures") { a.call!!.seats[0].camera && a.call!!.seats[0].picture != null && b.call!!.seats[0].camera }
+        a.studio.wires.single().reach = bad
+        pass("A's picture rests", 40, 500) { a.call!!.seats[0].unsent }
+        assertEquals(WeakLine.REST, a.studio.wires.single().step)
+        assertEquals("Weak connection. Guest hears you, but your picture is paused.", a.call!!.note)
+        wait("B is told why") { !b.call!!.seats[0].camera && b.call!!.seats[0].rests }
+        assertTrue("the camera and the voice go on", a.studio.camera && a.studio.mic && a.call!!.camera && a.call!!.stage == Stage.ON)
+        assertTrue("B's picture is not touched", a.call!!.seats[0].camera && b.studio.wires.single().step == WeakLine.FULL)
+        a.calls.mute(true)
+        wait("whatever else is told, the picture stays paused") { b.call!!.seats[0].muted }
+        assertTrue(!b.call!!.seats[0].camera && b.call!!.seats[0].rests)
+        a.studio.wires.single().reach = fine
+        pass("it comes back", 80, 500) { !a.call!!.seats[0].unsent }
+        wait("B sees it again") { b.call!!.seats[0].camera && !b.call!!.seats[0].rests }
+        assertEquals("", a.call!!.note)
+        pass("and is whole again", 120, 500) { a.studio.wires.single().step == WeakLine.FULL }
+    }
+
+    @Test fun aWeakLineInAVoiceCallChangesNoPicture() {
+        connect()
+        a.studio.wires.single().reach = bad
+        repeat(40) { tick(5, 500) }
+        assertEquals(WeakLine.FULL, a.studio.wires.single().step)
+        assertFalse(a.call!!.seats[0].unsent)
+        a.calls.camera(true)
+        wait("the camera is tried all the same") { b.call!!.seats[0].camera }
+        pass("and rests then", 40, 500) { a.call!!.seats[0].unsent }
+        a.calls.camera(false)
+        wait("camera off is camera off") { !b.call!!.seats[0].rests && a.call!!.note.isEmpty() }
+    }
+
+    /** In a group only the one with the weak line goes without the picture. */
+    @Test fun inAGroupOnlyTheWeakLineRests() = three { c, g ->
+        a.ring(g, true)
+        wait("both ring") { b.call?.stage == Stage.ASKING && c.call?.stage == Stage.ASKING }
+        b.calls.answer(true); c.calls.answer(true)
+        wait("all see each other") { listOf(a, b, c).all { s -> s.call!!.others.size == 2 && s.call!!.others.all { it.place == Place.ON && it.camera } } }
+        val toB = a.studio.wires.first { w -> b.studio.wires.any { it.peer === w } }
+        toB.reach = bad
+        pass("it rests for B", 40, 500) { a.call!!.seats.first { it.who == b.phone.id }.unsent }
+        wait("B is told") { b.call!!.seats.first { it.who == a.phone.id }.rests }
+        assertFalse(a.call!!.seats.first { it.who == c.phone.id }.unsent)
+        assertTrue(c.call!!.seats.first { it.who == a.phone.id }.camera)
+        assertTrue(a.call!!.note, "but your picture is paused" in a.call!!.note)
+    }
+
+    /** "Video only on Wi-Fi": on mobile data no picture goes in either direction; back on Wi-Fi both come by themselves. */
+    @Test fun videoOnlyOnWifi() {
+        runBlocking { a.phone.e.save { it.copy(callWifi = true) } }
+        connect(video = true)
+        wait("on Wi-Fi everything is as always") { a.call!!.seats[0].camera && b.call!!.seats[0].camera }
+        a.calls.watched = true
+        a.phone.e.media.metered = { true }
+        pass("the camera stops", 30, 500) { !a.studio.camera && !a.call!!.camera }
+        assertEquals(ON_WIFI, a.call!!.note)
+        wait("nobody sends A a picture") { b.studio.wires.single().step == WeakLine.REST && !b.call!!.seats[0].camera && !a.call!!.seats[0].camera }
+        assertTrue("B is told so", "without video now" in b.call!!.note)
+        assertTrue(a.studio.mic && b.studio.mic && b.studio.camera && a.call!!.stage == Stage.ON)
+        assertFalse(a.calls.mayShare()); assertEquals(SHARE_ON_WIFI, a.call!!.note)
+        a.phone.e.media.metered = { false }
+        pass("on Wi-Fi it comes back", 30, 500) { a.studio.camera && a.call!!.camera }
+        wait("in both directions") { a.call!!.seats[0].camera && b.call!!.seats[0].camera && b.studio.wires.single().step == WeakLine.FULL }
+        assertEquals("", a.call!!.note); assertEquals("", b.call!!.note)
+    }
+
+    @Test fun aVideoCallBegunOnMobileDataWaitsForWifi() {
+        runBlocking { a.phone.e.save { it.copy(callWifi = true) } }
+        a.phone.e.media.metered = { true }
+        connect(video = true)
+        assertFalse(a.studio.camera); assertEquals(ON_WIFI, a.call!!.note)
+        wait("B sends nothing") { b.studio.wires.single().step == WeakLine.REST }
+        a.calls.camera(true) // a tap while it waits: the camera stays off, also on Wi-Fi
+        assertEquals("", a.call!!.note)
+        a.phone.e.media.metered = { false }
+        pass("B's picture comes", 30, 500) { a.call!!.seats[0].camera }
+        repeat(10) { tick(5, 500) }
+        assertFalse(a.studio.camera)
+    }
+
+    /** Nobody looks at the page when the phone finds its Wi-Fi: the camera does not film a pocket. */
+    @Test fun theCameraWaitsUntilSomebodyLooks() {
+        runBlocking { a.phone.e.save { it.copy(callWifi = true) } }
+        a.phone.e.media.metered = { true }
+        connect(video = true)
+        a.calls.watched = false
+        a.phone.e.media.metered = { false }
+        pass("Wi-Fi is noticed", 30, 500) { !a.call!!.offWifi }
+        assertFalse(a.studio.camera)
+        a.calls.wake()
+        assertTrue(a.studio.camera && a.call!!.camera)
+    }
+
+    @Test fun theCameraComesBackOnlyAfterTheHoldAndOnWifi() {
+        runBlocking { a.phone.e.save { it.copy(callWifi = true) } }
+        connect(video = true)
+        a.calls.watched = true
+        a.phone.e.media.metered = { true }
+        pass("the camera stops", 30, 500) { !a.studio.camera }
+        a.calls.hold(true)
+        a.phone.e.media.metered = { false }
+        pass("Wi-Fi is noticed", 30, 500) { !a.call!!.offWifi }
+        assertFalse("on hold nobody is filmed", a.studio.camera)
+        a.calls.hold(false)
+        assertTrue(a.studio.camera && a.call!!.camera)
+        a.calls.hold(true)
+        a.phone.e.media.metered = { true }
+        pass("mobile data is noticed", 30, 500) { a.call!!.offWifi }
+        a.calls.hold(false)
+        assertFalse(a.studio.camera); assertEquals(ON_WIFI, a.call!!.note)
+        a.phone.e.media.metered = { false }
+        pass("and on Wi-Fi it is there again", 30, 500) { a.studio.camera }
+    }
+
+    private val small = app.relay.core.Turn(listOf("turn:reserve.test:443"), "name", "word", 3600)
+    private val none = app.relay.core.Turn(listOf("stun:relay.test"))
+
+    @Test fun aVoiceCallThatFindsNoWayGetsTheSmallRelay() {
+        for (s in listOf(a, b)) s.graph.outside.relays = { reserve -> if (reserve) small else none }
+        Air.down = true
+        a.ring(b.phone.id, false)
+        wait("ringing") { b.call?.stage == Stage.ASKING }
+        b.calls.answer(false)
+        pass("both hear each other", 25, real = 100) { a.call?.stage == Stage.ON && b.call?.stage == Stage.ON }
+        for (s in listOf(a, b)) assertTrue("asked once at most, and never before it was needed: ${s.graph.outside.asked}", s.graph.outside.asked.first() == false && s.graph.outside.asked.count { it } <= 1)
+        val s = if (a.call!!.reserve) a else b
+        assertTrue(s.call!!.reserve)
+        s.calls.camera(true)
+        assertFalse(s.studio.camera); assertEquals(VOICES_ONLY, s.call!!.note)
+        assertFalse(s.calls.mayShare())
+        val o = if (s === a) b else a
+        wait("the other one sends no picture either") { o.studio.wires.last().step == WeakLine.REST }
+    }
+
+    @Test fun aVideoCallNeverAsksForTheSmallRelay() {
+        for (s in listOf(a, b)) s.graph.outside.relays = { reserve -> if (reserve) small else none }
+        Air.down = true
+        a.ring(b.phone.id, true)
+        wait("ringing") { b.call?.stage == Stage.ASKING }
+        b.calls.answer(true)
+        pass("given up", 60, real = 200) { "ended" in a.log && "ended" in b.log }
+        assertTrue((a.graph.outside.asked + b.graph.outside.asked).none { it })
+    }
+
+    @Test fun aCallThatConnectsNeverAsksForTheSmallRelay() {
+        connect()
+        repeat(30) { tick(5) ; tick(0, 1_000) }
+        assertEquals(listOf(false), a.graph.outside.asked.toList())
     }
 
     /** "Who may ring you in groups": only contacts. Who is no contact does not ring this phone; who is, does. */
