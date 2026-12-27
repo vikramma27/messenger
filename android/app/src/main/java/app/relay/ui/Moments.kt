@@ -228,8 +228,7 @@ internal fun KnotSwitch(on: Boolean, enabled: Boolean) {
         val r = (8.5f + 1.5f * s) * d; val push = 1f + 0.9f * abs(v - s)
         withTransform({ scale(push, 1f / push, Offset(x, y)) }) {
             drawCircle(lerp(c.surface2, c.onInk, s), r, Offset(x, y)); if (s < 1f) drawCircle(line.copy(alpha = 1f - s), r - 1.2f * d, Offset(x, y), style = Stroke(2.6f * d))
-            // Closed, it shows the two turns of a knot.
-            if (s > 0f) for (q in listOf(-1f, 1f)) drawPath(Path().apply { moveTo(x - 5.5f * d * s, y + q * 4.2f * d); cubicTo(x - d, y + q * 4.6f * d, x + d, y - q * 4.6f * d, x + 5.5f * d * s, y - q * 4.2f * d) }, c.ink.copy(alpha = s), style = Stroke(2.2f * d, cap = StrokeCap.Round))
+            if (s > 0f) tick(Offset(x, y), s, c.ink) // closed, its thread lies as a tick
         }
     }
 }
