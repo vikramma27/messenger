@@ -476,7 +476,8 @@ class Notifier(private val graph: Graph) {
         if (h < w * 5 / 2) return@runCatching null
         val all = decode(open, 720) ?: return@runCatching null
         val part = android.graphics.Bitmap.createBitmap(all, 0, 0, all.width, minOf(all.height, maxOf(1, all.width * 4 / 3)))
-        java.io.ByteArrayOutputStream().also { part.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray().inputStream()
+        val out = java.io.ByteArrayOutputStream()
+        if (part.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, out)) out.toByteArray().inputStream() else null
     }.getOrNull() ?: open()
 
     /**

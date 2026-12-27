@@ -311,7 +311,8 @@ class NotifyLevelsTest {
             rule.work { e.tx { add(m); add(FileRow(message = guid, kind = FileKind.IMAGE, mime = "image/jpeg", size = 900, key = "k", thumb = jpeg(w, h))) } }; e.events.tryEmit(Event.Incoming(m, false))
             fun uri() = shown(b.id)?.let { NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(it)!!.messages.last().dataUri }
             waitFor("the picture of $guid") { uri().let { it != null && it != before } }
-            return app.contentResolver.openInputStream(uri()!!)!!.use { BitmapFactory.decodeStream(it) }
+            // The pipe between two apps is a file here, and a reader who comes too early finds it empty; on a phone he waits.
+            return listOf(500L, 2_000L, 6_000L).firstNotNullOf { wait -> app.contentResolver.openInputStream(uri()!!)!!.use { Thread.sleep(wait); BitmapFactory.decodeStream(it) } }
         }
         val tall = arrive("page", 60, 1200)
         assertTrue("a shape that can be seen: ${tall.width} x ${tall.height}", tall.height <= tall.width * 3 / 2 && tall.width >= 30)
