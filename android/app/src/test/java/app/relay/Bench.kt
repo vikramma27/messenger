@@ -265,7 +265,7 @@ fun Rule.uncut(text: String): Boolean {
 }
 
 /**
- * Words that stand crooked: a word broken in two in the middle, or a name on a button that is cut off. A word that is wider than a whole
+ * Words that stand crooked: a word or a number broken in two in the middle, or a name on a button that is cut off. A word that is wider than a whole
  * line of its own (a key, an address) may be broken.
  */
 fun Rule.crooked(): List<String> = crookedIn(onAllNodes(SemanticsMatcher("has text") { it.config.getOrNull(SemanticsActions.GetTextLayoutResult) != null }, useUnmergedTree = true).fetchSemanticsNodes(false))
@@ -279,8 +279,8 @@ fun crookedIn(nodes: List<androidx.compose.ui.semantics.SemanticsNode>): List<St
         val t = l.layoutInput.text.text
         for (i in 0 until l.lineCount - 1) {
             val at = l.getLineEnd(i)
-            if (at <= 0 || at >= t.length || !t[at - 1].isLetter() || !t[at].isLetter()) continue
-            val word = t.substring(0, at).takeLastWhile { it.isLetter() } + t.substring(at).takeWhile { it.isLetter() }
+            if (at <= 0 || at >= t.length || !t[at - 1].isLetterOrDigit() || !t[at].isLetterOrDigit()) continue
+            val word = t.substring(0, at).takeLastWhile { it.isLetterOrDigit() } + t.substring(at).takeWhile { it.isLetterOrDigit() }
             if (word.length <= 16) seen += "broken: \"$word\" in \"${t.take(60)}\""
         }
         // A name on a button stands there alone; where more words stand in one key, it is a row with a person's name or a message, and those may be long.

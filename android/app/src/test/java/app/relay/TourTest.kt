@@ -434,6 +434,10 @@ class TourTest {
     @Config(qualifiers = "w1280dp-h800dp-xhdpi")
     @Test fun everyPageOnATablet() = sweep(Theme.LIGHT, "tablet")
 
+    /** A small phone with letters of the usual size, by night: what fits on a usual one by a hair breaks here. */
+    @Config(qualifiers = "w360dp-h592dp-xhdpi")
+    @Test fun everyPageOnASmallPhone() = sweep(Theme.DARK, "small")
+
     /** Text at twice the size, on a narrow phone: nothing may be cut off or unreachable. */
     @Config(qualifiers = "w360dp-h740dp-xhdpi", fontScale = 2f)
     @Test fun everyPageWithLargeText() = sweep(Theme.LIGHT, "large")

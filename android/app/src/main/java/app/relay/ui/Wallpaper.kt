@@ -61,6 +61,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.relay.R
@@ -307,6 +308,10 @@ fun WallpaperSheet(chat: String?, onClose: () -> Unit) {
     val gallery = rememberGallery { u -> scope.launch { walls.take(u.first())?.let { fresh = it; pick = Wallcloth.PHOTO } ?: a.say("This picture cannot be opened.") } }
     val dye = if (chat != null) dyeOf(chat) else Ui.dye
     if (gallery.front) return // it lies in a window of its own; this one is there again after it
+    // On a low phone the example is smaller, so that the button is in sight below it. Where even that is not enough, with large letters, it keeps its size and the sheet is pushed.
+    val large = LocalDensity.current.fontScale.coerceAtLeast(1f)
+    val left = emptyHigh(5_000.dp) + 208.dp - 416.dp - (if (chat != null && all[key] != null) 52.dp else 0.dp) - 160.dp * (large - 1f)
+    val high = if (left >= 156.dp * large) minOf(left, 268.dp) else 268.dp
     Sheet(onClose) {
         Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp)) {
             Say("Wallpaper", Type.headline)
@@ -314,7 +319,7 @@ fun WallpaperSheet(chat: String?, onClose: () -> Unit) {
             Segment(listOf("Day", "Night"), if (night) 1 else 0) { night = it == 1 }
             AppTheme(if (night) Theme.DARK else Theme.LIGHT) {
                 val d = Ui.c.dyes[Ui.c.dyes.indexOfFirst { it.name == dye.name }.coerceAtLeast(0)]
-                Dyed(d) { Preview(pick, if (pick == Wallcloth.PHOTO) photo else null) }
+                Dyed(d) { Preview(pick, if (pick == Wallcloth.PHOTO) photo else null, high) }
             }
         }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 12.dp), Arrangement.spacedBy(6.dp)) {
@@ -332,17 +337,17 @@ fun WallpaperSheet(chat: String?, onClose: () -> Unit) {
 
 /** A few messages on the wallpaper, so the choice is seen as it will be read. */
 @Composable
-private fun Preview(w: Wallcloth, photo: Bitmap?) {
+private fun Preview(w: Wallcloth, photo: Bitmap?, high: Dp) {
     val c = Ui.c
     val dye = Ui.dye
-    Box(Modifier.fillMaxWidth().height(268.dp).clip(Shape.l).background(dye.ground).border(1.dp, c.line, Shape.l).semantics(mergeDescendants = true) { contentDescription = "How it looks: ${w.title}" }) {
+    Box(Modifier.fillMaxWidth().height(high).clip(Shape.l).background(dye.ground).border(1.dp, c.line, Shape.l).semantics(mergeDescendants = true) { contentDescription = "How it looks: ${w.title}" }) {
         Cloth(w, photo, Modifier.matchParentSize())
         Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp)) {
-            Say("TODAY", Type.labelSmall, Modifier.align(Alignment.CenterHorizontally).background(dye.ground).padding(horizontal = 10.dp), c.text2)
+            if (high >= 204.dp) Say("TODAY", Type.labelSmall, Modifier.align(Alignment.CenterHorizontally).background(dye.ground).padding(horizontal = 10.dp), c.text2)
             Say("Contact", Type.captionBold, color = dye.solid)
             Box(Modifier.widthIn(max = 230.dp).clip(Shape.l).background(dye.tint).padding(horizontal = 14.dp, vertical = 10.dp)) { Say("Are we still on for Sunday?", Type.body, color = c.text) }
             Box(Modifier.align(Alignment.End).widthIn(max = 230.dp).clip(Shape.l).background(c.bubbleOut).padding(horizontal = 14.dp, vertical = 10.dp)) { Say("Yes. Leaving at noon.", Type.body, color = c.onBubbleOut) }
-            Say("Contact is typing…", Type.caption, color = c.text2)
+            if (high >= 180.dp) Say("Contact is typing…", Type.caption, color = c.text2)
         }
     }
 }

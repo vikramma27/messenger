@@ -468,6 +468,14 @@ class PagesEdgesTest {
         }
     }
 
+    /** A small phone: the button under the wallpapers is in sight without a push, and the groups of the safety code stand whole, for whoever reads them out. */
+    @Config(qualifiers = "w360dp-h592dp-xhdpi") @Test fun aSmallPhoneShowsTheWallpaperButtonAndWholeDigits() {
+        rule.runOnUiThread { nav.go(Page.Safety(other.id)) }; rule.see("I compared the digits"); assertEquals(emptyList<String>(), rule.crooked()); rule.shot("small-safety")
+        rule.runOnUiThread { nav.home(); nav.go(Page.Settings("look")) }; rule.tap("Wallpaper"); rule.see("Set for all chats"); rule.shot("small-wallpaper")
+        val n = rule.onAllNodes(hasText("Set for all chats") and hasClickAction()).onLast().fetchSemanticsNode()
+        assertEquals("the button is cut off", n.size.height.toFloat(), n.boundsInRoot.height, 1f)
+    }
+
     /** A sheet with more in it than fits, on the smallest phone with the largest text: the last button is still reached. */
     @Config(qualifiers = "w320dp-h480dp-xhdpi", fontScale = 2f) @Test fun theLastButtonOfALongSheetIsReached() {
         fun last(text: String) { rule.see(text); rule.onAllNodes(hasText(text) and hasClickAction()).onLast().performScrollTo().assertIsDisplayed() }
