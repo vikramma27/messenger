@@ -1,9 +1,14 @@
 package app.relay
 
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.test.core.app.ApplicationProvider
 import app.relay.core.Chat
 import app.relay.core.ChatKind
@@ -109,6 +114,22 @@ class AssistantFindsTest {
         assertFalse(rule.words(), rule.words().contains("14 March"))
         ask("What is the wifi password?")
         assertEquals("invented nothing", "I found nothing about this in your chats.", Talk.turns.last().text)
+        assertFalse("nobody takes that sentence along: ${rule.words()}", rule.words().split(" | ").any { it == "Copy" || it == "Insert in chat" })
+    }
+
+    /** Over the keyboard there is no room for the whole answer. When the keyboard goes, the page lies at its end again, with nothing cut off. */
+    @Test fun whenTheKeyboardGoesTheAnswerIsWhole() {
+        chat("host", "Host", "By the way, my birthday is on 14 March 1998", "The wifi password is Sunflower22", "The spare key is under the blue pot")
+        page(); ask("When is Host's birthday?"); ask("What is the wifi password?")
+        rule.keyboard(300); ask("Where is the spare key?"); alone("Under the blue pot")
+        rule.keyboard(0)
+        rule.holds("the page is at its end") { rule.onAllNodes(hasScrollToIndexAction()).fetchSemanticsNodes(false).last().config[SemanticsProperties.VerticalScrollAxisRange].let { it.value() >= it.maxValue() } }
+        rule.shot("assistant-finds-keyboard-gone")
+        // Whoever scrolls up in the talk stays there, whatever the keyboard does.
+        repeat(6) { if (!rule.whole("When is Host's birthday?")) { rule.onAllNodes(hasScrollToIndexAction()).onLast().performTouchInput { swipeDown(startY = top + 5f, endY = bottom - 5f, durationMillis = 800) }; rule.waitForIdle() } }
+        assertTrue("scrolled up: ${rule.words()}", rule.whole("When is Host's birthday?"))
+        rule.keyboard(300); rule.keyboard(0)
+        assertTrue("it jumped away: ${rule.words()}", rule.whole("When is Host's birthday?"))
     }
 
     /** The thing taken out goes together with its message. */
