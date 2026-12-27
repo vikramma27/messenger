@@ -321,6 +321,12 @@ class WovenTest {
         if (ours) assertTrue("a date after a day", notes.base(Notifier.MISSED, "Missed call", "Host", at = old).build().contentView.open(bench).time()!!.text.none { it == ':' })
     }
 
+    /** Two hours later the night begins or an answer is written, and the note is made anew: it still says when the message came, also the hidden one on a locked screen. */
+    @Config(sdk = [31, 36], qualifiers = "w412dp-h892dp-xhdpi") @Test fun aNoteMadeAnewSaysNothingNewer() {
+        val at = System.currentTimeMillis() - 2 * 3_600_000L; val n = notes.base(Notifier.MESSAGES, "Host", "Lunch at one?", at = at).build()
+        for (v in listOf(n.contentView, n.publicVersion.contentView)) assertEquals(clock(bench, at), v.open(bench).time()!!.text.toString())
+    }
+
     /** A small message opens into the large one that Android draws, with one picture of the face for day and night: ours is the same, so nothing turns from dark to light. */
     @Config(sdk = [31, 36], qualifiers = "w412dp-h892dp-xhdpi") @Test fun theFaceStaysTheSameWhenItOpens() {
         fun face(n: Notification, night: Boolean): Bitmap {

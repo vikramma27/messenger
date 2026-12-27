@@ -253,7 +253,7 @@ class PhoneOutside(private val graph: Graph) : Calls.Outside {
     }
 
     /** The chosen ringtone. A sound from the phone can be gone or not readable: then the app's own voice rings, for a call must be heard. */
-    private fun sing() {
+    internal fun sing() {
         val uri = Tone.uri(app, graph.engine.settings.value.ringTone, true) ?: return // silent: it still shakes
         play(uri, true, AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
         if (tone == null) play(Voice.LOOM.ring, true, AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
