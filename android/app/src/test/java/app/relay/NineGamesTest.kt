@@ -132,7 +132,7 @@ class NineGamesTest {
         Table("lobby$kind$most$you", kind, "", 0, "lobby", taken.toLong(), List(taken) { Seat("a$it", bot = it >= taken - bots, online = it != 2, four = true, alone = true) }, you, if (kind == "words") 1 else 2, most, twist = if (kind == "words") null else true, four = if (kind == "words") true else null)
 
     private val said = listOf(listOf("0:react", "1:carol", "2:crate", "1:crane"), listOf("1:apple", "2:super"), emptyList(), emptyList())
-    private fun words(people: Int) = Woven.table(70L + people, Woven.game(said, people = people), people = people)
+    private fun words(people: Int) = Woven.table(70L + people, Woven.game(said.map { rows -> rows.map { "${it.substringBefore(':').toInt() % people}:${it.substringAfter(':')}" } }, people = people), people = people)
 
     // ---- the hand of the tests
 
