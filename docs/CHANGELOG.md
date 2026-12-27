@@ -30,6 +30,8 @@ Calls on a weak line: the voice goes first. The picture gets smaller in steps, r
 
 Repaired: a call that sometimes did not connect, because an address found late was never told to the other phone; a call that ended when a second phone of the same person was idle; whoever leaves the call of a group and calls again at once comes back into the same call.
 
+Repaired: an answer to a photo or video to be seen once carried its small picture along, and there it stayed. None is made any more, and those kept so far are taken away.
+
 Calls of two: when no direct way exists, a relay passes the encrypted call on. Two free ones, no card; the service hands out short-lived access.
 
 ## 1.1.0, 26 December 2026

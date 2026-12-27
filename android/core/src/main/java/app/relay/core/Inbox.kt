@@ -186,7 +186,7 @@ internal class Inbox(private val e: Engine) {
                     b.mentions.any { it.who == Everyone.WHO } && chat(chat)?.let { with(e.chats) { mayNameAll(it, from) } } == true)
                 val link = b.link?.safeIn(b.text)
                 val extra = if (b.mentions.isEmpty() && link == null) "" else json.encodeToString(Extra.serializer(), Extra(b.mentions, link))
-                if (insert(MessageKind.TEXT, b.text, extra, b.reply?.let { json.encodeToString(Quote.serializer(), it) }.orEmpty(), b.timer, b.forwarded, mention)) {
+                if (insert(MessageKind.TEXT, b.text, extra, b.reply?.let { q -> if (q.thumb.isNotEmpty() && files(q.id).any { it.once }) q.copy(thumb = "") else q }.text(), b.timer, b.forwarded, mention)) {
                     b.files.take(MAX_FILES).forEach { f ->
                         val id = add(f.row(p.id).let { if (Straight.marked(it.blob)) it.copy(blob = Straight.mark(from, device)) else it })
                         if (mine && f.once) with(e.media) { letGo(f.blob) } else after { e.media.offer(id) } // what one sent to be seen once is not seen on one's other phones
@@ -486,7 +486,7 @@ internal class Inbox(private val e: Engine) {
 }
 
 internal fun FileRef.row(message: String) = FileRow(message = message, kind = kind, mime = mime.take(100), size = size, name = name.take(200), width = width, height = height, millis = millis,
-    wave = wave.take(400), thumb = thumb.ifEmpty { null }?.let { runCatching { it.unb64() }.getOrNull() }, blob = blob, key = key, hash = hash, once = once)
+    wave = wave.take(400), thumb = thumb.takeUnless { it.isEmpty() || once }?.let { runCatching { it.unb64() }.getOrNull() }, blob = blob, key = key, hash = hash, once = once)
 
 internal fun FileRow.ref() = FileRef(kind, mime, size, blob, key, hash, name, width, height, millis, wave, thumb?.b64().orEmpty(), once)
 

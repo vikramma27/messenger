@@ -415,6 +415,9 @@ interface Dao {
     @Update fun update(x: FileRow)
     @Query("SELECT * FROM FileRow WHERE id=:id") fun file(id: Long): FileRow?
     @Query("SELECT * FROM FileRow WHERE message=:m ORDER BY id") fun files(m: String): List<FileRow>
+    @Query("UPDATE FileRow SET thumb=NULL WHERE once=1 AND thumb IS NOT NULL") fun dropOnceLooks()
+    /** Answers with a small picture, where something to be seen once was ever sent. */
+    @Query("SELECT * FROM Message WHERE INSTR(reply, '\"thumb\"')>0 AND EXISTS(SELECT 1 FROM FileRow WHERE once=1)") fun picturedQuotes(): List<Message>
     @Query("SELECT * FROM FileRow WHERE message=:m ORDER BY id") fun filesFlow(m: String): Flow<List<FileRow>>
     @Query("UPDATE FileRow SET state=:state WHERE id=:id") fun fileState(id: Long, state: Int)
     @Query("UPDATE FileRow SET wave=:wave WHERE id=:id") fun fileWave(id: Long, wave: String)
