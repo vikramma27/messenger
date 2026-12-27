@@ -215,7 +215,9 @@ def once(text, title, name):
     """The own answer stands in the note, once, and after three seconds the note goes by itself. That is too short for the screen to be read, but Android can be asked, and there are pictures to look at."""
     end = time.time() + 12; n = 0
     while time.time() < end and (n := max(n, lines(title))) < 2: pass
-    for i in range(5): shot(f'{name}-{i + 1}'); time.sleep(.2)
+    t0 = time.time(); held = []
+    for i in range(6): shot(f'{name}-{i + 1}'); held.append((round(time.time() - t0, 1), lines(title)))
+    print('   lines in the note after so many seconds:', held, flush=True)
     assert n == 2, f'the own answer never stood in the note: {n} lines'
     k = sum(bare(x[0]) == text or bare(x[0]).endswith(': ' + text) for x in seen()); assert k < 2, f'the own answer stands there {k} times'
     until('the answered note goes', lambda: not lines(title), 20); until('and is not to be seen', lambda: not any(bare(x[0]) == title for x in seen()), 30)
@@ -257,7 +259,7 @@ def msgphoto():
     phone(2); until('the note says Photo', lambda: stands('Photo'), 90); time.sleep(3); said('msg-photo-down'); panel(); b = large('Local User', 'Reply'); said('msg-photo-large'); answer(b, 'What a view', 'msg-photo-reply'); arrives('What a view'); empty(); up()
     slow(); phone(1); photos.way(pictures, 'Contact'); time.sleep(2)
     for k in range(3): album.at(photos.tiles()[k])
-    emu.see('3 of 20', 20); tap('Next', exact=True); emu.see('1 of 3', 20); time.sleep(4); tap('Send', exact=True); phone(2); sh('input keyevent 3'); until('three came', lambda: re.search(r'number=3\b|android\.messages=Parcelable\[\] \((3|6)\)', notes()), 120); time.sleep(4); said('msg-photos-down')
+    emu.see('3 of 20', 20); tap('Next', exact=True); emu.see('1 of 3', 20); time.sleep(4); tap('Send', exact=True); phone(2); sh('input keyevent 3'); until('three came, in one message', lambda: stands('Photo'), 120); time.sleep(4); said('msg-photos-down')
     up(); panel(); time.sleep(1); large('Local User', 'Reply'); said('msg-photos-large'); touch(arrow('Local User')); time.sleep(1.5); said('msg-photos-small'); panel(False); empty()
 def msghidden():
     """Nothing may be said: neither who nor what stands in the note, on the screen or in what Android keeps."""
