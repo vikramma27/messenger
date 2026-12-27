@@ -58,6 +58,8 @@ import app.relay.ui.Story
 import app.relay.ui.TopBar
 import app.relay.ui.Turns
 import app.relay.ui.Ui
+import app.relay.ui.Wallcloth
+import app.relay.ui.Walls
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -144,6 +146,7 @@ class NinePeopleTest {
         } }
         look(if (low) Theme.DARK else Theme.LIGHT); go(Page.Talk(id(0))); rule.see("27. "); rule.shot("nine-chat-${if (low) "small-" else ""}before")
         rule.mainClock.advanceTimeBy(1_500); both("chat", "Pinned")
+        rule.work { Walls.of(app).set(id(0), Wallcloth.KNOTS, null) }; both("chat-wall", "Pinned"); rule.work { Walls.of(app).clear(id(0)) }
         assertEquals(emptyList<String>(), rule.crooked())
     }
     @Test fun aChatWithNewMessages() = reading()
@@ -162,6 +165,13 @@ class NinePeopleTest {
             e.chats.closePoll(e.dao.message(shut)!!)
         }
         go(Page.Talk(g)); rule.see("Who brings the bread?"); both("poll")
+        // Somebody else asked, it is over, and two choices are equal: both are tied.
+        rule.work { e.tx {
+            val m = latest(g, 5).first { it.message.body == "Who brings the bread?" }.message; val ask = "Which boat do we take?"
+            add(m.copy(id = 0, guid = "tie", sender = id(1), mine = false, at = m.at + 1_000, body = ask, extra = m.extra.replace(m.body, ask).replace("\"Contact\"", "\"The early one\"").replace("\"Host\"", "\"The late one\"").replace("\"Guest\"", "\"None\""), state = SendState.READ))
+            for ((i, p) in listOf(0 to "0", 1 to "1", 2 to "0", 3 to "1")) put(Ballot("tie", id(i), p))
+        } }
+        rule.see("Which boat do we take?"); both("poll-tie", "Which boat do we take?")
         rule.work {
             val far = e.chats.sendMeet(g, Meet("Picnic by the lake", t + 26 * hour, t + 29 * hour, "The old boat house", "Bring something warm."))
             e.tx { for ((i, p) in listOf(0 to "0", 1 to "1", 2 to "0", 3 to "2")) put(Ballot(far, id(i), p)) }
@@ -214,8 +224,9 @@ class NinePeopleTest {
         for (i in listOf(1, 6)) c.seats.getOrNull(i)?.voice?.let { v -> repeat(12) { v.add(0.8f) } }
     }
     private fun calls() {
-        drawn("call-voices", { crowd(24, false) }, { rule.see("Weekend circle"); assertTrue("everybody is one touch away", rule.words().contains(" more")) }) { CallScreen(it, false, false, {}, {}) }
-        drawn("call-films", { crowd(6, true) }, { rule.see("You") }) { CallScreen(it, false, false, {}, {}) }
+        drawn("call-voices", { crowd(32, false) }, { rule.see("Weekend circle"); assertTrue("everybody is one touch away", rule.words().contains(" more")) }) { CallScreen(it, false, false, {}, {}) }
+        drawn("call-nine", { crowd(9, false) }, { rule.see("Weekend circle") }) { CallScreen(it, false, false, {}, {}) }
+        drawn("call-films", { crowd(8, true) }, { rule.see("You") }) { CallScreen(it, false, false, {}, {}) }
     }
     @Test fun aCallOfMany() = calls()
     @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun aCallOfManyOnTheSmallestPhone() = calls()
