@@ -59,6 +59,59 @@ class LinkedEdgesTest {
         assertNotNull("the contact stays", a.e.dao.contact(b.id))
     }
 
+    /** A chat that was deleted is there again with the next thing a friend writes in it: in the list, unread, and nothing from before. */
+    @Test fun aFriendWritesInAChatThatWasDeleted() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); befriend(a, b)
+        b.e.chats.send(a.id, "before"); until("arrives") { a.text(b.id).any { it.body == "before" } }
+        for (k in 1..2) {
+            a.e.chats.clear(b.id, true)
+            assertEquals("gone from the list", null, a.e.dao.chat(b.id))
+            if (k == 1) b.e.chats.send(a.id, "once more") else b.e.chats.sendPlace(a.id, Place(1.0, 2.0, label = "Library"))
+            until("arrives, $k") { a.e.dao.latest(b.id, 9).isNotEmpty() }
+            assertNotNull("the chat is in the list again, $k", a.e.dao.chat(b.id))
+            assertEquals("unread", 1, a.e.dao.chat(b.id)!!.unread)
+            assertEquals("nothing from before", 1, a.e.dao.latest(b.id, 9).size)
+        }
+    }
+
+    /** Neither a new name for the contact on the other device, nor what is told to a device linked a moment ago once more, brings a deleted chat back. */
+    @Test fun aDeletedChatStaysDeletedOnBoth() = runBlocking {
+        val (a, b, n) = three()
+        val g = b.e.chats.send(a.id, "once more"); until("arrives on both") { listOf(a, n).all { it.e.dao.message(g) != null } }
+        n.e.chats.clear(b.id, true)
+        until("gone on the phone") { a.e.dao.chat(b.id) == null }
+        a.e.chats.changeContact(b.id) { it.copy(alias = "Neighbour") }
+        until("the new name is on the tablet") { n.e.dao.contact(b.id)?.alias == "Neighbour" }
+        kotlinx.coroutines.delay(9_000) // what was on its way while the tablet was linked is told to it once more after five seconds
+        assertEquals("nothing on the tablet", null, n.e.dao.message(g))
+        assertEquals("not in the list of the tablet", null, n.e.dao.chat(b.id))
+        assertEquals("nor of the phone", null, a.e.dao.chat(b.id))
+    }
+
+    /** The same for one message alone, and for a chat that was only emptied. */
+    @Test fun whatWasTakenAwayOnANewDeviceStaysAway() = runBlocking {
+        val (a, b, n) = three()
+        val one = b.e.chats.send(a.id, "to be taken away"); val two = b.e.chats.send(a.id, "stays")
+        until("arrive on both") { listOf(a, n).all { it.e.dao.message(one) != null && it.e.dao.message(two) != null } }
+        n.e.chats.delete(listOf(n.e.dao.message(one)!!), false)
+        until("gone on the phone") { a.e.dao.message(one) == null }
+        kotlinx.coroutines.delay(9_000)
+        assertEquals("taken away on the tablet", null, n.e.dao.message(one))
+        assertNotNull("the other one stays", n.e.dao.message(two))
+        assertNotNull("and the chat", n.e.dao.chat(b.id))
+    }
+
+    /** Versions before 1.3.0 kept what a friend wrote in a deleted chat, but the chat was in no list: it is there again when the app has started. */
+    @Test fun aChatThatWasLostFromTheListComesBack() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); befriend(a, b)
+        a.e.chats.clear(b.id, true)
+        a.e.tx { add(Message(guid = "lost-line", chat = b.id, sender = b.id, mine = false, at = 5_000L, kind = MessageKind.TEXT, body = "Are you there?")); add(Message(guid = "lost-other", chat = "nobody-known", sender = "nobody-known", mine = false, at = 5_000L, kind = MessageKind.TEXT, body = "?")) }
+        assertEquals("in no list", null, a.e.dao.chat(b.id))
+        a.e.media.sweep()
+        assertEquals("in the list, unread", 1, a.e.dao.chat(b.id)?.unread)
+        assertEquals("only for somebody one is connected with", null, a.e.dao.chat("nobody-known"))
+    }
+
     /** A group is only taken off the list once this person has left it. */
     @Test fun aGroupIsNeverTakenOffTheOtherPhoneWhileOneIsInIt() = runBlocking {
         val (a, b, n) = three()

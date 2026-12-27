@@ -118,7 +118,7 @@ internal class Inbox(private val e: Engine) {
     private fun Tx.own(m: Me, d: Delivery, p: Packet) {
         when (val b = p.body) {
             is SyncRead -> { markRead(b.chat, b.at, e.now()); refresh(b.chat); after { e.emit(Event.Quiet(b.chat, seen = true)); e.upkeep() } }
-            is Past -> if (b.to == m.device && b.packet.body !is Past) handle(m, Delivery(1, b.wire, b.from, b.device, "", "", b.at), b.packet)
+            is Past -> if (b.to == m.device && b.packet.body !is Past && !goneSince(b)) handle(m, Delivery(1, b.wire, b.from, b.device, "", "", b.at), b.packet)
             is SyncErase -> with(e.chats) { b.chat?.let { id -> eraseChat(id, b.whole && chat(id)?.let { it.kind != ChatKind.GROUP || it.left } == true) }; b.ids.forEach { id -> message(id)?.let { erase(id); refresh(it.chat) } } }
             is SyncLooks -> { with(e.mirror) { take(b) }; b.copied?.let { with(e.account) { heard(d.fromDevice, it) } }; b.link?.let { e.account.came(d.fromDevice, it) } }
             is SyncContact -> {
@@ -127,7 +127,7 @@ internal class Inbox(private val e: Engine) {
                 if (b.state != Bond.BLOCKED || was == Bond.STRANGER) dropKv(Chats.BLOCKED_FROM + c.id) else if (was != null) put(Kv(Chats.BLOCKED_FROM + c.id, was.toString().encodeToByteArray()))
                 put(c.copy(name = b.person.name, handle = b.person.handle, about = b.about, bond = b.state, alias = b.alias, mark = b.mark?.let(Mark::checked) ?: c.mark))
                 if (b.person.key.isNotEmpty()) e.crypto.learn(b.person.id, b.person.key.unb64())
-                if (b.state == Bond.FRIEND) with(e.chats) { ensure(b.person.id) }
+                if (b.state == Bond.FRIEND && c.bond != Bond.FRIEND) with(e.chats) { ensure(b.person.id) } // a new name for somebody brings no deleted chat back
             }
             is ProfileCard -> with(e) { saveMe(need().copy(name = b.name, handle = b.handle, about = b.about, avatar = b.avatar, mark = b.mark?.let(Mark::checked) ?: need().mark)); after { media.fetchAvatar(null, b.avatar) } }
             is Heard -> b.ids.take(50).forEach { id -> message(id)?.takeIf { !it.mine && !it.deleted }?.let { with(e.chats) { heardBy(id, m.id, d.ts) } } }
@@ -139,11 +139,14 @@ internal class Inbox(private val e: Engine) {
             else -> p.chat?.let { chat ->
                 if (p.group == null && contact(chat) == null && chat != m.id) return
                 val story = b is StoryPost || chat == m.id && b is Delete
-                if (p.group == null && !story) with(e.chats) { ensure(chat) }
+                if (p.group == null && !story && !b.touches) with(e.chats) { ensure(chat) }
                 if (story || chat(chat) != null) content(m, chat, m.id, d.fromDevice, p, d.ts)
             }
         }
     }
+
+    /** Told once more to a phone linked a moment ago, but taken away there since. */
+    private fun Tx.goneSince(b: Past): Boolean = b.packet.let { p -> p.body.new && with(e.chats) { erasedAt(p.group ?: p.chat ?: b.from) >= b.at || erasedAt(p.id) > 0 } }
 
     private fun Tx.content(m: Me, chat: String, from: String, device: Int, p: Packet, ts: Long) {
         val mine = from == m.id
@@ -151,6 +154,7 @@ internal class Inbox(private val e: Engine) {
         // and none that something else here has already: a changed app could otherwise reach the stickers or another message's photos.
         if (!mine && (!OWN_FORM.matches(p.id) || p.body.new && (story(p.id) != null || later(p.id) != null))) return
         fun insert(kind: Int, body: String, extra: String = "", reply: String = "", timer: Int = 0, forwarded: Int = 0, mention: Boolean = false): Boolean {
+            if (p.group == null) with(e.chats) { again(chat, timer.takeIf { kind == MessageKind.TEXT }) }
             val here = e.shows(chat)
             // Written on this person's other phone while the news that only admins write was on its way: nobody shows it, so it is not called sent here either.
             val aside = mine && p.group != null && p.body.new && chat(chat)?.let { with(e.chats) { silenced(it, from, ts) } } == true
@@ -286,7 +290,7 @@ internal class Inbox(private val e: Engine) {
                 } else if (old.chat == chat && old.kind == Shared.LIST && kind != Shared.LIST) put(old.copy(kind = kind))
             }
             is NoteState -> with(e.together) { note(chat, from, b) }
-            is NudgeState -> with(e.together) { nudge(chat, from, b, ts) }
+            is NudgeState -> with(e.together) { if (p.group == null && !b.gone && nudge(b.id) == null) with(e.chats) { again(chat) }; nudge(chat, from, b, ts) }
             is NudgeMark -> with(e.together) { mark(chat, from, b) }
             is SharedAsk -> with(e.together) { asked(chat, from) }
             is ListEntry -> if (list(b.list)?.chat == chat) {
@@ -507,3 +511,6 @@ private fun Meet.tidy() = copy(title = title.take(200), where = where.take(200),
 /** What makes something new in a chat, as opposed to answering what is there. */
 internal val Content.new get() = this is Text || this is Place || this is PersonCard || this is Meet || this is GameInvite || this is Poll ||
     this is ListState || this is Typing
+/** It only changes something that is there already: where that is gone, nothing begins with it. */
+internal val Content.touches get() = this is EditText || this is Delete || this is OnceOpened || this is Heard || this is Pin || this is React || this is Receipts || this is Typing ||
+    this is Presence || this is PlaceMove || this is MeetMove || this is Vote || this is PollEnd || this is NudgeMark || this is ListEntry || this is NoteState || this is SharedAsk

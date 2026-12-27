@@ -451,6 +451,9 @@ interface Dao {
     @Query("SELECT MIN(at) FROM Message") fun first(): Long?
     @Query("DELETE FROM Kv WHERE substr(k, 1, 7)='${Straight.GOT}' AND substr(k, 8, 22) NOT IN (SELECT guid FROM Message)") fun dropGotten()
     @Query("DELETE FROM Kv WHERE substr(k, 1, 8)='${Space.CLEARED}' AND substr(k, 9) NOT IN (SELECT hash FROM FileRow WHERE state!=2)") fun dropCleared()
+    @Query("DELETE FROM Kv WHERE substr(k, 1, 7)='${Chats.ERASED}' AND CAST(CAST(v AS TEXT) AS INTEGER)<:before") fun dropErased(before: Long)
+    /** Friends whose messages are here while the chat is in no list. */
+    @Query("SELECT DISTINCT chat FROM Message WHERE deleted=0 AND $HERE AND kind NOT IN (${MessageKind.NOTICE},${MessageKind.CALL}) AND chat IN (SELECT id FROM Contact WHERE bond=${Bond.FRIEND} AND id NOT IN (SELECT id FROM Chat))") fun chatless(): List<String>
     /** What should have loaded by itself but did not, for example because the network went away. Not what was taken off this phone to make room. */
     @Query("SELECT f.id FROM FileRow f JOIN Message m ON m.guid=f.message WHERE f.state IN (0,3) AND f.once=0 AND m.deleted=0 AND m.at>:after AND f.hash NOT IN (SELECT substr(k, 9) FROM Kv WHERE substr(k, 1, 8)='${Space.CLEARED}') ORDER BY m.at DESC LIMIT 40") fun missing(after: Long): List<Long>
     @Upsert fun put(x: Ask)

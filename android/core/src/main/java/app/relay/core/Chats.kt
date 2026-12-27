@@ -18,6 +18,13 @@ class Chats internal constructor(private val e: Engine) {
         if (id == e.need().id && contact(id) == null) put(Contact(id, e.need().name, e.need().handle, bond = Bond.ME))
     }
 
+    /** Something new came in a chat of two that was deleted here: it is in the list again, as a new one. [timer]: what the other side writes with disappears after this time, so what is written back does too. */
+    internal fun Tx.again(id: String, timer: Int? = null) {
+        if (chat(id) != null) return
+        val c = ensure(id)
+        if (timer != null && timer != c.timer) put(c.copy(timer = timer))
+    }
+
     /** A 1:1 that has just begun (the caller knows). A timer this phone sets for every new chat is told to the other side, so both follow it. */
     internal fun Tx.begin(id: String) {
         val c = chat(id) ?: return
@@ -84,10 +91,16 @@ class Chats internal constructor(private val e: Engine) {
     }
 
     internal fun Tx.erase(guid: String) {
+        val t = e.now()
+        if ((message(guid)?.at ?: 0) > t - Engine.HOUR) erased(guid, t)
         forget(guid)
         dropReactions(guid); dropReceipts(guid); dropOldText(guid); dropBallots(guid); dropOutboxOf(guid); dropSent(guid); dropMessage(guid); dropKv(Engine.WHY + guid); dropKv(HEARD + guid)
         unremind(guid)
     }
+
+    /** A phone that was linked a moment ago is told once more what was on its way meanwhile: what a person took away since does not come back with it, see [Inbox]. Forgotten after a day. */
+    private fun Tx.erased(what: String, at: Long) = put(Kv(ERASED + what, at.toString().encodeToByteArray()))
+    internal fun Tx.erasedAt(what: String): Long = kv(ERASED + what)?.decodeToString()?.toLongOrNull() ?: 0
 
     /** A reminder never outlives its message, nor keeps its words. */
     private fun Tx.unremind(guid: String) { if (dropRemindersOfMessage(guid) > 0) after { e.emit(Event.Planned) } }
@@ -113,6 +126,7 @@ class Chats internal constructor(private val e: Engine) {
             after { e.emit(Event.Planned) }
             dropChat(id)
         } else refresh(id)
+        erased(id, e.now())
         after { e.emit(Event.Quiet(id, seen = true)); e.emit(Event.Emptied(id)) }
     }
 
@@ -1145,6 +1159,8 @@ class Chats internal constructor(private val e: Engine) {
         internal const val NOT_YET = "9223372036854775807"
         /** What this phone knows of the last changes of a group, see [Groups]. */ internal const val KNOWN = "known/"
         internal const val NAMES = "draftNames/"
+        /** Before a message or a chat that was taken away here: when. */
+        internal const val ERASED = "erased/"
         /** What was read in a large group and not told yet: by group and writer, the messages. */
         private const val READS = "reads/"
         private const val GATHER = 8_000L

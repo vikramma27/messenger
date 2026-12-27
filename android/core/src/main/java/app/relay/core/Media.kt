@@ -578,7 +578,9 @@ class Media internal constructor(private val e: Engine) {
 
     internal suspend fun sweep() {
         e.tx {
-            dropCleared(); dropGotten()
+            dropCleared(); dropGotten(); dropErased(e.now() - Engine.DAY)
+            // Versions before 1.3.0 kept what a friend wrote in a deleted chat, but did not bring the chat back.
+            if (e.me.value != null) chatless().forEach { id -> with(e.chats) { again(id) }; refresh(id) }
             if (kv(LOOKS) == null) { // small pictures of what was to be seen once, which versions before 1.2.0 kept and put into answers
                 put(Kv(LOOKS, ByteArray(0))); dropOnceLooks()
                 picturedQuotes().forEach { m -> m.quoted()?.let { q -> if (files(q.id).any { f -> f.once }) update(m.copy(reply = q.copy(thumb = "").text())) } }
