@@ -112,6 +112,14 @@ class CallLookTest {
         assertEquals("the small one says it too", listOf("Host", "On hold", "End"), note(call(Stage.ON).also { it.held = true }).contentView.open(bench).said())
     }
 
+    /** A watch, or a reader that speaks what comes down, takes the data of a note and not what it shows: both say the same. */
+    @Config(sdk = [30, 31, 36]) @Test fun theDataSaysWhatTheNoteShows() {
+        fun Notification.data() = extras.getCharSequence(Notification.EXTRA_TEXT).toString()
+        assertEquals("Incoming voice call", note(call(Stage.ASKING)).data()); assertEquals("Call in progress", note(call(Stage.ON)).data())
+        assertEquals("On hold", note(call(Stage.ON).also { it.held = true }).data()); assertEquals("Sharing your screen", note(call(Stage.ON).also { it.sharing = true }).data())
+        assertEquals("Calling while you are in a call", every().toMap()["a second one"]!!.data())
+    }
+
     /** Android 15 folds notes that name no group into one line: the running call had no clock and no way to end it there. */
     @Test fun aNoteOfACallIsNeverFoldedAway() {
         for ((what, n) in every()) { assertNotNull(what, n.group); assertEquals(what, 0, n.flags and Notification.FLAG_GROUP_SUMMARY) }

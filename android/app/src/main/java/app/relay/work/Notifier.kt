@@ -404,7 +404,7 @@ class Notifier(private val graph: Graph) {
         val level = if (chat.locked) Preview.NOTHING else s.preview
         val group = chat.kind == ChatKind.GROUP
         val title = if (group) chat.title else who.shown
-        val b = base(channelOf(chat, s), if (level == Preview.NOTHING) app.getString(R.string.app_name) else title, "", chat.id)
+        val b = base(channelOf(chat, s), if (level == Preview.NOTHING) app.getString(R.string.app_name) else title, "", chat.id, at = list.last().first.at)
         b.setCategory(NotificationCompat.CATEGORY_MESSAGE).setNumber(list.size).setGroup(GROUP)
         if (quiet) b.setSilent(true).setOnlyAlertOnce(true)
         val count = if (list.size == 1) "New message" else "${list.size} new messages"
@@ -484,8 +484,9 @@ class Notifier(private val graph: Graph) {
         val style = NotificationCompat.InboxStyle().setBigContentTitle(title)
         val lines = all.mapNotNull { it.extras.getString(LINE) }.take(6)
         lines.forEach { style.addLine(it) }
-        val hidden = plain(all.first().channelId, title).build()
-        val b = plain(all.first().channelId, title).setContentText(lines.firstOrNull())
+        val at = all.first().`when`
+        val hidden = plain(all.first().channelId, title).came(at).build()
+        val b = plain(all.first().channelId, title).came(at).setContentText(lines.firstOrNull())
         all.mapNotNull { x -> x.extras.getString(LINE)?.let { it to x.extras.getInt(DYE) } }.take(6).forEach { (words, dye) -> b.line(null, words, dye) }
         b
             .setStyle(style).setGroup(GROUP).setGroupSummary(true).setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN).setOnlyAlertOnce(true).setNumber(n)
@@ -595,9 +596,9 @@ class Notifier(private val graph: Graph) {
     }
 
     /** [shown]: the title on a locked screen that hides what notifications say; what it is, never who or where. [sign]: the glyph where nobody's face stands. */
-    fun base(channel: String, title: String, text: String, chat: String? = null, open: String = chat?.let { "chat/$it" } ?: "home", shown: String? = null, sign: Int? = null): Woven {
-        val hidden = plain(channel, shown ?: when (channel) { MISSED -> "Missed call"; GAMES -> "Your turn"; REMIND -> "Reminder"; else -> "New message" }, sign).build()
-        val b = plain(channel, title, sign).setContentText(text.ifEmpty { null })
+    fun base(channel: String, title: String, text: String, chat: String? = null, open: String = chat?.let { "chat/$it" } ?: "home", shown: String? = null, sign: Int? = null, at: Long = System.currentTimeMillis()): Woven {
+        val hidden = plain(channel, shown ?: when (channel) { MISSED -> "Missed call"; GAMES -> "Your turn"; REMIND -> "Reminder"; else -> "New message" }, sign).came(at).build()
+        val b = plain(channel, title, sign).came(at).setContentText(text.ifEmpty { null })
         b.setAutoCancel(true).setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(hidden).setContentIntent(open(open)).setOnlyAlertOnce(false)
         return b
     }

@@ -208,7 +208,9 @@ def answer(b, text, name):
     s = there('Send', 4); touch(s) if s else sh('input keyevent 66')
 def once(text, title, name):
     """The own answer stands in the large note, once, and then the note goes by itself."""
-    time.sleep(.4); shot(name); n = stands(text)
+    end = time.time() + 12; n = False # while the ring turns beside the sent words the screen cannot be read, but Android can be asked
+    while time.time() < end and not (n := stands(text)): time.sleep(.2)
+    shot(name)
     for _ in range(5):
         k = sum(bare(x[0]) == text or bare(x[0]).endswith(': ' + text) for x in seen()); assert k < 2, f'the own answer stands there {k} times'
         n = n or k

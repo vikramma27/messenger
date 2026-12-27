@@ -28,6 +28,7 @@ import app.relay.core.Relay
 import app.relay.core.befriend
 import app.relay.core.join
 import app.relay.core.until
+import app.relay.ui.clock
 import app.relay.work.Drawn
 import app.relay.work.Notifier
 import app.relay.work.Press
@@ -53,6 +54,8 @@ fun View.all(): List<View> = if (visibility != View.VISIBLE) emptyList() else li
 /** As Android's panel does it: the content is made anew from its description, with the app's own resources. */
 fun RemoteViews.open(c: Context): View = ContextThemeWrapper(c, android.R.style.Theme_DeviceDefault_DayNight).let { apply(it, FrameLayout(it)) }
 fun View.said(): List<String> = all().flatMap { v -> listOfNotNull((v as? TextView)?.text?.toString(), v.contentDescription?.toString()) }.filter { it.isNotBlank() }
+/** When it came, where the content of the app says it. */
+fun View.time(): TextView? = all().firstOrNull { it.id == R.id.woven_at } as? TextView
 fun View.presses(): List<String> = all().filter { it is Button || it is ImageButton }.map { ((it as? Button)?.text ?: it.contentDescription).toString() }
 fun View.press(word: String) { all().single { (it is Button && it.text.toString() == word) || (it is ImageButton && it.contentDescription == word) }.performClick() }
 
@@ -126,14 +129,15 @@ class WovenTest {
         rule.holds("both are shown") { shown(b.id)?.let { "By the lake" in it.drawn(bench) && NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(it)!!.messages.size == 2 } == true }
         val n = shown(b.id)!!; val made = Notification.Builder.recoverBuilder(bench, n)
         val small = n.contentView.open(bench).said()
-        assertEquals("who, the last words, how many", listOf("Host", "By the lake", "2"), small)
+        val time = clock(bench, rule.work { e.dao.latest(b.id, 9).filter { !it.message.mine }.maxOf { it.message.at } })
+        assertEquals("who, when, the last words, how many", listOf("Host", time, "By the lake", "2"), small)
         val large = made.createBigContentView().open(bench).said(); assertTrue("Android draws the large one: $large", large.containsAll(listOf("Lunch at one?", "By the lake")))
         val down = made.createHeadsUpContentView().open(bench).said(); assertTrue("and the one that comes down: $down", "By the lake" in down)
         // what Android, a car and a watch need of it
         assertEquals(2, NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(n)!!.messages.size)
         assertEquals(b.id, n.shortcutId)
         assertEquals("only Android's own button can open the field for an answer", listOf("Reply", "Mark as read"), n.actions.map { it.title.toString() })
-        assertEquals("the locked screen", listOf("New message"), n.publicVersion.contentView.open(bench).said())
+        assertEquals("the locked screen", listOf("New message", time), n.publicVersion.contentView.open(bench).said())
     }
 
     /** Every kind of note that has buttons, on every Android from 11 to 16 but 12L: they are there and can be touched, large and while it comes down. A new kind with buttons has to be named here. */
@@ -201,7 +205,7 @@ class WovenTest {
         // What the app itself says is never cut, also on a narrow phone: "A scheduled message was ..." would say the opposite.
         for (t in SAID) Drawn.name(bench, t, 128, 2)!!.let { assertTrue("$t: ${it.lines} lines, whole ${it.whole}", it.whole) }
         val n = notes.base(Notifier.QUIET, "Host reacted 👍", "Dinner at eight").build()
-        assertEquals(listOf("Host reacted 👍", "Dinner at eight"), n.contentView.open(bench).said())
+        assertEquals(listOf("Host reacted 👍", "Dinner at eight"), n.contentView.open(bench).let { v -> v.said() - v.time()!!.text.toString() })
     }
 
     @Test fun theOwnButtonsDoWhatTheySay() {
@@ -251,7 +255,7 @@ class WovenTest {
     private fun saysAll() {
         val all = every().toMap()
         assertEquals(listOf("Host reminds you", "Take the tablets", "Done", "In 10 minutes"), all["reminder"]!!.headsUpContentView.open(bench).said())
-        assertEquals(listOf("Host", "Lunch at one?"), all["one message"]!!.contentView.open(bench).said())
+        assertEquals(listOf("Host", "Lunch at one?"), all["one message"]!!.contentView.open(bench).let { v -> v.said() - v.time()!!.text.toString() })
         assertEquals(listOf("Sharing your location", "In the chat you chose", "Stop"), all["location"]!!.headsUpContentView.open(bench).said())
         assertTrue(Drawn.name(bench, "Sharing your location", 128, 1, 1.3f)!!.whole)
         for (t in SAID) for (grow in listOf(1.1f, 1.3f)) Drawn.name(bench, t, 128, 2, grow)!!.let { assertTrue("$t: ${it.lines} lines, whole ${it.whole}", it.whole) }
@@ -281,6 +285,53 @@ class WovenTest {
     }
     @Config(sdk = [30, 31, 36], qualifiers = "w412dp-h892dp-xhdpi") @Test fun whatTheAppSaysIsNeverCut() = whole(380)
     @Config(sdk = [30, 31, 36], qualifiers = "w320dp-h568dp-xhdpi") @Test fun whatTheAppSaysIsNeverCutOnASmallPhone() = whole(288)
+
+    /** The small note says when it came, behind the name: the name ends in dots, the time never, and neither lies over the other, the number or the edge. */
+    private fun timed(wide: Int) {
+        val r = bench.resources; val density = r.displayMetrics.density; val bad = mutableListOf<String>()
+        for (hours in listOf("12", "24")) for (scale in listOf(1f, 1.3f, 2f)) {
+            android.provider.Settings.System.putString(bench.contentResolver, android.provider.Settings.System.TIME_12_24, hours)
+            r.configuration.fontScale = scale; r.updateConfiguration(r.configuration, r.displayMetrics)
+            for ((what, n) in every().filter { it.first in TALKS || it.first == "missed" || it.first == "reaction" }) {
+                val top = Notification.Builder.recoverBuilder(bench, n).createContentView().open(bench); val w = (wide * density).toInt()
+                top.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED); top.layout(0, 0, w, top.measuredHeight)
+                fun View.box() = android.graphics.Rect().also { getDrawingRect(it); (top as ViewGroup).offsetDescendantRectToMyCoords(this, it) }
+                val here = "$what, $wide dp, letters x $scale, $hours hours"; val time = top.time()
+                if (time == null) { if (what in TALKS) bad += "$here: no time"; continue }
+                val name = top.all().first { it.id == R.id.woven_name || it.id == R.id.woven_title }.box(); val at = time.box()
+                if (!Regex("\\d{1,2}:\\d\\d(\\W?[AP]M)?").matches(time.text)) bad += "$here: \"${time.text}\""
+                if (time.layout.getEllipsisCount(0) > 0 || time.layout.getLineWidth(0) > time.width + 1) bad += "$here: the time is cut"
+                if (name.width() < 30 * density) bad += "$here: ${name.width() / density} dp are left of the name"
+                if (name.right > at.left || at.right > w || at.top < name.top - 2 * density || at.bottom > name.bottom + 2 * density) bad += "$here: name $name, time $at"
+                top.all().firstOrNull { it.id == R.id.woven_count }?.let { if (it.box().left < at.right) bad += "$here: the number lies over the time" }
+            }
+        }
+        assertEquals("Android ${Build.VERSION.SDK_INT}", emptyList<String>(), bad)
+    }
+    @Config(sdk = [31, 36], qualifiers = "w412dp-h892dp-xhdpi") @Test fun theTimeIsNeverCut() = timed(380)
+    @Config(sdk = [31, 36], qualifiers = "w320dp-h568dp-xhdpi") @Test fun theTimeIsNeverCutOnASmallPhone() = timed(288)
+
+    /** Who says the time: ours in the small one only, and nothing where something lasts; up to Android 11 the paper or Android's own line. */
+    @Config(sdk = [30, 31, 36], qualifiers = "w412dp-h892dp-xhdpi") @Test fun theTimeStandsThereOnce() {
+        val all = every().toMap(); val ours = Build.VERSION.SDK_INT >= 31
+        for ((what, n) in all) for (v in listOfNotNull(n.bigContentView, n.headsUpContentView)) assertNull(what, v.open(bench).time())
+        for (what in listOf("one message", "missed", "reaction", "nothing said")) assertEquals(what, ours, all[what]!!.contentView.open(bench).time() != null)
+        for (what in listOf("location", "connection", "download", "sending")) assertNull(what, all[what]!!.contentView.open(bench).time())
+        val old = System.currentTimeMillis() - 3 * 86_400_000L
+        if (ours) assertTrue("a date after a day", notes.base(Notifier.MISSED, "Missed call", "Host", at = old).build().contentView.open(bench).time()!!.text.none { it == ':' })
+    }
+
+    /** A small message opens into the large one that Android draws, with one picture of the face for day and night: ours is the same, so nothing turns from dark to light. */
+    @Config(sdk = [31, 36], qualifiers = "w412dp-h892dp-xhdpi") @Test fun theFaceStaysTheSameWhenItOpens() {
+        fun face(n: Notification, night: Boolean): Bitmap {
+            val c = bench.createConfigurationContext(Configuration(bench.resources.configuration).apply { uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or if (night) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO })
+            val v = n.contentView.open(c).all().first { it.id == R.id.woven_face } as android.widget.ImageView
+            return (v.drawable as android.graphics.drawable.BitmapDrawable).bitmap
+        }
+        val all = every().toMap()
+        for (what in TALKS) assertTrue(what, face(all[what]!!, false).sameAs(face(all[what]!!, true)))
+        assertTrue("a note that is ours in every size keeps its colours of the night", !face(all["missed"]!!, false).sameAs(face(all["missed"]!!, true)))
+    }
 
     @Config(qualifiers = "w800dp-h1280dp-xhdpi") @Test fun onATablet() = sheet("tablet", false, 1f, 480)
 

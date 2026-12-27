@@ -51,25 +51,48 @@
             android:orientation="vertical">
 
             <!-- The title in the app's own letters, as a picture: Android does not let a notification use a typeface of its app. -->
-            <ImageView
-                android:id="@+id/woven_name"
+            <!-- The time behind it is never cut: the title gives way. -->
+            <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:adjustViewBounds="true"
-                android:scaleType="fitStart"
-                android:tint="@color/cloth_text"
-                android:visibility="gone" />
+                android:baselineAligned="false"
+                android:gravity="bottom"
+                android:orientation="horizontal">
 
-            <TextView
-                android:id="@+id/woven_title"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:fontFamily="sans-serif-medium"
-                android:includeFontPadding="false"
-                android:maxLines="1"
-                android:textColor="@color/cloth_text"
-                android:textSize="16sp" />
+                <ImageView
+                    android:id="@+id/woven_name"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:adjustViewBounds="true"
+                    android:scaleType="fitStart"
+                    android:tint="@color/cloth_text"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/woven_title"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:fontFamily="sans-serif-medium"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:textColor="@color/cloth_text"
+                    android:textSize="16sp" />
+
+                <TextView
+                    android:id="@+id/woven_at"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:paddingBottom="1dp"
+                    android:textColor="@color/cloth_text2"
+                    android:textSize="12sp"
+                    android:visibility="gone" />
+            </LinearLayout>
 
             <TextView
                 android:id="@+id/woven_words"

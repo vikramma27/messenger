@@ -30,6 +30,8 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.res.ResourcesCompat
 import app.relay.R
 import app.relay.ui.Day
+import app.relay.ui.clock
+import app.relay.ui.worded
 import kotlin.math.PI
 import kotlin.math.ceil
 import kotlin.math.sin
@@ -108,6 +110,9 @@ class Woven(private val app: Context, private val channel: String) : Notificatio
 
     /** Messages of a chat: they hang on a thread, and Android keeps its buttons (see above). [n]: how many are unread. */
     fun talk(n: Int): Woven { talk = true; count = n; return this }
+
+    /** The time that the small content says, where it is not the one at which the note is made: a note that is made anew says nothing newer. */
+    fun came(at: Long): Woven { this.at = at; return this }
     fun line(who: CharSequence?, words: CharSequence, dye: Int): Woven { lines += Line(who, words, dye); return this }
     fun picture(b: Bitmap?): Woven { picture = b; return this }
 
@@ -155,8 +160,11 @@ class Woven(private val app: Context, private val channel: String) : Notificatio
         val say = when { size == Size.LARGE && long != null -> long; last == null || !talk && size != Size.LARGE -> words; size == Size.LARGE -> if (talk && count > 1) "$count new messages" else null; else -> last.said() }
         val counted = count > 1 && size != Size.LARGE
         // What the app itself says is never cut ("... was not sent"): it takes a second line, in the small content instead of the words. A name may end in dots.
+        // From Android 12 on Android says the time around a large content and one that comes down, and up to Android 11 the paper says it.
+        val time = if (Build.VERSION.SDK_INT >= 31 && size == Size.SMALL && timed && !bar && channel != Notifier.ONGOING) moment() else null
+        show(R.id.woven_at, false)
         val on = if (Build.VERSION.SDK_INT < 31) 116 else if (size == Size.LARGE) 152 else 192
-        val two = head(this, counted, on, if (size == Size.LARGE || !talk && (presses.isEmpty() || bar || fixed && size == Size.SMALL)) 2 else 1, grow)
+        val two = head(this, counted, on, if (size == Size.LARGE || !talk && (presses.isEmpty() || bar || fixed && size == Size.SMALL)) 2 else 1, grow, time)
         show(R.id.woven_words, !say.isNullOrEmpty() && !(two && (size == Size.SMALL || size == Size.DOWN && pressed)))
         setTextViewText(R.id.woven_words, say ?: "")
         if (size != Size.LARGE) {
@@ -186,22 +194,36 @@ class Woven(private val app: Context, private val channel: String) : Notificatio
         keys(this, if (pressed) presses else emptyList())
     }
 
+    /** When it came, as the phone writes a time. It stands still ("now" would have to be counted up); longer than a day ago it is the date. */
+    private fun moment() = if (System.currentTimeMillis() - at > 86_400_000L) worded(at, "dMMM") else clock(app, at)
+
     private fun Line.said(): CharSequence = if (who == null) words else SpannableStringBuilder(who).apply { setSpan(StyleSpan(Typeface.BOLD), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE); append("  ").append(words) }
 
     /** How wide a line beside the face can be, in dp; [on]: what stands beside it. */
     private fun room(on: Int, counted: Boolean): Int { val c = app.resources.configuration; return (minOf(c.screenWidthDp, c.screenHeightDp, 560) - on - if (counted) 34 else 0).coerceAtLeast(96) }
 
-    /** Face or sign, and the title in the app's letters, at most [grow] times as large as usual. Says whether it took two lines. */
-    private fun head(v: RemoteViews, counted: Boolean, on: Int, lines: Int = 1, grow: Float = Drawn.MOST): Boolean {
-        val room = room(on, counted)
-        val name = Drawn.name(app, title, room, lines, grow)
+    /** Face or sign, and the title in the app's letters, at most [grow] times as large as usual, and behind it the [time]. Says whether it took two lines. */
+    private fun head(v: RemoteViews, counted: Boolean, on: Int, lines: Int = 1, grow: Float = Drawn.MOST, time: String? = null): Boolean {
+        var room = room(on, counted)
+        var name = Drawn.name(app, title, room, lines, grow)
+        if (time != null) {
+            // As small as Android's own "now". On a narrow phone it does not grow with the letters, so that something is left of the name.
+            val usual = Drawn.fitted(app, "", 12f, minOf(grow, 1.3f), 0); val d = app.resources.displayMetrics.density
+            val size = if (room - Drawn.wide(time, usual) / d < 90) 11 * d else usual
+            val less = (room - Drawn.wide(time, size) / d - 8).toInt().coerceAtLeast(36); val short = Drawn.name(app, title, less, 1, grow)
+            // The name of a chat gives way with dots. Any other title stands whole, and then rather without the time.
+            if (talk || short?.whole ?: (Drawn.wide(title, Drawn.fitted(app, title, 16f, grow, less)) <= less * d)) {
+                room = less; name = short
+                v.show(R.id.woven_at, true); v.setTextViewText(R.id.woven_at, time); v.setTextViewTextSize(R.id.woven_at, TypedValue.COMPLEX_UNIT_PX, size)
+            }
+        }
         v.show(R.id.woven_name, name != null); v.show(R.id.woven_title, name == null)
         if (name != null) { v.setImageViewBitmap(R.id.woven_name, name.picture); v.setContentDescription(R.id.woven_name, title) } else { v.setTextViewText(R.id.woven_title, title); v.setTextViewTextSize(R.id.woven_title, TypedValue.COMPLEX_UNIT_PX, Drawn.fitted(app, title, 16f, grow, room)) }
         v.setInt(R.id.woven_disc, "setImageLevel", dye)
         val f = face
         v.show(R.id.woven_glyph, f == null); v.show(R.id.woven_face, f != null)
         if (f == null) v.setImageViewResource(R.id.woven_glyph, glyph)
-        else if (Build.VERSION.SDK_INT >= 31) v.setIcon(R.id.woven_face, "setImageIcon", Icon.createWithBitmap(f.day), Icon.createWithBitmap(f.night))
+        else if (Build.VERSION.SDK_INT >= 31) v.setIcon(R.id.woven_face, "setImageIcon", Icon.createWithBitmap(f.day), Icon.createWithBitmap(if (talk) f.day else f.night)) // a message opens into the large one of Android, which has one picture for day and night
         else v.setImageViewBitmap(R.id.woven_face, f.day)
         return name != null && name.lines > 1
     }
@@ -274,10 +296,13 @@ object Drawn {
     fun fitted(app: Context, words: CharSequence, usual: Float, grow: Float, room: Int, fixed: Boolean = false): Float {
         val m = app.resources.displayMetrics
         val size = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, usual, m).coerceAtMost(usual * grow * m.density)
-        val wide = if (room == 0) 0f else TextPaint().apply { textSize = size; typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL) }.measureText(words.toString())
-        val share = if (wide <= room * m.density) 1f else room * m.density / wide * 0.98f
+        val broad = if (room == 0) 0f else wide(words, size)
+        val share = if (broad <= room * m.density) 1f else room * m.density / broad * 0.98f
         return if (share >= 0.8f || fixed && size * share >= 0.8f * usual * m.density) size * share else size
     }
+
+    /** How wide [words] are in letters of [size] pixels, in pixels. */
+    fun wide(words: CharSequence, size: Float) = TextPaint().apply { textSize = size; typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL) }.measureText(words.toString())
 
     /** A drawn title; [whole]: nothing of it had to go. */
     class Name(val picture: Bitmap, val lines: Int, val whole: Boolean)

@@ -147,7 +147,7 @@ class PhoneOutside(private val graph: Graph) : Calls.Outside {
      */
     internal fun beside(c: Call, name: String, look: Look, public: Boolean): Notification {
         val swap = page(CallActivity.SWAP)
-        val b = begin(c, Notifier.ONGOING, name, look, public).setContentText("Calling while you are in a call"); b.setGroup("second call")
+        val b = begin(c, Notifier.ONGOING, name, look, public).says("Calling while you are in a call"); b.setGroup("second call")
         b.call(listOf(Press("Decline", tell(CallService.WAIT_DECLINE), Press.Kind.NO, R.drawable.ic_call_end), Press("Answer", swap, Press.Kind.YES, if (c.video) R.drawable.ic_videocam else R.drawable.ic_call_fill)))
             .setFullScreenIntent(page(""), false).setStyle(incoming(person(name, look), CallService.WAIT_DECLINE, swap))
         if (!public) b.setPublicVersion(beside(c, "", look.nobody ?: Look(), true))
@@ -389,6 +389,9 @@ class PhoneOutside(private val graph: Graph) : Calls.Outside {
     /** Android's own look of a call, in the colours of the app as far as Android takes them: it is what keeps a call at the top, and from being swiped away. */
     private fun incoming(who: Person, no: String, yes: PendingIntent) = NotificationCompat.CallStyle.forIncomingCall(who, tell(no), yes).setAnswerButtonColorHint(Day.success.toArgb()).setDeclineButtonColorHint(Day.danger.toArgb())
 
+    /** The words of a call's note, also in its data, which a watch or a reader takes: up to Android 11 the library would write "Ongoing call" there, even of a call on hold. */
+    private fun Woven.says(words: String): Woven { if (Build.VERSION.SDK_INT < 31) extras.putCharSequence(NotificationCompat.EXTRA_TEXT, words); return setContentText(words) }
+
     /** What every note of a call has. It names a group of its own: Android 15 folds notes that name none into one line with "Ready to receive", without clock and button. Up to Android 11 the content is the app's own, from Android 12 on Android draws it and takes no other, see [incoming]. */
     private fun begin(c: Call, channel: String, name: String, look: Look, public: Boolean): Woven {
         val b = graph.notifier.plain(channel, name.ifBlank { "Contact" }, if (c.video) R.drawable.ic_videocam else R.drawable.ic_call_fill).of(look.dye, look.face)
@@ -402,7 +405,7 @@ class PhoneOutside(private val graph: Graph) : Calls.Outside {
         val who = person(name, look)
         val asking = c.stage == Stage.ASKING; val loud = asking && !seen
         val b = begin(c, if (loud) Notifier.CALLS else Notifier.ONGOING, name, look, public)
-            .setContentText(if (asking) (if (c.video) "Incoming video call" else "Incoming voice call") else if (c.held) "On hold" else if (c.sharing) "Sharing your screen" else "Call in progress")
+            .says(if (asking) (if (c.video) "Incoming video call" else "Incoming voice call") else if (c.held) "On hold" else if (c.sharing) "Sharing your screen" else "Call in progress")
         b.setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE).setPriority(if (loud) NotificationCompat.PRIORITY_MAX else NotificationCompat.PRIORITY_LOW)
         if (asking) b.call(listOf(Press("Decline", tell(CallService.DECLINE), Press.Kind.NO, R.drawable.ic_call_end), Press("Answer", page(CallActivity.ANSWER), Press.Kind.YES, if (c.video) R.drawable.ic_videocam else R.drawable.ic_call_fill)))
             .setFullScreenIntent(page(""), loud).setStyle(incoming(who, CallService.DECLINE, page(CallActivity.ANSWER)).setIsVideo(c.video))
