@@ -319,7 +319,11 @@ class NotifyLevelsTest {
         val tall = arrive("page", 60, 1200)
         assertTrue("a shape that can be seen: ${tall.width} x ${tall.height}", tall.height <= tall.width * 3 / 2 && tall.width >= 30)
         assertTrue("its upper part", Color.red(tall.getPixel(tall.width / 2, tall.height / 2)) > 200)
-        val usual = arrive("photo", 90, 200); assertEquals("a usual photo goes whole", 90 to 200, usual.width to usual.height)
+        val usual = arrive("photo", 360, 800); assertEquals("a usual photo goes whole", 360 to 800, usual.width to usual.height)
+        // Before the photo itself is here only its tiny preview is, and Android draws it dot for dot: a speck under the word "Photo".
+        for ((name, w, h) in listOf(Triple("preview", 40, 30), Triple("strip", 5, 140), Triple("wide", 60, 12))) {
+            val p = arrive(name, w, h); assertTrue("$name can be seen: ${p.width} x ${p.height}", p.width >= 320 && p.height >= 240)
+        }
     }
 
     @Test fun photosShowSmallVoiceSaysHowLong() {
