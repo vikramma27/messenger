@@ -88,8 +88,8 @@ def go(head, k, name=None):
         lying = [v[0] for v in t.values() if v[0].endswith(', turned')]
         if len(lying) == 2 and lying[0] != lying[1]: # two alike are a pair on its way to the pile, and the same person goes on at once
             touch(t[c][1]); touch(t[c][1]); t, w = look()
-            open_ = sum(v[0].endswith(', turned') for v in t.values()) # one alone: the two were folded back before the touch came, and it began the next turn
-            assert t[c][0] == 'hidden' or open_ == 1, f'a third cloth was turned while two lay open: {t[c]} {w[:300]}'
+            open_ = sum(v[0].endswith(', turned') for v in t.values()) # one alone: the two were folded back before the touch came, and it began the next turn; and empty: the app had its whole turn between two looks and found this cloth's twin
+            assert t[c][0] == 'hidden' or open_ == 1 or t[c][0].startswith('empty'), f'a third cloth was turned while two lay open: {t[c]} {w[:300]}'
     return same
 
 def play():
