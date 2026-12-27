@@ -336,12 +336,12 @@ def opens(name):
     """Touches "+" and waits for its sheet. Where nothing comes, it is written down what Android did with the touch, and what a second one does."""
     b = see('Attach', 20, True)[3]; at = f'input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}'; sh('logcat -c', ok=False); sh(at); t = time.time()
     while time.time() - t < 8:
-        if find('Send something', True): print(f'   "+" {name}: open after {time.time() - t:.1f} s', flush=True); return
+        if find('Send something', True): print(f'   "+" {name}: open after {time.time() - t:.1f} s', flush=True); return True
     shot('FAIL-plus'); print(f'   "+" {name}: NOT OPEN, touched with "{at}"', flush=True)
     print(sh("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp|mInputMethodTarget|isKeyboardShowing|mObscuringWindow'", ok=False)[:900], flush=True)
     print(sh("dumpsys input | grep -iE -A14 'RecentQueue|TouchStates|FocusedWindows|Windows:'", ok=False)[:5000], flush=True)
     print('\n'.join('   < ' + l[:220] for l in sh('logcat -d -v time', ok=False).splitlines()[:160]), flush=True)
-    sh(at); time.sleep(3); second = bool(find('Send something', True)); print('   the second touch:', 'opens it' if second else 'does nothing either', flush=True); assert second, f'"+" {name} does not open'
+    sh(at); time.sleep(3); second = bool(find('Send something', True)); print('   the second touch:', 'opens it' if second else 'does nothing either', flush=True); assert second, f'"+" {name} does not open'; return False
 def pauses():
     """Does "+" open after the phone was left alone for a while, and to which window does Android give the touch? Android's home screen watches the lower
     edge for its own swipe. Touched as a finger does (80 ms) and as adb does (0 ms), after 1, 6 and 12 seconds, and a place higher up to compare with."""
@@ -377,10 +377,17 @@ def ways():
     time.sleep(4); shot('a-place'); print(words())
     if maybe('Turn maps on', 2): time.sleep(8); shot('a-place-map')
     tap('Send this point', 20); time.sleep(3); shot('a-place-sent'); print(words()[-12:])
-    opens('after the place'); time.sleep(1); tap('Drawing', exact=True); time.sleep(1.5)
+    first = opens('after the place'); time.sleep(1); tap('Drawing', exact=True); time.sleep(1.5)
     for x in ('300 900 900 1500', '900 900 300 1500', '300 1700 1100 1700'): sh(f'input swipe {x} 500')
     shot('a-draw'); tap('Send as sticker'); time.sleep(3); shot('a-draw-sent')
-    front(B); time.sleep(4); shot('b-ways'); print('B:', words()[-14:])
+    front(B); time.sleep(4); shot('b-ways'); print('B:', words()[-14:]); return first
+def plus3():
+    """The way through the map while the other account's notification drops down on the same phone, and while Android shows none dropping down."""
+    got = []
+    try:
+        for heads in (0, 1, 0, 1): sh(f'settings put global heads_up_notifications_enabled {heads}'); time.sleep(1); got.append((heads, ways())); print('   notifications drop down:', bool(heads), '- the first touch on "+" opened it:', got[-1][1], flush=True)
+    finally: sh('settings put global heads_up_notifications_enabled 1', ok=False)
+    print('   all four:', got, flush=True); assert all(ok for heads, ok in got if not heads), got
 
 def plus():
     """Does "+" open its sheet, on the way back from the map and while the other one's news comes down? Each case three times, looked at right after the touch."""
