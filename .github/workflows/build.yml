@@ -225,7 +225,7 @@ jobs:
     permissions: { contents: read, actions: read }
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    env: { GH_TOKEN: "${{ github.token }}", OUT: "${{ github.workspace }}/pictures", AVD: phone, ANDROID_AVD_HOME: /home/runner/.android/avd, STEPS: "parts:app", IMAGE: "system-images;android-36;google_apis;x86_64" }
+    env: { GH_TOKEN: "${{ github.token }}", OUT: "${{ github.workspace }}/pictures", AVD: phone, ANDROID_AVD_HOME: /home/runner/.android/avd, STEPS: "examined:app", IMAGE: "system-images;android-36;google_apis;x86_64" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: The app and the phone

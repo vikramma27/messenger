@@ -11,7 +11,7 @@ def app():
     print('installed:', adb('install', '-r', '-t', e2e.REL, t=300).splitlines()[-1], flush=True); time.sleep(5)
     t = time.time(); said = sh(f'cmd package compile -m verify -f {e2e.A}', t=600); print('examined:', said.strip()[-200:], round(time.time() - t), 's', flush=True)
     assert 'Success' in said, 'Android did not examine the app'
-    state = [l.strip() for l in sh(f'dumpsys package dexopt', ok=False).split(f'[{e2e.A}]')[-1].splitlines()[:6]]; print('state:', state, flush=True)
+    state = [l.strip() for l in sh('dumpsys package dexopt', ok=False).split(f'[{e2e.A}]')[-1].splitlines()[:6]]; print('state:', state, flush=True)
     assert any('status=verify' in l for l in state), 'Android does not say that the app is examined'
     lines = adb('logcat', '-d', '-b', 'all', ok=False).splitlines(); bad = [l for l in lines if REFUSED.search(l)]
     print('lines of the examiner:', sum('dex2oat' in l for l in lines), '; refused:', len(bad), flush=True)

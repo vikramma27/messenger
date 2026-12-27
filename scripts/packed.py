@@ -1,6 +1,6 @@
 """No function of the packed app needs more than 256 registers.  python3 scripts/packed.py DEXDUMP APK...
 Above that the packing tool (R8 of AGP 9.5.3) once wrote a wrong instruction, Android refused the whole page of a game, and the app was gone as soon as it was opened. The tests
-could not see it: they run before the packing. Whether Android takes every part, whatever the reason, is what the visit "parts:app" asks a phone."""
+could not see it: they run before the packing. Whether Android takes every part, whatever the reason, is what the visit "examined:app" asks a phone."""
 import hashlib
 import re
 import subprocess
