@@ -185,6 +185,7 @@ def answers(): calling('answers')
 def leaves(): calling('leaves')
 def ended(): calling('ended')
 def onhold(): calling('onhold')
+def frozen(): calling('frozen')
 def locked(): calling('locked')
 def msglooks(): calling('msglooks')
 def msgreply(): calling('msgreply')
@@ -312,5 +313,6 @@ if __name__ == '__main__':
             if not step(n, globals()[n]) and n in ('call', 'table'): break
     for n in (1, 2): on(n); step(f'wipe {n}', lambda: e2e.wipe(A))
     def last(n):
-        c = [l for l in emu.crashes() if 'relay' in l or e2e.ID in l]; print('crashes on phone', n, len(c)); print('\n'.join(c[:30])); bad.extend(c[:1]); emu.stop()
+        c = [l for l in emu.crashes() if 'relay' in l or e2e.ID in l]; print('crashes on phone', n, len(c)); print('\n'.join(c[:30])); bad.extend(c[:1])
+        still = emu.stuck(A); print('stuck on phone', n, len(still)); print('\n'.join(still[:80])); bad.extend(still[:1]); emu.stop()
     both(last); print('not right:', bad or 'nothing'); sys.exit(1 if bad else 0)

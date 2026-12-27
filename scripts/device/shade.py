@@ -86,6 +86,18 @@ def logs(name):
     for n in (1, 2):
         try: phone(n); open(emu.OUT + f'LOG-{name.replace(" ", "-")}-{n}.txt', 'w', encoding='utf-8').write('\n'.join(emu.adb('logcat', '-d', '-b', 'main,system,events,crash', '-v', 'time', ok=False).splitlines()[-9000:]))
         except Exception as x: print('   no log of phone', n, str(x)[:200], flush=True)
+        try:
+            for f, t in traces(): open(emu.OUT + f'TRACE-{name.replace(" ", "-")}-{n}-{f}.txt', 'w', encoding='utf-8').write(t)
+        except Exception as x: print('   no traces of phone', n, str(x)[:200], flush=True)
+def root():
+    if 'uid=0' not in sh('id', ok=False): adb('root', ok=False); time.sleep(4); adb('wait-for-device', ok=False); time.sleep(2)
+def traces():
+    """What every thread of our app did when Android found that it does not answer, or when it was asked (kill -3)."""
+    root(); got = [(f, sh(f'cat /data/anr/{f}', ok=False)) for f in sh('ls -tr /data/anr', ok=False).split()[-12:]]
+    return [(f, t) for f, t in got if f'Cmd line: {A}' in t]
+def thread(t, name):
+    """The part of a trace that belongs to one thread."""
+    m = re.search(r'^"' + re.escape(name) + r'.*?(?=^$)', t, re.M | re.S); return m.group(0).splitlines() if m else []
 def rows(*steps):
     """Every way by itself: one that fails is written down, and the next one is tried all the same."""
     bad = []
@@ -134,6 +146,28 @@ def held(name):
             if n == 2: raise
             print('   the touch had no effect, once more', flush=True); sh('input keyevent 3'); panel(); time.sleep(1)
     assert ran, 'the notification does not say how long the call has lasted'
+def frozen():
+    """What the app waits for while the page of an answered call opens: every second for seven seconds each of its threads is asked. Twice held up for
+    two seconds or longer is enough to read the reason; otherwise ten calls."""
+    caught = 0
+    for n in (1, 2): phone(n); root(); sh('logcat -G 16M', ok=False)
+    for k in range(1, 11):
+        name = f'frozen {k}'; ring(name); b = there('Answer', 12); assert b, 'it does not come down'; sh('rm -f /data/anr/*', ok=False)
+        sh(f'p=$(pidof {A}); input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}; for i in 1 2 3 4 5 6 7; do kill -3 $p; sleep 1; done', ok=False); time.sleep(3)
+        got = traces(); held_up = 0
+        for f, t in got:
+            m = thread(t, 'main'); idle = any('nativePollOnce' in x for x in m[:14]); held_up += not idle
+            if idle: continue
+            print(f'   {name}, {f}:', flush=True)
+            for who, most in (('main', 34), ('RenderThread', 16), ('signaling_threa', 14), ('worker_thread', 14), ('AudioTrack', 8)):
+                for x in thread(t, who)[:most]: print('      ' + x.strip()[:190], flush=True)
+        print(f'   {name}: {len(got)} traces, the main thread was busy or waiting in {held_up}', flush=True)
+        if held_up > 1:
+            caught += held_up > 2; logs(name)
+        try: over()
+        except Exception as x: print('   the end:', str(x)[:300], flush=True)
+        sh('rm -f /data/anr/*', ok=False) # these were asked for: at the end of the run only what Android itself wrote down counts
+        if caught > 1: break
 def ended(): rows(('running', held))
 def counts(): return 'showChronometer=Boolean (true)' in note()
 def hold(name):
