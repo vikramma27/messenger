@@ -72,7 +72,7 @@ fun DevicesPage() {
     PlaceStage("Devices", woad, Figure.Icon(R.drawable.ic_devices), cloth = cloth, onBack = { nav.back() }, woven = true) {
         val all = list
         Threaded(cloth, woad.solid, inside = PaddingValues(top = HEM_ROOM, bottom = 24.dp), gap = 12.dp) {
-            Say("Every device has its own keys. Messages are encrypted for each of them separately.", Type.bodySmall, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
+            Say("Every device has its own keys. Messages are encrypted for each of them separately.", Type.bodySmall, Modifier.padding(start = 20.dp, top = 6.dp, end = 20.dp), Ui.c.text2)
             copying?.let { k -> Card { Item("Getting photos and files: ${k.done} of ${k.all}", "They come from your other device in the background. Keep it online until all are here.", R.drawable.ic_image, end = { Spinner() }) } }
             if (all == null) { if (bad == null) Skeleton(2) else Box(Modifier.padding(horizontal = 16.dp)) { NoticeCard(bad!!, "Try again") { again++ } } }
             else {
@@ -217,7 +217,7 @@ fun BackupPage() {
                 return@Column
             }
             if (key == null) {
-                Say("There is no copy of your chats anywhere else: the service deletes messages as soon as they arrive. If this phone is lost, only a backup brings your account, chats and contacts back.", Type.body, Modifier.padding(4.dp), Ui.c.text2)
+                Say("There is no copy of your chats anywhere else: the service deletes messages as soon as they arrive. If this phone is lost, only a backup brings your account, chats and contacts back.", Type.body, Modifier.padding(start = 4.dp, top = 10.dp, end = 4.dp, bottom = 4.dp), Ui.c.text2)
                 Button("Turn backups on", Modifier.fillMaxWidth(), icon = R.drawable.ic_backup) { make = true }
                 OwnCloud(!busy) { place = true }
                 return@Column

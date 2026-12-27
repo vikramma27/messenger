@@ -78,7 +78,7 @@ fun StarredPage() {
     Hall("Starred messages", R.drawable.ic_star_fill, Ui.c.dyes[1], { nav.back() }) {
         val list = all
         if (list == null) Box(Modifier.padding(top = HEM_ROOM)) { Skeleton() } else if (list.isEmpty()) Empty("No stars yet", "Press a message for long and choose the star to find it again here.", Modifier.padding(top = HEM_ROOM), scene = Bare.STAR)
-        else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(top = HEM_ROOM - 8.dp, bottom = 24.dp)) {
+        else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(top = HEM_ROOM - 4.dp, bottom = 24.dp)) {
             items(list, { it.message.id }) { x ->
                 val m = x.message
                 Row(Modifier.fillMaxWidth().clickable { nav.go(Page.Talk(m.chat, m.guid)) }.padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 12.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {

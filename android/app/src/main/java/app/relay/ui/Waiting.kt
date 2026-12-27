@@ -300,7 +300,7 @@ fun WaitingPage(chat: String?) {
         if (list == null) Box(Modifier.padding(top = HEM_ROOM)) { Skeleton() }
         else if (list.isEmpty()) Empty("Nothing waiting", "Hold the send button in any chat to choose a time.", Modifier.padding(top = HEM_ROOM), scene = Bare.CLOCK)
         else {
-            @Composable fun said() = Say("${list.size} waiting. They go from this phone. If it is off then, they go once it is back on; after 12 hours they wait for your word.", Type.bodySmall, Modifier.padding(start = 44.dp, end = 20.dp, bottom = 4.dp), Ui.c.text2)
+            @Composable fun said() = Say("${list.size} waiting. They go from this phone. If it is off then, they go once it is back on; after 12 hours they wait for your word.", Type.bodySmall, Modifier.padding(start = 44.dp, top = 6.dp, end = 20.dp, bottom = 4.dp), Ui.c.text2)
             @Composable fun late() = Box(Modifier.padding(start = 44.dp, end = 20.dp)) { PermissionRow(R.drawable.ic_alarm, "Exact times", "Without this Android may send scheduled messages some minutes late.", false, false) { access.askExact() } }
             val ink = Ui.c.ink; val ground = Ui.c.bg
             val rows = androidx.compose.foundation.lazy.rememberLazyListState()
