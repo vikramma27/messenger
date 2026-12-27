@@ -250,7 +250,9 @@ def once(text, title, name):
     print('   lines in the note after so many seconds:', held, flush=True)
     assert n == 2, f'the own answer never stood in the note: {n} lines'
     k = sum(bare(x[0]) == text or bare(x[0]).endswith(': ' + text) for x in seen()); assert k < 2, f'the own answer stands there {k} times'
-    until('the answered note goes', lambda: not lines(title), 20); until('and is not to be seen', lambda: not any(bare(x[0]) == title for x in seen()), 30)
+    until('the answered note goes', lambda: not lines(title), 20); there_ = lambda: any(bare(x[0]) == title for x in seen()); end = time.time() + 15
+    while time.time() < end and there_(): time.sleep(1)
+    if there_(): print('   Android still draws the note, though its own list has it no more: the panel is shut and opened', flush=True); panel(False); time.sleep(1); panel(); assert not there_(), 'the answered note is still there after the panel was shut'
 def arrives(text): phone(1); e2e.front(A); emu.see(text, 60); phone(2)
 def msglooks():
     """The same message small, large and coming down, by day and by night: from Android 12 on the small one is ours, the two others are Android's, and they have to look like one thing."""

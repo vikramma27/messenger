@@ -48,6 +48,10 @@ Calls of two: when no direct way exists, a relay passes the encrypted call on. T
 
 **Small phones.** The button under the keys of a code, the one under the wallpapers and the one on the first page of the vault are in sight without a push. The digits of the safety code stay together in groups of five. In a notification a very tall picture shows its upper part instead of a thin strip. With large text the time of a call stands at the right edge of its card, as on every other one.
 
+**Calls end only when somebody ends them.** Whoever left the Wi-Fi at the moment a call rang or was answered could lose it, although both already talked: the word of the service that the ring or the answer arrived was lost. What the other phone does counts more now. And Android's own list of calls, which lets go of an entry by itself when the phone is busy or it rings for long, no longer ends the call; the app looks after the sound itself then.
+
+**The score of a game** shows the empty places of the pieces that are still on their way, also on the coloured plate of whoever has the turn.
+
 **Notifications on Android 15.** A missed call, a shared location or a running download stands by itself beside "Ready to receive", with its button. Android had folded two notes of the app into one grey line. Android 16 may still fold them.
 
 ## 1.1.0, 26 December 2026
