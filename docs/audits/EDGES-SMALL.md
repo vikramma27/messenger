@@ -84,3 +84,11 @@ Small things people know from other messengers (27 December 2026). A row is clos
 | Notifications are switched off | the bell in the cloth becomes the crossed bell | `theSignInTheClothGoesWithTheSwitch` |
 | The narrowest phone, the largest text, lying down, a tablet, at night | the thread stays in the margin, no word is cut or covered | `ThreadedTest.onTheSmallestPhoneWithTheLargestLetters`, `ThreadedTest.lyingDown`, `ThreadedTest.onATablet` |
 | The handle has no room beside the face: large letters, a narrow phone, 24 characters | face and pencil stand above, the words take the whole card; the handle stays on one line | `theHandleOnTheCardStaysInOnePiece` |
+
+## Questions
+
+| case | what happens | closed by |
+|---|---|---|
+| A question with much text on a phone that lies down | the cloth is wider and all of it is in sight at once | `QuestionsTest.lyingDown`, `LeaveAppTest.lyingDown` |
+| The same with the largest letters | there is room to read, the end comes by scrolling, both buttons stay whole; what goes on fades out at the seam | `lyingDownWithTheLargestLetters`, `QuestionsTest.onTheSmallestPhoneWithTheLargestLetters` |
+| Somebody writes a longer question later | the test names it | `noQuestionSaysMoreThanTheOnesTriedHere` |

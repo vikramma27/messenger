@@ -22,6 +22,8 @@ Large files: up to 2 GB go straight from phone to phone, encrypted like every fi
 
 Sounds, passing on, saving: the sounds of the phone, the apps something can be passed on to, and the place where a file is saved are chosen in our own windows. Android's own come only for what Android hands out itself.
 
+Large files on a weak line: only what really went counts towards the limit of a day, so a line that breaks again and again still brings the file; a line that fell silent is left after a few seconds instead of a minute.
+Questions on a phone that lies down, or with large letters: the cloth is wider, the title goes with the words, and what goes on below fades out instead of being cut.
 Calls of two: when no direct way exists, a relay passes the encrypted call on. Two free ones, no card; the service hands out short-lived access.
 
 ## 1.1.0, 26 December 2026
