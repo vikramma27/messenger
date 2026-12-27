@@ -631,7 +631,7 @@ def vault():
     def open_():
         you('Vault'); take('vault-start', 'A place of its own', private=True); tap('Choose a PIN', exact=True); take('vault-pin', 'Choose a PIN', private=True)
         new.digits(new.CODE); see('The same PIN again'); new.digits(new.CODE); time.sleep(3); take('vault-empty', 'Nothing here yet', private=True)
-        _add('Note'); write('Title', 'Locker'); write('Note', 'The spare key is with the neighbour'); take('vault-note', 'Locker', private=True); hide(); back(); time.sleep(2)
+        _add('Note'); write('Title', 'Locker'); write('Note', 'The spare key is with the neighbour'); take('vault-note', 'The spare key', private=True); hide(); back(); time.sleep(2)
     do('vault-start vault-pin vault-empty vault-note', open_)
 
     def _inside():
