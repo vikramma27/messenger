@@ -192,6 +192,31 @@ class SewnTest {
     @Test fun aLongTitleIsNotCrossedByTheFigure() = titled("title")
     @Test fun aLongTitleOnAnOlderPhone() { plain = true; titled("old-title") }
 
+    // ---- the sun and what is touched at the top
+
+    /** In the evening the sun stood behind the first of three keys: a white sign on white rays. In the morning it stood behind the arrow. */
+    private fun besideTheKeys(name: String) {
+        page { PlaceStage("Calls", Ui.c.dyes[3], Figure.Icon(R.drawable.ic_call), onBack = { }, actions = { repeat(3) { i -> Box(Modifier.size(48.dp).testTag("key$i")) } }) { } }
+        // Keys without a sign: every light thread there belongs to the sun. The arrow is light itself, so it is compared with noon.
+        fun light(hour: Float): Pair<Int, Int> {
+            Daylight.held = hour; val b = shot("$name-${hour.toInt()}")
+            fun Bitmap.at(r: androidx.compose.ui.geometry.Rect) = (r.top.toInt() + 16 until r.bottom.toInt() - 16).sumOf { y -> (r.left.toInt() + 16 until r.right.toInt() - 16).count { x -> bright(getPixel(x, y)) > 480 } }
+            return (0..2).sumOf { b.at(rule.onNode(hasTestTag("key$it")).fetchSemanticsNode().boundsInRoot) } to b.at(rule.onNode(hasContentDescription("Back")).fetchSemanticsNode().boundsInRoot)
+        }
+        val noon = light(12f)
+        for (hour in listOf(6f, 7.5f, 9f, 16f, 18f, 19.4f, 20f, 0f, 5.9f)) { val now = light(hour); assertEquals("$name at $hour: light behind the keys", 0, now.first); assertTrue("$name at $hour: behind the arrow ${now.second}, at noon ${noon.second}", now.second <= noon.second + 12) }
+    }
+    @Test fun theSunStandsBesideTheKeys() = besideTheKeys("sun")
+    @Test fun theSunStandsBesideTheKeysOnAnOlderPhone() { plain = true; besideTheKeys("old-sun") }
+    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun theSunStandsBesideTheKeysOnASmallPhone() = besideTheKeys("small-sun")
+
+    @Test fun theSunHasRoomAtEveryHour() {
+        for (wide in listOf(320f, 360f, 412f, 600f, 1_280f)) for (keys in 0..4) for (arrow in listOf(0f, 44f)) for (i in 0..95) {
+            val sky = androidx.compose.ui.geometry.Offset(arrow, wide - if (keys == 0) 0f else 48f * keys - 4f); val r = app.relay.ui.sunSize(21f, minOf(91f, sky.y - sky.x)); if (r == 0f) continue
+            val x = app.relay.ui.sunAt(Daylight(i / 4f).along, wide, r, sky); assertTrue("$wide dp, $keys keys, quarter $i: $x", x - 2 * r >= sky.x - 0.01f && x + 2 * r <= sky.y + 0.01f)
+        }
+    }
+
     // ---- faces on one thread
 
     private fun people(n: Int, tied: (Int) -> Boolean = { true }) = (0 until n).map { OnThread("person_$it", "Contact", null, tied(it)) }

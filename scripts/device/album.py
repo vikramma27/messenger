@@ -410,8 +410,8 @@ def chats():
         home(A); tap('Search', exact=True); time.sleep(1); write('Search chats and messages', 'gate'); time.sleep(2); take('chats-search', 'Nine at the')
     do('chats-search', search)
 
-    def person():
-        chat(); tap('Contact', exact=True); time.sleep(1.5); take('chats-contact', 'Safety code'); press('Safety code'); take('chats-safety-code', 'Safety code for', private=True)
+    def person(): # the first of that name is the head of the page; a message that answers them carries it too
+        chat(); at(next(n for n in nodes() if n[1] == 'Contact')); time.sleep(1.5); take('chats-contact', 'Safety code'); press('Safety code'); take('chats-safety-code', 'Safety code for', private=True)
     do('chats-contact chats-safety-code', person)
 
     def offline():
@@ -782,7 +782,7 @@ def settings():
         section('Privacy'); take('settings-privacy', 'What others see'); up(); up(); take('settings-privacy-more', pause=1)
     do('settings-privacy settings-privacy-more', privacy)
 
-    for key, name, word in (('settings-chats', 'Chats', 'Disappearing messages'), ('settings-connection', 'Connection', 'Without Google'), ('settings-assistant', 'Assistant', 'Assistant'), ('settings-about', 'About', 'Open-source')):
+    for key, name, word in (('settings-chats', 'Chats', 'Disappearing messages'), ('settings-connection', 'Connection', 'Without Google'), ('settings-assistant', 'Assistant', 'Assistant'), ('settings-about', 'About', 'The service sees')):
         do(key, lambda: (section(name), take(key, word)))
 
     def look():

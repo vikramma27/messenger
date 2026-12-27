@@ -16,6 +16,8 @@ Assistant: the thread that is spun runs beside the answer, is tied to the messag
 
 At night the cloths give light in their dye where by day they throw a shadow.
 
+The sun on a cloth keeps clear of the keys at the top. In the evening it stood behind the first of three, a white sign on white rays, and in the morning behind the arrow.
+
 Calls: a phone stops ringing five seconds before its caller gives up, so whoever can still touch "Answer" really is in the call. Before, somebody who answered in the last seconds was told that the call was over. Whoever declines a call of three or more is out of it for everybody at once.
 
 "Message" on the contact card of a friend whose chat was deleted opens their chat. It was an empty page.

@@ -264,10 +264,15 @@ internal class Hang(
     val roof: Float = Float.MAX_VALUE,
     /** Where the title lies, and the words below it: the figure is paler there. */
     val words: Rect = Rect.Zero, val note: Rect = Rect.Zero,
+    /** Between what is touched at the top at the left (x) and at the right (y): there the sun and the moon have their way. */
+    val sky: Offset = Offset(0f, Float.MAX_VALUE),
 )
 
 /** Half of the sun's disc: whole with its rays (twice as far out) between the edge of the screen and the title, and no sun at all where only a dot would be left. */
 internal fun sunSize(full: Float, roof: Float) = minOf(full, roof / 4.3f).let { if (it < full * 0.4f) 0f else it }
+
+/** How far to the right it stands: on its way through the day, but whole with its rays beside what is touched at the top. White signs on a white sun are not seen. */
+internal fun sunAt(along: Float, width: Float, r: Float, sky: Offset): Float { val low = sky.x + 2f * r; return (width * (0.13f + 0.47f * along)).coerceIn(low, maxOf(low, sky.y - 2f * r)) }
 
 /** Tests look at the cloth of the older phones with it. */
 internal var plain = false
@@ -280,8 +285,8 @@ internal class Drapery(private val dye: Dye, private val light: Daylight, privat
     fun DrawScope.draw(h: Hang) {
         if (h.high < 1f || h.right - h.left < 1f) return
         val c = CELL.toPx(); val open = 1f - h.gather
-        val r = sunSize(21.dp.toPx(), h.roof) * open.coerceIn(0f, 1f).let { if (h.high < 150.dp.toPx() || h.whole) 0f else it }
-        val sun = Offset(size.width * (0.13f + 0.47f * light.along), minOf(h.high - 122.dp.toPx() - light.high * (h.high * 0.2f), h.roof - r * 2.2f)) // it rises and sets with the hem
+        val r = sunSize(21.dp.toPx(), minOf(h.roof, h.sky.y - h.sky.x)) * open.coerceIn(0f, 1f).let { if (h.high < 150.dp.toPx() || h.whole) 0f else it }
+        val sun = Offset(sunAt(light.along, size.width, r, h.sky), minOf(h.high - 122.dp.toPx() - light.high * (h.high * 0.2f), h.roof - r * 2.2f)) // it rises and sets with the hem
         val fig = Offset((size.width - 164.dp.toPx()) / c, (h.high - 172.dp.toPx()) / c)
         val shows = if (h.whole) 0f else 0.24f * ((open - 0.15f) / 0.85f).coerceIn(0f, 1f)
         if (Build.VERSION.SDK_INT >= 33 && loom is Loomed) loom.shader.let { s ->
@@ -384,6 +389,7 @@ class HeadCloth(private val kept: FloatArray, private val scope: CoroutineScope,
     internal var roof = 0f // where the title begins; set by the layout
     internal var words by mutableStateOf(Rect.Zero) // where it lies on the page, and the words below it; the figure is drawn anew when they are others
     internal var note by mutableStateOf(Rect.Zero)
+    internal var sky by mutableStateOf(Offset(0f, Float.MAX_VALUE)) // from the arrow at the left to the keys at the right
     private var speed = 0f; private var swinging: Job? = null; private var letting: Job? = null; private var felt = false
 
     /** The wave that runs down a cloth that was plucked. */
@@ -567,7 +573,7 @@ fun PlaceStage(
             val down = if (compact) 0f else top.getTop(this).toFloat() // beside the rail the clock stands on paper
             val r = run.value
             val h = Hang((size.height - down) * drop, if (s > 0f) size.width * t else 0f, if (s < 0f) size.width * (1f - t) else size.width, cloth.gather.let { if (cloth.fall <= 0f) 1f else it }, cloth.sway, cloth.wave, cloth.struck.coerceAtLeast(0f),
-                if (fresh && r < 0f && !still && lit[0] == night) 0f else if (r < 0f) -1f else { val near = (from[0].y - size.height).coerceAtLeast(0f); near + r * (2f - r) * (hypot(maxOf(from[0].x, size.width - from[0].x), from[0].y) + 90.dp.toPx() - near) }, from[0], before[0], roof = cloth.roof - down, words = cloth.words.translate(0f, -down), note = cloth.note.translate(0f, -down))
+                if (fresh && r < 0f && !still && lit[0] == night) 0f else if (r < 0f) -1f else { val near = (from[0].y - size.height).coerceAtLeast(0f); near + r * (2f - r) * (hypot(maxOf(from[0].x, size.width - from[0].x), from[0].y) + 90.dp.toPx() - near) }, from[0], before[0], roof = cloth.roof - down, words = cloth.words.translate(0f, -down), note = cloth.note.translate(0f, -down), sky = cloth.sky)
             turn?.hem = size.height
             translate(0f, down) { with(drapery) { draw(h) } }
         })
@@ -613,6 +619,8 @@ fun PlaceStage(
             fun sign(p: androidx.compose.ui.layout.Placeable, x: Int, y: Int) = p.placeWithLayer(x, y) { ride(turn, opening, x, w) }
             row?.let { sign(it, left, clock) }
             back?.let { sign(it, left + 4.dp.roundToPx(), clock + (bar - it.height) / 2) }; acts?.let { sign(it, w - right - it.width - 4.dp.roundToPx(), clock + (bar - it.height) / 2) }
+            val rim = 8.dp.toPx() // so much of a key is empty at its edge
+            cloth.sky = Offset(if ((back?.width ?: 0) > 0) left + 4.dp.roundToPx() + back!!.width - rim else 0f, if ((acts?.width ?: 0) > 0) w - right - acts!!.width - 4.dp.roundToPx() + rim else w.toFloat())
             val foot = head - low
             fun mix(a: Float, b: Float) = a + (b - a) * g
             if (pic != null) {
