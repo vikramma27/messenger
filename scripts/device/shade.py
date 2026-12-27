@@ -179,9 +179,21 @@ def frozen():
         if caught > 1: break
 def ended(): rows(('running', held))
 def counts(): return 'showChronometer=Boolean (true)' in note()
+def reached():
+    """Phone 2 can be called the ordinary way. Now and then a virtual phone has no mobile network, and then nothing rings: it is switched off and on once."""
+    phone(2); there = lambda: 'mVoiceRegState=0' in sh('dumpsys telephony.registry')
+    if there(): return
+    print('   phone 2 has no mobile network: switched off and on', flush=True)
+    for w in ('enable', 'disable'): sh('cmd connectivity airplane-mode ' + w, ok=False); time.sleep(5)
+    end = time.time() + 60
+    while time.time() < end:
+        if there(): time.sleep(10); return
+        time.sleep(2)
+    raise AssertionError('the virtual phone 2 has no mobile network at all: this says nothing about the app')
 def hold(name):
     """An ordinary call of the phone comes and is taken: this one waits, its note says so and counts no longer. Afterwards it goes on."""
-    ring(name); panel(); press('Answer', talks, 'it runs'); panel(False); until('the clock runs', counts); adb('emu', 'gsm', 'call', '5550100')
+    import measure
+    reached(); ring(name); panel(); press('Answer', talks, 'it runs'); panel(False); until('the clock runs', counts); adb('emu', 'gsm', 'call', '5550100')
     try:
         until('the phone itself rings', lambda: 'mCallState=1' in sh('dumpsys telephony.registry'), 20); time.sleep(2); sh('input keyevent 5')
         taken = lambda: 'mCallState=1' not in sh('dumpsys telephony.registry')
@@ -191,11 +203,16 @@ def hold(name):
             b = next((x[3] for x in seen() if bare(x[0]).lower() == 'answer'), None); print('   the key did not take it: touched', b, flush=True); b and touch(b); until('the ordinary call is taken', taken, 10)
         until('the note says that it waits', lambda: 'On hold' in note() and not counts(), 25); time.sleep(3); sh('input keyevent 3'); time.sleep(1.5); panel(); shot('own-on-hold'); panel(False)
     finally: adb('emu', 'gsm', 'cancel', '5550100', ok=False); time.sleep(4)
-    if 'On hold' in note(): e2e.callpage(A); shot('own-on-hold-page'); tap('Back to this call')
+    if 'On hold' in note():
+        sh(f'dumpsys gfxinfo {A} reset', ok=False)
+        try: e2e.callpage(A)
+        finally: print(f'   {name}: back in the app, the longest picture took {measure.longest(A)} ms', flush=True)
+        shot('own-on-hold-page'); tap('Back to this call')
     until('it goes on, with its clock', lambda: 'Call in progress' in note() and counts(), 25)
 def headsup(): rows(('heads-up answer', heads('Answer', talks)), ('heads-up decline', heads('Decline', gone)))
 def panels(): rows(('panel answer', drawn('Answer', talks)), ('panel decline', drawn('Decline', gone)), ('pushed away', away))
 def onhold(): rows(('on hold', hold))
+def onholds(): rows(*[(f'on hold {k}', hold) for k in range(1, 5)])
 def answers():
     """Declined and answered from the panel, again and again: once such a call ended by itself after nine seconds. Each one is still there fifteen seconds later."""
     def stays(name): drawn('Answer', talks)(name); time.sleep(15); assert talks(), 'it ended by itself'
