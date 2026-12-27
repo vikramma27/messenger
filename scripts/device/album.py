@@ -917,6 +917,6 @@ def site4():
     do('site-beadfall', beads)
 
 
-STEPS = {'setup': setup, 'site': site, 'site2': site2, 'site3': site3, 'site4': site4, 'onboarding': onboarding, 'connect': connect, 'chats': chats, 'media': media, 'attach': attach_more, 'groups': groups, 'status': status, 'later': later, 'notify': notify,
+STEPS = {'setup': setup, 'site': site, 'site2': site2, 'site3': site3, 'site4': site4, 'sitetable': sitetable, 'onboarding': onboarding, 'connect': connect, 'chats': chats, 'media': media, 'attach': attach_more, 'groups': groups, 'status': status, 'later': later, 'notify': notify,
          'calls': calls, 'vault': vault, 'devices': devices, 'games': games_, 'assistant': assistant, 'settings': settings, 'lock': lock}
 run = types.SimpleNamespace(**STEPS)  # run.py looks a step up by its name

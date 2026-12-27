@@ -332,6 +332,20 @@ def voice():
     home(A); tap('Contact', exact=True); b = see('Record a voice message', 20)[3]; x, y = (b[0]+b[2])//2, (b[1]+b[3])//2
     import threading; h = threading.Thread(target=lambda: sh(f'input swipe {x} {y} {x} {y} 5000')); h.start(); time.sleep(2.5); shot('a-recording'); h.join(); time.sleep(3); shot('a-voice-sent'); print('A:', words()[6:12])
     home(B); tap('Local User', exact=True); time.sleep(4); shot('b-voice'); print('B:', [w for w in words() if 'oice' in w or 'Play' in w])
+def opens(name):
+    """Touches "+" and waits for its sheet. Where nothing comes, it is written down what Android did with the touch, and what a second one does."""
+    b = see('Attach', 20, True)[3]; at = f'input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}'; sh('logcat -c', ok=False); sh(at); t = time.time()
+    while time.time() - t < 8:
+        if find('Send something', True): print(f'   "+" {name}: open after {time.time() - t:.1f} s', flush=True); return
+    shot('FAIL-plus'); print(f'   "+" {name}: NOT OPEN, touched with "{at}"', flush=True)
+    print(sh("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp|mInputMethodTarget|isKeyboardShowing|mObscuringWindow'", ok=False)[:900], flush=True)
+    print(sh("dumpsys input | grep -iE -A14 'RecentQueue|TouchStates|FocusedWindows|Windows:'", ok=False)[:5000], flush=True)
+    print('\n'.join('   < ' + l[:220] for l in sh('logcat -d -v time', ok=False).splitlines()[:160]), flush=True)
+    sh(at); time.sleep(3); second = bool(find('Send something', True)); print('   the second touch:', 'opens it' if second else 'does nothing either', flush=True); assert second, f'"+" {name} does not open'
+def plus2():
+    """The way through the map four times, just as the long visit goes it."""
+    for k in range(4): print('   round', k + 1, flush=True); ways()
+
 def ways():
     """The attachments that need nothing from outside: place, drawing, contact card, poll."""
     sh(f'pm grant {A} android.permission.ACCESS_FINE_LOCATION', ok=False); sh(f'pm grant {A} android.permission.ACCESS_COARSE_LOCATION', ok=False)
@@ -343,7 +357,7 @@ def ways():
     time.sleep(4); shot('a-place'); print(words())
     if maybe('Turn maps on', 2): time.sleep(8); shot('a-place-map')
     tap('Send this point', 20); time.sleep(3); shot('a-place-sent'); print(words()[-12:])
-    tap('Attach'); time.sleep(1); tap('Drawing', exact=True); time.sleep(1.5)
+    opens('after the place'); time.sleep(1); tap('Drawing', exact=True); time.sleep(1.5)
     for x in ('300 900 900 1500', '900 900 300 1500', '300 1700 1100 1700'): sh(f'input swipe {x} 500')
     shot('a-draw'); tap('Send as sticker'); time.sleep(3); shot('a-draw-sent')
     front(B); time.sleep(4); shot('b-ways'); print('B:', words()[-14:])
