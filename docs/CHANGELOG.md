@@ -6,6 +6,24 @@ Assistant: it finds what was said and takes the thing itself out of it. "When is
 
 Calls between two, strictly what was agreed on: one single place opens the microphone, and only while the call runs and is neither muted nor on hold. Whoever hangs up is silent and dark at once, before anything slow. "Not muted" from Android or a headset lifts no mute of the person. A yes at a headset, a watch or in a car answers without the camera. The camera rests when the call is no longer on the screen, and comes back with it. Mute and hold stay when both ring each other at once. A late answer to a question of Android counts only for the call it was asked for. Whoever is blocked, or signed out, is out of the call. Hanging up while both phones still agree no longer leaves anything waiting.
 
+Calls of a group: nobody is left alone in a call that everybody else has left. A phone that was off, or came on at the last moment, learns that it was called, and by whom. When the first who answers cannot be reached, it goes on ringing at the others. Mute touched in the first moment of a call counts, and when another app holds the camera, the call says so.
+
+Large files: "Free up space" never takes a file off the phone of its sender while somebody still has to get it. Before a file goes on to several chats, the app looks whether there is room for all of them.
+
+"Delete for everybody" is only offered where it reaches somebody. In a group that was left it did as if, and the others kept the message.
+
+Small phones and large letters: the tag for one's own mark has the page to itself while one draws. "Send" of a poll stands whole above the keyboard, the keys of a filmed recording stand on one page with the picture, the name in a chat gets smaller before it is cut, and an explanation stands below its switch instead of in a column of one word.
+
+What is switched on or chosen carries a tick of thread. The knot from before looked like a cross.
+
+More cloth and thread: devices, backup, recovery key, the open vault, stars, lists, reminders, scheduled messages, archive, requests and the details of a message hang under a cloth like the settings. When a phone is linked, the code hangs on a tag that turns over to the six digits. The recovery key is stitched on group by group. Two threads show whether a safety code was compared, and the day of an event is a leaf of the calendar.
+
+Games: that somebody has no connection or is not there yet stands in the bar at the top, and the board no longer moves under the finger.
+
+The page of a copy comes to rest after four seconds; the thread on it used to swing for as long as the page was open. A notice no longer covers the round button or the last words of an empty list, and the page of a call opens without an empty sheet before it.
+
+Smaller repairs: the scanner takes the same code again after a while, reminders can be set from every chat, missed calls are found however old they are, a search without a result says so, a link without a browser says so, and notices about the copy and the storage lead to their pages.
+
 ## 1.2.0, 27 December 2026
 
 Recording calls: voice and video calls can be recorded on one's own phone, by themselves or by hand. Off as delivered. One sealed file for each call, a place "Recordings" with a player, and "Save as ordinary file". The others in the call are not told; the app and the website say that a call can be recorded.
