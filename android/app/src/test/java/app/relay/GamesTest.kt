@@ -593,19 +593,20 @@ open class GamesTest {
         rule.shot("game-no-strip")
     }
 
-    /** The first word about somebody opens the line; it stays then, so that the board does not jump with every coming and going. */
-    @Test fun theLineAboveTheBoardStaysOnceItWasNeeded() {
+    /** News about somebody stands in the bar, where there is room for it: the board stays where it is when they go and when they come. */
+    @Test fun theBoardNeverMovesForNews() {
         val t = liveTable()
         rule.gone("Start the game"); rule.waitForIdle()
-        assertEquals("both are here", 0f, strip(), 0.5f)
+        val top = boardTop()
         other.e.net().at("")
         until("Contact left the page") { table().here == listOf(0) }
-        rule.see("Contact is not at the table."); rule.waitForIdle()
-        assertEquals(40f, strip(), 0.5f)
+        rule.see("Contact is not at the table."); rule.waitForIdle(); rule.shot("game-news")
+        assertEquals("the board stays where it is", top, boardTop(), 0.5f)
+        assertTrue("the news is read to its end", rule.uncut("Contact is not at the table."))
         other.e.net().at(t.id)
         until("Contact is back") { table().here == listOf(0, 1) }
         rule.gone("Contact is not at the table."); rule.waitForIdle()
-        assertEquals("it stays", 40f, strip(), 0.5f)
+        assertEquals("and when they are back", top, boardTop(), 0.5f)
     }
 
     /** With a timer and both at the table: a common count-in; the time of the first turn starts after it. */

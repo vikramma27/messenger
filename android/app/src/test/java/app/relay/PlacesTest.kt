@@ -7,6 +7,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -101,6 +102,28 @@ class PlacesTest {
         rule.work { e.chats.change(other.id) { it.copy(archived = true) } }; pass(200); rule.runOnUiThread { nav.back() }; pass(1_000); assertTrue(top() is Page.Home); assertTrue(there("Archived"))
     }
     @Test fun aPageThatNobodyTouchedForComesToo() { begin(); moving(); pass(3_000); rule.runOnUiThread { nav.go(Page.Info(other.id)) }; pass(1_000); soon("Safety code"); rule.runOnUiThread { nav.back() }; pass(1_000); assertTrue(top() is Page.Home) }
+
+    /** A notice at the foot of a page lay over the round button for eight seconds, with a rim of it showing above. */
+    @Test @Config(qualifiers = "w412dp-h892dp-xhdpi") fun theRoundButtonStandsClearOfANotice() {
+        begin(); rule.see("New chat")
+        fun button() = rule.onAllNodes(hasContentDescription("New chat")).onLast().fetchSemanticsNode().boundsInRoot
+        val before = button()
+        rule.runOnUiThread { app.graph.words.tryEmit("Something was put away") }; rule.see("Something was put away"); rule.waitForIdle(); rule.shot("a-notice-and-the-button")
+        val said = rule.onAllNodes(hasText("Something was put away")).onLast().fetchSemanticsNode().boundsInRoot
+        assertTrue("the button at ${button()} stands above the notice at $said", button().bottom <= said.top)
+        rule.waitUntil(20_000) { !there("Something was put away") }; rule.waitForIdle()
+        assertEquals("it comes down again", before.top, button().top, 1f)
+    }
+
+    /** The last chat was put away: the notice with "Undo" lay over the last line of the words on the page. */
+    @Test @Config(qualifiers = "w412dp-h892dp-xhdpi") fun aNoticeCoversNoWordOfAnEmptyPage() {
+        begin(); rule.work { e.chats.change(other.id) { it.copy(archived = true) } }; rule.see("All put away")
+        rule.runOnUiThread { app.graph.words.tryEmit("Something was put away") }; rule.see("Something was put away"); rule.waitForIdle(); rule.shot("a-notice-and-the-words")
+        fun at(what: SemanticsMatcher) = rule.onAllNodes(what).onLast().fetchSemanticsNode().boundsInRoot
+        val words = at(hasText("Your chats are in the archive", substring = true)); val said = at(hasText("Something was put away")); val button = at(hasContentDescription("New chat"))
+        assertTrue("the words at $words end above the notice at $said", words.bottom <= said.top)
+        assertTrue("and the button at $button covers none of them", words.bottom <= button.top)
+    }
 
     /** Something is shared from another app while a chat is open: the page to choose from takes the place of the chat, and nothing of the chat stays above it. */
     @Test @Config(qualifiers = "w412dp-h892dp-xhdpi") fun aPageThatTakesThePlaceOfAnotherIsAloneThere() {
