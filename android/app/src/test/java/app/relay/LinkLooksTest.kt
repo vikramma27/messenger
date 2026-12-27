@@ -1,5 +1,6 @@
 package app.relay
 
+import android.app.KeyguardManager
 import android.graphics.BitmapFactory
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
@@ -22,6 +23,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /** What no visit can photograph, because Android takes no picture of protected pages: the tag with the code for a new phone, the digits on its back, and the recovery key. */
@@ -36,6 +38,7 @@ class LinkLooksTest {
 
     @Before fun setUp() {
         relay = Relay(); fresh = Phone("New phone")
+        shadowOf(app.getSystemService(KeyguardManager::class.java)).setIsDeviceSecure(false) // a phone with a lock asks for it first, and Android's window cannot be answered here
         rule.work { e.wanted.value = true; e.account.join(relay.door(), "local_user", "Local User"); e.save { it.copy(introDone = true, backupNoted = true) } }
         rule.see("Chats")
     }
