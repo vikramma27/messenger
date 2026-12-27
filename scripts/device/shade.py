@@ -231,6 +231,19 @@ def stillness():
                 time.sleep(3)
         print('   ', what, ':', got[what], flush=True); over()
     assert got['Google was asked'].startswith('rang'), got
+def first():
+    """The very first call between two new phones, as it is. When it does not ring: what Google's part of the called phone says about its line, until the missed call is told."""
+    for n in (1, 2): phone(n); sh('logcat -G 16M', ok=False)
+    phone(2); print('   before the call:', *line()[:6], sep='\n      ', flush=True); t = time.time()
+    try: ring('first', False); print(f'   rang after {time.time() - t:.0f} s', flush=True)
+    except AssertionError:
+        logs('first'); phone(2); told = None
+        while time.time() < t + 420 and told is None:
+            print(f'   {time.time() - t:.0f} s:', ' | '.join(x for x in line() if re.search('connected=|streamId|connectTime|alarm|ping|Is client', x)), flush=True)
+            if any(f'pkg={A} ' in r and 'Missed ' in r[:6000] for r in re.split(r'\n(?=\s+NotificationRecord\()', sh('dumpsys notification --noredact', ok=False))): told = time.time() - t
+            time.sleep(8)
+        logs('first-later'); print('   the missed call was told', 'never' if told is None else f'after {told:.0f} s', flush=True); raise
+    over()
 def leaves():
     """One of both leaves the Wi-Fi while the call rings, is answered or has just begun: it goes on over the mobile network."""
     def off(n, wait):
