@@ -50,7 +50,7 @@ class Trial : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         val g = c.graph
         g.scope.launch(Dispatchers.Default) {
-            val said = runCatching { i.getStringExtra("door")?.let { door(c.applicationContext, it) } ?: i.getStringExtra("help")?.let { help(c.applicationContext) } ?: run(c.applicationContext, i) }.getOrElse { JSONObject().put("broken", it.toString()) }
+            val said = runCatching { i.getStringExtra("door")?.let { door(c.applicationContext, it) } ?: i.getStringExtra("knot")?.let { knot(c.applicationContext, it == "direct") } ?: i.getStringExtra("help")?.let { help(c.applicationContext) } ?: run(c.applicationContext, i) }.getOrElse { JSONObject().put("broken", it.toString()) }
             Log.i(TAG, "result $said")
         }
     }
@@ -171,14 +171,15 @@ class Trial : BroadcastReceiver() {
             val search = AtomicLong(); val keys = AtomicLong(); val media = AtomicLong(); val other = AtomicLong()
             private fun kind(b: Byte) { when (b.toInt() and 0xff) { in 0..3 -> search; in 20..63 -> keys; in 128..191 -> media; else -> other }.incrementAndGet() }
         }
-        val phones = names.indices.map { Phone(it) }
+        val phones = names.indices.map { Phone(it) }; val hand = hand()
         try {
             studios.forEach { it.open(); it.many = true }
             val both = CompletableDeferred<Unit>(); val n = AtomicInteger(); val withheld = AtomicInteger()
             suspend fun tie(a: Int, b: Int, open: Boolean) {
                 class End(val me: Int, val who: Int) : Wire.Events {
                     var other: Wire? = null; val early = ArrayList<Ice>(); private var was = false
-                    @Synchronized override fun ice(x: Ice) { if (!open) { withheld.incrementAndGet(); return }; val o = other; if (o == null) early += x else o.add(x) }
+                    override fun ice(x: Ice) { if (!open) withheld.incrementAndGet() else hand.execute { give(x) } }
+                    @Synchronized private fun give(x: Ice) { val o = other; if (o == null) early += x else o.add(x) }
                     @Synchronized fun to(w: Wire) { other = w; early.forEach(w::add); early.clear() }
                     override fun up() { phones[me].up += names[who]; phones[me].passer.changed(names[who]); if (!open && !was) { was = true; if (n.incrementAndGet() == 2) both.complete(Unit) } }
                     override fun lost() { phones[me].up -= names[who]; phones[me].passer.changed(names[who]) }
@@ -210,7 +211,53 @@ class Trial : BroadcastReceiver() {
             return JSONObject().put("help", true).put("before", alone).put("joined", joined).put("ms", ms).put("withheld", withheld.get()).put("passed", passed).put("voice_packets", got).put("heard", heard)
                 .put("ports", phones[0].ports.get() + phones[1].ports.get()).put("helping", phones[2].passer.helping.value.size)
                 .put("search", phones[2].search.get()).put("keys", phones[2].keys.get()).put("media", phones[2].media.get()).put("other", phones[2].other.get())
-        } finally { phones.forEach { it.passer.close() }; studios.forEach { it.close() } }
+        } finally { rest(hand); phones.forEach { it.passer.close() }; studios.forEach { it.close() } }
+    }
+
+    /**
+     * Both ends of a line live in this process, each with a thread of WebRTC's own that tells what it found and that every question to that end waits
+     * for. If one end hands its address to the other from that thread, and the other does the same at that moment, each waits for the other for ever.
+     * So a hand of its own carries them over, as the app does it with everything WebRTC tells.
+     */
+    private fun hand() = java.util.concurrent.ThreadPoolExecutor(1, 1, 1, java.util.concurrent.TimeUnit.SECONDS, java.util.concurrent.LinkedBlockingQueue(), java.util.concurrent.ThreadPoolExecutor.DiscardPolicy())
+    private fun rest(x: java.util.concurrent.ThreadPoolExecutor) { x.shutdownNow(); x.awaitTermination(10, java.util.concurrent.TimeUnit.SECONDS) }
+
+    /** Forces that moment: both ends stand in their callback before either goes on. [direct]: from there straight to the other end; else by a hand. Then one end is asked how it is, as the clock of a call does it. */
+    private suspend fun knot(app: Context, direct: Boolean): JSONObject {
+        val a = RtcStudio(app); val b = RtcStudio(app); a.open(); b.open()
+        val hand = hand(); val armed = java.util.concurrent.atomic.AtomicBoolean(); val both = java.util.concurrent.CyclicBarrier(2); val met = AtomicInteger(); val given = AtomicInteger()
+        class End : Wire.Events {
+            @Volatile var other: Wire? = null
+            val early = java.util.concurrent.CopyOnWriteArrayList<Ice>(); private val once = java.util.concurrent.atomic.AtomicBoolean()
+            override fun ice(x: Ice) {
+                val o = other
+                if (!armed.get() || o == null) { early += x; return }
+                if (!once.compareAndSet(false, true)) return
+                if (runCatching { both.await(20, java.util.concurrent.TimeUnit.SECONDS) }.isSuccess) met.incrementAndGet()
+                if (direct) { o.add(x); given.incrementAndGet() } else hand.execute { o.add(x); given.incrementAndGet() }
+            }
+            val on = CompletableDeferred<Unit>()
+            override fun up() { on.complete(Unit) }
+            override fun lost() = Unit
+            override fun picture(track: Any?) = Unit
+            override fun loud(v: Float) = Unit
+        }
+        val ea = End(); val eb = End(); val wa = a.wire(null, false, ea); val wb = b.wire(null, false, eb)
+        val offer = wa.offer(false); val answer = wb.answer(offer); wa.accept(answer)
+        delay(1_500); ea.early.forEach(wb::add); eb.early.forEach(wa::add)
+        val up = withTimeoutOrNull(20_000) { ea.on.await(); eb.on.await() } != null
+        ea.other = wb; eb.other = wa; armed.set(true)
+        val apart = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO) // what stands stands here, and holds nothing else up
+        apart.launch { runCatching { wa.offer(true) } }; apart.launch { runCatching { wb.offer(true) } } // both look for their addresses anew
+        val end = System.nanoTime() + 25_000_000_000; while (met.get() < 2 && System.nanoTime() < end) delay(100)
+        delay(4_000)
+        val stand = JSONArray()
+        Thread.getAllStackTraces().filter { (_, s) -> s.any { it.methodName.endsWith("ddIceCandidate") } }.forEach { (t, s) -> stand.put(t.name + ": " + s.take(9).joinToString(" < ") { it.className.substringAfterLast('.') + "." + it.methodName }) }
+        val asked = CompletableDeferred<String>(); val t0 = System.nanoTime()
+        apart.launch { val h = wa.health(); asked.complete((if (h == null) "nothing" else "said") + " after " + (System.nanoTime() - t0) / 1_000_000 + " ms") }
+        val said = withTimeoutOrNull(12_000) { asked.await() } ?: "whoever asked stands too"
+        if (stand.length() == 0) { rest(hand); a.close(); b.close() }
+        return JSONObject().put("knot", if (direct) "direct" else "handed over").put("up", up).put("met", met.get()).put("given", given.get()).put("stand", stand).put("asked", said)
     }
 
     private suspend fun run(app: Context, i: Intent): JSONObject {
@@ -229,10 +276,11 @@ class Trial : BroadcastReceiver() {
         val a = RtcStudio(app, null, mouth); val b = RtcStudio(app, far, quiet)
         a.open(); b.open(); a.many = once
         val up = AtomicInteger(); val all = CompletableDeferred<Unit>()
-        val eye = Eye()
+        val eye = Eye(); val hand = hand()
         class End(val there: Boolean) : Wire.Events {
             var other: Wire? = null; val early = ArrayList<Ice>()
-            @Synchronized override fun ice(x: Ice) { val o = other; if (o == null) early += x else o.add(x) }
+            override fun ice(x: Ice) = hand.execute { give(x) }
+            @Synchronized private fun give(x: Ice) { val o = other; if (o == null) early += x else o.add(x) }
             @Synchronized fun to(w: Wire) { other = w; early.forEach(w::add); early.clear() }
             var was = false
             override fun up() { if (!was) { was = true; if (up.incrementAndGet() == lines * 2) all.complete(Unit) } }
@@ -277,7 +325,7 @@ class Trial : BroadcastReceiver() {
         end.forEach { r -> r.statsMap.values.filter { it.type == "inbound-rtp" && it.members["kind"] == "video" && ((it.members["framesDecoded"] as? Number)?.toLong() ?: 0) > 0 }.forEach { x -> inside.put(JSONObject().put("decoded", x.members["framesDecoded"]).put("dropped", x.members["framesDropped"]).put("froze", x.members["freezeCount"]).put("w", x.members["frameWidth"]).put("ms", ((x.members["totalDecodeTime"] as? Number)?.toDouble() ?: 0.0) * 1000 / ((x.members["framesDecoded"] as Number).toLong())).put("by", x.members["decoderImplementation"])) } }
         out.put("decoded", inside).put("seen", eye.size)
         feed?.second?.set(1)
-        a.close(); Log.i(TAG, "closed near"); b.close(); Log.i(TAG, "closed far")
+        rest(hand); a.close(); Log.i(TAG, "closed near"); b.close(); Log.i(TAG, "closed far")
         return out
     }
 

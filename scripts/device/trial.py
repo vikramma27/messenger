@@ -153,6 +153,19 @@ def voice():
             if n == 32: break
             sh(f'am force-stop {B}'); time.sleep(3); sh(f'am start -n {B}{e2e.MAIN}'); time.sleep(6); help() # what hangs does not disturb the next one; the second try with six shows whether it comes again
     assert not bad, bad
+def knot():
+    """Both ends hand their address to each other at the same moment: straight from WebRTC's own thread each waits for the other for ever; handed over nobody waits."""
+    said = {}
+    for how in ('handed', 'direct'):
+        adb('logcat', '-c', ok=False); sh(f'am broadcast --receiver-foreground -n {B}/app.relay.calls.Trial --es knot {how}')
+        try: r = json.loads(until('result', 120)[len('result '):])
+        except AssertionError: stuck(); raise
+        said[how] = r; print('knot', how, json.dumps({k: v for k, v in r.items() if k != 'stand'}), flush=True)
+        for x in r.get('stand', []): print('   stands:', x, flush=True)
+    sh(f'am force-stop {B}'); time.sleep(3); sh(f'am start -n {B}{e2e.MAIN}'); time.sleep(6)
+    h, d = said['handed'], said['direct']
+    assert h['up'] and h['met'] == 2 and h['given'] == 2 and not h['stand'] and h['asked'].startswith('said'), h
+    assert d['up'] and d['met'] == 2 and d['given'] == 0 and len(d['stand']) == 2 and d['asked'].startswith('nothing after'), d
 def turns():
     """The network comes and goes while they talk, so both ends find new addresses at the same moment."""
     import threading

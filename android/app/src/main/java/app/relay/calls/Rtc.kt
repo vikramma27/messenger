@@ -10,7 +10,10 @@ import android.util.Log
 import android.view.TextureView
 import app.relay.core.Ice
 import app.relay.core.Turn
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -283,11 +286,14 @@ internal class Ear(private val gone: (Boolean) -> Unit, private val silent: () -
 
 private const val COUNTS = "calls"
 
+/** From here connections are asked how they are; a question that stands takes one thread and nothing else. */
+private val ASKS = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
 private class RtcWire(private val factory: PeerConnectionFactory, voice: AudioTrack, look: VideoTrack, turn: Turn?, relayOnly: Boolean, private var listening: Boolean, private val many: () -> Boolean, private val on: Wire.Events, private val onClose: (RtcWire) -> Unit) : Wire {
     private val pc: PeerConnection
     private val waiting = ArrayList<Ice>()
     private var described = false
-    private var closed = false
+    @Volatile private var closed = false
     private var lastLost = 0L
     private var lastGot = 0L
     private var lastLook = 0L
@@ -466,8 +472,26 @@ private class RtcWire(private val factory: PeerConnectionFactory, voice: AudioTr
         }
     }
 
-    /** Null when nothing comes: a connection that closes meanwhile never answers. */
-    suspend fun report(): RTCStatsReport? = if (closed) null else withTimeoutOrNull(3_000) { suspendCancellableCoroutine { k -> pc.getStats { if (k.isActive) k.resume(it) } } }
+    private val asking = Any()
+    @Volatile private var askedAt = 0L
+    /**
+     * Null when nothing comes: a connection that closes meanwhile never answers. The question itself already waits for WebRTC's own thread, so it
+     * is put from elsewhere: whoever wants to know goes on after three seconds, whatever stands. While one question stands, no other is put.
+     */
+    suspend fun report(): RTCStatsReport? {
+        if (closed || askedAt.let { it != 0L && android.os.SystemClock.elapsedRealtime() - it > 3_000 }) return null
+        return withTimeoutOrNull(3_000) {
+            ASKS.async {
+                suspendCancellableCoroutine<RTCStatsReport?> { k ->
+                    synchronized(asking) {
+                        askedAt = android.os.SystemClock.elapsedRealtime()
+                        if (closed) k.resume(null) else pc.getStats { if (k.isActive) k.resume(it) }
+                        askedAt = 0L
+                    }
+                }
+            }.await()
+        }
+    }
 
     override suspend fun health(): Wire.Health? {
         if (closed) return Wire.Health(0f, false)
@@ -517,7 +541,7 @@ private class RtcWire(private val factory: PeerConnectionFactory, voice: AudioTr
         return Reach((x.members["fractionLost"] as Number).toDouble(), (x.members["roundTripTime"] as? Number)?.toDouble() ?: 0.0, pair?.toInt() ?: 0, most)
     }
 
-    override fun close() { if (closed) return; closed = true; onClose(this); runCatching { heard?.removeSink(meter); heard?.removeSink(sound) }; synchronized(gate) { flows = false; runCatching { line?.unregisterObserver(); line?.dispose() } }; pc.dispose() }
+    override fun close() { if (closed) return; synchronized(asking) { closed = true }; onClose(this); runCatching { heard?.removeSink(meter); heard?.removeSink(sound) }; synchronized(gate) { flows = false; runCatching { line?.unregisterObserver(); line?.dispose() } }; pc.dispose() }
 }
 
 /**

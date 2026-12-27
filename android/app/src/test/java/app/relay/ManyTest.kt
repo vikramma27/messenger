@@ -170,6 +170,26 @@ class ManyTest {
         assertTrue("it is asked again later", call!!.seats[0].weak)
     }
 
+    /**
+     * WebRTC tells everything from threads of its own, and every question to a connection waits for them. So nothing it tells may wait for the
+     * phone there, or ask a connection from there: two such threads could wait for each other for ever. Here the phone is busy meanwhile.
+     */
+    @Test fun whatWebRtcTellsIsOnlyHandedOver() {
+        rung(4); together(4)
+        val wires = call!!.seats.map { it.wire as FakeWire }
+        fun told(what: (FakeWire) -> Unit) {
+            val done = java.util.concurrent.CountDownLatch(wires.size)
+            wires.forEachIndexed { k, w -> Thread({ what(w); done.countDown() }, "webrtc $k").start() }
+            assertTrue("one of them waits for the phone", done.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            assertEquals("asked from there", emptyList<String>(), wires.flatMap { it.by }.filter { it.startsWith("webrtc") })
+        }
+        told { it.tells() }
+        wait("it arrived all the same") { wires.all { w -> call!!.seats.any { it.wire === w && it.place == Place.ON && it.picture == "another picture" } } }
+        told { it.cut() }
+        wait("all are lost, and come back") { wires.all { it.restarts > 0 } && on() == 4 }
+        assertEquals("nor afterwards", emptyList<String>(), wires.flatMap { it.by }.filter { it.startsWith("webrtc") })
+    }
+
     @Test fun thirtyTwoPeopleTalk() {
         rung(31); together(31)
         assertEquals("one connection for each", 31, studio.wires.count { !it.closed })
