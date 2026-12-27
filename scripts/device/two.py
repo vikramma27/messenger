@@ -1,11 +1,12 @@
 """Two people on two phones: two emulators on one computer, the same app on both, each with its own person before the camera.
-STEPS="two:call,table,play,states,end" python3 two.py. On one phone Android holds one of two calls, so only this shows a call as it is."""
+STEPS="two:call,table,play,states,end" python3 two.py; two:spare,call,weak,wifi for "Video only on Wi-Fi" and a weak line. On one phone Android holds one of two calls, so only this shows a call as it is."""
 import os, sys, threading, time, traceback
 import emu, e2e
 from emu import sh, see, tap, shot, words, find, back, nodes
 from PIL import Image
 
 A = e2e.A
+OLD = '' # the app of an older build, for the second phone
 PHONES = {1: ('phone', 5580, 'one'), 2: ('phone2', 5582, 'two')}
 PEOPLE = os.environ.get('PEOPLE', '')
 def on(n): emu.SERIAL = f'emulator-{PHONES[n][1]}'
@@ -69,19 +70,80 @@ def call():
     """A video call: rings on the second phone, is taken there, both see each other."""
     both(lambda n: [sh(f'pm grant {A} android.permission.{r}', ok=False) for r in ('RECORD_AUDIO', 'CAMERA')])
     on(2); e2e.home(A); on(1); e2e.home(A); tap('Contact', exact=True); time.sleep(1.5); tap('Video call'); time.sleep(3); pair('two-1-rings'); spots()
-    on(2)
+    on(2); _take('Local User')
+    time.sleep(14); pair('two-2-call'); on(2); bars(); on(1); bars(); pair('two-2-call-buttons')
+    knob('More', 'Play a game together'); pair('two-3-more'); print('more:', words()[:16])
+    time.sleep(6); pair('two-3-more-later'); see('Play a game together', 5, True) # it stays until it is closed
+def _take(by):
+    """The phone that is chosen now answers the call that comes."""
     end = time.time() + 32; shade = False # with the app open the call fills the screen (Accept), else Android tells of it (Answer, Video)
     while time.time() < end:
         n = nodes(); k = next((x for x in n if x[0] == 'Accept' or x[0] == 'ANSWER' or (x[0] or '').startswith(('\u2068Answer', '\u2068Video'))), None)
         if k: b = k[3]; sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); print('answered by', k[0], flush=True); break
-        if not shade and not any('Local User' in (x[0] or '') and 'call' in ' '.join(y[0] or '' for y in n).lower() for x in n): sh('cmd statusbar expand-notifications'); shade = True
+        if not shade and not any(by in (x[0] or '') and 'call' in ' '.join(y[0] or '' for y in n).lower() for x in n): sh('cmd statusbar expand-notifications'); shade = True
         time.sleep(.5)
     else: raise AssertionError(f'nothing to answer with: {words()[:30]}')
-    time.sleep(14); pair('two-2-call'); on(2); bars(); on(1); bars(); pair('two-2-call-buttons')
-    knob('More', 'Play a game together'); pair('two-3-more'); print('more:', words()[:16])
-    time.sleep(6); pair('two-3-more-later'); see('Play a game together', 5, True) # it stays until it is closed
+def _moves(n, who):
+    """The other person is seen there and moves: the middle of the screen is not the same a second later. My own small picture stands at the edge and does not count."""
+    import io
+    from PIL import ImageChops, ImageStat
+    _until(n, f'Video of {who}', 40, touch=True) # over a running picture nothing can be read until the buttons are back
+    def middle(): x = Image.open(io.BytesIO(emu.adb('exec-out', 'screencap -p', raw=True))).convert('L'); return x.crop((x.width // 20, x.height // 4, x.width * 6 // 10, x.height * 6 // 10))
+    a = middle(); seen = []
+    for _ in range(8): time.sleep(1); b = middle(); seen.append(round(ImageStat.Stat(ImageChops.difference(a, b)).mean[0], 2)); a = b
+    print('phone', n, 'sees', who, 'move:', seen, flush=True); assert sum(x > .1 for x in seen) >= 4, f'phone {n}: the picture of {who} stands still: {seen}'
+def old():
+    """The newest app on the first phone and an older one on the second: STEPS="two:older51980190964,old". Each calls the other with a picture, and both pictures run."""
+    assert OLD, 'both phones have the newest app: name the older build before this step, as older51980190964'
+    both(lambda n: [sh(f'pm grant {A} android.permission.{r}', ok=False) for r in ('RECORD_AUDIO', 'CAMERA')])
+    for a, b, who, by, name in ((1, 2, 'Contact', 'Local User', 'new-calls'), (2, 1, 'Local User', 'Contact', 'old-calls')):
+        on(b); e2e.home(A); on(a); e2e.home(A); tap(who, exact=True); time.sleep(1.5); tap('Video call'); time.sleep(3); spots()
+        on(b); _take(by); time.sleep(10)
+        _moves(a, who); _moves(b, by); pair(f'two-old-{name}')
+        on(a); bars(); sh('input tap %d %d' % SPOT['End']); time.sleep(4)
+        for n in (1, 2):
+            on(n); end = time.time() + 20
+            while not (w := words()) or any('Video of ' in x for x in w): assert time.time() < end, f'phone {n}: the call is still there after the end, or nothing can be read: {w}'; time.sleep(1)
+def _until(n, text, seconds, there=True, touch=False):
+    """Waits until phone [n] shows [text], or shows it no longer; says how long that took. [touch]: over a running video the buttons are called back for each look."""
+    on(n); t = time.time()
+    while time.time() - t < seconds:
+        if touch: bars()
+        w = words()
+        if any(text in x for x in w) == there: print(f'phone {n}: "{text}"', 'there' if there else 'gone', 'after', round(time.time() - t), 's', flush=True); return
+        assert not any('Call ended' in x for x in w), f'the call itself ended: {w}'
+        time.sleep(1)
+    raise AssertionError(f'phone {n}, {seconds} s: "{text}" {"never came" if there else "stayed"}: {words()}')
+def weak():
+    """A quarter of what the first phone sends in the call is lost on the way: its picture rests, both are told, the voices go on; on a good line it comes back by itself."""
+    on(1); back(); emu.adb('root', ok=False); time.sleep(4); assert 'uid=0' in sh('id', ok=False), 'no root here: no weak line can be made'
+    loss = 'OUTPUT -p udp ! --dport 53 -m statistic --mode random --probability 0.25 -j DROP'
+    try:
+        sh(f'iptables -I {loss}; ip6tables -I {loss}'); print(sh('iptables -L OUTPUT -v -n | head -4'), flush=True)
+        _until(2, 'Weak connection, picture paused', 90); pair('two-weak-1-rests'); _until(1, 'but your picture is paused', 30, touch=True); print(sh('iptables -L OUTPUT -v -n | head -4'), flush=True)
+        time.sleep(20); pair('two-weak-2-stays'); _until(2, 'Weak connection, picture paused', 5)
+    finally: on(1); sh(f'iptables -D {loss}; ip6tables -D {loss}', ok=False)
+    _until(2, 'picture paused', 120, there=False); time.sleep(4); pair('two-weak-3-back'); time.sleep(25); pair('two-weak-4-whole')
+def spare():
+    """The first phone wants video only on Wi-Fi; chosen before the call."""
+    on(1); e2e.section(A, 'Calls'); e2e.down('Video only on Wi-Fi'); tap('Video only on Wi-Fi'); time.sleep(1); pair('two-wifi-1-chosen')
+def wifi():
+    """Off the Wi-Fi the call goes on with the voices, back on it both pictures come by themselves."""
+    on(1)
+    try:
+        sh('svc wifi disable'); end = time.time() + 60
+        while time.time() < end and not any('Video only on Wi-Fi' in x for x in words()): time.sleep(1)
+        pair('two-wifi-2-mobile'); time.sleep(12); pair('two-wifi-3-voices'); assert any('Video only on Wi-Fi' in x for x in words()), words(); assert not any('Call ended' in x for x in words()), 'the call broke'
+        _until(2, 'without video now', 30)
+    finally: on(1); sh('svc wifi enable')
+    end = time.time() + 90
+    while time.time() < end and any('Video only on Wi-Fi' in x for x in words()): time.sleep(1)
+    _until(2, 'without video now', 60, there=False); time.sleep(6); pair('two-wifi-4-back'); on(1); assert not any('Video only on Wi-Fi' in x or 'Call ended' in x for x in words()), words()
+
 def table():
-    on(1); tap('Play a game together'); time.sleep(1.2); pair('two-4-choice'); tap('Homeward', exact=True); time.sleep(3); pair('two-5-asked')
+    on(1)
+    if not find('Play a game together'): knob('More', 'Play a game together') # another step came between and closed the sheet
+    tap('Play a game together'); time.sleep(1.2); pair('two-4-choice'); tap('Homeward', exact=True); time.sleep(3); pair('two-5-asked')
     on(2); see('Join', 40, True); tap('Join', exact=True); time.sleep(1.5); pair('two-6-sits'); time.sleep(5); pair('two-7-table'); faces('at the table')
 def play():
     for i in range(6):
@@ -193,6 +255,8 @@ def far():
 if __name__ == '__main__':
     os.makedirs(emu.OUT, exist_ok=True); bad = []
     wanted = os.environ.get('STEPS', '').partition(':')[2].split(',')
+    for n in wanted:
+        if n.startswith('older') and n[5:].isdigit(): import older; older.fetch(n[5:]); OLD, e2e.REL = e2e.REL, older.NEW # only the second phone gets it
     if 'choose' in wanted: # recording calls: the phones have ears, and a voice before each
         import record
         for k in ('choose', 'inside', 'tape', 'bare', 'film', 'listen', 'file', 'cut'): globals()[k] = getattr(record, k)
@@ -210,11 +274,11 @@ if __name__ == '__main__':
     size, _, dpi = os.environ.get('SIZE', '720x1560/300').partition('/')
     def ready(n):
         sh(f"wm size {size}; wm density {dpi or 300}; cmd uimode night {'yes' if os.environ.get('DARK') == 'true' else 'no'}; svc power stayon true; settings put system accelerometer_rotation 0; settings put global hide_error_dialogs 1; settings put global window_animation_scale 0; settings put global transition_animation_scale 0")
-        print(emu.adb('install', '-r', '-t', e2e.REL, t=300).splitlines()[-1])
+        print(emu.adb('install', '-r', '-t', OLD if OLD and n == 2 else e2e.REL, t=300).splitlines()[-1], 'older' if OLD and n == 2 else '')
     both(ready); both(lambda n: emu.calm(180))
     if step('join', join) and step('connect', connect):
         for n in os.environ.get('STEPS', '').partition(':')[2].split(','):
-            if n in ('join', 'connect', 'quiet'): continue # done already; once more would throw the account of the first phone away
+            if n in ('join', 'connect', 'quiet') or n.startswith('older'): continue # done already; once more would throw the account of the first phone away
             if not step(n, globals()[n]) and n in ('call', 'table'): break
     for n in (1, 2): on(n); step(f'wipe {n}', lambda: e2e.wipe(A))
     def last(n):

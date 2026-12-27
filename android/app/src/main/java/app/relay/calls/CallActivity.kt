@@ -142,6 +142,7 @@ class CallActivity : ComponentActivity() {
     /** Asks Android first; it shows its own question, and only a yes starts the sharing. */
     private fun shareScreen(on: Boolean) {
         if (!on) return graph.calls.share(null)
+        if (!graph.calls.mayShare()) return
         runCatching { screen.launch(getSystemService(MediaProjectionManager::class.java).createScreenCaptureIntent()) }.onFailure { graph.calls.now.value?.note = "Your screen cannot be shared on this phone" }
     }
 
