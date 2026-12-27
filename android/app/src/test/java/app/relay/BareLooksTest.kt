@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,6 +36,11 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.relay.core.Theme
+import app.relay.games.Points
+import app.relay.games.ScoreWay
+import app.relay.games.Stuff
+import app.relay.games.seatColor
+import app.relay.games.tallyOf
 import app.relay.ui.AppTheme
 import app.relay.ui.Avatar
 import app.relay.ui.Bare
@@ -118,6 +125,22 @@ class BareLooksTest {
         } } } }
         shot("buttons-day"); night = true; shot("buttons-night")
         assertEquals("only what can be used can be touched", 1, rule.onAllNodes(hasText("Continue") and androidx.compose.ui.test.isEnabled()).fetchSemanticsNodes().size)
+    }
+
+    /** The places that are still empty are seen on the coloured plate of whoever has the turn, too: grey on purple they were not. */
+    @Test fun theEmptyPlacesOfAScoreAreSeenOnAColouredPlate() {
+        var night by mutableStateOf(false)
+        rule.setContent { AppTheme(if (night) Theme.DARK else Theme.LIGHT, 1f, true) { CompositionLocalProvider(LocalHaptics provides false) { Column(Modifier.fillMaxSize().background(Ui.c.bg)) {
+            for (seat in 0..3) { val p = Points(0, 4, Stuff.TOKEN); Box(Modifier.background(seatColor(seat)).padding(8.dp)) { ScoreWay(p, tallyOf(seat, p, Color.White, fly = false), 0, Color.White, Modifier.width(72.dp).height(10.dp)) } }
+        } } } }
+        for (dark in listOf(false, true)) {
+            night = dark; rule.waitForIdle(); val name = "empty-places-${if (dark) "night" else "day"}"; shot(name)
+            val b = android.graphics.BitmapFactory.decodeFile("build/shots/bare/$name.png"); val high = with(rule.density) { 26.dp.roundToPx() }; val wide = with(rule.density) { 88.dp.roundToPx() }
+            for (seat in 0..3) {
+                val ground = Color(b.getPixel(2, seat * high + 2)); val best = (0 until wide).maxOf { x -> contrast(Color(b.getPixel(x, seat * high + high / 2)), ground) }
+                assertTrue("seat $seat, ${if (dark) "night" else "day"}: $best", best >= 2f)
+            }
+        }
     }
 
     private fun layout(text: String): TextLayoutResult { val out = ArrayList<TextLayoutResult>(); rule.onNode(hasText(text)).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!(out); return out.single() }
