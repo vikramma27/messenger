@@ -71,7 +71,7 @@ fun GameHead(kind: String, line: String) = Dyed(gameDye(kind)) {
     val still = Ui.still
     val scene = remember(kind) { Animatable(if (still) 1f else 0f) }
     LaunchedEffect(kind) { if (scene.value < 1f) scene.animateTo(1f, tween(2300, 420, LinearEasing)) }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).shared("cloth/$kind", Shape.l, bounds = true).clip(Shape.l).cloth(Ui.dye.cloth).padding(22.dp), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).shared("cloth/$kind", Shape.l, bounds = true).casts(Shape.l, Ui.dye).clip(Shape.l).cloth(Ui.dye.cloth).padding(22.dp), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) {
         Emblem(kind, 104.dp, Ui.dye.onCloth, Ui.dye.cloth) { scene.value }
         Column(Modifier.weight(1f)) { Say(crowd(kind), Type.label, color = Ui.dye.onCloth); Say(line, Type.body, Modifier.padding(top = 4.dp), Ui.dye.onCloth) }
     }

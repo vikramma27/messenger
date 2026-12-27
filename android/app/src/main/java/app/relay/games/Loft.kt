@@ -141,7 +141,7 @@ internal fun Loft(kinds: List<String>, columns: Int, high: Dp, onStart: (String)
 @Composable
 private fun Line(row: Int, list: List<Hung>, columns: Int, high: Dp, wait: () -> Long, play: (Int) -> Float, onSeen: (Int, Boolean) -> Unit, onDown: () -> Unit, onStart: (String) -> Unit) {
     val still = Ui.still
-    val ink = Ui.c.ink
+    val ink = Ui.c.lineStrong
     var hung by rememberSaveable { mutableStateOf(false) } // only the first visit draws the cord
     var here by remember { mutableStateOf(false) }
     val rise = remember { Animatable(if (still || hung) 1f else 0f) }
@@ -222,7 +222,7 @@ private fun Flag(kind: String, broad: Boolean, modifier: Modifier, down: () -> F
     val pull by animateFloatAsState(if (held) 1f else 0f, Motion.sag(Ui.still), label = "pull")
     val large = emblem >= 92.dp
     Box(
-        modifier.graphicsLayer { transformOrigin = TransformOrigin(0.5f, 0f); rotationZ = lean(); translationY = 5.dp.toPx() * pull }.drawBehind {
+        modifier.graphicsLayer { transformOrigin = TransformOrigin(0.5f, 0f); rotationZ = lean(); translationY = 5.dp.toPx() * pull }.casts(FlagShape, Ui.dye) { part(down(), 0.9f, 1f) }.drawBehind {
             val k = down(); if (k <= 0f) return@drawBehind
             // Two loops hold it on the cord, and the lower hem has a fringe that lags behind the swing.
             for (u in listOf(loop(broad), 1 - loop(broad))) drawRoundRect(lerp(dye, Color.Black, 0.12f), Offset(size.width * u - 5.dp.toPx(), -14.dp.toPx()), Size(10.dp.toPx(), 20.dp.toPx()), CornerRadius(4.dp.toPx()))

@@ -112,6 +112,16 @@ private fun spotOf(corner: Int, token: Int, p: Int, view: Int): Offset = when {
     else -> turn(HOME_SPOTS[(token and 3) * 2], HOME_SPOTS[(token and 3) * 2 + 1], corner + view)
 }
 
+/** The way a piece of [corner] has gone, one point for every step. Each piece of a player has its own track beside the others, so that four seams on one way are four seams. */
+private fun track(corner: Int, token: Int, until: Int, view: Int): List<Offset> {
+    val way = (0..until).map { spotOf(corner, token, it, view) }
+    val aside = ((token and 3) - 1.5f) * 0.15f
+    return way.indices.map { i ->
+        val a = way[(i - 1).coerceAtLeast(0)]; val b = way[(i + 1).coerceAtMost(way.lastIndex)]; val d = b - a; val long = d.getDistance()
+        if (long < 0.01f) way[i] else way[i] + Offset(-d.y / long, d.x / long) * aside
+    }
+}
+
 private fun placeWords(corner: Int, p: Int) = when {
     p < 0 -> "in the yard"
     p <= 50 -> "square ${(corner * 13 + p) % 52 + 1}"
@@ -208,6 +218,7 @@ private class Shapes {
         }
     }
     val hop = Path()
+    val seam = Path()
 }
 
 private fun DrawScope.shape(sh: Shapes, seat: Int, at: Offset, r: Float, color: Color, style: Stroke? = null) {
@@ -431,6 +442,23 @@ fun Homeward(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                         }
                         fun yardAt(k: Int): Offset { val a = turn(0f, 0f, k + view); val b = turn(6f, 6f, k + view); return Offset(minOf(a.x, b.x) * u, minOf(a.y, b.y) * u) }
                         val yards = Array(4) { yardAt(it) }
+                        // The way gone so far is sewn: a seam from the start to every piece of the player whose turn it is.
+                        val sewn = Stroke(0.075f * u, cap = StrokeCap.Round, join = StrokeJoin.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(0.2f * u, 0.15f * u)))
+                        val sewnOn = Stroke(0.15f * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                        fun gone(seat: Int, token: Int) = shownPlayers.getOrNull(seat)?.takeIf { !it.flag("out") }?.ints("tokens")?.getOrNull(token) ?: -1
+                        val tracks = List(4) { k -> val seat = cornerSeat[k]; List(4) { i -> val p = if (seat < 0) -1 else gone(seat, i); if (p < 0) emptyList() else track(k, i, p, view) } }
+                        // Whoever is sent back had come this far.
+                        val lost = plan.victims.map { v -> val k = corner(v.first); track(k, v.second, (corner(plan.mover) * 13 + plan.to - k * 13).mod(52), view) }
+                        fun DrawScope.seam(points: List<Offset>, upTo: Float, dye: Color, alpha: Float) {
+                            if (points.size < 2 || upTo <= 0.5f || alpha <= 0.01f) return
+                            val p = sh.seam; p.reset()
+                            // It begins at the edge of the start, whose arrow stays readable.
+                            fun at(s: Float): Offset { val i = s.toInt().coerceIn(0, points.lastIndex); val a = points[i]; return (a + (points[(i + 1).coerceAtMost(points.lastIndex)] - a) * (s - i).coerceIn(0f, 1f)) * u }
+                            at(0.5f).let { p.moveTo(it.x, it.y) }
+                            var i = 1; while (i < upTo && i <= points.lastIndex) { p.lineTo(points[i].x * u, points[i].y * u); i++ }
+                            at(upTo).let { p.lineTo(it.x, it.y) }
+                            drawPath(p, c.surface.copy(alpha = 0.6f * alpha), style = sewnOn); drawPath(p, dye.copy(alpha = alpha), style = sewn)
+                        }
                         onDrawBehind {
                             val ms = reel.ms
                             val resting = ms == REST
@@ -446,6 +474,21 @@ fun Homeward(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                                 val x = span(ms, plan.tripleAt, plan.tripleAt + 520)
                                 if (x > 0.001f && x < 0.999f) drawRoundRect(c.danger.copy(alpha = abs(sin(x * PI.toFloat() * 2))), yards[corner(plan.roller)], Size(6 * u, 6 * u), yardRound, style = ringFlash)
                             }
+                            // Ahead or behind, in one look: how far each piece has come. The seam of the moving one grows with every hop.
+                            for (k in 0..3) {
+                                val lit = glow[k].value; val seat = cornerSeat[k]
+                                if (lit <= 0.01f || seat < 0) continue
+                                for (i in 0..3) {
+                                    val moved = !resting && seat == plan.mover && i == plan.token
+                                    val s = if (moved && ms < plan.landAt) maxOf(plan.from, 0) + (if (plan.from < 0) 0f else ((ms - plan.hopAt).coerceAtLeast(0L)).toFloat() / plan.step) else tracks[k][i].lastIndex.toFloat()
+                                    // A piece that is home has its thread taken in.
+                                    val there = if (gone(seat, i) < 56) 1f else if (moved) 1f - (if (plan.homeAt < 0) 1f else span(ms, plan.homeAt, plan.homeAt + 400)) else 0f
+                                    seam(tracks[k][i], s, dyes[seat and 3].solid, 0.9f * lit * there)
+                                }
+                            }
+                            // Sent back: the seam is pulled out along the whole way while the piece flies.
+                            if (!resting && plan.flyAt >= 0 && ms < plan.flyEnd) for (i in plan.victims.indices)
+                                seam(lost[i], lost[i].lastIndex * (1f - inOut(span(ms, plan.flyAt, plan.flyEnd))), dyes[plan.victims[i].first and 3].solid, 0.9f * span(ms, plan.landAt - 160, plan.landAt))
                             // The last move of somebody else stays as a faint stitched trail, so that it can be read afterwards.
                             if (resting && plan.mover >= 0 && plan.mover != me) drawPath(trailPath, dyes[plan.mover and 3].solid.copy(alpha = 0.5f), style = trail)
 

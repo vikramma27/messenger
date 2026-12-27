@@ -45,6 +45,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.text.drawText
@@ -52,7 +53,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -626,6 +629,7 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
                 fun spotOf(seat: Int): Offset = when (seat) { -3, -2 -> Offset(cx, cy); me -> Offset(W / 2, tH - 8f); else -> seatAt[seat] ?: Offset(cx, cy) }
                 val dir = shown.int("dir", 1)
                 val restTurn = if (shown.str("phase") == "over") (shown.obj("result")?.int("winner") ?: -1) else shown.int("turn")
+                val wasSuit = reel.before?.game?.let { suitIds.indexOf(it.str("suit")) } ?: suit
                 val inForce = if (suit >= 0) c.players[suit] else Ui.dye.onCloth
                 val on = Ui.dye.onCloth
                 val cloth = Ui.dye.cloth
@@ -666,8 +670,6 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
                         val up = if (plan.dealing && ms != REST) out3(span(ms, plan.lampUp, plan.lampUp + 700)) else 1f
                         val r = size.minDimension * 0.7f
                         drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.26f * up), inForce.copy(alpha = 0.10f * up), Color.Transparent), sp, r), r, sp)
-                        // The felt edge of the table.
-                        drawRoundRect(Color.Black.copy(alpha = 0.18f), Offset(6.dp.toPx(), 6.dp.toPx()), Size(size.width - 12.dp.toPx(), size.height - 12.dp.toPx()), CornerRadius(22.dp.toPx()), style = Stroke(2.dp.toPx()))
                     })
 
                     // The thread round the piles: arrows the way the turn goes, turning over when the order reverses.
@@ -676,8 +678,47 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
                         val rx = cardW.dp.toPx() * 1.95f; val ry = cardW.dp.toPx() * 1.25f
                         val thread = Stroke(1.6f.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())))
                         val halo = Stroke(3.dp.toPx())
+                        // The seam round the table: its thread is the colour that counts now, its stitches point the way the turn goes, and the sign of the colour stands in the corners.
+                        val inset = 5.5f.dp.toPx(); val tape = Stroke(8.dp.toPx())
+                        val hem = Path().apply { addRoundRect(RoundRect(inset, inset, size.width - inset, size.height - inset, CornerRadius(20.dp.toPx()))) }
+                        val along = PathMeasure().apply { setPath(hem, false) }
+                        val count = (along.length / 11.dp.toPx()).toInt().coerceAtLeast(8)
+                        val spots = List(count) { along.getPosition(along.length * it / count) }
+                        val ways = List(count) { i -> val w = along.getTangent(along.length * i / count); val o = spots[i] - Offset(size.width / 2, size.height / 2); if (o.x * w.y - o.y * w.x >= 0f) w else -w } // clockwise, however the outline is drawn
+                        fun stitches(p: Path, lean: Float, some: (Offset) -> Boolean = { true }) = p.apply {
+                            reset()
+                            for (i in spots.indices) {
+                                if (!some(spots[i])) continue
+                                val f = ways[i] * (2.1f.dp.toPx() * lean); val side = Offset(-ways[i].y, ways[i].x) * 2.6f.dp.toPx(); val tip = spots[i] + f; val a = spots[i] - f - side; val b = spots[i] - f + side
+                                moveTo(a.x, a.y); lineTo(tip.x, tip.y); lineTo(b.x, b.y)
+                            }
+                        }
+                        val sewn = stitches(Path(), dir.toFloat()); val scratch = Path(); val yarn = Stroke(1.9f.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                        val far = 18.dp.toPx(); val corners = listOf(Offset(far, far), Offset(size.width - far, far), Offset(far, size.height - far), Offset(size.width - far, size.height - far))
+                        val heap = Offset(playedAt.x.dp.toPx(), playedAt.y.dp.toPx())
+                        val reach = maxOf((heap - Offset.Zero).getDistance(), (heap - Offset(size.width, 0f)).getDistance(), (heap - Offset(0f, size.height)).getDistance(), (heap - Offset(size.width, size.height)).getDistance())
+                        val lands = plan.flights.lastOrNull { it.kind == Fly.PLAY || it.kind == Fly.FLIP }?.let { it.at + it.ms } ?: -1L
+                        fun DrawScope.seam(ms: Long) {
+                            drawPath(hem, c.surface, style = tape)
+                            // The new colour runs out from the played card, the stitches turn over where they are: once, and no longer than the answer to a touch.
+                            val dyed = if (ms == REST || lands < 0 || wasSuit == suit) 1f else span(ms, lands, lands + 350)
+                            val turned = if (ms == REST || plan.reverseAt < 0) 1f else inOut(span(ms, plan.reverseAt, plan.reverseAt + 350))
+                            val old = if (wasSuit >= 0) c.players[wasSuit] else c.text3; val now = if (suit >= 0) c.players[suit] else c.text3
+                            if (dyed >= 1f && turned >= 1f) drawPath(sewn, now, style = yarn) else {
+                                val lean = dir * (2f * turned - 1f)
+                                fun new(at: Offset) = (at - heap).getDistance() <= reach * dyed
+                                if (dyed < 1f) drawPath(stitches(scratch, lean) { !new(it) }, old, style = yarn)
+                                drawPath(stitches(scratch, lean) { dyed >= 1f || new(it) }, now, style = yarn)
+                            }
+                            for (at in corners) {
+                                val s = if (dyed >= 1f || (at - heap).getDistance() <= reach * dyed) suit else wasSuit
+                                if (s < 0) continue
+                                drawCircle(c.surface, 10.dp.toPx(), at); suitShape(s, at, 5.6f.dp.toPx(), c.players[s])
+                            }
+                        }
                         onDrawBehind {
                             val ms = reel.ms
+                            seam(ms)
                             drawOval(on.copy(alpha = 0.32f), Offset(pcx - rx, pcy - ry), Size(2 * rx, 2 * ry), style = thread)
                             val flip = if (ms != REST && plan.reverseAt >= 0) span(ms, plan.reverseAt, plan.reverseAt + 620) else 1f
                             val way = if (flip < 0.5f) -dir else dir
@@ -720,7 +761,7 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
                         else Box(Modifier.size(cardW.dp, (cardW * 1.5f).dp).semantics { contentDescription = label })
                     }
                     // The words under the piles only where the cloth has room for them: on a low table they would stand half behind my own cards.
-                    val told = maxOf(drawAt.y, playedAt.y) + cardW * 0.78f + wordHigh + 2f <= tH - 4f
+                    val told = maxOf(drawAt.y, playedAt.y) + cardW * 0.78f + wordHigh + 2f <= tH - 11f
                     if (told) Say("$drawCount left", Type.meta, Modifier.offset((drawAt.x - 40f).dp, (drawAt.y + cardW * 0.78f).dp).width(80.dp).clearAndSetSemantics { }, on.copy(alpha = 0.85f), lines = 1, align = TextAlign.Center)
                     // The played pile: the last cards at their own small angles, the top one on top.
                     Box(Modifier.offset((playedAt.x - cardW / 2).dp, (playedAt.y - cardW * 0.75f).dp)) {
@@ -736,7 +777,7 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
                         }
                     }
                     // On a patch of the cloth that hangs on the ring of the colour: the ring ends at it on both sides and does not run through the words.
-                    val patchY = minOf(playedAt.y + cardW * 1.02f - (wordHigh + 2f) / 2f, tH - 4f - wordHigh - 2f).coerceAtLeast(playedAt.y + cardW * 0.78f - 1f)
+                    val patchY = minOf(playedAt.y + cardW * 1.02f - (wordHigh + 2f) / 2f, tH - 11f - wordHigh - 2f).coerceAtLeast(playedAt.y + cardW * 0.78f - 1f)
                     if (told) Box(Modifier.offset((playedAt.x - 90f).dp, patchY.dp).width(180.dp), Alignment.Center) {
                         Row(Modifier.clip(Shape.full).background(cloth).padding(start = 2.dp, end = 10.dp, top = 1.dp, bottom = 1.dp), verticalAlignment = Alignment.CenterVertically) {
                             if (suit >= 0) Box(Modifier.clip(Shape.full).background(c.surface).padding(3.dp)) { SuitMark(suit, 12.dp) }

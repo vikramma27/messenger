@@ -80,6 +80,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -275,7 +276,7 @@ fun GamePage(room: String, secret: String) {
                     // The lobby gives way at once: the opening cloth of the board is the shared count-in, on both phones.
                     if (still || !targetState) EnterTransition.None togetherWith ExitTransition.None
                     else fadeIn(tween(160)) togetherWith fadeOut(tween(160))
-                }, modifier = Modifier.clipToBounds(), label = "start") { lobby -> if (lobby) Lobby(chosen.on(t), seatNames(t), sending || !connected, { op, seat -> run { lane.withLock { tables.op(room, op, seat) } } }, { on -> choose(chosen.copy(twist = on)) { tables.twist(room, on) } }, { on -> choose(chosen.copy(four = on)) { tables.four(room, on) } }, { seconds -> choose(chosen.copy(clock = seconds)) { tables.clock(room, seconds) } }, { inviting = true }, { leaving = true }, hints, ::hint, !connected) else {
+                }, modifier = Modifier.clipToBounds(), label = "start") { lobby -> if (lobby) Lobby(chosen.on(t), seatNames(t), sending || !connected, { op, seat -> run { lane.withLock { tables.op(room, op, seat) } } }, { on -> choose(chosen.copy(twist = on)) { tables.twist(room, on) } }, { on -> choose(chosen.copy(four = on)) { tables.four(room, on) } }, { seconds -> choose(chosen.copy(clock = seconds)) { tables.clock(room, seconds) } }, { inviting = true }, { leaving = true }, hints, ::hint, !connected, seatPictures(t)) else {
                     val names = seatNames(t)
                     val busy = sending || !connected || t.status != "playing" || soon
                     // The result waits until the board has played the last move: never two big scenes at once.
@@ -338,8 +339,17 @@ private data class Chosen(val twist: Boolean? = null, val four: Boolean? = null,
     fun on(t: Table) = if (open == 0) t else t.copy(twist = twist ?: t.twist, four = four ?: t.four, clock = clock ?: t.clock)
 }
 
+/** The photos of those who sit at the table, in the order of the seats; null: they have none, or this phone does not know them. */
 @Composable
-internal fun Lobby(t: Table, names: List<String>, busy: Boolean, op: (String, Int) -> Unit, onTwist: (Boolean) -> Unit, onFour: (Boolean) -> Unit, onClock: (Int) -> Unit, onInvite: () -> Unit, onLeave: () -> Unit, hints: Boolean, onHints: (Boolean) -> Unit, offline: Boolean = busy) {
+private fun seatPictures(t: Table): List<String?> {
+    val engine = LocalActs.current.engine; val me by engine.me.collectAsStateWithLifecycle()
+    val seats = t.seats.orEmpty().map { it.account }
+    val known by produceState(emptyMap<String, String?>(), seats) { value = engine.tx { seats.associateWith { contact(it)?.avatar } } }
+    return seats.mapIndexed { i, id -> if (i == t.you) me?.picture else known[id] }
+}
+
+@Composable
+internal fun Lobby(t: Table, names: List<String>, busy: Boolean, op: (String, Int) -> Unit, onTwist: (Boolean) -> Unit, onFour: (Boolean) -> Unit, onClock: (Int) -> Unit, onInvite: () -> Unit, onLeave: () -> Unit, hints: Boolean, onHints: (Boolean) -> Unit, offline: Boolean = busy, pictures: List<String?> = emptyList()) {
     val still = Ui.still
     val host = t.you >= 0 && t.you == t.host
     val seats = t.seats.orEmpty()
@@ -350,9 +360,12 @@ internal fun Lobby(t: Table, names: List<String>, busy: Boolean, op: (String, In
     Column(Modifier.weight(1f).fillMaxWidth().fades(at).verticalScroll(at), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(bottom = 16.dp), Arrangement.spacedBy(8.dp)) {
             GameHead(t.kind, if (seats.size < t.maxSeats) "${seats.size} of ${t.maxSeats} seats ${if (seats.size == 1) "is" else "are"} taken." + if (seats.size < t.minSeats) " The game can start with ${t.minSeats}." else if (host) " You can start now." else " The host can start now." else "All ${t.maxSeats} seats are taken.")
+            // The seats hang from the hem of that cloth. With large letters no name has room on a tag: then they are a list.
+            val listed = LocalDensity.current.fontScale > 1.3f
+            if (!listed) Tags(t, names, pictures, 16.dp, busy) { op("removeBot", it) }
             LobbyScore(t, names)
-            Section("Seats")
-            Card {
+            if (listed) Section("Seats")
+            if (listed) Card {
                 // Who sat here before this page was opened does not come in again; who takes a seat that became free does.
                 val here = remember { intArrayOf(seats.size) }
                 androidx.compose.runtime.SideEffect { here[0] = minOf(here[0], seats.size) }
@@ -428,7 +441,11 @@ internal fun Lobby(t: Table, names: List<String>, busy: Boolean, op: (String, In
             else -> null
         }
         if (why != null) Say(why, Type.bodySmall, Modifier.widthIn(max = 640.dp).fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }, Ui.c.text2, align = TextAlign.Center)
-        if (host) Box(Modifier.widthIn(max = 640.dp).fillMaxWidth()) { Button("Start the game", enabled = !busy && seats.size >= t.minSeats) { op("start", 0) } }
+        // Whoever takes the seat that was still missing, or the last free one, pulls at the button: now it can begin.
+        val step = if (seats.size >= t.maxSeats) 2 else if (seats.size >= t.minSeats) 1 else 0
+        val tug = remember { Animatable(0f) }; val stood = remember { intArrayOf(step) }
+        LaunchedEffect(step) { val more = step > stood[0]; stood[0] = step; if (more && !still) { tug.snapTo(1f); tug.animateTo(0f, Motion.sag()) } }
+        if (host) Box(Modifier.widthIn(max = 640.dp).fillMaxWidth().graphicsLayer { translationY = -7.dp.toPx() * tug.value }) { Button("Start the game", enabled = !busy && seats.size >= t.minSeats) { op("start", 0) } }
     }
     }
 }

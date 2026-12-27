@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -294,6 +295,9 @@ fun Hushword(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
 
     // The word that was sent stands in its row until the answer turns it over, or until the next one is typed.
     val onWay = travelling?.takeIf { rows.size == sentAt && typed.isEmpty() }
+    // While I type, my line comes first: the others and the lamp step back. An answer brings them forward again.
+    val quiet = shown && !done && !over && (typed.isNotEmpty() || onWay != null)
+    val hush = animateFloatAsState(if (quiet) 1f else 0f, if (still) snap() else tween(240), label = "hush")
     val spoken = buildString {
         append("Your cloth: $tries rows, the first $par within par. ")
         rows.forEachIndexed { i, r ->
@@ -400,14 +404,14 @@ fun Hushword(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                         }.pointerInput(Unit) { detectTapGestures { hand.skip() } }.semantics { contentDescription = spoken; customActions = actions },
                     )
                     Column(Modifier.align(Alignment.TopStart).width(side).fillMaxHeight().padding(vertical = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
-                        left.forEach { p -> Swatch(p, nameAt(names, p.int("seat")), called, tries, par, compact, typingBy[p.int("seat")] ?: -1, hereTop?.let { p.int("seat") !in it } ?: false) }
+                        left.forEach { p -> Swatch(p, nameAt(names, p.int("seat")), called, tries, par, compact, typingBy[p.int("seat")] ?: -1, hereTop?.let { p.int("seat") !in it } ?: false, quiet) { hush.value } }
                         Spacer(Modifier.weight(1f))
-                        if (lampOk && ask == 0) SideKey("Lamp", "Costs a guess", true, !busy, if (tight) null else ({ onLamp -> lantern(onLamp) })) { asked = 1 }
+                        if (lampOk && ask == 0) SideKey("Lamp", "Costs a guess", { 1f - hush.value }, !busy, if (tight) null else ({ onLamp -> lantern(onLamp) })) { asked = 1 }
                     }
                     Column(Modifier.align(Alignment.TopEnd).width(side).fillMaxHeight().padding(vertical = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
-                        right.forEach { p -> Swatch(p, nameAt(names, p.int("seat")), called, tries, par, compact, typingBy[p.int("seat")] ?: -1, hereTop?.let { p.int("seat") !in it } ?: false) }
+                        right.forEach { p -> Swatch(p, nameAt(names, p.int("seat")), called, tries, par, compact, typingBy[p.int("seat")] ?: -1, hereTop?.let { p.int("seat") !in it } ?: false, quiet) { hush.value } }
                         Spacer(Modifier.weight(1f))
-                        if (stopOk && ask == 0 && playing) SideKey("Give up", null, false, !busy, null) { asked = 2 }
+                        if (stopOk && ask == 0 && playing) SideKey("Give up", null, { 0f }, !busy, null) { asked = 2 }
                     }
                 }
             },
@@ -415,12 +419,16 @@ fun Hushword(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
     }
 }
 
-/** A small key at the side of the loom: the lamp, or giving up. */
+/** A small key at the side of the loom: the lamp, or giving up. [frame]: how plain its edge is; it has none while a word is being typed. */
 @Composable
-private fun SideKey(label: String, note: String?, framed: Boolean, enabled: Boolean, icon: (DrawScope.(Color) -> Unit)?, press: () -> Unit) {
+private fun SideKey(label: String, note: String?, frame: () -> Float, enabled: Boolean, icon: (DrawScope.(Color) -> Unit)?, press: () -> Unit) {
     val c = Ui.c
     Column(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(Shape.s).then(if (framed) Modifier.background(c.surface).border(1.2.dp, c.line, Shape.s) else Modifier)
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(Shape.s).drawBehind {
+            val k = frame(); if (k <= 0f) return@drawBehind
+            val e = 0.6f.dp.toPx(); val round = CornerRadius(12.dp.toPx())
+            drawRoundRect(c.surface.copy(alpha = k), cornerRadius = round); drawRoundRect(c.line.copy(alpha = k), Offset(e, e), Size(size.width - 2 * e, size.height - 2 * e), round, style = Stroke(2 * e))
+        }
             .clickable(enabled = enabled, role = Role.Button, onClick = press).padding(horizontal = 4.dp, vertical = 6.dp),
         Arrangement.Center, Alignment.CenterHorizontally,
     ) {
@@ -696,7 +704,7 @@ internal fun oneSize(names: List<String>, style: TextStyle, room: Dp): TextStyle
 }
 
 @Composable
-private fun Swatch(p: JsonObject, name: String, called: TextStyle, tries: Int, par: Int, compact: Boolean, typingNow: Int = -1, away: Boolean = false) {
+private fun Swatch(p: JsonObject, name: String, called: TextStyle, tries: Int, par: Int, compact: Boolean, typingNow: Int = -1, away: Boolean = false, quiet: Boolean = false, hush: () -> Float = { 0f }) {
     val c = Ui.c
     val h = hues()
     val seat = p.int("seat")
@@ -733,17 +741,17 @@ private fun Swatch(p: JsonObject, name: String, called: TextStyle, tries: Int, p
             fun y(i: Int) = i * (cell + gap) + if (i >= par) 3.dp.toPx() else 0f
             val r = CornerRadius(cell * 0.2f)
             if (tries > par) drawLine(c.text2, Offset(0f, y(par) - gap / 2 - 1.5.dp.toPx()), Offset(size.width, y(par) - gap / 2 - 1.5.dp.toPx()), 1.dp.toPx())
-            val woven = grown.value
+            val woven = grown.value; val soft = hush(); val full = 1f - 0.4f * soft; val edge = 1f - soft // stepped back: about 60 %, and no outlines
             for (i in 0 until tries) for (j in 0 until FIVE) {
                 val tl = Offset(left + j * (cell + gap), y(i))
                 val s = Size(cell, cell)
                 val there = i < rows.size && (i + 1 <= woven || (woven - i) * FIVE > j)
                 when (if (there) rows.getOrNull(i)?.mark(j) else null) {
-                    'g' -> drawRoundRect(h.right, tl, s, r)
-                    'y' -> { drawRoundRect(h.near, tl, s, r, style = Stroke(1.dp.toPx())); drawPath(Path().apply { moveTo(tl.x, tl.y); lineTo(tl.x, tl.y + cell); lineTo(tl.x + cell, tl.y + cell); close() }, h.near) }
-                    '-' -> drawRoundRect(c.lineStrong, tl, s, r, style = Stroke(0.9.dp.toPx()))
-                    ' ' -> drawRoundRect(c.lineStrong.copy(alpha = 0.5f), tl, s, r, style = Stroke(0.8.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(1.dp.toPx(), 1.5.dp.toPx()))))
-                    else -> if (i == rows.size && j < typing) drawRoundRect(c.text2, tl, s, r, style = Stroke(1.2f.dp.toPx()))
+                    'g' -> drawRoundRect(h.right, tl, s, r, alpha = full)
+                    'y' -> { drawRoundRect(h.near, tl, s, r, style = Stroke(1.dp.toPx()), alpha = edge); drawPath(Path().apply { moveTo(tl.x, tl.y); lineTo(tl.x, tl.y + cell); lineTo(tl.x + cell, tl.y + cell); close() }, h.near, full) }
+                    '-' -> { drawRoundRect(c.lineStrong, tl, s, r, style = Stroke(0.9.dp.toPx()), alpha = edge); if (soft > 0f) drawCircle(c.lineStrong, cell * 0.24f, tl + Offset(cell / 2, cell / 2), 0.6f * soft) }
+                    ' ' -> drawRoundRect(c.lineStrong.copy(alpha = 0.5f * edge), tl, s, r, style = Stroke(0.8.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(1.dp.toPx(), 1.5.dp.toPx()))))
+                    else -> if (i == rows.size && j < typing) drawRoundRect(c.text2, tl, s, r, style = Stroke(1.2f.dp.toPx()), alpha = full)
                         else drawCircle(c.line, cell * 0.22f, tl + Offset(cell / 2, cell / 2))
                 }
             }
@@ -755,7 +763,7 @@ private fun Swatch(p: JsonObject, name: String, called: TextStyle, tries: Int, p
                 if (p.flag("found")) drawCircle(h.right, r, at) else drawCircle(c.text2, r * 0.8f, at, style = Stroke(1.5f.dp.toPx()))
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) { Mark(seat, 12.dp); Say(name, called, color = c.text, lines = 1) }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) { Mark(seat, 12.dp); Say(name, called, color = if (quiet) c.text2 else c.text, lines = 1) }
         if (!compact) Whole(state, Type.meta, color = c.text3)
     }
 }
@@ -828,17 +836,18 @@ private fun RowScope.KeyCap(modifier: Modifier, height: Dp, label: String, state
         'y' -> (dye?.tint ?: h.near) to (if (dye != null) c.text else h.onNear)
         '-' -> Color.Transparent to c.text3
         'k' -> c.ink to c.onInk
-        'e', 'b' -> c.surface2 to c.text
-        else -> c.surface to c.text
+        else -> Color.Transparent to c.text
     }
-    // A key has travel and weight: it stands on a darker lip, and under the finger the face goes down onto it.
+    // What was found, and the guess that is ready, are keys with travel and weight: they stand on a darker lip, and under the finger the face goes down onto it.
+    // Everything else is only its letter on the ground, so that the finds are what is seen; a place to touch shows itself under the finger.
     val fingers = remember { mutableIntStateOf(0) }
     val down = fingers.intValue > 0
-    val lip = if (kind == '-') Color.Transparent else if (kind == 'g' || kind == 'y' || kind == 'k') Color.Black.copy(alpha = 0.28f) else c.lineStrong.copy(alpha = 0.55f)
+    val plain = bg == Color.Transparent
+    val lip = if (plain) Color.Transparent else Color.Black.copy(alpha = 0.28f)
     Box(modifier.height(height).drawBehind { drawRoundRect(lip, Offset(0f, 3.dp.toPx()), Size(this.size.width, this.size.height - 3.dp.toPx()), CornerRadius(6.dp.toPx())) }) {
     Box(
-        Modifier.fillMaxWidth().height(height - 3.dp).graphicsLayer { translationY = if (down && enabled) 2.5f.dp.toPx() else 0f }.clip(Shape.xs).background(bg)
-            .then(if (kind == 'y' && dye != null) Modifier.border(1.6.dp, dye.solid, Shape.xs) else if (kind == ' ') Modifier.border(1.dp, c.line, Shape.xs) else if (kind == '-') Modifier.border(1.dp, c.line.copy(alpha = 0.6f), Shape.xs) else Modifier)
+        Modifier.fillMaxWidth().height(height - 3.dp).graphicsLayer { translationY = if (down && enabled) 2.5f.dp.toPx() else 0f }.clip(Shape.xs).background(if (plain && down && enabled) c.surface3 else bg)
+            .then(if (kind == 'y' && dye != null) Modifier.border(1.6.dp, dye.solid, Shape.xs) else Modifier)
             .onLand(enabled, fingers, press) // the letter counts when the finger lands, never lost to an update before it lifts
             .clearAndSetSemantics { contentDescription = label; if (state.isNotEmpty()) stateDescription = state; role = Role.Button; if (!enabled) disabled(); onClick { press(); true } }
             .drawBehind {
