@@ -44,7 +44,6 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.relay.R
 import app.relay.core.ChatItem
@@ -53,6 +52,10 @@ import app.relay.core.FileItem
 import app.relay.core.FileKind
 import app.relay.core.Hit
 import kotlinx.coroutines.delay
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 
 /** Finds chats, messages and files on this phone. The server has no index and no text to search. */
 @Composable
@@ -96,7 +99,7 @@ fun Search(chats: List<ChatItem>, onClose: () -> Unit) {
             if (part == 0 || part == 2) hits.takeIf { it.isNotEmpty() }?.let { some ->
                 val more = some.size > most // one more than shown came back: there are more
                 item { Section(if (more) "Messages, the newest $most" else "Messages") }
-                itemsIndexed(some.take(most), { _, h -> "m" + h.message.id }) { i, h -> Box(Modifier.caught(dyeOf(h.message.chat).solid, before + i, fresh).leads("hit/${h.message.guid}")) { Box(woven()) { HitRow(h, text, faces[h.message.chat]) { nav.go(Page.Talk(h.message.chat, h.message.guid, find = text.trim())) } } } }
+                itemsIndexed(some.take(most), { _, h -> "m" + h.message.id }) { i, h -> Box(Modifier.caught(dyeOf(h.message.chat).solid, before + i, fresh).leads("hit/${h.message.guid}")) { Box(woven()) { HitRow(h, text, faces[h.message.chat], after = i > 0 && some[i - 1].message.chat == h.message.chat, before = i + 1 < minOf(some.size, most) && some[i + 1].message.chat == h.message.chat) { nav.go(Page.Talk(h.message.chat, h.message.guid, find = text.trim())) } } } }
                 if (more) item { Button("Show more", Modifier.padding(16.dp), Btn.TONAL) { most += 200 } }
             }
             if ((part == 0 || part == 3) && files.isNotEmpty()) {
@@ -111,22 +114,30 @@ fun Search(chats: List<ChatItem>, onClose: () -> Unit) {
     } }
 }
 
-/** A message that was found, with the face of the [chat] it stands in: people look for who said it before they read. */
+/**
+ * A message that was found, with the face of the [chat] it stands in: people look for who said it before they read. Several of one chat below each
+ * other hang on one thread in its dye, and only the first says its name. [after]: one of the same chat stands above, [before]: one below.
+ */
 @Composable
-fun HitRow(h: Hit, words: String, chat: ChatItem?, onClick: () -> Unit) = Row(
-    Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 72.dp).padding(start = 32.dp, end = 20.dp, top = 10.dp, bottom = 10.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically, // the columns of a chat row
+fun HitRow(h: Hit, words: String, chat: ChatItem?, after: Boolean = false, before: Boolean = false, onClick: () -> Unit) { val dye = dyeOf(h.message.chat).solid; val ground = Ui.c.bg; Row(
+    Modifier.fillMaxWidth().clickable(onClick = onClick).drawBehind {
+        if (!after && !before) return@drawBehind
+        val x = CORD.toPx(); val y = size.height / 2
+        thread(Offset(x, if (after) 0f else y), Offset(x, if (before) size.height else y), dye, 3.dp.toPx())
+        if (after) knot(Offset(x, y), dye, ground, 5.dp.toPx())
+    }.heightIn(min = if (after) 56.dp else 72.dp).padding(start = 32.dp, end = 20.dp, top = 10.dp, bottom = 10.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically, // the columns of a chat row
 ) {
-    if (chat?.chat?.kind == ChatKind.SELF) ClothTile(52.dp) else Avatar(h.message.chat, chat?.shown ?: h.title, chat?.avatar, 52.dp, group = chat?.chat?.kind == ChatKind.GROUP)
+    if (after) Spacer(Modifier.width(52.dp)) else if (chat?.chat?.kind == ChatKind.SELF) ClothTile(52.dp) else Avatar(h.message.chat, chat?.shown ?: h.title, chat?.avatar, 52.dp, group = chat?.chat?.kind == ChatKind.GROUP)
     Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val who = if (h.message.mine) "You" else h.senderName ?: "Contact"
-            Say(h.title.ifEmpty { NOTES } + if (h.message.mine || h.title != who) " · $who" else "", Type.titleSmall, Modifier.weight(1f), lines = 1)
+            Say(if (after) who else h.title.ifEmpty { NOTES } + if (h.message.mine || h.title != who) " · $who" else "", if (after) Type.label else Type.titleSmall, Modifier.weight(1f), if (after) Ui.c.text2 else Color.Unspecified, lines = 1)
             Text(moment(LocalContext.current, h.message.at), color = Ui.c.text3, style = Type.meta)
         }
         val body = remember(h.message.body, words) { around(h.message.body, words) }
-        Text(marked(body, words), color = Ui.c.text2, style = Type.bodySmall.forText(body), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Seamed(marked(body, words), remember(body, words) { found(body, words) }, dye, Type.bodySmall.forText(body), Ui.c.text2, lines = 2)
     }
-}
+} }
 
 /** The part of a long text that holds the first word found. */
 internal fun around(text: String, words: String): String {

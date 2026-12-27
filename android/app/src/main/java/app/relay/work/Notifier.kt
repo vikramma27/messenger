@@ -522,8 +522,22 @@ class Notifier(private val graph: Graph) {
     /** The same for the content the app draws itself: as large as it is shown, and by night in the colours of the night. A photo is a photo. */
     internal suspend fun faces(e: Engine?, ref: String?, id: String, group: Boolean = false): Face {
         val side = (40 * app.resources.displayMetrics.density).toInt().coerceIn(40, 160)
-        val day = portrait(e, ref, id, group, side)
-        return if (ref != null || Build.VERSION.SDK_INT < 31) Face(day) else Face(day, portrait(e, null, id, group, side, Night))
+        if (id.isEmpty()) return Face(portrait(e, ref, id, group, side))
+        val dye = Looks.of((e ?: return Face(portrait(e, ref, id, group, side))).dao.looksFlow().first()).dye(id)
+        val day = marked(portrait(e, ref, id, group, side), dye, Day)
+        return if (ref != null || Build.VERSION.SDK_INT < 31) Face(day) else Face(day, marked(portrait(e, null, id, group, side, Night), dye, Night))
+    }
+
+    /** The mark of the app, small on a piece of cloth in the [dye] of the chat, at the corner of a face; a gap cut out round it parts the two on every ground. */
+    private fun marked(face: Bitmap, dye: Int, colours: app.relay.ui.Palette): Bitmap {
+        val side = face.width.toFloat(); val r = side * 0.2f; val at = side - r
+        val c = Canvas(face); val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        p.xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR); c.drawCircle(at, at, r + side * 0.045f, p); p.xfermode = null
+        p.color = colours.dyes[dye].solid.toArgb(); c.drawCircle(at, at, r, p)
+        val sign = app.getDrawable(R.drawable.mark)?.mutate() ?: return face
+        val half = r * 0.7f
+        sign.setTint(colours.dyes[dye].onSolid.toArgb()); sign.setBounds((at - half).toInt(), (at - half).toInt(), (at + half).toInt(), (at + half).toInt()); sign.draw(c)
+        return face
     }
 
     /** The same as a round picture; the recording of a video call shows it where a camera is off. */

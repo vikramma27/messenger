@@ -80,19 +80,24 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.lerp
 
 // ---- what the status place shows, as plain data: the tab fills it from the phone, the look tests by hand
 
 /** One person's status on the place: the newest part decides the card. */
 class StatusCard(
     val id: String, val name: String, val picture: String?, val parts: Int, val fresh: Int, val latest: Long, val muted: Boolean,
-    val text: String = "", val style: Int = 0, val file: FileRow? = null,
+    val text: String = "", val style: Int = 0, val file: FileRow? = null, /** When each part was put up. */ val ats: List<Long> = listOf(latest),
 ) {
     val video get() = file?.kind == FileKind.VIDEO
 }
 
 /** One of this person's own parts. */
-class MyPart(val guid: String, val text: String, val style: Int, val file: FileRow?, val seen: Int, val reactions: Int, val failed: Boolean)
+class MyPart(val guid: String, val text: String, val style: Int, val file: FileRow?, val seen: Int, val reactions: Int, val failed: Boolean, val at: Long = 0)
 
 /** A status being made on this phone. */
 class Making(val mark: String, val share: Float, val left: Int)
@@ -103,6 +108,7 @@ class PersonFace(val id: String, val name: String, val picture: String?)
 class StatusBoardState(
     val mine: List<MyPart>, val making: List<Making>, val people: List<StatusCard>?, val audience: String, /** Parts of a status that did not go out because Android ended the app. */ val unposted: Int = 0,
     /** This person, and their ring while their status is up: how long it stays, who saw it. */ val me: PersonFace? = null, val ring: MyRing? = null,
+    val now: Long = ring?.now ?: System.currentTimeMillis(),
 )
 
 class StatusActs(
@@ -172,8 +178,8 @@ fun StatusTab() {
         val g = groups ?: return@produceState
         value = a.engine.tx {
             g.filter { it.contact.id != me?.id }.map { x ->
-                val last = storiesOf(x.contact.id, now).lastOrNull()
-                StatusCard(x.contact.id, x.contact.shown, x.contact.avatar, x.count, x.fresh, x.latest, x.contact.hideStory, last?.text.orEmpty(), last?.style ?: 0, last?.let { files(it.guid).firstOrNull() })
+                val all = storiesOf(x.contact.id, now); val last = all.lastOrNull()
+                StatusCard(x.contact.id, x.contact.shown, x.contact.avatar, x.count, x.fresh, x.latest, x.contact.hideStory, last?.text.orEmpty(), last?.style ?: 0, last?.let { files(it.guid).firstOrNull() }, all.map { it.at }.ifEmpty { listOf(x.latest) })
             }
         }
     }
@@ -182,7 +188,7 @@ fun StatusTab() {
         value = a.engine.tx {
             storiesOf(id, now).map { s ->
                 val seen = viewers(s.guid)
-                MyPart(s.guid, s.text, s.style, files(s.guid).firstOrNull(), seen.size, seen.count { v -> latest(v.who, 300).any { m -> !m.message.mine && !m.message.deleted && Stories.isReaction(m.message, s.guid) } }, "story:${s.guid}" in refused)
+                MyPart(s.guid, s.text, s.style, files(s.guid).firstOrNull(), seen.size, seen.count { v -> latest(v.who, 300).any { m -> !m.message.mine && !m.message.deleted && Stories.isReaction(m.message, s.guid) } }, "story:${s.guid}" in refused, s.at)
             }
         }
     }
@@ -191,7 +197,7 @@ fun StatusTab() {
     var unposted by remember { mutableStateOf(0) }
     LaunchedEffect(posting) { unposted = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Unposted.count(c) } }
     val ring = rememberMyRing()
-    val state = StatusBoardState(mine, posting.map { (k, v) -> Making(k, v.share, v.left) }, people, StatusWho.words(choice, friends.size), unposted, me?.let { PersonFace(it.id, it.name, it.picture) }, ring)
+    val state = StatusBoardState(mine, posting.map { (k, v) -> Making(k, v.share, v.left) }, people, StatusWho.words(choice, friends.size), unposted, me?.let { PersonFace(it.id, it.name, it.picture) }, ring, now)
     StatusBoard(state, StatusActs(
         open = { nav.go(Page.Status(it)) }, openMine = { me?.id?.let { nav.go(Page.Status(it)) } }, seenBy = { me?.id?.let { nav.go(Page.Status(it, seen = true)) } }, camera = { nav.go(Page.NewStatus(true)) }, words = { nav.go(Page.NewStatus(false)) },
         gallery = { pick.open() },
@@ -247,13 +253,13 @@ fun StatusBoard(s: StatusBoardState, on: StatusActs, head: (@Composable (Boolean
             } }
             if (people == null) return@LazyColumn
             if (new.isNotEmpty()) item("new") { Section("New") }
-            items(new, { "n" + it.id }) { c -> Woven(c, on, picture, Modifier.animateItem()) }
+            items(new, { "n" + it.id }) { c -> Woven(c, s.now, on, picture, Modifier.animateItem()) }
             if (seen.isNotEmpty()) item("seen") { Section("Seen") }
-            items(seen, { "s" + it.id }) { c -> Woven(c, on, picture, Modifier.animateItem()) }
+            items(seen, { "s" + it.id }) { c -> Woven(c, s.now, on, picture, Modifier.animateItem()) }
             if (muted.isNotEmpty()) item("muted") {
                 Item("Muted", if (folded) "${muted.size} " + if (muted.size == 1) "person" else "people" else null, if (folded) R.drawable.ic_chevron_right else R.drawable.ic_keyboard_arrow_down, Modifier.semantics { heading() }) { folded = !folded }
             }
-            if (!folded) items(muted, { "m" + it.id }) { c -> Woven(c, on, picture, Modifier.animateItem()) }
+            if (!folded) items(muted, { "m" + it.id }) { c -> Woven(c, s.now, on, picture, Modifier.animateItem()) }
             if (new.isEmpty() && seen.isEmpty() && muted.isEmpty()) item("none") {
                 Column(Modifier.fillMaxWidth().padding(vertical = 20.dp), Arrangement.spacedBy(6.dp)) {
                     BareSign(Bare.RING, Modifier.fillMaxWidth().height(170.dp), (s.me?.let { dyeOf(it.id) } ?: Ui.dye).solid)
@@ -264,6 +270,33 @@ fun StatusBoard(s: StatusBoardState, on: StatusActs, head: (@Composable (Boolean
         }
     }
 }
+
+/**
+ * The day of a status, for that is how long it lives: the left end is now, and in 24 hours everything on the thread wanders to its right end
+ * and is gone. A knot for every part, put up so long ago ([ages], in shares of a day); dashed what has passed since the last one, whole what it
+ * still has. Nothing up: all of it is dashed, with an open loop at its beginning.
+ */
+private fun DrawScope.dayThread(from: Float, to: Float, y: Float, ages: List<Float>, ink: Color, soft: Color, ground: Color, w: Float, pluck: Pluck? = null) {
+    val long = to - from; val swing = 5.dp.toPx()
+    fun sway(x: Float) = if (pluck == null) 0f else swing * pluck.at((x - from) / long)
+    if (ages.isEmpty()) {
+        val u = 1.dp.toPx()
+        thread(Offset(from + 32 * u, y), Offset(to, y), soft, 2 * u, effect = future())
+        cord(Path().apply { moveTo(from + u, y + 6 * u); cubicTo(from + 11 * u, y + 7 * u, from + 22 * u, y - 3 * u, from + 15 * u, y - 9 * u); cubicTo(from + 9 * u, y - 13 * u, from + 2 * u, y - 6 * u, from + 9 * u, y - 1.5f * u); cubicTo(from + 14 * u, y + 2 * u, from + 21 * u, y, from + 27 * u, y) }, ink, 3 * u)
+        return
+    }
+    val at = ages.map { from + long * it.coerceIn(0f, 1f) }; val newest = at.min(); val r = 1.5f * w + 0.5.dp.toPx()
+    // One thread, so that it swings as one: seen dashed on this side of the newest knot and whole on the other.
+    clipRect(from - w, y - 2 * swing, newest, y + 2 * swing) { thread(Offset(from, y), Offset(to, y), soft, 0.65f * w, pluck, swing, effect = future()) }
+    clipRect(newest, y - 2 * swing, to + w, y + 2 * swing) { thread(Offset(from, y), Offset(to, y), ink, w, pluck, swing) }
+    at.forEach { x -> knot(Offset(x.coerceIn(from + r, to - r), y + sway(x)), ink, ground, r, ring = 1.5.dp.toPx()) }
+}
+
+private fun ages(ats: List<Long>, now: Long) = ats.map { ((now - it).toFloat() / MyRing.DAY).coerceIn(0f, 1f) }
+
+/** What a card lies on: paper by day, the ground of its colour at night. */
+@Composable
+private fun under(dye: Dye) = if (Ui.c.dark) lerp(dye.ground, dye.tint, 0.5f) else Ui.c.surface
 
 /**
  * This person's own status as one piece: their face in its ring, what is up and for how long, the parts on a strip of fixed height,
@@ -278,7 +311,7 @@ private fun Mine(s: StatusBoardState, on: StatusActs, picture: @Composable (File
     val seen = r?.viewers.orEmpty()
     val felt = s.mine.sumOf { it.reactions }
     val known = remember { mutableStateOf<Set<String>?>(null) }
-    Column(Modifier.testTag("my-status").fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clip(Shape.l).background(c.surface).border(1.dp, c.line, Shape.l).padding(14.dp), Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.testTag("my-status").fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clip(Shape.l).background(under(dye)).border(1.dp, c.line, Shape.l).padding(14.dp), Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Box(Modifier.size(60.dp), Alignment.Center) {
                 val face = Modifier.size(52.dp).myRing(r, dye.solid, 4.dp, sign = false).clip(Shape.full)
@@ -333,6 +366,15 @@ private fun Mine(s: StatusBoardState, on: StatusActs, picture: @Composable (File
             }
         }
         Band(listOf(Triple("Camera", R.drawable.ic_photo_camera, on.camera), Triple("Gallery", R.drawable.ic_photo_library, on.gallery), Triple("Words", R.drawable.ic_edit, on.words)))
+        // The day of this status. The same room with a status and without one.
+        val ats = s.mine.map { it.at }.filter { it > 0 }.ifEmpty { if (up) listOfNotNull(r?.latest) else emptyList() }
+        Column(Modifier.testTag("my-day").fillMaxWidth()) {
+            val ages = ages(ats, s.now); val ground = under(dye); val soft = if (up) c.lineStrong else dye.solid
+            Canvas(Modifier.fillMaxWidth().height(24.dp).clearAndSetSemantics { }) { dayThread(2.dp.toPx(), size.width - 2.dp.toPx(), size.height / 2 + 1.dp.toPx(), ages, dye.solid, soft, ground, 3.dp.toPx()) }
+            Box(Modifier.fillMaxWidth(), if (ats.isEmpty()) Alignment.CenterStart else Alignment.CenterEnd) {
+                Whole(if (ats.isEmpty()) "The first one is tied here" else "The last one goes at ${clock(LocalContext.current, ats.max() + MyRing.DAY)}", Type.caption, color = c.text2)
+            }
+        }
     }
 }
 
@@ -419,7 +461,7 @@ private fun paperOf(style: Int) = Day.dyes[style.coerceIn(0, Day.dyes.lastIndex)
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Woven(card: StatusCard, on: StatusActs, picture: @Composable (FileRow) -> Unit, modifier: Modifier = Modifier) {
+private fun Woven(card: StatusCard, now: Long, on: StatusActs, picture: @Composable (FileRow) -> Unit, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
     val dye = dyeOf(card.id)
     val still = Ui.still
@@ -430,6 +472,7 @@ private fun Woven(card: StatusCard, on: StatusActs, picture: @Composable (FileRo
     LaunchedEffect(card.latest) { if (card.latest > known && !still) pluck.go(); known = card.latest } // a new part: the card's thread swings once
     LaunchedEffect(press, still) { if (!still) press.interactions.collect { if (it is PressInteraction.Press) launch { pluck.go() } } }
     val fresh = card.fresh > 0 && !card.muted
+    val ages = ages(card.ats, now); val ground = under(dye); val lines = Ui.c.lineStrong
     val ink = if (fresh) dye.onCloth else Ui.c.text
     val soft = if (fresh) dye.onCloth.copy(alpha = 0.8f) else Ui.c.text2
     val about = buildString {
@@ -440,8 +483,8 @@ private fun Woven(card: StatusCard, on: StatusActs, picture: @Composable (FileRo
         Row(
             Modifier.fillMaxWidth().heightIn(min = 104.dp).shared(Travel.status(card.id), Shape.l, bounds = true) // the card becomes the page of their status
                 .graphicsLayer { rotationZ = if (pluck.still) 0f else 0.8f * pluck.at(0.5f, 1f); transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f) }
-                .clip(Shape.l).then(if (fresh) Modifier.cloth(dye.cloth) else Modifier.background(Ui.c.surface).border(1.dp, Ui.c.line, Shape.l))
-                .drawBehind { thread(Offset(16.dp.toPx(), size.height - 10.dp.toPx()), Offset(size.width - 16.dp.toPx(), size.height - 10.dp.toPx()), if (fresh) dye.onCloth.copy(alpha = 0.35f) else dye.solid.copy(alpha = 0.5f), 1.5.dp.toPx(), pluck, 5.dp.toPx()) }
+                .clip(Shape.l).then(if (fresh) Modifier.cloth(dye.cloth) else Modifier.background(ground).border(1.dp, Ui.c.line, Shape.l))
+                .drawBehind { dayThread(16.dp.toPx(), size.width - 16.dp.toPx(), size.height - 12.dp.toPx(), ages, if (fresh) dye.onCloth else dye.solid, if (fresh) dye.onCloth.copy(alpha = 0.6f) else lines, if (fresh) dye.cloth else ground, 2.4.dp.toPx(), pluck) }
                 .combinedClickable(press, androidx.compose.material3.ripple(), onClickLabel = "Show the status", onLongClickLabel = "More", onLongClick = { menu = true }) { on.open(card.id) }
                 .semantics(mergeDescendants = true) {
                     contentDescription = "${card.name}, " + (if (card.fresh > 0) "${card.fresh} new, " else "") + about + if (card.muted) ", muted" else ""
@@ -451,7 +494,7 @@ private fun Woven(card: StatusCard, on: StatusActs, picture: @Composable (FileRo
                         CustomAccessibilityAction("Their page") { on.page(card.id); true },
                     )
                 }
-                .padding(start = 14.dp, end = 10.dp, top = 12.dp, bottom = 18.dp),
+                .padding(start = 14.dp, end = 10.dp, top = 12.dp, bottom = 22.dp),
             Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
         ) {
             Box(Modifier.size(60.dp).statusRing(card.parts, if (card.muted) 0 else card.fresh, if (fresh) dye.onCloth else dye.solid, card.latest, 5.dp, plain = if (fresh) dye.onCloth.copy(alpha = 0.45f) else Ui.c.lineStrong)

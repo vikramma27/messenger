@@ -1,5 +1,9 @@
 package app.relay.ui
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -10,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -31,11 +36,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -153,10 +160,16 @@ internal fun SeekBar(chat: String, people: List<Contact>, text: String, onText: 
         hits.isEmpty() -> "Nothing found"
         else -> "${i + 1} of ${if (hits.size > MOST) "more than $MOST" else "${hits.size}"}"
     }
+    // Where in the life of this chat they lie, the newest on the right.
+    val begun by produceState<Long?>(null, chat) { value = runCatching { a.chats.days(chat).minOrNull() }.getOrNull()?.let { LocalDate.ofEpochDay(it).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli() } }
+    val places = remember(hits, begun) {
+        val to = maxOf(System.currentTimeMillis(), hits.maxOfOrNull { it.message.at } ?: 0L); val from = minOf(begun ?: Long.MAX_VALUE, hits.minOfOrNull { it.message.at } ?: to)
+        hits.map { ((it.message.at - from).toFloat() / (to - from).coerceAtLeast(1)).coerceIn(0f, 1f) }
+    }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val wide = maxWidth >= 600.dp
         Column {
-            TopBar("", onClose, line = wide, actions = {
+            TopBar("", onClose, line = false, actions = {
                 field(Modifier.weight(1000f).padding(end = if (wide) 0.dp else 12.dp))
                 if (wide) { Say(count, Type.bodySmall, Modifier.padding(horizontal = 12.dp).semantics { liveRegion = LiveRegionMode.Polite }, c.text2, 1); tools() }
             })
@@ -165,9 +178,28 @@ internal fun SeekBar(chat: String, people: List<Contact>, text: String, onText: 
                     Whole(count, Type.bodySmall, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, c.text2, 0.7f, 2)
                     tools()
                 }
-                Line()
             }
+            TimeThread(places, i, Modifier.background(c.bg))
+            Line()
         }
+    }
+}
+
+/**
+ * The time of a chat from its first day to now, as a thread with a knot wherever something was found ([at], 0 to 1, the newest first); the one the
+ * search stands on, [here], is tied and larger. It only shows. Found nothing: no thread, but its room stays, so that nothing jumps.
+ */
+@Composable
+private fun TimeThread(at: List<Float>, here: Int, modifier: Modifier = Modifier) {
+    val dye = Ui.dye.solid; val ground = Ui.c.bg
+    val now by animateFloatAsState(at.getOrElse(here) { 1f }, if (Ui.still) snap() else tween(240, easing = Film.glide), label = "here")
+    Canvas(modifier.fillMaxWidth().height(16.dp).testTag("seek-thread").clearAndSetSemantics { }) {
+        if (at.isEmpty()) return@Canvas
+        val y = size.height / 2 - 1.dp.toPx(); val x0 = 20.dp.toPx(); val long = size.width - 2 * x0; val near = 6.dp.toPx()
+        thread(Offset(x0 - 6.dp.toPx(), y), Offset(size.width - x0 + 6.dp.toPx(), y), dye.copy(alpha = 0.75f), 2.dp.toPx())
+        var last = Float.MAX_VALUE // so close that they could not be told apart, they are one
+        for (k in at) { val x = x0 + long * k; if (last - x < near) continue; last = x; knot(Offset(x, y), dye, ground, 3.4.dp.toPx(), open = true, ring = 1.6.dp.toPx()) }
+        knot(Offset(x0 + long * now, y), dye, ground, 5.8.dp.toPx(), ring = 1.5.dp.toPx())
     }
 }
 
