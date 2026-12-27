@@ -32,6 +32,7 @@ import app.relay.core.Kv
 import app.relay.core.Meet
 import app.relay.core.Member
 import app.relay.core.Message
+import app.relay.core.Phone
 import app.relay.core.Poll
 import app.relay.core.Relay
 import app.relay.core.SendState
@@ -80,14 +81,16 @@ class NinePeopleTest {
     private val low get() = rule.activity.resources.configuration.screenWidthDp < 340
 
     @Before fun setUp() { relay = Relay() }
-    @After fun tearDown() { app.graph.calls.now.value = null; app.phone.close(); relay.close() }
+    @After fun tearDown() { phones.forEach { it.close() }; app.graph.calls.now.value = null; app.phone.close(); relay.close() }
 
     private fun begin() {
         rule.work { e.account.join(relay.door(), "local_user", "Local User"); e.save { it.copy(introDone = true, backupNoted = true, theme = Theme.LIGHT) } }
-        e.wanted.value = false // the people in these pictures are not known to the service: asked for them, it would say that they are gone
         rule.see("Chats")
     }
-    private fun id(i: Int) = "guest-$i-".padEnd(26, 'x')
+    /** The first ones have an account: of anybody else the service says that they are gone, and their chat says it, too. */
+    private val phones = ArrayList<Phone>()
+    private fun real(n: Int) { rule.work { for (i in phones.size until n) phones += relay.join(names[i], handles[i]) } }
+    private fun id(i: Int) = phones.getOrNull(i)?.id ?: "guest-$i-".padEnd(26, 'x')
     private fun go(p: Page) { rule.runOnUiThread { nav.home(); nav.go(p) }; rule.waitForIdle() }
     private fun look(theme: Int, scale: Float = 1f) { rule.work { e.save { it.copy(theme = theme, textScale = scale) } }; rule.waitForIdle() }
 
@@ -116,23 +119,24 @@ class NinePeopleTest {
     }
 
     private val names = listOf("Contact", "Host", "Guest", "Player", "Guest Two", "Player Two")
+    private val handles = listOf("contact_one", "host_one", "guest_one", "player_one", "guest_two", "player_two")
     private val said = listOf("The boat leaves at nine.", "I bring the map and the bread.", "See you at the lake", "Is there still room for one?", "The light was on all night.", "That was a long way home.")
     /** Six people one has written with; the first and the fourth have something new. */
-    private fun chats(archived: Boolean = false) = rule.work { val t = e.now(); e.tx { for (i in names.indices) {
+    private fun chats(archived: Boolean = false) { real(names.size); rule.work { val t = e.now(); e.tx { for (i in names.indices) {
         val fresh = if (i == 0) 3 else if (i == 3) 1 else 0; var last = 0L; val at = t - (i * 5 + 1) * hour
-        put(Contact(id(i), names[i], "guest_$i", bond = Bond.FRIEND))
+        put(Contact(id(i), names[i], handles[i], bond = Bond.FRIEND))
         for (k in 0..3) last = add(Message(guid = "m-$i-$k", chat = id(i), sender = id(i), mine = false, at = at + k * 60_000, body = said[(i + k) % said.size], state = SendState.DELIVERED, read = k < 4 - fresh))
         // Three finds in one chat, below each other; the last one is long, and the word breaks into its second line.
         if (i == 1) for ((k, x) in listOf("The lake is still cold.", "Nobody was at the lake.", "When the wind had gone and all the boats were in, the whole lake lay there like glass until the evening.").withIndex()) last = add(Message(guid = "x-$k", chat = id(1), sender = if (k == 1) me else id(1), mine = k == 1, at = at + 200_000 + k * 60_000, body = x, state = SendState.READ))
         put(Chat(id(i), ChatKind.DIRECT, unread = fresh, lastAt = at + 180_000, lastId = last, archived = archived))
-    } } }
+    } } } }
     private fun group(n: Int): String { val g = rule.work { e.tx { put(Contact(id(0), names[0], "guest_0", bond = Bond.FRIEND)) }; e.chats.createGroup("Kites over the lake", emptyList()) }
         rule.work { e.tx { for (i in 0 until n) { put(Contact(id(i), if (i < names.size) names[i] else "${listOf("Contact", "Guest", "Host", "Player")[i % 4]} $i", "guest_$i", bond = Bond.FRIEND)); put(Member(g, id(i), i == 2)) } } }; return g }
 
     // ---- C7: a chat, and the thread that shows how far one has read
 
     private fun reading() {
-        begin(); val t = e.now()
+        begin(); real(1); val t = e.now()
         rule.work { e.tx {
             put(Contact(id(0), "Contact", "guest_0", bond = Bond.FRIEND)); var last = 0L
             for (k in 0 until 40) last = add(Message(guid = "m-$k", chat = id(0), sender = if (k < 26 && k % 3 == 0) me else id(0), mine = k < 26 && k % 3 == 0, at = t - (41 - k) * 600_000L, body = "${k + 1}. " + said[k % said.size], state = SendState.READ, read = k < 26, pinned = if (k == 3) t else 0))
@@ -242,13 +246,15 @@ class NinePeopleTest {
     // ---- C9: the time of a chat
 
     private fun seek() {
-        begin(); val t = e.now(); val day = Engine.DAY
+        begin(); real(1); val t = e.now(); val day = Engine.DAY
         rule.work { e.tx {
             put(Contact(id(0), "Contact", "guest_0", bond = Bond.FRIEND)); var last = 0L
             for (k in 0 until 60) last = add(Message(guid = "m-$k", chat = id(0), sender = id(0), mine = false, at = t - (366 - k * 6) * day, body = if (k in listOf(2, 5, 6, 14, 15, 16, 27, 33, 40, 41, 48, 52, 57, 59)) "The lake is calm, day $k." else "Nothing new, day $k.", state = SendState.READ))
             put(Chat(id(0), ChatKind.DIRECT, lastAt = t - 12 * day, lastId = last))
         } }
-        go(Page.Talk(id(0), "m-33", find = "lake")); rule.see("7 of 14"); rule.see("day 33"); rule.shot("nine-seek-${if (low) "small-" else ""}open"); rule.keyboard(if (low) 230 else 280); if (low) { look(Theme.DARK); rule.see("day 33"); rule.shot("nine-seek-small-dark") } else both("seek", "7 of 14")
+        go(Page.Talk(id(0), "m-33", find = "lake")); rule.see("7 of 14"); rule.see("day 33"); rule.shot("nine-seek-${if (low) "small-" else ""}open")
+        // As it is while one types: the keyboard is up, and the messages get the room of the field below.
+        rule.keyboard(if (low) 230 else 280); rule.write("Search in this chat", "lak"); rule.write("Search in this chat", "lake"); rule.tap("Older"); rule.see("8 of 14"); rule.see("day 27"); both("seek", "8 of 14")
         val on = rule.onNodeWithTag("seek-thread", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         rule.write("Search in this chat", "harbour"); rule.see("Nothing found")
         assertEquals("nothing jumps when nothing is found", on, rule.onNodeWithTag("seek-thread", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot)
@@ -269,7 +275,7 @@ class NinePeopleTest {
             put(1, 0, noon, 2 * min, false); put(2, 1, noon - 40 * min, 50 * min, true, video = true); put(3, 2, noon - 90 * min, 0, false, CallEnd.MISSED)
             put(4, 3, noon - 4 * Engine.DAY, 6 * min, false); put(5, 4, noon - 4 * Engine.DAY - hour, 65 * min, false); put(6, 5, noon - 4 * Engine.DAY - 3 * hour, 14 * min, true)
         }
-        rule.runOnUiThread { nav.home(); nav.tab = Spot.CALLS }; rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Yesterday", substring = true)); rule.see("3 calls, 52 min"); both("calls", "Yesterday", scroll = true)
+        rule.runOnUiThread { nav.home(); nav.tab = Spot.CALLS }; rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Yesterday", substring = true)); rule.see("3 calls, 52 min"); both("calls", "50:00", scroll = true)
         for (x in listOf("2:00", "50:00")) { rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(x, substring = true)); assertTrue("$x is read to its end", rule.uncut(x)) }
         assertEquals(emptyList<String>(), rule.crooked())
     }

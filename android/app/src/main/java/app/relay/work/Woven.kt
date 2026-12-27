@@ -234,7 +234,7 @@ class Woven(private val app: Context, private val channel: String) : Notificatio
         if (name != null) { v.setImageViewBitmap(R.id.woven_name, name.picture); v.setContentDescription(R.id.woven_name, title) } else { v.setTextViewText(R.id.woven_title, title); v.setTextViewTextSize(R.id.woven_title, TypedValue.COMPLEX_UNIT_PX, Drawn.fitted(app, title, 16f, grow, room)) }
         v.setInt(R.id.woven_disc, "setImageLevel", dye)
         val f = face
-        v.show(R.id.woven_glyph, f == null); v.show(R.id.woven_face, f != null)
+        v.show(R.id.woven_disc, f == null); v.show(R.id.woven_glyph, f == null); v.show(R.id.woven_face, f != null) // no cloth behind a face: it would fill the gap round the mark at its corner
         if (f == null) v.setImageViewResource(R.id.woven_glyph, glyph)
         else if (Build.VERSION.SDK_INT >= 31) v.setIcon(R.id.woven_face, "setImageIcon", Icon.createWithBitmap(f.day), Icon.createWithBitmap(if (talk) f.day else f.night)) // a message opens into the large one of Android, which has one picture for day and night
         else v.setImageViewBitmap(R.id.woven_face, f.day)
