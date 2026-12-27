@@ -57,7 +57,7 @@ class Trial : BroadcastReceiver() {
 
     /** The far end counts the pictures that arrive; only the first [real] of them are decoded, so that the load of sending is seen alone. */
     private class Far(private val real: Int, soft: Boolean) : VideoDecoderFactory {
-        private val own = if (soft) org.webrtc.SoftwareVideoDecoderFactory() else DefaultVideoDecoderFactory(RtcStudio.egl.eglBaseContext)
+        private val own by lazy { if (soft) org.webrtc.SoftwareVideoDecoderFactory() else DefaultVideoDecoderFactory(RtcStudio.egl.eglBaseContext) } // WebRTC has to be loaded before
         private val n = AtomicInteger()
         val got = AtomicLong(); val keys = AtomicLong()
         override fun getSupportedCodecs(): Array<VideoCodecInfo> = own.supportedCodecs

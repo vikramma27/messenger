@@ -132,7 +132,8 @@ def voice():
         try: one(n, video=False)
         except AssertionError as x:
             bad.append(f'{n}: {str(x)[:120]}'); print('   voices of', n, 'not measured', flush=True)
-            sh(f'am force-stop {B}'); time.sleep(3); sh(f'am start -n {B}{e2e.MAIN}'); time.sleep(6) # what hangs does not disturb the next one
+            if n == 32: break
+            sh(f'am force-stop {B}'); time.sleep(3); sh(f'am start -n {B}{e2e.MAIN}'); time.sleep(6); help() # what hangs does not disturb the next one; the second try with six shows whether it comes again
     assert not bad, bad
 def short():
     one(4, once=False, real=1); one(4, real=1); one(8, video=False)
