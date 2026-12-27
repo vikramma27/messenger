@@ -6,7 +6,9 @@ import android.content.ContentProvider
 import android.content.ContentValues
 import android.content.Intent
 import android.net.Uri
+import android.os.Bundle
 import android.os.ParcelFileDescriptor
+import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.webkit.MimeTypeMap
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -69,8 +71,8 @@ class SavingTest {
     }
     @After fun tearDown() { other.close(); app.phone.close(); relay.close() }
 
-    private fun comes(text: String, vararg names: String): String {
-        val g = rule.work { other.e.chats.send(me, text, names.map { n -> other.e.media.prepare(FileKind.FILE, "application/pdf", n) { it.write("paper $n".encodeToByteArray()) } }) }
+    private fun comes(text: String, vararg names: String, type: String = "application/pdf"): String {
+        val g = rule.work { other.e.chats.send(me, text, names.map { n -> other.e.media.prepare(FileKind.FILE, type, n) { it.write("paper $n".encodeToByteArray()) } }) }
         rule.work { until("the files are here") { e.dao.files(g).let { all -> all.size == names.size && all.all { f -> f.path != null || run { e.media.fetch(f.id); false } } } } }
         rule.runOnUiThread { rule.activity.nav!!.talk(other.id) }; rule.see(text); return g
     }
@@ -126,6 +128,30 @@ class SavingTest {
         val i = asked(); assertEquals(Intent.ACTION_CREATE_DOCUMENT, i.action); assertEquals("deed.pdf", i.getStringExtra(Intent.EXTRA_TITLE)); assertEquals("application/pdf", i.type)
         val to = File(app.cacheDir, "old.pdf"); rule.runOnUiThread { shadowOf(rule.activity).receiveResult(i, Activity.RESULT_OK, Intent().setData(Uri.fromFile(to))) }
         rule.holds("it is written") { to.exists() && to.readText() == "paper deed.pdf" }; rule.see("Saved")
+    }
+
+    /** The ending says what a file is only where Android knows it. Else it stays what the sender called it. */
+    @Test fun anUnknownEndingKeepsTheTypeItCameWith() {
+        comes("Here is the deed", "deed.qqz", type = "application/x-deed"); menu("Here is the deed", "Save to this phone"); rule.tap("Another place")
+        val i = asked(); assertEquals("deed.qqz", i.getStringExtra(Intent.EXTRA_TITLE)); assertEquals("application/x-deed", i.type)
+        rule.runOnUiThread { shadowOf(rule.activity).receiveResult(i, Activity.RESULT_CANCELED, null) }
+        menu("Here is the deed", "Save to this phone"); rule.tap("In Downloads"); rule.see("Saved in Downloads"); assertEquals("application/x-deed", Drawer.files.values.single().first.getAsString(MediaStore.MediaColumns.MIME_TYPE))
+    }
+
+    @Test fun aFileIsNeverSavedWithoutAType() {
+        fun type(name: String, came: String): String? { Drawer.files.clear(); Downloads.make(app, name, came); return Drawer.files.values.single().first.getAsString(MediaStore.MediaColumns.MIME_TYPE) }
+        for (came in listOf("", " ", "*/*", "deed")) for (name in listOf("deed.qqz", "deed", "deed.")) assertEquals("[$name] that came as [$came]", "application/octet-stream", type(name, came))
+        assertEquals("the ending is known", "application/pdf", type("deed.PDF", "")); assertEquals("as other apps write it", "application/x-deed", type("deed.qqz", "Application/X-Deed"))
+    }
+
+    /** Several go into a folder that Android's window hands over; each is made there as what it is. */
+    @Test fun aFolderLearnsWhatEachFileIs() {
+        Robolectric.setupContentProvider(Cabinet::class.java, "cabinet.test"); Cabinet.made.clear()
+        comes("Both papers", "one.pdf", "two.qqz", type = "application/x-deed"); menu("Both papers", "Save 2 files"); rule.tap("Another place")
+        val i = asked(); assertEquals(Intent.ACTION_OPEN_DOCUMENT_TREE, i.action)
+        rule.runOnUiThread { shadowOf(rule.activity).receiveResult(i, Activity.RESULT_OK, Intent().setData(Uri.parse("content://cabinet.test/tree/papers"))) }
+        rule.see("Saved 2 files"); assertEquals(mapOf("one.pdf" to "application/pdf", "two.qqz" to "application/x-deed"), Cabinet.made.toMap())
+        assertEquals("paper one.pdf", File(app.cacheDir, "cabinet-one.pdf").readText())
     }
 
     @Test fun whatIsToBeSavedIsRememberedWhileThePhoneIsTurned() {
@@ -193,6 +219,23 @@ class SavingTest {
     @Config(qualifiers = "w320dp-h568dp-xhdpi", fontScale = 2f) @Test fun looksSmallWithLargeText() = look("small-large", Theme.LIGHT)
     @Config(qualifiers = "w892dp-h412dp-land-xhdpi") @Test fun looksLyingDown() = look("lying", Theme.DARK)
     @Config(qualifiers = "w1280dp-h800dp-land-mdpi") @Test fun looksOnATablet() = look("tablet", Theme.LIGHT)
+}
+
+/** Stands in for a folder of another app: the name and the type of each file that is made in it. */
+class Cabinet : ContentProvider() {
+    companion object { val made = ConcurrentHashMap<String, String>() }
+    override fun onCreate() = true
+    override fun call(method: String, arg: String?, extras: Bundle?): Bundle {
+        if (method != "android:createDocument") return Bundle()
+        val name = extras!!.getString(DocumentsContract.Document.COLUMN_DISPLAY_NAME)!!; made[name] = extras.getString(DocumentsContract.Document.COLUMN_MIME_TYPE)!!
+        return Bundle().apply { putParcelable("uri", Uri.parse("content://cabinet.test/tree/papers/document/$name")) }
+    }
+    override fun openFile(u: Uri, mode: String): ParcelFileDescriptor = ParcelFileDescriptor.open(File(context!!.cacheDir, "cabinet-" + u.lastPathSegment).apply { delete(); createNewFile() }, ParcelFileDescriptor.MODE_READ_WRITE)
+    override fun getType(u: Uri) = made[u.lastPathSegment]
+    override fun query(u: Uri, p: Array<String>?, s: String?, a: Array<String>?, o: String?): android.database.Cursor? = null
+    override fun insert(u: Uri, v: ContentValues?): Uri? = null
+    override fun delete(u: Uri, s: String?, a: Array<String>?) = 0
+    override fun update(u: Uri, v: ContentValues?, s: String?, a: Array<String>?) = 0
 }
 
 /** Stands in for Android's list of files. */
