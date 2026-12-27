@@ -498,7 +498,7 @@ private fun Meta(x: MessageItem, t: Thread, modifier: Modifier = Modifier, over:
         if (m.timer > 0) Glyph(R.drawable.ic_timer, size = 13.dp, tint = color)
         if (m.edited > 0 && !m.deleted) Text("edited", color = color, style = Type.meta)
         Text(clock(LocalContext.current, m.at), color = color, style = Type.meta, softWrap = false)
-        if (m.mine && !m.deleted && !t.self) StateMark(m.state, color)
+        if (m.mine && !m.deleted && !t.self) StateMark(m.state, color, read = if (over) color else if (page) Ui.dye.solid else dyeOnBubble())
     }
 }
 
@@ -567,9 +567,15 @@ private fun LinkPiece(l: LinkCard, mine: Boolean) {
     val c = LocalContext.current
     Column(Modifier.asCard().padding(start = 6.dp, end = 6.dp, top = 6.dp).fillMaxWidth().clip(Shape.quote).background(if (mine) Ui.c.onBubbleOut.copy(alpha = 0.12f) else Ui.c.surface.copy(alpha = 0.7f))
         .clickable { if (l.url.startsWith("https://", true) || l.url.startsWith("http://", true)) runCatching { c.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(l.url))) } }.padding(10.dp)) { // a web page, nothing else
-        LinkPicture(l, Modifier.padding(bottom = 8.dp))
-        Say(android.net.Uri.parse(l.url).host.orEmpty(), Type.caption, color = if (mine) Ui.c.bubbleOutMeta else Ui.c.text2, lines = 1)
-        Say(l.title, Type.titleSmall, lines = 2)
+        val sign = isSign(l) // a page's own sign stands beside the words; blown up to the width of the bubble it is only large
+        if (!sign) LinkPicture(l, Modifier.padding(bottom = 8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (sign) LinkPicture(l, Modifier.width(52.dp))
+            Column(Modifier.weight(1f, false)) {
+                Say(android.net.Uri.parse(l.url).host.orEmpty(), Type.caption, color = if (mine) Ui.c.bubbleOutMeta else Ui.c.text2, lines = 1)
+                Say(l.title, Type.titleSmall, lines = 2)
+            }
+        }
         if (l.about.isNotEmpty()) Say(l.about, Type.bodySmall, color = if (mine) Ui.c.bubbleOutMeta else Ui.c.text2, lines = 2)
     }
 }

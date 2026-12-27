@@ -72,7 +72,7 @@ class StrandAppTest {
         rule.see("typing…")
         rule.work { other.e.chats.making(me, Writes.VOICE) }
         rule.see("Contact is recording a voice message")
-        rule.see("recording a voice message…")
+        rule.see("recording…")
         // Nothing more comes: the phone went away without a word. After the known time it is gone.
         rule.waitUntil(12_000) { rule.onAllNodes(hasContentDescription("Contact is", substring = true)).fetchSemanticsNodes(false).isEmpty() }
     }

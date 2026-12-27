@@ -87,19 +87,19 @@ fun writers(chat: String, name: (String) -> String = { "" }): List<Writer> {
     return remember(all) { all.map { (k, v) -> val id = if (k == chat) chat else k.substringAfter('/'); Writer(id, name(id), v.kind, if (v.pace == 0) Rhythm.STEADY else v.pace, v.undo, v.stitched) } }
 }
 
-private fun Writes.doing() = when (this) {
+private fun Writes.doing(short: Boolean = false) = when (this) {
     Writes.TEXT -> "typing"
-    Writes.VOICE -> "recording a voice message"
+    Writes.VOICE -> if (short) "recording" else "recording a voice message" // under a name there is not room for all of it
     Writes.PHOTO -> "choosing a photo"
     Writes.DRAW -> "drawing"
     Writes.STICKER -> "choosing a sticker"
 }
 
-/** The words under a name: "typing…", "Guest is recording a voice message…", "Guest and Host are typing…". */
+/** The words under a name: "typing…", "Guest is recording…", "Guest and Host are typing…". */
 fun writingLine(w: List<Writer>, group: Boolean): String = when {
     w.isEmpty() -> ""
-    !group -> w[0].kind.doing() + "…"
-    w.size == 1 -> "${w[0].name} is ${w[0].kind.doing()}…"
+    !group -> w[0].kind.doing(true) + "…"
+    w.size == 1 -> "${w[0].name} is ${w[0].kind.doing(true)}…"
     else -> spoken(w) + "…"
 }
 

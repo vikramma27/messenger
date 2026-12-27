@@ -138,6 +138,10 @@ object WebCard {
     }
 }
 
+/** A small square picture is the sign of a page, not a picture of what it tells. */
+internal fun isSign(l: LinkCard): Boolean = l.image.isNotEmpty() && runCatching { json.decodeFromString(FileRef.serializer(), l.image) }.getOrNull()
+    ?.let { it.width in 1..400 && it.height > 0 && it.width.toFloat() / it.height in 0.8f..1.25f } == true
+
 /** The picture of a link preview in a message: the tiny copy at once, the real one when it is here. */
 @Composable
 fun LinkPicture(l: LinkCard, modifier: Modifier = Modifier) {
