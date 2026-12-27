@@ -141,16 +141,27 @@ def voice():
             if n == 32: break
             sh(f'am force-stop {B}'); time.sleep(3); sh(f'am start -n {B}{e2e.MAIN}'); time.sleep(6); help() # what hangs does not disturb the next one; the second try with six shows whether it comes again
     assert not bad, bad
-def again(times=36):
+def turns():
+    """The network comes and goes while they talk, so both ends find new addresses at the same moment."""
+    import threading
+    stop = threading.Event()
+    def turn():
+        on = True
+        while not stop.wait(2.5): on = not on; sh(f"svc wifi {'enable' if on else 'disable'}", ok=False)
+        sh('svc wifi enable', ok=False)
+    t = threading.Thread(target=turn, daemon=True); t.start()
+    try: again(14, seconds=8, busy=0)
+    finally: stop.set(); t.join(20)
+def again(times=36, seconds=2, busy=3):
     """The same small call again and again on a busy phone, each opened, asked and closed: whether one of them ever stands still."""
-    for _ in range(3): adb('shell', "nohup sh -c 'while :; do :; done' >/dev/null 2>&1 &", ok=False)
+    for _ in range(busy): adb('shell', "nohup sh -c 'while :; do :; done' >/dev/null 2>&1 &", ok=False)
     hung = 0
     for k in range(times):
-        try: one(6, video=False, seconds=2)
+        try: one(6, video=False, seconds=seconds)
         except AssertionError as x:
             hung += 1; print(f'   round {k + 1} stood still: {str(x)[:200]}', flush=True)
             if hung == 2: break
-            sh(f'am force-stop {B}'); time.sleep(3); sh(f'am start -n {B}{e2e.MAIN}'); time.sleep(8); help()
+            sh(f'am force-stop {B}'); time.sleep(3); sh(f'am start -n {B}{e2e.MAIN}'); time.sleep(8)
     print(f'{k + 1} rounds, {hung} stood still', flush=True)
     assert not hung, f'{hung} of {k + 1} stood still'
 def short():
