@@ -62,6 +62,9 @@ import app.relay.ui.Ui
 import app.relay.ui.castBelow
 import app.relay.ui.laced
 import app.relay.ui.plain
+import app.relay.ui.SHADE
+import app.relay.ui.lightOf
+import app.relay.ui.layersOf
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import org.junit.After
 import org.junit.Assert.assertEquals
