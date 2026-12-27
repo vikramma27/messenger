@@ -436,7 +436,7 @@ private fun Thumb(f: FileRow, sign: Boolean) {
     if (b != null) Image(b, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else if (sign) Glyph(if (f.kind == FileKind.VIDEO) R.drawable.ic_videocam else R.drawable.ic_image, tint = Ui.c.text3)
 }
 
-/** The words of a status on its small paper. No word is broken in two: the letters get smaller until the longest one has room. */
+/** The words of a status on its small paper, 80 dp high. No word is broken in two: the letters get smaller until the longest one has room, and until all of it has, but no smaller than 9 dp. */
 @Composable
 private fun Few(text: String, style: androidx.compose.ui.text.TextStyle, wide: Dp, lines: Int) {
     val measure = androidx.compose.ui.text.rememberTextMeasurer()
@@ -445,7 +445,12 @@ private fun Few(text: String, style: androidx.compose.ui.text.TextStyle, wide: D
     // Measured again at each size: the gaps between letters and the rounding of small letters do not shrink evenly.
     fun sized(k: Float) = if (k == 1f) whole else whole.copy(fontSize = whole.fontSize * k, lineHeight = whole.lineHeight * k, letterSpacing = androidx.compose.ui.unit.TextUnit.Unspecified)
     val fit = remember(words, whole, room) { val each = words.split(Regex("\\s+")); var k = 1f; while (k > 0.4f && each.any { measure.measure(it, sized(k), softWrap = false).size.width > room }) k -= 0.05f; k }
-    Say(words, sized(fit), Modifier.padding(4.dp).width(wide), Color.White, lines = lines, align = androidx.compose.ui.text.style.TextAlign.Center)
+    val here = androidx.compose.ui.platform.LocalDensity.current
+    val all = remember(words, fit, here) {
+        val page = androidx.compose.ui.unit.Constraints(maxWidth = room.toInt(), maxHeight = with(here) { 72.dp.roundToPx() }); val least = with(here) { 9.dp.toPx() / whole.fontSize.toPx() }
+        generateSequence(fit) { it - 0.05f }.takeWhile { it == fit || it >= least }.firstOrNull { k -> measure.measure(words, sized(k), TextOverflow.Ellipsis, maxLines = lines, constraints = page).let { it.lineCount == 0 || !it.isLineEllipsized(it.lineCount - 1) } } ?: fit // too long at any size: it stays as large as it is, and its end is cut
+    }
+    Say(words, sized(all), Modifier.padding(4.dp).width(wide), Color.White, lines = lines, align = androidx.compose.ui.text.style.TextAlign.Center)
 }
 
 @Composable

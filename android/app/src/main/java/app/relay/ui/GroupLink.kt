@@ -74,7 +74,8 @@ fun GroupLinkSheet(group: String, onClose: () -> Unit) = Sheet(onClose, own = tr
     val low = with(LocalDensity.current) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp() } < 640.dp
     // The link is a thread that hangs from the sheet's own: whole while it is on, with the code on a tag at its end, and cut while it is off.
     HungFrom(x != null)
-    Column(Modifier.fillMaxWidth().weight(1f, false).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
+    val roll = rememberScrollState()
+    Column(Modifier.fillMaxWidth().weight(1f, false).fades(roll, Ui.c.surface).verticalScroll(roll).padding(horizontal = 24.dp).padding(bottom = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
         if (x != null) CodeTag(x.link(BuildConfig.SCHEME), if (low && asking.isNotEmpty()) 124.dp else 200.dp)
         Say("Invite with a link", Type.title, align = TextAlign.Center)
         if (asking.isNotEmpty()) Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
