@@ -1,5 +1,9 @@
 # Changelog
 
+## Next
+
+Assistant: it finds what was said and takes the thing itself out of it. "When is Contact's birthday?", "Where is the spare key?", "What is the wifi password?", "How much is the rent?": the day, the place, the number stands there large, with the message it came from, and a tap opens the chat at that place. It works without a language model, in all chats or in one, from the first message on, in English, Tamil and Tanglish. An answer that came in the next message is found, too ("When is your birthday?", "14 March"), and "tomorrow" is told as the day it was. Where nothing was written it says so; hidden chats are left alone, and an answer goes when its message is deleted.
+
 ## 1.2.0, 27 December 2026
 
 Recording calls: voice and video calls can be recorded on one's own phone, by themselves or by hand. Off as delivered. One sealed file for each call, a place "Recordings" with a player, and "Save as ordinary file". The others in the call are not told; the app and the website say that a call can be recorded.

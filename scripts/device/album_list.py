@@ -112,6 +112,11 @@ FEATURES = """
 138|assistant|help|212|Translate or explain a message
 139|assistant|models|203|Models for this phone
 140|assistant|replies|213|Suggested replies
+141|assistant|finds|215|A birthday, taken out of the message it stands in
+142|assistant|finds-tanglish|215|The same in Tanglish, with the day it comes to
+143|assistant|finds-message|215|The way to the very message
+144|assistant|finds-in-chat|215|Asked inside one chat
+145|assistant|finds-nothing|215|Nothing is made up
 145|settings|home|261|Settings
 146|settings|you|155|The way to profile and pages
 147|settings|profile|155|The profile

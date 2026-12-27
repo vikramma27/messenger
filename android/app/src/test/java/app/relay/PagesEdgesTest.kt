@@ -209,10 +209,10 @@ class PagesEdgesTest {
         rule.write("Ask about your chats", "When is the picnic?"); rule.tap("Send")
         waitFor("an answer") { Talk.turns.lastOrNull()?.busy == false }
         rule.shot("assistant-over-the-keyboard")
-        assertTrue("the answer is whole in sight: ${rule.words()}", rule.whole("These messages fit your question"))
+        assertTrue("the answer is whole in sight: ${rule.words()}", rule.whole("Sunday at ten"))
         assertTrue("and where it comes from", rule.whole("by the lake"))
         rule.keyboard(0); rule.shot("assistant-after-the-keyboard")
-        assertTrue("the question too, once the keyboard is gone", rule.whole("When is the picnic?") && rule.whole("These messages fit your question"))
+        assertTrue("the question too, once the keyboard is gone", rule.whole("When is the picnic?") && rule.whole("Sunday at ten"))
     }
 
     @Test fun theListFollowsAGrowingAnswerUntilThePersonScrollsUp() {

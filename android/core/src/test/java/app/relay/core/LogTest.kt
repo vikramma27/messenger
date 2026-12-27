@@ -13,7 +13,7 @@ import java.io.IOException
 /** What the engine writes to the phone's log and to its record of what went wrong: never what an error's text says. */
 @RunWith(RobolectricTestRunner::class)
 class LogTest {
-    private val personal = listOf("Contact Name", "+91 98765 43210", "a secret message", "q83vEjRWeJq83vEjRWeJ", "203.0.113.7", "someone@example.org")
+    private val personal = listOf("Contact Name", "+44 7700 900123", "a secret message", "q83vEjRWeJq83vEjRWeJ", "203.0.113.7", "someone@example.org")
     private val text = personal.joinToString(" ")
     private var phone: Phone? = null
     @After fun down() { phone?.close() }

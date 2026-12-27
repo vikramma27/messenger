@@ -160,6 +160,40 @@ class AssistantTest {
         assertTrue(a.find("volcano").isEmpty()); assertTrue(a.find("what is this?").isEmpty())
     } }
 
+    /** What was asked for is lifted out of all chats or of one, from its first message on; hidden chats are left alone. */
+    @Test fun aThingIsLiftedOutOfTheChats() { val echo = Echo(); bench(echo) { p, a ->
+        p.chat("c1", "Contact", "My birthday is on 14 March 1998", "The wifi password is Sunflower22", *Array(120) { "Good morning $it" })
+        p.chat("c2", "Guest", "My birthday is on 2 May", "The wifi password is Winter77", from = 900_000_000)
+        p.chat("c3", "Host", "My birthday is on 7 June, and the vault code is 1234", locked = true)
+        val r = a.recall("When is Contact's birthday?")
+        assertEquals("14 March 1998", r.told!!.said); assertEquals("c1-0", r.source!!.message.guid); assertEquals("c1-0", r.all.first().message.guid); assertNull(r.also)
+        assertEquals("2 May", a.recall("Guest birthday?").told!!.said)
+        assertNull("hidden stays hidden", a.recall("When is Host's birthday?").told); assertNull(a.recall("What is the vault code?").told); assertTrue(a.recall("vault").all.isEmpty())
+        // In all chats the newer one, and it says that there is another; in one chat only what stands there.
+        val w = a.recall("What is the wifi password?"); assertEquals("Winter77", w.told!!.said); assertEquals("Sunflower22", w.also)
+        val one = a.recall("What is the wifi password?", "c1"); assertEquals("Sunflower22", one.told!!.said); assertNull(one.also)
+        assertEquals("asked in one chat it is about whoever is there", "14 March 1998", a.recall("When is the birthday?", "c1").told!!.said)
+        assertTrue(a.recall("volcano").all.isEmpty()); assertTrue(a.recall("🙂 ?!").all.isEmpty())
+        assertEquals("the model was not asked", "", echo.given)
+        assertEquals("a name alone means their last words", "Good morning 119", a.recall("What did Contact say?").all.first().message.body)
+    } }
+
+    /** A question about one chat reaches the model with what was found further back, not only with the end of the chat. */
+    @Test fun theModelIsGivenWhatStandsFurtherBack() { val echo = Echo(); bench(echo) { p, a ->
+        p.chat("c1", "Contact", "The boat needs new paint before the summer", *Array(90) { "Good morning $it" })
+        val r = a.recall("What about the boat?", "c1")
+        assertEquals("answer", a.aboutChat("c1", false, "What about the boat?", r.all)!!.last())
+        assertTrue(echo.given, "The boat needs new paint" in echo.given && "Good morning 89" in echo.given && echo.given.endsWith("What about the boat?"))
+    } }
+
+    /** Asked for a day, not for a word: what was written then. */
+    @Test fun aDayIsAskedFor() { bench(Echo()) { p, a ->
+        val now = System.currentTimeMillis()
+        p.chat("c1", "Contact", "The boat is sold", from = now - 86_400_000); p.chat("c2", "Guest", "Good morning", from = now)
+        assertEquals(listOf("The boat is sold"), a.recall("What did we talk about yesterday?").all.map { it.message.body }.distinct())
+        assertEquals(listOf("The boat is sold"), a.recall("What did Contact say yesterday?").all.map { it.message.body }.distinct())
+    } }
+
     @Test fun theModelLeavesTheMemory() { val echo = Echo(); bench(echo, patience = 200) { _, a ->
         a.ask(Assistant.Task.ASK, "Hello")!!.last(); assertEquals(0, echo.rested)
         idle { echo.rested > 0 }

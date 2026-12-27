@@ -398,6 +398,15 @@ interface Dao {
         FROM Message JOIN Chat h ON h.id=Message.chat LEFT JOIN Contact c ON c.id=h.id
         WHERE Message.sender=:who AND Message.kind=0 AND Message.deleted=0 AND Message.away=0 AND (:chat IS NULL AND h.locked=0 OR Message.chat=:chat) ORDER BY Message.at DESC LIMIT 200""")
     fun bySender(who: String, chat: String?): List<Hit>
+    /** Written words of a time, newest first: of one chat, or of all that are not hidden. */
+    @Query("""SELECT Message.*, CASE WHEN h.kind=0 THEN $NAME ELSE h.title END title, (SELECT COALESCE(NULLIF(alias,''),NULLIF(name,''),handle) FROM Contact WHERE id=Message.sender) senderName
+        FROM Message JOIN Chat h ON h.id=Message.chat LEFT JOIN Contact c ON c.id=h.id
+        WHERE Message.kind=0 AND Message.body!='' AND Message.deleted=0 AND Message.away=0 AND (:chat IS NULL AND h.locked=0 OR Message.chat=:chat) AND Message.at>=:from AND Message.at<:until ORDER BY Message.at DESC, Message.id DESC LIMIT :most""")
+    fun written(chat: String?, from: Long, until: Long, most: Int): List<Hit>
+    /** What came right behind a message in its chat, and what was written as a reply to it until then. */
+    @Query("""SELECT * FROM Message WHERE chat=:chat AND $HERE AND deleted=0 AND kind=0 AND body!='' AND (at>:at OR (at=:at AND id>:id)) AND at<:until ORDER BY reply LIKE '%' || :guid || '%' DESC, at, id LIMIT :most""")
+    fun behind(chat: String, guid: String, at: Long, id: Long, until: Long, most: Int): List<Message>
+    @Query("SELECT * FROM Contact") fun everybody(): List<Contact>
 
     @Upsert fun put(x: Reaction)
     @Query("DELETE FROM Reaction WHERE message=:m AND who=:who") fun dropReaction(m: String, who: String)

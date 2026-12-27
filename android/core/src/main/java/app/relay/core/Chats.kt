@@ -425,6 +425,12 @@ class Chats internal constructor(private val e: Engine) {
         return e.tx { search(words.joinToString(" ") { "\"$it*\"" }, chat, who, most) }
     }
 
+    /** The newest messages that hold any of [words], each at the beginning of a word. */
+    suspend fun searchAny(words: Collection<String>, chat: String? = null, most: Int = 300): List<Hit> {
+        val all = words.map { w -> w.replace(Regex("[\"*]+"), " ").trim() }.filter { it.isNotEmpty() }.distinct()
+        return if (all.isEmpty()) emptyList() else e.tx { search(all.joinToString(" OR ") { "\"$it*\"" }, chat, null, most) }
+    }
+
     /** The days of a chat that have messages, as days since 1970 by the clock of [zone] on that day: summer time counts where it was. */
     suspend fun days(chat: String, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): Set<Long> =
         e.tx { quarters(chat) }.mapTo(HashSet()) { java.time.Instant.ofEpochMilli(it * 900_000).atZone(zone).toLocalDate().toEpochDay() }

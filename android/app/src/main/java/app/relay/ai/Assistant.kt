@@ -27,6 +27,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -191,10 +192,13 @@ class Assistant(
     suspend fun rewrite(text: String): Flow<String>? = ask(Task.REWRITE, text, Simple.language(text))
 
     /** A question about one chat, or a reply to draft. A chat without a written message is not handed to the model, which would invent. */
-    suspend fun aboutChat(chat: String, reply: Boolean, question: String = ""): Flow<String>? {
+    suspend fun aboutChat(chat: String, reply: Boolean, question: String = "", from: List<Hit> = emptyList()): Flow<String>? {
         val l = lines(chat)
         if (l.isEmpty()) return kotlinx.coroutines.flow.flowOf(NOTHING_WRITTEN)
-        val text = l.joinToString("\n") { "${it.first}: ${it.second}" }
+        val end = l.joinToString("\n") { "${it.first}: ${it.second}" }
+        // What was found further back stands before the end of the chat, with its days.
+        val old = from.map { told(it).substringAfter("] ") }.filter { o -> l.none { o.endsWith(": " + it.second.take(400)) } }
+        val text = if (old.isEmpty()) end else old.joinToString("\n") + "\n\nThe last messages:\n" + end.takeLast(((brain?.reach ?: 5_000) - question.length - 300 - old.sumOf { it.length + 1 }).coerceAtLeast(400))
         if (reply) return ask(Task.REPLY, text, Simple.language(l.takeLast(4).joinToString("\n") { it.second })) // a reply in the chat's own language
         return ask(Task.ASK, if (question.isEmpty()) text else "$text\n\nQuestion about these messages: $question")
     }
@@ -231,10 +235,63 @@ class Assistant(
         return hits.values.sortedWith(compareByDescending<Hit> { score[it.message.id] }.thenByDescending { it.message.at }).take(most).sortedBy { it.message.at }
     }
 
+    /** What was found for a question. [told] is the thing itself, or the sentence that was said, out of [source]; [also] is another answer that was written too. [all]: the messages it is about, the best first. */
+    class Found(val told: Recall.Fit?, val source: Hit?, val also: String?, val all: List<Hit>)
+
+    /**
+     * Looks through all chats, or through one from its beginning, and lifts out what was asked for: the day, the place, the number.
+     * No model is needed for it, and nothing is said that does not stand in a message. Hidden chats are never among all chats.
+     */
+    suspend fun recall(question: String, chat: String? = null, zone: ZoneId = ZoneId.systemDefault()): Found = withContext(Dispatchers.Default) {
+        val e = graph.engine
+        val rooms = e.tx { chats() }.associateBy { it.id }
+        val persons = e.tx { everybody() }
+        val inside = chat?.let { rooms[it] }?.takeIf { it.kind == ChatKind.DIRECT }?.let { c -> persons.find { it.id == c.id }?.shown }
+        val q = Recall.ask(question, persons.flatMap { listOf(it.shown, it.name) }.filter { it.isNotBlank() }.distinct(), LocalDate.now(zone), inside)
+        fun day(d: LocalDate) = d.atStartOfDay(zone).toInstant().toEpochMilli()
+        val from = q.since?.let { day(it.start) } ?: 0L
+        val until = q.since?.let { day(it.endInclusive.plusDays(1)) } ?: Long.MAX_VALUE
+        // "What did we talk about yesterday?": there is no word to look for, the day itself is asked about.
+        if (q.empty) return@withContext Found(null, null, null, if (q.since == null) emptyList() else e.tx { written(chat, from, until, 20) })
+        if (q.onlyPersons && q.want in setOf(Recall.Want.SAID, Recall.Want.THING, Recall.Want.WHO)) {
+            // Somebody's name alone means what they wrote last.
+            val who = persons.filter { p -> !p.shown.isBlank() && q.about.any { t -> p.shown.split(' ').any { it.startsWith(t.word, true) } } }.map { it.id }.toSet()
+            val said = if (chat != null) e.tx { written(chat, from, until, 300) }.filter { it.message.sender in who } else who.filter { rooms[it]?.locked == false }.take(3).flatMap { e.tx { written(it, from, until, 300) } }.filter { !it.message.mine }
+            if (said.isNotEmpty() || q.since != null) return@withContext Found(null, null, null, said.sortedByDescending { it.message.at }.take(10))
+        }
+        val hits = LinkedHashMap<Long, Hit>()
+        fun keep(l: List<Hit>) = l.forEach { if (it.message.at in from until until) hits.putIfAbsent(it.message.id, it) }
+        for (t in q.about + q.persons) keep(e.chats.searchAny(t.same, chat))
+        keep(e.chats.searchAny(q.called, chat, 500))
+        // A number or an address is often sent without a word: there every message of that chat is looked at that could hold one.
+        // So is an amount between two people: "I gave you 500".
+        val amount = q.want == Recall.Want.MONEY && q.about.any { it.person } && q.about.all { it.person || it.light }
+        if (amount || q.personal && q.want != Recall.Want.BIRTHDAY) (if (chat != null) listOf(chat) else persons.filter { p -> (q.persons + q.about.filter { it.person }).any { t -> p.shown.split(' ').any { it.startsWith(t.word, true) } } }.map { it.id }.filter { rooms[it]?.locked == false }.take(3))
+            .forEach { c -> keep(e.tx { written(c, from, until, 3_000) }.filter { h -> h.message.body.any(Char::isDigit) || '@' in h.message.body }) }
+        fun line(m: Message, title: String, sender: String?) = Recall.Line(m.id, m.body, if (m.mine) "" else sender ?: title, title, m.mine, m.at, rooms[m.chat]?.kind != ChatKind.DIRECT)
+        val lines = hits.values.filter { it.message.body.isNotBlank() }.map { line(it.message, it.title, it.senderName) }
+        val fits = lines.map { Recall.weigh(q, it, zone) }
+        // Asked in the chat, answered in the next message.
+        val asked = fits.filter { f -> f.said == null || f.whole || '?' in f.line.text }.sortedByDescending { it.line.at }.take(60).mapNotNull { f ->
+            val h = hits.getValue(f.line.key)
+            val next = e.tx { behind(h.message.chat, h.message.guid, h.message.at, h.message.id, h.message.at + 86_400_000L, 6).map { m -> Hit(m, h.title, if (m.mine) null else contact(m.sender)?.shown) } }
+            Recall.reply(q, f.line, next.map { line(it.message, it.title, it.senderName) }, zone)?.also { r -> next.first { it.message.id == r.line.key }.let { hits.putIfAbsent(it.message.id, it) } }
+        }
+        val good = (asked + fits).filter { it.sure }.sortedWith(Recall.BEST)
+        val best = Recall.best(good, zone)
+        val also = if (best == null || best.whole || q.want == Recall.Want.WHO) null else good.firstOrNull { !it.whole && it.means != Recall.WISHED && it.score > best.score - 0.35 && !Recall.same(it, best, zone) }?.said
+        val rest = (asked + fits).filter { it.met >= (if (best == null) 0.3 else Recall.SURE) }.sortedWith(Recall.BEST)
+        Found(best, best?.let { hits[it.line.key] }, also, (listOfNotNull(best) + rest).mapNotNull { hits[it.line.key] }.distinctBy { it.message.id }.take(20))
+    }
+
+    /** Whether a model is here that may answer in the chosen language. */
+    suspend fun speaks(): Boolean { wake(); return brain?.writes(graph.engine.settings.value.aiLanguage) == true }
+
+    private fun told(h: Hit) = "[${h.title}] ${if (h.message.mine) "Me" else h.senderName ?: "Contact"}, ${DAY.format(Instant.ofEpochMilli(h.message.at).atZone(ZoneId.systemDefault()))}: ${h.message.body.take(400)}"
+
     /** An answer from the person's own chats, made only of [from]. */
     suspend fun answer(question: String, from: List<Hit>): Flow<String>? {
-        val days = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH).withZone(ZoneId.systemDefault())
-        val l = from.map { h -> "[${h.title}] ${if (h.message.mine) "Me" else h.senderName ?: "Contact"}, ${days.format(Instant.ofEpochMilli(h.message.at))}: ${h.message.body.take(400)}" }
+        val l = from.map(::told)
         val room = (brain?.reach ?: 5_000) - question.length - 200
         var used = 0
         val fits = l.asReversed().takeWhile { used += it.length + 1; used < room }.asReversed()
@@ -282,7 +339,10 @@ class Assistant(
         return try { ear.hear(wav, if (tongue == "ta") "ta" else "en")?.last()?.trim()?.takeIf { it.isNotEmpty() } } finally { if (b == null) ear.close() }
     }
 
-    companion object { /** The ids of all of Android's own models begin so. */ const val PHONE = "phone" }
+    companion object {
+        /** The ids of all of Android's own models begin so. */ const val PHONE = "phone"
+        private val DAY = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
+    }
 }
 
 /** Said instead of an answer in a language the model writes badly. */

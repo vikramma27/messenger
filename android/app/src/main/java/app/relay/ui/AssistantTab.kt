@@ -50,6 +50,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -65,6 +66,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -78,6 +84,7 @@ import app.relay.ai.Own
 import app.relay.ai.Assistant
 import app.relay.ai.Assistant.Task
 import app.relay.ai.Mind
+import app.relay.ai.Recall
 import app.relay.ai.Simple
 import app.relay.core.Hit
 import app.relay.core.Message
@@ -87,6 +94,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 val TONGUES = listOf("en" to "English", "ta" to "தமிழ்", "tl" to "Tanglish")
@@ -102,8 +110,13 @@ class Turn(val task: Task, val shown: String, val source: String, val chat: Stri
     /** The messages the answer is made of. */
     var found by mutableStateOf(emptyList<Hit>())
     var nothing by mutableStateOf(false)
+    /** What was lifted out of a message, when the answer is just that. */
+    var fact by mutableStateOf<Fact?>(null)
     var job: Job? = null
 }
+
+/** The thing itself as it stands in [hit]: a day, a place, a number, or with [quote] the whole sentence. [means] is the day it comes to; [also] was written too. */
+class Fact(val hit: Hit, val said: String, val means: String?, val quote: Boolean, val also: String?)
 
 internal object Talk { // survives a change of tab, is gone with the app
     val turns = mutableStateListOf<Turn>()
@@ -159,11 +172,19 @@ fun AssistantTab() {
         a.run(turn) {
             when {
                 t == Task.SUM && chat != null -> summary(chat.first, if (new > 0) new else 50)
-                chat != null -> aboutChat(chat.first, t == Task.REPLY, body)
+                t == Task.REPLY && chat != null -> aboutChat(chat.first, true, body)
                 t == Task.ASK && !alone -> {
-                    val all = find(body)
-                    turn.found = all.asReversed(); turn.nothing = all.isEmpty()
-                    if (all.isEmpty()) flowOf("I found nothing about this in your chats.") else answer(body, all) ?: flowOf("These messages fit your question. For an answer in words, choose a language model.")
+                    val r = recall(body, chat?.first)
+                    val told = r.told; val from = r.source
+                    turn.found = r.all; turn.nothing = r.all.isEmpty()
+                    val ready = speaks()
+                    when {
+                        // The thing itself is there: it is given as it was written, at once and without a model, which could only make mistakes in it.
+                        told?.said != null && from != null && (!told.whole || !ready) -> { turn.fact = Fact(from, told.said, told.means, told.whole, r.also); flowOf(told.said) }
+                        chat != null && ready -> aboutChat(chat.first, false, body, r.all.sortedBy { it.message.at })
+                        r.all.isEmpty() -> if (chat != null && lines(chat.first, 1).isEmpty() && lines(chat.first).isEmpty()) flowOf(app.relay.ai.NOTHING_WRITTEN) else flowOf("I found nothing about this in " + if (chat != null) "this chat." else "your chats.")
+                        else -> (if (ready) answer(body, r.all.sortedBy { it.message.at }) else null) ?: flowOf(if (told == null && r.all.size > 1) "I found no clear answer. These messages come nearest." else "This message comes nearest.")
+                    }
                 }
                 // A text to rewrite stays in its own language, whatever the chip says.
                 else -> if (t == Task.REWRITE) rewrite(body) else ask(t, body)
@@ -184,7 +205,7 @@ fun AssistantTab() {
         Menu(listOfNotNull(if (turns.isNotEmpty()) MenuItem("Clear this page", R.drawable.ic_delete) { turns.forEach { it.job?.cancel() }; turns.clear() } else null, MenuItem((mind as? Mind.Ready)?.let { "Model: ${it.name}" } ?: "Language model", R.drawable.ic_settings) { nav.go(Page.Settings("assistant")) }))
     }) { Column(Modifier.fillMaxSize()) {
         if (head > Stand.NONE) Spacer(Modifier.height(HEM_ROOM - 4.dp))
-        if (!s.ai) return@Column Empty("An assistant of your own", "It sums up long chats, translates between English, Tamil and Tanglish, and helps you write. It runs on this phone: nothing you ask and nothing it reads is sent anywhere.", Modifier.weight(1f), "Turn it on", scene = Bare.BRAID) { a.run { engine.save { it.copy(ai = true) } } }
+        if (!s.ai) return@Column Empty("An assistant of your own", "It finds what was said in your chats, sums up long ones, translates between English, Tamil and Tanglish, and helps you write. It runs on this phone: nothing you ask and nothing it reads is sent anywhere.", Modifier.weight(1f), "Turn it on", scene = Bare.BRAID) { a.run { engine.save { it.copy(ai = true) } } }
         // The threads of this person's own chats are spun into one: large while the page waits, a slim band while it answers or somebody types.
         val chats by remember { a.dao.chatListFlow() }.collectAsStateWithLifecycle(emptyList())
         val looks = LocalLooks.current
@@ -197,9 +218,9 @@ fun AssistantTab() {
         if (high > 1.dp) Spindle(dyes, turns.lastOrNull()?.busy == true, (mind as? Mind.Loading)?.share, Modifier.fillMaxWidth().height(high))
         if (!slim) Say("Ask your chats", Type.headline, Modifier.padding(horizontal = 20.dp).padding(top = 6.dp).semantics { heading() })
         // During a talk the room belongs to the talk: the head folds to the spun thread alone, and while somebody types the languages go too.
-        Folds(!talking && fits == ALL_OF_IT) { Say("Runs on this phone. It reads your chats here and sends nothing anywhere.", Type.bodySmall, Modifier.padding(horizontal = 20.dp).padding(top = if (slim) 6.dp else 0.dp), Ui.c.text2) }
-        Folds((!talking || !typing) && fits == ALL_OF_IT) { Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp)) { TONGUES.forEach { (id, n) -> Chip(n, s.aiLanguage == id) { a.run { engine.save { it.copy(aiLanguage = id) } } } } } }
-        LazyColumn(Modifier.weight(1f).then(followEnd(at, talking, turns.size)), at, PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Folds(!talking && fits == ALL_OF_IT) { Say("Runs on this phone. It reads your chats here and sends nothing anywhere." + if (slim) "" else " Ask for a birthday, a place, an amount or any word that was written.", Type.bodySmall, Modifier.padding(horizontal = 20.dp).padding(top = if (slim) 6.dp else 0.dp), Ui.c.text2) }
+        Folds((!talking || (!typing && !short)) && fits == ALL_OF_IT) { Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp)) { TONGUES.forEach { (id, n) -> Chip(n, s.aiLanguage == id) { a.run { engine.save { it.copy(aiLanguage = id) } } } } } }
+        LazyColumn(Modifier.weight(1f).then(followEnd(at, talking, turns.size) { turns.lastOrNull()?.fact != null }), at, PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             item("top") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (turns.isEmpty()) { // what it can do comes before what it is made of
@@ -213,7 +234,7 @@ fun AssistantTab() {
         }
         Column(Modifier.fillMaxWidth().imePadding().padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(6.dp)) {
             Folds(fits > ONLY_FIELD) { Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
-                if (scope != null) scope?.let { Chip("Reading: ${it.second}, last 50 messages  ✕", true) { brain.scope.value = null } }
+                if (scope != null) scope?.let { Chip("Reading: ${it.second}  ✕", true) { brain.scope.value = null } }
                 else if (task == Task.ASK) Chip("Only one chat", false) { pick = Task.ASK }
                 if (task != Task.ASK) Chip((if (task == Task.TRANSLATE) "Translate to ${TONGUES.first { it.first == s.aiLanguage }.second}" else "Rewrite") + "  ✕", true) { task = Task.ASK }
             } }
@@ -244,9 +265,10 @@ private fun ColumnScope.Folds(shown: Boolean, content: @Composable () -> Unit) {
 /**
  * Keeps the end of a growing list in sight. Whoever scrolls up reads in peace; back at the end, or with something new ([again]), it
  * follows again. Only what a finger, a wheel or a screen reader moves comes by here as scrolling, not the list's own following.
+ * What is [found] at once and does not fit is shown from its beginning: the answer stands there, and where it comes from below it.
  */
 @Composable
-internal fun followEnd(at: LazyListState, on: Boolean, again: Any): Modifier {
+internal fun followEnd(at: LazyListState, on: Boolean, again: Any, found: () -> Boolean = { false }): Modifier {
     var follow by remember { mutableStateOf(true) }
     val still = Ui.still
     LaunchedEffect(again) { follow = true }
@@ -257,6 +279,7 @@ internal fun followEnd(at: LazyListState, on: Boolean, again: Any): Modifier {
         }.collectLatest {
             if (it == null) return@collectLatest
             val l = at.layoutInfo; val end = l.visibleItemsInfo.lastOrNull()
+            if (found() && end != null && end.index == l.totalItemsCount - 1 && end.size > l.viewportEndOffset - l.viewportStartOffset - l.beforeContentPadding - l.afterContentPadding) { follow = false; at.scrollToItem(end.index); return@collectLatest }
             if (still || end == null || end.index < l.totalItemsCount - 1) at.scrollToItem(l.totalItemsCount - 1, 1_000_000)
             else at.animateScrollBy((end.offset + end.size + l.afterContentPadding - l.viewportEndOffset).toFloat(), Motion.soft())
         }
@@ -296,7 +319,7 @@ private fun MindCard(m: Mind, onSettings: () -> Unit) {
             Say(if (m.own != null) "This phone has Gemini Nano" else "Simple helpers are on", Type.titleSmall)
             val failed by a.graph.assistant.failed.collectAsStateWithLifecycle()
             failed?.let { Say(problem(it), Type.bodySmall, color = Ui.c.danger) } // why the last download did not finish
-            Say(if (m.own != null) "Android can fetch its own model. All apps share it." else "They find messages, questions, dates and links. To translate, rewrite and answer in words, choose a model.", Type.bodySmall, color = Ui.c.text2)
+            Say(if (m.own != null) "Android can fetch its own model. All apps share it." else "They find what was said and take out the day, the place, the number or the link. To translate, rewrite and answer in words, choose a model.", Type.bodySmall, color = Ui.c.text2)
             Button(if (m.own != null) "Get it" else "Choose a model", small = true, kind = Btn.TONAL) { if (m.own != null) a.graph.assistant.fetch(m.own) else onSettings() }
         } }
         is Mind.Loading -> Card(out = 0.dp) { Row(Modifier.fillMaxWidth().padding(16.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
@@ -315,39 +338,70 @@ private fun TurnView(t: Turn, ready: Boolean, onAlone: () -> Unit, onMore: (Stri
     val nav = LocalNav.current
     // From here the words go behind what is begun in that chat already: nothing written is lost.
     fun insert(w: String) { val chat = t.chat ?: return; a.run({ nav.talk(chat) }) { chats.change(chat) { it.copy(draft = listOf(it.draft.trim(), w).filter(String::isNotEmpty).joinToString("\n")) } } }
-    Answer(t.text, t.busy, t.bad, if (t.chat != null) ::insert else null, if (ready && !t.bad && !t.nothing) onMore else null)
-    if (t.nothing && ready) Chip("Answer without my chats", false, onClick = onAlone)
-    if (t.found.isNotEmpty()) Found(t.found)
+    val f = t.fact
+    if (f == null) {
+        Answer(t.text, t.busy, t.bad, if (t.chat != null) ::insert else null, if (ready && !t.bad && !t.nothing) onMore else null)
+        if (t.nothing && ready) Chip("Answer without my chats", false, onClick = onAlone)
+    } else {
+        // Read again: with its message the answer goes, too.
+        val now by remember(f) { a.dao.messageFlow(f.hit.message.guid).map { m -> m?.message.let { if (it == null || it.deleted || it.away > 0) Still.GONE else if (it.body != f.hit.message.body) Still.CHANGED else Still.THERE } } }.collectAsStateWithLifecycle(Still.THERE, minActiveState = androidx.lifecycle.Lifecycle.State.CREATED)
+        when (now) {
+            Still.THERE -> Answer(if (f.quote) "“${f.said}”" else f.said, t.busy, false, if (t.chat != null) ::insert else null, null, f)
+            Still.GONE -> Answer("The message with the answer was deleted.", false, true, null, null)
+            Still.CHANGED -> Answer("The message with the answer was changed. Ask again.", false, true, null, null)
+        }
+    }
+    if (t.found.isNotEmpty()) Found(t.found, f?.said)
 }
+
+private enum class Still { THERE, CHANGED, GONE }
 
 /** Where an answer comes from. A tap opens the message in its chat. */
 @Composable
-private fun Found(all: List<Hit>) {
+private fun Found(all: List<Hit>, said: String? = null) {
     val a = LocalActs.current
     val nav = LocalNav.current
     val c = LocalContext.current
     var more by remember(all) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(start = 32.dp), Arrangement.spacedBy(6.dp)) {
-        Say(if (all.size == 1) "From one message" else "From ${all.size} messages", Type.captionBold, color = Ui.c.text2)
-        (if (more) all else all.take(3)).forEach { h -> androidx.compose.runtime.key(h.message.id) {
+        // Under a thing that was lifted out stands first the message it came from; the others only touch on it.
+        val few = if (said != null) 1 else 3
+        Say(if (all.size == 1) "From one message" else if (said != null) "From this message" else "From ${all.size} messages", Type.captionBold, color = Ui.c.text2)
+        (if (more) all else all.take(few)).forEach { h -> androidx.compose.runtime.key(h.message.id) {
             // Read again: a message that was deleted or changed since does not stay readable here.
             val now by remember(h.message.guid) { a.dao.messageFlow(h.message.guid) }.collectAsStateWithLifecycle(null, minActiveState = androidx.lifecycle.Lifecycle.State.CREATED)
             val body = now?.message?.let { if (it.deleted || it.away > 0) "Message deleted" else it.body }.orEmpty()
             Column(Modifier.fillMaxWidth().clip(Shape.m).background(Ui.c.surface2).clickable(onClickLabel = "Open the message") { nav.talk(h.message.chat, h.message.guid) }.padding(horizontal = 14.dp, vertical = 10.dp), Arrangement.spacedBy(2.dp)) {
                 Say(listOfNotNull(h.title, (if (h.message.mine) "You" else h.senderName)?.takeIf { it != h.title }, dayAndTime(c, h.message.at)).joinToString(" · "), Type.caption, color = Ui.c.text2, lines = 1)
-                Say(body, Type.bodySmall, lines = 2)
+                val part = remember(body, said) { if (said == null) null else pointed(body, said) }
+                if (part == null) Say(body, Type.bodySmall, lines = 2) else Text(part, color = Ui.c.text, style = Type.bodySmall.forText(body), maxLines = 4, overflow = TextOverflow.Ellipsis)
             }
         } }
-        if (all.size > 3) Chip(if (more) "Fewer" else "All ${all.size}", false) { more = !more }
+        if (all.size > few) Chip(if (more) "Fewer" else if (said != null) "${all.size - 1} more about this" else "All ${all.size}", false) { more = !more }
+    }
+}
+
+/** The part of a message in which [said] stands, with it marked; null when it does not stand there. */
+internal fun pointed(text: String, said: String): AnnotatedString? {
+    val flat = text.replace('\n', ' ')
+    val at = flat.indexOf(said.replace('\n', ' '), ignoreCase = true)
+    if (at < 0 || said.length >= flat.trim().length) return null // the whole message is the answer: nothing to point at
+    val from = if (at < 70) 0 else flat.lastIndexOf(' ', at - 40).let { if (it < at - 90) (at - 40).let { i -> if (Character.isLowSurrogate(flat[i])) i - 1 else i } else it + 1 }
+    return buildAnnotatedString {
+        if (from > 0) append("…")
+        val first = at - from + length
+        append(flat.substring(from))
+        addStyle(SpanStyle(MARK_INK, fontWeight = FontWeight.Bold, background = MARK), first, first + said.length)
     }
 }
 
 /** A note, never a bubble: nobody should take it for a person. */
 @Composable
-private fun Answer(text: String, busy: Boolean, bad: Boolean, onInsert: ((String) -> Unit)?, onMore: ((String) -> Unit)?) {
+private fun Answer(text: String, busy: Boolean, bad: Boolean, onInsert: ((String) -> Unit)?, onMore: ((String) -> Unit)?, fact: Fact? = null) {
     val c = LocalContext.current
     val p = Ui.c
     val still = Ui.still
+    val bare = fact?.said ?: text // without the quotation marks
     // Read only while drawing, so that the words are not laid out again on every frame of the sewing.
     val sewing = if (busy && !still) androidx.compose.animation.core.rememberInfiniteTransition(label = "sewing").animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(700, easing = androidx.compose.animation.core.LinearEasing)), label = "pull") else null
     // When the answer is complete the needle pulls the thread through once, and everything rests.
@@ -366,10 +420,16 @@ private fun Answer(text: String, busy: Boolean, bad: Boolean, onInsert: ((String
         }
         Column(Modifier.weight(1f).padding(top = 6.dp, bottom = 10.dp), Arrangement.spacedBy(10.dp)) {
             Say(if (busy) "Thinking on this phone\u2026" else "Assistant", Type.captionBold, color = p.text2)
-            if (text.isNotEmpty()) SelectionContainer { Say(text, Type.body, Modifier.semantics { if (!busy) liveRegion = LiveRegionMode.Polite }) }
+            // A thing that was found stands large, it is what one came for; a sentence stands as it was said.
+            if (text.isNotEmpty()) SelectionContainer { Say(text, if (fact == null) Type.body else if (text.length <= 28) Type.headline else Type.title, Modifier.semantics { if (!busy) liveRegion = LiveRegionMode.Polite }) }
+            if (fact != null && !busy) {
+                val means = if (fact.means == Recall.WISHED) "Somebody wished a happy birthday on that day." else fact.means?.let { "That is $it." }
+                if (means != null) Say(means, Type.bodySmall, color = p.text2)
+                if (fact.also != null) Say("Another message says: ${fact.also}. This one is newer or clearer.", Type.bodySmall, color = p.text2)
+            }
             if (!busy && text.isNotEmpty() && !bad) Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
-                Chip("Copy", false) { copy(c, text) }
-                if (onInsert != null) Chip("Insert in chat", false) { onInsert(text) }
+                Chip("Copy", false) { copy(c, bare) }
+                if (onInsert != null) Chip("Insert in chat", false) { onInsert(bare) }
                 if (onMore != null) { Chip("Shorter", false) { onMore("Shorter") }; TONGUES.forEach { (_, n) -> Chip(n, false) { onMore(n) } } }
             }
         }
@@ -424,12 +484,12 @@ fun AssistSheet(m: Message, onClose: () -> Unit, onInsert: ((String) -> Unit)? =
 fun AssistantPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     val brain = LocalActs.current.graph.assistant
     LaunchedEffect(s.ai) { brain.wake() }
-    Card { Toggle("Assistant", "Sums up, translates and helps you write. It runs on this phone and sends nothing.", s.ai, icon = R.drawable.ic_assist) { x -> set { it.copy(ai = x) } } }
+    Card { Toggle("Assistant", "Finds what was said, sums up, translates and helps you write. It runs on this phone and sends nothing.", s.ai, icon = R.drawable.ic_assist) { x -> set { it.copy(ai = x) } } }
     if (!s.ai) {
         // What one would switch on, before it is on: the page is not a single row on empty paper.
         BareSign(Bare.BRAID, Modifier.fillMaxWidth().height(170.dp))
         Say("Your chats run together into one answer.", Type.title, Modifier.padding(horizontal = 24.dp))
-        listOf("Sum up a long chat", "Translate between English, Tamil and Tanglish", "Rewrite your text, or draft a reply").forEach { Knotted(it, Modifier.padding(horizontal = 24.dp)) }
+        listOf("Find what was said, in all chats or in one", "Sum up a long chat", "Translate between English, Tamil and Tanglish", "Rewrite your text, or draft a reply").forEach { Knotted(it, Modifier.padding(horizontal = 24.dp)) }
         return
     }
     ModelList(s)

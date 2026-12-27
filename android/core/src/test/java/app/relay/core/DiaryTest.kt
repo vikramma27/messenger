@@ -10,7 +10,7 @@ import java.nio.file.Files as JFiles
 
 /** The record of what went wrong: what a person may pass on, so nothing personal may get in. */
 class DiaryTest {
-    private val personal = listOf("Contact Name", "+91 98765 43210", "4155550123", "a secret message", "q83vEjRWeJq83vEjRWeJ", "dGhpcyBpcyBhIGtleQ==", "203.0.113.7", "someone@example.org", "https://example.org/x")
+    private val personal = listOf("Contact Name", "+44 7700 900123", "4155550123", "a secret message", "q83vEjRWeJq83vEjRWeJ", "dGhpcyBpcyBhIGtleQ==", "203.0.113.7", "someone@example.org", "https://example.org/x")
 
     private fun fresh(): File = JFiles.createTempDirectory("diary").toFile().also { Diary.clear(); Diary.open(it) }
 
