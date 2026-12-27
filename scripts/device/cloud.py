@@ -22,7 +22,7 @@ def _apache():
     open(d + '/ext', 'w').write('subjectAltName=IP:10.0.2.2\nbasicConstraints=CA:FALSE\nextendedKeyUsage=serverAuth\n')
     _run('openssl', 'x509', '-req', '-in', d + '/ask', '-CA', d + '/ca.pem', '-CAkey', d + '/ca.key', '-CAcreateserial', '-days', '2', '-extfile', d + '/ext', '-out', d + '/cert')
     open(d + '/users', 'w').write('local_user:{SHA}' + base64.b64encode(hashlib.sha1(WORD.encode()).digest()).decode() + '\n')
-    mods = ''.join(f'LoadModule {m}_module /usr/lib/apache2/modules/mod_{m}.so\n' for m in ('mpm_event', 'authn_core', 'authn_file', 'auth_basic', 'authz_core', 'authz_user', 'dav', 'dav_fs', 'socache_shmcb', 'ssl'))
+    load = 'LoadModule {0}_module /usr/lib/apache2/modules/mod_{0}.so'; mods = '\n'.join(load.format(m) for m in ('mpm_event', 'authn_core', 'authn_file', 'auth_basic', 'authz_core', 'authz_user', 'dav', 'dav_fs', 'socache_shmcb', 'ssl')) + '\n'
     open(d + '/conf', 'w').write(mods + f'''ServerRoot "{d}"
 ServerName 10.0.2.2
 Listen 127.0.0.1:{PORT}
