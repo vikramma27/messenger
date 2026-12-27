@@ -85,7 +85,6 @@ import app.relay.record.Tape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.foundation.border
 
 /** One recorded call: the thread runs off its reel, the faces light up while they speak. */
 @Composable
@@ -117,7 +116,7 @@ fun ReelPage(id: String) {
             @Composable fun top(m: Modifier) = Box(m, Alignment.Center) { when {
                 trouble != null -> Column(Modifier.padding(24.dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) { Glyph(R.drawable.ic_error, size = 40.dp, tint = Ui.c.warn); Say(trouble!!, align = TextAlign.Center); if (r.state == RecordingState.GONE) Button("Take it off the list", Modifier.widthIn(max = 420.dp), Btn.OUTLINE) { nav.back(); a.run { graph.tape.delete(r) } } }
                 o == null -> Spinner(40.dp)
-                sewn -> Seamed(o, this@BoxWithConstraints.maxHeight.let { if (big) (it - 420.dp).coerceIn(120.dp, 240.dp) else minOf(it - 340.dp, it * 0.4f).coerceAtLeast(150.dp) }) { large = true }
+                sewn -> Seamed(o, this@BoxWithConstraints.maxHeight.let { if (big) (it - 400.dp).coerceIn(120.dp, 240.dp) else minOf(it - 340.dp, it * 0.4f).coerceAtLeast(150.dp) }) { large = true }
                 r.video -> Box(Modifier.padding(horizontal = 16.dp).heightIn(max = if (half) this@BoxWithConstraints.maxHeight * 0.8f else if (low) (this@BoxWithConstraints.maxHeight * 0.26f).coerceAtLeast(120.dp) else (this@BoxWithConstraints.maxHeight * 0.38f).coerceAtLeast(150.dp)).clip(Shape.xs).background(Color.Black), Alignment.Center) { // a rounder corner cuts the names in the film
                     Film(o.play, Modifier.aspectRatio(o.play.aspect.coerceIn(0.4f, 3f)))
                     Box(Modifier.align(Alignment.BottomEnd).padding(6.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.45f))) { PlayGlyph(Drawn.FULL, "Large picture", false) { large = true } }
@@ -247,7 +246,7 @@ private fun Seamed(o: Listen.Open, most: Dp, onLarge: () -> Unit) {
     Box(Modifier.fillMaxWidth(), Alignment.TopCenter) {
         Box(Modifier.padding(start = 16.dp, end = 16.dp, bottom = SEAM / 2 + BELOW).drawBehind {
             for (i in 0 until TIES) { val x = size.width * (i + 0.5f) / TIES; drawLine(dye, Offset(x, size.height - 1.dp.toPx()), Offset(x, size.height + BELOW.toPx()), 2.2.dp.toPx(), StrokeCap.Round) }
-        }.heightIn(max = most).clip(Shape.xs).background(Color.Black).border(1.dp, Ui.c.line, Shape.xs), Alignment.Center) {
+        }.heightIn(max = most).background(Ui.c.line, CORNER).padding(1.dp).clip(CORNER).background(Color.Black), Alignment.Center) { // its edge lies outside
             Film(o.play, Modifier.aspectRatio(o.play.aspect.coerceIn(0.4f, 3f)))
             Box(Modifier.align(Alignment.TopEnd).padding(6.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.45f))) { PlayGlyph(Drawn.FULL, "Large picture", false, onClick = onLarge) }
         }
@@ -269,6 +268,8 @@ private fun Seamed(o: Listen.Open, most: Dp, onLarge: () -> Unit) {
 private val SEAM = 68.dp
 /** From the edge of the picture to the middle of the thread: as far as the needle and the faces reach up. */
 private val BELOW = 28.dp
+/** In hundredths of the picture: as round as it can be without cutting the names, which begin a 66th from the edges. */
+private val CORNER = androidx.compose.foundation.shape.RoundedCornerShape(4)
 /** So many stitches hold the picture to it; an even number, for the needle stands in the middle. */
 private const val TIES = 6
 
