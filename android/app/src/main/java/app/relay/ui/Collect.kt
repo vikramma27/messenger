@@ -1,7 +1,9 @@
 package app.relay.ui
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -10,9 +12,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -22,6 +26,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -39,10 +44,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -53,6 +62,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -63,8 +73,10 @@ import app.relay.core.ChatKind
 import app.relay.core.FileKind
 import app.relay.core.ListItem
 import app.relay.core.Message
+import app.relay.core.MessageItem
 import app.relay.core.Reminder
 import app.relay.core.newId
+import kotlinx.coroutines.launch
 
 // ---- starred messages
 
@@ -79,17 +91,45 @@ fun StarredPage() {
         val list = all
         if (list == null) Box(Modifier.padding(top = HEM_ROOM)) { Skeleton() } else if (list.isEmpty()) Empty("No stars yet", "Press a message for long and choose the star to find it again here.", Modifier.padding(top = HEM_ROOM), scene = Bare.STAR)
         else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(top = HEM_ROOM - 4.dp, bottom = 24.dp)) {
-            items(list, { it.message.id }) { x ->
+            itemsIndexed(list, { _, x -> x.message.id }) { i, x ->
                 val m = x.message
-                Row(Modifier.fillMaxWidth().clickable { nav.go(Page.Talk(m.chat, m.guid)) }.padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 12.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-                    Avatar(m.chat, names[m.chat].orEmpty(), null, 40.dp)
-                    Column(Modifier.weight(1f)) {
-                        Say(listOf(names[m.chat] ?: "Chat", moment(c, m.at)).joinToString(" · "), Type.caption, color = dyeOf(m.chat).solid, lines = 1)
-                        Say(preview(m, x.files.firstOrNull()?.kind ?: -1), Type.body, lines = 4)
-                    }
-                    IconBtn(R.drawable.ic_star_fill, "Take the star away", tint = Ui.c.ink) { a.run { chats.star(listOf(m), false) } }
+                val name = names[m.chat] ?: "Chat"
+                Starred(x, name, list.getOrNull(i - 1)?.message?.chat == m.chat, list.getOrNull(i + 1)?.message?.chat == m.chat, moment(c, m.at), Modifier.animateItem(), { nav.go(Page.Talk(m.chat, m.guid)) }) { failed -> a.run { try { chats.star(listOf(m), false) } catch (x: Exception) { failed(); throw x } } }
+            }
+        }
+    }
+}
+
+/**
+ * One star: it is the knot on the thread of its chat. What follows from the same chat hangs on the same piece, and only the first of them says whose it is.
+ * [above], [below]: whether the neighbour is of the same chat. A star that is taken away comes loose at once, then its row goes.
+ */
+@Composable
+private fun Starred(x: MessageItem, name: String, above: Boolean, below: Boolean, time: String, modifier: Modifier, onOpen: () -> Unit, onOff: (failed: () -> Unit) -> Unit) {
+    val c = Ui.c; val m = x.message; val dye = dyeOf(m.chat).solid
+    var off by remember(m.id) { mutableStateOf(false) }
+    val tied by animateFloatAsState(if (off) 0f else 1f, if (Ui.still) snap() else Motion.tie(), label = "star")
+    val head = if (above) 0.dp else 34.dp
+    val file = x.files.firstOrNull()
+    Row(modifier.fillMaxWidth().clickable(onClick = onOpen).drawBehind {
+        val at = 36.dp.toPx(); val y = (head + 32.dp).toPx()
+        val from = if (above) 0f else 16.dp.toPx(); val to = if (below) size.height else minOf(size.height - 10.dp.toPx(), y + 40.dp.toPx())
+        thread(Offset(at, from), Offset(at, to), dye, 2.6.dp.toPx())
+        if (!above) knot(Offset(at, from), dye, c.bg, 3.dp.toPx(), ring = 0f)
+        if (!below) knot(Offset(at, to), dye, c.bg, 3.dp.toPx(), ring = 0f)
+        drawCircle(c.bg, 15.dp.toPx(), Offset(at, y))
+    }.padding(end = 16.dp)) {
+        Box(Modifier.padding(start = 12.dp, top = head + 8.dp).graphicsLayer { val k = 0.8f + 0.2f * tied; scaleX = k; scaleY = k; rotationZ = -36f * (1f - tied) }) {
+            IconBtn(if (off) R.drawable.ic_star else R.drawable.ic_star_fill, "Take the star away", tint = dye, enabled = !off, size = 26.dp) { off = true; onOff { off = false } }
+        }
+        Column(Modifier.weight(1f).padding(start = 8.dp, top = if (above) 10.dp else 12.dp, bottom = 12.dp), Arrangement.spacedBy(2.dp)) {
+            if (!above) Row(Modifier.padding(bottom = 4.dp).heightIn(min = 26.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Avatar(m.chat, name, null, 26.dp); Say(name, Type.titleSmall, color = dye, lines = 1) }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Say(time, Type.caption, if (above) Modifier.semantics { contentDescription = "$name, $time" } else Modifier, c.text2, 1)
+                    Say(preview(m, file?.kind ?: -1), Type.body, color = c.text, lines = 4)
                 }
-                Line(Modifier.padding(start = 70.dp))
+                if (file != null && !file.once && (file.kind == FileKind.IMAGE || file.kind == FileKind.VIDEO)) Picture(file, Modifier.size(56.dp).clip(Shape.s), side = 240)
             }
         }
     }
@@ -175,25 +215,39 @@ fun ListPage(id: String) {
         if (text.isNotEmpty()) a.say("One line holds $LINE letters. The rest is still in the field.")
         a.run { try { chats.putItem(list, ListItem(newId(), id, t, false, (all.orEmpty().maxOfOrNull { it.position } ?: 0.0) + 1, engine.now(), me)) } catch (x: Exception) { if (text.isEmpty()) text = t; throw x } } // what was typed comes back
     }
-    Column(Modifier.fillMaxSize().imePadding()) {
-        TopBar(list?.title.orEmpty(), { nav.back() }, note = list?.let { kindName(it.kind) + " · " + if (it.chat == me) "Only you" else "Shared with ${names[it.chat] ?: "a chat"}" }) {
+    val last = remember { arrayOf(l) }; if (l != null) last[0] = l
+    val shown = l ?: last[0] ?: return // it comes a moment later, and the cloth in the colour of its chat with it
+    val items = all; val count = items?.size ?: 0; val ready = items?.count { it.done } ?: 0; val whole = count > 0 && ready == count
+    // The last thing is done: the thread is tied off once below it. Something new opens it again.
+    val tie = remember { Animatable(1f) }; val still = Ui.still; val rows = rememberLazyListState()
+    LaunchedEffect(whole, items == null) { if (items == null) return@LaunchedEffect; if (!whole) tie.snapTo(0f) else if (tie.value < 1f) { launch { if (still) rows.scrollToItem(count) else rows.animateScrollToItem(count) }; if (still) tie.snapTo(1f) else tie.animateTo(1f, tween(350, easing = Film.glide)) } }
+    val typing = WindowInsets.ime.getBottom(LocalDensity.current) > 0; val tight = clothFall() == 0.dp
+    val note = kindName(shown.kind) + " · " + if (shown.chat == me) "Only you" else "Shared with ${names[shown.chat] ?: "a chat"}"
+    Dyed(shown.chat) {
+        PlaceStage(shown.title, dyeOf(shown.chat), Figure.Icon(kindIcon(shown.kind)), Modifier.imePadding(), onBack = { nav.back() }, note = note, stand = if (typing) Stand.SLIM else Stand.FULL, woven = true, actions = {
+            if (count > 0) Say("$ready of $count", Type.titleSmall, Modifier.padding(start = 4.dp), Ui.c.text, 1)
             Menu(listOf(MenuItem("Rename", R.drawable.ic_edit) { rename = true }, MenuItem("Open the chat", R.drawable.ic_chat_bubble) { list?.let { nav.talk(it.chat) } },
                 MenuItem("Take out what is done", R.drawable.ic_check_circle) { val done = all.orEmpty().filter { it.done }; if (list != null) if (done.isEmpty()) a.say("Nothing is done yet.") else a.run {
                     done.forEach { chats.putItem(list, it) { now -> now.copy(gone = true) } }
                     a.say("${plural(done.size, "thing")} taken out for everybody", "Undo") { a.run { done.forEach { chats.putItem(list, it) { now -> now.copy(gone = false) } } } }
                 } },
                 MenuItem("Delete the list", R.drawable.ic_delete, true) { gone = true }))
-        }
-        val items = all
-        if (items == null || list == null) Skeleton() else if (items.isEmpty()) Empty("Nothing on it yet", if (bucket) "Write the first thing to do one day below." else "Write the first thing below.", Modifier.weight(1f), scene = Bare.TICKS)
-        else Dyed(list.chat) { LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp)) {
-            itemsIndexed(items, { _, x -> x.id }) { i, x ->
-                Bead(x.text, x.done, items.getOrNull(i - 1)?.done, items.getOrNull(i + 1)?.done, if (bucket) "Done one day" else "Done", Modifier.animateItem(), { a.run { chats.putItem(list, x) { now -> now.copy(done = !x.done) } } }) { editing = x.id }
+        }) {
+            Column(Modifier.fillMaxSize()) {
+                if (items == null) Box(Modifier.weight(1f).padding(top = HEM_ROOM)) { Skeleton() }
+                else if (items.isEmpty()) Empty("Nothing on it yet", if (bucket) "Write the first thing to do one day below." else "Write the first thing below.", Modifier.weight(1f).padding(top = HEM_ROOM), scene = Bare.TICKS)
+                else LazyColumn(Modifier.weight(1f), rows, PaddingValues(top = if (tight) HEM_ROOM - 8.dp else HEM_ROOM, bottom = 16.dp)) {
+                    itemsIndexed(items, { _, x -> x.id }) { i, x ->
+                        Bead(x.text, x.done, items.getOrNull(i - 1)?.done, items.getOrNull(i + 1)?.done ?: if (whole) true else null, if (bucket) "Done one day" else "Done", Modifier.animateItem(), if (tight) 48.dp else 60.dp, { a.run { chats.putItem(shown, x) { now -> now.copy(done = !x.done) } } }) { editing = x.id }
+                    }
+                    if (whole) item("tied") { TiedOff { tie.value } }
+                    if (tight) item("who") { Say(note, Type.caption, Modifier.padding(start = 60.dp, end = 16.dp, top = 12.dp), Ui.c.text2) } // on a low phone the cloth has no room for it
+                }
+                Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = if (tight) 4.dp else 12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                    Field(text, { text = it }, "", Modifier.weight(1f), "Add something", keyboard = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Done), actions = KeyboardActions { add() })
+                    Box(Modifier.size(52.dp).clip(Shape.full).background(if (text.isBlank()) Ui.c.surface2 else Ui.c.ink).clickable(enabled = text.isNotBlank(), onClickLabel = "Add") { add() }.semantics { contentDescription = "Add" }, Alignment.Center) { Glyph(R.drawable.ic_add, tint = if (text.isBlank()) Ui.c.text3 else Ui.c.onInk) }
+                }
             }
-        } }
-        Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-            Field(text, { text = it }, "", Modifier.weight(1f), "Add something", keyboard = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Done), actions = KeyboardActions { add() })
-            Box(Modifier.size(52.dp).clip(Shape.full).background(if (text.isBlank()) Ui.c.surface2 else Ui.c.ink).clickable(enabled = text.isNotBlank(), onClickLabel = "Add") { add() }.semantics { contentDescription = "Add" }, Alignment.Center) { Glyph(R.drawable.ic_add, tint = if (text.isBlank()) Ui.c.text3 else Ui.c.onInk) }
         }
     }
     all?.find { it.id == editing }?.let { x ->
@@ -208,7 +262,7 @@ fun ListPage(id: String) {
  * done the thread is whole, towards what is to come it is dashed. [before] and [after]: whether its neighbours are done, null at the ends.
  */
 @Composable
-internal fun Bead(text: String, done: Boolean, before: Boolean?, after: Boolean?, word: String, modifier: Modifier = Modifier, onTurn: () -> Unit, onEdit: () -> Unit) {
+internal fun Bead(text: String, done: Boolean, before: Boolean?, after: Boolean?, word: String, modifier: Modifier = Modifier, high: Dp = 60.dp, onTurn: () -> Unit, onEdit: () -> Unit) {
     val c = Ui.c; val dye = Ui.dye.solid
     val tied by animateFloatAsState(if (done) 1f else 0f, if (Ui.still) snap() else Motion.tie(), label = "tie")
     val tap = haptics()
@@ -224,10 +278,23 @@ internal fun Bead(text: String, done: Boolean, before: Boolean?, after: Boolean?
                 val k = tied.coerceIn(0f, 1f); val s = 4.dp.toPx() * k // a sign as well as a colour
                 drawLine(c.bg, m + Offset(-s, 0f), m + Offset(-s * 0.2f, s * 0.8f), 2.dp.toPx(), StrokeCap.Round); drawLine(c.bg, m + Offset(-s * 0.2f, s * 0.8f), m + Offset(s, -s * 0.7f), 2.dp.toPx(), StrokeCap.Round)
             }
-        }.heightIn(min = 60.dp).padding(start = 60.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically,
+        }.heightIn(min = high).padding(start = 60.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
-        Say(text, if (done) Type.body.copy(textDecoration = TextDecoration.LineThrough) else Type.body, Modifier.weight(1f).padding(vertical = 10.dp), if (done) c.text3 else c.text)
+        Say(text, if (done) Type.body.copy(textDecoration = TextDecoration.LineThrough) else Type.body, Modifier.weight(1f).padding(vertical = if (high < 60.dp) 4.dp else 10.dp), if (done) c.text3 else c.text)
         IconBtn(R.drawable.ic_edit, "Change $text", tint = c.text3, onClick = onEdit)
+    }
+}
+
+/** The end of a list that is done: its thread runs out into one large knot. [share]: how far it is tied. */
+@Composable
+private fun TiedOff(share: () -> Float) {
+    val dye = Ui.dye.solid
+    Row(Modifier.fillMaxWidth().drawWithCache {
+        val x = 34.dp.toPx(); val w = 4.dp.toPx(); val s = 5.6.dp.toPx(); val mid = 40.dp.toPx()
+        val k = Knot.running(x + mid, -3 * s, s, w, x, x + mid + 30.dp.toPx()) // lying, and turned round the point where the thread comes in
+        onDrawBehind { rotate(90f, Offset(x, 0f)) { k.upTo(share()).forEach { cord(it, dye, w, shadow = false) } } }
+    }.heightIn(min = 80.dp).padding(start = 84.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Say("Everything is done", Type.title, Modifier.graphicsLayer { alpha = ((share() - 0.4f) / 0.6f).coerceIn(0f, 1f) }, Ui.c.text)
     }
 }
 
@@ -268,13 +335,27 @@ fun RemindersPage() {
             val list = all
             if (list == null) Box(Modifier.padding(top = HEM_ROOM)) { Skeleton() } else if (list.isEmpty() && hidden.isEmpty()) Empty("Nothing to remember", "Set one here, or press a message for long and choose “Remind me”.", Modifier.padding(top = HEM_ROOM), action = "New reminder", scene = Bare.BELL) { new = true }
             else {
-                val ink = Ui.c.ink
-                // The same picture as the messages that wait for their time: a dashed thread for what is to come, and a tie for each moment.
-                LazyColumn(Modifier.weight(1f).drawBehind { val x = 22.dp.toPx(); thread(Offset(x, 0f), Offset(x, size.height), ink, 2.4.dp.toPx(), effect = future()) }, contentPadding = PaddingValues(top = HEM_ROOM - 8.dp, bottom = 96.dp)) {
-                    (list + if (see) hidden else emptyList()).groupBy { if (it.missed != app.relay.core.Missed.NO) "Earlier" else day(it.at) }.forEach { (d, some) ->
+                val ink = Ui.c.ink; val soft = Ui.c.lineStrong
+                val some = list + if (see) hidden else emptyList(); val now = rememberNow(30_000)
+                // The thread is whole up to what comes next, as if the time had been sewn to there; from there it is dashed, for what is to come.
+                val next = some.filter { it.missed == app.relay.core.Missed.NO && it.at > now }.minByOrNull { it.at }?.id
+                val order = some.groupBy { if (it.missed != app.relay.core.Missed.NO) "Earlier" else day(it.at) }
+                val before = remember(order, next) { var n = 0; var found = -1; order.forEach { (_, x) -> n++; x.forEach { if (it.id == next) found = n; n++ } }; found }
+                val rows = rememberLazyListState()
+                LazyColumn(Modifier.weight(1f).drawBehind {
+                    val x = 22.dp.toPx(); val info = rows.layoutInfo; val seen = info.visibleItemsInfo
+                    val y = when {
+                        before < 0 || seen.isEmpty() || seen.first().index > before -> 0f
+                        seen.last().index < before -> size.height
+                        else -> (seen.first { it.index == before }.offset - info.viewportStartOffset + DUE.roundToPx()).toFloat().coerceIn(0f, size.height)
+                    }
+                    if (y < size.height) thread(Offset(x, y), Offset(x, size.height), soft, 2.2.dp.toPx(), effect = future())
+                    if (y > 0f) thread(Offset(x, 0f), Offset(x, y), ink, 3.dp.toPx())
+                }, rows, PaddingValues(top = HEM_ROOM - 8.dp, bottom = 96.dp)) {
+                    order.forEach { (d, some) ->
                         item("day/$d") { Text(d.uppercase(), Modifier.padding(start = 44.dp, top = 16.dp, bottom = 4.dp).semantics { heading() }, color = if (d == "Earlier") Ui.c.danger else Ui.c.text2, style = Type.labelSmall.copy(letterSpacing = 0.5.sp)) }
                         items(some, { it.id }) { r ->
-                            Due(r, if (r.missed != app.relay.core.Missed.NO) "Missed · ${dayAndTime(c, r.at)}" else clock(c, r.at), r.chat?.let { names[it] }, Modifier.animateItem(),
+                            Due(r, if (r.id == next) untilWords(r.at - now) else null, if (r.missed != app.relay.core.Missed.NO) "Missed · ${dayAndTime(c, r.at)}" else clock(c, r.at), r.chat?.let { names[it] }, Modifier.animateItem(),
                                 { other = r.id },
                                 { a.run { engine.tx { dropReminder(r.id) }; app.relay.work.Timers.plan(c, engine) } }) { r.chat?.let { nav.go(Page.Talk(it, r.message)) } ?: run { words = r.id } }
                         }
@@ -296,20 +377,30 @@ fun RemindersPage() {
     (all.orEmpty() + if (see) hidden else emptyList()).find { it.id == other }?.let { r -> androidx.compose.runtime.key(r.id) { WhenSheet("Another time", r.at, { other = 0 }, "Remind me") { save(r.copy(at = it, missed = app.relay.core.Missed.NO)) } } }
 }
 
-/** One reminder, tied to the thread at its time. A touch leads to its message, or to its words. */
+/** "In 25 minutes", "In 2 hours", "In 3 days". */
+internal fun untilWords(ms: Long): String {
+    val m = (ms + 30_000) / 60_000
+    return if (m < 1) "In a moment" else "In " + if (m < 60) plural(m.toInt(), "minute") else if (m < 1_440) plural(((m + 30) / 60).toInt(), "hour") else plural(((m + 720) / 1_440).toInt(), "day")
+}
+
+/** So far below the top of a reminder is its knot. */
+private val DUE = 36.dp
+
+/** One reminder, tied to the thread at its time. A touch leads to its message, or to its words. [soon]: only of the one that comes next: how long it is until then. */
 @Composable
-private fun Due(r: Reminder, time: String, chat: String?, modifier: Modifier, onTime: () -> Unit, onDone: () -> Unit, onOpen: () -> Unit) {
+private fun Due(r: Reminder, soon: String?, time: String, chat: String?, modifier: Modifier, onTime: () -> Unit, onDone: () -> Unit, onOpen: () -> Unit) {
     val c = Ui.c
     val missed = r.missed != app.relay.core.Missed.NO
     val dye = if (missed) c.danger else r.chat?.let { dyeOf(it).solid } ?: c.ink
     Column(
         modifier.fillMaxWidth().drawBehind {
-            val at = Offset(22.dp.toPx(), 40.dp.toPx())
-            drawLine(dye, at, Offset(45.dp.toPx(), at.y), 2.dp.toPx(), StrokeCap.Round, PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 5.dp.toPx())))
-            knot(at, dye, c.bg, 6.dp.toPx(), open = true, ring = 2.2.dp.toPx())
-        }.padding(start = 44.dp, end = 14.dp, top = 6.dp, bottom = 6.dp).clip(Shape.l).background(c.surface).border(1.2.dp, c.line, Shape.l).clickable(onClick = onOpen).padding(start = 16.dp, end = 10.dp, top = 12.dp, bottom = 8.dp),
+            val at = Offset(22.dp.toPx(), DUE.toPx())
+            drawLine(dye, at, Offset(45.dp.toPx(), at.y), (if (soon != null) 3 else 2).dp.toPx(), StrokeCap.Round, if (soon != null) null else PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 5.dp.toPx())))
+            if (soon != null) knot(at, dye, c.bg, 8.dp.toPx()) else knot(at, dye, c.bg, 6.dp.toPx(), open = true, ring = 2.2.dp.toPx())
+        }.padding(start = 44.dp, end = 14.dp, top = 6.dp, bottom = 6.dp).clip(Shape.l).background(c.surface).border(if (soon != null) 2.dp else 1.2.dp, if (soon != null) dye else c.line, Shape.l).clickable(onClick = onOpen).padding(start = 16.dp, end = 10.dp, top = 12.dp, bottom = 8.dp),
         Arrangement.spacedBy(4.dp),
     ) {
+        if (soon != null) Say(soon, Type.title, color = dye)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Say(time, Type.titleSmall, Modifier.weight(1f), if (missed) c.danger else c.text, 1)
             if (chat != null) Say(chat, Type.caption, Modifier.widthIn(max = 150.dp), dye, 1)
@@ -378,12 +469,13 @@ fun SharePage(id: Int) {
     LaunchedEffect(x) { if (x == null) { a.say("The app was closed meanwhile. Share it again from the other app."); nav.back() } } // the other app's files are out of reach now
     if (x == null) return
     if (one) return SendPage(picked.first(), x.files, false, words, null, { one = false }) { nav.talkFrom(Page.Share(id), picked.first()) }
-    Column(Modifier.fillMaxSize().imePadding()) {
-        TopBar("Send to", { nav.back() }, note = if (x.files.isEmpty()) null else if (x.files.size == 1) "1 file" else "${x.files.size} files")
-        ChatTicks(picked, 10, Modifier.weight(1f)) { picked = it }
-        Column(Modifier.fillMaxWidth().background(Ui.c.surface).navigationBarsPadding().padding(12.dp), Arrangement.spacedBy(10.dp)) {
-            Field(words, { if (it.length > app.relay.core.Chats.MAX_TEXT) a.say("This is as long as a message can be."); words = it.take(app.relay.core.Chats.MAX_TEXT) }, if (x.files.isEmpty()) "Message" else "Add words", single = false, lines = 4)
-            Button(if (picked.size > 1) "Send to ${picked.size} chats" else "Send", Modifier.fillMaxWidth(), enabled = picked.isNotEmpty() && (x.files.isNotEmpty() || words.isNotBlank()), busy = busy) {
+    val dye = Ui.c.dyes[0]
+    PlaceStage("Send to", dye, Figure.Icon(R.drawable.ic_share), Modifier.imePadding(), onBack = { nav.back() }, tight = true, woven = true) {
+        Handed(goesOut(x.files, words), whoGets(picked), dye, foot = { side -> Footed(side, {
+            val label = if (x.files.isEmpty()) "Message" else "Add words"
+            Field(words, { if (it.length > app.relay.core.Chats.MAX_TEXT) a.say("This is as long as a message can be."); words = it.take(app.relay.core.Chats.MAX_TEXT) }, if (side) "" else label, hint = if (side) label else "", single = false, lines = if (side) 1 else 4)
+        }) {
+            Button(if (picked.size > 1) "Send to ${picked.size} chats" else "Send", Modifier.fillMaxWidth(), enabled = picked.isNotEmpty() && (x.files.isNotEmpty() || words.isNotBlank()), busy = busy, tight = side) {
                 if (busy) return@Button // a second touch before the button has changed
                 if (x.files.isNotEmpty() && picked.size == 1) one = true // with a last look, as from inside the app
                 else {
@@ -408,7 +500,7 @@ fun SharePage(id: Int) {
                     }
                 }
             }
-        }
+        } }) { m -> ChatTicks(picked, 10, m) { picked = it } }
     }
 }
 
@@ -423,12 +515,11 @@ fun ForwardPage(guids: List<String>) {
     var getting by remember { mutableIntStateOf(-1) } // files still on their way; -1: not sending
     val list = all
     LaunchedEffect(list) { if (list?.isEmpty() == true) nav.back() }
-    Column(Modifier.fillMaxSize().imePadding()) {
-        TopBar("Forward to", { nav.back() }, note = list?.let { if (it.size == 1) preview(it[0], -1).ifEmpty { "1 message" } else "${it.size} messages" })
-        ChatTicks(picked, 10, Modifier.weight(1f)) { picked = it }
-        Column(Modifier.fillMaxWidth().background(Ui.c.surface).navigationBarsPadding().padding(12.dp), Arrangement.spacedBy(8.dp)) {
+    val dye = Ui.c.dyes[0]
+    PlaceStage("Forward to", dye, Figure.Icon(R.drawable.ic_forward), Modifier.imePadding(), onBack = { nav.back() }, tight = true, woven = true) {
+        Handed(goesOn(list), whoGets(picked), dye, foot = { side -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (getting > 0) Say("Getting ${plural(getting, "file")} from the chat first…", Type.caption, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, Ui.c.text2)
-            ForwardLine(own.value, { if (it.length > app.relay.core.Chats.MAX_TEXT) a.say("This is as long as a message can be."); own.value = it.take(app.relay.core.Chats.MAX_TEXT) }) { m -> Button(if (picked.size > 1) "Forward to ${picked.size} chats" else "Forward", m, enabled = picked.isNotEmpty() && list != null, busy = getting >= 0) {
+            Footed(side, { Field(own.value, { if (it.length > app.relay.core.Chats.MAX_TEXT) a.say("This is as long as a message can be."); own.value = it.take(app.relay.core.Chats.MAX_TEXT) }, "", hint = "Add a line of your own", single = false, lines = if (side) 1 else 3) }) { Button(if (picked.size > 1) "Forward to ${picked.size} chats" else "Forward", Modifier.fillMaxWidth(), enabled = picked.isNotEmpty() && list != null, busy = getting >= 0, tight = side) {
                 if (getting >= 0) return@Button
                 val to = picked.toList(); val here = Page.Forward(guids)
                 getting = 0
@@ -443,15 +534,9 @@ fun ForwardPage(guids: List<String>) {
                     } finally { getting = -1 }
                 }
             } }
-        }
+        } }) { m -> ChatTicks(picked, 10, m) { picked = it } }
     }
 }
-
-/** A line of one's own that goes before what is forwarded, over the button; beside it where a phone lies down, so that the chats keep their room. */
-@Composable
-private fun ForwardLine(words: String, onWords: (String) -> Unit, button: @Composable (Modifier) -> Unit) =
-    if (low()) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Field(words, onWords, "", Modifier.weight(1f), "Add a line of your own", single = false, lines = 1); button(Modifier.weight(0.7f)) }
-    else { Field(words, onWords, "", hint = "Add a line of your own", single = false, lines = 3); button(Modifier.fillMaxWidth()) }
 
 /** What forwarding left out, in plain words; null when everything went. */
 fun forwardWords(r: app.relay.core.Chats.Forwarded): String? {

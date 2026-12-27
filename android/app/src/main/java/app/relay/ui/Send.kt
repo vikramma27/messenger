@@ -102,6 +102,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.Density
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 
 /** A picture, video or file about to be sent, and what the person changed on it. Positions are shares of the picture, so they fit every size. */
 @Stable
@@ -268,9 +276,10 @@ fun SendPage(chat: String, uris: List<Uri>, asDocs: Boolean, text: String, reply
 
     OnBlack(visual) { Column(Modifier.fillMaxSize().background(if (visual) Color.Black else Ui.c.bg).statusBarsPadding().navigationBarsPadding().imePadding().pointerInput(Unit) { detectDragGestures { _, _ -> } }) {
         val tint = if (visual) Color.White else Ui.c.text
+        val close = visual && with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } < 640.dp // a low phone: what stands around the picture leaves it at least half of the height
         if (!loaded) { Box(Modifier.fillMaxSize(), Alignment.Center) { Spinner() }; return@Column }
         if (drafts.isEmpty()) { Box(Modifier.fillMaxSize(), Alignment.Center) { Column(horizontalAlignment = Alignment.CenterHorizontally) { Say("Nothing left to send.", Type.body, color = tint); Button("Close", Modifier.padding(16.dp), small = true, onClick = ::leave) } }; return@Column }
-        Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = if (close) 0.dp else 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconBtn(if (tool == Tool.NONE) R.drawable.ic_close else R.drawable.ic_check, if (tool == Tool.NONE) "Close" else "Done", tint = tint, enabled = busy.isEmpty()) { if (tool == Tool.NONE) leave() else leaveTool() }
             Say(if (drafts.size > 1 && visual) "${pager.currentPage + 1} of ${drafts.size}" else if (drafts.size > 1) "${drafts.size} files" else "", Type.label, Modifier.weight(1f), tint)
             if ((photo || film) && now != null && busy.isEmpty()) {
@@ -306,18 +315,25 @@ fun SendPage(chat: String, uris: List<Uri>, asDocs: Boolean, text: String, reply
             Tool.CROP -> now?.let { Turning(it) }
             Tool.TEXT -> now?.let { d -> Lettering(d, picked, ink, { ink = it }) { leaveTool() } }
             Tool.NONE -> {
-                if (visual && drafts.size > 1) Strip(drafts, pager.currentPage, { i -> picked = -1; if (i in drafts.indices) scope.launch { pager.scrollToPage(i) } }) { from, to ->
+                if (visual && drafts.size > 1) Strip(drafts, pager.currentPage, close, { i -> picked = -1; if (i in drafts.indices) scope.launch { pager.scrollToPage(i) } }) { from, to ->
                     val here = pager.currentPage
                     drafts.add(to, drafts.removeAt(from))
                     if (here == from) scope.launch { pager.scrollToPage(to) }
                 }
-                if (visual) FlowRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp)) { // all of them in sight, also who sees a status
-                    if (drafts.any { it.photo && !it.unreadable || it.video }) Weighed(quality(c, drafts, hd), hd) { hd = !hd }
-                    if (drafts.size > 1) Chip(if (each) "Words for each" else "Words for all", each, R.drawable.ic_text_fields) { each = !each }
-                    if (drafts.size > 1 && now != null) Chip("Take this one out", false, R.drawable.ic_delete) { picked = -1; drafts.remove(now) }
-                    if (status == null && drafts.size == 1 && now != null && now.visual && !now.unreadable) Chip("View once", once, R.drawable.ic_looks_one) { once = !once }
-                    if (status == null && drafts.size == 1 && photo && busy.isEmpty()) Chip("Send as sticker", false, R.drawable.ic_mood) { send(sticker = true) }
-                    extra()
+                if (visual) {
+                    val weight = if (drafts.any { it.photo && !it.unreadable || it.video }) quality(c, drafts, hd, close) else null
+                    val mine = if (each) "Words for each" else "Words for all"
+                    val once1 = status == null && drafts.size == 1 && now != null && now.visual && !now.unreadable; val asSticker = status == null && drafts.size == 1 && photo && busy.isEmpty()
+                    val said = listOfNotNull(weight?.let { if (" · " in it) it else "Standard · 9.9 MB" }, mine.takeIf { drafts.size > 1 }, "Take this one out".takeIf { drafts.size > 1 && now != null }, "View once".takeIf { once1 }, "Send as sticker".takeIf { asSticker }) + if (status != null) listOf("24 hours", "All contacts") else emptyList()
+                    fun sign(x: Int) = if (close) null else x
+                    Choices(said, if (status != null) 2 else 0, close) { m -> // all of them in sight, also who sees a status
+                        if (weight != null) Weighed(weight, hd, close, m) { hd = !hd }
+                        if (drafts.size > 1) Chip(mine, each, sign(R.drawable.ic_text_fields), modifier = m) { each = !each }
+                        if (drafts.size > 1 && now != null) Chip("Take this one out", false, sign(R.drawable.ic_delete), modifier = m) { picked = -1; drafts.remove(now) }
+                        if (once1) Chip("View once", once, sign(R.drawable.ic_looks_one), modifier = m) { once = !once }
+                        if (asSticker) Chip("Send as sticker", false, sign(R.drawable.ic_mood), modifier = m) { send(sticker = true) }
+                        extra()
+                    }
                 }
                 if (later) TimeSheet("Send later", WAITS_HERE, "Send", { later = false }) { send(it) }
                 val note = when {
@@ -328,9 +344,10 @@ fun SendPage(chat: String, uris: List<Uri>, asDocs: Boolean, text: String, reply
                 if (note != null) Say(note, Type.caption, Modifier.padding(horizontal = 12.dp, vertical = 4.dp), tint.copy(alpha = 0.8f))
                 val bare = drafts.filter { it.placed && (asDocs || it.unreadable && it.p.kind == FileKind.IMAGE || Attach.moving(it.p)) }
                 if (bare.isNotEmpty()) Say(Attach.placedWords(drafts.size > 1), Type.caption, Modifier.padding(horizontal = 12.dp, vertical = 4.dp), tint.copy(alpha = 0.8f))
-                Row(Modifier.fillMaxWidth().padding(12.dp), Arrangement.spacedBy(10.dp), Alignment.Bottom) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = if (close) 5.dp else 12.dp), Arrangement.spacedBy(10.dp), Alignment.Bottom) {
                     val mine = each && visual && drafts.size > 1 && now != null
-                    Field(if (mine) now!!.caption else words, { t -> if (mine) now!!.caption = t.take(4000) else words = t.take(4000) }, "", Modifier.weight(1f), hint = if (mine) "Words for this one" else if (drafts.size > 1) "Words for all of them" else "Add words", single = false, lines = 4)
+                    val writing = WindowInsets.ime.getBottom(LocalDensity.current) > 0; val large = (LocalLetters.current ?: LocalDensity.current.fontScale) > 1.3f // on a low phone the picture has the room when nobody writes
+                    Field(if (mine) now!!.caption else words, { t -> if (mine) now!!.caption = t.take(4000) else words = t.take(4000) }, "", Modifier.weight(1f), hint = if (mine) "Words for this one" else if (drafts.size > 1) "Words for all of them" else "Add words", single = false, lines = if (!close) 4 else if (writing) 3 else if (large) 1 else 2)
                     if (busy.isEmpty() && !once && status == null) IconBtn(R.drawable.ic_schedule, "Send later", Modifier.padding(vertical = 4.dp), tint) { later = true }
                     if (busy.isNotEmpty()) Box(Modifier.size(56.dp), Alignment.Center) { Spinner() }
                     else Box(Modifier.size(56.dp).clip(Shape.full).background(Ui.c.ink).clickable(onClickLabel = if (status != null) "Share" else "Send", onClick = { send() }).semantics { contentDescription = if (status != null) "Share" else "Send" }, Alignment.Center) { Glyph(R.drawable.ic_arrow_upward, tint = Ui.c.onInk) }
@@ -341,22 +358,39 @@ fun SendPage(chat: String, uris: List<Uri>, asDocs: Boolean, text: String, reply
     } }
 }
 
+/**
+ * The choices below the picture, never more than two lines on a low phone ([close]): there they have no signs, stand close, and with large letters they
+ * become smaller until all fit, for the picture needs the room. [said]: what stands on them, for measuring; the last [signs] of them keep a sign.
+ */
+@Composable
+private fun Choices(said: List<String>, signs: Int, close: Boolean, content: @Composable (Modifier) -> Unit) = BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+    if (!close) return@BoxWithConstraints FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) { content(Modifier) }
+    val d = LocalDensity.current; val letters = LocalLetters.current ?: d.fontScale; val by = rememberTextMeasurer(16); val wide = constraints.maxWidth
+    val fit = remember(said, signs, wide, letters, d) {
+        fun lines(k: Float): Int { var n = 1; var x = 0f; val own = Density(d.density, k); val gap = with(d) { 6.dp.toPx() }
+            said.forEachIndexed { i, t -> val w = by.measure(t, Type.label, density = own).size.width + with(d) { (if (i >= said.size - signs) 52.dp else 29.dp).toPx() }; if (x > 0f && x + gap + w > wide) { n++; x = 0f }; x += w + if (x > 0f) gap else 0f }
+            return n }
+        generateSequence(minOf(letters, 1.2f)) { it - 0.05f }.takeWhile { it > 0.6f }.firstOrNull { lines(it) <= 2 } ?: 0.6f
+    }
+    CompositionLocalProvider(LocalDensity provides Density(d.density, fit), LocalLetters provides fit) { FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp), Arrangement.spacedBy(1.dp)) { content(Modifier.height((20 * fit).coerceAtLeast(20f).dp + 17.dp)) } }
+}
+
 /** How the photos go, and how much that is. Until it is known its room is kept: a button beside it that jumps aside would be missed by the finger. */
 @Composable
-private fun Weighed(said: String, hd: Boolean, onClick: () -> Unit) {
-    val by = rememberTextMeasurer(2); val d = LocalDensity.current
-    val room = remember(hd, d) { with(d) { by.measure(if (hd) "HD · about 9.9 MB" else "Standard · about 240 kB", Type.label).size.width.toDp() } + 49.dp } // the sign and the edges of a chip
-    Box(if ("about" in said) Modifier else Modifier.widthIn(min = room)) { Chip(said, hd, R.drawable.ic_hd, onClick = onClick) }
+private fun Weighed(said: String, hd: Boolean, close: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val by = rememberTextMeasurer(2); val d = LocalDensity.current; val about = if (close) "" else "about "
+    val room = remember(hd, d, close) { with(d) { by.measure(if (hd) "HD · ${about}9.9 MB" else "Standard · ${about}240 kB", Type.label).size.width.toDp() } + if (close) 27.dp else 49.dp } // the sign and the edges of a chip
+    Box(if (" · " in said) Modifier else Modifier.widthIn(min = room)) { Chip(said, hd, if (close) null else R.drawable.ic_hd, modifier = modifier, onClick = onClick) }
 }
 
 /** How the pictures go, and about what they weigh together once that is known of every one: what is touched here is seen at once in the number. */
-private fun quality(c: android.content.Context, all: List<Draft>, hd: Boolean): String {
+private fun quality(c: android.content.Context, all: List<Draft>, hd: Boolean, close: Boolean): String {
     val sizes = all.map { d -> when {
         d.video -> d.millis.takeIf { it > 0 }?.let { Shrink.estimate(it, d.p.size, hd, d.cut()) }
         d.photo && !d.unreadable -> d.weight?.of(hd, d.steps.now.crop?.let { it.width * it.height } ?: 1f)
         else -> d.p.size.takeIf { it > 0 }
     } }
-    return (if (hd) "HD" else "Standard") + if (null in sizes) "" else " · about ${size(c, sizes.sumOf { it ?: 0 })}"
+    return (if (hd) "HD" else "Standard") + if (null in sizes) "" else " · ${if (close) "" else "about "}${size(c, sizes.sumOf { it ?: 0 })}"
 }
 
 /** The middle of what is seen now, as shares of the original: where new words go. */
@@ -409,23 +443,41 @@ private fun Lettering(d: Draft, picked: Int, ink: Color, onInk: (Color) -> Unit,
     }
 }
 
-/** The pictures in order: tap to look, hold and drag to move one, or use the screen reader's actions. */
+/**
+ * The pictures in order, hung on one thread: the one in front is tied to it with a knot. Tap to look, hold and drag to move one, and the thread gives way
+ * under it; or use the screen reader's actions.
+ */
 @Composable
-private fun Strip(items: List<Draft>, at: Int, onShow: (Int) -> Unit, onMove: (Int, Int) -> Unit) = Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp), Arrangement.spacedBy(6.dp)) {
+private fun Strip(items: List<Draft>, at: Int, close: Boolean, onShow: (Int) -> Unit, onMove: (Int, Int) -> Unit) {
     val c = LocalContext.current
     var held by remember { mutableIntStateOf(-1) }
     var shift by remember { mutableFloatStateOf(0f) }
-    items.forEachIndexed { i, d ->
+    var last by remember { mutableFloatStateOf(0f) } // where the thread was pulled when it was let go
+    val side = if (close) 40.dp else 52.dp; val pitch = side + 6.dp; val top = 14.dp
+    val roll = rememberScrollState(); val dye = Ui.dye.solid
+    val pull by animateFloatAsState(if (held >= 0) 1f else 0f, if (Ui.still) androidx.compose.animation.core.snap() else Motion.sag(), label = "pull")
+    fun free(step: Float) { last = held * step + shift; held = -1; shift = 0f }
+    Box(Modifier.fillMaxWidth().drawBehind {
+        val y = 6.dp.toPx(); val step = pitch.toPx(); val first = 12.dp.toPx() + side.toPx() / 2 - roll.value; val soft = Color.White.copy(alpha = 0.6f)
+        val deep = 7.dp.toPx() * pull; val mid = first + if (held >= 0) held * step + shift else last; val w = step * 1.4f
+        val p = Path().apply { moveTo(0f, y); if (deep != 0f) { lineTo(mid - w, y); cubicTo(mid - w * 0.45f, y, mid - w * 0.4f, y + deep, mid, y + deep); cubicTo(mid + w * 0.4f, y + deep, mid + w * 0.45f, y, mid + w, y) }; lineTo(maxOf(size.width, mid + w), y) }
+        drawPath(p, soft, style = Line(2.dp.toPx(), cap = StrokeCap.Round))
+        for (i in items.indices) {
+            val o = if (i == held) Offset(first + i * step + shift, y + deep) else Offset(first + i * step, y)
+            drawLine(if (i == at) dye else soft, o, Offset(o.x, top.toPx() + (o.y - y)), (if (i == at) 2.4f else 1.6f).dp.toPx())
+            if (i == at) knot(o, dye, Color.Black, 5.dp.toPx(), ring = 1.5.dp.toPx()) else knot(o, Color.White, Color.Black, 3.4.dp.toPx(), true, 1.4.dp.toPx())
+        }
+    }) { Row(Modifier.horizontalScroll(roll).padding(start = 12.dp, end = 12.dp, top = top, bottom = if (close) 3.dp else 5.dp), Arrangement.spacedBy(6.dp)) { items.forEachIndexed { i, d ->
         LaunchedEffect(d) {
             if (d.small == null) d.small = if (d.video) Attach.frame(c, d.p.uri, 192) else try { Attach.bitmap(c, d.p.uri, 192) }
             catch (x: kotlinx.coroutines.CancellationException) { throw x } // another took this place in the row: it says nothing about the picture
             catch (_: Throwable) { if (d.p.kind == FileKind.IMAGE) d.unreadable = true; null }
         }
         val lift by animateFloatAsState(if (held == i) 1.12f else 1f, Motion.snappy(Ui.still), label = "lift")
-        Box(Modifier.offset { IntOffset(if (held == i) shift.roundToInt() else 0, 0) }.size(52.dp).scale(lift).clip(Shape.s).background(Color(0xFF2A2930)).border(2.dp, if (i == at) Ui.c.ink else Color.Transparent, Shape.s)
+        Box(Modifier.offset { if (held == i) IntOffset(shift.roundToInt(), (7.dp.toPx() * pull).roundToInt()) else IntOffset.Zero }.size(side).scale(lift).clip(Shape.s).background(Color(0xFF2A2930)).border(2.dp, if (i == at) Ui.c.ink else Color.Transparent, Shape.s)
             .pointerInput(i, items.size) {
-                val step = 58.dp.toPx()
-                detectDragGesturesAfterLongPress(onDragStart = { held = i; shift = 0f }, onDragEnd = { held = -1; shift = 0f }, onDragCancel = { held = -1; shift = 0f }) { ch, by ->
+                val step = pitch.toPx()
+                detectDragGesturesAfterLongPress(onDragStart = { held = i; shift = 0f }, onDragEnd = { free(step) }, onDragCancel = { free(step) }) { ch, by ->
                     ch.consume(); shift += by.x
                     val now = held
                     if (shift > step / 2 && now < items.lastIndex) { onMove(now, now + 1); held = now + 1; shift -= step }
@@ -439,7 +491,7 @@ private fun Strip(items: List<Draft>, at: Int, onShow: (Int) -> Unit, onMove: (I
             d.small?.let { Image(remember(it) { it.asImageBitmap() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
             if (d.video) Glyph(R.drawable.ic_videocam, tint = Color.White, size = 18.dp)
         }
-    }
+    } } }
 }
 
 /** A photo with its layers, and the hand that changes them. */
