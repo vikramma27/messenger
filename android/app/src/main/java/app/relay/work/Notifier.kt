@@ -163,6 +163,7 @@ class Notifier(private val graph: Graph) {
         // One event that cannot be shown must not end all notifications after it.
         graph.scope.launch { e.events.collect { try { handle(e, it) } catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (x: Exception) { x.printStackTrace() } } }
         graph.scope.launch { lost(e) }
+        graph.scope.launch { left(e) }
         graph.scope.launch { e.open.collect { it?.let(::clear) } }
         graph.scope.launch { e.beside.collect { it?.let(::clear) } }
         graph.scope.launch { combine(e.dao.seenFlow(), e.me.map { it?.id }.distinctUntilChanged()) { all, _ -> all }.collect { forget(e, it); way(e) } }
@@ -328,7 +329,7 @@ class Notifier(private val graph: Graph) {
      */
     private suspend fun again(e: Engine, id: String, seen: Boolean = false) {
         val t = talkOf(e, id)
-        if (id in answered && (t == null || t.list.isEmpty())) return // it goes by itself in a moment
+        if (answered.containsKey(id) && (t == null || t.list.isEmpty())) return // it goes by itself in a moment
         if ((t == null || t.list.isEmpty()) && seen || !e.settings.value.notify) { clear(id); return }
         val about = standing("r-$id")?.extras?.getString(ABOUT)?.substringBefore('/')
         if (about != null && e.tx { message(about)?.let { it.deleted || it.away > 0 } != false }) manager.cancel("r-$id", MESSAGE) // a reaction to words that are gone
@@ -357,27 +358,35 @@ class Notifier(private val graph: Graph) {
         }
     }
 
-    /** Chats answered in their notification, which stands a moment longer. */
-    private val answered = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    /** A chat answered in its notification, which stands a moment longer: what was unread, all answers in a row, and how many of them still have their moment. */
+    private class Answered(val talk: Talk, val words: List<String>, val going: Int)
+    private val answered = java.util.concurrent.ConcurrentHashMap<String, Answered>()
     internal var stays = 3_000L
 
     /**
-     * The answer written in the notification shows in it while it is sent by [go], as one's own line. Then it goes, unless something new came.
-     * Not at once: a notification that is taken away within half a second of an answer is kept by Android, which writes the answer into it a
-     * second time and leaves it there until somebody touches it (RemoteInputCoordinator, NotificationEntry.hasJustSentRemoteInput).
+     * The answer written in the notification shows in it while it is sent by [go], as one's own line. After the last answer in a row it goes, unless
+     * something new came. Not at once: a notification that is taken away within half a second of an answer is kept by Android, which writes the answer
+     * into it a second time and leaves it there until somebody touches it (RemoteInputCoordinator, NotificationEntry.hasJustSentRemoteInput).
      */
     suspend fun answering(e: Engine, chat: String, words: String, go: suspend () -> Unit) {
-        val t = talkOf(e, chat)
-        if (t != null && t.list.isNotEmpty() && showing(chat)) {
-            answered += chat
-            try { post(e, t, quiet = true, answer = words); try { go() } finally { delay(stays) } } finally { answered -= chat }
-        } else go()
+        val t = talkOf(e, chat)?.takeIf { it.list.isNotEmpty() }
+        val a = if (!showing(chat)) null else answered.compute(chat) { _, was ->
+            if (t != null && t.list.last().first.guid != was?.talk?.list?.last()?.first?.guid) Answered(t, listOf(words), (was?.going ?: 0) + 1)
+            else was?.let { Answered(it.talk, it.words + words, it.going + 1) }
+        }
+        if (a == null) go() else try { post(e, a.talk, quiet = true, answers = a.words); try { go() } finally { delay(stays) } }
+        finally { answered.computeIfPresent(chat) { _, x -> if (x.going > 1) Answered(x.talk, x.words, x.going - 1) else null } }
         again(e, chat, seen = true)
     }
 
-    private suspend fun post(e: Engine, t: Talk, quiet: Boolean, answer: String? = null): Boolean {
+    /** What still stands there from before the app was ended, although nothing in its chat is unread any more, goes with the next start. */
+    internal suspend fun left(e: Engine) = runCatching { system.activeNotifications.filter { it.id == MESSAGE && it.notification.group == GROUP && it.tag != SUMMARY } }.getOrDefault(emptyList()).forEach {
+        if (talkOf(e, it.tag)?.list.isNullOrEmpty() && !answered.containsKey(it.tag)) { manager.cancel(it.tag, MESSAGE); summary(without = it.tag) }
+    }
+
+    private suspend fun post(e: Engine, t: Talk, quiet: Boolean, answers: List<String> = emptyList()): Boolean {
         suspend fun go() = try {
-            val n = withContext(Dispatchers.IO) { talk(e, t, quiet, answer) }
+            val n = withContext(Dispatchers.IO) { talk(e, t, quiet, answers) }
             manager.notify(t.chat.id, MESSAGE, n); summary(with = t.chat.id to n); true
         } catch (_: SecurityException) { false }
         if (go()) return true
@@ -388,7 +397,7 @@ class Notifier(private val graph: Graph) {
         return go()
     }
 
-    private suspend fun talk(e: Engine, t: Talk, quiet: Boolean, answer: String?): Notification {
+    private suspend fun talk(e: Engine, t: Talk, quiet: Boolean, answers: List<String>): Notification {
         val (chat, who, list) = Triple(t.chat, t.who, t.list)
         val s = e.settings.value
         val level = if (chat.locked) Preview.NOTHING else s.preview
@@ -419,7 +428,7 @@ class Notifier(private val graph: Graph) {
             b.line(if (group) c?.shown ?: "Contact" else null, line.text ?: "", looks.dye(m.sender))
             if (m === list.last().first) b.picture(shot?.let { u -> runCatching { decode({ app.contentResolver.openInputStream(u)!! }, 540)?.let { Drawn.photo(app, it) } }.getOrNull() })
         }
-        if (answer != null) { style.addMessage(answer, e.now(), null as Person?); b.line("You", answer, looks.dye(e.me.value?.id.orEmpty())).picture(null) }
+        for (answer in answers) { style.addMessage(answer, e.now(), null as Person?); b.line("You", answer, looks.dye(e.me.value?.id.orEmpty())).picture(null) }
         shortcut(e, chat, title, who)
         b.setStyle(style).setShortcutId(chat.id).setLocusId(androidx.core.content.LocusIdCompat(chat.id)).addPerson(Person.Builder().setName(who.shown).setKey(who.id).build())
         // An answer without opening the app. On a locked phone Android asks for the unlocking first, so nobody else writes in this person's name.

@@ -2,6 +2,8 @@ package app.relay
 
 import android.app.Notification
 import android.app.NotificationManager
+import android.app.RemoteInput
+import android.content.Intent
 import android.graphics.Bitmap
 import android.os.Bundle
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -24,6 +26,7 @@ import app.relay.core.join
 import app.relay.core.until
 import app.relay.work.Notifier
 import app.relay.work.Timers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import org.junit.After
@@ -242,12 +245,12 @@ class NotifyLevelsTest {
         fun Notification.last() = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(this)!!.messages.last().text.toString()
         fun answer(words: String) {
             val a = shown(b.id)!!.actions.first { it.title == "Reply" }
-            val fill = android.content.Intent().also { android.app.RemoteInput.addResultsToIntent(a.remoteInputs, it, Bundle().apply { putCharSequence(a.remoteInputs.single().resultKey, words) }) }
+            val fill = Intent().also { RemoteInput.addResultsToIntent(a.remoteInputs, it, Bundle().apply { putCharSequence(a.remoteInputs.single().resultKey, words) }) }
             rule.runOnUiThread { a.actionIntent.send(app, 0, fill) }
         }
         val c = rule.work { relay.join("Guest", "guest_one").also { befriend(app.phone, it) } }
         try {
-            app.graph.notifier.stays = 5_000 // long enough to be seen here
+            app.graph.notifier.stays = 8_000 // long enough to be seen here
             rule.work { c.e.chats.send(app.phone.id, "Two tickets"); b.e.chats.send(app.phone.id, "Lunch at one?") }
             waitFor("both chats") { shown(b.id) != null && shown(c.id) != null && shown(Notifier.SUMMARY) != null }
             answer("On my way")
@@ -258,10 +261,26 @@ class NotifyLevelsTest {
             waitFor("then the note goes") { shown(b.id) == null }
             assertNotNull("the other chat stays", shown(c.id)); assertNotNull("and the head with it", shown(Notifier.SUMMARY))
 
+            // Two answers in a row: both stand there, and the end of the first does not take the note away under the second.
+            rule.work { b.e.chats.send(app.phone.id, "Who comes") }; waitFor("a question") { shown(b.id)?.last() == "Who comes" }
+            val question = shown(b.id)!!
+            answer("I do"); waitFor("the first answer") { shown(b.id)?.last() == "I do" && rule.work { e.tx { chat(b.id)!!.unread } } == 0 }
+            rule.work { delay(5_000) }; answer("And Guest")
+            waitFor("the second answer under the first") { shown(b.id)?.let { n -> NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(n)!!.messages.map { it.text.toString() } }?.takeLast(3) == listOf("Who comes", "I do", "And Guest") }
+            rule.work { delay(4_500) } // the time of the first is over, that of the second is not
+            assertEquals("the second has its time, too", "And Guest", shown(b.id)?.last())
+            waitFor("both arrive") { rule.work { b.text(app.phone.id) }.map { it.body }.containsAll(listOf("I do", "And Guest")) }
+            waitFor("then it goes") { shown(b.id) == null }
+
+            // The app was ended before the note went: the next start takes it away, and leaves what is unread.
+            android.notify(b.id, Notifier.MESSAGE, question)
+            rule.work { app.graph.notifier.left(e) }
+            waitFor("nothing unread, so gone") { shown(b.id) == null }; assertNotNull("this is unread", shown(c.id))
+
             rule.work { b.e.chats.send(app.phone.id, "Where") }; waitFor("a new one") { shown(b.id)?.last() == "Where" }
             answer("By the lake"); waitFor("answered and read") { shown(b.id)?.last() == "By the lake" && rule.work { e.tx { chat(b.id)!!.unread } } == 0 }
             rule.work { b.e.chats.send(app.phone.id, "Bring bread") }; waitFor("something new meanwhile") { shown(b.id)?.last() == "Bring bread" }
-            rule.work { kotlinx.coroutines.delay(6_000) }
+            rule.work { delay(9_500) }
             assertEquals("nobody has read this", "Bring bread", shown(b.id)?.last())
         } finally { c.close() }
     }
