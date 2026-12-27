@@ -117,7 +117,7 @@ class EvenTest {
 
     private fun looks(name: String, theme: Int = Theme.LIGHT, scale: Float = 1f, wide: Float = 288f) {
         everything(); rule.work { e.save { it.copy(theme = theme, textScale = scale) } }
-        rule.runOnUiThread { rule.activity.nav!!.talk(other.id) }; rule.see("Nine at the gate"); rule.see("Where on Sunday?"); rule.waitForIdle(); rule.shot("even-$name")
+        rule.runOnUiThread { rule.activity.nav!!.talk(other.id) }; rule.see("Nine at the gate"); rule.see("Where on Sunday?"); rule.see("45 s"); rule.waitForIdle(); rule.shot("even-$name") // as long as the list of calls says it
         val all = messages(); assertTrue("all of them are on the page: ${all.map { it.first }}", all.size >= 16)
         val times = rule.onAllNodes(hasTestTag("time"), useUnmergedTree = true).fetchSemanticsNodes().map { it.boundsInRoot.inDp() }
         val plain = all.filter { (said, _) -> listOf("Nine at the gate", ": Yes", "Look: https").any { it in said } }

@@ -126,6 +126,7 @@ class StatusLooksTest {
         var asked = false
         draw(upNoTrouble, false, StatusActs(seenBy = { asked = true }))
         rule.onNode(hasText("Seen by 5")).assertExists()
+        rule.onNode(hasText("2 reactions"), useUnmergedTree = true).assertExists() // without a dot before it: with large letters it stands on a line of its own
         rule.onNode(hasContentDescription("Seen by 5: Contact and Host and 3 more", substring = true)).performClickAction()
         assertTrue(asked)
         captureScreenRoboImage("build/shots/status/360-seen-by-day.png")

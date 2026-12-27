@@ -236,6 +236,13 @@ class BareLooksTest {
         assertTrue("the words are ${words.width / 2} dp wide", words.width / 2 >= 200)
     }
 
+    /** A page that is always black has the colours of the night, and the thread and the cursor belong to them: in the dye of the day they were too dark there. */
+    @Test fun onBlackTheDyeIsThatOfTheNight() {
+        val seen = mutableListOf<Color>()
+        page { for (d in Day.dyes) app.relay.ui.Dyed(d) { app.relay.ui.OnBlack { seen += Ui.dye.solid }; app.relay.ui.OnBlack(false) { seen += Ui.dye.solid } } }
+        rule.waitForIdle(); assertEquals(Day.dyes.indices.flatMap { listOf(Night.dyes[it].solid, Day.dyes[it].solid) }, seen.take(2 * Day.dyes.size))
+    }
+
     /** On a small phone the loose thread has a low place. Its loop was pressed flat there, and the thread ran together into a blot. */
     @Test fun theLoopStaysOpenInALowPlace() {
         for (wide in listOf(320, 360, 412)) for (high in 40..95 step 5) {
