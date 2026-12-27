@@ -111,13 +111,21 @@ class EvenTest {
         e.tx { add(Message(guid = "a-call", chat = to, sender = to, mine = false, at = e.now(), kind = MessageKind.CALL, extra = json.encodeToString(CallNote.serializer(), CallNote(false, 0, 45_000)))) }
     }
 
+    /** The chat and the list of calls say the length of a call in the same way; one of less than a second has none. */
+    @Test fun aCallIsAsLongInTheChatAsInTheList() {
+        val long = listOf(400L, 45_000L, 391_000L, 3_990_000L)
+        rule.work { val to = other.id; e.tx { long.forEachIndexed { i, ms -> add(Message(guid = "a-call-$i", chat = to, sender = me, mine = true, at = e.now() - 60_000L * (9 - i), kind = MessageKind.CALL, extra = json.encodeToString(CallNote.serializer(), CallNote(i % 2 == 1, CallEnd.DONE, ms)))) } } }
+        rule.runOnUiThread { rule.activity.nav!!.talk(other.id) }
+        for (t in listOf("Tap to call", "45 s", "6 min", "1 h 6 min")) rule.see(t); rule.waitForIdle(); rule.shot("even-call-lengths")
+    }
+
     /** Every message on the page: what it is, and where it stands. */
     private fun messages() = rule.onAllNodes(SemanticsMatcher("a message") { n -> n.config.getOrNull(SemanticsProperties.ContentDescription)?.any { it.startsWith("You: ") || it.startsWith("Contact: ") } == true }, useUnmergedTree = true)
         .fetchSemanticsNodes().map { it.config[SemanticsProperties.ContentDescription].first() to it.boundsInRoot.inDp() }
 
     private fun looks(name: String, theme: Int = Theme.LIGHT, scale: Float = 1f, wide: Float = 288f) {
         everything(); rule.work { e.save { it.copy(theme = theme, textScale = scale) } }
-        rule.runOnUiThread { rule.activity.nav!!.talk(other.id) }; rule.see("Nine at the gate"); rule.see("Where on Sunday?"); rule.see("45 s"); rule.waitForIdle(); rule.shot("even-$name") // as long as the list of calls says it
+        rule.runOnUiThread { rule.activity.nav!!.talk(other.id) }; rule.see("Nine at the gate"); rule.see("Where on Sunday?"); rule.waitForIdle(); rule.shot("even-$name")
         val all = messages(); assertTrue("all of them are on the page: ${all.map { it.first }}", all.size >= 16)
         val times = rule.onAllNodes(hasTestTag("time"), useUnmergedTree = true).fetchSemanticsNodes().map { it.boundsInRoot.inDp() }
         val plain = all.filter { (said, _) -> listOf("Nine at the gate", ": Yes", "Look: https").any { it in said } }
