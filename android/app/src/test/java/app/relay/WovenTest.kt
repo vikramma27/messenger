@@ -301,6 +301,8 @@ class WovenTest {
                 val name = top.all().first { it.id == R.id.woven_name || it.id == R.id.woven_title }.box(); val at = time.box()
                 if (!Regex("\\d{1,2}:\\d\\d(\\W?[AP]M)?").matches(time.text)) bad += "$here: \"${time.text}\""
                 if (time.layout.getEllipsisCount(0) > 0 || time.layout.getLineWidth(0) > time.width + 1) bad += "$here: the time is cut"
+                val line = time.top + time.baseline; val row = (time.parent as View)
+                Drawn.name(bench, n.extras.getCharSequence(Notification.EXTRA_TITLE)!!, 300, 1, 1.3f)?.takeIf { it.picture.height == name.height() }?.let { if (kotlin.math.abs(row.height - it.low - line) > 1.5f * density) bad += "$here: name and time stand on two lines" }
                 if (name.width() < 30 * density) bad += "$here: ${name.width() / density} dp are left of the name"
                 if (name.right > at.left || at.right > w || at.top < name.top - 2 * density || at.bottom > name.bottom + 2 * density) bad += "$here: name $name, time $at"
                 top.all().firstOrNull { it.id == R.id.woven_count }?.let { if (it.box().left < at.right) bad += "$here: the number lies over the time" }

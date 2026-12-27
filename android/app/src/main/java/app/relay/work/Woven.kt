@@ -34,6 +34,7 @@ import app.relay.ui.clock
 import app.relay.ui.worded
 import kotlin.math.PI
 import kotlin.math.ceil
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /** What stands for somebody in a notification, by day and by night. A photo is the same in both. */
@@ -104,9 +105,9 @@ class Woven(private val app: Context, private val channel: String) : Notificatio
 
     /**
      * Fixed words of the app: [short] stands there whole where the note is folded or comes down, and is what Android puts into its own lines;
-     * [whole] says it at length where the note is large.
+     * [whole] says it at length where the note is large, and in the data for whoever reads that.
      */
-    fun own(short: CharSequence, whole: CharSequence? = null): Woven { fixed = true; long = whole; return setContentText(short) }
+    fun own(short: CharSequence, whole: CharSequence? = null): Woven { fixed = true; long = whole; if (whole != null) extras.putCharSequence(NotificationCompat.EXTRA_BIG_TEXT, whole); return setContentText(short) }
 
     /** Messages of a chat: they hang on a thread, and Android keeps its buttons (see above). [n]: how many are unread. */
     fun talk(n: Int): Woven { talk = true; count = n; return this }
@@ -215,6 +216,9 @@ class Woven(private val app: Context, private val channel: String) : Notificatio
             if (talk || short?.whole ?: (Drawn.wide(title, Drawn.fitted(app, title, 16f, grow, less)) <= less * d)) {
                 room = less; name = short
                 v.show(R.id.woven_at, true); v.setTextViewText(R.id.woven_at, time); v.setTextViewTextSize(R.id.woven_at, TypedValue.COMPLEX_UNIT_PX, size)
+                // both stand on one line, however large the name is (0.244: what the letters of Android have below theirs)
+                val low = name?.low?.toFloat() ?: (0.244f * Drawn.fitted(app, title, 16f, grow, less))
+                v.setViewPadding(R.id.woven_at, 0, 0, 0, (low - 0.244f * size).roundToInt().coerceAtLeast(0))
             }
         }
         v.show(R.id.woven_name, name != null); v.show(R.id.woven_title, name == null)
@@ -304,8 +308,8 @@ object Drawn {
     /** How wide [words] are in letters of [size] pixels, in pixels. */
     fun wide(words: CharSequence, size: Float) = TextPaint().apply { textSize = size; typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL) }.measureText(words.toString())
 
-    /** A drawn title; [whole]: nothing of it had to go. */
-    class Name(val picture: Bitmap, val lines: Int, val whole: Boolean)
+    /** A drawn title; [whole]: nothing of it had to go; [low]: how many pixels are under the line it stands on. */
+    class Name(val picture: Bitmap, val lines: Int, val whole: Boolean, val low: Int)
 
     /**
      * A title in the app's typeface, in white: Android gives it its colour by day and by night. Null when the words hold a picture (it would lose
@@ -347,7 +351,7 @@ object Drawn {
         if (high <= 0) return null
         val b = Bitmap.createBitmap(wide, high, Bitmap.Config.ARGB_8888); b.density = m.densityDpi
         l.draw(Canvas(b).apply { translate(0f, -top.toFloat()) })
-        return Name(b, l.lineCount, l.whole())
+        return Name(b, l.lineCount, l.whole(), high + top - l.getLineBaseline(last))
     }
 
     /** Emoji and their like, which have colours of their own. */

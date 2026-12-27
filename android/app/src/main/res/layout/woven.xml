@@ -88,7 +88,6 @@
                     android:layout_marginStart="6dp"
                     android:includeFontPadding="false"
                     android:maxLines="1"
-                    android:paddingBottom="1dp"
                     android:textColor="@color/cloth_text2"
                     android:textSize="12sp"
                     android:visibility="gone" />

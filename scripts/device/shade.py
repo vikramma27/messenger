@@ -116,6 +116,7 @@ def held(name):
     # While its clock counts, the screen never rests for a second, and Android's reader gives nothing back. The one button of the running call stands where Decline stood.
     b = there('Decline', 12); assert b, 'not in the panel'; press('Answer', talks, 'it runs'); sh('input keyevent 3'); time.sleep(1.5); shot('own-running-line')
     panel(); time.sleep(1); shot('own-running'); fold = re.findall(r'\S*(?:ranker_group|Aggregate_)\S*', note()); assert not fold, f'Android folded it into a group: {fold[:2]}'; aside(b); assert 'Call in progress' in note(), 'pushed aside, it is lost'; panel(False); panel(); ran = counts(); shot('own-running-pushed-aside')
+    if android() < 31: up = 48 * int(sh('wm density').split()[-1]) // 160; b = [b[0], b[1] - up, b[2], b[3] - up] # there a running call stands above the list, without the line "Notifications" that stood over the one that rang
     for n in (1, 2):
         touch(b if n == 1 else [b[0], b[1], (b[0] + b[2]) // 2, b[3]]) # a shorter button may stand more to the left
         try: until(name, gone, 20); break
@@ -211,10 +212,11 @@ def lines(title):
     n = [int(m[1]) for r in re.split(r'\n(?=\s+NotificationRecord\()', notes()) if f'({title})' in r and (m := re.search(r'android\.messages=Parcelable\[\] \((\d+)\)', r))]
     return max(n, default=0)
 def once(text, title, name):
-    """The own answer stands in the note, once, and after three seconds the note goes by itself. That is too short for the screen to be read, but Android can be asked, and there are two pictures to look at."""
+    """The own answer stands in the note, once, and after three seconds the note goes by itself. That is too short for the screen to be read, but Android can be asked, and there are pictures to look at."""
     end = time.time() + 12; n = 0
     while time.time() < end and (n := max(n, lines(title))) < 2: pass
-    shot(name); shot(name + '-2'); assert n == 2, f'the own answer never stood in the note: {n} lines'
+    for i in range(5): shot(f'{name}-{i + 1}'); time.sleep(.2)
+    assert n == 2, f'the own answer never stood in the note: {n} lines'
     k = sum(bare(x[0]) == text or bare(x[0]).endswith(': ' + text) for x in seen()); assert k < 2, f'the own answer stands there {k} times'
     until('the answered note goes', lambda: not lines(title), 20); until('and is not to be seen', lambda: not any(bare(x[0]) == title for x in seen()), 30)
 def arrives(text): phone(1); e2e.front(A); emu.see(text, 60); phone(2)

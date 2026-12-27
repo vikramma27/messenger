@@ -332,7 +332,9 @@ class NotifyLevelsTest {
             Triple("a file", "Document", listOf("" to file(FileKind.FILE, thumb = null))),
             Triple("a photo to be seen once", "Photo", listOf("" to file(FileKind.IMAGE, once = true, thumb = null))))
         fun RemoteViews.seen(): List<String> = open(app).let { top ->
-            top.measure(View.MeasureSpec.makeMeasureSpec((380 * app.resources.displayMetrics.density).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED); top.layout(0, 0, top.measuredWidth, top.measuredHeight)
+            // as Android's panel does it, with the most a large note may have: without a height the lines of a conversation find no room and hide
+            val d = app.resources.displayMetrics.density
+            repeat(2) { top.measure(View.MeasureSpec.makeMeasureSpec((380 * d).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec((358 * d).toInt(), View.MeasureSpec.AT_MOST)); top.layout(0, 0, top.measuredWidth, top.measuredHeight) }
             top.all().filterIsInstance<TextView>().filter { it.width > 0 && it.height > 0 }.map { it.text.toString() }
         }
         for ((what, words, all) in came) {
