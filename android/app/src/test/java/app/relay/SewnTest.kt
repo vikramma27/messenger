@@ -197,14 +197,14 @@ class SewnTest {
     /** In the evening the sun stood behind the first of three keys: a white sign on white rays. In the morning it stood behind the arrow. */
     private fun besideTheKeys(name: String) {
         page { PlaceStage("Calls", Ui.c.dyes[3], Figure.Icon(R.drawable.ic_call), onBack = { }, actions = { repeat(3) { i -> Box(Modifier.size(48.dp).testTag("key$i")) } }) { } }
-        // Keys without a sign: every light thread there belongs to the sun. The arrow is light itself, so it is compared with noon.
-        fun light(hour: Float): Pair<Int, Int> {
+        for (hour in listOf(6f, 7.5f, 9f, 12f, 16f, 18f, 19.4f)) {
             Daylight.held = hour; val b = shot("$name-${hour.toInt()}")
-            fun Bitmap.at(r: androidx.compose.ui.geometry.Rect) = (r.top.toInt() + 16 until r.bottom.toInt() - 16).sumOf { y -> (r.left.toInt() + 16 until r.right.toInt() - 16).count { x -> bright(getPixel(x, y)) > 480 } }
-            return (0..2).sumOf { b.at(rule.onNode(hasTestTag("key$it")).fetchSemanticsNode().boundsInRoot) } to b.at(rule.onNode(hasContentDescription("Back")).fetchSemanticsNode().boundsInRoot)
+            val arrow = rule.onNode(hasContentDescription("Back")).fetchSemanticsNode().boundsInRoot; val key = rule.onNode(hasTestTag("key0")).fetchSemanticsNode().boundsInRoot; val title = rule.onAllNodes(hasText("Calls")).onLast().fetchSemanticsNode().boundsInRoot
+            // Between the row of the arrow and the title nothing is as light as the sun and its rays.
+            val sun = (0 until b.width).filter { x -> (100 until title.top.toInt()).count { y -> bright(b.getPixel(x, y)) > 430 } >= 3 }
+            assertTrue("$name at $hour: there is a sun", sun.size > 60)
+            assertTrue("$name at $hour: from ${sun.first()} to ${sun.last()}, the arrow ends at ${arrow.right}, the keys begin at ${key.left}", sun.first() >= arrow.right - 18 && sun.last() <= key.left + 18)
         }
-        val noon = light(12f)
-        for (hour in listOf(6f, 7.5f, 9f, 16f, 18f, 19.4f, 20f, 0f, 5.9f)) { val now = light(hour); assertEquals("$name at $hour: light behind the keys", 0, now.first); assertTrue("$name at $hour: behind the arrow ${now.second}, at noon ${noon.second}", now.second <= noon.second + 12) }
     }
     @Test fun theSunStandsBesideTheKeys() = besideTheKeys("sun")
     @Test fun theSunStandsBesideTheKeysOnAnOlderPhone() { plain = true; besideTheKeys("old-sun") }

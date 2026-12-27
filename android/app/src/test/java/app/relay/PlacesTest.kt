@@ -206,8 +206,8 @@ class PlacesTest {
     }
     @Test fun theCallsAreReadOutAsBefore() {
         begin(); rule.work { e.chats.saveCall(call("a", true, 95, CallEnd.DONE)); e.chats.saveCall(call("b", false, 0, CallEnd.MISSED)) }
-        rule.runOnUiThread { nav.tab = Spot.CALLS }; rule.see("Missed"); rule.see("1:35"); assertEquals(emptyList<String>(), rule.stumbles())
-        rule.tap("Missed"); rule.holds("only the missed one") { all("1:35").fetchSemanticsNodes(false).isEmpty() }
+        rule.runOnUiThread { nav.tab = Spot.CALLS }; rule.see("Missed"); rule.see("2 calls, 1 min"); assertEquals(emptyList<String>(), rule.stumbles())
+        rule.tap("Missed"); rule.holds("only the missed one") { all("1 min").fetchSemanticsNodes(false).isEmpty() && all("1 missed call").fetchSemanticsNodes(false).isNotEmpty() }
     }
 
     // ---- the vault
