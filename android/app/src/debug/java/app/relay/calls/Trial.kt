@@ -230,14 +230,14 @@ class Trial : BroadcastReceiver() {
         a.open(); b.open(); a.many = once
         val up = AtomicInteger(); val all = CompletableDeferred<Unit>()
         val eye = Eye()
-        class End(val far: Boolean) : Wire.Events {
+        class End(val there: Boolean) : Wire.Events {
             var other: Wire? = null; val early = ArrayList<Ice>()
             @Synchronized override fun ice(x: Ice) { val o = other; if (o == null) early += x else o.add(x) }
             @Synchronized fun to(w: Wire) { other = w; early.forEach(w::add); early.clear() }
             var was = false
             override fun up() { if (!was) { was = true; if (up.incrementAndGet() == lines * 2) all.complete(Unit) } }
             override fun lost() = Unit
-            override fun picture(track: Any?) { if (far && track is org.webrtc.VideoTrack) track.addSink(eye) }
+            override fun picture(track: Any?) { if (there && track is org.webrtc.VideoTrack) track.addSink(eye) }
             override fun loud(v: Float) = Unit
         }
         val t0 = System.nanoTime()
