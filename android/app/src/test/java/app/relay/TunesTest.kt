@@ -135,6 +135,7 @@ class TunesTest {
         assertEquals(Intent.ACTION_OPEN_DOCUMENT, i!!.action); assertEquals("audio/*", i!!.getStringArrayExtra(Intent.EXTRA_MIME_TYPES)!!.single())
         rule.runOnUiThread { shadowOf(rule.activity).receiveResult(i!!, Activity.RESULT_CANCELED, null) }
         rule.waitForIdle(); rule.see("Sounds of this phone"); assertEquals("loom", e.settings.value.tone(Notifier.MESSAGES))
+        assertFalse("from Android 10 on no right to files is asked for", shadowOf(rule.activity).lastRequestedPermission?.requestedPermissions.orEmpty().any { it.endsWith("EXTERNAL_STORAGE") })
     }
 
     private fun look(name: String, theme: Int) {

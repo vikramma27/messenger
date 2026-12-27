@@ -106,6 +106,8 @@ private fun aNewProcess(app: Application) {
         for (n in listOf("startedCounter", "resumedCounter")) field(n).setInt(owner, 0)
         for (n in listOf("pauseSent", "stopSent")) field(n).setBoolean(owner, true)
         field("registry").set(owner, LifecycleRegistry(owner)) // the apps of the tests before are gone and hear nothing more
+        // Below Android 10 a part of each page tells how it lives. What puts it there is set up once in a process, too, for the first app only.
+        if (android.os.Build.VERSION.SDK_INT < 29) (Class.forName("androidx.lifecycle.LifecycleDispatcher").getDeclaredField("initialized").apply { isAccessible = true }.get(null) as java.util.concurrent.atomic.AtomicBoolean).set(false)
         ProcessLifecycleInitializer().create(app)
     }
     begun = true

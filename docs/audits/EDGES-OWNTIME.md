@@ -49,6 +49,14 @@ Area: choosing a day and a time, sliders, marks, menus, short notices, the list 
 | A sound in use that Android does not list | It stands first in the list | RIGHT | TunesTest.whatIsInUseIsAlwaysInTheList |
 | A phone without sounds | It says so, and a file of one's own is still possible | RIGHT | TunesTest.aPhoneWithoutSoundsSaysSo |
 | A file of one's own, and Android's window closed without one | Nothing changes | RIGHT | TunesTest.aFileOfOnesOwn |
+| Android 8 and 9: a file of one's own for calls | It could never be taken: the app had no right to read it. Now Android is asked for access at the touch, the file is copied, and a call rings with it | WRONG (repaired) | OldSoundsTest.aFileOfOnesOwnRingsForACall |
+| Android 8 and 9: a file of one's own for messages | The channel gets the copy, not the voice of the app | WRONG (repaired) | OldSoundsTest.aFileOfOnesOwnSoundsForAMessage |
+| Android 8 and 9: a call and a message on a real screen, after a new start of the app | The player of the phone has the chosen file open | NEW | ours:ownsound |
+| Access refused once, refused for good, given later in the settings | A sentence with "Ask again"; a sentence with "Open settings"; back from there the row is there again. The sound stays what it was | NEW | OldSoundsTest.whoSaysNoIsToldWhatIsMissing |
+| Access taken away again after the choice | A call rings with the voice of the app, the choice stays | RIGHT | OldSoundsTest.aFileOfOnesOwnRingsForACall |
+| Android 8 and 9: the same file chosen twice; another file of the same name | It lies there once; the other gets a number | NEW | OldSoundsTest.theSameSoundLiesThereOnlyOnce |
+| Android 8 and 9: the copy breaks off | Nothing stays behind, and it is said that the file cannot be read | NEW | OldSoundsTest.halfASoundIsTakenAway |
+| Android 8 and 9: a name without an ending, with signs no folder takes, or very long | A name the phone can keep, with an ending that stands for a sound | NEW | OldSoundsTest.namesThatAPhoneCanKeep |
 
 ## Passing on (ui/Passing.kt)
 
@@ -71,10 +79,14 @@ Area: choosing a day and a time, sliders, marks, menus, short notices, the list 
 | One file to another place, from the menu of a message | The menu was gone when Android's window answered, and nothing was saved | WRONG | SavingTest.aFileGoesToAnotherPlace |
 | The phone is turned, or the app ended, while the place is chosen | What is to be saved is remembered by its number | WRONG | SavingTest.whatIsToBeSavedIsRememberedWhileThePhoneIsTurned, SavingTest.theQuestionStaysWhileThePhoneIsTurned |
 | A file above 100 MB | "Saving. A large file takes a while." stays until it is saved or not | NEW | SavingTest.aLargeFileSaysThatItTakesAWhile |
+| Android's window for another place, and always on Android 8 and 9: what the file is | It was called "any kind", and its downloads then offered the calendar for a PDF. Now Android is told by the ending of the name | WRONG (repaired) | SavingTest.onOldPhonesAndroidLearnsWhatTheFileIs, SavingTest.aFileGoesToAnotherPlace |
+| The ending of the name says nothing to Android | The type the file came with is kept; if that is empty or "any", it is a plain file | WRONG (repaired) | SavingTest.anUnknownEndingKeepsTheTypeItCameWith, SavingTest.aFileIsNeverSavedWithoutAType |
+| Several files into a folder of the person's choice | Each is made there as what it is | WRONG (repaired) | SavingTest.aFolderLearnsWhatEachFileIs |
+| Android 8 and 9: a chat, a document and a picture are saved on a real screen | Whole; the picture stands in the phone's own list of pictures | RIGHT | ours:save, ours:kept |
 | No app opens what was saved, a zip for example | "Open" shows the downloads | WRONG | SavingTest.whatNoAppOpensIsShownInTheDownloads |
 | The app is ended, or the work given up, in the middle of saving | In the downloads nobody sees the file before its last byte, and Android clears it away; what was given up is removed at once | WRONG | SavingTest.nobodySeesAFileBeforeItIsWhole, SavingTest.aFileThatIsNotFinishedIsTakenAway |
 | Several files | Together, with one sentence | RIGHT | SavingTest.severalFilesGoTogether |
 | Writing fails half way | The half file is taken away, and nobody says it was saved | RIGHT | SavingTest.whatDoesNotBecomeWholeIsTakenAway |
 | A chat is exported | A whole zip in the downloads | RIGHT | SavingTest.aChatIsExportedToTheDownloads |
 | A recording of a call is saved | Our own question after the warning, then a whole ordinary file in the downloads | NEW | ReelPagesTest.aRecordingIsSavedToTheDownloads |
-| Android 8 and 9 have no downloads without a permission | Android's window, as before | CANNOT: | CANNOT: the tests run on the newest Android only; the branch is one line in rememberPlace |
+| Android 8 and 9 have no downloads without a permission | Android's window, as before | RIGHT | SavingTest.onOldPhonesAndroidLearnsWhatTheFileIs |
