@@ -66,6 +66,8 @@ fun Notification.drawn(c: Context): List<String> = listOfNotNull(contentView, bi
  */
 fun Notification.offers(c: Context): Map<String, List<String>> {
     fun RemoteViews?.words(): List<String> = this?.open(c)?.let { top ->
+        // since Android 15 a button of a call writes its word only when it is laid out
+        top.measure(View.MeasureSpec.makeMeasureSpec((380 * c.resources.displayMetrics.density).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED); top.layout(0, 0, top.measuredWidth, top.measuredHeight)
         top.all().filter { v -> v.hasOnClickListeners() && (v is Button || v is ImageButton) && generateSequence(v) { p -> p.parent as? View }.all { it.visibility == View.VISIBLE } }
             .map { ((it as? Button)?.text ?: it.contentDescription ?: "").toString().filter { x -> x.isLetterOrDigit() || x == ' ' }.trim().lowercase() }
     }.orEmpty()
