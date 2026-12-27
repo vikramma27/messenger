@@ -57,7 +57,8 @@ def until(what, f, s=20):
     shot('FAIL-own'); raise AssertionError(f'{what}: not within {s} s. There is: {[n[0] for n in seen() if n[0]][:40]}')
 
 def clock():
-    """The page of the call is in front and counts: both people are in it."""
+    """The page of the call is in front and counts: both people are in it. Up to Android 11 a page that counts can hardly be read, so there the note says that it counts."""
+    if android() < 31: return counts() and 'CallActivity' in sh('dumpsys activity activities | grep -i resumedactivity', ok=False)
     return any(n[6] == A and re.fullmatch(r'\d\d:\d\d(:\d\d)?', n[0]) for n in seen())
 def talks():
     """It runs on both phones, not only in the words of one."""
@@ -170,6 +171,8 @@ def below(title, word, s=6):
     t0 = time.time(); k = 0
     while time.time() < t0 + s or k < 2:
         x = seen(); k += 1; t = [n[3][1] for n in x if bare(n[0]) == bare(title) and n[6] == 'com.android.systemui']; m = sorted((n[3] for n in x if t and bare(n[0]).lower() == word.lower() and n[3][1] > min(t)), key=lambda b: b[1])
+        beside = [n[3][1] for n in x if t and bare(n[0]) == 'Mark as read' and n[3][1] > min(t)]
+        if word == 'Reply' and beside: m = [b for b in m if abs(b[1] - min(beside)) < 30] or m # up to Android 11 an arrow of ours says Reply, too
         if m: return m[0]
         time.sleep(.3)
     return None
