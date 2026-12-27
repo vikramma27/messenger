@@ -109,6 +109,12 @@ def panels(): calling('panels')
 def ended(): calling('ended')
 def onhold(): calling('onhold')
 def locked(): calling('locked')
+def msglooks(): calling('msglooks')
+def msgreply(): calling('msgreply')
+def msgread(): calling('msgread')
+def msgchats(): calling('msgchats')
+def msgphoto(): calling('msgphoto')
+def msghidden(): calling('msghidden')
 
 FILE, MOST = 'archive.zip', 250_000_000 # the largest one the app lets go: Straight.LARGEST
 def share_of(n):

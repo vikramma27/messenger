@@ -156,7 +156,90 @@ def locked():
     try: rows(('locked answer', dark('Accept', talks)), ('locked decline', dark('Decline', gone)))
     finally: phone(2); open_up(); sh('locksettings clear --old 2580', ok=False); sh('input keyevent 224; wm dismiss-keyguard', ok=False); time.sleep(2)
 
-def show(what): r = sh(f"am broadcast -n {B}/app.relay.Show --es what '{what}'"); assert 'data="shown' in r, r; time.sleep(1.2)
+# ---- messages on two phones: 1 writes, 2 shows another app and gets the note (STEPS="two:msglooks,msgreply,msgread,msgchats,msgphoto,msghidden" python two.py)
+def notes():
+    """What Android keeps of the message notes of the app: the last words of each."""
+    return '\n'.join(r for r in re.split(r'\n(?=\s+NotificationRecord\()', sh('dumpsys notification --noredact', ok=False)) if f'pkg={A} ' in r and re.search(r'\bid=1\b', r[:400]))
+def stands(text): return f'({text})' in notes()
+def arrow(title):
+    """The arrow of the note with this title: others stand there, too."""
+    x = seen(); y = lambda n: n[3][1] + n[3][3]; t = [n for n in x if bare(n[0]) == bare(title) and n[6] == 'com.android.systemui']; m = [n for n in x if n[0] in ('Expand', 'Collapse')]
+    return min(m, key=lambda n: abs(y(n) - y(t[0])))[3] if t and m else None
+def below(title, word, s=6):
+    """This button of the note with this title: the nearest one under it."""
+    t0 = time.time(); k = 0
+    while time.time() < t0 + s or k < 2:
+        x = seen(); k += 1; t = [n[3][1] for n in x if bare(n[0]) == bare(title) and n[6] == 'com.android.systemui']; m = sorted((n[3] for n in x if t and bare(n[0]).lower() == word.lower() and n[3][1] > min(t)), key=lambda b: b[1])
+        if m: return m[0]
+        time.sleep(.3)
+    return None
+def large(title, word):
+    """Opens the note, and the group around it, until this button is there."""
+    for _ in range(3):
+        b = below(title, word)
+        if b: return b
+        o = arrow(title); assert o, f'{title} is not in the panel: {[n[0] for n in seen() if n[0]][:40]}'; touch(o); time.sleep(1.5)
+    raise AssertionError(f'{title} has no button {word}: {[n[0] for n in seen() if n[0]][:40]}')
+def slow():
+    """Android's own setting for people who need more time: what comes down stays for a minute instead of five seconds, long enough to be read from outside."""
+    for n in (1, 2): phone(n); sh('settings put secure accessibility_interactive_ui_timeout_ms 60000; settings put secure accessibility_non_interactive_ui_timeout_ms 60000')
+def empty():
+    """Everything is read on 2: the chats are opened."""
+    phone(2); panel(False)
+    for who in ('Local User', 'Circle'):
+        e2e.home(A)
+        if find(who, exact=True): tap(who, exact=True); time.sleep(1.5); e2e.hide()
+    sh('input keyevent 3'); time.sleep(1)
+def writes(text, who='Contact', says=None):
+    phone(2); panel(False); sh('input keyevent 3'); phone(1); e2e.say(A, who, text); phone(2); until(f'the note says {text}', lambda: stands(says or text), 60)
+def answer(b, text, name):
+    """Touches Reply, types and sends; the words have to arrive on 1."""
+    touch(b); time.sleep(2); sh("input text '" + text.replace(' ', '%s') + "'"); time.sleep(1.5); shot(name + '-typed'); s = there('Send', 4); touch(s) if s else sh('input keyevent 66'); time.sleep(2)
+def arrives(text): phone(1); e2e.front(A); emu.see(text, 60); phone(2)
+def msglooks():
+    """The same message small, large and coming down, by day and by night: from Android 12 on the small one is ours, the two others are Android's, and they have to look like one thing."""
+    slow(); was = 'yes' in sh('cmd uimode night').lower()
+    try:
+        for mode in ('day', 'night'):
+            phone(2); sh(f"cmd uimode night {'yes' if mode == 'night' else 'no'}"); time.sleep(3); empty(); writes('Lunch at one?'); b = there('Reply', 8); shot(f'msg-{mode}-down')
+            panel(); large('Local User', 'Reply'); shot(f'msg-{mode}-large'); touch(arrow('Local User')); time.sleep(1.5); shot(f'msg-{mode}-small'); panel(False); assert b, 'what comes down has no Reply'
+    finally: phone(2); sh(f"cmd uimode night {'yes' if was else 'no'}"); time.sleep(3)
+def msgreply():
+    """Answered in the note, from the large one and from the one that comes down: the words arrive, and the own answer stands in the note."""
+    slow(); empty(); writes('Lunch at one'); panel(); answer(large('Local User', 'Reply'), 'Yes, see you there', 'msg-reply-large'); arrives('Yes, see you there')
+    panel(); until('the own answer stands in the note', lambda: any('Yes, see you there' in n[0] for n in seen()), 20); shot('msg-reply-large-answered'); empty()
+    writes('By the lake'); b = there('Reply', 10); assert b, 'what comes down has no Reply'; answer(b, 'I bring the tea', 'msg-reply-down'); shot('msg-reply-down-answered'); arrives('I bring the tea'); empty()
+def msgread():
+    """Marked as read, from both: the note goes, and 1 learns that it was read."""
+    slow(); empty()
+    for text, where in (('One more thing', 'large'), ('And one for later', 'down')):
+        writes(text)
+        if where == 'large': panel(); b = large('Local User', 'Mark as read')
+        else: b = there('Mark as read', 10); assert b, 'what comes down has no Mark as read'
+        shot(f'msg-read-{where}'); touch(b); until('the note goes', lambda: not stands(text), 20); panel(False)
+        phone(1); e2e.front(A); until('1 learns that it was read', lambda: any(text in w and w.endswith('read') for w in emu.words()), 40); phone(2)
+def msgchats():
+    """A group with names and a chat with one person stand there at once: an answer goes to the one it was given to, the other one stays."""
+    slow(); phone(1); e2e.home(A); tap('New chat'); time.sleep(1); tap('New group', exact=True); time.sleep(1.5); emu.write('Name', 'Circle'); e2e.hide(); emu.see('Contact', 10, True); tap('Contact', exact=True); time.sleep(1); tap('Create', exact=True); time.sleep(4)
+    phone(2); e2e.home(A); emu.see('Circle', 90, True); empty(); writes('Who brings the map', 'Circle'); writes('Lunch at one', 'Contact'); assert stands('Who brings the map'), 'the first chat went when the second came'
+    panel(); shot('msg-chats'); b = large('Circle', 'Reply'); shot('msg-chats-large'); answer(b, 'I bring it', 'msg-chats-reply'); phone(1); e2e.home(A); tap('Circle', exact=True); emu.see('I bring it', 60); e2e.home(A); tap('Contact', exact=True); time.sleep(1.5)
+    assert not find('I bring it'), 'the answer went to the other chat, too'; phone(2); assert stands('Lunch at one'), 'the other chat is gone'; empty()
+def msgphoto():
+    """A photo stands in the large note, and it can be answered."""
+    import album, photos
+    slow(); empty(); phone(1); photos.put('Photo one.jpg'); e2e.home(A); tap('Contact', exact=True); time.sleep(1.5); tap('Attach', exact=True); time.sleep(1.2); album.press('Gallery'); time.sleep(2); photos.pick('Photo one.jpg'); emu.see('Add words', 40); time.sleep(4); tap('Send', exact=True)
+    phone(2); until('the note says Photo', lambda: stands('Photo'), 90); time.sleep(4); shot('msg-photo-down'); panel(); b = large('Local User', 'Reply'); shot('msg-photo-large'); answer(b, 'What a view', 'msg-photo-reply'); arrives('What a view'); empty()
+def msghidden():
+    """Nothing may be said: neither who nor what stands in the note, on the screen or in what Android keeps."""
+    slow(); empty(); e2e.section(A, 'Notifications and sounds'); e2e.down('Nothing', exact=True); tap('Nothing', exact=True); time.sleep(1.5)
+    try:
+        writes('The secret place', says='New message'); shot('msg-hidden-down'); panel(); shot('msg-hidden-panel'); r = notes(); assert 'The secret place' not in r and 'Local User' not in r, 'the note knows more than it may say'
+        w = [n[0] for n in seen() if n[6] == 'com.android.systemui']; assert not any('The secret place' in x or 'Local User' in x for x in w), w[:40]
+    finally: panel(False); e2e.section(A, 'Notifications and sounds'); e2e.down('Who and what', exact=True); tap('Who and what', exact=True); time.sleep(1); empty()
+
+def show(what):
+    """One kind of note; gives back its title."""
+    r = sh(f"am broadcast -n {B}/app.relay.Show --es what '{what}'"); assert 'data="shown' in r, r; time.sleep(1.2); m = re.search(r'data="shown [^|"]*\|([^"]*)"', r); return m[1] if m else ''
 def waiting():
     """The note of a second call: Android takes it (from Android 12 on it refused it), quietly, with its buttons."""
     sh('input keyevent 3'); show('waiting'); time.sleep(1.5)
@@ -164,15 +247,18 @@ def waiting():
     panel(); shot('own-waiting'); ok = there('Decline', 5) or there('Expand', 2); panel(False); show('clear'); assert ok, 'no buttons'
 
 KINDS = ('one message', 'a long one', 'a photo', 'a group', 'nothing said', 'reaction', 'missed', 'missed, no name', 'reminder', 'not sent', 'a turn', 'location', 'sending', 'download', 'connection', 'locked', 'a full Drive')
+BUTTONS = {**{k: ('Reply', 'Mark as read') for k in KINDS[:4]}, 'missed': ('Call back',), 'reminder': ('Done', 'In 10 minutes'), 'location': ('Stop',), 'download': ('Stop',)}
 def kind(n, k, bad):
-    name = f'kind-{n:02}-' + re.sub('[^a-z]+', '-', k); show(k); shot(name + '-down'); panel(); shot(name + '-panel')
-    o = there('Expand', 2)
+    name = f'kind-{n:02}-' + re.sub('[^a-z]+', '-', k); title = show(k); shot(name + '-down'); panel(); shot(name + '-panel'); said = lambda: [bare(x[0]).lower() for x in seen() if x[0]]
+    want = BUTTONS.get(k, ()); first = said(); o = arrow(title)
     if o: touch(o); time.sleep(1.2); shot(name + '-large')
-    said = [bare(x[0]) for x in seen() if x[0]]
+    second = said()
+    for w in want:
+        c = max(first.count(w.lower()), second.count(w.lower()))
+        if c != 1: bad.append(f'{k}: {w} stands there {c} times')
     if k in ('reminder', 'location', 'download'):
-        for w in {'reminder': ('Done', 'In 10 minutes')}.get(k, ('Stop',)):
-            if said.count(w) != 1: bad.append(f'{k}: {w} stands there {said.count(w)} times')
-        b = there('Done' if k == 'reminder' else 'Stop', 3)
+        if want[0].lower() not in second and o: touch(arrow(title) or o); time.sleep(1.2) # it was large already
+        b = there(want[0], 3)
         if b:
             touch(b); time.sleep(3); top = sh("dumpsys activity activities | grep -E 'ResumedActivity|topResumed'", ok=False)
             if B not in top: bad.append(f'{k}: its button does nothing')
@@ -180,7 +266,7 @@ def kind(n, k, bad):
     panel(False); show('clear')
 def kinds():
     """Every kind as it comes down, small and large in the panel; and the app's own buttons answer to a touch there."""
-    sh('input keyevent 3'); bad = []
+    e2e.home(A); tap('Contact', exact=True); time.sleep(1.5); sh('input keyevent 3'); bad = [] # what stood there is read
     for n, k in enumerate(KINDS):
         try: kind(n, k, bad)
         except Exception as x: bad.append(f'{k}: {str(x)[:200]}'); panel(False)
