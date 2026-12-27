@@ -9,6 +9,7 @@ from e2e import A, B, front, home, pid
 
 NEW = e2e.REL
 OLD_SECOND = False # whether B really has an older app
+KNOWS = False # whether that app is 1.2.0 or newer: it tells what was played, leaves groups quietly and takes files straight from phone to phone
 FOLDER = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'older'))
 
 
@@ -17,7 +18,7 @@ def fetch(run):
     got = [subprocess.run(['gh', 'run', 'download', run, '-n', part, '-D', os.path.join(FOLDER, part)], timeout=300).returncode == 0 for part in ('app', 'app-second')]
     assert got[0], f'the app of the build {run} is no longer there'
     e2e.REL = os.path.join(FOLDER, 'app', 'app-x86_64.apk')
-    global OLD_SECOND; OLD_SECOND = got[1]
+    global OLD_SECOND, KNOWS; OLD_SECOND = got[1]; KNOWS = int(run) > 51983538456 # the last build of 1.1.0
     if got[1]: e2e.DBG = os.path.join(FOLDER, 'app-second', 'app-x86_64-debug.apk')
     else: print('the second app of that build is no longer there: B has the newest one from the start') # old and new still talk to each other, before the update
     print('the older apps are of the build', run)
@@ -59,7 +60,7 @@ def small():
     e2e.say(B, 'Local User', 'Still here after it was played'); shot('os-4-old-after-played'); home(A); tap('Contact', exact=True); see('Still here after it was played', 60)
     # And the other way: the older one plays, the new one shows nothing that is not known.
     _voice(A, 'Contact'); home(B); tap('Local User', exact=True); time.sleep(4); e2e.hide(); b = max((n[3] for n in nodes() if 'Play' in (n[1], n[2])), key=lambda r: r[1]); sh(f'input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}'); time.sleep(7); shot('os-5-old-played')
-    home(A); tap('Contact', exact=True); time.sleep(2); e2e.hide(); shot('os-6-new-sees'); assert not any(w.startswith('Played') for w in words()), 'an older app cannot have told that it was played'
+    home(A); tap('Contact', exact=True); time.sleep(2); e2e.hide(); shot('os-6-new-sees'); assert any(w.startswith('Played') for w in words()) == KNOWS, 'told that it was played' if not KNOWS else 'the older app tells that it was played, and nothing shows it'
     # The bar over the keyboard, with the real keyboard of a phone; what it writes is readable in the older app.
     write('Message', 'Bring the red rope'); sh('input keycombination 113 29'); time.sleep(1.5); see('Bold', 10); shot('os-7-bar'); tap('Bold', exact=True); time.sleep(1); shot('os-8-bold'); e2e.hide(); tap('Send', exact=True); time.sleep(2)
     write('Message', '- rope'); e2e.hide(); tap('Send', exact=True); time.sleep(3); shot('os-9-new-dressed')
@@ -69,7 +70,7 @@ def small():
     see('Message', 20); write('Message', 'Welcome to the group'); tap('Send', exact=True); time.sleep(2); home(B); see('Rope makers', 60); tap('Rope makers', exact=True); see('Welcome to the group', 60); shot('os-11-old-group')
     home(A); tap('Rope makers', exact=True); time.sleep(1.5); e2e.hide(); tap('Rope makers', exact=True); time.sleep(1.5); e2e.down('Leave the group', 12); tap('Leave the group', exact=True); see('Leave quietly', 10); time.sleep(1); shot('os-12-new-asks'); tap('Leave', exact=True); time.sleep(4)
     home(B); tap('Rope makers', exact=True); see('left', 60); time.sleep(1); e2e.hide(); shot('os-13-old-after-leaving'); print('the older one says:', words()[:40])
-    assert not any('quietly' in w for w in words()), 'these are words of the new app: B is not the older one'
+    assert KNOWS or not any('quietly' in w for w in words()), 'these are words of the new app: B is not the older one'
     # The older one has the group now, and goes on with it.
     write('Message', 'I keep the group'); e2e.hide(); tap('Send', exact=True); see('I keep the group', 10); tap('Rope makers', exact=True); time.sleep(2); shot('os-14-old-info'); print('members in the older one:', words()[:40]); assert not find('Local User', exact=True), 'whoever left still stands in the list of the older app'
     e2e.say(B, 'Local User', 'And we still talk'); home(A); tap('Contact', exact=True); see('And we still talk', 60); shot('os-15-new-end')
@@ -99,7 +100,9 @@ def far():
         for t in ('Show roots', 'Downloads'):
             if find(t): tap(t); time.sleep(2)
     tap('archive.zip'); see('Add words', 60); write('Add words', 'Here is the archive'); e2e.hide(); tap('Send', exact=True); see('Goes when both phones are online', 120); shot('up-far-1-new')
-    home(B); tap('Local User', exact=True); see('Something this large goes straight from phone to phone', 90); see('Update the app'); see('Here is the archive'); shot('up-far-2-old'); print('the older app says:', [w for w in words() if 'this large' in w], flush=True)
+    if KNOWS: # it takes the file itself; on one phone both are never open at once, so it only has to say truthfully what it waits for
+        home(B); tap('Local User', exact=True); see('Here is the archive', 90); see('archive.zip'); time.sleep(3); shot('up-far-2-old'); print('the older app shows:', words()[:14], flush=True); assert not find('Update the app'), 'an app that can take the file asks for an update'
+    else: home(B); tap('Local User', exact=True); see('Something this large goes straight from phone to phone', 90); see('Update the app'); see('Here is the archive'); shot('up-far-2-old'); print('the older app says:', [w for w in words() if 'this large' in w], flush=True)
     e2e.say(B, 'Local User', 'I will update the app'); home(A); tap('Contact', exact=True); see('I will update the app', 60); shot('up-far-3-new'); back()
 
 def __getattr__(name):
