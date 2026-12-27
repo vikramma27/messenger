@@ -427,7 +427,7 @@ fun Item(
 ) {
     val c = Ui.c
     // A longer explanation goes below, from edge to edge, and not beside the switch in a column of three words.
-    val below = end != null && (note?.length ?: 0) > 110
+    val below = end != null && (note?.length ?: 0) > if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.25f) 44 else 110
     Column(
         modifier.fillMaxWidth().then(if (onClick != null) Modifier.combinedClickable(enabled = enabled, role = Role.Button, onLongClick = onLong, onClick = onClick) else Modifier.semantics(mergeDescendants = true) { })
             .heightIn(min = 56.dp).padding(horizontal = if (icon == null && !LocalInCard.current) 20.dp else 16.dp, vertical = 10.dp),

@@ -409,11 +409,17 @@ fun rememberAccess(): Pair<Access, Int> {
 }
 
 @Composable
-internal fun PermissionRow(@DrawableRes icon: Int, title: String, note: String, allowed: Boolean, refused: Boolean, onAllow: () -> Unit) = Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-    Glyph(icon, tint = Ui.c.text)
-    Column(Modifier.weight(1f)) { Say(title, Type.titleSmall); Say(note, Type.bodySmall, color = Ui.c.text2) }
-    if (allowed) Row(Modifier.semantics(mergeDescendants = true) { }, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) { Glyph(R.drawable.ic_check, size = 20.dp, tint = Ui.c.success); Say("Allowed", Type.label, color = Ui.c.success) }
-    else Button(if (refused) "Settings" else "Allow", kind = Btn.TONAL, small = true, onClick = onAllow)
+internal fun PermissionRow(@DrawableRes icon: Int, title: String, note: String, allowed: Boolean, refused: Boolean, onAllow: () -> Unit) {
+    val large = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.25f // beside the button the words would stand one below the other
+    Column(Modifier.fillMaxWidth().padding(vertical = 9.dp)) {
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            Glyph(icon, tint = Ui.c.text)
+            Column(Modifier.weight(1f)) { Say(title, Type.titleSmall); if (!large) Say(note, Type.bodySmall, color = Ui.c.text2) }
+            if (allowed) Row(Modifier.semantics(mergeDescendants = true) { }, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) { Glyph(R.drawable.ic_check, size = 20.dp, tint = Ui.c.success); Say("Allowed", Type.label, color = Ui.c.success) }
+            else Button(if (refused) "Settings" else "Allow", kind = Btn.TONAL, small = true, onClick = onAllow)
+        }
+        if (large) Say(note, Type.bodySmall, Modifier.padding(start = 36.dp, top = 4.dp), Ui.c.text2)
+    }
 }
 
 @Composable
