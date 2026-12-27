@@ -1,5 +1,7 @@
 package app.relay
 
+import android.graphics.BitmapFactory
+import android.graphics.Color
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,9 +55,11 @@ import app.relay.record.hex
 import app.relay.record.of
 import app.relay.ui.Acts
 import app.relay.ui.AppTheme
+import app.relay.ui.DevicePlayback
 import app.relay.ui.LocalActs
 import app.relay.ui.LocalHaptics
 import app.relay.ui.Page
+import app.relay.ui.outside
 import app.relay.ui.taping
 import kotlin.math.sin
 import org.junit.After
@@ -68,7 +72,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowMediaPlayer
 import java.io.File
+import java.nio.channels.FileChannel
 import java.util.Base64
 
 /** The place "Recordings", its player, and where one chooses what is recorded. Pictures in build/shots/reel-*. */
@@ -137,6 +143,15 @@ class ReelPagesTest {
 
     @Test fun nothingLeavesTheEncryptionWithoutAWord() { val r = fill()[1]; play(r); rule.tap("More"); rule.tap("Save as ordinary file"); rule.see("everybody who has it, or this phone, can open it"); rule.shot("reel-leave"); rule.tap("Cancel"); rule.gone("Leave the encryption?") }
 
+    /** The question where to is our own; the ordinary file is whole and can be read without the key. */
+    @Test fun aRecordingIsSavedToTheDownloads() {
+        org.robolectric.Robolectric.setupContentProvider(Drawer::class.java, android.provider.MediaStore.AUTHORITY); Drawer.files.clear(); Drawer.broken = false
+        val r = fill()[1]; play(r); rule.tap("More"); rule.tap("Save as ordinary file"); rule.see("Leave the encryption?"); rule.tap("Go on"); rule.see("Where should it be saved?")
+        assertTrue("nothing is made before the answer", Drawer.files.isEmpty()); rule.tap("In Downloads"); rule.see("Saved in Downloads")
+        val (v, f) = Drawer.files.values.single(); assertEquals(r.outside(), v.getAsString(android.provider.MediaStore.MediaColumns.DISPLAY_NAME))
+        assertEquals("an ordinary film or sound begins with these letters", "ftyp", f.readBytes().copyOfRange(4, 8).decodeToString())
+    }
+
     @Test fun thePlayerOfAVoiceCall() {
         val r = fill()[2]; val p = play(r); rule.see("Plans for the garden"); rule.see("The bench goes under the tree"); both("reel-play"); assertEquals(emptyList<String>(), rule.stumbles())
         rule.tap("Forward 10 seconds"); assertEquals(r.millis / 3 + 10_000, p.at); rule.tap("Back 10 seconds"); assertEquals(r.millis / 3, p.at)
@@ -152,6 +167,28 @@ class ReelPagesTest {
     }
 
     @Test fun thePlayerOfAVideoCall() { val r = fill()[0]; play(r); rule.see("Large picture"); both("reel-film"); rule.tap("Large picture"); rule.see("Back"); rule.shot("reel-large"); assertEquals(emptyList<String>(), rule.stumbles()) }
+    /** What is asked of Android's player before it knows how long the recording is was lost: it began at the beginning, and its picture stayed black. */
+    @Test fun aRecordingGoesOnWhereItWasLeft() {
+        ShadowMediaPlayer.setMediaInfoProvider { ShadowMediaPlayer.MediaInfo(60_000, 0) }
+        try {
+            val f = File(bench.cacheDir, "left.mp4").apply { writeBytes(ByteArray(4_000)) }
+            val p = rule.runOnUiThread { DevicePlayback({ FileChannel.open(f.toPath()) }).apply { seek(42_000) } }
+            rule.holds("it is ready") { p.ready }; rule.waitForIdle()
+            assertEquals("the place", 42_000L, p.at)
+            rule.runOnUiThread { p.play(); p.pause() }
+            assertTrue("Android's player is there as well: ${p.at}", p.at in 42_000L..50_000L)
+            rule.runOnUiThread { p.release() }
+        } finally { ShadowMediaPlayer.resetStaticState() }
+    }
+
+    /** As Film.kt draws them, a name is a 22nd of the short side high and begins a third of that from the edges: the round corner cut its first letters. */
+    @Test fun theCornersLeaveTheNamesInTheFilmWhole() {
+        play(fill()[0]); rule.shot("reel-corner")
+        val b = rule.onNode(hasContentDescription("The picture of the call")).fetchSemanticsNode().boundsInWindow; val p = BitmapFactory.decodeFile("build/shots/reel-corner.png")
+        assertEquals("the whole window", rule.activity.window.decorView.width, p.width); val near = minOf(b.width, b.height) / 22 / 3
+        for (x in listOf(b.left + near, b.right - near)) { val c = p.getPixel(x.toInt(), (b.bottom - near).toInt()); assertTrue("cut off at $x: ${Integer.toHexString(c)}", Color.red(c) < 60) }
+    }
+
     @Test fun oneThatWasCutOffSaysSo() { val r = fill()[3]; play(r); rule.see("The app ended during this call"); rule.shot("reel-torn") }
     @Test fun aFileThatIsGoneSaysSo() { val r = fill()[1]; File(r.uri).delete(); rule.runOnUiThread { nav.go(Page.Recorded(r.id)) }; rule.see("no longer in its folder"); rule.shot("reel-gone"); rule.see("Take it off the list"); assertEquals(RecordingState.GONE, rows().single { it.id == r.id }.state) }
 

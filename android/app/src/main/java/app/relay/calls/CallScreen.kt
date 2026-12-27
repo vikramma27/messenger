@@ -674,7 +674,10 @@ private fun Films(c: Call, live: List<Seat>, wide: Boolean, under: Dp, head: Dp,
     val top by androidx.compose.animation.core.animateDpAsState(if (tight && open) head else 0.dp, Motion.snappy(true), label = "first row")
     val base by androidx.compose.animation.core.animateDpAsState(if (tight && open) (foot - 8.dp).coerceIn(0.dp, room / 2) else 0.dp, Motion.snappy(true), label = "last row")
     val tall = room - top - base
-    val plate = with(androidx.compose.ui.platform.LocalDensity.current) { Type.caption.lineHeight.toDp() }.coerceAtLeast(16.dp) + 14.dp // the name in its part, with large text too
+    // How much of a part its name takes: as high as it stands there, for large text does not grow by one measure.
+    var named by remember { mutableStateOf(0.dp) }
+    val dots = androidx.compose.ui.platform.LocalDensity.current
+    val plate = maxOf(30.dp, named + 10.dp)
     // The names of the lowest row stand above the buttons, and go down when those step aside.
     val lift by androidx.compose.animation.core.animateDpAsState(if (tight && open) 8.dp else foot.coerceAtMost(room / rows.size - 42.dp).coerceAtLeast(8.dp), Motion.snappy(true), label = "names")
     // What each part is at its largest: this much of a picture is asked for, and it stays the same while the buttons come and go.
@@ -690,7 +693,7 @@ private fun Films(c: Call, live: List<Seat>, wide: Boolean, under: Dp, head: Dp,
                 if (free >= if (tight) 36.dp else 52.dp) Box(Modifier.fillMaxSize().padding(top = above, bottom = below), Alignment.Center) { Avatar(s?.who ?: "me", s?.name ?: "You", s?.avatar, minOf(72.dp, free - 8.dp), Modifier.testTag("face-${s?.who ?: "me"}")) }
             }
             // The voice comes out of the name and runs to the edge of the picture.
-            Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = if (n == rows.lastIndex) lift else 8.dp), verticalAlignment = Alignment.CenterVertically) { Row(Modifier.weight(if (s?.muted ?: c.muted) 8f else 3f, false).testTag("name-${s?.who ?: "me"}").clip(Shape.full).background(Color.Black.copy(alpha = 0.5f)).padding(horizontal = 8.dp, vertical = 3.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) { if (s?.muted ?: c.muted) Glyph(R.drawable.ic_mic_off, size = 12.dp, tint = Color.White, label = "Muted"); if (s?.rests ?: unseenWords(c).isNotEmpty()) Glyph(R.drawable.ic_wifi_off, size = 12.dp, tint = Color.White, label = "Picture paused"); Say(s?.name ?: if (c.sharing) "You, sharing your screen" else "You", Type.caption, color = Color.White, lines = 1) }
+            Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = if (n == rows.lastIndex) lift else 8.dp), verticalAlignment = Alignment.CenterVertically) { Row(Modifier.weight(if (s?.muted ?: c.muted) 8f else 3f, false).testTag("name-${s?.who ?: "me"}").onSizeChanged { val h = with(dots) { it.height.toDp() }; if (h != named) named = h }.clip(Shape.full).background(Color.Black.copy(alpha = 0.5f)).padding(horizontal = 8.dp, vertical = 3.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) { if (s?.muted ?: c.muted) Glyph(R.drawable.ic_mic_off, size = 12.dp, tint = Color.White, label = "Muted"); if (s?.rests ?: unseenWords(c).isNotEmpty()) Glyph(R.drawable.ic_wifi_off, size = 12.dp, tint = Color.White, label = "Picture paused"); Say(s?.name ?: if (c.sharing) "You, sharing your screen" else "You", Type.caption, color = Color.White, lines = 1) }
                 Box(Modifier.weight(2f).heightIn(min = 30.dp)) { VoiceThread(voice, dye, Color.White, Modifier.fillMaxWidth().height(30.dp).testTag("voice-${s?.who ?: "me"}"), Out.START, if (s == null) "" else s.name, 2.5.dp) }
             }
         }

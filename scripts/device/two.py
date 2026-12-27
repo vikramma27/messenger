@@ -87,7 +87,7 @@ def _moves(n, who):
     """The other person is seen there and moves: the middle of the screen is not the same a second later. My own small picture stands at the edge and does not count."""
     import io
     from PIL import ImageChops, ImageStat
-    _until(n, f'Video of {who}', 30)
+    _until(n, f'Video of {who}', 40, touch=True) # over a running picture nothing can be read until the buttons are back
     def middle(): x = Image.open(io.BytesIO(emu.adb('exec-out', 'screencap -p', raw=True))).convert('L'); return x.crop((x.width // 20, x.height // 4, x.width * 6 // 10, x.height * 6 // 10))
     a = middle(); seen = []
     for _ in range(8): time.sleep(1); b = middle(); seen.append(round(ImageStat.Stat(ImageChops.difference(a, b)).mean[0], 2)); a = b
@@ -103,7 +103,7 @@ def old():
         on(a); bars(); sh('input tap %d %d' % SPOT['End']); time.sleep(4)
         for n in (1, 2):
             on(n); end = time.time() + 20
-            while any('Video of ' in x for x in words()): assert time.time() < end, f'phone {n}: the call is still there after the end'; time.sleep(1)
+            while not (w := words()) or any('Video of ' in x for x in w): assert time.time() < end, f'phone {n}: the call is still there after the end, or nothing can be read: {w}'; time.sleep(1)
 def _until(n, text, seconds, there=True, touch=False):
     """Waits until phone [n] shows [text], or shows it no longer; says how long that took. [touch]: over a running video the buttons are called back for each look."""
     on(n); t = time.time()
@@ -175,6 +175,16 @@ def until(what, f, s):
         if x is not None and x is not False: return x
         time.sleep(1)
     pair('FAIL-far-' + what.replace(' ', '-')); raise AssertionError(f'not within {s} s: {what}. There is: {words()[:30]}')
+def came():
+    """The bytes that lie on phone 2 by now, read from its disk: a look at the screen waits until nothing moves there, and a running share always moves."""
+    on(2); x = sh(f"find /data/data/{A}/files -name '*.part' -exec stat -c %s {{}} +", ok=False).split(); return max((int(n) for n in x if n.isdigit()), default=0)
+def grows(what, s=180):
+    """How long it takes from now until more bytes come."""
+    t = time.time(); had = came()
+    while came() <= had:
+        assert time.time() - t < s, f'{what}: nothing more came within {s} s, {had} bytes are there'
+        time.sleep(.5)
+    print(f'   {what}: more came after', round(time.time() - t, 1), 's, on top of', had, 'bytes', flush=True)
 ASKED = []
 def finder(host=''):
     """Answers "how do I look from outside?" (STUN) for both phones. Each emulator stands behind its own address translation on this computer, and the
@@ -213,13 +223,18 @@ def far():
     first = until('it comes', lambda: share_of(2), 180); t0 = time.time(); print('it comes, after', round(t0 - began), 's:', first, '%', flush=True); pair('far-2-comes')
     a = until('a quarter', lambda: (lambda x: x if x is not None and x >= 25 else None)(share_of(2)), 600); t1 = time.time(); print('at', a, '% after', round(t1 - t0), 's; the address finder was asked', len(ASKED), 'times', flush=True); memory()
     # The sender holds it back, both phones say so, nothing comes meanwhile; then it goes on where it stopped.
-    on(1); tap('%'); tap('Not now', exact=True); until('both say that it is on hold', lambda: (on(2), find('On hold on the other phone'))[1], 60); pair('far-3-hold'); on(1); tap('On hold', exact=True); tap('Go on', exact=True)
+    on(1); tap('%'); tap('Not now', exact=True); until('both say that it is on hold', lambda: (on(2), find('On hold on the other phone'))[1], 60); pair('far-3-hold')
+    had = came(); time.sleep(5); assert came() == had, 'held back, and more came all the same'
+    on(1); tap('On hold', exact=True); tap('Go on', exact=True); grows('after Go on')
     h = until('it goes on after the hold', lambda: (lambda x: x if x is not None and x >= a else None)(share_of(2)), 120); print('held back and let go, goes on at', h, '%', flush=True)
-    on(2); sh('cmd connectivity airplane-mode enable'); time.sleep(20); pair('far-3-no-network'); on(2); print('without a network:', words()[-8:], flush=True); sh('cmd connectivity airplane-mode disable'); back_on = time.time()
+    on(2); sh('cmd connectivity airplane-mode enable'); time.sleep(20); pair('far-3-no-network'); on(2); print('without a network:', words()[-8:], flush=True); sh('cmd connectivity airplane-mode disable'); back_on = time.time(); grows('after the network was back', 420)
     b = until('it goes on after the break', lambda: (lambda x: x if x is not None and x >= a else None)(share_of(2)), 420); print('goes on at', b, '%,', round(time.time() - back_on), 's after the network was back', flush=True)
     c = until('more than half', lambda: (lambda x: x if x is not None and x >= 55 else None)(share_of(2)), 600)
-    on(2); sh(f'am force-stop {A}'); time.sleep(8); e2e.home(A); tap('Local User', exact=True); again = time.time()
-    d = until('it goes on after the app was ended', lambda: share_of(2), 420); print('ended at', c, '%, goes on at', d, '%,', round(time.time() - again), 's after it was opened', flush=True); assert d >= c - 3, f'began anew: {d} % after {c} %'
+    on(2); sh(f'am force-stop {A}'); time.sleep(8); left = came(); e2e.front(A); grows('after the app was opened again', 420); e2e.home(A); tap('Local User', exact=True); again = time.time()
+    def there():
+        """The rest may be there before anybody has looked at the screen."""
+        x = share_of(2); return x if x is not None else 100 if (on(1), find('Arrived'))[1] else None
+    d = until('it goes on after the app was ended', there, 420); print('ended at', c, '%, goes on at', d, '%,', round(time.time() - again), 's after it was opened', flush=True); assert d >= c - 3 and left >= MOST * (c - 3) // 100, f'began anew: {d} % after {c} %, {left} bytes were there'
     pair('far-4-goes-on'); memory()
     until('the sender hears of it', lambda: (on(1), find('Arrived'))[1], 900); print('arrived,', round(time.time() - began), 's after Send, with both breaks', flush=True); time.sleep(2); pair('far-5-arrived')
     on(2); x = see(FILE)[3]; x, y = (x[0] + x[2]) // 2, (x[1] + x[3]) // 2; sh(f'input swipe {x} {y} {x} {y} 900'); time.sleep(1.5); shot('far-6-held')
@@ -244,7 +259,7 @@ if __name__ == '__main__':
         if n.startswith('older') and n[5:].isdigit(): import older; older.fetch(n[5:]); OLD, e2e.REL = e2e.REL, older.NEW # only the second phone gets it
     if 'choose' in wanted: # recording calls: the phones have ears, and a voice before each
         import record
-        for k in ('choose', 'tape', 'bare', 'film', 'listen', 'file', 'cut'): globals()[k] = getattr(record, k)
+        for k in ('choose', 'inside', 'tape', 'bare', 'film', 'listen', 'file', 'cut'): globals()[k] = getattr(record, k)
         if 'quiet' not in wanted: record.voices()
         if 'film' in wanted: A = e2e.A = e2e.ID + '.debug'; e2e.REL = e2e.DBG
     def step(name, f):

@@ -27,6 +27,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.relay.calls.Call
 import app.relay.calls.CallActivity
 import app.relay.calls.CallScreen
+import app.relay.calls.Effort
 import app.relay.calls.FEWER
 import app.relay.calls.LocalFilm
 import app.relay.calls.ON_WIFI
@@ -367,8 +368,11 @@ class CallWordsTest {
     /** A phone that does not keep up shows four pictures at a time: the others have their face and their name instead of a picture that stands still. */
     @Test fun whosePictureRestsHereHasAFace() {
         for ((look, theme) in listOf("light" to Theme.LIGHT, "dark" to Theme.DARK)) {
-            val c = many(7, true).also { it.note = FEWER; it.seats[4].spared = true; it.seats[5].spared = true; it.seats[6].spared = true }
+            val c = many(7, true).also { it.note = FEWER; var t = 0L; while (it.effort.step < Effort.FEW) { t += 2_000; it.effort.look(t, 6, 6, false) } }
             show(c, theme); rule.see(FEWER)
+            rule.waitUntil(10_000) { c.seats.count { it.shown } == 4 }; rule.waitForIdle()
+            assertEquals("two rest here, and one has no camera on", 3, c.seats.count { !it.shown })
+            for (s in c.seats) assertEquals("a face for ${s.name}", !s.shown, rule.onAllNodes(hasTestTag("face-${s.who}"), true).fetchSemanticsNodes(false).isNotEmpty())
             for (who in (0 until 7).map { "Player$it" } + "You") assertTrue("$who is there", shownText(who))
             rule.shot("many-8-fewer-$look"); good("fewer $look")
         }

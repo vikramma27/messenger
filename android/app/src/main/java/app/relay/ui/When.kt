@@ -321,6 +321,7 @@ private fun MonthCloth(chosen: LocalDate, least: LocalDate, today: LocalDate, ro
             if (still) return@graphicsLayer
             val off = (p - pager.currentPage) - pager.currentPageOffsetFraction
             rotationZ = off * 7f; translationY = abs(off) * 18.dp.toPx(); transformOrigin = TransformOrigin(0.5f, -0.3f)
+            translationX = off * size.height * 0.16f // its lower corner swings back by 1.3 heights times the sine of 7 degrees: at rest nothing of it looks in
         }, onDay)
     }
     // The arrows stay where they are while the cloths pass below them: one can go on touching.

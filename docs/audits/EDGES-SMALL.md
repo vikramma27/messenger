@@ -71,3 +71,24 @@ Small things people know from other messengers (27 December 2026). A row is clos
 | A poll is passed on | the question anew, without votes; an end that is over does not go along | `aPollClosesByItself`, `aPollIsPassedOn` |
 | A picture of the screen in a hidden chat, or in what was opened out of it | Android refuses it; elsewhere it stays possible | `nobodyTakesAPictureOfAHiddenChat` |
 | Names, search, captions, notes | the keyboard is asked to learn nothing, unless the person allows it | `noFieldTeachesTheKeyboard` |
+
+## The thread through Settings, one's own page and the details of a person or a group
+
+| case | what happens | closed by |
+|---|---|---|
+| A row is touched while the thread still comes down | the touch counts at once; the thread takes none | `aTouchReachesTheRowWhileTheThreadStillComesDown` |
+| A touch while the last swing is not over | it begins anew where the finger is, and comes to rest | `aTouchPlucksItAndItComesToRest` |
+| The page is held, moved and let go | that is no touch: nothing is plucked | `scrollingIsNoTouch` |
+| Back from a page that was opened out of it | everything is tied already, nothing runs a second time | `comingBackEverythingIsTied` |
+| "Less movement", or animations switched off in Android | thread and knots stand there from the first picture; a touch moves nothing | `withLessMovementItStandsThereAtOnce` |
+| Notifications are switched off | the bell in the cloth becomes the crossed bell | `theSignInTheClothGoesWithTheSwitch` |
+| The narrowest phone, the largest text, lying down, a tablet, at night | the thread stays in the margin, no word is cut or covered | `ThreadedTest.onTheSmallestPhoneWithTheLargestLetters`, `ThreadedTest.lyingDown`, `ThreadedTest.onATablet` |
+| The handle has no room beside the face: large letters, a narrow phone, 24 characters | face and pencil stand above, the words take the whole card; the handle stays on one line | `theHandleOnTheCardStaysInOnePiece` |
+
+## Questions
+
+| case | what happens | closed by |
+|---|---|---|
+| A question with much text on a phone that lies down | the cloth is wider and all of it is in sight at once | `QuestionsTest.lyingDown`, `LeaveAppTest.lyingDown` |
+| The same with the largest letters | there is room to read, the end comes by scrolling, both buttons stay whole; what goes on fades out at the seam | `lyingDownWithTheLargestLetters`, `QuestionsTest.onTheSmallestPhoneWithTheLargestLetters` |
+| Somebody writes a longer question later | the test names it | `noQuestionSaysMoreThanTheOnesTriedHere` |
