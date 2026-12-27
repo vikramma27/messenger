@@ -1,5 +1,6 @@
 package app.relay.ui
 
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.semantics.semantics
@@ -99,18 +100,20 @@ internal fun DeviceCard(all: DeviceList, copying: Accounts.Copying?, others: Map
             val days = System.currentTimeMillis() / DAY - d.seenDay; val old = !here && days >= 30
             val gets = if (here) copying?.let { it.done to it.all } else others[d.id]?.let { it.done to it.all }
             val what = if (here) thisGadget() else gadget(d.name); val large = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.25f
+            var head by remember { mutableStateOf(0) } // how high the name with its sign is: the knot stands beside them, whatever follows below
             Column(Modifier.fillMaxWidth().drawBehind {
-                val at = Offset(28.dp.toPx(), size.height / 2); val last = i == some.lastIndex
+                val more = gets != null || !here && large
+                val at = Offset(28.dp.toPx(), if (more && head > 0) 10.dp.toPx() + head / 2f else size.height / 2); val last = i == some.lastIndex
                 if (i > 0) thread(Offset(at.x, 0f), at, ink, 3.dp.toPx())
                 if (!last) thread(at, Offset(at.x, size.height), ink, 3.dp.toPx()) else if (some.size < 5) thread(at, Offset(at.x, size.height), c.lineStrong, 2.dp.toPx(), effect = future())
                 // Tied: it is in use. An open ring: nobody has seen it for a month.
                 knot(at, if (old) c.warn else ink, c.surface, (if (here) 10 else 8).dp.toPx(), open = old, ring = 3.dp.toPx())
             }.heightIn(min = 64.dp).padding(start = 52.dp, end = 8.dp, top = 10.dp, bottom = 10.dp), Arrangement.Center) {
-                Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.onSizeChanged { head = it.height }, Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
                     GadgetSign(what)
                     Column(Modifier.weight(1f).semantics(mergeDescendants = true) { }) {
                         Say(d.name.ifEmpty { "Phone" }, Type.titleSmall)
-                        Say(if (here) (if (what == Gadget.TABLET) "This tablet" else "This phone") else if (old) "Not seen for ${ago(days)}" else "Last used ${day(d.seenDay * DAY).replaceFirstChar { it.lowercase() }}", Type.bodySmall, color = if (old) c.warn else c.text2)
+                        Say(if (here) (if (what == Gadget.TABLET) "This tablet" else "This phone") else if (old) "Not seen for ${ago(days)}" else "Last used ${day(d.seenDay * DAY).let { if (it == "Today" || it == "Yesterday") it.lowercase() else it }}", Type.bodySmall, color = if (old) c.warn else c.text2)
                     }
                     if (!here && !large) Button("Remove", kind = Btn.TEXT, small = true) { onDrop(d) }
                 }

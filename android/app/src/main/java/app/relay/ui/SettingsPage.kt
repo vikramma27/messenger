@@ -325,7 +325,7 @@ private fun DeliveryPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
         if (waiting > 0) { Line(); Item(if (waiting == 1) "1 message is waiting" else "$waiting messages are waiting", "They leave by themselves as soon as there is a connection.", R.drawable.ic_schedule) }
         Line()
         // It stands right under the thread, which swings while the question is on its way.
-        Item("Test the connection", result ?: "Asks the service for an answer and measures the time.", R.drawable.ic_speed, enabled = !busy, end = { if (busy) Spinner() }) {
+        Item("Test the connection", result ?: "How long an answer takes", R.drawable.ic_speed, enabled = !busy, end = { if (busy) Spinner() }) {
             busy = true; took = null
             a.run { try { val t = System.nanoTime(); val i = engine.net().info(); val ms = (System.nanoTime() - t) / 1_000_000; took = ms; result = "${i.name} answered in $ms ms" + if (engine.online.value == Online.ON) ". Messages arrive at once." else ". Waiting for the message line." } catch (x: Exception) { result = explain(x) } finally { busy = false } }
         }

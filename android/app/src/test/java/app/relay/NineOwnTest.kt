@@ -8,9 +8,11 @@ import android.graphics.Paint
 import android.provider.Settings.Global
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
@@ -110,9 +112,11 @@ class NineOwnTest {
     private fun small(name: String, vararg says: String) { night(true); says.forEach { rule.see(it) }; rule.shot("nine-$name-small"); sound(name); night(false) }
     /** What one has to press is on the screen without scrolling, and all of it. */
     private fun inSight(words: String) {
-        val n = rule.onAllNodes(hasText(words) or hasContentDescription(words)).onLast().fetchSemanticsNode(); val page = rule.onRoot().fetchSemanticsNode().size
+        val n = rule.onAllNodes(hasText(words, substring = true) or hasContentDescription(words)).onLast().fetchSemanticsNode(); val page = rule.onRoot().fetchSemanticsNode().size
         assertTrue("$words: ${n.boundsInRoot} of ${n.size} on $page", n.boundsInRoot.height >= n.size.height - 1 && n.boundsInRoot.bottom <= page.height)
     }
+    /** What the app says for a moment at the foot has gone: it would lie over the page in the picture. */
+    private fun quiet() { rule.mainClock.advanceTimeBy(12_000); rule.waitForIdle() }
     private fun to(words: String) = rule.onAllNodes(hasText(words, substring = true)).onLast().performScrollTo()
     private fun picture(back: Int, front: Int, w: Int = 400, h: Int = 400) = java.io.ByteArrayOutputStream().also { o ->
         val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888); Canvas(b).apply { drawColor(back); drawCircle(w * 0.62f, h * 0.6f, w * 0.2f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = front }) }; b.compress(Bitmap.CompressFormat.JPEG, 88, o)
@@ -122,10 +126,10 @@ class NineOwnTest {
 
     private fun connection(name: String, tiny: Boolean) {
         begin(friend = true); go(Page.Settings("delivery")); rule.see("Connected")
-        if (tiny) { small("connection-on"); inSight("Test the connection") } else { both("connection-on", "This phone", "The service"); rule.tap("Test the connection"); rule.see(" ms"); rule.shot("nine-connection-tested") }
+        if (tiny) { small("connection-on"); inSight("Test the connection") } else { both("connection-on", "This phone is connected to the service."); rule.tap("Test the connection"); rule.see(" ms"); rule.shot("nine-connection-tested") }
         rule.work { e.wanted.value = false; until("off") { e.online.value == Online.OFF } }
         rule.work { repeat(2) { e.chats.send(other!!.id, "Lamp oil $it") } }; rule.see("Not connected")
-        if (tiny) small("connection-off") else both("connection-off", "2 ")
+        if (tiny) small("connection-off") else both("connection-off", "2 messages wait at this end.")
         rule.runOnUiThread { e.online.value = Online.CONNECTING }; rule.see("Connecting"); rule.shot("nine-connection-$name-looks")
         go(Page.Settings("about")); if (tiny) { small("about", "The service sees"); to("It cannot read"); rule.shot("nine-about-small-end") } else both("about", "The service sees", "It cannot read")
     }
@@ -135,7 +139,7 @@ class NineOwnTest {
     // ---- B7
 
     private fun place(tiny: Boolean) {
-        begin(); go(Page.Backup); rule.tap("Use a cloud"); rule.see("Koofr"); if (!tiny) both("place-list", "InfiniCLOUD")
+        graph.google.possible = false; begin(); go(Page.Backup); rule.tap("Use a cloud"); rule.see("Koofr"); if (!tiny) both("place-list", "InfiniCLOUD")
         rule.tap("Koofr"); if (tiny) small("place-koofr") else both("place-koofr", "Make a new password for apps there")
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; rule.waitForIdle(); rule.tap("Another cloud")
         rule.write("Address", "${far.base()}/my%20files"); rule.write("User name", "local_user")
@@ -152,10 +156,10 @@ class NineOwnTest {
         begin(); rule.work { e.chats.send(me, "Lamp oil"); e.chats.send(me, "", listOf(e.media.prepare(FileKind.IMAGE, "image/jpeg") { it.write(ByteArray(40_000) { i -> i.toByte() }) })) }
         go(Page.Backup); if (tiny) small("cloud-none") else both("cloud-none", "Connect Google Drive")
         rule.tap("Connect Google Drive"); repeat(2) { "482915".forEach { rule.tap(it.toString()) }; rule.tap("Continue") }
-        rule.holds("the copy is there") { e.settings.value.atticLast > 0 && e.attic.now.value == null }
+        rule.holds("the copy is there") { e.settings.value.atticLast > 0 && e.attic.now.value == null }; quiet()
         if (tiny) { small("cloud-safe", "All safe"); inSight("Copy now") } else both("cloud-safe", "All safe", "Copy now")
         rule.runOnUiThread { e.attic.now.value = Attic.Now(12, 40, true) }; if (tiny) small("cloud-copying", "of 40") else both("cloud-copying", "of 40"); rule.runOnUiThread { e.attic.now.value = null }
-        graph.cloud.trouble = { ShelfTrouble(ShelfTrouble.Why.ASK) }; rule.tap("Copy now"); rule.see("Allow"); if (tiny) { small("cloud-trouble"); inSight("Allow") } else both("cloud-trouble", "Allow")
+        graph.cloud.trouble = { ShelfTrouble(ShelfTrouble.Why.ASK) }; rule.tap("Copy now"); rule.see("Allow"); quiet(); if (tiny) { small("cloud-trouble"); inSight("Allow") } else both("cloud-trouble", "Allow")
     }
     @Test fun theCopy() = cloud(false)
     @Test @Config(qualifiers = "w320dp-h568dp-xhdpi", fontScale = 2f) fun theCopySmall() = cloud(true)
@@ -203,13 +207,16 @@ class NineOwnTest {
 
     // ---- B3
 
+    /** Sent so long ago. The service gives it its time when it arrives there, so that is waited for. */
+    private suspend fun aged(g: String, ms: Long) { until("it has gone") { e.dao.message(g)!!.state != 0 }; e.tx { message(g)?.let { update(it.copy(at = e.now() - ms)) } } }
+
     @Test fun theMonthsOfAGallery() {
         begin(); val month = 31 * Engine.DAY
         rule.work {
             listOf(Color.WHITE to Color.LTGRAY, Color.BLACK to Color.DKGRAY, 0xFF2E6F95.toInt() to Color.WHITE, 0xFFB85C38.toInt() to Color.BLACK, 0xFFE8E2D0.toInt() to 0xFF5B7F5B.toInt(), Color.WHITE to Color.RED, 0xFF101418.toInt() to Color.YELLOW, 0xFFF3D3BD.toInt() to Color.BLUE).forEachIndexed { i, (x, y) ->
-                val g = e.chats.send(me, "", listOf(e.media.prepare(FileKind.IMAGE, "image/jpeg", "p$i.jpg", width = 400, height = 400) { it.write(picture(x, y)) })); e.tx { message(g)?.let { update(it.copy(at = e.now() - listOf(0, 0, 1, 2, 2, 3, 3, 4)[i] * month)) } }
+                val g = e.chats.send(me, "", listOf(e.media.prepare(FileKind.IMAGE, "image/jpeg", "p$i.jpg", width = 400, height = 400) { it.write(picture(x, y)) })); aged(g, listOf(0, 1, 1, 2, 2, 3, 3, 4)[i] * month)
             }
-            repeat(4) { i -> val g = e.chats.send(me, "", listOf(e.media.prepare(FileKind.FILE, "application/pdf", "Paper ${i + 1}.pdf") { it.write(ByteArray(30_000)) })); e.tx { message(g)?.let { update(it.copy(at = e.now() - i / 2 * month)) } } }
+            repeat(4) { i -> val g = e.chats.send(me, "", listOf(e.media.prepare(FileKind.FILE, "application/pdf", "Paper ${i + 1}.pdf") { it.write(ByteArray(30_000)) })); aged(g, i / 2 * month) }
         }
         go(Page.Gallery(me)); rule.waitForIdle(); Thread.sleep(500); both("gallery"); rule.tap("Documents"); both("gallery-documents", "Paper 4.pdf")
     }
@@ -232,7 +239,8 @@ class NineOwnTest {
     private fun waiting(tiny: Boolean) {
         begin(friend = true); val b = other!!.id
         rule.work { e.chats.schedule(b, e.now() + 40 * 60_000, "Lamp oil and two wicks"); e.chats.schedule(b, e.now() + 26 * 3_600_000, "Happy birthday! We come at five."); e.chats.schedule(me, e.now() + 9 * Engine.DAY, "Take the tent out of the cellar") }
-        go(Page.Waiting(null)); rule.see("Lamp oil and two wicks"); if (tiny) small("waiting", "in 40 minutes") else both("waiting", "Now", "in 40 minutes")
+        org.robolectric.shadows.ShadowAlarmManager.setCanScheduleExactAlarms(true)
+        go(Page.Waiting(null)); rule.see("Now"); if (tiny) rule.onAllNodes(hasScrollToNodeAction()).onLast().performScrollToNode(hasText("in 40 minutes", substring = true)); rule.see("Lamp oil and two wicks"); if (tiny) small("waiting", "in 40 minutes") else both("waiting", "Now", "in 40 minutes")
     }
     @Test fun whatWaitsForItsTime() = waiting(false)
     @Test @Config(qualifiers = "w320dp-h568dp-xhdpi", fontScale = 2f) fun whatWaitsForItsTimeSmall() = waiting(true)
@@ -244,8 +252,8 @@ class NineOwnTest {
         begin(); go(Page.Devices); rule.see("Room for 4 more"); if (tiny) { small("devices"); inSight("Link a device") } else both("devices", "This phone")
         val today = System.currentTimeMillis() / 86_400_000; val list = DeviceList(listOf(DeviceInfo(1, "Pixel 9", 0, today), DeviceInfo(2, "Galaxy Tab S9", 0, today - 2), DeviceInfo(3, "Moto G", 0, today - 36), DeviceInfo(4, "Linux laptop", 0, today)), 1)
         for (dark in listOf(false, true)) {
-            rule.runOnUiThread { rule.activity.setContent { AppTheme(if (dark) Theme.DARK else Theme.LIGHT, 1f, true) { Box(Modifier.fillMaxSize().background(Ui.c.bg).padding(vertical = 24.dp)) { DeviceCard(list, null, mapOf(2 to Accounts.Copying(120, 900)), { }) { } } } } }
-            rule.see("Not seen for 5 weeks"); rule.see("120 of 900"); rule.see("Room for one more"); rule.shot("nine-devices-four-${if (tiny) "small" else "usual"}-${if (dark) "dark" else "light"}")
+            rule.runOnUiThread { rule.activity.setContent { AppTheme(if (dark) Theme.DARK else Theme.LIGHT, 1f, true) { Column(Modifier.fillMaxSize().background(Ui.c.bg).verticalScroll(rememberScrollState()).padding(vertical = 24.dp)) { DeviceCard(list, null, mapOf(2 to Accounts.Copying(120, 900)), { }) { } } } } }
+            rule.see("Not seen for 5 weeks"); rule.see("120 of 900"); rule.see("Room for one more"); rule.shot("nine-devices-four-${if (tiny) "small" else "usual"}-${if (dark) "dark" else "light"}"); if (tiny) { to("Not seen for 5 weeks"); rule.shot("nine-devices-old-small") }
         }
         sound("devices")
     }
@@ -255,7 +263,7 @@ class NineOwnTest {
 
     // ---- B10
 
-    private fun key(name: String) { begin(); go(Page.Backup); rule.tap("Turn backups on"); rule.see("I have written it down"); if (name == "usual") both("key") else small("key-$name"); inSight("I have written it down"); assertTrue("each group by itself", (1..5).all { "Group $it: " in rule.words() }) }
+    private fun key(name: String) { graph.google.possible = false; begin(); go(Page.Backup); rule.tap("Turn backups on"); rule.see("I have written it down"); if (name == "usual") both("key") else small("key-$name"); inSight("I have written it down"); assertTrue("each group by itself", (1..5).all { "Group $it: " in rule.words() }) }
     @Test fun theKey() = key("usual")
     @Test @Config(qualifiers = "w320dp-h568dp-xhdpi", fontScale = 2f) fun theKeySmall() = key("large")
     @Test @Config(qualifiers = "w320dp-h568dp-xhdpi") fun theKeyOnASmallPhone() = key("usual-letters")
@@ -286,10 +294,11 @@ class NineOwnTest {
             }
             e.attic.begin(graph.cloud, "482915"); e.attic.save(graph.cloud)
         }
-        go(Page.Settings("storage")); rule.see("Large files"); if (!tiny) both("storage"); rule.tap("Free up now"); rule.see("Film 12.mp4")
-        if (tiny) small("room-all") else both("room-all", "Stays ", "Goes ", "Free "); inSight("Take 12 files off this phone".takeIf { it in rule.words() } ?: "Take 12 files off")
-        rule.tap("Film 12.mp4"); rule.tap("Film 11.mp4"); rule.see("Take 10 files off"); rule.shot("nine-room-some-${if (tiny) "small" else "light"}")
-        if (!tiny) { for (i in 10 downTo 1) { rule.onAllNodes(hasScrollToNodeAction()).onLast().performScrollToNode(hasText("Film $i.mp4")); rule.tap("Film $i.mp4") }; rule.see("Nothing goes"); rule.shot("nine-room-none-light") }
+        go(Page.Settings("storage")); rule.see("Large files"); if (!tiny) both("storage"); rule.tap("Free up now"); rule.see("Take 12 files off")
+        if (tiny) small("room-all") else both("room-all", "Stays ", "Goes ", "Free "); inSight("Take 12 files off")
+        fun off(i: Int) { rule.onAllNodes(hasScrollToNodeAction()).onLast().performScrollToNode(hasText("Film $i.mp4")); rule.tap("Film $i.mp4") }
+        off(12); if (tiny) rule.shot("nine-room-list-small"); off(11); rule.see("Take 10 files off"); rule.shot("nine-room-some-${if (tiny) "small" else "light"}")
+        if (!tiny) { for (i in 10 downTo 1) off(i); rule.see("Nothing goes"); rule.shot("nine-room-none-light") }
     }
     @Test fun whatCouldGoNow() = room(false)
     @Test @Config(qualifiers = "w320dp-h568dp-xhdpi", fontScale = 2f) fun whatCouldGoNowSmall() = room(true)
@@ -319,7 +328,7 @@ class NineOwnTest {
     }
     private fun pass(ms: Long) { rule.waitForIdle(); rule.mainClock.advanceTimeBy(ms); rule.waitForIdle() }
     private fun look(name: String): Bitmap { captureScreenRoboImage("build/shots/nine-moves-$name.png"); return BitmapFactory.decodeFile("build/shots/nine-moves-$name.png") }
-    private fun rests(name: String) { pass(4_000); val a = look("$name-rest"); pass(4_000); assertTrue("$name rests", a.sameAs(look("$name-rest"))) }
+    private fun rests(name: String) { pass(4_100); val a = look("$name-rest"); pass(4_000); assertTrue("$name rests", a.sameAs(look("$name-rest-later"))) }
     private fun waits(what: String, ok: () -> Boolean) { for (i in 0..400) { if (ok()) return; Thread.sleep(40); pass(16) }; throw AssertionError("not so: $what. There is: ${rule.words()}") }
 
     @Test fun everythingRestsThatNobodyTouches() {

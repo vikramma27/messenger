@@ -449,8 +449,8 @@ fun MessageInfoPage(guid: String) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = HEM_ROOM).safeBottom()) {
             // The message as it hangs in its chat: its own side, its own colour.
             val tint = if (m.mine) Ui.c.bubbleOut else dyeOf(m.sender).tint
-            Box(Modifier.fillMaxWidth().padding(start = if (m.mine) 48.dp else 16.dp, end = if (m.mine) 16.dp else 48.dp, bottom = 18.dp), if (m.mine) Alignment.TopEnd else Alignment.TopStart) {
-                Say(preview(m, x!!.files.firstOrNull()?.kind ?: -1), Type.bubble, Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp, 20.dp, if (m.mine) 6.dp else 20.dp, if (m.mine) 20.dp else 6.dp)).background(tint).padding(horizontal = 14.dp, vertical = 10.dp), if (m.mine) Ui.c.onBubbleOut else Ui.c.text)
+            Box(Modifier.fillMaxWidth().padding(start = if (m.mine) 48.dp else 16.dp, end = if (m.mine) 16.dp else 48.dp, top = 12.dp, bottom = 18.dp), if (m.mine) Alignment.TopEnd else Alignment.TopStart) {
+                Say(preview(m, x!!.files.firstOrNull()?.kind ?: -1), Type.bubble, Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp, 20.dp, if (m.mine) 6.dp else 20.dp, if (m.mine) 20.dp else 6.dp)).background(tint).padding(horizontal = 14.dp, vertical = 10.dp), if (m.mine) Ui.c.onBubbleOut else Ui.c.text, lines = 8) // a very long one would push away what happened to it; the chat has all of it
             }
             val known by produceState<List<String>?>(null) { value = if (!m.mine || m.chat == a.engine.me.value?.id) emptyList() else a.engine.tx { members(m.chat).filter { it != a.engine.me.value?.id }.ifEmpty { listOf(m.chat) } } }
             val people = known ?: emptyList(); val by = receipts.associateBy { it.who }

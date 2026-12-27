@@ -136,7 +136,9 @@ private fun End(name: String, waits: Boolean, @DrawableRes house: Int?) = Column
             drawRoundRect(c.surface2, o, all, CornerRadius(16.dp.toPx())); drawRoundRect(c.text2, o, all, CornerRadius(16.dp.toPx()), Stroke(s))
         }, Alignment.Center) { Glyph(house, size = 28.dp, tint = c.text2) }
     }
-    Whole(name, Type.caption.copy(textAlign = TextAlign.Center), Modifier.padding(horizontal = 2.dp), c.text2, lines = 2)
+    // With large letters each word has its own line, made smaller where it is too long: a name broken in two is no name.
+    val words = if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.25f && ' ' in name) listOf(name.substringBeforeLast(' '), name.substringAfterLast(' ')) else listOf(name)
+    for (w in words) Whole(w, Type.caption.copy(textAlign = TextAlign.Center), Modifier.padding(horizontal = 2.dp), c.text2, least = 0.4f, lines = if (words.size == 1 && ' ' in name) 2 else 1)
 }
 
 /** A phone as large as this place. [waits]: it is what everything waits for: a thick edge, and an open knot on its glass. */

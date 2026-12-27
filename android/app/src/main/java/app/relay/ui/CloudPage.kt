@@ -158,7 +158,7 @@ internal fun CloudCard(s: Settings, enabled: Boolean, onPlace: () -> Unit, onCod
                     when {
                         at != null && !at.files -> told("Copying the chats", "Photos and files follow.")
                         at != null -> { told("${size(c, at.done)} of ${size(c, at.all)}", "Copying photos and files"); Sewing(at.part(), Modifier.width(180.dp), Ui.dye.solid) }
-                        trouble == Attic.ASK -> if (google) told("Google asks again", "Google asks you to allow this app its folder again.") else told("The way in is closed", "Your $name does not take the name or the password any more. Nothing new goes there.")
+                        trouble == Attic.ASK -> if (google) told("Nothing new goes there", "Google asks you to allow this app its folder again.") else told("The way in is closed", "Your $name does not take the name or the password any more. Nothing new goes there.")
                         trouble == Attic.FULL -> told("No room there", "Your $name is full. Free some space there, or leave photos and files out.")
                         trouble == Attic.PHONE_FULL -> told("No room here", "This phone is full: the copy could not be prepared.")
                         trouble == Attic.CODE -> told("A new code is needed", "Somebody typed ten wrong codes, so the old code no longer opens the copy.")
@@ -359,9 +359,9 @@ internal fun TwinCloth(part: Float, moving: Boolean, on: Boolean, modifier: Modi
     val second = c.dyes[(c.dyes.indexOfFirst { it.solid == own }.coerceAtLeast(0) + 3) % c.dyes.size].solid
     val still = Ui.still
     val run = if (moving && !still) rememberInfiniteTransition(label = "copy").animateFloat(0f, 1f, infiniteRepeatable(tween(2_400, easing = LinearEasing), RepeatMode.Restart), label = "run") else null
-    // The page opens, or the copy begins and ends: a breath of air, and after four seconds the thread hangs still. A page nobody touches draws nothing anew.
+    // The page opens, or the copy begins and ends: a breath of air, and before four seconds are over the thread hangs still. A page nobody touches draws nothing anew.
     val air = remember { androidx.compose.animation.core.Animatable(if (still) 1f else 0f) }
-    LaunchedEffect(on, moving, still) { if (still) air.snapTo(1f) else { air.snapTo(0f); air.animateTo(1f, tween(4_000, easing = LinearEasing)) } }
+    LaunchedEffect(on, moving, still) { if (still) air.snapTo(1f) else { air.snapTo(0f); air.animateTo(1f, tween(3_600, easing = LinearEasing)) } }
     val words = said ?: when { loose != null -> "The thread between this phone and your cloud has come loose"; moving && back -> "Coming back from your cloud"; moving -> "Being copied into your cloud"; on && part >= 1f -> "This phone and your cloud hold the same"; on -> "Waiting for the first copy"; else -> "This phone, and an empty place in your cloud" }
     val line = Path(); val measure = PathMeasure(); val wide = side
     Canvas(modifier.fillMaxWidth().widthIn(max = 420.dp).height(high).clearAndSetSemantics { contentDescription = words }) {
