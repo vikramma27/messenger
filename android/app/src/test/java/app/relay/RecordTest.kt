@@ -176,6 +176,14 @@ class RecordTest {
         a.calls.hangUp(); p.to(33_000); l.close(); wait("the place is kept") { rows().single().heard == 33_000L }; assertTrue(p.released)
     }
 
+    @Test fun ofTwoOpenedAtOnceTheLastOneCounts() {
+        set { it.copy(recordVoice = Recorded.EVERY) }; repeat(2) { connect(); started(); talk(500); hangUp(); wait("over") { a.call == null }; tick(20, 1_500) }
+        val (x, y) = rows(); val l = tape.listen; val said = arrayOf<String?>("?", "?")
+        a.graph.scope.launch { said[0] = l.open(x) }; a.graph.scope.launch { said[1] = l.open(y) }
+        wait("both have answered") { said.none { it == "?" } }; assertEquals(y.id, l.now.value!!.r.id)
+        assertEquals("a player is left over that nobody can reach", 1, a.graph.players.count { !it.released }); l.close(); assertTrue(a.graph.players.all { it.released })
+    }
+
     @Test fun deletedWhileItPlays() {
         set { it.copy(recordVoice = Recorded.EVERY) }; connect(); started(); talk(700); hangUp(); val r = rows().single(); var said: String? = "?"
         a.graph.scope.launch { said = tape.listen.open(r) }; wait("it is open") { said == null }; val p = tape.listen.now.value!!.play as ReelPlayback
