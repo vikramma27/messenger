@@ -223,7 +223,7 @@ internal fun DrawScope.lifted(gain: Swatch, at: Offset, x: Float, up: Boolean, h
 /** The way to the goal, in the material of the game: what is there lies full, what is missing is an empty place. Where that would be too small to count it is one woven band. */
 @Composable
 internal fun ScoreWay(p: Points, tally: LiveScore, most: Int, dye: Color, modifier: Modifier) {
-    val empty = Ui.c.text3; val gold = goldNow
+    val empty = if (dye == Color.White) dye else Ui.c.text3; val gold = goldNow // white is asked for on a coloured plate, where grey is lost
     Canvas(modifier) {
         val v = tally.value.value.coerceAtLeast(0f)
         val goal = (if (p.goal > 0) p.goal else most).coerceAtLeast(1)
