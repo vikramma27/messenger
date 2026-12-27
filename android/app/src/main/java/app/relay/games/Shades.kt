@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -51,7 +52,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.isSpecified
-import androidx.compose.ui.text.drawText
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -97,6 +97,7 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.asin
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -623,7 +624,7 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
                 val free = (tH - 12f - seatsBottom) / 2f
                 val cardW = (if (low) minOf(W * 0.23f, free / 1.05f, (free - wordHigh - 2.5f) / 0.78f, if (around) (W / 2 - 130f) / 1.8f else 112f) else minOf(W * 0.23f, (tH - seatsBottom - 28f) / 1.725f)).coerceIn(38f, 112f)
                 val cx = W / 2; val cy = if (low) seatsBottom + free else seatsBottom + (tH - seatsBottom) / 2f
-                val reachX = cardW * if (around) 1.8f else 1.95f; val reachY = if (low) minOf(cardW * 1.25f, free - 2f) else cardW * 1.25f
+                val reachX = cardW * if (around) 1.8f else 1.95f; val reachY = if (low) minOf(cardW * 1.25f, free - 6f) else cardW * 1.25f // its arrows touch nobody
                 val seatW = if (around) (cx - reachX - 38f).coerceIn(60f, 132f) else ((W - 2 * aside) / n).coerceAtMost(maxOf(132f, fanH * 2.4f))
                 // Every name is whole, and all of them are of one size. More than three of them have the room below their fan for themselves: then the sign stands beside the number.
                 val signed = n <= 3 || around // the sign stands beside the name
@@ -785,7 +786,9 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
                     }
                     // The words under the piles only where the cloth has room for them: on a low table they would stand half behind my own cards.
                     val told = maxOf(drawAt.y, playedAt.y) + cardW * 0.78f + wordHigh + 2f <= tH - 12f
-                    if (told) Say("$drawCount left", Type.meta, Modifier.offset((drawAt.x - 40f).dp, (drawAt.y + cardW * 0.78f).dp).width(80.dp).clearAndSetSemantics { }, on.copy(alpha = 0.85f), lines = 1, align = TextAlign.Center)
+                    // Where the piles are small the number begins at the edge of its pile: in the middle of it, it would touch the words beside it.
+                    val letters = LocalDensity.current.fontScale
+                    if (told && (!around || 34f * letters <= cardW * 2.1f - minOf(90f, 15f + 50f * letters) - 3f)) Say("$drawCount left", Type.meta, Modifier.offset((drawAt.x - if (around) cardW / 2 else 40f).dp, (drawAt.y + cardW * 0.78f).dp).width(80.dp).clearAndSetSemantics { }, on.copy(alpha = 0.85f), lines = 1, align = if (around) TextAlign.Start else TextAlign.Center)
                     // The played pile: the last cards at their own small angles, the top one on top.
                     Box(Modifier.offset((playedAt.x - cardW / 2).dp, (playedAt.y - cardW * 0.75f).dp)) {
                         val landing = plan.flights.lastOrNull { it.kind == Fly.PLAY || it.kind == Fly.FLIP }
@@ -823,7 +826,14 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
                             (if (p.flag("last")) ", called last card" else "") + (if (catchMe) ", did not call last card" else "") +
                             (if (s == restTurn) ", playing now" else "") + t.presence(s).let { if (it.isEmpty()) "" else ", $it" }
                         val line = inLine(s); val wide = if (line) 2 * reachX else seatW; val high = if (line) lineH else seatH
-                        val stands = Modifier.offset((at.x - wide / 2).dp, (at.y - high / 2).dp).size(wide.dp, high.dp).graphicsLayer { alpha = if (away) 0.5f else 1f }
+                        // The cards I know lie open: beside the number where the seat is wide; with many at the table below the name; on a low table in place of the name, whose sign stands in the number.
+                        val beside = signed && !low
+                        val chip = when { catchMe -> "Did not call"; p.flag("last") && (open.isEmpty() || beside) -> "Last card"; else -> null }
+                        val laid = if (chip != null && !beside) emptyList() else open.takeLast(3)
+                        val mini = when { beside -> minOf(fanH * 0.42f, 32f); low -> if (signed) 14f else 12.5f; else -> ((cy - cardW * 0.75f - seatsBottom - 6f) / 1.875f).coerceIn(14f, 22f) }
+                        val step = if (beside || signed) mini * 0.55f else minOf(mini * 0.875f, (seatW - mini * 1.25f) / 2f)
+                        val under = when { low -> 0f; chip != null -> 3f + wordHigh; laid.isNotEmpty() && !beside -> 3f + mini * 1.875f; else -> 0f } // on the free cloth below the name
+                        val stands = Modifier.offset((at.x - wide / 2).dp, (at.y - high / 2).dp).size(wide.dp, (high + under).dp).graphicsLayer { alpha = if (away) 0.5f else 1f }
                                 .then(
                                     if (target) Modifier.clip(Shape.m).background(on.copy(alpha = 0.16f)).border(2.dp, on, Shape.m).clickable(role = Role.Button, onClickLabel = "Choose") { chooseSeat(s) }
                                     else if (catchMe && !busy) Modifier.clickable(role = Role.Button, onClickLabel = "Catch") { send(action("catch") { put("seat", s) }) }
@@ -834,13 +844,12 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
                                     if (target) { role = Role.Button; onClick { chooseSeat(s); true } }
                                     else if (catchMe && !busy) { role = Role.Button; onClick { send(action("catch") { put("seat", s) }); true } }
                                 }
-                        val known: @Composable BoxScope.() -> Unit = {
-                                // The cards I know lie open at the front of the fan, glassy while the ray passes.
-                                val mini = (fanH * 0.52f).coerceIn(14f, 40f)
-                                open.takeLast(3).forEachIndexed { k, card ->
+                        val known: @Composable BoxScope.(Float, Float) -> Unit = { right, up ->
+                                // Glassy while the ray passes.
+                                laid.forEachIndexed { k, card ->
                                     val fresh = card.id in (opened[s] ?: emptySet())
                                     val ray = plan.rays.lastOrNull { it.to == s }
-                                    CardFace(card, mini.dp, Modifier.align(Alignment.BottomEnd).offset((-4f - k * mini * 0.55f).dp, (-2).dp).graphicsLayer {
+                                    CardFace(card, mini.dp, Modifier.align(Alignment.BottomEnd).offset((-right - k * step).dp, (-up).dp).graphicsLayer {
                                         val ms = reel.ms
                                         rotationZ = 8f - k * 5f
                                         if (fresh && ray != null && ms != REST && !still) {
@@ -856,7 +865,6 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
                                     })
                                 }
                         }
-                        val chip = when { catchMe -> "Did not call"; p.flag("last") -> "Last card"; else -> null }
                         val lift by animateFloatAsState(if (low && hold >= 0) 1f else 0f, if (still) snap() else tween(160), label = "held up") // without a fan the number rises when they hold a card up
                         val number: @Composable (Modifier) -> Unit = { m ->
                                 // How many are left, large over the fan: the fewer the better, and one step before the end it stands in gold.
@@ -878,15 +886,18 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
                         }
                         if (line) Row(stands, Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
                             who(); number(Modifier); badge(Modifier, 72f)
-                            if (open.isNotEmpty()) Box(Modifier.size(42.dp, fanH.dp)) { known() }
+                            if (laid.isNotEmpty()) Box(Modifier.size((20f + (laid.size - 1) * step).dp, fanH.dp)) { known(4f, 2f) }
                         } else Column(stands, horizontalAlignment = Alignment.CenterHorizontally) {
                             Box(Modifier.fillMaxWidth().height(fanH.dp)) {
                                 if (!low) Fan(s, count, fanH, reel, plan, still, hold)
-                                known()
+                                if (beside) known(maxOf(mini * 0.125f + 2f, seatW / 2 - 20f - mini * 1.125f - (laid.size - 1) * step), mini * 0.1875f + 1f) else if (low && signed) known(4f, 2f)
                                 if (low) Row(Modifier.align(Alignment.Center), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) { number(Modifier); if (signed) badge(Modifier, seatW - 42f) }
-                                else { number(Modifier.align(Alignment.Center)); badge(Modifier.align(Alignment.BottomStart), seatW) }
+                                else number(Modifier.align(Alignment.Center))
                             }
-                            Row(Modifier.height(nameH.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) { if (low && !signed && chip != null) badge(Modifier, seatW) else who() }
+                            val unseen by remember(plan, s, still) { derivedStateOf { !still && reel.ms != REST && plan.rays.any { it.to == s && reel.ms < it.at + SWEEP + GLASS } } } // until the ray has passed the name stays
+                            val row: @Composable () -> Unit = { Box(Modifier.requiredSize((mini * 1.25f + (laid.size - 1) * step).dp, (mini * 1.875f).dp)) { known(mini * 0.125f, mini * 0.1875f) } }
+                            Row(Modifier.height(nameH.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) { if (!low || signed) who() else if (chip != null) badge(Modifier, seatW) else if (laid.isNotEmpty() && !unseen) row() else who() }
+                            if (under > 0f) Box(Modifier.padding(top = 3.dp)) { if (chip != null) badge(Modifier, seatW) else row() }
                         }
                     }
 
@@ -1037,10 +1048,6 @@ private fun RailKey(label: String, enabled: Boolean, lit: Boolean, modifier: Mod
 @Composable
 private fun Fan(seat: Int, count: Int, fanH: Float, reel: Reel, plan: ShadesPlan, still: Boolean, hold: Int = -1) {
     val back = if (Ui.c.dark) BACK_NIGHT else BACK_DAY
-    val ink = Ui.c.text
-    val paper = Ui.c.surface
-    val measurer = androidx.compose.ui.text.rememberTextMeasurer(8)
-    val style = Type.meta
     Canvas(Modifier.fillMaxSize().clearAndSetSemantics { }) {
         val ms = reel.ms
         val held = plan.held(seat, count, ms)
@@ -1048,7 +1055,8 @@ private fun Fan(seat: Int, count: Int, fanH: Float, reel: Reel, plan: ShadesPlan
         // The whole fan stands above the name: its lowest corner, that of the card turned furthest, ends where the name begins.
         val ch = fanH.dp.toPx() * 0.7f; val cw = ch / 1.5f
         val o = Offset(size.width / 2, size.height - ch * 0.18f - 2.dp.toPx())
-        val spread = minOf(80f, 8f + held * 7f) // degrees the whole fan opens
+        val most = asin(((size.width / 2 + 10.dp.toPx() - cw / 2) / (ch * 1.05f)).coerceIn(0.2f, 1f)) * 360f / PI.toFloat() // many cards lie closer rather than on the seam
+        val spread = minOf(80f, 8f + held * 7f, most) // degrees the whole fan opens
         val step = if (n <= 1) 0f else spread / (n - 1)
         // The card that is about to leave rises out of the fan first.
         val leaving = if (ms == REST) null else plan.flights.firstOrNull { it.kind in LEAVE && it.from == seat && ms < it.at && ms >= it.at - 140 }
@@ -1064,12 +1072,6 @@ private fun Fan(seat: Int, count: Int, fanH: Float, reel: Reel, plan: ShadesPlan
                 drawRoundRect(Color.White.copy(alpha = 0.4f), tl, Size(cw, ch), CornerRadius(2.5f.dp.toPx()), style = Stroke(0.8f.dp.toPx()))
                 drawCircle(MADDER.copy(alpha = 0.8f), cw * 0.16f, tl + Offset(cw / 2, ch / 2), style = Stroke(cw * 0.07f))
             }
-        }
-        if (held > 7) {
-            val l = measurer.measure("$held", style)
-            val at = Offset(size.width / 2 - l.size.width / 2f, size.height - ch * 0.9f)
-            drawRoundRect(paper, at - Offset(5.dp.toPx(), 1.dp.toPx()), Size(l.size.width + 10.dp.toPx(), l.size.height + 2.dp.toPx()), CornerRadius(l.size.height.toFloat()))
-            drawText(l, ink, at)
         }
     }
 }
