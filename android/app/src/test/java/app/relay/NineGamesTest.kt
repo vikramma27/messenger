@@ -181,7 +181,7 @@ class NineGamesTest {
         page()
         for (s in scenes()) if (which(s.name)) for (night in nights) {
             show(s.t, night, s.typed, s.others)
-            val name = s.name + when { suffix.isNotEmpty() -> "-$suffix"; night -> "-dark"; else -> "-light" }
+            val name = s.name + when { suffix.isNotEmpty() -> "-$suffix" + if (night && nights.size > 1) "-dark" else ""; night -> "-dark"; else -> "-light" }
             shot(name); right(name)
             if (s.t == null) { // a cloth is as high as its words
                 val page = rule.onNodeWithTag("loft").fetchSemanticsNode().boundsInRoot
@@ -206,19 +206,24 @@ class NineGamesTest {
      */
     private fun seamIsWhole(where: String) {
         page()
-        for (people in 2..6) for (night in listOf(false, true)) {
-            show(shades(80L + people, 1, 1, seats = people), night)
-            val name = "seam-$where-$people${if (night) "-dark" else ""}"; shot(name); right(name)
+        val tables = (2..6).map { "$it" to shades(80L + it, 1, 1, seats = it) } + ("told" to toldOne()) + scenes().first { it.name == "shades-last" }.let { "last" to it.t!! }
+        for ((what, t) in tables) for (night in listOf(false, true)) {
+            show(t, night)
+            val name = "seam-$where-$what${if (night) "-dark" else ""}"; shot(name); right(name)
             val at = rule.onNodeWithTag("table", true).fetchSemanticsNode().boundsInRoot; val d = rule.density.density
             val b = BitmapFactory.decodeFile("build/shots/nine-$name.png"); val ink = b.getPixel((at.left + 18 * d).toInt(), (at.bottom - 18 * d).toInt())
             fun near(p: Int) = listOf(16, 8, 0).all { kotlin.math.abs((p shr it and 255) - (ink shr it and 255)) < 60 }
             fun stitches(y: Float): Int { var n = 0; var on = false; for (x in (at.left + 32 * d).toInt()..(at.right - 32 * d).toInt()) { val hit = near(b.getPixel(x, y.toInt())); if (hit && !on) n++; on = hit }; return n }
             val above = stitches(at.top + 6 * d); val below = stitches(at.bottom - 6 * d)
             assertTrue("$name: stitches above $above, below $below", above > 10 && kotlin.math.abs(above - below) <= 1)
+            fun upright(x: Float): Int { var n = 0; var on = false; for (y in (at.top + 32 * d).toInt()..(at.bottom - 32 * d).toInt()) { val hit = near(b.getPixel(x.toInt(), y)); if (hit && !on) n++; on = hit }; return n }
+            val west = upright(at.left + 6 * d); val east = upright(at.right - 6 * d)
+            assertTrue("$name: stitches at the left $west, at the right $east", west > 5 && kotlin.math.abs(west - east) <= 1)
             for (x in listOf(at.left + 18 * d, at.right - 18 * d)) for (y in listOf(at.top + 18 * d, at.bottom - 18 * d)) for (o in listOf(-4 * d, 0f, 4 * d)) assertTrue("$name: the sign at $x, $y", near(b.getPixel((x + o).toInt(), (y + o).toInt())))
             assertEquals("$name: the words under the pile", 1, rule.onAllNodes(hasText("Marigold · clockwise", substring = true), useUnmergedTree = true).fetchSemanticsNodes(false).size)
         }
     }
+    @Config(qualifiers = "w800dp-h360dp-land-xhdpi", fontScale = 2f) @Test fun lyingDownWithTheLargestLetters() = all("lying-large", listOf(false)) { it in listOf("shades", "shades-two", "shades-six") }
     @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun nobodyLiesOnTheSeamOnTheSmallestPhone() = seamIsWhole("small")
     @Config(qualifiers = "w800dp-h360dp-land-xhdpi") @Test fun nobodyLiesOnTheSeamLyingDown() = seamIsWhole("lying")
     @Config(qualifiers = "w412dp-h892dp-xhdpi") @Test fun nobodyLiesOnTheSeam() = seamIsWhole("usual")
