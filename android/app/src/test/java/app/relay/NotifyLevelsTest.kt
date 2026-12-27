@@ -306,7 +306,9 @@ class NotifyLevelsTest {
     }
 
     /** Android fits a picture whole into the notification: of a page twenty times as tall as wide a thin strip was left. Its upper part goes there now; a usual photo goes whole. */
+    /** And none may be so tall that Android has no room left for the line above it: on a coarse screen "Photo", or the words sent along, were gone. */
     @Test fun ofAVeryTallPictureTheUpperPartShows() {
+        val dp = app.resources.displayMetrics.density
         fun jpeg(w: Int, h: Int) = java.io.ByteArrayOutputStream().also { o -> Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { b -> Canvas(b).apply { drawColor(Color.BLUE); clipRect(0, 0, w, h / 10); drawColor(Color.RED) } }.compress(Bitmap.CompressFormat.JPEG, 90, o) }.toByteArray()
         fun arrive(guid: String, w: Int, h: Int): Bitmap {
             val m = Message(guid = guid, chat = b.id, sender = b.id, mine = false, at = e.now(), read = false); val before = shown(b.id)?.let { NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(it)!!.messages.last().dataUri }
@@ -319,10 +321,11 @@ class NotifyLevelsTest {
         val tall = arrive("page", 60, 1200)
         assertTrue("a shape that can be seen: ${tall.width} x ${tall.height}", tall.height <= tall.width * 3 / 2 && tall.width >= 30)
         assertTrue("its upper part", Color.red(tall.getPixel(tall.width / 2, tall.height / 2)) > 200)
-        val usual = arrive("photo", 360, 800); assertEquals("a usual photo goes whole", 360 to 800, usual.width to usual.height)
+        val usual = arrive("photo", 360, 800); assertEquals("a usual photo goes whole", 360 / 800f, usual.width / usual.height.toFloat(), 0.01f)
+        for ((name, p) in listOf("page" to tall, "photo" to usual, "large" to arrive("large", 1440, 1920))) assertTrue("$name leaves room for the words above it: ${p.height / dp} dp", p.height in (100 * dp).toInt()..(140 * dp).toInt() + 1)
         // Before the photo itself is here only its tiny preview is, and Android draws it dot for dot: a speck under the word "Photo".
         for ((name, w, h) in listOf(Triple("preview", 40, 30), Triple("strip", 5, 140), Triple("wide", 60, 12))) {
-            val p = arrive(name, w, h); assertTrue("$name can be seen: ${p.width} x ${p.height}", p.width >= 320 && p.height >= 240)
+            val p = arrive(name, w, h); assertTrue("$name can be seen: ${p.width / dp} x ${p.height / dp} dp", p.width >= 95 * dp && p.height >= 47 * dp && p.height <= 140 * dp + 1)
         }
     }
 
