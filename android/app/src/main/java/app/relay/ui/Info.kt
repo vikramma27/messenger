@@ -483,11 +483,13 @@ fun SafetyPage(who: String) {
         TopBar("Safety code", { nav.back() })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).safeBottom(), horizontalAlignment = Alignment.CenterHorizontally) {
             if (x.changedAt > 0) Say("The code with ${x.shown} has changed. This happens when they move to a new phone without a backup. It could also mean that somebody has put themselves in between.", Type.body, Modifier.clip(Shape.m).background(Ui.c.surface2).padding(16.dp), Ui.c.warn)
-            Say("Meet ${x.shown}, or read the digits to each other in a call. If both phones show the same, nobody can read along.", Type.body, Modifier.padding(vertical = 16.dp), Ui.c.text2, align = TextAlign.Center)
+            // Whether it was compared is seen before it is read: two loose ends, or one knot. It closes while one looks.
+            me?.let { m -> TwoThreads({ Avatar(m.id, m.name, m.picture, 64.dp) }, { Avatar(who, x.shown, x.avatar, 64.dp) }, dyeOf(m.id).solid, dyeOf(who).solid, x.verified && x.changedAt == 0L) }
+            Say("Meet ${x.shown}, or read the digits to each other in a call. If both phones show the same, nobody can read along.", Type.body, Modifier.padding(top = 4.dp, bottom = 16.dp), Ui.c.text2, align = TextAlign.Center)
             val code = s
             if (code == null && looked) Say("There is no code yet. It is made with the first message between you and ${x.shown}.", Type.body, Modifier.padding(vertical = 16.dp), align = TextAlign.Center)
             else if (code == null) Spinner() else {
-                Qr("safety:" + android.util.Base64.encodeToString(code.code, android.util.Base64.NO_WRAP or android.util.Base64.URL_SAFE), Modifier.size(220.dp), "Safety code for ${x.shown}")
+                Qr("safety:" + android.util.Base64.encodeToString(code.code, android.util.Base64.NO_WRAP or android.util.Base64.URL_SAFE), Modifier.size(if (emptyHigh(5_000.dp) < 440.dp) 180.dp else 220.dp), "Safety code for ${x.shown}")
                 BoxWithConstraints(Modifier.padding(vertical = 20.dp)) {
                     // As many groups in a row as stand there whole: a digit that slips into the next line is read out in the wrong place.
                     val look = Type.title.copy(fontFeatureSettings = "tnum"); val ruler = rememberTextMeasurer(); val groups = code.digits.chunked(5); val room = maxWidth
