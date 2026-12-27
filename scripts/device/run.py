@@ -9,7 +9,7 @@ size, _, dpi = os.environ.get('SIZE', '1080x2340/450').partition('/')
 sh(f"wm size {size}; wm density {dpi or 450}; cmd uimode night {'yes' if os.environ.get('DARK') == 'true' else 'no'}; svc power stayon true; settings put system accelerometer_rotation 0; settings put global hide_error_dialogs 1")
 if os.environ.get('STEPS', '').startswith('older:'): older.fetch(os.environ['STEPS'].split()[0].partition(':')[2])
 e2e.install()
-emu.calm()
+emu.calm(); emu.night()
 sh('setprop log.tag.unseen DEBUG') # both accounts lie on this one phone: the app that is not in front films all the same, which a real phone never does
 bad = []
 if os.environ.get('STEPS', '').startswith('trial:'): # measuring only: nobody signs up, nothing goes to the service

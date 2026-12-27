@@ -366,7 +366,7 @@ if __name__ == '__main__':
     def ready(n):
         sh(f"wm size {size}; wm density {dpi or 300}; cmd uimode night {'yes' if os.environ.get('DARK') == 'true' else 'no'}; svc power stayon true; settings put system accelerometer_rotation 0; settings put global hide_error_dialogs 1; settings put global window_animation_scale 0; settings put global transition_animation_scale 0")
         print(emu.adb('install', '-r', '-t', OLD if OLD and n == 2 else e2e.REL, t=300).splitlines()[-1], 'older' if OLD and n == 2 else '')
-    both(ready); both(lambda n: emu.calm(180))
+    both(ready); both(lambda n: emu.calm(180)); both(lambda n: emu.night())
     if step('join', join) and step('connect', connect):
         for n in os.environ.get('STEPS', '').partition(':')[2].split(','):
             if n in ('join', 'connect', 'quiet') or n.startswith('older'): continue # done already; once more would throw the account of the first phone away

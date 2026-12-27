@@ -168,6 +168,13 @@ def fallen():
     if not find('System UI has stopped'): return False
     print('   System UI has stopped', flush=True); strangers(); shot(f'system-ui-{int(time.time()) % 100000}'); tap('Close app'); time.sleep(5); return True
 def crashes(pkg='app.relay'): return [l for l in adb('logcat', '-d', '-b', 'crash').splitlines() if l.strip()][-40:]
+def night():
+    """Day or night as the visit was asked for ([DARK]), and looked at whether the phone took it: a busy one once stayed at day for a whole visit."""
+    want = 'yes' if os.environ.get('DARK') == 'true' else 'no'
+    for _ in range(6):
+        if want in sh('cmd uimode night', ok=False).lower(): return
+        sh(f'cmd uimode night {want}', ok=False); time.sleep(2)
+    print('the phone does not take night:', want, flush=True)
 def calm(most=240):
     """A phone that has just started is busy with itself for minutes. What is measured before that says nothing about the app."""
     end = time.time() + most; quiet = 0

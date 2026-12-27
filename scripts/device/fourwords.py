@@ -83,6 +83,7 @@ def go(): at(KEYS['Send the guess'])
 def send():
     """The guess leaves the row; when it stays, the touch is sent once more."""
     w = typing(look()[0]); go(); time.sleep(.6)
+    if len(w) == 5 and any('here already' in x for x in words()): print('somebody was quicker with', w, flush=True); letters_away(5); return
     if len(w) == 5 and typing(look()[0]) == w: print('touch not delivered: Send the guess', flush=True); go(); time.sleep(.6); assert typing(look()[0]) != w, 'Send the guess: touched twice, without effect'
 def choose(p, k=0, seen=None):
     """The word that is looked for, and what this person guesses. None: a word is done and the next has not begun, or all of it is over."""
