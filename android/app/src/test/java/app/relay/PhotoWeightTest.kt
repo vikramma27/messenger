@@ -182,15 +182,14 @@ class PhotoWeightTest {
     /** Android looks for apps letter by letter: one that asks for "image/webp" would not be offered for "image/WebP". */
     @Test fun outsideTheAppAPhotoHasTheTypeAllOthersWrite() {
         val f = goes(keep("scene.jpg", scene(400, 300))).first
-        while (shadowOf(app).nextStartedActivity != null) { }
         ShareProvider.send(app, listOf(Triple("photo", f.mime) { e.media.open(f) }))
-        @Suppress("DEPRECATION") val sent = shadowOf(app).nextStartedActivity!!.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!
+        val sent = app.graph.passing.value!!.what
         assertEquals("shared", "image/webp", sent.type)
         @Suppress("DEPRECATION") val u = sent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)!!
         assertEquals("asked of the file itself", "image/webp", app.contentResolver.getType(u))
         ShareProvider.view(app, "photo", f.mime) { e.media.open(f) }
-        @Suppress("DEPRECATION") val seen = shadowOf(app).nextStartedActivity!!.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!
-        assertEquals("opened with another app", "image/webp", seen.type)
+        val seen = app.graph.passing.value!!.what
+        assertEquals("opened with another app", "image/webp", seen.type); app.graph.passing.value = null
     }
 
     @Test fun whatIsNothingInAPictureIsWhite() {
