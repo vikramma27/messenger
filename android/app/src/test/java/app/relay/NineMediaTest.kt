@@ -372,7 +372,10 @@ class NineMediaTest {
     }
     private fun reelLooks() {
         val r = call(240); val graph = app.graph as BenchGraph; go(Page.Recorded(r.id)); rule.holds("it is open") { graph.tape.listen.now.value?.r?.id == r.id }
-        val p = graph.tape.listen.now.value!!.play as ReelPlayback; rule.runOnUiThread { p.long(r.millis); p.to(105_000) }; rule.waitForIdle(); look("reel"); box("The picture of the call")
+        val p = graph.tape.listen.now.value!!.play as ReelPlayback; rule.runOnUiThread { p.long(r.millis); p.to(105_000) }; rule.waitForIdle(); look("reel"); val film = box("The picture of the call")
+        // In the lowest line of the film stand the names of the people: neither the thread nor a face lies over it.
+        val shot = android.graphics.BitmapFactory.decodeFile("build/shots/nine-reel$size-light.png"); val near = minOf(film.width, film.height) / 22 / 3
+        for (x in 1..19) for (y in listOf(near, 3 * near)) { val c = shot.getPixel((film.left + film.width * x / 20).toInt(), (film.bottom - y).toInt()); assertTrue("something lies over the names at $x of 20$size: ${Integer.toHexString(c)}", android.graphics.Color.red(c) < 60) }
         val keys = rule.see("Play").fetchSemanticsNode().boundsInRoot; assertTrue("the keys are in sight without scrolling$size: $keys of $high", keys.bottom <= high - 12 * dp)
         if (!size.endsWith("large")) for (s in listOf("2\u00d7", "Skip silence")) { val b = box(s); assertTrue("\"$s\" is in sight as well$size: $b of $high", b.bottom <= high - 4 * dp) }
     }
