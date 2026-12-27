@@ -1196,9 +1196,9 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         c.seats.find { it.who == x.from }?.let { it.device = x.device; it.can = s.can }
         s.table?.let { t -> c.table = TableAsk(t.room, t.secret, t.game, c.seats.find { it.who == x.from }?.name ?: "Somebody", false, s.sdp == "seated") }
         val old = now.value?.takeIf { it.stage != Stage.OVER }
-        if (e.now() - x.at > RING) return if (known) Unit else record(c, CallEnd.MISSED, true)
+        if (e.now() - x.at > RING - EARLY) return if (known) Unit else record(c, CallEnd.MISSED, true)
         if (old != null) {
-            if (old.id == c.id) { if (old.stage == Stage.ASKING) old.seats.find { it.who == x.from }?.device = x.device; return } // rung again, perhaps from their other phone: its end counts now
+            if (old.id == c.id) { if (old.stage == Stage.ASKING) { old.seats.find { it.who == x.from }?.device = x.device; dusk(old, x) }; return } // rung again, perhaps from their other phone: its end counts now
             if (old.stage == Stage.CALLING && !group && old.chat == chat) { // both call each other at the same moment
                 if (me.id < x.from) return
                 val camera = old.camera
@@ -1217,10 +1217,16 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         c.unseen = outside.hidden
         now.value = c
         outside.incoming(c)
-        alarm?.cancel()
-        // Rung softly, the caller hears "busy" before it would give up by itself.
-        alarm = scope.launch { delay(if (c.soft) RING - 5_000 else RING + 5_000); if (c.stage == Stage.ASKING) { if (c.soft) express(x, "busy"); end(c, CallEnd.MISSED, "") } }
+        dusk(c, x)
         express(x, "ringing")
+    }
+
+    /** How long a call that came at [at] may still ring here: it ends before its caller gives up, so that whoever can still touch "Answer" really is in the call. */
+    private fun left(at: Long) = (RING - EARLY - (e.now() - at)).coerceIn(1_000, RING - EARLY)
+    /** Nobody answers: the call stops ringing here. Rung softly, the caller hears "busy" before it would give up by itself. */
+    private fun dusk(c: Call, x: Event.Call) {
+        alarm?.cancel()
+        alarm = scope.launch { delay(left(x.at)); if (c.stage == Stage.ASKING) { if (c.soft) express(x, "busy"); end(c, CallEnd.MISSED, "") } }
     }
 
     /** A second call while one runs: it rings softly inside; "busy" only when it is declined or not answered. */
@@ -1230,7 +1236,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         outside.waiting(c)
         express(x, "ringing")
         waitAlarm = scope.launch {
-            delay(RING - 5_000) // before the caller gives up, so that it hears "busy"
+            delay(left(x.at)) // before the caller gives up, so that it hears "busy"
             if (waiting.value !== c) return@launch
             waitAlarm = null // stopWaiting would cancel this very job before "busy" is out
             stopWaiting()
@@ -1523,7 +1529,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
             stopWaiting()
             now.value = w
             outside.incoming(w)
-            alarm = scope.launch { delay(RING - 5_000); if (w.stage == Stage.ASKING) { send(w, listOf(w.caller), signal(w, "busy")); end(w, CallEnd.MISSED, "") } }
+            alarm = scope.launch { delay(left(w.startedAt)); if (w.stage == Stage.ASKING) { send(w, listOf(w.caller), signal(w, "busy")); end(w, CallEnd.MISSED, "") } }
             return
         }
         scope.launch { delay(if (note.isEmpty()) 700 else 12_000); if (now.value === c && !c.stays) gone() }
@@ -1538,6 +1544,8 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
 
     companion object {
         const val RING = 45_000L
+        /** So much earlier than its caller gives up, a phone stops ringing. */
+        private const val EARLY = 5_000L
         /** So long "not muted" has to stand before anybody is heard by it. */
         const val LIFT = 600L
         /** So long a word that must arrive is said again; a phone that changes its network has the new one long before. */
