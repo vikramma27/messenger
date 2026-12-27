@@ -552,7 +552,12 @@ fun SafetyPage(who: String) {
     val p by remember { a.dao.contactFlow(who) }.collectAsStateWithLifecycle(null)
     val me by a.engine.me.collectAsStateWithLifecycle()
     var looked by remember { mutableStateOf(false) }
-    val s by produceState<app.relay.core.Crypto.Safety?>(null, p?.changedAt) { value = runCatching { a.engine.safety(who) }.getOrNull(); looked = true }
+    // Only one that ran to its end has looked: a try that was called off, because the person came in meanwhile, must not say that there is no code.
+    val s by produceState<app.relay.core.Crypto.Safety?>(null, p == null, p?.changedAt) {
+        if (p == null) return@produceState
+        value = try { a.engine.safety(who) } catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (_: Exception) { null }
+        looked = true
+    }
     var scan by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf<String?>(null) }
     val x = p ?: return

@@ -205,7 +205,7 @@ private fun PhoneRibbon(go: Long) {
     val ink = Ui.c.ink; val rest = Ui.c.text3; val soft = Ui.c.lineStrong; val bg = Ui.c.surface; val stay = (files - go).coerceAtLeast(0)
     // The free part has no end on most phones: it is shown shorter than it is, and its number is said.
     Ribbon(listOf(rest to (files - goes.toLong()).coerceAtLeast(0), ink to goes.toLong()), minOf(free, files).coerceAtLeast(1))
-    FlowRow(Modifier.padding(horizontal = 24.dp).semantics(mergeDescendants = true) { }, Arrangement.spacedBy(18.dp)) {
+    FlowRow(Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp).semantics(mergeDescendants = true) { }, Arrangement.spacedBy(18.dp)) {
         @Composable fun one(words: String, mark: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit) = Row(Modifier.heightIn(min = 26.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { Canvas(Modifier.size(12.dp)) { mark() }; Say(words, Type.bodySmall) }
         one("Stays ${size(c, stay)}") { knot(center, rest, bg, 5.dp.toPx(), ring = 0f) }
         one(if (go > 0) "Goes ${size(c, go)}" else "Nothing goes") { knot(center, ink, bg, 5.dp.toPx(), open = go == 0L, ring = 1.8.dp.toPx()) }

@@ -381,7 +381,7 @@ private fun Tied(x: LaterItem, soon: String?, name: String, onNow: () -> Unit, o
             Menu(listOf(MenuItem("Change the words", R.drawable.ic_edit) { onMore("text") }, MenuItem("Open the chat", R.drawable.ic_chat_bubble) { onMore("chat") }, MenuItem("Delete", R.drawable.ic_delete, true) { onMore("drop") }))
         }
         Say(waits(x), Type.body, Modifier.padding(end = 8.dp).fillMaxWidth().dashed(Ui.c.lineStrong, 16.dp).padding(horizontal = 14.dp, vertical = 10.dp), lines = 6)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Button("Send now", kind = Btn.TONAL, small = true, onClick = onNow); Button("Change time", kind = Btn.TONAL, small = true, onClick = onTime) }
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { Button("Send now", kind = Btn.TONAL, small = true, onClick = onNow); Button("Change time", kind = Btn.TONAL, small = true, onClick = onTime) }
     }
 }
 

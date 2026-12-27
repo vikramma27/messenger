@@ -17,9 +17,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onLast
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
@@ -112,7 +112,7 @@ class NineOwnTest {
     private fun small(name: String, vararg says: String) { night(true); says.forEach { rule.see(it) }; rule.shot("nine-$name-small"); sound(name); night(false) }
     /** What one has to press is on the screen without scrolling, and all of it. */
     private fun inSight(words: String) {
-        val n = rule.onAllNodes(hasText(words, substring = true) or hasContentDescription(words)).onLast().fetchSemanticsNode(); val page = rule.onRoot().fetchSemanticsNode().size
+        val n = rule.onAllNodes(hasText(words, substring = true) or hasContentDescription(words)).onLast().fetchSemanticsNode(); val page = rule.onAllNodes(isRoot()).onLast().fetchSemanticsNode().size // a sheet has a window of its own
         assertTrue("$words: ${n.boundsInRoot} of ${n.size} on $page", n.boundsInRoot.height >= n.size.height - 1 && n.boundsInRoot.bottom <= page.height)
     }
     /** What the app says for a moment at the foot has gone: it would lie over the page in the picture. */
@@ -127,7 +127,7 @@ class NineOwnTest {
     private fun connection(name: String, tiny: Boolean) {
         begin(friend = true); go(Page.Settings("delivery")); rule.see("Connected")
         if (tiny) { small("connection-on"); inSight("Test the connection") } else { both("connection-on", "This phone is connected to the service."); rule.tap("Test the connection"); rule.see(" ms"); rule.shot("nine-connection-tested") }
-        rule.work { e.wanted.value = false; until("off") { e.online.value == Online.OFF } }
+        relay.down(); rule.work { e.wanted.value = false; until("off") { e.online.value == Online.OFF } } // the service itself is gone, or they would leave another way
         rule.work { repeat(2) { e.chats.send(other!!.id, "Lamp oil $it") } }; rule.see("Not connected")
         if (tiny) small("connection-off") else both("connection-off", "2 messages wait at this end.")
         rule.runOnUiThread { e.online.value = Online.CONNECTING }; rule.see("Connecting"); rule.shot("nine-connection-$name-looks")
@@ -338,7 +338,7 @@ class NineOwnTest {
         moving()
         go(Page.Settings("delivery")); rests("connection")
         rule.onAllNodes(hasText("Test the connection", substring = true)).onLast().performClick(); for (i in 1..4) { pass(120); look("connection-$i") }; waits("an answer") { " ms" in rule.words() }; rests("connection-tested")
-        go(Page.MessageInfo(m)); rests("details"); go(Page.Safety(b.id)); rests("safety"); go(Page.You); rests("you"); go(Page.Backup); rests("backup"); go(Page.Devices); waits("the devices") { "This phone" in rule.words() }; rests("devices")
+        go(Page.MessageInfo(m)); rests("details"); go(Page.Safety(b.id)); waits("the code") { "Scan their code" in rule.words() }; rests("safety"); go(Page.You); rests("you"); go(Page.Backup); rests("backup"); go(Page.Devices); waits("the devices") { "This phone" in rule.words() }; rests("devices")
         // Two devices are linked: their threads are tied into one knot, over this page.
         rule.runOnUiThread { nav.met = Met(me, "check", "Local User", "Galaxy Tab S9") }; for (t in listOf(300, 400, 300)) { pass(t.toLong()); look("linked-$t-${rule.mainClock.currentTime % 100_000}") }
         // One that waited goes out while one looks.
