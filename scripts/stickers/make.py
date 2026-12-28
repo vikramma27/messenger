@@ -92,6 +92,9 @@ def main():
     import cast
     low = [s.id for s in all_ if s.high and s.high < cast.LEAST]
     assert not low, f"letters too small to read in a chat: {low}"
+    moves = lambda n: isinstance(n, draw.G) and (any(isinstance(v, (list, tuple)) for v in n.move.values()) or any(map(moves, n.kids))) or bool(getattr(n, "morph", None))
+    rest = [s.id for s in all_ if not moves(s.root)]
+    assert not rest, f"these stand still: {rest}"
     if x.sheet:
         for n, t in enumerate(x.times.split(",")):
             sheet(pick, x.cols, x.side, x.sheet if n == 0 else x.sheet.replace(".png", f"-{n}.png"), float(t), x.on)

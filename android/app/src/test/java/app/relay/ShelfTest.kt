@@ -140,6 +140,14 @@ class ShelfTest {
         assertEquals("image/webp", f.mime); assertEquals(256, f.width)
     }
 
+    @Test fun ofFiveHundredOnlyThoseThatAreSeenAreThere() {
+        val one = still(1); val f = rule.work { e.media.prepare(FileKind.STICKER, "image/webp", width = 200, height = 200) { it.write(one) } }
+        rule.work { e.tx { for (i in 0 until 500) add(f.copy(message = app.relay.core.SHELF, name = "many-$i", state = FileState.READY)) } }
+        val began = System.nanoTime(); shelf(); val took = (System.nanoTime() - began) / 1_000_000; println("SHELF OF 500: open after $took ms"); assertTrue("$took ms", took < 15_000)
+        lot("My own"); val there = rule.onAllNodes(hasContentDescription("Sticker")).fetchSemanticsNodes(false).size; println("SHELF OF 500: $there of them there"); assertTrue("$there", there in 3..60)
+        to("Laughing"); rule.see("Laughing")
+    }
+
     @Test fun theRowOfSignsFollowsTheFinger() {
         shelf(); val row = rule.onNode(SIGNS); fun at() = row.fetchSemanticsNode().config[SemanticsProperties.HorizontalScrollAxisRange].value()
         assertEquals(0f, at()); repeat(8) { row.performTouchInput { swipe(centerRight.copy(x = right - 20f), centerLeft.copy(x = left + 20f), 400) }; rule.waitForIdle() }

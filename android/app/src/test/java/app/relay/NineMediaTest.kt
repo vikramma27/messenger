@@ -321,7 +321,7 @@ class NineMediaTest {
     }
     private fun stickerLooks() {
         rule.work { for (i in 0 until 6) e.chats.keepSticker(e.media.prepare(FileKind.STICKER, "image/png", width = if (i == 2) 300 else 240, height = if (i == 2) 160 else 240) { it.write(sticker(i)) }) }
-        rule.runOnUiThread { nav.talk(contact.id) }; rule.see("Message"); rule.tap("Attach"); rule.tap("Sticker"); rule.holds("the stickers") { rule.onAllNodes(hasContentDescription("Sticker")).fetchSemanticsNodes(false).size >= 5 }; Thread.sleep(400); look("stickers", "Draw one")
+        rule.runOnUiThread { nav.talk(contact.id) }; rule.see("Message"); rule.tap("Attach"); rule.tap("Sticker"); rule.holds("the stickers") { rule.onAllNodes(hasContentDescription("Sticker")).fetchSemanticsNodes(false).isNotEmpty() }; Thread.sleep(400); look("stickers", "Draw one") // the first row of them on a small page; more lie below
     }
     @Test @Config(qualifiers = USUAL) fun stickersLieOnLinen() = stickerLooks()
     @Test @Config(qualifiers = SMALL) fun stickersLieOnLinenSmall() = stickerLooks()
