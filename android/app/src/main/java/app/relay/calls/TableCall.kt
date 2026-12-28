@@ -57,6 +57,8 @@ import app.relay.Graph
 import app.relay.R
 import app.relay.core.Bond
 import app.relay.core.ChatKind
+import app.relay.core.Refused
+import app.relay.core.Room as Table
 import app.relay.games.LocalCallStrip
 import app.relay.games.LocalSeatVideo
 import app.relay.games.LocalCallRoom
@@ -98,12 +100,51 @@ internal suspend fun Graph.setTable(kind: String): String {
     return tables.open(kind) { t -> calls.offerTable(t.id, t.secret, t.kind) }.id
 }
 
+/**
+ * The table a call has something to say of, and whether this person sits there. A game that runs and was seen in this call: the way back to it.
+ * Somebody of the call who waits at a table where this person has a seat, before a round or with the wish for another one: a question. A game that
+ * is over, or a table nobody is at: nothing. It goes by what the service says of the tables ([all]) and by which page is in front, so that it does
+ * not matter how anybody left a table, nor whether a word of the call was lost.
+ */
+internal fun tableOf(c: Call, all: Map<String, Table>): Pair<TableAsk?, Boolean> {
+    val t = c.table
+    val open = openAsk(c) != null
+    val stays = t to (t != null && c.sat == t.room)
+    fun Table.others() = seats.orEmpty().let { s -> s.indices.filter { i -> i != you && !s[i].bot && !s[i].left && c.seats.any { it.who == s[i].account && it.place != Place.GONE } } }
+    fun seat(r: Table) = TableAsk(r.id, r.secret, r.kind, "", r.you == r.host, false).let { n -> if (t != null && !open && t.room == n.room && (t.mine || !n.mine)) t else n } to true
+    // At a table with somebody of the call: that is the table of this call, also when it was found another way.
+    c.atTable?.let { at -> return all[at]?.takeIf { it.you >= 0 && !open && it.others().isNotEmpty() }?.let(::seat) ?: stays }
+    if (t != null) {
+        val r = all[t.room]
+        if (open && !t.waits && (r == null || r.status == "lobby")) return stays // asked in the call, and not answered yet
+        if (!open && t.mine && c.sat != t.room) return stays // set this very moment: its page is on the way
+    }
+    fun question(r: Table): TableAsk? {
+        if (r.you < 0 || r.id in c.refused || r.kind !in CALL_GAMES || r.status == "playing" || r.status == "lobby" && r.you == r.host) return null
+        val there = r.others().filter { it in r.here && (r.status == "lobby" || r.seats!![it].again) }
+        val who = r.seats?.getOrNull(there.find { it == r.host } ?: there.firstOrNull() ?: return null)?.account ?: return null
+        if (open && t!!.waits && t.room == r.id && t.from == who && t.again == (r.status == "done")) return t
+        return TableAsk(r.id, r.secret, r.kind, c.seats.find { it.who == who }?.name ?: "Somebody", false, false, who, true, r.status == "done")
+    }
+    fun leads(r: Table) = r.you >= 0 && (r.id in c.been || !open && t?.room == r.id) && r.others().let { o -> o.isNotEmpty() && (r.status == "playing" || r.status == "lobby" && r.you == r.host && o.any { it in r.here }) }
+    val mine = all.values.sortedBy { it.id != t?.room } // the one that is shown now keeps its place
+    mine.firstNotNullOfOrNull(::question)?.let { return it to false }
+    return mine.find(::leads)?.let(::seat) ?: (null to false)
+}
+
+/** "Join": sits down at the table one was asked to. The one who may begin another round begins it with that, for it was wished for. */
+internal suspend fun Graph.comeTo(t: TableAsk) {
+    try { tables.join(t.room, t.secret) } catch (x: Refused) { calls.askGone(t.room); throw x }
+    val r = tables.rooms.value[t.room]
+    if (t.again && r != null && r.status == "done" && r.you == r.host) runCatching { tables.op(t.room, "rematch") }
+}
+
 /** What opens the table [room] to somebody who was asked to it in the call and does not sit there yet; empty for everybody else. */
 internal fun Graph.tableSecret(room: String): String = calls.now.value?.table?.takeIf { !it.mine && it.room == room && room !in tables.rooms.value }?.secret.orEmpty()
 
 /** "Join" on the line of the call, on whatever page: sits down at the table and goes there, not by way of the page of the call. Null, or why it cannot. */
 internal suspend fun Graph.joinTable(context: Context, t: TableAsk): String? {
-    try { tables.join(t.room, t.secret) } catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (_: Exception) { return "The table is no longer open" }
+    try { comeTo(t) } catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (_: Exception) { return "The table is no longer open" }
     openTable(context, t.room)
     return null
 }
@@ -152,6 +193,11 @@ internal suspend fun Graph.startWhenAllSit(room: String): Boolean {
  * app in front the page sleeps, and those who have sat down would wait in vain for the one who asked them.
  */
 internal fun Graph.startTables() = scope.launch {
+    launch {
+        calls.now.collectLatest { c ->
+            if (c != null) combine(snapshotFlow { listOf(c.stage, c.atTable, c.table, c.sat, c.been, c.refused, c.seats.map { it.who to it.place }) }, tables.rooms) { _, all -> all }.collect { calls.look(it) }
+        }
+    }
     calls.now.collectLatest { c ->
         if (c != null) combine(snapshotFlow { listOf(c.stage, c.others.size, c.expected, c.table?.room) }, tables.rooms) { call, all -> c.table?.takeIf { it.mine }?.let { all[it.room] }?.let { Triple(it.id, it.rev, call) } }
             .distinctUntilChanged().conflate().collect { t -> if (t != null) for (n in 1..5) { if (startWhenAllSit(t.first)) break; delay(2_000) } }

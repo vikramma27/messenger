@@ -213,6 +213,45 @@ def begin():
     _left('Homeward'); on(2); e2e.home(A); on(1); _began('Rosewood', line)
     def note(kind): time.sleep(1); sh('cmd statusbar expand-notifications'); time.sleep(2); return _middle('Join')
     _left('Rosewood'); on(2); e2e.home(A); sh('input keyevent 3'); on(1); _began('Shades', note)
+def _drops():
+    """Beadfall, played to its end: each phone drops on a thread of its own until four hang there."""
+    for _ in range(24):
+        for n in (1, 2):
+            on(n)
+            if find('Play again', exact=True) or find('Ask for another round', exact=True): time.sleep(4); return
+            if find('Your turn', exact=True): b = see(f'Thread {n + 1}')[3]; sh(f'input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}'); time.sleep(2.2)
+    pair('FAIL-drops'); raise AssertionError(f'the game does not end: {words()}')
+def _incall(n, what):
+    """The page of the call on phone [n] shows nothing of a table, and its More offers a new game and no way back."""
+    on(n); end = time.time() + 20
+    while not _calling() and time.time() < end: time.sleep(.5)
+    assert _calling(), f'{what}: the page of the call is not in front on phone {n}'
+    time.sleep(3); w = words(); assert not any('Back to the' in x or 'At the table' in x for x in w), f'{what}, phone {n}: {w}'
+def _offers(n, name):
+    for again in range(5):
+        _press(n, 'More'); time.sleep(1.4)
+        if find('Play a game together'): break
+    w = words(); shot(name); assert find('Play a game together') and not any('Back to the' in x for x in w), f'phone {n}: {w}'
+def again():
+    """The owner's way: a game from More, played, "Play again", played, both leave its page. The call shows nothing of it any more, and a new game of another kind is made, by the other one."""
+    on(1); knob('More', 'Play a game together'); tap('Play a game together'); time.sleep(1.2)
+    for _ in range(5):
+        if find('Beadfall', exact=True): break
+        emu.swipe(360, 1300, 360, 800, 300); time.sleep(.8)
+    tap('Beadfall', exact=True); on(2); see('Join', 40, True); tap('Join', exact=True); time.sleep(14); pair('again-1-begun')
+    on(1); see('Thread 2', 30); _drops(); pair('again-2-over')
+    on(1); tap('Play again', exact=True); time.sleep(9); pair('again-3-second-round'); see('Thread 2', 30); _drops(); pair('again-4-over-again')
+    on(1); tap('Back', exact=True); on(2); back(); time.sleep(3)
+    for n in (1, 2): _incall(n, 'both left the table')
+    pair('again-5-in-the-call')
+    _offers(1, 'again-6-more-1'); on(1); back(); time.sleep(1); _offers(2, 'again-6-more-2')
+    on(2); tap('Play a game together'); time.sleep(1.2); shot('again-7-games')
+    for _ in range(5):
+        if find('Hemline', exact=True): break
+        emu.swipe(360, 1300, 360, 800, 300); time.sleep(.8)
+    tap('Hemline', exact=True); on(1); see('Join', 40, True); pair('again-8-asked'); tap('Join', exact=True); time.sleep(14); pair('again-9-new-game')
+    for n in (1, 2): on(n); w = ' | '.join(words()); print('   phone', n, w[:300], flush=True); assert 'Hemline' in w and 'Join' not in w.split(' | '), f'phone {n}: {w}'
+    faces('at the new game')
 def play():
     for i in range(6):
         for n in (1, 2):

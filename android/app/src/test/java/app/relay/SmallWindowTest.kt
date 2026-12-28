@@ -10,7 +10,6 @@ import app.relay.calls.CallActivity
 import app.relay.calls.Place
 import app.relay.calls.Seat
 import app.relay.calls.Stage
-import app.relay.calls.TableAsk
 import app.relay.core.Phone
 import app.relay.core.Relay
 import app.relay.core.befriend
@@ -93,10 +92,10 @@ class SmallWindowTest {
     @Test fun theCallStaysInSightUntilTheTableCoversIt() {
         val c = talk(video = true)
         until("at the table") { c.atTable == room }
+        rule.work { other.e.net().joinRoom(room, app.graph.tables.rooms.value.getValue(room).secret); app.graph.tables.load(room); app.graph.tables.begin(room, together = false) } // a game runs: there is a way back to it
         val ctl = Robolectric.buildActivity(CallActivity::class.java).setup()
         val page = ctl.get()
         until("the call page is in front") { c.atTable == null }
-        rule.runOnUiThread { c.table = TableAsk(room, "", "beads", "", mine = true, seated = false) }
         rule.tap("Back to the table")
         until("on the way") { c.atTable == room }
         assertFalse("the table is not there yet", page.isFinishing)

@@ -209,6 +209,10 @@ class Call(val id: String, val chat: String, val group: Boolean, val mine: Boole
     var atTable by mutableStateOf<String?>(null)
     /** The table this phone sat down at when it was asked: that ask is answered, even while the call page is in front again. */
     var sat by mutableStateOf<String?>(null)
+    /** The tables this phone has been at during this call. */
+    internal var been by mutableStateOf<Set<String>>(emptySet())
+    /** The tables this person does not want to come to: nobody's waiting there is asked about again. */
+    internal var refused by mutableStateOf<Set<String>>(emptySet())
     /** The longer side, in pixels, of the largest picture the table shows now; 0 while nothing is measured. */
     internal var fit = 0
     internal var saving = false
@@ -227,7 +231,8 @@ class Call(val id: String, val chat: String, val group: Boolean, val mine: Boole
 
 /** A table set up from a call. [seated]: the call was started from a table where the people already sit. */
 @Immutable
-class TableAsk(val room: String, val secret: String, val kind: String, val by: String, val mine: Boolean, val seated: Boolean, /** Who asked; empty for one's own. */ val from: String = "")
+class TableAsk(val room: String, val secret: String, val kind: String, val by: String, val mine: Boolean, val seated: Boolean, /** Who asked; empty for one's own. */ val from: String = "",
+    /** Not asked by a word in the call: somebody is at the table and waits, see [tableOf]. */ val waits: Boolean = false, /** They played there, and wish for another round. */ val again: Boolean = false)
 
 /** A call that goes on in a group without this phone: it can be joined. */
 @Immutable
@@ -990,13 +995,37 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
     fun notNow() {
         val c = now.value ?: return
         val t = c.table?.takeIf { !it.mine } ?: return
+        c.refused += t.room
         asked(c, null)
-        scope.launch { send(c, if (t.from.isEmpty()) c.others.map { it.who } else listOf(t.from), signal(c, "table-no", sdp = t.room)) }
+        scope.launch {
+            send(c, if (t.from.isEmpty()) c.others.map { it.who } else listOf(t.from), signal(c, "table-no", sdp = t.room))
+            // A seat from the last round is given back: else they would wait for somebody who does not come.
+            if (t.waits) runCatching { graph.tables.leave(t.room) }
+        }
+    }
+
+    /** The table one was asked to is not there any more: neither is the question. */
+    fun askGone(room: String) { now.value?.let { c -> if (c.table?.let { it.room == room && !it.mine } == true) asked(c, null) } }
+
+    /** What the service says of the tables has changed, or who is where: the call shows of them what is still true ([tableOf]). */
+    internal fun look(all: Map<String, app.relay.core.Room>) {
+        val c = now.value?.takeIf { it.stage != Stage.OVER && it.stage != Stage.ASKING } ?: return
+        val was = c.table
+        val (t, sits) = tableOf(c, all)
+        if (was === t) return
+        if (sits) c.sat = t?.room else if (t == null || c.sat == t.room) c.sat = null
+        asked(c, t)
+        if (was != null && was.mine && was.room != t?.room) {
+            c.answers = emptyMap()
+            scope.launch { send(c, c.others.map { it.who }, signal(c, "table-gone", sdp = was.room)) }
+        }
     }
 
     /** This person has left the table [room] for good: no line and no button of the call leads there any more, and the next ask, mine or another's, finds its place free. */
     fun tableLeft(room: String) {
-        val c = now.value?.takeIf { it.table?.room == room } ?: return
+        val c = now.value ?: return
+        c.been -= room
+        if (c.table?.room != room) return
         val back = c.table?.mine == true && c.answers.values.none { it } // nobody came: the others are not asked any more
         asked(c, null); c.answers = emptyMap(); c.sat = null
         if (back && c.stage != Stage.OVER) scope.launch { send(c, c.others.map { it.who }, signal(c, "table-gone", sdp = room)) }
@@ -1013,13 +1042,13 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         c.atTable = room
         if (c.stage == Stage.OVER) return
         val t = c.table
-        if (t != null && !t.mine && room == t.room) c.sat = room
+        if (room != null) { c.sat = room; c.been += room; c.refused -= room }
         scope.launch {
             send(c, c.others.map { it.who }, signal(c, "small", sdp = if (room != null) smallWords(c) else ""))
             // the one who asked hears that this phone comes
             if (t != null && !t.mine && room == t.room) { outside.asked(c, null); send(c, if (t.from.isEmpty()) c.others.map { it.who } else listOf(t.from), signal(c, "table-yes", sdp = t.room)) }
             // the one who asked leaves the table before anybody came: the ask is taken back
-            if (t != null && t.mine && room == null && was == t.room && c.answers.values.none { it }) {
+            if (t != null && t.mine && room == null && was == t.room && c.answers.values.none { it } && graph.tables.rooms.value[was]?.status != "playing") {
                 c.table = null; c.answers = emptyMap()
                 send(c, c.others.map { it.who }, signal(c, "table-gone", sdp = t.room))
             }
@@ -1130,7 +1159,9 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
                 if (s.camera && !c.video && c.stage != Stage.ASKING) { c.video = true; route.prefer(true) }
             }
             "table" -> s.table?.let { t ->
-                val own = c.table?.takeIf { it.mine }
+                c.refused -= t.room
+                // one's own ask counts only while it is one: nobody has answered it, and nobody else sits there
+                val own = c.table?.takeIf { it.mine && c.answers.isEmpty() && graph.tables.rooms.value[it.room]?.let { r -> r.status == "lobby" && r.seats.orEmpty().count { s -> !s.bot && !s.left } < 2 } != false }
                 // two asks that cross: both phones keep the same one, the table with the smaller name
                 if (c.table?.room != t.room && (own == null || t.room < own.room)) { asked(c, TableAsk(t.room, t.secret, t.game, seat.name, false, s.sdp == "seated", seat.who)); c.answers = emptyMap() }
             }
@@ -1422,7 +1453,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
                     if (s.side != null) s.passed = true // until WebRTC says that it found a better way
                     passage?.changed(s.who)
                     // who came in later learns of the table and of the small pictures too
-                    c.table?.takeIf { it.mine }?.let { send(c, listOf(s.who), tableSignal(c, it)) }
+                    c.table?.takeIf { it.mine && graph.tables.rooms.value[it.room]?.status.let { x -> x == null || x == "lobby" } }?.let { send(c, listOf(s.who), tableSignal(c, it)) }
                     if (c.atTable != null) send(c, listOf(s.who), signal(c, "small", sdp = smallWords(c)))
                     if (c.offWifi || c.small) filmless(c, listOf(s))
                     if (c.taken && !c.camera) state(c, s) // they were promised a picture before this phone knew that there is none

@@ -91,7 +91,7 @@ class CallActivity : ComponentActivity() {
                         // A call started from a game table: once answered, this phone goes straight to its seat there.
                         val t = x.table
                         LaunchedEffect(t, x.stage) {
-                            if (t != null && t.seated && !t.mine && x.stage != Stage.ASKING && x.stage != Stage.OVER && runCatching { graph.tables.join(t.room, t.secret) }.isSuccess) toTable(t.room)
+                            if (t != null && t.seated && !t.mine && x.sat != t.room && x.stage != Stage.ASKING && x.stage != Stage.OVER && runCatching { graph.tables.join(t.room, t.secret) }.isSuccess) toTable(t.room)
                         }
                         CallScreen(x, small, false, ::answer, ::camera, ::shareScreen, ::toTable) { if (!shrink()) moveTaskToBack(true) }
                     }

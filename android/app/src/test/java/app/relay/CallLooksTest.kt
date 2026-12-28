@@ -208,6 +208,32 @@ class CallLooksTest {
         rule.shot("call-games-over-video")
     }
 
+    /** What More offers: always a new game; while a game runs the way back to it above that, for a guest as well. And the two questions of somebody who waits at a table. */
+    @Test fun moreOffersTheWayBackAndANewGame() {
+        for ((name, theme, scale) in listOf(Triple("light", Theme.LIGHT, 1f), Triple("dark", Theme.DARK, 1f), Triple("large", Theme.LIGHT, 1.6f))) {
+            val c = call()
+            show(theme, scale) { CallScreen(c, false, false, {}, {}) }
+            assertFalse("no game, no line", "Back to the table" in rule.words())
+            rule.tap("More"); rule.see("Play a game together"); assertFalse("$name: nothing to go back to: ${rule.words()}", "Back to the Beadfall table" in rule.words())
+            for (mine in listOf(true, false)) {
+                val g = call().also { it.table = TableAsk("room", "secret", "beads", "Host", mine, false, b.id); it.sat = "room" }
+                show(theme, scale) { CallScreen(g, false, false, {}, {}) }
+                rule.see("At the table: Beadfall"); rule.see("Back to the table")
+                rule.tap("More"); rule.see("Back to the Beadfall table"); rule.see("Play a game together"); rule.waitForIdle()
+                fun top(text: String) = rule.onAllNodes(hasText(text)).onFirst().fetchSemanticsNode().positionInRoot.y
+                assertTrue("the new game stands below", top("Back to the Beadfall table") < top("Play a game together"))
+                if (mine) rule.shot("call-more-game-runs-$name")
+            }
+            for (again in listOf(true, false)) {
+                val w = call().also { it.table = TableAsk("room", "secret", "beads", "Host", false, false, b.id, waits = true, again = again) }
+                show(theme, scale) { CallScreen(w, false, false, {}, {}) }
+                rule.see(if (again) "Host would like another round of Beadfall" else "Host waits at the table: Beadfall"); rule.see("Not now"); rule.see("Join")
+                rule.shot("call-asked-${if (again) "again" else "waits"}-$name")
+                rule.tap("More"); rule.see("Play a game together"); assertFalse("asked, not at the table", "Back to the Beadfall table" in rule.words())
+            }
+        }
+    }
+
     /** Seven games over the call: in the order of the Play page, each whole, also with large text on a small phone; what is below is reached with the finger. */
     private fun games(look: String) {
         for ((name, theme, scale) in listOf(Triple("light", Theme.LIGHT, 1f), Triple("dark", Theme.DARK, 1f), Triple("large", Theme.LIGHT, 2f))) {

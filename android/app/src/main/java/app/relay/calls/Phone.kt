@@ -226,7 +226,7 @@ class PhoneOutside internal constructor(private val graph: Graph, private val bo
             if (!e.settings.value.notify) return@launch
             val hide = e.settings.value.preview == Preview.NOTHING || secret(c)
             val join = graph.notifier.open("game/${t.room}") // the app sits down there itself: what opens the table is not given away with the notification
-            val b = graph.notifier.base(Notifier.GAMES, if (hide) "A game in your call" else "${t.by} wants to play ${gameName(t.kind)}", if (hide) "" else "In your call", shown = "A game in your call")
+            val b = graph.notifier.base(Notifier.GAMES, if (hide) "A game in your call" else tableWords(t), if (hide) "" else "In your call", shown = "A game in your call")
                 .setContentIntent(join).addAction(R.drawable.ic_casino, "Join", join).setCategory(NotificationCompat.CATEGORY_SOCIAL)
             if (c.table === t && c.stage != Stage.OVER) try { m.notify(TABLE, b.build()) } catch (_: SecurityException) { }
         }

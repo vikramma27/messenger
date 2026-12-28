@@ -77,6 +77,18 @@ What holds for the four words themselves is in `EDGES-FOURWORDS.md`; here is wha
 | Case | What happened before, or what holds | Closed by |
 |---|---|---|
 | "Join" on the page of the call | the list of chats, then the page of games, then the table coming in; now the table is there from the first picture on, and back leads to the page of games as before | `JoinTest.fromTheCallOverTheListOfChats`; `JoinTest.fromTheCallOverAChat` |
+| Played, "Play again" twice, then both leave the page of the table (back arrow, Android's back, Home and the call again) | the line "Back to the table" goes on both phones, More offers a new game; the other one can ask to another kind, and a third game comes after that | `TableGoesTest.afterTheLastRoundBothAreFreeForAnotherGame` |
+| The finished table is removed by the host, then by the guest | the call shows nothing of it on either phone | `TableGoesTest.removedByTheOneAndByTheOther` |
+| A game still runs while both are on the page of the call | the line stays as the way back; it goes by itself when the game is over | `TableGoesTest.aRunningGameKeepsTheWayBackUntilItIsOver` |
+| A new game is made in the call while another one still runs | the other one is asked; when the new one is over, the way back to the old one stands there again | `TableGoesTest.aNewGameWhileOneStillRuns` |
+| One stays at the finished table and wishes for another round, the other is back in the call | a question with "Not now" and "Join"; "Not now" gives the seat back, and it does not come again | `TableGoesTest.theWishForAnotherRoundIsAskedInTheCallAndRefused` |
+| The host begins another round while the guest is back in the call | the guest is asked, joins, and the round begins | `TableGoesTest.anotherRoundIsJoinedFromTheCall` |
+| Whoever wished for another round goes back to the call too | the question goes, nobody waits there | `TableGoesTest.aWishWhoseOwnerHasGoneIsNoQuestion` |
+| A table is opened from the call, and nobody is at it before the game began | nothing of it is left in the call | `TableGoesTest.aTableNobodyIsAtBeforeTheGameBegan` |
+| The game ends while one phone has no line, and the service is started anew | the line of the table goes with the next answer of the service | `TableGoesTest.theLineWasGoneWhenItEnded` |
+| The table is too old for the service, or removed there | nothing leads to it | `TableGoesTest.theTableIsNotAtTheServiceAnyMore` |
+| Three in a call: over, a wish, one refuses, a new game from the third | each phone by itself: gone, asked, gone, asked anew | `TableGoesTest.threeInACall` |
+| What More offers while a game runs, as host and as guest | the way back, and below it a new game; without a running game only the new game | `CallLooksTest.moreOffersTheWayBackAndANewGame` |
 | A second game in the same call after both left the first table | the call kept the first table: its page offered only the way back to a table that was gone, and the ask of the other person could be passed over; now the call forgets a table that is left for good | `CallTest.anotherGameInTheSameCall` |
 | "Contact is coming" on one's own picture when the game has begun | not said any more: they are there | `CallTest.theAskIsSeenEverywhereAndAnswered` |
 | From the call to its table on a slow phone | the page of the call was closed at once, and an empty sheet, then black, stood there until the table was drawn; now the call stays in sight until the table covers it | `SmallWindowTest.theCallStaysInSightUntilTheTableCoversIt` |
