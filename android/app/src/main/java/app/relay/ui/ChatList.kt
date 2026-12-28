@@ -158,6 +158,7 @@ fun ChatList() {
     val fresh = rememberHub() // the sheet of new things comes back with back from the page it opened
     var folder by rememberSaveable { mutableStateOf<Long?>(null) } // 0: a new one
     val access = rememberAccess()
+    val visits = rememberVisits()
     val list = rememberLazyListState()
     val open = all.orEmpty().filter { !it.chat.archived && !it.chat.locked }
     // A folder and "Later" are chosen on purpose: their archived chats show there too.
@@ -211,7 +212,7 @@ fun ChatList() {
                     if (archived > 0) item("archived") { Shelf(R.drawable.ic_archive, "Archived", archived) { nav.go(Page.Archive()) } }
                     items(shown, { it.chat.id }) { x ->
                         SwipeRow(Modifier.animateItem().leads("chat/${x.chat.id}"), R.drawable.ic_archive, "Archive", picked.isEmpty(), { archive(a, x, true) }) {
-                            ChatRow(x, x.chat.id in picked, waiting[x.chat.id] ?: 0, { picked = if (x.chat.id in picked) picked - x.chat.id else picked + x.chat.id }) {
+                            ChatRow(x, x.chat.id in picked, waiting[x.chat.id] ?: 0, { picked = if (x.chat.id in picked) picked - x.chat.id else picked + x.chat.id }, visit = visits[x.chat.id]) {
                                 if (picked.isEmpty()) nav.talk(x.chat.id) else picked = if (x.chat.id in picked) picked - x.chat.id else picked + x.chat.id
                             }
                         }
@@ -372,7 +373,7 @@ fun SwipeRow(modifier: Modifier, @DrawableRes icon: Int, label: String, enabled:
 
 /** One conversation. It hangs on a thread in its own colour while something in it waits for you; a chat you have read hangs on nothing. */
 @Composable
-fun ChatRow(x: ChatItem, picked: Boolean = false, waiting: Int = 0, onLong: (() -> Unit)? = null, /** The chat is put away: its thread is wound up. */ wound: Boolean = false, /** It is taken back: the thread unwinds. */ back: Boolean = false, onClick: () -> Unit) {
+fun ChatRow(x: ChatItem, picked: Boolean = false, waiting: Int = 0, onLong: (() -> Unit)? = null, /** The chat is put away: its thread is wound up. */ wound: Boolean = false, /** It is taken back: the thread unwinds. */ back: Boolean = false, /** A reaction that comes just now. */ visit: Visit? = null, onClick: () -> Unit) {
     val a = LocalActs.current
     val c = Ui.c
     val chat = x.chat
@@ -390,6 +391,7 @@ fun ChatRow(x: ChatItem, picked: Boolean = false, waiting: Int = 0, onLong: (() 
     LaunchedEffect(newest) { if (newest != null && newest != seen[0] && !still) pluck.go(); seen[0] = newest }
     val graph = LocalActs.current.graph
     val draft = remember(chat.id, chat.draft) { graph.going.without(chat.id, chat.draft) } // what was sent this moment is no draft
+    LaunchedEffect(visit) { if (visit != null && !still) pluck.go() }
     LaunchedEffect(writing.firstOrNull()?.heard) { if (typing && !still) pluck.go() } // the thread is plucked at each of their signals, in their rhythm
     val loose by androidx.compose.animation.core.animateFloatAsState(if (back) 1f else 0f, if (still) androidx.compose.animation.core.snap() else androidx.compose.animation.core.tween(300, easing = Film.glide), label = "unwound")
     Row(
@@ -417,6 +419,7 @@ fun ChatRow(x: ChatItem, picked: Boolean = false, waiting: Int = 0, onLong: (() 
             else if (chat.kind == ChatKind.DIRECT) StatusRing(chat.id, 52.dp) { Avatar(chat.id, x.shown, x.avatar, 52.dp, edge.shared(Travel.face(chat.id), Shape.full)) } // a ring while they have a status; a tap on it opens it
             else Avatar(chat.id, x.shown, x.avatar, 52.dp, edge.shared(Travel.face(chat.id), Shape.full), group = chat.kind == ChatKind.GROUP) // the face travels to the chat's bar
             if (picked) Box(Modifier.align(Alignment.BottomEnd).size(22.dp).clip(Shape.full).background(c.bg).padding(2.dp).clip(Shape.full).background(c.ink), Alignment.Center) { Glyph(R.drawable.ic_check, size = 13.dp, tint = c.onInk, label = "Selected") }
+            else if (visit != null) VisitSign(visit, dye.solid, Modifier.align(Alignment.BottomEnd))
         }
         Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
             // With the largest letters the time goes to its own line, so that the name is read to its end.

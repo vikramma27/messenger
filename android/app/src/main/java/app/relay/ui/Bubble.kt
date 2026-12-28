@@ -219,7 +219,7 @@ fun Bubble(x: MessageItem, run: Run, t: Thread, picked: Boolean, picking: Boolea
     val cloth = if (stage == null) null else rememberFabric(m.guid, came && m.mine)
     // What others wrote is woven while one looks; what one wrote oneself flies in from the field.
     val woven = remember(m.guid) { Animatable(if (came && !m.mine && stage != null) 0f else 1f) }
-    if (stage != null && cloth != null) { Feels(stage, cloth, x); Fates(stage, cloth, m, woven) }
+    if (stage != null && cloth != null) { Feels(stage, cloth, x, t.me); Fates(stage, cloth, m, woven) }
     if (stage != null && cloth != null && came) {
         if (m.mine) DisposableEffect(cloth) { stage.land(cloth); onDispose { } }
         else LaunchedEffect(cloth) {

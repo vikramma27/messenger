@@ -2,11 +2,15 @@ package app.relay.core
 
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.builtins.ListSerializer
+
+/** Somebody ([who]) reacted to the own message [guid], and nobody has seen it on this phone yet. [at]: when it came here; [sent]: when the message was written. */
+data class Unseen(val chat: String, val guid: String, val who: String, val emoji: String, val at: Long, val sent: Long = 0)
 
 /** Everything a person does with chats, people, groups, stories and lists. */
 class Chats internal constructor(private val e: Engine) {
@@ -92,7 +96,9 @@ class Chats internal constructor(private val e: Engine) {
 
     internal fun Tx.erase(guid: String) {
         val t = e.now()
-        if ((message(guid)?.at ?: 0) > t - Engine.HOUR) erased(guid, t)
+        val m = message(guid)
+        if ((m?.at ?: 0) > t - Engine.HOUR) erased(guid, t)
+        if (m?.mine == true) unfelt(m)
         forget(guid)
         dropReactions(guid); dropReceipts(guid); dropOldText(guid); dropBallots(guid); dropOutboxOf(guid); dropSent(guid); dropMessage(guid); dropKv(Engine.WHY + guid); dropKv(HEARD + guid)
         unremind(guid)
@@ -108,6 +114,7 @@ class Chats internal constructor(private val e: Engine) {
     /** "This message was deleted": the place stays, the content goes. */
     internal fun Tx.tombstone(m: Message) {
         forget(m.guid, m.mine)
+        if (m.mine) unfelt(m)
         dropReactions(m.guid); dropOldText(m.guid); dropBallots(m.guid); dropSent(m.guid); dropKv(HEARD + m.guid)
         update(m.copy(body = "", extra = "", reply = "", deleted = true, starred = false, pinned = 0, pinUntil = 0, read = true, kind = MessageKind.TEXT))
         unremind(m.guid)
@@ -369,6 +376,35 @@ class Chats internal constructor(private val e: Engine) {
         if (emoji == null) dropReaction(m.guid, e.need().id) else put(Reaction(m.guid, e.need().id, emoji, e.now()))
         say(c, React(m.guid, emoji))
     }
+
+    // Reactions to own messages that nobody has seen on this phone yet. One small entry each, "felt/chat/message/who", with the moment it came
+    // here; what the reaction is stands in its own table. So one that was changed counts once, with its last sign, and one that was taken back is gone.
+
+    /** [who] reacted to [m], a message of this person. The same sign once more is nothing new. */
+    internal fun Tx.felt(m: Message, who: String, emoji: String) {
+        if (m.mine && reaction(m.guid, who)?.emoji != emoji) put(Kv(feltKey(m.chat, m.guid) + who, e.now().toString().encodeToByteArray()))
+    }
+    private fun feltKey(chat: String, guid: String) = "$FELT$chat/$guid/"
+    /** Taken back, or its message is gone: there is nothing to show any more. */
+    internal fun Tx.unfelt(m: Message, who: String) = dropKv(feltKey(m.chat, m.guid) + who)
+    private fun Tx.unfelt(m: Message) = feltKey(m.chat, m.guid).let { dropKvBetween(it, past(it)) }
+    /** The first key after all that begin with [prefix], which ends in "/". */
+    private fun past(prefix: String) = prefix.dropLast(1) + '0'
+
+    /** What in [chat] was reacted to own messages and has not been seen here, in the order in which it came. */
+    fun unseen(chat: String): kotlinx.coroutines.flow.Flow<List<Unseen>> = "$FELT$chat/".let { p -> e.dao.kvBetween(p, past(p)).distinctUntilChanged { a, b -> a.map { it.k to it.v.decodeToString() } == b.map { it.k to it.v.decodeToString() } }.map { l -> if (l.isEmpty()) emptyList() else e.tx { l.mapNotNull { k ->
+        val (guid, who) = k.k.removePrefix(p).split('/').takeIf { it.size == 2 } ?: return@mapNotNull null
+        still(Unseen(chat, guid, who, "", k.v.decodeToString().toLongOrNull() ?: 0))
+    }.sortedBy { it.at } } } }
+    /** [x] with the sign it has now; null when there is nothing of it any more. */
+    private fun Tx.still(x: Unseen): Unseen? = message(x.guid)?.takeIf { it.chat == x.chat && it.mine && !it.deleted && it.away == 0L }?.let { m -> reaction(x.guid, x.who)?.let { x.copy(emoji = it.emoji, sent = m.at) } }
+
+    /** These are shown now, and never again. The answer: those that are really there still. One that changed in this very moment stays for the next time. */
+    suspend fun seen(all: List<Unseen>): List<Unseen> = e.tx { all.mapNotNull { x ->
+        val key = feltKey(x.chat, x.guid) + x.who
+        if (kv(key)?.decodeToString() != x.at.toString()) return@mapNotNull null
+        dropKv(key); still(x)
+    } }
 
     /** Pins for everybody in the chat; with [until] the pin ends by itself at that time. */
     suspend fun pin(m: Message, on: Boolean, until: Long = 0) = e.tx {
@@ -1172,6 +1208,7 @@ class Chats internal constructor(private val e: Engine) {
         internal const val BLOCKED_FROM = "blockedFrom/"
         /** Who has listened to a voice message, under the name of the message. */
         internal const val HEARD = "heard/"
+        private const val FELT = "felt/"
         private val HEARERS = kotlinx.serialization.builtins.MapSerializer(kotlinx.serialization.serializer<String>(), kotlinx.serialization.serializer<Long>())
         private const val TOO_LATE = 12 * 3_600_000L
         /** How long "Delete for me" can be taken back. */

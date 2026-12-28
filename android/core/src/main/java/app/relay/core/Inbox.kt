@@ -221,7 +221,8 @@ internal class Inbox(private val e: Engine) {
             }
             is React -> message(b.target)?.takeIf { it.chat == chat && !it.deleted }?.let { x ->
                 val emoji = b.emoji?.take(16)
-                if (emoji.isNullOrEmpty()) { dropReaction(x.guid, from); if (x.mine && !mine) after { e.emit(Event.Unreacted(x, from)) } } else {
+                if (emoji.isNullOrEmpty()) { dropReaction(x.guid, from); with(e.chats) { unfelt(x, from) }; if (x.mine && !mine) after { e.emit(Event.Unreacted(x, from)) } } else {
+                    if (!mine) with(e.chats) { felt(x, from, emoji) }
                     put(Reaction(x.guid, from, emoji, ts))
                     if (x.mine && !mine) after { e.emit(Event.Reacted(x, from, emoji)) }
                 }
