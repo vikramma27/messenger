@@ -208,7 +208,7 @@ def _left(kind):
     pair(f'begin-{kind}-3-left')
 def _log(name):
     """What Android said about the windows on the way to the table: when the page was started, drawn, and shown."""
-    said = [x[:260] for x in sh('logcat -d -b all -v time', ok=False).splitlines() if re.search(r'SurfaceSyncGroup|Displayed|Davey|Skipped|wm_\w+.*relay|START u0.*relay', x)]
+    said = [x[:900 if 'Davey' in x else 260] for x in sh('logcat -d -b all -v time', ok=False).splitlines() if re.search(r'SurfaceSyncGroup|Displayed|Davey|Skipped|wm_\w+.*relay|START u0.*relay', x)]
     open(f'{emu.OUT}LOG-{name}.txt', 'w', encoding='utf-8').write('\n'.join(said)); print('   shown before it was drawn:', [x[6:18] + x[-110:] for x in said if 'transaction ready' in x], flush=True)
 def begin():
     """Three games in one video call, each begun together, and joined in three ways: on the page of the call, on the line of the call over the chats, in the notification."""
