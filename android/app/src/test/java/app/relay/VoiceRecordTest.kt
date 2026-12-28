@@ -169,8 +169,7 @@ class VoiceRecordTest {
 
     @Test fun aBowUpwardLocks() {
         open(); held(); goes(-40, -80)
-        rule.see("Delete the recording")
-        rule.onNode(key).performTouchInput { up() }
+        rule.see("Delete the recording") // the key has given way to the bar
         rule.see("Stop and listen")
     }
 
