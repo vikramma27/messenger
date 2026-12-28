@@ -127,6 +127,26 @@ class TogetherAppTest {
         assertEquals("the rest goes on by itself", 1, left().size)
     }
 
+    /**
+     * The time of a planned message comes while the app sleeps in the background and has no line: it noted "waits for a connection", and with that the
+     * alarm that would have opened the line was taken back. The message lay there until somebody opened the app (visit 52407460597, also in 1.4.1).
+     */
+    @Test fun aPlannedMessageOpensTheLineItself() {
+        fun left() = androidx.work.WorkManager.getInstance(bench).getWorkInfosForUniqueWork("later").get()
+        relay.down(); waitFor("no line") { e.online.value != app.relay.core.Online.ON }
+        val m = rule.work { e.chats.schedule(b.id, e.now() + 1_500, "Good night") }
+        assertTrue("nothing is asked for before its time", left().isEmpty() && !bench.graph.delivery.holding.value)
+        waitFor("it waits for a line") { kotlinx.coroutines.runBlocking { e.tx { later(m)?.failed } } == app.relay.core.Chats.OFFLINE }
+        waitFor("the line is asked for") { bench.graph.delivery.holding.value }
+        waitFor("and the work goes on without the app") { left().size == 1 }
+        // The alarm that rings a moment later knows it too.
+        androidx.work.WorkManager.getInstance(bench).cancelAllWork().result.get(); androidx.work.WorkManager.getInstance(bench).pruneWork().result.get()
+        rule.work { app.relay.work.Timers.wake(bench) { e } }
+        assertTrue("the alarm asks as well", left().isNotEmpty())
+        relay.up(); rule.work { e.kick(); b.e.kick() }
+        waitFor("it has come") { kotlinx.coroutines.runBlocking { b.e.dao.latest(e.me.value!!.id, 5) }.any { it.message.body == "Good night" } }
+    }
+
     /** The one who sets it: from the chat's menu, for the other person, every day at six; then what became of it. */
     @Test fun settingAReminderForTheOtherPersonAndSeeingWhatBecameOfIt() {
         rule.work { b.down() } // their phone is off at first

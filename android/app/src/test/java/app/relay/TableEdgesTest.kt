@@ -150,7 +150,8 @@ class TableEdgesTest {
     @Test fun aTurnIsSaidOnceAlsoAfterANewStart() {
         val t = game()
         rule.work { mine(0, t.id); theirs(1, t.id) }
-        until("my turn is said") { "Your turn" in titles() }
+        val since = rule.work { e.net().room(t.id).turnAt } // the first turn was said too: this one is meant
+        until("my turn is said") { runBlocking { e.tx { kv(Notifier.SAID) } }?.decodeToString().orEmpty().contains("$since") && "Your turn" in titles() }
         swipe()
         val before = e.connects.value
         relay.down(); relay.up(); e.kick()
