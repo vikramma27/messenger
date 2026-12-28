@@ -13,6 +13,7 @@ import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import android.provider.OpenableColumns
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -88,6 +89,8 @@ class ShelfTest {
 
     private fun shelf() { rule.runOnUiThread { nav.talk(contact.id) }; rule.see("Message"); rule.tap("Attach"); rule.tap("Sticker"); rule.see("Draw one"); rule.see("Yes and no") }
     private fun to(what: String) { rule.onNode(GRID).performScrollToNode(hasContentDescription(what) or hasText(what)); rule.waitForIdle() }
+    /** Touches the sign of a pack in the row below, which is longer than the screen. */
+    private fun lot(name: String) { rule.onNode(SemanticsMatcher("the row of signs") { n -> n.config.getOrNull(SemanticsActions.ScrollToIndex) != null && n.config.getOrNull(SemanticsProperties.HorizontalScrollAxisRange) != null && n.children.any { c -> c.config.getOrNull(SemanticsProperties.Role) == Role.Tab } }).performScrollToNode(hasContentDescription(name)); rule.waitForIdle(); rule.tap(name) }
     /** The stickers in the messages of this phone with the other one. */
     private suspend fun Phone.stickers(with: Phone) = e.tx { latest(with.e.me.value!!.id, 50) }.flatMap { it.files }.filter { it.kind == FileKind.STICKER }
     private fun arrived(says: String) = rule.work { var f: app.relay.core.FileRow? = null; until("it arrives") { f = contact.stickers(app.phone).firstOrNull { says in it.name && it.state == FileState.READY }; f != null }; f!! }
@@ -100,7 +103,7 @@ class ShelfTest {
     private fun looks() {
         rule.work { e.stickers.like("own:kovam", true); e.stickers.use("own:haha-button"); e.stickers.use("own:meals"); e.chats.keepSticker(e.media.prepare(FileKind.STICKER, "image/webp", width = 200, height = 200) { it.write(still(0)) }) }
         shelf(); rule.see("Used lately"); Thread.sleep(900); look("top")
-        rule.tap("Laughing"); Thread.sleep(900); look("laughing"); rule.tap("Festivals"); Thread.sleep(900); look("festivals"); to("Fluent Emoji"); Thread.sleep(600); look("fluent")
+        rule.tap("Laughing"); Thread.sleep(900); look("laughing"); lot("Festivals"); Thread.sleep(900); look("festivals"); to("Fluent Emoji"); Thread.sleep(600); look("fluent")
         to("Bring in stickers"); look("end")
         rule.tap("Search stickers"); rule.write("A word or an emoji", "sirippu"); rule.see("Sticker: "); Thread.sleep(700); look("search")
         rule.tap("End the search"); rule.runOnUiThread { nav.go(Page.Bring()) }; rule.see("A sticker file"); look("bring")

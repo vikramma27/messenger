@@ -8,6 +8,7 @@ import android.os.Build
 import android.util.LruCache
 import android.widget.ImageView
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.withInfiniteAnimationFrameMillis
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -49,7 +50,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -176,8 +176,8 @@ internal fun PatchPicture(p: Patch, modifier: Modifier, plays: Boolean = false, 
         val d by produceState<Patchwork?>(null, p.key, plays) { value = if (plays) runCatching { Yarnfolk.drawn(c, p.o) }.getOrNull() else null }
         val t = remember(p.key) { mutableFloatStateOf(0f) }
         LaunchedEffect(d, round) {
-            val x = d ?: return@LaunchedEffect; val from = withFrameMillis { it }; var last = from - FRAME
-            while (true) { val on = withFrameMillis { now -> if (now - last >= FRAME) { last = now; val r = (now - from) / x.millis.toFloat(); t.floatValue = if (round) r.coerceAtMost(1f) else r % 1f }; !round || now - from < x.millis }; if (!on) break }
+            val x = d ?: return@LaunchedEffect; val from = withInfiniteAnimationFrameMillis { it }; var last = from - FRAME
+            while (true) { val on = withInfiniteAnimationFrameMillis { now -> if (now - last >= FRAME) { last = now; val r = (now - from) / x.millis.toFloat(); t.floatValue = if (round) r.coerceAtMost(1f) else r % 1f }; !round || now - from < x.millis }; if (!on) break }
         }
         return Canvas(modifier) {
             val s = minOf(size.width, size.height); val x = d
