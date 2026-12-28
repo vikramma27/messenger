@@ -3,7 +3,7 @@
 The rule (owner, 25 December 2026): every feature is tried in all its edge cases and rare situations, each one is triggered and tested, and what
 goes wrong is repaired. It holds until the app is finished.
 
-**1982 cases, 0 of them open.**
+**2012 cases, 0 of them open.**
 
 | List | What it covers | Cases | Open |
 |---|---|---|---|
@@ -34,6 +34,7 @@ goes wrong is repaired. It holds until the app is finished.
 | EDGES-BIGFILES.md | room on the phone, and large files from phone to phone | 76 | 0 |
 | EDGES-OWNTIME.md | our own windows: day and time, sliders, menus, notices, sounds of the phone, passing on, saving | 65 | 0 |
 | EDGES-OWNNOTES.md | Notifications in the app's own look | 64 | 0 |
+| EDGES-STICKERS.md | our own stickers, the shelf, the free sets, what is brought in | 30 | 0 |
 
 ## What closes a case
 

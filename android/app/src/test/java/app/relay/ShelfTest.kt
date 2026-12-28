@@ -156,7 +156,7 @@ class ShelfTest {
     @Test fun anOfferedStickerTakesThePlaceOfTheWord() {
         rule.runOnUiThread { nav.talk(contact.id) }; rule.see("Message"); rule.write("Message", "lol"); rule.see("No stickers while writing")
         rule.onAllNodes(hasContentDescription("Sticker: ", substring = true)).onFirst().performTouchInput { down(center); up() }
-        arrived("sticker~"); rule.holds("the field is empty") { rule.onAllNodes(FIELD).fetchSemanticsNodes().last().config.getOrNull(SemanticsProperties.EditableText)?.text.isNullOrEmpty() }
+        arrived("sticker "); rule.holds("the field is empty") { rule.onAllNodes(FIELD).fetchSemanticsNodes().last().config.getOrNull(SemanticsProperties.EditableText)?.text.isNullOrEmpty() }
         assertTrue("the word itself was not sent", rule.work { contact.stickers(app.phone).size } == 1)
     }
 
@@ -174,7 +174,7 @@ class ShelfTest {
 
     /** Whatever another phone writes into the name, nothing of it steers this app. */
     @Test fun aStrangeNameIsJustASticker() {
-        rule.work { contact.e.chats.send(e.me.value!!.id, "", listOf(contact.e.media.prepare(FileKind.STICKER, "image/webp", width = 200, height = 200) { it.write(still(1)) }.copy(name = "sticker~../../x~\u202Eabc\n<b>"))) }
+        rule.work { contact.e.chats.send(e.me.value!!.id, "", listOf(contact.e.media.prepare(FileKind.STICKER, "image/webp", width = 200, height = 200) { it.write(still(1)) }.copy(name = "sticker \u202Eabc\n<b>~../../x.webp"))) }
         rule.runOnUiThread { nav.talk(contact.id) }; rule.see("Sticker: abc"); rule.holds("it is loaded") { runBlocking { app.phone.stickers(contact).any { it.state == FileState.READY } } }
         rule.onAllNodes(hasContentDescription("Sticker: abc", substring = true)).onLast().performTouchInput { longClick() }; rule.see("Keep this sticker"); assertTrue("See the whole pack" !in rule.words())
     }

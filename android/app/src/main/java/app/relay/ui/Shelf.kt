@@ -79,6 +79,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.relay.R
 import app.relay.core.FileKind
 import app.relay.core.FileRow
+import app.relay.core.FileState
 import app.relay.core.Message
 import app.relay.core.StickerName
 import app.relay.core.StickerWords
@@ -145,7 +146,7 @@ internal fun rememberLots(): Lots? {
     val a = LocalActs.current; val c = LocalContext.current; val e = a.engine; val sets = a.graph.freeSets
     val lots by produceState<Lots?>(null, e) {
         val own = Yarnfolk.all(c); sets.look()
-        combine(a.dao.shelfFlow(), e.stickers.used, e.stickers.liked, e.stickers.packs, sets.here) { rows, used, liked, packs, here -> withContext(Dispatchers.Default) { Lots.of(own, sets.fluent, if (here) sets.noto else emptyList(), rows, used, liked, packs) } }.collect { value = it }
+        combine(a.dao.shelfFlow(), e.stickers.used, e.stickers.liked, e.stickers.packs, sets.here) { rows, used, liked, packs, here -> withContext(Dispatchers.Default) { Lots.of(own, sets.fluent, if (here) sets.noto else emptyList(), rows.filter { it.state == FileState.READY }, used, liked, packs) } }.collect { value = it }
     }
     return lots
 }
@@ -335,7 +336,8 @@ private suspend fun Acts.cutFrom(u: Uri): FileRow? {
 
 /** A laughing face, half drawn, with the needle that draws it. */
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.sketchScene(thread: Color, ink: Color) {
-    val u = size.width / 48; fun p(x: Float, y: Float) = Offset(x * u, y * u); val w = androidx.compose.ui.graphics.drawscope.Stroke(3.2f * u, cap = StrokeCap.Round)
+    val u = size.width / 48; fun p(x: Float, y: Float) = Offset(x * u, y * u)
+    val w = androidx.compose.ui.graphics.drawscope.Stroke(3.2f * u, cap = StrokeCap.Round)
     drawArc(thread, -60f, 285f, false, p(5f, 9f), androidx.compose.ui.geometry.Size(34 * u, 34 * u), style = w)
     drawCircle(ink, 2.2f * u, p(16f, 22f)); drawCircle(ink, 2.2f * u, p(28f, 22f))
     drawArc(ink, 20f, 140f, false, p(14f, 21f), androidx.compose.ui.geometry.Size(16 * u, 14 * u), style = androidx.compose.ui.graphics.drawscope.Stroke(2.6f * u, cap = StrokeCap.Round))
@@ -344,7 +346,8 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.sketchScene(thread:
 
 /** A photo with a hill and a sun, and the round piece that is cut out of it. */
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.photoScene(thread: Color, ink: Color, ground: Color) {
-    val u = size.width / 48; fun p(x: Float, y: Float) = Offset(x * u, y * u); val s = androidx.compose.ui.geometry.Size(38 * u, 32 * u); val r = androidx.compose.ui.geometry.CornerRadius(6 * u)
+    val u = size.width / 48; fun p(x: Float, y: Float) = Offset(x * u, y * u)
+    val s = androidx.compose.ui.geometry.Size(38 * u, 32 * u); val r = androidx.compose.ui.geometry.CornerRadius(6 * u)
     drawRoundRect(ground, p(3f, 9f), s, r); drawRoundRect(ink, p(3f, 9f), s, r, androidx.compose.ui.graphics.drawscope.Stroke(2.4f * u))
     drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(5 * u, 37 * u); lineTo(16 * u, 24 * u); lineTo(23 * u, 31 * u); lineTo(29 * u, 26 * u); lineTo(39 * u, 37 * u) }, ink, style = androidx.compose.ui.graphics.drawscope.Stroke(2.4f * u, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
     drawCircle(Color.White, 10.5f * u, p(35f, 15f)); drawCircle(thread, 10.5f * u, p(35f, 15f), style = androidx.compose.ui.graphics.drawscope.Stroke(2.6f * u, cap = StrokeCap.Round, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(4 * u, 4.2f * u))))

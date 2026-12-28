@@ -67,6 +67,8 @@ internal class Archive(private val e: Engine) {
                 db.query("SELECT * FROM `$t`$where").use { c -> table(d, t, c) }
             }
             if (media) db.query("SELECT path FROM FileRow WHERE path IS NOT NULL AND state=${FileState.READY}").use { c -> while (c.moveToNext()) files += c.getString(0) }
+            // Files of a chat are asked for later, where the chat is; stickers that were kept belong to no chat, so they come along at once, the newest first.
+            else if (linked && messages) { var room = SHELF_MOST; files += e.dao.shelf().filter { it.state == FileState.READY && it.path != null }.takeWhile { room -= it.size; room >= 0 }.map { it.path!! } }
             files += e.dao.pictures().map { it.substringBefore(':') }
         }
         d.writeUTF("")
@@ -298,6 +300,8 @@ internal class Archive(private val e: Engine) {
         const val ASIDE = "backup"
         private val MAGIC = "RELAYBK1".encodeToByteArray()
         private const val MAX_VALUE = 8 shl 20
+        /** So much of the kept stickers a linked phone gets. */
+        private const val SHELF_MOST = 64L shl 20
         private val KV = listOf(Engine.ME, Engine.SETTINGS, Crypto.IDENTITY, Crypto.RECOVERY, Crypto.RECOVERY_PUBLIC, "codes", Attic.KEY)
         /** Kept in Kv under a name for each chat or person: pictures of groups, their links and who asks to come in, since when only admins write, refused reminders, and who was a contact before being blocked. */
         private val BESIDE = listOf("picture/", Joins.LINK, Joins.ASK, Joins.WAIT, Chats.QUIET_AT, Chats.BLOCKED_FROM, Together.REFUSED)

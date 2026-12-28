@@ -111,9 +111,10 @@ class StickerTest {
 
     @Test fun aNameSaysWhatItMeans() {
         StickerName.read(StickerName.of("ok-button", "button that laughs"))!!.let { assertEquals("ok-button", it.id); assertEquals("button that laughs", it.means) }
-        assertEquals("", StickerName.of("", "")); assertNull(StickerName.read("a3f9hash")); assertNull(StickerName.read("")); assertNull(StickerName.read("sticker~without an end")); assertNull(StickerName.read("sticker~a~" + "b".repeat(900)))
-        assertEquals("a place is no name", "", StickerName.read("sticker~../../x~hello")!!.id)
-        assertEquals("one line, and not turned round", "a b c", StickerName.read("sticker~x~a\nb\u202Ec")!!.means)
+        assertEquals("", StickerName.of("", "")); assertNull(StickerName.read("a3f9hash")); assertNull(StickerName.read("")); assertNull(StickerName.read("sticker without an end")); assertNull(StickerName.read("sticker .webp")); assertNull(StickerName.read("sticker.webp")); assertNull(StickerName.read("sticker " + "b".repeat(900) + "~a.webp"))
+        assertEquals("an older app saves it under this name", "sticker a b c~x.webp", StickerName.of("x", "a/b:c"))
+        assertEquals("a place is no name", "", StickerName.read("sticker hello~../../x.webp")!!.id)
+        assertEquals("one line, and not turned round", "a b c", StickerName.read("sticker a\nb\u202Ec~x.webp")!!.means)
         assertEquals(StickerName.MOST, StickerName.clean("w".repeat(500)).length); assertFalse(StickerName.clean("😂".repeat(100)).last().isHighSurrogate())
     }
 

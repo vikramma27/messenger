@@ -15,10 +15,12 @@ import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * What a sticker says of itself. It travels as the name of its file: an older app sends and shows such a file as before, and a newer one can say
- * "Sticker: button that laughs" and find the pack it is from. It comes from other phones, so nothing in it is believed: it is cut, cleaned and only looked up.
+ * "Sticker: button that laughs" and find the pack it is from. It looks like the name of a file, because an older app saves the sticker under it:
+ * "sticker button that laughs~haha-button.webp". It comes from other phones, so nothing in it is believed: it is cut, cleaned and only looked up.
  */
 object StickerName {
-    private const val HEAD = "sticker~"
+    private const val HEAD = "sticker "
+    private const val END = ".webp"
     /** The word in front of the number of one of our own, and of one of the free sets. */
     private val ID = Regex("[a-z0-9][a-z0-9-]{0,39}")
     const val MOST = 60
@@ -26,14 +28,14 @@ object StickerName {
     /** [id]: which one of the library, or "" for one that lies in no library. */
     class Told(val id: String, val means: String)
 
-    fun of(id: String, means: String) = if (id.isEmpty() && clean(means).isEmpty()) "" else "$HEAD$id~${clean(means)}"
+    fun of(id: String, means: String) = if (id.isEmpty() && clean(means).isEmpty()) "" else "$HEAD${clean(means).map { if (it in "<>:\"/\\|?*") ' ' else it }.joinToString("")}~$id$END"
 
     fun read(name: String): Told? {
-        if (!name.startsWith(HEAD) || name.length > 400) return null
-        val rest = name.substring(HEAD.length); val cut = rest.indexOf('~')
+        if (!name.startsWith(HEAD) || !name.endsWith(END) || name.length !in HEAD.length + END.length..400) return null
+        val rest = name.substring(HEAD.length, name.length - END.length); val cut = rest.lastIndexOf('~')
         if (cut < 0) return null
-        val id = rest.substring(0, cut)
-        return Told(if (ID.matches(id)) id else "", clean(rest.substring(cut + 1)))
+        val id = rest.substring(cut + 1)
+        return Told(if (ID.matches(id)) id else "", clean(rest.substring(0, cut)))
     }
 
     /** One line without signs that steer (line ends, turned writing), and not longer than a label may be. */
@@ -328,7 +330,7 @@ class Stickers internal constructor(private val e: Engine) {
     /** Lays stickers into the shelf as one pack. What lies there already is not kept twice; a pack of the same name gets the new ones added. */
     suspend fun bring(title: String, author: String, all: List<Ready>): Kept {
         val name = StickerName.clean(title).ifEmpty { "Brought in" }; val by = StickerName.clean(author)
-        val lies = e.tx { val rows = shelf().mapTo(HashSet()) { it.name }; kvStarting(PACK).mapNotNull(::pack).flatMap { it.items }.filter { it.hash in rows }.mapTo(HashSet()) { it.sum } }
+        val lies = e.tx { val rows = shelf().filter { it.state == FileState.READY }.mapTo(HashSet()) { it.name }; kvStarting(PACK).mapNotNull(::pack).flatMap { it.items }.filter { it.hash in rows }.mapTo(HashSet()) { it.sum } }
         var room = MOST - e.tx { shelf().size }; var kept = 0; var twice = 0; var left = 0
         val id = StickerFile.sum("$name\n$by".encodeToByteArray()).filter { it.isLetterOrDigit() }.take(12)
         for (x in all) {
