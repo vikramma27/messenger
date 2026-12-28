@@ -132,7 +132,7 @@ class WalkAppTest {
         assertFalse("three weeks are not over", shown(kept(20))); assertTrue("once more after three weeks", shown(kept(22))); assertFalse("and then never", shown(kept(80, 50)))
     }
     @Test fun nobodyIsAskedInAChat() {
-        val x = friend(); enter(); rule.runOnUiThread { nav.talk(x.id) }; rule.waitForIdle(); counts(); leave(); Thread.sleep(700); rule.waitForIdle(); assertFalse(INVITES in rule.words())
+        enter(); val x = friend(); rule.runOnUiThread { nav.talk(x.id) }; rule.waitForIdle(); counts(); leave(); Thread.sleep(700); rule.waitForIdle(); assertFalse(INVITES in rule.words())
         rule.runOnUiThread { nav.home() }; rule.see(INVITES)
     }
     @Test fun refusedItSaysWhatThatMeansAndGoesOnWhenItIsAllowedLater() {
@@ -163,7 +163,7 @@ class WalkAppTest {
     private suspend fun counted() = e.walks.days(0L..100_000L).first().values.sumOf { Walk.tally(it, DayPart.WHOLE.quarters, Body()).steps }
     /** Some phones give an app that rests in the background no number. The chip goes on counting, so the next look has them. */
     @Test fun aCounterThatSaysNothingInTheBackgroundLosesNothing() {
-        counts(); allow(); enter(); val g = app.graph; rule.work { e.offers.done(Offers.WALK); g.strides.begin(e) }; steps.walk(300)
+        counts(); allow(); enter(); val g = app.graph; rule.work { e.offers.done(Offers.WALK); g.strides.begin(e) }; steps.walk(300); org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMinutes(15))
         g.strides.source = object : StepSource { override val there = true; override fun counts() = kotlinx.coroutines.flow.flow<Counted> { kotlinx.coroutines.awaitCancellation() } }
         rule.work { g.strides.look(e) }; assertEquals("nothing is invented", 0L, rule.work { counted() })
         g.strides.source = steps; Thread.sleep(3_000); rule.work { g.strides.look(e) }; assertEquals("all of them come with the next look", 300L, rule.work { counted() })
@@ -211,7 +211,7 @@ class WalkAppTest {
     // ---- a card for somebody
 
     @Test fun onlyWhatWasChosenIsSentAndOnlyOfTheEvening() {
-        val x = friend(); counts(); allow(); enter(); rule.work { e.offers.done(Offers.WALK); Invented.fill(e, 40) }; val day = yesterday
+        counts(); allow(); enter(); val x = friend(); rule.work { e.offers.done(Offers.WALK); Invented.fill(e, 40) }; val day = yesterday
         rule.runOnUiThread { nav.go(Page.WalkMake(Span.DAY.ordinal, DayPart.WHOLE.ordinal, day.toEpochDay())) }; rule.see("A card of your walk"); rule.shot("walk-make")
         rule.tap("Evening"); rule.tap("Loud"); rule.tap("Distance"); rule.write("Your words", "Along the canal"); assertEquals(emptyList<String>(), rule.stumbles())
         val sum = rule.work { Walk.tally(e.walks.days(day.toEpochDay()..day.toEpochDay()).first()[day.toEpochDay()], DayPart.EVENING.quarters, Body()) }
@@ -236,7 +236,7 @@ class WalkAppTest {
     // ---- how it looks
 
     private fun looks(name: String, dark: Boolean = false) {
-        val x = friend(); counts(); allow(); enter(); rule.work { e.save { it.copy(theme = if (dark) Theme.DARK else Theme.LIGHT) }; e.offers.done(Offers.WALK) }; open(400)
+        counts(); allow(); enter(); val x = friend(); rule.work { e.save { it.copy(theme = if (dark) Theme.DARK else Theme.LIGHT) }; e.offers.done(Offers.WALK) }; open(400)
         rule.see("Today"); rule.tap("Earlier"); rule.see("Yesterday"); fun check(n: String) { rule.shot("walk-$name-$n"); assertEquals(n, emptyList<String>(), rule.stumbles()); assertEquals(n, emptyList<String>(), rule.crooked()) }
         check("day"); for (s in listOf("Week", "Month", "Year")) { rule.tap(s); check(s.lowercase()) }
         rule.see("How it is counted").performScrollTo(); check("choices"); rule.tap("How it is counted"); check("how"); rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }

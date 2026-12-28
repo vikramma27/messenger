@@ -196,10 +196,11 @@ internal fun StrollView(x: Stroll, goal: Int, today: LocalDate, onCard: () -> Un
     val c = LocalContext.current; val still = Ui.still; val dye = Ui.dye
     var woven by rememberSaveable(x.span, x.begin) { mutableStateOf(false) }; val share = remember { Animatable(if (still || woven) 1f else 0f) }
     LaunchedEffect(Unit) { if (share.value < 1f && !x.empty) share.animateTo(1f, tween(1_100, 120, LinearEasing)); woven = true }
-    if (x.empty) {
+    val going = x.today || today in x.begin..<x.end
+    if (x.empty || going && x.sum.steps == 0L) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 28.dp), Arrangement.spacedBy(8.dp)) {
-            Say(if (x.today || today in x.begin..<x.end) "Nothing yet" else "Nothing is known of this time", Type.headline)
-            Say(if (x.today || today in x.begin..<x.end) "The first steps show up here within a quarter of an hour, or at once while this page is open." else "The phone was off, or it was not counting. That is a gap, not a zero.", Type.body, color = Ui.c.text2)
+            Say(if (going) "Nothing yet" else "Nothing is known of this time", Type.headline)
+            Say(if (going) "The first steps show up here within a quarter of an hour, or at once while this page is open." else "The phone was off, or it was not counting. That is a gap, not a zero.", Type.body, color = Ui.c.text2)
         }
         return@Column
     }
@@ -222,12 +223,13 @@ internal fun StrollView(x: Stroll, goal: Int, today: LocalDate, onCard: () -> Un
 /** What the steps come to. Always "about": it is worked out, not measured. */
 @Composable
 private fun Facts(t: Tally, modifier: Modifier) {
-    val all = listOf(wayWords(t.meters.toLong()) to "about, on the way", "${many(t.kcal.toLong())} kcal" to "about, of your own", timeWords(t.minutes) to "about, on foot")
+    val all = listOf(wayWords(t.meters.toLong()) to "distance", "${many(t.kcal.toLong())} kcal" to "of energy", timeWords(t.minutes) to "on foot")
     val large = (LocalLetters.current ?: 1f) > 1.25f
     @Composable fun one(v: String, w: String, m: Modifier) = Column(m.semantics(mergeDescendants = true) { }, horizontalAlignment = if (large) Alignment.Start else Alignment.CenterHorizontally) { Whole(v, Type.title); Say(w, Type.caption, color = Ui.c.text2, align = if (large) null else TextAlign.Center) }
     Card(modifier.then(Modifier), out = 0.dp, tie = false) {
-        if (large) Column(Modifier.padding(16.dp), Arrangement.spacedBy(10.dp)) { all.forEach { (v, w) -> one(v, w, Modifier.fillMaxWidth()) } }
-        else Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 14.dp), Arrangement.spacedBy(6.dp)) { all.forEach { (v, w) -> one(v, w, Modifier.weight(1f)) } }
+        if (large) Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp), Arrangement.spacedBy(10.dp)) { all.forEach { (v, w) -> one(v, w, Modifier.fillMaxWidth()) } }
+        else Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 14.dp), Arrangement.spacedBy(6.dp)) { all.forEach { (v, w) -> one(v, w, Modifier.weight(1f)) } }
+        Say("All three are worked out from your steps: about right, never exact.", Type.caption, Modifier.padding(16.dp), Ui.c.text2)
     }
 }
 
@@ -392,9 +394,10 @@ internal fun WalkOfferPage() { val nav = LocalNav.current; Box(Modifier.fillMaxS
  */
 @Composable
 internal fun OffersWalk(nav: Nav, door: Door?) {
-    val a = LocalActs.current; val g = a.graph; val seen by g.visible.collectAsStateWithLifecycle(); val home = nav.stack.size == 1; val call by g.calls.now.collectAsStateWithLifecycle()
-    LaunchedEffect(seen, home, door == null, call == null) {
-        if (!seen || !home || door != null || call != null) return@LaunchedEffect
+    val a = LocalActs.current; val g = a.graph; var round by remember { mutableIntStateOf(0) }; LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { round++ } // also an app that Android kept for three weeks is opened anew
+    val home = nav.stack.size == 1; val call by g.calls.now.collectAsStateWithLifecycle()
+    LaunchedEffect(round, home, door == null, call == null) {
+        if (round == 0 || !home || door != null || call != null) return@LaunchedEffect
         delay(500); if (g.mayInvite() && nav.stack.size == 1) nav.go(Page.WalkOffer)
     }
 }

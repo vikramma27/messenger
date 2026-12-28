@@ -121,6 +121,8 @@ private class Pen(val m: TextMeasurer, val ink: Color) {
             k -= 0.06f
         }
     }
+    /** One size for all that stand side by side: that of the longest one. */
+    fun size(all: List<String>, style: TextStyle, size: Float, wide: Float) = all.minOf { lay(it, style, size, wide).layoutInput.style.fontSize.value }
 }
 
 internal fun DrawScope.card(a: CardArt, m: TextMeasurer) = scale(size.width / W, size.height / H, Offset.Zero) {
@@ -171,13 +173,13 @@ private fun DrawScope.sole(at: Offset, turn: Float, left: Boolean, k: Float, col
 private fun DrawScope.hero(pen: Pen, w: WalkCard, y: Float, size: Float, x: Float = 84f, wide: Float = 912f, align: TextAlign = TextAlign.Start): Float {
     val (n, u) = numbersOf(w).firstOrNull() ?: return y
     val a = pen.lay(n, Type.numeral, size, wide, 1, align); val b = pen.lay(u, Type.title, size * 0.3f, wide, 1, align)
-    drawText(a, pen.ink, Offset(x, y)); drawText(b, pen.ink, Offset(x, y + a.size.height * 0.94f)); return y + a.size.height * 0.94f + b.size.height
+    drawText(a, pen.ink, Offset(x, y)); drawText(b, pen.ink, Offset(x, y + a.size.height * 0.86f)); return y + a.size.height * 0.86f + b.size.height
 }
 /** The other numbers side by side. */
 private fun DrawScope.rest(pen: Pen, w: WalkCard, y: Float, x: Float = 84f, wide: Float = 912f, size: Float = 62f): Float {
     val all = numbersOf(w).drop(1); if (all.isEmpty()) return y
-    val each = wide / all.size; var low = y
-    all.forEachIndexed { i, (n, u) -> val a = pen.lay(n, Type.number, size, each - 24f); val b = pen.lay(u, Type.label, size * 0.6f, each - 24f); drawText(a, pen.ink, Offset(x + i * each, y)); drawText(b, pen.ink, Offset(x + i * each, y + a.size.height)); low = maxOf(low, y + a.size.height + b.size.height) }
+    val each = wide / all.size; var low = y; val one = pen.size(all.map { it.first }, Type.number, size, each - 34f)
+    all.forEachIndexed { i, (n, u) -> val a = pen.lay(n, Type.number, one, each - 24f); val b = pen.lay(u, Type.label, size * 0.6f, each - 24f); drawText(a, pen.ink, Offset(x + i * each, y)); drawText(b, pen.ink, Offset(x + i * each, y + a.size.height)); low = maxOf(low, y + a.size.height + b.size.height) }
     return low
 }
 private fun DrawScope.title(pen: Pen, w: WalkCard, y: Float, align: TextAlign = TextAlign.Start, size: Float = 50f, wide: Float = 912f): Float { val t = pen.lay(titleOf(w), Type.title, size, wide, 2, align); drawText(t, pen.ink, Offset(84f, y)); return y + t.size.height }
@@ -197,14 +199,14 @@ private fun DrawScope.spool(a: CardArt, pen: Pen, foot: Float) {
     var y = title(pen, a.card, 84f) + 8f; y = hero(pen, a.card, y, 168f) + 16f; y = rest(pen, a.card, y, size = 50f) + 24f
     val joke = pen.lay(jokes(a.card).let { it[Math.floorMod(a.joke, it.size)] }, Type.title, 50f, 912f, 2, TextAlign.Center); val low = foot - joke.size.height; drawText(joke, pen.ink, Offset(84f, low))
     val band = if (a.card.bars.isEmpty()) 0f else 130f; if (band > 0) hours(a, pen, Rect(84f, low - 20f - band, W - 84f, low - 20f))
-    val floor = low - 36f - band - (if (band > 0) 16f else 0f); val high = (floor - y).coerceAtLeast(150f); val k = minOf(high / 430f, 1.25f); val cx = 600f; val wood = Color(0xFFE2B77A); val dark = Color(0xFF6B4A24); val yarn = if (a.photo == null) a.dye.onCloth else a.dye.solid
+    val floor = low - 36f - band - (if (band > 0) 16f else 0f); val high = (floor - y).coerceAtLeast(150f); val k = minOf(high / 430f, 1.25f); val cx = 600f; val wood = Color(0xFFE2B77A); val dark = Color(0xFF6B4A24); val yarn = if (a.photo == null) a.dye.onCloth else a.dye.solid; val shoes = if (a.photo == null) Color(0xFFF2C14E) else a.dye.solid
     fun p(x: Float, up: Float) = Offset(cx + x * k, floor - up * k)
     // its thread, back to where it began
     cord(Path().apply { val s = p(-92f, 180f); moveTo(s.x, s.y); cubicTo(s.x - 190f * k, s.y + 230f * k, s.x - 60f * k, s.y - 120f * k, s.x - 250f * k, s.y + 60f * k); cubicTo(s.x - 330f * k, s.y + 130f * k, 160f, floor - 40f * k, 30f, floor - 8f) }, yarn, 13f * k, false)
     // legs in the middle of a stride, and shoes that have seen something
     for ((x, to, toe) in listOf(Triple(-34f, -96f, -14f), Triple(34f, 92f, 12f))) {
         drawPath(Path().apply { val h = p(x, 130f); val n = p((x + to) / 2 + 20f, 74f); val f = p(to, 26f); moveTo(h.x, h.y); quadraticTo(n.x, n.y, f.x, f.y) }, dark, style = Stroke(17f * k, cap = StrokeCap.Round))
-        rotate(toe, p(to, 14f)) { val s = p(to - 26f, 34f); drawPath(Path().apply { addRoundRect(RoundRect(Rect(s, Size(84f * k, 34f * k)), CornerRadius(17f * k))) }, a.dye.solid); drawLine(Color.White, p(to - 20f, 2f), p(to + 54f, 2f), 8f * k, StrokeCap.Round); drawLine(Color.White, p(to + 6f, 32f), p(to + 18f, 20f), 5f * k, StrokeCap.Round) }
+        rotate(toe, p(to, 14f)) { val s = p(to - 26f, 34f); drawPath(Path().apply { addRoundRect(RoundRect(Rect(s, Size(84f * k, 34f * k)), CornerRadius(17f * k))) }, shoes); drawLine(Color.White, p(to - 20f, 2f), p(to + 54f, 2f), 8f * k, StrokeCap.Round); drawLine(Color.White, p(to + 6f, 32f), p(to + 18f, 20f), 5f * k, StrokeCap.Round) }
     }
     rotate(5f, p(0f, 250f)) {
         fun plate(up: Float) { val s = p(-128f, up); drawRoundRect(Color.Black.copy(alpha = 0.2f), s + Offset(3f, 8f), Size(256f * k, 46f * k), CornerRadius(20f * k)); drawRoundRect(wood, s, Size(256f * k, 46f * k), CornerRadius(20f * k)) }
@@ -230,7 +232,7 @@ private fun DrawScope.award(a: CardArt, pen: Pen, foot: Float) {
     val s = pen.lay(why, Type.title, 44f, 860f, 2, TextAlign.Center); drawText(s, pen.ink, Offset(110f, y)); y += s.size.height + 30f
     val time = pen.lay(titleOf(a.card), Type.label, 38f, 912f, 1, TextAlign.Center); drawText(time, pen.ink, Offset(84f, y)); y += time.size.height + 26f
     val all = numbersOf(a.card); val high = foot - y; val bars = a.card.bars.isNotEmpty()
-    if (all.isNotEmpty()) { val each = 912f / all.size; val rowed = if (bars) minOf(118f, high * 0.45f) else high; val k = minOf(84f, rowed * 0.44f); all.forEachIndexed { i, (n, u) -> val p = pen.lay(n, Type.number, k, each - 16f, 1, TextAlign.Center); val q = pen.lay(u, Type.label, k * 0.55f, each - 16f, 1, TextAlign.Center); val top = y + if (bars) 0f else (rowed - p.size.height - q.size.height) / 2; drawText(p, pen.ink, Offset(92f + i * each, top)); drawText(q, pen.ink, Offset(92f + i * each, top + p.size.height)) }; y += if (bars) k * 2f + 16f else rowed }
+    if (all.isNotEmpty()) { val each = 912f / all.size; val rowed = if (bars) minOf(118f, high * 0.45f) else high; val k = pen.size(all.map { it.first }, Type.number, minOf(84f, rowed * 0.44f), each - 26f); all.forEachIndexed { i, (n, u) -> val p = pen.lay(n, Type.number, k, each - 16f, 1, TextAlign.Center); val q = pen.lay(u, Type.label, k * 0.55f, each - 16f, 1, TextAlign.Center); val top = y + if (bars) 0f else (rowed - p.size.height - q.size.height) / 2; drawText(p, pen.ink, Offset(92f + i * each, top)); drawText(q, pen.ink, Offset(92f + i * each, top + p.size.height)) }; y += if (bars) k * 2f + 16f else rowed }
     if (bars) hours(a, pen, Rect(150f, y, W - 150f, foot))
 }
 
@@ -254,13 +256,21 @@ private fun DrawScope.trail(a: CardArt, pen: Pen, foot: Float) {
 /** For whoever wants the neighbours to know. */
 private fun DrawScope.loud(a: CardArt, pen: Pen, foot: Float) {
     val y = title(pen, a.card, 84f); val (n, u) = numbersOf(a.card).firstOrNull() ?: ("What a walk" to ""); val bars = a.card.bars.isNotEmpty(); val low = foot - if (bars) 210f else 0f
-    rotate(-7f, Offset(540f, 560f)) {
-        val big = pen.lay(n, Type.numeral.copy(fontWeight = Type.display.fontWeight, fontFamily = Type.display.fontFamily), 430f, 960f, 1, TextAlign.Center); val top = y + 60f + (420f - big.size.height) / 2
-        for (i in 4 downTo 1) drawText(big, pen.ink.copy(alpha = 0.12f + 0.05f * (4 - i)), Offset(60f + 13f * i, top + 15f * i)); drawText(big, pen.ink, Offset(60f, top))
-        if (u.isNotEmpty()) { val t = pen.lay("$u!", Type.display, 92f, 900f, 1, TextAlign.Center); drawText(t, pen.ink, Offset(90f, top + big.size.height * 0.92f)) }
-    }
-    val text = pen.lay(jokes(a.card).let { it[Math.floorMod(a.joke, it.size)] }, Type.display, 66f, 860f, 3, TextAlign.Center); val rest = numbersOf(a.card).drop(1); val under = if (rest.isEmpty()) 0f else 140f
+    val text = pen.lay(jokes(a.card).let { it[Math.floorMod(a.joke, it.size)] }, Type.display, 62f, 860f, 3, TextAlign.Center); val rest = numbersOf(a.card).drop(1); val under = if (rest.isEmpty()) 0f else 140f
     val box = Rect(Offset(70f, low - under - text.size.height - 84f), Size(940f, text.size.height + 56f)); val shout = Color(0xFFF2C14E); val dark = Color(0xFF2B1D05)
+    // As large as the room between the title and the piece of cloth, with the corners that a turned line needs.
+    val room = box.top - y - 40f; val middle = (y + box.top) / 2 - 4f; val style = Type.numeral.copy(fontWeight = Type.display.fontWeight, fontFamily = Type.display.fontFamily); var size = 430f
+    while (true) {
+        val big = pen.lay(n, style, size, 860f, if (u.isEmpty()) 2 else 1, TextAlign.Center); val unit = if (u.isEmpty()) null else pen.lay("$u!", Type.display, minOf(92f, size * 0.5f), 860f, 1, TextAlign.Center)
+        val wide = (0 until big.lineCount).maxOf { big.getLineRight(it) - big.getLineLeft(it) }; val high = big.size.height * 0.9f + (unit?.size?.height ?: 0) + 60f
+        if (high + wide * 0.12f > room && size > 90f) { size -= 20f; continue }
+        rotate(-7f, Offset(540f, middle)) {
+            val top = middle - (high - 60f) / 2
+            for (i in 4 downTo 1) drawText(big, pen.ink.copy(alpha = 0.12f + 0.05f * (4 - i)), Offset(110f + 11f * i, top + 12f * i)); drawText(big, pen.ink, Offset(110f, top))
+            unit?.let { drawText(it, pen.ink, Offset(110f, top + big.size.height * 0.9f)) }
+        }
+        break
+    }
     rotate(3f, box.center) { label(box, shout, dark, 14f); drawText(text, dark, Offset(110f, box.top + 28f)) }
     if (rest.isNotEmpty()) rest(pen, a.card, low - under + 14f, size = 56f)
     if (bars) hours(a, pen, Rect(84f, low + 16f, W - 84f, foot))
@@ -294,7 +304,7 @@ private fun DrawScope.patch(a: CardArt, pen: Pen, foot: Float) {
     if (a.photo == null) { val room = box.top - 84f; var i = 0; for (y in 0 until (room / 210f).toInt()) for (x in 0 until 5) { sole(Offset(170f + x * 186f, 190f + y * 210f), if (y % 2 == 0) 16f else -16f, i % 2 == 0, 64f, pen.ink.copy(alpha = if (i % 3 == 0) 0.8f else 0.3f), i % 3 == 0); i++ } }
     rotate(-1.2f, box.center) {
         label(box, a.dye.onCloth, a.dye.cloth, 28f); drawText(t, ink.ink, Offset(130f, box.top + 38f)); var y = box.top + 48f + t.size.height
-        if (all.isNotEmpty()) { val each = 820f / all.size; all.forEachIndexed { i, (n, u) -> val p = ink.lay(n, Type.number, 72f, each - 20f); drawText(p, ink.ink, Offset(130f + i * each, y)); drawText(ink.lay(u, Type.label, 36f, each - 20f), ink.ink, Offset(130f + i * each, y + p.size.height * 0.96f)) }; y += row }
+        if (all.isNotEmpty()) { val each = 820f / all.size; val one = pen.size(all.map { it.first }, Type.number, 72f, each - 28f); all.forEachIndexed { i, (n, u) -> val p = ink.lay(n, Type.number, one, each - 20f); drawText(p, ink.ink, Offset(130f + i * each, y)); drawText(ink.lay(u, Type.label, 36f, each - 20f), ink.ink, Offset(130f + i * each, y + p.size.height * 0.96f)) }; y += row }
         if (bars) translated(130f, y) { WalkBand(a.card.bars, Size(820f, 140f), 2.4f).draw(this, a.dye.cloth, a.dye.cloth.copy(alpha = 0.5f), second = a.dye.cloth.copy(alpha = 0.62f)) }
     }
 }
