@@ -44,6 +44,10 @@ def _stream(n, to=None):
         m = re.search(r'volume is (\d+) in range \[(\d+)\.\.(\d+)\]', sh(f'{c} --stream {n} --get', ok=False))
         if m: return int(m[1]), int(m[3])
     raise AssertionError('the phone does not say its volume')
+def _keys(code, n):
+    """The keys at the side of the phone, on our own page: there they change the volume of notifications. Then their window has to go."""
+    for _ in range(n): sh(f'input keyevent {code}'); time.sleep(.4)
+    time.sleep(6); return _stream(NOTES)
 def _copies():
     """The app's quieter copies as they lie on the phone, and the strongest beat in each."""
     adb('root', ok=False); time.sleep(3); adb('wait-for-device', ok=False); out = {}
@@ -78,10 +82,10 @@ def loud():
             assert _writes(ear, 'The ferry leaves at nine', 'a message at 30'), 'the copy was not played'
             _page(); _pull('Messages', 0); _quiet('at 0'); assert max(_copies().values()) == 0, 'silence is not silent'; shot('volume-0')
             _pull('Messages', 30); assert all('/quiet/30/' in s for s, _ in _channels().values() if s != 'null'), 'the second movement on the same page was lost'
-            now = _stream(NOTES, 0); print('   the phone at zero:', now, flush=True); time.sleep(1); shot('volume-phone-zero'); there = ' | '.join(words())
+            now = _keys(25, 9); print('   the phone after nine touches of the key at its side:', now, flush=True); shot('volume-phone-zero'); there = ' | '.join(words())
             assert now[0] == 0 and ('of your phone is at zero' in there or 'Your phone is on silent' in there), there
             assert not _writes(ear, 'Bring the ladder back', 'a message while the phone is at zero'), 'heard although the phone is at zero'
-            _stream(RING, max(2, most // 2)); _stream(NOTES, max(2, most // 2)); sh('settings put global zen_mode 1; cmd notification set_dnd priority', ok=False); time.sleep(2)
+            _page(); up = _keys(24, 4); print('   and four up again:', up, flush=True); assert up[0] > 0, up; sh('settings put global zen_mode 1; cmd notification set_dnd priority', ok=False); time.sleep(2)
             _page(); shot('volume-do-not-disturb'); there = ' | '.join(words()); assert 'not disturb is on' in there, there
             assert not _writes(ear, 'See you at the lake', 'a message on Do not disturb'), 'heard although Do not disturb is on'
             sh('settings put global zen_mode 0; cmd notification set_dnd off', ok=False); time.sleep(1)
