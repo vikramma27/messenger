@@ -99,7 +99,7 @@ class BlompCheck(private val mail: String, private val word: String, private val
 
     /** Up, broken off in the middle, up again from there, down as a whole and down from the middle. */
     private suspend fun large(): String {
-        val f = File(dir, "large"); val to = File(dir, "large back"); val b = ByteArray(1 shl 16); val dice = java.util.Random(SecureRandom().nextLong())
+        val f = File(dir, "large file"); val to = File(dir, "large file back"); val b = ByteArray(1 shl 16); val dice = java.util.Random(SecureRandom().nextLong())
         try {
             f.outputStream().buffered().use { o -> var left = large; while (left > 0) { dice.nextBytes(b); val n = minOf(left, b.size.toLong()).toInt(); o.write(b, 0, n); left -= n } }
             val print = Attic.print(f); val all = (large + pieces - 1) / pieces

@@ -224,6 +224,7 @@ class EvenTest {
     @Config(qualifiers = "w1280dp-h800dp-mdpi")
     @Test fun aBigButtonKeepsItsSizeOnATablet() {
         go(Page.Backup); rule.see("Backup"); rule.shot("even-tablet-backup")
+        rule.onNode(hasText("Use a folder") and hasClickAction()).performScrollTo(); rule.waitForIdle()
         val all = rule.onAllNodes(hasText("Use a folder") and hasClickAction()).fetchSemanticsNodes().map { it.boundsInRoot.inDp() }
         assertTrue("the button is there: ${rule.words()}", all.isNotEmpty())
         for (at in all) assertTrue("$at", at.width in 280f..480.5f)

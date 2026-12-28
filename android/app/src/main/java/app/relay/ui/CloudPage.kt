@@ -62,6 +62,7 @@ import app.relay.work.Drive
 import app.relay.work.Grant
 import app.relay.work.Way
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.atan2
@@ -348,7 +349,7 @@ private fun BesideCloud(s: Settings, enabled: Boolean, onBlomp: () -> Unit) {
     fun start() { busy = true; google(false) }
     val second = attics.second(s)
     // Once, when Blomp is new here. Who allowed Google before is not asked: then it is simply so, and the switch below says it.
-    LaunchedEffect(second, s.atticBesideAsked) { if (second && !s.atticBesideAsked) ask = !attics.besideAtOnce(e) }
+    LaunchedEffect(second, s.atticBesideAsked) { if (second && !s.atticBesideAsked) ask = !a.graph.scope.async { attics.besideAtOnce(e) }.await() } // not on this page alone: the answer changes what this waits for, and the chats would stop on their way
     val back = s.atticPlace.isEmpty() && s.atticBefore == Way.BLOMP
     when {
         back -> Offer("Your photos and files lie at Blomp", "The chats came back from Google Drive. Connect Blomp again, and photos and files follow. The code stays the same.", "Connect Blomp", "Leave them there", enabled, { a.run { engine.save { it.copy(atticBefore = "") } } }, onBlomp)

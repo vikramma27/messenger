@@ -6,7 +6,7 @@
 | Website | GitHub Pages | nothing |
 | Builds, deployment and downloads | GitHub Actions and Releases | a GitHub account |
 | Map pictures and place search | OpenStreetMap, only when "Maps" is on | nothing |
-| A person's own encrypted copy | Google Drive, only when that person switches it on | that person's Google account |
+| A person's own encrypted copy | Blomp, Google Drive or another cloud, only when that person switches it on; with Blomp the chats can lie in Google Drive as well | that person's account there |
 | Waking a phone | Google's Firebase Cloud Messaging, only an empty signal | the Maintainer's free Firebase project (secrets `FCM_KEY`, `GOOGLE_SERVICES`) |
 | Calls between phones that cannot reach each other | ExpressTURN (free plan, 1,000 GB a month), and for voice calls a small reserve at Metered (free plan, 500 MB a month) | the Maintainer's free accounts, no card (secrets `EXPRESSTURN_USERNAME`, `EXPRESSTURN_PASSWORD`, `METERED_SECRET_KEY`) |
 
