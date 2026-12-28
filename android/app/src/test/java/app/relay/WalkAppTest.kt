@@ -242,7 +242,7 @@ class WalkAppTest {
     private fun looks(name: String, dark: Boolean = false) {
         settled(); val x = friend(); rule.work { e.save { it.copy(theme = if (dark) Theme.DARK else Theme.LIGHT) } }; open(400)
         rule.see("Today"); rule.tap("Earlier"); rule.see("Yesterday"); fun check(n: String) { rule.shot("walk-$name-$n"); assertEquals(n, emptyList<String>(), rule.stumbles()); assertEquals(n, emptyList<String>(), rule.crooked()) }
-        check("day"); for (s in listOf("Week", "Month", "Year")) { rule.tap(s); check(s.lowercase()) }
+        check("day"); for (s in listOf("Week", "Month", "Year")) { rule.tap(s); rule.see("Touch the band for its numbers"); check(s.lowercase()) }
         rule.see("How it is counted").performScrollTo(); check("choices"); rule.tap("How it is counted"); check("how"); rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
         rule.runOnUiThread { nav.home(); nav.go(Page.WalkMake(0, 0, yesterday.toEpochDay())) }; rule.see("A card of your walk"); check("make"); rule.see("Only what is switched on").performScrollTo(); check("make-what"); rule.see("Your words").performScrollTo(); check("make-words")
         rule.runOnUiThread { nav.home(); nav.go(Page.WalkOffer) }; rule.see(INVITES); check("offer"); rule.runOnUiThread { nav.home(); nav.go(Page.You) }; rule.see("Your walk").performScrollTo(); check("you")

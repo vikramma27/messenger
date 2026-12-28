@@ -159,7 +159,7 @@ private fun WalkViews(p: WalkPlan, first: Long?) {
     val span = Span.entries[at]; val half = DayPart.entries[part]; val slot = rememberSlot(first); val today = dayOf(slot); val week = remember { firstOfWeek() }; val now = span.begin(today, week)
     val oldest = first?.let { span.begin(minOf(LocalDate.ofEpochDay(it), today), week) } ?: now
     val many = 1 + when (span) { Span.DAY -> ChronoUnit.DAYS; Span.WEEK -> ChronoUnit.WEEKS; Span.MONTH -> ChronoUnit.MONTHS; Span.YEAR -> ChronoUnit.YEARS }.between(oldest, now).toInt()
-    Segment(Span.entries.map { it.word }, at, Modifier.padding(horizontal = 16.dp).tied(at = androidx.compose.ui.unit.Dp.Unspecified)) { at = it }
+    SpanPick(at, Modifier.tied(at = androidx.compose.ui.unit.Dp.Unspecified)) { at = it }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         PartChips(half) { part = it.ordinal }
         Say(if (half == DayPart.WHOLE) "From ${hoursWords(c, half)}, so that a night belongs to its evening" else hoursWords(c, half), Type.caption, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
@@ -178,6 +178,11 @@ private fun WalkViews(p: WalkPlan, first: Long?) {
         }
     }
 }
+
+/** Day, week, month, year. With large letters the words stay whole: the row can be pushed then. */
+@Composable
+internal fun SpanPick(at: Int, modifier: Modifier = Modifier, onPick: (Int) -> Unit) = if ((LocalLetters.current ?: 1f) <= 1.25f) Segment(Span.entries.map { it.word }, at, modifier.padding(horizontal = 16.dp), onPick)
+    else Row(modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) { Span.entries.forEachIndexed { i, s -> Chip(s.word, on = i == at) { onPick(i) } } }
 
 /** The five parts of a day, in one row that can be pushed. */
 @Composable

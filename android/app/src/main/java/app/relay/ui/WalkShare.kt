@@ -126,7 +126,7 @@ fun WalkMakePage(from: Page.WalkMake) {
         Card { Put.entries.forEachIndexed { i, q -> if (i > 0) Line(); val on = q.ordinal in put; Toggle(q.word(s), x?.let { if (it.empty) null else worth(q, it) }, on) { put = if (it) put + q.ordinal else put - q.ordinal } } }
         Say("Only what is switched on here is sent, in the picture and beside it.", Type.caption, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
         Section("Which time")
-        Segment(Span.entries.map { it.word }, span, Modifier.padding(horizontal = 16.dp)) { span = it }
+        SpanPick(span) { span = it }
         PartChips(p) { part = it.ordinal }
         Say("${cardWords(s, p, begin)}. ${hoursWords(c, p)}", Type.caption, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
         Section("Behind it")

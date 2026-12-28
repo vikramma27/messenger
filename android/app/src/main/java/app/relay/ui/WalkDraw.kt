@@ -64,7 +64,7 @@ internal class WalkBand(bars: List<Int>, val size: Size, private val unit: Float
 
     /** [share] of it is woven, from the left and from below; [picked]: this one stands out. */
     fun draw(s: DrawScope, color: Color, loose: Color, share: Float = 1f, picked: Int = -1, second: Color = lerp(color, loose, 0.42f)) = with(s) {
-        val n = strips.size
+        val n = strips.size; val end = this@WalkBand.size.width * share.coerceIn(0f, 1f)
         strips.forEachIndexed { i, x ->
             val u = if (share >= 1f) 1f else ((share * 1.6f - 0.6f * i / n)).coerceIn(0f, 1f).let { 1f - (1f - it) * (1f - it) }
             val pale = if (picked >= 0 && picked != i) 0.34f else 1f
@@ -72,10 +72,12 @@ internal class WalkBand(bars: List<Int>, val size: Size, private val unit: Float
                 if (u >= 1f) { drawPath(x.deep, color, pale); drawPath(x.light, second, pale) }
                 else clipRect(x.box.left, x.box.bottom - x.box.height * u, x.box.right, x.box.bottom) { drawPath(x.deep, color, pale); drawPath(x.light, second, pale) }
             }
-            val end = size.width * share.coerceIn(0f, 1f); val a = i * each; val z = minOf((i + 1) * each, end)
+            if (i > 0 && strips[i - 1].known == x.known) return@forEachIndexed // one thread for all that belong together, without a seam
+            var last = i; while (last + 1 < n && strips[last + 1].known == x.known) last++
+            val a = i * each; val z = minOf((last + 1) * each, end)
             if (z > a) if (x.known) drawLine(color, Offset(a, foot), Offset(z, foot), 3 * unit) else drawLine(loose, Offset(a + 2 * unit, foot), Offset(z, foot), 2 * unit, StrokeCap.Round, PathEffect.dashPathEffect(floatArrayOf(2 * unit, 5 * unit)))
         }
-        if (share > 0f && share < 1f) drawCircle(color, 5 * unit, Offset(size.width * share, foot)) // the shuttle
+        if (share > 0f && share < 1f) drawCircle(color, 5 * unit, Offset(end, foot)) // the shuttle
     }
 }
 
@@ -175,11 +177,16 @@ private fun DrawScope.hero(pen: Pen, w: WalkCard, y: Float, size: Float, x: Floa
     val a = pen.lay(n, Type.numeral, size, wide, 1, align); val b = pen.lay(u, Type.title, size * 0.3f, wide, 1, align)
     drawText(a, pen.ink, Offset(x, y)); drawText(b, pen.ink, Offset(x, y + a.size.height * 0.86f)); return y + a.size.height * 0.86f + b.size.height
 }
-/** The other numbers side by side. */
-private fun DrawScope.rest(pen: Pen, w: WalkCard, y: Float, x: Float = 84f, wide: Float = 912f, size: Float = 62f): Float {
+/** The other numbers side by side, with the same room between them; [middle]: each over the middle of its own part. */
+private fun DrawScope.rest(pen: Pen, w: WalkCard, y: Float, x: Float = 84f, wide: Float = 912f, size: Float = 62f, middle: Boolean = false): Float {
     val all = numbersOf(w).drop(1); if (all.isEmpty()) return y
     val each = wide / all.size; var low = y; val one = pen.size(all.map { it.first }, Type.number, size, each - 34f)
-    all.forEachIndexed { i, (n, u) -> val a = pen.lay(n, Type.number, one, each - 24f); val b = pen.lay(u, Type.label, size * 0.6f, each - 24f); drawText(a, pen.ink, Offset(x + i * each, y)); drawText(b, pen.ink, Offset(x + i * each, y + a.size.height)); low = maxOf(low, y + a.size.height + b.size.height) }
+    val laid = all.map { (n, u) -> pen.lay(n, Type.number, one, each - 24f) to pen.lay(u, Type.label, size * 0.6f, each - 24f) }; val widths = laid.map { (a, b) -> maxOf(a.size.width, b.size.width).toFloat() }
+    val gap = if (laid.size < 2) 0f else ((wide - widths.sum()) / (laid.size - 1)).coerceIn(24f, 150f); var at = x
+    laid.forEachIndexed { i, (a, b) ->
+        val m = x + (i + 0.5f) * each
+        drawText(a, pen.ink, Offset(if (middle) m - a.size.width / 2f else at, y)); drawText(b, pen.ink, Offset(if (middle) m - b.size.width / 2f else at, y + a.size.height)); low = maxOf(low, y + a.size.height + b.size.height); at += widths[i] + gap
+    }
     return low
 }
 private fun DrawScope.title(pen: Pen, w: WalkCard, y: Float, align: TextAlign = TextAlign.Start, size: Float = 50f, wide: Float = 912f): Float { val t = pen.lay(titleOf(w), Type.title, size, wide, 2, align); drawText(t, pen.ink, Offset(84f, y)); return y + t.size.height }
@@ -249,7 +256,7 @@ private fun DrawScope.trail(a: CardArt, pen: Pen, foot: Float) {
     val box = Rect(Offset(140f, ((foot + 60f - high) / 2).coerceAtLeast(70f)), Size(800f, high))
     label(box, paper, a.dye.cloth, 34f); var y = box.top + 46f; drawText(t, ink.ink, Offset(190f, y)); y += t.size.height + 8f
     h?.let { (p, q) -> drawText(p, ink.ink, Offset(190f, y)); y += p.size.height * 0.94f; drawText(q, ink.ink, Offset(190f, y)); y += q.size.height + 18f }
-    if (rest.isNotEmpty()) { rest(ink, a.card, y, 200f, 700f, 48f); y += 122f }
+    if (rest.isNotEmpty()) { rest(ink, a.card, y, 200f, 700f, 48f, middle = true); y += 122f }
     if (bars) translated(200f, y) { WalkBand(a.card.bars, Size(680f, 170f), 2.6f).draw(this, a.dye.cloth, a.dye.cloth.copy(alpha = 0.5f), second = a.dye.cloth.copy(alpha = 0.62f)) }
 }
 
