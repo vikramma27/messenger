@@ -96,7 +96,7 @@ internal fun PlacePage(attics: Attics, typed: Way?, google: Boolean, now: String
             if (!typing) TwinCloth(0f, moving = busy, on = good != null, loose = if (wrong != null) loose else null, tied = good != null,
                 said = when { busy -> "This phone asks at $there"; good != null -> "This phone and $there are connected"; wrong != null -> "This phone and $there are not connected"; else -> "This phone, and an empty place in $there" }, side = if (lowScreen()) 48.dp else 72.dp, high = if (lowScreen()) 88.dp else 132.dp)
             if (at == null) {
-                Say("Your copy can lie at any of these. You need an account there. If you have none, open one on their own page first.", Type.body, Modifier.padding(4.dp), Ui.c.text2)
+                Say("Your copy can lie at any of these, in an account of your own.", Type.body, Modifier.padding(4.dp), Ui.c.text2)
                 Card(out = 0.dp) {
                     Item("Blomp", "40 GB free, with an e-mail address and a password", R.drawable.ic_backup) { choose(Way.BLOMP) }; Line()
                     if (google) { Item("Google Drive", "With your Google account", R.drawable.ic_backup) { attics.chooseGoogle(); onDone() }; Line() }

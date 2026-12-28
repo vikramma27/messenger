@@ -2,8 +2,9 @@ package app.relay
 
 import android.content.ClipboardManager
 import android.content.Intent
-import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.relay.core.Relay
@@ -45,7 +46,9 @@ class BlompNewTest {
     @After fun tearDown() { bench.phone.close(); relay.close(); far.close() }
 
     private fun enter() { rule.work { e.wanted.value = true; e.account.join(relay.door(), "local_user", "Local User"); e.save { it.copy(introDone = true) } }; rule.see("Chats") }
-    private fun page() { rule.runOnUiThread { nav.home(); nav.go(Page.Backup) }; rule.waitForIdle() }
+    private fun page() { rule.runOnUiThread { nav.home() }; rule.waitForIdle(); rule.runOnUiThread { nav.go(Page.Backup) }; rule.waitForIdle() } // first away: or the page would stay as it was
+    /** The button is there, but nothing can be done with it yet. */
+    private fun shut() { rule.onNodeWithText("Create my account").assertIsNotEnabled(); assertNull(attics.coming.now) }
     private fun set(change: (Settings) -> Settings) { rule.work { e.save(change) }; rule.waitForIdle() }
     private fun type(code: String = "482915") { rule.see("Continue"); code.forEach { rule.tap(it.toString()) }; rule.tap("Continue") }
     private fun new() { page(); rule.tap("Connect Blomp"); rule.tap("I am new to Blomp") }
@@ -60,7 +63,7 @@ class BlompNewTest {
     private fun tries() = far.entered.size
 
     @Test fun anAddressAndTheRestByItself() {
-        enter(); new(); rule.gone(WAITS); rule.tap("Create my account"); assertNull("no address yet", attics.coming.now); create()
+        enter(); new(); rule.gone(WAITS); shut(); create()
         val c = attics.coming.now!!; assertEquals(far.mail, c.mail); assertTrue(Comings.fits(c.word)); assertEquals(20, c.word.length); assertFalse("$c", far.mail in "$c" || c.word in "$c")
         val out = went().first { it.action == Intent.ACTION_VIEW }; assertEquals("https://dashboard.blomp.com/register", out.dataString); assertTrue(out.hasExtra("android.support.customtabs.extra.SESSION")); assertFalse("nothing of the person in the address", far.mail in out.toUri(0) || c.word in out.toUri(0))
         assertEquals(c.word, clip()); assertTrue("hidden by Android", board.primaryClipDescription!!.extras!!.getBoolean("android.content.extra.IS_SENSITIVE"))
@@ -121,7 +124,7 @@ class BlompNewTest {
 
     @Test fun aPasswordOfOnesOwn() {
         enter(); attics.tick = 60_000; new(); rule.see("You need not remember it"); rule.tap("Use my own instead"); rule.write("E-mail address", far.mail)
-        for (bad in listOf("Sh0rt!", "onlylettersandmore!", "123456789012!", "NoSignAtAll2468", "With a space 2!", "x1!" + "a".repeat(46))) { assertFalse(bad, Comings.fits(bad)); rule.write("Password", bad); rule.tap("Create my account"); assertNull(bad, attics.coming.now) }
+        for (bad in listOf("Sh0rt!", "onlylettersandmore!", "123456789012!", "NoSignAtAll2468", "With a space 2!", "x1!" + "a".repeat(46))) { assertFalse(bad, Comings.fits(bad)); rule.write("Password", bad); shut() }
         rule.see("12 signs or more"); val own = "Lamp-oil-2468"; rule.write("Password", own); rule.tap("Create my account"); rule.see(WAITS); assertEquals(own, attics.coming.now!!.word)
     }
 
