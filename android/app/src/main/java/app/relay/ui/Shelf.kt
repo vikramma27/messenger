@@ -231,6 +231,7 @@ fun StickerShelf(chat: String, reply: () -> Message?, modifier: Modifier, at: St
         going = p.key; tap.play(Tap.SEND); val r = reply()
         a.run { try { sendPatch(chat, p, r) } finally { going = null } }; onSent()
     }
+    LaunchedEffect(found) { if (found != null) grid.scrollToItem(0) } // the best find stands first, however far down the shelf was
     // Where every lot begins in the grid, for the row of signs below.
     val heads = remember(lots) { val m = ArrayList<Pair<String, Int>>(); var i = 2; lots?.all?.forEach { l -> m += l.id to i; i += 1 + if (l.all.isEmpty()) 1 else l.all.size }; m }
     val now by remember(heads) { derivedStateOf { heads.lastOrNull { it.second <= grid.firstVisibleItemIndex }?.first } }

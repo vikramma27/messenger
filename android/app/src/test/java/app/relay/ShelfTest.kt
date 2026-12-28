@@ -110,7 +110,7 @@ class ShelfTest {
         shelf(); rule.see("Used lately"); Thread.sleep(900); look("top")
         rule.tap("Laughing"); Thread.sleep(900); look("laughing"); lot("Festivals"); Thread.sleep(900); look("festivals"); to("Fluent Emoji"); Thread.sleep(600); look("fluent")
         to("Bring in stickers"); look("end")
-        rule.tap("Search stickers"); found("sirippu"); rule.see("Sticker: "); Thread.sleep(700); look("search")
+        rule.tap("Search stickers"); found("sirippu"); rule.see("Sticker: "); rule.holds("the best find is seen, from the end of the shelf too") { rule.onNode(GRID).fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value() == 0f }; Thread.sleep(700); look("search")
         rule.tap("End the search"); rule.runOnUiThread { nav.go(Page.Bring()) }; rule.see("A sticker file"); look("bring")
     }
     @Test @Config(qualifiers = "w360dp-h740dp-xhdpi") fun theShelfLooksGood() = looks()
@@ -265,7 +265,7 @@ class ShelfTest {
 
     companion object {
         private val GRID = SemanticsMatcher("the grid of the shelf") { n -> n.config.getOrNull(SemanticsActions.ScrollToIndex) != null && n.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange) != null && n.children.any { c -> any(c) } }
-        private fun any(n: androidx.compose.ui.semantics.SemanticsNode): Boolean = n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it.startsWith("Sticker") } || n.children.any(::any)
+        private fun any(n: androidx.compose.ui.semantics.SemanticsNode): Boolean = n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it.startsWith("Sticker") } || n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text in setOf("Draw one", "Noto Emoji", "Bring in stickers") } || n.children.any(::any)
         private val FIELD = SemanticsMatcher("the field for a message") { n -> n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().contains("Message") && n.config.getOrNull(SemanticsActions.SetText) != null }
     }
 }

@@ -34,3 +34,4 @@ The library of our own (`scripts/stickers`, `ui/Yarnfolk.kt`), the shelf (`ui/Sh
 | "sirippu", "siripu", "Sirippu!"; "kovam", "kobam" | the same word | `StickerTest.wordsFindAStickerHoweverTheyAreWritten` |
 | A new phone is linked | before: kept stickers came as empty places, their files never; now the files, packs, favourites and the last ones come along | `StickerTest.packsAndFavouritesComeAlongToALinkedPhone` |
 | A sticker is taken off the shelf that was used lately and is a favourite | gone from every list | `StickerTest.aPackComesIntoTheShelfOnceAndGoesAgain` |
+| Searched while the shelf stands far down | before: the finds began somewhere in the middle; now the best one is seen first | `ShelfTest.theShelfLooksGood` |
