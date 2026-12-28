@@ -174,6 +174,10 @@ def _sheets(name, a, b, joined):
     late = max(0, a - b), max(0, b - a) # both films from the same moment on
     cut('-ss', f'{late[1]:.2f}', '-i', films[0], '-ss', f'{late[0]:.2f}', '-i', films[1], '-filter_complex', '[0:v]fps=2,scale=480:-2,setpts=N/TB[x];[1:v]fps=2,scale=480:-2,setpts=N/TB[y];[x][y]hstack=inputs=2:shortest=1', '-fps_mode', 'passthrough', f'{emu.OUT}{name}-%02d.png')
     cut('-ss', f'{max(0, joined - b - .3):.2f}', '-t', '8', '-i', films[1], '-vf', 'fps=10,scale=160:-2,tile=16x5:padding=4:color=magenta', '-frames:v', '1', f'{emu.OUT}{name}-join.png')
+    # The call stays in sight until its table is drawn: a phone that goes black in between had shown nothing of its own.
+    dark = subprocess.run(['ffmpeg', '-i', films[1], '-vf', 'blackdetect=d=0.3:pix_th=0.10', '-an', '-f', 'null', '-'], capture_output=True, text=True).stderr
+    dark = [float(x) for x in re.findall(r'black_duration:([0-9.]+)', dark)]; print('   black on the way to the table, seconds:', dark, flush=True); BLACK.append((name, dark))
+BLACK = []
 def _began(kind, join, seconds=20):
     """The first phone asks to a game in the call, the second joins in the way [join]; both are filmed from there until the board is free."""
     on(1)
@@ -216,6 +220,7 @@ def begin():
         time.sleep(1); shade.panel(); time.sleep(2); shot(f'begin-{kind}-1-shade'); b = shade.there(f'Local User wants to play {kind}', 15); w, h = map(int, sh('wm size').split()[-1].split('x')); print('   the notification stands at', b, flush=True)
         return ((b[0] + b[2]) // 2, (b[1] + b[3]) // 2) if b else (int(w * .42), int(h * .525))
     _left('Rosewood'); on(2); e2e.home(A); sh('input keyevent 3'); on(1); _began('Shades', note)
+    assert not any(d for _, d in BLACK), f'black between the call and its table: {BLACK}' # after all three, so that one visit tells of each way
 def _drops():
     """Beadfall, played to its end: each phone drops on a thread of its own until four hang there."""
     for _ in range(24):
