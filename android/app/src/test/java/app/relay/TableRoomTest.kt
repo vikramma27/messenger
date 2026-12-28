@@ -233,7 +233,7 @@ class TableRoomTest {
         val root = rule.onNodeWithTag("call-room", useUnmergedTree = true).fetchSemanticsNode().let { n -> generateSequence(n) { it.parent }.last().boundsInRoot }
         val room = bounds("call-room")
         assertTrue("$what: the room is ${room.height / dens()} dp high", maxOf(room.height, room.width) / dens() >= least)
-        if (shown?.status == "playing") for (tag in listOf("board", "controls")) {
+        if (shown?.status == "playing") for (tag in listOf("board", if (shown?.kind == "vannam") "status" else "controls")) { // Shades has no row of keys: the one it needs now and then lies over the words
             val b = bounds(tag)
             assertTrue("$what: $tag ends at ${b.bottom}, inside ${root.bottom}", b.bottom <= root.bottom + 1 && b.right <= root.right + 1 && b.height > 40 * dens())
         }

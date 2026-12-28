@@ -238,7 +238,8 @@ class NineGamesTest {
             assertEquals("$name: the others", people - 1, seats.size)
             for ((i, s) in seats.withIndex()) for ((side, x) in listOf("left" to s.left + 2 * d, "right" to s.right - 2 * d)) {
                 val from = maxOf(s.top, table.top + 30 * d); val to = s.top + if (table.height < 300 * d) 22 * d else s.height * 0.55f // the fan and the number, below the signs in the corners
-                val covered = (from.toInt()..to.toInt()).count { y -> val p = b.getPixel(x.toInt(), y); (p shr 8 and 255) - (p shr 16 and 255) < 25 } // the cloth is blue and green, everything that lies on it is grey, gold or dark
+                fun light(y: Int) = b.getPixel(x.toInt(), y).let { p -> (p shr 16 and 255) + (p shr 8 and 255) + (p and 255) }
+                val covered = (from.toInt()..to.toInt() - 2).count { y -> kotlin.math.abs(light(y) - light(y + 2)) > 60 } // the cloth is even, also in the light of the lamp; whatever lies on it has an edge
                 assertEquals("$name: what lies on the $side edge of seat $i", 0, covered)
             }
         }

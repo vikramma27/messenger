@@ -238,11 +238,12 @@ class ShadesTest {
     @Test fun aTouchOnThePileDrawsInstead() {
         rule.setContent { Stage(true) }
         show(scenes().toMap().getValue("turn")); sent.clear()
-        assertTrue("the pile says so: ${words()}", "or draw" in words())
+        fun says() = rule.onAllNodes(SemanticsMatcher("draws") { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Draw instead" }).fetchSemanticsNodes(false).size
+        assertEquals("the pile says so", 1, says())
         press("Draw pile")
         assertEquals(listOf("""{"type":"draw"}"""), sent)
         show(scenes().toMap().getValue("theirs"))
-        assertFalse("not in the turn of somebody else", "or draw" in words())
+        assertEquals("not in the turn of somebody else", 0, says())
     }
 
     @Test fun theLastCardIsCalledBeforeItIsPlayedOrJustAfter() {
@@ -280,7 +281,7 @@ class ShadesTest {
         rule.setContent { Stage(false) }
         shown = table(20, listOf(3, 47), 9, seats(2, 4, 5), turn = 1, id = "run") to false; rule.waitForIdle()
         rule.mainClock.advanceTimeBy(5000); rule.waitForIdle()
-        shown = table(21, listOf(3, 47), 104, seats(2, 4, 9), plays(3), listOf(ev("play", 1, """{"card":${card(104)},"suit":"neelam"}"""), ev("penalty", 2, """{"count":4,"reason":"any4"}""")), suit = "neelam", id = "run") to false
+        shown = table(21, listOf(3, 47), 104, seats(2, 4, 9), plays(3), listOf(ev("play", 1, """{"card":${card(104)},"suit":"neelam"}"""), ev("penalty", 2, """{"count":4,"reason":"any4"}""")), suit = "neelam", id = "run") to false; rule.waitForIdle()
         rule.mainClock.advanceTimeBy(300); rule.waitForIdle(); sent.clear()
         press("Blue 2, can be played")
         assertEquals("$sent", 1, sent.size)

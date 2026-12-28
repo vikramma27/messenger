@@ -571,7 +571,10 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
                     val step = if (beside || signed) mini * 0.55f else minOf(mini * 0.875f, (seatW - mini * 1.25f) / 2f)
                     val under = when { low -> 0f; chip != null -> 3f + wordHigh; laid.isNotEmpty() && !beside -> 3f + mini * 1.875f; else -> 0f } // on the free cloth below the name
                     val stands = Modifier.offset((at.x - wide / 2).dp, (at.y - high / 2).dp).size(wide.dp, (high + under).dp).graphicsLayer { alpha = if (away) 0.5f else 1f }
-                            .then(if (s == restTurn && !low) Modifier.padding(horizontal = (wide / 2 - minOf(wide / 2, at.x - 34f, W - 34f - at.x)).coerceAtLeast(0f).dp).drawBehind { drawRoundRect(on.copy(alpha = 0.13f), cornerRadius = CornerRadius(14.dp.toPx())); drawRoundRect(on.copy(alpha = 0.85f), cornerRadius = CornerRadius(14.dp.toPx()), style = Stroke(2.dp.toPx())) } else Modifier) // whose turn it is, seen from afar
+                            .then(if (s == restTurn) Modifier.drawBehind {
+                                val half = minOf(wide / 2 - 4f, at.x - 34f, W - 34f - at.x).dp.toPx(); val tl = Offset(size.width / 2 - half, 0f); val area = Size(2 * half, size.height); val round = CornerRadius(14.dp.toPx())
+                                drawRoundRect(on.copy(alpha = 0.13f), tl, area, round); drawRoundRect(on.copy(alpha = 0.85f), tl, area, round, Stroke(2.dp.toPx()))
+                            } else Modifier) // whose turn it is, seen from afar
                             .then(
                                 if (target) Modifier.clip(Shape.m).background(on.copy(alpha = 0.16f)).border(2.dp, on, Shape.m).clickable(role = Role.Button, onClickLabel = "Choose") { chooseSeat(s) }
                                 else if (catchMe && !busy) Modifier.clickable(role = Role.Button, onClickLabel = "Catch") { send(action("catch") { put("seat", s) }) }
