@@ -142,6 +142,7 @@ fun GamePage(room: String, secret: String) {
     val closed = tables.closed.collectAsStateWithLifecycle().value[room]
     val connected = online == Online.ON
     val hints = engine.settings.collectAsStateWithLifecycle().value.gameHints
+    val shadesKnown = engine.settings.collectAsStateWithLifecycle().value.shadesKnown
     val liveAll by tables.live.collectAsStateWithLifecycle()
     val liveHere = remember(liveAll[room]) { liveAll[room].orEmpty().mapValues { (_, l) -> Sign(l.what, l.value, l.at) } }
     fun hint(on: Boolean) = acts.run { engine.save { it.copy(gameHints = on) } }
@@ -199,7 +200,7 @@ fun GamePage(room: String, secret: String) {
         onDispose { owner.lifecycle.removeObserver(watch); tables.shown(true) }
     }
     val soon = startsSoon(t)
-    TurnSound(t?.takeIf { it.kind != "words" }?.myTurn(), soon)
+    TurnSound(t?.takeIf { it.kind != "words" }?.let { it.myTurn() && it.game?.str("soon") != "draw" }, soon) // where the table draws for me, there is nothing for me to do
     // Whoever has seen this game run and comes back finds the board as it stands: nothing is laid out before their eyes again.
     val back = remember(room, t?.status) { t?.status == "playing" && tables.cameBack(room) }
     LaunchedEffect(room, t?.status) { if (t != null) tables.showed(room, t.status == "playing") }
@@ -232,7 +233,10 @@ fun GamePage(room: String, secret: String) {
     }
     fun send(move: JsonObject) {
         if (move.str("type") == "roll") tap.play(Tap.START)
-        run { tables.act(room, move) }
+        run {
+            // A touch in the same instant in which the table goes on by itself (a card is drawn or kept) comes too late, and that is no fault to speak of.
+            try { tables.act(room, move) } catch (x: Refused) { if (t?.kind != "vannam" || x.code != "not_your_turn" && x.code != "illegal_action") throw x else tables.load(room) }
+        }
     }
     fun leave() {
         if (gone) return
@@ -305,11 +309,11 @@ fun GamePage(room: String, secret: String) {
                         "carrom" -> Rosewood(t, names, busy, ::send, header, hints)
                         "pairs" -> Twofold(t, names, busy, ::send, header, hints, ownBest(t)) { runCatching { tables.load(room) } }
                         "boxes" -> Hemline(t, names, busy, ::send, header, hints)
-                        else -> Shades(t, names, busy, ::send, header)
+                        else -> Shades(t, names, busy, { send(it) }, header, first = !shadesKnown) { acts.run { engine.save { it.copy(shadesKnown = true) } } }
                     }
                     // The app plays for me, or the whole table rests: the board stays where it is under a quiet veil that says how to go on.
                     val mineAuto = t.seats?.getOrNull(t.you)?.auto == true
-                    if (t.status == "playing" && (t.resting || mineAuto)) Resting(t.resting, t.fourWords)
+                    if (t.status == "playing" && (t.resting || mineAuto)) Resting(t.resting, t.fourWords, t.kind == "vannam")
                 } }
             }
         } } }
@@ -556,6 +560,8 @@ fun clockWords(seconds: Int) = if (seconds > 0) "$seconds seconds a turn" else "
 
 /** What the timer means at this table. */
 private fun clockNote(kind: String, seconds: Int) = when {
+    kind == "vannam" && seconds == 0 -> "Nobody is hurried and the app never plays for anyone. Only a drawn card that fits is kept by itself after five seconds, while you look at it. If the table waits a whole day for somebody, the others can nudge them and the host can let the app play that turn."
+    kind == "vannam" -> "When the time is up, one card is drawn for that person and the turn goes on. No card is ever played for somebody who has the table open. After three in a row, the app plays for whoever is not at the table until they are back. Somebody without a connection gets their time when they are back."
     seconds == 0 -> "Nobody is hurried and the app never plays for anyone. If the table waits a whole day for somebody, the others can nudge them and the host can let the app play that turn."
     kind == FOUR -> "Each guess has $seconds seconds, for everybody on their own. When the time is up, the app guesses any word for that person. After three in a row it leaves the shared rows to the one who plays."
     kind == "words" -> "Each guess has $seconds seconds, for everybody on their own. When the time is up, the app guesses for that person."
@@ -571,8 +577,10 @@ private fun news(t: Table, names: List<String>): List<String> {
         val you = i == t.you
         when {
             seats[i].auto && t.fourWords -> if (you) "Your time ran out. Touch the table to go on." else "$n does not answer. You play on."
+            seats[i].auto && t.kind == "vannam" -> if (you) "Cards are drawn for you. Touch the table to go on yourself." else if (i in t.here) "Cards are drawn for $n." else "The app plays for $n."
             seats[i].auto -> if (you) "The app plays for you. Touch the table to go on yourself." else "The app plays for $n."
             t.kind == "words" -> if (you) "Your time ran out, so the app guessed for you." else "$n's time ran out, so the app guessed for them."
+            t.kind == "vannam" -> if (you) "Your time ran out. One card was drawn." else "$n's time ran out. One card was drawn."
             t.kind == "carrom" -> if (you) "Your time ran out. The turn passed on." else "$n's time ran out. The turn passed on."
             you -> "The app played for you."
             else -> "The app played for $n."
@@ -863,7 +871,7 @@ private fun rulesOf(kind: String, twist: Boolean): List<String> = when (kind) {
 
 /** The veil over a board while the app plays for this person or the table rests; touches go through to the table, which brings the person back. */
 @Composable
-private fun Resting(rests: Boolean, four: Boolean) {
+private fun Resting(rests: Boolean, four: Boolean, draws: Boolean = false) {
     val c = Ui.c
     Box(Modifier.fillMaxSize().background(c.bg.copy(alpha = if (rests) 0.62f else 0.38f)).testTag("resting"), Alignment.Center) {
         Column(
@@ -871,7 +879,7 @@ private fun Resting(rests: Boolean, four: Boolean) {
                 .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
             Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally,
         ) {
-            Say(if (rests) "The table rests" else if (four) "Your time ran out" else "The app plays for you", Type.title, color = c.text, lines = 1)
+            Say(if (rests) "The table rests" else if (four) "Your time ran out" else if (draws) "Cards are drawn for you" else "The app plays for you", Type.title, color = c.text, lines = 1)
             Say(if (rests) "Nobody is at the table, so nobody's time runs. Touch the table to go on yourself." else "Touch the table to go on yourself.", Type.bodySmall, color = c.text2, align = androidx.compose.ui.text.style.TextAlign.Center)
         }
     }

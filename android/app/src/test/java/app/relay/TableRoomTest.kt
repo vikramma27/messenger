@@ -233,7 +233,7 @@ class TableRoomTest {
         val root = rule.onNodeWithTag("call-room", useUnmergedTree = true).fetchSemanticsNode().let { n -> generateSequence(n) { it.parent }.last().boundsInRoot }
         val room = bounds("call-room")
         assertTrue("$what: the room is ${room.height / dens()} dp high", maxOf(room.height, room.width) / dens() >= least)
-        if (shown?.status == "playing") for (tag in listOf("board", "controls")) {
+        if (shown?.status == "playing") for (tag in listOf("board", if (shown?.kind == "vannam") "status" else "controls")) { // Shades has no row of keys: the one it needs now and then lies over the words
             val b = bounds(tag)
             assertTrue("$what: $tag ends at ${b.bottom}, inside ${root.bottom}", b.bottom <= root.bottom + 1 && b.right <= root.right + 1 && b.height > 40 * dens())
         }
@@ -457,7 +457,9 @@ class TableRoomTest {
             val least = when (t.kind) { "words" -> asked.words; "vannam" -> asked.cards to 0; "ludo" -> asked.home; "pairs" -> asked.tray; else -> asked.board }.let { if (t.seats!!.size > 3 && people == 2) it.second else it.first }
             assertTrue("$name $scene is asked for nothing", least > 0)
             if (plain < least) told += "TOO SMALL: $scene wants $least dp"
-            if (large < minOf(plain * asked.large, plain - 29f)) told += "TOO SMALL beside a large face: $scene"
+            // Shades has no keys beside the table: lying down it keeps the whole width there, twice that of the others, for a few dp of height.
+            val keeps = if (t.kind == "vannam") minOf(asked.large, 0.8f) else asked.large
+            if (large < minOf(plain * keeps, plain - 29f)) told += "TOO SMALL beside a large face: $scene"
             whole("$name $scene", 96f)
         }
         call = newCall(true)

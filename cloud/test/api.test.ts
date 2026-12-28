@@ -452,7 +452,7 @@ describe("rooms", () => {
 
   for (const kind of ["ludo", "vannam"]) {
     it(`computer players and timeouts finish a ${kind} game`, async () => {
-      const s = await Server.start({ vars: { ...fastClock, BOT_DELAY_MS: "1" } });
+      const s = await Server.start({ vars: { ...fastClock, BOT_DELAY_MS: "1", LOOK_MS: "1" } });
       try {
         const a = await joined(s, "guest_one");
         const b = await joined(s, "guest_two");
@@ -475,7 +475,7 @@ describe("rooms", () => {
   }
 
   it("a game against computers waits for its only person, also when the other person left", async () => {
-    const s = await Server.start({ vars: { ...fastClock, BOT_DELAY_MS: "1" } });
+    const s = await Server.start({ vars: { ...fastClock, BOT_DELAY_MS: "1", LOOK_MS: "1" } });
     try {
       const a = await joined(s, "guest_one");
       const b = await joined(s, "guest_two");
@@ -491,7 +491,7 @@ describe("rooms", () => {
           assert.ok(Date.now() < end, "it is never the person's turn");
           await new Promise((r) => setTimeout(r, 50));
           rm = (await a.do("GET", path)).json;
-        } while (rm.status === "playing" && rm.game.turn !== rm.you);
+        } while (rm.status === "playing" && (rm.game.turn !== rm.you || rm.game.soon === "draw")); // a card for a hand that nothing fits comes by itself
         if (rm.status === "done") continue; // the computers were faster than the leaving
         await new Promise((r) => setTimeout(r, 400));
         const later = (await a.do("GET", path)).json;
@@ -1061,7 +1061,7 @@ describe("the turn timer in each game", () => {
   };
   const onTurn = (v: any) => (v.game.turn ?? 0) as number;
 
-  for (const kind of ["beads", "ludo", "vannam", "words", "boxes"]) {
+  for (const kind of ["beads", "ludo", "words", "boxes"]) { // Shades, whose turns run by themselves: shades_live.test.ts
     it(`${kind}: a move just after the end, within the grace, counts and the app does not play; one after it is the app's`, async () => {
       const s = await Server.start({ vars: T });
       try {
@@ -1137,30 +1137,6 @@ describe("the turn timer in each game", () => {
       const moved = Date.now();
       const r = await act(0, { type: "drop", col: 3 });
       assert.ok(fullTime(r.json.timeLeft, moved, 2250 + 500), "allowance 2250 ms, then 10 seconds of 50 ms: " + r.json.timeLeft);
-    } finally {
-      await s.stop();
-    }
-  });
-
-  it("Shades: draw, then play with its own time; when the time runs out after a draw the app finishes the turn", async () => {
-    const s = await Server.start({ vars: T });
-    try {
-      // three people: of two, a skip, a turn round or a penalty laid by the app gives the same person the turn again
-      const { all, rm, see, act, until } = await table(s, "vannam", { clock: 10 }, 3);
-      await all[0]!.want(200, all[0]!.do("POST", `/v1/rooms/${rm.id}/start`, {}));
-      const seat = onTurn(await see(0));
-      const drew = Date.now();
-      const r = await act(seat, { type: "draw" });
-      assert.equal(r.status, 200);
-      assert.equal(r.json.game.phase, "drawn");
-      assert.equal(onTurn(r.json), seat, "still the same turn");
-      assert.ok(fullTime(r.json.timeLeft, drew), "time again for the play after the draw: " + r.json.timeLeft);
-      const stale = (r.json.game.legal as any[]).find((x) => x.type === "play") ?? { type: "pass" };
-      const v = await until(seat, (x) => played(x, seat));
-      assert.notEqual(onTurn(v), seat, "the app finished the turn: the table goes on");
-      const { targets: _t, gives: _g, suits, leavesOne: _l, ...a } = stale;
-      const r2 = await act(seat, suits ? { ...a, suit: suits[0] } : a);
-      assert.equal(r2.status, 409, "a choice made after the time ran out does not count as well");
     } finally {
       await s.stop();
     }

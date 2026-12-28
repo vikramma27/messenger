@@ -10,6 +10,7 @@ TOKENS = json.loads((ROOT / "docs/design/v2/tokens.json").read_text(encoding="ut
 OUT = ROOT / "android/app/src/main/java/app/relay/ui/Tokens.kt"
 CHROME = ["bg", "surface", "surface2", "surface3", "line", "lineStrong", "text", "text2", "text3", "ink", "onInk",
           "bubbleOut", "onBubbleOut", "bubbleOutMeta", "danger", "onDanger", "success", "warn", "scrim", "vault"]
+CARDS = ["red", "yellow", "green", "blue", "black", "on", "onYellow", "edge", "back", "table", "onTable"]  # the cards of Shades and the table they lie on
 DYE = ["solid", "onSolid", "tint", "ground", "cloth", "onCloth"]
 # Notifications are drawn by Android, which picks the colours by day and night itself: they must be resources. Before Android 10 its panel is always light.
 RES = ROOT / "android/app/src/main/res"
@@ -25,7 +26,8 @@ def palette(theme: str) -> str:
     chrome, dyes = TOKENS["chrome"][theme], TOKENS["dyes"][theme]
     rows = [f'        Dye("{name.capitalize()}", {", ".join(kotlin(dye[k]) for k in DYE)}),' for name, dye in dyes.items()]
     values = ",\n    ".join(f"{k} = {kotlin(chrome[k])}" for k in CHROME)
-    return f"Palette(\n    dark = {str(theme == 'dark').lower()},\n    {values},\n    dyes = listOf(\n" + "\n".join(rows) + "\n    ),\n)"
+    cards = ", ".join(f"{k} = {kotlin(TOKENS['cards'][theme][k])}" for k in CARDS)
+    return f"Palette(\n    dark = {str(theme == 'dark').lower()},\n    {values},\n    dyes = listOf(\n" + "\n".join(rows) + f"\n    ),\n    cards = CardDye({cards}),\n)"
 
 
 def made() -> str:

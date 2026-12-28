@@ -71,6 +71,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.relay.R
 import app.relay.core.mono
+import app.relay.ui.Day
 import app.relay.ui.Avatar
 import app.relay.ui.Tap
 import app.relay.ui.Type
@@ -365,8 +366,10 @@ private fun piecesOf(kind: String, r: Float, dye: Color, on: Color): List<Swatch
         // Shades: cards, each with a sign
         "vannam" -> (0..3).map { s -> one {
             val card = Size(r * 1.5f, r * 2.1f)
-            drawRoundRect(cream, Offset(-card.width / 2, -card.height / 2), card, CornerRadius(r * 0.24f))
-            seatShape(s, Offset.Zero, r * 0.46f, listOf(Color(0xFFBF3D24), Color(0xFF066FB0), Color(0xFF4A7619), Color(0xFF975D02))[s])
+            val face = listOf(Day.cards.red, Day.cards.blue, Day.cards.green, Day.cards.yellow)[s]
+            drawRoundRect(face, Offset(-card.width / 2, -card.height / 2), card, CornerRadius(r * 0.24f))
+            drawRoundRect(cream, Offset(-card.width / 2, -card.height / 2), card, CornerRadius(r * 0.24f), style = Stroke(rim * 0.7f))
+            seatShape(listOf(3, 0, 2, 1)[s], Offset.Zero, r * 0.46f, if (s == 3) Day.cards.onYellow else cream)
         } }
         // Hushword: the three things a letter can be: in its place, in the word, not in it
         else -> listOf(cream, threads[0], Color.Transparent).map { x -> one {

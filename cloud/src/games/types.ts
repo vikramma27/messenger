@@ -80,6 +80,12 @@ export interface Game {
   settle?(): GameEvent[];
   /** How long that moment is, in units of the usual one; without it one. */
   moments?(): number;
+  /** Only where the table finishes turns by itself: true while that moment belongs to the one on turn, who can still act in it (a drawn card that fits). False: they can only watch. */
+  offers?(): boolean;
+  /** Only where one such moment can follow another: a number that is another one in every step, so that each has its whole time. */
+  step?(): number;
+  /** The app never moves for somebody who has the table open: each time their turn is up it calls [late], also after many in a row. */
+  readonly keeps?: boolean;
   /** Remove a seat that left for good. */
   forfeit(seat: number): GameEvent[];
   /** null while the game is running. */

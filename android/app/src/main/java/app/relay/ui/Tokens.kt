@@ -36,6 +36,7 @@ internal val Day = Palette(
         Dye("Plum", Color(0xFF94509F), Color(0xFFFFFFFF), Color(0xFFEEE5E9), Color(0xFFF4F0EE), Color(0xFF94509F), Color(0xFFFFFFFF)),
         Dye("Rose", Color(0xFFB73E69), Color(0xFFFFFFFF), Color(0xFFF2E4E3), Color(0xFFF6F0EC), Color(0xFFB73E69), Color(0xFFFFFFFF)),
     ),
+    cards = CardDye(red = Color(0xFFC41414), yellow = Color(0xFFF9C513), green = Color(0xFF2A9D55), blue = Color(0xFF174ABF), black = Color(0xFF1C1A1F), on = Color(0xFFFFFFFF), onYellow = Color(0xFF211A05), edge = Color(0xFFFFFDF8), back = Color(0xFF26254A), table = Color(0xFF33424C), onTable = Color(0xFFF8F6F1)),
 )
 
 internal val Night = Palette(
@@ -70,4 +71,5 @@ internal val Night = Palette(
         Dye("Plum", Color(0xFFB87CC1), Color(0xFF121110), Color(0xFF2D222C), Color(0xFF1A1619), Color(0xFF73377C), Color(0xFFF1EEE7)),
         Dye("Rose", Color(0xFFDA7090), Color(0xFF121110), Color(0xFF322024), Color(0xFF1C1616), Color(0xFF90264E), Color(0xFFF1EEE7)),
     ),
+    cards = CardDye(red = Color(0xFFC21616), yellow = Color(0xFFEFBB26), green = Color(0xFF2FA05A), blue = Color(0xFF2352B4), black = Color(0xFF0E0D10), on = Color(0xFFFFFFFF), onYellow = Color(0xFF1D1704), edge = Color(0xFFD9D4C9), back = Color(0xFF2E2D44), table = Color(0xFF1E282F), onTable = Color(0xFFF1EEE7)),
 )

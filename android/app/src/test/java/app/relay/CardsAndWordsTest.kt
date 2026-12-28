@@ -84,12 +84,12 @@ class CardsAndWordsTest {
         val (k, v) = when { r == 0 -> "num" to 0; r <= 18 -> "num" to (1 + (r - 1) / 2); r <= 20 -> "pause" to 0; r <= 22 -> "turn" to 0; else -> "take2" to 0 }
         return """{"id":$id,"suit":"${suits[id / 25]}","kind":"$k","value":$v}"""
     }
-    private val suitName = mapOf("neelam" to "Ink", "manjal" to "Marigold", "pachai" to "Leaf", "kaavi" to "Rose")
+    private val suitName = mapOf("neelam" to "Blue", "manjal" to "Yellow", "pachai" to "Green", "kaavi" to "Red")
     private fun nameOf(id: Int): String {
         val o = json(card(id)); val s = suitName[o["suit"].toString().trim('"')] ?: ""
         return when (o["kind"].toString().trim('"')) {
-            "num" -> "$s ${o["value"]}"; "pause" -> "$s Skip"; "turn" -> "$s Turn-around"; "take2" -> "$s Draw two"; "xray" -> "$s X-ray"; "gift" -> "$s Gift"; "trade" -> "$s Trade"
-            "any4" -> "Any colour, draw four"; else -> "Any colour"
+            "num" -> "$s ${o["value"]}"; "pause" -> "$s Skip"; "turn" -> "$s Reverse"; "take2" -> "$s Draw two"; "xray" -> "$s X-ray"; "gift" -> "$s Gift"; "trade" -> "$s Trade"
+            "any4" -> "Wild draw four"; else -> "Wild"
         }
     }
     private fun vp(seat: Int, count: Int, open: List<Int> = emptyList(), catchable: Boolean = false) =
@@ -191,7 +191,7 @@ class CardsAndWordsTest {
             captureScreenRoboImage("build/shots/cards/$dir-${if (t.kind == "words") "hush" else "shades"}-$state${if (dark) "-dark" else ""}.png")
         }
     }
-    private val picks = mapOf("turn" to listOf("Ink X-ray, can be played"))
+    private val picks = mapOf("turn" to listOf("Blue X-ray, can be played"))
 
     @Config(qualifiers = "w412dp-h892dp-xhdpi")
     @Test fun phone() { shoot("phone", cards() + hush(), steps = picks) }
@@ -249,14 +249,14 @@ class CardsAndWordsTest {
         val turn = cards().toMap().getValue("turn")
         // X-ray: the seats light up; choosing one plays the card at that person.
         show(turn); sent.clear()
-        press("Ink X-ray, can be played")
+        press("Blue X-ray, can be played")
         assertTrue("seats offered: ${said()}", has("Choose Contact") && has("Choose Guest"))
         assertTrue(sent.isEmpty())
         press("Choose Guest")
         assertTrue("sent: $sent", sent.single().let { "\"card\":108" in it && "\"target\":2" in it && "give" !in it })
         // Gift: first the person, then the card, with a way back.
         show(turn); sent.clear()
-        press("Ink Gift, can be played")
+        press("Blue Gift, can be played")
         press("Choose Contact")
         assertTrue("asks for the card: ${said()}", has("Which card do you give contact") || has("Which card do you give Contact"))
         press("Back", exact = true)
@@ -266,13 +266,13 @@ class CardsAndWordsTest {
         assertTrue("sent: $sent", sent.single().let { "\"card\":116" in it && "\"target\":1" in it && "\"give\":27" in it })
         // Trade.
         show(turn); sent.clear()
-        press("Ink Trade, can be played")
+        press("Blue Trade, can be played")
         press("Choose Contact")
         assertTrue("sent: $sent", sent.single().let { "\"card\":120" in it && "\"target\":1" in it })
         // With two at the table there is no question who.
         val twoSeats = table("vannam", 120, shades(hand8, 9, pl(108, listOf(1)) + draw, vp(0, 8) + "," + vp(1, 5)), seats = 2)
         show(twoSeats); sent.clear()
-        press("Ink X-ray, can be played")
+        press("Blue X-ray, can be played")
         assertTrue("sent at once: $sent", sent.single().let { "\"card\":108" in it && "\"target\":1" in it })
     }
 
@@ -415,13 +415,13 @@ class CardsAndWordsTest {
     @Test fun theResultStandsAlone() {
         rule.setContent { Stage(false) }
         show(cards().toMap().getValue("deal")); rule.mainClock.advanceTimeBy(4000); rule.waitForIdle()
-        assertTrue("the keys are there while it is played: ${said()}", has("Draw a card"))
+        assertTrue("the words are there while it is played: ${said()}", has("Your turn"))
         show(cards().toMap().getValue("won")); rule.mainClock.advanceTimeBy(6000); rule.waitForIdle()
         captureScreenRoboImage("build/shots/cards-won-alone.png")
         // As a screen reader finds it: the raw tree also holds what was taken out of sight on purpose.
         val all = nodes(SemanticsMatcher("any") { true }, raw = false).flatMap { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } }
         assertTrue("the result is there: $all", all.any { it == "You won" } && all.any { it == "Play again" })
-        assertTrue("under the result there is still: ${all.filter { it == "Game over" || it == "Draw a card" }}", all.none { it == "Game over" || it == "Draw a card" })
+        assertTrue("under the result there is still: ${all.filter { it == "Game over" }}", all.none { it == "Game over" })
     }
 
     /** Seen on a virtual phone: the word that was sent vanished from its row until the service had answered, on a slow line for seconds. */

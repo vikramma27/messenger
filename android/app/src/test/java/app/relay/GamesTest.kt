@@ -108,7 +108,7 @@ open class GamesTest {
         fun now() = app.graph.tables.rooms.value.getValue(id)
         try { rule.waitUntil(20_000) { rule.waitForIdle(); now().status == "playing" } } catch (x: Throwable) { throw AssertionError("$kind does not start: ${now()}. There is: ${rule.words()}", x) }
         val done = ArrayList<String>()
-        val end = System.currentTimeMillis() + 60_000
+        val end = System.currentTimeMillis() + 90_000
         while (done.size < moves && now().status == "playing") {
             check(System.currentTimeMillis() < end) { "$kind stands still after $done; my turn: ${now().myTurn()}. There is: ${rule.words()}" }
             val rev = now().rev
@@ -127,13 +127,14 @@ open class GamesTest {
     }
 
     @Test fun homewardAgainstTheApp() = play("ludo", 12, "Move here", "Roll")
-    @Test fun shadesAgainstTheApp() = play("vannam", 8, "=Ink", "=Marigold", "=Leaf", "=Rose", "can be played", "can be given", "Pass", "Draw a card")
+    /** Nobody has to draw or to pass: only cards are touched, and the match goes on all the same. */
+    @Test fun shadesAgainstTheApp() = play("vannam", 8, "=Blue", "=Yellow", "=Green", "=Red", "can be played", "can be given")
 
     /** The same tables in the dark theme, at the size and sharpness of the pictures on the website. */
     @Config(qualifiers = "w412dp-h892dp-xhdpi")
     @Test fun homewardAtNight() { dark(); play("ludo", 12, "Move here", "Roll", look = "-dark") }
     @Config(qualifiers = "w412dp-h892dp-xhdpi")
-    @Test fun shadesAtNight() { dark(); play("vannam", 6, "=Ink", "=Marigold", "=Leaf", "=Rose", "can be played", "can be given", "Pass", "Draw a card", look = "-dark") }
+    @Test fun shadesAtNight() { dark(); play("vannam", 6, "=Blue", "=Yellow", "=Green", "=Red", "can be played", "can be given", look = "-dark") }
     private fun dark() { runBlocking { e.save { it.copy(theme = Theme.DARK) } }; rule.waitForIdle() }
 
 

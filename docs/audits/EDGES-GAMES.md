@@ -118,6 +118,27 @@ What holds for the four words themselves is in `EDGES-FOURWORDS.md`; here is wha
 | A small phone, six people, under the faces of a call, lying down, a tablet | everything has its place, by day and by night | `BeginningTest.small`; `BeginningTest.underTheFacesOfACall`; `BeginningTest.lying`; `BeginningTest.tablet` |
 | Somebody who does not see it | the game, who plays, who begins, and the seconds are said | `BeginningTest.itIsSaid` |
 
+## Shades: turns that run by themselves (28 December 2026)
+
+| Case | What happened before, or what holds | Closed by |
+|---|---|---|
+| Nothing in the hand fits | was: one had to find and press "Draw a card", then "Pass"; now the hand shakes its head, a card comes by itself, and if it does not fit either the turn ends in the same act and the next one's time begins there | `vannam.test.ts: ${seats} people: nothing fits, the table draws; what does not fit either ends the turn in the same step`; `shades_live.test.ts: nothing fits: the card comes after the moment, not before it, and the next one's time starts then` |
+| The card that came fits | it lies beside the pile for 5 s: a touch plays it, no touch keeps it, for 2, 3 and 6 people | `vannam.test.ts: ${seats} people: the drawn card fits: it is offered, a touch plays it, no touch keeps it`; `ShadesTest.theDrawnCardThatFitsIsPlayedByATouch` |
+| Something fits, but one would rather draw | a touch on the pile, which says "or draw" | `vannam.test.ts: ${seats} people: something fits, but one would rather draw`; `ShadesTest.aTouchOnThePileDrawsInstead` |
+| The time is up while somebody is there | one card is drawn and the turn goes on; no card is played for them; when everybody is idle the table rests | `shades_live.test.ts: whoever is there has no card played for them, however often the time runs out; with everybody idle the table rests` |
+| The person and the table act in the same instant | one card, never two; the refusal that comes too late is not shown | `shades_live.test.ts: the person and the table act in the same instant: one card, never two` |
+| The person is away from the screen while a card is offered, in a game without a timer | the moment begins when they come | `shades_live.test.ts: without a timer a drawn card waits for whoever is not looking, and its moment begins when they come` |
+| The service starts anew while a table is about to draw | it goes on | `shades_live.test.ts: the service starts anew while a table is about to act: it goes on` |
+| An older app, with its two keys, at the same table | they work when pressed in time | `shades_live.test.ts: an older app at the table: its draw and its pass still work when they come in time` |
+| A table that was running before the change | loads in every phase and goes on with its deck | `vannam.test.ts: tables that were running before turns ran by themselves go on, in every phase` |
+| The service draws while the last card is still flying | the phones and the service count the same time, asserted on both sides | `vannam.test.ts: the phones and the service count the same time for what is shown`; `ShadesTest.thePhonesAndTheServiceCountTheSameTime` |
+| The pile is empty when the table draws by itself | the played cards are turned first | `vannam.test.ts: ${seats} people: an empty pile is turned, also when the table draws by itself` |
+| A touch while four cards still fly | counts; nobody waits for an effect | `ShadesTest.aTouchCountsWhileAnEffectStillEnds` |
+| Weak colour sight, by day and by night | the four colours and black are far apart in all three kinds, and the small shape in the corner says it again | `ShadesTest.theFourColoursAreFarApartForEveryEyeByDayAndByNight` |
+| Ten cards in the hand at 320 dp | each can be told by the strip that is seen | `ShadesTest.smallest`, its picture looked at |
+| The first game | three short pictures, once, skipped by a touch, and a card can be played while they lie there | `ShadesTest.theFirstGameExplainsItselfOnceAndNeverStandsInTheWay` |
+| "Last card!" forgotten, or not said by somebody else | the key is there only then | `ShadesTest.theLastCardIsCalledBeforeItIsPlayedOrJustAfter` |
+
 ## What was right and had no test
 
 | Case | What happened before, or what holds | Closed by |
@@ -170,9 +191,9 @@ What holds for the four words themselves is in `EDGES-FOURWORDS.md`; here is wha
 | The largest letters in a call, on every size of phone | was: "Computer 4" in its place, "Other piece" and "Move here" ended in dots; they get smaller instead, never below what can be read | `TableRoomTest.noWordIsCutWithTheLargestLetters`; `TableRoomTest.noWordIsCutOnTheSmallestPhoneWithTheLargestLetters`; `TableRoomTest.noWordIsCutLyingDownWithTheLargestLetters` |
 | The smallest phone, a call, four people and the largest letters | was: the board as large as a stamp, because the places and the keys took more height than their words need; the board gets it now | `TableRoomTest.noWordIsCutOnTheSmallestPhoneWithTheLargestLetters` |
 | My own picture in a call on a small phone, with large letters | was: my name shrank to dots beside the call's time, and the label lay over the buttons for microphone, camera and hanging up; its letters are now as large as fits below the buttons | `TableRoomTest.noWordIsCutOnTheSmallestPhoneWithTheLargestLetters`; `TableRoomTest.noWordIsCutOnTheSmallestPhone`; `TableRoomTest.noWordIsCutOnASmallPhoneWithLargeLetters` |
-| "Your turn", "Pull a bead", "Draw a card" and the line of the turn, with the largest letters | was: ended in dots, and the hint under "Roll" hung half out of its key; smaller or on two lines now, the hint only where it fits | `TableRoomTest.noWordIsCutWithTheLargestLetters`; `TableRoomTest.noWordIsCutLyingDownWithTheLargestLetters` |
+| "Your turn", "Pull a bead" and the line of the turn, with the largest letters | was: ended in dots, and the hint under "Roll" hung half out of its key; smaller or on two lines now, the hint only where it fits | `TableRoomTest.noWordIsCutWithTheLargestLetters`; `TableRoomTest.noWordIsCutLyingDownWithTheLargestLetters` |
 | A name too long for its place even in small letters | its end stays, so that two that begin alike can be told apart | `TableRoomTest.aLongNameKeepsItsEnd` |
 | The end of a game between two, or alone, on a phone lying down | was: after one word that nobody found, "Play again" lay below the edge; the card with the way on comes first there, and the banner says the word | `EndsTest.theWinnerIsSaidOnceLyingDown` |
 | Shades on a very low table with large letters | was: "circles, clockwise" and the number of cards left stood half behind my own cards; they are shown only where the cloth has room for them | `TableRoomTest.noWordIsCutOnTheSmallestPhoneWithTheLargestLetters` |
-| Words on the table of Shades | the ring of the colour in force ran through "Marigold · clockwise", the fan of the other one stood behind their name; repaired: the words lie on a patch, the fan ends above the name | `BoardLooksTest.nothingRunsThroughTheWordsOnTheTableOfShades` |
+| Words on the table of Shades | the ring of the colour in force ran through "Yellow · clockwise", the fan of the other one stood behind their name; repaired: the words lie on a patch, the fan ends above the name | `BoardLooksTest.nothingRunsThroughTheWordsOnTheTableOfShades` |
 | A line that fits itself, in a sheet, with larger letters chosen in the app | was: it started from the phone's size instead of the chosen one | `TableRoomTest.aLineThatFitsItselfKnowsTheChosenLetters` |

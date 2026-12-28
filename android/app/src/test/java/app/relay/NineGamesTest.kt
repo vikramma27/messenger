@@ -202,7 +202,7 @@ class NineGamesTest {
 
     /**
      * The seam round the table of Shades and the signs in its corners tell the colour and the direction: nobody's cards lie on them, however low the table is and however many play,
-     * and the words under the pile have their room. Counted on the picture: as many stitches above as below, and the sign of marigold, a square, whole in all four corners.
+     * and the words under the pile have their room. Counted on the picture: as many stitches above as below, and the sign of yellow, a square, whole in all four corners.
      */
     private fun seamIsWhole(where: String) {
         page()
@@ -220,7 +220,7 @@ class NineGamesTest {
             val west = upright(at.left + 6 * d); val east = upright(at.right - 6 * d)
             assertTrue("$name: stitches at the left $west, at the right $east", west > 5 && kotlin.math.abs(west - east) <= 1)
             for (x in listOf(at.left + 18 * d, at.right - 18 * d)) for (y in listOf(at.top + 18 * d, at.bottom - 18 * d)) for (o in listOf(-4 * d, 0f, 4 * d)) assertTrue("$name: the sign at $x, $y", near(b.getPixel((x + o).toInt(), (y + o).toInt())))
-            assertEquals("$name: the words under the pile", 1, rule.onAllNodes(hasText("Marigold · clockwise", substring = true), useUnmergedTree = true).fetchSemanticsNodes(false).size)
+            assertEquals("$name: the words under the pile", 1, rule.onAllNodes(hasText("Yellow · clockwise", substring = true), useUnmergedTree = true).fetchSemanticsNodes(false).size)
         }
     }
     @Config(qualifiers = "w800dp-h360dp-land-xhdpi", fontScale = 2f) @Test fun lyingDownWithTheLargestLetters() = all("lying-large", listOf(false)) { it in listOf("shades", "shades-two", "shades-six") }
@@ -237,8 +237,9 @@ class NineGamesTest {
             val seats = rule.onAllNodes(SemanticsMatcher("a seat") { n -> n.config.getOrNull(SemanticsProperties.ContentDescription)?.any(seat::matches) == true }).fetchSemanticsNodes(false).map { it.boundsInRoot }.sortedBy { it.left }
             assertEquals("$name: the others", people - 1, seats.size)
             for ((i, s) in seats.withIndex()) for ((side, x) in listOf("left" to s.left + 2 * d, "right" to s.right - 2 * d)) {
-                val from = maxOf(s.top, table.top + 30 * d); val to = s.top + if (table.height < 300 * d) 22 * d else s.height * 0.55f // the fan and the number, below the signs in the corners
-                val covered = (from.toInt()..to.toInt()).count { y -> val p = b.getPixel(x.toInt(), y); (p shr 8 and 255) - (p shr 16 and 255) < 25 } // the cloth is blue and green, everything that lies on it is grey, gold or dark
+                val from = maxOf(s.top, table.top + 33 * d); val to = s.top + if (table.height < 300 * d) 22 * d else s.height * 0.55f // the fan and the number, below the signs in the corners
+                fun light(y: Int) = b.getPixel(x.toInt(), y).let { p -> (p shr 16 and 255) + (p shr 8 and 255) + (p and 255) }
+                val covered = (from.toInt()..to.toInt() - 2).count { y -> kotlin.math.abs(light(y) - light(y + 2)) > 60 } // the cloth is even, also in the light of the lamp; whatever lies on it has an edge
                 assertEquals("$name: what lies on the $side edge of seat $i", 0, covered)
             }
         }
