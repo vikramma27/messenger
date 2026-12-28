@@ -114,6 +114,21 @@ class BeginTogetherTest {
         theirs(t.id).let { assertEquals("lobby" to "left", it.status to it.stopped); assertTrue("nobody has won", it.duels.orEmpty().all { d -> d.won + d.lost + d.drawn == 0 }) }
     }
 
+    /** On the way out of a table one has left, its page stays as it was: it does not turn into the grey rows of a table that is only being fetched. */
+    @Test fun thePageOfALeftTableStaysAsItWasOnTheWayOut() {
+        world(900)
+        val t = table("beads", 0); rule.tap("More"); rule.tap("Leave table"); rule.see("Leave this table?")
+        rule.mainClock.autoAdvance = false
+        rule.tap("Leave")
+        val end = System.currentTimeMillis() + 20_000; var after = 0
+        while (after < 30) {
+            rule.mainClock.advanceTimeByFrame(); rule.waitForIdle(); Thread.sleep(5)
+            val w = rule.words(); assertFalse("a page without its table: $w", Regex("(^| \\| )Game( \\| |$)") in w)
+            if (t.id !in app.graph.tables.rooms.value) after++ else check(System.currentTimeMillis() < end) { "the table is not left" }
+        }
+        rule.mainClock.autoAdvance = true
+    }
+
     /** Whoever comes back to a game that runs finds the board, without any opening. */
     @Test fun comingBackHasNoOpening() {
         world(900)
