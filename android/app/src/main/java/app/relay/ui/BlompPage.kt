@@ -191,7 +191,10 @@ private fun BlompNew(mail: String, onMail: (String) -> Unit, full: Boolean, onCl
 @Composable
 private fun BlompWait(attics: Attics, first: String?, onClose: () -> Unit, onHave: () -> Unit, onOver: () -> Unit, onDone: () -> Unit) {
     val c = LocalContext.current; val scope = rememberCoroutineScope()
-    val it0 = remember { attics.coming.now } ?: return LaunchedEffect(Unit) { onOver() }
+    var kept by remember { mutableStateOf(attics.coming.now) }
+    val it0 = kept ?: return LaunchedEffect(Unit) { onOver() }
+    /** The address while it is corrected: with a wrong one no letter ever comes. */
+    var fixed by remember { mutableStateOf<String?>(null) }
     var asks by remember { mutableStateOf(false) }
     var said by remember { mutableStateOf<Knock?>(if (it0.locked) Knock.LOCKED else null) }
     /** The app asks no more by itself while the page is open. */
@@ -199,6 +202,8 @@ private fun BlompWait(attics: Attics, first: String?, onClose: () -> Unit, onHav
     var note by remember { mutableStateOf(first) }
     var seen by remember { mutableStateOf(false) }
     var sure by remember { mutableStateOf(false) }
+    /** With another address the asking begins anew. */
+    var round by remember { mutableStateOf(0) }
     suspend fun knock() {
         if (asks) return
         asks = true
@@ -208,7 +213,7 @@ private fun BlompWait(attics: Attics, first: String?, onClose: () -> Unit, onHav
         } finally { asks = false }
     }
     val life = LocalLifecycleOwner.current
-    LaunchedEffect(life) { life.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+    LaunchedEffect(life, round) { life.repeatOnLifecycle(Lifecycle.State.RESUMED) {
         var back = true; var asked = 0
         while (true) {
             val now = attics.coming.now
@@ -237,12 +242,15 @@ private fun BlompWait(attics: Attics, first: String?, onClose: () -> Unit, onHav
         }, Type.body, color = Ui.c.text2)
         if (rests) Button("Try again", Modifier.fillMaxWidth(), Btn.TONAL, busy = asks) { scope.launch { knock() } }
         Card(out = 0.dp) {
-            Item("Your address", it0.mail, R.drawable.ic_person); Line()
+            Item("Your address", "${it0.mail}\nTap to correct it.", R.drawable.ic_person) { fixed = it0.mail }; Line()
             Item("Your password", if (seen) it0.word else "Tap to see it", R.drawable.ic_key) { seen = !seen }
         }
         Button("Send the letter again", Modifier.fillMaxWidth(), Btn.TEXT) { note = if (webOver(c, Blomp.LETTER)) null else NO_PAGE }
         Button("I have an account", Modifier.fillMaxWidth(), Btn.TEXT) { sure = true }
     }
+    fixed?.let { f -> Ask("Correct your address", "The password stays the same. If you typed the wrong address on Blomp's page as well, send it once more there with the right one.", "Correct it", danger = false, onNo = { fixed = null }, extra = { MailField(f, { fixed = it }) }) {
+        if (isMail(f)) { fixed = null; scope.launch { try { attics.begin(f.trim(), it0.word); kept = attics.coming.now; said = null; rests = false; round++ } catch (_: java.io.IOException) { note = "This phone is full. Free some space, then try again." } } }
+    } }
     if (sure) Ask("Sign in with another account?", "The app then forgets the password it keeps for ${it0.mail}.", "Forget it", danger = false, onNo = { sure = false }) { sure = false; unclip(c); onHave() }
 }
 

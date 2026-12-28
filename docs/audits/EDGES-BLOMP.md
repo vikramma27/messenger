@@ -22,6 +22,7 @@ The way to Blomp (`work/Blomp.kt`, on `work/PieceShelf.kt`), the second place (`
 | Blomp locks the account for a while | the app stops until the person says "Try again" | new | `BlompNewTest.whenBlompLocksTheAppStops` |
 | Blomp is away while the app waits | tried again, not counted as a wrong password | new | `BlompNewTest.blompIsAwayForAWhile` |
 | A password of one's own that Blomp would refuse | said before the page is opened | new | `BlompNewTest.aPasswordOfOnesOwn` |
+| The address was mistyped, and no letter comes | it is corrected, the password stays | new | `BlompNewTest.aMistypedAddressIsCorrected` |
 | No browser, or no mail app | said, with what to do instead | new | `BlompNewTest.noBrowserAndNoMailApp` |
 | The person has an account after all, or wants none | the address, the password and the clipboard are cleared | new | `BlompNewTest.whoWantsNoneForgetsItAtOnce` |
 | Blomp loses everything | Google opens the chats with the same code | new | `BesideTest.whenTheFirstIsGoneTheSecondOpensWithTheSameCode` |

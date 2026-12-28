@@ -114,6 +114,11 @@ class BlompNewTest {
         shadowOf(bench).clearNextStartedActivities(); rule.tap("Forgot password"); assertEquals(Blomp.FORGOT, went().first { it.action == Intent.ACTION_VIEW }.dataString)
     }
 
+    @Test fun aMistypedAddressIsCorrected() {
+        enter(); attics.tick = 60_000; new(); rule.write("E-mail address", "locl.user@example.test"); rule.tap("Create my account"); rule.see(WAITS); val word = attics.coming.now!!.word
+        rule.tap("Your address"); rule.write("E-mail address", far.mail); attics.tick = 5; rule.tap("Correct it"); rule.holds("kept") { attics.coming.now?.mail == far.mail }; assertEquals("the password they set at Blomp stays", word, attics.coming.now!!.word); answered(); rule.see("Choose a code of six digits")
+    }
+
     @Test fun aPasswordOfOnesOwn() {
         enter(); attics.tick = 60_000; new(); rule.see("You need not remember it"); rule.tap("Use my own instead"); rule.write("E-mail address", far.mail)
         for (bad in listOf("Sh0rt!", "onlylettersandmore!", "123456789012!", "NoSignAtAll2468", "With a space 2!", "x1!" + "a".repeat(46))) { assertFalse(bad, Comings.fits(bad)); rule.write("Password", bad); rule.tap("Create my account"); assertNull(bad, attics.coming.now) }
