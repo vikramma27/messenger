@@ -24,7 +24,8 @@ def sign(name):
         n = [x for x in nodes() if x[2] == name and x[3][1] > h * .8]
         if n: return touch(n[-1][3])
         b = see('Search stickers')[3]; y = (b[1] + b[3]) / 2 if k % 2 == 0 else b[1] + 12; drag(w * .8, y, w * .25, y, 1400); time.sleep(.8) # slowly: of a quick one this phone gives the app two or three places only
-        print('   the row', k, [x[2] for x in nodes() if x[2] and x[3][1] > h * .85][:12], 'at', int(y), flush=True)
+        if k < 3: shot(f'st-row-{k}')
+        print('   the row', k, [(x[2] or x[1], x[3]) for x in nodes() if (x[2] or x[1]) and x[3][1] > h * .5][:16], 'at', int(y), flush=True)
     raise AssertionError(f'no sign {name} in the row')
 def choose(n=0): x = whole()[n]; touch(x[3]); return x[0]
 def sent(says, name):
