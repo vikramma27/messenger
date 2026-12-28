@@ -601,7 +601,9 @@ fun GameStage(
         // Beside the board only where that makes it larger: a low place (under a large face, in half a screen) is not a wide screen yet.
         // Under the faces of a call an upright tablet has no height for a column beside a large board: the keys go below where that makes the board larger.
         val below = inCall && square && maxHeight >= maxWidth * 0.8f && min(min(maxWidth - 16.dp, 640.dp), maxHeight - slimHeight * fs - AROUND * fs - taken) > min(maxWidth - sideWidth - 28.dp, maxHeight - 16.dp)
-        val wide = maxWidth >= 720.dp && !below && (!stacked || maxWidth > maxHeight) || maxWidth > maxHeight && maxWidth - sideWidth - 28.dp >= least && min(maxWidth - sideWidth - 28.dp, maxHeight - 16.dp) > maxHeight - slimHeight * fs - AROUND * fs - taken
+        // A board without a row of keys (Shades) needs no column beside it: only where it is low do the words go there.
+        val column = controlsHeight > 0.dp || maxHeight < 480.dp
+        val wide = column && (maxWidth >= 720.dp && !below && (!stacked || maxWidth > maxHeight) || maxWidth > maxHeight && maxWidth - sideWidth - 28.dp >= least && min(maxWidth - sideWidth - 28.dp, maxHeight - 16.dp) > maxHeight - slimHeight * fs - AROUND * fs - taken)
         SideEffect { beside = wide; if (strip == null) burn.spots.remove(StageSpot.OFFER); if (seats == null) burn.spots.remove(StageSpot.SEATS) }
         val slim = inCall || if (wide) maxHeight < 420.dp else maxHeight - controlsHeight * fs - AROUND * fs - PLACES * fs - taken < min(maxWidth - 16.dp, 640.dp) * 0.94f
         val across = maxWidth; val high = maxHeight

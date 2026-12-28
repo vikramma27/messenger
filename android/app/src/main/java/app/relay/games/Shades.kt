@@ -472,7 +472,7 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
             BoxWithConstraints(Modifier.fillMaxSize().clip(Shape.l)) {
                 val fs = LocalDensity.current.fontScale.coerceIn(1f, 1.6f)
                 val W = maxWidth.value; val H = maxHeight.value
-                val cwH = minOf(W * 0.215f, H * 0.2f).coerceIn(52f, 96f) // my own cards: big enough to read and touch on a small phone
+                val cwH = minOf(W * 0.215f, H * 0.2f).coerceIn(52f, 120f) // my own cards: big enough to read and touch on a small phone
                 val handH = cwH * 1.5f + 24f
                 val tH = H - handH
                 val n = others.size.coerceAtLeast(1)
@@ -490,7 +490,7 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
                 val top = if (!low) 12f else if (n > 3 || tH >= 230f) 30f else 12f // past the signs in the corners
                 val seatsBottom = if (around) (if (inMiddle) 12f + lineH else 12f) else top + seatH + curve
                 val free = (tH - 12f - seatsBottom) / 2f
-                val cardW = (if (low) minOf(W * 0.23f, free / 1.05f, (free - wordHigh - 2.5f) / 0.78f, if (around) (W / 2 - 130f) / 1.8f else 112f) else minOf(W * 0.23f, (tH - seatsBottom - 28f) / 1.725f)).coerceIn(38f, 112f)
+                val cardW = (if (low) minOf(W * 0.23f, free / 1.05f, (free - wordHigh - 2.5f) / 0.78f, if (around) (W / 2 - 130f) / 1.8f else 112f) else minOf(W * 0.23f, (tH - seatsBottom - 28f) / 1.725f)).coerceIn(38f, 148f)
                 val cx = W / 2; val cy = if (low) seatsBottom + free else seatsBottom + (tH - seatsBottom) / 2f
                 val reachX = cardW * if (around) 1.8f else 1.95f; val reachY = if (low) minOf(cardW * 1.25f, free - 6f) else cardW * 1.25f // its arrows touch nobody
                 val seatW = if (around) (cx - reachX - 38f).coerceIn(60f, 132f) else ((W - 2 * aside) / n).coerceAtMost(maxOf(132f, fanH * 2.4f))
