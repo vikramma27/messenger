@@ -10,6 +10,7 @@ import app.relay.calls.CallActivity
 import app.relay.calls.Place
 import app.relay.calls.Seat
 import app.relay.calls.Stage
+import app.relay.calls.TableAsk
 import app.relay.core.Phone
 import app.relay.core.Relay
 import app.relay.core.befriend
@@ -95,6 +96,7 @@ class SmallWindowTest {
         val ctl = Robolectric.buildActivity(CallActivity::class.java).setup()
         val page = ctl.get()
         until("the call page is in front") { c.atTable == null }
+        rule.runOnUiThread { c.table = TableAsk(room, "", "beads", "", mine = true, seated = false) }
         rule.tap("Back to the table")
         until("on the way") { c.atTable == room }
         assertFalse("the table is not there yet", page.isFinishing)
