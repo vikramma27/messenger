@@ -13,7 +13,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -42,6 +41,7 @@ import com.github.takahirom.roborazzi.captureScreenRoboImage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -60,13 +60,15 @@ class BeginningTest {
     private var high by mutableStateOf(0)
     private var total by mutableLongStateOf(6600L)
 
+    /** The tests stand still by themselves; here it moves. */
+    @Before fun moves() { Global.putFloat(ApplicationProvider.getApplicationContext<android.app.Application>().contentResolver, Global.ANIMATOR_DURATION_SCALE, 1f) }
+
     private fun begin(n: Int = people, long: Long = total) = Begin("t$n/$long", long, long, listOf(
         Starter(0, "You", "a0", null), Starter(1, "Contact", "a1", null), Starter(2, "Guest with a rather long name", "a2", null),
         Starter(3, "Computer 1", null, null), Starter(4, "Player 5", "a4", null), Starter(5, "Player 6", "a5", null),
     ).take(n), "You begin", false) { 0L }
 
     private fun page(still: Boolean = false) = rule.setContent {
-        remember { Global.putFloat(ApplicationProvider.getApplicationContext<android.app.Application>().contentResolver, Global.ANIMATOR_DURATION_SCALE, 1f) } // the tests stand still by themselves
         AppTheme(if (dark) Theme.DARK else Theme.LIGHT, 1f, still) { CompositionLocalProvider(LocalHaptics provides false) {
             Column(Modifier.fillMaxSize().background(Ui.c.bg)) {
                 if (high > 0) Box(Modifier.fillMaxWidth().weight(1f).background(Ui.c.surface3)) // the faces of a call stand here

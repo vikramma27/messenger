@@ -399,7 +399,7 @@ open class GamesTest {
         until("15") { table().clock == 15 }
         rule.see("15 seconds a turn")
         rule.see("When the time is up, the app makes a simple move for that person")
-        assertEquals("kept for the next table", 15, runBlocking { app.graph.tables.lastClock() })
+        until("kept for the next table") { runBlocking { app.graph.tables.lastClock() } == 15 } // written once the service has said yes
         rule.shot("lobby-timer")
         other.e.net().at(t.id)
         until("both are at the table") { table().here == listOf(0, 1) }

@@ -62,6 +62,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -292,12 +293,12 @@ internal fun BeginningScene(b: Begin, kind: String, ms: () -> Long) {
             val sign = over - title - 52.dp
             Column(Modifier.sewnOn(dye.cloth, on, if (low) 10.dp else 18.dp).padding(horizontal = if (low) 16.dp else 26.dp, vertical = if (sign >= 44.dp) 14.dp else if (low) 1.dp else 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 if (sign >= 44.dp) { Emblem(kind, min(sign, 104.dp), on, dye.cloth) { scene(0.16f, 0.72f) }; Spacer(Modifier.height(8.dp)) }
-                Whole(gameName(kind), if (low) Type.title.copy(textAlign = TextAlign.Center) else Type.display.copy(textAlign = TextAlign.Center), Modifier, on, 0.5f)
+                Whole(gameName(kind), (if (low) Type.title else Type.display).copy(textAlign = TextAlign.Center, lineHeight = 1.15.em), Modifier, on, 0.4f) // the line shrinks with the letters where there is little height
             }
         }
         val under = (h - middle - round - 4.dp).coerceAtLeast(18.dp)
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(under).padding(horizontal = 16.dp).graphicsLayer { val k = scene(0.78f, 1f); alpha = k * (1f - away()) }, Alignment.Center) {
-            Whole(b.first, (if (low) Type.label else Type.titleSmall).copy(textAlign = TextAlign.Center), Modifier.sewnOn(dye.cloth, on, 10.dp).padding(horizontal = 14.dp, vertical = if (under < 40.dp) 1.dp else 8.dp), on, 0.5f)
+            Whole(b.first, (if (low) Type.label else Type.titleSmall).copy(textAlign = TextAlign.Center, lineHeight = 1.2.em), Modifier.sewnOn(dye.cloth, on, 10.dp).padding(horizontal = 14.dp, vertical = if (under < 40.dp) 1.dp else 8.dp), on, 0.5f)
         }
     }
 }
@@ -325,7 +326,7 @@ private fun rowAt(i: Int, n: Int, step: Float): Float { val side = if (i % 2 == 
 private inline fun placeOf(scene: (Float, Float) -> Float, w: Float, face: Float, stands: Float): Float {
     val back = scene(0.72f, 0.96f)
     if (back > 0f) return mix(face * 0.52f, stands, if (back >= 1f) 1f else settle(back))
-    return mix(w / 2 + face, face * 0.52f, scene(0.26f, 0.70f).pow(2.2f))
+    return mix(w / 2 + face, face * 0.52f, scene(0.16f, 0.70f).pow(1.9f))
 }
 
 /** What each game is played with, small, about [r] from its middle to its edge; sewn once and then only moved. */

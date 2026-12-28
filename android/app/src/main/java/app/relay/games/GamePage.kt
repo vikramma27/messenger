@@ -197,7 +197,7 @@ fun GamePage(room: String, secret: String) {
     val back = remember(room, t?.status) { t?.status == "playing" && tables.cameBack(room) }
     LaunchedEffect(room, t?.status) { if (t != null) tables.showed(room, t.status == "playing") }
     val reel = t?.let { rememberReel(it) }
-    remember(reel) { if (back) reel?.skip() }
+    remember(reel) { reel.also { if (back) it?.skip() } }
     val faces = t?.let { seatPictures(it) }.orEmpty()
     val called = t?.let { seatNames(it) }.orEmpty()
     val begin = rememberBegin(t, { t?.seats.orEmpty().mapIndexed { i, s -> Starter(i, nameAt(called, i), if (s.bot) null else s.account, faces.getOrNull(i)) } }, { t?.let { firstWords(it, called) }.orEmpty() }, callRoom != null)
