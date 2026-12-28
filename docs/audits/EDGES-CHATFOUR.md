@@ -34,6 +34,7 @@ App tests are in `AskCallTest`, `CallLookTest`, `SendSignTest` and `UnseenReacti
 | The cloth is smaller than before | what is seen is 44 dp, what takes the finger 48 dp and more | `SendSignTest.withTheLargestText` |
 | It is held | asks for the time; a screen reader is told "Send later" | `SendSignTest.heldItAsksForTheTime` |
 | It is the same sign elsewhere | the assistant's key, also while there is nothing to send | `SendSignTest.theSameKeyAtTheAssistant` |
+| It stands under a photo and in the answer to a status | the same needle, a stitch for each word there | `SendSignTest.inTheAnswerToAStatusAndUnderAPhoto` |
 | It takes the place of the microphone | the plus, the field and the key stay where they are | `SendSignTest.nothingJumpsWhenTheKeyChanges` |
 | More words than stitches, and only spaces | twelve at the most; none | `SendSignTest.aStitchForEachWord` |
 | Two are sent while the needle is still on its way | both go at once, the way begins anew | `SendNeedleTest.oneAfterTheOtherAtOnce` |

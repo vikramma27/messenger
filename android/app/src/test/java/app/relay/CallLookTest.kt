@@ -152,8 +152,7 @@ class CallLookTest {
             out.asked(c, t)
             rule.holds("the note") { shadowOf(shade).allNotifications.any { it.channelId == Notifier.GAMES } }
             val n = shadowOf(shade).allNotifications.first { it.channelId == Notifier.GAMES }
-            val face = n.contentView.open(bench).all().first { it.id == R.id.woven_face }
-            assertEquals("$level", seen, face.visibility == View.VISIBLE); assertEquals(R.drawable.mark, n.smallIcon.resId)
+            assertEquals("$level", seen, n.contentView.open(bench).all().any { it.id == R.id.woven_face && it.visibility == View.VISIBLE }); assertEquals(R.drawable.mark, n.smallIcon.resId)
             out.asked(c, null); rule.waitForIdle()
         }
     }

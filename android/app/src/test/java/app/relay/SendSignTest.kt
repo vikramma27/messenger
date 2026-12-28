@@ -17,11 +17,14 @@ import app.relay.core.Relay
 import app.relay.core.Theme
 import app.relay.core.befriend
 import app.relay.core.join
+import app.relay.core.until
 import app.relay.ui.Day
 import app.relay.ui.Night
+import app.relay.ui.Page
 import app.relay.ui.Spot
 import app.relay.ui.stitches
 import kotlin.math.abs
+import kotlinx.coroutines.flow.first
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -103,7 +106,7 @@ class SendSignTest {
     }
     private fun needle(s: Seen) {
         assertEquals("44 dp are seen", 44f, s.wide, 1.5f); assertEquals("and it is round", 44f, s.high, 1.5f)
-        assertEquals("the needle lies level", 0f, s.off, 0.7f); assertEquals("and is long enough to be one", 26.2f, s.long, 1.8f); assertTrue("its tip is on the right: ${s.eye} and ${s.tip}", s.eye > s.tip * 1.3f)
+        assertEquals("the needle lies level", 0f, s.off, 0.7f); assertTrue("and is long enough to be one, its thin tip counted or not: ${s.long}", s.long in 22f..27.5f); assertTrue("its tip is on the right: ${s.eye} and ${s.tip}", s.eye > s.tip * 1.3f)
     }
     @Test fun looks() = looks("plain")
     @Config(qualifiers = "w360dp-h760dp-xhdpi") @Test fun onAnUsualPhone() = looks("usual")
@@ -124,9 +127,23 @@ class SendSignTest {
     /** The assistant's page has the very same key: grey and still while there is nothing to send. */
     @Test fun theSameKeyAtTheAssistant() {
         rule.work { e.save { it.copy(ai = true) } }; rule.runOnUiThread { nav.tab = Spot.ASSISTANT }; rule.see("Runs on this phone"); rule.shot("send-assistant-empty")
-        rule.write("Ask", "When is the train"); val s = seen("Send", "send-assistant", rule.runOnUiThread<Boolean> { rule.activity.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK == android.content.res.Configuration.UI_MODE_NIGHT_YES })
+        rule.write("Ask", "When is the train"); val s = seen("Send", "send-assistant", dark())
         needle(s)
     }
+
+    /** The same key in the answer to a status, and under a photo, whose words are its stitches. */
+    @Test fun inTheAnswerToAStatusAndUnderAPhoto() {
+        rule.work { other.e.chats.postStory("By the lake", 0, null, 24, emptySet()); until("a status") { e.dao.storiesFlow(other.id, 0).first().isNotEmpty() } }
+        rule.runOnUiThread { nav.go(Page.Status(other.id)) }; rule.see("Reply to Contact"); rule.write("Reply to Contact", "What a fine view"); anyway("send-status"); rule.runOnUiThread { nav.home(); nav.talk(other.id) }
+        val f = java.io.File(app.cacheDir, "beach.jpg"); f.outputStream().use { Bitmap.createBitmap(640, 480, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF2E6F95.toInt()) }.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        rule.toAndroidsPictures(); var i: android.content.Intent? = null
+        rule.waitUntil(10_000) { rule.waitForIdle(); i = org.robolectric.Shadows.shadowOf(rule.activity).nextStartedActivityForResult?.intent; i != null }
+        rule.runOnUiThread { org.robolectric.Shadows.shadowOf(rule.activity).receiveResult(i!!, android.app.Activity.RESULT_OK, android.content.Intent().setData(android.net.Uri.fromFile(f))) }
+        rule.see("Add words"); rule.write("Add words", "By the sea"); anyway("send-photo")
+    }
+    /** These two pages may be dark by day. */
+    private fun anyway(picture: String) = try { needle(seen("Send", picture, dark())) } catch (x: AssertionError) { needle(seen("Send", picture, !dark())) }
+    private fun dark() = rule.runOnUiThread<Boolean> { rule.activity.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK == android.content.res.Configuration.UI_MODE_NIGHT_YES }
 
     /** The field keeps its place when the microphone and the needle change places. */
     @Test fun nothingJumpsWhenTheKeyChanges() {

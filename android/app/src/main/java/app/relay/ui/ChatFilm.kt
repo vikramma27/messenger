@@ -483,7 +483,7 @@ internal class Flight(private val corner: Offset, private val guess: Offset, pri
         val gone = 1f - gentle((t - FLY * 0.75f) / 150f)
         if (gone > 0f) {
             val b = s.at(s.button)?.center ?: Offset(size.width, corner.y)
-            val far = (t / OUT).coerceAtMost(1f); val end = Offset(minOf(b.x + 92.dp.toPx() * far * far, size.width + 24.dp.toPx()), mid(b.y, to.y, gentle((t - 90f) / (FLY * 0.6f))))
+            val end = Offset(minOf(b.x + eyeAt(t).dp.toPx(), size.width + 24.dp.toPx()), mid(b.y, to.y, gentle((t - 150f) / (FLY * 0.5f))))
             val tied = way(t); val slack = 26.dp.toPx() * (1f - swift(t / (FLY * 0.6f)))
             bow.rewind(); bow.moveTo(tied.x, tied.y); bow.quadraticTo((tied.x + end.x) / 2, maxOf(tied.y, end.y) + slack, end.x, end.y)
             drawPath(bow, p.dye.solid, gone, Stroke(2.6.dp.toPx(), cap = StrokeCap.Round))
@@ -540,7 +540,7 @@ internal class Flight(private val corner: Offset, private val guess: Offset, pri
         fun at(u: Float): Offset { val v = u.coerceIn(0f, 1f) * HEM; val i = v.toInt().coerceAtMost(HEM - 1); return Offset(mid(hem[2 * i], hem[2 * i + 2], v - i), mid(hem[2 * i + 1], hem[2 * i + 3], v - i) - up) }
         for (i in 0 until n) { val u = mid(1f - side, side, (i + 0.5f) / n); if ((i + 0.5f) / n > much) break; val half = 0.27f / n * (1f - 2 * side); drawLine(color, at(u - half), at(u + half), 2.dp.toPx(), StrokeCap.Round, alpha = alpha) }
     }
-    internal companion object { const val FLY = 340f; private const val HEM = 16; const val OUT = 170f; const val LAG = 80f
+    internal companion object { const val FLY = 340f; private const val HEM = 16; const val LAG = 80f
         /** So long the words wait in their place for the message, when the phone is busy; then they give up. */
         const val PATIENCE = 8_000f; const val SETTLE = 300f }
 }

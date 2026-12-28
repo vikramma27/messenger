@@ -62,6 +62,8 @@ internal val SEND_CLOTH = 44.dp
 internal val SEND_TOUCH = 48.dp
 /** From the touch until the needle lies there again, in ms. Nothing waits for it. */
 internal const val NEEDLE_TRIP = 900f
+/** Where the eye of the needle is while it shoots out, in dp from the middle of its cloth; the thread to the words hangs there. */
+internal fun eyeAt(t: Float): Float { val go = (t / GONE_AT).coerceIn(0f, 1f); return (SHOT * go * go + EYE) * SEND_CLOTH.value / 84f }
 private const val GONE_AT = 230f; private const val BACK_AT = 330f; private const val STITCHES = 12
 
 /** The thread of the chat on the round cloth, which is dark by day and light by night: so the dye of the other time of day is the one that can be seen there. */
@@ -123,6 +125,7 @@ private val NEEDLE = Path().apply { moveTo(25f, 0f); quadraticTo(2f, -4f, -19f, 
 /** The thread at rest, seen from the eye: two bows, and its end. */
 private val LOOSE = floatArrayOf(0f, 0f, -4f, 13f, 10f, 20f, 20f, 13f, 27f, 8f, 33f, 10f, 37f, 17f)
 private const val EYE = -18.5f
+private const val SHOT = 175f
 private const val PULLED = 42f
 
 /** The cloth with its stitches and the needle, in the middle of this place. [k]: how much of the needle there is to be seen. [out], [outYarn]: its colours where it has left the cloth. */
@@ -143,7 +146,7 @@ internal fun DrawScope.needleKey(n: KeyNeedle, cloth: Color, mark: Color, yarn: 
         }
         // Where it is: on its way out, not there, on its way in, or at rest. [pull]: how straight the thread is drawn behind it.
         val t = n.trip; val x: Float; val pull: Float
-        if (t < BACK_AT) { val go = (t / GONE_AT).coerceAtMost(1f); x = 175f * go * go - 3.5f * n.pressNow * (1 - go); pull = swift(t / 90f) }
+        if (t < BACK_AT) { val go = (t / GONE_AT).coerceAtMost(1f); x = SHOT * go * go - 3.5f * n.pressNow * (1 - go); pull = swift(t / 90f) }
         else { val come = if (n.travels) (t - BACK_AT) / 400f else n.hereNow; x = -92f * (1 - swift(come)) - 3.5f * n.pressNow; pull = 1f - gentle((come - 0.55f) / 0.45f) }
         if (t in GONE_AT..BACK_AT) return@withTransform
         val b = n.breath
