@@ -544,7 +544,9 @@ if __name__ == '__main__':
         for n in os.environ.get('STEPS', '').partition(':')[2].split(','):
             if n in ('join', 'connect', 'quiet') or n.startswith('older'): continue # done already; once more would throw the account of the first phone away
             if not step(n, globals()[n]) and n in ('call', 'table'): break
-    for n in (1, 2): on(n); step(f'wipe {n}', lambda: e2e.wipe(A))
+    import shade
+    for n in (1, 2): # a step that stopped in the middle of a call leaves it running: two painted pictures take the machine, and letters that are typed get lost
+        on(n); shade.serves(A) and (print('   a call still runs: the app is ended first', flush=True), sh(f'am force-stop {A}', ok=False), time.sleep(3)); step(f'wipe {n}', lambda: e2e.wipe(A))
     def last(n):
         c = emu.ended(e2e.ID); print('crashes on phone', n, len(c)); print('\n'.join(c[:30])); bad.extend(c[:1])
         still = emu.stuck(A); print('stuck on phone', n, len(still)); print('\n'.join(still[:80])); bad.extend(still[:1]); emu.stop()
