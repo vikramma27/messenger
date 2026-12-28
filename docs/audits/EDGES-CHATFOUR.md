@@ -40,6 +40,9 @@ App tests are in `AskCallTest`, `CallLookTest`, `SendSignTest` and `UnseenReacti
 | Two are sent while the needle is still on its way | both go at once, the way begins anew | `SendNeedleTest.oneAfterTheOtherAtOnce` |
 | Somebody writes and then waits | the thread comes to rest and no frame is asked for any more | `SendNeedleTest.theThreadComesToRest` |
 | Held with movement | the hand goes round once, then the time is asked for | `SendNeedleTest.heldItIsAClock` |
+| The signs in the field stood 28 dp apart | 10 dp, and 10 to the edge; each keeps 36 dp and more for the finger, none over the other or the words | `SendSignTest.withTheLargestText` |
+| Only spaces are written | the camera stays, the emoji does not jump | `SendSignTest.nothingJumpsWhenTheKeyChanges` |
+| The phone reads from the right | the app does not turn round: the same row | `SendSignTest.whereThePhoneReadsFromTheRight` |
 | The gap between the plus and the field was 22 dp | 9 dp, as between the field and the key; the finger still has 48 dp | `SendSignTest.onAnUsualPhone` |
 
 ## Reactions nobody misses

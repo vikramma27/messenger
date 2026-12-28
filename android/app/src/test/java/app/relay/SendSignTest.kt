@@ -84,6 +84,19 @@ class SendSignTest {
         return (field - end - 1) / dp to (cloth - edge - 1) / dp
     }
 
+    /** The two signs in the field: near each other as they are drawn, the last one as near to the edge, and each with a place for the finger that belongs to it alone. */
+    private fun signs(second: String) {
+        val a = node("Emoji"); val b = node(second); val key = node(if (second == "Camera") "Record a voice message" else "Send"); val dp = a.layoutInfo.density.density; val y = a.boundsInRoot.center.y.toInt()
+        val from = a.boundsInRoot.left.toInt(); val to = minOf(key.boundsInRoot.left.toInt(), last.width - 1); val ground = last.getPixel(from + 1, y)
+        fun drawn(x: Int) = (-8..8).any { val p = last.getPixel(x, y + (it * dp).toInt()); abs((p shr 16 and 255) - (ground shr 16 and 255)) + abs((p shr 8 and 255) - (ground shr 8 and 255)) + abs((p and 255) - (ground and 255)) > 60 }
+        val first = (from until to).first(::drawn); val gap = (first until to).first { x -> (0 until (4 * dp).toInt()).none { drawn(x + it) } }; val next = (gap until to).first(::drawn); val end = (next until b.boundsInRoot.right.toInt()).last(::drawn)
+        val between = (next - gap) / dp; val edge = (b.boundsInRoot.right - end - 1) / dp; println("SIGNS $second: $between dp between them, $edge dp to the edge")
+        assertTrue("near each other: $between", between in 8f..11f); assertTrue("and to the edge: $edge", edge in 8f..11.5f)
+        for (n in listOf(a, b)) assertTrue("room for a finger: ${n.size}", n.size.width >= 36 * dp - 1 && n.size.height >= 48 * dp - 1)
+        assertTrue("each has its own", a.boundsInRoot.right <= b.boundsInRoot.left + 0.5f); assertTrue("and none reaches the key", b.boundsInRoot.right <= key.boundsInRoot.left)
+        val words = rule.onAllNodes(hasSetTextAction() and hasContentDescription("Message")).onLast().fetchSemanticsNode().boundsInRoot; assertTrue("nor the words", words.right <= a.boundsInRoot.left + 0.5f); println("WORDS ${words.width / dp} dp")
+    }
+
     private fun looks(name: String, large: Boolean = false) {
         rule.runOnUiThread { nav.talk(other.id) }
         for ((n, dark) in listOf("day" to false, "night" to true)) {
@@ -99,9 +112,9 @@ class SendSignTest {
                 for (beside in listOf("Attach", "Emoji", "Send later")) assertEquals("on one line with $beside", middle(beside), k.boundsInRoot.center.y, dp)
                 val field = rule.onAllNodes(hasSetTextAction() and hasContentDescription("Message")).onLast().fetchSemanticsNode().boundsInRoot
                 if (lines == "one" && !large) assertEquals("on the line of the words", field.center.y, k.boundsInRoot.center.y, 2 * dp)
-                assertEquals(emptyList<String>(), rule.stumbles())
+                signs("Send later"); assertEquals(emptyList<String>(), rule.stumbles())
             }
-            rule.write("Message", ""); rule.see("Record a voice message"); rule.shot("send-$name-$n-empty")
+            rule.write("Message", ""); rule.see("Record a voice message"); rule.shot("send-$name-$n-empty"); last = BitmapFactory.decodeFile("build/shots/send-$name-$n-empty.png"); signs("Camera")
         }
     }
     private fun needle(s: Seen) {
@@ -110,6 +123,8 @@ class SendSignTest {
     }
     @Test fun looks() = looks("plain")
     @Config(qualifiers = "w360dp-h760dp-xhdpi") @Test fun onAnUsualPhone() = looks("usual")
+    /** The app is written from the left in every language: a phone set to Arabic shows the same row. */
+    @Config(qualifiers = "ar-ldrtl-w360dp-h760dp-xhdpi") @Test fun whereThePhoneReadsFromTheRight() = looks("arabic")
     @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun onTheNarrowestPhone() = looks("small")
     @Config(qualifiers = "w320dp-h568dp-xhdpi", fontScale = 2f) @Test fun withTheLargestText() = looks("small-large", large = true)
     @Config(qualifiers = "w780dp-h360dp-land-xhdpi") @Test fun lyingDown() = looks("lying")
@@ -148,8 +163,9 @@ class SendSignTest {
     /** The field keeps its place when the microphone and the needle change places. */
     @Test fun nothingJumpsWhenTheKeyChanges() {
         rule.runOnUiThread { nav.talk(other.id) }; rule.see("Record a voice message")
-        val mic = node("Record a voice message").boundsInRoot; val plus = node("Attach").boundsInRoot; val face = node("Emoji").boundsInRoot
-        rule.write("Message", "Yes"); assertEquals(mic, node("Send").boundsInRoot); assertEquals(plus, node("Attach").boundsInRoot); assertEquals(face, node("Emoji").boundsInRoot)
+        val mic = node("Record a voice message").boundsInRoot; val plus = node("Attach").boundsInRoot; val face = node("Emoji").boundsInRoot; val camera = node("Camera").boundsInRoot
+        rule.write("Message", "  "); assertEquals("spaces are not words yet", camera, node("Camera").boundsInRoot); assertEquals(face, node("Emoji").boundsInRoot)
+        rule.write("Message", "Yes"); assertEquals(mic, node("Send").boundsInRoot); assertEquals(plus, node("Attach").boundsInRoot); assertEquals(face, node("Emoji").boundsInRoot); assertEquals("the clock is where the camera was", camera, node("Send later").boundsInRoot)
         val dp = node("Attach").layoutInfo.density.density; assertTrue("the plus is touched on 48 dp", plus.width >= 48 * dp - 1 && plus.left >= 0f)
     }
 

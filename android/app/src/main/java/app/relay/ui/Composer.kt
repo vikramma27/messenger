@@ -7,6 +7,7 @@ import android.view.inputmethod.EditorInfo
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
@@ -20,6 +21,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.content.MediaType
 import androidx.compose.foundation.content.ReceiveContentListener
@@ -40,6 +42,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentSize
@@ -96,6 +99,7 @@ import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.PlatformTextInputMethodRequest
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -105,6 +109,7 @@ import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -371,9 +376,10 @@ fun Composer(chat: String, w: Writing, people: List<Contact>, name: (String) -> 
                             decorator = { inner -> Box { if (text.isEmpty()) Whole(hint, Type.body, color = c.text2, least = 0.5f); inner() } },
                         )
                     }
-                    IconBtn(if (emoji) R.drawable.ic_keyboard else R.drawable.ic_mood, if (emoji) "Keyboard" else "Emoji", Modifier.padding(vertical = 2.dp), c.text2) { if (emoji) { emoji = false; w.focus.requestFocus(); keys?.show() } else { keys?.hide(); emoji = true } }
-                    if (text.isEmpty() && !embedded) IconBtn(R.drawable.ic_photo_camera, "Camera", Modifier.padding(vertical = 2.dp), c.text2) { onCamera?.invoke() ?: nav.go(Page.Camera(chat)) }
-                    else if (text.isNotBlank() && !embedded && w.edit == null) IconBtn(R.drawable.ic_schedule, "Send later", Modifier.padding(vertical = 2.dp), c.text2) { keys?.hide(); later = true }
+                    val two = !embedded && (text.isBlank() || w.edit == null) // the camera, or the clock in the very same place
+                    FieldSign(if (emoji) R.drawable.ic_keyboard else R.drawable.ic_mood, if (emoji) "Keyboard" else "Emoji", 22.dp, if (two) 14.dp else 20.dp) { if (emoji) { emoji = false; w.focus.requestFocus(); keys?.show() } else { keys?.hide(); emoji = true } }
+                    if (two && text.isBlank()) FieldSign(R.drawable.ic_photo_camera, "Camera", 16.dp, 20.dp) { onCamera?.invoke() ?: nav.go(Page.Camera(chat)) }
+                    else if (two) FieldSign(R.drawable.ic_schedule, "Send later", 16.dp, 20.dp) { keys?.hide(); later = true }
                 }
                 Box(Modifier.size(7.dp)) // with the 2 dp between the key and its cloth the same 9 dp as beside the plus
                 val writes = text.isNotBlank() || w.edit != null
@@ -391,6 +397,18 @@ fun Composer(chat: String, w: Writing, people: List<Contact>, name: (String) -> 
     if (attach) AttachSheet(chat, { attach = false }, { attach = false; emoji = true; shelf = true }, onFiles, onCamera)
     if (rec.leaving) KeepAsk({ rec.leaving = false; rec.review(); nav.back() }, { rec.leaving = false; rec.cancel(); nav.back() }) { rec.leaving = false }
     rec.Permission()
+}
+
+/**
+ * A sign at the end of the field. Two of them stand 10 dp apart as they are drawn, and the last one 10 dp from the edge, but each is touched on a place of
+ * its own that is 36 dp wide or more and as high as the field: [before] and [after] are its shares on both sides of the middle of the sign.
+ */
+@Composable
+private fun FieldSign(@DrawableRes icon: Int, label: String, before: Dp, after: Dp, onClick: () -> Unit) {
+    val touch = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    Box(Modifier.size(before + after, 52.dp).clickable(touch, null, onClickLabel = label, role = Role.Button, onClick = onClick)) {
+        Box(Modifier.align(Alignment.CenterStart).offset(before - 20.dp).requiredSize(40.dp).indication(touch, androidx.compose.material3.ripple(false, 20.dp)), Alignment.Center) { Glyph(icon, tint = Ui.c.text2, label = label) }
+    }
 }
 
 /** The "@nam" just before the cursor, if there is one: where it starts and what was typed of the name. */
