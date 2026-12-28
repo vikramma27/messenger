@@ -694,7 +694,7 @@ def invite(kind):
 
 def games_():
     def alone():
-        games.play(A); take('games-play-page', 'Start'); tap('Hushword'); time.sleep(1.5); take('games-new-table', 'Play alone'); tap('Play alone'); time.sleep(2); games.start_game(); see('Send the guess')
+        games.play(A); take('games-play-page', 'Start'); tap('Hushword'); time.sleep(1.5); take('games-new-table', 'Letters'); games.rules(); down('Play alone'); tap('Play alone'); time.sleep(2); games.start_game(); see('Send the guess')
         games.word('stone'); games.hints(True); games.word('crate'); take('games-hushword', 'still fit')
         tap('More', exact=True); press('Rules'); time.sleep(1.5); take('games-rules', 'How to play')
     do('games-play-page games-new-table games-hushword games-rules', alone)
@@ -703,7 +703,7 @@ def games_():
         games.play(A); tap('Hushword'); time.sleep(1.5)
         if find('Stop looking for the words'): # the game alone still runs, and the touch opened it
             tap('Stop looking for the words'); time.sleep(.6); tap('Stop', exact=True); time.sleep(3); games.play(A); tap('Hushword'); time.sleep(1.5)
-        tap('Contact', exact=True); time.sleep(2.5); take('games-lobby', 'Waiting')
+        games.rules(); down('Contact', exact=True); tap('Contact', exact=True); time.sleep(2.5); take('games-lobby', 'Waiting')
         home(B); tap('Local User', exact=True); time.sleep(2.5); take('games-invitation', 'Join'); tap('Join', exact=True); time.sleep(3); front(A); games.start_game(); time.sleep(2)
         games.word('stone'); front(B); see('Send the guess'); games.word('light'); take('games-hushword-two', 'Send the guess')
         maybe('Open chat', 2) or (tap('More', exact=True), tap('Open chat', exact=True)); time.sleep(1.5); write('Message', 'Your turn to shine'); tap('Send', exact=True); time.sleep(1.5); take('games-chat', 'Your turn to shine', keys=True)
@@ -886,7 +886,7 @@ def site3():
             if fourwords.write(got[1], got[2]): fourwords.send()
             else: continue
             if got[0] < 2: time.sleep(2.5); continue
-            fourwords.write('sha'); end = time.time() + 25; n = 0 # the computer types its word right after mine
+            end = time.time() + 25; n = 0 # the computer types its word right after mine, where one can see it
             while time.time() < end: emu.shot(f'site-hushword-{mine}{n:02d}'); n += 1
             mine += 1
             if mine == 2: TAKEN.add('site-hushword'); return

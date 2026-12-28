@@ -14,7 +14,6 @@ tone
 mail
 work
 violin
-asylum
 alley
 seam
 cosmic
@@ -381,7 +380,6 @@ webcam
 index
 pollen
 squad
-victim
 choir
 beast
 atom
@@ -534,7 +532,6 @@ plea
 pool
 send
 ensure
-deadly
 debris
 kilt
 tank
@@ -594,7 +591,6 @@ pants
 crane
 risk
 flick
-freaky
 sorrow
 bleach
 double
@@ -1242,7 +1238,6 @@ bound
 cache
 huge
 spook
-brutal
 plugin
 blame
 beyond
@@ -1259,7 +1254,6 @@ narrow
 laptop
 retell
 ignore
-maggot
 scope
 bonus
 belt
@@ -1497,7 +1491,6 @@ known
 kebab
 decode
 verbal
-voodoo
 wait
 return
 vague
@@ -1509,7 +1502,6 @@ media
 post
 coupon
 calf
-skimpy
 twist
 stub
 choose
@@ -1518,7 +1510,6 @@ silky
 prize
 twin
 barren
-weirdo
 vest
 ugly
 doctor
@@ -1568,7 +1559,6 @@ fluke
 voyage
 hive
 outlet
-freak
 cheery
 madam
 forbid
@@ -1631,7 +1621,6 @@ bird
 tunic
 walk
 engulf
-blonde
 yard
 goblet
 sent
@@ -1698,7 +1687,6 @@ adult
 global
 resell
 miss
-arctic
 flag
 immune
 sailor
@@ -1903,8 +1891,6 @@ kite
 prose
 rack
 tissue
-insane
-corona
 awhile
 weep
 yucky
@@ -2053,7 +2039,6 @@ victor
 snowy
 wood
 storm
-dwarf
 newly
 quite
 cannot
@@ -2265,7 +2250,6 @@ guard
 marble
 tender
 bruise
-snotty
 real
 radio
 shore
@@ -2277,7 +2261,6 @@ vent
 steep
 quake
 title
-psycho
 cash
 vote
 beach
@@ -2713,7 +2696,6 @@ base
 gong
 planet
 lodge
-jerk
 style
 flesh
 shove
@@ -2962,7 +2944,6 @@ fire
 gentle
 stream
 effect
-climax
 stun
 prime
 fill
@@ -3227,7 +3208,6 @@ visit
 seal
 nephew
 within
-blond
 rodeo
 afloat
 neck
