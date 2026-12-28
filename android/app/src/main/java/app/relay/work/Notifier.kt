@@ -351,7 +351,7 @@ class Notifier(private val graph: Graph) {
                     .apply { if (!nameless) like(e, who.id, who.avatar) }.setGroup("status").apply { x.until?.let { setTimeoutAfter((it - e.now()).coerceAtLeast(1)) } })
             }
             is Event.Asked -> if (s.notify) show("a-${x.who.id}", base(QUIET, "New contact request", if (s.preview == Preview.NOTHING) "" else x.who.shown, open = "asked", shown = "New contact request", sign = R.drawable.ic_person_add).apply { if (s.preview != Preview.NOTHING) like(e, x.who.id, x.who.avatar) })
-            is Event.Friends -> if (s.notify && !graph.visible.value) show("f-${x.who.id}", friends(x.who.id, if (s.preview == Preview.NOTHING) "" else x.who.shown).apply { if (s.preview != Preview.NOTHING) like(e, x.who.id, x.who.avatar) })
+            is Event.Friends -> if (s.notify && !graph.looked) show("f-${x.who.id}", friends(x.who.id, if (s.preview == Preview.NOTHING) "" else x.who.shown).apply { if (s.preview != Preview.NOTHING) like(e, x.who.id, x.who.avatar) })
             is Event.Quiet -> again(e, x.chat, x.seen)
             is Event.Planned -> Timers.plan(app, e)
             is Event.Stuck -> {
@@ -677,7 +677,7 @@ class Notifier(private val graph: Graph) {
         val next = (all - r.id + (r.id to now)).filterValues { it != Said() }.entries.toList().takeLast(50).associate { it.toPair() }
         said = next
         if (next != all) runCatching { e.tx { put(Kv(SAID, json.encodeToString(SAID_OF, next).encodeToByteArray())) } } // a full phone still hears of its turn
-        val looking = e.open.value == "game/${r.id}" && graph.visible.value
+        val looking = e.open.value == "game/${r.id}" && graph.looked
         if (looking || !mine && (r.calledAt == 0L || r.status == "done")) return manager.cancel(key, MESSAGE)
         val game = gameName(r.kind)
         val (title, more) = when {

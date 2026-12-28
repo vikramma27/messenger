@@ -263,6 +263,11 @@ def stillness():
                 time.sleep(3)
         print('   ', what, ':', got[what], flush=True); over()
     assert got['Google was asked'].startswith('rang'), got
+def _typed():
+    """The words that come one by one are all there: on a busy machine they take longer than any time set beforehand, and what came after the sending stood in the field."""
+    end = time.time() + 120; was = None; n = 0
+    while time.time() < end and n < 3: # three looks without a new letter
+        now = next((x[0] for x in seen() if x[6] == A and 'until then' in (x[0] or '')), None); n = n + 1 if now and now == was else 0; was = now; time.sleep(1)
 def signs():
     """What one person sees of the other: online, typing, recording, last here; and what becomes of a message: waiting, sent, delivered, read, all four in one picture."""
     def says(what, text, s=60): until(f'{text!r} is {what}', lambda: any(text in w and w.rstrip().endswith(what) for w in words()), s)
@@ -275,7 +280,7 @@ def signs():
     phone(1); time.sleep(3)
     for k in range(4): shot(f'si-2-typing-{k}'); time.sleep(.6)
     top('typing', 15); back(); time.sleep(1.5); shot('si-3-typing-list'); assert any('typing' in w for w in words()), words()[:30]; tap('Contact', exact=True)
-    phone(2); time.sleep(12); tap('Send', exact=True); time.sleep(2); e2e.hide(); b = see('Record a voice message')[3]; x, y = (b[0] + b[2]) // 2, (b[1] + b[3]) // 2
+    phone(2); _typed(); tap('Send', exact=True); time.sleep(2); e2e.hide(); b = see('Record a voice message')[3]; x, y = (b[0] + b[2]) // 2, (b[1] + b[3]) // 2
     sh(f"nohup sh -c 'input swipe {x} {y} {x} {y} 14000' >/dev/null 2>&1 &"); phone(1); time.sleep(4)
     for k in range(3): shot(f'si-4-recording-{k}'); time.sleep(.8)
     print('   while they record:', words()[:4], flush=True); time.sleep(10)

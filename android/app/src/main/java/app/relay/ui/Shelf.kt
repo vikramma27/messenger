@@ -382,6 +382,7 @@ private fun NotoGet() {
 @Composable
 private fun LotRow(lots: Lots?, now: String?, onSearch: () -> Unit, onBring: () -> Unit, onGo: (String) -> Unit) {
     val c = Ui.c; val row = rememberLazyListState(); val all = lots?.all.orEmpty()
+    LaunchedEffect(all.firstOrNull()?.id) { if (now == null && !row.isScrollInProgress) row.scrollToItem(0) } // what was used lately comes in at the front: without this it lay hidden to the left
     LaunchedEffect(now) { val i = all.indexOfFirst { it.id == now }; if (i >= 0 && row.layoutInfo.visibleItemsInfo.let { v -> v.none { it.index == i } || v.last().index == i }) row.scrollToItem(maxOf(0, i - 2)) }
     Row(Modifier.fillMaxWidth().background(c.surface), verticalAlignment = Alignment.CenterVertically) {
         IconBtn(R.drawable.ic_search, "Search stickers", onClick = onSearch)

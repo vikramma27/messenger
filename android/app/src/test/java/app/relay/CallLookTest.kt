@@ -142,6 +142,20 @@ class CallLookTest {
         rule.runOnUiThread { assertFalse(app.relay.work.CallSign.signed(bench, v)) }
     }
 
+    /** Only the small window of the call is left of the app: nothing can be answered in it, so the ask comes as a notification. With the app in front the line at its top asks. */
+    @Test fun whoAsksToATableIsHeardInTheSmallWindow() {
+        val shade = bench.getSystemService(android.app.NotificationManager::class.java); fun notes() = shadowOf(shade).allNotifications.count { it.channelId == Notifier.GAMES }
+        val c = call(Stage.ON); val t = app.relay.calls.TableAsk("room", "secret", "ludo", "Host", false, false, b.id); c.table = t
+        rule.holds("the app is in front") { bench.graph.visible.value && !bench.graph.aside.value }
+        out.asked(c, t); rule.work { kotlinx.coroutines.delay(600) }; rule.waitForIdle(); assertEquals("the line at the top asks", 0, notes())
+        rule.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.STARTED) // so Android holds a page that is a small window
+        rule.holds("nothing of it is in front") { org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(1)); shadowOf(android.os.Looper.getMainLooper()).idle(); bench.graph.aside.value }
+        assertTrue("a part of it is still seen", bench.graph.visible.value)
+        out.asked(c, t); rule.holds("the note") { notes() == 1 }
+        rule.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED); rule.holds("in front again") { !bench.graph.aside.value }
+        out.asked(c, null); rule.waitForIdle()
+    }
+
     /** Somebody asks to a table while the app is not in front: their face with the sign, as with a message; not where nothing may be said. */
     @Test fun whoAsksToATableIsSeen() {
         rule.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED); rule.holds("the app is left") { org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(1)); !bench.graph.visible.value } // its clock does not go by itself

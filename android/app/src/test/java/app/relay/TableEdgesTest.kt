@@ -135,6 +135,18 @@ class TableEdgesTest {
         until("nobody waits any more") { "The others are waiting for you at the table" !in titles() }
     }
 
+    /** The table is only the small window of a call: the board is not seen there, and the turn is said. With the board in front it is not. */
+    @Test fun aTurnIsSaidWhileTheTableIsASmallWindow() {
+        val t = game(); until("it began") { "Your turn" in titles() }
+        go(Page.Game(t.id)); until("at the table") { e.open.value == "game/${t.id}" }
+        rule.runOnUiThread { app.graph.visible.value = true; app.graph.aside.value = false }; swipe()
+        rule.work { mine(0, t.id); theirs(1, t.id); kotlinx.coroutines.delay(1_000) }; rule.waitForIdle(); assertFalse("the board is seen", "Your turn" in titles())
+        rule.runOnUiThread { app.graph.aside.value = true }
+        rule.work { mine(2, t.id); theirs(3, t.id) }
+        until("said beside the small window") { "Your turn" in titles() }
+        rule.runOnUiThread { app.graph.aside.value = false }
+    }
+
     @Test fun aTurnIsSaidOnceAlsoAfterANewStart() {
         val t = game()
         rule.work { mine(0, t.id); theirs(1, t.id) }

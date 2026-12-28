@@ -226,7 +226,7 @@ class PhoneOutside internal constructor(private val graph: Graph, private val bo
     override fun asked(c: Call, t: TableAsk?) {
         val m = app.getSystemService(NotificationManager::class.java)
         if (t == null) { m.cancel(TABLE); return }
-        if (graph.visible.value) return // in the app the line at the top asks
+        if (graph.looked) return // in the app the line at the top asks
         scope.launch {
             val e = graph.engine
             if (!e.settings.value.notify) return@launch

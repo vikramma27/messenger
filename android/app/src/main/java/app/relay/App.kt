@@ -160,6 +160,10 @@ open class Graph(val app: Application) {
 
     /** The app is on screen. */
     val visible = MutableStateFlow(false)
+    /** Nothing of it is in front: only a small window of a call is left, or something of Android lies over it. */
+    val aside = MutableStateFlow(false)
+    /** Somebody looks at a page of the app. In the small window nothing can be read or answered: what asks for an answer then comes as a notification. */
+    val looked get() = visible.value && !aside.value
 
     protected open fun openEngine(): Engine = Store.engine(app, secrets, deviceName)
     protected open fun openVault(): Vault = Store.vault(app, secrets)
@@ -170,6 +174,8 @@ open class Graph(val app: Application) {
         open()
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) { lock.back(); visible.value = true }
+            override fun onResume(owner: LifecycleOwner) { aside.value = false }
+            override fun onPause(owner: LifecycleOwner) { aside.value = true }
             override fun onStop(owner: LifecycleOwner) { visible.value = false; scope.launch { if (vaultStays) { vaultStays = false; delay(120_000); if (visible.value) return@launch }; vault.close() } }
         })
         app.registerActivityLifecycleCallbacks(lock.pages)
