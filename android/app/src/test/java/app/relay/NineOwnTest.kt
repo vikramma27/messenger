@@ -145,7 +145,7 @@ class NineOwnTest {
     // ---- B7
 
     private fun place(tiny: Boolean) {
-        graph.google.possible = false; begin(); go(Page.Backup); rule.tap("Use another cloud"); rule.see("an empty place in a cloud"); if (tiny) small("place-list", "InfiniCLOUD") else both("place-list", "InfiniCLOUD"); inSight("Koofr"); if (large.isNotEmpty()) return
+        graph.google.possible = false; begin(); go(Page.Backup); rule.tap("Use another cloud"); rule.see("an empty place in a cloud"); if (tiny) small("place-list", "InfiniCLOUD") else both("place-list", "InfiniCLOUD"); inSight("Blomp"); if (large.isNotEmpty()) return
         rule.tap("Koofr"); rule.see("an empty place in Koofr"); if (tiny) small("place-koofr") else both("place-koofr", "Make a new password for apps there")
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; rule.waitForIdle(); rule.tap("Another cloud")
         rule.write("Address", "${far.base()}/my%20files"); rule.write("User name", "local_user")

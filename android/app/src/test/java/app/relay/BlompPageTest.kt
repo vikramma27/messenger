@@ -72,8 +72,8 @@ class BlompPageTest {
     private fun set(change: (Settings) -> Settings) { rule.work { e.save(change) }; rule.waitForIdle() }
 
     @Test fun anAddressAPasswordAndTheCode() {
-        enter(); note("Lamp oil"); photo(3); page(); rule.see("40 GB free"); rule.gone("Connect Google Drive"); rule.shot("blomp-off"); rule.tap("Connect Blomp"); rule.see("goes to Blomp only"); rule.shot("blomp-sign-in")
-        signIn(); rule.see("Choose a code of six digits"); rule.gone("Test it"); type(); type(); still(); rule.see("In your Blomp since"); rule.see("The chats, and 1 photo or file"); rule.see(far.mail); rule.shot("blomp-on")
+        enter(); note("Lamp oil"); photo(3); page(); rule.see("40 GB free"); rule.gone("Connect Google Drive"); rule.shot("blomp-off"); rule.tap("Connect Blomp"); rule.see("goes to Blomp only"); rule.shot("blomp-sign-in"); far.quota = 40_000_000_000
+        signIn(); rule.see("Choose a code of six digits"); rule.gone("Test it"); type(); type(); still(); rule.see("In your Blomp since"); rule.see("The chats, and 1 photo or file"); rule.see(far.mail); rule.see("free there. Tap to type the password again"); rule.shot("blomp-on")
         assertEquals(listOf(1, 1, 1), listOf("key", "chats-", "f-").map(::there)); rule.gone("Keep the chats in Google Drive, too"); assertEquals("nothing to Google", 0, drive.names("").size)
         assertTrue(e.settings.value.atticSeen > 0); assertEquals("Blomp", e.settings.value.atticPlace)
         // The password stands nowhere, and the app begun anew still gets in.
