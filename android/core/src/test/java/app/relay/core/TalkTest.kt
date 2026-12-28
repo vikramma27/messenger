@@ -424,7 +424,7 @@ class TalkTest {
 
     @Test fun typingAndPresence() = runBlocking {
         val (a, b) = pair()
-        b.e.open.value = a.id
+        b.e.open.value = a.id; b.e.look(true)
         a.e.chats.hereIAm(listOf(b.id))
         until("answers") { a.e.live.value[b.id]?.online == true && b.e.live.value[a.id]?.online == true }
         a.e.chats.typing(b.id, true)
@@ -435,7 +435,7 @@ class TalkTest {
 
     @Test fun goneMeansGone() = runBlocking {
         val (a, b) = pair()
-        b.e.open.value = a.id
+        b.e.open.value = a.id; b.e.look(true)
         a.e.chats.hereIAm(listOf(b.id))
         until("both there") { b.e.live.value[a.id]?.online == true }
         a.e.chats.hereIAm(listOf(b.id), online = false) // the app left the screen
@@ -454,7 +454,7 @@ class TalkTest {
      */
     @Test fun aNewConnectionFindsBothThereAgain() = runBlocking {
         val (a, b) = pair()
-        b.e.open.value = a.id
+        b.e.open.value = a.id; b.e.look(true)
         a.e.chats.hereIAm(listOf(b.id))
         until("both there") { a.e.live.value[b.id]?.online == true && b.e.live.value[a.id]?.online == true }
         a.e.wanted.value = false

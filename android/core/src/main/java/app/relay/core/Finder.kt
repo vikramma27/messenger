@@ -24,7 +24,7 @@ internal class Finder(private val e: Engine) {
         if (old != null && (f.state == FileState.ASKED || f.state == FileState.GONE) && (t - old.at < AGAIN || old.source.isNotEmpty() && t - old.since < PATIENCE)) return f.state
         val people = if (f.once || chat == null || chat.left) emptyList() else when (chat.kind) {
             ChatKind.DIRECT -> listOf(chat.id).filter { contact(it)?.bond == Bond.FRIEND }
-            // Of a large group only a few are asked, or a hundred would answer: who sent it, then whoever was heard of last.
+            // Of a large group only a few are asked, or a hundred would answer: who sent it, then whoever was here last.
             ChatKind.GROUP -> members(chat.id).filter { it != e.need().id }.let { all ->
                 if (all.size < Engine.SMALL_GROUP) all else (listOf(m.sender) + all.sortedByDescending { contact(it)?.seenAt ?: 0 }).filter { it in all }.distinct().take(MANY)
             }

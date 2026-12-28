@@ -20,6 +20,7 @@ Two kinds of Durable Object, each with its own SQLite database (`cloud/src/store
 - **rooms** — running games. Columns: `id`, `data`, `updated`
 - **duels** — head-to-head scores, one row for each side and game. Columns: `me`, `other`, `kind`, `won`, `lost`, `drawn`, `past`, `at`. Removed on both sides with either account
 - **wake** — where Google can wake a phone, one row for each device. Columns: `account`, `device`, `address`, `at`. Removed with the device or the account, when Google no longer knows the address, and by `DELETE /v1/wake`.
+- **seen** — when a person last had the app on the screen of a phone, one row for each device. Columns: `account`, `device`, `at`, `named` (the contacts who may know). No row for somebody who hides "Online and last seen"; removed with the device or the account. Not part of the backup.
 - **halves** — for the copy in a person's own cloud: one random half of the lock, given out only for the right code, after ten wrong ones never again. Neither the code nor the recovery key can be worked out from it. At most 3 for each account, the oldest goes. Columns: `id`, `account`, `proof`, `half`, `wrong`, `at`. Removed with the account and by `DELETE /v1/halves`
 - **pairs** — boxes for linking a phone. Columns: `id`, `made`, `new_note`, `old_note`
 - **used_nonces** — login and sign-up numbers already used. Columns: `n`, `exp`

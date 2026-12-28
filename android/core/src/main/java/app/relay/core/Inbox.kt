@@ -29,6 +29,7 @@ internal class Inbox(private val e: Engine) {
             "live" -> if (f.id.isNotEmpty() && f.seat >= 0) e.emit(Event.Signal(f.id, f.seat, f.what, f.value))
             "clock" -> if (f.n != Api.PROBE) socket.clocked()
             "wake" -> e.wakeKnown.value = f.known
+            "last" -> e.tx { f.of.forEach { (who, at) -> if (e.live.value[who]?.online != true) seenIs(who, at) } }
             "idle" -> e.caughtUp.value = true
             "got" -> { e.tx { dropHeld(f.ids) }; if (f.ids.size >= 100) e.media.tell() }
         }
@@ -91,7 +92,7 @@ internal class Inbox(private val e: Engine) {
             if (b is Bye && p.group == null) dropKv(Chats.BLOCKED_FROM + d.from)
             return
         }
-        seen(d.from, d.ts)
+        // Nothing of this says that the person is there: a phone fetches messages and confirms them by itself. Only [Presence] does.
         if (b is Hello) return hello(d, b, c)
         if (b is JoinAsk) return with(e.joins) { asked(d.from, d.ts, b) }
         if (b is Moved) return with(e.moves) { heard(d.from, b) }
@@ -236,8 +237,10 @@ internal class Inbox(private val e: Engine) {
                 else l.copy(typingUntil = if (b.on) e.now() + 6_000 else 0, voice = b.voice, kind = Writes.of(b), pace = b.pace.coerceIn(0, 4), undo = b.on && b.undo, stitched = if (b.on) e.now() else l.stitched) // "online" is only what the other phone says itself: it may have that switched off
             }
             is Presence -> {
-                e.touch(from) { it.copy(online = b.online, seen = b.seen) }
-                if (b.online && b.seen == 0L && e.open.value != null) after { e.chats.answerPresence(from) }
+                // Somebody with two phones has gone only when both have.
+                e.touch(from) { val on = if (b.online) it.phones + device else it.phones - device; it.copy(online = on.isNotEmpty(), seen = b.seen, phones = on) }
+                seen(from, ts)
+                if (b.online && b.seen == 0L && e.watched.value) after { e.chats.answerPresence(from) }
             }
             is ProfileCard -> if (!mine) contact(from)?.let {
                 put(it.copy(name = b.name.take(60), handle = b.handle.take(24), about = b.about.take(200), mark = b.mark?.let(Mark::checked) ?: it.mark, profileAt = ts, avatar = if (b.avatar == null) null else it.avatar))

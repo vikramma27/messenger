@@ -339,6 +339,7 @@ export class Store {
     this.run("DELETE FROM prekeys WHERE account=?", account);
     this.run("DELETE FROM messages WHERE account=?", account);
     this.run("DELETE FROM wake WHERE account=?", account);
+    this.run("DELETE FROM seen WHERE account=?", account);
     for (const r of rows) this.queueLens.delete(`${account}|${int(r.id)}`);
   }
 
@@ -401,8 +402,33 @@ export class Store {
       this.run("DELETE FROM prekeys WHERE account=? AND device=?", account, id);
       this.run("DELETE FROM messages WHERE account=? AND device=?", account, id);
       this.run("DELETE FROM wake WHERE account=? AND device=?", account, id);
+      this.run("DELETE FROM seen WHERE account=? AND device=?", account, id);
       this.queueLens.delete(`${account}|${id}`);
     });
+  }
+
+  // ---- when somebody last had the app open
+
+  /** Who may know when this person was last here. Nobody: nothing is kept. Written only when it changes. */
+  seenBy(account: string, device: number, named: string[]): void {
+    const list = named.length > 0 ? ` ${named.join(" ")} ` : "";
+    const was = this.one("SELECT named FROM seen WHERE account=? AND device=?", account, device);
+    if (list === "") {
+      if (was) this.run("DELETE FROM seen WHERE account=?", account); // hidden on one phone, hidden on all
+    } else if (!was) this.run("INSERT INTO seen(account,device,at,named) VALUES(?,?,0,?)", account, device, list);
+    else if (str(was.named) !== list) this.run("UPDATE seen SET named=? WHERE account=? AND device=?", list, account, device);
+  }
+
+  /** The app has just left the screen of this phone. */
+  seenNow(account: string, device: number, at: number): void {
+    this.run("UPDATE seen SET at=? WHERE account=? AND device=? AND at<?", at, account, device, at);
+  }
+
+  /** When [who] last had the app open, if [asker] may know; 0: not known, or not for them. */
+  lastSeen(who: string, asker: string): number {
+    let last = 0;
+    for (const r of this.all("SELECT at, named FROM seen WHERE account=?", who)) if (str(r.named).includes(` ${asker} `)) last = Math.max(last, int(r.at));
+    return last;
   }
 
   // ---- wake-up addresses

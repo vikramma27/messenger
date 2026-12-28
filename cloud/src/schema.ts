@@ -72,4 +72,6 @@ export const migrations: string[] = [
     week INTEGER NOT NULL, month INTEGER NOT NULL, phones INTEGER NOT NULL) WITHOUT ROWID;`,
   // can: what the app on this phone says it can do when it connects. 1: groups of more than fifty people. An app from before says nothing: 0.
   `ALTER TABLE devices ADD COLUMN can INTEGER NOT NULL DEFAULT 0;`,
+  // When a person last had the app on the screen of this phone, and who may know (their contacts, unless they hide it: then there is no row).
+  `CREATE TABLE seen (account TEXT NOT NULL, device INTEGER NOT NULL, at INTEGER NOT NULL, named TEXT NOT NULL, PRIMARY KEY (account, device)) WITHOUT ROWID;`,
 ];

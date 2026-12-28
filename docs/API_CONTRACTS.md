@@ -57,6 +57,8 @@ An envelope may carry `wake`: 0 this never wakes a phone, 1 it does (default), 2
 
 `PUT /v1/wake` (20) `{address}` says where Google can wake this phone; it is tried with Google first, without waking anybody. Answers `409 wake_off` when the service has no `FCM_KEY`, `503 wake_refused` when Google refuses the key, `400` for an address Google does not know. `DELETE /v1/wake` (20) forgets it. When a phone connects it is told `{"t":"wake","known":true or false}`.
 
+Over the live line: `{t:"seen", on, to}` says that the app came on the screen of this phone or left it, and which contacts may know (at most 1000; none: nothing is kept). Coming is answered with `{t:"last", of: {account: time}}`: when those of them were last here who name this person too. Whoever has the app open is left out. Fetching or confirming messages changes nothing of it. A line that breaks while the app is open counts as leaving.
+
 ```json
 {"guid":"random, 8–64 characters","to":"account","device":1,"registrationId":123,"kind":"pre | msg","body":"base64, at most 256 KB","ephemeral":false,"ttl":0}
 ```

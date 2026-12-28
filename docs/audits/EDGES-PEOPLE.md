@@ -104,3 +104,17 @@ ui/Info.kt:111). Not every screen that shows "online" was checked for the presen
 | Two admins remove each other in the same millisecond | the service gave both changes the same time, so each phone took its own for the first | wrong | every message has a time of its own; `GroupsAtOnceTest.twoAdminsRemoveEachOtherAtTheSameMoment`, `twoAdminsRemoveEachOtherTheFirstOneCounts` |
 | Two admins change a group within the same 64 milliseconds, and only one of them already sees a newcomer | both made the same revision; the second change passed for one already known and was lost on every phone | wrong | each change says who wrote those its writer knew; `GroupsAtOnceTest.twoChangesWithTheSameRevisionBothCount`, `GroupsAtOnceTest.aChangeIsKnownByItsRevisionAndItsWriter` |
 | The news of somebody's leaving is heard twice and has the time of another change | it was filed twice | wrong | looked for among all changes of that time; `GroupsAtOnceTest.aLeavingHeardTwiceAtTheTimeOfAChangeIsOneEntry` |
+
+## Online and last here (28 December 2026)
+
+| case | what happens now | verdict | what was done |
+|---|---|---|---|
+| A message comes to a phone whose app was closed long ago; the phone takes it and says "delivered" | every sign of the phone moved "last here" to now, as if the person had looked | wrong | only the app on the screen counts; `SeenTest.aDeliveredMessageSaysNothingOfThePerson` |
+| A chat or a table was left open when the screen went off, then the phone is woken | it could answer "online" for its person | wrong | a phone answers only while its app is on the screen; the same test |
+| An answer from the notification | the person did not open the app | right | not online, and "last here" stays; the same test |
+| The app was left while the other phone was off | the goodbye was lost, and the time shown later was too old | wrong | the service keeps the one time; `SeenTest.whoComesLaterHearsWhenTheOtherWasLastHere`, seen.test.ts |
+| The app is open, but in the list or the settings and not in a chat | no answer: shown as away after 90 seconds | wrong | answered from everywhere in the app; `SeenTest.whoHasTheAppOpenAnywhereIsOnline` |
+| Two phones of one person, one is put down | shown as gone | wrong | gone only when both are; `SeenTest.oneOfTwoPhonesIsEnough` |
+| The phone dies or loses its line while the app is open | nobody says goodbye | right | "online" runs out by itself, and the service takes the moment the line broke; `TalkTest.goneMeansGone`, seen.test.ts |
+| "Online and last seen" is off | nothing may be known | right | nothing is sent and nothing kept, on none of the phones; `SeenTest.whoHidesItLeavesNoTimeBehind`, seen.test.ts |
+| Times of before the update | they came from the phones, not from the people | wrong | forgotten once; the right one comes with the next connection |

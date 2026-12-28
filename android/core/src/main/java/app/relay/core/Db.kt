@@ -280,6 +280,9 @@ interface Dao {
     @Query("SELECT * FROM Contact WHERE bond=:bond ORDER BY profileAt DESC") fun bondFlow(bond: Int): Flow<List<Contact>>
     @Query("SELECT * FROM Contact") fun everyoneFlow(): Flow<List<Contact>>
     @Query("UPDATE Contact SET seenAt=:at WHERE id=:id AND seenAt<:at") fun seen(id: String, at: Long)
+    /** What the service says counts, also when it is earlier than what was thought here. */
+    @Query("UPDATE Contact SET seenAt=:at WHERE id=:id AND seenAt!=:at") fun seenIs(id: String, at: Long)
+    @Query("UPDATE Contact SET seenAt=0") fun forgetSeen()
     @Query("DELETE FROM Contact WHERE id=:id") fun dropContact(id: String)
 
     // chats

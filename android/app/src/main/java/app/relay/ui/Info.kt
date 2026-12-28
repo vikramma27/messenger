@@ -63,6 +63,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.PagingConfig
 import app.relay.R
@@ -95,6 +96,11 @@ fun ChatInfo(chat: String) {
     val s by a.engine.settings.collectAsStateWithLifecycle()
     val people by remember(chat) { a.dao.peopleFlow(chat) }.collectAsStateWithLifecycle(emptyList())
     val group = x?.chat?.kind == ChatKind.GROUP; val self = x?.chat?.kind == ChatKind.SELF
+    val friend = p?.bond == Bond.FRIEND
+    LifecycleResumeEffect(chat, friend) {
+        if (friend) { a.engine.about.value = chat; a.chats.hereIAm(listOf(chat)) }
+        onPauseOrDispose { a.engine.about.compareAndSet(chat, null) }
+    }
     val name = if (group) x!!.chat.title else if (self) NOTES else p?.shown.orEmpty()
     val under = if (group && x!!.chat.left) OUT else if (group) plural(people.size, "member") + (if (x!!.chat.until > 0) " \u00b7 ends ${dayAndTimeIn(c, x.chat.until)}" else "") else if (self) "Only on your devices"
         else if (p != null) listOf("@${p.handle}".takeIf { p.handle.isNotEmpty() }.orEmpty(), if (p.bond == Bond.FRIEND && s.presence) seen(c, p, live[p.id]?.online == true) else "").filter { it.isNotEmpty() }.joinToString(" \u00b7 ") else ""

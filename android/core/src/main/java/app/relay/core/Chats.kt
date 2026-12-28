@@ -606,7 +606,7 @@ class Chats internal constructor(private val e: Engine) {
         val t = e.now()
         val wait = (answered[who] ?: 0) + 5_000 - t
         if (wait in 1..5_000) {
-            if (owed.add(who)) e.scope.launch { delay(wait + 1); synchronized(answered) { owed -= who }; if (e.open.value != null) answerPresence(who) }
+            if (owed.add(who)) e.scope.launch { delay(wait + 1); synchronized(answered) { owed -= who }; if (e.watched.value) answerPresence(who) }
             return
         }
         answered[who] = t

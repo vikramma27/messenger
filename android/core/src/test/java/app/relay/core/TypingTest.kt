@@ -30,7 +30,7 @@ class TypingTest {
     private suspend fun person(name: String) = relay.join(name, name.lowercase()).also { phones += it }
     private suspend fun pair(): Pair<Phone, Phone> {
         val a = person("Host"); val b = person("Guest"); befriend(a, b)
-        b.e.open.value = a.id
+        b.e.open.value = a.id; b.e.look(true)
         a.e.chats.hereIAm(listOf(b.id)); b.e.chats.hereIAm(listOf(a.id))
         until("both there") { a.e.live.value[b.id]?.online == true && b.e.live.value[a.id]?.online == true }
         return a to b

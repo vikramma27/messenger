@@ -95,6 +95,8 @@ data class NewDevice(val name: String, val authKey: String, val registrationId: 
     val id: String = "", val seat: Int = -1, val what: String = "", val value: Int = 0,
     // "wake": whether the service can wake this phone through Google
     val known: Boolean = false,
+    // "last": when those of one's contacts were last here who let one know
+    val of: Map<String, Long> = emptyMap(),
 )
 
 /** A clock that only goes forward, in ms: the phone's own time of day may be wrong or change, this one does not. */
@@ -366,6 +368,8 @@ class Api(val server: ServerRef, private val signIn: suspend (Api) -> String) {
         fun ack(ids: List<Long>) = ws.send("""{"t":"ack","ids":[${ids.joinToString(",")}]}""")
         internal fun at(room: String) = ws.send(buildJsonObject { put("t", "at"); put("room", room) }.toString())
         internal fun tell(room: String, what: String, value: Int) = ws.send(buildJsonObject { put("t", "tell"); put("room", room); put("what", what); put("value", value) }.toString())
+        /** The app came on the screen, or left it; [to]: who may know when that was last. The answer to coming is a frame "last". */
+        internal fun seen(on: Boolean, to: Collection<String>) = ws.send(buildJsonObject { put("t", "seen"); put("on", on); put("to", kotlinx.serialization.json.JsonArray(to.map { kotlinx.serialization.json.JsonPrimitive(it) })) }.toString())
         private var asked = 0L
         private var lately = 0L
         private val trips = ArrayDeque<Long>()

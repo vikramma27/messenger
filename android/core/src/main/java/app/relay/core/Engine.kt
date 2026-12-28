@@ -18,7 +18,9 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -72,6 +74,8 @@ data class Live(
     val kind: Writes = Writes.TEXT, val pace: Int = 0, val undo: Boolean = false, val stitched: Long = 0,
     /** The other phone's time of their last message here: a signal older than that came late and is left. */
     val done: Long = 0,
+    /** Which of their phones have the app on the screen. */
+    val phones: Set<Int> = emptySet(),
 )
 
 /** One database transaction. Work given to [after] starts only when everything is safely stored. */
@@ -130,6 +134,8 @@ class Engine(
     val open = MutableStateFlow<String?>(null)
     /** The chat shown in a sheet over what is [open], as at a game table. */
     val beside = MutableStateFlow<String?>(null)
+    /** The person whose page is on screen: their "online" is kept fresh as in their chat. */
+    val about = MutableStateFlow<String?>(null)
     /** Whether this chat is in front of the person: what comes is read at once. */
     fun shows(chat: String) = open.value == chat || beside.value == chat
 
@@ -196,6 +202,8 @@ class Engine(
         // Half a copy, left behind when the app was ended while it was made or read.
         files.dir.parentFile?.listFiles()?.forEach { if (it.name.endsWith(".tmp") && (it.name.startsWith(Accounts.HANDING) || it.name.startsWith(Archive.ASIDE))) it.delete() }
         s?.let { settings.value = it }
+        // Before 1.5 every sign of a phone counted as its person, also what it did by itself: those times are wrong.
+        tx { if (kv(SEEN_RIGHT) == null) { forgetSeen(); put(Kv(SEEN_RIGHT, ByteArray(0))) } }
         signedOut.value = tx { kv(OUT) }?.decodeToString()?.toLongOrNull() ?: 0
         unsure.value = tx { outboxGroups() }.toSet()
         m?.let(::use)
@@ -207,6 +215,7 @@ class Engine(
         scope.launch { connectLoop() }
         scope.launch { upkeepLoop() }
         scope.launch { presenceLoop() }
+        scope.launch { seenLoop() }
         media.start()
         straight.look()
     }
@@ -776,15 +785,33 @@ class Engine(
         while (true) {
             delay((presenceLimit / 6).coerceIn(200, 15_000))
             val t = now()
-            live.update { all -> if (all.values.none { it.online && t - it.heard > presenceLimit }) all else all.mapValues { (_, v) -> if (v.online && t - v.heard > presenceLimit) v.copy(online = false, seen = v.heard, typingUntil = 0) else v } }
-            val chat = beside.value ?: open.value ?: continue
+            live.update { all -> if (all.values.none { it.online && t - it.heard > presenceLimit }) all else all.mapValues { (_, v) -> if (v.online && t - v.heard > presenceLimit) v.copy(online = false, seen = v.heard, typingUntil = 0, phones = emptySet()) else v } }
+            val chat = beside.value ?: open.value ?: about.value ?: continue
+            if (!looked.value) continue // nobody looks: a phone that was only woken says nothing of its person
             if (t - told < 60_000 || online.value != Online.ON) continue
             told = t
             if (tx { contact(chat)?.bond } == Bond.FRIEND) chats.hereIAm(listOf(chat))
         }
     }
 
+    /**
+     * Tells the service when the app comes on the screen and when it leaves it, and who may know: it keeps that one time, so that it is
+     * right also for somebody whose phone was off just then. Who hides it names nobody, and nothing is kept.
+     */
+    private suspend fun seenLoop() {
+        var on: Api.Socket? = null // the line on which this phone said that somebody is here
+        combine(looked, settings.map { it.presence }, dao.friendsFlow().map { all -> all.map { it.id }.sorted().take(1_000) }.distinctUntilChanged(), line) { l, p, who, at -> Here(l, if (p) who else emptyList(), at) }
+            .distinctUntilChanged().collect { h ->
+                val at = h.line ?: return@collect
+                if (h.look) { on = at; at.seen(true, h.who) } else if (on === at) { on = null; at.seen(false, emptyList()) }
+            }
+    }
+
+    private data class Here(val look: Boolean, val who: List<String>, val line: Api.Socket?)
+
     companion object {
+        /** The times in Contact.seenAt are only of people who looked at their app. */
+        private const val SEEN_RIGHT = "seenRight"
         internal const val TAG = "relay"
         internal const val ME = "me"
         internal const val OFFSET = "serverOffset"

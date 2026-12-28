@@ -32,6 +32,7 @@ const PAIR_MAX = 64 << 10;
 const LARGE_GROUPS = 1;
 const SOCKET_MAX = 512 << 10; // a message sent over the live connection; larger ones come as a request
 const SMALL_MAX = 64 << 10; // everything else a phone says there
+const SEEN_MOST = 1000; // so many contacts can be told when somebody was last here
 const BLOBS_AT_ONCE = 100;
 const HOUSEKEEP_MS = 6 * 3600000;
 const HANDLE_RE = /^[a-z][a-z0-9_]{2,23}$/;
@@ -69,6 +70,8 @@ interface Att {
   day?: number;
   /** The table this phone has open right now ("" none): its person is "here" at that table. */
   room?: string;
+  /** The app is on the screen of this phone. */
+  open?: boolean;
 }
 
 /** A message on its way to a connected phone, until that phone confirms it. */
@@ -1009,6 +1012,7 @@ export class Home extends DurableObject<Env> implements RoomHost {
     if (o.t === "clock") return void this.send(ws, { t: "clock", n: typeof (q as { n?: unknown }).n === "number" ? (q as { n: number }).n : 0 });
     if (o.t === "at") return void this.at(ws, att, q);
     if (o.t === "tell") return void this.tellOver(ws, att, q);
+    if (o.t === "seen") return void this.seen(ws, att, q);
     if (o.t !== "ack" || !Array.isArray(o.ids)) return;
     const ids = o.ids as unknown[];
     if (ids.length === 0 || ids.length > 4 * PAGE_SIZE || !ids.every((x) => typeof x === "number" && Number.isSafeInteger(x))) return;
@@ -1060,6 +1064,39 @@ export class Home extends DurableObject<Env> implements RoomHost {
     }
   }
 
+  /**
+   * {t:"seen", on, to}: the app came on the screen of this phone, or left it. to: the contacts who may know when that was last; nobody:
+   * nothing is kept. Who comes hears at once when those of them were last here who let this person know: {t:"last", of: {account: time}}.
+   * Whoever has the app open right now is left out: their phone says so itself.
+   */
+  private seen(ws: WebSocket, att: Att, q: unknown): void {
+    try {
+      const o = q as { on?: unknown; to?: unknown };
+      if (typeof o.on !== "boolean" || !this.limiter.allow(`seen|${att.account}`, 120)) return;
+      if (!o.on) {
+        if (!att.open) return;
+        ws.serializeAttachment({ ...att, open: false });
+        return this.store.seenNow(att.account, att.device, Date.now());
+      }
+      if (!Array.isArray(o.to) || o.to.length > SEEN_MOST || !o.to.every((x) => typeof x === "string" && /^[\w-]{1,64}$/.test(x))) return;
+      const to = o.to as string[];
+      ws.serializeAttachment({ ...att, open: to.length > 0 });
+      this.store.seenBy(att.account, att.device, to);
+      const of: Record<string, number> = {};
+      for (const who of to) {
+        const at = this.openNow(who) ? 0 : this.store.lastSeen(who, att.account);
+        if (at > 0) of[who] = at;
+      }
+      this.send(ws, { t: "last", of });
+    } catch (e) {
+      this.toFail(e, "ws seen");
+    }
+  }
+
+  private openNow(account: string): boolean {
+    return this.sockets(`a:${account}`).some((ws) => (ws.deserializeAttachment() as Att | null)?.open === true);
+  }
+
   /** {t:"tell", room, what, value}: a fleeting signal for the others at the table; at most four a second from a phone. */
   private tellOver(ws: WebSocket, att: Att, q: unknown): void {
     try {
@@ -1102,6 +1139,14 @@ export class Home extends DurableObject<Env> implements RoomHost {
     }
     const att = ws.deserializeAttachment() as Att | null;
     if (!att) return;
+    if (att.open) {
+      // The line broke while the app was open, and nobody said goodbye.
+      try {
+        this.store.seenNow(att.account, att.device, Date.now());
+      } catch (e) {
+        fault("seen", e);
+      }
+    }
     this.waker.came(att.account, att.device); // it was here until now: a wake-up it got meanwhile does not hold back the next
     this.rooms.presence(att.account);
   }
