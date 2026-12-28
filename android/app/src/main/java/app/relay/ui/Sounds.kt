@@ -169,11 +169,11 @@ fun SoundsPage(kind: String) {
     val (_, seen) = rememberAccess()
     val changed = remember(seen, s, what) { c.graph.notifier.changed(what, s) }
     fun use(tone: String) { a.run { engine.save { it.withTone(what, tone) } } }
-    val pick = rememberPicker(listen, ring, ::use)
+    val pick = rememberPicker(listen, ring, { use(it) })
     Column(Modifier.fillMaxSize()) {
         TopBar("Sounds", { nav.back() })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).safeBottom(), horizontalAlignment = Alignment.CenterHorizontally) {
-            SoundsBody(s, at, listen, changed, { listen.stop(); at = it }, ::use, onPick = { pick(s.tone(what)) }, onSystem = { channelSettings(c, Notifier.channel(what, s)) })
+            SoundsBody(s, at, listen, changed, { listen.stop(); at = it }, { use(it) }, onPick = { pick(s.tone(what)) }, onSystem = { channelSettings(c, Notifier.channel(what, s)) })
         }
     }
 }
@@ -192,13 +192,13 @@ private fun ChatSounds(chat: String) {
     val what = if (group) Notifier.GROUPS else Notifier.MESSAGES
     val own = item?.chat?.tone.orEmpty()
     fun use(tone: String) { a.run { chats.change(chat) { it.copy(tone = tone, toneRound = it.toneRound + 1) }; if (tone.isEmpty()) graph.notifier.dropOwn(chat) } }
-    val pick = rememberPicker(listen, false, ::use)
+    val pick = rememberPicker(listen, false, { use(it) })
     Column(Modifier.fillMaxSize()) {
         TopBar("Sound", { nav.back() }, note = item?.title)
         if (item == null) return@Column Skeleton()
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).safeBottom(), horizontalAlignment = Alignment.CenterHorizontally) {
             Card(Modifier.padding(top = 8.dp, bottom = 4.dp)) { Choice("The same as all ${if (group) "groups" else "chats"}", Tone.title(c, s.tone(what), false), own.isEmpty()) { listen.stop(); use("") } }
-            SoundsBody(s, KINDS.indexOfFirst { it.first == what }, listen, false, {}, ::use, onPick = { pick(own) }, now = own.ifEmpty { "-" }, tabs = false,
+            SoundsBody(s, KINDS.indexOfFirst { it.first == what }, listen, false, {}, { use(it) }, onPick = { pick(own) }, now = own.ifEmpty { "-" }, tabs = false,
                 onSystem = { channelSettings(c, c.graph.notifier.channelOf(item.chat, s)) })
         }
     }

@@ -118,7 +118,7 @@ private fun Pass(p: Passing, onClose: () -> Unit) {
         BoxWithConstraints(Modifier.weight(1f, false)) {
             val n = (maxWidth / (92.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.6f))).toInt().coerceIn(2, 8)
             LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(top = 6.dp, bottom = 8.dp)) {
-                itemsIndexed(apps.chunked(n)) { row, some -> Hung(some, n, row, pluck, ::give) }
+                itemsIndexed(apps.chunked(n)) { row, some -> Hung(some, n, row, pluck, { give(it) }) }
             }
         }
     }

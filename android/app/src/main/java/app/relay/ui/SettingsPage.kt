@@ -82,18 +82,18 @@ fun SettingsPage(section: String) {
     PlaceStage(title, dye, Figure.Icon(sign), cloth = cloth, onBack = { nav.back() }, woven = true) {
         Threaded(cloth, dye.solid, inside = PaddingValues(top = HEM_ROOM, bottom = 32.dp), gap = 12.dp) {
             when (section) {
-                "privacy" -> PrivacyPart(s, ::set)
-                "chats" -> ChatsPart(s, ::set)
-                "notifications" -> NotificationsPart(s, ::set)
-                "calls" -> CallsPart(s, ::set)
-                "recording" -> RecordPart(s, ::set)
+                "privacy" -> PrivacyPart(s, { set(it) })
+                "chats" -> ChatsPart(s, { set(it) })
+                "notifications" -> NotificationsPart(s, { set(it) })
+                "calls" -> CallsPart(s, { set(it) })
+                "recording" -> RecordPart(s, { set(it) })
                 "volume" -> VolumePart(s)
-                "delivery" -> DeliveryPart(s, ::set)
-                "assistant" -> AssistantPart(s, ::set)
-                "look" -> LookPart(s, ::set)
-                "storage" -> StoragePart(s, ::set)
+                "delivery" -> DeliveryPart(s, { set(it) })
+                "assistant" -> AssistantPart(s, { set(it) })
+                "look" -> LookPart(s, { set(it) })
+                "storage" -> StoragePart(s, { set(it) })
                 "about" -> AboutPart()
-                else -> Overview(s, ::set)
+                else -> Overview(s, { set(it) })
             }
         }
     }

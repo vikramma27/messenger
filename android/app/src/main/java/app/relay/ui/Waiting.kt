@@ -352,9 +352,9 @@ fun WaitingPage(chat: String?) {
     val x = all?.firstOrNull { it.later.guid == opened } ?: return
     val guid = x.later.guid
     when (part) {
-        "time" -> TimeSheet("Send later", WAITS_HERE, "Send", ::close) { t -> close(); a.run { chats.reschedule(guid, due(t)); say("It goes out ${dayAndTimeIn(c, t)}.") } }
-        "text" -> RewriteSheet(guid, x.later.body, x.files.isEmpty(), ::close) { t -> close(); a.run { chats.rewriteLater(guid, t) } }
-        "drop" -> Ask("Delete this scheduled message?", "It will not be sent. This cannot be undone.", "Delete", onNo = ::close) { close(); dropped += guid; a.run { chats.cancelLater(guid) } }
+        "time" -> TimeSheet("Send later", WAITS_HERE, "Send", { close() }) { t -> close(); a.run { chats.reschedule(guid, due(t)); say("It goes out ${dayAndTimeIn(c, t)}.") } }
+        "text" -> RewriteSheet(guid, x.later.body, x.files.isEmpty(), { close() }) { t -> close(); a.run { chats.rewriteLater(guid, t) } }
+        "drop" -> Ask("Delete this scheduled message?", "It will not be sent. This cannot be undone.", "Delete", onNo = { close() }) { close(); dropped += guid; a.run { chats.cancelLater(guid) } }
         else -> close()
     }
 }

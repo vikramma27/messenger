@@ -222,7 +222,7 @@ internal fun BeginningScene(b: Begin, kind: String, ms: () -> Long) {
                 b.people.forEachIndexed { i, p ->
                     val s = if (i % 2 == 0) -1f else 1f
                     val y = c.y + rowAt(i, b.people.size, face.toPx() + letters.toPx() + 6.dp.toPx()) - letters.toPx() / 2
-                    val from = Offset(c.x + s * placeOf(::scene, size.width, face.toPx(), stands.toPx()) + s * gone * size.width * 0.6f, y)
+                    val from = Offset(c.x + s * placeOf({ a, b -> scene(a, b) }, size.width, face.toPx(), stands.toPx()) + s * gone * size.width * 0.6f, y)
                     val far = Offset(s * stands.toPx(), y - c.y); val to = from + (c + far * (r * STRUNG / far.getDistance()) - from) * met
                     for ((colour, wide) in listOf(on to 4.2f, threads[p.seat % threads.size] to 2.2f)) {
                         drawLine(colour, Offset(if (s < 0) 0f else size.width, y), from, wide.dp.toPx(), StrokeCap.Round, alpha = here)
@@ -278,7 +278,7 @@ internal fun BeginningScene(b: Begin, kind: String, ms: () -> Long) {
             val step = face + letters + 6.dp
             Column(
                 Modifier.width(broad).height(step).graphicsLayer {
-                    translationX = w.toPx() / 2 - size.width / 2 + s * (placeOf(::scene, w.toPx(), face.toPx(), stands.toPx()) + away() * w.toPx() * 0.6f)
+                    translationX = w.toPx() / 2 - size.width / 2 + s * (placeOf({ a, b -> scene(a, b) }, w.toPx(), face.toPx(), stands.toPx()) + away() * w.toPx() * 0.6f)
                     translationY = middle.toPx() + rowAt(i, b.people.size, step.toPx()) - size.height / 2
                     rotationZ = -s * 9f * (1f - scene(0.55f, 0.95f)); alpha = 1f - away()
                 },

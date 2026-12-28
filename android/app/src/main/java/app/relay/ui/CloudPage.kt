@@ -225,8 +225,8 @@ internal fun CloudCard(s: Settings, enabled: Boolean, onPlace: (String) -> Unit,
     other?.takeIf { met == attics.goal.place }?.let { f ->
         fun no() { other = null; attics.chooseNothing() }
         val there = if (then == Way.OTHER) "place" else cloudShort(then)
-        if (f == Attic.Found.OTHER_PHONE) Ask("Keep the copy from this phone?", "Another phone of yours keeps a copy in this $there. From now on this phone keeps it, with a new code, and the other one stops. Nothing is lost.", "Go on", danger = false, onNo = ::no) { other = null; onCode() }
-        else Ask("Replace the copy that is there?", "This $there holds the chats of another account of this app. If you go on, they are deleted there for good. To keep them, choose another ${if (then.isEmpty()) "Google account" else "place"}.", "Replace it", onNo = ::no) { other = null; onCode() }
+        if (f == Attic.Found.OTHER_PHONE) Ask("Keep the copy from this phone?", "Another phone of yours keeps a copy in this $there. From now on this phone keeps it, with a new code, and the other one stops. Nothing is lost.", "Go on", danger = false, onNo = { no() }) { other = null; onCode() }
+        else Ask("Replace the copy that is there?", "This $there holds the chats of another account of this app. If you go on, they are deleted there for good. To keep them, choose another ${if (then.isEmpty()) "Google account" else "place"}.", "Replace it", onNo = { no() }) { other = null; onCode() }
     }
     if (pass) attics.word()?.let { w -> Sheet({ pass = false }) { Private(); Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp)) {
         Say("Your account at Blomp", Type.title); Say(w.user, Type.body, color = Ui.c.text2); androidx.compose.foundation.text.selection.SelectionContainer { Say(w.word, Type.title) }
@@ -390,8 +390,8 @@ private fun BesideCloud(s: Settings, enabled: Boolean, onBlomp: () -> Unit) {
     }
     other?.let { f ->
         fun no() { other = null; ask = false; a.run { engine.save { it.copy(atticBesideAsked = true) } } }
-        if (f == Attic.Found.OTHER_PHONE) Ask("Keep the copy from this phone?", "Another phone of yours keeps a copy in this Drive. From now on this phone keeps the chats there, and the other one stops.", "Go on", danger = false, onNo = ::no) { other = null; put(true) }
-        else Ask("Replace the copy that is there?", "This Drive holds the chats of another account of this app. If you go on, they are deleted there for good.", "Replace it", onNo = ::no) { other = null; put(true) }
+        if (f == Attic.Found.OTHER_PHONE) Ask("Keep the copy from this phone?", "Another phone of yours keeps a copy in this Drive. From now on this phone keeps the chats there, and the other one stops.", "Go on", danger = false, onNo = { no() }) { other = null; put(true) }
+        else Ask("Replace the copy that is there?", "This Drive holds the chats of another account of this app. If you go on, they are deleted there for good.", "Replace it", onNo = { no() }) { other = null; put(true) }
     }
 }
 

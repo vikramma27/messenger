@@ -228,7 +228,7 @@ private fun Keypad(v: Vault, auto: Boolean, onBack: () -> Unit) {
     var has by remember { mutableStateOf(finger.on && finger.possible) }
     fun scan() { if (host != null && !finger.open(host, "Open the vault") { slot, key -> a.run { v.unlock(slot, key) } }) { has = false; a.say("Your fingerprints changed. Use the PIN, then turn the fingerprint on again.") } }
     LaunchedEffect(Unit) { if (auto && has) scan() }
-    PinPad("Vault", "Tie the knot with your PIN", busy, onBack, 4, if (has) ::scan else null, "Locks again the moment you leave. Forgot the PIN? The vault cannot be opened without it.") { pin, wrong ->
+    PinPad("Vault", "Tie the knot with your PIN", busy, onBack, 4, if (has) { scan() } else null, "Locks again the moment you leave. Forgot the PIN? The vault cannot be opened without it.") { pin, wrong ->
         busy = true
         a.run { try { val r = v.unlock(pin); if (r is Vault.Answer.Wrong) wrong(if (r.waitMillis > 0) "wait ${r.waitMillis}" else "Wrong PIN") } finally { busy = false } }
     }
@@ -298,7 +298,7 @@ fun PinPad(title: String, line: String, busy: Boolean, onBack: (() -> Unit)?, mi
                 else -> Box(Modifier.size(side).clip(Shape.full).background(Ui.c.surface).border(1.dp, Ui.c.line, Shape.full).clickable(enabled = !busy && !wait) { if (pin.length < max) { pin += k; if (until == 0L) bad = null; feel.play(Tap.PICK) } }, Alignment.Center) { Say(k, Type.keypad, color = if (wait) Ui.c.text3 else Ui.c.text) }
             }
         } } }
-        Button("Continue", Modifier.widthIn(max = 480.dp).padding(start = 24.dp, end = 24.dp, top = 12.dp), enabled = pin.length >= min && !busy && !wait) { onPin(pin, ::wrong) }
+        Button("Continue", Modifier.widthIn(max = 480.dp).padding(start = 24.dp, end = 24.dp, top = 12.dp), enabled = pin.length >= min && !busy && !wait) { onPin(pin, { wrong(it) }) }
         if (help != null) Button(help.first, kind = Btn.TEXT, small = true, enabled = !busy, onClick = help.second)
         if (foot != null || note != null) Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp).patch().padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
             if (foot != null) Say(foot, Type.caption, color = Ui.c.text2, align = TextAlign.Center)
@@ -388,7 +388,7 @@ private fun Inside(v: Vault, trips: Trips) {
         else { busy = "Writing the copy…"; a.run({ placed("A readable copy is saved", down).let { if (down) a.saved(c, it, u) else a.say(it) } }) { try { local { whole(c, u) { o -> if (x.path != null) v.open(x).use { it.copyTo(o) } else o.write((x.title + "\n\n" + x.body).trim().encodeToByteArray()) } } } finally { busy = "" } } }
     }
     DisposableEffect(trips) {
-        val picked = { all: List<Uri> -> if (v.space != null) bring(all, false) else a.say(LOCKED_MEANWHILE) }; val made = ::write
+        val picked = { all: List<Uri> -> if (v.space != null) bring(all, false) else a.say(LOCKED_MEANWHILE) }; val made = { a, b -> write(a, b) }
         trips.picked = picked; trips.made = made
         onDispose { if (trips.picked === picked) { trips.picked = null; trips.made = null } }
     }
@@ -519,11 +519,11 @@ private fun NoteEditor(v: Vault, x: VaultItem, onTouch: () -> Unit, onClose: () 
     suspend fun kept(): Boolean = try { save(); true } catch (x: CancellationException) { throw x } catch (x: Exception) { a.fault(x, "The note is not saved. "); false }
     LaunchedEffect(title, body) { onTouch(); delay(600); kept() }
     fun leave() { a.graph.scope.launch { if (kept()) onClose() else stuck = true } }
-    BackHandler(onBack = ::leave)
+    BackHandler(onBack = { leave() })
     if (stuck) Ask("Leave without saving?", "The note could not be saved. What you wrote since it was last saved would be lost.", "Leave", no = "Stay", onNo = { stuck = false }) { stuck = false; onClose() }
     PrivateKeys(true) {
         Column(Modifier.fillMaxSize().imePadding()) {
-            TopBar("Note", ::leave)
+            TopBar("Note", { leave() })
             // The note is a patch as large as the page: it is sewn on once, and what is long scrolls inside of it.
             Column(Modifier.weight(1f).safeBottom().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp).fillMaxSize().clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp)).background(Ui.c.surface).sewn(Ui.dye.solid, 16.dp, true, false)
                 .padding(7.dp).verticalScroll(rememberScrollState()).padding(horizontal = 13.dp, vertical = 11.dp), Arrangement.spacedBy(10.dp)) {

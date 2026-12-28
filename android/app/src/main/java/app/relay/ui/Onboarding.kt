@@ -236,9 +236,9 @@ fun Onboarding(graph: Graph, link: String?, onLinkTaken: () -> Unit) {
     }
 
     val turns = Turns(
-        go = ::go, back = ::back,
+        go = { go(it) }, back = { back() },
         name = { name = it }, handle = { own = true; handle = it; if (taken) bad = null }, dye = { dye = it }, drawn = { drawn = it }, draw = { drawing = it },
-        join = ::begin,
+        join = { begin() },
         typed = { typed = it; problem = null },
         paste = { problem = if (take(Invite.find(typed, BuildConfig.SCHEME) ?: typed)) null else "That is not an invitation. Ask for a new link or code." },
         readCode = { problem = if (take(it)) null else "That is not an invitation. Ask for a new link or code." },

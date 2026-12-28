@@ -252,7 +252,7 @@ internal fun Hanging(title: String, danger: Boolean, onNo: () -> Unit, onYes: ()
                     drawLine(thread, Offset(6.dp.toPx(), y), Offset(size.width - 6.dp.toPx(), y), 2.4.dp.toPx(), StrokeCap.Round, seam())
                     if (rip.value <= 0f) { val x = 26.dp.toPx(); drawCircle(c.surface, 9.dp.toPx(), Offset(x, y)); drawCircle(thread, 8.dp.toPx(), Offset(x, y)); for (k in 0..1) drawLine(c.onDanger, Offset(x - 2.5.dp.toPx() + k * 3.5.dp.toPx(), y - 3.dp.toPx()), Offset(x + 0.5.dp.toPx() + k * 3.5.dp.toPx(), y), 1.6.dp.toPx(), StrokeCap.Round).also { drawLine(c.onDanger, Offset(x - 2.5.dp.toPx() + k * 3.5.dp.toPx(), y + 3.dp.toPx()), Offset(x + 0.5.dp.toPx() + k * 3.5.dp.toPx(), y), 1.6.dp.toPx(), StrokeCap.Round) } }
                 })
-                FlowRow(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp), Arrangement.spacedBy(8.dp, Alignment.End), Arrangement.spacedBy(8.dp)) { buttons(::tear) }
+                FlowRow(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp), Arrangement.spacedBy(8.dp, Alignment.End), Arrangement.spacedBy(8.dp)) { buttons({ tear() }) }
             }
         }
     }

@@ -323,7 +323,7 @@ internal fun GalleryOwn(hand: Hand, most: Int, films: Boolean, onCamera: (() -> 
                 if (folders) Folders(seen?.albums.orEmpty(), all, if (films) "All photos and videos" else "All photos", thumbs) { hand.album = it; folders = false; hand.grid.requestScrollToItem(0) }
                 else if (seen != null && list.isEmpty() && onCamera == null) Empty("Nothing here yet", if (some) "None of the photos you let the app see is still on this phone." else if (films) "The photos and videos of this phone appear here." else "The photos of this phone appear here.", scene = Bare.FRAMES)
                 else if (seen == null && hand.known) Unit // opened again, by a new start of the page: a moment of nothing keeps the place
-                else Woven(hand.grid, list, across, most, picked, thumbs, seen == null, onCamera, { look = it.mark }, ::touch)
+                else Woven(hand.grid, list, across, most, picked, thumbs, seen == null, onCamera, { look = it.mark }, { touch(it) })
             }
             if (most > 1 && picked.isNotEmpty() && !folders) {
                 val beside = this@BoxWithConstraints.maxWidth >= 400.dp && (LocalLetters.current ?: LocalDensity.current.fontScale) < 1.3f

@@ -272,7 +272,7 @@ internal fun <T : Any> rememberCopies(key: (T) -> String, find: suspend (String)
     }
     // Choosing where to is a trip out and back: neither the lock nor the closing of a hidden chat may come between.
     fun folder() { a.graph.lock.trip(); try { many.launch(null) } catch (_: ActivityNotFoundException) { a.graph.lock.stayed(); a.say(NO_PLACE) } }
-    if (where) WhereTo({ where = false }, ::folder, plural(all.size, "file")) {
+    if (where) WhereTo({ where = false }, { folder() }, plural(all.size, "file")) {
         val keys = all
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) a.run { val n = put(keys) { Downloads.make(c, name(it), mime(it)) }; val words = savedWords(n, keys.size, true); if (n > 0) saved(c, words) else say(words) }
     }

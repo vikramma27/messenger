@@ -512,7 +512,7 @@ fun Hemline(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
         fun follow(at: Offset) {
             if (start >= 0 && from < 0 && (at - down.position).getDistance() > 0.2f * g.p) from = start
             finger = at
-            val e = if (from >= 0) g.next(from, at).let { if (it >= 0) g.between(from, it) else -1 } else g.nearest(at, ::free)
+            val e = if (from >= 0) g.next(from, at).let { if (it >= 0) g.between(from, it) else -1 } else g.nearest(at, { free(it) })
             val line = if (e >= 0 && free(e)) e else -1
             if (line != aim) { aim = line; if (line >= 0) tap.play(Tap.PICK) }
         }
@@ -792,7 +792,7 @@ fun Hemline(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
                     Say(if (cut) "The game is over" else if (over) "The quilt is finished" else if (mineNow) "Your turn" else if (shownTurn >= 0) turnWords(names, shownTurn) else "Waiting", Type.titleSmall, Modifier.weight(1f), lines = 1)
                     Say(open, Type.bodySmall, color = c.text2, lines = 1)
                 }
-                Tally(players, ::pointsOf, boxes.size + 2 * gold.size, look, open.takeIf { slim }, Modifier.fillMaxWidth().then(if (slim) Modifier.fillMaxHeight() else Modifier.height(58.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.5f))))
+                Tally(players, { pointsOf(it) }, boxes.size + 2 * gold.size, look, open.takeIf { slim }, Modifier.fillMaxWidth().then(if (slim) Modifier.fillMaxHeight() else Modifier.height(58.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.5f))))
             }
         },
     )

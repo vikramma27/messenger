@@ -347,7 +347,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
     fun pick(m: MessageItem) { picked = if (m.message.guid in picked) picked - m.message.guid else picked + (m.message.guid to m) }
     val hand = remember(chat) { Handover() } // a message that comes out of a worked thread takes its place
     val crowd by rememberUpdatedState(members.size)
-    val thread = remember(who, me) { Thread(me, group, x.chat.kind == ChatKind.SELF, ::name, { names[it]?.avatar }, { actions = it }, ::pick, { if (w.edit != null) w.unchange(); w.reply = it; w.focus.requestFocus() }, { nav.go(Page.Forward(listOf(it.guid))) }, { jumpTo(it) }, ::openFile, { if (it != me) nav.go(Page.Info(it)) }, ::play, { v -> call(chat, v) }, { id -> if (pluck.still) 0f else list.layoutInfo.let { l -> l.visibleItemsInfo.find { it.key == id }?.let { i -> SWING * density * pluck.at(1f - (i.offset + i.size) / l.viewportSize.height.toFloat()) } ?: 0f } }, { it.at > e.now() - 3_000 }, tied = { hand.take(it.sender) },
+    val thread = remember(who, me) { Thread(me, group, x.chat.kind == ChatKind.SELF, { name(it) }, { names[it]?.avatar }, { actions = it }, { pick(it) }, { if (w.edit != null) w.unchange(); w.reply = it; w.focus.requestFocus() }, { nav.go(Page.Forward(listOf(it.guid))) }, { jumpTo(it) }, { a, b -> openFile(a, b) }, { if (it != me) nav.go(Page.Info(it)) }, { a, b -> play(a, b) }, { v -> call(chat, v) }, { id -> if (pluck.still) 0f else list.layoutInfo.let { l -> l.visibleItemsInfo.find { it.key == id }?.let { i -> SWING * density * pluck.at(1f - (i.offset + i.size) / l.viewportSize.height.toFloat()) } ?: 0f } }, { it.at > e.now() - 3_000 }, tied = { hand.take(it.sender) },
         kept = if (self) Patches({ t -> sieve = if (sieve == "#$t") "" else "#$t"; scope.launch { list.scrollToItem(0) } }, { m, on -> a.run { chats.react(m.message, if (on) Notes.DONE else null) } }, bells) else null, crowd = { crowd }) }
     BackHandler(picked.isNotEmpty()) { picked = emptyMap() }
     // Found by the common search: back goes to what was found there. Else it only ends the search.
@@ -358,8 +358,8 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
     SideEffect { stage?.patch = self }
     CompositionLocalProvider(LocalTheatre provides stage) { Column(Modifier.fillMaxSize().then(if (stage?.room == true) Modifier.clearAndSetSemantics { } else Modifier).background(dye.ground)) {
         when {
-            picked.isNotEmpty() -> PickBar(stage, picked.values.toList(), x.chat.kind == ChatKind.SELF, writable(x), group && admin, ::name) { picked = emptyMap() }
-            seeking -> SeekBar(chat, members.map { it.contact }, sought, { sought = it }, stands, ::unseek, { dating = true }, { asking = it }) { g -> if (g == null) stands = null else jumpTo(g, found = true) }
+            picked.isNotEmpty() -> PickBar(stage, picked.values.toList(), x.chat.kind == ChatKind.SELF, writable(x), group && admin, { name(it) }) { picked = emptyMap() }
+            seeking -> SeekBar(chat, members.map { it.contact }, sought, { sought = it }, stands, { unseek() }, { dating = true }, { asking = it }) { g -> if (g == null) stands = null else jumpTo(g, found = true) }
             !embedded -> TalkBar(x, notes?.size ?: 0, members.map { it.contact }, me, call, { seeking = true }) { dating = true }
         }
         ConnectionBanner()
@@ -374,8 +374,8 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
         if (self) {
             val high = with(androidx.compose.ui.platform.LocalDensity.current) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp() }
             val typing = WindowInsets.isImeVisible
-            if (notes != null && !seeking && !(typing && high < 480.dp)) NotesHead(notes!!, rows, sieve, typing || high < 520.dp, ::place, ::seen, { k -> sieve = k; scope.launch { list.scrollToItem(0) } }) { seek = it }
-        } else PinnedStrip(chat, ::name) { jumpTo(it) }
+            if (notes != null && !seeking && !(typing && high < 480.dp)) NotesHead(notes!!, rows, sieve, typing || high < 520.dp, { place() }, { seen() }, { k -> sieve = k; scope.launch { list.scrollToItem(0) } }) { seek = it }
+        } else PinnedStrip(chat, { name(it) }) { jumpTo(it) }
         // Nothing of the list goes over the bars, however far it is thrown.
         Box(Modifier.weight(1f).fillMaxWidth().then(if (stage == null) Modifier else Modifier.onPlaced { stage.list = it }.clipToBounds())) {
             ChatWallpaper(chat, Modifier.matchParentSize())
@@ -402,7 +402,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
                     items(next.reversed(), { "later/${it.later.guid}" }) { LaterBubble(it) { nav.go(Page.Waiting(chat)) } }
                     item("now") { NowLine() }
                 }
-                item("end") { Box(Modifier.holding(stage, "end", if (items.itemCount > 0) items.peek(0)?.message?.guid else null)) { Typers(chat, group, ::name, hand) } }
+                item("end") { Box(Modifier.holding(stage, "end", if (items.itemCount > 0) items.peek(0)?.message?.guid else null)) { Typers(chat, group, { name(it) }, hand) } }
                 items(items.itemCount, items.itemKey { it.message.guid }, { items.peek(it)?.message?.kind }) { i ->
                     val m = items[i]
                     if (m == null) return@items Box(Modifier.fillMaxWidth().heightIn(min = 56.dp))
@@ -424,7 +424,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
             if (self && notes != null && rows.isEmpty()) NotesEmpty(sieve.isNotEmpty()) { sieve = "" }
             EchoSign(echoes, Modifier.align(Alignment.TopEnd), { u -> (list.firstVisibleItemIndex - 1 - low).takeIf { it in 0 until items.itemCount }?.let { items.peek(it)?.message?.at }?.let { u.sent <= it } != false }) { g -> scope.launch { sight(g) } }
             if (away) Row(Modifier.align(Alignment.BottomEnd).padding(12.dp).clip(Shape.full).background(c.surface).border(1.dp, c.line, Shape.full).clickable(onClickLabel = "Go to the newest message") { scope.launch { if (list.firstVisibleItemIndex > 60) list.scrollToItem(30); list.animateScrollToItem(0) } }.heightIn(min = 44.dp).padding(horizontal = 14.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-                writers(chat, ::name).firstOrNull()?.let { StrandMark(it, if (group) dyeOf(it.id).solid else dye.solid) } // they write down there
+                writers(chat, { name(it) }).firstOrNull()?.let { StrandMark(it, if (group) dyeOf(it.id).solid else dye.solid) } // they write down there
                 if (below > 0) Say("$below new", Type.label, color = c.text)
                 Glyph(R.drawable.ic_keyboard_arrow_down, tint = c.text, label = "Newest message")
             }
@@ -436,7 +436,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
         Column(pad.layout { m, k -> val p = m.measure(k); layout(p.width, if (aside) 0 else p.height) { if (!aside) p.place(0, 0) } }) {
             if (writable(x) && (admin || !Everyone.quiet(x.chat.everyone))) {
                 if (!embedded && s.aiReplies) Suggested(chat, newest?.message, w, held)
-                Composer(chat, w, members.map { it.contact }.filter { it.id != me }, ::name, embedded, { all, docs -> files = all; asDocs = docs }, { f -> val r = w.reply; w.reply = null; try { a.chats.send(chat, "", listOf(f), r) } catch (x: Exception) { if (w.reply == null) w.reply = r; throw x } }, onCamera = { camera = true }, hint = if (x.chat.kind == ChatKind.SELF) "Note" else "Message") { if (s.sounds) Sounds.sent(context) }
+                Composer(chat, w, members.map { it.contact }.filter { it.id != me }, { name(it) }, embedded, { all, docs -> files = all; asDocs = docs }, { f -> val r = w.reply; w.reply = null; try { a.chats.send(chat, "", listOf(f), r) } catch (x: Exception) { if (w.reply == null) w.reply = r; throw x } }, onCamera = { camera = true }, hint = if (x.chat.kind == ChatKind.SELF) "Note" else "Message") { if (s.sounds) Sounds.sent(context) }
             } else Closed(x)
         }
     } }
@@ -446,7 +446,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
         DaySheet(days, { dating = false }) { d -> dating = false; a.run { chats.firstFrom(chat, d.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli())?.let { g -> jumpTo(g, day = true) } ?: say("Nothing was written from that day on.") } }
     }
     val saver = rememberSaver() // of the page and not of the menu: the menu is gone long before the answer comes
-    actions?.let { m -> ActionSheet(m, x, admin, thread, stage?.takeIf { !embedded }, saver, { actions = null }, { w.change(it); w.focus.requestFocus() }, ::pick, w::insert) { w.pack = it } }
+    actions?.let { m -> ActionSheet(m, x, admin, thread, stage?.takeIf { !embedded }, saver, { actions = null }, { w.change(it); w.focus.requestFocus() }, { pick(it) }, w::insert) { w.pack = it } }
     if (camera) Box(Modifier.fillMaxSize().background(Ui.c.bg)) { Shutter({ camera = false }) { u -> camera = false; asDocs = false; shot = true; files = listOf(u) } }
     files?.let { all -> SendPage(chat, all, asDocs, w.text.text.toString(), w.reply, { if (shot) all.forEach(::drop) else all.forEach { hold(context, it, false) }; shot = false; files = null }, onFailed = { t -> if (w.text.text.isBlank()) w.set(t) else w.set(w.text.text.toString().trimEnd() + " " + t) }) { if (!shot) all.forEach { hold(context, it, false) }; files = null; shot = false; w.done() } }
 }
@@ -703,7 +703,7 @@ private fun RemindSheet(m: Message, chat: String, onClose: () -> Unit) {
 fun rememberSaver(): Saver<FileRow> {
     val e = LocalActs.current.engine
     fun fileName(f: FileRow) = if (f.kind == FileKind.STICKER) plainName(f) else f.name.ifEmpty { (when (f.kind) { FileKind.IMAGE -> "photo"; FileKind.VIDEO -> "video"; FileKind.VOICE -> "voice"; else -> "file" }) + "-${f.id}." + (android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(f.mime.lowercase()) ?: "bin") }
-    return rememberCopies<FileRow>({ it.id.toString() }, { id -> e.tx { file(id.toLong()) }?.takeIf { it.path != null } }, ::fileName, { it.mime }, { it.size }) { e.media.open(it) }
+    return rememberCopies<FileRow>({ it.id.toString() }, { id -> e.tx { file(id.toLong()) }?.takeIf { it.path != null } }, { fileName(it) }, { it.mime }, { it.size }) { e.media.open(it) }
 }
 
 /** The app's own small sounds, only if the phone is not on silent. */

@@ -69,7 +69,7 @@ internal fun Spindle(dyes: List<Color>, spinning: Boolean, share: Float?, modifi
         val ys = List(n) { i -> h * if (n == 1) 0.5f else turn(0.06f, 0.94f, i / (n - 1f)) }
         // The way of each thread from the edge to the eye, as a curve that can also be asked for a point.
         fun way(i: Int): List<Offset> { val y = ys[i]; val e = eye + Offset(0f, (i - (n - 1) / 2f) * 2.2.dp.toPx()); return listOf(Offset(w + 10.dp.toPx(), y), Offset(w * 0.76f, y), Offset(eye.x + w * 0.22f, turn(eye.y, y, 0.12f)), e) }
-        val ways = List(n, ::way)
+        val ways = List(n, { way(it) })
         fun at(p: List<Offset>, u: Float): Offset { val v = 1 - u; return p[0] * (v * v * v) + p[1] * (3 * v * v * u) + p[2] * (3 * v * u * u) + p[3] * (u * u * u) }
         val lines = ways.mapIndexed { i, p -> Path().apply { moveTo(p[0].x, p[0].y); cubicTo(p[1].x, p[1].y, p[2].x, p[2].y, p[3].x, p[3].y) } to dyes[i] }
         val out = eye.x + 12.dp.toPx(); val low = foot.toPx()

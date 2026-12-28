@@ -408,10 +408,10 @@ private fun TurnView(t: Turn, dyes: List<Color>, last: Boolean, ready: Boolean, 
     BesideSpun(end, own, dyes, last) { way ->
         Say(t.shown, Type.body, Modifier.align(Alignment.End).padding(start = BESIDE).widthIn(max = 320.dp).clip(Shape.l).background(Ui.c.ink).padding(horizontal = 16.dp, vertical = 11.dp), Ui.c.onInk)
         if (f == null) {
-            Answer(way, t.text, t.busy, t.bad, if (t.chat != null) ::insert else null, if (ready && !t.bad && !t.nothing) onMore else null, keep = !t.none() && t.text !in listOf(NOT_CLEAR, NEAREST), cut = t.cut, hangs = hangs, ends = t.found.isEmpty())
+            Answer(way, t.text, t.busy, t.bad, if (t.chat != null) { insert(it) } else null, if (ready && !t.bad && !t.nothing) onMore else null, keep = !t.none() && t.text !in listOf(NOT_CLEAR, NEAREST), cut = t.cut, hangs = hangs, ends = t.found.isEmpty())
             if (t.nothing && ready) Chip("Answer without my chats", false, onClick = onAlone)
         } else when (now) {
-            Still.THERE -> Answer(way, if (f.quote) "“${f.said}”" else f.said, t.busy, false, if (t.chat != null) ::insert else null, null, f, hangs = hangs, ends = t.found.isEmpty())
+            Still.THERE -> Answer(way, if (f.quote) "“${f.said}”" else f.said, t.busy, false, if (t.chat != null) { insert(it) } else null, null, f, hangs = hangs, ends = t.found.isEmpty())
             Still.GONE -> Answer(way, "The message with the answer was deleted.", false, true, null, null)
             Still.CHANGED -> Answer(way, "The message with the answer was changed. Ask again.", false, true, null, null)
         }

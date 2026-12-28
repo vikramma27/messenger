@@ -278,7 +278,7 @@ fun SendPage(chat: String, uris: List<Uri>, asDocs: Boolean, text: String, reply
         val tint = if (visual) Color.White else Ui.c.text
         val close = visual && with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } < 640.dp // a low phone: what stands around the picture leaves it at least half of the height
         if (!loaded) { Box(Modifier.fillMaxSize(), Alignment.Center) { Spinner() }; return@Column }
-        if (drafts.isEmpty()) { Box(Modifier.fillMaxSize(), Alignment.Center) { Column(horizontalAlignment = Alignment.CenterHorizontally) { Say("Nothing left to send.", Type.body, color = tint); Button("Close", Modifier.padding(16.dp), small = true, onClick = ::leave) } }; return@Column }
+        if (drafts.isEmpty()) { Box(Modifier.fillMaxSize(), Alignment.Center) { Column(horizontalAlignment = Alignment.CenterHorizontally) { Say("Nothing left to send.", Type.body, color = tint); Button("Close", Modifier.padding(16.dp), small = true, onClick = { leave() }) } }; return@Column }
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = if (close) 0.dp else 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconBtn(if (tool == Tool.NONE) R.drawable.ic_close else R.drawable.ic_check, if (tool == Tool.NONE) "Close" else "Done", tint = tint, enabled = busy.isEmpty()) { if (tool == Tool.NONE) leave() else leaveTool() }
             Say(if (drafts.size > 1 && visual) "${pager.currentPage + 1} of ${drafts.size}" else if (drafts.size > 1) "${drafts.size} files" else "", Type.label, Modifier.weight(1f), tint)

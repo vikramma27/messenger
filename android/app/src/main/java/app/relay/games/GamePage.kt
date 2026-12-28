@@ -297,18 +297,18 @@ fun GamePage(room: String, secret: String) {
                     // The lobby gives way at once: the opening cloth of the board is the shared count-in, on both phones.
                     if (still || !targetState) EnterTransition.None togetherWith ExitTransition.None
                     else fadeIn(tween(160)) togetherWith fadeOut(tween(160))
-                }, modifier = Modifier.clipToBounds(), label = "start") { lobby -> if (lobby) Lobby(chosen.on(t), seatNames(t), sending || !connected, { op, seat -> run { lane.withLock { tables.op(room, op, seat) } } }, { wait -> run { lane.withLock { tables.begin(room, wait, call = callRoom == null) } } }, { on -> choose(chosen.copy(twist = on)) { tables.twist(room, on) } }, { on -> choose(chosen.copy(four = on)) { tables.four(room, on) } }, { seconds -> choose(chosen.copy(clock = seconds)) { tables.clock(room, seconds) } }, { inviting = true }, { leaving = true }, hints, ::hint, !connected, faces, { n -> choose(chosen.copy(letters = n)) { tables.letters(room, n) } }) else {
+                }, modifier = Modifier.clipToBounds(), label = "start") { lobby -> if (lobby) Lobby(chosen.on(t), seatNames(t), sending || !connected, { op, seat -> run { lane.withLock { tables.op(room, op, seat) } } }, { wait -> run { lane.withLock { tables.begin(room, wait, call = callRoom == null) } } }, { on -> choose(chosen.copy(twist = on)) { tables.twist(room, on) } }, { on -> choose(chosen.copy(four = on)) { tables.four(room, on) } }, { seconds -> choose(chosen.copy(clock = seconds)) { tables.clock(room, seconds) } }, { inviting = true }, { leaving = true }, hints, { hint(it) }, !connected, faces, { n -> choose(chosen.copy(letters = n)) { tables.letters(room, n) } }) else {
                     val names = seatNames(t)
                     val busy = sending || !connected || t.status != "playing" || soon
                     // The result waits until the board has played the last move: never two big scenes at once.
                     val header: @Composable () -> Unit = { if (t.status == "done" && reel?.playing != true) Finished(t, names, sending || !connected, { run { tables.op(room, "again") } }) { run { tables.op(room, "rematch") } } }
                     when (t.kind) {
-                        "words" -> if (t.fourWords) FourWords(t, names, busy, ::send, header, hints) else Hushword(t, names, busy, ::send, header, hints)
-                        "beads" -> Beadfall(t, names, busy, ::send, header, hints)
-                        "ludo" -> Homeward(t, names, busy, ::send, header, hints)
-                        "carrom" -> Rosewood(t, names, busy, ::send, header, hints)
-                        "pairs" -> Twofold(t, names, busy, ::send, header, hints, ownBest(t)) { runCatching { tables.load(room) } }
-                        "boxes" -> Hemline(t, names, busy, ::send, header, hints)
+                        "words" -> if (t.fourWords) FourWords(t, names, busy, { send(it) }, header, hints) else Hushword(t, names, busy, { send(it) }, header, hints)
+                        "beads" -> Beadfall(t, names, busy, { send(it) }, header, hints)
+                        "ludo" -> Homeward(t, names, busy, { send(it) }, header, hints)
+                        "carrom" -> Rosewood(t, names, busy, { send(it) }, header, hints)
+                        "pairs" -> Twofold(t, names, busy, { send(it) }, header, hints, ownBest(t)) { runCatching { tables.load(room) } }
+                        "boxes" -> Hemline(t, names, busy, { send(it) }, header, hints)
                         else -> Shades(t, names, busy, { send(it) }, header, first = !shadesKnown) { acts.run { engine.save { it.copy(shadesKnown = true) } } }
                     }
                     // The app plays for me, or the whole table rests: the board stays where it is under a quiet veil that says how to go on.
