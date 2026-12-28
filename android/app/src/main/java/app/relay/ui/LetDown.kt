@@ -69,6 +69,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -187,7 +188,7 @@ private class RipEdge { var edge: Path? = null; var size = Size.Zero; var y = 0f
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun Hanging(title: String, danger: Boolean, onNo: () -> Unit, onYes: () -> Unit, body: @Composable ColumnScope.() -> Unit, buttons: @Composable (yes: () -> Unit) -> Unit) {
+internal fun Hanging(title: String, danger: Boolean, onNo: () -> Unit, onYes: () -> Unit, body: @Composable ColumnScope.() -> Unit, /** Whom or what it is about, above the question. */ head: (@Composable () -> Unit)? = null, buttons: @Composable (yes: () -> Unit) -> Unit) {
     val no by rememberUpdatedState(onNo); val yes by rememberUpdatedState(onYes)
     val said = remember { booleanArrayOf(false, false) } // yes was said; yes was done
     val lies = low(); val tight = lies || (LocalLetters.current ?: LocalDensity.current.fontScale) >= 1.4f
@@ -233,9 +234,10 @@ internal fun Hanging(title: String, danger: Boolean, onNo: () -> Unit, onYes: ()
                     }.padding(top = TOP, bottom = 14.dp),
             ) {
                 val words = rememberScrollState()
-                if (!tight) Say(title, Type.title, Modifier.padding(horizontal = 24.dp).semantics { heading() })
+                val stands = if (head == null) Modifier else Modifier.fillMaxWidth(); val set = if (head == null) null else TextAlign.Center
+                if (!tight) { head?.invoke(); Say(title, Type.title, stands.padding(horizontal = 24.dp).semantics { heading() }, align = set) }
                 Column(Modifier.weight(1f, false).goesOn(words, c.surface).verticalScroll(words).padding(start = 24.dp, end = 24.dp, top = if (tight) 0.dp else 12.dp, bottom = 10.dp), Arrangement.spacedBy(12.dp)) {
-                    if (tight) Say(title, Type.title, Modifier.semantics { heading() })
+                    if (tight) { head?.invoke(); Say(title, Type.title, stands.semantics { heading() }, align = set) }
                     body()
                 }
                 if (danger) Box(Modifier.fillMaxWidth().height(34.dp).onPlaced { seamY = pad + it.positionInParent().y + it.size.height / 2 }.clearAndSetSemantics { }.then(if (still) Modifier else Modifier.pointerInput(Unit) {

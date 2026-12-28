@@ -176,7 +176,7 @@ def _ownsound(ear):
         if message: break
         front(A); time.sleep(3); sh('input keyevent 3'); time.sleep(2)
     sh('cmd statusbar expand-notifications'); time.sleep(1.5); shot('old-own-message'); sh('cmd statusbar collapse'); time.sleep(1)
-    home(B); tap('Local User', exact=True); see('Message', 15); ear.now(); tap('Voice call'); call = ear.heard('/Ringtones/Morning tune', 'the call', 25); shot('old-own-call')
+    home(B); tap('Local User', exact=True); see('Message', 15); ear.now(); e2e.dial('Voice call'); call = ear.heard('/Ringtones/Morning tune', 'the call', 25); shot('old-own-call')
     if not call: ear.now(); front(A); call = ear.heard('/Ringtones/Morning tune', 'the call with the app in front', 15); shot('old-own-call-front')
     if not (message and call): print('   what the players wrote:', *[l[:230] for l in adb('logcat', '-d', '-t', '6000', ok=False).splitlines() if any(k in l for k in ('NotificationPlayer', 'RingtonePlayer', 'MediaPlayer', 'NotificationService', 'MediaProvider', 'MediaExtractor'))][-40:], sep='\n     ', flush=True)
     _hang(); phone = None

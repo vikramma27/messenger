@@ -71,7 +71,7 @@ def ring(kind):
     a = A(); main().both(lambda n: [sh(f'pm grant {a} android.permission.{r}', ok=False) for r in ('RECORD_AUDIO', 'CAMERA')])
     # The microphone of a virtual phone hands out silence when the computer is busy: each voice is laid in right behind it, see Rtc.kt. All the rest of its way is real.
     if not QUIET: main().both(lambda n: sh(f'setprop log.tag.voice{TONES[n]} DEBUG'))
-    on(2); e2e.home(a); on(1); sh('logcat -c'); e2e.home(a); tap('Contact', exact=True); time.sleep(1.5); tap(kind); kind == 'Video call' and (time.sleep(2), main().spots()); on(2); end = time.time() + 40; t = None
+    on(2); e2e.home(a); on(1); sh('logcat -c'); e2e.home(a); tap('Contact', exact=True); time.sleep(1.5); e2e.dial(kind); kind == 'Video call' and (time.sleep(2), main().spots()); on(2); end = time.time() + 40; t = None
     while time.time() < end:
         n = nodes(); k = next((x for x in n if x[0] == 'Accept'), None)
         if k: b = k[3]; sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); t = time.time(); time.sleep(.5)

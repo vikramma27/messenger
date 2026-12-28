@@ -87,7 +87,7 @@ def ring(name, asked=True):
     Google's line reaches it, and the network around these phones drops that one unseen (e2e.heartbeat), so Google is asked to look at it first."""
     phone(2); sh('input keyevent 3')
     if asked: awake()
-    phone(1); e2e.home(A); tap('Contact', exact=True); time.sleep(1.2); tap('Voice call'); phone(2); until(f'{name}: it rings', rings, 40)
+    phone(1); e2e.home(A); tap('Contact', exact=True); time.sleep(1.2); e2e.dial('Voice call'); phone(2); until(f'{name}: it rings', rings, 40)
 def over():
     """Ended on the page of the call; nothing of it is left, on neither side."""
     for n in (1, 2):
@@ -323,7 +323,7 @@ def open_up():
 def dark(word, then):
     def f(name):
         phone(2); open_up(); sh('input keyevent 3; input keyevent 223'); time.sleep(3); assert 'mWakefulness=Awake' not in sh('dumpsys power', ok=False), 'the phone does not sleep'
-        e2e.heartbeat(); phone(1); e2e.home(A); tap('Contact', exact=True); time.sleep(1.2); tap('Voice call'); phone(2); until('it rings', rings, 40); time.sleep(4)
+        e2e.heartbeat(); phone(1); e2e.home(A); tap('Contact', exact=True); time.sleep(1.2); e2e.dial('Voice call'); phone(2); until('it rings', rings, 40); time.sleep(4)
         on = 'mWakefulness=Awake' in sh('dumpsys power', ok=False); shot('own-' + name.replace(' ', '-')); assert on, 'the screen stays dark'; assert closed(), 'the phone was not locked'
         top = sh("dumpsys activity activities | grep -E 'ResumedActivity|topResumed'", ok=False); assert 'CallActivity' in top, f'the page of the call is not in front: {top[:300]}'
         press(word, then, name); print('   still locked:', closed(), flush=True); shot('own-' + name.replace(' ', '-') + '-after')

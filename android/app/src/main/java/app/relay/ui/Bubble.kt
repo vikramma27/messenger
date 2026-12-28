@@ -768,7 +768,7 @@ private fun CallPiece(x: MessageItem, t: Thread, /** Nobody can be called from h
         Column(Modifier.weight(1f)) { Say(callWords(n, x.message.mine), Type.titleSmall); if (!missed) Say(if (n.millis >= 1000) inAll(n.millis) else "Tap to call", Type.bodySmall, color = if (x.message.mine) Ui.c.bubbleOutMeta else Ui.c.text2); if (high) Time(Modifier.align(Alignment.End)) }
         if (!high) Time(Modifier.align(Alignment.Bottom))
     }
-        if (back) CallBackRow(Modifier.padding(end = 10.dp, bottom = 6.dp)) { t.onCall(n.video) }
+        if (back) CallBackRow(x.message.chat, Modifier.padding(end = 10.dp, bottom = 6.dp)) { t.onCall(n.video) }
     }
 }
 

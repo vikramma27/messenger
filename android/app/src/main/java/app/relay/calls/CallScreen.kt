@@ -124,6 +124,7 @@ import app.relay.ui.rememberTold
 import app.relay.ui.safeBottom
 import app.relay.ui.taping
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.webrtc.VideoTrack
 import kotlin.math.roundToInt
@@ -147,8 +148,9 @@ import app.relay.ui.dyeOf
 private class Pick(val chat: String, val video: Boolean, val people: List<Pair<String, String>>)
 
 /**
- * Starts a call from any page, after asking for the microphone and, with video, the camera. In a group where a call
- * goes on, this joins it; in a group larger than a call, the person first chooses whom to ring.
+ * The way to a call from any page. First it asks whether to call at all ([AskCall]); in a group larger than a call the choice of whom to ring is that yes.
+ * Only then it asks Android for the microphone and, with video, the camera, and rings. In a group where a call goes on, this joins it: whoever joins has
+ * said yes. A call that comes in, or begins elsewhere, while the question stands takes it away.
  */
 @Composable
 fun rememberCaller(): (String, Boolean) -> Unit {
@@ -157,6 +159,7 @@ fun rememberCaller(): (String, Boolean) -> Unit {
     var want by remember { mutableStateOf<Triple<String, Boolean, List<String>?>?>(null) }
     var refused by remember { mutableStateOf(false) }
     var pick by remember { mutableStateOf<Pick?>(null) }
+    var wish by remember { mutableStateOf<Wish?>(null) }
     fun go(chat: String, video: Boolean, only: List<String>?) {
         val camera = !video || Access(c).has(Manifest.permission.CAMERA)
         a.run {
@@ -178,12 +181,16 @@ fun rememberCaller(): (String, Boolean) -> Unit {
     }
     if (refused) Ask("The microphone is needed for calls", "Android is not allowing it at the moment. You can change that in the app's settings.", "Open settings", danger = false, no = "Not now", onNo = { refused = false }) { refused = false; Access(c).openDetails() }
     pick?.let { p -> Choose(p, { pick = null }) { only -> pick = null; start(p.chat, p.video, only) } }
+    wish?.let { w -> AskCall(w, { wish = null }) { wish = null; start(w.chat, w.video, null) } }
+    LaunchedEffect(wish) { if (wish != null) { a.graph.calls.now.first { it != null && it.stage != Stage.OVER }; wish = null } }
     return remember(c) { { chat, video ->
         a.run {
             val calls = graph.calls
             val free = calls.now.value?.takeIf { it.stage != Stage.OVER } == null
             val many = if (free && calls.fresh(chat) == null) engine.tx { chat(chat)?.takeIf { it.kind == ChatKind.GROUP }?.let { members(chat).filter { m -> m != engine.me.value?.id }.map { m -> m to (contact(m)?.shown ?: "Somebody") } } } else null
-            if (many != null && many.size > Calls.PEOPLE - 1) pick = Pick(chat, video, many) else start(chat, video, null)
+            if (many != null && many.size > Calls.PEOPLE - 1) pick = Pick(chat, video, many)
+            else if (!free || calls.fresh(chat) != null) start(chat, video, null) // back to the call that runs, or into the one of the group
+            else when (val w = graph.wish(chat, video)) { null -> say("Nobody else is in this group yet."); else -> if (wish == null) wish = w }
         }
     } }
 }

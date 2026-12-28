@@ -146,7 +146,7 @@ private fun DayHem(day: String, calls: List<CallItem>, missed: Boolean) {
 }
 
 @Composable
-private fun CallLine(x: CallItem, /** The longest call of the same day. */ longest: Long, time: String, drawn: () -> Float, modifier: Modifier, /** Missed, and nobody has called back yet. */ owed: Boolean, onOpen: () -> Unit, onCall: () -> Unit) { val hue = dyeOf(x.call.chat).solid; val c = Ui.c; val mend = rememberMend()
+private fun CallLine(x: CallItem, /** The longest call of the same day. */ longest: Long, time: String, drawn: () -> Float, modifier: Modifier, /** Missed, and nobody has called back yet. */ owed: Boolean, onOpen: () -> Unit, onCall: () -> Unit) { val hue = dyeOf(x.call.chat).solid; val c = Ui.c; val mend = rememberMend(x.call.chat)
     val torn = x.call.end == CallEnd.MISSED; val talked = x.talked; val foot = with(LocalDensity.current) { Type.meta.lineHeight.toDp() } + 14.dp // the thread and what stands at its end, with more air below than above: it belongs to this row
     var said by remember { mutableIntStateOf(0) } // how wide the length is written
     /** How far the thread reaches into the page: the longest of the day to the edge, but for the words at its end. */

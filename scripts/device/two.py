@@ -71,7 +71,7 @@ def connect():
 def call():
     """A video call: rings on the second phone, is taken there, both see each other."""
     both(lambda n: [sh(f'pm grant {A} android.permission.{r}', ok=False) for r in ('RECORD_AUDIO', 'CAMERA')])
-    on(2); e2e.home(A); on(1); e2e.home(A); tap('Contact', exact=True); time.sleep(1.5); tap('Video call'); time.sleep(3); pair('two-1-rings'); spots()
+    on(2); e2e.home(A); on(1); e2e.home(A); tap('Contact', exact=True); time.sleep(1.5); e2e.dial('Video call'); time.sleep(3); pair('two-1-rings'); spots()
     on(2); _take('Local User')
     time.sleep(14); pair('two-2-call'); on(2); bars(); on(1); bars(); pair('two-2-call-buttons')
     knob('More', 'Play a game together'); pair('two-3-more'); print('more:', words()[:16])
@@ -109,7 +109,7 @@ def old():
     assert OLD, 'both phones have the newest app: name the older build before this step, as older51980190964'
     both(lambda n: [sh(f'pm grant {A} android.permission.{r}', ok=False) for r in ('RECORD_AUDIO', 'CAMERA')])
     for a, b, who, by, name in ((1, 2, 'Contact', 'Local User', 'new-calls'), (2, 1, 'Local User', 'Contact', 'old-calls')):
-        on(b); e2e.home(A); on(a); e2e.home(A); tap(who, exact=True); time.sleep(1.5); tap('Video call'); time.sleep(3); spots()
+        on(b); e2e.home(A); on(a); e2e.home(A); tap(who, exact=True); time.sleep(1.5); e2e.dial('Video call'); time.sleep(3); spots()
         on(b); _take(by); time.sleep(10)
         _moves(a, who); _moves(b, by); pair(f'two-old-{name}')
         x = _sees(a, who); sh(f'input tap {x.width // 2} {x.height // 2}; sleep 0.7; input tap %d %d' % SPOT['End']); time.sleep(4)
@@ -190,7 +190,7 @@ def _press(n, name):
     while lit(n) and time.time() < end: time.sleep(.3)
     x, y = SPOT[name]; sh(f'input tap {w // 2} {h // 2}; sleep 0.7; input tap {x} {y + FOOT[n]}')
 def _ring(kind):
-    on(2); e2e.home(A); on(1); e2e.home(A); tap('Contact', exact=True); time.sleep(1.5); tap(kind)
+    on(2); e2e.home(A); on(1); e2e.home(A); tap('Contact', exact=True); time.sleep(1.5); e2e.dial(kind)
 def _over(what):
     for n in (1, 2): _is(n, False, False, what, 6)
     for n in (1, 2): _until_quiet(n)

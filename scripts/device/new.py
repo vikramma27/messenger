@@ -176,7 +176,7 @@ def writecall():
     """In a running video call one of the two cannot speak and writes: a ready answer, own words, and what the other side writes stands over the picture."""
     for p in (A, B):
         for r in ('RECORD_AUDIO', 'CAMERA'): sh(f'pm grant {p} android.permission.{r}', ok=False)
-    home(A); tap('Contact', exact=True); time.sleep(1.5); tap('Video call'); time.sleep(4); sh('cmd statusbar expand-notifications'); time.sleep(2); e2e.answer(); time.sleep(6)
+    home(A); tap('Contact', exact=True); time.sleep(1.5); e2e.dial('Video call'); time.sleep(4); sh('cmd statusbar expand-notifications'); time.sleep(2); e2e.answer(); time.sleep(6)
     e2e.maybe('Back to this call', 4); time.sleep(2); shot('wc-1-talking') # two accounts on one phone: Android puts one of the two calls on hold
     if not find('Write to Local User'): emu.swipe(540, 1100, 541, 1100, 60); time.sleep(1)
     tap('Write to Local User'); time.sleep(2.5); shot('wc-2-line'); keyboard.under('I hear you, but I cannot speak now.', 'writing in a call'); e2e.hide(); time.sleep(1); tap('Yes', exact=True); time.sleep(2)
