@@ -17,6 +17,7 @@ import app.relay.core.Relay
 import app.relay.core.Room
 import app.relay.core.befriend
 import app.relay.core.join
+import app.relay.core.online
 import app.relay.ui.Page
 import app.relay.ui.Spot
 import org.junit.After
@@ -45,6 +46,7 @@ class JoinTest {
 
     @Before fun setUp() {
         relay = Relay()
+        rule.holds("the engine is there") { e.ready.value }
         rule.work { e.wanted.value = true; e.account.join(relay.door(), "local_user", "Local User"); app.phone.online(); other = relay.join("Contact", "contact_one"); befriend(app.phone, other); e.save { it.copy(introDone = true) } }
         table = rule.work { other.e.net().createRoom("beads") }
     }
