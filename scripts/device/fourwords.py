@@ -366,7 +366,7 @@ def touches():
 
 def call():
     """
-    Four words out of a video call: the table begins by itself when both sit, though the one who chose the game is not looking; the board stands
+    Four words out of a video call: the table waits until both have it before them, and of two apps on one phone only one is seen: so the host starts it; the board stands
     under the two faces, whole, and is played on both phones; the end is said on both, still in the call.
     """
     clear()
@@ -375,7 +375,7 @@ def call():
     page(A); down('Hushword'); tap('Hushword', exact=True); time.sleep(1.2); games.rules('No limit', 'Mixed') # as it was chosen last: so it is played out of the call
     home(A); tap('Contact', exact=True); time.sleep(1.5); see('Video call'); ring()
     callpage(A); press('More'); time.sleep(1); tap('Play a game together'); time.sleep(1); tap('Hushword'); time.sleep(4)
-    home(B); time.sleep(1); maybe('Join', 8); time.sleep(4); maybe('Back to this call', 3); see('Word 1: ', 30); front(A); time.sleep(1); aside() # who has the table open already is not asked to join; two accounts on one phone: Android puts one of the two calls on hold
+    home(B); time.sleep(1); maybe('Join', 8); time.sleep(4); maybe('Back to this call', 3); front(A); time.sleep(2); games.now_start(); front(B); time.sleep(1); see('Word 1: ', 30); front(A); time.sleep(1); aside() # who has the table open already is not asked to join; two accounts on one phone: Android puts one of the two calls on hold
     try:
         for k in range(6):
             for p in (A, B):
