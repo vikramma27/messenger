@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.5.0, 29 December 2026
+
+Your walk: steps, distance, calories and time on foot, woven into a band for each day, week, month and year, or only the evening. It is off until you turn it on. Make a card of your walk in seven looks, with your own photo, words and stickers, and send it to a chat, your status or another app. Only what you choose is sent.
+
+Calls: before a call the app asks once, with the person's face; nothing rings before your yes. Notes of calls show the person and the sign of the app, as messages do. The sound button is lit while the sound goes to Bluetooth, a cable or the speaker, and says which one it is.
+
+Writing: the send button is a needle with the thread of the chat: a stitch for each word, and a clock when you hold it. The text field is wider, and its signs stand closer together. A voice message is cancelled by sliding to the left; the words beside it no longer lie over the time.
+
+Chats: reactions you have not seen play once when you open the chat. Under the name stands whether the person is here or when they were last here. A reaction to a status goes to the part in sight, also when the part before it was deleted at that moment.
+
+What is new: after an update a page shows once what came, and stays under Settings, About.
+
 ## 1.4.1, 28 December 2026
 
 A large file of a group, when the sender no longer has it: this phone asks the other members. In a rare moment it said that nobody has the file before the question had reached them. It waits for their answer now, and only somebody whose account is gone is not waited for. A smaller file was looked for without end when one of those who were asked had deleted their account: that counts as an answer now, also when they had promised to send it.
