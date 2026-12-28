@@ -272,7 +272,7 @@ fun TableCall(room: String, content: @Composable () -> Unit) {
             resume = { calls.resume() },
             fit = { px -> calls.fit(px) },
             shows = calls::shows,
-            loud = way?.kind == Route.Kind.SPEAKER,
+            loud = way.away,
             unshare = { calls.share(null) },
         )
         CallRoomUi(accounts, grown, { cards, wide, m -> Shown { CallRoom(c, self, cards, wide, grown, buttons, m) } }) { acc -> c.seats.any { it.who == acc && it.here && it.small } }

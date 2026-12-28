@@ -3,12 +3,12 @@
 The rule (owner, 25 December 2026): every feature is tried in all its edge cases and rare situations, each one is triggered and tested, and what
 goes wrong is repaired. It holds until the app is finished.
 
-**1939 cases, 0 of them open.**
+**1940 cases, 0 of them open.**
 
 | List | What it covers | Cases | Open |
 |---|---|---|---|
 | EDGES-BIGCALLS.md | a weak line in a call, video only on Wi-Fi, relays | 162 | 0 |
-| EDGES-CALLS.md | calls, notifications, sounds, background, permissions, app lock | 96 | 0 |
+| EDGES-CALLS.md | calls, notifications, sounds, background, permissions, app lock | 97 | 0 |
 | EDGES-CHAT.md | writing, sending, changing, deleting, search, planned messages, polls | 92 | 0 |
 | EDGES-CHATFILM.md | how a chat moves: sending, arriving, holding, reactions, deleting, pictures, time, sheets | 60 | 0 |
 | EDGES-CLOUD.md | the copy in the person's own Google Drive | 37 | 0 |

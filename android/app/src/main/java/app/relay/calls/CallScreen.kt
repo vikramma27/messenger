@@ -870,9 +870,9 @@ private fun Controls(c: Call, words: Words, onCamera: (Boolean) -> Unit, onShare
         val mute = if (off) "Unmute" else "Mute"
         val sound = when (way?.kind) { Route.Kind.BLUETOOTH -> "Bluetooth"; Route.Kind.WIRED -> "Headset"; else -> "Speaker" }
         if (!c.writing) Buttons(listOf(mute, sound, "Video", "More", "End"), 60.dp, Modifier.padding(horizontal = 8.dp)) { row ->
-            @Composable fun flat(icon: Int, name: String, on: Boolean, act: () -> Unit) = Round(row, icon, name, 56.dp, if (on) p.ink else p.surface2, if (on) p.onInk else p.text, onClick = act)
+            @Composable fun flat(icon: Int, name: String, on: Boolean, says: String = name, act: () -> Unit) = Round(row, icon, name, 56.dp, if (on) p.ink else p.surface2, if (on) p.onInk else p.text, says = says, onClick = act)
             flat(if (off) R.drawable.ic_mic_off else R.drawable.ic_mic, mute, off) { calls.mute(!off, c.id) }
-            flat(when (way?.kind) { Route.Kind.BLUETOOTH -> R.drawable.ic_bluetooth; Route.Kind.WIRED -> R.drawable.ic_headphones; else -> R.drawable.ic_volume_up }, sound, way?.kind == Route.Kind.SPEAKER) {
+            flat(when (way?.kind) { Route.Kind.BLUETOOTH -> R.drawable.ic_bluetooth; Route.Kind.WIRED -> R.drawable.ic_headphones; else -> R.drawable.ic_volume_up }, sound, way.away, if (way.away) "$sound on" else sound) {
                 if (ways.size > 2) pick = true else ways.find { it != way }?.let(calls.route::choose)
             }
             // A long press chooses what the others see; the screen is shared from there, out of the way. Screen readers get the same as actions.

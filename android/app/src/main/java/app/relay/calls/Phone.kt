@@ -82,6 +82,9 @@ class Route {
     }
 }
 
+/** Whether the sound goes anywhere but to the phone's own ear piece: the button then looks switched on, for a Bluetooth or a wired headset as for the loudspeaker. */
+internal val Route.Way?.away get() = this != null && kind != Route.Kind.EARPIECE
+
 /** Android's own list of the calls on this phone. Tests bring one of their own. */
 internal fun interface Books {
     /** Returns when the call has ended for Android; [over]: somebody hung up outside the app, or Android itself ended its entry. */

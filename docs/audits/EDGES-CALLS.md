@@ -118,3 +118,9 @@ Verdict: right / wrong / better possible. "Repaired" names the test that proves 
 | Android ends its own entry of a call because nothing changed there for five seconds (a busy phone; newer versions also while it rings at the other end) | the call was hung up, for both | wrong | repaired: only a person ends a call; the app then looks after the sound itself; `OutsideEdgesTest.androidEndsItsOwnEntryAndTheCallGoesOn`, `androidForgetsACallThatRingsHere` |
 | Android does not take the answer, because the phone is busy | nobody looked at what Android said: its entry rang on or was gone, and with it the way to a headset | wrong | repaired: it is told again, and in the end the call runs without its entry; `OutsideEdgesTest.androidIsToldAgainThatBothTalk` |
 | The note of a photo is opened before the photo itself is on the phone | Android drew the tiny preview dot for dot: a speck under the word "Photo" | wrong | repaired: the preview is drawn larger, soft but to be recognised; `NotifyLevelsTest.ofAVeryTallPictureTheUpperPartShows` |
+
+## Where the sound goes (28 December 2026)
+
+| Case | What happens now | Verdict | What was done |
+|---|---|---|---|
+| Somebody speaks through Bluetooth or a wired headset | the button showed the right sign, but looked switched off; only the loudspeaker lit it | wrong | it is lit like "Mute" for every way but the phone's own ear piece, in a call and at a game table, and screen readers hear "Bluetooth on": `ProofsCallTest.theSoundButtonIsLitWhileTheSoundGoesElsewhere` |
