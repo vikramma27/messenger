@@ -722,8 +722,8 @@ private class Pass(val from: Int, val to: Int, val fresh: Boolean)
 @Composable
 private fun Board(
     words: List<Cloth4>, hand: Int, at: Int, typed: String?, onWay: Draft?, other: Int, draft: Draft?, me: Int, names: List<String>, tries: Int, par: Int, people: Int, stirs: List<Animatable<Float, AnimationVector1D>>,
-    shake: () -> Float, seats: () -> Rect, finder: (Int) -> Dye, playing: Boolean, keys: Boolean, lampOk: Boolean, ready: Boolean, typing: List<String>, take: (Int) -> Unit, skip: () -> Unit, enter: () -> Unit, ask: (Int) -> Unit,
-    turns: Boolean, handing: () -> Float, low: Boolean = false, points: (@Composable () -> Unit)? = null, hush: () -> Float = { 0f },
+    shake: () -> Float, seats: () -> Rect, finder: (Int) -> Dye, playing: Boolean, keys: Boolean, lampOk: Boolean, ready: Boolean, typing: List<String>,
+    turns: Boolean, handing: () -> Float, take: (Int) -> Unit, skip: () -> Unit, enter: () -> Unit, ask: (Int) -> Unit, low: Boolean = false, points: (@Composable () -> Unit)? = null, hush: () -> Float = { 0f },
 ) {
     val c = Ui.c
     val d = LocalDensity.current
