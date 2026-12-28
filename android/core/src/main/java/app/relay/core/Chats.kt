@@ -108,7 +108,7 @@ class Chats internal constructor(private val e: Engine) {
     /** "This message was deleted": the place stays, the content goes. */
     internal fun Tx.tombstone(m: Message) {
         forget(m.guid, m.mine)
-        dropReactions(m.guid); dropOldText(m.guid); dropBallots(m.guid); dropSent(m.guid); dropKv(HEARD + m.guid)
+        dropReactions(m.guid); dropOldText(m.guid); dropBallots(m.guid); dropSent(m.guid); dropKv(HEARD + m.guid); dropTracesOfMessage(m.guid)
         update(m.copy(body = "", extra = "", reply = "", deleted = true, starred = false, pinned = 0, pinUntil = 0, read = true, kind = MessageKind.TEXT))
         unremind(m.guid)
         refresh(m.chat)

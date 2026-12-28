@@ -1,7 +1,7 @@
 package app.relay
 
 import java.io.File
-import kotlinx.coroutines.delay
+import app.relay.core.until
 import app.relay.core.TraceKind
 import app.relay.core.Trace
 import android.location.Location
@@ -333,7 +333,7 @@ class RepliesTest {
         assertEquals(1, looked); assertEquals(1, e.tx { spots() }.size); assertEquals(1, e.tx { traces("host", listOf(TraceKind.WROTE)) }.size)
         a.spot = { place(13.0008) }; a.offers("host"); assertEquals("ninety metres away is the same place", 1, e.tx { spots() }.size)
         a.spot = { place(13.02) }; a.offers("host"); assertEquals(2, e.tx { spots() }.size)
-        a.places(false); assertTrue(e.tx { spots() }.isEmpty() && traces("host", listOf(TraceKind.WROTE)).isEmpty())
+        a.places(false); assertTrue(e.tx { spots().isEmpty() && traces("host", listOf(TraceKind.WROTE)).isEmpty() })
     }
 
     /** The offer: not in the first half hour, once a day whatever is offered, again after three weeks with another example, and then never. */
@@ -377,8 +377,8 @@ class RepliesTest {
         person("host", "Host"); person("contact", "Contact"); daily("host", "lunch ku poren da"); daily("contact", "lunch ku poren da"); clock(13); a.places(true); a.spot = { place(13.0) }
         for (c in listOf("host", "contact")) { assertEquals(1, a.offers(c).texts.size); a.took(c, "lunch ku poren da"); e.tx { add(Message(guid = "own-$c", chat = c, sender = "", mine = true, at = e.now(), body = "lunch poren")) }; a.offers(c) }
         val all = e.tx { traces("host", (0..6).toList()) }; assertTrue(all.any { it.kind == TraceKind.CHANGED } && all.any { it.kind == TraceKind.SHOWN } && all.any { it.kind == TraceKind.WROTE }); assertTrue(all.none { "lunch" in it.toString() })
-        e.chats.delete(listOf(e.tx { message("own-host")!! }), false); moved += 60_000; e.tx { sweep(e.now()) }; delay(1_500)
-        assertTrue(e.tx { traces("host", (0..6).toList()) }.none { it.message == "own-host" })
+        e.chats.delete(listOf(e.tx { message("own-host")!! }), false)
+        until("it went with the message") { e.tx { traces("host", (0..6).toList()) }.none { it.message == "own-host" } }
         e.chats.clear("contact", true); assertTrue(e.tx { traces("contact", (0..6).toList()) }.isEmpty())
         e.chats.remove("host"); assertTrue(e.tx { traces("host", (0..6).toList()) }.isEmpty())
     }
