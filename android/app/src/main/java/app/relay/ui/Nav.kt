@@ -101,6 +101,15 @@ class Nav(val stack: MutableList<NavKey>, spot: MutableState<Spot> = mutableStat
     fun replace(p: Page) { if (stack.size > 1) stack[stack.lastIndex] = p else stack.add(p) }
     /** Opens a chat as if from the list, whatever was open before. */
     fun talk(chat: String, jump: String? = null, write: Boolean = false, reply: String? = null) { while (stack.size > 1) stack.removeAt(stack.lastIndex); tab = Spot.CHATS; stack.add(Page.Talk(chat, jump, write, reply = reply)) }
+    /** Straight to a game table, whatever was open before; back from it is the page of games. There is no movement on the way: nothing that lies between is seen. */
+    fun table(room: String, secret: String = "") {
+        if ((stack.lastOrNull() as? Page.Game)?.room == room) return
+        home(); tab = Spot.PLAY
+        Page.Game(room, secret).let { straight = it; stack.add(it) }
+    }
+    private var straight: NavKey? = null
+    /** Whether the page now on top came straight (see [table]); asked once, when it comes. */
+    internal fun cameStraight(k: NavKey?) = (k != null && straight == k).also { straight = null }
     fun home() { while (stack.size > 1) stack.removeAt(stack.lastIndex) }
     /** Work begun on [page] is done and leads to [chat]: only if nothing else is in front by now, such as a second text that was shared meanwhile. Says whether it went there. */
     fun talkFrom(page: NavKey?, chat: String): Boolean = (page != null && stack.lastOrNull() == page).also { if (it) talk(chat) }

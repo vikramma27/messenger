@@ -97,6 +97,8 @@ class CallActivity : ComponentActivity() {
             }
         }
         lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { calls.now.collect { if (it == null) finishAndRemoveTask() } } }
+        // Somebody went to the table from elsewhere (the line of the call, the notification) while this page lay behind: the call goes on there, and the page is not left among the recent apps.
+        lifecycleScope.launch { androidx.compose.runtime.snapshotFlow { calls.now.value?.atTable }.collect { if (it != null && !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) finishAndRemoveTask() } }
         act(intent)
     }
 
@@ -122,8 +124,6 @@ class CallActivity : ComponentActivity() {
             // A button of a call that is over, or was another one, answers nothing.
             ANSWER -> graph.calls.now.value?.takeIf { c -> i?.data.let { it == null || it.schemeSpecificPart == c.id } }?.let { answer(it.video) }
             SWAP -> graph.calls.endAndAnswer(i?.data?.schemeSpecificPart)
-            // "Join" from the line at the top or from the notification: sit down, and the call goes on at the table
-            TABLE -> graph.calls.now.value?.table?.takeIf { !it.mine }?.let { t -> lifecycleScope.launch { if (runCatching { graph.tables.join(t.room, t.secret) }.isSuccess) toTable(t.room) else graph.calls.now.value?.note = "The table is no longer open" } }
         }
         i?.action = null; i?.data = null
     }
@@ -177,7 +177,7 @@ class CallActivity : ComponentActivity() {
     override fun onUserLeaveHint() { super.onUserLeaveHint(); if (Build.VERSION.SDK_INT < 31) shrink() }
     override fun onPictureInPictureModeChanged(on: Boolean, c: Configuration) { super.onPictureInPictureModeChanged(on, c); small = on; watched(!on) }
 
-    companion object { const val ANSWER = "answer"; const val SWAP = "swap"; const val TABLE = "table"
+    companion object { const val ANSWER = "answer"; const val SWAP = "swap"
         /** The call for which Android was asked about the screen; here, because Android may build this page anew behind its question. */
         private var shares: String? = null
     }

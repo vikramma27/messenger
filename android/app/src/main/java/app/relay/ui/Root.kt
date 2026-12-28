@@ -64,6 +64,7 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
+import app.relay.calls.tableSecret
 import app.relay.Door
 import app.relay.Graph
 import app.relay.MainActivity
@@ -177,7 +178,9 @@ private fun Pages(host: MainActivity, door: Door?, opens: Boolean) {
     val dawn = rememberDawn(opens && door == null)
     val stack = rememberNavBackStack(Page.Home)
     val spot = rememberSaveable { mutableStateOf(Spot.CHATS) } // turning the phone must not lead back to the chats
-    val nav = remember(stack) { Nav(stack, spot).also { host.nav = it } }
+    // A table somebody comes to from outside is there from the first picture of the pages on, also after the lock.
+    val nav = remember(stack) { Nav(stack, spot).also { n -> host.nav = n; (door as? Door.Open)?.room?.let { n.table(it, host.graph.tableSecret(it)) } } }
+    DisposableEffect(host) { host.paged = true; onDispose { host.paged = false } }
     val acts = LocalActs.current
     var link by remember { mutableStateOf<Invite?>(null) }
     var ring by remember { mutableStateOf<Door.Call?>(null) }
@@ -195,7 +198,7 @@ private fun Pages(host: MainActivity, door: Door?, opens: Boolean) {
                     "status" -> { nav.home(); nav.tab = Spot.STATUS; if (t.size > 1) nav.go(Page.Status(t[1])) else nav.tab = Spot.STATUS } // back from it: the place it belongs to
                     // A reminder that rang: its chat's lists, notes and reminders, behind the lock for a hidden chat.
                     "together" -> acts.engine.tx { chat(t[1]) }?.let { c -> nav.home(); if (!c.locked) nav.go(Page.Together(c.id)) else host.confirm("Open a hidden chat") { nav.go(Page.Together(c.id)) } } ?: nav.home()
-                    "game" -> { nav.home(); nav.tab = Spot.PLAY; nav.go(Page.Game(t[1])) }
+                    "game" -> nav.table(t[1], acts.graph.tableSecret(t[1]))
                     "asked" -> { nav.home(); nav.go(Page.Asked) }
                     "waiting" -> { nav.home(); nav.go(Page.Waiting(null)) }
                     "calls" -> { nav.home(); nav.tab = Spot.CALLS }
@@ -263,7 +266,7 @@ private fun Pages(host: MainActivity, door: Door?, opens: Boolean) {
 
 @Composable
 private fun Shown(stack: MutableList<NavKey>, nav: Nav, home: @Composable () -> Unit) {
-    PageStage(stack, { nav.back() }, pages(home))
+    PageStage(stack, { nav.back() }, pages(home), nav::cameStraight)
 }
 
 @Composable

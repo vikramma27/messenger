@@ -86,6 +86,7 @@ object Film {
 
     /** Between pages. [pop] goes back; [finger] follows the predictive back gesture, so its pace is the finger's. */
     fun page(way: Course, pop: Boolean, still: Boolean, finger: Boolean = false): ContentTransform {
+        if (way.straight) return EnterTransition.None togetherWith ExitTransition.None
         if (still) return fadeIn(tween(STILL)) togetherWith fadeOut(tween(STILL))
         val lift = lifted(way.page(way.upper))
         // The page grows out of the row that was touched, and goes back into it: [Pane] draws that, so nothing is moved here.
@@ -114,11 +115,11 @@ object Film {
 /** The pages: pulled in on a thread and let go on it; a photo or a status grows out of the place it was shown in. */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-fun PageStage(stack: List<NavKey>, onBack: () -> Unit, entries: (NavKey) -> NavEntry<NavKey>) {
+fun PageStage(stack: List<NavKey>, onBack: () -> Unit, entries: (NavKey) -> NavEntry<NavKey>, /** Whether a page that comes on top is simply there, without a movement. */ atOnce: (NavKey?) -> Boolean = { false }) {
     val still = Ui.still
     val way = remember { Course() }
     val touch = LocalTouch.current
-    remember(stack.lastOrNull(), stack.size) { way.apply { top(stack.lastOrNull(), stack.size, if (still) null else touch) } }
+    remember(stack.lastOrNull(), stack.size) { way.apply { straight = atOnce(stack.lastOrNull()); top(stack.lastOrNull(), stack.size, if (still) null else touch) } }
     SharedTransitionLayout(Modifier.onPlaced { way.stage = it }) {
         CompositionLocalProvider(LocalStage provides this, LocalCourse provides way) {
             NavDisplay(
@@ -137,6 +138,8 @@ private fun androidx.navigation3.scene.Scene<NavKey>.key() = entries.lastOrNull(
 class Course {
     /** The page that comes or goes, and the one below it: the same two on the way there, on the way back and under the finger. */
     internal var upper: Any? = null; internal var lower: Any? = null; internal var pop = false
+    /** The page now on top came without a movement: it is there from its first picture on. */
+    internal var straight = false
     private var high = 1; private var last: NavKey? = null
     internal var stage: LayoutCoordinates? = null
     internal var dp = 1f
@@ -209,7 +212,7 @@ fun Pane(key: NavKey, way: Course, stack: List<NavKey>, id: Any = key, content: 
     val still = Ui.still
     val dye = Ui.dye.solid
     val t = scope.transition
-    val away = t.animateFloat({ tween(if (way.pop) Film.BACK else Film.PAGE, easing = LinearEasing) }, label = "edge") { if (it == EnterExitState.Visible) 0f else 1f }
+    val away = t.animateFloat({ if (way.straight) androidx.compose.animation.core.snap() else tween(if (way.pop) Film.BACK else Film.PAGE, easing = LinearEasing) }, label = "edge") { if (it == EnterExitState.Visible) 0f else 1f }
     val lift = remember(key) { Film.lifted(key) }
     // A page on its way out takes no more touches: the second tap of a double tap on "Send" would send the same thing once more.
     // Asked at each touch and of the stack itself: the movement begins some frames after the page was let go.
@@ -222,8 +225,8 @@ fun Pane(key: NavKey, way: Course, stack: List<NavKey>, id: Any = key, content: 
     val dp = androidx.compose.ui.platform.LocalDensity.current.density
     way.dp = dp
     /** Whether this page is the one that grows or shrinks, and out of what; otherwise it lies below and steps back. */
-    fun origin(): Rect? = if (!still && !lift && way.upper == id) way.origin(id) else null
-    fun below() = !still && way.lower == id && !Film.lifted(way.page(way.upper)) && way.origin(way.upper) != null
+    fun origin(): Rect? = if (!still && !lift && !way.straight && way.upper == id) way.origin(id) else null
+    fun below() = !still && !way.straight && way.lower == id && !Film.lifted(way.page(way.upper)) && way.origin(way.upper) != null
     val grown = remember { Path() }
     // The movement is only a picture: from the first frame the page takes touches where its parts will stand, and nothing slips away under a finger.
     val sheet = rememberGraphicsLayer()
@@ -255,7 +258,7 @@ fun Pane(key: NavKey, way: Course, stack: List<NavKey>, id: Any = key, content: 
             drawLayer(sheet)
         }.graphicsLayer { }.then(if (lift) Modifier else Modifier.background(c.bg)).drawWithContent {
             drawContent()
-            if (still || lift) return@drawWithContent
+            if (still || lift || way.straight) return@drawWithContent
             val a = away.value
             if (a <= 0.002f || a >= 0.998f) return@drawWithContent
             if (below()) return@drawWithContent drawRect(Color.Black.copy(alpha = 0.46f * Film.glide.transform(a)))

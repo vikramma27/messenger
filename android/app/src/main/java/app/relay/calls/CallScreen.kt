@@ -238,7 +238,7 @@ fun callLine(graph: Graph): Boolean {
 fun CallStrip(graph: Graph) {
     val c by graph.calls.now.collectAsStateWithLifecycle()
     val x = c.takeIf { callLine(graph) } ?: return
-    val context = LocalContext.current
+    val context = LocalContext.current; val acts = LocalActs.current
     // Asked to a table: the line says so, with both answers, as long as the ask stands
     val t = openAsk(x)
     if (t != null) {
@@ -246,7 +246,8 @@ fun CallStrip(graph: Graph) {
             Glyph(R.drawable.ic_casino, size = 18.dp, tint = Ui.c.onSuccess)
             Say(tableWords(t), Type.label, Modifier.weight(1f), Ui.c.onSuccess, 2)
             Button("Not now", kind = Btn.TONAL, small = true) { graph.calls.notNow() }
-            Button("Join", kind = Btn.TONAL, small = true) { context.startActivity(Calls.intent(context, CallActivity.TABLE)) }
+            var busy by remember(t) { mutableStateOf(false) }
+            Button("Join", kind = Btn.TONAL, small = true, busy = busy) { if (!busy) { busy = true; acts.run { try { graph.joinTable(context, t)?.let { say(it) } } finally { busy = false } } } }
         }
         return
     }

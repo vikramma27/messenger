@@ -98,6 +98,16 @@ internal suspend fun Graph.setTable(kind: String): String {
     return tables.open(kind) { t -> calls.offerTable(t.id, t.secret, t.kind) }.id
 }
 
+/** What opens the table [room] to somebody who was asked to it in the call and does not sit there yet; empty for everybody else. */
+internal fun Graph.tableSecret(room: String): String = calls.now.value?.table?.takeIf { !it.mine && it.room == room && room !in tables.rooms.value }?.secret.orEmpty()
+
+/** "Join" on the line of the call, on whatever page: sits down at the table and goes there, not by way of the page of the call. Null, or why it cannot. */
+internal suspend fun Graph.joinTable(context: Context, t: TableAsk): String? {
+    try { tables.join(t.room, t.secret) } catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (_: Exception) { return "The table is no longer open" }
+    openTable(context, t.room)
+    return null
+}
+
 /** Opens the table in the app's main window; the call folds into it. */
 internal fun Graph.openTable(context: Context, room: String) {
     calls.sitAt(room)

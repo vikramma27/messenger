@@ -27,6 +27,7 @@ import app.relay.core.Theme
 import app.relay.ui.AppTheme
 import app.relay.ui.Root
 import app.relay.ui.Signs
+import app.relay.calls.tableSecret
 import app.relay.ui.foreign
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -36,7 +37,10 @@ sealed interface Door {
     /** Rings [chat] again, see [app.relay.calls.CallBack]. */
     data class Call(val chat: String, val video: Boolean) : Door
     data class Link(val text: String) : Door
-    data class Open(val target: String) : Door
+    data class Open(val target: String) : Door {
+        /** The game table it leads to, if it is one. */
+        val room get() = target.takeIf { it.startsWith("game/") }?.removePrefix("game/")
+    }
     /** [left]: so many files were too many and were not taken. */
     data class Share(val text: String, val files: List<Uri>, val chat: String? = null, val left: Int = 0) : Door
 }
@@ -45,6 +49,8 @@ class MainActivity : FragmentActivity() {
     val door = MutableStateFlow<Door?>(null)
     /** Where the person is; tests go straight to a page with it. */
     internal var nav: app.relay.ui.Nav? = null
+    /** The pages are on the screen: not the lock, and not the first steps. */
+    internal var paged = false
     /** Which pages want white signs on the system bars, and which dark ones. */
     internal val signs = Signs()
     /** Pages with something very private on them; no screenshots while any is open. */
@@ -104,8 +110,35 @@ class MainActivity : FragmentActivity() {
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); take(intent) }
 
+    /**
+     * To a game table ("Join" in a call, a notification) one goes at once: the pages that are there already lead to it before this window is
+     * drawn again, and what stood here before (the list of chats, the page of games) is not seen on the way. True: it was done.
+     */
+    private fun toTable(room: String): Boolean {
+        holdFor(room)
+        val n = nav?.takeIf { paged && !graph.lock.shown.value } ?: return false // [Pages] begins with the table, after the lock too
+        n.table(room, graph.tableSecret(room))
+        androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+        return true
+    }
+
+    /** The window keeps what is on the screen (the page of the call, another app) until the table stands in it, at most about a second. */
+    private fun holdFor(room: String) {
+        val v = window.decorView; var most = 60; var more = 2 // pictures; the line of the call goes one after the table has come
+        v.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                val open = graph.state.value as? Graph.State.Open
+                val there = open == null || graph.lock.shown.value || open.engine.open.value == "game/$room" && (room in graph.tables.rooms.value || most < 30)
+                if (most-- > 0 && !(there && more-- <= 0)) return false
+                v.viewTreeObserver.removeOnPreDrawListener(this)
+                return true
+            }
+        })
+    }
+
     private fun take(i: Intent) {
         val u = i.data
+        if (i.action == Intent.ACTION_VIEW && u?.scheme == "open") Door.Open(u.schemeSpecificPart).room?.let { if (toTable(it)) return }
         door.value = app.relay.calls.CallBack.from(this, i) ?: when (i.action) {
             Intent.ACTION_VIEW if u != null -> when (u.scheme) {
                 "open" -> Door.Open(u.schemeSpecificPart)
