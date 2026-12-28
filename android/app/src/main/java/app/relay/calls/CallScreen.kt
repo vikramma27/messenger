@@ -434,7 +434,7 @@ private fun Incoming(c: Call, onAnswer: (Boolean) -> Unit) = Box(Modifier.fillMa
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             Field(own, { own = it.take(300) }, "", Modifier.weight(1f), hint = "Write your own", single = false, lines = 3,
                 keyboard = KeyboardOptions(imeAction = ImeAction.Send), actions = KeyboardActions(onSend = { if (own.isNotBlank()) send(own.trim()) }))
-            SendKey("Decline and send", enabled = own.isNotBlank(), high = 48.dp) { send(own.trim()) }
+            SendKey("Decline and send", text = own, enabled = own.isNotBlank(), high = 48.dp) { send(own.trim()) }
         }
     }
 }

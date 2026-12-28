@@ -300,7 +300,7 @@ internal fun WriteLine(c: Call, w: Words) {
                 hint = "Message", single = false, lines = 3, keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send), actions = KeyboardActions(onSend = { val t = c.draft; c.draft = ""; send(t) }))
             // The same round key as in a chat.
             val ready = c.draft.isNotBlank()
-            SendKey("Send", enabled = ready) { val t = c.draft; c.draft = ""; send(t) }
+            SendKey("Send", text = c.draft, enabled = ready) { val t = c.draft; c.draft = ""; send(t) }
         }
         if (c.draft.isBlank()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp)) { QUICK.forEach { q -> Chip(q) { send(q) } } }
     }

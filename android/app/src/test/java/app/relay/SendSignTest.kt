@@ -2,12 +2,6 @@ package app.relay
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Canvas
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.test.hasClickAction
@@ -17,8 +11,6 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import app.relay.core.Phone
 import app.relay.core.Relay
@@ -28,8 +20,7 @@ import app.relay.core.join
 import app.relay.ui.Day
 import app.relay.ui.Night
 import app.relay.ui.Spot
-import app.relay.ui.threadArrow
-import java.io.File
+import app.relay.ui.stitches
 import kotlin.math.abs
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -41,7 +32,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** The key that sends: as large as the signs beside it, upright, on the line of the field, and the same wherever something is sent. */
+/** The key that sends: needle and thread on a cloth as large as it should be, level, on the line of the field, and the same wherever something is sent. */
 @RunWith(RobolectricTestRunner::class)
 class SendSignTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
@@ -62,30 +53,44 @@ class SendSignTest {
     private fun node(name: String): SemanticsNode { rule.see(name); return rule.onAllNodes(hasContentDescription(name) and hasClickAction()).onLast().fetchSemanticsNode() }
     private fun middle(name: String) = node(name).boundsInRoot.center.y
 
-    /** What is seen of the key: how wide and how high the cloth is in dp, and how far its arrow leans to one side. */
-    private class Seen(val wide: Float, val high: Float, val lean: Float)
+    /** What is seen of the key: how wide and how high the cloth is in dp; how long the needle is, how far its middle lies from that of the cloth, and by how much it is thicker at its eye than at its tip. */
+    private class Seen(val wide: Float, val high: Float, val long: Float, val off: Float, val eye: Int, val tip: Int, val lit: Int)
+    private lateinit var last: Bitmap
+    private fun near(p: Int, q: androidx.compose.ui.graphics.Color, by: Int = 24) = abs((p shr 16 and 255) - q.red * 255) + abs((p shr 8 and 255) - q.green * 255) + abs((p and 255) - q.blue * 255) < by
     private fun seen(name: String, picture: String, dark: Boolean): Seen {
         rule.shot(picture)
-        val b = BitmapFactory.decodeFile("build/shots/$picture.png"); val n = node(name); val r = n.boundsInRoot; val dp = n.layoutInfo.density.density
-        val c = if (dark) Night else Day
-        fun near(p: Int, q: androidx.compose.ui.graphics.Color) = abs((p shr 16 and 255) - q.red * 255) + abs((p shr 8 and 255) - q.green * 255) + abs((p and 255) - q.blue * 255) < 24
-        val cloth = ArrayList<Pair<Int, Int>>(); val mark = ArrayList<Int>()
+        val b = BitmapFactory.decodeFile("build/shots/$picture.png"); last = b; val n = node(name); val r = n.boundsInRoot; val dp = n.layoutInfo.density.density
+        val c = if (dark) Night else Day; val yarns = (if (dark) Day else Night).dyes
+        val cloth = ArrayList<Pair<Int, Int>>(); val needle = ArrayList<Pair<Int, Int>>(); var lit = 0
         for (y in r.top.toInt() until minOf(r.bottom.toInt(), b.height)) for (x in r.left.toInt() until minOf(r.right.toInt(), b.width)) {
             val p = b.getPixel(x, y); if (near(p, c.ink)) cloth += x to y
-            val dx = x - r.center.x; val dy = y - r.center.y; if (dx * dx + dy * dy < 14 * 14 * dp * dp && near(p, c.onInk)) mark += x
+            val dx = x - r.center.x; val dy = y - r.center.y; val far = dx * dx + dy * dy
+            if (far < 15 * 15 * dp * dp && near(p, c.onInk)) needle += x to y
+            if (far > 17 * 17 * dp * dp && far < 20.5f * 20.5f * dp * dp && yarns.any { near(p, it.solid) }) lit++
         }
-        assertTrue("the cloth is there", cloth.isNotEmpty()); assertTrue("the arrow is there", mark.isNotEmpty())
-        return Seen((cloth.maxOf { it.first } - cloth.minOf { it.first } + 1) / dp, (cloth.maxOf { it.second } - cloth.minOf { it.second } + 1) / dp, ((mark.average() + 0.5 - r.center.x) / dp).toFloat())
+        assertTrue("the cloth is there", cloth.isNotEmpty()); assertTrue("the needle is there", needle.isNotEmpty())
+        return Seen((cloth.maxOf { it.first } - cloth.minOf { it.first } + 1) / dp, (cloth.maxOf { it.second } - cloth.minOf { it.second } + 1) / dp, (needle.maxOf { it.first } - needle.minOf { it.first } + 1) / dp,
+            ((needle.maxOf { it.second } + needle.minOf { it.second } + 1) / 2f - r.center.y) / dp, needle.count { it.first < r.center.x - 4 * dp }, needle.count { it.first > r.center.x + 4 * dp }, lit)
+    }
+    /** The gaps that are seen on the line of the plus, in dp: from the plus to the field, and from the field to the cloth of the key. */
+    private fun gaps(dark: Boolean): Pair<Float, Float> {
+        val c = if (dark) Night else Day; val plus = node("Attach"); val key = node("Send"); val dp = plus.layoutInfo.density.density; val y = plus.boundsInRoot.center.y.toInt()
+        val ground = last.getPixel(1, y); fun other(x: Int) = last.getPixel(x, y).let { p -> abs((p shr 16 and 255) - (ground shr 16 and 255)) + abs((p shr 8 and 255) - (ground shr 8 and 255)) + abs((p and 255) - (ground and 255)) > 12 }
+        val end = (0 until (40 * dp).toInt()).last { near(last.getPixel(it, y), c.text, 90) }; val field = (end + (3 * dp).toInt() until last.width).first(::other)
+        val cloth = (key.boundsInRoot.left.toInt() until last.width).first(::other); val edge = (cloth - (3 * dp).toInt() downTo 0).first(::other)
+        return (field - end - 1) / dp to (cloth - edge - 1) / dp
     }
 
     private fun looks(name: String, large: Boolean = false) {
         rule.runOnUiThread { nav.talk(other.id) }
         for ((n, dark) in listOf("day" to false, "night" to true)) {
             rule.work { e.save { it.copy(theme = if (dark) Theme.DARK else Theme.LIGHT) } }
-            for ((lines, words) in listOf("one" to "See you at seven", "five" to List(5) { "Line ${it + 1} of it" }.joinToString("\n"))) {
+            for ((lines, words) in listOf("one" to "See you at seven", "two" to "Line 1 of it\nLine 2 of it", "five" to List(5) { "Line ${it + 1} of it" }.joinToString("\n"), "most" to "The train leaves at seven, so we should be at the station by half past six. I will bring the tickets and something to eat. Do you still have the map? If not, I can print it again before I go, and the way to the hut as well.")) {
                 rule.write("Message", words); rule.see("Send")
                 val s = seen("Send", "send-$name-$n-$lines", dark)
-                assertEquals("as wide as its neighbours look", 40f, s.wide, 1.5f); assertEquals("and as high", 40f, s.high, 1.5f); assertEquals("it does not lean", 0f, s.lean, 0.5f)
+                needle(s); assertTrue("a stitch for each word", s.lit > 0)
+                val (left, right) = gaps(dark); println("GAPS $name $n $lines: plus to field $left dp, field to key $right dp, words ${node("Emoji").boundsInRoot.left / node("Emoji").layoutInfo.density.density}")
+                assertTrue("a small gap beside the plus: $left", left in 7.5f..10.5f); assertEquals("and the same beside the key", left, right, 1.2f)
                 val k = node("Send"); val dp = k.layoutInfo.density.density
                 assertTrue("room for a finger", k.size.width >= 48 * dp - 1 && k.size.height >= 48 * dp - 1)
                 for (beside in listOf("Attach", "Emoji", "Send later")) assertEquals("on one line with $beside", middle(beside), k.boundsInRoot.center.y, dp)
@@ -96,7 +101,12 @@ class SendSignTest {
             rule.write("Message", ""); rule.see("Record a voice message"); rule.shot("send-$name-$n-empty")
         }
     }
+    private fun needle(s: Seen) {
+        assertEquals("44 dp are seen", 44f, s.wide, 1.5f); assertEquals("and it is round", 44f, s.high, 1.5f)
+        assertEquals("the needle lies level", 0f, s.off, 0.7f); assertEquals("and is long enough to be one", 26.2f, s.long, 1.8f); assertTrue("its tip is on the right: ${s.eye} and ${s.tip}", s.eye > s.tip * 1.3f)
+    }
     @Test fun looks() = looks("plain")
+    @Config(qualifiers = "w360dp-h760dp-xhdpi") @Test fun onAnUsualPhone() = looks("usual")
     @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun onTheNarrowestPhone() = looks("small")
     @Config(qualifiers = "w320dp-h568dp-xhdpi", fontScale = 2f) @Test fun withTheLargestText() = looks("small-large", large = true)
     @Config(qualifiers = "w780dp-h360dp-land-xhdpi") @Test fun lyingDown() = looks("lying")
@@ -115,22 +125,19 @@ class SendSignTest {
     @Test fun theSameKeyAtTheAssistant() {
         rule.runOnUiThread { nav.tab = Spot.ASSISTANT }; rule.see("Ask"); rule.shot("send-assistant-empty")
         rule.write("Ask", "When is the train"); val s = seen("Send", "send-assistant", rule.runOnUiThread<Boolean> { rule.activity.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK == android.content.res.Configuration.UI_MODE_NIGHT_YES })
-        assertEquals(40f, s.wide, 1.5f); assertEquals(40f, s.high, 1.5f); assertEquals(0f, s.lean, 0.5f)
+        needle(s)
     }
 
-    /** It is sewn from its end to its head: each moment has more thread than the one before, and nothing of it at the beginning. */
-    @Test fun itIsSewnFromItsEndToItsHead() {
-        val d = 6f; val side = (40 * d).toInt(); val steps = listOf(0f, 0.15f, 0.3f, 0.5f, 0.7f, 0.85f, 1f)
-        val film = Bitmap.createBitmap(side * steps.size, side, Bitmap.Config.ARGB_8888); var before = -1; var top = side
-        steps.forEachIndexed { i, k ->
-            val im = ImageBitmap(side, side)
-            CanvasDrawScope().draw(Density(d), LayoutDirection.Ltr, Canvas(im), Size(side.toFloat(), side.toFloat())) { drawCircle(Day.ink); threadArrow(Offset(side / 2f, side / 2f), k, Day.onInk, Night.dyes[0].solid) }
-            val b = im.asAndroidBitmap().copy(Bitmap.Config.ARGB_8888, false); var sewn = 0; var high = side
-            for (y in 0 until side) for (x in 0 until side) { val dx = x - side / 2f; val dy = y - side / 2f; if (dx * dx + dy * dy < 16 * 16 * d * d && b.getPixel(x, y) shr 16 and 255 > 120) { sewn++; high = minOf(high, y) } }
-            if (i == 0) assertEquals("nothing yet", 0, sewn)
-            assertTrue("more thread at $k", sewn > before); assertTrue("it grows upward at $k", high <= top); before = sewn; top = high
-            android.graphics.Canvas(film).drawBitmap(b, (i * side).toFloat(), 0f, null)
-        }
-        File("build/shots").mkdirs(); File("build/shots/send-sewn.png").outputStream().use { film.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    /** The field keeps its place when the microphone and the needle change places. */
+    @Test fun nothingJumpsWhenTheKeyChanges() {
+        rule.runOnUiThread { nav.talk(other.id) }; rule.see("Record a voice message")
+        val mic = node("Record a voice message").boundsInRoot; val plus = node("Attach").boundsInRoot; val face = node("Emoji").boundsInRoot
+        rule.write("Message", "Yes"); assertEquals(mic, node("Send").boundsInRoot); assertEquals(plus, node("Attach").boundsInRoot); assertEquals(face, node("Emoji").boundsInRoot)
+        val dp = node("Attach").layoutInfo.density.density; assertTrue("the plus is touched on 48 dp", plus.width >= 48 * dp - 1 && plus.left >= 0f)
+    }
+
+    /** One stitch for each word, up to twelve; gaps of any kind are gaps. */
+    @Test fun aStitchForEachWord() {
+        for ((t, n) in listOf("" to 0, "   " to 0, "Yes" to 1, " Yes  of\ncourse " to 3, List(12) { "a" }.joinToString(" ") to 12, List(40) { "a" }.joinToString(" ") to 12, "வணக்கம் நண்பா" to 2)) assertEquals("\"$t\"", n, stitches(t))
     }
 }

@@ -31,10 +31,15 @@ App tests are in `AskCallTest`, `CallLookTest`, `SendSignTest` and `UnseenReacti
 | Case | What happened before, or what holds | Closed by |
 |---|---|---|
 | One line, and five | the key stays on the line of the attach button and the emoji | `SendSignTest.onTheNarrowestPhone` |
-| The cloth is smaller than before | what is seen is 40 dp, what takes the finger 48 dp and more | `SendSignTest.withTheLargestText` |
+| The cloth is smaller than before | what is seen is 44 dp, what takes the finger 48 dp and more | `SendSignTest.withTheLargestText` |
 | It is held | asks for the time; a screen reader is told "Send later" | `SendSignTest.heldItAsksForTheTime` |
 | It is the same sign elsewhere | the assistant's key, also while there is nothing to send | `SendSignTest.theSameKeyAtTheAssistant` |
-| It takes the place of the microphone | is sewn from its end to its head, never jumps back | `SendSignTest.itIsSewnFromItsEndToItsHead` |
+| It takes the place of the microphone | the plus, the field and the key stay where they are | `SendSignTest.nothingJumpsWhenTheKeyChanges` |
+| More words than stitches, and only spaces | twelve at the most; none | `SendSignTest.aStitchForEachWord` |
+| Two are sent while the needle is still on its way | both go at once, the way begins anew | `SendNeedleTest.oneAfterTheOtherAtOnce` |
+| Somebody writes and then waits | the thread comes to rest and no frame is asked for any more | `SendNeedleTest.theThreadComesToRest` |
+| Held with movement | the hand goes round once, then the time is asked for | `SendNeedleTest.heldItIsAClock` |
+| The gap between the plus and the field was 22 dp | 9 dp, as between the field and the key; the finger still has 48 dp | `SendSignTest.onAnUsualPhone` |
 
 ## Reactions nobody misses
 

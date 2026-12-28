@@ -305,15 +305,16 @@ fun StatusPage(who: String, seenFirst: Boolean = false) {
                 } finally { going = false } }
             }
             if (feel) Feelings(sent?.body, ::react)
-            Row(Modifier.fillMaxWidth().padding(12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            val still = Ui.still; var flies by remember { mutableStateOf(false) } // the needle is on its way: so long the key stays
+            Row(Modifier.fillMaxWidth().padding(12.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) {
                 Field(words, { words = it.take(2000) }, "", Modifier.weight(1f).onFocusChanged { typing = it.hasFocus }, "Reply to ${person.shown}") // the part waits while an answer is begun
-                if (words.isBlank()) {
+                if (words.isBlank() && !flies) {
                     val loved = sent?.body == LOVE
                     IconBtn(R.drawable.ic_mood, "More reactions", tint = Color.White) { feel = !feel }
                     IconBtn(if (loved) R.drawable.ic_favorite_fill else R.drawable.ic_favorite, if (loved) "Take back the heart" else "React with a heart", tint = if (loved) Ui.c.danger else Color.White) { react(LOVE, !loved) }
-                } else SendKey("Send") {
+                } else SendKey("Send", text = words) {
                     val t = words.trim(); if (t.isEmpty()) return@SendKey // a second touch before the page is drawn again
-                    words = ""; focus.clearFocus() // sent: the status goes on
+                    words = ""; focus.clearFocus(); if (!still) { flies = true; scope.launch { delay(NEEDLE_TRIP.toLong()); flies = false } } // sent: the status goes on
                     a.run({ a.say("Sent to ${person.shown}") }) { try { chats.send(person.id, t, reply = quoted(s)) } catch (x: Exception) { if (words.isBlank()) words = t; throw x } } // nothing typed is lost
                 }
             }
