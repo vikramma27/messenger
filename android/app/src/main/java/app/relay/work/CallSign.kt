@@ -12,6 +12,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.RemoteViews
+import androidx.annotation.RequiresApi
 import app.relay.MainActivity
 import app.relay.R
 import kotlinx.coroutines.Dispatchers
@@ -26,10 +27,10 @@ internal object CallSign {
 
     suspend fun shown(app: Context): Boolean {
         if (Build.VERSION.SDK_INT < 31) return false
-        return known ?: withContext(Dispatchers.Main) { known ?: runCatching { look(app) }.getOrDefault(false).also { known = it } }
+        return known ?: withContext(Dispatchers.Main) { known ?: runCatching { if (Build.VERSION.SDK_INT >= 31) look(app) else false }.getOrDefault(false).also { known = it } }
     }
 
-    private fun look(app: Context): Boolean {
+    @RequiresApi(31) private fun look(app: Context): Boolean {
         val go = PendingIntent.getActivity(app, 7, Intent(app, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val face = Icon.createWithBitmap(Bitmap.createBitmap(48, 48, Bitmap.Config.ARGB_8888).apply { eraseColor(-1) })
         val who = Person.Builder().setName("Contact").setIcon(face).setImportant(true).build()
