@@ -22,9 +22,11 @@ class HabitsTest {
     // ---- words and kinds
 
     @Test fun oneWordInManySpellings() {
+        val wrong = ArrayList<String>()
         for (row in listOf("epdi eppadi yepdi epadi eppudi எப்படி", "seri sari serri saringa சரி", "vandhuten vandhutten vanthuten vandhuttaen vandhuteen வந்துட்டேன்", "sapten saapten sapitten saptean சாப்பிட்டேன்", "iruken irukken irukkaen irken இருக்கேன்",
             "naalaiku naalaikku nalaiku naalaikki நாளைக்கு", "enga yenga engae எங்க", "varen varren varaen வரேன்", "paravala paravaillai paravalla பரவாயில்ல", "theriyala theriyalai therila தெரியல", "solren sollren solluren சொல்றேன்", "innum inum இன்னும்"))
-            for (w in row.split(' ')) assertEquals(w, Sayings.read(row.substringBefore(' ')).meaning, Sayings.read(w).meaning)
+            for (w in row.split(' ')) { val a = Sayings.read(row.substringBefore(' ')).meaning; val b = Sayings.read(w).meaning; if (a != b) wrong += "$w is $b, not $a" }
+        assertTrue(wrong.joinToString("\n"), wrong.isEmpty())
         for ((a, b) in listOf("enga" to "inga", "varen" to "varala", "sapten" to "sapdala", "illa" to "ellam", "poren" to "varen", "seri" to "sorry", "party" to "pretty")) assertTrue("$a is not $b", Sayings.read(a).marks != Sayings.read(b).marks)
     }
 
@@ -247,7 +249,7 @@ class HabitsTest {
     }
 
     private class Score { var asked = 0; var hit = 0; var first = 0; var shown = 0; var offers = 0; var odd = 0; var oddShown = 0; var none = 0; var noneShown = 0
-        fun line(name: String) = "%-10s right among three %5.1f %%, first %5.1f %%, something shown %5.1f %%, of what was shown right %5.1f %%, shown where nothing fits %5.1f %% (%d questions, %d odd ones)".format(name, 100.0 * hit / asked, 100.0 * first / asked, 100.0 * shown / asked, 100.0 * hit / maxOf(1, shown), 100.0 * oddShown / maxOf(1, odd), asked, odd) }
+        fun line(name: String) = "%-10s right among three %5.1f %%, first %5.1f %%, something shown %5.1f %%, right where shown %5.1f %%, shown where nothing fits %5.1f %% (%d questions, %d odd ones)".format(name, 100.0 * hit / asked, 100.0 * first / asked, 100.0 * shown / asked, 100.0 * hit / maxOf(1, shown), 100.0 * oddShown / maxOf(1, odd), asked, odd) }
 
     /** Sixty days of [people]; what is written on the days of [tested] is guessed before it is learned. Gives the new way's score, the old way's, and what was wrong. */
     private fun play(people: List<One>, seed: Int, tested: IntRange, wrong: MutableList<String>? = null, start: Boolean = true): Triple<Map<String, Score>, Map<String, Score>, Double> {
@@ -289,7 +291,7 @@ class HabitsTest {
         fun tell(title: String, people: List<One>, days: IntRange, list: MutableList<String>?): Pair<Score, Score> {
             val (now, was, ms) = play(people, 7, days, list); out.append("$title\n")
             now.forEach { (k, v) -> out.append("  now    ${v.line(k)}\n  before ${was.getValue(k).line(k)}\n") }
-            val a = now.all(); val b = was.all(); out.append("  NOW    ${a.line("all")}\n  BEFORE ${b.line("all")}\n  after \"ok\" and the like, which got no answer: shown now ${a.noneShown} of ${a.none}, before ${b.noneShown}\n  %.2f ms for each on this computer\n\n".format(ms)); return a to b
+            val a = now.all(); val b = was.all(); out.append("  NOW    ${a.line("all")}\n  BEFORE ${b.line("all")}\n  after \"ok\" and the like, which got no answer: shown now ${a.noneShown} of ${a.none}, before ${b.noneShown}\n  ${"%.2f".format(ms)} ms for each on this computer\n\n"); return a to b
         }
         val (a, b) = tell("Six people, the last ten of sixty days held back", six, 50..59, wrong)
         val (c, d) = tell("The same six, the first five days", six, 0..4, null)

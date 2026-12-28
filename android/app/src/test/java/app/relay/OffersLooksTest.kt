@@ -8,7 +8,6 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
@@ -18,6 +17,7 @@ import app.relay.core.Message
 import app.relay.core.Phone
 import app.relay.core.Relay
 import app.relay.core.Theme
+import app.relay.core.Trace
 import app.relay.core.TraceKind
 import app.relay.core.befriend
 import app.relay.core.join
@@ -75,8 +75,8 @@ class OffersLooksTest {
 
     /** The row has its own room: the last message stands above it, and nothing lies on anything. */
     @Test fun itNeverLiesOverTheLastMessage() {
-        days(5, "Saptiya da?", "Me: ippo dhaan sapten da"); val g = comes("Saptiya, it is late already"); talk()
-        val row = box("Suggested on this phone"); val last = box("Saptiya, it is late already")
+        days(5, "Saptiya da?", "Me: ippo dhaan sapten da"); val g = comes("Dei, saptiya da?"); talk()
+        val row = box("Suggested on this phone"); val last = box("Dei, saptiya da?")
         assertTrue("$last above $row", last.bottom <= row.top); assertTrue(row.bottom <= field().fetchSemanticsNode().boundsInRoot.top); assertTrue(g.isNotEmpty())
     }
 
@@ -91,6 +91,17 @@ class OffersLooksTest {
     /** Nobody wrote: the chat is opened, and what is always written at this time stands there. */
     @Test fun aHabitStandsThereWhenTheChatIsOpened() { days(6, "Me: lunch ku poren da"); talk(); rule.see("Learned from what you usually write at this time"); rule.shot("offers/habit"); fine() }
 
+    /** A message, a chat and a person take with them what was noted of them. */
+    @Test fun whatWasNotedGoesWithTheMessage() {
+        val all = (0..6).toList(); fun notes() = rule.work { e.tx { traces(other.id, all) } }
+        val g = rule.work { e.chats.send(other.id, "lunch poren") }; val h = rule.work { e.chats.send(other.id, "tea ku poren") }
+        fun note(guid: String) = rule.work { e.tx { add(Trace(kind = TraceKind.WROTE, at = e.now(), chat = other.id, message = guid, place = 1)) } }
+        note(g); note(h); rule.work { e.chats.delete(listOf(e.dao.message(g)!!), true) }; assertTrue(notes().none { it.message == g })
+        rule.work { e.chats.delete(listOf(e.dao.message(h)!!), false); until("it went with the message") { e.tx { traces(other.id, all) }.none { it.message == h } } }
+        note("x"); rule.work { e.chats.clear(other.id, false) }; assertTrue(notes().isEmpty())
+        note("y"); rule.work { e.chats.remove(other.id) }; assertTrue(notes().isEmpty())
+    }
+
     @Test fun nothingFitsNothingStandsThere() {
         comes("The train to the mountains was late"); talk(); rule.work { quiet() }; rule.mainClock.advanceTimeBy(2_000)
         assertFalse("Suggested on this phone" in rule.words())
@@ -98,8 +109,10 @@ class OffersLooksTest {
 
     @Test fun heldLongItNeverComesAgain() {
         days(6, "Me: lunch ku poren da"); talk(); rule.see("About the suggested words")
-        rule.onAllNodes(hasText("lunch ku poren da") and SemanticsMatcher("a tag") { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Put into the text field" }).onLast().performTouchInput { longClick() }
-        rule.see("Not this one?"); rule.shot("offers/not-this-one"); rule.tap("Do not suggest it"); rule.gone("About the suggested words")
+        rule.onAllNodes(hasText("lunch ku poren da") and SemanticsMatcher("a tag") { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Put into the text field" }).onLast().let { tag ->
+            tag.performTouchInput { down(center) }; rule.mainClock.advanceTimeBy(1_000); val held = "Not this one?" in rule.words(); tag.performTouchInput { up() }; rule.waitForIdle()
+            assertTrue("while held: $held, then: ${rule.words()}", "Not this one?" in rule.words()) }
+         rule.shot("offers/not-this-one"); rule.tap("Do not suggest it"); rule.gone("About the suggested words")
         rule.work { until("kept") { e.tx { traces(other.id, listOf(TraceKind.REFUSED)) }.size == 1 } }
     }
 
@@ -133,7 +146,7 @@ class OffersLooksTest {
 
     @Test fun thePageShowsWhatWasLearnedAndForgetsIt() {
         days(6, "Me: lunch ku poren da"); days(6, "Me: Any updates?", back = 5 * 3_600_000L)
-        rule.runOnUiThread { rule.activity.nav!!.go(Page.Learned) }; rule.see("on 6 days"); rule.see("Contact"); rule.shot("offers/page"); fine()
+        rule.runOnUiThread { rule.activity.nav!!.go(Page.Learned) }; rule.see("on 6 days"); rule.see("CONTACT"); rule.shot("offers/page"); fine()
         rule.tap("Do not suggest “Any updates?”"); rule.gone("Any updates?"); rule.see("lunch ku poren da")
         rule.tap("Forget everything"); rule.see("Your messages stay"); rule.shot("offers/forget"); rule.tap("Forget"); rule.see("Nothing learned yet"); rule.shot("offers/page-empty")
         assertEquals("the messages stay", 12, rule.work { e.tx { spoken(other.id, 100) } }.size)

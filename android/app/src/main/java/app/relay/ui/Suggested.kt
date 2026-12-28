@@ -132,8 +132,9 @@ private fun PlaceCard(chat: String, o: Assistant.PlaceOffer, onDone: () -> Unit)
     // On a low page the words can be moved and the buttons stay in sight.
     Column(Modifier.padding(horizontal = 14.dp, vertical = 6.dp).fillMaxWidth().heightIn(max = high * 0.6f).clip(Shape.l).background(Ui.c.surface).border(1.2.dp, Ui.c.line, Shape.l)) {
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 12.dp), Arrangement.spacedBy(8.dp)) {
-            if (high >= 480.dp) PlaceScene(o.example)
-            Say(if (o.arriving) "You often write “${o.example}” when you arrive. Shall I have it ready for you there?" else "You often write “${o.example}”. Shall I have it ready for you in the right place?", Type.title, Modifier.semantics { heading() })
+            val large = (LocalLetters.current ?: LocalDensity.current.fontScale) >= 1.4f // then the question comes first, and the scene has no room
+            if (high >= 480.dp && !large) PlaceScene(o.example)
+            Say(if (o.arriving) "You often write “${o.example}” when you arrive. Shall I have it ready for you there?" else "You often write “${o.example}”. Shall I have it ready for you in the right place?", if (large) Type.label else Type.titleSmall, Modifier.semantics { heading() })
             Knotted("Your own words, ready when you get there"); Knotted("Learned only on this phone"); Knotted("No address and no track is kept, and it looks only while the app is open")
         }
         FlowRow(Modifier.align(Alignment.End).padding(8.dp), Arrangement.spacedBy(4.dp)) {
@@ -176,8 +177,9 @@ internal fun rememberPlaceYes(onDone: () -> Unit = {}): () -> Unit {
 @Composable
 private fun Tag(text: String, ready: Boolean, onNo: () -> Unit, onPick: () -> Unit) {
     val c = Ui.c; val dye = Ui.dye.solid
+    val room = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() } - 44.dp // a long sentence stands in two lines, whole on the page
     Box(Modifier.heightIn(min = 48.dp).combinedClickable(enabled = ready, onClickLabel = "Put into the text field", role = Role.Button, onLongClickLabel = "Not this one", onLongClick = onNo, onClick = onPick), Alignment.Center) {
-        Text(text, Modifier.drawBehind { label(c.surface, c.line, dye) }.padding(start = 26.dp, end = 14.dp, top = 8.dp, bottom = 8.dp), color = c.text, style = Type.label.forText(text), maxLines = 1, softWrap = false)
+        Text(text, Modifier.widthIn(max = minOf(room, 340.dp)).drawBehind { label(c.surface, c.line, dye) }.padding(start = 26.dp, end = 14.dp, top = 8.dp, bottom = 8.dp), color = c.text, style = Type.label.forText(text), maxLines = 3, overflow = TextOverflow.Ellipsis)
     }
 }
 

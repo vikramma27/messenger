@@ -29,7 +29,7 @@ Reviewed 28 December 2026 on branch `replies15`. Paths are under `android/app/sr
 | Forwarded words, words under something that opens once | not learned | new | `RepliesTest.messagesThatDisappearAreForwardedOrOpenOnceTeachNothing` |
 | Numbers, addresses, links, names of others | never in a suggestion | new | `RepliesTest.neverNumbersCodesAddressesLinksOrNames`; `RoundsTest.neverMoreThanThreeNorWhatIsNobodysBusiness` |
 | "da", "anna", "sir" in a group | only to the person they were said to | new | `RepliesTest.formsOfAddressBelongToThePersonAlsoInAGroup` |
-| A message is deleted or changed; a chat is emptied; a person is removed | what came from it is forgotten, the notes about it too | new | `RepliesTest.whatIsDeletedOrChangedIsForgotten`; `RepliesTest.whatWasNotedGoesWithTheMessage` |
+| A message is deleted or changed; a chat is emptied; a person is removed | what came from it is forgotten, the notes about it too | new | `RepliesTest.whatIsDeletedOrChangedIsForgotten`; `OffersLooksTest.whatWasNotedGoesWithTheMessage` |
 | A backup, a linked phone, the log | none of them gets anything of it | new | `RepliesTest.nothingNotedIsInACopy`; `RepliesTest.nothingIsKeptAndNothingGoesIntoTheLog` |
 
 ## Habits

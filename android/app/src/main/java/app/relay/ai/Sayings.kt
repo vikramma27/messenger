@@ -206,7 +206,7 @@ x please * ; please pls plz ; please pls plz ; ப்ளீஸ்
                 "kh", "gh", "ck" -> { step = 2; 'k' }
                 "ph", "bh" -> { step = 2; 'p' }
                 "aa" -> { step = 2; 'a' }
-                "ee", "ii", "ie" -> { step = 2; 'i' }
+                "ee", "ii", "ie" -> { step = 2; if (two == "ee" && i + 3 == s.length && s[i + 2] == 'n') 'e' else 'i' } // "vandhuteen" is "vandhuten"
                 "oo", "uu" -> { step = 2; 'u' }
                 "ae", "ai", "ei", "ea" -> { step = 2; 'e' }
                 "oa", "ou", "au" -> { step = 2; 'o' }
@@ -224,8 +224,9 @@ x please * ; please pls plz ; please pls plz ; ப்ளீஸ்
     }
 
     /** The spelling in the table that is meant: "okkkk" is "ok". */
-    private fun find(w: String): String? = if (w in exact) w else if (!LONG.containsMatchIn(w)) null else listOf(w.replace(LONG, "$1"), w.replace(LONG, "$1$1"), w.replace(TWICE, "$1")).firstOrNull { it in exact }
-    private fun heard(w: String): Form? = if (w.length < 4 && !tamil(w) || w.any(Char::isDigit) || w.startsWith("ch") || w.startsWith("sh")) null else sounds[key(w)]
+    private fun find(w: String): String? = if (w in exact) w else if (HAHA.matches(w)) "haha" else if (!LONG.containsMatchIn(w)) null else listOf(w.replace(LONG, "$1"), w.replace(LONG, "$1$1"), w.replace(TWICE, "$1")).firstOrNull { it in exact }
+    private val HAHA = Regex("(?:ha|he|hi){2,}h?|(?:ஹா|ஹி){2,}")
+    private fun heard(w: String): Form? = if (w.length < 4 && !tamil(w) || w.any(Char::isDigit) || w.startsWith("ch") || w.startsWith("sh")) null else key(w).takeIf { it.length > 1 }?.let { sounds[it] }
 
     private fun word(raw: String, from: Int, to: Int): Word {
         val w = raw.lowercase().replace('’', '\'')

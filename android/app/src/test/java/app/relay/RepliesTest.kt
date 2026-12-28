@@ -1,7 +1,6 @@
 package app.relay
 
 import java.io.File
-import app.relay.core.until
 import app.relay.core.TraceKind
 import app.relay.core.Trace
 import android.location.Location
@@ -372,15 +371,11 @@ class RepliesTest {
         a.spot = { rough(13.08) }; a.offers("host"); assertEquals("nine kilometres away", 2, e.tx { spots() }.size); assertTrue(e.tx { spots() }.all { it.wide })
     }
 
-    /** A message, a chat and a person take with them what was noted of them; the table never holds a word. */
-    @Test fun whatWasNotedGoesWithTheMessage() = bench { a ->
+    /** What was offered, taken and changed is noted as marks: the table never holds a word. */
+    @Test fun theNotesHoldNoWords() = bench { a ->
         person("host", "Host"); person("contact", "Contact"); daily("host", "lunch ku poren da"); daily("contact", "lunch ku poren da"); clock(13); a.places(true); a.spot = { place(13.0) }
         for (c in listOf("host", "contact")) { assertEquals(1, a.offers(c).texts.size); a.took(c, "lunch ku poren da"); e.tx { add(Message(guid = "own-$c", chat = c, sender = "", mine = true, at = e.now(), body = "lunch poren")) }; a.offers(c) }
         val all = e.tx { traces("host", (0..6).toList()) }; assertTrue(all.any { it.kind == TraceKind.CHANGED } && all.any { it.kind == TraceKind.SHOWN } && all.any { it.kind == TraceKind.WROTE }); assertTrue(all.none { "lunch" in it.toString() })
-        e.chats.delete(listOf(e.tx { message("own-host")!! }), false)
-        until("it went with the message") { e.tx { traces("host", (0..6).toList()) }.none { it.message == "own-host" } }
-        e.chats.clear("contact", true); assertTrue(e.tx { traces("contact", (0..6).toList()) }.isEmpty())
-        e.chats.remove("host"); assertTrue(e.tx { traces("host", (0..6).toList()) }.isEmpty())
     }
 
     @Test fun notThisOneAndForgetEverything() = bench { a ->
