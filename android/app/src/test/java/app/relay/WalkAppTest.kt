@@ -80,12 +80,16 @@ class WalkAppTest {
     }
     private fun signUp() = rule.work { e.wanted.value = true; e.account.join(relay.door(), "local_user", "Local User") }
     private fun enter() { signUp(); rule.work { e.save { it.copy(introDone = true) } }; rule.see("Chats") }
+    /** Somebody who has answered the offer long ago. */
+    private fun settled() { enter(); rule.work { e.offers.done(Offers.WALK) }; counts(); allow() }
     private fun friend() = rule.work { relay.join("Contact", "contact_one") }.also { others += it; rule.work { befriend(app.phone, it) } }
     /** Through the four questions of the start to its last button. */
     private fun start() { repeat(6) { if ("Not now" in rule.words() && INVITES !in rule.words()) { rule.tap("Not now"); rule.mainClock.advanceTimeBy(1_500); rule.waitForIdle() } }; rule.tap("Start") }
     private fun on() = rule.work { e.walks.plan().on }
     private fun open(days: Int = 60) { rule.work { Invented.fill(e, days) }; page() }
     private fun page() { rule.runOnUiThread { nav.home(); nav.go(Page.Walk) }; rule.waitForIdle() }
+    /** The page's own clock goes on: whatever wanted to come by itself has come. */
+    private fun later() { repeat(3) { rule.mainClock.advanceTimeBy(1_000); rule.waitForIdle(); Thread.sleep(100) }; rule.waitForIdle() }
     private fun leave() { rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED); rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED); rule.waitForIdle() }
     private val yesterday get() = LocalDate.ofEpochDay(Math.floorDiv(Walk.slot(e.now(), ZoneId.systemDefault()), 96L) - 1)
 
@@ -99,10 +103,10 @@ class WalkAppTest {
     }
     @Test fun oneTapLeadsPastTheOfferAndItDoesNotComeRightAgain() {
         counts(); signUp(); rule.see("1 of 4"); start(); rule.see(INVITES); rule.tap("Not now"); rule.see("No threads yet", 40)
-        leave(); Thread.sleep(700); rule.waitForIdle(); assertFalse("not twice on one day", INVITES in rule.words()); assertFalse(on())
+        leave(); later(); assertFalse("not twice on one day", INVITES in rule.words()); assertFalse(on())
     }
     @Test fun aPhoneWithoutACounterIsNeverAsked() {
-        signUp(); rule.see("1 of 4"); start(); rule.see("No threads yet", 40); leave(); Thread.sleep(700); rule.waitForIdle(); assertFalse(INVITES in rule.words())
+        signUp(); rule.see("1 of 4"); start(); rule.see("No threads yet", 40); leave(); later(); assertFalse(INVITES in rule.words())
         rule.runOnUiThread { nav.go(Page.You) }; rule.see("Starred messages"); assertFalse("nothing of it on the own page", "Your walk" in rule.words())
         page(); rule.see("This phone cannot count steps"); rule.gone("Turn on"); rule.shot("walk-none")
     }
@@ -122,17 +126,17 @@ class WalkAppTest {
     @Test fun afterAnUpdateItIsOfferedAtTheFirstOpening() {
         counts(); enter(); assertNull(rule.work { e.tx { kv("offers") } }?.takeIf { "walk" in it.decodeToString() })
         rule.see(INVITES); rule.shot("walk-offer"); rule.tap("Not now"); rule.see("No threads yet"); assertFalse(INVITES in rule.words())
-        assertFalse("the other offers wait for another day", rule.work { e.offers.mayAsk("another") }); leave(); Thread.sleep(700); rule.waitForIdle(); assertFalse(INVITES in rule.words())
+        assertFalse("the other offers wait for another day", rule.work { e.offers.mayAsk("another") }); leave(); later(); assertFalse(INVITES in rule.words())
     }
     @Test fun askedTwiceAtMost() {
         val day = 86_400_000L; val now = e.now()
         fun kept(vararg ago: Long) = Offers.Kept(since = now - 90 * day, asked = mapOf(Offers.WALK to ago.map { now - it * day }))
-        fun shown(k: Offers.Kept): Boolean { rule.work { e.tx { put(Kv("offers", json.encodeToString(Offers.Kept.serializer(), k).encodeToByteArray())) } }; leave(); Thread.sleep(700); rule.waitForIdle(); return (INVITES in rule.words()).also { if (it) rule.tap("Not now") } }
+        fun shown(k: Offers.Kept): Boolean { rule.work { e.tx { put(Kv("offers", json.encodeToString(Offers.Kept.serializer(), k).encodeToByteArray())) } }; leave(); later(); return (INVITES in rule.words()).also { if (it) rule.tap("Not now") } }
         enter(); counts()
         assertFalse("three weeks are not over", shown(kept(20))); assertTrue("once more after three weeks", shown(kept(22))); assertFalse("and then never", shown(kept(80, 50)))
     }
     @Test fun nobodyIsAskedInAChat() {
-        enter(); val x = friend(); rule.runOnUiThread { nav.talk(x.id) }; rule.waitForIdle(); counts(); leave(); Thread.sleep(700); rule.waitForIdle(); assertFalse(INVITES in rule.words())
+        enter(); val x = friend(); rule.runOnUiThread { nav.talk(x.id) }; rule.waitForIdle(); counts(); leave(); later(); assertFalse(INVITES in rule.words())
         rule.runOnUiThread { nav.home() }; rule.see(INVITES)
     }
     @Test fun refusedItSaysWhatThatMeansAndGoesOnWhenItIsAllowedLater() {
@@ -152,12 +156,12 @@ class WalkAppTest {
         counts(); enter(); rule.work { e.offers.done(Offers.WALK) }; open(); rule.see("Not counting now"); rule.see("What was counted before is still here"); rule.shot("walk-taken-back"); rule.tap("Allow"); answer(true); rule.gone("Not counting now")
     }
     @Test fun turnedOffItAsksWhatBecomesOfTheNumbers() {
-        counts(); allow(); enter(); rule.work { e.offers.done(Offers.WALK) }; open()
+        settled(); open()
         rule.tap("Count my steps"); rule.see("Stop counting?"); rule.shot("walk-off"); rule.tap("Stop and keep it"); rule.holds("off") { !on() }; assertTrue(rule.work { e.walks.first.first() } != null)
         rule.tap("Count my steps"); rule.holds("on again") { on() }; rule.tap("Count my steps"); rule.tap("Stop and delete it"); rule.holds("all gone") { rule.work { e.walks.first.first() } == null && !on() }
     }
     @Test fun deleteAllDeletesAllAndGoesOnCounting() {
-        counts(); allow(); enter(); rule.work { e.offers.done(Offers.WALK) }; open(); rule.tap("Delete all of it"); rule.see("Nobody can bring it back"); rule.tap("Delete"); rule.holds("gone") { rule.work { e.walks.first.first() } == null }; assertTrue(on())
+        settled(); open(); rule.tap("Delete all of it"); rule.see("Nobody can bring it back"); rule.tap("Delete"); rule.holds("gone") { rule.work { e.walks.first.first() } == null }; assertTrue(on())
     }
 
     private suspend fun counted() = e.walks.days(0L..100_000L).first().values.sumOf { Walk.tally(it, DayPart.WHOLE.quarters, Body()).steps }
@@ -169,7 +173,7 @@ class WalkAppTest {
         g.strides.source = steps; Thread.sleep(3_000); rule.work { g.strides.look(e) }; assertEquals("all of them come with the next look", 300L, rule.work { counted() })
     }
     @Test fun theNextLookComesAfterTheQuarterAndWakesNobody() {
-        counts(); allow(); enter(); rule.work { e.offers.done(Offers.WALK); app.graph.strides.begin(e) }
+        settled(); rule.work { app.graph.strides.begin(e) }
         fun mine() = shadowOf(app.getSystemService(android.app.AlarmManager::class.java)).scheduledAlarms.filter { shadowOf(it.operation).savedIntent.component?.className == StepReceiver::class.java.name }
         val a = mine().single(); assertEquals("the clock that lets a phone sleep", android.app.AlarmManager.ELAPSED_REALTIME, a.type); val wait = a.triggerAtTime - android.os.SystemClock.elapsedRealtime(); assertTrue("$wait", wait in 0..Walk.QUARTER + 2_000)
         rule.work { app.graph.strides.end(e, forget = false) }; assertEquals("turned off nothing is set any more", 0, mine().size)
@@ -183,7 +187,7 @@ class WalkAppTest {
     // ---- the views
 
     @Test fun dayWeekMonthAndYearAndTheirParts() {
-        counts(); allow(); enter(); rule.work { e.offers.done(Offers.WALK) }; open(400); val days = rule.work { e.walks.days(yesterday.toEpochDay() - 400..yesterday.toEpochDay() + 1).first() }
+        settled(); open(400); val days = rule.work { e.walks.days(yesterday.toEpochDay() - 400..yesterday.toEpochDay() + 1).first() }
         fun sum(d: LocalDate, p: DayPart) = Walk.tally(days[d.toEpochDay()], p.quarters, Body())
         rule.see("Today"); rule.tap("Earlier"); rule.see("Yesterday")
         for (p in DayPart.entries) { rule.tap(p.name.lowercase().replace("whole", "whole day").replaceFirstChar(Char::uppercase)); if (sum(yesterday, p).known > 0) rule.see(steps(sum(yesterday, p).steps)) }
@@ -192,28 +196,28 @@ class WalkAppTest {
         rule.tap("Earlier"); rule.see((yesterday.plusDays(1).year - 1).toString())
     }
     @Test fun anHourTellsItsNumbersAlsoToWhoeverHearsThem() {
-        counts(); allow(); enter(); rule.work { e.offers.done(Offers.WALK); Invented.fill(e, 30); e.tx { put(WalkDay(yesterday.toEpochDay(), Quarters().also { q -> for (i in 0 until 96) q.add(i, if (i == 13) 1_000 else 0, if (i == 13) 600 else 0, false) }.bytes())) } }
+        settled(); rule.work { Invented.fill(e, 30); e.tx { put(WalkDay(yesterday.toEpochDay(), Quarters().also { q -> for (i in 0 until 96) q.add(i, if (i == 13) 1_000 else 0, if (i == 13) 600 else 0, false) }.bytes())) } }
         page(); rule.tap("Earlier"); rule.see(steps(1_000)); rule.see("Touch the band for its numbers")
         val band = rule.onAllNodes(hasContentDescription("The band: hours", substring = true)).onFirst(); band.performScrollTo()
         band.performSemanticsAction(SemanticsActions.SetProgress) { it(3f) }; rule.see(tallyWords(Walk.stroll(Span.DAY, DayPart.WHOLE, yesterday, yesterday.toEpochDay() * 96 + 200, mapOf(yesterday.toEpochDay() to Quarters().also { q -> for (i in 0 until 96) q.add(i, if (i == 13) 1_000 else 0, if (i == 13) 600 else 0, false) }), Body()).bars[3]).replaceFirstChar(Char::lowercase))
     }
     @Test fun aGoalAndWhatOneSaysAboutOneself() {
-        counts(); allow(); enter(); rule.work { e.offers.done(Offers.WALK) }; open()
+        settled(); open()
         rule.tap("A goal of your own"); rule.write("Steps a day", "12"); rule.see("From 500 to 50,000"); rule.write("Steps a day", "6000"); rule.tap("Save"); rule.see("6,000 steps a day")
         rule.tap("About you"); rule.write("Height in cm", "300"); rule.see("From 80 to 230"); rule.write("Height in cm", "182"); rule.write("Weight in kg", "80"); rule.tap("Save"); rule.see("182 cm, 80 kg")
         assertEquals(Body(182, 80, 0), rule.work { e.walks.plan().body })
     }
     @Test fun itIsFoundOnTheOwnPageAndInTheSettings() {
-        counts(); allow(); enter(); rule.work { e.offers.done(Offers.WALK); Invented.fill(e, 40) }
+        settled(); rule.work { Invented.fill(e, 40) }
         rule.runOnUiThread { nav.go(Page.You) }; rule.tap("Your walk"); rule.see("Make a card"); rule.runOnUiThread { nav.home(); nav.go(Page.Settings()) }; rule.tap("Your walk"); rule.see("Make a card")
     }
 
     // ---- a card for somebody
 
     @Test fun onlyWhatWasChosenIsSentAndOnlyOfTheEvening() {
-        counts(); allow(); enter(); val x = friend(); rule.work { e.offers.done(Offers.WALK); Invented.fill(e, 40) }; val day = yesterday
+        settled(); val x = friend(); rule.work { Invented.fill(e, 40) }; val day = yesterday
         rule.runOnUiThread { nav.go(Page.WalkMake(Span.DAY.ordinal, DayPart.WHOLE.ordinal, day.toEpochDay())) }; rule.see("A card of your walk"); rule.shot("walk-make")
-        rule.tap("Evening"); rule.tap("Loud"); rule.tap("Distance"); rule.write("Your words", "Along the canal"); assertEquals(emptyList<String>(), rule.stumbles())
+        rule.see("5:00\u00A0AM to").performScrollTo(); rule.tap("Evening"); rule.see("5:00\u00A0PM to"); rule.tap("Loud"); rule.tap("Distance"); rule.write("Your words", "Along the canal"); assertEquals(emptyList<String>(), rule.stumbles())
         val sum = rule.work { Walk.tally(e.walks.days(day.toEpochDay()..day.toEpochDay()).first()[day.toEpochDay()], DayPart.EVENING.quarters, Body()) }
         rule.see("Your words: Along the canal"); rule.tap("Send to a chat"); rule.see("Send to"); rule.tap("Contact"); rule.tap("Send")
         rule.holds("it has arrived") { x.text(e.me.value!!.id).any { it.extra.isNotEmpty() } }
@@ -223,11 +227,11 @@ class WalkAppTest {
         rule.runOnUiThread { nav.go(Page.WalkSeen(x.id, mine.guid)) }; rule.see("This is all that was sent."); rule.see(steps(sum.steps)); assertFalse("the distance was not chosen", "on the way" in rule.words()); rule.shot("walk-large")
     }
     @Test fun aCardWithNothingOnItCannotBeSent() {
-        counts(); allow(); enter(); rule.work { e.offers.done(Offers.WALK); Invented.fill(e, 40) }; rule.runOnUiThread { nav.go(Page.WalkMake(0, 0, yesterday.toEpochDay())) }; rule.see("A card of your walk")
+        settled(); rule.work { Invented.fill(e, 40) }; rule.runOnUiThread { nav.go(Page.WalkMake(0, 0, yesterday.toEpochDay())) }; rule.see("A card of your walk")
         for (t in listOf("Steps", "Distance", "The hours")) rule.tap(t); rule.see("Choose at least one thing for the card."); assertTrue(rule.onAllNodes(hasText("Send to a chat") and hasClickAction()).onFirst().fetchSemanticsNode().config.contains(androidx.compose.ui.semantics.SemanticsProperties.Disabled))
     }
     @Test fun aCardForTheStatusAndForAnotherApp() {
-        counts(); allow(); enter(); rule.work { e.offers.done(Offers.WALK); Invented.fill(e, 40) }; rule.runOnUiThread { nav.go(Page.WalkMake(1, 0, yesterday.toEpochDay())) }; rule.see("A card of your walk")
+        settled(); rule.work { Invented.fill(e, 40) }; rule.runOnUiThread { nav.go(Page.WalkMake(1, 0, yesterday.toEpochDay())) }; rule.see("A card of your walk")
         while (shadowOf(app).nextStartedActivity != null) Unit
         rule.tap("Another app"); rule.holds("the share page") { app.graph.passing.value != null || shadowOf(app).nextStartedActivity != null }; rule.runOnUiThread { app.graph.passing.value = null }
         rule.tap("My status"); rule.holds("the page of the status") { nav.stack.last() is Page.NewStatus }
@@ -236,7 +240,7 @@ class WalkAppTest {
     // ---- how it looks
 
     private fun looks(name: String, dark: Boolean = false) {
-        counts(); allow(); enter(); val x = friend(); rule.work { e.save { it.copy(theme = if (dark) Theme.DARK else Theme.LIGHT) }; e.offers.done(Offers.WALK) }; open(400)
+        settled(); val x = friend(); rule.work { e.save { it.copy(theme = if (dark) Theme.DARK else Theme.LIGHT) } }; open(400)
         rule.see("Today"); rule.tap("Earlier"); rule.see("Yesterday"); fun check(n: String) { rule.shot("walk-$name-$n"); assertEquals(n, emptyList<String>(), rule.stumbles()); assertEquals(n, emptyList<String>(), rule.crooked()) }
         check("day"); for (s in listOf("Week", "Month", "Year")) { rule.tap(s); check(s.lowercase()) }
         rule.see("How it is counted").performScrollTo(); check("choices"); rule.tap("How it is counted"); check("how"); rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
