@@ -71,10 +71,23 @@ internal class Finder(private val e: Engine) {
         val who = "$from.$device"
         val x = if (b.has) a.copy(yes = a.yes.with(who), no = a.no.without(who))
             else a.copy(yes = a.yes.without(who), no = a.no.with(who), source = if (a.source == who) "" else a.source)
-        put(x)
-        if (x.source.isEmpty()) {
-            val next = x.yes.phones().firstOrNull()
-            if (next != null) choose(x, next) else if (nobody(x)) fileState(f.id, FileState.GONE)
+        put(x); goOn(x)
+    }
+
+    /** Whoever has it is told to send it, unless somebody does already. */
+    private fun Tx.goOn(a: Ask) {
+        if (a.source.isNotEmpty()) return
+        val next = a.yes.phones().firstOrNull()
+        if (next != null) choose(a, next) else if (nobody(a)) fileState(a.file, FileState.GONE)
+    }
+
+    /** The question [b] could not go to [who]: their accounts are no longer there. That is their no, or the file would be looked for without end. */
+    fun Tx.gone(b: Want, who: List<String>) {
+        for (f in files(b.target)) {
+            val a = question(f.id)?.takeIf { f.hash == b.hash && f.state == FileState.ASKED } ?: continue
+            fun theirs(phone: String) = phone.substringBeforeLast('.') in who
+            val x = a.copy(yes = a.yes.phones().filterNot(::theirs).joinToString(" "), no = who.filter { it in a.asked.split(',') }.fold(a.no) { no, w -> no.with("$w.$NO_PHONE") }, source = if (theirs(a.source)) "" else a.source)
+            if (x != a) { put(x); goOn(x) }
         }
     }
 
@@ -82,7 +95,7 @@ internal class Finder(private val e: Engine) {
     private fun Tx.nobody(a: Ask): Boolean {
         val me = e.need()
         val no = a.no.phones()
-        return a.asked.split(',').all { who -> devices(who).filter { who != me.id || it.device != me.device }.let { d -> d.isNotEmpty() && d.all { "$who.${it.device}" in no } } }
+        return a.asked.split(',').all { who -> "$who.$NO_PHONE" in no || devices(who).filter { who != me.id || it.device != me.device }.let { d -> d.isNotEmpty() && d.all { "$who.${it.device}" in no } } }
     }
 
     private fun Tx.choose(a: Ask, who: String) {
@@ -141,5 +154,7 @@ internal class Finder(private val e: Engine) {
         const val AGAIN = 10 * 60_000L
         const val MANY = 10
         const val PATIENCE = Engine.HOUR
+        /** Stands for a phone in the answers of somebody whose account is gone; the phones themselves count from one. */
+        const val NO_PHONE = 0
     }
 }

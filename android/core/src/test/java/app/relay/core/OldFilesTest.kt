@@ -135,6 +135,20 @@ class OldFilesTest {
         assertTrue("whoever is gone still stands in the group here", c.id in b.e.tx { members(id) })
     }
 
+    /** The phone that promised to send it is gone with its account: the next one that has it is told to, or nobody has it. */
+    @Test fun whoPromisedItAndIsGoneIsNotWaitedFor() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); val c = person("Player"); befriend(a, b); befriend(a, c)
+        val id = a.e.chats.createGroup("Family group", listOf(b.id, c.id)); until("both are in") { listOf(b, c).all { it.e.dao.chat(id) != null } }
+        val g = a.e.chats.send(id, "look", listOf(a.video())); b.has(g); c.has(g)
+        until("the service has forgotten it") { relay.count("blobs") == 0 }
+        b.offline(); b.loses(g); val f = b.file(g); val host = "${a.id}.${a.e.me.value!!.device}"; val gone = "${c.id}.${c.e.me.value!!.device}"
+        fun promised(yes: String, no: String) = Ask(f.id, b.e.now(), "${a.id},${c.id}", yes, no, gone, b.e.now())
+        b.e.tx { update(f.copy(state = FileState.ASKED)); put(promised("$gone $host", "")); with(b.e.finder) { gone(Want(g, f.hash, 1), listOf(c.id)) } }
+        assertEquals("the other one is told to", host, b.e.tx { question(f.id) }!!.source); assertEquals(FileState.ASKED, b.file(g).state)
+        b.e.tx { put(promised(gone, host)); with(b.e.finder) { gone(Want(g, f.hash, 1), listOf(c.id)) } }
+        assertEquals("nobody is left who has it", FileState.GONE, b.file(g).state)
+    }
+
     @Test fun onlyForThoseWhoGotItAndNeverWhatWasToBeSeenOnce() = runBlocking {
         val a = person("Host"); val b = person("Guest"); val c = person("Player"); befriend(a, b); befriend(a, c)
         val once = a.e.chats.send(b.id, "", listOf(a.video(once = true)))

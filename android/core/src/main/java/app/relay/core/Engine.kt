@@ -559,6 +559,7 @@ class Engine(
             (packet.body as? GroupState)?.let { b -> packet.group?.let { with(chats) { reached(it, b, ts) } } }
             val lost = pushed.gone.filter { it != need().id }
             lost.forEach { accountGone(it) }
+            (packet.body as? Want)?.takeIf { lost.isNotEmpty() }?.let { b -> with(finder) { gone(b, lost) } }
             if (row.shows) {
                 dropKv(WHY + row.guid)
                 if (packet.group == null && lost.isNotEmpty()) { failed(row.guid); because(row.guid, WHY_GONE) }
