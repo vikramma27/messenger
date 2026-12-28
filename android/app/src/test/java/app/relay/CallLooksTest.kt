@@ -122,6 +122,13 @@ class CallLooksTest {
             rule.see("Asked to play")
             rule.shot("call-ask-small-$name")
         }
+        c.atTable = "another"; c.sat = "another" // still at the table of the game before: the question is seen there as well
+        show(Theme.LIGHT) { Column { CallStrip(app.graph) } }
+        rule.see("Host wants to play Homeward"); rule.see("Not now")
+        c.atTable = "room"; c.sat = "room"
+        show(Theme.LIGHT) { Column { CallStrip(app.graph) } }
+        assertFalse("at that very table nobody is asked", rule.words().contains("wants to play"))
+        c.atTable = null; c.sat = null
         c.table = null
         show(Theme.LIGHT) { Column { CallStrip(app.graph) } }
         rule.see("Host")

@@ -91,6 +91,8 @@ class TableGoesTest {
         return room
     }
     private fun begins(room: String, vararg all: Side) = wait("the game begins") { all.all { table(it, room)?.status == "playing" } }
+    /** The opening has ended: whoever goes away before that breaks it off, and the table is as before the start. */
+    private fun opened(room: String, vararg all: Side) { wait("the opening is over") { all.all { s -> table(s, room)!!.let { it.status == "playing" && it.starts < mono() } } }; tick(200) }
     /** Played to its end: whoever is on turn takes the first move there is. */
     private fun play(room: String, vararg all: Side) {
         val end = System.currentTimeMillis() + 60_000
@@ -117,7 +119,7 @@ class TableGoesTest {
         for (round in 1..2) { work { a.graph.tables.op(room, "rematch") }; begins(room, a, b); play(room, a, b) }
         a.leaves(); gone("the host left the page", a)
         b.leaves(); gone("both left the page", a, b)
-        val next = game(b, "boxes", a) // now the other one asks, to another kind, and the first is asked as at the first time
+        val next = game(b, "boxes", a); opened(next, a, b) // now the other one asks, to another kind, and the first is asked as at the first time
         a.leaves(); b.leaves()
         wait("it runs: the way back stays on both") { a.strip()?.room == next && b.strip()?.room == next }
         work { a.graph.tables.leave(next) } // resigned
@@ -141,7 +143,7 @@ class TableGoesTest {
     /** It ends while nobody looks at it: the strip goes by itself, on both phones. While it runs it stays. */
     @Test fun aRunningGameKeepsTheWayBackUntilItIsOver() {
         talk()
-        val room = game(a, "beads", b)
+        val room = game(a, "beads", b); opened(room, a, b)
         a.leaves(); b.leaves()
         wait("the way back on both") { a.strip()?.room == room && b.strip()?.room == room }
         repeat(60) { tick(10) }
@@ -153,7 +155,7 @@ class TableGoesTest {
     /** A game that runs does not stand in the way of a new one: whoever is asked is asked. Once the new one is over, the old one that still runs has its way back again. */
     @Test fun aNewGameWhileOneStillRuns() {
         talk()
-        val old = game(a, "boxes", b)
+        val old = game(a, "boxes", b); opened(old, a, b)
         a.leaves(); b.leaves()
         wait("the way back") { a.strip()?.room == old && b.strip()?.room == old }
         val new = game(b, "beads", a); play(new, a, b)
@@ -200,6 +202,15 @@ class TableGoesTest {
         gone("both are in the call", a, b)
     }
 
+    /** Both go back to the call while the game is only opening: it is broken off, and nobody is at the table. */
+    @Test fun bothGoDuringTheOpening() {
+        talk()
+        val room = game(a, "beads", b)
+        a.leaves(); b.leaves()
+        wait("no game runs") { table(a, room)?.status == "lobby" && table(b, room)?.status == "lobby" }
+        gone("broken off", a, b)
+    }
+
     /** Both sat down, and both go back to the call before the game began: nobody waits there. */
     @Test fun aTableNobodyIsAtBeforeTheGameBegan() {
         talk()
@@ -215,7 +226,7 @@ class TableGoesTest {
     /** The line of one phone is gone when the game ends, and the service is started anew: with the next answer of the service the strip goes. */
     @Test fun theLineWasGoneWhenItEnded() {
         talk()
-        val room = game(a, "beads", b)
+        val room = game(a, "beads", b); opened(room, a, b)
         a.leaves(); b.leaves()
         wait("the way back") { a.strip()?.room == room && b.strip()?.room == room }
         b.phone.e.wanted.value = false
@@ -231,7 +242,7 @@ class TableGoesTest {
     /** The service has the table no more (too old, removed): nothing leads there. */
     @Test fun theTableIsNotAtTheServiceAnyMore() {
         talk()
-        val room = game(a, "beads", b)
+        val room = game(a, "beads", b); opened(room, a, b)
         a.leaves(); b.leaves()
         wait("the way back") { a.strip()?.room == room && b.strip()?.room == room }
         tick(50)
@@ -258,7 +269,7 @@ class TableGoesTest {
         assertEquals("the other is still asked", room, a.asked()?.room)
         c.leaves()
         gone("the third went too", a, b, c)
-        val next = game(c, "ludo", a, b)
+        val next = game(c, "ludo", a, b); opened(next, a, b, c)
         a.leaves(); b.leaves(); c.leaves()
         wait("the way back for all three") { listOf(a, b, c).all { it.strip()?.room == next } }
         assertNull(a.asked())

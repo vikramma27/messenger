@@ -226,11 +226,11 @@ private fun status(c: Call): String = when (c.stage) {
     Stage.ON -> if (c.held) "On hold" else elapsed(c)
 }
 
-/** Does the line of a call stand over the pages? Not over a table: that one shows its own strip for the call. */
+/** Does the line of a call stand over the pages? Not over a table, which shows its own strip for the call, unless somebody asks to another one. */
 @Composable
 fun callLine(graph: Graph): Boolean {
     val c by graph.calls.now.collectAsStateWithLifecycle()
-    return c.let { it != null && it.stage != Stage.OVER && it.atTable == null } && TableStrips.shown == 0
+    return c.let { it != null && it.stage != Stage.OVER && (it.atTable == null && TableStrips.shown == 0 || it.stage == Stage.ON && openAsk(it) != null) }
 }
 
 /** The strip in the app while a call goes on. */
