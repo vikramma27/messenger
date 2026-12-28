@@ -4,7 +4,7 @@ The numbers go to OUT/measurements.json and as one table to OUT/measurements.md 
 The emulator has no real graphics chip and shares the machine: its numbers are higher than a phone's; the limits allow for that."""
 import json, os, re, statistics, time
 import emu, e2e, proofs
-from emu import sh, swipe, find, back, tap, shot, see
+from emu import sh, swipe, find, back, tap, tapif, shot, see
 
 A, B, MAIN = e2e.A, e2e.B, e2e.MAIN
 OUT = emu.OUT
@@ -264,13 +264,15 @@ def leaves():
         sh(f'input keyevent 3; sleep {k * .12:.2f}; am start -n {A}{MAIN}'); time.sleep(2.5); asked.append(bool(find(LOCK)))
         if asked[-1]: new.digits(new.CODE); time.sleep(1.5)
     print('   Home and back, asked for the code:', asked, flush=True); assert all(asked), f'not asked every time: {asked}'
-    e2e.home(A); tap('New chat'); tap('Invite somebody'); tap('Send as a link', 30); over('the-share-sheet'); back(); same('the-share-sheet', 'Send as a link')
+    def shut(): # some versions of Android do not let one go back out of their question
+        back(); time.sleep(1.5)
+        if f'{A}/app.relay.MainActivity' not in top(): any(tapif(w) for w in ('Don’t allow', "Don't allow", 'Deny'))
+    e2e.home(A); tap('New chat'); tap('Show my invitation'); see('Send as a link', 30); time.sleep(5); tap('Send as a link'); over('the-share-sheet'); back(); same('the-share-sheet', 'Send as a link')
     back(); time.sleep(1); e2e.home(A); sh(f'pm revoke {A} android.permission.CAMERA', ok=False); time.sleep(2) # takes the right away, and Android ends the app with it
-    e2e.home(A); tap('New chat'); tap('Scan a code'); tap('Use the camera'); over('a-question-of-android'); back(); same('a-question-of-android', 'Paste a link')
-    # Its own call, which nobody answers: the page of the call lies over the chat, and goes when it is ended.
-    back(); time.sleep(1); sh(f'pm grant {A} android.permission.RECORD_AUDIO', ok=False); sh('settings put global heads_up_notifications_enabled 0', ok=False)
-    try: e2e.home(A); tap('Contact', exact=True); time.sleep(1.5); tap('Voice call'); over('its-own-call'); time.sleep(2); e2e.press('End'); time.sleep(4); same('its-own-call', 'Message')
-    finally: sh('settings put global heads_up_notifications_enabled 1', ok=False)
+    e2e.home(A); tap('New chat'); tap('Scan an invitation'); tap('Use the camera'); over('a-question-of-android'); shut(); same('a-question-of-android', 'Paste a link')
+    # Its own call, which nobody answers: the page of the call lies over the chat, and goes when it is ended. The second app is stopped, or it would ring on the same phone.
+    back(); time.sleep(1); sh(f'pm grant {A} android.permission.RECORD_AUDIO', ok=False); sh(f'am force-stop {B}')
+    e2e.home(A); tap('Contact', exact=True); time.sleep(1.5); tap('Voice call'); over('its-own-call'); time.sleep(2); e2e.press('End'); time.sleep(4); same('its-own-call', 'Message')
 
 def unlocked():
     """Opens the app from behind its code a dozen times in a row. In every second round the page of the code is photographed as well, through the emulator, for Android gives no picture of it."""
