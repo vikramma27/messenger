@@ -12,6 +12,8 @@ Assistant: it can be locked with your fingerprint, face, PIN or code.
 
 Writing: the send button is a needle with the thread of the chat: a stitch for each word, and a clock when you hold it. The text field is wider, and its signs stand closer together. A voice message is cancelled by sliding to the left; the words beside it no longer lie over the time.
 
+Suggested words: up to three sentences in your own words, for this person and this time of day, also when you write first. Learned only on your phone, without a download. The app can have "reached" ready when you arrive, if you allow it. Under Suggested words you see and delete what was learned.
+
 Chats: reactions you have not seen play once when you open the chat. Under the name stands whether the person is here or when they were last here.
 
 What is new: after an update a page shows once what came, and stays under Settings, About.

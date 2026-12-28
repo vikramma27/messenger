@@ -1,7 +1,7 @@
 # Edge cases: suggested words
 
 Reviewed 28 December 2026 on branch `replies15`. Paths are under `android/app/src/main/java/app/relay/`: `ai/Sayings.kt`, `ai/Habits.kt`, `ai/Rounds.kt`,
-`ai/Assistant.kt`, `ui/Suggested.kt`, `ui/LearnedPage.kt`, `work/Offers.kt`. "New": there was nothing of it before.
+`ai/Assistant.kt`, `ui/Suggested.kt`, `ui/LearnedPage.kt`, `core/Offers.kt`. "New": there was nothing of it before.
 
 ## An answer to what was said
 

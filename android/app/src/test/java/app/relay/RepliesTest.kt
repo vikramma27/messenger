@@ -347,10 +347,10 @@ class RepliesTest {
         a.places(false); assertTrue(e.tx { spots().isEmpty() && traces("host", listOf(TraceKind.WROTE)).isEmpty() })
     }
 
-    /** The offer: not in the first half hour, once a day whatever is offered, again after three weeks with another example, and then never. */
+    /** The offer: not on the first day, once a day whatever is offered, again after three weeks with another example, and then never. */
     @Test fun placesAreOfferedTwiceAndNeverAgain() = bench { a ->
         person("host", "Host"); person("contact", "Contact"); daily("host", "reached office da"); daily("host", "vandhuten", 1..8, hour = 19); clock(14)
-        assertEquals("the first minutes are left alone", null, a.offers("host").place)
+        assertEquals("the first day is left alone", null, a.offers("host").place)
         moved += 3_600_000; assertEquals("nothing to show for it here", null, a.offers("contact").place)
         a.keeper.asked("something else"); assertEquals("another offer today", null, a.offers("host").place)
         moved += 86_400_000; val o = a.offers("host").place!!; assertTrue(o.arriving); assertTrue(o.example in listOf("reached office da", "vandhuten"))
@@ -360,7 +360,7 @@ class RepliesTest {
     }
 
     @Test fun afterAnAnswerPlacesAreNotOffered() = bench { a ->
-        person("host", "Host"); daily("host", "reached office da"); clock(14); a.offers("host"); moved += 3_600_000
+        person("host", "Host"); daily("host", "reached office da"); clock(14); a.offers("host"); moved += 86_400_000L + 3_600_000
         assertTrue(a.offers("host").place != null); a.places(false); assertEquals(null, a.offers("host").place); moved += 22 * 86_400_000L; assertEquals(null, a.offers("host").place); assertFalse(a.keeper.mayAsk(Assistant.PLACE_OFFER))
     }
 
@@ -391,7 +391,7 @@ class RepliesTest {
 
     /** In a call nothing is asked; after it, it is. */
     @Test fun placesAreNotOfferedDuringACall() = bench { a ->
-        person("host", "Host"); daily("host", "reached office da"); clock(14); a.offers("host"); moved += 3_600_000
+        person("host", "Host"); daily("host", "reached office da"); clock(14); a.offers("host"); moved += 86_400_000L + 3_600_000
         graphs.calls.now.value = Call("c1", "host", false, true, "local", "Host", null, e.now(), false); until("the call is known") { graphs.calls.busy.value }
         assertEquals(null, a.offers("host").place); graphs.calls.now.value = null; until("the call is over") { !graphs.calls.busy.value }; assertTrue(a.offers("host").place != null)
     }
