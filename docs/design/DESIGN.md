@@ -289,7 +289,7 @@ A 32 dp chip row: All, Unread (count in `primary`), Groups, then the user's own 
 - The row is 52 dp plus 6 dp top and 10 dp bottom padding, on `bg`.
 - Field: a pill, `surface`, 1 dp `line`. It holds Attach (`plus`, opening the attach sheet: Photo and video, Camera, Document, Voice, Location, Contact card, Game invite, Collection), the text area (grows to 6 lines, then scrolls; `body`), Emoji keyboard toggle and Camera.
 - Trailing button: 52 dp `primaryFill`. It is the mic when the field is empty and Send (an up arrow) when it has text; the swap is a 120 ms crossfade plus rotate, and the button keeps its size and position.
-- **Suggestions row** (on-device AI, optional): above the composer, a caption "Suggested on this phone" plus up to 3 chips. It appears only after an incoming message and only if smart replies are on; it never pushes the thread (it overlays the last 40 dp with a `bg` fade). Chips follow the language of the incoming message (English, Tamil or Tanglish).
+- **Suggested words** (`Suggested.kt`, on for everybody, no model): above the composer, a caption "Suggested on this phone" with a sign that leads to the page of what was learned, and up to 3 tags hung on a dashed thread (dashed: what is to come). It makes its own room, so it never lies over a message; it stays open while the next message is thought about, and goes when the person begins to write. A touch puts the words into the field, a long one asks "Not this one?". The card that offers to learn places stands in the same place, at most 60 % of the page high, with its buttons always in sight.
 - Offline: the composer stays usable and messages queue (clock glyph).
 
 ### 7.9 Voice note
