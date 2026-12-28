@@ -176,8 +176,8 @@ def alone():
 
 def together():
     """Both at one table, side by side on a wide screen: an app behind another one is asleep and tells nobody anything. A begins."""
-    side(); front(A); see('Word 1: ', 20); time.sleep(3); first = choose(A)[1]; two = first[:2]
-    write(two); shot('f-pair-typing'); front(B); time.sleep(1); loom, c, w = look(); assert turn(loom) == 'Local User' and f'Local User is typing: {" ".join(two.upper())}.' in loom, loom; assert [state(c[n][0]) for n in (1, 2, 3, 4)] == ['open', 'coming', 'coming', 'coming'], c
+    side(); front(A); see('Word 1: ', 20); time.sleep(3); first = choose(A)[1]; part = first[:2]
+    write(part); shot('f-pair-typing'); front(B); time.sleep(1); loom, c, w = look(); assert turn(loom) == 'Local User' and f'Local User is typing: {" ".join(part.upper())}.' in loom, loom; assert [state(c[n][0]) for n in (1, 2, 3, 4)] == ['open', 'coming', 'coming', 'coming'], c
     # B waits: the keys rest, and a touch says who is guessing.
     k = keys(); [at(k[x]) for x in 'QW']; time.sleep(.6); loom, c, w = look(); shot('f-pair-waits'); assert not typing(loom), loom; assert 'Local User is guessing' in w, w
     front(A); write(first); send()

@@ -110,7 +110,7 @@ class TableEdgesTest {
     }
     /** A running game of two, this person begins; opened over the service, with no page in front. */
     private fun game(kind: String = "beads", four: Boolean = true): Room = rule.work {
-        val t = app.graph.tables.create(kind)
+        val t = app.graph.tables.create(kind, 0)
         if (!four) app.graph.tables.four(t.id, false)
         other.e.net().joinRoom(t.id, t.secret, turns = false) // of Hushword the kind where all guess at once
         app.graph.tables.op(t.id, "start")

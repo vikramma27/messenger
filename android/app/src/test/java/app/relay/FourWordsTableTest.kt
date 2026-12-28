@@ -159,7 +159,7 @@ class FourWordsTableTest {
 
     /** Two computers at the table: one guesses after the other, and the letters of each are seen on the loom while they type; all three guess the same word. */
     @Test fun withTwoComputersTheLettersOfEachAreSeen() {
-        val t = rule.work { app.graph.tables.create("words").also { app.graph.tables.op(it.id, "addBot"); app.graph.tables.op(it.id, "addBot") } }
+        val t = rule.work { app.graph.tables.create("words", 0).also { app.graph.tables.op(it.id, "addBot"); app.graph.tables.op(it.id, "addBot") } }
         go(Page.Game(t.id)); rule.see("Four words in a row"); rule.tap("Start the game")
         until("it has begun") { now(t.id).let { it.fourWords && mono() > it.got + it.startsIn + 500 } }
         assertEquals("three share ten rows", 10, now(t.id).game!!.int("tries"))
