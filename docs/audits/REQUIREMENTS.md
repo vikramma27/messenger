@@ -143,7 +143,7 @@ Verdicts: **done, tested** / **done, untested** (built and reachable, no automat
 | 232 | card game (Shades) | done, tested | `vannam.ts`; `vannam.test.ts`, `GamesTest` |
 | 233 | business game | removed on 24 December 2026 at the wish of the Maintainer | was `santhai.ts` |
 | later | Connect 4 (Beadfall) by exact rules | done, tested | `beads.ts`; `beads.test.ts` |
-| later | word game (Hushword) by exact rules | done, tested | `words.ts`, eight rows, win within six; `words.test.ts` |
+| later | word game (Hushword) by exact rules | done, tested | `words.ts`, eight rows, win within six; together four words of four to six letters in turns, `words4.ts`; `words.test.ts`, `turns.test.ts` |
 | later | hints off when new, personal | half | `Settings.gameHints=false`; the switch does nothing in Homeward and Beadfall when the host plays the plain rules (F17) |
 | later | head-to-head scores | half | `cloud/rooms.ts:201`, `store.ts:782`; `api.test.ts` "head to head", `DuelLooksTest`; offline the page says "No games yet" (F18) |
 | 237 | invite contacts | done, untested | `app/games/NewGame.kt`; from a person's page and from a call only the tab opens (F30) |

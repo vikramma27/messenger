@@ -83,7 +83,7 @@ Updated with every step of the work. Three columns, because they are different t
 |---|---|---|---|---|
 | Hushword, Beadfall, Homeward, Shades, Rosewood: rules | yes | yes | yes | in the service |
 | Hushword, one to six people: four words one after the other, shared rows, points, letters seen while they are typed | yes | yes | yes | `words4.test.ts`, `words4_live.test.ts`, `FourWordsTest`, `FourWordsTableTest`; cases in `audits/EDGES-FOURWORDS.md`; on virtual phones `fourwords:` alone, bot, pair, three, line, one, timer, call, and tablet on a large screen. Sounds and touch only on a real phone |
-| Rooms, invitations, turns, reconnection, saved games | yes | part | yes | against the app and between two people; the host may set a turn timer (10, 15, 30 or 60 seconds): when the time is up, the app plays that turn; it runs against the computer too and is a ring that counts down. Without a timer the app plays for nobody by itself |
+| Rooms, invitations, turns, reconnection, saved games | yes | part | yes | against the app and between two people; the host may set a turn timer (10, 15, 30 or 60 seconds): when the time is up, the app plays that turn (in Hushword it never writes a word for anybody: the turn passes); it runs against the computer too and is a ring that counts down. Without a timer the app plays for nobody by itself |
 | Chat and calls during a game | yes | yes | part | `GamesTest.theChatOpensInsideAGame`, `CallTest.theCallGoesToTheTableAndBack`; the call screen offers "Play a game together" |
 
 ## More
