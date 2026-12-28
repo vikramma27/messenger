@@ -100,6 +100,21 @@ class SeenTest {
         assertFalse(a.sees(b)); assertEquals(0L, a.lastOf(b))
     }
 
+    /** An update from 1.4: its times came from phones, not from people. Later ones stay over a restart. */
+    @Test fun timesFromBeforeAreForgottenOnce() = runBlocking {
+        val (a, b) = pair()
+        a.e.wanted.value = false
+        until("off") { a.e.online.value == Online.OFF }
+        a.e.tx { dropKv("seenRight"); seenIs(b.id, 5_000L) }
+        a.down(); a.up()
+        until("up") { a.e.ready.value }
+        assertEquals(0L, a.lastOf(b))
+        a.e.tx { seenIs(b.id, 7_000L) }
+        a.down(); a.up()
+        until("up again") { a.e.ready.value }
+        assertEquals(7_000L, a.lastOf(b))
+    }
+
     /** Two phones of one person: gone from one is not gone. */
     @Test fun oneOfTwoPhonesIsEnough() = runBlocking {
         val (a, b) = pair()
