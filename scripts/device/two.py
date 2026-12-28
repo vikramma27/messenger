@@ -185,7 +185,7 @@ def _began(kind, join, seconds=20):
         if find(kind, exact=True): break
         emu.swipe(360, 1300, 360, 800, 300); time.sleep(.8)
     tap(kind, exact=True); time.sleep(5); pair(f'begin-{kind}-1-asked'); print('   the host sees:', words()[:24], flush=True)
-    said = ' | '.join(words()); assert 'The game begins' in said or 'asked to this table' in said or 'Waiting for' in said, f'the host is not told what is waited for: {said}'
+    seen = ' | '.join(words()); assert any(x in seen for x in ('game begins', 'asked to this table', 'Waiting for')), f'the host is not told what is waited for: {seen}'
     on(2); spot = join(kind); f1, f2 = _film(1, f'begin-{kind}-1', seconds), _film(2, f'begin-{kind}-2', seconds); time.sleep(2)
     on(2); joined = time.time(); sh(f'input tap {spot[0]} {spot[1]}'); a, b = f1(), f2(); _sheets(f'begin-{kind}', a, b, joined)
     faces(f'{kind}, after the opening'); pair(f'begin-{kind}-2-free')
