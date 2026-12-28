@@ -27,6 +27,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadow.api.Shadow
+import org.robolectric.shadows.ShadowBiometricManager
 import java.io.File
 
 /** The way of somebody who has no account at Blomp yet: an address, Blomp's own page, a letter, and the rest by itself. Blomp is played on this computer and lets nobody in before [answered]. */
@@ -73,7 +75,9 @@ class BlompNewTest {
         answered(); rule.see("Choose a code of six digits"); assertEquals("off the clipboard", "", clip()); type(); type(); rule.holds("the copy is there") { e.settings.value.run { attic && atticPlace == "Blomp" && atticLast > 0 && atticComing == 0L } }
         assertNull(attics.coming.now); assertFalse(File(bench.noBackupFilesDir, "blomp.new").exists())
         // Later, for a computer or a new phone.
-        page(); rule.tap("Show the password for Blomp"); rule.see(c.word); rule.see("sign in with the same address and this password"); rule.tap("Copy"); assertEquals(c.word, clip()); assertTrue(board.primaryClipDescription!!.extras!!.getBoolean("android.content.extra.IS_SENSITIVE"))
+        page(); rule.tap("Show the password for Blomp"); rule.waitForIdle(); rule.gone(c.word) // the lock of the phone is asked for first, and Android's window cannot be answered here
+        shadowOf(bench.getSystemService(android.app.KeyguardManager::class.java)).setIsDeviceSecure(false); Shadow.extract<ShadowBiometricManager>(bench.getSystemService(android.hardware.biometrics.BiometricManager::class.java)).setCanAuthenticate(false)
+        page(); rule.tap("Show the password for Blomp"); rule.see(c.word); rule.shot("blomp-new-password"); rule.see("sign in with the same address and this password"); rule.tap("Copy"); assertEquals(c.word, clip()); assertTrue(board.primaryClipDescription!!.extras!!.getBoolean("android.content.extra.IS_SENSITIVE"))
     }
 
     /** Wrong passwords can lock an account: the app stops by itself, and each return is one more question, no more. */
