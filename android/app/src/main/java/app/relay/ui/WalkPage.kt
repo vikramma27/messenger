@@ -51,6 +51,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -371,8 +372,14 @@ private fun Inviting(/** On the walk's own page, which has its cloth already and
             InviteScene(own, dye, Modifier.weight(0.8f).fillMaxSize())
             Column(Modifier.weight(1f).fillMaxSize()) { val s = rememberScrollState(); Column(Modifier.weight(1f).verticalScroll(s).padding(horizontal = 24.dp, vertical = 12.dp)) { words() }; Box(inside.padding(bottom = 12.dp).safeBottom()) { buttons() } }
         } else Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-            val s = rememberScrollState()
-            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(s), Arrangement.spacedBy(20.dp), Alignment.CenterHorizontally) { InviteScene(own, dye, Modifier.fillMaxWidth().height(high)); Box(inside.widthIn(max = 520.dp)) { words() } }
+            // The scene takes the room that the words leave, so that nobody has to push the page to read all of it.
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) { val room = maxHeight
+                Layout({ InviteScene(own, dye, Modifier.fillMaxSize()); Box(inside.widthIn(max = 520.dp)) { words() } }, Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) { m, k ->
+                    val gap = 20.dp.roundToPx(); val text = m[1].measure(k.copy(minWidth = 0, minHeight = 0)); val low = minOf(150.dp, high).roundToPx()
+                    val scene = m[0].measure(androidx.compose.ui.unit.Constraints.fixed(k.maxWidth, (room.roundToPx() - text.height - gap - 4.dp.roundToPx()).coerceIn(low, high.roundToPx())))
+                    layout(k.maxWidth, scene.height + gap + text.height) { scene.place(0, 0); text.place((k.maxWidth - text.width) / 2, scene.height + gap) }
+                }
+            }
             Box(inside.widthIn(max = 520.dp).padding(top = 8.dp, bottom = 16.dp).safeBottom()) { buttons() }
         }
     } }

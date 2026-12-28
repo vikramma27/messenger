@@ -16,7 +16,7 @@ def offer():
     assert not find('physical activity'), 'Android asks before the person has said yes'
     tap('Turn on', exact=True); time.sleep(2); shot('walk-android'); print('Android:', words()[:6]); assert find(INVITES) is None or find('Allow'), words()
     maybe('Allow', 6) or maybe('ALLOW', 3); time.sleep(2); assert not find(INVITES), words()
-    page(); see('Nothing yet', 20); shot('walk-nothing'); pretend(steps=321); see('321 steps', 25); time.sleep(1.5); shot('walk-first'); back()
+    page(); see('Nothing yet', 20); shot('walk-nothing'); pretend(steps=40); see('40 steps', 25); time.sleep(1.5); shot('walk-first'); back()
     sh('input keyevent 3'); time.sleep(1); e2e.front(B); time.sleep(4); assert not find(INVITES), 'it asks again'
 def views():
     """A year of invented days: every view, the evening alone, the time before, and an hour under the finger."""
@@ -39,7 +39,7 @@ def share():
     down('Distance'); tap('Distance', exact=True); time.sleep(.6); shot('walk-chosen') # the distance is not to be told
     tap('Send to a chat', exact=True); see('Send to', 20); time.sleep(1); tap('Local User', exact=True); time.sleep(.6); shot('walk-to'); tap('Send', exact=True); time.sleep(3)
     home(A); tap('Contact', exact=True); n = see('A walk:', 90); time.sleep(.4); shot('walk-comes'); time.sleep(3); shot('walk-arrived'); heard = n[2] or n[1]; print('heard:', heard); assert 'evening' in heard and 'steps' in heard and ' km' not in heard and ' m,' not in heard, heard
-    tap('A walk:'); see('This is all that was sent', 20); time.sleep(2.5); shot('walk-large'); assert not find('on the way'), words(); back()
+    tap('A walk:'); see('The walk of', 20); time.sleep(2.5); shot('walk-large'); down('This is all that was sent'); shot('walk-large-foot'); assert not find('km'), words(); back()
 def off():
     """Turned off with everything deleted: nothing is left on the page."""
     page(); down('Count my steps'); tap('Count my steps', exact=True); see('Stop counting?', 10); time.sleep(1); shot('walk-off'); tap('Stop and delete it', exact=True); see(INVITES, 20); time.sleep(4); shot('walk-again'); back()

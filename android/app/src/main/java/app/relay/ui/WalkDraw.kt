@@ -306,12 +306,14 @@ private fun DrawScope.receipt(a: CardArt, pen: Pen, foot: Float) {
 
 /** The photo speaks; the numbers are a piece of cloth sewn on below. */
 private fun DrawScope.patch(a: CardArt, pen: Pen, foot: Float) {
-    val ink = Pen(pen.m, a.dye.cloth); val all = numbersOf(a.card); val bars = a.card.bars.isNotEmpty(); val t = ink.lay(titleOf(a.card), Type.title, 44f, 800f, 1); val row = if (all.isEmpty()) 0f else 132f
+    val ink = Pen(pen.m, a.dye.cloth); val all = numbersOf(a.card); val bars = a.card.bars.isNotEmpty(); val t = ink.lay(titleOf(a.card), Type.title, 44f, 800f, 1)
+    val each = 820f / all.size.coerceAtLeast(1); val one = if (all.isEmpty()) 0f else pen.size(all.map { it.first }, Type.number, 66f, each - 28f)
+    val laid = all.map { (n, u) -> ink.lay(n, Type.number, one, each - 20f) to ink.lay(u, Type.label, 36f, each - 20f) }; val row = if (laid.isEmpty()) 0f else laid.maxOf { (n, u) -> n.size.height * 0.94f + u.size.height } + 18f
     val high = 56f + t.size.height + row + (if (bars) 150f else 0f) + 34f; val box = Rect(Offset(84f, foot - high), Size(912f, high))
     if (a.photo == null) { val room = box.top - 84f; var i = 0; for (y in 0 until (room / 210f).toInt()) for (x in 0 until 5) { sole(Offset(170f + x * 186f, 190f + y * 210f), if (y % 2 == 0) 16f else -16f, i % 2 == 0, 64f, pen.ink.copy(alpha = if (i % 3 == 0) 0.8f else 0.3f), i % 3 == 0); i++ } }
     rotate(-1.2f, box.center) {
         label(box, a.dye.onCloth, a.dye.cloth, 28f); drawText(t, ink.ink, Offset(130f, box.top + 38f)); var y = box.top + 48f + t.size.height
-        if (all.isNotEmpty()) { val each = 820f / all.size; val one = pen.size(all.map { it.first }, Type.number, 72f, each - 28f); all.forEachIndexed { i, (n, u) -> val p = ink.lay(n, Type.number, one, each - 20f); drawText(p, ink.ink, Offset(130f + i * each, y)); drawText(ink.lay(u, Type.label, 36f, each - 20f), ink.ink, Offset(130f + i * each, y + p.size.height * 0.96f)) }; y += row }
+        laid.forEachIndexed { i, (n, u) -> drawText(n, ink.ink, Offset(130f + i * each, y)); drawText(u, ink.ink, Offset(130f + i * each, y + n.size.height * 0.94f)) }; y += row
         if (bars) translated(130f, y) { WalkBand(a.card.bars, Size(820f, 140f), 2.4f).draw(this, a.dye.cloth, a.dye.cloth.copy(alpha = 0.5f), second = a.dye.cloth.copy(alpha = 0.62f)) }
     }
 }
