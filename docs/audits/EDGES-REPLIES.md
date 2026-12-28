@@ -61,7 +61,7 @@ Reviewed 28 December 2026 on branch `replies15`. Paths are under `android/app/sr
 | Nobody said yes | the position is not even asked for | new | `RepliesTest.placesOnlyAfterAYes` |
 | One arrives | what is written on arriving is offered then, and not before | new | `RoundsTest.whatIsWrittenOnArrivingIsOfferedOnArriving` |
 | Only the rough position | parts of a town are told apart, not houses | new | `RepliesTest.theRoughPositionTellsPartsOfATownApart` |
-| The first half hour; another offer on the same day; "Not now"; twice | no offer; no offer; once more after three weeks with another example; never again | new | `RepliesTest.placesAreOfferedTwiceAndNeverAgain` |
+| The first day; another offer on the same day; "Not now"; twice | no offer; no offer; once more after three weeks with another example; never again | new | `RepliesTest.placesAreOfferedTwiceAndNeverAgain` |
 | No sentence about coming or going | offered from the second week on, with what there is | new | `RepliesTest.atTheLatestInTheSecondWeek` |
 | Somebody writes | the offer does not come | new | `OffersLooksTest.itNeverComesWhileSomebodyWrites` |
 | A call runs | the offer waits until it is over | new | `RepliesTest.placesAreNotOfferedDuringACall` |
