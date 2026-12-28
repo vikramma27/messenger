@@ -88,8 +88,8 @@ class ChatPagesEdgesTest {
         hears("The cake is in the kitchen"); rule.tap("Search"); rule.see("The service cannot search them")
         val busy = java.util.concurrent.CountDownLatch(1); val held = java.util.concurrent.CountDownLatch(1); e.scope.launch { e.tx { held.countDown(); busy.await() } }; held.await()
         rule.mainClock.autoAdvance = false
-        fun type(word: String, ms: Long) { rule.onAllNodes(hasSetTextAction()).onLast().performTextReplacement(word); rule.mainClock.advanceTimeBy(ms); rule.waitForIdle() }
-        type("kitchen", 200); type("kitchens", 48); type("kitchen", 48); busy.countDown()
+        fun type(word: String, ms: Int) { rule.onAllNodes(hasSetTextAction()).onLast().performTextReplacement(word); repeat(ms / 16) { rule.waitForIdle(); rule.mainClock.advanceTimeByFrame() }; rule.waitForIdle() }
+        type("kitchen", 240); type("kitchens", 48); type("kitchen", 48); busy.countDown() // the first look waits for the store when the second word comes
         repeat(3) { Thread.sleep(80); rule.waitForIdle(); rule.mainClock.advanceTimeByFrame(); assertFalse("the look that was cut short speaks", "Nothing found" in rule.words()) }
         rule.mainClock.autoAdvance = true; rule.see("The cake is in the")
     }
