@@ -285,15 +285,16 @@ def typed(minutes=4):
     sh('settings put system time_12_24 24')
     today = next(n for n in nodes() if n[2].lower() == 'today'); b = today[3]; sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(1.5)
     b = next(n for n in nodes() if re.fullmatch(r'\d\d?:\d\d', n[0] or ''))[3]; sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}') # the large time; the key for it may be out of sight at the right
-    time.sleep(1.5); shot('later-day'); tap('OK', exact=True); time.sleep(1.5)
-    tap('Switch to text input mode for the time input.'); time.sleep(1)
+    time.sleep(1.5); shot('later-day')
+    if not find('Hour', exact=True): tap('Type a time', exact=True); time.sleep(1.5)
     due = (int(sh('date +%s')) // 60 + minutes) * 60; want = sh(f'date -d @{due} +%H:%M').split(':')
-    for k in (0, 1):
-        b = [n for n in nodes() if 'EditText' in (n[4] or '')][k][3]; sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(0.4)
+    def part(k, name): n = [n for n in nodes() if 'EditText' in (n[4] or '')]; return next((x for x in n if x[2] == name), n[k - 2])
+    for k, name in enumerate(('Hour', 'Minute')):
+        b = part(k, name)[3]; sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(0.4)
         sh('input keyevent 123 67 67'); sh(f'input text {want[k]}'); time.sleep(0.6)
-    have = [n[1] for n in nodes() if 'EditText' in (n[4] or '')]; shot('later-time')
+    have = [part(k, x)[1] for k, x in enumerate(('Hour', 'Minute'))]; shot('later-time')
     assert [int(x) for x in have] == [int(x) for x in want], f'typed {want}, there is {have}'
-    tap('OK', exact=True); time.sleep(2); return due
+    hide(); tap(f'Send today at {want[0]}:{want[1]}'); time.sleep(2); return due
 
 def comes(text, due):
     """It arrives, and not before its time."""

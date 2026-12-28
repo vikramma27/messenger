@@ -68,6 +68,29 @@ def typing():
         if n: tap(n); time.sleep(4)
     shot('typing-android-field'); times('android'); sh('input keyevent 3'); assert not lost, f'letters were lost in the app: {lost}'
 
+def fields():
+    """Do whole sentences arrive in the field for messages, and how long does the last letter take? The same into a field of Android itself: what both lose, the virtual phone loses."""
+    LINES = ['Are you coming tonight?', 'Got it. This is the second one', 'I will bring the bread at eight', 'ok see you at the lake']
+    def field(): return next((n[1] for n in nodes() if 'EditText' in (n[4] or '')), '')
+    def times(where, rounds=16):
+        n = next(x for x in nodes() if 'EditText' in (x[4] or '')); at(n[3]); time.sleep(2); lost = []; took = []
+        for k in range(rounds):
+            w = LINES[k % 4]; sh('input keycombination 113 29; input keyevent 67'); time.sleep(.6); sh('logcat -c', ok=False); t = time.time()
+            sh("input text '" + w.replace("'", '').replace(' ', '%s') + "'"); a = time.time() - t; have = ''
+            while time.time() - t < 25:
+                have = field()
+                if have == w: break
+            took.append(round(time.time() - t, 1))
+            if have != w:
+                said = [l[:230] for l in sh('logcat -d', ok=False).splitlines() if re.search(r'InputDispatcher|stale|ropping|ANR|Skipped|not responding', l)][-8:]
+                lost.append((w, have)); print(f'   {where}: {w!r} -> {have!r}, sent in {a:.1f} s; Android: {said}', flush=True)
+        print(f'SENTENCES {where}: {rounds}, not whole {len(lost)}, seconds until whole {sorted(took)}', flush=True); return lost
+    home(A); tap('Contact', exact=True); time.sleep(2); sh(f'dumpsys gfxinfo {A} reset', ok=False); mine = times('message')
+    print('\n'.join(l for l in sh(f'dumpsys gfxinfo {A}', ok=False).splitlines() if re.search(r'Total frames|Janky|percentile|Number Slow UI', l))[:700], flush=True)
+    sh('input keycombination 113 29; input keyevent 67'); e2e.hide(); home(A); sh('am start -a android.settings.SETTINGS'); time.sleep(4)
+    if not any('EditText' in (n[4] or '') for n in nodes()): tap(next(x for x in ('Search settings', 'Search Settings', 'Search') if find(x))); time.sleep(4)
+    theirs = times('android'); sh('input keyevent 3'); assert len(mine) <= len(theirs) + 1, f'the app loses more than Android: {mine}'
+
 def thumbs():
     """The same question as a person puts it: the keys on the screen are touched, quickly, and the word is taken away again with the key for it."""
     KEY = {k: (40 + 71 * i, 1170) for i, k in enumerate('qwertyuiop')} | {k: (75 + 71 * i, 1265) for i, k in enumerate('asdfghjkl')} | {k: (146 + 71 * i, 1362) for i, k in enumerate('zxcvbnm')} | {'<': (661, 1362)}
