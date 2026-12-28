@@ -77,6 +77,8 @@ What holds for the four words themselves is in `EDGES-FOURWORDS.md`; here is wha
 | Case | What happened before, or what holds | Closed by |
 |---|---|---|
 | "Join" on the page of the call | the list of chats, then the page of games, then the table coming in; now the table is there from the first picture on, and back leads to the page of games as before | `JoinTest.fromTheCallOverTheListOfChats`; `JoinTest.fromTheCallOverAChat` |
+| A second game in the same call after both left the first table | the call kept the first table: its page offered only the way back to a table that was gone, and the ask of the other person could be passed over; now the call forgets a table that is left for good | `CallTest.anotherGameInTheSameCall` |
+| "Contact is coming" on one's own picture when the game has begun | not said any more: they are there | `CallTest.theAskIsSeenEverywhereAndAnswered` |
 | From the call to its table on a slow phone | the page of the call was closed at once, and an empty sheet, then black, stood there until the table was drawn; now the call stays in sight until the table covers it | `SmallWindowTest.theCallStaysInSightUntilTheTableCoversIt` |
 | "Join" on the line of the call over another page, and in the notification | the page of the call opened once more on the way; the app now sits down itself and goes straight to the table | `JoinTest.fromTheLineOfTheCall`; `JoinTest.fromTheNotification` |
 | "Join" with the app not running | the first picture was the page of games; now it is the table | `JoinTest.withTheAppNotRunning` |

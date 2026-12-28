@@ -532,15 +532,15 @@ private fun Talking(c: Call, filmed: Boolean, onCamera: (Boolean) -> Unit, onSha
 /** What the line at the top says when somebody asks to a table. */
 internal fun tableWords(t: TableAsk) = "${t.by} wants to play ${app.relay.ui.gameName(t.kind)}"
 
-/** What the one who set a table hears back: who comes and who said not now. */
-internal fun answerWords(c: Call): String? {
+/** What the one who set a table hears back: who comes (not once the game has [begun]: then they are there) and who said not now. */
+internal fun answerWords(c: Call, begun: Boolean = false): String? {
     if (!c.answered || c.table?.mine != true || c.answers.isEmpty()) return null
     fun named(yes: Boolean) = c.answers.filterValues { it == yes }.keys.map { id -> c.seats.find { it.who == id }?.name ?: "Somebody" }
     val come = named(true); val not = named(false)
     return listOfNotNull(
-        come.takeIf { it.isNotEmpty() }?.let { "${it.joinToString(", ")} ${if (it.size == 1) "is" else "are"} coming" },
+        come.takeIf { it.isNotEmpty() && !begun }?.let { "${it.joinToString(", ")} ${if (it.size == 1) "is" else "are"} coming" },
         not.takeIf { it.isNotEmpty() }?.let { "${it.joinToString(", ")}: not now" },
-    ).joinToString(" · ")
+    ).joinToString(" · ").ifEmpty { null }
 }
 
 /** Somebody in the call has set a game table: one touch sits down at it, and the call goes on there. */

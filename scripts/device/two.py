@@ -1,6 +1,6 @@
 """Two people on two phones: two emulators on one computer, the same app on both, each with its own person before the camera.
 STEPS="two:call,table,play,states,end" python3 two.py; two:spare,call,weak,wifi for "Video only on Wi-Fi" and a weak line. On one phone Android holds one of two calls, so only this shows a call as it is."""
-import os, sys, threading, time, traceback
+import os, re, sys, threading, time, traceback
 import emu, e2e
 from emu import sh, see, tap, shot, words, find, back, nodes
 from PIL import Image
@@ -187,7 +187,7 @@ def _began(kind, join, seconds=20):
     tap(kind, exact=True); time.sleep(5); pair(f'begin-{kind}-1-asked'); print('   the host sees:', words()[:24], flush=True)
     seen = ' | '.join(words()); assert any(x in seen for x in ('game begins', 'asked to this table', 'Waiting for')), f'the host is not told what is waited for: {seen}'
     on(2); spot = join(kind); f1, f2 = _film(1, f'begin-{kind}-1', seconds), _film(2, f'begin-{kind}-2', seconds); time.sleep(2)
-    on(2); joined = time.time(); sh(f'input tap {spot[0]} {spot[1]}'); a, b = f1(), f2(); _sheets(f'begin-{kind}', a, b, joined)
+    on(2); sh('logcat -G 8M; logcat -b all -c', ok=False); joined = time.time(); sh(f'input tap {spot[0]} {spot[1]}'); a, b = f1(), f2(); on(2); _log(f'begin-{kind}'); _sheets(f'begin-{kind}', a, b, joined)
     faces(f'{kind}, after the opening'); pair(f'begin-{kind}-2-free')
     for n in (1, 2): on(n); w = ' | '.join(words()); print('   phone', n, w[:500], flush=True); assert 'begins when' not in w and 'Join' not in w.split(' | '), f'phone {n}: the game did not begin'
 def _calling():
@@ -195,13 +195,24 @@ def _calling():
     return '.calls.CallActivity' in sh("dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity'", ok=False)
 def _middle(t):
     b = see(t, 40, True)[3]; return (b[0] + b[2]) // 2, (b[1] + b[3]) // 2
+def _left(kind):
+    """Both leave the table of the game that is over for this step: the page of the call comes back, and the next game can be made there."""
+    for n in (1, 2):
+        on(n); e2e.front(A); time.sleep(n * 2); tap('More', exact=True); time.sleep(1); what = next(x for x in ('Resign', 'Leave table', 'Remove game') if find(x, exact=True)); tap(what, exact=True); time.sleep(1)
+        if what != 'Remove game': tap(what.split()[0], exact=True)
+        time.sleep(4); print('   phone', n, 'left', kind, 'by', what, '; the call in front:', _calling(), flush=True)
+    pair(f'begin-{kind}-3-left')
+def _log(name):
+    """What Android said about the windows on the way to the table: when the page was started, drawn, and shown."""
+    said = [x[:260] for x in sh('logcat -d -b all -v time', ok=False).splitlines() if re.search(r'SurfaceSyncGroup|Displayed|Davey|Skipped|wm_\w+.*relay|START u0.*relay', x)]
+    open(f'{emu.OUT}LOG-{name}.txt', 'w', encoding='utf-8').write('\n'.join(said)); print('   shown before it was drawn:', [x[6:18] + x[-110:] for x in said if 'transaction ready' in x], flush=True)
 def begin():
     """Three games in one video call, each begun together, and joined in three ways: on the page of the call, on the line of the call over the chats, in the notification."""
     _began('Homeward', lambda kind: _middle('Join'))
     def line(kind): e2e.home(A); return _middle('Join')
-    on(2); e2e.home(A); on(1); back(); time.sleep(1.5); _began('Rosewood', line)
+    _left('Homeward'); on(2); e2e.home(A); on(1); _began('Rosewood', line)
     def note(kind): time.sleep(1); sh('cmd statusbar expand-notifications'); time.sleep(2); return _middle('Join')
-    on(2); e2e.home(A); sh('input keyevent 3'); on(1); back(); time.sleep(1.5); _began('Shades', note)
+    _left('Rosewood'); on(2); e2e.home(A); sh('input keyevent 3'); on(1); _began('Shades', note)
 def play():
     for i in range(6):
         for n in (1, 2):

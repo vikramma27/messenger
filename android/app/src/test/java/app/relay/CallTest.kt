@@ -1339,6 +1339,7 @@ class CallTest {
         a.calls.sitAt(again); b.sit(again)
         wait("coming") { a.call!!.answers.values.singleOrNull() == true && asks.last() == "-" }
         assertEquals("Guest is coming", answerWords(a.call!!))
+        assertNull("once the game has begun they are there", answerWords(a.call!!, begun = true))
         // it is news, not a sign for the whole game: the line goes back to the call's time
         wait("said for a moment") { answerWords(a.call!!) == null }
         assertTrue("the answer itself is kept", a.call!!.answers.values.single())

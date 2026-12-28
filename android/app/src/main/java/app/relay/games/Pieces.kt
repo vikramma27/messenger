@@ -91,11 +91,13 @@ fun Table.myTurn(): Boolean = status == "playing" && you >= 0 && game?.int("turn
 @Composable
 fun seatNames(t: Table): List<String> {
     val engine = LocalActs.current.engine
+    val graph = LocalActs.current.graph
     val seats = t.seats.orEmpty()
-    fun plain(i: Int) = when { i == t.you -> "You"; seats[i].bot -> "Computer ${i + 1}"; else -> "Player ${i + 1}" }
+    fun heard(i: Int) = graph.tables.named[seats[i].account] ?: graph.calls.now.value?.seats?.find { it.who == seats[i].account }?.name // known from another page, or from the call
+    fun plain(i: Int) = when { i == t.you -> "You"; seats[i].bot -> "Computer ${i + 1}"; else -> heard(i) ?: "Player ${i + 1}" }
     val known by produceState(emptyList<String>(), seats.map { it.account }, t.you) {
         value = engine.tx {
-            seats.indices.map { i -> contact(seats[i].account)?.shown?.takeIf { i != t.you && !seats[i].bot && it != "Unknown contact" } ?: plain(i) }
+            seats.indices.map { i -> contact(seats[i].account)?.shown?.takeIf { i != t.you && !seats[i].bot && it != "Unknown contact" }?.also { graph.tables.named[seats[i].account] = it } ?: plain(i) }
         }
     }
     return seats.indices.map { known.getOrNull(it) ?: plain(it) }

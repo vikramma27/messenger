@@ -994,6 +994,14 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         scope.launch { send(c, if (t.from.isEmpty()) c.others.map { it.who } else listOf(t.from), signal(c, "table-no", sdp = t.room)) }
     }
 
+    /** This person has left the table [room] for good: no line and no button of the call leads there any more, and the next ask, mine or another's, finds its place free. */
+    fun tableLeft(room: String) {
+        val c = now.value?.takeIf { it.table?.room == room } ?: return
+        val back = c.table?.mine == true && c.answers.values.none { it } // nobody came: the others are not asked any more
+        asked(c, null); c.answers = emptyMap(); c.sat = null
+        if (back && c.stage != Stage.OVER) scope.launch { send(c, c.others.map { it.who }, signal(c, "table-gone", sdp = room)) }
+    }
+
     /** The ask to a table comes, goes, or is answered: the line at the top and the notification follow. */
     private fun asked(c: Call, t: TableAsk?) { c.table = t; outside.asked(c, t?.takeIf { !it.mine && c.atTable != it.room && c.sat != it.room }) }
 

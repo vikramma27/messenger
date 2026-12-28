@@ -286,6 +286,9 @@ class Tables(private val graph: Graph) {
     fun cameBack(id: String) = id in shownGames
     fun showed(id: String, playing: Boolean) { if (playing) shownGames += id else shownGames -= id }
 
+    /** The names seen last, by account: a page that has just come shows them at once, not "Player 2" until the contacts are read. */
+    val named = java.util.concurrent.ConcurrentHashMap<String, String>()
+
     suspend fun twist(id: String, on: Boolean) { ask { net().setRoom(id, on) } }
     /** The host chooses for Hushword with several players: four words one after the other, or one. */
     suspend fun four(id: String, on: Boolean) { ask { net().setFour(id, on) } }
@@ -310,6 +313,7 @@ class Tables(private val graph: Graph) {
         all.update { it - id }
         forget(id)
         graph.notifier.left(id)
+        graph.calls.tableLeft(id)
     }
 
     /** A new table with the timer this person chose last ([clock] when given). */

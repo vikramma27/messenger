@@ -446,7 +446,7 @@ private fun Tile(c: Call, s: Seat?, me: Me, card: RoomCard?, controls: Boolean, 
                     if (s?.muted == true || (s == null && c.muted)) Glyph(R.drawable.ic_mic_off, size = 13.dp, tint = ink, label = null)
                 }
                 val note = card?.let { if (counted != null) it.note.removePrefix(counted.words).removePrefix(" \u00b7 ") else it.note }.orEmpty().let { if (tight || tileW < 104.dp) it.substringBefore(" \u00b7 ") else it }.ifEmpty { if (card == null && s != null) "In the call" else "" }
-                val told = answerWords(c).takeIf { controls && !timed }
+                val told = answerWords(c, card?.waiting == false).takeIf { controls && !timed }
                 if (slim || tight && note.isEmpty()) Since(c, "", ink.copy(alpha = 0.85f))
                 else if (told != null) Say(told, Type.meta, color = ink.copy(alpha = 0.85f), lines = 1)
                 else if (note.isNotEmpty() && tileH >= 88.dp) Whole(note + if (more > 0) " \u00b7 $more more" else "", Type.meta, color = ink.copy(alpha = 0.85f), least = 0.7f)
@@ -520,7 +520,7 @@ private fun androidx.compose.foundation.layout.BoxScope.LowPlate(
     val bar = !controls && across < 84.dp // on the narrowest pictures the plate is a bar across the whole foot: only so a longer name is whole
     val seat = card?.seat ?: -1; val ink = if (active) Color.White else p.text; val ground = if (active) color else p.surface.copy(alpha = 0.92f)
     val muted = s?.muted == true || s == null && c.muted
-    val text = answerWords(c).takeIf { controls && !timed } ?: called
+    val text = answerWords(c, card?.waiting == false).takeIf { controls && !timed } ?: called
     val name = Type.labelSmall.forText(text)
     val scale = remember(here, high, text) {
         listOf(here.fontScale, 1.8f, 1.6f, 1.45f, 1.3f, 1.15f, 1f, 0.92f).filter { it <= here.fontScale }.firstOrNull { ruler.measure(text, name, softWrap = false, maxLines = 1, density = Density(here.density, it)).size.height <= with(here) { (high - 2.dp).toPx() } } ?: 0.85f
