@@ -5,10 +5,8 @@ import android.content.Intent
 import android.net.Uri
 import android.view.WindowManager
 import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onLast
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
@@ -186,7 +184,8 @@ class AssistantLockTest {
     // ---- pictures
 
     private fun looks(name: String, theme: Int) {
-        rule.work { e.save { it.copy(theme = theme) } }; page(); rule.see("Lock the assistant?"); rule.onAllNodes(hasText("Lock the assistant?")).onLast().performScrollTo(); rule.shot("assistant-lock/offer-$name"); assertEquals(emptyList<String>(), rule.stumbles()); assertEquals(emptyList<String>(), rule.crooked())
+        rule.work { e.save { it.copy(theme = theme) } }; page(); rule.see("Lock the assistant?"); rule.shot("assistant-lock/offer-$name")
+        if (!name.startsWith("small")) for (w in listOf("Lock it", "Not now")) assertTrue("$w is whole without scrolling", rule.whole(w)); assertEquals(emptyList<String>(), rule.stumbles()); assertEquals(emptyList<String>(), rule.crooked())
         locked(); rule.runOnUiThread { lock.shut(); }; asks(); rule.shot("assistant-lock/code-$name"); rule.runOnUiThread { rule.activity.asking.value = null }
         rule.see("Locked"); rule.shot("assistant-lock/shut-$name"); assertEquals(emptyList<String>(), rule.stumbles()); assertEquals(emptyList<String>(), rule.crooked())
         rule.runOnUiThread { nav.go(Page.Settings("assistant")) }; rule.see("Lock the assistant"); rule.shot("assistant-lock/settings-$name"); assertEquals(emptyList<String>(), rule.crooked())

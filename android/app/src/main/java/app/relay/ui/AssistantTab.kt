@@ -244,13 +244,13 @@ internal fun AssistantRoom() {
                 // The spun thread comes down from the spindle to the first answer, behind whatever stands here.
                 Column(Modifier.fillMaxWidth().drawBehind { if (talking) spun(SPUN.toPx(), -16.dp.toPx(), size.height + 1.dp.toPx(), dyes) }, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (!beside) about(Modifier.outBy(16.dp).padding(start = 16.dp + if (talking) BESIDE else 0.dp)) // up to the edge of the page: a long name has the room
+                    if (turns.isEmpty()) OfferLock(s) // once, where it is seen without looking for it
                     if (turns.isEmpty()) { // what it can do comes before what it is made of
                         Column(verticalArrangement = Arrangement.spacedBy(if (short) 4.dp else 10.dp)) { // all four in sight, on the smallest phone too
                             Pair2({ Quick("Sum up a chat", R.drawable.ic_summarize, 0, it, short) { if (scope != null) send(Task.SUM, "", scope) else pick = Task.SUM } }, { Quick("Translate a text", R.drawable.ic_translate, 4, it, short) { task = Task.TRANSLATE } })
                             Pair2({ Quick("Rewrite my text", R.drawable.ic_edit_note, 6, it, short) { task = Task.REWRITE } }, { Quick("Draft a reply", R.drawable.ic_reply, 2, it, short) { if (scope != null) send(Task.REPLY, "", scope) else pick = Task.REPLY } })
                         }
                     }
-                    if (turns.isEmpty()) OfferLock(s)
                     MindCard(mind) { nav.go(Page.Settings("assistant")) }
                 }
             }
