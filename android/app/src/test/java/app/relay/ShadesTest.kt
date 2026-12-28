@@ -234,6 +234,7 @@ class ShadesTest {
         assertEquals(listOf("""{"type":"play","card":12,"last":false}"""), sent)
     }
 
+    @Config(qualifiers = "w412dp-h892dp-xhdpi")
     @Test fun aTouchOnThePileDrawsInstead() {
         rule.setContent { Stage(true) }
         show(scenes().toMap().getValue("turn")); sent.clear()
@@ -261,12 +262,23 @@ class ShadesTest {
         assertEquals(listOf("""{"type":"catch","seat":1}"""), sent)
     }
 
+    /** Who knows a card of mine is said anew when only that has changed: the hand, the pile and the turn are as they were. */
+    @Test fun whoKnowsMyCardsIsSaidAnew() {
+        rule.setContent { Stage(true) }
+        fun known(rev: Long, by: String) = scenes().toMap().getValue("theirs").let { it.copy(id = "known", rev = rev, events = emptyList(), game = JsonObject(it.game!! + ("seenBy" to json(by)))) }
+        show(known(1, "{}")); assertTrue(words().none { "known to" in it })
+        shown = known(2, """{"31":[1]}""") to false; rule.waitForIdle()
+        assertTrue("${words()}", words().any { it == "Yellow 3, known to Contact" })
+        shown = known(3, """{"31":[1,2],"47":[2]}""") to false; rule.waitForIdle()
+        assertTrue("${words()}", words().any { it == "Yellow 3, known to Contact and Guest" } && words().any { it.startsWith("Yellow Reverse, known to Guest") })
+    }
+
     /** Nobody waits for an effect: while the four cards still fly, the next touch counts. */
     @Test fun aTouchCountsWhileAnEffectStillEnds() {
         Global.putFloat(ApplicationProvider.getApplicationContext<android.app.Application>().contentResolver, Global.ANIMATOR_DURATION_SCALE, 1f)
         rule.mainClock.autoAdvance = false
         rule.setContent { Stage(false) }
-        shown = table(20, listOf(3, 47), 9, seats(2, 4, 5), turn = 1, id = "run") to false
+        shown = table(20, listOf(3, 47), 9, seats(2, 4, 5), turn = 1, id = "run") to false; rule.waitForIdle()
         rule.mainClock.advanceTimeBy(5000); rule.waitForIdle()
         shown = table(21, listOf(3, 47), 104, seats(2, 4, 9), plays(3), listOf(ev("play", 1, """{"card":${card(104)},"suit":"neelam"}"""), ev("penalty", 2, """{"count":4,"reason":"any4"}""")), suit = "neelam", id = "run") to false
         rule.mainClock.advanceTimeBy(300); rule.waitForIdle(); sent.clear()
@@ -339,14 +351,14 @@ class ShadesTest {
             "offer" to { r, id -> table(r, hand + 12, 5, seats(4, 4, 5), plays(12), listOf(ev("draw", 0, """{"count":1,"auto":"none"}""")), soon = "keep", drawn = 12, settles = 5660, id = id) },
         )
         for ((name, make) in acts) {
-            shown = null; rule.mainClock.advanceTimeBy(100); rule.waitForIdle()
-            shown = table(50, hand, 5, seats(3, 4, 5), turn = 1, id = name) to false
+            shown = null; rule.waitForIdle(); rule.mainClock.advanceTimeBy(100); rule.waitForIdle()
+            shown = table(50, hand, 5, seats(3, 4, 5), turn = 1, id = name) to false; rule.waitForIdle()
             rule.mainClock.advanceTimeBy(4000); rule.waitForIdle()
             shown = make(51, name) to false; rule.waitForIdle()
             var at = 0L
             for (ms in listOf(250L, 640L, 900L, 1300L, 1900L)) { rule.mainClock.advanceTimeBy(ms - at); at = ms; rule.waitForIdle(); shot("act-$name-$ms") }
         }
-        shown = null; rule.mainClock.advanceTimeBy(100); rule.waitForIdle()
+        shown = null; rule.waitForIdle(); rule.mainClock.advanceTimeBy(100); rule.waitForIdle()
         shown = table(60, listOf(3, 12, 31, 47, 60, 80, 101), 9, seats(7, 7, 7), plays(3) + draw, discard = 1, id = "deal") to true; rule.waitForIdle()
         var at = 0L
         for (ms in listOf(2100L, 2700L, 3400L, 4200L)) { rule.mainClock.advanceTimeBy(ms - at); at = ms; rule.waitForIdle(); shot("act-deal-$ms") }

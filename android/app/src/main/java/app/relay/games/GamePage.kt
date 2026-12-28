@@ -306,7 +306,7 @@ fun GamePage(room: String, secret: String) {
                         "carrom" -> Rosewood(t, names, busy, ::send, header, hints)
                         "pairs" -> Twofold(t, names, busy, ::send, header, hints, ownBest(t)) { runCatching { tables.load(room) } }
                         "boxes" -> Hemline(t, names, busy, ::send, header, hints)
-                        else -> Shades(t, names, busy, ::send, header, first = !shadesKnown) { acts.run { engine.save { it.copy(shadesKnown = true) } } }
+                        else -> Shades(t, names, busy, { send(it) }, header, first = !shadesKnown) { acts.run { engine.save { it.copy(shadesKnown = true) } } }
                     }
                     // The app plays for me, or the whole table rests: the board stays where it is under a quiet veil that says how to go on.
                     val mineAuto = t.seats?.getOrNull(t.you)?.auto == true

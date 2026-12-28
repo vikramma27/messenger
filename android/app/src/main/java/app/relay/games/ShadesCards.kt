@@ -177,8 +177,8 @@ private class Face(val card: PlayCard, val dye: CardDye, scope: CacheDrawScope, 
     val small = with(scope) { w < 44.dp.toPx() }
     val word = wordOn(card)
     val number = card.kind == "num"
-    val large = w * when { card.kind == "any4" -> if (small) 0.60f else 0.44f; number -> if (small) 1.12f else 0.98f; else -> if (small) 0.84f else 0.74f }
-    val little = w * if (number) 0.31f else 0.25f
+    val large = w * when { card.kind == "any4" -> if (small) 0.50f else 0.38f; number -> if (small) 1.08f else 0.82f; else -> if (small) 0.70f else 0.60f }
+    val little = w * if (number) 0.31f else 0.185f
     private val texts: Pair<TextLayoutResult, TextLayoutResult>? = if (word.isEmpty()) null else with(scope) {
         fun of(em: Float) = measure.measure(word, type.copy(fontSize = em.toSp(), lineHeight = (em * 1.2f).toSp(), letterSpacing = 0.sp), softWrap = false, maxLines = 1, density = this)
         of(large) to of(little)
@@ -191,7 +191,7 @@ private class Face(val card: PlayCard, val dye: CardDye, scope: CacheDrawScope, 
     private fun DrawScope.write(t: TextLayoutResult, em: Float, at: Offset) = drawText(t, ink, Offset(at.x - t.size.width / 2f, at.y + em * 0.32f - t.firstBaseline))
 
     private fun DrawScope.corner() {
-        val at = Offset(w * 0.175f, w * 0.2f)
+        val at = Offset(w * if (texts != null && !number) 0.205f else 0.175f, w * 0.2f)
         if (texts != null) write(texts.second, little, at) else sign(card.kind, at, w * 0.2f, ink, ground, dye)
         if (number && (card.value == 6 || card.value == 9)) drawLine(ink, at + Offset(-w * 0.055f, w * 0.135f), at + Offset(w * 0.055f, w * 0.135f), w * 0.02f, StrokeCap.Round)
         if (suit >= 0) suitShape(suit, Offset(at.x, w * 0.415f), w * 0.052f, ink)

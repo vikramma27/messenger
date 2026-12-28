@@ -153,6 +153,7 @@ private const val GLASS = 200L
 private const val TURN_OVER = 300L
 
 private class ShadesPlan(t: Table, before: Table? = null) {
+    val rev = t.rev
     val flights = ArrayList<Flight>()
     val beats = ArrayList<Beat>()
     val stamps = ArrayList<StampAt>()
@@ -281,7 +282,8 @@ private class ShadesPlan(t: Table, before: Table? = null) {
             val cards = 7 * order.size
             val gap = (1100L / cards).coerceIn(26L, 70L)
             val start = OPENING_HOLD + 620L
-            for (k in 0 until cards) flights += Flight(Fly.DEAL, -2, order[k % order.size], start + k * gap, 320, null, 0f, 24f)
+            val own = cardsOf(g, "hand")
+            for (k in 0 until cards) order[k % order.size].let { to -> flights += Flight(Fly.DEAL, -2, to, start + k * gap, 320, if (to == me) own.getOrNull(k / order.size) else null, 0f, 24f) }
             for (k in 0 until cards step 3) beats += Beat(start + k * gap + 280, R.raw.pluck, 2.2f, 0.18f)
             beats += Beat(OPENING_HOLD + 240, R.raw.bead, 0.8f, 0.45f)
             val end = start + cards * gap + 320
@@ -443,7 +445,7 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
         a != null && a.target >= 0 -> "Which card do you give ${within(nameAt(names, a.target))}? Tap it in your hand."
         a != null -> when (a.kind) { "xray" -> "Whose hand do you look into? Tap their seat."; "gift" -> "Who gets your gift? Tap their seat."; else -> "Whose hand do you take? Tap their seat." }
         turn < 0 -> "Game over"
-        offered != null -> "${offered.name} fits. Touch it to play it, or keep it."
+        offered != null -> "${offered.name} fits. Touch it to play it."
         nothing -> listOfNotNull(told(act, names, me), "Nothing fits: a card comes.").joinToString(" ")
         else -> listOfNotNull(told(act, names, me), turnWords(names, turn) + ".").joinToString(" ")
     }
@@ -569,7 +571,7 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
                     val step = if (beside || signed) mini * 0.55f else minOf(mini * 0.875f, (seatW - mini * 1.25f) / 2f)
                     val under = when { low -> 0f; chip != null -> 3f + wordHigh; laid.isNotEmpty() && !beside -> 3f + mini * 1.875f; else -> 0f } // on the free cloth below the name
                     val stands = Modifier.offset((at.x - wide / 2).dp, (at.y - high / 2).dp).size(wide.dp, (high + under).dp).graphicsLayer { alpha = if (away) 0.5f else 1f }
-                            .then(if (s == restTurn && !low) Modifier.clip(Shape.m).background(on.copy(alpha = 0.13f)).border(2.dp, on.copy(alpha = 0.85f), Shape.m) else Modifier) // whose turn it is, seen from afar
+                            .then(if (s == restTurn && !low) Modifier.padding(horizontal = (wide / 2 - minOf(wide / 2, at.x - 34f, W - 34f - at.x)).coerceAtLeast(0f).dp).drawBehind { drawRoundRect(on.copy(alpha = 0.13f), cornerRadius = CornerRadius(14.dp.toPx())); drawRoundRect(on.copy(alpha = 0.85f), cornerRadius = CornerRadius(14.dp.toPx()), style = Stroke(2.dp.toPx())) } else Modifier) // whose turn it is, seen from afar
                             .then(
                                 if (target) Modifier.clip(Shape.m).background(on.copy(alpha = 0.16f)).border(2.dp, on, Shape.m).clickable(role = Role.Button, onClickLabel = "Choose") { chooseSeat(s) }
                                 else if (catchMe && !busy) Modifier.clickable(role = Role.Button, onClickLabel = "Catch") { send(action("catch") { put("seat", s) }) }
@@ -646,7 +648,6 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
                     val from = if (f.from == me && f.kind == Fly.PLAY && launch.value.isSpecified) launch.value else place(f.from)
                     val to = place(f.to)
                     val faceUp = f.card != null
-                    val mine = (f.to == me || f.to == OFFERED) && f.kind != Fly.GATHER
                     val small = 0.32f
                     val handScale = cwH / cardW
                     Box(Modifier.offset { IntOffset(with(density) { (from.x - cardW / 2).dp.roundToPx() }, with(density) { (from.y - cardW * 0.75f).dp.roundToPx() }) }.clearAndSetSemantics { }.graphicsLayer {
@@ -661,15 +662,14 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
                         val s1 = if (f.to >= 0 && f.to != me) small else if (f.to == me) handScale else if (f.to == OFFERED) offerW / cardW else 1f
                         val lift = 1f + 0.12f * sin(PI.toFloat() * x) // nearer the lamp half way: bigger
                         val sc = (s0 + (s1 - s0) * e) * lift
-                        scaleX = sc * (if ((faceUp || mine) && f.kind != Fly.KEEP && !(f.kind == Fly.PLAY && f.from == me)) abs(cos(PI.toFloat() * minOf(1f, x * 1.3f))).coerceAtLeast(0.02f) else 1f); scaleY = sc
+                        scaleX = sc * (if (faceUp && f.kind != Fly.KEEP && !(f.kind == Fly.PLAY && f.from == me)) abs(cos(PI.toFloat() * minOf(1f, x * 1.3f))).coerceAtLeast(0.02f) else 1f); scaleY = sc
                         shadowElevation = (4f + 10f * sin(PI.toFloat() * x)).dp.toPx(); shape = CARD_EDGE; clip = false
                     }) {
                         val face = f.card
                         // What I play and what I keep has shown its face all along; every other card turns over on its way.
                         val turnAt = if (f.kind == Fly.KEEP || f.kind == Fly.PLAY && f.from == me) -1f else 0.5f / 1.3f
-                        CardBack(cardW.dp, Modifier.graphicsLayer { val ms = reel.ms; val x = if (ms == REST) 1f else span(ms, f.at, f.at + f.ms); alpha = if ((face != null || mine) && x > turnAt) 0f else 1f }, tied = f.kind == Fly.GIFT)
+                        CardBack(cardW.dp, Modifier.graphicsLayer { val ms = reel.ms; val x = if (ms == REST) 1f else span(ms, f.at, f.at + f.ms); alpha = if (face != null && x > turnAt) 0f else 1f }, tied = f.kind == Fly.GIFT)
                         if (face != null) CardFace(face, cardW.dp, Modifier.graphicsLayer { val ms = reel.ms; val x = if (ms == REST) 1f else span(ms, f.at, f.at + f.ms); alpha = if (x > turnAt) 1f else 0f })
-                        else if (mine) Box(Modifier.size(cardW.dp, (cardW * 1.5f).dp).clip(CARD_EDGE).background(dye.edge).graphicsLayer { val ms = reel.ms; val x = if (ms == REST) 1f else span(ms, f.at, f.at + f.ms); alpha = if (x > turnAt) 1f else 0f })
                     }
                 }
                 val colours: @Composable (Int) -> Unit = { wild ->
@@ -822,7 +822,7 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
                         }
                     }
                     // On a patch of the cloth that hangs on the ring of the colour: the ring ends at it on both sides and does not run through the words.
-                    val patchY = minOf(playedAt.y + cardW * 1.02f - (wordHigh + 2f) / 2f, tH - 12f - wordHigh - 2f).coerceAtLeast(playedAt.y + cardW * 0.78f - 1f)
+                    val patchY = minOf(playedAt.y + cardW * 1.0f + 5f, tH - 12f - wordHigh - 2f).coerceAtLeast(playedAt.y + cardW * 0.78f - 1f)
                     if (told) Box(Modifier.offset((playedAt.x - 90f).dp, patchY.dp).width(180.dp), Alignment.Center) {
                         Row(Modifier.clip(Shape.full).background(cloth).padding(start = 2.dp, end = 10.dp, top = 1.dp, bottom = 1.dp), verticalAlignment = Alignment.CenterVertically) {
                             if (suit >= 0) SuitMark(suit, 18.dp)
@@ -872,7 +872,7 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
 
                 // My hand, fanned at my edge.
                 if (me >= 0) Hand(
-                    if (offered == null) hand else hand.filter { it.id != offered.id }, nothing, if (mineNow && !busy) plays.keys else emptySet(), aim?.takeIf { it.target >= 0 }?.gives?.toSet(), drawn, mineNow, sent, ::knownBy, names,
+                    if (offered == null) hand else hand.filter { it.id != offered.id }, nothing, if (mineNow && !busy) plays.keys else emptySet(), aim?.takeIf { it.target >= 0 }?.gives?.toSet(), drawn, mineNow, sent, { knownBy(it) }, names,
                     reel, plan, me, W, tH, handH, cwH, launch, still,
                 ) { use(it) }
 
@@ -929,7 +929,7 @@ private fun Foot(status: String, back: (() -> Unit)?, last: (() -> Unit)?, armed
     val c = Ui.c
     Box(Modifier.weight(1f).fillMaxHeight(), Alignment.Center) {
         StatusLine(status)
-        if (back == null && (last != null || catch != null)) Row(Modifier.fillMaxSize().padding(horizontal = CLOCK_SIDE * LocalDensity.current.fontScale.coerceIn(1f, 1.5f)).background(c.bg), Arrangement.spacedBy(8.dp)) {
+        if (back == null && (last != null || catch != null)) Row(Modifier.fillMaxSize().padding(horizontal = CLOCK_SIDE * LocalDensity.current.fontScale.coerceIn(1f, 1.5f)).clip(Shape.m).background(c.bg), Arrangement.spacedBy(8.dp)) {
             if (catch != null) BigKey(catch.first, c.warn, c.onInk, null, Modifier.weight(1f), catch.second)
             if (last != null) BigKey("Last card!", if (armed) c.success else c.ink, if (armed) c.onSuccess else c.onInk, if (armed) "Called" else "Not called yet", Modifier.weight(1f), last)
         }
@@ -1068,7 +1068,7 @@ private fun Hand(
     val geo by rememberUpdatedState(floatArrayOf(left0, step, cw))
     val useNow by rememberUpdatedState(use)
     fun pick(x: Float): Int { var k = -1; for (i in now.indices) { val l = geo[0] + geo[1] * i; if (x >= l && x <= l + geo[2]) k = i }; return k }
-    val arrivals = plan.flights.filter { it.to == me && it.kind in ARRIVE }.sortedBy { it.at + it.ms }
+    val planNow by rememberUpdatedState(plan)
     val handColor = c.cards.onTable
     // Nothing fits: the hand shakes its head, and a card comes. In the calm way the words alone say it.
     val shake = remember { Animatable(0f) }
@@ -1119,11 +1119,13 @@ private fun Hand(
             val goal = when { card.id == sent -> 2.4f; i == pressed -> 2f; canUse -> 1f; else -> 0f }
             LaunchedEffect(goal) { stand.animateTo(goal, Motion.snappy(still)) }
             val k = fresh.indexOf(card.id)
-            val come = remember(card.id) { Animatable(if (k >= 0 && !still) 0f else 1f) }
+            val comes = remember(card.id) { if (k >= 0 && !still) fresh.size - k else 0 } // counted from the last: which of the cards that fly to me now this is
+            val come = remember(card.id) { Animatable(if (comes > 0) 0f else 1f) }
             LaunchedEffect(card.id) {
                 if (come.value >= 1f) return@LaunchedEffect
-                val land = arrivals.getOrNull(arrivals.size - fresh.size + k)?.let { it.at + it.ms }
-                if (land != null) snapshotFlow { reel.ms }.first { it == REST || it >= land }
+                snapshotFlow { Triple(reel.current && reel.act.rev == planNow.rev, planNow, reel.ms) }.first { (there, p, ms) ->
+                    there && (ms == REST || ms >= p.flights.filter { it.to == me && it.kind in ARRIVE }.map { it.at + it.ms }.sorted().let { it.getOrElse(it.size - comes) { 0L } })
+                }
                 come.animateTo(1f, tween(220))
             }
             val seen = knownBy(card.id)
@@ -1134,7 +1136,7 @@ private fun Hand(
                     .graphicsLayer {
                         val ms = reel.ms
                         val dealt = if (ms != REST && plan.dealing) plan.flights.count { it.to == me && it.kind == Fly.DEAL && ms >= it.at + it.ms } else Int.MAX_VALUE
-                        alpha = (if (i < dealt) 1f else 0f) * (if (k >= 0 && come.value <= 0f) 0f else 1f)
+                        alpha = (if (i < dealt) 1f else 0f) * (if (comes > 0 && come.value <= 0f) 0f else 1f)
                         translationY = -stand.value * 9.dp.toPx() + bend * bend * 8.dp.toPx() + (1 - come.value) * 14.dp.toPx()
                         rotationZ = bend * 7f
                         scaleX = 1f + 0.05f * (stand.value - 1f).coerceIn(0f, 1f); scaleY = scaleX
