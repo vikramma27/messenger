@@ -181,8 +181,8 @@ private fun WalkViews(p: WalkPlan, first: Long?) {
 
 /** Day, week, month, year. With large letters the words stay whole: the row can be pushed then. */
 @Composable
-internal fun SpanPick(at: Int, modifier: Modifier = Modifier, onPick: (Int) -> Unit) = if ((LocalLetters.current ?: 1f) <= 1.25f) Segment(Span.entries.map { it.word }, at, modifier.padding(horizontal = 16.dp), onPick)
-    else Row(modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) { Span.entries.forEachIndexed { i, s -> Chip(s.word, on = i == at) { onPick(i) } } }
+internal fun SpanPick(at: Int, /** Inside its margins. */ tied: Modifier = Modifier, onPick: (Int) -> Unit) = if ((LocalLetters.current ?: 1f) <= 1.25f) Segment(Span.entries.map { it.word }, at, Modifier.padding(horizontal = 16.dp).then(tied), onPick)
+    else Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) { Span.entries.forEachIndexed { i, s -> Chip(s.word, on = i == at) { onPick(i) } } }
 
 /** The five parts of a day, in one row that can be pushed. */
 @Composable
