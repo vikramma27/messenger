@@ -300,6 +300,8 @@ class Assistant(
 
     private val known = object : LinkedHashMap<String, List<String>>(16, 0.75f, true) { override fun removeEldestEntry(x: MutableMap.MutableEntry<String, List<String>>) = size > 30 }
 
+    fun forgetReplies() = known.clear()
+
     /** Up to three short answers to the last message. */
     suspend fun replies(chat: String): List<String> {
         val s: Settings = graph.engine.settings.value
