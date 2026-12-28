@@ -236,7 +236,7 @@ def three():
 def crowd():
     side(); front(A); see('Word 1: ', 20); time.sleep(3); first = choose(A)[1]; write(first[:3]); front(B); time.sleep(1); loom = look()[0]; s = strips(); shot('f-three-typing')
     assert set(s) == {'You', 'Local User', 'Computer 3'}, s; assert turn(loom) == 'Local User' and 'of 10 shared rows left' in loom, loom
-    front(A); write(first); send(); time.sleep(3.5); front(B); time.sleep(1); word = choose(B)[1]; write(word); send(); end = time.time() + 60
+    front(A); write(first); send(); time.sleep(3.5); front(B); time.sleep(1); word = choose(B)[1]; write(word); go(); end = time.time() + 60 # it types at once, and for a few seconds only
     while 'Computer 3 is typing: ' not in (loom := look()[0]): assert time.time() < end, f'nobody sees the computer type: {loom}'
     shot('f-three-computer'); front(A); time.sleep(12); loom = look()[0]; shot('f-three-round'); assert [r[0] for r in rows(loom)][:2] == [first, word] or hand(loom) == 2, loom
 
@@ -261,7 +261,7 @@ def cut_off():
     shot('f-line-back'); assert ok, look()[0]
     # One stops, the other goes on; then the other leaves and it is over.
     tap('Stop looking for the words'); time.sleep(.6); shot('f-stop'); tap('Stop', exact=True); time.sleep(2); see('You have stopped. Contact goes on', 10); shot('f-stopped')
-    front(B); time.sleep(1.5); see('Word 1: ', 10); assert find('Send the guess'); shot('f-other-stopped'); tap('Stop looking for the words'); time.sleep(.6); tap('Stop', exact=True); see('another round', 30); time.sleep(3); shot('f-both-stopped'); assert words().count('Left open') >= 3
+    front(B); time.sleep(1.5); see('Word 1: ', 10); assert find('Send the guess'); shot('f-other-stopped'); tap('Stop looking for the words'); time.sleep(.6); tap('Stop', exact=True); see('another round', 30); time.sleep(3); shot('f-both-stopped'); w = ' | '.join(words()); print(w[:600]); assert 'Best guess: ' in w and ' won' in w, w # in half a screen the four words stand on the small board; [pair] reads them one by one
 
 def one():
     """The host turns four words off: the same table plays today's game, each on their own rows."""
