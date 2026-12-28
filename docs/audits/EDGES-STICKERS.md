@@ -39,3 +39,4 @@ The library of our own (`scripts/stickers`, `ui/Yarnfolk.kt`), the shelf (`ui/Sh
 | A sticker of the library stands still | before: three did; now the maker refuses it | `YarnfolkTest.everyOneIsPaintedWholeAndMoves` |
 | Searched while the shelf stands far down | before: the finds began somewhere in the middle; now the best one is seen first | `ShelfTest.theShelfLooksGood` |
 | A movement ends elsewhere than it began | before: seven jumped when they began anew, and "OUT!" rested with its arm half down; now the maker refuses it | `YarnfolkTest.everyOneIsPaintedWholeAndMoves` |
+| Less movement is chosen while a sticker moves in the chat | before: it ran on; now it goes back to its first picture | visit `stickers:smooth` |

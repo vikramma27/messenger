@@ -15,7 +15,7 @@ def touch(b): sh(f'input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}'); time.s
 def whole():
     """The stickers that lie in the shelf in their full height: those of the chat stand above it."""
     n = nodes(); top = next((x[3][3] for x in n if x[0] == 'Stickers'), 0); end = next((x[3][1] for x in n if x[0] == 'Search stickers'), size()[1])
-    return [x for x in n if x[0].startswith('Sticker: ') and x[3][1] >= top and x[3][3] <= end and (x[3][3] - x[3][1]) > .9 * (x[3][2] - x[3][0])]
+    return [x for x in n if (x[0] + ': ').startswith('Sticker: ') and x[3][1] >= top and x[3][3] <= end and (x[3][3] - x[3][1]) > .9 * (x[3][2] - x[3][0])]
 def sign(name):
     """The sign of a pack in the row below, which is longer than the screen."""
     w, h = size()
@@ -73,17 +73,19 @@ def _frames(name, act):
             if 0 < v('HandleInputStart') < v('SyncQueued') and v('FrameCompleted') < 9e18: own.append((v('SyncQueued') - v('HandleInputStart')) / 1e6)
     own.sort(); at = lambda q: own[min(len(own) - 1, int(len(own) * q))] if own else -1
     print(f'   {name}: {int(n.group(1)) if n else 0} frames in {t:.1f} s; own work half {at(.5):.1f}, most (90 %) {at(.9):.1f}, longest {own[-1] if own else -1:.1f} ms (a frame has 16.7)', flush=True)
-    return at(.5), at(.9)
+    return at(.5), at(.9), int(n.group(1)) if n else 0
 def smooth():
     e2e.home(B); time.sleep(12); shelf(); # the other person's app lies on the same phone: while its shelf is open, the sign "choosing a sticker" moves here
     sign('Laughing'); time.sleep(5)
     _frames('the full shelf at rest, two of them move', lambda: time.sleep(6))
     def run():
         for up in (True, True, True, False, True, True): pull(up); time.sleep(.5)
-    half, most = _frames('the shelf pulled through', run); shot('st-pulled')
+    half, most, _ = _frames('the shelf pulled through', run); shot('st-pulled')
     assert half < 16.7, f'the own work of a frame takes {half:.1f} ms'
     names = ('animator_duration_scale', 'transition_animation_scale', 'window_animation_scale'); was = {n: sh(f'settings get global {n}', ok=False).strip() for n in names}
     for n in names: sh(f'settings put global {n} 0')
-    try: e2e.home(A); shelf(); sign('Laughing'); time.sleep(3); _frames('with reduced motion', lambda: time.sleep(5)); shot('st-calm')
+    try:
+        sh('input keyevent 3'); time.sleep(3); shelf(); sign('Laughing'); time.sleep(4) # the app reads the switch when it comes back
+        n = _frames('with reduced motion', lambda: time.sleep(5))[2]; shot('st-calm'); assert n < 15, f'{n} pictures while all should stand still'
     finally:
         for n, v in was.items(): sh(f'settings delete global {n}' if v in ('', 'null') else f'settings put global {n} {v}')

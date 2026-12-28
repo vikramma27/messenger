@@ -46,6 +46,12 @@ def fitted(s):
     down = floor - (b - 256) * k - 256 if word else (512 - (t + b - 512) * k) / 2 - 256  # it stands right above its word
     s.root = draw.G(draw.G(s.root, at=(256, 256), x=-((l + r) / 2 - 256) * k, y=down, k=k), word)
     s.word = None if word is None else 508 - 2 * half
+    l, t, r, b = reach(s.root)  # and once more with the word, whose corners swing out when it shakes
+    if min(l, t) < 5 or max(r, b) > 507:
+        k = min(1, 500 / (r - l), 500 / (b - t))
+        s.root = draw.G(s.root, at=(256, 256), x=-((l + r) / 2 - 256) * k, y=-((t + b) / 2 - 256) * k, k=k)
+        s.k, s.high = s.k * k, s.high and s.high * k
+        s.word = s.word and (s.word - (t + b) / 2) * k + 256
     return s
 
 

@@ -599,8 +599,8 @@ fun Picture(f: FileRow, modifier: Modifier, scale: ContentScale = ContentScale.C
     val key = "${f.path}/$side"
     val moving = Build.VERSION.SDK_INT >= 28 && f.kind != FileKind.VIDEO && (f.mime == "image/gif" || f.mime == "image/webp")
     if (moving && f.state == FileState.READY) {
-        val d by produceState<android.graphics.drawable.Drawable?>(null, key) { value = withContext(Dispatchers.IO) { runCatching { if (Build.VERSION.SDK_INT >= 28) movingPicture(e.media.open(f).use { it.readBytes() }) else null }.getOrNull() } }
-        val still = Ui.still
+        val still = Ui.still // one that runs already goes back to its first picture
+        val d by produceState<android.graphics.drawable.Drawable?>(null, key, still) { value = withContext(Dispatchers.IO) { runCatching { if (Build.VERSION.SDK_INT >= 28) movingPicture(e.media.open(f).use { it.readBytes() }) else null }.getOrNull() } }
         return AndroidView({ ImageView(it) }, modifier, update = { v -> v.scaleType = if (scale == ContentScale.Fit) ImageView.ScaleType.FIT_CENTER else ImageView.ScaleType.CENTER_CROP; v.setImageDrawable(d); if (Build.VERSION.SDK_INT >= 28 && !still) (d as? AnimatedImageDrawable)?.start() })
     }
     val big by produceState(drawn.get(key), key, f.state) {
