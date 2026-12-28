@@ -42,10 +42,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -407,7 +407,7 @@ fun Composer(chat: String, w: Writing, people: List<Contact>, name: (String) -> 
 private fun FieldSign(@DrawableRes icon: Int, label: String, before: Dp, after: Dp, onClick: () -> Unit) {
     val touch = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Box(Modifier.size(before + after, 52.dp).clickable(touch, null, onClickLabel = label, role = Role.Button, onClick = onClick)) {
-        Box(Modifier.align(Alignment.CenterStart).offset(before - 20.dp).requiredSize(40.dp).indication(touch, androidx.compose.material3.ripple(false, 20.dp)), Alignment.Center) { Glyph(icon, tint = Ui.c.text2, label = label) }
+        Box(Modifier.align(Alignment.CenterStart).offset(before - 20.dp).wrapContentWidth(Alignment.Start, unbounded = true).size(40.dp).indication(touch, androidx.compose.material3.ripple(false, 20.dp)), Alignment.Center) { Glyph(icon, tint = Ui.c.text2, label = label) }
     }
 }
 
