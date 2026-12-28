@@ -33,6 +33,7 @@ import app.relay.core.Theme
 import app.relay.games.CardBack
 import app.relay.games.CardFace
 import app.relay.games.LocalHere
+import app.relay.games.LocalTell
 import app.relay.games.Pace
 import app.relay.games.PlayCard
 import app.relay.games.Shades
@@ -121,11 +122,12 @@ class ShadesTest {
     private var shown by mutableStateOf<Pair<Table, Boolean>?>(null)
     private var first by mutableStateOf(false)
     private val sent = ArrayList<String>()
+    private val told = ArrayList<String>()
 
     @Composable private fun Stage(still: Boolean) {
         val (t, dark) = shown ?: return
         AppTheme(if (dark) Theme.DARK else Theme.LIGHT, 1f, still) {
-            CompositionLocalProvider(LocalHaptics provides false, LocalHere provides t.seats!!.indices.toList()) {
+            CompositionLocalProvider(LocalHaptics provides false, LocalHere provides t.seats!!.indices.toList(), LocalTell provides { w, v -> told += "$w $v" }) {
                 Column(Modifier.fillMaxSize().background(Ui.c.bg)) {
                     TopBar("Shades", {})
                     Box(Modifier.weight(1f).fillMaxWidth()) { Shades(t, names, false, { sent += it.toString() }, {}, first) { first = false } }
@@ -137,12 +139,12 @@ class ShadesTest {
     private fun shot(name: String) = captureScreenRoboImage("build/shots/shades/$name.png")
     private fun words(): List<String> = rule.onAllNodes(SemanticsMatcher("any") { true }, useUnmergedTree = true).fetchSemanticsNodes(false)
         .flatMap { n -> n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() + n.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } }
-    private fun press(name: String) {
+    private fun press(name: String, exact: Boolean = false) {
         val n = rule.onAllNodes(SemanticsMatcher("can be tapped: $name") { n ->
-            n.config.getOrNull(SemanticsActions.OnClick) != null && (n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() + n.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }).any { name in it }
+            n.config.getOrNull(SemanticsActions.OnClick) != null && (n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() + n.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }).any { if (exact) it == name else name in it }
         }).fetchSemanticsNodes(false)
         assertTrue("nothing to press: $name in ${words()}", n.isNotEmpty())
-        rule.runOnUiThread { n.first().config[SemanticsActions.OnClick].action?.invoke() }
+        rule.runOnUiThread { (if (exact) n.last() else n.first()).config[SemanticsActions.OnClick].action?.invoke() }
         rule.waitForIdle()
     }
 
@@ -232,6 +234,24 @@ class ShadesTest {
         assertEquals("the card lies beside the pile, not in the hand as well", 1, words().count { it.startsWith("Blue 6, ") })
         rule.onNodeWithTag("offered", true).performTouchInput { down(center); up() }; rule.waitForIdle()
         assertEquals(listOf("""{"type":"play","card":12,"last":false}"""), sent)
+    }
+
+    /** The service waits longer while a colour is chosen for the card that came: it is told when the fields open and when they close again. */
+    @Test fun aColourForTheDrawnCardIsChosenInPeace() {
+        rule.setContent { Stage(true) }
+        fun picks() = told.filter { it.startsWith("pick") }.distinct()
+        show(scenes().toMap().getValue("offer")); told.clear()
+        assertEquals("a card that asks nothing is not told of", emptyList<String>(), picks())
+        show(table(20, listOf(31, 47, 60, 101), 9, seats(4, 4, 4), plays(101) + """{"type":"pass"}""", listOf(ev("draw", 0, """{"count":1,"auto":"none"}""")), soon = "keep", drawn = 101, settles = 5000)); sent.clear()
+        assertEquals("nothing is said before the touch", emptyList<String>(), picks())
+        rule.onNodeWithTag("offered", true).performTouchInput { down(center); up() }; rule.waitForIdle()
+        assertEquals(listOf("pick 1"), picks()); assertEquals(emptyList<String>(), sent)
+        press("Back", exact = true); assertEquals(listOf("pick 1", "pick 0"), picks())
+        told.clear(); rule.onNodeWithTag("offered", true).performTouchInput { down(center); up() }; rule.waitForIdle()
+        press("Green", exact = true); assertEquals(listOf("""{"type":"play","card":101,"suit":"pachai","last":false}"""), sent)
+        assertEquals("nothing overtakes the card that is on its way", listOf("pick 1"), picks())
+        // a Wild from the hand has the whole turn: the service need not know
+        show(scenes().toMap().getValue("turn")); told.clear(); press("Wild, can be played"); assertEquals(emptyList<String>(), picks())
     }
 
     @Config(qualifiers = "w412dp-h892dp-xhdpi")

@@ -2,6 +2,7 @@
 // each player as their own view. Computer moves and timeouts run from one alarm, never a timer.
 import { FOUR, FOUR_ALONE, Kinds, newGame, restoreGame, type Game, type GameEvent, type Kind, type RNG } from "./games/index.ts";
 import { GameError } from "./games/types.ts";
+import { CHOICE_MS } from "./games/vannam.ts";
 import { DRAFTS } from "./games/words4.ts";
 import { bad, conflict, errNotFound, Fail } from "./errors.ts";
 import { randomId, equalBytes, utf8 } from "./util.ts";
@@ -47,7 +48,7 @@ const knowFour = (seats: readonly Seat[]): boolean => (seats.length === 1 ? !!se
  * Fleeting signals between the phones at a table: what each one is, and the numbers it may carry. Nothing else passes.
  * draft, only while four words are played: the letters this person is typing, and at which word; -1 asks the others for theirs.
  */
-const SIGNALS: Record<string, [number, number]> = { aim: [-1, 15], shake: [0, 1], hold: [-1, 63], typing: [0, 12], cheer: [0, 7], draft: [-1, DRAFTS], flick: [-1, 32767], needle: [-1, 83] };
+const SIGNALS: Record<string, [number, number]> = { aim: [-1, 15], shake: [0, 1], hold: [-1, 63], typing: [0, 12], cheer: [0, 7], draft: [-1, DRAFTS], flick: [-1, 32767], needle: [-1, 83], pick: [0, 1] };
 
 /** Whoever lets the timer run out so many times in a row is played for at once until they move again; nobody is thrown out. */
 const MISSES = 3;
@@ -307,6 +308,7 @@ export class Rooms {
     const me = r.seatOf(account);
     if (me < 0) throw errNotFound();
     if (r.status !== "playing" && what !== "cheer") return;
+    if (what === "pick") return this.picks(r, me, value === 1);
     if (what === "draft") {
       if (r.play !== FOUR || !r.game) return;
       // whoever comes (back) to the table also gets what a computer player is typing
@@ -317,6 +319,21 @@ export class Rooms {
     }
     const frame = { t: "live", id, seat: me, what, value };
     for (const s of r.seats) if (s.account && !s.left && s.account !== account) this.h.pushLive(s.account, id, frame);
+  }
+
+  /** Offers that are being chosen for: at which revision of the table, and when the offer would have ended. Nothing is lost with it. */
+  private picked = new Map<string, { rev: number; end: number }>();
+
+  /** Whoever has touched the offered card and now names a colour or a person gets so much more time; [on] false: they went back. Nobody else is told. */
+  private picks(r: Room, seat: number, on: boolean): void {
+    if (r.look === 0 || !r.game?.offers?.() || r.game.turn() !== seat) return;
+    let was = this.picked.get(r.id);
+    if (was?.rev !== r.rev) this.picked.set(r.id, (was = { rev: r.rev, end: r.look }));
+    const look = on ? was.end + (CHOICE_MS * this.h.cfg.lookMs) / 1900 : Math.max(Date.now(), was.end);
+    if (look === r.look) return;
+    r.look = look;
+    this.schedule(r, -2);
+    this.save(r);
   }
 
   /** The account opened or left a table on one of its phones: everybody there sees who is at the table. */
@@ -426,6 +443,7 @@ export class Rooms {
     r.due = 0;
     this.h.store.deleteRoom(r.id);
     this.m.delete(r.id);
+    this.picked.delete(r.id);
   }
 
   private save(r: Room): void {

@@ -88,7 +88,7 @@ class Tables(private val graph: Graph) {
     /** False: the four of this second are used up. */
     private fun said(id: String, what: String, value: Int): Boolean = synchronized(told) {
         val t = all.value[id] ?: return true
-        if (t.here.none { it != t.you }) return true
+        if (what != "pick" && t.here.none { it != t.you }) return true // that one is for the service, not for the others
         val now = mono()
         val q = told.getOrPut(id) { ArrayDeque() }
         while (q.isNotEmpty() && now - q.first() >= 1000) q.removeFirst()

@@ -188,6 +188,35 @@ describe("Shades at the table", () => {
     });
   });
 
+  it("whoever chooses a colour for the offered card is not hurried; who goes back, or somebody else, changes nothing", async () => {
+    await run({}, async (s) => {
+      const t = await sit(s, 2);
+      // the offer lies for 500 ms here, and 700 ms more for a choice
+      const kept = async (say: (mine: Phone, other: Phone) => Promise<void> | void): Promise<number> => {
+        const v = await reach(t, (x) => x.game.soon === "keep" && x.settlesIn > 350);
+        const since = Date.now() + v.settlesIn - 500, mine = phoneAt(t, v, v.game.turn);
+        await say(t.all[mine]!, t.all[1 - mine]!);
+        let w = v;
+        while (w.rev === v.rev) { assert.ok(Date.now() - since < 5000, "it ends all the same"); await pause(10); w = await t.see(0); }
+        assert.deepEqual(autos(w), ["pass:kept"]);
+        return Date.now() - since;
+      };
+      const pick = (p: Phone, value: number): void => p.frame({ t: "tell", room: t.id, what: "pick", value });
+      const twice = await kept((mine) => { pick(mine, 1); pick(mine, 1); });
+      assert.ok(twice >= 1150 && twice < 1850, `seven seconds more, and only once: ${twice}`);
+      const other = await kept((_, p) => pick(p, 1));
+      assert.ok(other < 1100, `only the person whose card it is: ${other}`);
+      const back = await kept(async (mine) => { pick(mine, 1); await pause(40); pick(mine, 0); });
+      assert.ok(back < 1100, `after going back it is as before: ${back}`);
+      // a colour named after the first five seconds still counts
+      const v = await reach(t, (x) => x.game.soon === "keep" && x.settlesIn > 350);
+      const who = phoneAt(t, v, v.game.turn);
+      pick(t.all[who]!, 1);
+      await pause(v.settlesIn + 250);
+      assert.equal((await t.act(who, touch(await t.see(who))!)).status, 200);
+    });
+  });
+
   it("without a timer a drawn card waits for whoever is not looking, and its moment begins when they come", async () => {
     await run({}, async (s) => {
       const t = await sit(s, 2);
