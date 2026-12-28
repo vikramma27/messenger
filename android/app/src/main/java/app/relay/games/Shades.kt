@@ -684,7 +684,7 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
                         val px = cx + dx * (pw / 2 + 4f); val py = my + dy * (ph / 2 + 4f)
                         Row(
                             Modifier.offset((px - pw / 2).dp, (py - ph / 2).dp).size(pw.dp, ph.dp).graphicsLayer {
-                                val o = ((bloom.value - k * 0.08f) / 0.76f).coerceIn(0f, 1.2f)
+                                val o = ((bloom.value - k * 0.08f) / 0.76f).coerceIn(0f, 1f)
                                 scaleX = 0.5f + 0.5f * o; scaleY = scaleX; alpha = o.coerceIn(0f, 1f)
                                 translationX = -dx * (1f - o.coerceIn(0f, 1f)) * (pw / 2).dp.toPx(); translationY = -dy * (1f - o.coerceIn(0f, 1f)) * (ph / 2).dp.toPx()
                                 shadowElevation = 8.dp.toPx(); shape = Shape.m; clip = false
@@ -761,14 +761,15 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
                             val way = if (flip < 0.5f) -dir else dir
                             val grow = abs(cos(PI.toFloat() * flip))
                             val spin = if (ms != REST && plan.reverseAt >= 0 && !still) out3(flip) * PI.toFloat() else 0f
-                            for (k in 0 until 4) { // large enough to be seen from an arm's length
+                            for (k in 0 until 4) { // large enough to be seen from an arm's length; the lower two only while they turn, for the words stand there
+                                val seen = if (k > 1) 1f else sin(PI.toFloat() * flip.coerceIn(0f, 1f)); if (seen <= 0.01f) continue
                                 val an = k * PI.toFloat() / 2 + PI.toFloat() / 4 + spin * way
                                 val p = Offset(pcx + rx * cos(an), pcy + ry * sin(an))
                                 val tng = Offset(-rx * sin(an), ry * cos(an)).let { it / it.getDistance() } * way.toFloat()
                                 val nn = Offset(-tng.y, tng.x)
                                 val s = 9.dp.toPx() * grow
-                                drawLine(on, p, p - tng * s + nn * s * 0.8f, 3.dp.toPx(), StrokeCap.Round)
-                                drawLine(on, p, p - tng * s - nn * s * 0.8f, 3.dp.toPx(), StrokeCap.Round)
+                                drawLine(on.copy(alpha = seen), p, p - tng * s + nn * s * 0.8f, 3.dp.toPx(), StrokeCap.Round)
+                                drawLine(on.copy(alpha = seen), p, p - tng * s - nn * s * 0.8f, 3.dp.toPx(), StrokeCap.Round)
                             }
                             val pc = Offset(playedAt.x.dp.toPx(), playedAt.y.dp.toPx())
                             // The colour that counts lies under the played pile, large and plain; a wild card is black, and here one sees what it asks for.
@@ -807,7 +808,7 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
                     val told = maxOf(drawAt.y, playedAt.y) + cardW * 0.78f + wordHigh + 2f <= tH - 12f
                     // Where the piles are small the number begins at the edge of its pile: in the middle of it, it would touch the words beside it.
                     val letters = LocalDensity.current.fontScale
-                    if (told && (!around || 34f * letters <= cardW * 2.1f - minOf(90f, 15f + 50f * letters) - 3f)) Say(if (mineNow && soon.isEmpty() && can("draw") && !busy) "or draw" else "$drawCount left", Type.meta, Modifier.offset((drawAt.x - if (around) cardW / 2 else 40f).dp, (drawAt.y + cardW * 0.78f).dp).width(80.dp).clearAndSetSemantics { }, on.copy(alpha = 0.85f), lines = 1, align = if (around) TextAlign.Start else TextAlign.Center)
+                    if (told && offered == null && (!around || 34f * letters <= cardW * 2.1f - minOf(90f, 15f + 50f * letters) - 3f)) Say(if (mineNow && soon.isEmpty() && can("draw") && !busy) "or draw" else "$drawCount left", Type.meta, Modifier.offset((drawAt.x - if (around) cardW / 2 else 40f).dp, (drawAt.y + cardW * 0.78f).dp).width(80.dp).clearAndSetSemantics { }, on.copy(alpha = 0.85f), lines = 1, align = if (around) TextAlign.Start else TextAlign.Center)
                     // The played pile: the last cards at their own small angles, the top one on top.
                     Box(Modifier.offset((playedAt.x - cardW / 2).dp, (playedAt.y - cardW * 0.75f).dp)) {
                         val landing = plan.flights.lastOrNull { it.kind == Fly.PLAY || it.kind == Fly.FLIP }
