@@ -15,6 +15,7 @@ def _pull(kind, part):
     for n in range(3):
         d = int(sh('wm density').split()[-1]) / 160; b = max((x[3] for x in nodes() if x[2] == kind and x[3][3] > x[3][1]), key=lambda b: b[2] - b[0])
         x = b[0] + 17 * d + (b[2] - b[0] - 34 * d) * part / 100; y = (b[1] + b[3]) // 2
+        x += {0: -14 * d, 100: 14 * d}.get(part, 0) # past the end, as a finger goes: a busy phone loses the last piece of a movement
         sh(f'input swipe {(b[0] + b[2]) // 2} {y} {x:.0f} {y} 500'); time.sleep(2.5)
         want = 'Silent' if part == 0 else str(part)
         if want in words(): return
