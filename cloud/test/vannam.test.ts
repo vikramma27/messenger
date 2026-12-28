@@ -402,7 +402,7 @@ for (const seats of [2, 3, 6]) {
   test(`${seats} people: nothing fits, the table draws; what does not fit either ends the turn in the same step`, () => {
     const g = table([yel7, blu9], yel3);
     assert.deepEqual(soon(g), ["draw", true, false]);
-    assert.ok(Math.abs(g.moments() * 1900 - 1100) < 1, "a short moment that shows why");
+    assert.ok(Math.abs(g.moments() * 1900 - 450) < 1, "a short moment that shows why");
     for (let i = 0; i < seats; i++) assert.equal(g.view(i)["soon"], "draw", "everybody sees it");
     const step = g.step();
     const ev = g.settle();
@@ -507,8 +507,8 @@ test("the phones and the service count the same time for what is shown", () => {
   g.s.n = 5;
   assert.equal(g.shown(), 0, "a table that was loaded shows nothing again");
   apply(g, 0, play(four1, ',"suit":"neelam"'));
-  assert.equal(g.shown(), 660 + 240 + 460 + 4 * 130);
-  assert.equal(newVannam(3, new Splitmix(1)).shown!(), 3900, "the cards are dealt first");
+  assert.equal(g.shown(), 660 + 240 + 460 + 4 * 130 + 650, "and the light goes to the next one");
+  assert.equal(newVannam(3, new Splitmix(1)).shown!(), 3900 + 650, "the cards are dealt first");
 });
 
 test("tables that were running before turns ran by themselves go on, in every phase", () => {

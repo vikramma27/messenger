@@ -53,21 +53,23 @@ function touch(v: any): object | null {
   return { type: "play", card: m.card, ...(m.suits ? { suit: m.suits[0] } : {}), ...(m.targets?.length ? { target: m.targets[0] } : {}), ...(m.gives?.length ? { give: m.gives[0] } : {}), ...(m.leavesOne ? { last: true } : {}) };
 }
 const autos = (v: any): string[] => (v.events ?? []).filter((e: any) => e.data?.auto).map((e: any) => `${e.type}:${e.data.auto}`);
+/** Whose phone sits at this seat (a new match moves everybody one seat on); -1: a computer player. */
+const phoneAt = (t: Table, v: any, seat: number): number => t.all.findIndex((p) => p.account === v.seats[seat]?.account);
 const count = (v: any, seat: number): number => v.game.players[seat].count;
 
 /** Plays on, a card wherever one fits, until the table is as [want] says; a new match begins when one ends. */
-async function reach(t: Table, people: number, want: (v: any) => boolean): Promise<any> {
+async function reach(t: Table, want: (v: any) => boolean): Promise<any> {
   const end = Date.now() + 60_000;
   for (;;) {
     assert.ok(Date.now() < end, "never came to it");
     let v = await t.see(0);
     if (v.status === "done") { assert.equal((await t.op(0, "rematch")).status, 200); if ((await t.see(0)).status !== "playing") await t.op(0, "start"); continue; }
     if (want(v)) return v;
-    const seat = v.game.turn;
-    if (v.game.soon === "" && seat < people) {
-      v = await t.see(seat);
-      const a = v.game.turn === seat && v.game.soon === "" ? touch(v) : null;
-      if (a) await t.act(seat, a);
+    const who = v.game.turn < 0 ? -1 : phoneAt(t, v, v.game.turn);
+    if (v.game.soon === "" && who >= 0) {
+      v = await t.see(who);
+      const a = v.game.turn === v.you && v.game.soon === "" ? touch(v) : null;
+      if (a) await t.act(who, a);
     } else await pause(8);
   }
 }
@@ -88,16 +90,16 @@ describe("Shades at the table", () => {
           const v = views[0];
           if (v.status === "done") { done++; if (done < 2) { await t.op(0, "rematch"); if ((await t.see(0)).status !== "playing") await t.op(0, "start"); } continue; }
           if (!revs.has(v.rev)) { revs.add(v.rev); for (const a of autos(v)) seen.set(a, (seen.get(a) ?? 0) + 1); }
-          const seat = v.game.turn as number;
-          const mine = views[seat];
-          if (seat >= people || !mine || mine.game.turn !== seat || mine.game.soon === "draw") { await pause(5); continue; }
+          const who = v.game.turn < 0 ? -1 : phoneAt(t, v, v.game.turn);
+          const mine = views[who];
+          if (!mine || mine.game.turn !== mine.you || mine.game.soon === "draw") { await pause(5); continue; }
           if (mine.game.soon === "keep" && offers++ % 2 === 0) { // every second offered card is left lying
             const kept = mine.game.drawn ?? null;
             const until = Date.now() + 3000;
-            for (;;) { const w = await t.see(seat); if (w.rev !== mine.rev) break; assert.ok(Date.now() < until, `it is kept by itself: ${JSON.stringify(kept)}`); await pause(10); }
+            for (;;) { const w = await t.see(who); if (w.rev !== mine.rev) break; assert.ok(Date.now() < until, `it is kept by itself: ${JSON.stringify(kept)}`); await pause(10); }
             continue;
           }
-          const r = await t.act(seat, touch(mine)!);
+          const r = await t.act(who, touch(mine)!);
           if (r.status !== 200) assert.ok(mine.game.soon === "keep" && r.status === 409, `${r.status} ${JSON.stringify(r.json)}`); // the five seconds may have ended on the way
         }
         assert.ok((seen.get("draw:none") ?? 0) > 0, `the table drew by itself: ${JSON.stringify([...seen])}`);
@@ -108,7 +110,7 @@ describe("Shades at the table", () => {
   it("nothing fits: the card comes after the moment, not before it, and the next one's time starts then", async () => {
     await run({ LOOK_MS: "1900", CLOCK_SECOND_MS: "1000", CLOCK_ALLOWANCE_MS: "0" }, async (s) => {
       const t = await sit(s, 2, { clock: 30 });
-      const v = await reach(t, 2, (x) => x.game.soon === "draw" && x.settlesIn > 300);
+      const v = await reach(t, (x) => x.game.soon === "draw" && x.settlesIn > 300);
       assert.equal(v.timeLeft, undefined, "no clock runs for somebody who can do nothing");
       const left = v.settlesIn as number, since = Date.now(), seat = v.game.turn, had = count(v, seat);
       let w = v;
@@ -129,12 +131,12 @@ describe("Shades at the table", () => {
       const end = Date.now() + 90_000;
       while (!drew || !passed) {
         assert.ok(Date.now() < end, `${drew} ${passed}`);
-        const v = await reach(t, 2, (x) => x.game.soon !== "" && x.settlesIn > 500);
-        const seat = v.game.turn;
-        const mine = await t.see(seat);
+        const v = await reach(t, (x) => x.game.soon !== "" && x.settlesIn > 500);
+        const seat = v.game.turn, who = phoneAt(t, v, seat);
+        const mine = await t.see(who);
         const word = mine.game.soon === "draw" ? "draw" : "pass";
         assert.ok(mine.game.legal.some((m: any) => m.type === word), "the button of the older app is offered as before");
-        const r = await t.act(seat, { type: word });
+        const r = await t.act(who, { type: word });
         assert.equal(r.status, 200, JSON.stringify(r.json));
         assert.equal(count(r.json, seat), count(v, seat) + (word === "draw" ? 1 : 0));
         if (word === "draw") drew = true; else { passed = true; assert.notEqual(r.json.game.turn, seat); }
@@ -147,37 +149,42 @@ describe("Shades at the table", () => {
       const t = await sit(s, 2);
       let both = 0;
       for (let n = 0; n < 12; n++) {
-        const v = await reach(t, 2, (x) => x.game.soon === "draw" && x.settlesIn > 30);
-        const seat = v.game.turn, had = count(v, seat);
+        const v = await reach(t, (x) => x.game.soon === "draw" && x.settlesIn > 30);
+        const seat = v.game.turn, had = count(v, seat), who = phoneAt(t, v, seat);
         await pause(Math.max(0, v.settlesIn - 6 + (n % 5) * 3));
-        const r = await t.act(seat, { type: "draw" });
+        const r = await t.act(who, { type: "draw" });
         assert.ok(r.status === 200 || r.status === 409, `${r.status}`);
         if (r.status === 409) both++;
-        const w = await t.see(seat);
+        const w = await t.see(who);
         if (w.rev <= v.rev + 1) assert.equal(count(w, seat), had + 1, "exactly one card");
       }
       assert.ok(both < 12, "some came in time");
     });
   });
 
-  it("whoever is there has no card played for them, however often the time runs out", async () => {
+  it("whoever is there has no card played for them, however often the time runs out; with everybody idle the table rests", async () => {
     await run({ CLOCK_SECOND_MS: "10" }, async (s) => {
       const t = await sit(s, 2, { clock: 10 });
-      let missed = 0;
-      const end = Date.now() + 60_000;
-      let last = -1;
-      while (missed < 10) {
+      const idle = 0; // this one looks on and touches nothing; the other one plays
+      let missed = 0, last = -1;
+      const end = Date.now() + 90_000;
+      while (missed < 8) {
         assert.ok(Date.now() < end, `${missed}`);
-        const v = await t.see(0);
-        assert.equal(v.status, "playing");
-        assert.ok(!v.resting, "a table with people at it does not rest");
+        const v = await t.see(1);
+        if (v.status === "done") { await t.op(1, "rematch"); if ((await t.see(1)).status !== "playing") await t.op(0, "start"); await t.op(1, "start"); continue; }
+        if (v.status !== "playing") { await pause(5); continue; }
+        assert.ok(!v.resting, "a table at which one plays does not rest");
+        const lazy = v.seats.findIndex((x: any) => x.account === t.all[idle]!.account);
         if (v.rev !== last) {
           last = v.rev;
-          assert.ok(!(v.events ?? []).some((e: any) => e.type === "play"), `a card was played: ${JSON.stringify(v.events)}`);
-          if ((v.events ?? []).some((e: any) => e.type === "played_for")) { missed++; assert.ok(autos(v).length > 0, JSON.stringify(v.events)); }
+          assert.ok(!(v.events ?? []).some((e: any) => e.type === "play" && e.seat === lazy), `a card was played for them: ${JSON.stringify(v.events)}`);
+          if ((v.events ?? []).some((e: any) => e.type === "played_for" && e.seat === lazy)) { missed++; assert.ok(autos(v).length > 0, JSON.stringify(v.events)); }
         }
-        await pause(5);
+        const a = v.game.turn === v.you && v.game.soon !== "draw" ? touch(v) : null;
+        if (a) await t.act(1, a); else await pause(4);
       }
+      const until = Date.now() + 20_000; // now nobody touches anything any more
+      for (;;) { const v = await t.see(1); if (v.status === "done" || v.resting) break; assert.ok(Date.now() < until, "it rests"); await pause(10); }
     });
   });
 
@@ -186,12 +193,11 @@ describe("Shades at the table", () => {
       const t = await sit(s, 2);
       for (const p of t.all) p.frame({ t: "at", room: "" });
       while ((await t.see(0)).here.length > 0) await pause(10);
-      const v = await reach(t, 2, (x) => x.game.soon === "keep");
+      const v = await reach(t, (x) => x.game.soon === "keep");
       assert.equal(v.settlesIn, undefined, "nobody is hurried who is not there");
       await pause(1200);
       assert.equal((await t.see(0)).rev, v.rev);
-      const seat = v.game.turn;
-      t.all[seat]!.frame({ t: "at", room: t.id });
+      t.all[phoneAt(t, v, v.game.turn)]!.frame({ t: "at", room: t.id });
       const end = Date.now() + 5000;
       let w = v;
       while (w.rev === v.rev) { assert.ok(Date.now() < end, "it is kept once they have looked"); await pause(10); w = await t.see(0); }
@@ -202,7 +208,7 @@ describe("Shades at the table", () => {
   it("the service starts anew while a table is about to act: it goes on", async () => {
     await run({ LOOK_MS: "2500" }, async (s) => {
       const t = await sit(s, 2);
-      const v = await reach(t, 2, (x) => x.game.soon === "draw" && x.settlesIn > 700);
+      const v = await reach(t, (x) => x.game.soon === "draw" && x.settlesIn > 700);
       for (const p of t.all) p.close();
       await s.restart();
       const end = Date.now() + 15_000;

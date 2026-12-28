@@ -109,8 +109,10 @@ export type VSoon = "" | "draw" | "keep";
 
 /** The service counts the table's own moments in units of this (its LOOK_MS). */
 const UNIT = 1900;
-/** How long the last move is watched before the hand shakes its head: the light goes to the next seat (650), and about 0.8 s belong to the hand. */
-const SHAKE_MS = 1100;
+/** The light goes to the next seat after what was shown (the app's HANDOVER). */
+const HANDOVER = 650;
+/** Then the table draws for a hand that nothing fits. The hand shakes its head while the light arrives and afterwards: about 0.8 s of both together. */
+const SHAKE_MS = 450;
 /** How long a drawn card that fits lies there to be played. */
 export const OFFER_MS = 5000;
 
@@ -452,7 +454,7 @@ export class VGame implements Game {
 
   shown(): number {
     const p = vPace;
-    if (this.ev.length === 0) return this.step() === 0 ? p.deal : 0;
+    if (this.ev.length === 0) return this.step() === 0 ? p.deal + HANDOVER : 0;
     let ms = 0;
     for (const e of this.ev) {
       const d = (e.data ?? {}) as { card?: VCardView; count?: number; auto?: string };
@@ -491,7 +493,7 @@ export class VGame implements Game {
           break;
       }
     }
-    return Math.max(p.least, ms);
+    return Math.max(p.least, ms) + (this.s.phase === "play" ? HANDOVER : 0); // while a drawn card is offered the turn stays
   }
 
   /**
