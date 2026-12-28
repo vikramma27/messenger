@@ -531,7 +531,7 @@ export class Rooms {
     this.announce(r);
     // Only what happened here wakes a phone, and only once: never that somebody connects, looks, or goes away.
     const news = new Set<number>();
-    r.turns.forEach((t, i) => { if (t > 0 && !((before[i] ?? 0) > 0) && i !== acted) news.add(i); }); // it has just become their turn
+    r.turns.forEach((t, i) => { if (t > 0 && !((before[i] ?? 0) > 0) && i !== acted && !this.passes(r, i)) news.add(i); }); // it has just become their turn
     if (r.game?.waiting && ev.some((e) => e.type === "found" || e.type === "missed" || e.type === "stopped")) r.turns.forEach((t, i) => { if (t > 0) news.add(i); }); // somebody is done and waits
     for (const e of ev) {
       if (e.type === "call") news.add((e.data as { to: number }).to);
@@ -541,6 +541,11 @@ export class Rooms {
       const s = r.seats[i];
       if (s?.account && !s.left) this.h.wakeFor(s.account, r.id);
     }
+  }
+
+  /** One guesses after the other, and this person has missed so many turns that theirs are passed over: none of them is news. */
+  private passes(r: Room, i: number): boolean {
+    return (r.game?.nth?.() ?? -1) >= 0 && this.seconds(r) > 0 && (r.seats[i]?.missed ?? 0) >= missesOf(r.game);
   }
 
   /** Head to head: whoever won has beaten everybody who did not. Two winners, or a table without one, are a draw between them. */
@@ -695,6 +700,7 @@ export class Rooms {
     };
     if (k.twist) v.twist = r.twist;
     if (r.kind === "words") v.four = r.four; // what is played when the apps of all who sit here know it
+    if (r.kind === "words") v.letters = r.letters; // what the host chose: 5, every word has five letters; 0, they are mixed
     v.clock = clock;
     if (this.resting(r)) v.resting = true;
     // who has this table open right now, so that the others see who plays along live
@@ -724,7 +730,7 @@ export class Rooms {
     // By these a phone tells news from what it has said already, also after the app was ended: since when it is this person's
     // turn, when the last nudge was, and when somebody called them back (for an hour, or until they come).
     if (you >= 0) {
-      if (r.status === "playing" && (r.turns[you] ?? 0) > 0) v.turnAt = r.turns[you];
+      if (r.status === "playing" && (r.turns[you] ?? 0) > 0 && !this.passes(r, you)) v.turnAt = r.turns[you];
       if ((r.nudges[you] ?? 0) > 0) v.nudgeAt = r.nudges[you];
       if ((r.calls[you] ?? 0) > Date.now() - CALL_LIFE) v.calledAt = r.calls[you];
     }

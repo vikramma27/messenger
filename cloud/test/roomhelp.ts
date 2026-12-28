@@ -37,7 +37,8 @@ export class Host {
   here(a: string): boolean { return !this.off.has(a) && !this.away.has(a); }
   pushRoom(): void {}
   pushLive(): void {}
-  wakeFor(): void {}
+  readonly woken: string[] = [];
+  wakeFor(a: string): void { this.woken.push(a); }
   wantAlarm(): void {}
 }
 

@@ -159,5 +159,5 @@ test("whole games of people and computers: each word belongs to whoever had the 
 
 test("everything that can be hidden can be guessed, and is spelt with its own number of letters", () => {
   for (const n of [4, 5, 6]) for (const w of answersOf(n)) assert.ok(new RegExp(`^[a-z]{${n}}$`).test(w), w);
-  assert.throws(() => apply(table(), 0, '{"type":"guess","cloth":1,"word":"crane"}'), ErrIllegal);
+  reject(table(), 0, '{"type":"guess","cloth":1,"word":"crane"}', ErrIllegal);
 });

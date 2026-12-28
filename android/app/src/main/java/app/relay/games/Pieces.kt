@@ -83,7 +83,11 @@ val GameEvent.d: JsonObject get() = data as? JsonObject ?: JsonObject(emptyMap()
 
 fun action(type: String, more: JsonObjectBuilder.() -> Unit = {}): JsonObject = buildJsonObject { put("type", type); more() }
 
-fun Table.myTurn(): Boolean = status == "playing" && you >= 0 && game?.int("turn") == you
+fun Table.myTurn(): Boolean = status == "playing" && you >= 0 && game?.int("turn") == you && (!takeTurns || game?.str("phase") != "between") // between two words of Hushword nobody guesses
+/** Hushword as it is played today with two or more: one guesses after the other. */
+val Table.takeTurns: Boolean get() = fourWords && game?.containsKey("nth") == true
+/** Everybody guesses at the same time: at a table with one word, at one with an older app, and alone. */
+val Table.atOnce: Boolean get() = kind == "words" && !takeTurns
 
 // ---- who sits where
 

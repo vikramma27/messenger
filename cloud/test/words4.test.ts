@@ -156,7 +156,7 @@ test("no hidden word is told before it is found, closed, or the game is over", (
     const tries = rowsFor(seats);
     for (let i = 0; i < 80 && g.result() === null; i++) {
       const seat = r.intn(seats);
-      const ev = g.settling() ? g.settle() : r.intn(9) === 0 && view(g, seat).cloths.some((c: any) => c.lamp) ? apply(g, seat, JSON.stringify(view(g, seat).legal.find((l: any) => l.type === "lamp"))) : apply(g, seat, g.auto(seat, r.intn(3) === 0)!);
+      const ev = g.settling() ? g.settle() : r.intn(9) === 0 && view(g, seat).cloths.some((c: any) => c.lamp) ? apply(g, seat, JSON.stringify(view(g, seat).legal.find((l: any) => l.type === "lamp"))) : apply(g, seat, g.auto(seat)!);
       g.prepare(seat); // a word that a computer player is typing is no news to the view
       assert.ok(!/"(word|letter|answer)":"/.test(JSON.stringify(ev)), "events name no letters");
       for (const s of [-1, 0, 1]) {
@@ -464,7 +464,7 @@ test("a snapshot that does not fit together is refused, and none can crash the s
     ["row of nobody", (s) => { s.rows.find((r: any) => r.length)[0].by = 2; }], ["row without anything", (s) => { delete s.rows.find((r: any) => r.length)[0].word; }],
     ["the same guess twice", (s) => { const r = s.rows.find((x: any) => x.length); r.push({ ...r[0] }); }], ["over without an end", (s) => { s.over = true; }],
     ["a result too early", (s) => { s.result = { winner: 0, ranks: [0, 1] }; }], ["too many rows", (s) => { s.rows[0] = WRONG.concat("about").map((word) => ({ by: 0, word })); }],
-    ["a guess after the word", (s) => { s.rows[0] = [{ by: 0, word: s.words[0] }, { by: 0, word: "about" }]; }], ["a plan for nothing", (s) => { s.plans[0] = "zzzzz"; }], ["a word before its turn", (s) => { s.at = 0; }], ["a word left out", (s) => { s.rows[0] = []; }],
+    ["a guess after the word", (s) => { s.rows[0] = [{ by: 0, word: s.words[0] }, { by: 0, word: "about" }]; }], ["a plan for nothing", (s) => { s.plans[0] = "zz1zz"; }], ["a word before its turn", (s) => { s.at = 0; }], ["a word left out", (s) => { s.rows[0] = []; }],
     ["a fifth word", (s) => { s.at = 4; }], ["no word at all", (s) => { delete s.at; }],
     ["fit", (s) => { s.fit = [1]; }], ["plans", (s) => { s.plans = [null]; }], ["stopped", (s) => { s.stopped = [0, 1]; }], ["both stopped and still on", (s) => { s.stopped = [true, true]; }],
   ];

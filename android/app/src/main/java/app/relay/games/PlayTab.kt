@@ -82,7 +82,7 @@ fun GameHead(kind: String, line: String) = Dyed(gameDye(kind)) {
 /** What a game is about, in one breath. */
 fun about(kind: String) = when (kind) {
     "ludo" -> "Bring your four pieces around the board and home. Landing on somebody sends them back."
-    "words" -> "Find the hidden word of five letters. Everybody guesses at the same time, four words one after the other."
+    "words" -> "Find four hidden words, one after the other. You guess in turns and see each other's letters."
     "beads" -> "Let your beads fall and be the first with four in a line."
     "pairs" -> "Turn two folds of cloth. Find the ones that belong together."
     "boxes" -> "Dots and boxes on cloth. Stitch a line, close a patch, and keep it."
@@ -134,7 +134,7 @@ fun PlayTab() {
                 mine.forEach { t -> Dyed(homes[t.id] ?: t.id) { TurnCard(t, place(t)) { nav.go(Page.Game(t.id)) } } }
                 listOf("Waiting for others" to tables.filter { it.status == "playing" && !it.myTurn() }, "Waiting to start" to tables.filter { it.status == "lobby" }).forEach { (title, list) ->
                     if (list.isNotEmpty()) Section(title)
-                    list.forEach { t -> TableRow(t, place(t), noteOf(t) ?: if (t.status == "lobby") "${t.seats.orEmpty().size} of ${players(t.maxSeats)}" else if (t.fourWords) (if (t.seats.orEmpty().size > 2) "The others play on" else "The other one plays on") else if (t.kind == "words") "The others are still guessing" else turnWords(seatNames(t), t.game?.int("turn") ?: -1)) { nav.go(Page.Game(t.id)) } }
+                    list.forEach { t -> TableRow(t, place(t), noteOf(t) ?: if (t.status == "lobby") "${t.seats.orEmpty().size} of ${players(t.maxSeats)}" else if (t.fourWords && (t.atOnce || t.game?.objs("players")?.getOrNull(t.you)?.flag("done") == true)) (if (t.seats.orEmpty().size > 2) "The others play on" else "The other one plays on") else if (t.atOnce) "The others are still guessing" else turnWords(seatNames(t), t.game?.int("turn") ?: -1)) { nav.go(Page.Game(t.id)) } }
                 }
                 if (closed.isNotEmpty()) Section("Closed")
                 closed.forEach { (id, x) ->
@@ -165,7 +165,7 @@ fun PlayTab() {
 /** The line under a table in the list when there is something to say about it. */
 @Composable
 private fun noteOf(t: Table): String? = closing(LocalContext.current, t)
-    ?: t.seats?.getOrNull(t.you)?.takeIf { it.played > 0 && t.status == "playing" }?.let { if (t.kind == "carrom" && !it.auto) "Your time ran out" else "The app played for you" }
+    ?: t.seats?.getOrNull(t.you)?.takeIf { it.played > 0 && t.status == "playing" }?.let { if (t.kind == "words" || t.kind == "carrom" && !it.auto) "Your time ran out" else "The app played for you" }
 
 private fun asOfWords(c: android.content.Context, at: Long) =
     if (android.text.format.DateUtils.isToday(at)) app.relay.ui.clock(c, at) else app.relay.ui.dayAndTimeIn(c, at)
@@ -204,7 +204,7 @@ private fun TurnCard(t: Table, place: String, onClick: () -> Unit) = Row(
     Column(Modifier.weight(1f)) {
         Say(gameName(t.kind), Type.title)
         Say("$place \u00b7 ${players(t.seats.orEmpty().size)}", Type.bodySmall, color = Ui.c.text2, lines = 2)
-        Row(Modifier.padding(top = 10.dp, bottom = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Mark(t.you); Say(if (t.kind == "words") "You are still guessing" else "You are the ${shapeNames[t.you.coerceIn(0, 5)]}", Type.label) }
+        Row(Modifier.padding(top = 10.dp, bottom = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Mark(t.you); Say(if (t.atOnce) "You are still guessing" else if (t.kind == "words") "The others wait for your word" else "You are the ${shapeNames[t.you.coerceIn(0, 5)]}", Type.label) }
         Button("Play", small = true, onClick = onClick)
     }
     Emblem(t.kind, 96.dp, Ui.dye.solid)

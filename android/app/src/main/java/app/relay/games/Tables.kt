@@ -295,11 +295,17 @@ class Tables(private val graph: Graph) {
     /** The host sets the turn timer (seconds, 0 none); this phone remembers it for the next table it opens. */
     suspend fun clock(id: String, seconds: Int) {
         ask { net().setClock(id, seconds) }
-        graph.engine.tx { put(Kv(CLOCK, seconds.toString().encodeToByteArray())) }
+        keepClock(all.value[id]?.kind.orEmpty(), seconds)
     }
+    /** The host chooses for the four words of Hushword: 0, they have four to six letters; 5, each has five. Remembered like the timer. */
+    suspend fun letters(id: String, n: Int) { ask { net().setLetters(id, n) }; keepLetters(n) }
 
-    /** The timer this person chose last on this phone; none at first. */
-    suspend fun lastClock(): Int = graph.engine.tx { kv(CLOCK) }?.decodeToString()?.toIntOrNull()?.takeIf { it == 0 || it in CLOCKS } ?: 0
+    /** The timer this person chose last on this phone, for Hushword one of its own; none at first, there half a minute. */
+    suspend fun lastClock(kind: String = ""): Int = graph.engine.tx { kv(clockKey(kind)) }?.decodeToString()?.toIntOrNull()?.takeIf { it in clocksOf(kind) || it == 0 } ?: if (kind == "words") 30 else 0
+    suspend fun keepClock(kind: String, seconds: Int) { graph.engine.tx { put(Kv(clockKey(kind), seconds.toString().encodeToByteArray())) } }
+    private fun clockKey(kind: String) = if (kind == "words") "$CLOCK/words" else CLOCK
+    suspend fun lastLetters(): Int = if (graph.engine.tx { kv(LETTERS) }?.decodeToString() == "5") 5 else 0
+    suspend fun keepLetters(n: Int) { graph.engine.tx { put(Kv(LETTERS, n.toString().encodeToByteArray())) } }
 
     /** Without a timer, after a long wait: remind the one the table waits for, or (host) let the app play their turn. */
     suspend fun nudge(id: String) = op(id, "nudge")
@@ -317,7 +323,7 @@ class Tables(private val graph: Graph) {
     }
 
     /** A new table with the timer this person chose last ([clock] when given). */
-    suspend fun create(kind: String, clock: Int? = null): Table { val seconds = clock ?: lastClock(); return ask { net().createRoom(kind, seconds) } }
+    suspend fun create(kind: String, clock: Int? = null): Table { val seconds = clock ?: lastClock(kind); val n = if (kind == "words") lastLetters() else 0; return ask { net().createRoom(kind, seconds, n) } }
 
     /** A new table that somebody else or the app shall sit at. If that fails ([seat] throws), no empty table is left behind. */
     suspend fun open(kind: String, seat: suspend (Table) -> Unit): Table {
@@ -330,6 +336,7 @@ class Tables(private val graph: Graph) {
         private const val KEY = "games/tables"
         private const val SCORES = "games/scores"
         private const val CLOCK = "games/clock"
+        private const val LETTERS = "games/letters"
         private const val OLD = 3_000L
         /** News of an opening that seems later than this: the clocks differ, not the way. */
         private const val LATE = 1_500L
@@ -340,6 +347,8 @@ class Tables(private val graph: Graph) {
         private const val STRAY = 5_000L
         /** The seconds a turn timer may have. */
         val CLOCKS = listOf(10, 15, 30, 60)
+        /** The same for one game: a guess of Hushword needs a quarter of a minute at least, and nobody waits a whole one for it. */
+        fun clocksOf(kind: String) = if (kind == "words") listOf(15, 30) else CLOCKS
 
         /** The scores as the service last gave them, kept for a start without a connection. */
         suspend fun lastScores(e: Engine): List<Duel>? = runCatching { e.tx { kv(SCORES) }?.let { json.decodeFromString(ListSerializer(Duel.serializer()), it.decodeToString()) } }.getOrNull()

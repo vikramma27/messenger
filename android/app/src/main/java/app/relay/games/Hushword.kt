@@ -810,16 +810,16 @@ private const val CARD = 0.62f
 private fun revealMs(row: Float, glory: Float, found: Boolean) = if (row < TURNED || !found) row else TURNED + glory * Shed.WORD
 
 @Composable
-internal fun Keys(states: Map<Char, Char>, height: Dp, enabled: Boolean, ready: Boolean, letter: (Char) -> Unit, enter: () -> Unit, back: () -> Unit, dyes: Map<Char, Dye> = emptyMap()) {
+internal fun Keys(states: Map<Char, Char>, height: Dp, enabled: Boolean, ready: Boolean, letter: (Char) -> Unit, enter: () -> Unit, back: () -> Unit, dyes: Map<Char, Dye> = emptyMap(), size: Int = FIVE) {
     val d = LocalDensity.current
-    val size = with(d) { (19f * min(d.fontScale, 1.3f)).dp.toSp() }
+    val px = with(d) { (19f * min(d.fontScale, 1.3f)).dp.toSp() }
     Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
         keyRows.forEachIndexed { k, row ->
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(5.dp)) {
                 if (k == 1) Spacer(Modifier.weight(0.5f))
-                if (k == 2) KeyCap(Modifier.weight(1.5f), height, "Send the guess", if (ready) "ready" else "needs five letters", enabled, if (ready) 'k' else 'e', null, size, press = enter)
-                row.forEach { ch -> KeyCap(Modifier.weight(1f), height, "${ch.uppercaseChar()}", states[ch]?.let { markWords(it) } ?: "", enabled, states[ch] ?: ' ', ch, size, dyes[ch]) { letter(ch) } }
-                if (k == 2) KeyCap(Modifier.weight(1.5f), height, "Delete the last letter", "", enabled, 'b', null, size, press = back)
+                if (k == 2) KeyCap(Modifier.weight(1.5f), height, "Send the guess", if (ready) "ready" else "needs ${when (size) { 4 -> "four"; 6 -> "six"; else -> "five" }} letters", enabled, if (ready) 'k' else 'e', null, px, press = enter)
+                row.forEach { ch -> KeyCap(Modifier.weight(1f), height, "${ch.uppercaseChar()}", states[ch]?.let { markWords(it) } ?: "", enabled, states[ch] ?: ' ', ch, px, dyes[ch]) { letter(ch) } }
+                if (k == 2) KeyCap(Modifier.weight(1.5f), height, "Delete the last letter", "", enabled, 'b', null, px, press = back)
                 if (k == 1) Spacer(Modifier.weight(0.5f))
             }
         }

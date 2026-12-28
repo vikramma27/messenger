@@ -77,6 +77,8 @@ test("only one is away: their turns pass at once, and the other one plays on", (
     if (i > 3) assert.ok(time.now - at < 12_000, `the turn of the one who is away took ${time.now - at} ms`);
   }
   assert.ok(turns >= 8);
+  assert.ok(t.h.woken.filter((x) => x === B).length <= 4, `the phone of the one who is away was woken ${t.h.woken.filter((x) => x === B).length} times`);
+  assert.equal(t.rooms.get(B, t.id).turnAt, undefined);
   assert.ok(t.words().every(([seat]) => seat === 0));
 });
 

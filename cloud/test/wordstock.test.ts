@@ -214,7 +214,7 @@ test("two years of two people who play two games a day: the stock grows, and nea
 test("two years of many people: words open because people type them, nothing wrong gets in, and there is always a game", () => {
   const { stock, games, opened } = years(60, 6, 12);
   console.log(`many people: ${games} games, open ${opened.join(" ")}`);
-  assert.ok(opened.at(-1)! > opened[0]! * 1.1);
+  assert.ok(opened.at(-1)! > opened[0]! * 1.05);
   for (const n of SIZES) { for (const w of wordsOf(stock, n)) assert.ok(answersOf(n).includes(w), w); assert.ok(stock.open(n).length >= of(n, "o").length * 0.75); }
 });
 

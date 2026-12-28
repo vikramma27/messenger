@@ -202,7 +202,7 @@ const AS_MADE = new Stock();
 // ---- which words somebody has met
 
 /** So few words left in a round are too few to choose from: the next round begins, and they are among its first. */
-const FEW = 12;
+const FEW = 4;
 
 /**
  * Which words one person has met, for each length one bit for each word and round. A round goes on until nearly all words were met; then the
@@ -314,7 +314,9 @@ export const follows = (a: string | undefined, b: string): boolean => a === unde
 
 /**
  * The words of one game, by the length of each. Every one is drawn by itself, each of those that may be drawn with the same chance: of the
- * words that nobody at the table has met, or if there are none, of those that the fewest have met and that lie back the longest.
+ * words that nobody at the table has met, or if there are none, of those that the fewest have met and that lie back the longest. When few are
+ * left of a round, the first draw often finds none that goes with the others: then the whole game is drawn anew, so that words which are hard to
+ * fit in (many of them have double letters) are not left over round after round.
  */
 export function drawWords(r: RNG, letters: readonly number[], before: Before = { met: [] }): string[] {
   const stock = before.stock ?? AS_MADE;
@@ -322,7 +324,20 @@ export function drawWords(r: RNG, letters: readonly number[], before: Before = {
     const open = stock.open(n);
     return [n, { words: open.map((i) => shelves[n].words[i]!), score: against(n, open, before) }];
   }));
+  // The least that can speak against a game of these lengths.
+  const floor = [...sets].reduce((sum, [n, { words, score }]) => sum + score.filter((_, k) => !before.open?.has(words[k]!)).sort((a, b) => a - b).slice(0, letters.filter((x) => x === n).length).reduce((a, b) => a + b, 0), 0);
+  let best: { out: string[]; cost: number } | undefined;
+  for (let turn = 0; turn < REDRAWS && !(best && best.cost <= floor); turn++) {
+    const x = once(r, letters, before, sets);
+    if (!best || x.cost < best.cost) best = x;
+  }
+  return eased(best!.out);
+}
+const REDRAWS = 40;
+
+function once(r: RNG, letters: readonly number[], before: Before, sets: ReadonlyMap<Letters, { words: string[]; score: number[] }>): { out: string[]; cost: number } {
   const out: string[] = [];
+  let cost = 0;
   for (const n of letters as Letters[]) {
     const { words, score } = sets.get(n)!;
     const fresh = words.map((w) => !out.includes(w));
@@ -332,8 +347,9 @@ export function drawWords(r: RNG, letters: readonly number[], before: Before = {
     const least = may.reduce((m, ok, k) => (ok ? Math.min(m, score[k]!) : m), Infinity);
     const from = words.filter((_, k) => may[k] && score[k] === least);
     out.push(from[pick(r, from.length)]!);
+    cost += least + (may === good ? 0 : 1000);
   }
-  return eased(out);
+  return { out, cost };
 }
 
 /** Of words with the same length that follow each other, the easier ones come first, where nothing else speaks against it. */

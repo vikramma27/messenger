@@ -72,9 +72,9 @@ internal val LocalStageLight = compositionLocalOf { Color.Unspecified }
 @Composable
 fun clockOf(t: Table?, on: Boolean, total: Long = 0L): ClockNow? {
     if (t == null || !on || t.clock <= 0 && !t.quick && t.startsIn <= 0 || t.status != "playing" || t.timeLeft <= 0 && t.startsIn <= 0) return null
-    val mine = t.myTurn() || (t.kind == "words" && t.you >= 0 && t.game?.objs("legal").orEmpty().isNotEmpty())
+    val mine = t.myTurn() || (t.atOnce && t.you >= 0 && t.game?.objs("legal").orEmpty().isNotEmpty())
     val turn = t.game?.int("turn") ?: -1
-    val who = if (t.kind == "words" || turn < 0) "Everybody" else nameAt(seatNames(t), turn)
+    val who = if (t.atOnce || turn < 0) "Everybody" else nameAt(seatNames(t), turn)
     return remember(t.rev, t.timeLeft, t.startsIn, t.got, mine) {
         // Counted from when this phone heard it (less the way), not from when the page got round to it; a count-in comes first.
         val gone = if (t.got > 0) (app.relay.core.mono() - t.got).coerceAtLeast(0) else 0L

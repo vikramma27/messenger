@@ -18,7 +18,7 @@ test("the word lists are clean", () => {
   assert.equal(new Set(answers).size, answers.length, "an answer twice");
   for (const w of answers) assert.ok(/^[a-z]{5}$/.test(w) && isWord(w), w);
   for (const w of ["crane", "house", "spicy", "zebra", "aahed"]) assert.ok(isWord(w), w);
-  for (const w of ["abcde", "zzzzz", "", "cranes"]) assert.ok(!isWord(w), w);
+  for (const w of ["abcde", "zzzzz", "", "cranesx", "cr ane"]) assert.ok(!isWord(w), w);
 });
 
 test("green first, then yellow only while a copy is left", () => {
