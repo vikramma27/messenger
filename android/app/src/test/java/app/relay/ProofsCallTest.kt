@@ -4,7 +4,9 @@ import android.os.SystemClock
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
 import app.relay.calls.Call
@@ -60,7 +62,7 @@ class ProofsCallTest {
 
     /** The colour of a round button beside its sign. */
     private fun ground(says: String): Int {
-        val at = rule.onNode(hasContentDescription(says)).fetchSemanticsNode().boundsInRoot; val d = rule.density.density
+        val at = rule.onNode((hasContentDescription(says) or hasText(says)) and hasClickAction()).fetchSemanticsNode().boundsInRoot; val d = rule.density.density
         val f = "build/shots/call-sound-${says.lowercase().replace(' ', '-')}.png"; captureScreenRoboImage(f)
         return android.graphics.BitmapFactory.decodeFile(f).getPixel((at.center.x - 16 * d).toInt(), (at.top + 14 * d).toInt())
     }
