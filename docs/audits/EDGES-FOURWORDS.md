@@ -42,6 +42,7 @@ then several hands on one word, the letters that are seen while they are typed, 
 | Both type | both rows of letters stand below each other, each where it will land, also when only the last row is left | `FourWordsTest.allStatesByDayAndNight` |
 | Letters typed, then a word that is done is looked at | they stay, and the next letter goes on with them | `FourWordsTest.aWordThatIsDoneCanBeLookedAtAgain` |
 | Sent while the last guess is still on its way | it waits and goes by itself; a refused one comes back into the hand | `FourWordsTest.aRefusedGuessComesBackAndOneThatWaitedIsSentWhenTheLineIsFree` |
+| With turns: my guess is on its way, and the turn ends with it | no second row of mine waits below it; letters typed all the same are seen, and wait like begun letters | `FourTurnsTest.whileMyGuessIsOnItsWayNoSecondRowWaitsForMe` |
 | An answer is lost and the app asks again | it counts once | words4_live.test.ts: the same guess sent again after a lost answer counts once |
 | There is no connection when a guess is sent; the page is made anew meanwhile | the guess waits, the page says so, and it goes once when the connection is back | `FourWordsTest.aGuessWithoutAConnectionWaits`; `FourWordsTableTest.aGuessDuringALostLineCountsOnce` |
 | A word that is not in the list, too short, on a closed word, before the start, after the end | refused, nothing changes | words4.test.ts: what is refused, and that it changes nothing |

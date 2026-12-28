@@ -745,7 +745,7 @@ private fun Board(
         val w = words[hand]
         var next = w.rows.size
         val sent = if (w.open && onWay != null && next <= tries) next++ else -1
-        val own = if (w.open && typed != null && next < tries) next++ else -1
+        val own = if (w.open && typed != null && next < tries && (!turns || sent < 0 || typed.isNotEmpty())) next++ else -1 // in turns mine is over with the guess that is on its way
         val their = if (w.open && other >= 0 && (next < tries || !turns && next == tries && !draft?.word.isNullOrEmpty())) next++ else -1
         val used = next
         // The loom rolls so that the row where somebody types is in sight; a finger rolls it back to the rows before.
@@ -787,7 +787,7 @@ private fun Board(
         }.then(if (g.rolls) Modifier.pointerInput(g) {
             detectVerticalDragGestures { _, by -> g.roll = (g.roll - by / (g.r + g.gap)).coerceIn(0f, g.rolled(g.all)) }
         } else Modifier).pointerInput(Unit) { detectTapGestures { skips() } }.semantics {
-            contentDescription = spokenLoom(w, typed.takeIf { hand == at }, onWay?.takeIf { w.open }?.word, tries, names, if (their >= 0 && (busyHand || turns)) other to draft?.word.orEmpty() else null)
+            contentDescription = spokenLoom(w, typed.takeIf { hand == at && (own >= 0 || !turns) }, onWay?.takeIf { w.open }?.word, tries, names, if (their >= 0 && (busyHand || turns)) other to draft?.word.orEmpty() else null)
             customActions = buildList {
                 if (typed?.length == w.size && playing) add(CustomAccessibilityAction("Send ${typed.uppercase()} as your guess") { enter(); true })
                 if (lampOk) add(CustomAccessibilityAction("Use the lamp") { ask(1); true })
