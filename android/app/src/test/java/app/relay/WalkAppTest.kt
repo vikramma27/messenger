@@ -154,6 +154,26 @@ class WalkAppTest {
         counts(); allow(); enter(); rule.work { e.offers.done(Offers.WALK) }; open(); rule.tap("Delete all of it"); rule.see("Nobody can bring it back"); rule.tap("Delete"); rule.holds("gone") { rule.work { e.walks.first.first() } == null }; assertTrue(on())
     }
 
+    private suspend fun counted() = e.walks.days(0L..100_000L).first().values.sumOf { Walk.tally(it, DayPart.WHOLE.quarters, app.relay.core.Body()).steps }
+    /** Some phones give an app that rests in the background no number. The chip goes on counting, so the next look has them. */
+    @Test fun aCounterThatSaysNothingInTheBackgroundLosesNothing() {
+        counts(); allow(); enter(); val g = app.graph; rule.work { e.offers.done(Offers.WALK); g.strides.begin(e) }; steps.walk(300)
+        g.strides.source = object : app.relay.work.StepSource { override val there = true; override fun counts() = kotlinx.coroutines.flow.flow<app.relay.work.Counted> { kotlinx.coroutines.awaitCancellation() } }
+        rule.work { g.strides.look(e) }; assertEquals("nothing is invented", 0L, rule.work { counted() })
+        g.strides.source = steps; Thread.sleep(3_000); rule.work { g.strides.look(e) }; assertEquals("all of them come with the next look", 300L, rule.work { counted() })
+    }
+    @Test fun theNextLookComesAfterTheQuarterAndWakesNobody() {
+        counts(); allow(); enter(); rule.work { e.offers.done(Offers.WALK); app.graph.strides.begin(e) }
+        fun mine() = shadowOf(app.getSystemService(android.app.AlarmManager::class.java)).scheduledAlarms.filter { shadowOf(it.operation).savedIntent.component?.className == app.relay.work.StepReceiver::class.java.name }
+        val a = mine().single(); assertEquals("the clock that lets a phone sleep", android.app.AlarmManager.ELAPSED_REALTIME, a.type); val wait = a.triggerAtTime - android.os.SystemClock.elapsedRealtime(); assertTrue("$wait", wait in 0..Walk.QUARTER + 2_000)
+        rule.work { app.graph.strides.end(e, forget = false) }; assertEquals("turned off nothing is set any more", 0, mine().size)
+    }
+    @Test fun whatIsNotAllowedIsNotAsked() {
+        var asked = 0; enter(); rule.work { e.offers.done(Offers.WALK); e.walks.begin(null) }
+        app.graph.strides.source = object : app.relay.work.StepSource { override val there = true; override fun counts() = steps.counts().also { asked++ } }; rule.work { app.graph.strides.look(e) }; assertEquals(0, asked)
+        allow(); rule.work { app.graph.strides.look(e) }; assertEquals(1, asked)
+    }
+
     // ---- the views
 
     @Test fun dayWeekMonthAndYearAndTheirParts() {

@@ -9,6 +9,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -77,8 +81,8 @@ class WalkLooksTest {
     private val all = Put.entries.toSet()
 
     private fun views(name: String, theme: Theme, scale: Float = 1f) {
-        var x by androidx.compose.runtime.mutableStateOf<Stroll>(stroll(Span.DAY))
-        rule.setContent { AppTheme(theme, scale, true) { CompositionLocalProvider(LocalHaptics provides false) { Dyed(Ui.c.dyes[WALK_DYE]) { Box(Modifier.fillMaxSize().background(Ui.c.bg)) { androidx.compose.runtime.key(x) { Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 16.dp)) { StrollView(x, 6_000, now) { } } } } } } } }
+        var x by mutableStateOf<Stroll>(stroll(Span.DAY))
+        rule.setContent { AppTheme(theme, scale, true) { CompositionLocalProvider(LocalHaptics provides false) { Dyed(Ui.c.dyes[WALK_DYE]) { Box(Modifier.fillMaxSize().background(Ui.c.bg)) { key(x) { Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 16.dp)) { StrollView(x, 6_000, now) { } } } } } } } }
         for ((n, s) in listOf("today" to stroll(Span.DAY), "evening" to stroll(Span.DAY, DayPart.EVENING, 1), "week" to stroll(Span.WEEK, back = 1), "month" to stroll(Span.MONTH), "year" to stroll(Span.YEAR), "nothing" to stroll(Span.DAY, back = 799 + 5))) {
             x = s; rule.waitForIdle(); rule.mainClock.advanceTimeBy(2_000); rule.waitForIdle(); captureScreenRoboImage("build/shots/walk/view-$name-$n.png")
         }
