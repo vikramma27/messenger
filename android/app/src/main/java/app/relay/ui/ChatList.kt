@@ -207,6 +207,13 @@ fun ChatList() {
                     else if (!keyed && !s.backupNoted && open.any { it.last?.kind == MessageKind.TEXT }) item("key") {
                         Nudge(R.drawable.ic_key, "Keep a copy of your chats", "Without one, nobody can bring them back on a new phone.", { a.run { engine.save { it.copy(backupNoted = true) } } }) { nav.go(Page.Backup) }
                     }
+                    else if (s.atticComing > 0 && !s.atticComingSeen && System.currentTimeMillis() - s.atticComing in 0..app.relay.work.Comings.LONGEST) item("coming") {
+                        val seen: () -> Unit = { a.run { engine.save { it.copy(atticComingSeen = true) } } }
+                        Nudge(R.drawable.ic_backup, "Your copy at Blomp is nearly ready", "Open the link in the e-mail from Blomp. The rest goes by itself.", seen) { seen(); nav.go(Page.Backup) }
+                    }
+                    else if (moreRoom(s)) item("room") {
+                        Nudge(R.drawable.ic_backup, "More room for your copy", "Blomp gives 40 GB free. Your copy can move there from Google Drive, if you like.", { a.run { engine.save { it.copy(atticOffered = true) } } }) { nav.go(Page.Backup) }
+                    }
                     if (s.missedLocked && !access.first.fullScreen) note("screen", R.drawable.ic_call, "You missed a call on the lock screen", "Allow full-screen calls, so your phone can show them.", { a.run { engine.save { it.copy(missedLocked = false) } } }) { access.first.askFullScreen() }
                     if (locked > 0) item("locked") { Shelf(R.drawable.ic_visibility_off, "Hidden chats", locked) { nav.go(Page.Archive(true)) } }
                     if (archived > 0) item("archived") { Shelf(R.drawable.ic_archive, "Archived", archived) { nav.go(Page.Archive()) } }

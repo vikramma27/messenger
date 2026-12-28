@@ -287,32 +287,26 @@ fun BackupPage() {
     var code by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     val attics = a.graph.attics
     if (code != null && code == attics.goal.place) return CloudCode({ code = null; attics.chooseNothing() }) { code = null; again++ }
-    var place by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-    if (place) return PlacePage(attics, attics.typed, s.atticPlace.isNotEmpty() && attics.grant.possible, if (!s.attic) null else if (s.atticPlace == app.relay.work.Way.OTHER) "your cloud" else cloudName(s.atticPlace), { place = false }) { place = false }
-    val cloud = s.attic || attics.grant.possible || s.atticPlace.isNotEmpty() || attics.next != null
+    /** Null: the page of the places is closed. Empty: it begins where the person was. */
+    var place by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    place?.let { p -> return PlacePage(attics, attics.typed, s.atticPlace.isNotEmpty() && attics.grant.possible, if (!s.attic) null else if (s.atticPlace == app.relay.work.Way.OTHER) "your cloud" else cloudName(s.atticPlace), { place = null }, p.ifEmpty { attics.typed?.place }) { place = null } }
     if (make) return NewKeyPage({ make = false }) { make = false; again++; if (s.backupFolder.isEmpty()) folder.launch(Backups.start) }
     BackHandler(busy) { a.say("Wait for the backup to finish.") }
     val on = key != null && s.backupFolder.isNotEmpty()
     val cloth = rememberCloth(); val woad = Ui.c.dyes[4]
     PlaceStage("Backup", woad, Figure.Icon(R.drawable.ic_backup), cloth = cloth, onBack = { nav.back() }, woven = true) {
         Threaded(cloth, woad.solid, inside = PaddingValues(top = HEM_ROOM, bottom = 24.dp)) { Column(Modifier.oneColumn().padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp)) {
-            if (cloud) CloudCard(s, !busy, { place = true }) { code = attics.goal.place }
-            if (key == null && cloud) {
+            CloudCard(s, !busy, { place = it }) { code = attics.goal.place }
+            if (key == null) {
                 Section("Or a file of your own", side = 4.dp)
                 Say("The same, as one encrypted file every day in a folder you choose, such as a memory card. A recovery key of 30 letters opens it.", Type.body, Modifier.padding(4.dp), Ui.c.text2)
                 Button("Use a folder", Modifier.fillMaxWidth(), Btn.TONAL, icon = R.drawable.ic_folder) { make = true }
                 return@Column
             }
-            if (key == null) {
-                Say("There is no copy of your chats anywhere else: the service deletes messages as soon as they arrive. If this phone is lost, only a backup brings your account, chats and contacts back.", Type.body, Modifier.padding(start = 4.dp, top = 10.dp, end = 4.dp, bottom = 4.dp), Ui.c.text2)
-                Button("Turn backups on", Modifier.fillMaxWidth(), icon = R.drawable.ic_backup) { make = true }
-                OwnCloud(!busy) { place = true }
-                return@Column
-            }
             if (s.backupError.isNotEmpty()) NoticeCard(when (s.backupError) { "folder" -> "The folder for backups can no longer be opened."; "full" -> "The last backup could not be written: the phone or the folder is full."; else -> "The last backup could not be written. Check the free space in the folder." }, if (s.backupError == "folder") "Choose again" else "Try again") {
                 if (s.backupError == "folder") folder.launch(Backups.start) else { busy = true; a.run { try { Backups.run(c, engine) } finally { busy = false } } }
             }
-            if (cloud) Section(if (on) "The file in your folder" else "Or a file of your own", side = 4.dp)
+            Section(if (on) "The file in your folder" else "Or a file of your own", side = 4.dp)
             Card(out = 0.dp, tie = true) {
                 val late = Backups.health(s.copy(attic = false), true, System.currentTimeMillis()).let { it != null && (on || !s.attic) }
                 Item(if (!on) "No folder chosen" else if (s.backupLast > 0) "Last backup ${dayAndTimeIn(c, s.backupLast)}" else "No backup yet", if (on) "A new one every day. The last three are kept." else "Choose where the encrypted file is kept.", R.drawable.ic_backup, danger = late, end = { if (busy) Spinner() }); Line()
@@ -325,7 +319,6 @@ fun BackupPage() {
                 Item("Show the recovery key", "Without it nobody can open a backup, you included.", R.drawable.ic_key) { if (host?.canLock() == true) host.confirm("Show the recovery key") { show = true } else show = true }; Line()
                 Item("Make a new key", "Older backup files keep needing the old one. The copy in your cloud takes the new one by itself.", R.drawable.ic_restart_alt, enabled = !busy) { make = true }
             }
-            if (!cloud) OwnCloud(!busy) { place = true }
             Say("Pick a folder that is copied off this phone, such as a memory card or a folder your computer syncs. The file is encrypted before it is written, so the place does not have to be secret. The vault is not part of the backup; export from it what you want to keep. Wallpapers stay on this phone too.", Type.bodySmall, Modifier.padding(4.dp), Ui.c.text2)
         } }
     }

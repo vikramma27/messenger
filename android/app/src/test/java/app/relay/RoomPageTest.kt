@@ -75,14 +75,14 @@ class RoomPageTest {
 
     @Test fun withoutADriveThePageSaysWhatItNeeds() {
         enter(); val g = old("holiday.mp4"); page()
-        rule.see("Videos · 1"); rule.see("Keep a copy in your Google Drive"); rule.gone("Your Google Drive"); rule.gone("Free up now"); rule.shot("room-off")
-        rule.tap("Keep a copy in your Google Drive"); rule.holds("the page of the copy") { nav.stack.last() == Page.Backup }
+        rule.see("Videos · 1"); rule.see("Keep a copy in your cloud"); rule.gone("Your Google Drive"); rule.gone("Free up now"); rule.shot("room-off")
+        rule.tap("Keep a copy in your cloud"); rule.holds("the page of the copy") { nav.stack.last() == Page.Backup }
         assertTrue(here(g))
     }
 
     @Test fun aPhoneWithoutGoogleIsOfferedNothingItCannotDo() {
         google.possible = false; enter(); old("holiday.mp4"); page()
-        rule.see("Large files"); rule.gone("Old videos and files leave this phone"); rule.gone("Keep a copy in your Google Drive")
+        rule.see("Large files"); rule.see("Keep a copy in your cloud"); rule.see("For this, your photos and files have to be in your cloud first."); rule.gone("Google")
     }
 
     @Test fun whatIsOldLeavesOnceThePersonSaysSo() {

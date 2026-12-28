@@ -62,6 +62,7 @@ import app.relay.work.Drive
 import app.relay.work.Grant
 import app.relay.work.Way
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.atan2
@@ -89,9 +90,9 @@ internal fun rememberDrive(grant: Grant, onNot: (String?) -> Unit, onOpen: () ->
 }
 private const val NO_GOOGLE = "Google could not be reached. Check your network and try again."
 
-/** The part of the page Backup about the person's own cloud. [onCode]: the page asks for a new code of six digits. [onPlace]: it asks for a cloud other than Google's. */
+/** The part of the page Backup about the person's own cloud. [onCode]: the page asks for a new code of six digits. [onPlace]: it asks for a cloud other than Google's; the one named, or empty: the one of now, or the list of them. */
 @Composable
-internal fun CloudCard(s: Settings, enabled: Boolean, onPlace: () -> Unit, onCode: () -> Unit) {
+internal fun CloudCard(s: Settings, enabled: Boolean, onPlace: (String) -> Unit, onCode: () -> Unit) {
     val a = LocalActs.current
     val c = LocalContext.current
     val attics = a.graph.attics
@@ -109,6 +110,7 @@ internal fun CloudCard(s: Settings, enabled: Boolean, onPlace: () -> Unit, onCod
     /** To where the person turns meanwhile: another "account" at Google, or another "place". */
     var leaves by remember { mutableStateOf<String?>(null) }
     var back by remember { mutableStateOf(0) }
+    var pass by remember { mutableStateOf(false) }; val host = LocalHost.current
     val held by produceState(0 to 0L, going == null, s.atticLast) { value = e.attic.held() }
     val owner by produceState<Drive.Owner?>(null, s.attic, s.atticError) { if (s.attic) value = attics.owner(e) }
     /** Looks what lies at the place the person chose, and goes on from there. [told]: they know that some files lie only at the place of before. */
@@ -117,13 +119,13 @@ internal fun CloudCard(s: Settings, enabled: Boolean, onPlace: () -> Unit, onCod
             if (!told && attics.moves) onlyThere(a)?.let { only = it; leaves = "place"; return@launch }
             when (val f = e.attic.look(attics.goal)) {
                 // Only allowed again, or another account of the same person: the code stays as it is.
-                Attic.Found.MINE -> if (e.attic.known()) { attics.turn(e); e.attic.goOn(attics.goal); attics.settle(); attics.owner(e); copy(a) } else onCode()
+                Attic.Found.MINE -> if (e.attic.known()) { attics.turn(e); e.attic.goOn(attics.goal); attics.settle(e); attics.owner(e); copy(a) } else onCode()
                 Attic.Found.NOTHING -> onCode()
                 else -> { met = attics.goal.place; other = f }
             }
         } catch (x: CancellationException) { throw x } catch (x: Exception) {
             val lost = x is ShelfTrouble && x.why == ShelfTrouble.Why.ASK && attics.goal.place.isNotEmpty()
-            attics.chooseNothing(); a.say(explain(x)); if (lost) onPlace()
+            attics.chooseNothing(); a.say(explain(x)); if (lost) onPlace("")
         } finally { busy = false }
     } }
     val connect = rememberDrive(attics.grant, { busy = false; attics.chooseNothing(); if (it != null) a.say(it) }) { meet() }
@@ -172,26 +174,31 @@ internal fun CloudCard(s: Settings, enabled: Boolean, onPlace: () -> Unit, onCod
             }
         }
     }
+    if (place != Way.BLOMP && attics.next == null && remember(s.atticComing) { attics.coming.now != null }) Offer("Your account at Blomp is nearly ready", "Open the link in the e-mail from Blomp. Then go on here: the app signs in by itself.", "Go on", "Forget it", enabled && !busy, { a.run { attics.forgetComing() } }) { onPlace(Way.BLOMP) }
     if (!s.attic) {
         if (s.atticError == Attic.MOVED) NoticeCard("Another phone of yours keeps the copy in $called now.", "Keep it here") { if (google) start(false) else meet() }
         Column(Modifier.padding(start = 4.dp, end = 4.dp, bottom = 6.dp), Arrangement.spacedBy(10.dp)) {
-            Say("Your own copy in $called", Type.title)
-            Knotted("Chats, photos, videos and files go into a folder of your own $short, all day by themselves. You see it there; leave what is in it.")
-            Knotted(if (google) "They are encrypted on this phone first: Google cannot read them, and we never get them." else "They are encrypted on this phone first: nobody there can read them, and we never get them.")
-            Knotted(if (google) "On a new phone you choose your Google account, type a code of six digits, and go on where you left off." else "On a new phone you connect the same place, type a code of six digits, and go on where you left off.")
+            Say(if (google) "Your own copy in the cloud" else "Your own copy in $called", Type.title)
+            Knotted(if (google) "Chats, photos, videos and files go into a folder of your own there, all day by themselves." else "Chats, photos, videos and files go into a folder of your own $short, all day by themselves. You see it there; leave what is in it.")
+            Knotted("They are encrypted on this phone first: nobody there can read them, and we never get them.")
+            Knotted("On a new phone you connect the same place, type a code of six digits, and go on where you left off.")
             Knotted("Wallpapers are not in the copy: they stay on this phone.")
         }
         if (attics.next != null && !google) Button("Connect $called", Modifier.fillMaxWidth(), busy = busy, enabled = enabled) { meet() }
         else if (!google) {
             Button("Connect $called again", Modifier.fillMaxWidth(), busy = busy, enabled = enabled) { meet() }
             Button("Forget this place", Modifier.fillMaxWidth(), Btn.TONAL, enabled = enabled && !busy) { a.run { only = onlyThere(a); if (only == null) attics.part(e) else forget = true } }
-        } else if (attics.grant.possible) Button("Connect Google Drive", Modifier.fillMaxWidth(), busy = busy, enabled = enabled) { start(true) }
-        Button("Use another cloud", Modifier.fillMaxWidth(), if (google && !attics.grant.possible) Btn.PRIMARY else Btn.TONAL, enabled = enabled && !busy, onClick = onPlace)
+        } else {
+            Button("Connect Blomp", Modifier.fillMaxWidth(), enabled = enabled && !busy) { onPlace(Way.BLOMP) }
+            Say("40 GB free, with an e-mail address and a password.", Type.bodySmall, Modifier.fillMaxWidth().padding(bottom = 4.dp), Ui.c.text2, align = TextAlign.Center)
+            if (attics.grant.possible) Button("Connect Google Drive", Modifier.fillMaxWidth(), Btn.TONAL, busy = busy, enabled = enabled) { a.run { engine.save { it.copy(atticOffered = true) } }; start(true) } // they saw both, and chose
+        }
+        Button("Use another cloud", Modifier.fillMaxWidth(), Btn.TONAL, enabled = enabled && !busy) { onPlace("") }
     } else {
         // Below the tag only what one can do now: what helps, then a copy at once.
         when (trouble) {
             "" -> Unit
-            Attic.ASK -> if (google) Button("Allow", Modifier.fillMaxWidth(), busy = busy, enabled = enabled) { start(false) } else Button("Type them again", Modifier.fillMaxWidth(), enabled = enabled && !busy, onClick = onPlace)
+            Attic.ASK -> if (google) Button("Allow", Modifier.fillMaxWidth(), busy = busy, enabled = enabled) { start(false) } else Button("Type them again", Modifier.fillMaxWidth(), enabled = enabled && !busy) { onPlace("") }
             Attic.FULL -> Button("Try again", Modifier.fillMaxWidth(), enabled = enabled && !busy) { copy(a) }
             Attic.PHONE_FULL -> Button("Free up space", Modifier.fillMaxWidth()) { freeSpace(c) }
             Attic.CODE -> Button("New code", Modifier.fillMaxWidth(), enabled = enabled && !busy, onClick = onCode)
@@ -202,11 +209,13 @@ internal fun CloudCard(s: Settings, enabled: Boolean, onPlace: () -> Unit, onCod
         if (more.isNotEmpty()) Say(more.joinToString("\n"), Type.bodySmall, Modifier.padding(horizontal = 4.dp), Ui.c.text2)
         val wrong by produceState(0, s.atticLast) { value = e.attic.wrong() }
         if (wrong in 1 until Attic.TRIES) NoticeCard("$wrong wrong codes were tried for your copy. If that was not you, change the password of your ${if (google) "Google account" else name}.", "New code", onCode)
+        BesideCloud(s, enabled && !busy && at == null) { onPlace(Way.BLOMP) }
         Card(out = 0.dp, tie = true) {
             val mail = owner?.mail ?: s.atticMail
             val room = owner?.room?.let { "${size(c, it)} free there. " }.orEmpty()
-            Item(mail.ifEmpty { if (google) "Google account" else called.replaceFirstChar(Char::uppercase) }, if (google) "${room}Tap to use another account." else "${room}Tap to type the password again, or to change the place.", R.drawable.ic_person, enabled = at == null && !busy) { if (!google) onPlace() else a.run { only = onlyThere(a); if (only == null) start(true) else leaves = "account" } }; Line()
-            if (google) { Item("Use another cloud", "Instead of Google Drive", R.drawable.ic_swap_horiz, enabled = at == null && !busy, onClick = onPlace); Line() }
+            Item(mail.ifEmpty { if (google) "Google account" else called.replaceFirstChar(Char::uppercase) }, if (google) "${room}Tap to use another account." else "${room}Tap to type the password again, or to change the place.", R.drawable.ic_person, enabled = at == null && !busy) { if (!google) onPlace("") else a.run { only = onlyThere(a); if (only == null) start(true) else leaves = "account" } }; Line()
+            if (place == Way.BLOMP) { Item("Show the password for Blomp", "For a computer, or a new phone.", R.drawable.ic_visibility) { val open = { pass = true }; if (host?.canLock() == true) host.confirm("Show the password for Blomp", open) else open() }; Line() }
+            if (google) { Item("Use another cloud", "Instead of Google Drive", R.drawable.ic_swap_horiz, enabled = at == null && !busy) { onPlace("") }; Line() }
             Toggle("Photos, videos and files, too", "Without them only the chats are copied, and what is there already leaves your $short, except what is no longer on this phone.", s.atticMedia, enabled = at == null, icon = R.drawable.ic_image) { x -> a.run { engine.save { it.copy(atticMedia = x) }; copy(a) } }; Line()
             Toggle("Photos and files over mobile data", "Otherwise they wait for Wi-Fi. The chats go over any network.", s.atticMobile, icon = R.drawable.ic_wifi_off) { x -> a.run { engine.save { it.copy(atticMobile = x) }; if (x) copy(a) } }; Line()
             Item("Change the code", "Six digits for a new phone.", R.drawable.ic_key, enabled = at == null && !busy, onClick = onCode); Line()
@@ -219,7 +228,12 @@ internal fun CloudCard(s: Settings, enabled: Boolean, onPlace: () -> Unit, onCod
         if (f == Attic.Found.OTHER_PHONE) Ask("Keep the copy from this phone?", "Another phone of yours keeps a copy in this $there. From now on this phone keeps it, with a new code, and the other one stops. Nothing is lost.", "Go on", danger = false, onNo = ::no) { other = null; onCode() }
         else Ask("Replace the copy that is there?", "This $there holds the chats of another account of this app. If you go on, they are deleted there for good. To keep them, choose another ${if (then.isEmpty()) "Google account" else "place"}.", "Replace it", onNo = ::no) { other = null; onCode() }
     }
-    val o = only
+    if (pass) attics.word()?.let { w -> Sheet({ pass = false }) { Private(); Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp)) {
+        Say("Your account at Blomp", Type.title); Say(w.user, Type.body, color = Ui.c.text2); androidx.compose.foundation.text.selection.SelectionContainer { Say(w.word, Type.title) }
+        Say("On a new phone you sign in with the same address and this password. If you lose it, Blomp's page makes a new one: \"Forgot password\".", Type.bodySmall, color = Ui.c.text2)
+        Button("Copy", Modifier.fillMaxWidth(), Btn.TONAL, icon = R.drawable.ic_content_copy) { copy(c, w.word, true) }
+    } } }
+    val o = only; val two = s.atticBeside && !google
     fun fetch(then: suspend () -> Unit) { busy = true; stuck = null; a.run {
         try {
             val not = engine.space.bringBack(phoneFree(c) ?: 0) { back = it }
@@ -258,10 +272,10 @@ internal fun CloudCard(s: Settings, enabled: Boolean, onPlace: () -> Unit, onCod
     if (off && o == null) Sheet({ if (!busy) off = false }) {
         Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp)) {
             Say("Switch the copy off?", Type.title)
-            Say("Nothing new goes to your $short any more. What is there can stay, and still opens with your code or the recovery key.${if (google) "" else " This phone keeps the password only if files lie nowhere but there."}", Type.body, color = Ui.c.text2)
+            Say("Nothing new goes to your $short any more. What is there can stay, and still opens with your code or the recovery key.${if (two) " The chats in your Google Drive stay as well." else ""}${if (google) "" else " This phone keeps the password only if files lie nowhere but there."}", Type.body, color = Ui.c.text2)
             stuck?.let { Say("The copy is still there. $it", Type.body, color = Ui.c.danger) }
             Button("Switch off and leave it there", Modifier.fillMaxWidth(), Btn.TONAL, enabled = !busy) { off = false; a.run { attics.leave(engine) } }
-            Button("Delete it from my $short", Modifier.fillMaxWidth(), Btn.DANGER, busy = busy) {
+            Button(if (two) "Delete it at both places" else "Delete it from my $short", Modifier.fillMaxWidth(), Btn.DANGER, busy = busy) {
                 busy = true; stuck = null
                 a.run {
                     try { eraseCloud(a); off = false; say("The copy is gone from your $name") }
@@ -280,6 +294,8 @@ private fun Attic.Now.part() = if (all <= 0) 0f else (done.toFloat() / all).coer
 internal suspend fun eraseCloud(a: Acts, lost: Boolean = false) {
     val mail = a.engine.settings.value.atticMail
     val google = a.engine.settings.value.atticPlace.isEmpty()
+    if (!lost) onlyThere(a)?.let { throw it }
+    a.graph.attics.endBeside(a.engine)
     a.engine.attic.end(a.graph.attics.shelf, erase = true, lost = lost)
     if (!google) a.graph.attics.part(a.engine)
     else if (mail.isNotEmpty()) runCatching { a.graph.attics.grant.giveBack(mail) }.onFailure { if (it is CancellationException) throw it }
@@ -307,9 +323,75 @@ internal fun CloudCode(onClose: () -> Unit, onDone: () -> Unit) {
         if (x != f) { wrong("That was a different code. Go back to choose a new one."); return@PinPad }
         busy = true
         a.graph.scope.launch {
-            try { a.graph.attics.turn(a.engine); a.engine.attic.begin(a.graph.attics.goal, x); a.graph.attics.settle(); a.graph.attics.owner(a.engine); onDone(); copy(a) }
+            try { a.graph.attics.turn(a.engine); a.engine.attic.begin(a.graph.attics.goal, x); a.graph.attics.settle(a.engine); a.graph.attics.owner(a.engine); onDone(); copy(a) }
             catch (y: CancellationException) { throw y } catch (y: Exception) { wrong(explain(y)) } finally { busy = false }
         }
+    }
+}
+
+/** Whoever has a whole copy in Google Drive hears once that there is a larger place. */
+internal fun moreRoom(s: Settings) = s.attic && s.atticPlace.isEmpty() && !s.atticOffered && s.atticLast > 0 && s.atticError.isEmpty() && s.atticBefore.isEmpty() && s.atticComing == 0L
+
+/** A question on the page that can wait: what it is about, and two ways to answer. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun Offer(title: String, body: String, yes: String, no: String, enabled: Boolean, onNo: () -> Unit, onYes: () -> Unit) = Card(out = 0.dp) {
+    Column(Modifier.padding(16.dp), Arrangement.spacedBy(8.dp)) {
+        Say(title, Type.titleSmall); Say(body, Type.bodySmall, color = Ui.c.text2)
+        androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth().padding(top = 4.dp), Arrangement.spacedBy(10.dp), Arrangement.spacedBy(10.dp)) {
+            Button(yes, small = true, kind = Btn.PRIMARY, enabled = enabled, onClick = onYes); Button(no, small = true, kind = Btn.TEXT, enabled = enabled, onClick = onNo)
+        }
+    }
+}
+
+/** What Blomp and Google have to do with each other, below the state of the copy: the larger place, the chats at both, and the sign-in once a year. [onBlomp]: the way in there. */
+@Composable
+private fun BesideCloud(s: Settings, enabled: Boolean, onBlomp: () -> Unit) {
+    val a = LocalActs.current; val c = LocalContext.current; val attics = a.graph.attics; val e = a.engine
+    var busy by remember { mutableStateOf(false) }
+    var ask by rememberSaveable { mutableStateOf(false) }
+    /** Another phone or account keeps a copy in that Drive. */
+    var other by remember { mutableStateOf<Attic.Found?>(null) }
+    fun put(take: Boolean = false) { busy = true; a.graph.scope.launch { try { other = attics.beside(e, take); if (other == null) ask = false } catch (x: CancellationException) { throw x } catch (x: Exception) { a.say(explain(x)) } finally { busy = false } } }
+    val google = rememberDrive(attics.grant, { busy = false; if (it != null) a.say(it) }) { put() }
+    fun start() { busy = true; google(false) }
+    val second = attics.second(s)
+    // Once, when Blomp is new here. Who allowed Google before is not asked: then it is simply so, and the switch below says it.
+    LaunchedEffect(second, s.atticBesideAsked) { if (second && !s.atticBesideAsked) ask = !a.graph.scope.async { attics.besideAtOnce(e) }.await() } // not on this page alone: the answer changes what this waits for, and the chats would stop on their way
+    val back = s.atticPlace.isEmpty() && s.atticBefore == Way.BLOMP
+    when {
+        back -> Offer("Your photos and files lie at Blomp", "The chats came back from Google Drive. Connect Blomp again, and photos and files follow. The code stays the same.", "Connect Blomp", "Leave them there", enabled, { a.run { engine.save { it.copy(atticBefore = "") } } }, onBlomp)
+        moreRoom(s) -> Offer("More room for your copy", "Blomp gives 40 GB free. If you like, your copy moves there, and Google Drive keeps the chats, too. If not, everything stays as it is.", "Move to Blomp", "No, thank you", enabled, { a.run { engine.save { it.copy(atticOffered = true) } } }) { onBlomp() }
+        app.relay.work.Backups.closes(s, System.currentTimeMillis()) -> Offer("Sign in at Blomp once", "Blomp can close a free account that nobody has signed in to for a year. Open its page, sign in there, and come back.", "Open Blomp's page", "Done", true, { a.run { attics.seen(e) } }) { if (!web(c, app.relay.work.Blomp.OWN)) a.say(NO_BROWSER) }
+    }
+    if (second && (s.atticBeside || s.atticBesideError.isNotEmpty())) {
+        val wrong = s.atticBesideError
+        if (wrong.isNotEmpty()) NoticeCard(when (wrong) {
+            Attic.ASK -> "The chats in your Google Drive are behind: Google asks you to allow this app its folder again."
+            Attic.FULL -> "The chats in your Google Drive are behind: it is full."
+            Attic.MOVED -> "Another phone of yours keeps a copy in your Google Drive now. From here the chats go to Blomp only."
+            Attic.PHONE_FULL -> "The chats in your Google Drive are behind: this phone is full."
+            else -> "The chats in your Google Drive are behind. It is tried again by itself."
+        }, when (wrong) { Attic.ASK -> "Allow"; Attic.MOVED -> "Keep it here"; else -> "Try now" }) { if (wrong == Attic.ASK || wrong == Attic.MOVED) start() else { busy = true; a.graph.scope.launch { try { attics.besideNow(e) } finally { busy = false } } } }
+        else if (s.atticError.isNotEmpty() && s.atticBesideLast > 0) Say("Only Blomp is behind. The chats are safe in your Google Drive, since ${dayAndTimeIn(c, s.atticBesideLast)}.", Type.bodySmall, Modifier.padding(horizontal = 4.dp), Ui.c.text2)
+    }
+    if (second) Card(out = 0.dp) {
+        Toggle("Keep the chats in Google Drive, too", "If Blomp ever loses them or closes your account, the same code opens them there. Photos and files are at Blomp only.", s.atticBeside, enabled = enabled && !busy, icon = R.drawable.ic_backup) { on ->
+            if (on) start() else { busy = true; a.run { try { attics.stopBeside(e) } finally { busy = false } } }
+        }
+    }
+    if (ask && second && !s.atticBesideAsked && other == null) Sheet({ if (!busy) ask = false }) {
+        Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp)) {
+            Say("Keep the chats in Google Drive, too?", Type.title)
+            Say("Then they lie at two places. If Blomp ever loses them or closes your account, the same code opens them in your Google Drive. It takes little room: photos and files go to Blomp only.", Type.body, color = Ui.c.text2)
+            Button("Keep them there, too", Modifier.fillMaxWidth(), busy = busy) { start() }
+            Button("Only at Blomp", Modifier.fillMaxWidth(), Btn.TONAL, enabled = !busy) { ask = false; a.run { engine.save { it.copy(atticBesideAsked = true) } } }
+        }
+    }
+    other?.let { f ->
+        fun no() { other = null; ask = false; a.run { engine.save { it.copy(atticBesideAsked = true) } } }
+        if (f == Attic.Found.OTHER_PHONE) Ask("Keep the copy from this phone?", "Another phone of yours keeps a copy in this Drive. From now on this phone keeps the chats there, and the other one stops.", "Go on", danger = false, onNo = ::no) { other = null; put(true) }
+        else Ask("Replace the copy that is there?", "This Drive holds the chats of another account of this app. If you go on, they are deleted there for good.", "Replace it", onNo = ::no) { other = null; put(true) }
     }
 }
 

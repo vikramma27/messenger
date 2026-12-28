@@ -6,6 +6,8 @@ Your walk: steps, distance, calories and time on foot, woven into a band for eac
 
 Calls: before a call the app asks once, with the person's face; nothing rings before your yes. Notes of calls show the person and the sign of the app, as messages do. The sound button is lit while the sound goes to Bluetooth, a cable or the speaker, and says which one it is.
 
+Blomp: your encrypted copy can lie at Blomp, 40 GB free, in an account of your own. If you have none, give your e-mail address: the app makes the password, opens Blomp's page, and goes on by itself once you have opened the link in its e-mail. The chats can lie in your Google Drive as well, and the same code opens either. Whoever has a copy in Google Drive keeps it and is offered the move once. After ten months the app reminds you to sign in at Blomp, so that the free account stays open.
+
 Volume: choose how loud messages, ringing, voices in a call and sound effects are, under Settings, Volume. Reminders from chats follow your notification volume and stay quiet on silent; until now they were as loud as an alarm.
 
 Assistant: it can be locked with your fingerprint, face, PIN or code.

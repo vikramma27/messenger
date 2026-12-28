@@ -120,7 +120,7 @@ fun Onboarding(graph: Graph, link: String?, onLinkTaken: () -> Unit) {
     var typed by rememberSaveable { mutableStateOf("") }
     var file by rememberSaveable { mutableStateOf<Uri?>(null) }
     var key by rememberSaveable { mutableStateOf("") }
-    /** The copy in the person's own cloud: "place" asks where it lies, "code" for the six digits, "key" for the recovery key. */
+    /** The copy in the person's own cloud: "place" asks where it lies, "blomp" for the way in there, "code" for the six digits, "key" for the recovery key. */
     var cloud by rememberSaveable { mutableStateOf("") }
     var check by remember { mutableStateOf<String?>(null) }
     var code by remember { mutableStateOf<Accounts.LinkCode?>(null) }
@@ -249,7 +249,7 @@ fun Onboarding(graph: Graph, link: String?, onLinkTaken: () -> Unit) {
             if (cloud == "key") {
                 busy = true; problem = null
                 scope.launch {
-                    try { whole { e.attic.openWithKey(attics.goal, key); attics.settle() }; station = -1; chapter = Chapter.REACH }
+                    try { whole { e.attic.openWithKey(attics.goal, key); attics.settle(e) }; station = -1; chapter = Chapter.REACH }
                     catch (x: CancellationException) { throw x } catch (x: Exception) { problem = whyNot(x, attics.goal.place) } finally { busy = false }
                 }
             } else if (f != null) {
@@ -261,6 +261,7 @@ fun Onboarding(graph: Graph, link: String?, onLinkTaken: () -> Unit) {
             }
         },
         drive = { busy = true; problem = null; attics.chooseGoogle(); drive(true) },
+        blomp = { problem = null; cloud = "blomp" },
         otherCloud = { problem = null; cloud = "place" },
         linkCode = { t -> problem = null; Accounts.LinkCode.parse(t, BuildConfig.SCHEME)?.let { code = it } ?: run { problem = "That is not a device code." } },
         allow = { i ->
@@ -279,9 +280,9 @@ fun Onboarding(graph: Graph, link: String?, onLinkTaken: () -> Unit) {
         chapter, at, invite?.who?.takeIf { it.isNotEmpty() }, name, handle, dye, drawn, drawing && chapter == Chapter.MARK, busy, slow, shown, taken, typed, file != null || cloud == "key", key, check, allowed,
         asked && !allowed[0], self?.id, cloud = attics.grant.possible, fromCloud = cloud == "key", place = attics.goal.place,
     )
-    if (chapter == Chapter.RESTORE && cloud == "place") PlacePage(attics, null, false, null, { cloud = "" }) { cloud = ""; look() }
+    if (chapter == Chapter.RESTORE && (cloud == "place" || cloud == "blomp")) PlacePage(attics, null, false, null, { cloud = "" }, if (cloud == "blomp") app.relay.work.Way.BLOMP else null, anew = true) { cloud = ""; look() }
     else if (chapter == Chapter.RESTORE && cloud == "code") CloudBack(e.attic, attics.goal.place, { cloud = ""; attics.chooseNothing() }, { problem = null; key = ""; cloud = "key" }) { x ->
-        whole { e.attic.open(attics.goal, graph.home, x); attics.settle() }; station = -1; chapter = Chapter.REACH
+        whole { e.attic.open(attics.goal, graph.home, x); attics.settle(e) }; station = -1; chapter = Chapter.REACH
     } else {
         // The scene of the start waits below the offer as it stood, so that the end of the start goes on from there.
         Box(if (walk) Modifier.clearAndSetSemantics { } else Modifier) { OnboardingView(story, turns, sound) }
@@ -292,7 +293,7 @@ fun Onboarding(graph: Graph, link: String?, onLinkTaken: () -> Unit) {
             others = null
             busy = true
             scope.launch {
-                try { e.account.eraseHere(); attics.clean(); busy = false; if (way == Chapter.MARK) begin() else problem = "The old chats are erased. Now show a new code on the other phone." }
+                try { e.account.eraseHere(); attics.clean(); attics.coming.forget(); busy = false; if (way == Chapter.MARK) begin() else problem = "The old chats are erased. Now show a new code on the other phone." }
                 catch (x: CancellationException) { throw x } catch (x: Exception) { busy = false; problem = explain(x) }
             }
         }

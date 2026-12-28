@@ -75,7 +75,7 @@ class LinkLooksTest {
         rule.see("show the same digits?"); rule.holds("the new phone has its digits") { digits.isNotEmpty() }
         rule.see(digits.chunked(3).joinToString(" ")); both("digits-$name", "They match"); inSight("Stop"); inSight("They match"); assertEquals(emptyList<String>(), rule.stumbles())
         rule.tap("Stop"); rule.see("This phone")
-        rule.runOnUiThread { rule.activity.nav!!.go(Page.Backup) }; rule.tap("Turn backups on"); both("key-$name", "I have written it down"); if (name != "large") inSight("I have written it down")
+        rule.runOnUiThread { rule.activity.nav!!.go(Page.Backup) }; rule.tap("Use a folder"); both("key-$name", "I have written it down"); if (name != "large") inSight("I have written it down")
     }
     /** What becomes of the chats is seen before the phones are linked: by the switch, or, where it has no room or lies below the edge, by a question. Both answers do what they say. */
     private fun chats(asks: Boolean, copies: Boolean) {

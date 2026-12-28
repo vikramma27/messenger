@@ -70,11 +70,11 @@ class PlacePageTest {
     private fun still() = rule.holds("the copy is there") { e.settings.value.atticLast > 0 && e.attic.now.value == null }
     private fun fill(at: String = address, password: String = word) { rule.write("Address", at); rule.write("User name", " local_user "); rule.write("Password", password) }
     private fun choose() { rule.tap("Another cloud"); fill(); rule.tap("Test it"); rule.tap("Use this cloud") }
-    private fun connect(code: String = "482915") { page(); rule.tap("Use a cloud"); choose(); type(code); type(code); still() }
+    private fun connect(code: String = "482915") { page(); rule.tap("Use another cloud"); choose(); type(code); type(code); still() }
 
     @Test fun aPlaceIsTriedBeforeItIsUsed() {
         enter(); note("Lamp oil"); photo(3); page()
-        rule.see("Or a cloud of your own".uppercase()); rule.tap("Use a cloud"); rule.see("Koofr"); rule.see("InfiniCLOUD"); rule.see("New accounts have to wait for a place there"); rule.gone("Google Drive"); rule.shot("place-list")
+        rule.see("Your own copy in the cloud"); rule.tap("Use another cloud"); rule.see("Blomp"); rule.see("Koofr"); rule.see("InfiniCLOUD"); rule.see("New accounts have to wait for a place there"); rule.gone("Google Drive"); rule.shot("place-list")
         rule.tap("Koofr"); rule.see("Make a new password for apps there"); rule.see("E-mail address of your account"); assertTrue("its address is known", rule.onAllNodes(hasSetTextAction() and hasText("https://")).fetchSemanticsNodes().isEmpty()); rule.shot("place-koofr")
         back(); rule.tap("InfiniCLOUD"); rule.see("turn on Apps Connection"); rule.shot("place-infini"); back()
         rule.tap("Another cloud"); fill(password = "not this one"); rule.tap("Test it"); rule.see("The name or the password is not right."); rule.shot("place-wrong")
@@ -98,12 +98,12 @@ class PlacePageTest {
         }
         assertEquals("", attics.typed!!.word)
         // Begun anew, the app still gets in there without asking.
-        val again = app.relay.work.Attics(bench, google, bench.phone.secrets, { drive }, { w, seen -> Dav(seen, w.address, w.user, w.word, "Wagtongue", w.place, nap = 1, plain = true) }).apply { place = { "cloud" } }
+        val again = app.relay.work.Attics(bench, google, bench.phone.secrets, { drive }, dav = { w, seen -> Dav(seen, w.address, w.user, w.word, "Wagtongue", w.place, nap = 1, plain = true) }).apply { place = { "cloud" } }
         assertEquals("the chats and the key", 2, rule.work { again.shelf.list() }.size)
     }
 
     @Test fun whatIsWrongIsSaid() {
-        enter(); page(); rule.tap("Use a cloud"); rule.tap("Another cloud")
+        enter(); page(); rule.tap("Use another cloud"); rule.tap("Another cloud")
         fun test(words: String, at: String = address, before: () -> Unit = {}) { before(); fill(at); rule.tap("Test it"); rule.see(words); rule.write("Address", "x"); rule.gone(words); assertEquals(0, far.files.size) }
         test("Something answers at this address, but not the way a cloud") { far.bad += 302 }; assertEquals("the password goes to no other address", 0, far.elsewhere)
         test("There is no folder at this address.", "${far.base()}/nothing here")
@@ -135,10 +135,10 @@ class PlacePageTest {
 
     @Test fun switchedOffThePasswordIsForgotten() {
         enter(); note("Lamp oil"); connect(); rule.tap("Switch this copy off"); rule.see("This phone keeps the password only if files lie nowhere but there."); rule.shot("place-switch-off")
-        rule.tap("Switch off and leave it there"); rule.see("Use a cloud")
+        rule.tap("Switch off and leave it there"); rule.see("Use another cloud")
         rule.holds("nothing leads there any more") { attics.typed == null && e.settings.value.atticPlace.isEmpty() && !e.settings.value.attic }; assertEquals("it stays there", 1, there("chats-"))
         // Back again, with the password typed anew and the code of before.
-        page(); rule.tap("Use a cloud"); choose(); rule.holds("the same code goes on") { e.settings.value.run { attic && atticPlace == "cloud" } && e.attic.now.value == null }
+        page(); rule.tap("Use another cloud"); choose(); rule.holds("the same code goes on") { e.settings.value.run { attic && atticPlace == "cloud" } && e.attic.now.value == null }
         page(); rule.tap("Switch this copy off"); rule.tap("Delete it from my cloud"); rule.holds("gone there") { far.ours().isEmpty() && attics.typed == null && e.settings.value.atticPlace.isEmpty() }
     }
 
@@ -159,7 +159,7 @@ class PlacePageTest {
     /** Android ended the app while the person looked for the code: the choice of the place is lost, and no code is given to another place. */
     @Test fun anAppThatIsClosedWhileThePlaceIsChosen() {
         google.possible = true; enter(); page(); rule.tap("Use another cloud"); choose(); rule.see("Choose a code of six digits")
-        attics.chooseNothing(); rule.runOnUiThread { rule.activity.recreate() }; rule.waitForIdle(); rule.see("Your own copy in Google Drive"); rule.gone("Choose a code of six digits")
+        attics.chooseNothing(); rule.runOnUiThread { rule.activity.recreate() }; rule.waitForIdle(); rule.see("Your own copy in the cloud"); rule.gone("Choose a code of six digits")
         assertEquals("", e.settings.value.atticPlace); assertFalse(e.settings.value.attic); assertEquals(0, drive.names("").size)
     }
 
@@ -168,9 +168,9 @@ class PlacePageTest {
         val d = Dav(dir, address, "local_user", word, "Wagtongue", "cloud", nap = 1, plain = true); old.e.attic.shelf = { d }
         rule.work { old.e.chats.send(old.id, "Lamp oil"); until("sent") { old.text(old.id).all { it.state > 0 } }; old.e.attic.begin(d, "482915"); old.e.attic.save(d) }
         val id = old.id; old.close()
-        rule.tap("Restore from a backup"); rule.gone("From my Google Drive"); rule.see("From a cloud"); rule.see("from your cloud with your code of six digits"); rule.shot("place-start"); rule.tap("From a cloud"); rule.shot("place-start-list")
+        rule.tap("Restore from a backup"); rule.gone("From my Google Drive"); rule.see("From another cloud"); rule.see("from Blomp or another cloud with your code of six digits"); rule.shot("place-start"); rule.tap("From another cloud"); rule.shot("place-start-list")
         rule.tap("Another cloud"); fill("${far.base()}/"); rule.tap("Test it"); rule.tap("Use this cloud"); rule.see("There is no copy in your cloud.")
-        rule.tap("From a cloud"); choose(); rule.see("You chose it when you connected your cloud."); type("000111"); rule.see("Wrong code. 9 more tries"); rule.shot("place-code")
+        rule.tap("From another cloud"); choose(); rule.see("You chose it when you connected your cloud."); type("000111"); rule.see("Wrong code. 9 more tries"); rule.shot("place-code")
         type("482915"); rule.holds("the account is here") { e.me.value?.id == id }; rule.see("Notifications")
         assertTrue("the chats are here", rule.work { e.dao.latest(id, 10).any { it.message.body == "Lamp oil" } }); rule.holds("this phone goes on with the copy") { e.settings.value.run { attic && atticPlace == "cloud" } && attics.typed != null }
         note("Two wicks"); rule.work { attics.now(e) }; assertEquals("what is new goes there, too", 2, there("chats-"))

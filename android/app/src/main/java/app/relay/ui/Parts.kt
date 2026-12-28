@@ -92,6 +92,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -117,6 +118,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -508,6 +510,8 @@ fun Field(
     value: String, onChange: (String) -> Unit, label: String, modifier: Modifier = Modifier, hint: String = "", note: String? = null, bad: Boolean = false, single: Boolean = true, lines: Int = 6,
     keyboard: KeyboardOptions = KeyboardOptions.Default, actions: KeyboardActions = KeyboardActions.Default, start: @Composable (() -> Unit)? = null, end: @Composable (() -> Unit)? = null,
     /** A password: true hides it, false shows it. */ secret: Boolean? = null,
+    /** What a password manager may put in here. */ fill: androidx.compose.ui.autofill.ContentType? = null,
+    /** Asks for the keyboard. */ focus: androidx.compose.ui.focus.FocusRequester? = null,
 ) = Column(modifier.fillMaxWidth()) {
     val c = Ui.c
     var focused by remember { mutableStateOf(false) }
@@ -523,7 +527,7 @@ fun Field(
         }
     }
     TypedText(
-        value, onChange, Modifier.fillMaxWidth().bringIntoViewRequester(near).onSizeChanged { room = it }.semantics { contentDescription = label.ifEmpty { hint } }.onFocusChanged { focused = it.isFocused }, Type.body.forText(value).written().copy(color = c.text),
+        value, onChange, Modifier.fillMaxWidth().then(if (focus != null) Modifier.focusRequester(focus) else Modifier).bringIntoViewRequester(near).onSizeChanged { room = it }.semantics { contentDescription = label.ifEmpty { hint }; if (fill != null) contentType = fill }.onFocusChanged { focused = it.isFocused }, Type.body.forText(value).written().copy(color = c.text),
         SolidColor(if (LocalPaper.current != null) c.text else Ui.dye.solid) /* on cloth of the same dye it was hardly seen */, if (single) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(maxHeightInLines = lines), keyboard, actions, secret,
     ) { inner ->
         Row(Modifier.heightIn(min = 58.dp).clip(Shape.m).background(c.surface).border(if (focused || bad) 2.dp else 1.2.dp, if (bad) c.danger else if (focused) c.ink else c.lineStrong, Shape.m).padding(horizontal = 16.dp, vertical = 4.dp),

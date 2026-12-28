@@ -204,6 +204,7 @@ private fun DeleteAccount(onClose: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     val cloud = remember { a.engine.settings.value.run { attic || atticMail.isNotEmpty() } }
     val place = remember { a.engine.settings.value.atticPlace }
+    val two = remember { a.engine.settings.value.run { atticBeside && place.isNotEmpty() } }
     var stuck by remember { mutableStateOf<String?>(null) }
     /** [leave]: the copy in the person's Drive could not be removed, and they said to go on all the same. */
     fun go(leave: Boolean) { busy = true; stuck = null; a.run {
@@ -216,7 +217,7 @@ private fun DeleteAccount(onClose: () -> Unit) {
     Sheet({ if (!busy) onClose() }) {
         Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp)) {
             Say("Delete your account?", Type.title)
-            Say("Your name, devices and waiting messages are deleted from the service. Chats, files, the vault and keys are deleted from this phone. Contacts keep what you sent them. ${if (cloud) "The copy in your ${cloudName(place)} is deleted, too. " else ""}Nobody can undo this, not even with a backup file on the service's old account.", Type.body, color = Ui.c.text2)
+            Say("Your name, devices and waiting messages are deleted from the service. Chats, files, the vault and keys are deleted from this phone. Contacts keep what you sent them. ${if (cloud) "The copy in your ${cloudName(place)} is deleted, too${if (two) ", and the chats in your Google Drive" else ""}. " else ""}Nobody can undo this, not even with a backup file on the service's old account.", Type.body, color = Ui.c.text2)
             Field(typed, { typed = it }, "Type DELETE", single = true)
             Button("Delete everything", Modifier.fillMaxWidth(), Btn.DANGER, enabled = typed.trim().equals("DELETE", true), busy = busy) {
                 if (host?.canLock() == true) host.confirm("Delete your $name account") { go(false) } else go(false)

@@ -61,7 +61,7 @@ fun explain(x: Throwable): String = when (x) {
         else -> when (x.status) { 404 -> "The service does not have this any more."; 413 -> "This is larger than the service allows."; 507 -> "The free service has reached its limit for now. Try again later."; in 500..599 -> "The service has a problem. Try again in a moment."; 400 -> "The service did not understand this. Update the app, then try again."; else -> "The service did not take this. Try again later." }
     }
     is app.relay.core.ShelfTrouble -> when (x.why) {
-        app.relay.core.ShelfTrouble.Why.ASK -> if (x.place.isEmpty()) "Google does not let the app into its folder in your Drive. Connect it again." else "Your ${x.place} does not take the name or the password. Type them again under Backup and recovery."
+        app.relay.core.ShelfTrouble.Why.ASK -> if (x.place == app.relay.work.Way.BLOMP) blompTrouble(x) else if (x.place.isEmpty()) "Google does not let the app into its folder in your Drive. Connect it again." else "Your ${x.place} does not take the name or the password. Type them again under Backup and recovery."
         app.relay.core.ShelfTrouble.Why.FULL -> "Your ${cloudName(x.place)} is full. Free some space there first."
         app.relay.core.ShelfTrouble.Why.BUSY -> if (x.place.isEmpty()) "Google has too much to do at the moment. Try again in a few minutes." else "Your ${x.place} has too much to do at the moment. Try again in a few minutes."
         app.relay.core.ShelfTrouble.Why.GONE -> "It is not in your ${cloudName(x.place)} any more."

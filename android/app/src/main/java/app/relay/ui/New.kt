@@ -54,7 +54,7 @@ internal object News {
     /** Not for somebody who has just installed the app: to them everything is new. */
     fun due(c: Context, s: Settings) = s.newsSeen != NOW && c.packageManager.getPackageInfo(c.packageName, 0).let { it.lastUpdateTime > it.firstInstallTime }
 
-    enum class Scene { WALK, WORDS, LOUD, LOCK, NEEDLE, START, SLIDE, SPARK }
+    enum class Scene { WALK, CLOUD, WORDS, LOUD, LOCK, NEEDLE, START, SLIDE, SPARK }
 
     /** [use]: what one gets from it, not how it is made. [go]: where it is; without it there is nothing to open. */
     class Thing(val title: String, val use: String, val scene: Scene, val button: String = "", val go: ((Nav) -> Unit)? = null)
@@ -63,6 +63,7 @@ internal object News {
         Thing("Your walk", "Steps, distance, calories and time on foot, by day, week, month and year, and cards of it to share. Nobody but you sees them.", Scene.WALK, "Look at it") { it.go(Page.Walk) },
         Thing("Words that are yours", "Up to three answers stand above the text field, the way you write, for this person and this time of day. Learned only on your phone.", Scene.WORDS, "See what is learned") { it.go(Page.Learned) },
         Thing("Each loudness by itself", "Messages quiet, calls loud, games without a sound: set each one as you like it.", Scene.LOUD, "Set the volume") { it.go(Page.Settings("volume")) },
+        Thing("40 GB free for your copy", "Your chats, photos and files can lie at Blomp, encrypted, in a free account of your own. The app makes the password and goes on by itself.", Scene.CLOUD, "Open the backup") { it.go(Page.Backup) },
         Thing("A lock for the assistant", "What you talk about with it opens only with your finger, your face or your code.", Scene.LOCK, "Turn it on") { it.go(Page.Settings("assistant")) },
         Thing("Games begin together", "In a call the game waits until both of you are at the table. Then it counts down, 3, 2, 1, on both phones.", Scene.START, "See the games") { it.home(); it.tab = Spot.PLAY },
         Thing("Needle and thread", "The new key that sends. Each word you write lights a stitch; hold it to send later.", Scene.NEEDLE),
@@ -127,6 +128,13 @@ internal fun DrawScope.scene(what: News.Scene, t: Float, ink: Color, ground: Col
             drawLine(pale, Offset(a, foot), Offset(b, foot), thin, StrokeCap.Round); drawLine(ink, Offset(a, foot), Offset(a + (b - a) * k, foot), thin, StrokeCap.Round)
             day.forEachIndexed { i, high -> val at = (i + 0.5f) / day.size; val up = part(k, at, at + 0.22f); if (up > 0f) drawLine(ink, Offset(a + (b - a) * at, foot - 7.dp.toPx()), Offset(a + (b - a) * at, foot - 7.dp.toPx() - h * 0.62f * high * up), 9.dp.toPx(), StrokeCap.Round) }
             knot(Offset(a + (b - a) * k, foot), ink, ground, 6.dp.toPx())
+        }
+        // The thread runs up to the cloud, and what hangs on it is drawn in.
+        News.Scene.CLOUD -> {
+            val m = Offset(w * 0.68f, h * 0.44f); val r = 17.dp.toPx(); val a = Offset(w * 0.16f, h * 0.78f); val b = Offset(m.x - r * 1.9f, m.y + r * 0.6f); val k = part(t, 0f, 0.4f)
+            drawPath(Path().apply { moveTo(m.x - r * 1.5f, m.y + r); lineTo(m.x + r * 1.5f, m.y + r); cubicTo(m.x + r * 2.7f, m.y + r, m.x + r * 2.6f, m.y - r * 0.6f, m.x + r * 1.45f, m.y - r * 0.5f); cubicTo(m.x + r * 1.1f, m.y - r * 1.9f, m.x - r * 0.9f, m.y - r * 1.8f, m.x - r, m.y - r * 0.45f); cubicTo(m.x - r * 2.5f, m.y - r * 0.6f, m.x - r * 2.6f, m.y + r, m.x - r * 1.5f, m.y + r); close() }, ink, style = Stroke(thin, cap = StrokeCap.Round))
+            drawLine(pale, a, a + (b - a) * k, thin, StrokeCap.Round); knot(a, ink, ground, 7.dp.toPx())
+            for (i in 0..2) { val on = part(t, 0.34f + i * 0.16f, 0.66f + i * 0.16f); if (on > 0f && on < 1f) knot(a + (b - a) * on, ink, ground, 5.dp.toPx()); if (on >= 1f) knot(Offset(m.x + (i - 1) * r, m.y + r * 0.2f), ink, ground, 4.dp.toPx()) }
         }
         // Three answers come up, one after the other; the middle one is taken.
         News.Scene.WORDS -> for (i in 0..2) {

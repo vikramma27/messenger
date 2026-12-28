@@ -71,6 +71,17 @@ object Backups {
 
     const val LATE = 3 * Engine.DAY
 
+    /** Blomp may close a free account nobody has signed in to for a year, and does not say whether this app counts. Ten months after the last time the person is told. */
+    fun closes(s: Settings, now: Long) = s.attic && s.atticPlace == Way.BLOMP && s.atticSeen > 0 && older(s.atticSeen, now, 304 * Engine.DAY)
+
+    /** One quiet notification about it, and the next one not before two weeks are over. */
+    suspend fun closing(c: Context, e: Engine) {
+        val now = System.currentTimeMillis(); val s = e.settings.value
+        if (!closes(s, now) || !older(s.atticNudged, now, 14 * Engine.DAY)) return
+        c.graph.notifier.let { it.show("closing", it.closing()) }
+        e.save { it.copy(atticNudged = now) }
+    }
+
     /** Longer ago than [than]. A time still to come was written while this phone's clock was wrong: it says nothing, and must not keep every warning quiet until that day. */
     fun older(last: Long, now: Long, than: Long) = now - last !in -Engine.DAY..than
 

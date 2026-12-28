@@ -60,13 +60,13 @@ private fun known(app: String) = listOf(
 
 /**
  * Where the copy shall lie when it is not at Google: the person chooses the place and types how to get in, and it is tried before it is used.
- * [typed]: how it was until now, without the password. [google]: their Google Drive can be chosen here, too. [now]: what the place is called where a copy lies already. [onDone]: the choice stands in [Attics.next].
+ * [typed]: how it was until now, without the password. [google]: their Google Drive can be chosen here, too. [now]: what the place is called where a copy lies already. [onDone]: the choice stands in [Attics.next]. [first]: the place the person has chosen already. [anew]: on a new phone, where a copy shall come back.
  */
 @Composable
-internal fun PlacePage(attics: Attics, typed: Way?, google: Boolean, now: String?, onClose: () -> Unit, onDone: () -> Unit) {
+internal fun PlacePage(attics: Attics, typed: Way?, google: Boolean, now: String?, onClose: () -> Unit, first: String? = typed?.place, anew: Boolean = false, onDone: () -> Unit) {
     val c = LocalContext.current
     val scope = rememberCoroutineScope()
-    var place by rememberSaveable { mutableStateOf(typed?.place) }
+    var place by rememberSaveable { mutableStateOf(first) }
     var address by rememberSaveable { mutableStateOf(typed?.address.orEmpty()) }
     var user by rememberSaveable { mutableStateOf(typed?.user.orEmpty()) }
     // Only here, and only while the page is open: Android would write anything else down for the time the app is closed.
@@ -82,7 +82,8 @@ internal fun PlacePage(attics: Attics, typed: Way?, google: Boolean, now: String
     val at = all.firstOrNull { it.place == place }
     fun choose(p: String?) { place = p; address = ""; user = ""; if (p != null && p == typed?.place) { address = typed.address; user = typed.user }; word = ""; seen = false; good = null; wrong = null; scope.launch { scroll.scrollTo(0) } }
     val there = at?.name() ?: "a cloud"
-    val back = { if (busy) Unit else if (at == null || at.place == typed?.place) onClose() else choose(null) }
+    val back = { if (busy) Unit else if (at == null || at.place == first) onClose() else choose(null) }
+    if (place == Way.BLOMP) return BlompPage(attics, typed?.takeIf { it.place == Way.BLOMP }, { if (first == Way.BLOMP) onClose() else choose(null) }, if (first == Way.BLOMP && typed?.place == Way.BLOMP) ({ choose(null) }) else null, anew, onDone)
     BackHandler(onBack = back)
     val still = Ui.still; val focus = LocalFocusManager.current
     // The answer, and the button that goes on, stand fast at the foot; the page turns to the picture, where the thread is tied or has come loose.
@@ -95,8 +96,9 @@ internal fun PlacePage(attics: Attics, typed: Way?, google: Boolean, now: String
             if (!typing) TwinCloth(0f, moving = busy, on = good != null, loose = if (wrong != null) loose else null, tied = good != null,
                 said = when { busy -> "This phone asks at $there"; good != null -> "This phone and $there are connected"; wrong != null -> "This phone and $there are not connected"; else -> "This phone, and an empty place in $there" }, side = if (lowScreen()) 48.dp else 72.dp, high = if (lowScreen()) 88.dp else 132.dp)
             if (at == null) {
-                Say("Your copy can lie at any of these. You need an account there. If you have none, open one on their own page first.", Type.body, Modifier.padding(4.dp), Ui.c.text2)
+                Say("Your copy can lie at any of these, in an account of your own.", Type.body, Modifier.padding(4.dp), Ui.c.text2)
                 Card(out = 0.dp) {
+                    Item("Blomp", "40 GB free, with an e-mail address and a password", R.drawable.ic_backup) { choose(Way.BLOMP) }; Line()
                     if (google) { Item("Google Drive", "With your Google account", R.drawable.ic_backup) { attics.chooseGoogle(); onDone() }; Line() }
                     all.forEachIndexed { i, k -> if (i > 0) Line(); Item(k.title, k.note, if (k.place == Way.OTHER) R.drawable.ic_link else R.drawable.ic_backup) { choose(k.place) } }
                 }
@@ -142,14 +144,6 @@ private fun Known.name() = if (place == Way.OTHER) "your cloud" else title
 
 /** Whether Android has a network at all just now; null when it does not say. */
 private fun online(c: android.content.Context): Boolean? = runCatching { c.getSystemService(android.net.ConnectivityManager::class.java).let { m -> m.activeNetwork != null } }.getOrNull()
-
-/** On a phone where Google is not to be had: the same copy at another place. */
-@Composable
-internal fun OwnCloud(enabled: Boolean, onClick: () -> Unit) {
-    Section("Or a cloud of your own", side = 4.dp)
-    Say("A copy that is kept up to date all day by itself, in a cloud you have an account with. A code of six digits opens it.", Type.body, Modifier.padding(4.dp), Ui.c.text2)
-    Button("Use a cloud", Modifier.fillMaxWidth(), Btn.TONAL, icon = R.drawable.ic_backup, enabled = enabled, onClick = onClick)
-}
 
 /** Why a place cannot be used the way it was typed. */
 internal fun placeTrouble(x: Throwable, place: String): String = when {
