@@ -68,7 +68,7 @@ class JoinTest {
 
     /**
      * What is seen after the way to the table was opened: only the table, frame by frame. The window is held meanwhile ([MainActivity.held]), for a
-     * second at most: the pages have four pictures to get there, less than a tenth of a second. Here the clock runs ahead while nothing happens, so the
+     * few seconds at most: the pages have four pictures to get there, less than a tenth of a second. Here the clock runs ahead while nothing happens, so the
      * end of the holding says nothing.
      */
     private fun straight(what: String, go: () -> Unit) {

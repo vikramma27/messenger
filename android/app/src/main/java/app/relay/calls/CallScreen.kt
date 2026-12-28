@@ -230,7 +230,7 @@ private fun status(c: Call): String = when (c.stage) {
 @Composable
 fun callLine(graph: Graph): Boolean {
     val c by graph.calls.now.collectAsStateWithLifecycle()
-    return c.let { it != null && it.stage != Stage.OVER } && TableStrips.shown == 0
+    return c.let { it != null && it.stage != Stage.OVER && it.atTable == null } && TableStrips.shown == 0
 }
 
 /** The strip in the app while a call goes on. */

@@ -125,15 +125,15 @@ class MainActivity : FragmentActivity() {
         return true
     }
 
-    /** The window keeps what is on the screen (the page of the call, another app) until the table stands in it, at most about a second. */
+    /** The window keeps what is on the screen (the page of the call, another app) until the table is drawn in it, at most three seconds. */
     private fun holdFor(room: String) {
         val v = window.decorView; val from = android.os.SystemClock.uptimeMillis(); var more = 2 // pictures: what stood here before goes one after the table has come
         held = true
         v.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
             override fun onPreDraw(): Boolean {
                 val open = graph.state.value as? Graph.State.Open
-                val there = open == null || graph.lock.shown.value || open.engine.open.value == "game/$room" && (room in graph.tables.rooms.value || android.os.SystemClock.uptimeMillis() - from > 500)
-                if (android.os.SystemClock.uptimeMillis() - from < 1_000 && !(there && more-- <= 0)) return false
+                val there = open == null || graph.lock.shown.value || open.engine.open.value == "game/$room" && (room in graph.tables.rooms.value || android.os.SystemClock.uptimeMillis() - from > 1_000)
+                if (android.os.SystemClock.uptimeMillis() - from < 3_000 && !(there && more-- <= 0)) return false
                 held = false
                 v.viewTreeObserver.removeOnPreDrawListener(this)
                 return true

@@ -50,10 +50,10 @@ def knob(name, then):
     """Touches a button of the running call and waits for what it opens. The buttons step aside after four seconds, and a look at the screen takes about
     as long: so they are left to go first, then called back by a touch and used at once, both in one go on the phone."""
     w, h = map(int, sh('wm size').split()[-1].split('x'))
-    for again in range(4):
+    for again in range(5):
         end = time.time() + 15
         while lit() and time.time() < end: time.sleep(.3)
-        sh(f'input tap {w // 2} {h // 2}; sleep 0.7; input tap %d %d' % SPOT[name]); time.sleep(1)
+        sh(f'input tap {w // 2} {h // 2}; sleep {0.7 + again * .6:.1f}; input tap %d %d' % SPOT[name]); time.sleep(1)
         if any(then in x for x in words()): print(name, 'opened, try', again + 1, flush=True); return
     shot(f'FAIL-{name}'); raise AssertionError(f'{name} does not open: {words()}')
 
@@ -161,18 +161,18 @@ def table():
 def _film(n, name, seconds):
     """Films phone [n] in the background; gives what waits for the end and fetches the film."""
     import subprocess
-    p = subprocess.Popen([emu.SDK + 'platform-tools/adb' + emu.EXE, '-s', f'emulator-{PHONES[n][1]}', 'shell', f'screenrecord --time-limit {seconds} --bit-rate 8000000 /sdcard/{name}.mp4'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **emu.QUIET)
+    p = subprocess.Popen([emu.SDK + 'platform-tools/adb' + emu.EXE, '-s', f'emulator-{PHONES[n][1]}', 'shell', f'screenrecord --time-limit {seconds} --size 480x1040 --bit-rate 3000000 /sdcard/{name}.mp4'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **emu.QUIET)
     began = time.time()
     def done():
         p.wait(timeout=seconds + 40); time.sleep(1); on(n); emu.adb('pull', f'/sdcard/{name}.mp4', f'{emu.OUT}{name}.mp4'); sh(f'rm /sdcard/{name}.mp4', ok=False); return began
     return done
 def _sheets(name, a, b, joined):
-    """What both phones showed: every second side by side in full size, and the second phone ten times a second from the touch on Join on."""
+    """What both phones showed: twice a second side by side, and the second phone ten times a second from the touch on Join on."""
     import subprocess
     films = [f'{emu.OUT}{name}-{n}.mp4' for n in (1, 2)]
     def cut(*x): r = subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', *x], capture_output=True, text=True); assert not r.returncode, r.stderr[-300:]
     late = max(0, a - b), max(0, b - a) # both films from the same moment on
-    cut('-ss', f'{late[1]:.2f}', '-i', films[0], '-ss', f'{late[0]:.2f}', '-i', films[1], '-filter_complex', '[0:v]fps=1,scale=720:-2,setpts=N/TB[x];[1:v]fps=1,scale=720:-2,setpts=N/TB[y];[x][y]hstack=inputs=2:shortest=1', '-fps_mode', 'passthrough', f'{emu.OUT}{name}-%02d.png')
+    cut('-ss', f'{late[1]:.2f}', '-i', films[0], '-ss', f'{late[0]:.2f}', '-i', films[1], '-filter_complex', '[0:v]fps=2,scale=480:-2,setpts=N/TB[x];[1:v]fps=2,scale=480:-2,setpts=N/TB[y];[x][y]hstack=inputs=2:shortest=1', '-fps_mode', 'passthrough', f'{emu.OUT}{name}-%02d.png')
     cut('-ss', f'{max(0, joined - b - .3):.2f}', '-t', '4', '-i', films[1], '-vf', 'fps=10,scale=200:-2,tile=10x4:padding=4:color=magenta', '-frames:v', '1', f'{emu.OUT}{name}-join.png')
 def _began(kind, join, seconds=20):
     """The first phone asks to a game in the call, the second joins in the way [join]; both are filmed from there until the board is free."""

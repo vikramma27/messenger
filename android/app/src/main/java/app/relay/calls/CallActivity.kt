@@ -40,6 +40,7 @@ import app.relay.ui.Looks
 import app.relay.ui.LocalPictures
 import app.relay.ui.LocalSaid
 import app.relay.ui.Ui
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** The page of a call. It can show over the lock screen, and shows nothing but the call there. */
@@ -157,9 +158,12 @@ class CallActivity : ComponentActivity() {
     /** The call folds into the game table in the main window: this page closes, without the small window, and the call goes on. */
     private fun toTable(room: String) {
         if (Build.VERSION.SDK_INT >= 31) runCatching { setPictureInPictureParams(PictureInPictureParams.Builder().setAutoEnterEnabled(false).build()) }
+        folds = true
         graph.openTable(this, room)
-        finishAndRemoveTask()
+        lifecycleScope.launch { delay(4_000); finishAndRemoveTask() } // it never went out of sight: split screen, or the table did not come
     }
+    /** On its way into the table. It stays in sight until the table is drawn over it, so that nothing else is seen between the two, and goes then, see [onStop]. */
+    private var folds = false
 
     // ---- the small window over other apps
 
@@ -172,10 +176,10 @@ class CallActivity : ComponentActivity() {
 
     override fun onResume() { super.onResume(); lock.value = keyguard.isKeyguardLocked; CallService.refresh(this); if (graph.state.value is Graph.State.Open) graph.calls.wake() } // now the microphone may be named
     override fun onStart() { super.onStart(); shown = true; follow(); watched(true); if (graph.state.value is Graph.State.Open) graph.calls.sitAt(null) } // the call page is in front, not the table
-    override fun onStop() { unfollow(); watched(false); super.onStop() }
+    override fun onStop() { unfollow(); watched(false); super.onStop(); if (folds) finishAndRemoveTask() }
     /** Closing over the table changes nothing: the table looks at the call then. */
     private fun watched(on: Boolean) { if (graph.state.value is Graph.State.Open && (on || graph.calls.now.value?.atTable == null)) graph.calls.watched = on && !small }
-    override fun onUserLeaveHint() { super.onUserLeaveHint(); if (Build.VERSION.SDK_INT < 31) shrink() }
+    override fun onUserLeaveHint() { super.onUserLeaveHint(); if (Build.VERSION.SDK_INT < 31 && !folds) shrink() }
     override fun onPictureInPictureModeChanged(on: Boolean, c: Configuration) { super.onPictureInPictureModeChanged(on, c); small = on; watched(!on) }
 
     companion object { const val ANSWER = "answer"; const val SWAP = "swap"

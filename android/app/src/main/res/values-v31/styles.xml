@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- As in values/styles.xml. From Android 12 on the sheet with the sign is shown all the same when the app is started from outside; from a call
+         to its game table, inside the app, the call stays in sight until the table is drawn. -->
+    <style name="App.Start" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/ground</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/launcher_foreground_start</item>
+        <item name="postSplashScreenTheme">@style/App</item>
+        <item name="android:windowDisablePreview">true</item>
+    </style>
+</resources>

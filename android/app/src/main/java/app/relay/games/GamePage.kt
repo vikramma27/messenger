@@ -76,6 +76,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -164,6 +165,9 @@ fun GamePage(room: String, secret: String) {
     val tellsFour = connected && t != null && t.four != null && t.status != "playing" && t.seats?.getOrNull(t.you)?.let { !it.four || !it.alone } == true
     LaunchedEffect(room, tellsFour) { if (tellsFour) runCatching { tables.join(room, t!!.secret) } }
     LaunchedEffect(room, talking) { if (!talking) engine.open.value = "game/$room" } // a page opened from the chat, and back
+    // The others are told that this person is here when the page has been drawn: an opening that begins sooner would be missed.
+    LaunchedEffect(room) { repeat(4) { withFrameMillis { } }; tables.stands(room, true) }
+    DisposableEffect(room) { onDispose { tables.stands(room, false) } }
     // Coming from a chat (its "Join"), the keyboard of that chat must not stay open over the table.
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
