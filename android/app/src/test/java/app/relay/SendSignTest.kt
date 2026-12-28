@@ -89,7 +89,7 @@ class SendSignTest {
         val a = node("Emoji"); val b = node(second); val key = node(if (second == "Camera") "Record a voice message" else "Send"); val dp = a.layoutInfo.density.density; val y = a.boundsInRoot.center.y.toInt()
         val from = a.boundsInRoot.left.toInt(); val to = minOf(key.boundsInRoot.left.toInt(), last.width - 1); val ground = last.getPixel(from + 1, y)
         fun drawn(x: Int) = (-8..8).any { val p = last.getPixel(x, y + (it * dp).toInt()); abs((p shr 16 and 255) - (ground shr 16 and 255)) + abs((p shr 8 and 255) - (ground shr 8 and 255)) + abs((p and 255) - (ground and 255)) > 60 }
-        val first = (from until to).first(::drawn); val gap = (first until to).first { x -> (0 until (4 * dp).toInt()).none { drawn(x + it) } }; val next = (gap until to).first(::drawn); val end = (next until b.boundsInRoot.right.toInt()).last(::drawn)
+        val first = (from until to).first(::drawn); val gap = (first until to).first { x -> (0 until (4 * dp).toInt()).none { drawn(x + it) } }; val next = (gap until to).first(::drawn); val end = (next until minOf(b.boundsInRoot.right.toInt(), next + (23 * dp).toInt())).last(::drawn) /* behind it is the rim of the field */
         val between = (next - gap) / dp; val edge = (b.boundsInRoot.right - end - 1) / dp; println("SIGNS $second: $between dp between them, $edge dp to the edge")
         assertTrue("near each other: $between", between in 8f..11f); assertTrue("and to the edge: $edge", edge in 8f..11.5f)
         for (n in listOf(a, b)) assertTrue("room for a finger: ${n.size}", n.size.width >= 36 * dp - 1 && n.size.height >= 48 * dp - 1)
