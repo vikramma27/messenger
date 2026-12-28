@@ -46,6 +46,35 @@ then several hands on one word, the letters that are seen while they are typed, 
 | There is no connection when a guess is sent; the page is made anew meanwhile | the guess waits, the page says so, and it goes once when the connection is back | `FourWordsTest.aGuessWithoutAConnectionWaits`; `FourWordsTableTest.aGuessDuringALostLineCountsOnce` |
 | A word that is not in the list, too short, on a closed word, before the start, after the end | refused, nothing changes | words4.test.ts: what is refused, and that it changes nothing |
 
+## One after the other, and nobody guesses for anybody
+
+| Case | What happened before, or what holds | Closed by |
+|---|---|---|
+| The time is up; somebody is away; the host lets the table go on; an old snapshot holds a plan for a person; the alarm comes an hour late | the app wrote a word that nobody had typed (28 December); now only a computer player ever writes one | ghost.test.ts: whatever people do at any table, in any order: rows carry only their own words and those of computer players, and no table acts without end |
+| A word that is not in the list, or was tried | it costs nothing, the same time runs on | turns.test.ts: one at a time: a word that counts hands the turn on at once, one that does not count changes nothing |
+| A guess arrives in the last moment; both act in the same instant | it counts within the grace; otherwise the turn has passed and it is refused; never both | turns_live.test.ts: time up: the turn passes after the grace, no row is used; a guess of the last moment still counts, and never both |
+| The other one opens the table while it is not their turn | whoever has the turn gets no more time by it | turns_live.test.ts: what does not end the turn leaves its time running: the lamp, a word that is not in the list, one that was tried, somebody else's call |
+| Nobody plays | after two missed turns of each the table rests until somebody touches it | turns_live.test.ts: nobody plays: after two missed turns of each the table rests, and nothing passes to and fro; a touch brings it back with a whole time |
+| One is away, the other plays | the missed turns pass at once | turns_live.test.ts: only one is away: their turns pass at once, and the other one plays on |
+| Somebody stops or leaves in the middle of their turn, or outside it | they are passed over; the last one left goes on alone | turns.test.ts: whoever stops or leaves is passed over, and the last one left goes on alone |
+| The one who begins has an advantage | somebody else begins each word | turns.test.ts: somebody else begins each word; the word after a found one is not begun by whoever found it because they found it |
+| One app at the table is older | all guess at once, on the rows and with the five letters it knows | turns_live.test.ts: turns, two more rows and words of other lengths only where every app knows them; one older app, and the table is as it was |
+| A table that was running before the update | it goes on with the rows it began with | turns.test.ts: a game that runs goes on with the rows it began with, one after the other or all at once |
+| The service starts anew in the middle of a turn | the same turn, the same time | turns_live.test.ts: the snapshot of a running table goes on after a restart: whose turn, how much time, what was chosen |
+
+## The stock of words
+
+| Case | What happened before, or what holds | Closed by |
+|---|---|---|
+| The same people play for months | words came again after about 13 games; now none before a round is over | wordstock.test.ts: 20,000 games of the same people: no word again before a round is over, every word equally often, no order that comes again, no pattern within a game |
+| Somebody plays with several people, and alone | nobody at a table meets a word that anybody there has met | turns_live.test.ts: no word comes twice for anybody, at whatever tables they meet; a game that was broken off uses up only what was shown |
+| Everything was met | the words that the fewest have met and that lie back the longest | wordstock.test.ts: when everything was met: the words that the fewest have met, and among them those that lie back the longest |
+| Somebody types a waiting word a hundred times, or one that is shut, or no word | a table and a day count once; what is not on the waiting list can never open and is not kept | wordstock.test.ts: a waiting word opens when people at enough tables typed it: a table and a day count once, so nobody can push one in |
+| A word that hardly anybody finds | it goes back to waiting, never so many that few are left | wordstock.test.ts: an open word that hardly anybody finds goes back; it needs twice as many tables to come again; never so many that few are left |
+| Two years with few people, or with many | the stock grows, nothing wrong gets in | wordstock.test.ts: two years of many people: words open because people type them, nothing wrong gets in, and there is always a game |
+| What is kept could tell who typed what | counters for each word, and nothing else | turns_live.test.ts: what people type is counted for the word and for nobody: once at a table, never a word that is not in the list |
+| The kept stock is damaged | a new one, and the service goes on | wordstock.test.ts: a stock that was kept is read again exactly; a damaged one is a new one, and the service goes on |
+
 ## Letters while they are typed
 
 | Case | What happened before, or what holds | Closed by |
@@ -73,9 +102,9 @@ then several hands on one word, the letters that are seen while they are typed, 
 | One leaves or is deleted in the middle | the other has won, no table hangs | words4_live.test.ts: one leaves: the other has won; one stops: the other plays on and hears of it; an account deleted in the middle leaves no table stuck; `FourWordsTableTest.theOtherOneLeavesAndThisPersonHasWon` |
 | One stops | the other hears it, also with the app closed, and plays on; stopping never wins | `FourWordsTableTest.oneStopsTheOtherGoesOn`; `TableEdgesTest.inHushwordTheOneWhoStillGuessesHearsThatOthersAreDone` |
 | Somebody is blocked during the game | the table is left like any other; no letters go to somebody who is not at it | CANNOT: blocking leaves the table by the same way for every game (EDGES-GAMES.md), there is no way of its own for four words |
-| The turn timer | the app guesses for whoever lets it run out; after three in a row it leaves the common rows to the one who plays | words4_live.test.ts: the timer: the app guesses for whoever lets it run out, twice; from the third time on it leaves the common rows alone; `FourWordsTableTest.theClockGuessesForWhoeverIsAway`; fourwords:timer |
+| The turn timer at a table with an older app, where all guess at once | nothing is written for whoever lets it run out (before, the app guessed for them); after three in a row they count as away | words4_live.test.ts: the timer: whoever lets it run out has nothing written for them, and is counted away after the third time; `FourWordsTableTest.theClockGuessesForWhoeverIsAway`; fourwords:timer |
 | The time runs out, and in the same second somebody else guesses | the sentence about it stays for eight seconds, or until one guesses oneself; before, it was gone before anybody could read it | `FourWordsTest.thatTheTimeRanOutStaysUntilItIsRead` |
-| Both are away | the table rests | words4_live.test.ts: both are away: the table rests; one has stopped and the other is away: the app brings it to its end |
+| Both are away; one has stopped and the other is away | the table rests; in the second case it ends, for nobody is guessed for | words4_live.test.ts: both are away: the table rests; one has stopped and the other is away: it ends, for nobody is guessed for |
 | No timer | nobody is hurried, nobody is woken by a guess | words4_live.test.ts: without a timer nobody is hurried and nobody is woken by a guess; who has stopped may nudge after a day |
 | The start | with both at the table it begins for both in the same second; nobody can guess before | words4_live.test.ts: with both at the table it begins for both in the same second, also without a timer; nobody can guess before |
 | Another round | Hushword again, four words if the switch still says so | `FourWordsTableTest.aWholeGameBetweenTwo` |

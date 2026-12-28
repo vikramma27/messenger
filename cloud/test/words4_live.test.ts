@@ -4,11 +4,11 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { Phone, Server, joined } from "./harness.ts";
 import { DRAFTS, draftOf } from "../src/games/words4.ts";
-import { MORE } from "../src/games/wordlist.ts";
+import { STOCK } from "../src/games/wordlist.ts";
 
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** Words that may be guessed but are never hidden: no test here finds a word by chance and then goes another way than usual. */
-const plain = MORE.match(/[a-z]{5}/g)!;
+const plain = STOCK[5].more.match(/[a-z]{5}/g)!;
 const [ONE, TWO, THREE] = plain as [string, string, string];
 const SLOW = { BOT_DELAY_MS: "3000", COUNT_IN_MS: "0", LOOK_MS: "1" }; // computer players that do not come in between
 
@@ -369,7 +369,7 @@ describe("Hushword for two: the computer player and the timer", () => {
     });
   });
 
-  it("the timer: the app guesses for whoever lets it run out, twice; from the third time on it leaves the common rows alone", async () => {
+  it("the timer: whoever lets it run out has nothing written for them, and is counted away after the third time", async () => {
     await run({ BOT_DELAY_MS: "1", COUNT_IN_MS: "0", LOOK_MS: "1", CLOCK_SECOND_MS: "30", CLOCK_ALLOWANCE_MS: "0", CLOCK_GRACE_MS: "0" }, async (s) => {
       const t = await seated(s, [true, true], { clock: 10, start: false });
       await there(t);
@@ -384,8 +384,8 @@ describe("Hushword for two: the computer player and the timer", () => {
         await pause(60);
         return v.seats[1].auto && v;
       });
-      const used = others(away.game);
-      assert.ok(used <= 3, `the app has guessed ${used} times for the one who is away`);
+      assert.equal(others(away.game), 0, "nothing was guessed for the one who is away");
+      assert.ok(!away.seats.some((x: any) => "played" in x), "and an app from before is not told that the app had guessed");
       for (let i = 0; i < 6; i++) { // the first one goes on; a long time passes for the other
         const v = await t.see(0);
         if (v.status !== "playing") break;
@@ -394,7 +394,7 @@ describe("Hushword for two: the computer player and the timer", () => {
         await pause(100);
       }
       const later = await t.see(0);
-      assert.equal(others(later.game), used, "nothing more was guessed for them while the other plays");
+      assert.equal(others(later.game), 0, "nor later, while the other plays");
       if (later.status !== "playing") return;
       assert.equal((await t.op(1, "back")).json.seats[1].auto, undefined);
       const k = later.game.cloths.findIndex((c: any) => c.state === "open");
@@ -417,7 +417,7 @@ describe("Hushword for two: the computer player and the timer", () => {
     });
   });
 
-  it("both are away: the table rests; one has stopped and the other is away: the app brings it to its end", async () => {
+  it("both are away: the table rests; one has stopped and the other is away: it ends, for nobody is guessed for", async () => {
     await run({ BOT_DELAY_MS: "1", COUNT_IN_MS: "0", LOOK_MS: "1", CLOCK_SECOND_MS: "8", CLOCK_ALLOWANCE_MS: "0", CLOCK_GRACE_MS: "0" }, async (s) => {
       const t = await seated(s, [true, true], { clock: 10, start: false });
       await there(t);
@@ -428,7 +428,7 @@ describe("Hushword for two: the computer player and the timer", () => {
       await t.op(0, "back");
       await t.act(0, { type: "stop" });
       const end = await until("it ends", async () => { const x = await t.see(0); return x.status === "done" && x; });
-      assert.ok(end.game.cloths.every((c: any) => c.state !== "left"));
+      assert.ok(end.game.cloths.every((c: any) => c.rows.length === 0 && c.state === "left"), "without a single row");
     });
   });
 

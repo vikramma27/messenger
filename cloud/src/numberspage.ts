@@ -48,6 +48,7 @@ ${CSS}</style>
 <figure><figcaption>Active on the day</figcaption><div class="cloth-of" id="line-today"></div></figure></div></div>
 <p class="soft" id="line-note"></p>
 <details id="table-of"><summary>Every day as a table</summary><div class="scroll" tabindex="0" role="region" aria-label="Every day as a table"><table><thead><tr><th scope="col">Day</th><th scope="col">Accounts</th><th scope="col">New</th><th scope="col">Active</th><th scope="col">In 7 days</th><th scope="col">In 30 days</th><th scope="col">Phones</th></tr></thead><tbody id="rows"></tbody></table></div></details></section>
+<section aria-labelledby="h-words" id="words-of" hidden><h2 id="h-words">Words of Hushword</h2><p class="soft" id="words"></p></section>
 <section aria-labelledby="h-post"><h2 id="h-post">A sentence you can post</h2><div id="posts"></div></section>
 <footer><button type="button" class="ink" id="look">Look again</button><button type="button" id="forget">Forget on this device</button>
 <p class="soft">This device keeps the key, so the page opens without the link next time. Whoever has your link sees these numbers and can do nothing else with it.</p></footer>
@@ -183,7 +184,7 @@ $('when').textContent='As of '+when(last.at)+', India\u2019s time. Every day her
 show('accounts',n.accounts);$('accounts-word').textContent=n.accounts===1?'account at this moment':'accounts at this moment';
 $('accounts-more').textContent=(n.fresh?num(n.fresh)+' new today so far':'None new today so far')+'. Signed in on '+num(n.phones)+(n.phones===1?' phone.':' phones.');
 $('left').textContent=last.left?(last.left===1?'One account of our own tests is':num(last.left)+' accounts of our own tests are')+' left out, here and everywhere below.':'';
-document.querySelector('.three').classList.toggle('wide',num(n.month).length>5);show('today',n.today);show('week',n.week);show('month',n.month);lines(true);rows();drawDownloads();posts()}
+document.querySelector('.three').classList.toggle('wide',num(n.month).length>5);show('today',n.today);show('week',n.week);show('month',n.month);var w=last.words;$('words-of').hidden=!w;if(w)$('words').textContent=num(w.open)+' open, '+num(w.waiting)+' waiting, '+num(w.opened)+' opened this month.';lines(true);rows();drawDownloads();posts()}
 
 function points(what){var l=last.days.map(function(d){return {date:d.date,n:d[what]}}).filter(function(d){return d.date<last.today});l.push({date:last.today,n:last.now[what],open:true});
 if(range){var from=Date.parse(last.today)-(range-1)*864e5;l=l.filter(function(d){return Date.parse(d.date)>=from})}return l}

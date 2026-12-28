@@ -8,6 +8,7 @@ import { newPairs, restorePairs } from "./pairs.ts";
 import { newVannam, restoreVannam } from "./vannam.ts";
 import { newWords, restoreWords } from "./words.ts";
 import { MOST_SEATS, newWords4, restoreWords4 } from "./words4.ts";
+import type { Before } from "./wordstock.ts";
 import type { Game, Kind, RNG } from "./types.ts";
 
 export * from "./types.ts";
@@ -31,8 +32,11 @@ export const FOUR = "words4";
 /** What the view of a table calls it when one person plays it alone: the first apps with four words know them only for several, and would tell its end wrongly. */
 export const FOUR_ALONE = "words4alone";
 
-/** Start a match. Throws a plain Error for a wrong seat count or an unknown kind. */
-export function newGame(kind: string, seats: number, rng: RNG | null, twist = true): Game {
+/**
+ * Start a match. Throws a plain Error for a wrong seat count or an unknown kind. Only for Hushword: [turns], everybody's app knows words of
+ * different lengths and guessing one after the other; [before], the words that somebody at the table has met already.
+ */
+export function newGame(kind: string, seats: number, rng: RNG | null, twist = true, turns = false, before?: Before): Game {
   for (const k of Kinds) {
     if (k.id === kind && (seats < k.minSeats || seats > k.maxSeats)) {
       throw new Error(`${kind} needs ${k.minSeats} to ${k.maxSeats} players`);
@@ -43,9 +47,9 @@ export function newGame(kind: string, seats: number, rng: RNG | null, twist = tr
     case "ludo":
       return newLudo(seats, rng, twist);
     case "words":
-      return newWords(seats, rng, twist);
+      return newWords(seats, rng, twist, before);
     case FOUR:
-      return newWords4(seats, rng, twist);
+      return newWords4(seats, rng, twist, turns, before);
     case "beads":
       return newBeads(seats, rng, twist);
     case "vannam":

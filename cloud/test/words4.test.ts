@@ -1,7 +1,7 @@
 // Hushword together: four words, one after the other, on common rows. The count, the secret, what is refused, how it ends, and the computer player.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { BY_LAMP, CLOTHS, DRAFTS, SHARED, Words4Game, draftOf, newWords4, parFor, restoreWords4, rowsFor, tally, weave } from "../src/games/words4.ts";
+import { BY_LAMP, CLOTHS, DRAFTS, SHARED, Words4Game, draftOf, newWords4, restoreWords4, rowsFor, tally, weave } from "../src/games/words4.ts";
 import type { Row4 } from "../src/games/words4.ts";
 import { answers, isWord, marksOf } from "../src/games/words.ts";
 import { FOUR, Kinds, newGame, restoreGame } from "../src/games/index.ts";
@@ -108,7 +108,7 @@ test("the count holds for any rows: every place once, no more copies than the wo
 
 test("everybody guesses the same word at the same time, and sees the same rows and who made them", () => {
   const g = table();
-  assert.deepEqual(g.waiting(), [0, 1]);
+  assert.deepEqual(g.waiting!(), [0, 1]);
   assert.deepEqual([view(g, 0).turn, view(g, 1).turn, view(g, -1).turn], [0, 1, 0]);
   assert.deepEqual(view(g, 0).cloths.map((c: any) => c.state), ["open", "coming", "coming", "coming"]);
   const ev = guess(g, 1, 0, "REACT");
@@ -133,7 +133,7 @@ test("one word after the other: a found word is looked at for a moment in which 
   assert.ok(g.settling() && g.moments() > 2.5);
   const v = view(g, 1);
   assert.deepEqual([v.phase, v.at, v.turn, v.legal, v.cloths.map((c: any) => c.state)], ["between", 0, 1, [{ type: "stop" }], ["found", "coming", "coming", "coming"]]);
-  assert.deepEqual(g.waiting(), [0, 1], "it stays everybody's turn: nobody is woken by the next word");
+  assert.deepEqual(g.waiting!(), [0, 1], "it stays everybody's turn: nobody is woken by the next word");
   reject(g, 1, '{"type":"guess","cloth":0,"word":"house"}', ErrClosed);
   reject(g, 1, '{"type":"guess","cloth":1,"word":"house"}', ErrIllegal);
   reject(g, 1, '{"type":"lamp","cloth":0}', ErrClosed);
@@ -267,7 +267,7 @@ test("both stop: it ends there; one stops: the other goes on, and what was found
   const g = table();
   find(g, 0);
   assert.equal(evTypes(apply(g, 0, '{"type":"stop"}')), "stopped");
-  assert.deepEqual([g.waiting(), view(g, 0).legal, view(g, 0).players[0].done, "answer" in view(g, 0).cloths[1]], [[1], [], true, false], "who has stopped is not told the words either: the other still looks for them");
+  assert.deepEqual([g.waiting!(), view(g, 0).legal, view(g, 0).players[0].done, "answer" in view(g, 0).cloths[1]], [[1], [], true, false], "who has stopped is not told the words either: the other still looks for them");
   guess(g, 1, 1, "paper");
   assert.ok(g.settling());
   assert.equal(evTypes(apply(g, 1, '{"type":"stop"}')), "stopped,gameOver", "also in the moment between two words");
@@ -294,7 +294,7 @@ test("whoever leaves while playing has lost; whoever leaves after stopping has n
 });
 
 test("three to six people: the same game with a few more rows; whoever leaves drops out, the others play on; the last one left has won", () => {
-  assert.deepEqual([2, 3, 4, 5, 6].map(rowsFor), [7, 8, 8, 9, 9]);
+  assert.deepEqual([2, 3, 4, 5, 6].map((n) => rowsFor(n)), [7, 8, 8, 9, 9]);
   for (const n of [3, 4, 5, 6]) {
     const g = table(WORDS, true, n, n);
     const tries = rowsFor(n);
@@ -305,7 +305,7 @@ test("three to six people: the same game with a few more rows; whoever leaves dr
     next(g);
     find(g, n - 1);
     assert.equal(evTypes(g.forfeit(n - 1)), "forfeit", "the others play on");
-    assert.ok(!g.waiting().includes(n - 1) && view(g, 0).players[n - 1].out);
+    assert.ok(!g.waiting!().includes(n - 1) && view(g, 0).players[n - 1].out);
     find(g, 1);
     if (n === 3) {
       assert.equal(evTypes(g.forfeit(1)), "forfeit,gameOver");
@@ -322,7 +322,7 @@ test("three to six people: the same game with a few more rows; whoever leaves dr
 
 test("alone: four words one after the other, six rows for each and two of extra time, the lamp once for each word", () => {
   const g = table(WORDS, true, 3, 1);
-  assert.deepEqual([rowsFor(1), parFor(1), rowsFor(2), parFor(2)], [8, 6, 7, 7]);
+  assert.deepEqual([rowsFor(1), rowsFor(2)], [8, 7]);
   let v = view(g, 0);
   assert.deepEqual([v.kind, v.tries, v.par, v.at, v.players.length], ["words4", 8, 6, 0, 1]);
   assert.equal(view(table(), 0).par, undefined, "with others there is no extra time");
@@ -411,13 +411,11 @@ test("the number of a draft: the cloth and five letters, and nothing above the l
   assert.ok(DRAFTS < 2 ** 31, "it fits the number that the phones read");
 });
 
-test("for a person whose time is up any word is guessed, never one that uses what is known", () => {
+test("for a person whose time is up nothing is guessed", () => {
   const g = table();
   guess(g, 0, 0, "react");
-  const a = JSON.parse(g.auto(1, true)!);
-  assert.ok(a.cloth === 0 && isWord(a.word));
-  const p = (words: string[]): string => { const x = table(words, true, 4); guess(x, 0, 0, "fizzy"); return x.auto(1, true)!; };
-  assert.equal(p(["crane", "paper", "bunch", "tooth"]), p(["house", "light", "money", "plant"]), "another word behind the same rows changes nothing of what is guessed");
+  assert.equal(g.auto(1, true), null);
+  assert.deepEqual([g.late(1), g.s.rows[0]!.length], [[], 1]);
 });
 
 test("whole games: they always end, what is counted adds up, and a snapshot goes on exactly there", () => {
@@ -429,7 +427,7 @@ test("whole games: they always end, what is counted adds up, and a snapshot goes
     while (g.result() === null) {
       if (g.settling()) { next(g); continue; }
       assert.ok(++steps <= CLOTHS * rowsFor(n) + 2);
-      const seat = g.waiting()[hr.intn(g.waiting().length)]!;
+      const seat = g.waiting!()[hr.intn(g.waiting!().length)]!;
       if (steps === 9 && m % 10 === 0) { apply(g, seat, '{"type":"stop"}'); continue; }
       if (steps === 7 && m % 10 === 3) { g.forfeit(seat); continue; }
       const a = g.auto(seat)!;

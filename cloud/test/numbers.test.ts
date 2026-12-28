@@ -255,7 +255,7 @@ describe("the owner's numbers: who may see them", () => {
       assert.equal(r.status, 200);
       assert.equal(r.headers.get("Cache-Control"), "no-store");
       const text = await r.text();
-      assert.deepEqual(Object.keys(JSON.parse(text)).sort(), ["at", "days", "left", "now", "today"]);
+      assert.deepEqual(Object.keys(JSON.parse(text)).sort(), ["at", "days", "left", "now", "today", "words"]);
       for (const secret of ["host_private", a.account, KEY, ADMIN]) assert.ok(!text.includes(secret));
       for (const [m, p] of [["GET", "/admin/stats"], ["GET", "/admin/accounts"], ["GET", "/admin/backup"], ["POST", "/admin/invite"], ["GET", "/v1/accounts/me"], ["GET", "/v1/devices"], ["GET", "/v1/ws"]] as const) assert.equal((await ask(s, KEY, p, m)).status, 401, p);
       assert.equal((await ask(s, KEY, "/v1/numbers", "POST")).status, 405);
