@@ -562,7 +562,7 @@ fun GameStage(
     tight: Boolean = false, // a low phone with large letters: every line around the board is as low as it can be read
     closing: Boolean = false, // the page of the end tells everything itself: the places step back everywhere, and its cards stand together in the middle
     header: @Composable () -> Unit = {},
-) = Box(Modifier.fillMaxSize()) { val burn = remember { Burn() }; val flights = remember { Flights() }; CompositionLocalProvider(LocalBurn provides burn, LocalFlights provides flights, LocalStageLight provides light, LocalStageKind provides kind, LocalTight provides tight, LocalMyCheer provides remember { mutableStateOf<Sign?>(null) }) {
+) = Box(Modifier.fillMaxSize()) { val burn = remember { Burn().also { it.swift = kind == "words" } }; val flights = remember { Flights() }; CompositionLocalProvider(LocalBurn provides burn, LocalFlights provides flights, LocalStageLight provides light, LocalStageKind provides kind, LocalTight provides tight, LocalMyCheer provides remember { mutableStateOf<Sign?>(null) }) {
     // The last seconds of a turn: one clock for the ring, the thread round the board, the light of the room and the seat.
     KeepTime(burn)
     LocalBeat.current?.let { faces -> androidx.compose.runtime.SideEffect { if (faces.value !== burn) faces.value = burn } }

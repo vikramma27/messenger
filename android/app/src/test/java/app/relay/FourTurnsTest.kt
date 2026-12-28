@@ -222,6 +222,18 @@ class FourTurnsTest {
         put(table(3, six(2), turn = 1, nth = 7)); pass(200); shot("over-to-them-200"); pass(700); shot("over-to-them-done")
     }
 
+    /** Seen on two phones: "Time!" lay over the whole board while the next one was typing already. */
+    @Test fun theSignOfTheTimeNeverCoversTheBoardOfTheNextOne() {
+        fun sign() = rule.onAllNodes(hasTestTag("time-up"), true).fetchSemanticsNodes(false).isNotEmpty()
+        clock = ClockNow(30_000, 900, false, "Contact"); moving(); put(table(1, six(2), turn = 1, nth = 5)); pass(1200)
+        assertFalse("the time of the other one is up", sign())
+        clock = ClockNow(30_000, 30_000, true, "You"); put(table(2, six(2), turn = 0, nth = 6)); pass(120); assertFalse("now it is my turn", sign())
+        type("si"); pass(200); assertFalse(sign()); assertTrue(loom(), "You are typing: S I." in loom()); shot("time-was-up-over-to-me")
+        clock = ClockNow(30_000, 900, true, "You"); put(table(3, six(3), turn = 0, nth = 8)); pass(1300)
+        assertTrue("whose time it was sees it", sign()); shot("time-is-up-mine")
+        pass(1500); assertFalse(sign())
+    }
+
     @Test fun withoutMovementTheTurnIsThereAtOnce() {
         page(); show(table(1, six(2), turn = 1, nth = 5)); show(table(2, six(2), turn = 0, nth = 6)); shot("still-over-to-me")
         assertTrue(status(), "Your turn" in status())

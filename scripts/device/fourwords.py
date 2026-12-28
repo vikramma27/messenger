@@ -80,6 +80,9 @@ def mended(w, was=0):
         same = next((i for i in range(len(w)) if i >= len(have) or have[i] != w[i]), len(w)); key = w[same].upper() if len(have) == same else 'Delete the last letter'
         if last is None: print(f'touch not delivered: {w} was typed, and there is {have!r}', flush=True); shot('touch-letters'); failed[w[same:same + 1].upper(), have[:same]] = 1
         elif last[1] == have: print(f'touch not delivered: {last[0]}, there is still {have!r}', flush=True); failed[last] = failed.get(last, 0) + 1
+        if max(failed.values(), default=0) > 1: # with a time limit the time may have run out under the fingers: a moment later the turn is the other one's
+            time.sleep(3); loom = look()[0]
+            if turn(loom) not in ('You', ''): print(f'the time was up while {w} was typed', flush=True); return False
         assert all(x < 2 for x in failed.values()), f'touched twice, without effect: {failed}'
         last = key, have; at(KEYS[key]); time.sleep(.5)
 def go(): at(KEYS['Send the guess'])

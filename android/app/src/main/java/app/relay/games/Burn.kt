@@ -171,6 +171,9 @@ internal class Burn {
     /** The dye of the turn that burns; after it the one it had. */
     var dye = Color.Unspecified
     var still = false
+    /** The next one begins at once, on this very board: then the sign that the time is up is only for the one whose time it was, and nobody else's board is covered. */
+    var swift = false
+    val signed: Boolean get() = show == Show.UP && (!swift || over?.mine == true)
     private var rang = false
     private var mark: TurnMark? = null
 
@@ -183,7 +186,7 @@ internal class Burn {
     /** How far the stage is pushed down, in dp: only when "Time!" lands on it. Before that the one whose turn it is still plays. */
     val jolt by derivedStateOf {
         if (still) 0f
-        else if (show == Show.UP) push(showMs - STAMPED, if (over?.mine == true) 11f else 4f)
+        else if (signed) push(showMs - STAMPED, if (over?.mine == true) 11f else 4f)
         else 0f
     }
     fun beat(): Float = if (!hot || still) 0f else heart(rest)
@@ -400,7 +403,7 @@ internal fun RoomLight(burn: Burn, light: Color, wide: Boolean) {
 /** Lies over the board, exactly as large as it, and only once the time is up: takes no touch and says nothing (the seconds are said by the clock under the board). */
 @Composable
 internal fun BoxScope.BoardBurn(burn: Burn) {
-    if (burn.show != Show.UP) return
+    if (!burn.signed) return
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.matchParentSize()) {
         Snap(burn, burn.dye.takeOrElse { EMBER })
         burn.over?.let { Stamp(burn, it, min(maxWidth, min(maxWidth, maxHeight) * 1.25f)) }
