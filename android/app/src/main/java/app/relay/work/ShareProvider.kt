@@ -26,14 +26,20 @@ class ShareProvider : ContentProvider() {
     /** The one file a camera app was asked to fill. Known by its name alone: Android may end this app while the camera is open. */
     private fun slot(u: Uri) = u.pathSegments.takeIf { it.size == 2 && it[0] == SLOT }?.let { app.relay.ui.Taken.at(context!!, it[1]) }
 
-    override fun getType(uri: Uri) = slot(uri)?.let { if (it.extension == "mp4") "video/mp4" else "image/jpeg" } ?: loan(uri)?.mime
-    override fun query(uri: Uri, projection: Array<String>?, selection: String?, args: Array<String>?, order: String?) = slot(uri)?.let { f ->
+    /** The quieter copy of a notification sound, for the part of Android that plays it. Made again when it is missing. */
+    private fun soft(u: Uri) = Softer.isCopy(u)
+
+    override fun getType(uri: Uri) = if (soft(uri)) "audio/x-wav" else slot(uri)?.let { if (it.extension == "mp4") "video/mp4" else "image/jpeg" } ?: loan(uri)?.mime
+    override fun query(uri: Uri, projection: Array<String>?, selection: String?, args: Array<String>?, order: String?) = if (soft(uri)) (projection ?: arrayOf(OpenableColumns.DISPLAY_NAME)).let { all -> // Android's page for a channel asks for the title
+        android.database.MatrixCursor(all).apply { addRow(all.map { if (it == "title" || it == OpenableColumns.DISPLAY_NAME) Softer.title(context!!, uri) else null }) }
+    } else slot(uri)?.let { f ->
         android.database.MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)).apply { addRow(arrayOf(f.name, f.length())) }
     } ?: loan(uri)?.let { l ->
         android.database.MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)).apply { addRow(arrayOf(l.name, null)) }
     }
 
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor? {
+        if (soft(uri)) { if (mode != "r") throw SecurityException("read only"); return ParcelFileDescriptor.open(Softer.file(context!!, uri), ParcelFileDescriptor.MODE_READ_ONLY) }
         slot(uri)?.let { return ParcelFileDescriptor.open(it, ParcelFileDescriptor.parseMode(mode)) }
         val l = loan(uri) ?: throw java.io.FileNotFoundException()
         if (mode != "r") throw SecurityException("read only")

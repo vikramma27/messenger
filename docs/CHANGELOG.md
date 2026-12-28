@@ -6,6 +6,10 @@ Your walk: steps, distance, calories and time on foot, woven into a band for eac
 
 Calls: before a call the app asks once, with the person's face; nothing rings before your yes. Notes of calls show the person and the sign of the app, as messages do. The sound button is lit while the sound goes to Bluetooth, a cable or the speaker, and says which one it is.
 
+Volume: choose how loud messages, ringing, voices in a call and sound effects are, under Settings, Volume. Reminders from chats follow your notification volume and stay quiet on silent; until now they were as loud as an alarm.
+
+Assistant: it can be locked with your fingerprint, face, PIN or code.
+
 Writing: the send button is a needle with the thread of the chat: a stitch for each word, and a clock when you hold it. The text field is wider, and its signs stand closer together. A voice message is cancelled by sliding to the left; the words beside it no longer lie over the time.
 
 Chats: reactions you have not seen play once when you open the chat. Under the name stands whether the person is here or when they were last here.

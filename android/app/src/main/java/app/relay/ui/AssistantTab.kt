@@ -154,8 +154,9 @@ private fun Acts.run(t: Turn, flow: suspend Assistant.() -> Flow<String>?) {
     }
 }
 
+/** The assistant itself; [AssistantTab] says when it may be seen. */
 @Composable
-fun AssistantTab() {
+internal fun AssistantRoom() {
     val a = LocalActs.current
     val nav = LocalNav.current
     val brain = a.graph.assistant
@@ -230,7 +231,8 @@ fun AssistantTab() {
                 if (task != Task.ASK) Chip((if (task == Task.TRANSLATE) "Translate to ${TONGUES.first { it.first == s.aiLanguage }.second}" else "Rewrite") + "  ✕", true) { task = Task.ASK }
             }
         }
-        val slim = short || talking || typing
+        val offer = !talking && offers(s) // it has the room that the words of the head take otherwise
+        val slim = short || talking || typing || offer
         val high by androidx.compose.animation.core.animateDpAsState(if (fits < ALL_OF_IT) 0.dp else if (slim) 40.dp else 92.dp, Motion.soft(Ui.still), label = "spindle")
         val bend = androidx.compose.animation.core.animateFloatAsState(if (talking) 1f else 0f, Motion.soft(Ui.still), label = "bend")
         if (high > 1.dp) Spindle(dyes, turns.lastOrNull()?.busy == true, (mind as? Mind.Loading)?.share, Modifier.fillMaxWidth().height(high), 16.dp + SPUN) { bend.value }
@@ -243,6 +245,7 @@ fun AssistantTab() {
                 // The spun thread comes down from the spindle to the first answer, behind whatever stands here.
                 Column(Modifier.fillMaxWidth().drawBehind { if (talking) spun(SPUN.toPx(), -16.dp.toPx(), size.height + 1.dp.toPx(), dyes) }, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (!beside) about(Modifier.outBy(16.dp).padding(start = 16.dp + if (talking) BESIDE else 0.dp)) // up to the edge of the page: a long name has the room
+                    if (offer) OfferLock() // once, where it is seen without looking for it
                     if (turns.isEmpty()) { // what it can do comes before what it is made of
                         Column(verticalArrangement = Arrangement.spacedBy(if (short) 4.dp else 10.dp)) { // all four in sight, on the smallest phone too
                             Pair2({ Quick("Sum up a chat", R.drawable.ic_summarize, 0, it, short) { if (scope != null) send(Task.SUM, "", scope) else pick = Task.SUM } }, { Quick("Translate a text", R.drawable.ic_translate, 4, it, short) { task = Task.TRANSLATE } })
@@ -545,6 +548,7 @@ fun AssistantPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
         listOf("Find what was said, in all chats or in one", "Sum up a long chat", "Translate between English, Tamil and Tanglish", "Rewrite your text, or draft a reply").forEach { Knotted(it, Modifier.padding(horizontal = 24.dp)) }
         return
     }
+    Card { AssistantLockRow(s, set) }
     ModelList(s)
     Section("Answers in")
     Card { TONGUES.forEachIndexed { i, (id, n) -> if (i > 0) Line(); Choice(n, null, s.aiLanguage == id) { set { it.copy(aiLanguage = id) } } } }

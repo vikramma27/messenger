@@ -28,7 +28,7 @@ def memory():
 def get(model='Qwen3 0.6B', wait=900):
     """Turns the assistant on and downloads a model in the app."""
     home(A); tap('Assistant', exact=True); time.sleep(1)
-    maybe('Turn it on', 5)
+    maybe('Turn it on', 5); maybe('Not now', 3) # the offer to lock it
     see('Simple helpers are on', 90); shot('minds-01-simple')
     for _ in range(5): # the card may be half behind the line one writes in
         if find('Choose a model'): break

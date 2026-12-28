@@ -112,9 +112,9 @@ fun LockRows(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     Toggle("Lock the app", if (!s.lock) "Asks for the phone's lock or a code of your own." else if (own) "Opens with your own code${if (quick) " or your fingerprint" else ""}." else "Opens with your fingerprint, face or the phone's lock.", s.lock, icon = R.drawable.ic_fingerprint) { on ->
         // Without a lock of the phone, one's own code is all that guards the hidden chats: it stays for them.
         if (on) how = true else host?.confirm("Stop locking the app") { a.run {
-            val guards = own && !host.hasPhoneLock() && engine.tx { hiddenChats() } > 0
+            val alone = own && !host.hasPhoneLock(); val chats = alone && engine.tx { hiddenChats() } > 0
             lock(false)
-            if (guards) say("Your code stays: it guards your hidden chats.") else drop()
+            if (chats) say("Your code stays: it guards your hidden chats.") else if (alone && s.aiLock) say("Your code stays: it opens the assistant.") else drop()
         } }
     }
     if (s.lock) {
@@ -124,6 +124,7 @@ fun LockRows(s: Settings, set: ((Settings) -> Settings) -> Unit) {
             if (!on) { finger.off(); quick = false } else host?.confirm("Fingerprint instead of the code") { finger.enable(host, 0, byteArrayOf(1), "Your fingerprint") { quick = true } }
         } }
     }
+    if (s.ai || s.aiLock) { Line(); AssistantLockRow(s, set) }
     val nav = LocalNav.current
     if (s.lock) { Line(); Item("Notifications show", when (s.preview) { Preview.ALL -> "Who and what"; Preview.NAME -> "Who, not what"; else -> "Only “New message”" }, R.drawable.ic_notifications) { nav.go(Page.Settings("notifications")) } }
     if (how) Sheet({ how = false }) {

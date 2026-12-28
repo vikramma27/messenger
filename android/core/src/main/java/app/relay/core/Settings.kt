@@ -28,6 +28,12 @@ data class Settings(
     val ringTone: String = "loom",
     val messageRound: Int = 0, // goes up with every new sound: Android wants a new channel for it
     val groupRound: Int = 0,
+    // how loud: 0 to 100, a part of the phone's own volume
+    val messageLoud: Int = 100, // every notification
+    val ringLoud: Int = 100,
+    val voiceLoud: Int = 100, // the others in a call
+    val effectLoud: Int = 100, // small sounds in chats and games
+    val loudRound: Int = 0, // goes up with every new loudness of notifications: Android wants new channels for it
     val stayConnected: Boolean = true, // the app's own line, when Google does not wake this phone
     val withoutGoogle: Boolean = false, // the person does not want Google's wake-up signal: the own line, with its quiet notification
     val sounds: Boolean = false, // in an open chat
@@ -65,6 +71,8 @@ data class Settings(
     val aiEngine: String = "", // empty: the best one available
     val aiReplies: Boolean = true,
     val aiLanguage: String = "en",
+    val aiLock: Boolean = false, // what was talked about opens only with the finger, the face or the code
+    val aiLockAsked: Boolean = false, // the card that offers it was answered
     // backup
     val backupFolder: String = "",
     val backupMedia: Boolean = true,

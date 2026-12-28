@@ -1,7 +1,6 @@
 package app.relay.games
 
 import android.media.AudioAttributes
-import android.media.AudioManager
 import android.media.SoundPool
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -69,6 +68,7 @@ import app.relay.ui.Type
 import app.relay.ui.Whole
 import app.relay.ui.forText
 import app.relay.ui.haptics
+import app.relay.work.Volume
 import kotlin.math.PI
 import kotlin.math.ceil
 import kotlin.math.cos
@@ -419,7 +419,7 @@ internal fun EndSounds(end: Ending, e: Finish) {
     val sounds = remember(pool) { intArrayOf(R.raw.bead, R.raw.strike, R.raw.tie).map { pool.load(context, it, 1) } }
     DisposableEffect(pool) { onDispose { pool.release() } }
     LaunchedEffect(Unit) {
-        fun play(which: Int, loud: Float, rate: Float) { if (context.getSystemService(AudioManager::class.java)?.ringerMode == AudioManager.RINGER_MODE_NORMAL) pool.play(sounds[which], loud, loud, 1, 0, rate) }
+        fun play(which: Int, loud: Float, rate: Float) { val v = loud * Volume.effects(context); if (v > 0) pool.play(sounds[which], v, v, 1, 0, rate) }
         var now = 0L
         suspend fun until(ms: Long) { delay((ms - now).coerceAtLeast(0)); now = maxOf(now, ms) }
         for (k in 1..TICKS) { until(tick(k)); play(0, 0.3f, 0.9f + 0.05f * k); if (e.mood != Mood.LOSS) tap.play(Tap.PICK) }

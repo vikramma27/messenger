@@ -154,6 +154,16 @@ class CallTest {
         assertTrue(a.rows()[0].answeredAt > 0)
     }
 
+    /** The others are heard at the part of the phone's volume that the person chose, from the start and while they move it. */
+    @Test fun theVoicesFollowTheControl() {
+        work { a.phone.e.save { it.copy(voiceLoud = 50) } }
+        connect(); wait("from the start") { a.studio.part == 0.25f }
+        assertEquals("only on this phone", 1f, b.studio.part)
+        work { a.phone.e.save { it.copy(voiceLoud = 0) } }; wait("silent at 0") { a.studio.part == 0f }
+        assertTrue("the microphone has nothing to do with it", a.studio.mic)
+        work { a.phone.e.save { it.copy(voiceLoud = 100) } }; wait("and loud again") { a.studio.part == 1f }
+    }
+
     @Test fun videoCallShowsBothPictures() {
         connect(video = true)
         assertTrue(a.studio.camera && b.studio.camera)

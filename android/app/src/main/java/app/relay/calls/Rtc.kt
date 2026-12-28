@@ -154,7 +154,7 @@ class RtcStudio(private val app: Context, private val decoders: VideoDecoderFact
         opened = true
     }
 
-    override fun wire(turn: Turn?, relayOnly: Boolean, on: Wire.Events): Wire = RtcWire(factory, voice, look, turn, relayOnly, listening, { many }, on) { wires -= it }.also { wires += it }
+    override fun wire(turn: Turn?, relayOnly: Boolean, on: Wire.Events): Wire = RtcWire(factory, voice, look, turn, relayOnly, listening, { many }, on) { wires -= it }.also { it.loud(part); wires += it }
 
     /** For measuring: pictures come from the try-out instead of the camera, and what each connection says about itself. */
     internal fun feed(): org.webrtc.CapturerObserver { look.setEnabled(true); return film.capturerObserver }
@@ -183,6 +183,8 @@ class RtcStudio(private val app: Context, private val decoders: VideoDecoderFact
     /** No picture leaves this phone from here on. Closing the camera takes a while, longest when it is just opening: that comes after this. */
     private fun dark() { look.setEnabled(false); self = null }
     override fun sound(on: Boolean) { listening = on; wires.forEach { it.sound(on) } }
+    private var part = 1f
+    override fun loud(part: Float) { this.part = part; wires.forEach { it.loud(part) } }
 
     override fun camera(on: Boolean, front: Boolean): Boolean {
         if (closed || on && over) return !on
@@ -339,7 +341,7 @@ private class RtcWire(private val factory: PeerConnectionFactory, voice: AudioTr
         pc = factory.createPeerConnection(cfg, object : PeerConnection.Observer {
             override fun onIceCandidate(c: IceCandidate) = on.ice(Ice(c.sdpMid.orEmpty(), c.sdpMLineIndex, c.sdp))
             override fun onConnectionChange(s: PeerConnection.PeerConnectionState) { when (s) { PeerConnection.PeerConnectionState.CONNECTED -> on.up(); PeerConnection.PeerConnectionState.DISCONNECTED, PeerConnection.PeerConnectionState.FAILED -> on.lost(); else -> Unit } }
-            override fun onTrack(t: RtpTransceiver) { val x = t.receiver.track(); if (x is VideoTrack) on.picture(x) else if (x is AudioTrack) { x.setEnabled(listening); if (heard == null) { heard = x; x.addSink(meter); x.addSink(sound) } } }
+            override fun onTrack(t: RtpTransceiver) { val x = t.receiver.track(); if (x is VideoTrack) on.picture(x) else if (x is AudioTrack) { x.setEnabled(listening); x.setVolume(part.toDouble()); if (heard == null) { heard = x; x.addSink(meter); x.addSink(sound) } } }
             override fun onSignalingChange(s: PeerConnection.SignalingState) = Unit
             override fun onIceConnectionChange(s: PeerConnection.IceConnectionState) = Unit
             override fun onIceConnectionReceivingChange(b: Boolean) = Unit
@@ -477,6 +479,9 @@ private class RtcWire(private val factory: PeerConnectionFactory, voice: AudioTr
     }
 
     fun sound(on: Boolean) { listening = on; if (!closed) pc.receivers.forEach { (it.track() as? AudioTrack)?.setEnabled(on) } }
+
+    @Volatile private var part = 1f
+    fun loud(part: Float) { this.part = part; if (!closed) pc.receivers.forEach { (it.track() as? AudioTrack)?.setVolume(part.toDouble()) } }
 
     var people = 1
         private set

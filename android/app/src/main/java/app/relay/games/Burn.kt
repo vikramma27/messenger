@@ -2,7 +2,6 @@ package app.relay.games
 
 import android.content.Context
 import android.media.AudioAttributes
-import android.media.AudioManager
 import android.media.SoundPool
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -76,6 +75,7 @@ import app.relay.ui.Type
 import app.relay.ui.Ui
 import app.relay.ui.Whole
 import app.relay.ui.haptics
+import app.relay.work.Volume
 import kotlin.math.PI
 import kotlin.math.ceil
 import kotlin.math.cos
@@ -278,8 +278,9 @@ internal fun KeepTime(burn: Burn) {
     DisposableEffect(pool) { onDispose { pool?.release() } }
     fun awake() = life.currentState.isAtLeast(Lifecycle.State.RESUMED)
     fun play(which: Int, loud: Float, rate: Float, mine: Boolean) {
-        if (sounds == null || context.getSystemService(AudioManager::class.java)?.ringerMode != AudioManager.RINGER_MODE_NORMAL) return
-        val v = if (mine) loud else loud * 0.35f // whoever watches hears it from across the table
+        val part = Volume.effects(context)
+        if (sounds == null || part == 0f) return
+        val v = part * if (mine) loud else loud * 0.35f // whoever watches hears it from across the table
         pool?.play(sounds[which], v, v, 1, 0, rate)
     }
     val second = burn.second

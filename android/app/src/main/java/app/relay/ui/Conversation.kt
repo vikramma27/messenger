@@ -716,11 +716,11 @@ object Sounds {
     fun sent(c: android.content.Context) = play(c, R.raw.sent)
     fun later(c: android.content.Context) = play(c, R.raw.later)
     private fun play(c: android.content.Context, res: Int, rate: Float = 1f) {
-        if (c.getSystemService(android.media.AudioManager::class.java).ringerMode != android.media.AudioManager.RINGER_MODE_NORMAL) return
+        val part = app.relay.work.Volume.effects(c); if (part == 0f) return
         android.media.MediaPlayer.create(c, res, android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION_COMMUNICATION_INSTANT).setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build(), 0)?.apply {
             setOnCompletionListener { release() }
             if (rate != 1f) runCatching { playbackParams = playbackParams.setSpeed(rate).setPitch(rate) }
-            start()
+            setVolume(part, part); start()
         }
     }
 }

@@ -736,7 +736,7 @@ def games_():
 def assistant():
     def on():
         say('Can we move the picnic to Sunday?'); other('Yes, Sunday at ten by the lake. I bring bread and fruit.'); other('Do not forget the blanket')
-        tab('Assistant'); time.sleep(1); take('assistant-start', 'Assistant'); maybe('Turn it on', 4); time.sleep(2)
+        tab('Assistant'); time.sleep(1); take('assistant-start', 'Assistant'); maybe('Turn it on', 4); maybe('Not now', 2); time.sleep(2)
         if maybe('Sum up a chat', 4):
             time.sleep(1); tap('Contact'); time.sleep(8); take('assistant-sum-up', 'Contact')
     do('assistant-start assistant-sum-up', on)
@@ -839,7 +839,7 @@ def site(only=None):
     one('site-later', plans)
 
     def assistant_():
-        other('Yes, Sunday at ten by the lake. I bring bread and fruit.'); tab('Assistant'); time.sleep(1); maybe('Turn it on', 4); time.sleep(2)
+        other('Yes, Sunday at ten by the lake. I bring bread and fruit.'); tab('Assistant'); time.sleep(1); maybe('Turn it on', 4); maybe('Not now', 2); time.sleep(2)
         tap('Sum up a chat', 10); time.sleep(1); tap('Contact'); time.sleep(9); take('site-assistant', 'Days and times')
     one('site-assistant', assistant_)
 def sitetable():

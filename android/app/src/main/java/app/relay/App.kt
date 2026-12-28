@@ -38,6 +38,7 @@ import app.relay.work.RtcCables
 import app.relay.work.StraightWork
 import app.relay.work.Strides
 import app.relay.work.googleGrant
+import app.relay.ui.AssistantLock
 import app.relay.work.googlePush
 import app.relay.work.LinkService
 import app.relay.work.Net
@@ -147,6 +148,7 @@ open class Graph(val app: Application) {
     @Volatile var recorded: suspend () -> Long = { 0L }
 
     val lock = AppLock(this)
+    val assistantLock = AssistantLock(this)
     /** The person's own code for the app, if they do not want the phone's lock to open it. */
     val code by lazy { AppCode(java.io.File(app.noBackupFilesDir, "app.code"), secrets) }
 
@@ -287,7 +289,7 @@ class AppLock(private val graph: Graph) {
     internal val pages = object : android.app.Application.ActivityLifecycleCallbacks {
         private var many = 0
         override fun onActivityStarted(activity: android.app.Activity) { many++; if (activity !is MainActivity) stays() }
-        override fun onActivityStopped(activity: android.app.Activity) { many = (many - 1).coerceAtLeast(0); if (many == 0 && !activity.isChangingConfigurations) left() }
+        override fun onActivityStopped(activity: android.app.Activity) { many = (many - 1).coerceAtLeast(0); if (many == 0 && !activity.isChangingConfigurations) { left(); graph.assistantLock.shut() } }
         override fun onActivityCreated(activity: android.app.Activity, savedInstanceState: android.os.Bundle?) = Unit
         override fun onActivityResumed(activity: android.app.Activity) = Unit
         override fun onActivityPaused(activity: android.app.Activity) = Unit
@@ -317,7 +319,9 @@ class AppLock(private val graph: Graph) {
         if (s.lock && t > 0 && android.os.SystemClock.elapsedRealtime() - t >= s.lockAfter * 1000L) shown.value = true
     }
     /** Opened with the code or the phone's own lock. On older phones that one has a page of its own, and coming back from it is no return. */
-    fun open() { shown.value = false; leftAt = 0; hinted = false }
+    fun open() { shown.value = false; leftAt = 0; hinted = false; openedAt = android.os.SystemClock.elapsedRealtime() }
+    /** When the person came through this lock last; 0: they have left since. */
+    internal var openedAt = 0L
 
     private companion object { const val TRIP = 5 * 60_000L }
 }

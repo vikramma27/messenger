@@ -44,10 +44,12 @@ import app.relay.ui.Looks
 import app.relay.ui.gameName
 import app.relay.graph
 import app.relay.work.Face
+import app.relay.work.Heard
 import app.relay.work.Notifier
 import app.relay.work.Press
 import app.relay.work.Tone
 import app.relay.work.Voice
+import app.relay.work.Volume
 import app.relay.work.Woven
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -185,8 +187,9 @@ class PhoneOutside internal constructor(private val graph: Graph, private val bo
 
     /** The tone of a waiting call, through the call's own sound, so that it never drowns the voice. */
     private fun soft() {
-        if (beep != null) return
-        beep = runCatching { ToneGenerator(AudioManager.STREAM_VOICE_CALL, 60).apply { startTone(ToneGenerator.TONE_SUP_CALL_WAITING) } }.getOrNull()
+        val loud = (60 * part(Heard.VOICES)).toInt()
+        if (beep != null || loud == 0) return
+        beep = runCatching { ToneGenerator(AudioManager.STREAM_VOICE_CALL, loud).apply { startTone(ToneGenerator.TONE_SUP_CALL_WAITING) } }.getOrNull()
     }
 
     override fun resume(c: Call, done: () -> Unit) {
@@ -288,21 +291,26 @@ class PhoneOutside internal constructor(private val graph: Graph, private val bo
     /** The chosen ringtone. A sound from the phone can be gone or not readable: then the app's own voice rings, for a call must be heard. */
     internal fun sing() {
         val uri = Tone.uri(app, graph.engine.settings.value.ringTone, true) ?: return // silent: it still shakes
+        if (part(Heard.RING) == 0f) return
         play(uri, true, AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
         if (tone == null) play(Voice.LOOM.ring, true, AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
     }
 
+    /** What the person left of a kind of sound under Volume. */
+    private fun part(kind: Heard) = Volume.part(kind.of(graph.engine.settings.value))
+
     private fun play(res: Int, loop: Boolean, usage: Int) = play(Uri.parse("android.resource://${app.packageName}/$res"), loop, usage)
     private fun play(uri: Uri, loop: Boolean, usage: Int) {
         tone?.release()
-        tone = runCatching { MediaPlayer.create(app, uri, null, AudioAttributes.Builder().setUsage(usage).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build(), audio.generateAudioSessionId())?.apply { isLooping = loop; if (!loop) setOnCompletionListener { it.release(); if (tone === it) tone = null }; start() } }.getOrNull()
+        val part = part(if (usage == AudioAttributes.USAGE_NOTIFICATION_RINGTONE) Heard.RING else Heard.VOICES)
+        tone = runCatching { MediaPlayer.create(app, uri, null, AudioAttributes.Builder().setUsage(usage).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build(), audio.generateAudioSessionId())?.apply { isLooping = loop; setVolume(part, part); if (!loop) setOnCompletionListener { it.release(); if (tone === it) tone = null }; start() } }.getOrNull()
     }
 
     private var small: MediaPlayer? = null
     override fun wrote() {
         small?.release()
         small = runCatching { MediaPlayer.create(app, Uri.parse("android.resource://${app.packageName}/${R.raw.pluck}"), null, AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION_SIGNALLING).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build(), audio.generateAudioSessionId())
-            ?.apply { setVolume(0.5f, 0.5f); start() } }.getOrNull()
+            ?.apply { val v = 0.5f * part(Heard.VOICES); setVolume(v, v); start() } }.getOrNull()
     }
 
     private fun quiet() { small?.release(); small = null; tone?.release(); tone = null; buzz?.cancel(); buzz = null; if (graph.calls.waiting.value == null) { beep?.release(); beep = null } }

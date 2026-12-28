@@ -212,8 +212,9 @@ class NineAssistantTest {
     @Test fun helpWithOneMessageWithoutAModel() = sheet("sheet-none", null)
     @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun helpWithOneMessageOnASmallPhone() = sheet("sheet-small", "Happy birthday in advance! I will bring the cake.")
 
+    /** Once the offer to lock the assistant has been answered; until then it stands above the four tasks (AssistantLockTest). */
     private fun narrow(name: String) {
-        page(); bothWays { t -> rule.shot("nine-assistant-$name-empty-$t"); even() }
+        rule.work { e.save { it.copy(aiLockAsked = true) } }; page(); bothWays { t -> rule.shot("nine-assistant-$name-empty-$t"); even() }
         val list = rule.onAllNodes(hasScrollToNodeAction()).onLast().fetchSemanticsNode().boundsInRoot
         for (x in listOf("Sum up a chat", "Translate a text", "Rewrite my text", "Draft a reply")) {
             val n = rule.onAllNodes(hasText(x)).onLast().fetchSemanticsNode(); assertTrue("$x is in sight: ${n.boundsInRoot} of ${n.size} in $list", rule.whole(x) && rule.uncut(x) && n.boundsInRoot.bottom <= list.bottom - 20)

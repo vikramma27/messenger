@@ -74,7 +74,7 @@ def _more(what): tap('More', exact=True); time.sleep(.8); press(what); time.slee
 def _new(what=None):
     home(A); tap('New chat'); time.sleep(1.2)
     if what: tap(what, exact=True); time.sleep(1.5)
-def _assistant(): home(A); tab('Assistant'); maybe('Turn it on', 3); time.sleep(1)
+def _assistant(): home(A); tab('Assistant'); maybe('Turn it on', 3); maybe('Not now', 2); time.sleep(1)
 def _find(): home(A); tap('Search', exact=True); time.sleep(1)
 def _in_chat(): chat(); _more('Search in this chat')
 def _photo(): push('dusk'); attach('Gallery'); album.chosen(); see('Add words', 25)

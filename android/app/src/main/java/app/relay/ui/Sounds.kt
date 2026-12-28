@@ -3,8 +3,11 @@ package app.relay.ui
 import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
+import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.MediaPlayer
+import android.net.Uri
+import android.os.Build
 import android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS
 import android.provider.Settings.EXTRA_APP_PACKAGE
 import android.provider.Settings.EXTRA_CHANNEL_ID
@@ -71,9 +74,11 @@ import app.relay.R
 import app.relay.core.ChatKind
 import app.relay.core.Settings
 import app.relay.graph
+import app.relay.work.Heard
 import app.relay.work.Notifier
 import app.relay.work.Tone
 import app.relay.work.Voice
+import app.relay.work.Volume
 import app.relay.work.tone
 import app.relay.work.withTone
 import kotlinx.coroutines.flow.drop
@@ -93,17 +98,32 @@ class Listen(private val c: Context) {
     var t by mutableFloatStateOf(-1f); internal set
     private var player: MediaPlayer? = null
 
-    /** False if the sound cannot be read. */
-    fun play(what: String, ring: Boolean): Boolean {
-        stop()
-        val uri = Tone.uri(c, what, ring) ?: return true
-        // The person asked to hear it, so it plays like music: also while the phone itself is on silent.
-        val how = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
-        val p = runCatching { MediaPlayer.create(c, uri, null, how, c.getSystemService(AudioManager::class.java).generateAudioSessionId()) }.getOrNull() ?: return false
+    private var most = 12f
+
+    /** False if the sound cannot be read. It is heard as it will be when it matters: at the volume the phone has for it, and at the person's own part of that. */
+    fun play(what: String, ring: Boolean): Boolean { stop(); return start(Tone.uri(c, what, ring) ?: return true, if (ring) Heard.RING else Heard.MESSAGES, what, 12f) }
+
+    /** A short example of one of the kinds under Volume. */
+    fun sample(kind: Heard) {
+        stop(); val s = c.graph.engine.settings.value
+        fun own(name: String) = Uri.parse("android.resource://${c.packageName}/raw/$name")
+        val uri = when (kind) { Heard.MESSAGES -> c.graph.notifier.sound(Notifier.MESSAGES, s) ?: c.graph.notifier.sound(Notifier.GROUPS, s); Heard.RING -> Tone.uri(c, s.ringTone, true); Heard.VOICES -> own("dialing"); Heard.EFFECTS -> own("turn") }
+        if (uri != null) start(uri, kind, kind.name, 3f)
+    }
+
+    private fun start(uri: Uri, kind: Heard, name: String, seconds: Float): Boolean {
+        val part = Volume.part(kind.of(c.graph.engine.settings.value)); val audio = c.getSystemService(AudioManager::class.java)
+        val how = AudioAttributes.Builder().setUsage(when (kind) { Heard.MESSAGES -> AudioAttributes.USAGE_NOTIFICATION; Heard.RING -> AudioAttributes.USAGE_NOTIFICATION_RINGTONE; Heard.VOICES -> AudioAttributes.USAGE_VOICE_COMMUNICATION; Heard.EFFECTS -> AudioAttributes.USAGE_GAME }).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
+        val p = runCatching { MediaPlayer.create(c, uri, null, how, audio.generateAudioSessionId()) }.getOrNull() ?: return false
+        // Outside of a call its sound would come out of the part that is held to the ear.
+        if (kind == Heard.VOICES && Build.VERSION.SDK_INT >= 28) audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).find { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }?.let { p.preferredDevice = it }
         p.setOnCompletionListener { if (player === it) stop() }
-        player = p; tone = what; p.start()
+        p.setVolume(part, part)
+        player = p; tone = name; most = seconds; p.start()
         return true
     }
+    /** The clock of the page; ringtones of the phone can be whole songs. */
+    internal fun at(seconds: Float) { t = seconds; if (seconds > most) stop() }
 
     fun stop() { player?.release(); player = null; tone = null; t = -1f }
 }
@@ -113,14 +133,14 @@ const val CHAT_SOUND = "chat:"
 
 /** A [Listen] that stops when the page goes, and runs its clock while a sound plays. */
 @Composable
-private fun rememberListen(): Listen {
+internal fun rememberListen(): Listen {
     val c = LocalContext.current
     val listen = remember { Listen(c) }
     LifecycleResumeEffect(listen) { onPauseOrDispose { listen.stop() } }
     LaunchedEffect(listen.tone) {
         if (listen.tone == null) return@LaunchedEffect
         val start = withFrameNanos { it }
-        while (true) withFrameNanos { listen.t = (it - start) / 1e9f; if (listen.t > 12f) listen.stop() } // ringtones of the phone can be whole songs
+        while (true) withFrameNanos { listen.at((it - start) / 1e9f) }
     }
     return listen
 }
@@ -192,6 +212,12 @@ fun ColumnScope.SoundsBody(s: Settings, at: Int, listen: Listen, changed: Boolea
     val (what, name) = KINDS[at]
     val ring = what == Notifier.CALLS
     if (tabs) Segment(KINDS.map { it.second }, at, Modifier.widthIn(max = 520.dp).padding(horizontal = 16.dp, vertical = 8.dp), onTab)
+    val kind = if (ring) Heard.RING else Heard.MESSAGES
+    SideKeys(kind)
+    Column(Modifier.widthIn(max = 520.dp).padding(horizontal = 20.dp)) {
+        Hushed(kind, Modifier.padding(vertical = 6.dp))
+        if (kind.of(s) == 0) Say("At 0 under Volume: you hear nothing of it here either.", Type.bodySmall, Modifier.padding(vertical = 6.dp))
+    }
     if (changed) Box(Modifier.padding(horizontal = 16.dp)) { NoticeCard("$name have another sound or importance in Android's settings. It counts until you use a voice here.", "Look") { onSystem() } }
     val pager = rememberPagerState(Voice.entries.indexOf(Tone.voice(now)).coerceAtLeast(0)) { Voice.entries.size }
     LaunchedEffect(at, now) { Tone.voice(now)?.let { if (it.ordinal != pager.currentPage) pager.scrollToPage(it.ordinal) } }

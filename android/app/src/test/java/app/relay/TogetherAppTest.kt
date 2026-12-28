@@ -21,6 +21,7 @@ import app.relay.core.until
 import app.relay.ui.Page
 import app.relay.work.BootReceiver
 import app.relay.work.DueReceiver
+import app.relay.work.Notifier
 import app.relay.work.Rings
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -106,7 +107,7 @@ class TogetherAppTest {
         assertEquals("own buttons in the large content", listOf("Done", "In 10 minutes"), n.bigContentView.open(bench).presses())
         assertEquals("and while it comes down over another app", listOf("Done", "In 10 minutes"), n.headsUpContentView.open(bench).presses())
         assertEquals("a watch knows them too", listOf("Done", "In 10 minutes"), androidx.core.app.NotificationCompat.WearableExtender(n).actions.map { it.title.toString() })
-        assertEquals(Rings.CHANNEL, n.channelId)
+        assertEquals(Notifier.channel(Rings.CHANNEL, e.settings.value), n.channelId)
         // Rang once for this time: nothing rings again at 6:01, and tomorrow at six is next.
         assertTrue(rule.work { e.together.due(six + 60_000) }.isEmpty())
         waitFor("tomorrow again") { nextAlarm() >= six + 23 * 3_600_000L }
