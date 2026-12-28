@@ -232,7 +232,7 @@ fun StickerShelf(chat: String, reply: () -> Message?, modifier: Modifier, at: St
         a.run { try { sendPatch(chat, p, r) } finally { going = null } }; onSent()
     }
     LaunchedEffect(found) { if (found != null) grid.scrollToItem(0) } // the best find stands first, however far down the shelf was
-    // Where every lot begins in the grid, for the row of signs below.
+    // Where every lot begins in the grid, for the row of signs.
     val heads = remember(lots) { val m = ArrayList<Pair<String, Int>>(); var i = 2; lots?.all?.forEach { l -> m += l.id to i; i += 1 + if (l.all.isEmpty()) 1 else l.all.size }; m }
     val now by remember(heads) { derivedStateOf { heads.lastOrNull { it.second <= grid.firstVisibleItemIndex }?.first } }
     LaunchedEffect(at, heads) { if (at != null) heads.firstOrNull { it.first == at }?.let { asks = false; grid.scrollToItem(it.second); onAt() } }
@@ -274,6 +274,8 @@ fun StickerShelf(chat: String, reply: () -> Message?, modifier: Modifier, at: St
                 IconBtn(R.drawable.ic_close, "End the search") { asks = false; words = "" }
             }
         }
+        // Never at the lower edge: there Android takes a finger that moves sideways for its own way to the next app, and the row stood still.
+        if (!asks) LotRow(lots, now, { asks = true }, { nav.go(Page.Bring()) }) { id -> scope.launch { heads.firstOrNull { it.first == id }?.let { grid.scrollToItem(it.second) } } }
         val list = found
         LazyVerticalGrid(GridCells.Adaptive(84.dp), Modifier.fillMaxWidth().weight(1f), grid, PaddingValues(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val all: (androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope.() -> GridItemSpan) = { GridItemSpan(maxLineSpan) }
@@ -291,7 +293,6 @@ fun StickerShelf(chat: String, reply: () -> Message?, modifier: Modifier, at: St
             }
             if (lots != null) item("bring", all) { Column(Modifier.padding(top = 8.dp).clip(Shape.m).background(c.surface).clickable(role = Role.Button) { nav.go(Page.Bring()) }.padding(14.dp).fillMaxWidth()) { Say("Bring in stickers", Type.titleSmall, color = c.text); Say("From a sticker file, pictures or a folder on this phone", Type.bodySmall, color = c.text2) } }
         }
-        if (!asks) LotRow(lots, now, { asks = true }, { nav.go(Page.Bring()) }) { id -> scope.launch { heads.firstOrNull { it.first == id }?.let { grid.scrollToItem(it.second) } } }
     }
     held?.let { p -> PatchSheet(p, lots, { held = null }, { held = null; send(p) }) { id -> held = null; asks = false; words = ""; scope.launch { heads.firstOrNull { it.first == id }?.let { grid.scrollToItem(it.second) } } } }
     drop?.let { l -> Ask(if (l.id == Lots.NOTO) "Remove this pack?" else "Remove ${l.name}?", if (l.id == Lots.NOTO) "You can load it again at any time." else "${plural(l.all.size, "sticker")} go from this phone. Chats where you sent them keep them.", "Remove", onNo = { drop = null }) { drop = null; a.run { if (l.id == Lots.NOTO) graph.freeSets.drop() else engine.stickers.dropPack(l.id.removePrefix("pack/")) } } }
@@ -378,7 +379,7 @@ private fun NotoGet() {
     if (sure) Ask("Use mobile data for it?", "This phone is on mobile data now. The pack takes $heavy.", "Load it", danger = false, onNo = { sure = false }) { sure = false; get() }
 }
 
-/** The signs of all lots in one row, near the thumb; the first is the search. */
+/** The signs of all lots in one row over the stickers; the first is the search. */
 @Composable
 private fun LotRow(lots: Lots?, now: String?, onSearch: () -> Unit, onBring: () -> Unit, onGo: (String) -> Unit) {
     val c = Ui.c; val row = rememberLazyListState(); val all = lots?.all.orEmpty()

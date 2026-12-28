@@ -23,6 +23,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
@@ -153,6 +154,12 @@ class ShelfTest {
     @Test fun theRowOfSignsBeginsWithItsFirst() {
         rule.work { e.stickers.use("own:ok-button") }; shelf(); rule.see("Used lately"); Thread.sleep(500); rule.waitForIdle()
         assertEquals(0f, rule.onNode(SIGNS).fetchSemanticsNode().config[SemanticsProperties.HorizontalScrollAxisRange].value()); assertTrue("it is in sight", rule.onAllNodes(hasContentDescription("Used lately")).fetchSemanticsNodes().any { it.boundsInRoot.width > 40f })
+    }
+
+    /** At the lower edge Android takes a finger that moves sideways as its own: it changes to the next app, and the row did not move (visit 52400687941). */
+    @Test fun theRowOfSignsLiesOverTheStickers() {
+        shelf(); val row = rule.onNode(SIGNS).fetchSemanticsNode().boundsInRoot; val grid = rule.onNode(GRID).fetchSemanticsNode().boundsInRoot
+        assertTrue("$row over $grid", row.height > 0 && row.bottom <= grid.top + 1); assertTrue("far from the edge", row.bottom < rule.onRoot().fetchSemanticsNode().boundsInRoot.bottom - 48 * rule.density.density)
     }
 
     @Test fun theRowOfSignsFollowsTheFinger() {

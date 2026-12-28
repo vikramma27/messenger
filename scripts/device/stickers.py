@@ -7,26 +7,23 @@ A, B = e2e.A, e2e.B
 PACK = '/sdcard/Download/tea.wastickers'
 
 
-def edge(): print('   the zone of Android\'s own swipes:', [x.strip()[:200] for x in sh('dumpsys window', ok=False).splitlines() if 'andatoryGest' in x or 'mandatorySystemGest' in x][:6], [x.strip() for x in sh('cmd overlay list', ok=False).splitlines() if 'navbar' in x and '[x]' in x], flush=True)
 def shelf():
     e2e.home(A); tap('Contact', exact=True); time.sleep(1.5); e2e.hide(); tap('Attach', exact=True); time.sleep(1.2); tap('Sticker', exact=True); see('Draw one'); see('Yes and no', 30); time.sleep(1.5)
 def size(): return tuple(map(int, sh('wm size').split()[-1].split('x')))
 def drag(x1, y1, x2, y2, ms=250): sh(f'input swipe {int(x1)} {int(y1)} {int(x2)} {int(y2)} {ms}')
 def touch(b): sh(f'input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}'); time.sleep(.5)
 def whole():
-    """The stickers that lie in the shelf in their full height: those of the chat stand above it."""
-    n = nodes(); top = next((x[3][3] for x in n if x[0] == 'Stickers'), 0); end = next((x[3][1] for x in n if x[0] == 'Search stickers'), size()[1])
+    """The stickers that lie in the shelf in their full height, under its row of signs: those of the chat stand above it."""
+    n = nodes(); top = next((x[3][3] for x in n if x[0] == 'Search stickers'), next((x[3][3] for x in n if x[0] == 'End the search'), next((x[3][3] for x in n if x[0] == 'Stickers'), 0))); end = size()[1]
     return [x for x in n if (x[0] + ': ').startswith('Sticker: ') and x[3][1] >= top and x[3][3] <= end and (x[3][3] - x[3][1]) > .9 * (x[3][2] - x[3][0])]
 def sign(name):
-    """The sign of a pack in the row below, which is longer than the screen."""
+    """The sign of a pack in the row over the stickers, which is longer than the screen."""
     w, h = size()
-    for k in range(16):
-        n = [x for x in nodes() if x[2] == name and x[3][1] > h * .8]
+    for _ in range(16):
+        r = see('Search stickers')[3]; n = [x for x in nodes() if x[2] == name and abs(x[3][1] + x[3][3] - r[1] - r[3]) < 40]
         if n: return touch(n[-1][3])
-        b = see('Search stickers')[3]; y = (b[1] + b[3]) / 2 if k % 2 == 0 else b[1] + 12; drag(w * .8, y, w * .25, y, 1400); time.sleep(.8) # slowly: of a quick one this phone gives the app two or three places only
-        if k < 3: shot(f'st-row-{k}')
-        print('   the row', k, [(x[2] or x[1], x[3]) for x in nodes() if (x[2] or x[1]) and x[3][1] > h * .5][:16], 'at', int(y), flush=True)
-    raise AssertionError(f'no sign {name} in the row')
+        y = (r[1] + r[3]) / 2; drag(w * .8, y, w * .25, y, 1400); time.sleep(.8) # slowly: of a quick one this phone gives the app two or three places only
+    shot('st-row'); raise AssertionError(f'no sign {name} in the row')
 def choose(n=0): x = whole()[n]; touch(x[3]); return x[0]
 def sent(says, name):
     """It stands in the chat of both as a sticker, with its meaning for a screen reader."""
@@ -39,7 +36,7 @@ def ours():
 def search():
     shelf(); tap('Search stickers', exact=True); time.sleep(1.5); write('A word or an emoji', 'saapadu'); time.sleep(2); shot('st-search'); sent(choose(), 'search')
 def free():
-    edge(); shelf(); sign('Fluent Emoji'); time.sleep(2); see('Free pictures by Microsoft'); shot('st-free'); sent(choose(2), 'free')
+    shelf(); sign('Fluent Emoji'); time.sleep(2); see('Free pictures by Microsoft'); shot('st-free'); sent(choose(2), 'free')
 def hint():
     e2e.home(A); tap('Contact', exact=True); time.sleep(1); write('Message', 'ok'); b = see('No stickers while writing', 15)[3]; time.sleep(1); shot('st-hint')
     x = next(x for x in nodes() if x[0].startswith('Sticker: ') and abs((x[3][1] + x[3][3]) - (b[1] + b[3])) < 60); touch(x[3]); sent(x[0], 'hint')

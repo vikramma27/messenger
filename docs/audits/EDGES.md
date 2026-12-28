@@ -3,7 +3,7 @@
 The rule (owner, 25 December 2026): every feature is tried in all its edge cases and rare situations, each one is triggered and tested, and what
 goes wrong is repaired. It holds until the app is finished.
 
-**2269 cases, 0 of them open.**
+**2270 cases, 0 of them open.**
 
 | List | What it covers | Cases | Open |
 |---|---|---|---|
@@ -38,7 +38,7 @@ goes wrong is repaired. It holds until the app is finished.
 | EDGES-OWNNOTES.md | Notifications in the app's own look | 64 | 0 |
 | EDGES-SOUND.md | how loud the app is, and the lock of the assistant | 36 | 0 |
 | EDGES-REPLIES.md | suggested words: answers, habits, places, the offer | 53 | 0 |
-| EDGES-STICKERS.md | our own stickers, the shelf, the free sets, what is brought in | 36 | 0 |
+| EDGES-STICKERS.md | our own stickers, the shelf, the free sets, what is brought in | 37 | 0 |
 
 ## What closes a case
 
