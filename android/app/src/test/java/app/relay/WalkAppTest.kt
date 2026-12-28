@@ -217,7 +217,7 @@ class WalkAppTest {
     @Test fun onlyWhatWasChosenIsSentAndOnlyOfTheEvening() {
         settled(); val x = friend(); rule.work { Invented.fill(e, 40) }; val day = yesterday
         rule.runOnUiThread { nav.go(Page.WalkMake(Span.DAY.ordinal, DayPart.WHOLE.ordinal, day.toEpochDay())) }; rule.see("A card of your walk"); rule.shot("walk-make")
-        rule.see("5:00\u00A0AM to").performScrollTo(); rule.tap("Evening"); rule.see("5:00\u00A0PM to"); rule.tap("Loud"); rule.tap("Distance"); rule.write("Your words", "Along the canal"); assertEquals(emptyList<String>(), rule.stumbles())
+        rule.tap("Loud"); rule.see("5:00\u00A0AM to").performScrollTo(); rule.tap("Evening"); rule.see("5:00\u00A0PM to"); rule.tap("Distance"); rule.write("Your words", "Along the canal"); assertEquals(emptyList<String>(), rule.stumbles())
         val sum = rule.work { Walk.tally(e.walks.days(day.toEpochDay()..day.toEpochDay()).first()[day.toEpochDay()], DayPart.EVENING.quarters, Body()) }
         rule.see("Your words: Along the canal"); rule.tap("Send to a chat"); rule.see("Send to"); rule.tap("Contact"); rule.tap("Send")
         rule.holds("it has arrived") { x.text(e.me.value!!.id).any { it.extra.isNotEmpty() } }
