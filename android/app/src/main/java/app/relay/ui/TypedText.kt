@@ -21,6 +21,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.semantics.editableText
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
@@ -41,8 +44,10 @@ internal fun TypedText(
     SideEffect { held.tell = onChange; held.take(value) }
     LaunchedEffect(held) { snapshotFlow { held.state.text.toString() }.collect { held.hear(it) } } // what came without a key: taken back with Ctrl and Z
     val key = actions.of(keyboard.imeAction)
-    if (secret == null) BasicTextField(held.state, modifier, inputTransformation = held.keys, textStyle = style, keyboardOptions = keyboard, onKeyboardAction = key, lineLimits = lines, cursorBrush = cursor, decorator = decorator)
-    else BasicSecureTextField(held.state, modifier, inputTransformation = held.keys, textStyle = style, keyboardOptions = keyboard, onKeyboardAction = key, cursorBrush = cursor, decorator = decorator, textObfuscationMode = if (secret) TextObfuscationMode.Hidden else TextObfuscationMode.Visible)
+    // On the screen a hidden password is a row of dots, but to whatever reads the screen aloud this field would tell the word itself.
+    val at = if (secret == true) modifier.semantics { editableText = AnnotatedString("•".repeat(value.length)) } else modifier
+    if (secret == null) BasicTextField(held.state, at, inputTransformation = held.keys, textStyle = style, keyboardOptions = keyboard, onKeyboardAction = key, lineLimits = lines, cursorBrush = cursor, decorator = decorator)
+    else BasicSecureTextField(held.state, at, inputTransformation = held.keys, textStyle = style, keyboardOptions = keyboard, onKeyboardAction = key, cursorBrush = cursor, decorator = decorator, textObfuscationMode = if (secret) TextObfuscationMode.Hidden else TextObfuscationMode.Visible)
 }
 
 /** The text of one field between the keyboard and the page. */
