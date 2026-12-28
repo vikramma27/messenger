@@ -105,7 +105,7 @@ internal fun Suggested(chat: String, newest: Message?, w: Writing) {
     val at = rememberScrollState()
     LaunchedEffect(all) { at.scrollTo(0) }
     val enter = if (still) EnterTransition.None else expandVertically(Motion.soft()) + fadeIn(); val exit = if (still) ExitTransition.None else shrinkVertically(tween(140)) + fadeOut(tween(100))
-    AnimatedVisibility(free && quiet && card != null, enter = enter, exit = exit) { val o = remember { card }; if (o != null) PlaceCard(o) { card = null; turn++ } }
+    AnimatedVisibility(free && quiet && card != null, enter = enter, exit = exit) { val o = remember { card }; if (o != null) PlaceCard(chat, o) { card = null; turn++ } }
     AnimatedVisibility(on && card == null, enter = enter, exit = exit) {
         Column(Modifier.fillMaxWidth()) {
             val nav = LocalNav.current; val dye = Ui.dye.solid; val h = hint
@@ -124,10 +124,10 @@ internal fun Suggested(chat: String, newest: Message?, w: Writing) {
 
 /** The app offers by itself to learn places: what one gets first, with a sentence of one's own, then the question. Android asks only after "Turn on". */
 @Composable
-private fun PlaceCard(o: Assistant.PlaceOffer, onDone: () -> Unit) {
+private fun PlaceCard(chat: String, o: Assistant.PlaceOffer, onDone: () -> Unit) {
     val a = LocalActs.current; val brain = a.graph.assistant
     val ask = rememberPlaceYes(onDone)
-    LaunchedEffect(Unit) { brain.placeAsked(o.example) }
+    LaunchedEffect(Unit) { brain.placeAsked(chat, o.example) }
     val high = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
     // On a low page the words can be moved and the buttons stay in sight.
     Column(Modifier.padding(horizontal = 14.dp, vertical = 6.dp).fillMaxWidth().heightIn(max = high * 0.6f).clip(Shape.l).background(Ui.c.surface).border(1.2.dp, Ui.c.line, Shape.l)) {

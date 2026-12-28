@@ -343,9 +343,9 @@ class RepliesTest {
         moved += 3_600_000; assertEquals("nothing to show for it here", null, a.offers("contact").place)
         a.keeper.asked("something else"); assertEquals("another offer today", null, a.offers("host").place)
         moved += 86_400_000; val o = a.offers("host").place!!; assertTrue(o.arriving); assertTrue(o.example in listOf("reached office da", "vandhuten"))
-        a.placeAsked(o.example); assertEquals(null, a.offers("host").place); moved += 20 * 86_400_000L; assertEquals("after twenty days", null, a.offers("host").place)
+        a.placeAsked("host", o.example); assertTrue("no words are kept", e.tx { kvStarting("places") }.none { o.example in it.v.decodeToString() }); assertEquals(null, a.offers("host").place); moved += 20 * 86_400_000L; assertEquals("after twenty days", null, a.offers("host").place)
         moved += 86_400_000L + 3_600_000; val again = a.offers("host").place!!; assertTrue("a new example", again.example != o.example)
-        a.placeAsked(again.example); moved += 30 * 86_400_000L; assertEquals("never again", null, a.offers("host").place)
+        a.placeAsked("host", again.example); moved += 30 * 86_400_000L; assertEquals("never again", null, a.offers("host").place)
     }
 
     @Test fun afterAnAnswerPlacesAreNotOffered() = bench { a ->
@@ -389,6 +389,12 @@ class RepliesTest {
         a.refuse("host", "lunch ku poren da"); assertEquals(emptyList<String>(), a.offers("host").texts); assertEquals("only in that chat", 1, a.offers("contact").texts.size)
         assertTrue(a.learned().none { it.chat.id == "host" })
         a.forgetAll(); assertEquals(emptyList<String>(), a.offers("contact").texts); assertTrue(a.learned().isEmpty()); assertEquals("the messages stay", 8, e.tx { spoken("contact", 100) }.size)
+    }
+
+    /** What is offered each day and written each day is not worn out by being offered. */
+    @Test fun aHabitIsNotWornOutByBeingOffered() = bench { a ->
+        person("host", "Host"); daily("host", "lunch ku poren da"); clock(13)
+        repeat(15) { d -> assertEquals("day $d", listOf("lunch ku poren da"), a.offers("host").texts); e.tx { add(Message(guid = "day-$d", chat = "host", sender = "", mine = true, at = e.now() + 60_000, body = "lunch ku poren da")) }; moved += 86_400_000L }
     }
 
     /** At most five thousand notes: the oldest go, what was refused stays. */

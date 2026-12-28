@@ -18,11 +18,11 @@ class Rounds(private val habits: Habits) {
     class Seen(val at: Long, val place: Int)
 
     /**
-     * A chat that was opened. [lines]: oldest first. [where]: by the guid of the message. [passed]: how often a sentence was offered and not written.
+     * A chat that was opened. [lines]: oldest first. [where]: by the guid of the message. [offered]: when a sentence was offered, by its mark.
      * [refused]: what is never offered again. [bettered]: messages that began as an offer and were changed: the new words count more.
      */
     class Moment(val chat: String, val lines: List<Line>, val now: Long, val here: Where? = null, val where: Map<String, Where> = emptyMap(), val seen: List<Seen> = emptyList(),
-        val passed: Map<String, Int> = emptyMap(), val refused: Set<String> = emptySet(), val bettered: Set<String> = emptySet(), val others: Set<String> = emptySet())
+        val offered: Map<String, List<Long>> = emptyMap(), val refused: Set<String> = emptySet(), val bettered: Set<String> = emptySet(), val others: Set<String> = emptySet())
 
     /** A sentence and when it is usually written. [minute] of the day, or -1 when at any time. [days]: on how many days it was written. */
     class Known(val text: String, val key: String, val minute: Int, val days: Int)
@@ -155,7 +155,8 @@ class Rounds(private val habits: Habits) {
                     if (been.count { it !in hits } >= 2 && been.none { it in hits }) rate *= 0.4
                 }
             }
-            val passed = x.passed[key] ?: 0
+            // Offered since it was last written, and left lying.
+            val passed = x.offered[key].orEmpty().map { s.day(wall(it)) }.distinct().count { it > hits.last() && it < day }
             rate *= 0.93.pow(minOf(passed, 10))
             if (rate >= SURE && fits >= 0.3) offers += Offer(words(s.all, x), key, s.theme.meaning, rate * (0.5 + 0.5 * fits), !alone)
         }
@@ -175,11 +176,11 @@ class Rounds(private val habits: Habits) {
      * The sentence with which to show what knowing the place would be good for: something of at least three days that says this person arrived or
      * set out, or that follows another sentence of theirs. The second value: whether it speaks of arriving. Null while there is none.
      */
-    fun example(x: Moment, but: String? = null): Pair<String, Boolean>? {
+    fun example(x: Moment, but: String? = null /* the mark of the one shown before */): Pair<String, Boolean>? {
         val now = wall(x.now); val all = themes(told(x))
         val some = all.flatMap { t -> slots(t, now).filter { it.last.size >= DAYS && it.all.count { e -> e.answer } * 2 <= it.all.size } }.filter { habits.mark(x.chat, it.theme.meaning) !in x.refused }.sortedByDescending { it.last.size }
         fun words(s: Slot) = words(s.all, x)
-        val said = some.map { it to words(it) }.let { l -> l.filter { it.second != but }.ifEmpty { l } }
+        val said = some.map { it to words(it) }.let { l -> l.filter { habits.mark(x.chat, it.first.theme.meaning) != but }.ifEmpty { l } }
         said.firstOrNull { "come.did" in it.first.theme.meaning }?.let { return it.second to true }
         said.firstOrNull { "start.did" in it.first.theme.meaning }?.let { return it.second to false }
         return said.firstOrNull { (s, _) -> all.any { t -> t !== s.theme && t.all.map { s.day(it.wall) to it.wall }.let { o -> s.last.count { (d, v) -> o.any { (dd, w) -> dd == d && v.first().wall - w in 10..150 } } } >= DAYS } }?.let { it.second to false }

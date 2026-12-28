@@ -164,7 +164,7 @@ class RoundsTest {
     private fun live(places: Boolean, seed: Int, by: MutableMap<String, Day> = HashMap(), wrong: MutableList<String>? = null): Array<Day> {
         val r = Random(seed); val days = Array(60) { Day() }
         for (p in people) {
-            val lines = ArrayList<Line>(); val where = HashMap<String, Where>(); val seen = ArrayList<Seen>(); val passed = HashMap<String, Int>(); val sum = by.getOrPut(p.id) { Day() }
+            val lines = ArrayList<Line>(); val where = HashMap<String, Where>(); val seen = ArrayList<Seen>(); val offered = HashMap<String, MutableList<Long>>(); val sum = by.getOrPut(p.id) { Day() }
             val rounds = rounds { at -> p.zone((0..60).first { d -> d == 60 || at < at(d + 1, 3, 0, p.zone(d)) }) }
             for (d in 0 until 60) {
                 val zone = p.zone(d); val told = HashMap<String, Long>(); class Do(val at: Long, val way: Way?, val text: String?, val place: Int, val fresh: Boolean); val plan = ArrayList<Do>()
@@ -177,9 +177,9 @@ class RoundsTest {
                 for (x in plan) {
                     val opened = x.at - (if (x.way != null) r.nextInt(4) * 60_000L else 0)
                     if (x.way == null && r.nextInt(3) == 0) lines += they(opened - 25 * 60_000L, chat.random(r))
-                    val picks = rounds.suggest(Moment(p.id, lines.filter { it.at < opened }.sortedBy { it.at }, opened, if (places && x.place > 0) Where(x.place, x.fresh) else null, where, seen, passed))
+                    val picks = rounds.suggest(Moment(p.id, lines.filter { it.at < opened }.sortedBy { it.at }, opened, if (places && x.place > 0) Where(x.place, x.fresh) else null, where, seen, offered))
                     val ids = picks.map { o -> p.ways.firstOrNull { w -> o.text in w.texts && w.on(d) }?.id ?: p.ways.firstOrNull { w -> o.text in w.texts }?.id ?: "other" }
-                    ids.zip(picks).forEach { (id, o) -> if (id !in offers) { offers[id] = o.text; passed.merge(o.key, 1, Int::plus); days[d].offered++; sum.offered++
+                    ids.zip(picks).forEach { (id, o) -> if (id !in offers) { offers[id] = o.text; offered.getOrPut(o.key) { ArrayList() } += opened; days[d].offered++; sum.offered++
                         // Right when it is written on this day from now on.
                         if (plan.any { it.way?.id == id && it.at >= x.at }) { days[d].right++; sum.right++ } else wrong?.add("day ${d + 1} ${p.id}: ${o.text} at ${java.time.Instant.ofEpochMilli(opened).atZone(zone).toLocalTime()}") } }
                     if (x.way != null) { days[d].written++; sum.written++; if (x.way.id in ids) { days[d].met++; sum.met++ } }

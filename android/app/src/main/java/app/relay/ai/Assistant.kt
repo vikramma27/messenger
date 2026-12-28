@@ -407,11 +407,11 @@ class Assistant(
     private suspend fun since() = graph.engine.tx { tracesOf(TraceKind.SINCE) }.maxOfOrNull { it.at } ?: 0L
     private suspend fun placesOn() = graph.engine.tx { kv(PLACES) }?.decodeToString() == "yes"
     /** The card stands on the screen, with this example. "Not now" needs nothing more: it comes once again after three weeks, with another example. */
-    suspend fun placeAsked(example: String) { graph.engine.tx { put(Kv(EXAMPLE, example.encodeToByteArray())) }; keeper.asked(PLACE_OFFER) }
+    suspend fun placeAsked(chat: String, example: String) { val m = thinking.withLock { habits.mark(chat, example) }; graph.engine.tx { put(Kv(EXAMPLE, m.encodeToByteArray())) }; keeper.asked(PLACE_OFFER) }
     private suspend fun placeOffer(now: Rounds.Moment): PlaceOffer? {
         val e = graph.engine; val (on, last) = e.tx { kv(PLACES) to kv(EXAMPLE)?.decodeToString() }
         if (on != null || graph.calls.busy.first() || !keeper.mayAsk(PLACE_OFFER)) return null
-        return thinking.withLock { rounds.example(now, last) ?: if (e.now() - keeper.since() < 8 * 86_400_000L) null else rounds.known(now).let { k -> (k.firstOrNull { it.text != last } ?: k.firstOrNull())?.let { it.text to false } } }?.let { (t, come) -> PlaceOffer(t, come) }
+        return thinking.withLock { rounds.example(now, last) ?: if (e.now() - keeper.since() < 8 * 86_400_000L) null else rounds.known(now).let { k -> (k.firstOrNull { it.key != last } ?: k.firstOrNull())?.let { it.text to false } } }?.let { (t, come) -> PlaceOffer(t, come) }
     }
     /** True the first time only. */
     private suspend fun once(what: String) = graph.engine.tx { (kv(what) == null).also { if (it) put(Kv(what, byteArrayOf(1))) } }
@@ -470,7 +470,7 @@ class Assistant(
         val (rows, kept, seen) = e.tx { Triple(written(id, since, LONG), traces(id, listOf(TraceKind.WROTE, TraceKind.SHOWN, TraceKind.CHANGED, TraceKind.REFUSED)), if (here == null) emptyList() else places(since)) }
         val lines = rows.asReversed().map { Habits.Line(it.id, it.guid, it.sender, it.mine, it.at, it.body, it.reply) }
         return Rounds.Moment(id, lines, now, here, kept.filter { it.kind == TraceKind.WROTE }.associate { it.message to Rounds.Where(it.place, it.fresh) }, seen.map { Rounds.Seen(it.at, it.place) },
-            kept.filter { it.kind == TraceKind.SHOWN && it.message.isEmpty() && now - it.at < 14 * 86_400_000L }.groupingBy { it.what }.eachCount(), kept.filter { it.kind == TraceKind.REFUSED }.mapTo(HashSet()) { it.what },
+            kept.filter { it.kind == TraceKind.SHOWN && it.message.isEmpty() && now - it.at < 14 * 86_400_000L }.groupBy({ it.what }, { it.at }), kept.filter { it.kind == TraceKind.REFUSED }.mapTo(HashSet()) { it.what },
             kept.filter { it.kind == TraceKind.CHANGED }.mapTo(HashSet()) { it.message }, strangers(people, if (group) null else id))
     }
 
@@ -496,7 +496,7 @@ class Assistant(
             val offers = thinking.withLock { rounds.suggest(now) }
             // Once a day each is noted as shown.
             if (offers.isNotEmpty()) { val day = e.now() - 12 * 3_600_000L
-                e.tx { val noted = traces(id, listOf(TraceKind.SHOWN)).filter { it.message.isEmpty() && it.at > day }.mapTo(HashSet()) { it.what }; offers.forEach { if (it.key !in noted) add(Trace(kind = TraceKind.SHOWN, at = e.now(), chat = id, what = it.key)) } } }
+                e.tx { val noted = traces(id, listOf(TraceKind.SHOWN)).filter { it.message.isEmpty() && it.at > day }.mapTo(HashSet()) { it.what }; offers.forEach { if (it.key !in noted) add(Trace(kind = TraceKind.SHOWN, at = e.now(), chat = id, what = it.key)) }; if (countTraces() > TRACES + 200) trimTraces(TRACES) } }
             val hint = if (offers.any { it.placed } && once(HINT_PLACE)) Hint.PLACE else if (offers.isNotEmpty() && once(HINT_TIME)) Hint.TIME else null
             Offered(offers.map { it.text }, if (hint == null) placeOffer(now) else null, hint)
         }
