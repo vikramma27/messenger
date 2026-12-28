@@ -96,7 +96,7 @@ object Timers {
 
     /** What an alarm is for, within the few seconds Android gives. [open]: the app's data, which may be only just opening. */
     internal suspend fun wake(c: Context, within: Long = 8_500, open: suspend () -> Engine) {
-        withTimeoutOrNull(within) {
+        val whole = withTimeoutOrNull(within) {
             val e = open()
             remind(c, e)
             if (e.me.value != null && e.tx { nextLater() }?.let { it <= e.now() + 1_000 } == true) {
@@ -108,6 +108,7 @@ object Timers {
             }
             plan(c, e)
         }
+        if (whole == null) goOn(c) // a slow phone: the seconds were over before all was done, and an alarm rings only once
     }
 
     /** The work of an alarm, without its few seconds. */
