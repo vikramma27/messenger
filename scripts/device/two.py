@@ -158,6 +158,50 @@ def table():
     if not find('Play a game together'): knob('More', 'Play a game together') # another step came between and closed the sheet
     tap('Play a game together'); time.sleep(1.2); pair('two-4-choice'); tap('Homeward', exact=True); time.sleep(3); pair('two-5-asked')
     on(2); see('Join', 40, True); tap('Join', exact=True); time.sleep(1.5); pair('two-6-sits'); time.sleep(5); pair('two-7-table'); faces('at the table')
+def _film(n, name, seconds):
+    """Films phone [n] in the background; gives what waits for the end and fetches the film."""
+    import subprocess
+    p = subprocess.Popen([emu.SDK + 'platform-tools/adb' + emu.EXE, '-s', f'emulator-{PHONES[n][1]}', 'shell', f'screenrecord --time-limit {seconds} --bit-rate 8000000 /sdcard/{name}.mp4'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **emu.QUIET)
+    began = time.time()
+    def done():
+        p.wait(timeout=seconds + 40); time.sleep(1); on(n); emu.adb('pull', f'/sdcard/{name}.mp4', f'{emu.OUT}{name}.mp4'); sh(f'rm /sdcard/{name}.mp4', ok=False); return began
+    return done
+def _sheets(name, a, b, joined):
+    """What both phones showed: every second side by side in full size, and the second phone ten times a second from the touch on Join on."""
+    import subprocess
+    films = [f'{emu.OUT}{name}-{n}.mp4' for n in (1, 2)]
+    def cut(*x): r = subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', *x], capture_output=True, text=True); assert not r.returncode, r.stderr[-300:]
+    late = max(0, a - b), max(0, b - a) # both films from the same moment on
+    cut('-ss', f'{late[1]:.2f}', '-i', films[0], '-ss', f'{late[0]:.2f}', '-i', films[1], '-filter_complex', '[0:v]fps=1,scale=720:-2,setpts=N/TB[x];[1:v]fps=1,scale=720:-2,setpts=N/TB[y];[x][y]hstack=inputs=2:shortest=1', '-fps_mode', 'passthrough', f'{emu.OUT}{name}-%02d.png')
+    cut('-ss', f'{max(0, joined - b - .3):.2f}', '-t', '4', '-i', films[1], '-vf', 'fps=10,scale=200:-2,tile=10x4:padding=4:color=magenta', '-frames:v', '1', f'{emu.OUT}{name}-join.png')
+def _began(kind, join, seconds=20):
+    """The first phone asks to a game in the call, the second joins in the way [join]; both are filmed from there until the board is free."""
+    on(1)
+    if not any('Play a game together' in w for w in words()):
+        if not _calling(): _line()
+        knob('More', 'Play a game together')
+    tap('Play a game together'); time.sleep(1.2)
+    for _ in range(5):
+        if find(kind, exact=True): break
+        emu.swipe(360, 1300, 360, 800, 300); time.sleep(.8)
+    tap(kind, exact=True); time.sleep(5); pair(f'begin-{kind}-1-asked'); print('   the host sees:', words()[:24], flush=True)
+    said = ' | '.join(words()); assert 'The game begins' in said or 'asked to this table' in said or 'Waiting for' in said, f'the host is not told what is waited for: {said}'
+    on(2); spot = join(kind); f1, f2 = _film(1, f'begin-{kind}-1', seconds), _film(2, f'begin-{kind}-2', seconds); time.sleep(2)
+    on(2); joined = time.time(); sh(f'input tap {spot[0]} {spot[1]}'); a, b = f1(), f2(); _sheets(f'begin-{kind}', a, b, joined)
+    faces(f'{kind}, after the opening'); pair(f'begin-{kind}-2-free')
+    for n in (1, 2): on(n); w = ' | '.join(words()); print('   phone', n, w[:500], flush=True); assert 'begins when' not in w and 'Join' not in w.split(' | '), f'phone {n}: the game did not begin'
+def _calling():
+    """Is the page of the call in front on the phone that is chosen now?"""
+    return '.calls.CallActivity' in sh("dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity'", ok=False)
+def _middle(t):
+    b = see(t, 40, True)[3]; return (b[0] + b[2]) // 2, (b[1] + b[3]) // 2
+def begin():
+    """Three games in one video call, each begun together, and joined in three ways: on the page of the call, on the line of the call over the chats, in the notification."""
+    _began('Homeward', lambda kind: _middle('Join'))
+    def line(kind): e2e.home(A); return _middle('Join')
+    on(2); e2e.home(A); on(1); back(); time.sleep(1.5); _began('Rosewood', line)
+    def note(kind): time.sleep(1); sh('cmd statusbar expand-notifications'); time.sleep(2); return _middle('Join')
+    on(2); e2e.home(A); sh('input keyevent 3'); on(1); back(); time.sleep(1.5); _began('Shades', note)
 def play():
     for i in range(6):
         for n in (1, 2):

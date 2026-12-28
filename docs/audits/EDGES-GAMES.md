@@ -72,6 +72,31 @@ What holds for the four words themselves is in `EDGES-FOURWORDS.md`; here is wha
 | Several computers type at once | the letters of each are seen in their own strip | `FourWordsTableTest.withTwoComputersTheLettersOfEachAreSeen` |
 | Three at the table and one has an older app | one word for all, and the lobby says why | words4_live.test.ts: one to six seats whose apps know it; with an older app, or when the host wants it, it is the one word |
 
+## Join, and a game that begins together (28 December 2026)
+
+| Case | What happened before, or what holds | Closed by |
+|---|---|---|
+| "Join" on the page of the call | the list of chats, then the page of games, then the table coming in; now the table is there from the first picture on, and back leads to the page of games as before | `JoinTest.fromTheCallOverTheListOfChats`; `JoinTest.fromTheCallOverAChat` |
+| "Join" on the line of the call over another page, and in the notification | the page of the call opened once more on the way; the app now sits down itself and goes straight to the table | `JoinTest.fromTheLineOfTheCall`; `JoinTest.fromTheNotification` |
+| "Join" with the app not running | the first picture was the page of games; now it is the table | `JoinTest.withTheAppNotRunning` |
+| "Join" with the lock of the app on | the lock first, with nothing of the table over or under it, then the table at once | `JoinTest.withTheAppLocked` |
+| From an invitation in a chat, and from the page of games | the table comes as every page, and back leads where it was opened | `JoinTest.fromAChatAndFromThePageOfGames` |
+| The host starts and somebody has not the table open | the game began without them and their time ran; now the table waits, says for whom, and the host may begin without waiting | `BeginTogetherTest.theHostSeesForWhomTheTableWaits`; api.test.ts: started together: the table waits until everybody is there, then the opening runs for both, and the first turn has its full time after it |
+| A guest waits, or the app of somebody goes away while the table waits | it says for whom; it begins when they are back | `BeginTogetherTest.aGuestWaitsForTheHost`; `BeginTogetherTest.itWaitsForAnAppThatIsAway` |
+| Somebody loses the line, or goes away, during the opening | the opening stops on every phone, no time was lost, the table waits again and says why, then a new opening | `BeginTogetherTest.anOpeningThatIsBrokenOffSaysWhy`; api.test.ts: the opening is broken off when somebody goes away: no turn was lost, the table waits, says why, and begins anew |
+| Somebody leaves the table during the opening | counted as a lost game; now nobody has lost, and the table does not begin by itself with whoever is left | `BeginTogetherTest.leavingDuringTheOpeningIsNoLostGame` |
+| Three people and a computer player | it waits for all people, never for a computer; who it waits for may leave | api.test.ts: three people: it waits for all of them; the one it waits for may leave, and a computer player waits with the others |
+| An older app at the same table, as host or as guest; computers alone | an older host starts as before; an older guest sees no opening and loses no time by it; alone nothing is waited for | api.test.ts: the host does not want to wait, a round after a round, computers alone, and an older app |
+| The service starts anew while a table waits or opens | the same table, the same moment | api.test.ts: a table that waits, and one in its opening, are the same after the service starts anew |
+| The table comes late to one phone, or its page opens in the middle of the opening | the opening goes on from the moment that all share, so that both end together | `BeginningTest.itGoesOnFromTheMomentThatAllShare` |
+| Coming back to a game that runs | no opening | `BeginTogetherTest.comingBackHasNoOpening` |
+| Another round at the same table | a shorter opening, for all at once | `BeginTogetherTest.anotherRoundHasAShortOpening` |
+| The board is touched during the opening | nothing goes through until it is over | `BeginningTest.noTouchGoesThroughUntilItIsOver` |
+| Silent mode, sounds of games off, a call that goes on | nothing is heard in the first two; quiet under the voices in the third | `BeginningTest.whatIsHeard` |
+| The person wants no movement | a calm 3, 2, 1 without the scene | `BeginningTest.withoutMovement` |
+| A small phone, six people, under the faces of a call, lying down, a tablet | everything has its place, by day and by night | `BeginningTest.small`; `BeginningTest.underTheFacesOfACall`; `BeginningTest.lying`; `BeginningTest.tablet` |
+| Somebody who does not see it | the game, who plays, who begins, and the seconds are said | `BeginningTest.itIsSaid` |
+
 ## What was right and had no test
 
 | Case | What happened before, or what holds | Closed by |
