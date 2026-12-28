@@ -50,23 +50,30 @@ import app.relay.core.Theme
 @Immutable
 class Dye(val name: String, val solid: Color, val onSolid: Color, val tint: Color, val ground: Color, val cloth: Color, val onCloth: Color)
 
+/** The cards of Shades: a whole face in each of these, and the figure on it. [table]: the quiet cloth they lie on, so that they are the brightest thing there. */
+@Immutable
+class CardDye(
+    val red: Color, val yellow: Color, val green: Color, val blue: Color, val black: Color, val on: Color, val onYellow: Color, val edge: Color, val back: Color,
+    val table: Color, val onTable: Color,
+)
+
 @Immutable
 class Palette(
     val dark: Boolean, val bg: Color, val surface: Color, val surface2: Color, val surface3: Color, val line: Color, val lineStrong: Color,
     val text: Color, val text2: Color, val text3: Color, val ink: Color, val onInk: Color, val bubbleOut: Color, val onBubbleOut: Color, val bubbleOutMeta: Color,
-    val danger: Color, val onDanger: Color, val success: Color, val warn: Color, val scrim: Color, val vault: Color, val dyes: List<Dye>,
+    val danger: Color, val onDanger: Color, val success: Color, val warn: Color, val scrim: Color, val vault: Color, val dyes: List<Dye>, val cards: CardDye,
 ) {
     val onSuccess get() = if (dark) bg else Color.White
     /** The same, with one's own words dark on light as everybody's: for notes, where nobody else writes. */
-    fun paper() = Palette(dark, bg, surface, surface2, surface3, line, lineStrong, text, text2, text3, ink, onInk, surface, text, text2, danger, onDanger, success, warn, scrim, vault, dyes)
-    /** The four seats of a game, and the four suits: always shown with a shape as well. */
+    fun paper() = Palette(dark, bg, surface, surface2, surface3, line, lineStrong, text, text2, text3, ink, onInk, surface, text, text2, danger, onDanger, success, warn, scrim, vault, dyes, cards)
+    /** The four seats of a game: always shown with a shape as well. */
     val players = listOf(dyes[5].solid, dyes[1].solid, dyes[2].solid, dyes[7].solid)
 }
 
 /** The same night on screens that switch black pixels off. */
 private val Black = Night.run {
     Palette(true, Color.Black, Color(0xFF141312), Color(0xFF1B1A18), surface3, line, lineStrong, text, text2, text3, ink, Color.Black, bubbleOut, onBubbleOut, bubbleOutMeta, danger, onDanger, success, warn, scrim, Color.Black,
-        dyes.map { Dye(it.name, it.solid, it.onSolid, it.tint, Color.Black, it.cloth, it.onCloth) })
+        dyes.map { Dye(it.name, it.solid, it.onSolid, it.tint, Color.Black, it.cloth, it.onCloth) }, cards)
 }
 
 @OptIn(ExperimentalTextApi::class)

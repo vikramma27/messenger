@@ -86,7 +86,7 @@ fun about(kind: String) = when (kind) {
     "beads" -> "Let your beads fall and be the first with four in a line."
     "pairs" -> "Turn two folds of cloth. Find the ones that belong together."
     "boxes" -> "Dots and boxes on cloth. Stitch a line, close a patch, and keep it."
-    "vannam" -> "Match the colour or the number and be the first with an empty hand."
+    "vannam" -> "Match the colour, the number or the sign, and be the first with an empty hand."
     "carrom" -> "Carrom on a polished board. Flick your coins into the corners before the others do."
     else -> "Buy streets, build, trade, and be the last with money."
 }

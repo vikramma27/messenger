@@ -206,7 +206,7 @@ class Reel internal constructor(first: Table, still: Boolean) {
             if (news) behind = waiting(t)
             // what is still to be shown: the rest of this act and those waiting behind it
             val left = (length - done).toLong() + behind
-            if (news) { news = false; pacer.arrive(now, left, if (newest.kind == "carrom") paced(newest, t).script.length else 0L) }
+            if (news) { news = false; pacer.arrive(now, left, if (newest.kind == "carrom" || newest.kind == "vannam") paced(newest, t).script.length else 0L) }
             done += (now - last) * pacer.speed(now, left)
             last = now
             ms = done.toLong().coerceAtLeast(0L)

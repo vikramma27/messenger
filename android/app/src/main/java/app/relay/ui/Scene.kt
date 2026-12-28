@@ -478,7 +478,7 @@ internal val LocalPaper = staticCompositionLocalOf<Palette?> { null }
 /** The same names as everywhere, for things that lie on the cloth [d]: words and signs in the light thread. */
 internal fun Palette.on(d: Dye): Palette {
     fun deep(f: Float) = Color(d.cloth.red * f, d.cloth.green * f, d.cloth.blue * f)
-    return Palette(true, Color.Transparent, deep(0.80f), deep(0.70f), deep(0.60f), d.onCloth.copy(alpha = 0.35f), d.onCloth.copy(alpha = 0.7f), d.onCloth, d.onCloth, d.onCloth, d.onCloth, d.cloth, bubbleOut, onBubbleOut, bubbleOutMeta, d.onCloth, d.cloth, d.onCloth, d.onCloth, scrim, vault, dyes)
+    return Palette(true, Color.Transparent, deep(0.80f), deep(0.70f), deep(0.60f), d.onCloth.copy(alpha = 0.35f), d.onCloth.copy(alpha = 0.7f), d.onCloth, d.onCloth, d.onCloth, d.onCloth, d.cloth, bubbleOut, onBubbleOut, bubbleOutMeta, d.onCloth, d.cloth, d.onCloth, d.onCloth, scrim, vault, dyes, cards)
 }
 
 /** On the cloth of [d]; what is inside [Papered] goes back to the paper. */

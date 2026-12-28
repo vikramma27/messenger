@@ -259,7 +259,7 @@ class BoardLooksTest {
     }
 
     /** What a player touches before the picture: Second look and the pull are local states. */
-    private val steps = mapOf("bead-second-look" to listOf("Thread 2"), "bead-pull" to listOf("Pull a bead", "Thread 4"), "ludo-middle" to listOf("Other piece", "Other piece"), "shades-choose" to listOf("Any colour, can be played"))
+    private val steps = mapOf("bead-second-look" to listOf("Thread 2"), "bead-pull" to listOf("Pull a bead", "Thread 4"), "ludo-middle" to listOf("Other piece", "Other piece"), "shades-choose" to listOf("Wild, can be played"))
 
     private fun press(name: String) {
         val n = rule.onAllNodes((hasText(name) or hasContentDescription(name)) and SemanticsMatcher("can be tapped") { it.config.getOrNull(SemanticsActions.OnClick) != null }).fetchSemanticsNodes(false)
@@ -281,14 +281,14 @@ class BoardLooksTest {
         }
     }
 
-    /** What can be pressed on a board, and who plays, is read to its end: on a narrow phone "Marigold" was "Ma…", with large letters "Draw a card" was "Draw a …". */
+    /** What can be pressed on a board, and who plays, is read to its end: on a narrow phone the name of a colour was "Ma…", with large letters a key was "Draw a …". */
     private fun wholeKeys(where: String) {
-        for (w in listOf("Draw a card", "Last card!", "Catch", "Back", "Pass", "Lamp", "Costs a guess", "Give up", "Ink", "Marigold", "Leaf", "Rose", "Contact", "Guest", "Row 3", "Found in 3", "Drop it", "Pull it", "Pull a bead", "Cancel"))
+        for (w in listOf("Last card!", "Catch", "Catch Contact", "Back", "Lamp", "Costs a guess", "Give up", "Red", "Yellow", "Green", "Blue", "Contact", "Guest", "Row 3", "Found in 3", "Drop it", "Pull it", "Pull a bead", "Cancel"))
             for (n in rule.onAllNodes(androidx.compose.ui.test.hasTextExactly(w), useUnmergedTree = true).fetchSemanticsNodes(false)) {
                 val out = ArrayList<androidx.compose.ui.text.TextLayoutResult>(); n.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(out)
                 for (l in out) assertTrue("$where: \"$w\" is whole", (0 until l.lineCount).none { l.isLineEllipsized(it) })
             }
-        // The sentence above the buttons, too: with large letters "Contact played Marigold 3. Guest's turn." ended in "G…", though there was room for a second line.
+        // The sentence above the buttons, too: with large letters "Contact played Yellow 3. Guest's turn." ended in "G…", though there was room for a second line.
         for (n in rule.onAllNodes(androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.hasTestTag("status")) and SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true).fetchSemanticsNodes(false)) {
             val out = ArrayList<androidx.compose.ui.text.TextLayoutResult>(); n.config[SemanticsActions.GetTextLayoutResult].action?.invoke(out)
             for (l in out) assertTrue("$where: \"${l.layoutInput.text}\" is whole", (0 until l.lineCount).none { l.isLineEllipsized(it) })
@@ -313,7 +313,7 @@ class BoardLooksTest {
         tap(); assertEquals(listOf("""{"type":"drop","col":3}"""), sent)
     }
 
-    /** The ring of the colour in force ran through "Marigold · clockwise", and the cards of the other one's fan stood behind their name. */
+    /** The ring of the colour in force ran through "Yellow · clockwise", and the cards of the other one's fan stood behind their name. */
     @Config(qualifiers = "w360dp-h780dp-xhdpi") @Test fun nothingRunsThroughTheWordsOnTheTableOfShades() {
         rule.setContent { Stage(true) }
         fun look(name: String): android.graphics.Bitmap { rule.waitForIdle(); val f = "build/shots/boards/$name.png"; captureScreenRoboImage(f); return android.graphics.BitmapFactory.decodeFile(f) }
@@ -322,7 +322,7 @@ class BoardLooksTest {
         shown = set.getValue("shades-penalty") to false
         val a = look("shades-words-ring")
         val at = rule.onNode(hasText("clockwise", substring = true), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-        assertEquals("points of the marigold ring in the words", 0, count(a, at.left, at.top, at.right, at.bottom) { android.graphics.Color.red(it) - android.graphics.Color.blue(it) > 60 })
+        assertEquals("points of the yellow ring in the words", 0, count(a, at.left, at.top, at.right, at.bottom) { android.graphics.Color.red(it) - android.graphics.Color.blue(it) > 60 })
         shown = null; rule.waitForIdle(); shown = set.getValue("shades-deal") to false
         val b = look("shades-words-fan")
         val seat = rule.onAllNodes(hasContentDescription("7 cards", substring = true)).fetchSemanticsNodes().first().boundsInRoot

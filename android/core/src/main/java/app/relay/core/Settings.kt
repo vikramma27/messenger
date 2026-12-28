@@ -54,6 +54,7 @@ data class Settings(
     val transcripts: Boolean = false, // show the text of voice messages at once
     val vaultHidden: Boolean = false, // the vault also opens from the app's name
     val gameHints: Boolean = false, // helpers in games, for this person on this phone only
+    val shadesKnown: Boolean = false, // the three pictures of a first game of Shades were seen, or put away
     // media
     val autoWifi: Set<Int> = setOf(FileKind.IMAGE, FileKind.VOICE, FileKind.STICKER, FileKind.VIDEO, FileKind.AUDIO, FileKind.FILE),
     val autoMobile: Set<Int> = setOf(FileKind.IMAGE, FileKind.VOICE, FileKind.STICKER),
