@@ -78,8 +78,8 @@ class SendSignTest {
     /** The gaps that are seen on the line of the plus, in dp: from the plus to the field, and from the field to the cloth of the key. */
     private fun gaps(dark: Boolean): Pair<Float, Float> {
         val c = if (dark) Night else Day; val plus = node("Attach"); val key = node("Send"); val dp = plus.layoutInfo.density.density; val y = plus.boundsInRoot.center.y.toInt()
-        val ground = last.getPixel(1, y); fun other(x: Int) = last.getPixel(x, y).let { p -> abs((p shr 16 and 255) - (ground shr 16 and 255)) + abs((p shr 8 and 255) - (ground shr 8 and 255)) + abs((p and 255) - (ground and 255)) > 12 }
-        val end = (0 until (40 * dp).toInt()).last { near(last.getPixel(it, y), c.text, 90) }; val field = (end + (3 * dp).toInt() until last.width).first(::other)
+        val from = plus.boundsInRoot.left.toInt(); val ground = last.getPixel(from + 1, y); fun other(x: Int) = last.getPixel(x, y).let { p -> abs((p shr 16 and 255) - (ground shr 16 and 255)) + abs((p shr 8 and 255) - (ground shr 8 and 255)) + abs((p and 255) - (ground and 255)) > 12 }
+        val end = (from until from + (40 * dp).toInt()).last { near(last.getPixel(it, y), c.text, 90) }; val field = (end + (3 * dp).toInt() until last.width).first(::other)
         val cloth = (key.boundsInRoot.left.toInt() until last.width).first(::other); val edge = (cloth - (3 * dp).toInt() downTo 0).first(::other)
         return (field - end - 1) / dp to (cloth - edge - 1) / dp
     }
