@@ -62,7 +62,7 @@ class BlompPageTest {
 
     private fun enter() { rule.work { e.wanted.value = true; e.account.join(relay.door(), "local_user", "Local User"); e.save { it.copy(introDone = true) } }; rule.see("Chats") }
     private fun page() { rule.runOnUiThread { nav.home(); nav.go(Page.Backup) }; rule.waitForIdle() }
-    private fun type(code: String = "482915") { code.forEach { rule.tap(it.toString()) }; rule.tap("Continue") }
+    private fun type(code: String = "482915") { rule.see("Continue"); code.forEach { rule.tap(it.toString()) }; rule.tap("Continue") }
     private fun note(words: String) = rule.work { e.chats.send(e.me.value!!.id, words) }
     private fun photo(n: Int) = rule.work { e.chats.send(e.me.value!!.id, "", listOf(e.media.prepare(FileKind.IMAGE, "image/jpeg") { it.write(ByteArray(40_000) { i -> (i * n).toByte() }) })) }
     private fun there(start: String) = far.ours().count { it.substringAfter('/').startsWith(start) }
