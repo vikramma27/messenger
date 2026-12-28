@@ -303,7 +303,7 @@ private fun say(x: MessageItem, t: Thread): String {
     val c = LocalContext.current
     return buildString {
         append(if (m.mine) "You" else t.name(m.sender)).append(": ")
-        append(preview(m, x.files.firstOrNull()?.kind ?: -1).ifEmpty { "Message" })
+        append(x.files.singleOrNull()?.takeIf { it.kind == FileKind.STICKER && m.body.isEmpty() && !m.deleted }?.let(::stickerSays) ?: preview(m, x.files.firstOrNull()?.kind ?: -1).ifEmpty { "Message" })
         if (m.body.isNotEmpty() && x.files.isNotEmpty()) append(", with ").append(plural(x.files.size, "file"))
         append(", ").append(clock(c, m.at))
         if (m.edited > 0 && !m.deleted) append(", edited")
@@ -362,7 +362,7 @@ private fun Inside(x: MessageItem, t: Thread, closed: Boolean = false) {
             x.files.filter { it !in looks }.forEach { f -> when {
                 f.once -> OncePiece(x, f, t, if (f === last) time else null)
                 f.kind == FileKind.VOICE || f.kind == FileKind.AUDIO -> VoicePiece(x, f, t, if (f === last) time else null)
-                f.kind == FileKind.STICKER -> Picture(f, Modifier.size(150.dp).padding(4.dp).semantics { contentDescription = stickerSays(f) }, ContentScale.Fit)
+                f.kind == FileKind.STICKER -> Box(Modifier.size(150.dp).padding(4.dp).semantics { contentDescription = stickerSays(f) }) { Picture(f, Modifier.fillMaxSize(), ContentScale.Fit) } // around it: what moves is a view of its own, and would keep the words to itself
                 else -> FilePiece(x, f, t, if (f === last) time else null)
             } }
             extra.link?.let { LinkPiece(it, m.mine) }

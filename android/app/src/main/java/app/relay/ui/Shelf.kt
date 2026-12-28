@@ -42,7 +42,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -62,8 +61,6 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -169,24 +166,23 @@ internal object Smalls {
 
 /** One sticker as it lies there. While it [plays] it moves [round] once, or without an end; else it is its first picture. */
 @Composable
-internal fun PatchPicture(p: Patch, modifier: Modifier, plays: Boolean = false, round: Boolean = true, side: Int = with(LocalDensity.current) { 84.dp.roundToPx() }.coerceAtMost(256)) {
+internal fun PatchPicture(p: Patch, modifier: Modifier, plays: Boolean = false, round: Boolean = true, side: Int = with(LocalDensity.current) { 104.dp.roundToPx() }.coerceAtMost(288)) {
     val c = LocalContext.current; val a = LocalActs.current
     val small by produceState(Smalls.known(p, side), p.key, side) { if (value == null) value = Smalls.get(c, a, p, side) }
     if (p is Patch.Ours) {
-        val d by produceState<Patchwork?>(null, p.key, plays) { value = if (plays) runCatching { Yarnfolk.drawn(c, p.o) }.getOrNull() else null }
-        val t = remember(p.key) { mutableFloatStateOf(0f) }
-        LaunchedEffect(d, round) {
-            val x = d ?: return@LaunchedEffect; val from = withInfiniteAnimationFrameMillis { it }; var last = from - FRAME
-            while (true) { val on = withInfiniteAnimationFrameMillis { now -> if (now - last >= FRAME) { last = now; val r = (now - from) / x.millis.toFloat(); t.floatValue = if (round) r.coerceAtMost(1f) else r % 1f }; !round || now - from < x.millis }; if (!on) break }
+        var now by remember(p.key) { mutableStateOf<ImageBitmap?>(null) }
+        // Every moment is painted beside the screen: its edges are smooth on every phone, and the page itself has next to nothing to do.
+        LaunchedEffect(p.key, plays, round, side) {
+            now = null; if (!plays) return@LaunchedEffect
+            val x = runCatching { Yarnfolk.drawn(c, p.o) }.getOrNull() ?: return@LaunchedEffect
+            val from = withInfiniteAnimationFrameMillis { it }; var last = from - FRAME; var on = true
+            while (on) {
+                val at = withInfiniteAnimationFrameMillis { it }; if (at - last < FRAME) continue
+                last = at; val r = (at - from) / x.millis.toFloat(); on = !round || r < 1f
+                now = withContext(Dispatchers.Default) { x.bitmap(side, if (round) r.coerceAtMost(1f) else r % 1f).asImageBitmap() }
+            }
         }
-        return Canvas(modifier) {
-            val s = minOf(size.width, size.height); val x = d
-            drawIntoCanvas { k -> k.nativeCanvas.apply {
-                save(); translate((size.width - s) / 2, (size.height - s) / 2)
-                if (x != null) x.paint(this, s, t.floatValue) else small?.let { drawBitmap(it.asAndroidBitmap(), null, android.graphics.RectF(0f, 0f, s, s), SOFT) }
-                restore()
-            } }
-        }
+        return Box(modifier) { (now ?: small)?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) } }
     }
     val film by produceState<Drawable?>(null, p.key, plays) { value = if (plays && p.moves && Build.VERSION.SDK_INT >= 28) withContext(Dispatchers.IO) { runCatching { movingPicture(when (p) { is Patch.Others -> a.graph.freeSets.bytes(p.f); is Patch.Kept -> a.engine.media.open(p.f).use { it.readBytes() }; is Patch.Ours -> ByteArray(0) }) }.getOrNull() }.takeIf { it is AnimatedImageDrawable } else null }
     Box(modifier) {
@@ -195,7 +191,6 @@ internal fun PatchPicture(p: Patch, modifier: Modifier, plays: Boolean = false, 
         else small?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
     }
 }
-private val SOFT = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
 /** Fifteen pictures a second are enough for a small one that moves softly, and leave a slow phone its breath. */
 private const val FRAME = 66L
 
