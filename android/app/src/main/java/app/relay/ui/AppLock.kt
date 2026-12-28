@@ -65,7 +65,7 @@ private fun CodePad(host: MainActivity, title: String, line: String, onBack: (()
     var changed by remember { mutableStateOf(false) }
     fun scan() { if (!finger.open(host, title) { _, _ -> onOk() }) { has = false; changed = true } }
     LaunchedEffect(Unit) { if (has) scan() }
-    PinPad(title, if (changed) "The phone's fingerprints changed. Use your code, then turn the fingerprint on again." else line, busy, onBack, 4, if (has) { scan() } else null, foot, "code", null, dye = LOCK_DYE) { code, wrong ->
+    PinPad(title, if (changed) "The phone's fingerprints changed. Use your code, then turn the fingerprint on again." else line, busy, onBack, 4, if (has) ({ scan() }) else null, foot, "code", null, dye = LOCK_DYE) { code, wrong ->
         busy = true
         scope.launch { try { when (val r = host.graph.code.check(code)) { Vault.Answer.Open -> onOk(); is Vault.Answer.Wrong -> wrong(if (r.waitMillis > 0) "wait ${r.waitMillis}" else "Wrong code") } } catch (x: CancellationException) { throw x } catch (x: Exception) { wrong(explain(x)) } finally { busy = false } }
     }

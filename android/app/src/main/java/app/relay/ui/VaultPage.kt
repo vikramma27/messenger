@@ -228,7 +228,7 @@ private fun Keypad(v: Vault, auto: Boolean, onBack: () -> Unit) {
     var has by remember { mutableStateOf(finger.on && finger.possible) }
     fun scan() { if (host != null && !finger.open(host, "Open the vault") { slot, key -> a.run { v.unlock(slot, key) } }) { has = false; a.say("Your fingerprints changed. Use the PIN, then turn the fingerprint on again.") } }
     LaunchedEffect(Unit) { if (auto && has) scan() }
-    PinPad("Vault", "Tie the knot with your PIN", busy, onBack, 4, if (has) { scan() } else null, "Locks again the moment you leave. Forgot the PIN? The vault cannot be opened without it.") { pin, wrong ->
+    PinPad("Vault", "Tie the knot with your PIN", busy, onBack, 4, if (has) ({ scan() }) else null, "Locks again the moment you leave. Forgot the PIN? The vault cannot be opened without it.") { pin, wrong ->
         busy = true
         a.run { try { val r = v.unlock(pin); if (r is Vault.Answer.Wrong) wrong(if (r.waitMillis > 0) "wait ${r.waitMillis}" else "Wrong PIN") } finally { busy = false } }
     }
@@ -388,7 +388,7 @@ private fun Inside(v: Vault, trips: Trips) {
         else { busy = "Writing the copy…"; a.run({ placed("A readable copy is saved", down).let { if (down) a.saved(c, it, u) else a.say(it) } }) { try { local { whole(c, u) { o -> if (x.path != null) v.open(x).use { it.copyTo(o) } else o.write((x.title + "\n\n" + x.body).trim().encodeToByteArray()) } } } finally { busy = "" } } }
     }
     DisposableEffect(trips) {
-        val picked = { all: List<Uri> -> if (v.space != null) bring(all, false) else a.say(LOCKED_MEANWHILE) }; val made = { a, b -> write(a, b) }
+        val picked = { all: List<Uri> -> if (v.space != null) bring(all, false) else a.say(LOCKED_MEANWHILE) }; val made = { u: Uri, down: Boolean -> write(u, down) }
         trips.picked = picked; trips.made = made
         onDispose { if (trips.picked === picked) { trips.picked = null; trips.made = null } }
     }
