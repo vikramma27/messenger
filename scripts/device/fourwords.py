@@ -296,6 +296,13 @@ def hurried(A, B, front, shot):
         if 'Send the guess' in k and all(chr(65 + i) in k for i in range(26)): where[p] = k # each look at the phone costs seconds, and the time runs: so where the keys are is kept from it
         for i, r in enumerate(rows(loom)): there[hand(loom), i] = r[0]
         return loom, c, w
+    def seen():
+        """The board as it stands. A look in the middle of a move finds none: that is no empty board, and it is looked at again."""
+        for _ in range(8):
+            x = look()[0]
+            if x: return x
+            time.sleep(1)
+        raise AssertionError(f'there is no board: {words()[:30]}')
     def back(p):
         """Who missed two turns is passed over until they touch the table: so they touch it."""
         loom, c, w = read(p)
@@ -306,9 +313,9 @@ def hurried(A, B, front, shot):
         sh('; '.join(f'input tap {(where[p][c][0] + where[p][c][2]) // 2} {(where[p][c][1] + where[p][c][3]) // 2}' for c in k))
     def passes(p, o, what):
         """The time of [p] runs out: the same rows as before, and the turn is the other one's."""
-        loom = look()[0]; before = rows(loom), hand(loom); t = time.time()
+        loom = seen(); before = rows(loom), hand(loom); t = time.time()
         while time.time() - t < 45:
-            loom, c, w = look()
+            loom = seen()
             if turn(loom) != 'You': break
         assert (rows(loom), hand(loom)) == before, f'something was written when the time was up: {before} {loom}'; assert turn(loom) != 'You', f'the time does not run out: {loom}'
         out.append(what); shot(f'f-limit-out-{len(out)}'); print(f'time up after {time.time() - t:.0f} s, {len(before[0])} rows as before', flush=True)
@@ -328,7 +335,7 @@ def hurried(A, B, front, shot):
             t = time.time(); before = rows(loom)
             while time.time() - t < 200 and 'The table rests' not in look()[2]: time.sleep(2)
             shot('f-limit-rests'); loom, c, w = look(); assert 'The table rests' in w, w; assert rows(loom) == before or not loom, f'{before} {loom}'; print(f'the table rests after {time.time() - t:.0f} s', flush=True)
-            touch(find('The table rests')[3]); time.sleep(2); rested = True; loom = look()[0]; assert 'The table rests' not in look()[2]; assert rows(loom) == before, loom; back(o); before_me = None; continue
+            touch(find('The table rests')[3]); time.sleep(2); rested = True; loom = seen(); assert 'The table rests' not in look()[2]; assert rows(loom) == before, loom; back(o); before_me = None; continue
         if turns % 5 == 0: # some letters, and then nothing
             hit(p, loom, got[1][:2], False); time.sleep(1); loom = look()[0]
             if turn(loom) == 'You' and typing(loom): begun[p] = hand(loom), typing(loom); passes(p, o, typing(loom))
