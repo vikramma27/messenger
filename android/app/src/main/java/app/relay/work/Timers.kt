@@ -121,15 +121,16 @@ object Timers {
 
     /** Opens the line for what is due. The work goes on by itself if these seconds are not enough, and without a network as soon as there is one. */
     private fun send(c: Context, e: Engine) {
-        val online = Constraints(requiredNetworkType = NetworkType.CONNECTED)
-        WorkManager.getInstance(c).enqueueUniqueWork(LATER, ExistingWorkPolicy.REPLACE, OneTimeWorkRequestBuilder<Check>().setConstraints(online).build())
+        goOn(c, LATER, NetworkType.CONNECTED)
         c.graph.delivery.hold(10_000)
         e.upkeep()
         e.kick()
     }
 
     /** The work of an alarm, without its few seconds. */
-    private fun goOn(c: Context) { WorkManager.getInstance(c).enqueueUniqueWork(DUE, ExistingWorkPolicy.REPLACE, OneTimeWorkRequestBuilder<Check>().build()) }
+    private fun goOn(c: Context, name: String = DUE, needs: NetworkType = NetworkType.NOT_REQUIRED) {
+        WorkManager.getInstance(c).enqueueUniqueWork(name, ExistingWorkPolicy.REPLACE, OneTimeWorkRequestBuilder<Check>().setConstraints(Constraints(requiredNetworkType = needs)).build())
+    }
     internal const val DUE = "due"
     internal const val LATER = "later"
 }
