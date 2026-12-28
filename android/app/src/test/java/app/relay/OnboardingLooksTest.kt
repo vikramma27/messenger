@@ -136,6 +136,32 @@ class OnboardingLooksTest {
         for (i in 1..4) { pass(200); shot("night", "nine-fall-$name$i") }
     }
     @Config(qualifiers = "w412dp-h892dp-xhdpi") @Test fun theFallByNight() = fall("")
+    /** On its way into the loop of the empty list the thread bends and never folds: point by point it had corners of a hundred degrees. */
+    @Test fun theThreadCurlsIntoItsLoop() {
+        fun bent(p: FloatArray): Float { // the sharpest corner between two pieces, in degrees
+            var most = 0f; var was = Float.NaN
+            for (i in 1 until p.size / 2) { val dx = p[2 * i] - p[2 * i - 2]; val dy = p[2 * i + 1] - p[2 * i - 1]; if (kotlin.math.hypot(dx, dy) < 0.01f) continue; val w = Math.toDegrees(kotlin.math.atan2(dy, dx).toDouble()).toFloat(); if (!was.isNaN()) most = maxOf(most, kotlin.math.abs(((w - was) % 360 + 540) % 360 - 180)); was = w }
+            return most
+        }
+        fun arc(x0: Float, y0: Float, x1: Float, y1: Float, x2: Float, y2: Float, x3: Float, y3: Float) = List(56) { val u = it / 55f; val v = 1 - u; listOf(v * v * v * x0 + 3 * v * v * u * x1 + 3 * v * u * u * x2 + u * u * u * x3, v * v * v * y0 + 3 * v * v * u * y1 + 3 * v * u * u * y2 + u * u * u * y3) }.flatten()
+        fun size(w: Float, h: Float, frame: Float, high: Float) = listOf(w, h, frame, high)
+        for ((w, h, fw, fh) in listOf(size(412f, 892f, 412f, 484f), size(360f, 740f, 360f, 332f), size(320f, 568f, 320f, 240f), size(892f, 412f, 446f, 412f), size(1_280f, 800f, 640f, 800f), size(800f, 1_280f, 800f, 872f))) for (high in listOf(60f, 128f, 190f)) {
+            val p0 = poseOf(reach.copy(chapter = Chapter.LAND, station = 4), fw, fh, 24f, w, h, 1f, 1f); val loop = app.relay.ui.loopPoints(w, 306f, high, 1f); val curl = app.relay.ui.Curl(loop)
+            fun x(deg: Float) = kotlin.math.cos(Math.toRadians(deg.toDouble())).toFloat() * 0.38f; fun y(deg: Float) = kotlin.math.sin(Math.toRadians(deg.toDouble())).toFloat() * 0.38f
+            val am = kotlin.math.hypot(p0.mx - p0.ax, p0.my - p0.ay); val mt = kotlin.math.hypot(p0.tx - p0.mx, p0.ty - p0.my)
+            val line = (arc(p0.ax, p0.ay, p0.ax + am * 0.42f, p0.ay, p0.mx - x(p0.ma) * am, p0.my - y(p0.ma) * am, p0.mx, p0.my) + arc(p0.mx, p0.my, p0.mx + x(p0.ma) * mt, p0.my + y(p0.ma) * mt, p0.tx - x(p0.ta) * mt, p0.ty - y(p0.ta) * mt, p0.tx, p0.ty)).toFloatArray()
+            val folds = (1..19).maxOf { t -> bent(FloatArray(line.size) { line[it] + (loop[it] - line[it]) * t / 20f }) }; assertTrue("$w: point by point it folded, $folds", folds > 60f)
+            var was = line.copyOf()
+            for (t in 1..100) {
+                val p = line.copyOf(); curl.bend(p, t / 100f)
+                // The bend at the picture of the person is there from before, 30 degrees at most, and eases within the first sixth of the way.
+                val most = if (t < 17) 33f else maxOf(8f, bent(loop) * (if (t <= 60) 0.35f else 1f)) + 3f
+                assertTrue("$w x $h, loop $high, $t of a hundred: ${bent(p)} degrees, not more than $most", bent(p) <= most)
+                if (t > 1) assertTrue("$w x $h, loop $high, $t of a hundred: it jumps", p.indices.all { kotlin.math.abs(p[it] - was[it]) < w / 8 }); was = p
+            }
+            assertTrue("it ends in the loop: ${was.indices.maxOf { kotlin.math.abs(was[it] - loop[it]) }}", was.indices.all { kotlin.math.abs(was[it] - loop[it]) < 0.5f })
+        }
+    }
     @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun theFallByNightOnTheSmallestPhone() = fall("small-")
 
     @Config(qualifiers = "w320dp-h568dp-xhdpi")

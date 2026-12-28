@@ -81,6 +81,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.math.PI
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.hypot
@@ -352,7 +353,7 @@ internal fun Scene(s: Story, l: Live, modifier: Modifier) {
         val pts = FloatArray(N * 2)
         val knot = knotPoints(size.width / 2, size.height / 2, 17 * dp)
         val tied = Knot.running(size.width / 2, size.height / 2, 17 * dp, w, size.width / 2 - 3.6f * 17 * dp, size.width / 2 + 3.6f * 17 * dp).whole
-        val loop = loopPoints(size.width, l.loopTop.takeIf { it >= 0f } ?: ((l.pose?.ft ?: 0f) + 282 * dp), if (l.loopHigh > 0) l.loopHigh.toFloat() else 128 * dp, dp)
+        val loop = loopPoints(size.width, l.loopTop.takeIf { it >= 0f } ?: ((l.pose?.ft ?: 0f) + 282 * dp), if (l.loopHigh > 0) l.loopHigh.toFloat() else 128 * dp, dp); val curl = Curl(loop)
         val one = Path(); val two = Path(); val other = Path()
         val main = Stroke(w, cap = StrokeCap.Round, join = StrokeJoin.Round)
         val shade = Stroke(1.1f * w, cap = StrokeCap.Round, join = StrokeJoin.Round)
@@ -406,7 +407,7 @@ internal fun Scene(s: Story, l: Live, modifier: Modifier) {
             }
             val untie = l.untie
             if (untie < 1f) for (i in 0 until N) { val sh = i / (N - 1f); val e = ease(((untie - 0.4f * (1 - sh)) / 0.6f)); pts[2 * i] = knot[2 * i] + (pts[2 * i] - knot[2 * i]) * e; pts[2 * i + 1] = knot[2 * i + 1] + (pts[2 * i + 1] - knot[2 * i + 1]) * e }
-            if (land > 0f) for (i in 0 until N) { pts[2 * i] += (loop[2 * i] - pts[2 * i]) * land; pts[2 * i + 1] += (loop[2 * i + 1] - pts[2 * i + 1]) * land }
+            if (land > 0f) curl.bend(pts, land)
             one.reset(); two.reset()
             one.moveTo(pts[0], pts[1]); for (i in 1 until N / 2) one.lineTo(pts[2 * i], pts[2 * i + 1])
             two.moveTo(pts[N - 2], pts[N - 1]); for (i in N / 2 until N) two.lineTo(pts[2 * i], pts[2 * i + 1])
@@ -591,6 +592,62 @@ internal fun loopPoints(w: Float, top: Float, high: Float, dp: Float): FloatArra
         cubicTo(w * 0.65f, top + 140 * k, w * 0.52f, top + 184 * k, w * 0.44f, top + 166 * k); cubicTo(w * 0.4f, top + 152 * k, w * 0.47f, top + 128 * k, w * 0.55f, top + 138 * k)
     }
     return sample(p)
+}
+
+/**
+ * A thread on its way into the loop [to]. Point by point it would fold over in sharp corners where it has to turn back: what goes over from the one line to the
+ * other is how much it bends at each place, so it curls in. The bend at the
+ * picture of the person, which goes its own way now, eases at once, and the tight end of the loop draws together only as it comes to rest. Nothing new is made while it is drawn.
+ */
+internal class Curl(private val to: FloatArray) {
+    private val n = to.size / 2
+    private val even = FloatArray(2 * n); private val own = FloatArray(n); private val all = FloatArray(n + 1)
+    /** Where each piece of the loop points, turns counted on, and all of them up to each piece added up. */
+    private val way = FloatArray(n).also { ways(to, it) }
+    private val sum = FloatArray(n + 1).also { added(way, it) }
+
+    /** [line] becomes the line that is [t] of the way. */
+    fun bend(line: FloatArray, t: Float) {
+        steps(line); ways(even, own); added(own, all)
+        val turned = near(way[0] - own[0]) - (way[0] - own[0]) // the shorter way round
+        var x = even[0] + (to[0] - even[0]) * t; var y = even[1] + (to[1] - even[1]) * t
+        line[0] = x; line[1] = y
+        for (i in 1 until n) {
+            val from = spread(own, all, i, 14f * (6 * t).coerceAtMost(1f)); val w = from + (spread(way, sum, i, 20f * (1 - t)) + turned - from) * t
+            val was = hypot(even[2 * i] - even[2 * i - 2], even[2 * i + 1] - even[2 * i - 1]); val far = was + (hypot(to[2 * i] - to[2 * i - 2], to[2 * i + 1] - to[2 * i - 1]) - was) * t
+            x += cos(w) * far; y += sin(w) * far; line[2 * i] = x; line[2 * i + 1] = y
+        }
+    }
+
+    /** Where the thread points at [i], as the mean of [far] pieces to each side; [sums] holds the pieces before each one added up. */
+    private fun spread(ways: FloatArray, sums: FloatArray, i: Int, far: Float): Float {
+        val a = (i - far).coerceAtLeast(0f); val b = (i + 1 + far).coerceAtMost(n.toFloat()); val j = a.toInt(); val k = b.toInt().coerceAtMost(n - 1)
+        return (sums[k] + ways[k] * (b - k) - sums[j] - ways[j] * (a - j)) / (b - a)
+    }
+    private fun added(ways: FloatArray, out: FloatArray) { for (i in 0 until n) out[i + 1] = out[i] + ways[i] }
+
+    /** The same line with its points at even steps along it, like those of the loop. */
+    private fun steps(p: FloatArray) {
+        var total = 0f; for (i in 1 until n) total += hypot(p[2 * i] - p[2 * i - 2], p[2 * i + 1] - p[2 * i - 1])
+        var k = 1; var run = 0f; var piece = hypot(p[2] - p[0], p[3] - p[1])
+        for (i in 0 until n) {
+            val want = total * i / (n - 1)
+            while (k < n - 1 && run + piece < want) { run += piece; k++; piece = hypot(p[2 * k] - p[2 * k - 2], p[2 * k + 1] - p[2 * k - 1]) }
+            val f = if (piece > 0f) ((want - run) / piece).coerceIn(0f, 1f) else 0f
+            even[2 * i] = p[2 * k - 2] + (p[2 * k] - p[2 * k - 2]) * f; even[2 * i + 1] = p[2 * k - 1] + (p[2 * k + 1] - p[2 * k - 1]) * f
+        }
+    }
+
+    private fun ways(p: FloatArray, out: FloatArray) {
+        for (i in 1 until n) {
+            val dx = p[2 * i] - p[2 * i - 2]; val dy = p[2 * i + 1] - p[2 * i - 1]
+            out[i] = if (hypot(dx, dy) < 1e-4f) (if (i > 1) out[i - 1] else 0f) else { val w = atan2(dy, dx); if (i == 1) w else out[i - 1] + near(w - out[i - 1]) }
+        }
+        out[0] = out[1]
+    }
+
+    /** The same direction, no more than half a turn away. */
+    private fun near(w: Float): Float { val round = (2 * PI).toFloat(); val x = w % round; return if (x > round / 2) x - round else if (x < -round / 2) x + round else x }
 }
 
 private fun sample(p: Path): FloatArray {

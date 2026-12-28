@@ -269,13 +269,13 @@ internal class Hang(
 )
 
 /** Half of the sun's disc: whole with its rays (twice as far out) between the edge of the screen and the title, and no sun at all where only a dot would be left. */
-internal fun sunSize(full: Float, roof: Float) = minOf(full, roof / 4.3f).let { if (it < full * 0.4f) 0f else it }
+internal fun sunSize(full: Float, roof: Float) = minOf(full, roof / 4.6f).let { if (it < full * 0.4f) 0f else it }
 
 /** How far to the right it stands: on its way through the day, but whole with its rays beside what is touched at the top. White signs on a white sun are not seen. */
 internal fun sunAt(along: Float, width: Float, r: Float, sky: Offset): Float { val low = sky.x + 2f * r; return (width * (0.13f + 0.47f * along)).coerceIn(low, maxOf(low, sky.y - 2f * r)) }
 
-/** How low its middle stands: it rises and sets with the hem of a cloth so [high], [up] is 1 at noon. Above the title, and never out of the screen: on a phone that is not very high only the lower half was left at noon. */
-internal fun sunLow(high: Float, up: Float, roof: Float, r: Float, dp: Float) = minOf(high - 122f * dp - up * high * 0.2f, roof - r * 2.2f).coerceAtLeast(r * 2.1f)
+/** How low its middle stands: it rises and sets with the hem of a cloth so [high], [up] is 1 at noon. Above the title, and never out of the screen: on a phone that is not very high only the lower half was left at noon. A ray that touches the edge looks cut off, so there is some air above it. */
+internal fun sunLow(high: Float, up: Float, roof: Float, r: Float, dp: Float) = minOf(high - 122f * dp - up * high * 0.2f, roof - r * 2.2f).coerceAtLeast(r * 2.4f)
 
 /** Tests look at the cloth of the older phones with it. */
 internal var plain = false

@@ -23,7 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -134,7 +134,7 @@ fun NewStatusPage(camera: Boolean) {
                 Box(Modifier.weight(1f).fillMaxWidth().padding(28.dp), Alignment.Center) {
                     val focus = remember { FocusRequester() }
                     LaunchedEffect(Unit) { focus.requestFocus() }
-                    BasicTextField(words, { words = it.take(700) }, Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = "Words of your status" }, textStyle = Type.headline.written().copy(color = Color.White, fontSize = with(androidx.compose.ui.platform.LocalDensity.current) { wordsSize(words.length).dp.toSp() }, lineHeight = androidx.compose.ui.unit.TextUnit.Unspecified, textAlign = TextAlign.Center), cursorBrush = SolidColor(if (words.isEmpty()) Color.Transparent else Color.White))
+                    TypedText(words, { words = it.take(700) }, Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = "Words of your status" }, Type.headline.written().copy(color = Color.White, fontSize = with(androidx.compose.ui.platform.LocalDensity.current) { wordsSize(words.length).dp.toSp() }, lineHeight = androidx.compose.ui.unit.TextUnit.Unspecified, textAlign = TextAlign.Center), SolidColor(if (words.isEmpty()) Color.Transparent else Color.White), TextFieldLineLimits.MultiLine())
                     if (words.isEmpty()) Say("Write something", Type.headline, color = Color.White.copy(alpha = 0.6f))
                 }
                 if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f) Column(Modifier.fillMaxWidth().padding(12.dp), Arrangement.spacedBy(12.dp)) { // large words need the whole width

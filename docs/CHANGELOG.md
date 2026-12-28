@@ -1,8 +1,14 @@
 # Changelog
 
-## After 1.4.0
+## 1.4.1, 28 December 2026
 
-A large file of a group, when the sender no longer has it: this phone asks the other members. In a rare moment it said that nobody has the file before the question had reached them. It waits for their answer now, and only somebody whose account is gone is not waited for.
+A large file of a group, when the sender no longer has it: this phone asks the other members. In a rare moment it said that nobody has the file before the question had reached them. It waits for their answer now, and only somebody whose account is gone is not waited for. A smaller file was looked for without end when one of those who were asked had deleted their account: that counts as an answer now, also when they had promised to send it.
+
+The lock: "At once" counts from the press on Home. Whoever came back within about a second was not asked for the code. The share sheet, a question of Android, a picker, the page of a call and the small window are no leaving, as before.
+
+Typing: the fields for names, searches, notes and passwords take every key, however fast they come. From a connected keyboard or a scanner some letters were lost or changed places; the field for messages had this already.
+
+Looks: on a small phone with large letters the question whether the chats are copied comes when a device is linked; the switch for it lay below the edge. The name of a group in the bar of its chat grows with the letters. At the end of the welcome the thread curls into its loop, without a corner on the way. The sun at noon no longer touches the edge of the screen with a ray.
 
 ## 1.4.0, 28 December 2026
 

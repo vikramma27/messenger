@@ -162,8 +162,9 @@ open class Graph(val app: Application) {
         open()
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) { lock.back(); visible.value = true }
-            override fun onStop(owner: LifecycleOwner) { lock.left(); visible.value = false; scope.launch { if (vaultStays) { vaultStays = false; delay(120_000); if (visible.value) return@launch }; vault.close() } }
+            override fun onStop(owner: LifecycleOwner) { visible.value = false; scope.launch { if (vaultStays) { vaultStays = false; delay(120_000); if (visible.value) return@launch }; vault.close() } }
         })
+        app.registerActivityLifecycleCallbacks(lock.pages)
     }
 
     private fun open() {
@@ -266,9 +267,29 @@ open class Graph(val app: Application) {
 class AppLock(private val graph: Graph) {
     val shown = MutableStateFlow(false)
     private var leftAt = 0L
+    /** Known only from the press on Home: a page of this app may still be on the screen. */
+    private var hinted = false
 
     internal fun begin(e: Engine) { shown.value = e.settings.value.lock && e.me.value != null }
-    internal fun left() { leftAt = android.os.SystemClock.elapsedRealtime() }
+    /** The app is away. It counts from the first sign of that. */
+    internal fun left() { hinted = false; if (leftAt == 0L) leftAt = android.os.SystemClock.elapsedRealtime() }
+    /** Home was pressed, or the list of the recent apps. The page itself goes a moment later, and whoever comes back before that has been away as well. */
+    internal fun leaving() { if (leftAt == 0L && trip == 0L) { left(); hinted = true } }
+    /** The app was not left after all: its call has a page of its own, or a film goes on in the small window. */
+    internal fun stays() { if (hinted) { hinted = false; leftAt = 0 } }
+
+    /** The pages of this app that Android shows: when the last one goes, the app is away. */
+    internal val pages = object : android.app.Application.ActivityLifecycleCallbacks {
+        private var many = 0
+        override fun onActivityStarted(activity: android.app.Activity) { many++; if (activity !is MainActivity) stays() }
+        override fun onActivityStopped(activity: android.app.Activity) { many = (many - 1).coerceAtLeast(0); if (many == 0 && !activity.isChangingConfigurations) left() }
+        override fun onActivityCreated(activity: android.app.Activity, savedInstanceState: android.os.Bundle?) = Unit
+        override fun onActivityResumed(activity: android.app.Activity) = Unit
+        override fun onActivityPaused(activity: android.app.Activity) = Unit
+        override fun onActivitySaveInstanceState(activity: android.app.Activity, outState: android.os.Bundle) = Unit
+        override fun onActivityDestroyed(activity: android.app.Activity) = Unit
+    }
+
     private var trip = 0L
     /** Gone to the camera or a picker of this app, to come back with something. */
     val tripping get() = trip > 0
@@ -280,16 +301,18 @@ class AppLock(private val graph: Graph) {
     /** Back from the camera. With a picture, and soon, it is the same person: nothing to ask. Otherwise as after any absence. */
     fun returned(done: Boolean) {
         val t = trip; trip = 0
-        if (t > 0 && !(done && android.os.SystemClock.elapsedRealtime() - t < TRIP)) back()
-        leftAt = 0
+        if (!(t > 0 && done && android.os.SystemClock.elapsedRealtime() - t < TRIP)) back()
+        leftAt = 0; hinted = false
     }
 
     internal fun back() {
         if (trip > 0) return // the answer of the camera comes next, see [returned]
         val s = (graph.state.value as? Graph.State.Open)?.engine?.settings?.value ?: return
-        if (s.lock && leftAt > 0 && android.os.SystemClock.elapsedRealtime() - leftAt >= s.lockAfter * 1000L) shown.value = true
+        val t = leftAt; leftAt = 0; hinted = false
+        if (s.lock && t > 0 && android.os.SystemClock.elapsedRealtime() - t >= s.lockAfter * 1000L) shown.value = true
     }
-    fun open() { shown.value = false }
+    /** Opened with the code or the phone's own lock. On older phones that one has a page of its own, and coming back from it is no return. */
+    fun open() { shown.value = false; leftAt = 0; hinted = false }
 
     private companion object { const val TRIP = 5 * 60_000L }
 }

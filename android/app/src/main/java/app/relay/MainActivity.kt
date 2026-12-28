@@ -80,7 +80,18 @@ class MainActivity : FragmentActivity() {
      * are told not to take the picture at all.
      */
     private var leaving = false
-    override fun onUserLeaveHint() { super.onUserLeaveHint(); taken?.invoke(); away() }
+    override fun onUserLeaveHint() { super.onUserLeaveHint(); taken?.invoke(); away(); if (!isInPictureInPictureMode && !covered()) graph.lock.leaving() }
+    override fun onPictureInPictureModeChanged(on: Boolean, c: android.content.res.Configuration) { super.onPictureInPictureModeChanged(on, c); if (on) graph.lock.stays() }
+
+    /**
+     * Android speaks of leaving also when this app opens something over itself: the question for a permission, the share sheet, a picker.
+     * Those stand in the app's own task, above this page; after Home this page is still the uppermost one.
+     */
+    internal var covered: () -> Boolean = {
+        val mine = MainActivity::class.java.name
+        runCatching { getSystemService(android.app.ActivityManager::class.java).appTasks.mapNotNull { it.taskInfo }.any { number(it) == taskId && it.topActivity?.className != mine } }.getOrDefault(true)
+    }
+    @Suppress("DEPRECATION") private fun number(t: android.app.ActivityManager.RecentTaskInfo) = if (Build.VERSION.SDK_INT >= 29) t.taskId else t.id
     override fun onPause() { away(); super.onPause() }
     private fun away() { if (Build.VERSION.SDK_INT < 33 && (graph.state.value as? Graph.State.Open)?.engine?.settings?.value?.lock == true) { leaving = true; secure() } }
 

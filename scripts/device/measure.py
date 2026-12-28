@@ -243,11 +243,38 @@ def again():
             sh(f'dumpsys gfxinfo {A} reset', ok=False); e2e.front(A); time.sleep(9); took.append(longest(A))
         print(f'   back to {name}: longest picture {took} ms, stuck {len(emu.stuck(A)) > 0}, fell {len(emu.ended(A)) > 0}', flush=True)
 
-def unlocked():
-    """Opens the app from behind its code a dozen times in a row. In every second round the page of the code is photographed as well, through the emulator, for Android gives no picture of it."""
+def _locks():
+    """The app closes at once, with a code of its own."""
     import album, new
     album.section('Privacy'); album.press('Lock the app'); tap('A code of your own'); see('Choose a code')
-    new.digits(new.CODE); see('The same code again'); new.digits(new.CODE); time.sleep(2); e2e.down('Lock after'); tap('Lock after'); tap('At once', exact=True); time.sleep(1); took = []
+    new.digits(new.CODE); see('The same code again'); new.digits(new.CODE); time.sleep(2); e2e.down('Lock after'); tap('Lock after'); tap('At once', exact=True); time.sleep(1)
+
+def leaves():
+    """"Lock after: At once" counts from the press on Home: whoever is back before Android has put the page away is asked for the code as well. What the app itself opens over
+    its page is no leaving: the share sheet, a question of Android, the page of its own call."""
+    import new; _locks(); asked = []; LOCK = 'Your code for this app'
+    def top(): return sh('dumpsys activity activities | grep -m1 -E "topResumedActivity|mResumedActivity"', ok=False)
+    def over(what):
+        end = time.time() + 15
+        while time.time() < end and f'{A}/app.relay.MainActivity' in top(): time.sleep(.4)
+        t = top(); shot('leaves-' + what); print(f'   over the page, {what}: {t.strip()[:150]}', flush=True); assert f'{A}/app.relay.MainActivity' not in t, f'{what} did not come: {emu.words()}'
+    def same(what, says): time.sleep(2); shot(f'leaves-{what}-back'); assert not find(LOCK), f'asked for the code after {what}'; see(says, 10); print(f'   {what} and back: not asked', flush=True)
+    for k in range(10):
+        # Both in one breath, and later and later: from before the page is put away until long after it.
+        sh(f'input keyevent 3; sleep {k * .12:.2f}; am start -n {A}{MAIN}'); time.sleep(2.5); asked.append(bool(find(LOCK)))
+        if asked[-1]: new.digits(new.CODE); time.sleep(1.5)
+    print('   Home and back, asked for the code:', asked, flush=True); assert all(asked), f'not asked every time: {asked}'
+    e2e.home(A); tap('New chat'); tap('Invite somebody'); tap('Send as a link', 30); over('the-share-sheet'); back(); same('the-share-sheet', 'Send as a link')
+    back(); time.sleep(1); e2e.home(A); sh(f'pm revoke {A} android.permission.CAMERA', ok=False); time.sleep(2) # takes the right away, and Android ends the app with it
+    e2e.home(A); tap('New chat'); tap('Scan a code'); tap('Use the camera'); over('a-question-of-android'); back(); same('a-question-of-android', 'Paste a link')
+    # Its own call, which nobody answers: the page of the call lies over the chat, and goes when it is ended.
+    back(); time.sleep(1); sh(f'pm grant {A} android.permission.RECORD_AUDIO', ok=False); sh('settings put global heads_up_notifications_enabled 0', ok=False)
+    try: e2e.home(A); tap('Contact', exact=True); time.sleep(1.5); tap('Voice call'); over('its-own-call'); time.sleep(2); e2e.press('End'); time.sleep(4); same('its-own-call', 'Message')
+    finally: sh('settings put global heads_up_notifications_enabled 1', ok=False)
+
+def unlocked():
+    """Opens the app from behind its code a dozen times in a row. In every second round the page of the code is photographed as well, through the emulator, for Android gives no picture of it."""
+    import album, new; _locks(); took = []
     try:
         for k in range(12):
             sh('input keyevent 3'); t = time.time() # Android counts the app as left when it has put it away; on a slow phone that takes seconds, and until then nothing asks for the code

@@ -72,11 +72,21 @@ def line():
     """What Google's part of this phone says about its own line, without the long numbers that name the phone."""
     t = sh("dumpsys activity service com.google.android.gms/.gcm.GcmService", ok=False)
     return [re.sub(r'\d{9,}', '...', x.strip())[:170] for x in t.splitlines() if re.search(r'connect|heartbeat|alive|last (ping|ack)|socket', x, re.I)][:14]
+def awake(most=100):
+    """Google's line of this phone is looked at, and waited for: when the network has dropped it unseen, Google waits a minute for the answer and then opens a new one, and a call made meanwhile never arrives."""
+    def seen(): m = re.search(r'connected=\S+.*?streamId=(\d+)/(\d+),connects=(\d+)', ' '.join(line())); return tuple(map(int, m.groups())) if m else None
+    was = seen(); e2e.heartbeat(); t = time.time()
+    if not was and not seen(): time.sleep(3); return print("   Google's line does not tell how it is", flush=True)
+    while time.time() - t < most:
+        now = seen()
+        if now and (not was or now[2] != was[2] or now[0] > was[0] and now[1] > was[1]): return print(f"   Google's line answered after {time.time() - t:.0f} s", flush=True) if time.time() - t > 5 else None
+        time.sleep(1)
+    print(f"   Google's line did not answer in {most} s: {was}, {seen()}", flush=True)
 def ring(name, asked=True):
     """1 calls; 2 lies there with its home screen in front, and rings. Android takes the internet away from an app a few seconds after it has left the screen: from then on only
     Google's line reaches it, and the network around these phones drops that one unseen (e2e.heartbeat), so Google is asked to look at it first."""
     phone(2); sh('input keyevent 3')
-    if asked: e2e.heartbeat()
+    if asked: awake()
     phone(1); e2e.home(A); tap('Contact', exact=True); time.sleep(1.2); tap('Voice call'); phone(2); until(f'{name}: it rings', rings, 40)
 def over():
     """Ended on the page of the call; nothing of it is left, on neither side."""

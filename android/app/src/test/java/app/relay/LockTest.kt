@@ -1,7 +1,9 @@
 package app.relay
 
 import android.app.KeyguardManager
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.platform.app.InstrumentationRegistry
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -137,6 +139,38 @@ class LockTest {
         rule.see("Confirm that it is you.")
         rule.tap("Open"); code("258025")
         rule.see("No hidden chats")
+    }
+
+    /** Home, and back before Android has put the page away: the page stood there without the code. */
+    @Test fun atOnceMeansFromThePressOnHome() {
+        choose("258025"); rule.work { e.save { it.copy(lockAfter = 0) } }
+        val lock = app.graph.lock; val scene = rule.activityRule.scenario
+        fun home(meanwhile: () -> Unit = {}): Boolean {
+            rule.runOnUiThread { InstrumentationRegistry.getInstrumentation().callActivityOnUserLeaving(rule.activity) }
+            scene.moveToState(Lifecycle.State.STARTED); rule.runOnUiThread { meanwhile() }; scene.moveToState(Lifecycle.State.RESUMED)
+            return lock.shown.value.also { rule.runOnUiThread { lock.open() } }
+        }
+        rule.runOnUiThread { rule.activity.covered = { false } }
+        assertTrue("Home and back", home())
+        assertFalse("only covered for a moment, by the panel of the notifications", run { scene.moveToState(Lifecycle.State.STARTED); scene.moveToState(Lifecycle.State.RESUMED); lock.shown.value })
+        assertFalse("the page of a call came in front", home { lock.stays() })
+        assertFalse("a film goes on in the small window", home { rule.activity.onPictureInPictureModeChanged(true, rule.activity.resources.configuration) })
+        rule.runOnUiThread { rule.activity.covered = { true } }
+        assertFalse("a question of Android or the share sheet stands over it", home())
+        rule.runOnUiThread { rule.activity.covered = { false } }; rule.work { e.save { it.copy(lockAfter = 60) } }
+        assertFalse("within the minute", home())
+    }
+
+    /** The phone's own lock has a page of its own on older phones: whoever opened with it is not asked again on the way back from it. */
+    @Test fun whoHasOpenedItIsNotAskedAgain() {
+        choose("258025"); rule.work { e.save { it.copy(lockAfter = 0) } }
+        val lock = app.graph.lock
+        rule.runOnUiThread { lock.left(); lock.back(); assertTrue(lock.shown.value); lock.left(); lock.open(); lock.returned(false) }
+        assertFalse(lock.shown.value)
+        // It counts from the first sign: Android says a second time that the app is away, later.
+        rule.work { e.save { it.copy(lockAfter = 60) } }
+        rule.runOnUiThread { lock.leaving() }; android.os.SystemClock.setCurrentTimeMillis(android.os.SystemClock.uptimeMillis() + 61_000); rule.runOnUiThread { lock.left(); lock.back() }
+        assertTrue(lock.shown.value)
     }
 
     /** Leaving the app for long enough locks it, coming back at once does not. */

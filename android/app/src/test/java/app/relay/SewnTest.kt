@@ -232,13 +232,13 @@ class SewnTest {
 
     @Test fun theSunHasRoomAtEveryHour() {
         for (wide in listOf(320f, 360f, 412f, 600f, 1_280f)) for (keys in 0..4) for (arrow in listOf(0f, 44f)) for (i in 0..95) {
-            val sky = androidx.compose.ui.geometry.Offset(arrow, wide - if (keys == 0) 0f else 48f * keys - 4f); val r = app.relay.ui.sunSize(21f, minOf(91f, sky.y - sky.x)); if (r == 0f) continue
+            val sky = androidx.compose.ui.geometry.Offset(arrow, wide - if (keys == 0) 0f else 48f * keys - 4f); val r = app.relay.ui.sunSize(21f, minOf(97f, sky.y - sky.x)); if (r == 0f) continue
             val x = app.relay.ui.sunAt(Daylight(i / 4f).along, wide, r, sky); assertTrue("$wide dp, $keys keys, quarter $i: $x", x - 2 * r >= sky.x - 0.01f && x + 2 * r <= sky.y + 0.01f)
         }
-        // From the lowest cloth that has a sun to the highest, with a title of one line and of two: whole between the edge of the screen and the title.
+        // From the lowest cloth that has a sun to the highest, with a title of one line and of two: whole between the edge of the screen and the title, and no ray touches the edge.
         for (high in 150..320 step 2) for (title in listOf(36f, 72f)) for (i in 0..95) {
             val roof = high - 28f - title; val r = app.relay.ui.sunSize(21f, roof); if (r == 0f) continue
-            val y = app.relay.ui.sunLow(high.toFloat(), Daylight(i / 4f).high, roof, r, 1f); assertTrue("cloth of $high dp, title from $roof on, quarter $i: $y", y - 2 * r >= 0f && y + 2 * r <= roof)
+            val y = app.relay.ui.sunLow(high.toFloat(), Daylight(i / 4f).high, roof, r, 1f); assertTrue("cloth of $high dp, title from $roof on, quarter $i: $y", y - 2 * r >= 0.39f * r && y + 2 * r <= roof)
         }
     }
 

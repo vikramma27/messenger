@@ -20,6 +20,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -76,6 +77,28 @@ class LinkLooksTest {
         rule.tap("Stop"); rule.see("This phone")
         rule.runOnUiThread { rule.activity.nav!!.go(Page.Backup) }; rule.tap("Turn backups on"); both("key-$name", "I have written it down"); if (name != "large") inSight("I have written it down")
     }
+    /** What becomes of the chats is seen before the phones are linked: by the switch, or, where it has no room or lies below the edge, by a question. Both answers do what they say. */
+    private fun chats(asks: Boolean, copies: Boolean) {
+        var note = ""; rule.work { note = e.chats.send(e.me.value!!.id, "Lamp oil and two wicks") }
+        rule.runOnUiThread { rule.activity.nav!!.go(Page.Devices) }; rule.tap("Link a device"); rule.see("Code for linking a device"); rule.shot("link-chats-code")
+        val code = Accounts.LinkCode.parse(read("link-chats-code"), BuildConfig.SCHEME)!!; var linked = false
+        away.launch { runCatching { fresh.e.account.link(code) { }; linked = true } }
+        rule.see("show the same digits?")
+        if (asks) {
+            both("chats-digits", "They match"); inSight("Stop"); inSight("They match")
+            assertFalse("no half of a switch", rule.words().contains("Copy my chats")); rule.tap("They match"); rule.see("Copy my chats?")
+            for (t in listOf(Theme.LIGHT, Theme.DARK)) { rule.work { e.save { it.copy(theme = t) } }; rule.see("Link without them"); rule.shot("link-chats-asked-${if (t == Theme.LIGHT) "day" else "night"}") }
+            assertFalse("nothing is linked before the answer", linked); rule.tap(if (copies) "Copy my chats" else "Link without them")
+        } else {
+            inSight("Copy my chats"); if (!copies) rule.tap("Copy my chats"); rule.tap("They match")
+        }
+        rule.holds("the new phone is linked", 60) { linked }
+        assertEquals("the chats came along", copies, kotlinx.coroutines.runBlocking { fresh.e.tx { message(note) } } != null)
+    }
+    @Test @Config(qualifiers = "w320dp-h568dp-xhdpi", fontScale = 2f) fun asksForTheChatsWhereTheSwitchHasNoRoom() = chats(asks = true, copies = true)
+    @Test @Config(qualifiers = "w320dp-h568dp-xhdpi", fontScale = 2f) fun leavesTheChatsWhereTheSwitchHasNoRoom() = chats(asks = true, copies = false)
+    @Test fun copiesTheChats() = chats(asks = false, copies = true)
+    @Test fun leavesTheChats() = chats(asks = false, copies = false)
     @Test fun onAUsualPhone() = looks("usual")
     @Test @Config(qualifiers = "w320dp-h568dp-xhdpi") fun onTheSmallestPhone() = looks("small")
     @Test @Config(qualifiers = "w360dp-h740dp-xhdpi", fontScale = 2f) fun withTheLargestLetters() = looks("large")

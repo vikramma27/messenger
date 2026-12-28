@@ -260,7 +260,7 @@ class BareLooksTest {
 
     /** The sun on the cloth is whole, with its rays, between the edge of the screen and the title, or there is none. */
     @Test fun theSunIsWholeOrNotThere() {
-        for (roof in 0..200) { val r = app.relay.ui.sunSize(21f, roof.toFloat()); assertTrue("$roof: $r", r == 0f || r >= 8.4f && roof - r * 2.2f - r * 2f >= 0f) }
-        assertEquals(21f, app.relay.ui.sunSize(21f, Float.MAX_VALUE), 0f); assertEquals(21f, app.relay.ui.sunSize(21f, 91f), 0f); assertEquals(0f, app.relay.ui.sunSize(21f, 30f), 0f)
+        for (roof in 0..200) { val r = app.relay.ui.sunSize(21f, roof.toFloat()); assertTrue("$roof: $r", r == 0f || r >= 8.4f && roof - r * 2.2f - r * 2.39f >= 0f) }
+        assertEquals(21f, app.relay.ui.sunSize(21f, Float.MAX_VALUE), 0f); assertEquals(21f, app.relay.ui.sunSize(21f, 97f), 0f); assertEquals(0f, app.relay.ui.sunSize(21f, 30f), 0f)
     }
 }

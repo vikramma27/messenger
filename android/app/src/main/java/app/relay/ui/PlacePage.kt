@@ -31,8 +31,6 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import app.relay.R
 import app.relay.core.Shelf
@@ -116,7 +114,7 @@ internal fun PlacePage(attics: Attics, typed: Way?, google: Boolean, now: String
                     if (i == at.at.second) {
                         Field(user, { user = it.take(200); changed() }, at.user, keyboard = plainText.copy(keyboardType = KeyboardType.Email))
                         Field(word, { word = it.take(500); changed() }, at.word, keyboard = plainText.copy(keyboardType = KeyboardType.Password),
-                            visual = if (seen) VisualTransformation.None else PasswordVisualTransformation(),
+                            secret = !seen,
                             end = { IconBtn(if (seen) R.drawable.ic_visibility_off else R.drawable.ic_visibility, if (seen) "Hide the password" else "Show the password") { seen = !seen } })
                     }
                 } }

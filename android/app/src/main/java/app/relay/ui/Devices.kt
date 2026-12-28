@@ -181,7 +181,7 @@ private fun LinkPage(onClose: () -> Unit) {
     val a = LocalActs.current
     var code by remember { mutableStateOf<Accounts.LinkCode?>(null) }
     var who by remember { mutableStateOf<Accounts.Newcomer?>(null) }
-    var history by remember { mutableStateOf(true) }
+    var history by remember { mutableStateOf(true) }; var last by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var bad by remember { mutableStateOf<String?>(null) }
     var turn by remember { mutableIntStateOf(0) }
@@ -230,7 +230,7 @@ private fun LinkPage(onClose: () -> Unit) {
             Column(Modifier.widthIn(max = 480.dp).fillMaxWidth().padding(horizontal = 24.dp, vertical = if (tight) 12.dp else 20.dp), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
                 if (n != null && c != null) {
                     Say(if (tight) "If they differ, tap “Stop”." else "If the digits differ, somebody else read your code. Tap “Stop”.", Type.bodySmall, color = Ui.c.text2, align = TextAlign.Center)
-                    Card(out = 0.dp) { Toggle("Copy my chats", "Chats appear on the new device at once. Photos and files follow in the background while this phone is online.", history, enabled = !busy) { history = it } }
+                    if (!tight) Card(out = 0.dp) { Toggle("Copy my chats", "Chats appear on the new device at once. Photos and files follow in the background while this phone is online.", history, enabled = !busy) { history = it } }
                 } else if (bad == null) {
                     Say("On the new device, open the app, choose “Link to my other phone” and point its camera at this code.", Type.body, align = TextAlign.Center)
                     Say("Show it to nobody. It works once, for five minutes.", Type.bodySmall, color = Ui.c.text2, align = TextAlign.Center)
@@ -242,7 +242,18 @@ private fun LinkPage(onClose: () -> Unit) {
             else {
                 val one: @Composable (@Composable () -> Unit) -> Unit = { key -> androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(near.density, fit), LocalLetters provides fit) { key() } }
                 one { Button("Stop", Modifier.weight(if (tight) 0.8f else 1f), Btn.TONAL) { stop() } }
-                one { Button("They match", Modifier.weight(if (tight) 1.2f else 1f)) { busy = true; a.run({ a.say(if (history) "“${n.name}” is linked. Keep this phone online while it gets the photos and files." else "“${n.name}” is linked"); me?.let { nav.met = Met(it.id, n.check, it.name, n.name, it.picture) }; onClose() }) { try { engine.account.admit(c, n, history) } finally { busy = false } } } }
+                fun link(copy: Boolean) { busy = true; a.run({ a.say(if (copy) "“${n.name}” is linked. Keep this phone online while it gets the photos and files." else "“${n.name}” is linked"); me?.let { nav.met = Met(it.id, n.check, it.name, n.name, it.picture) }; onClose() }) { try { engine.account.admit(c, n, copy) } finally { busy = false } } }
+                // On a low phone with large letters there is no room for the switch, or it lies below the edge: what nobody has seen is asked now.
+                one { Button("They match", Modifier.weight(if (tight) 1.2f else 1f)) { if (tight || at.canScrollForward) last = true else link(history) } }
+                if (last) Sheet({ last = false }) {
+                    Private()
+                    Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), Arrangement.spacedBy(12.dp)) {
+                        Say("Copy my chats?", Type.title)
+                        Say("Chats appear on the new device at once. Photos and files follow in the background while this phone is online.", Type.body, color = Ui.c.text2)
+                        Button("Copy my chats", Modifier.fillMaxWidth()) { last = false; link(true) }
+                        Button("Link without them", Modifier.fillMaxWidth(), Btn.TONAL) { last = false; link(false) }
+                    }
+                }
             }
         }
     } }

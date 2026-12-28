@@ -190,7 +190,7 @@ class NinePeopleTest {
     @Test fun pollsAndEventsInAChat() = cards()
     @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun pollsAndEventsOnTheSmallestPhone() = cards()
     /** The name in the bar is read whole, and with usual letters the bar is no higher for it: the arrow stands in its middle. */
-    private fun bar(scale: Float) {
+    private fun bar(scale: Float): Float {
         assertTrue("the name of the group is whole in the bar at $scale", rule.uncut("Kites over the lake") && rule.uncut("6 members"))
         val high = rule.onNode(hasContentDescription("Back")).fetchSemanticsNode().boundsInRoot.center.y * 2 / rule.activity.resources.displayMetrics.density
         if (scale == 1f) assertTrue("the bar is $high dp high", high <= 65f)
@@ -198,14 +198,16 @@ class NinePeopleTest {
         fun letter(words: String): Float { val all = mutableListOf<androidx.compose.ui.text.TextLayoutResult>(); rule.onAllNodes(hasText(words, substring = true), useUnmergedTree = true).fetchSemanticsNodes().first().config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!(all); return all[0].getBoundingBox(words.indexOf('e')).width }
         assertTrue("an e in the name is ${letter("Kites over the lake")} wide, below it ${letter("6 members")}", letter("6 members") < letter("Kites over the lake"))
         if (scale == 2f) { assertTrue("and it does not become tiny to have more words", letter("6 members") > letter("Kites over the lake") * 0.68f); assertTrue(rule.onAllNodes(hasText("6 members · Encrypted", substring = true)).fetchSemanticsNodes(false).isEmpty()) }
+        return letter("Kites over the lake")
     }
-    /** The name of a group in the bar, beside two keys for calls: whole on a narrow phone with every size of letters, and the bar no higher for it. */
+    /** The name of a group in the bar, beside two keys for calls: whole on a narrow phone with every size of letters, and larger with larger ones. */
     @Config(qualifiers = "w360dp-h640dp-xhdpi") @Test fun theNameOfAGroupInTheBar() {
-        begin(); val g = group(5); go(Page.Talk(g)); rule.see("6 members")
+        begin(); val g = group(5); go(Page.Talk(g)); rule.see("6 members"); val wide = mutableListOf<Float>()
         for ((theme, scale) in listOf(Theme.LIGHT to 1f, Theme.DARK to 1f, Theme.LIGHT to 2f)) {
             look(theme, scale); rule.shot("nine-bar-${if (scale > 1f) "large" else if (theme == Theme.LIGHT) "light" else "dark"}")
-            bar(scale)
+            wide += bar(scale)
         }
+        assertTrue("the name grows with the letters: an e is ${wide[0]} wide, then ${wide[2]}", wide[2] >= wide[0] * 1.15f)
     }
 
     private fun forms() {

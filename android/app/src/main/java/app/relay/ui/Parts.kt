@@ -58,9 +58,9 @@ import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -494,7 +494,7 @@ fun Badge(n: Int, modifier: Modifier = Modifier) = Box(modifier.defaultMinSize(2
 fun Field(
     value: String, onChange: (String) -> Unit, label: String, modifier: Modifier = Modifier, hint: String = "", note: String? = null, bad: Boolean = false, single: Boolean = true, lines: Int = 6,
     keyboard: KeyboardOptions = KeyboardOptions.Default, actions: KeyboardActions = KeyboardActions.Default, start: @Composable (() -> Unit)? = null, end: @Composable (() -> Unit)? = null,
-    visual: androidx.compose.ui.text.input.VisualTransformation = androidx.compose.ui.text.input.VisualTransformation.None,
+    /** A password: true hides it, false shows it. */ secret: Boolean? = null,
 ) = Column(modifier.fillMaxWidth()) {
     val c = Ui.c
     var focused by remember { mutableStateOf(false) }
@@ -509,18 +509,17 @@ fun Field(
             if (high > 0 && room.height < with(density) { 140.dp.toPx() }) near.bringIntoView(Rect(0f, 0f, room.width.toFloat(), room.height + with(density) { 12.dp.toPx() }))
         }
     }
-    BasicTextField(
-        value, onChange, Modifier.fillMaxWidth().bringIntoViewRequester(near).onSizeChanged { room = it }.semantics { contentDescription = label.ifEmpty { hint } }.onFocusChanged { focused = it.isFocused }, textStyle = Type.body.forText(value).written().copy(color = c.text), singleLine = single, maxLines = if (single) 1 else lines,
-        cursorBrush = SolidColor(if (LocalPaper.current != null) c.text else Ui.dye.solid) /* on cloth of the same dye it was hardly seen */, keyboardOptions = keyboard, keyboardActions = actions, visualTransformation = visual,
-        decorationBox = { inner ->
-            Row(Modifier.heightIn(min = 58.dp).clip(Shape.m).background(c.surface).border(if (focused || bad) 2.dp else 1.2.dp, if (bad) c.danger else if (focused) c.ink else c.lineStrong, Shape.m).padding(horizontal = 16.dp, vertical = 4.dp),
-                Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { // with a button inside a field is as high as without one
-                start?.invoke()
-                Box(Modifier.weight(1f).padding(vertical = 8.dp), Alignment.CenterStart) { if (value.isEmpty() && hint.isNotEmpty()) Say(hint, Type.body, color = c.text3, lines = 1); inner() }
-                end?.invoke()
-            }
-        },
-    )
+    TypedText(
+        value, onChange, Modifier.fillMaxWidth().bringIntoViewRequester(near).onSizeChanged { room = it }.semantics { contentDescription = label.ifEmpty { hint } }.onFocusChanged { focused = it.isFocused }, Type.body.forText(value).written().copy(color = c.text),
+        SolidColor(if (LocalPaper.current != null) c.text else Ui.dye.solid) /* on cloth of the same dye it was hardly seen */, if (single) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(maxHeightInLines = lines), keyboard, actions, secret,
+    ) { inner ->
+        Row(Modifier.heightIn(min = 58.dp).clip(Shape.m).background(c.surface).border(if (focused || bad) 2.dp else 1.2.dp, if (bad) c.danger else if (focused) c.ink else c.lineStrong, Shape.m).padding(horizontal = 16.dp, vertical = 4.dp),
+            Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { // with a button inside a field is as high as without one
+            start?.invoke()
+            Box(Modifier.weight(1f).padding(vertical = 8.dp), Alignment.CenterStart) { if (value.isEmpty() && hint.isNotEmpty()) Say(hint, Type.body, color = c.text3, lines = 1); inner() }
+            end?.invoke()
+        }
+    }
     if (note != null) Say(note, Type.caption, Modifier.padding(top = 6.dp, start = 4.dp), if (bad) c.danger else c.text2)
 }
 

@@ -54,7 +54,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -527,8 +527,8 @@ private fun NoteEditor(v: Vault, x: VaultItem, onTouch: () -> Unit, onClose: () 
             // The note is a patch as large as the page: it is sewn on once, and what is long scrolls inside of it.
             Column(Modifier.weight(1f).safeBottom().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp).fillMaxSize().clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp)).background(Ui.c.surface).sewn(Ui.dye.solid, 16.dp, true, false)
                 .padding(7.dp).verticalScroll(rememberScrollState()).padding(horizontal = 13.dp, vertical = 11.dp), Arrangement.spacedBy(10.dp)) {
-                Box { BasicTextField(title, { title = it.take(120) }, Modifier.fillMaxWidth().semantics { contentDescription = "Title" }, textStyle = Type.title.written().copy(color = Ui.c.text), singleLine = true, cursorBrush = SolidColor(Ui.c.ink)); if (title.isEmpty()) Say("Title", Type.title, color = Ui.c.text3) }
-                Box { BasicTextField(body, { body = it.take(100_000) }, Modifier.fillMaxWidth().semantics { contentDescription = "Note" }, textStyle = Type.body.written().copy(color = Ui.c.text), minLines = 12, cursorBrush = SolidColor(Ui.c.ink)); if (body.isEmpty()) Say("Write here", Type.body, color = Ui.c.text3) }
+                Box { TypedText(title, { title = it.take(120) }, Modifier.fillMaxWidth().semantics { contentDescription = "Title" }, Type.title.written().copy(color = Ui.c.text), SolidColor(Ui.c.ink), TextFieldLineLimits.SingleLine); if (title.isEmpty()) Say("Title", Type.title, color = Ui.c.text3) }
+                Box { TypedText(body, { body = it.take(100_000) }, Modifier.fillMaxWidth().semantics { contentDescription = "Note" }, Type.body.written().copy(color = Ui.c.text), SolidColor(Ui.c.ink), TextFieldLineLimits.MultiLine(12)); if (body.isEmpty()) Say("Write here", Type.body, color = Ui.c.text3) }
             }
         }
     }
@@ -564,7 +564,7 @@ private fun PinSheet(title: String, names: List<String>, onClose: () -> Unit, no
     Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp)) {
         Say(title, Type.title)
         if (note != null) Say(note, Type.bodySmall, color = Ui.c.text2)
-        names.forEachIndexed { i, n -> Field(all[i], { t -> bad = null; all = all.toMutableList().also { it[i] = t.filter(Char::isDigit).take(16) } }, n, keyboard = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.NumberPassword), visual = androidx.compose.ui.text.input.PasswordVisualTransformation()) }
+        names.forEachIndexed { i, n -> Field(all[i], { t -> bad = null; all = all.toMutableList().also { it[i] = t.filter(Char::isDigit).take(16) } }, n, keyboard = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.NumberPassword), secret = true) }
         if (bad != null) Say(bad!!, Type.bodySmall, color = Ui.c.danger)
         Button("Save", Modifier.fillMaxWidth(), enabled = all.all { it.length >= 4 }, busy = busy) { busy = true; scope.launch { try { bad = onDone(all) } catch (x: CancellationException) { throw x } catch (x: Exception) { bad = if (x.message == "pin_taken") "Choose another PIN." else explain(x) } finally { busy = false } } }
     }

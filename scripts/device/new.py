@@ -32,13 +32,22 @@ def _seek():
 def clock():
     """The turn timer against the computer: a ring that counts down; the time runs out once, the app moves and says so."""
     play(A); e2e.down('Beadfall'); tap('Beadfall'); time.sleep(1); tap('Play against the app'); time.sleep(2.5); e2e.down('Turn timer'); time.sleep(.6)
-    n = [x for x in nodes() if x[0] == 'Turn timer'][-1]; at(n[3]); time.sleep(1.5); e2e.down('10 s'); tap('10 s', exact=True); time.sleep(1); shot('clock-lobby'); start_game(); see('Your turn, 10 seconds', 20)
-    end = time.time() + 14; k = 0
-    while time.time() < end: shot(f'clock-{k}'); k += 1; time.sleep(.7)
-    end = time.time() + 20 # one move by the app, or, on a slow machine, three of them already: then it plays on until the person comes back
-    while not find('The app played for you') and not find('The app plays for you'): assert time.time() < end, f'nobody says that the app moved: {words()}'
-    shot('clock-played'); tapif('Go on myself')
-    see('Your turn, 10 seconds', 20); thread(4); time.sleep(.3); shot('clock-computer'); time.sleep(2); shot('clock-again')
+    n = [x for x in nodes() if x[0] == 'Turn timer'][-1]; at(n[3]); time.sleep(1.5); e2e.down('10 s'); tap('10 s', exact=True); time.sleep(1); shot('clock-lobby'); start_game()
+    # On a slow machine one look takes as long as half a turn, so what is said is waited for in whatever order it is met: the turn, and that the app has moved.
+    # After three of its moves the table rests until the person comes back.
+    def mine(): return find('Your turn, 10 seconds')
+    def moved(): return find('The app played for you') or find('The app plays for you')
+    def back_(): m = find('The app plays for you'); m and at(m[3]); return m
+    met = set(); end = time.time() + 150; k = 0
+    while len(met) < 2:
+        assert time.time() < end, f'only {met or "nothing"} was seen: {words()}'
+        if mine(): met.add('the turn')
+        if moved(): met.add('the move of the app'); shot('clock-played')
+        if 'the turn' not in met: back_()
+        if k < 20: shot(f'clock-{k}'); k += 1
+    end = time.time() + 90
+    while not mine(): assert time.time() < end, f'the turn does not come back: {words()}'; back_()
+    thread(4); time.sleep(.3); shot('clock-computer'); time.sleep(2); shot('clock-again')
 def typing():
     """Are letters lost while typing fast? The same words, typed by the same means, into a field of the app and into one of Android itself."""
     def field(): return next((n for n in nodes() if 'EditText' in (n[4] or '')), None)
@@ -51,13 +60,13 @@ def typing():
             sh("input text '" + w.replace(' ', '%s') + "'"); time.sleep(.6); have = (field() or ('', ''))[1]
             if have != w: time.sleep(2); have = (field() or ('', ''))[1]
             if have != w: wrong.append((w, have)); shot(f'typing-{where}-{len(wrong)}')
-        print(f'TYPED {where}: {n} words, {len(wrong)} not whole: {wrong}', flush=True); return n
-    e2e.section(A, 'Privacy'); e2e.down('Delete my account'); tap('Delete my account'); see('Delete your account?'); times('app'); e2e.hide(); back(); home(A)
+        print(f'TYPED {where}: {n} words, {len(wrong)} not whole: {wrong}', flush=True); return wrong
+    e2e.section(A, 'Privacy'); e2e.down('Delete my account'); tap('Delete my account'); see('Delete your account?'); lost = times('app'); e2e.hide(); back(); home(A)
     sh('am start -a android.settings.SETTINGS'); time.sleep(4)
     if not field():
         n = next((x for x in ('Search settings', 'Search Settings', 'Search') if find(x)), None); print('settings:', n or words()[:20])
         if n: tap(n); time.sleep(4)
-    shot('typing-android-field'); times('android'); sh('input keyevent 3')
+    shot('typing-android-field'); times('android'); sh('input keyevent 3'); assert not lost, f'letters were lost in the app: {lost}'
 
 def thumbs():
     """The same question as a person puts it: the keys on the screen are touched, quickly, and the word is taken away again with the key for it."""
