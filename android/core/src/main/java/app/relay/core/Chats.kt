@@ -191,7 +191,8 @@ class Chats internal constructor(private val e: Engine) {
 
     suspend fun dropSticker(f: FileRow) = e.tx { dropFile(f.id); after { e.files.drop(f.path) } }
 
-    suspend fun sendSticker(chat: String, f: FileRow, reply: Message? = null) = send(chat, "", listOf(e.media.copy(f)), reply)
+    /** [told]: what it says of itself on the way ([StickerName]); the name in the shelf is only for the shelf. */
+    suspend fun sendSticker(chat: String, f: FileRow, reply: Message? = null, told: String = "") = send(chat, "", listOf(e.media.copy(f).copy(name = told)), reply)
 
     // ---- messages that wait for their time
 

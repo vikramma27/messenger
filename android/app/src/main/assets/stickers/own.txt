@@ -1,0 +1,201 @@
+S	ok-button	yes	button with its thumb up	OK	👍 👌	ok okay fine agreed sure done seri sari theek	1800	18.0
+S	seri-thimble	yes	thimble that nods	Seri seri	👌 🙂	ok okay yes alright fine seri sari agreed haan	1600	10.2
+S	sari-yarn	yes	ball of yarn that salutes	சரி!	🫡 👍	ok yes sir seri sari agreed salute order	1800	15.8
+S	theek-spool	yes	spool with two thumbs up	ठीक है	👍	ok fine theek hai okay seri good	1600	15.0
+S	done-knot	yes	knot with a big tick	Done!	✅ 💪	done finished complete ready mudinchadhu mudinjudhu ho gaya ok yes	1600	11.5
+S	no-scissors	yes	scissors that snip no	No!	❌ 🙅	no never not nahi illa venam mudiyathu cut	1200	13.8
+S	venam-button	yes	button that pushes it away	Venaam!	🙅 ✋	no dont want venam vendam nahi chahiye stop please not	1600	10.2
+S	nahi-needle	yes	needle that wags its finger	नहीं!	☝️ 🙅	no nahi nahin never illa not wrong	1400	15.6
+S	paakalaam	yes	ball of yarn that shrugs	Paakalaam…	🤷 🤔	maybe see later perhaps lets see paapom dekhenge shrug	2000	9.4
+S	one-minute	yes	spool that says one minute while the clock runs	1 minute!	⏳ ☝️	wait minute hold later oru nimisham iru ek minute time	1600	10.2
+S	pakka-knot	yes	knot that is quite sure	Pakka!	💯 💪	sure certain confirmed pakka kandippa definitely promise yes	1800	12.4
+S	theriyala	yes	button that does not know	Theriyala	🤷 ❓	dont know no idea theriyala theriyathu pata nahi question	2000	10.2
+S	puriyala	yes	ball of yarn that is tangled up and does not get it	Puriyala…	😵‍💫 🤯	dont understand confused puriyala samajh nahi aaya tangled what	2000	10.2
+S	hmm-needle	yes	needle that thinks	Hmm…	🤔	hmm thinking think yosikiren soch let me see	2400	11.5
+S	haan-patch	yes	patch of cloth that says yes, yes	हाँ हाँ	🙂 👍	yes haan haa aama yeah ok nod	1200	15.6
+S	aama-button	yes	button that nods	ஆமா ஆமா	🙂 😌	yes aama amam true correct haan right	1200	9.9
+S	illa-spool	yes	spool that shakes its head	இல்ல…	🙁 🙅	no illa illai not nahi sorry none	1400	14.7
+S	haha-button	laugh	button that laughs until it cries	HAHAHA	😂 🤣	laugh lol haha funny sirippu comedy hasi joke	1000	14.3
+S	rofl-yarn	laugh	ball of yarn that rolls on the floor laughing		🤣	rofl laugh rolling lol haha vizhundhu sirippu	1800	-
+S	pfff-thimble	laugh	thimble that tries not to laugh	Pfffff…	🤭 😆	laugh hold giggle sirippu trying not	1600	10.6
+S	lol-knot	laugh	knot that laughs	LOL	😆 😂	lol laugh haha funny sirippu	1000	18.9
+S	hehe-needle	laugh	needle that grins to itself	Hehe…	😏 😼	hehe sly plan naughty smirk kedi	1800	10.1
+S	mudiyala	laugh	button that cannot take any more	முடியல!	🤣 😩	mudiyala cant laugh stop enough too much unable	1400	13.9
+S	popcorn-spool	laugh	spool that watches with popcorn	Continue…	🍿 😎	popcorn drama watching gossip fight entertainment continue	1600	9.7
+S	muahaha	laugh	scissors with an evil laugh	Muahaha!	😈	evil laugh villain revenge plan muahaha	1200	10.0
+S	gethu-button	laugh	button with sunglasses	Gethu!	😎 🔥	cool swag style gethu mass sunglasses boss	2200	12.5
+S	awkward-patch	laugh	patch of cloth that laughs awkwardly	Heh… heh…	😅 😬	awkward sorry oops embarrassed heh samalikka	1800	9.7
+S	aiyo-palm	laugh	button with its hand over its face	Aiyo…	🤦	facepalm aiyo aiyyo oh no stupid silly god	2200	12.5
+S	dead-yarn	laugh	ball of yarn that died of laughter	I'm dead	💀 👻	dead died laughing ghost rip lol	2400	10.2
+S	summa	laugh	needle that was only joking	Summa!	😜 😝	joke kidding summa just mazaak fun tease	1600	11.5
+S	ennadhu	wow	button that cannot believe it	Ennadhu?!	😱 😳	what shock ennadhu enna kya shocked surprise omg	1400	10.5
+S	faint-needle	wow	needle that faints	Aiyayo!	😵 😱	faint aiyayo aiyaiyo shock oh no mayakkam	2600	10.6
+S	kya-yarn	wow	ball of yarn that comes undone from shock	क्या?!	😲 ❓	kya what shock enna ennadhu surprise	1400	16.9
+S	wow-knot	wow	knot with stars in its eyes	Wow!	🤩 😍	wow amazing great super star	1600	14.3
+S	semma-button	wow	button on fire	Semma!	🔥 🤩	semma super awesome fire great mass lit	1200	12.9
+S	vera-level	wow	knot with a crown in the light	Vera level	👑 🔥	vera level next level super best king awesome mass	2400	10.8
+S	super-spool	wow	spool with two thumbs up in the light	சூப்பர்!	👏 👍	super great nice good nalla excellent badhiya	1800	14.4
+S	omg-thimble	wow	thimble whose glasses jump off	OMG!	😱 👓	omg shock god glasses surprise kadavule	1600	17.8
+S	appadiya	wow	ball of yarn whose jaw drops	அப்படியா?!	😮 😯	really is it appadiya oh nijama sach surprise	2000	10.6
+S	oho-side-eye	wow	button that looks from the side	Oho…	👀 😏	oho side eye suspicious doubt really hmm look	2400	12.9
+S	doubt-needle	wow	needle that looks through a magnifying glass	Doubt…	🔍 🧐	doubt suspicious sandhegam check search magnifier shak	2000	10.8
+S	boom-button	wow	button whose top blows off	BOOM!	🤯 💥	mind blown boom shock wow crazy	1800	13.1
+S	shabash	wow	thimble that claps	शाबाश!	👏	bravo well done shabash good claps super vaazhthukkal	1000	15.9
+S	kya-baat	wow	ball of yarn that is full of admiration	Kya baat hai!	👏 🤩	great kya baat hai wow super admire nice	1600	9.8
+S	mass-scissors	wow	pair of scissors that walks away from a fire	Mass!	🔥 😎	mass style hero entry gethu cool	1600	13.6
+S	hi-button	kind	button that waves	Hi!	👋	hi hello hey waving vanakkam namaste	1400	14.5
+S	vanakkam	kind	button with its palms together	வணக்கம்	🙏	vanakkam hello greeting namaste welcome respect	2400	11.6
+S	namaste	kind	thimble with its palms together	नमस्ते	🙏	namaste hello greeting vanakkam pranam	2400	15.6
+S	vaanga	kind	spool with open arms	வாங்க வாங்க	🤗	welcome vaanga come in swagat aaiye invite	1800	9.7
+S	nandri	kind	knot that bows	நன்றி	🙏 😊	thanks thank you nandri romba thanks dhanyavaad grateful	2200	15.7
+S	thank-you	kind	button that hands over a flower	Thank you!	💐 😊	thanks thank you nandri dhanyavaad flower grateful	1800	9.9
+S	dhanyavaad	kind	ball of yarn with a hand on its heart	धन्यवाद	🙏 💛	thanks dhanyavaad shukriya nandri thank you	2000	15.6
+S	sorry-button	kind	button that holds its ears and does squats	Sorry, sorry!	🙇 😣	sorry maaf mannichidu excuse forgive pardon ears	1400	9.6
+S	mannichidu	kind	ball of yarn with a white flag	Mannichidu	🏳️ 🥺	sorry forgive mannichidu maaf peace flag surrender	1600	9.7
+S	maaf-karo	kind	needle that has bent itself for shame	माफ़ करो	🙇 😔	sorry maaf karo forgive excuse mannichidu	2200	13.8
+S	please-patch	kind	patch of cloth with large pleading eyes	Please…	🥺 🙏	please pls plz pleading request puppy eyes	2000	11.5
+S	paravaillai	kind	ball of yarn that pats a small button	Paravaillai	😌 🤝	its okay no problem never mind paravaillai koi baat nahi fine welcome	1600	9.7
+S	all-the-best	kind	knot that shakes two tufts of wool	All the best!	🤞 🍀	all the best good luck vaazhthukkal exam wish shubhkamnaye	1200	9.6
+S	vaazhthukkal	kind	button in a rain of coloured snips	வாழ்த்துகள்!	🎉 👏	congratulations congrats vaazhthukkal badhai wishes success	2400	9.4
+S	take-care	kind	patch of cloth with a plaster	Take care	🩹 🤒	take care get well soon sick fever jaakiradhai udambu health	2200	10.6
+S	hug	kind	button and ball of yarn that hug	Hug!	🤗 🫂	hug hugs kattipidi miss friend love gale lag ja	1800	12.4
+S	love-you	love	button with hearts for eyes	Love you!	😍 ❤️	love you heart kadhal pyaar i love you ishq	1400	11.1
+S	big-heart	love	ball of yarn that holds a large heart		❤️ 🥰	love heart like kadhal pyaar dil	1200	-
+S	sewn-heart	love	needle that has sewn a heart	For you	💝 🧵	heart love for you gift made kadhal pyaar	2600	11.1
+S	miss-you	love	button that looks at its phone and misses somebody	Miss you	🥺 💔	miss you missing sad lonely yaad aa rahi hai	2400	11.1
+S	umma	love	knot that blows a kiss	Umma!	😘 💋	kiss umma mutham love muah pyaar	2000	12.4
+S	two-buttons	love	two buttons that hang on one thread	You & me	💑 💞	couple together you and me love friends namma saath	2200	11.1
+S	vekkam	love	ball of yarn that hides its face	வெட்கம்…	🙈 ☺️	shy blush vekkam sharam embarrassed cute	2000	12.2
+S	chellam	love	thimble with a flower behind its ear	Chellam	🥰 🌸	dear chellam cute sweet love grandma jaanu	1800	11.5
+S	pyaar	love	button around which hearts circle	प्यार	🥰 💕	love pyaar pyar kadhal heart ishq	2400	16.9
+S	mend	love	needle that sews a broken heart	It will heal	❤️‍🩹 💔	heal broken heart breakup sad be strong mend ok	2400	9.7
+S	poraamai	love	pair of scissors green with envy	Poraamai!	😒 💚	jealous envy poraamai jalan	1800	10.1
+S	ring	love	knot on its knees with a ring	Will you?	💍 🥹	marry proposal ring love will you kalyanam shaadi	1800	11.1
+S	grrr	angry	angry scissors	Grrr!	😠 ✂️	angry mad grr kovam gussa cut	900	13.3
+S	kovam	angry	button from which steam comes	கோபம்!	😡 🤬	angry kovam mad gussa furious	1000	14.2
+S	poda	angry	needle that turns away	Po da!	🙄 😤	go away poda po di leave me hat ja chal	1800	12.9
+S	vaa-paakalaam	angry	knot with boxing gloves	Vaa, paakalaam!	🥊 😤	fight come on vaa paakalaam aaja challenge boxing	900	9.7
+S	bas	angry	thimble that says stop	बस!	✋ 😑	enough stop bas podhum no more	1600	18.9
+S	podhum	angry	spool with crossed arms	போதும்!	😤 🛑	enough stop podhum bas no more	1800	14.4
+S	zipped	angry	patch of cloth with a zip for a mouth	…	🤐	silent quiet zip shut up no comment amaidhi chup	2000	-
+S	table-flip	angry	ball of yarn that throws over a table		😤 🤬	table flip angry enough quit rage	1600	-
+S	slipper	angry	thimble with a slipper in its hand	Iru, varen!	🩴 😠	wait im coming iru varen slipper chappal adi beating mother grandma	1200	10.1
+S	cant-hear	angry	needle with headphones	Can't hear you	🎧 😌	ignore cant hear headphones music la la kekala	1200	9.8
+S	seriously	angry	button that is not amused	Seriously?	😒 😑	seriously really nijamava not funny bored sach mein	2600	10.1
+S	pesa-maaten	angry	ball of yarn under its own rain cloud	Pesa maaten	😾 🌧️	wont talk pesa maaten sulk angry baat nahi karunga katti	1600	9.8
+S	cut	angry	scissors that cut a thread	Cut!	✂️ 👋	cut end bye over breakup call cut friendship	1400	12.4
+S	kadavule	angry	knot that looks up to heaven	Kadavule…	🙄 😮‍💨	god kadavule he bhagwan rolling eyes patience help	2200	10.2
+S	cry-yarn	sad	ball of yarn that cries rivers	Waaah!	😭	cry crying sad azhugai rona tears wah	1000	11.4
+S	gives-up	sad	tangled ball of yarn that gives up	I give up	😩 🏳️	give up tired cant do mudiyala tangled enough	2600	10.9
+S	paavam	sad	button that strokes a sad small patch	Paavam…	🥲 🫂	poor thing paavam bechara sad sorry pity	2000	11.1
+S	yen	sad	spool on its knees in the rain	ஏன்?!	😫 🌧️	why yen kyun sad rain drama	1400	15.7
+S	sigh	sad	button that sighs	Haaa…	😮‍💨 😔	sigh tired life haa sad bore	2800	12.0
+S	life	sad	patch of cloth that lies on the floor	Life…	🫠 😔	life sad low feeling lying down floor vaazhkai zindagi	3000	12.0
+S	be-strong	sad	knot that shows its strength	Be strong!	💪 🙂	be strong courage dhairiyam himmat motivation can do	1600	10.4
+S	melting	sad	button that melts away	Mudiyala…	🫠 🥵	melting tired hot mudiyala cant exhausted	2600	10.2
+S	enga-iruka	where	button that looks for you with its hand over its eyes	Enga iruka?	👀 📍	where are you enga iruka enge irukeenga kahan ho location searching	2400	9.7
+S	kahan-ho	where	needle with a place mark	कहाँ हो?	📍 🤔	where are you kahan ho enga iruka location	1600	14.7
+S	on-the-way	where	ball of yarn that rolls to you	On the way!	🏃 💨	on the way coming varen vandhutu iruken aa raha hoon running	800	9.9
+S	five-minutes	where	spool that lies in bed and writes five minutes	Coming in 5 min	🛌 📱	5 minutes coming late lie bed on the way soon varen	2400	9.7
+S	vandhutten	where	button that arrives with a skid	Vandhutten!	🙋 💨	came arrived here vandhutten vandhachu aa gaya reached	1800	9.5
+S	kelambitten	where	knot that sets off with its bag	Kelambitten	🚶 🎒	leaving started left kelambitten kilambiten nikal gaya going	1200	9.7
+S	waiting	where	needle that has waited so long that a spider has moved in	Waiting…	🕸️ ⏰	waiting long time late wait kaathirukken intezaar	3000	10.6
+S	reached	where	button that stands on its goal	Reached!	📍 🥳	reached arrived safe safely vandhu sendhuten pahunch gaya	1800	11.1
+S	jaldi	where	thimble that points at a clock	जल्दी!	⏰ 🏃	quick fast hurry jaldi seekiram late	800	16.9
+S	seekiram	where	spool that shouts through a megaphone	Seekiram vaa!	📢 😤	come fast seekiram vaa hurry quick jaldi aao late	1000	9.8
+S	phone-edu	where	ringing phone that runs after somebody	Phone edu!	📱 📞	pick up the phone call phone edu utha answer ringing	800	10.1
+S	traffic	where	three-wheeler that stands in the traffic	Traffic…	🚦 😩	traffic late stuck jam auto road	1200	11.1
+S	seen	where	patch of cloth that was read and got no answer	Seen. No reply.	👀 💬	seen no reply read ignored blue tick answer reply pannu	2600	9.8
+S	call-me	where	knot that makes a phone of its hand	Call me!	🤙 📞	call me phone pannu call pannu phone karo ring	1200	11.5
+S	saaptiya	food	thimble with a ladle that asks whether you have eaten	Saaptiya?	🍛 🥘	eaten food saaptiya saptiya saapadu khana khaya lunch dinner hungry	1800	11.0
+S	khana-khaya	food	spool that brings a full plate	खाना खाया?	🍛 😋	food eaten khana khaya saaptiya lunch dinner	1800	12.6
+S	idli	food	button in front of idli and vada	Idli time	😋 🍽️	idli vada breakfast tiffin sambar saapadu food nashta	1600	10.2
+S	dosa	food	needle that carries a huge dosa	Dosa!	😍 🥞	dosa dosai masala tiffin food crispy saapadu	1400	12.5
+S	biryani	food	ball of yarn that hugs a pot of biryani	Biryani!	🤤 🍚	biryani briyani rice food love sunday saapadu	1400	11.5
+S	meals	food	banana leaf with a full meal	சாப்பாடு ரெடி!	🍛 🍃	food ready meals saapadu lunch banana leaf rice virundhu khana	2000	10.9
+S	kaapi	food	spool that cannot open its eyes before its coffee	காபி…	☕ 🥱	coffee kaapi filter kapi morning tired	2400	15.3
+S	chai	food	button with two glasses of tea	चाय?	☕ 😊	tea chai chaaya theneer break	1800	17.8
+S	pasikkudhu	food	ball of yarn with a rumbling belly	பசிக்குது!	🤤 😫	hungry pasikkudhu pasikudhu bhookh food starving	1200	12.5
+S	full	food	button that has eaten too much	Full!	😌 🍽️	full stomach ate too much vayiru rombiduchu pet bhar gaya	2800	12.9
+S	kaaram	food	needle that breathes fire	Kaaram!	🥵 🌶️	spicy hot kaaram chilli mirchi teekha fire	900	11.2
+S	diet	food	thimble that looks at a cake and promises a diet	Diet from tomorrow	🍰 🥗	diet tomorrow cake sweet weight naalaikku kal se	2200	9.7
+S	yummy	food	patch of cloth that licks its lips	Yummy!	😋	yummy tasty delicious ruchi nalla iruku swadisht mazedaar	1200	12.0
+S	treat	food	knot that asks when the treat will be	Treat eppo?	🥳 🍕	treat when party eppo kab food celebrate	1400	9.8
+S	good-morning	day	button that stretches in front of the sun	Good morning	🌅 ☀️	good morning gm kaalai vanakkam suprabhat wake	2200	9.8
+S	kaalai-vanakkam	day	sun with a tumbler of coffee	காலை வணக்கம்	🌞 ☕	good morning kaalai vanakkam gm coffee sun	2400	11.4
+S	suprabhat	day	thimble beside a pattern of flowers	सुप्रभात	🌼 🙏	good morning suprabhat gm flowers kolam rangoli	3000	15.0
+S	good-night	day	patch of cloth under its blanket	Good night	🌙 😴	good night gn iniya iravu shubh ratri sleep	3000	10.1
+S	iniya-iravu	day	ball of yarn that sleeps on the moon	இனிய இரவு	🌙 💤	good night iniya iravu gn thoongu sleep	3000	10.9
+S	shubh-ratri	day	needle with a nightcap and a candle	शुभ रात्रि	🌙 🕯️	good night shubh ratri gn sleep	2600	14.4
+S	thookkam	day	button whose eyes fall shut	தூக்கம்…	😪 🥱	sleepy tired thookkam thukkam neend yawn	3000	13.0
+S	five-more	day	spool that hits its alarm clock	5 more minutes	⏰ 😴	alarm snooze 5 more minutes sleep wake late innum 5 nimisham	1400	9.3
+S	sweet-dreams	day	ball of yarn that counts buttons jumping over a needle	Sweet dreams	💤 🐑	sweet dreams sleep good night counting kanavu sapne	2400	9.8
+S	three-am	day	button that lies awake in the night	3 AM	😳 🌙	cant sleep insomnia 3 am awake late night thookam varala neend nahi	3000	17.4
+S	ezhundhiru	day	thimble that beats a pot to wake you	எழுந்திரு!	🍳 📢	wake up get up ezhundhiru utho morning late	800	12.1
+S	nap	day	ball of yarn that is fast asleep		😴 💤	sleep nap rest sleeping thoongu so raha	3000	-
+S	yawn	day	knot that yawns	Haaaw…	🥱	yawn tired sleepy bored kottavi	2800	11.1
+S	busy	work	spool that works with four arms	Busy, busy!	💻 😵	busy work office velai kaam later bizi	800	10.2
+S	meeting	work	button that sleeps behind open eyes in a meeting	In a meeting	😪 💼	meeting office bored sleeping boring call	3000	9.4
+S	boss	work	ball of yarn that ducks because the boss is coming	Boss is coming!	🫣 💼	boss coming manager hide office careful vararu	1400	9.7
+S	deadline	work	needle that runs from a burning clock	Deadline!	🔥 ⏰	deadline late work submit urgent today	800	11.2
+S	exam	work	patch of cloth under a tower of books	Exam!	📚 😱	exam test study books paritchai tomorrow pariksha	1200	12.5
+S	padikkiren	work	button that hides its phone in a book	Padikkiren	📖 📱	studying padikkiren reading book phone study padh raha hoon	2400	10.1
+S	just-pass	work	knot that celebrates thirty-five marks	Just pass!	📝 🥳	pass exam result 35 marks jump just pass	1200	10.6
+S	salary	work	ball of yarn in a rain of money	Salary!	💸 🤑	salary money sambalam pay credited paisa cash	1600	12.5
+S	month-end	work	patch of cloth that turns out its empty pockets	Month end	😭 👛	month end no money broke empty kaasu illa kangaal paisa nahi	2400	10.9
+S	friday	work	button that throws its tie away	Friday!	🥳 🎉	friday weekend leave holiday party velli	1200	12.9
+S	monday	work	spool that is dragged to work	Monday…	😩 ☕	monday work again tired office thingal	2600	11.5
+S	leave	work	thimble on holiday under an umbrella	Leave-la iruken	🏖️ 😎	leave holiday vacation off chutti not working	2600	9.5
+S	good-job	work	knot that hands over a cup	Good job!	🏆 👏	good job well done great work nalla velai shabash	1400	11.3
+S	wfh	work	spool in a tie and shorts at home	Work from home	🏠 💻	work from home wfh laptop shorts office	2200	9.7
+S	happy-birthday	party	button behind a birthday cake	Happy birthday!	🎂 🎉	happy birthday hbd cake pirandhanaal janamdin	1800	9.7
+S	pirandhanaal	party	ball of yarn with balloons	பிறந்தநாள் வாழ்த்துகள்	🎈 🥳	birthday pirandhanaal vaazhthukkal happy birthday hbd	2400	9.7
+S	janamdin	party	spool with a present	जन्मदिन मुबारक	🎁 🎂	birthday janamdin mubarak happy birthday hbd gift	1800	10.8
+S	party	party	knot with a paper hat and snips of colour	Party!	🥳 🪩	party celebrate kondattam weekend jashn	1400	13.3
+S	kuthu	party	button that dances	Kuthu!	🕺 💃	dance kuthu aattam nach celebrate music	800	13.3
+S	tea-cheers	party	two glasses of tea that touch	Cheers!	🥂 ☕	cheers tea friends celebrate chai	1400	12.5
+S	kalyanam	party	two buttons with wedding garlands	கல்யாணம்!	💒 💍	wedding marriage kalyanam shaadi thirumanam	2200	9.7
+S	kutti	party	small button in a thimble	Kutti!	👶 🍼	baby kutti small cute paapa chhota	1800	12.9
+S	pongal	festival	pot that boils over between canes	பொங்கலோ பொங்கல்!	🌾 🍚	pongal pongalo pongal harvest thai vaazhthukkal january	1600	9.4
+S	pongal-wish	festival	button that greets for Pongal	பொங்கல் வாழ்த்துகள்	🌾 🙏	pongal vaazhthukkal wishes harvest festival thai	2200	9.7
+S	deepavali	festival	thimble with a row of lamps	தீபாவளி வாழ்த்துகள்	🪔 ✨	deepavali diwali vaazhthukkal lights festival	2000	9.7
+S	rocket	festival	cracker rocket that flies up laughing	Diwali!	🚀 🎆	diwali deepavali crackers rocket pattasu fireworks	1600	12.9
+S	shubh-deepavali	festival	lamp with a face	शुभ दीपावली	🪔 🙏	diwali deepavali shubh wishes lamp diya	2000	13.3
+S	eid	festival	patch of cloth beside a crescent lantern	Eid Mubarak	🌙 🕌	eid mubarak ramzan ramadan bakrid perunaal	2400	9.4
+S	christmas	festival	ball of yarn with a red hat beside a tree	Merry Christmas	🎄 🎅	christmas xmas merry santa tree december	2000	9.7
+S	onam	festival	button on a carpet of flowers	ഓണാശംസകൾ	🌼 🛶	onam ashamsakal kerala pookalam festival malayalam	2600	9.4
+S	holi	festival	spool full of colour	होली है!	🎨 🌈	holi hai colours festival rang	1200	16.2
+S	new-year	festival	knot under fireworks	Happy New Year!	🎆 🥳	happy new year hny puthandu january naya saal	1800	9.7
+S	puthandu	festival	thimble that greets for the Tamil new year	புத்தாண்டு வாழ்த்துகள்	🙏 🎉	puthandu tamil new year vaazhthukkal chithirai	2200	9.7
+S	ugadi-te	festival	button with mango leaves, in Telugu	ఉగాది శుభాకాంక్షలు	🥭 🙏	ugadi telugu new year wishes shubhakankshalu	2200	10.3
+S	ugadi-kn	festival	ball of yarn with mango leaves, in Kannada	ಯುಗಾದಿ ಹಬ್ಬದ ಶುಭಾಶಯಗಳು	🥭 🌿	ugadi yugadi kannada new year habba shubhashayagalu	2200	13.4
+S	noboborsho	festival	patch of cloth that greets for the Bengali new year	শুভ নববর্ষ	🎊 🌞	shubho noboborsho bengali new year poila boishakh	2200	14.8
+S	gudi-padwa	festival	spool with its flag for the new year, in Marathi	गुढीपाडव्याच्या शुभेच्छा!	🎊 🚩	gudi padwa marathi new year shubhechha	2200	11.9
+S	saal-mubarak	festival	needle with a lamp for the new year, in Gujarati	સાલ મુબારક	🪔 🎊	saal mubarak gujarati new year nutan varsh	2200	12.6
+S	vaisakhi	festival	button that dances with both arms up, in Punjabi	ਵਿਸਾਖੀ ਦੀਆਂ ਲੱਖ-ਲੱਖ ਵਧਾਈਆਂ	🌾 🥁	vaisakhi baisakhi punjabi harvest wishes vadhaiyan	1200	11.3
+S	rakhi	festival	two buttons with a festive thread	Happy Rakhi	🧵 💛	rakhi raksha bandhan sister brother akka anna behen bhai	2200	9.4
+S	six	cricket	button that hits a six	SIX!	🏏 🎉	six sixer cricket hit bat chakka	1200	19.7
+S	four	cricket	spool that signals a four	FOUR!	🏏 4️⃣	four boundary cricket chauka	1200	18.8
+S	out	cricket	thimble that raises its finger	OUT!	☝️ 🏏	out wicket cricket umpire gone	1600	19.7
+S	not-out	cricket	button that lies on the line with its bat	Not out!	🏏 😤	not out safe cricket saved close	1800	11.5
+S	howzat	cricket	three shouting friends that turn to the umpire	Howzaaat!	🙌 🏏	howzat appeal cricket out umpire	900	11.0
+S	last-over	cricket	ball of yarn that bites its nails in front of the television	Last over!	😬 📺	last over tension cricket match final	1200	11.1
+S	won	cricket	knot that lifts a cup	We won!	🏆 🥳	won win victory cricket match jeet gaye jeyichom	1400	12.4
+S	lost	cricket	spool with a drooping bat	Lost it…	😞 🏏	lost lose defeat cricket match thothutom haar gaye	2600	12.0
+S	duck	cricket	duck with a bat	Duck!	🦆 0️⃣	duck zero out cricket golden duck	1600	13.4
+S	come-on	cricket	button in a helmet that is ready	Come on!	💪 🏏	come on lets go cricket ready match vaanga	1200	12.0
+S	rain-stop	cricket	stumps under an umbrella in the rain	Rain stopped play	🌧️ 🏏	rain match stopped cricket delay mazhai baarish	1400	9.8
+S	poyitu-varen	travel	button that waves goodbye with its case	Poyitu varen	👋 🧳	bye going leaving poyitu varen see you goodbye	1600	9.8
+S	bus	travel	bus whose door is full of friends	Bus-la iruken	🚌 😅	bus travel in the bus footboard crowded	1000	9.8
+S	auto	travel	three-wheeler that speeds along	Auto varudhu!	🛺 💨	auto rickshaw coming ride travel	800	9.8
+S	train	travel	train with a face in the window	Train-la iruken	🚆 🎧	train travel journey rail window	1200	9.8
+S	packing	travel	patch of cloth that jumps on its case	Packing…	🧳 😅	packing travel trip suitcase bag	1200	11.5
+S	chill	travel	needle in the sea with a rubber ring	Chill!	🏖️ 😎	chill relax beach holiday jolly vacation	2600	13.3
+S	home	travel	thimble in front of its house	வீட்டுக்கு வந்தாச்சு	🏠 😌	home reached veedu safe ghar aa gaya	2200	11.4
+S	trip	travel	three friends on a trip	Trip polaama?	🗺️ 🚗	trip travel plan friends polaama ghumne chale	1600	9.8
+S	which-way	travel	knot at a signpost	Edhu vazhi?	🧭 🤷	which way lost route direction vazhi raasta	2000	9.9
+S	mazhai	travel	button under an umbrella in the rain	மழை!	🌧️ ☔	rain mazhai baarish wet weather	1200	16.9
+S	veyil	travel	ball of yarn that melts in the heat	வெயில்!	🥵 ☀️	hot heat summer veyil sun garmi dhoop	2000	13.5
+S	ready-ah	travel	needle that is ready with its bag and glasses	Ready-ah?	😎 🎒	ready ready-ah lets go start taiyaar	1400	11.3
+S	take-off	travel	aeroplane with a face	Take-off!	✈️ 🌤️	flight plane take off airport travel fly	1400	11.8
+S	tata	travel	yellow button that waves with both hands	டாட்டா!	👋 🚗	tata bye goodbye tata bye bye alvida	1400	15.0

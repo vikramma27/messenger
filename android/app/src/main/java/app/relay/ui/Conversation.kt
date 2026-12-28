@@ -446,7 +446,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
         DaySheet(days, { dating = false }) { d -> dating = false; a.run { chats.firstFrom(chat, d.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli())?.let { g -> jumpTo(g, day = true) } ?: say("Nothing was written from that day on.") } }
     }
     val saver = rememberSaver() // of the page and not of the menu: the menu is gone long before the answer comes
-    actions?.let { m -> ActionSheet(m, x, admin, thread, stage?.takeIf { !embedded }, saver, { actions = null }, { w.change(it); w.focus.requestFocus() }, ::pick, w::insert) }
+    actions?.let { m -> ActionSheet(m, x, admin, thread, stage?.takeIf { !embedded }, saver, { actions = null }, { w.change(it); w.focus.requestFocus() }, ::pick, w::insert) { w.pack = it } }
     if (camera) Box(Modifier.fillMaxSize().background(Ui.c.bg)) { Shutter({ camera = false }) { u -> camera = false; asDocs = false; shot = true; files = listOf(u) } }
     files?.let { all -> SendPage(chat, all, asDocs, w.text.text.toString(), w.reply, { if (shot) all.forEach(::drop) else all.forEach { hold(context, it, false) }; shot = false; files = null }, onFailed = { t -> if (w.text.text.isBlank()) w.set(t) else w.set(w.text.text.toString().trimEnd() + " " + t) }) { if (!shot) all.forEach { hold(context, it, false) }; files = null; shot = false; w.done() } }
 }
@@ -574,7 +574,7 @@ private val QUICK = listOf("👍", "❤️", "😂", "😮", "😢", "🙏")
 
 /** What can be done with one message. Where the page moves, the message itself is lifted out of it ([HeldPage]); without movement, in a call and on a very low page it is a sheet. */
 @Composable
-private fun ActionSheet(x: MessageItem, chat: ChatItem, admin: Boolean, t: Thread, stage: Theatre?, saver: Saver<FileRow>, onClose: () -> Unit, onEdit: (Message) -> Unit, onPick: (MessageItem) -> Unit, onInsert: (String) -> Unit) {
+private fun ActionSheet(x: MessageItem, chat: ChatItem, admin: Boolean, t: Thread, stage: Theatre?, saver: Saver<FileRow>, onClose: () -> Unit, onEdit: (Message) -> Unit, onPick: (MessageItem) -> Unit, onInsert: (String) -> Unit, onPack: (String) -> Unit) {
     val a = LocalActs.current
     val nav = LocalNav.current
     val c = LocalContext.current
@@ -600,10 +600,18 @@ private fun ActionSheet(x: MessageItem, chat: ChatItem, admin: Boolean, t: Threa
         Way("Forward", R.drawable.ic_forward) { end(); nav.go(Page.Forward(listOf(m.guid))) }.takeIf { alive && forwards(m) && x.files.none { it.once } },
         Way("Delete", R.drawable.ic_delete, true) { go("delete") },
     )
+    val lots = if (x.files.singleOrNull()?.kind == FileKind.STICKER) rememberLots() else null
     val deeds = buildList {
         if (alive) {
             if (self && open && m.kind != MessageKind.CALL) { val done = x.done(t.me); add(Deed(if (done) "Not done yet" else "Done", if (done) null else "It stays, tied off", R.drawable.ic_check_circle) { act { chats.react(m, if (done) null else Notes.DONE) } }) }
-            x.files.singleOrNull()?.takeIf { it.kind == FileKind.STICKER && it.state == FileState.READY }?.let { f -> add(Deed("Keep this sticker", null, R.drawable.ic_star) { end(); a.run { chats.keepSticker(f); say("You find it beside the emoji.") } }) }
+            x.files.singleOrNull()?.takeIf { it.kind == FileKind.STICKER && it.state == FileState.READY }?.let { f ->
+                val known = app.relay.core.StickerName.read(f.name)?.id?.let { id -> lots?.known(id) }
+                if (known == null) add(Deed("Keep this sticker", null, R.drawable.ic_star) { end(); a.run { chats.keepSticker(f); say("You find it beside the emoji.") } })
+                else { // it is one of the library: it needs no second place on the phone
+                    add(Deed("Keep this sticker", "Among your favourites", R.drawable.ic_favorite) { end(); a.run { engine.stickers.like(known.key, true); say("You find it beside the emoji.") } })
+                    if (open) add(Deed("See the whole pack", lots?.packOf(known)?.name, R.drawable.ic_sticker) { end(); lots?.packOf(known)?.let { onPack(it.id) } })
+                }
+            }
             if (open && m.kind != MessageKind.CALL && (chat.chat.kind != ChatKind.GROUP || admin)) add(Deed(if (m.pinned > 0) "Unpin" else if (self) "Pin" else "Pin for everybody", null, R.drawable.ic_push_pin) { if (m.pinned > 0) act { chats.pin(m, false) } else go("pin") })
             if (open && m.mine && m.kind == MessageKind.TEXT && m.body.isNotEmpty() && a.chats.mayEdit(m)) add(Deed("Edit", if (self) "Earlier versions are kept" else "Possible for 24 hours. Earlier versions stay visible.", R.drawable.ic_edit) { end(); onEdit(m) })
             add(Deed(if (m.starred) "Remove the star" else "Star", null, R.drawable.ic_star) { act { chats.star(listOf(m), !m.starred) } })
@@ -612,7 +620,7 @@ private fun ActionSheet(x: MessageItem, chat: ChatItem, admin: Boolean, t: Threa
             if (!self && forwards(m) && m.kind != MessageKind.POLL && x.files.none { it.once }) add(Deed("Note to self", "A copy among your own notes", R.drawable.ic_edit_note) { end(); a.run { if (chats.forward(listOf(m), listOf(t.me)).sent > 0) say("Kept in your notes", "Open") { nav.talk(t.me) } else say("It could not be kept.") } })
             if (ready.isNotEmpty()) {
                 add(Deed(if (ready.size == 1) "Save to this phone" else "Save ${ready.size} files", null, R.drawable.ic_download) { saver.save(ready); end() })
-                add(Deed("Share outside the app", "A readable copy leaves the encryption", R.drawable.ic_share) { end(); ShareProvider.send(c, ready.map { f -> Triple(f.name.ifEmpty { "file" }, f.mime, { a.engine.media.open(f) }) }) })
+                add(Deed("Share outside the app", "A readable copy leaves the encryption", R.drawable.ic_share) { end(); ShareProvider.send(c, ready.map { f -> Triple(plainName(f), f.mime, { a.engine.media.open(f) }) }) })
             }
         }
         if (m.mine && !self && m.kind != MessageKind.CALL) add(Deed("Details", if (x.files.any { it.kind == FileKind.VOICE }) "Who received, read and played it" else "Who has received and read it", R.drawable.ic_info) { end(); nav.go(Page.MessageInfo(m.guid)) })
@@ -694,7 +702,7 @@ private fun RemindSheet(m: Message, chat: String, onClose: () -> Unit) {
 @Composable
 fun rememberSaver(): Saver<FileRow> {
     val e = LocalActs.current.engine
-    fun fileName(f: FileRow) = f.name.ifEmpty { (when (f.kind) { FileKind.IMAGE -> "photo"; FileKind.VIDEO -> "video"; FileKind.VOICE -> "voice"; else -> "file" }) + "-${f.id}." + (android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(f.mime.lowercase()) ?: "bin") }
+    fun fileName(f: FileRow) = if (f.kind == FileKind.STICKER) plainName(f) else f.name.ifEmpty { (when (f.kind) { FileKind.IMAGE -> "photo"; FileKind.VIDEO -> "video"; FileKind.VOICE -> "voice"; else -> "file" }) + "-${f.id}." + (android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(f.mime.lowercase()) ?: "bin") }
     return rememberCopies<FileRow>({ it.id.toString() }, { id -> e.tx { file(id.toLong()) }?.takeIf { it.path != null } }, ::fileName, { it.mime }, { it.size }) { e.media.open(it) }
 }
 

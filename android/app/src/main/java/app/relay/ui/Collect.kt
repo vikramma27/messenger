@@ -54,6 +54,7 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -417,13 +418,14 @@ private fun Due(r: Reminder, soon: String?, time: String, chat: String?, modifie
 private fun open(x: ChatItem) = !x.chat.left && !x.chat.locked && (x.chat.kind != ChatKind.DIRECT || x.contact?.bond == Bond.FRIEND)
 
 @Composable
-private fun ChatTicks(picked: Set<String>, most: Int, modifier: Modifier = Modifier, ground: Color = Ui.c.bg, onChange: (Set<String>) -> Unit) {
+private fun ChatTicks(picked: Set<String>, most: Int, modifier: Modifier = Modifier, ground: Color = Ui.c.bg, sticker: Int = 0, onSticker: () -> Unit = {}, onChange: (Set<String>) -> Unit) {
     val a = LocalActs.current
     val me by a.engine.me.collectAsStateWithLifecycle()
     val chats by remember { a.dao.chatListFlow() }.collectAsStateWithLifecycle(null)
     val friends by remember { a.dao.friendsFlow() }.collectAsStateWithLifecycle(emptyList())
     var text by rememberSaveable { mutableStateOf("") }
-    val list = chats; val state = rememberLazyListState()
+    val list = chats; val state = rememberLazyListState(); val high = LocalWindowInfo.current.containerSize.height >= with(LocalDensity.current) { 640.dp.toPx() }
+    LaunchedEffect(sticker) { if (sticker > 0 && high && state.firstVisibleItemIndex <= 1) state.scrollToItem(0) } // it comes a moment after the chats, and would lie above what is seen
     Column(modifier.fillMaxWidth()) {
         Field(text, { text = it }, "", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), "Search", start = { Glyph(R.drawable.ic_search, size = 20.dp, tint = Ui.c.text3) })
         fun fits(s: String) = text.isBlank() || s.contains(text.trim(), true)
@@ -435,11 +437,15 @@ private fun ChatTicks(picked: Set<String>, most: Int, modifier: Modifier = Modif
         }
         if (list == null) Skeleton(4) else LazyColumn(Modifier.weight(1f, false).fades(state, ground), state) {
             val self = me?.id.orEmpty()
+            // Pictures may also be kept as stickers. On a low page this stands below the chats, which are what most people come for.
+            fun keep() { if (sticker > 0 && text.isBlank()) item("sticker") { Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onSticker).padding(horizontal = 16.dp, vertical = 8.dp).heightIn(min = 44.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Box(Modifier.size(44.dp).clip(Shape.full).background(Ui.c.surface2), Alignment.Center) { Glyph(R.drawable.ic_sticker, tint = Ui.c.text) }; Say("Keep as ${if (sticker == 1) "a sticker" else "stickers"}", Type.titleSmall) } } }
+            if (high) keep()
             if (fits(NOTES)) item(self) { row(self, NOTES, me?.picture, false) }
             val recent = list.filter { open(it) && it.chat.id != self && fits(it.shown) }
             items(recent, { it.chat.id }) { x -> row(x.chat.id, x.shown, if (x.chat.kind == ChatKind.GROUP) x.chat.avatar else x.contact?.avatar, x.chat.kind == ChatKind.GROUP) }
             val others = friends.filter { f -> list.none { it.chat.id == f.id } && fits(f.shown) }
             items(others, { it.id }) { f -> row(f.id, f.shown, f.avatar, false) }
+            if (!high) keep()
             if (!fits(NOTES) && recent.isEmpty() && others.isEmpty()) item("nobody") { Say("No chat has this name.", Type.body, Modifier.padding(horizontal = 16.dp, vertical = 12.dp), color = Ui.c.text2) }
         }
     }
@@ -470,6 +476,9 @@ fun SharePage(id: Int) {
     var busy by remember { mutableStateOf(false) }
     LaunchedEffect(x) { if (x == null) { a.say("The app was closed meanwhile. Share it again from the other app."); nav.back() } } // the other app's files are out of reach now
     if (x == null) return
+    // Stickers from another app: a file of them goes where they are looked at first; pictures may be kept as stickers instead of being sent.
+    val kinds by androidx.compose.runtime.produceState<List<Attach.Picked>>(emptyList(), x) { value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { x.files.mapNotNull { u -> runCatching { Attach.look(c, u) }.getOrNull() } } }
+    LaunchedEffect(kinds) { if (kinds.any { BringIn.isPack(it.name) }) nav.replace(Page.Bring(id)) }
     if (one) return SendPage(picked.first(), x.files, false, words, null, { one = false }) { nav.talkFrom(Page.Share(id), picked.first()) }
     val dye = Ui.c.dyes[0]
     PlaceStage("Send to", dye, Figure.Icon(R.drawable.ic_share), Modifier.imePadding(), onBack = { nav.back() }, tight = true, woven = true) {
@@ -502,7 +511,10 @@ fun SharePage(id: Int) {
                     }
                 }
             }
-        } }) { m -> ChatTicks(picked, 10, m) { picked = it } }
+        } }) { m ->
+            val all = kinds.isNotEmpty() && kinds.size == x.files.size && kinds.all { it.kind == FileKind.IMAGE }
+            ChatTicks(picked, 10, m, sticker = if (all) kinds.size else 0, onSticker = { if (!busy) nav.replace(Page.Bring(id)) }) { picked = it }
+        }
     }
 }
 

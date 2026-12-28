@@ -60,13 +60,15 @@ internal class Archive(private val e: Engine) {
             for (t in TABLES) {
                 if (!messages && t in HISTORY || linked && (t == "Later" || t == WALK)) continue
                 val where = when {
-                    t == "Kv" -> " WHERE k IN (${(if (linked) KV - Attic.KEY - Walks.PLAN - Offers.KEY else KV).joinToString(",") { "'$it'" }})" + ((if (linked) BESIDE else BESIDE + OWN) + (if (messages) listOf(Chats.HEARD) else emptyList())).joinToString("") { " OR k LIKE '$it%'" }
+                    t == "Kv" -> " WHERE k IN (${(if (linked) KV - Attic.KEY - Walks.PLAN - Offers.KEY else KV).joinToString(",") { "'$it'" }})" + (ADDED + (if (linked) BESIDE else BESIDE + OWN) + (if (messages) listOf(Chats.HEARD) else emptyList())).joinToString("") { " OR k LIKE '$it%'" }
                     linked && t == "FileRow" -> " WHERE message NOT IN (SELECT guid FROM Later)"
                     else -> ""
                 }
                 db.query("SELECT * FROM `$t`$where").use { c -> table(d, t, c) }
             }
             if (media) db.query("SELECT path FROM FileRow WHERE path IS NOT NULL AND state=${FileState.READY}").use { c -> while (c.moveToNext()) files += c.getString(0) }
+            // Files of a chat are asked for later, where the chat is; stickers that were kept belong to no chat, so they come along at once, the newest first.
+            else if (linked && messages) { var room = SHELF_MOST; files += e.dao.shelf().filter { it.state == FileState.READY && it.path != null }.takeWhile { room -= it.size; room >= 0 }.map { it.path!! } }
             files += e.dao.pictures().map { it.substringBefore(':') }
         }
         d.writeUTF("")
@@ -301,8 +303,12 @@ internal class Archive(private val e: Engine) {
         private val KV = listOf(Engine.ME, Engine.SETTINGS, Crypto.IDENTITY, Crypto.RECOVERY, Crypto.RECOVERY_PUBLIC, "codes", Attic.KEY, Walks.PLAN, Offers.KEY)
         /** The steps of the days. A second phone counts for itself, or not at all: two that count the same walk would make two of it. */
         private const val WALK = "WalkDay"
+        /** So much of the kept stickers a linked phone gets. */
+        private const val SHELF_MOST = 64L shl 20
         /** Kept in Kv under a name for each chat or person: pictures of groups, their links and who asks to come in, since when only admins write, refused reminders, and who was a contact before being blocked. */
         private val BESIDE = listOf("picture/", Joins.LINK, Joins.ASK, Joins.WAIT, Chats.QUIET_AT, Chats.BLOCKED_FROM, Together.REFUSED)
+        /** Comes along to every copy, and on a phone that has some already nothing of its own is replaced. */
+        private val ADDED = listOf(Stickers.KEY)
         /** `Recording` is not here on purpose: nothing about a recorded call leaves the phone, neither to the Drive nor to a linked phone. */
         /** What this phone itself put into the person's own cloud, and what it took off its storage: a phone that takes its place has to know, a second one does not. */
         private val OWN = listOf(Attic.HAS, Space.CLEARED)

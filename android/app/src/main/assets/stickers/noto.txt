@@ -1,0 +1,37 @@
+Z	4521698	544af1ec1e82ef2bb2daceac907a88929917c9c1d0eb3a0e5502d10a580825ec
+F	1f602	laughs tears	😂	laugh sirippu hasi lol
+F	1f923	laughs on the floor	🤣	laugh rofl sirippu
+F	1f60d	heart eyes	😍	love kadhal pyaar
+F	1f970	hearts all around	🥰	love anbu pyaar
+F	1f618	blows a kiss	😘	kiss umma
+F	1f929	star eyes	🤩	wow super semma
+F	1f60e	sunglasses	😎	cool gethu mass
+F	1f914	thinks	🤔	hmm think yosikiren
+F	1f644	rolls its eyes	🙄	kadavule whatever
+F	1f62d	cries loudly	😭	cry azhugai rona
+F	1f97a	pleads	🥺	please sorry
+F	1f621	furious	😡	angry kovam kobam gussa
+F	1f92f	mind blown	🤯	boom shock
+F	1f631	screams	😱	shock bayam aiyo
+F	1f633	flushed	😳	shock vekkam
+F	1f634	asleep	😴	sleep thookkam neend
+F	1f971	yawns	🥱	sleepy tired
+F	1f924	mouth waters	🤤	hungry pasi bhookh
+F	1f973	celebrates	🥳	party birthday
+F	1f910	zips its mouth	🤐	silent quiet
+F	1f975	too hot	🥵	hot veyil garmi
+F	1f976	freezes	🥶	cold kulir
+F	1fae0	melts	🫠	melting tired
+F	1fae1	salutes	🫡	yes sir ok
+F	1f44d	thumb up	👍	ok yes seri
+F	1f44f	claps	👏	bravo super shabash
+F	1f64f	folded hands	🙏	thanks nandri namaste vanakkam please
+F	1f4aa	strong arm	💪	strong
+F	2764-fe0f	beating heart	❤️	love heart
+F	1f494	breaking heart	💔	sad breakup
+F	1f525	fire	🔥	fire semma mass
+F	2728	sparkles	✨	nice
+F	1f389	party popper	🎉	party congratulations vaazhthukkal
+F	1f382	birthday cake	🎂	birthday cake
+F	1f680	rocket	🚀	fast start
+F	1f4af	hundred	💯	full marks super

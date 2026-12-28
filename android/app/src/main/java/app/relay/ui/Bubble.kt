@@ -303,7 +303,7 @@ private fun say(x: MessageItem, t: Thread): String {
     val c = LocalContext.current
     return buildString {
         append(if (m.mine) "You" else t.name(m.sender)).append(": ")
-        append(preview(m, x.files.firstOrNull()?.kind ?: -1).ifEmpty { "Message" })
+        append(x.files.singleOrNull()?.takeIf { it.kind == FileKind.STICKER && m.body.isEmpty() && !m.deleted }?.let(::stickerSays) ?: preview(m, x.files.firstOrNull()?.kind ?: -1).ifEmpty { "Message" })
         if (m.body.isNotEmpty() && x.files.isNotEmpty()) append(", with ").append(plural(x.files.size, "file"))
         append(", ").append(clock(c, m.at))
         if (m.edited > 0 && !m.deleted) append(", edited")
@@ -362,7 +362,7 @@ private fun Inside(x: MessageItem, t: Thread, closed: Boolean = false) {
             x.files.filter { it !in looks }.forEach { f -> when {
                 f.once -> OncePiece(x, f, t, if (f === last) time else null)
                 f.kind == FileKind.VOICE || f.kind == FileKind.AUDIO -> VoicePiece(x, f, t, if (f === last) time else null)
-                f.kind == FileKind.STICKER -> Picture(f, Modifier.size(150.dp).padding(4.dp), ContentScale.Fit)
+                f.kind == FileKind.STICKER -> Box(Modifier.size(150.dp).padding(4.dp).semantics { contentDescription = stickerSays(f) }) { Picture(f, Modifier.fillMaxSize(), ContentScale.Fit) } // around it: what moves is a view of its own, and would keep the words to itself
                 else -> FilePiece(x, f, t, if (f === last) time else null)
             } }
             extra.link?.let { LinkPiece(it, m.mine) }
@@ -599,8 +599,8 @@ fun Picture(f: FileRow, modifier: Modifier, scale: ContentScale = ContentScale.C
     val key = "${f.path}/$side"
     val moving = Build.VERSION.SDK_INT >= 28 && f.kind != FileKind.VIDEO && (f.mime == "image/gif" || f.mime == "image/webp")
     if (moving && f.state == FileState.READY) {
-        val d by produceState<android.graphics.drawable.Drawable?>(null, key) { value = withContext(Dispatchers.IO) { runCatching { if (Build.VERSION.SDK_INT >= 28) movingPicture(e.media.open(f).use { it.readBytes() }) else null }.getOrNull() } }
-        val still = Ui.still
+        val still = Ui.still // one that runs already goes back to its first picture
+        val d by produceState<android.graphics.drawable.Drawable?>(null, key, still) { value = withContext(Dispatchers.IO) { runCatching { if (Build.VERSION.SDK_INT >= 28) movingPicture(e.media.open(f).use { it.readBytes() }) else null }.getOrNull() } }
         return AndroidView({ ImageView(it) }, modifier, update = { v -> v.scaleType = if (scale == ContentScale.Fit) ImageView.ScaleType.FIT_CENTER else ImageView.ScaleType.CENTER_CROP; v.setImageDrawable(d); if (Build.VERSION.SDK_INT >= 28 && !still) (d as? AnimatedImageDrawable)?.start() })
     }
     val big by produceState(drawn.get(key), key, f.state) {

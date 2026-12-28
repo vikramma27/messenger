@@ -162,6 +162,8 @@ class Writing(start: String) {
         private set
     val named = mutableStateListOf<Pair<String, String>>() // who, "@Name"
     val focus = FocusRequester()
+    /** The pack of stickers somebody wants to see: the shelf opens there. */
+    var pack by mutableStateOf<String?>(null)
     /** What was being written before a change began. It comes back when the change ends. */
     private var aside: Triple<String, List<Pair<String, String>>, Message?>? = null
 
@@ -303,6 +305,7 @@ fun Composer(chat: String, w: Writing, people: List<Contact>, name: (String) -> 
     DisposableEffect(chat) { onDispose { val t = w.draft; val n = Writing.pairs(w.draftNamed); a.run { if (engine.tx { chat(chat) } != null) { chats.change(chat) { it.copy(draft = graph.going.with(chat, t)) }; chats.keepNames(chat, n) } }; a.chats.typing(chat, false) } }
     // Back while recording hands free: keep it as a draft, or throw it away. Nothing is thrown away without being asked.
     BackHandler(rec.active) { rec.leaving = true }
+    LaunchedEffect(w.pack) { if (w.pack != null) { keys?.hide(); emoji = true; shelf = true } }
     BackHandler(emoji && !rec.active) { emoji = false } // Back closes the emoji first, as the keyboard does
     if (rec.active) KeepScreenOn() // hands free for minutes: the screen must not go dark and end it
     // What else is being made shows as its own gesture of the thread on the other side, said again every few seconds.
@@ -357,6 +360,9 @@ fun Composer(chat: String, w: Writing, people: List<Contact>, name: (String) -> 
             Say("${card.title} · ${Uri.parse(card.url).host}", Type.caption, Modifier.weight(1f), c.text2, 1)
             IconBtn(R.drawable.ic_close, "Send without the preview", Modifier.size(32.dp), size = 18.dp) { closed = closed + card.url }
         }
+        // Never more than one row above the field: whatever else stands there comes first.
+        if (s.stickerHints && !embedded && !emoji && !rec.active && rec.step != Recording.Step.DRAFT && about == null && card == null && (at == null || people.isEmpty()))
+            StickerHints(text) { p -> val was = w.text.text.toString(); w.done(); a.run { try { sendPatch(chat, p, null) } catch (x: Exception) { if (w.text.text.isBlank()) w.set(was); throw x } }; onSent() }
         when {
             rec.step == Recording.Step.DRAFT && w.edit == null -> DraftBar(rec) // while a message is changed, the voice draft waits
             rec.locked -> RecordingBar(rec)
@@ -371,7 +377,15 @@ fun Composer(chat: String, w: Writing, people: List<Contact>, name: (String) -> 
                         BasicTextField(
                             w.text, Modifier.weight(1f).padding(vertical = 14.dp).focusRequester(w.focus).dressKeys(w.text).semantics { contentDescription = "Message" }
                                 .pointerInput(Unit) { awaitEachGesture { awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial); emoji = false } } // a tap in the field brings the keyboard, not both
-                                .contentReceiver(object : ReceiveContentListener { override fun onReceive(transferableContent: TransferableContent) = pictures(transferableContent, w.edit == null) { files(it, false) } }),
+                                .contentReceiver(object : ReceiveContentListener { override fun onReceive(transferableContent: TransferableContent) = pictures(transferableContent, w.edit == null) { all ->
+                                    // One small sticker from the keyboard goes out at once, as it does everywhere; anything else gets its last look.
+                                    val one = all.singleOrNull(); if (one == null || embedded) files(all, false) else a.run {
+                                        val x = BringIn.fromKeys(here, one) ?: return@run files(all, false)
+                                        val r = w.reply; w.reply = null
+                                        try { chats.send(chat, "", listOf(engine.media.prepare(app.relay.core.FileKind.STICKER, x.mime, width = x.width, height = x.height) { it.write(x.bytes) }), r) } catch (e: Exception) { if (w.reply == null) w.reply = r; throw e }
+                                        onSent()
+                                    }
+                                } }),
                             textStyle = Type.body.forText(text).written().copy(color = c.text), cursorBrush = SolidColor(Ui.dye.solid), lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
                             keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = if (s.enterSends) ImeAction.Send else ImeAction.Default), onKeyboardAction = if (s.enterSends) { { send() } } else null, outputTransformation = rememberDressing(),
                             decorator = { inner -> Box { if (text.isEmpty()) Whole(hint, Type.body, color = c.text2, least = 0.5f); inner() } },
@@ -390,7 +404,7 @@ fun Composer(chat: String, w: Writing, people: List<Contact>, name: (String) -> 
         if (!rec.active && (rec.step != Recording.Step.DRAFT || w.edit != null)) FormBar(w.text)
         if (emoji) {
             if (!embedded) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp)) { Chip("Emoji", !shelf) { shelf = false }; Chip("Stickers", shelf) { shelf = true } }
-            if (shelf && !embedded) StickerShelf(chat, { w.reply.also { w.reply = null } }, Modifier.fillMaxWidth().height(280.dp), onSent) else EmojiPad(Modifier.fillMaxWidth().height(280.dp)) { e -> w.text.edit { insert(selection.end, e) } }
+            if (shelf && !embedded) StickerShelf(chat, { w.reply.also { w.reply = null } }, Modifier.fillMaxWidth().height(shelfHigh()), w.pack, { w.pack = null }, onSent) else EmojiPad(Modifier.fillMaxWidth().height(280.dp)) { e -> w.text.edit { insert(selection.end, e) } }
         }
     }
     if (later) TimeSheet("Send later", WAITS_HERE, "Send", { later = false }) { send(it) }

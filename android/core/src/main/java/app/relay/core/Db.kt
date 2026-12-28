@@ -680,6 +680,7 @@ interface Dao {
     @Query("DELETE FROM Reminder WHERE id=:id") fun dropReminder(id: Long)
 
     @Query("SELECT * FROM FileRow WHERE message='$SHELF' ORDER BY id DESC") fun shelfFlow(): Flow<List<FileRow>>
+    @Query("SELECT * FROM FileRow WHERE message='$SHELF' ORDER BY id DESC") fun shelf(): List<FileRow>
     @Query("SELECT COUNT(*) FROM FileRow WHERE message='$SHELF' AND name=:hash") fun onShelf(hash: String): Int
     @Query("DELETE FROM FileRow WHERE id=:id") fun dropFile(id: Long)
     @Upsert fun put(x: Later)

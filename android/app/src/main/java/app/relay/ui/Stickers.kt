@@ -9,18 +9,15 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -30,13 +27,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -46,7 +39,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -63,7 +55,6 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -74,18 +65,15 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.relay.R
 import app.relay.core.Engine
 import app.relay.core.FileKind
 import app.relay.core.FileRow
-import app.relay.core.Message
 import java.io.ByteArrayOutputStream
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import androidx.compose.runtime.produceState
 
 object Cut {
     private const val SIDE = 512
@@ -220,7 +208,7 @@ private val LAMP = Color(0xFFF1ECE1)
 
 /** Unbleached linen: a little darker than the page by day, a little lighter at night. */
 @Composable
-private fun linen(): Color { val c = Ui.c; return if (c.dark) lerp(c.surface3, c.text, 0.16f) else lerp(c.surface3, c.surface2, 0.4f) }
+internal fun linen(): Color { val c = Ui.c; return if (c.dark) lerp(c.surface3, c.text, 0.16f) else lerp(c.surface3, c.surface2, 0.4f) }
 
 /**
  * The colours are spools on one thread. From the one that is chosen its own thread runs to the paper, as thick as the pen draws ([wide]). [sheet]: where
@@ -272,33 +260,6 @@ private fun Strand(name: String, color: Color, wide: Float, on: Boolean, modifie
         val y = size.height / 2; val b = 5.dp.toPx(); val x = size.width * 0.24f; val e = size.width - x
         strand(Path().apply { moveTo(x, y + b / 2); cubicTo(x + (e - x) * 0.35f, y - b, x + (e - x) * 0.65f, y + b, e, y - b / 2) }, color, wide, c.lineStrong)
     })
-}
-
-/** Stickers a person drew, cut from photos or kept from others. */
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-fun StickerShelf(chat: String, reply: () -> Message?, modifier: Modifier, onSent: () -> Unit) {
-    val a = LocalActs.current
-    val nav = LocalNav.current
-    val all by remember { a.dao.shelfFlow() }.collectAsStateWithLifecycle(emptyList())
-    var drop by remember { mutableStateOf<FileRow?>(null) }
-    val c = Ui.c; val dye = dyeOf(chat).solid
-    // They lie on a cloth of linen, each held by one stitch.
-    LazyVerticalGrid(GridCells.Adaptive(84.dp), modifier.cloth(linen()), contentPadding = PaddingValues(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        item { Column(Modifier.aspectRatio(1f).padding(3.dp).clip(Shape.m).dashed(if (c.dark) c.text else c.text2, 16.dp).clickable { nav.go(Page.Sketch(chat)) }, Arrangement.Center, Alignment.CenterHorizontally) { Glyph(R.drawable.ic_draw, tint = c.text); Whole("Draw one", Type.caption, Modifier.padding(horizontal = 4.dp), c.text, 0.5f) } }
-        items(all, { it.id }) { f ->
-            val edge by produceState<Float?>(null, f.path) { value = withContext(Dispatchers.IO) { runCatching { upper(decode({ a.engine.media.open(f) }, 96)!!) }.getOrNull() } }
-            Box(Modifier.aspectRatio(1f).clip(Shape.m).combinedClickable(onClickLabel = "Send", onLongClickLabel = "Remove", onLongClick = { drop = f }) { val r = reply(); a.run { chats.sendSticker(chat, f, r) }; onSent() }.semantics { contentDescription = "Sticker" }.drawWithContent {
-                drawContent()
-                val e = edge ?: return@drawWithContent
-                val room = 5.dp.toPx(); val r = 7.dp.toPx(); val lean = 2.dp.toPx(); val x = size.width / 2; val y = maxOf(room + e * (size.height - 2 * room) + 3.dp.toPx(), r + 1.dp.toPx())
-                drawLine(Color.Black.copy(alpha = 0.28f), Offset(x - lean + 1.dp.toPx(), y - r + 1.5.dp.toPx()), Offset(x + lean + 1.dp.toPx(), y + r + 1.5.dp.toPx()), 3.2.dp.toPx(), StrokeCap.Round)
-                drawLine(dye, Offset(x - lean, y - r), Offset(x + lean, y + r), 3.2.dp.toPx(), StrokeCap.Round)
-            }.padding(5.dp), Alignment.Center) { Picture(f, Modifier.fillMaxSize(), ContentScale.Fit, blank = Color.Transparent) }
-        }
-        if (all.isEmpty()) item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxOf(1, maxLineSpan - 1)) }) { Say("Your stickers stay here. Draw one, make one from a photo, or hold a sticker in a chat and keep it.", Type.bodySmall, Modifier.padding(8.dp), c.text) }
-    }
-    drop?.let { f -> Ask("Remove this sticker?", "It stays in chats where you sent it.", "Remove", onNo = { drop = null }) { drop = null; a.run { chats.dropSticker(f) } } }
 }
 
 /** Where a sticker begins in its middle when it is fitted into a square, from its upper side: 0 to 1. A heart is lower there than to the left and the right. */

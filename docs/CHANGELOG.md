@@ -14,6 +14,8 @@ Shades: new cards in blue, yellow, green and red, with large numbers and the sig
 
 Hushword: with other people you guess one after the other, with two more tries, and see the letters of whoever is guessing as they are typed. The host chooses the time for a guess. When it is up, the turn passes, and nothing is written; the app never guesses for a person any more. The words have four, five or six letters, mixed anew for each game, or only five if the host wants it. They are everyday words, read one by one, and none comes twice until you have met them all; the service lets in new ones by itself.
 
+Stickers: two hundred of our own lie beside "Draw one" and "From a photo". They move, and many carry words in Tamil, Hindi and English, for the day, the feast, the cricket and the family. Type a short word and those that fit show themselves. Two free sets of emoji pictures stand beside them (Fluent by Microsoft, Noto by Google; the moving one is loaded only when you ask for it), packs from a file can be brought in, and a sticker somebody sends you can be kept.
+
 Volume: choose how loud messages, ringing, voices in a call and sound effects are, under Settings, Volume. Reminders from chats follow your notification volume and stay quiet on silent; until now they were as loud as an alarm.
 
 Assistant: it can be locked with your fingerprint, face, PIN or code.

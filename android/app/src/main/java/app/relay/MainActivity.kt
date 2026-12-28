@@ -148,6 +148,7 @@ class MainActivity : FragmentActivity() {
             Intent.ACTION_VIEW if u != null -> when (u.scheme) {
                 "open" -> Door.Open(u.schemeSpecificPart)
                 BuildConfig.SCHEME -> Door.Link(u.toString())
+                "content" -> if (foreign(u)) Door.Share("", listOf(u)) else null // a file of stickers, opened in another app
                 "https" -> if (u.fragment.isNullOrEmpty()) null else Door.Link(u.toString()) // the web address of an invitation
                 else -> null
             }

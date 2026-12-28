@@ -37,6 +37,19 @@ NAMES = [
 KNOWN = {"net.zetetic:sqlcipher-android": ("BSD-3-Clause", "https://www.zetetic.net/sqlcipher/license/")}
 
 
+# The stickers of others, for the document; the app shows the notices of scripts/licence-notes.txt.
+PICTURES = """## Pictures of others
+
+| Set | Where | Licence | Changed |
+| --- | --- | --- | --- |
+| Fluent Emoji, (c) Microsoft Corporation ([source](https://github.com/microsoft/fluentui-emoji)), 68 pictures | in the app, `assets/stickers/fluent` | MIT ([text](https://github.com/microsoft/fluentui-emoji/blob/main/LICENSE)) | smaller, as WebP |
+| Animated Noto Emoji, (c) Google ([source](https://googlefonts.github.io/noto-emoji-animation)), 36 pictures | not in the app: `stickers/noto.zip` of the website, when a person loads it | CC BY 4.0 ([text](https://creativecommons.org/licenses/by/4.0/)) | smaller, fewer pictures a second |
+
+Both are made by `scripts/stickers/free.py`. Both licences allow commercial use and changes; the notices stand on the page "Licences" of the app. All other stickers are our own (`scripts/stickers`).
+
+"""
+
+
 def text(node, tag):
     found = node.find("{*}" + tag)
     return found.text.strip() if found is not None and found.text else ""
@@ -181,7 +194,7 @@ def main():
     head = with_models(doc.read_text(encoding="utf-8").split("<!-- generated -->")[0] if doc.exists() else "# Dependency licences\n\n")
     doc.write_text(head + "<!-- generated -->\n## App: parts by licence\n\n" + table([("Licence", "Parts"), ("---", "---")] + [(k, str(v)) for k, v in sorted(counts.items())])
                    + "\n\n## App: every part in the release build\n\n" + table([("Part", "Version", "Licence"), ("---", "---", "---")] + [(f"{g}:{n}", v, s) for g, n, v, s, _ in parts])
-                   + "\n\n## Service\n\nThe program on Cloudflare has no outside parts of its own; the packages in `cloud/package.json` are for building and testing only. " + (ROOT / "scripts/words/sources.md").read_text(encoding="utf-8"), encoding="utf-8", newline="\n")
+                   + "\n\n" + PICTURES + "## Service\n\nThe program on Cloudflare has no outside parts of its own; the packages in `cloud/package.json` are for building and testing only. " + (ROOT / "scripts/words/sources.md").read_text(encoding="utf-8"), encoding="utf-8", newline="\n")
     print(f"{len(parts)} parts in the app: " + ", ".join(f"{k} {v}" for k, v in sorted(counts.items())))
 
 

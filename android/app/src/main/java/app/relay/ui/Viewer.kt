@@ -114,7 +114,7 @@ private fun Tools(now: FileItem) {
             MenuItem("Reply", R.drawable.ic_reply) { nav.talk(now.chat, reply = f.message) }.takeIf { chat?.let(::writable) == true },
             MenuItem("Show in chat", R.drawable.ic_chat_bubble) { nav.talk(now.chat, f.message) },
             MenuItem("Save to this phone", R.drawable.ic_download) { here { saver.save(listOf(it)) } },
-            MenuItem("Share outside the app", R.drawable.ic_share) { here { x -> ShareProvider.send(c, listOf(Triple(x.name.ifEmpty { "file" }, x.mime, { a.engine.media.open(x) }))) } },
+            MenuItem("Share outside the app", R.drawable.ic_share) { here { x -> ShareProvider.send(c, listOf(Triple(plainName(x), x.mime, { a.engine.media.open(x) }))) } },
         ))
     }
 }

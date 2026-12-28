@@ -54,7 +54,7 @@ internal object News {
     /** Not for somebody who has just installed the app: to them everything is new. */
     fun due(c: Context, s: Settings) = s.newsSeen != NOW && c.packageManager.getPackageInfo(c.packageName, 0).let { it.lastUpdateTime > it.firstInstallTime }
 
-    enum class Scene { WALK, CLOUD, WORDS, LOUD, LOCK, NEEDLE, START, SLIDE, SPARK }
+    enum class Scene { WALK, CLOUD, WORDS, LOUD, LOCK, NEEDLE, START, SLIDE, SPARK, FACES, LETTERS }
 
     /** [use]: what one gets from it, not how it is made. [go]: where it is; without it there is nothing to open. */
     class Thing(val title: String, val use: String, val scene: Scene, val button: String = "", val go: ((Nav) -> Unit)? = null)
@@ -66,6 +66,8 @@ internal object News {
         Thing("40 GB free for your copy", "Your chats, photos and files can lie at Blomp, encrypted, in a free account of your own. The app makes the password and goes on by itself.", Scene.CLOUD, "Open the backup") { it.go(Page.Backup) },
         Thing("A lock for the assistant", "What you talk about with it opens only with your finger, your face or your code.", Scene.LOCK, "Turn it on") { it.go(Page.Settings("assistant")) },
         Thing("Games begin together", "In a call the game waits until both of you are at the table. Then it counts down, 3, 2, 1, on both phones.", Scene.START, "See the games") { it.home(); it.tab = Spot.PLAY },
+        Thing("Stickers, ready to send", "Two hundred of our own that move, with words in Tamil, Hindi and English. Open the smiley beside the text field, then the stickers.", Scene.FACES),
+        Thing("Hushword: one after the other", "You see the other one's letters while they are typed, and every game mixes words of four, five and six letters.", Scene.LETTERS, "Play a round") { it.home(); it.tab = Spot.PLAY },
         Thing("Needle and thread", "The new key that sends. Each word you write lights a stitch; hold it to send later.", Scene.NEEDLE),
         Thing("Voice messages: slide to cancel", "Keep your finger on the microphone and slide left. When it says “Let go to cancel”, nothing is sent.", Scene.SLIDE),
         Thing("No reaction is missed", "Somebody reacted while your phone was locked? You see it move when you open the chat.", Scene.SPARK),
@@ -176,6 +178,26 @@ internal fun DrawScope.scene(what: News.Scene, t: Float, ink: Color, ground: Col
             val cut = 0.9f - 0.62f * part(t, 0.3f, 0.9f); val n = 26
             for (i in 0 until n) { val x = w * (0.1f + 0.8f * i / (n - 1)); val high = h * (0.08f + 0.2f * kotlin.math.abs(sin(i * 1.7f) * cos(i * 0.6f))); val on = x < w * cut; drawLine(if (on) ink else pale.copy(alpha = 0.22f), Offset(x, h / 2 - high), Offset(x, h / 2 + high), thin, StrokeCap.Round) }
             knot(Offset(w * cut, h / 2), ink, ground, 8.dp.toPx(), open = true)
+        }
+        // Three faces come up, one after the other, and the middle one laughs.
+        News.Scene.FACES -> for (i in 0..2) {
+            val k = part(t, i * 0.18f, i * 0.18f + 0.4f); val r = (if (i == 1) 27 else 21).dp.toPx() * k; val m = Offset(w * (0.24f + i * 0.26f), h / 2 + (1f - k) * h * 0.4f); val glad = if (i == 1) part(t, 0.7f, 1f) else 0f
+            if (r <= 0f) continue
+            drawCircle(ink, r, m, style = Stroke(thin * 1.3f))
+            for (s in listOf(-1f, 1f)) drawCircle(ink, r * 0.1f, m + Offset(s * r * 0.36f, -r * 0.2f))
+            val mouth = Offset(m.x - r * 0.48f, m.y - r * 0.32f); val wide = Size(r * 0.96f, r * 0.96f)
+            drawArc(ink, 20f, 140f, false, mouth, wide, style = Stroke(thin, cap = StrokeCap.Round))
+            if (glad > 0f) drawArc(ink.copy(alpha = glad), 20f, 140f, true, mouth, wide)
+        }
+        // Letters fall into their squares, and the word is found.
+        News.Scene.LETTERS -> {
+            val side = 34.dp.toPx(); val gap = 7.dp.toPx(); val x0 = w / 2 - 2.5f * side - 2 * gap
+            for (i in 0..4) {
+                val k = part(t, i * 0.1f, i * 0.1f + 0.3f); val won = part(t, 0.62f + i * 0.06f, 0.76f + i * 0.06f); val at = Offset(x0 + i * (side + gap), h / 2 - side / 2); val round = CornerRadius(7.dp.toPx())
+                drawRoundRect(pale, at, Size(side, side), round, Stroke(thin))
+                if (won > 0f) drawRoundRect(ink.copy(alpha = won), at, Size(side, side), round)
+                if (k > 0f) knot(Offset(at.x + side / 2, h / 2 - (1f - k) * h * 0.4f), if (won > 0.5f) ground else ink, if (won > 0.5f) ink else ground, 6.dp.toPx())
+            }
         }
         // It waited as a knot, and now it opens.
         News.Scene.SPARK -> {

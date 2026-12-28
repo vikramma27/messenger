@@ -59,6 +59,7 @@ data class Settings(
     val showStatus: Boolean = true,
     val transcripts: Boolean = false, // show the text of voice messages at once
     val vaultHidden: Boolean = false, // the vault also opens from the app's name
+    val stickerHints: Boolean = true, // a short word such as "ok" in the field: a row of fitting stickers above it
     val gameHints: Boolean = false, // helpers in games, for this person on this phone only
     val shadesKnown: Boolean = false, // the three pictures of a first game of Shades were seen, or put away
     // media
