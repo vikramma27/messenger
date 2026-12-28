@@ -15,6 +15,7 @@ import app.relay.calls.Seat
 import app.relay.calls.Stage
 import app.relay.ui.Acts
 import app.relay.ui.AppTheme
+import app.relay.ui.Day
 import app.relay.ui.LocalActs
 import app.relay.ui.LocalHaptics
 import com.github.takahirom.roborazzi.captureScreenRoboImage
@@ -73,7 +74,7 @@ class ProofsCallTest {
         val off = ground("Speaker"); assertEquals("not lit, like Mute that is off", ground("Mute"), off)
         for ((i, says) in listOf(1 to "Speaker on", 2 to "Bluetooth on", 3 to "Headset on")) {
             rule.runOnUiThread { route.now.value = all[i] }; rule.waitForIdle()
-            val lit = ground(says); assertNotEquals(says, off, lit); assertEquals(says, app.relay.ui.Day.ink.toArgb(), lit)
+            val lit = ground(says); assertNotEquals(says, off, lit); assertEquals(says, Day.ink.toArgb(), lit)
         }
         rule.runOnUiThread { route.now.value = all[0] }; rule.waitForIdle()
         assertEquals("out again when the headset is taken off", off, ground("Speaker"))
