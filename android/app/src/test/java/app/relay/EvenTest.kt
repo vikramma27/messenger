@@ -240,8 +240,8 @@ class EvenTest {
     /** The length of a call stands at the end of its thread, whole on every phone: in the line of words "Outgoing video call · 06:30" once ended in dots. */
     private fun aCallIsReadToItsEnd(name: String) {
         rule.work { val t = e.now() - 7_200_000; e.chats.saveCall(CallRow("a", other.id, me, true, true, t, t + 1_000, t + 391_000, CallEnd.DONE, true)); e.chats.saveCall(CallRow("b", other.id, me, true, true, t - 9_000_000, t - 8_999_000, t - 5_009_000, CallEnd.DONE, true)) }
-        rule.runOnUiThread { rule.activity.nav!!.tab = Spot.CALLS }; rule.see("6 min"); rule.shot("even-calls-$name")
-        // With the largest letters the second call lies below the edge of the screen: the cloth and the hint about locked phones are above it.
+        rule.runOnUiThread { rule.activity.nav!!.tab = Spot.CALLS }; rule.waitUntil(20_000) { runCatching { rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("6 min", substring = true)) }.isSuccess }; rule.shot("even-calls-$name")
+        // With the largest letters the calls lie below the edge of the screen, in the first two hours of a day even the first one (above it stands "Yesterday", not "Today"): the cloth and the hint about locked phones are above them.
         for (t in listOf("6 min", "1 h 6 min")) { rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(t, substring = true)); rule.see(t); assertTrue("$t is read to its end", rule.uncut(t)) }
         assertEquals("nothing is broken by it", emptyList<String>(), rule.stumbles())
     }
