@@ -65,8 +65,7 @@ fun AssistantTab() {
     val lock = a.graph.assistantLock
     val s by a.engine.settings.collectAsStateWithLifecycle()
     val guarded = s.ai && s.aiLock && host != null
-    remember(lock, guarded) { if (guarded) lock.here() }
-    val open by lock.open.collectAsState()
+    val open by remember(lock, guarded) { if (guarded) lock.here(); lock.open }.collectAsState()
     val kept = rememberSaveableStateHolder() // what was begun in the field waits behind the lock
     if (guarded) {
         Private()

@@ -171,7 +171,7 @@ class VolumeTest {
         closed = setOf(voice("v_glass"))
         assertEquals("The sound for groups cannot be made quieter. Choose another one under Sounds.", loud(50))
         assertEquals(100 to 0, e.settings.value.run { messageLoud to loudRound }); assertEquals(voice("v_loom"), one(Notifier.MESSAGES).sound)
-        closed = setOf(voice("v_glass"), voice("v_loom")); assertEquals("There is no room on this phone for a quieter sound.", loud(50))
+        closed = setOf(voice("v_glass"), voice("v_loom")); assertEquals("There is no room on this phone for a quieter sound.", loud(45))
         closed = emptySet(); assertNull(loud(50)); assertEquals(50, e.settings.value.messageLoud)
         // Later, a sound of a game that cannot be read: the voice of the app stands in, as quiet as it should be.
         closed = setOf(voice("turn")); assertNull(loud(40)); assertEquals(voice("v_loom"), Softer.source(one(Notifier.GAMES).sound))
@@ -199,6 +199,7 @@ class VolumeTest {
 
     /** The first channel of the reminders from chats rang as an alarm: at the volume of the alarm clock, and also while the phone was on silent. */
     @Test fun remindersAreNoAlarmClock() {
+        channels(Rings.CHANNEL).forEach { android.deleteNotificationChannel(it.id) } // the app is new here and already has the right one
         android.createNotificationChannel(NotificationChannel(Rings.CHANNEL, "Reminders from chats", NotificationManager.IMPORTANCE_DEFAULT).apply { setSound(System.DEFAULT_NOTIFICATION_URI, AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build()); enableVibration(true) })
         app.graph.notifier.reminds(); val n = one(Rings.CHANNEL)
         assertEquals("nudges.n", n.id); assertEquals(AudioAttributes.USAGE_NOTIFICATION, n.audioAttributes.usage); assertEquals("what the person set stays", NotificationManager.IMPORTANCE_DEFAULT, n.importance)
