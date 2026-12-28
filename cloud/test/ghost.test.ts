@@ -15,7 +15,8 @@ const ways: [string, (t: Table) => void, { clock?: number; bots?: number }?][] =
   ["the phone is away", (t) => { const p = t.people.at(-1)!; t.h.off.add(p); t.rooms.presence(p); t.pass(400_000); t.h.off.delete(p); t.rooms.presence(p); t.pass(60_000); }],
   ["the host lets the table go on after a day", (t) => {
     const [a, b] = t.people as [string, string];
-    t.guess(a, 0);
+    t.pass(10_000); // the count-in
+    assert.ok(t.guess(a, 0));
     if (t.room.game.turn() === 0) t.op(a, "action", { action: { type: "stop" } }); // all at once: whoever still guesses waits for nobody
     t.pass(DAY + 1000);
     assert.equal(t.rooms.get(a, t.id).canPlayFor, true);
@@ -64,7 +65,7 @@ test("whatever people do at any table, in any order: rows carry only their own w
     for (let i = 0; i < 90 && t.room; i++) {
       const who = people[r.intn(n)]!;
       const what = r.intn(20);
-      if (what < 7) { if (t.guess(who, r.intn(900))) seen.own++; }
+      if (what < 7) { if (t.room.seats.some((s: any) => s.account === who && !s.left) && t.guess(who, r.intn(900))) seen.own++; }
       else if (what < 11) t.pass(500 + r.intn(40_000));
       else if (what === 11) t.may(who, "back");
       else if (what === 12) { t.h.off.has(who) ? t.h.off.delete(who) : t.h.off.add(who); t.rooms.presence(who); }
