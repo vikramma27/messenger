@@ -304,7 +304,7 @@ fun StatusPage(who: String, seenFirst: Boolean = false) {
                     tick++
                 } finally { going = false } }
             }
-            if (feel) Feelings(sent?.body, ::react)
+            if (feel) Feelings(sent?.body) { e, on -> react(e, on) }
             val still = Ui.still; var flies by remember { mutableStateOf(false) } // the needle is on its way: so long the key stays
             Row(Modifier.fillMaxWidth().padding(12.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) {
                 Field(words, { words = it.take(2000) }, "", Modifier.weight(1f).onFocusChanged { typing = it.hasFocus }, "Reply to ${person.shown}") // the part waits while an answer is begun
