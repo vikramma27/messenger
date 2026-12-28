@@ -48,6 +48,7 @@ Reviewed 28 December 2026 on branch `replies15`. Paths are under `android/app/sr
 | A habit ends, or moves by an hour | gone, or followed, within one to two weeks | new | `RoundsTest.aHabitThatStoppedIsGoneWithinTwoWeeks`; `RoundsTest.aLunchThatMovesByAnHourIsFollowedWithinAWeek` |
 | Another spelling from now on | it wins after a few times, at once when it was put right by hand | new | `RoundsTest.aNewSpellingWins` |
 | Offered every day and written every day | it is not worn out by being offered | new | `RepliesTest.aHabitIsNotWornOutByBeingOffered` |
+| Something is told that never gets an answer, or now this one and now that | nothing is offered; silence is learned too | new | `HabitsTest.silenceIsLearnedToo` |
 | "Not this one" | never again in this chat | new | `RoundsTest.whatWasRefusedNeverComesBack`; `RepliesTest.notThisOneAndForgetEverything`; `OffersLooksTest.heldLongItNeverComesAgain` |
 | Very many notes, a very long chat | at most five thousand notes; as fast as in a short chat | new | `RepliesTest.theNotesAreBounded`; `RepliesTest.aLongChatIsNoSlowerThanAShortOne`; `RepliesTest.aLongChatIsOpenedAsFast` |
 

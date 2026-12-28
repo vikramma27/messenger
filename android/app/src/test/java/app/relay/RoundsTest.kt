@@ -201,7 +201,7 @@ class RoundsTest {
             for ((a, b) in spans + (31 to 40) + (1 to 60)) { val s = Day(); runs.forEach { r -> r.span(a, b).let { s.offered += it.offered; s.right += it.right; s.written += it.written; s.met += it.met } }
                 out.append("  days %2d to %2d: %s\n".format(a, b, s.says())); if (!places && a to b in spans) curve += 100 * s.met / maxOf(1, s.written); if (a == 1 && b == 60) { last = s
                     File("build/measurements").mkdirs(); assertTrue("$out", s.right * 10 >= s.offered * 7) } }
-            by.forEach { (k, v) -> out.append("    %-15s %s\n".format(k, v.says())) }
+            by.forEach { (k, v) -> out.append("    %-15s %s\n".format(k, if ('/' in k) "written %4d, of these offered at that moment %3d %%".format(v.written, 100 * v.met / maxOf(1, v.written)) else v.says())) }
         }
         File("build/measurements/habits.txt").writeText(out.toString() + "\nOffered and not written:\n" + wrong.take(400).joinToString("\n")); println(out)
         assertEquals("nothing is known on the first day", 0, curve[0]); assertTrue("$curve", curve[1] > curve[0] && curve[2] > curve[1] && curve[4] >= 65 && curve[4] >= curve[2]); assertTrue(last.offered > 0)

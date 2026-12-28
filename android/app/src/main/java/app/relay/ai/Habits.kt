@@ -90,6 +90,13 @@ class Habits(internal val clock: (Long) -> ZoneId = { ZoneId.systemDefault() }, 
             if (lines[i].mine) { i++; continue }
             var end = i; while (end + 1 < lines.size && !lines[end + 1].mine) end++
             val last = lines[end]
+            // What nobody answered before the next was said, half an hour later or more, got no answer: that is learned too.
+            val reply = lines.getOrNull(end + 1)?.quote.orEmpty(); var b = i
+            for (n in i until end) if (lines[n + 1].at - lines[n].at >= RUN) {
+                val l = lines.subList(maxOf(b, n - 2), n + 1); b = n + 1
+                if (l.last().text.isEmpty() || reply.isNotEmpty() && l.any { it.guid == reply }) continue
+                val a = asked(l.map { it.text }.filter { it.isNotEmpty() }); if (a.kind != Kind.PRIVATE) all += Pair(a, l.last().who, l.last().guid, l.last().at, emptyList(), Long.MAX_VALUE)
+            }
             var from = end; while (from > i && end - from < 3 && lines[from - 1].who == last.who && lines[from].at - lines[from - 1].at < RUN) from--
             var to = end; while (to + 1 < lines.size && lines[to + 1].mine && lines[to + 1].at - lines[end + 1].at < ANSWER && to - end < 4) to++
             i = to + 1
@@ -221,6 +228,12 @@ class Habits(internal val clock: (Long) -> ZoneId = { ZoneId.systemDefault() }, 
             val c = all.getOrPut(s.meaning) { Choice(s.meaning) }
             c.worth += min(w, 1.2); total += min(w, 1.2)
             if (c.texts.isEmpty()) { c.texts[dress(s.text, lines, tone, x)] = w; c.uses = uses; c.key = key }
+        }
+
+        // Something was told, nothing asked: only what this person nearly always says to it. Now "nice" and now "aiyo" is no answer one could know.
+        if (now.kind in LOOSE) {
+            val most = all.values.maxOfOrNull { it.worth } ?: 0.0
+            if (most < 0.35 * (total + silent)) all.clear() else all.values.removeAll { it.times < 2 && it.uses.isEmpty() || it.worth < 0.2 * (total + silent) }
         }
 
         // Our own start is a crutch for the first days: with each answer of this person's own to the like of it, it weighs less, and after six it is gone.

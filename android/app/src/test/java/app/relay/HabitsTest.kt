@@ -68,6 +68,15 @@ class HabitsTest {
         assertEquals("velai la iruken", ask(l, 90, 13, "enna panra").first())
     }
 
+    /** What never got an answer gets none offered, also when the other one wrote on later; and what was once answered so and once so is not guessed. */
+    @Test fun silenceIsLearnedToo() {
+        val h = Habits(zone); val l = ArrayList<Line>(); var n = 0L
+        fun add(day: Int, hour: Int, text: String, mine: Boolean = false, minute: Int = 0) { n++; l += Line(n, "g$n", if (mine) "" else "x", mine, at(day, hour, minute), text) }
+        for (d in 0..7) { add(d, 9, "mm seri"); add(d, 11, "saptiya"); add(d, 11, "sapten", true, 2); add(d, 15, "avan bike seat maathitan"); if (d % 2 == 0) add(d, 15, listOf("nice", "aiyo", "oh", "apdiya")[d / 2], true, 3) }
+        fun ask(text: String, hour: Int) = h.suggest(Scene("x", l, listOf(text), "new", "x", at(8, hour))).map { it.text }
+        assertEquals(emptyList<String>(), ask("mm seri", 9)); assertEquals(emptyList<String>(), ask("avan bike seat maathitan", 15)); assertEquals("sapten", ask("saptiya", 11).first())
+    }
+
     /** A start is written the way this person writes here: small letters, no exclamation marks, "da" at the end. */
     @Test fun aStartTakesOnTheTone() {
         val l = (0 until 8).flatMap { talk(it, 13, "padam epdi iruku", "Me: semma da") + talk(it, 18, "match paathiya", "Me: illa da") }
