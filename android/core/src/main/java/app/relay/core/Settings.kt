@@ -81,6 +81,14 @@ data class Settings(
     val atticError: String = "",
     val atticKeep: Int = Keep.ALL, // which photos and files lie there
     val atticFull: Boolean = false, // the person was told that the cloud is nearly full
+    val atticBeside: Boolean = false, // the chats go to the person's Google Drive, too, while the copy lies at another place
+    val atticBesideAsked: Boolean = false, // the person has said whether they want that
+    val atticBesideLast: Long = 0,
+    val atticBesideError: String = "",
+    val atticBefore: String = "", // on a new phone: the place where the copy lay, when the chats came back from another one
+    val atticSeen: Long = 0, // when the person last signed in at a place that closes accounts nobody signs in to
+    val atticNudged: Long = 0, // when they were last reminded of that
+    val atticOffered: Boolean = false, // whoever has a copy in Google Drive was told of the larger place
     // room on this phone, see Space
     val clearAfter: Int = 0, // days after which videos and files leave this phone, once they lie whole in the person's own cloud; 0: never
     val clearPhotos: Boolean = false, // photos, too

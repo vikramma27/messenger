@@ -8,12 +8,14 @@ import kotlinx.serialization.Serializable
 import java.io.File
 import java.io.IOException
 
-/** How this phone gets into a cloud that is not Google's. [place]: what the person calls it. [word]: the password for apps they typed. */
+/** How this phone gets into a cloud that is not Google's. [place]: what the person calls it. [word]: the password they typed. */
 @Serializable
 data class Way(val place: String, val address: String, val user: String, val word: String) {
     /** Never the name or the password: this can end up in a report about a fault. */
     override fun toString() = "way to $place"
     companion object {
+        /** Known by [Blomp]: the address is always the same, [word] is the password of the account itself. */
+        const val BLOMP = "Blomp"
         const val KOOFR = "Koofr"
         const val INFINI = "InfiniCLOUD"
         /** Any other address; the app says "your cloud". */

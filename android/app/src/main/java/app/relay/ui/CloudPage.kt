@@ -117,7 +117,7 @@ internal fun CloudCard(s: Settings, enabled: Boolean, onPlace: () -> Unit, onCod
             if (!told && attics.moves) onlyThere(a)?.let { only = it; leaves = "place"; return@launch }
             when (val f = e.attic.look(attics.goal)) {
                 // Only allowed again, or another account of the same person: the code stays as it is.
-                Attic.Found.MINE -> if (e.attic.known()) { attics.turn(e); e.attic.goOn(attics.goal); attics.settle(); attics.owner(e); copy(a) } else onCode()
+                Attic.Found.MINE -> if (e.attic.known()) { attics.turn(e); e.attic.goOn(attics.goal); attics.settle(e); attics.owner(e); copy(a) } else onCode()
                 Attic.Found.NOTHING -> onCode()
                 else -> { met = attics.goal.place; other = f }
             }
@@ -307,7 +307,7 @@ internal fun CloudCode(onClose: () -> Unit, onDone: () -> Unit) {
         if (x != f) { wrong("That was a different code. Go back to choose a new one."); return@PinPad }
         busy = true
         a.graph.scope.launch {
-            try { a.graph.attics.turn(a.engine); a.engine.attic.begin(a.graph.attics.goal, x); a.graph.attics.settle(); a.graph.attics.owner(a.engine); onDone(); copy(a) }
+            try { a.graph.attics.turn(a.engine); a.engine.attic.begin(a.graph.attics.goal, x); a.graph.attics.settle(a.engine); a.graph.attics.owner(a.engine); onDone(); copy(a) }
             catch (y: CancellationException) { throw y } catch (y: Exception) { wrong(explain(y)) } finally { busy = false }
         }
     }

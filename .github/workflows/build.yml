@@ -14,13 +14,14 @@ on:
       size: { description: "For play: screen as WIDTHxHEIGHT/DENSITY", default: "720x1560/300" }
       dark: { description: "For play: at night", type: boolean, default: false }
       android: { description: "For play: which Android the phone has, as its number (26 is Android 8, the oldest this app runs on)", default: "36" }
+      blomp: { description: "Only the live check of the copy at Blomp, with the account in the secrets BLOMP_EMAIL and BLOMP_PASSWORD. It says which steps passed, and nothing about the account", type: boolean, default: false }
       repro: { description: "Only build the app twice and compare (with: metadata writes the dependency checksums)", default: "" }
 permissions: { contents: read }
-concurrency: { group: "${{ github.workflow }}-${{ github.ref }}-${{ inputs.server }}-${{ inputs.quick }}-${{ inputs.check != '' }}-${{ inputs.play }}-${{ inputs.size }}-${{ inputs.dark }}-${{ inputs.android }}-${{ inputs.repro }}", cancel-in-progress: true }
+concurrency: { group: "${{ github.workflow }}-${{ github.ref }}-${{ inputs.server }}-${{ inputs.quick }}-${{ inputs.check != '' }}-${{ inputs.play }}-${{ inputs.size }}-${{ inputs.dark }}-${{ inputs.android }}-${{ inputs.repro }}-${{ inputs.blomp }}", cancel-in-progress: true }
 
 jobs:
   service:
-    if: ${{ !inputs.server && !inputs.quick && !inputs.check && !inputs.play && !inputs.repro }} # a test build brings only the app
+    if: ${{ !inputs.server && !inputs.quick && !inputs.check && !inputs.play && !inputs.repro && !inputs.blomp }} # a test build brings only the app
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults: { run: { working-directory: cloud } }
@@ -37,7 +38,7 @@ jobs:
         run: npm run dry-run
 
   signal: # do the two files of the wake-up signal fit together, and does Google take the key? Nobody is woken, nothing of them is shown
-    if: ${{ !inputs.server && !inputs.quick && !inputs.check && !inputs.play && !inputs.repro }}
+    if: ${{ !inputs.server && !inputs.quick && !inputs.check && !inputs.play && !inputs.repro && !inputs.blomp }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -50,7 +51,7 @@ jobs:
         run: node wake-check.mjs
 
   tests:
-    if: ${{ !inputs.server && !inputs.quick && !inputs.check && !inputs.play && !inputs.repro }} # a test build brings only the app
+    if: ${{ !inputs.server && !inputs.quick && !inputs.check && !inputs.play && !inputs.repro && !inputs.blomp }} # a test build brings only the app
     strategy:
       fail-fast: false
       matrix:
@@ -90,7 +91,7 @@ jobs:
         with: { name: "evidence-${{ matrix.part }}-${{ matrix.n }}", path: "android/${{ matrix.part }}/build/reports/tests\nandroid/${{ matrix.part }}/build/shots\nandroid/${{ matrix.part }}/build/measurements\nandroid/core/schemas", retention-days: 14 }
 
   check:
-    if: ${{ inputs.check && !inputs.repro }}
+    if: ${{ inputs.check && !inputs.repro && !inputs.blomp }}
     name: Only what was asked for
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -121,7 +122,7 @@ jobs:
         with: { name: evidence-check, path: "android/*/build/reports/tests\nandroid/*/build/shots\nandroid/*/build/measurements\nandroid/app/gradle.lockfile", retention-days: 5 }
 
   android:
-    if: ${{ !inputs.check && !inputs.play && !inputs.repro }}
+    if: ${{ !inputs.check && !inputs.play && !inputs.repro && !inputs.blomp }}
     name: App
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -194,7 +195,7 @@ jobs:
         with: { name: app-second, path: "second/*.apk", if-no-files-found: error, retention-days: 14 }
 
   lint:
-    if: ${{ !inputs.check && !inputs.play && !inputs.repro }}
+    if: ${{ !inputs.check && !inputs.play && !inputs.repro && !inputs.blomp }}
     name: Lint
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -219,7 +220,7 @@ jobs:
         with: { name: evidence-lint, path: "android/app/build/reports/lint-*", retention-days: 14 }
 
   parts:
-    if: ${{ !inputs.server && !inputs.check && !inputs.play && !inputs.repro }}
+    if: ${{ !inputs.server && !inputs.check && !inputs.play && !inputs.repro && !inputs.blomp }}
     name: Android takes every part of the packed app
     needs: android
     permissions: { contents: read, actions: read }
@@ -243,12 +244,12 @@ jobs:
         run: python3 run.py
 
   repro:
-    if: ${{ inputs.repro }}
+    if: ${{ inputs.repro && !inputs.blomp }}
     uses: ./.github/workflows/repro.yml
     with: { metadata: "${{ inputs.repro == 'metadata' }}" }
 
   play:
-    if: ${{ inputs.play }}
+    if: ${{ inputs.play && !inputs.blomp }}
     name: Play on an emulator
     permissions: { contents: read, actions: read }
     runs-on: ubuntu-latest
@@ -302,8 +303,32 @@ jobs:
         if: always()
         with: { name: pictures, path: pictures, retention-days: 7 }
 
+  blomp:
+    # By hand only, on a branch of this repository: never for a pull request, never in a fork. The two secrets are there for one step, which uploads nothing.
+    if: ${{ inputs.blomp && github.event_name == 'workflow_dispatch' && !github.event.repository.fork }}
+    name: The copy at Blomp, for real
+    permissions: { contents: read }
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with: { distribution: temurin, java-version: 21 }
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with: { packages: "platforms;android-37.1 build-tools;36.1.0 ndk;29.0.14206865" }
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+        with: { cache-read-only: true }
+      - name: Everything is built before the account is there
+        working-directory: android
+        run: ./gradlew :app:testDebugUnitTest --tests app.relay.LiveBlompTest && ./gradlew --stop
+      - name: The live check
+        working-directory: android
+        env: { BLOMP_EMAIL: "${{ secrets.BLOMP_EMAIL }}", BLOMP_PASSWORD: "${{ secrets.BLOMP_PASSWORD }}", BLOMP_SAYS: "${{ runner.temp }}/blomp-says" }
+        run: python3 ../scripts/blomp_live.py
+
   weaknesses:
-    if: ${{ !inputs.server && !inputs.quick && !inputs.check && !inputs.play && !inputs.repro }} # a test build brings only the app
+    if: ${{ !inputs.server && !inputs.quick && !inputs.check && !inputs.play && !inputs.repro && !inputs.blomp }} # a test build brings only the app
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

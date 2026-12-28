@@ -15,8 +15,10 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import app.relay.R
 import app.relay.core.Diary
+import app.relay.core.Attic
 import app.relay.core.Engine
 import app.relay.core.Secrets
+import app.relay.core.Settings
 import app.relay.core.Shelf
 import app.relay.core.ShelfTrouble
 import app.relay.core.Space
@@ -57,10 +59,11 @@ object NoGrant : Grant {
     override suspend fun giveBack(mail: String) = Unit
 }
 
-/** When the copy in the person's cloud is brought up to date, and the way there: their Google Drive, or a place that speaks WebDAV. */
+/** When the copy in the person's cloud is brought up to date, and the way there: Blomp, their Google Drive, or a place that speaks WebDAV. */
 class Attics(
     private val app: Context, val grant: Grant, secrets: Secrets,
     private val to: (suspend (String?) -> String) -> Shelf = { Drive(File(app.noBackupFilesDir, "drive"), app.getString(R.string.app_name), token = it) },
+    private val blomp: (Way, File) -> Blomp = { w, seen -> Blomp(seen, w.user, w.word, app.getString(R.string.app_name)) },
     private val dav: (Way, File) -> Dav = { w, seen -> Dav(seen, w.address, w.user, w.word, app.getString(R.string.app_name), w.place) },
 ) {
     private val ways = Ways(File(app.noBackupFilesDir, "cloud.way"), secrets)
@@ -76,10 +79,10 @@ class Attics(
     }
 
     // One for each way, so that what it has read back there is known everywhere.
-    private val opened = HashMap<Way, Dav>()
+    private val opened = HashMap<Way, PieceShelf>()
     private val memory = File(app.noBackupFilesDir, "dav")
     private fun seen(w: Way) = File(memory, MessageDigest.getInstance("SHA-256").digest("${w.address}\n${w.user}".toByteArray()).take(12).joinToString("") { "%02x".format(it) })
-    private fun open(w: Way): Dav = synchronized(opened) { opened.getOrPut(w) { memory.mkdirs(); dav(w, seen(w)) } }
+    private fun open(w: Way): PieceShelf = synchronized(opened) { opened.getOrPut(w) { memory.mkdirs(); if (w.place == Way.BLOMP) blomp(w, seen(w)) else dav(w, seen(w)) } }
 
     /** A place the person is about to choose. Nothing is kept of it before the copy has begun there. */
     class Next internal constructor(val shelf: Shelf, internal val way: Way?)
@@ -103,11 +106,44 @@ class Attics(
     suspend fun trial(w: Way): Shelf.Room? = open(w).trial(app.cacheDir)
 
     /** The copy has begun at the place the person chose: from now on this phone gets in there by itself. How it got in at the place of before is forgotten. */
-    fun settle() {
+    suspend fun settle(e: Engine) {
         val n = next ?: return
         if (n.way != null) ways.keep(n.way) else ways.forget()
         tidy(n.way)
         next = null
+        if (n.way?.place == Way.BLOMP) seen(e)
+    }
+
+    /** The person has signed in at Blomp, or says so: the next reminder comes in ten months. */
+    suspend fun seen(e: Engine) = e.save { it.copy(atticSeen = System.currentTimeMillis(), atticNudged = 0) }
+
+    // ---- the chats in the Google Drive, too
+
+    /** Whether the person can keep the chats at two places: the copy lies at Blomp, and this phone has Google. */
+    fun second(s: Settings) = s.attic && s.atticPlace == Way.BLOMP && grant.possible
+
+    /** From now on the chats go to Google as well; the person allowed it. What another phone or account keeps there is not touched unless [take]: then it is said here, and nothing has changed. */
+    suspend fun beside(e: Engine, take: Boolean = false): Attic.Found? {
+        val there = e.attic.look(google)
+        if (!take && (there == Attic.Found.OTHER_PHONE || there == Attic.Found.OTHER_ACCOUNT)) return there
+        e.save { it.copy(atticBeside = true, atticBesideAsked = true, atticBesideError = "") }
+        twice(e, take)
+        return null
+    }
+
+    /** Google allowed this app its folder before: then the person is not asked again. True: it is arranged. */
+    suspend fun besideAtOnce(e: Engine): Boolean = try { grant.ask() is Grant.Answer.Pass && beside(e) == null } catch (_: IOException) { false }
+
+    /** The chats at the second place. Whatever happens there is kept in the settings, and the first place never hears of it. */
+    private suspend fun twice(e: Engine, take: Boolean = false) { try { e.attic.saveBeside(google, take) } catch (x: IOException) { Diary.note(Diary.Kind.BACKUP_FAILED, x) } }
+
+    /** Takes the chats away there and gives Google its permission back. */
+    suspend fun endBeside(e: Engine) {
+        val s = e.settings.value
+        if (!s.atticBeside || s.atticPlace.isEmpty()) return
+        e.attic.endBeside(google)
+        val mail = try { (google as? Drive)?.owner()?.mail } catch (_: IOException) { null }
+        if (!mail.isNullOrEmpty()) try { grant.giveBack(mail) } catch (_: IOException) { /* it opens an empty folder */ }
     }
     private fun tidy(but: Way?) { memory.listFiles().orEmpty().forEach { if (but == null || it != seen(but)) it.delete() }; synchronized(opened) { opened.keys.retainAll { it == but } } }
 
@@ -125,7 +161,7 @@ class Attics(
         if (e.settings.value.atticPlace.isEmpty()) return
         ways.forget(); tidy(null)
         e.attic.forget()
-        e.save { it.copy(atticPlace = "", atticMail = "") }
+        e.save { it.copy(atticPlace = "", atticMail = "", atticBeside = false, atticBesideAsked = false, atticBesideLast = 0, atticBesideError = "") }
     }
 
     private suspend fun pass(old: String?): String {
@@ -138,6 +174,7 @@ class Attics(
 
     /** The copy the person asks for on the page. It goes on when they leave the page; true: everything lies there. */
     suspend fun now(e: Engine): Boolean {
+        twice(e) // first, for it is small, and photos can take their time
         val all = e.attic.save(shelf) { free(e) }
         if (!all) more(app, e.settings.value.atticMobile, ExistingWorkPolicy.REPLACE) // the person has just said anew over which network it may go
         clear(e); full(e)
@@ -159,7 +196,7 @@ class Attics(
     suspend fun owner(e: Engine): Drive.Owner? = try {
         when (val s = shelf) {
             is Drive -> s.owner()
-            is Dav -> s.room().let { r -> Drive.Owner(s.user, r?.used ?: 0, r?.all?.let { (it - r.used).coerceAtLeast(0) }) }
+            is PieceShelf -> s.room().let { r -> Drive.Owner(s.user, r?.used ?: 0, r?.all?.let { (it - r.used).coerceAtLeast(0) }) }
             else -> null
         }?.also { o -> if (o.mail != e.settings.value.atticMail) e.save { it.copy(atticMail = o.mail) } }
     } catch (_: IOException) { null }
@@ -192,9 +229,12 @@ class Attics(
         override suspend fun doWork(): Result {
             val g = applicationContext.graph
             val e = g.ready()
-            if (e.me.value == null || !e.settings.value.attic || !e.attic.due()) return Result.success()
+            if (e.me.value == null || !e.settings.value.attic) return Result.success()
+            Backups.closing(applicationContext, e)
             val s = e.settings.value
-            if (costs(applicationContext) && !s.atticMobile && !Backups.older(s.atticLast, System.currentTimeMillis(), SPARE)) return Result.success()
+            fun may(last: Long) = !costs(applicationContext) || s.atticMobile || Backups.older(last, System.currentTimeMillis(), SPARE)
+            if (e.attic.besideDue() && may(s.atticBesideLast)) g.attics.twice(e) // for itself: trouble at one place never stops the other
+            if (!e.attic.due() || !may(s.atticLast)) return Result.success()
             val end = System.nanoTime() + TURN * 1_000_000
             return try {
                 if (!e.attic.save(g.attics.shelf) { System.nanoTime() < end && g.attics.free(e) }) more(applicationContext, e.settings.value.atticMobile, if (MORE in tags) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.KEEP)

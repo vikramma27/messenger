@@ -48,7 +48,7 @@ interface Shelf {
 }
 
 /** Why the person's own cloud ([place], see [Shelf.place]) did not take or give something. No connection is an ordinary [IOException]. */
-class ShelfTrouble(val why: Why, detail: String = "", val place: String = "") : IOException("shelf ${why.name.lowercase()} $detail".trim()) {
+class ShelfTrouble(val why: Why, val detail: String = "", val place: String = "") : IOException("shelf ${why.name.lowercase()} $detail".trim()) {
     /** ASK: the person has to allow it again. FULL: no room there. BUSY: later. GONE: this file is not there. ODD: it answers, but not like such a place. */
     enum class Why { ASK, FULL, BUSY, GONE, ODD }
 }
@@ -63,6 +63,9 @@ class ShelfTrouble(val why: Why, detail: String = "", val place: String = "") : 
  * What opens it is a code of six digits, which nobody could keep secret from a computer that may try them all. So the key is locked
  * with the code AND a random half that only the service holds. The service gives it out for the right code, and after ten wrong ones
  * never again. The cloud alone misses the half; the service alone misses the copy. The recovery key opens it without either.
+ *
+ * The chats and the card can lie at a second place as well ([saveBeside]), for a first one that may lose files or close its doors. The same
+ * code opens both. Photos and files are at the first place only.
  *
  * One phone writes. Another phone of the person can take it over; the first one notices and stops.
  *
@@ -86,7 +89,9 @@ class Attic(private val e: Engine) {
         /** Name and fingerprint of the last copy of the chats: without it the keys of the files would be lost with the phone. */
         val chats: String = "", val print: String = "",
         /** [listed]: since this version it is written down what this phone put there, see [HAS]. [lost]: files that lay only there and are gone. */
-        val listed: Boolean = false, val lost: Int = 0, val used: Long = 0, val room: Long = -1)
+        val listed: Boolean = false, val lost: Int = 0, val used: Long = 0, val room: Long = -1,
+        /** The newest message that lies at the second place, too. */
+        val beside: Long = 0)
 
     /** What lies in the cloud, found by its name or, when another phone of the person put it there, by its fingerprint. */
     internal class Lying(all: List<Shelf.Item>) {
@@ -130,7 +135,7 @@ class Attic(private val e: Engine) {
     /** What is there already, before the person decides. */
     suspend fun look(s: Shelf): Found = when (val c = card(s, s.list())) {
         null -> Found.NOTHING
-        else -> { val me = e.me.value; if (me == null || c.who != who(me)) Found.OTHER_ACCOUNT else if (c.device != me.device) Found.OTHER_PHONE else Found.MINE }
+        else -> { val me = e.me.value; if (me == null || c.who != who(me)) Found.OTHER_ACCOUNT else if (c.device != me.device && c.half != state()?.card?.half) Found.OTHER_PHONE else Found.MINE } // the same half: this phone came out of that very copy
     }
 
     /** Switches the copy on, or gives it a new code. What another phone or account kept there is replaced: the app has asked. */
@@ -147,22 +152,26 @@ class Attic(private val e: Engine) {
         write(s, card, all)
         val old = state()
         keep(State(old?.names ?: randomBytes(32).b64(), lock.b64(), card, mark(key), listed = old == null || old.listed))
+        val beside = beside(e.settings.value)
         if (s.place != e.settings.value.atticPlace) e.tx { dropKvStarting(HAS) } // it says what lies at the place of before
         // Another phone of the person kept the copy until now. Some of what lies there may be nowhere else any more: this phone takes none of it away.
         if (before == null || before.who == card.who && before.device != me.device) found(all)
         // The copy of somebody else could never be opened again with this code: it only takes room.
         if (before != null && before.who != card.who) all.filter { it.name.startsWith(CHATS) || it.name.startsWith(FILE) }.forEach { s.drop(it.id) }
         there = null
-        e.save { it.copy(attic = true, atticError = "", atticPlace = s.place) }
-        e.attempt { e.net().dropHalves(but = id) } // only now: before this moment the old code still had to open the old card
+        e.save { it.copy(attic = true, atticError = "", atticPlace = s.place, atticBefore = "") }
+        if (!beside) e.attempt { e.net().dropHalves(but = id) } // only now: before this moment the old code still had to open the old card. At the second place it does so until [saveBeside] has been there
     }
 
     /** The copy of this phone lies there already, and the code is known: it goes on there, after the person allowed it again or came back to a place of before. */
     suspend fun goOn(s: Shelf): Unit = one.withLock {
         check(known()) { "no copy" }
-        if (s.place != e.settings.value.atticPlace || e.tx { kvStarting(HAS) }.isEmpty()) { val all = s.list(); e.tx { dropKvStarting(HAS) }; found(all) }
+        val all = s.list(); val st = state()
+        if (s.place != e.settings.value.atticPlace || e.tx { kvStarting(HAS) }.isEmpty()) { e.tx { dropKvStarting(HAS) }; found(all) }
+        // This phone came back from the other place, and the card here still names the old phone.
+        if (st != null) card(s, all)?.let { if (it.half == st.card.half && it.device != st.card.device) write(s, st.card, all) }
         missed()
-        e.save { it.copy(attic = true, atticError = "", atticPlace = s.place) }
+        e.save { it.copy(attic = true, atticError = "", atticPlace = s.place, atticBefore = "") }
     }
 
     /** This phone has no way to the place any more, and nothing lies only there: what it knew of it is forgotten. The names and the code stay, for whoever comes back. */
@@ -181,17 +190,64 @@ class Attic(private val e: Engine) {
             e.save { it.copy(atticError = if (dead) CODE else "") }
             done
         } catch (x: CancellationException) { throw x } catch (x: Exception) {
-            val why = when {
-                x is ShelfTrouble && x.why == ShelfTrouble.Why.ASK -> ASK
-                x is ShelfTrouble && x.why == ShelfTrouble.Why.FULL -> FULL
-                x is Elsewhere -> MOVED
-                Trouble.of(x) == Trouble.FULL -> PHONE_FULL
-                else -> OTHER
-            }
+            val why = why(x)
             // Another phone keeps the copy now: this one stops for good and does not disturb it.
             e.save { it.copy(atticError = why, attic = it.attic && why != MOVED) }
             throw x
         } finally { now.value = null }
+    }
+
+    private fun why(x: Exception) = when {
+        x is ShelfTrouble && x.why == ShelfTrouble.Why.ASK -> ASK
+        x is ShelfTrouble && x.why == ShelfTrouble.Why.FULL -> FULL
+        x is Elsewhere -> MOVED
+        Trouble.of(x) == Trouble.FULL -> PHONE_FULL
+        else -> OTHER
+    }
+
+    // ---- the chats at a second place
+
+    private fun beside(s: Settings) = s.attic && s.atticBeside && s.atticPlace.isNotEmpty()
+
+    /** Whether the second place has not got the newest of the chats. */
+    suspend fun besideDue(): Boolean {
+        val st = state() ?: return false
+        val s = e.settings.value
+        return beside(s) && (s.atticBesideError.isNotEmpty() || e.tx { newest() } != st.beside || System.currentTimeMillis() - s.atticBesideLast > Engine.DAY)
+    }
+
+    /**
+     * The card and the chats, laid down at [s] as well; nothing else there is touched. It asks nothing of the first place, and what goes wrong
+     * here is written down for itself. [take]: the person wants it although another phone or account of theirs keeps a copy there.
+     */
+    suspend fun saveBeside(s: Shelf, take: Boolean = false): Unit = one.withLock {
+        val set = e.settings.value
+        if (!beside(set) || e.signedOut.value > 0 || s.place == set.atticPlace) return
+        try {
+            val me = e.need()
+            val key = e.account.recoveryKey() ?: throw IOException("no key")
+            val was = state() ?: return
+            val st = sealed(was, key); if (st != was) keep(st)
+            val all = s.list(); val there = card(s, all)
+            val ours = there == null || there.half == st.card.half || there.who == who(me) && there.device == me.device
+            if (!ours && !take) throw Elsewhere()
+            if (there != st.card) write(s, st.card, all)
+            if (there != null && there.who != who(me)) all.filter { it.name.startsWith(CHATS) || it.name.startsWith(FILE) }.forEach { s.drop(it.id) } // of somebody else, whose card is gone: nothing opens it any more
+            val last = lay(s, key, all).last
+            state()?.let { keep(it.copy(beside = last)) }
+            e.save { it.copy(atticBesideError = "", atticBesideLast = System.currentTimeMillis()) }
+            if (there != null && there.half != st.card.half) e.attempt { e.net().dropHalves(but = st.card.half) } // see [begin]
+        } catch (x: CancellationException) { throw x } catch (x: Exception) {
+            val why = why(x)
+            e.save { it.copy(atticBesideError = why, atticBeside = it.atticBeside && why != MOVED) }
+            throw x as? IOException ?: IOException(x)
+        }
+    }
+
+    /** Takes away what this account has at the second place, the chats first and the card last. */
+    suspend fun endBeside(s: Shelf): Unit = one.withLock {
+        val all = s.list(); val there = card(s, all)
+        if (there == null || there.who == who(e.need())) ours(all).forEach { s.drop(it.id) }
     }
 
     /** What lies there already counts as put there by somebody else. */
@@ -213,8 +269,7 @@ class Attic(private val e: Engine) {
         val card = card(s, all)
         if (card != null && (card.who != who(me) || card.device != me.device)) throw Elsewhere()
         val key = e.account.recoveryKey() ?: throw IOException("no key")
-        // A new recovery key was made, or somebody removed the card at Google.
-        if (st.sealed != mark(key)) st = st.copy(sealed = mark(key), card = st.card.copy(seal = seal(st.lock.unb64(), key, st.card.who)))
+        st = sealed(st, key)
         if (card != st.card) write(s, st.card, all)
         e.attempt { st = st.copy(tries = e.net().halfLeft(st.card.half) ?: 0) }
         keep(st)
@@ -257,18 +312,28 @@ class Attic(private val e: Engine) {
     /** The chats, checked when they have arrived. The last [KEPT] copies stay. */
     private suspend fun chats(s: Shelf, was: State, key: String, all: List<Shelf.Item>): State {
         now.value = Now(0, 0, false)
+        val up = lay(s, key, all) { done, size -> now.value = Now(done, size, false) }
+        val st = was.copy(last = up.last, whole = false, chats = up.name, print = up.print).also { keep(it) }
+        e.save { it.copy(atticLast = System.currentTimeMillis()) }
+        return st
+    }
+
+    /** The card with the present recovery key in it. */
+    private fun sealed(st: State, key: String) = if (st.sealed == mark(key)) st else st.copy(sealed = mark(key), card = st.card.copy(seal = seal(st.lock.unb64(), key, st.card.who)))
+
+    /** The chats as they lie there now. [last]: the number of the newest message in them. */
+    private class Laid(val name: String, val print: String, val last: Long)
+
+    private suspend fun lay(s: Shelf, key: String, all: List<Shelf.Item>, going: (Long, Long) -> Unit = { _, _ -> }): Laid {
         val last = e.tx { newest() }
         val aside = File.createTempFile(Archive.ASIDE, ".tmp", e.files.dir.parentFile)
         try {
             withContext(Dispatchers.IO) { aside.outputStream().use { Archive(e).write(it, key.encodeToByteArray(), media = false) } }
             val mark = withContext(Dispatchers.IO) { print(aside) }
-            val up = s.put(CHATS + "%013d".format(e.now()), aside) { now.value = Now(it, aside.length(), false) }
+            val up = s.put(CHATS + "%013d".format(e.now()), aside) { going(it, aside.length()) }
             if (up.size != aside.length() || up.print.isNotEmpty() && up.print != mark) { s.drop(up.id); throw IOException("the copy of the chats did not arrive whole") }
-            val at = System.currentTimeMillis()
-            val st = was.copy(last = last, whole = false, chats = up.name, print = mark).also { keep(it) }
-            e.save { it.copy(atticLast = at) }
             all.filter { it.name.startsWith(CHATS) }.sortedByDescending { it.name }.drop(KEPT - 1).forEach { s.drop(it.id) }
-            return st
+            return Laid(up.name, mark, last)
         } finally { aside.delete() }
     }
 
@@ -335,8 +400,7 @@ class Attic(private val e: Engine) {
             val to = s ?: throw ShelfTrouble(ShelfTrouble.Why.ASK)
             if (!lost) onlyThere().let { if (it.isNotEmpty()) throw OnlyThere(it.size, it.sumOf { f -> f.size }) }
             val all = to.list()
-            // The chats go first and the card last: whatever breaks here, what is left can still be found and taken away.
-            all.sortedBy { if (it.name.startsWith(CHATS)) 0 else if (it.name.startsWith(FILE)) 1 else 2 }.forEach { to.drop(it.id) }
+            ours(all).forEach { to.drop(it.id) }
             e.attempt { e.net().dropHalves() }
             e.tx { dropKv(KEY); dropKvStarting(HAS) }
             e.save { it.copy(atticMail = "") }
@@ -344,6 +408,9 @@ class Attic(private val e: Engine) {
         there = null
         e.save { it.copy(attic = false, atticError = "", atticLast = if (erase) 0 else it.atticLast) }
     }
+
+    /** The chats go first and the card last: whatever breaks here, what is left can still be found and taken away. */
+    private fun ours(all: List<Shelf.Item>) = all.sortedBy { if (it.name.startsWith(CHATS)) 0 else if (it.name.startsWith(FILE)) 1 else 2 }
 
     // ---- the way back
 
@@ -387,8 +454,10 @@ class Attic(private val e: Engine) {
                     if (me.device > 0 && st != null) {
                         val card = (c ?: st.card).copy(who = who(me), device = me.device)
                         keep(st.copy(card = card, listed = true))
+                        val other = e.settings.value.atticBefore.let { it.isNotEmpty() && it != s.place }
+                        if (other) e.tx { dropKvStarting(HAS) } // it says what lies at the place of before, and that is not this one
                         found(all) // the old phone may still be in use, and rely on what lies there
-                        e.save { it.copy(attic = true, atticPlace = s.place, atticMedia = it.atticMedia, atticLast = i.name.removePrefix(CHATS).toLongOrNull() ?: 0, atticError = "") }
+                        e.save { it.copy(attic = true, atticPlace = s.place, atticBefore = if (other) it.atticBefore else "", atticMedia = it.atticMedia, atticLast = i.name.removePrefix(CHATS).toLongOrNull() ?: 0, atticError = "") }
                         e.attempt { write(s, card, all) }
                     }
                     return me

@@ -229,7 +229,7 @@ open class Graph(val app: Application) {
         }
         scope.launch { combine(e.me, e.settings) { me, s -> me != null && s.attic }.distinctUntilChanged().collect { Attics.plan(app, it) } }
         Copies.start(app, e, scope)
-        scope.launch { runCatching { if (e.me.value != null) Backups.warn(app, e) } } // the daily job may not have run for days
+        scope.launch { runCatching { if (e.me.value != null) { Backups.warn(app, e); Backups.closing(app, e) } } } // the daily job may not have run for days
         // Android drops an app's alarms when it is stopped by force, and a backup or a linked phone brings reminders that never had one here.
         scope.launch { e.me.map { it != null }.distinctUntilChanged().collect { if (it) Timers.plan(app, e) } }
         // For itself, not through "lately" above: who comes back within the moment for which the line stays open changes nothing there.

@@ -246,7 +246,7 @@ fun Onboarding(graph: Graph, link: String?, onLinkTaken: () -> Unit) {
             if (cloud == "key") {
                 busy = true; problem = null
                 scope.launch {
-                    try { whole { e.attic.openWithKey(attics.goal, key); attics.settle() }; station = -1; chapter = Chapter.REACH }
+                    try { whole { e.attic.openWithKey(attics.goal, key); attics.settle(e) }; station = -1; chapter = Chapter.REACH }
                     catch (x: CancellationException) { throw x } catch (x: Exception) { problem = whyNot(x, attics.goal.place) } finally { busy = false }
                 }
             } else if (f != null) {
@@ -278,7 +278,7 @@ fun Onboarding(graph: Graph, link: String?, onLinkTaken: () -> Unit) {
     )
     if (chapter == Chapter.RESTORE && cloud == "place") PlacePage(attics, null, false, null, { cloud = "" }) { cloud = ""; look() }
     else if (chapter == Chapter.RESTORE && cloud == "code") CloudBack(e.attic, attics.goal.place, { cloud = ""; attics.chooseNothing() }, { problem = null; key = ""; cloud = "key" }) { x ->
-        whole { e.attic.open(attics.goal, graph.home, x); attics.settle() }; station = -1; chapter = Chapter.REACH
+        whole { e.attic.open(attics.goal, graph.home, x); attics.settle(e) }; station = -1; chapter = Chapter.REACH
     } else OnboardingView(story, turns, sound)
     others?.let { way ->
         Ask("The chats of another account are here", "This phone was signed out of the account they belong to. To keep them, go back and link this phone to that account again. To use another account here, they have to be erased first.", "Erase them", onNo = { others = null }) {
