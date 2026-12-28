@@ -290,7 +290,7 @@ def limit():
     finally: alone_again()
 def hurried(A, B, front, shot):
     """[front] brings the one or the other before the hand: one of two apps on this phone, or one of two phones (two.py)."""
-    front(A); see('Word 1: ', 20); typed = {}; there = {}; out = []; turns = 0; begun = {A: '', B: ''}; rested = False; end = time.time() + 2400; last = 0; before_me = None
+    front(A); see('Word 1: ', 20); typed = {}; there = {}; out = []; turns = 0; begun = {A: (0, ''), B: (0, '')}; rested = False; end = time.time() + 1700; before_me = None
     def read(p):
         front(p); loom, c, w = look()
         for i, r in enumerate(rows(loom)): there[hand(loom), i] = r[0]
@@ -323,8 +323,8 @@ def hurried(A, B, front, shot):
         if p == B: loom, c, w = read(p)
         got = choose(p, turns, (loom, c, w)) if turn(loom) == 'You' else None
         if not got: time.sleep(.5); continue
-        if begun[p]: assert typing(loom) == begun[p] or hand(loom) != last, f'the letters that were begun are gone: {begun[p]} {loom}'
-        turns += 1; begun[p] = ''; last = hand(loom); before_me = p
+        if begun[p][0] == hand(loom): assert typing(loom) == begun[p][1], f'the letters that were begun are gone: {begun[p]} {loom}'; print('the begun letters waited:', begun[p][1], flush=True)
+        turns += 1; begun[p] = 0, ''; before_me = p
         if not rested and turns == 3: # nobody plays: two turns of each, then the table rests
             t = time.time(); before = rows(loom)
             while time.time() - t < 200 and 'The table rests' not in look()[2]: time.sleep(2)
@@ -332,7 +332,7 @@ def hurried(A, B, front, shot):
             touch(find('The table rests')[3]); time.sleep(2); rested = True; loom = look()[0]; assert 'The table rests' not in look()[2]; assert rows(loom) == before, loom; back(o); before_me = None; continue
         if turns % 5 == 0: # some letters, and then nothing
             hit(p, loom, got[1][:2], False); time.sleep(1); loom = look()[0]
-            if turn(loom) == 'You' and typing(loom): begun[p] = typing(loom); passes(p, o, begun[p])
+            if turn(loom) == 'You' and typing(loom): begun[p] = hand(loom), typing(loom); passes(p, o, typing(loom))
             continue
         typed[got[1]] = p; hit(p, loom, got[1]); time.sleep(2.5); loom = read(p)[0]
         if turn(loom) == 'You' and typing(loom) == got[1]: print('touch not delivered: Send the guess', flush=True); at(where[p]['Send the guess']); time.sleep(2)
