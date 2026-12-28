@@ -155,6 +155,14 @@ class RepliesTest {
             assertEquals(s, emptyList<String>(), comes(a, "host", s))
     }
 
+    /** What follows money or a password at once may still be about it: nothing is offered until this person has answered. */
+    @Test fun afterMoneyItStaysSilentUntilOneAnswers() = bench { a ->
+        person("host", "Host"); often("host", 4, "Shall I pick you up?", "Me: Yes please")
+        assertEquals(emptyList<String>(), comes(a, "host", "Can you send me 5000 rupees?", "Shall I pick you up?")); assertEquals(emptyList<String>(), comes(a, "host", "The wifi password is Sunflower", "Shall I pick you up?"))
+        e.tx { add(Message(guid = "own", chat = "host", sender = "", mine = true, at = e.now(), body = "Good night, see you")) }
+        assertTrue(comes(a, "host", "Shall I pick you up?").has("Yes please"))
+    }
+
     @Test fun sadNewsNeverGetsACheerfulAnswer() = bench { a ->
         person("host", "Host"); person("contact", "Contact")
         often("host", 6, "Naan vandhuten da", "Me: super da 😂"); often("host", 6, "match jeyichutom", "Me: semma 🎉", hour = 18)
