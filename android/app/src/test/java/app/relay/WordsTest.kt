@@ -1,6 +1,7 @@
 package app.relay
 
 import android.content.Intent
+import app.relay.core.Contact
 import app.relay.core.Engine
 import app.relay.core.Invite
 import app.relay.core.Refused
@@ -11,6 +12,7 @@ import app.relay.ui.invitation
 import app.relay.ui.links
 import app.relay.ui.named
 import app.relay.ui.notSent
+import app.relay.ui.seen
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -35,6 +37,18 @@ class WordsTest {
             Refused(507, "quota_exceeded") to "The free service has reached its limit for now. Try again later.",
             IllegalArgumentException("wrong_key") to "That key does not open this backup. Check each group. If the key is right, the file is damaged.",
         )) assertEquals(x.toString(), words, explain(x))
+    }
+
+    /** "Last here" with the time for a whole week, a day keeps its capital, and nothing is said of what is not known. */
+    @Test fun lastHereIsToldExactly() {
+        val c = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        fun at(day: Int, hour: Int) = java.util.Calendar.getInstance().apply { clear(); set(2026, java.util.Calendar.DECEMBER, day, hour, 41) }.timeInMillis
+        val now = at(28, 23)
+        fun said(t: Long) = seen(c, Contact("x", seenAt = t), false, now).replace('\u00A0', ' ')
+        assertEquals("last here at 9:41 PM", said(at(28, 21))); assertEquals("last here yesterday, 11:41 PM", said(at(27, 23)))
+        assertEquals("last here Friday, 9:41 AM", said(at(25, 9))); assertEquals("", said(0))
+        assertTrue(said(at(3, 9)), said(at(3, 9)).startsWith("last here ") && !said(at(3, 9)).contains("9:41"))
+        assertEquals("online", seen(c, Contact("x", seenAt = 5), true, now))
     }
 
     /** Who is meant, however many there are. */

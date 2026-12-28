@@ -255,7 +255,15 @@ private fun daysAgo(at: Long, now: Long): Long {
 fun length(millis: Long): String = DateUtils.formatElapsedTime(millis / 1000)
 fun size(c: Context, bytes: Long): String = Formatter.formatShortFileSize(c, bytes)
 
-fun seen(c: Context, who: Contact, online: Boolean) = when { online -> "online"; who.seenAt == 0L -> ""; else -> "last here " + moment(c, who.seenAt).let { if (it.firstOrNull()?.isDigit() == true && ':' in it) "at $it" else it.replaceFirstChar(Char::lowercase) } }
+/** Exactly when: today the time, in the last week the day with the time, before that the day. */
+fun seen(c: Context, who: Contact, online: Boolean, now: Long = System.currentTimeMillis()): String = when {
+    online -> "online"
+    who.seenAt == 0L -> ""
+    daysAgo(who.seenAt, now) == 0L -> "last here at " + clock(c, who.seenAt)
+    daysAgo(who.seenAt, now) == 1L -> "last here yesterday, " + clock(c, who.seenAt)
+    daysAgo(who.seenAt, now) in 2..6 -> "last here " + day(who.seenAt, now) + ", " + clock(c, who.seenAt)
+    else -> "last here " + day(who.seenAt, now)
+}
 
 /** Why a photo, video or file did not load, and that a tap tries again. */
 fun notLoaded(why: String?, place: String = ""): String = when (why) {
