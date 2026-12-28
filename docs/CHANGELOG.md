@@ -8,7 +8,7 @@ Calls: before a call the app asks once, with the person's face; nothing rings be
 
 Writing: the send button is a needle with the thread of the chat: a stitch for each word, and a clock when you hold it. The text field is wider, and its signs stand closer together. A voice message is cancelled by sliding to the left; the words beside it no longer lie over the time.
 
-Chats: reactions you have not seen play once when you open the chat. Under the name stands whether the person is here or when they were last here. A reaction to a status goes to the part in sight, also when the part before it was deleted at that moment.
+Chats: reactions you have not seen play once when you open the chat. Under the name stands whether the person is here or when they were last here.
 
 What is new: after an update a page shows once what came, and stays under Settings, About.
 
