@@ -225,7 +225,7 @@ class CallLooksTest {
             for (mine in listOf(true, false)) {
                 val g = call().also { it.table = TableAsk("room", "secret", "beads", "Host", mine, false, b.id); it.sat = "room" }
                 show(theme, scale) { CallScreen(g, false, false, {}, {}) }
-                rule.see("At the table: Beadfall"); rule.see("Back to the table")
+                rule.see("At the table: Beadfall"); rule.see("Back to the table"); assertTrue("$name: the name of the game is whole", rule.uncut("At the table: Beadfall"))
                 rule.tap("More"); rule.see("Back to the Beadfall table"); rule.see("Play a game together"); rule.waitForIdle()
                 fun top(text: String) = rule.onAllNodes(hasText(text)).onFirst().fetchSemanticsNode().positionInRoot.y
                 assertTrue("the new game stands below", top("Back to the Beadfall table") < top("Play a game together"))

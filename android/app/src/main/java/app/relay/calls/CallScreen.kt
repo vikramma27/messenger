@@ -566,10 +566,15 @@ internal fun openAsk(c: Call): TableAsk? = c.table?.takeIf { !it.mine && c.atTab
 /** This phone sits at a table of this call and shows the call page: one touch goes back to the game. */
 @Composable
 private fun BackToTable(t: TableAsk, onTable: (String) -> Unit) {
-    Row(Modifier.fillMaxWidth().clip(Shape.l).background(Ui.c.surface).padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        Glyph(R.drawable.ic_casino, size = 24.dp, tint = Ui.dye.solid)
-        Say("At the table: ${app.relay.ui.gameName(t.kind)}", Type.titleSmall, Modifier.weight(1f), Ui.c.text, 2)
-        Button("Back to the table", kind = Btn.TEXT, small = true) { onTable(t.room) }
+    val low = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f // large letters: the button stands below, or the name of the game would be cut
+    val back: @Composable () -> Unit = { Button("Back to the table", kind = Btn.TEXT, small = true) { onTable(t.room) } }
+    Column(Modifier.fillMaxWidth().clip(Shape.l).background(Ui.c.surface).padding(start = 14.dp, end = 6.dp, top = if (low) 12.dp else 6.dp, bottom = if (low) 4.dp else 6.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Glyph(R.drawable.ic_casino, size = 24.dp, tint = Ui.dye.solid)
+            Say("At the table: ${app.relay.ui.gameName(t.kind)}", Type.titleSmall, Modifier.weight(1f), Ui.c.text, 2)
+            if (!low) back()
+        }
+        if (low) Box(Modifier.align(Alignment.End)) { back() }
     }
 }
 
