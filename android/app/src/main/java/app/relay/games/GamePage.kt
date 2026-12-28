@@ -134,7 +134,10 @@ fun GamePage(room: String, secret: String) {
     val tables = acts.graph.tables
     val all by tables.rooms.collectAsStateWithLifecycle()
     val online by engine.online.collectAsStateWithLifecycle()
-    val t = all[room]
+    // On the way out of a table that was left the page stays as it was: no grey rows of a table that is only being fetched.
+    var gone by remember { mutableStateOf(false) }
+    val last = remember { arrayOfNulls<Table>(1) }
+    val t = all[room]?.also { last[0] = it } ?: last[0].takeIf { gone }
     val closed = tables.closed.collectAsStateWithLifecycle().value[room]
     val connected = online == Online.ON
     val hints = engine.settings.collectAsStateWithLifecycle().value.gameHints
@@ -147,7 +150,6 @@ fun GamePage(room: String, secret: String) {
     var rules by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
     var inviting by remember { mutableStateOf(false) }
-    var gone by remember { mutableStateOf(false) }
     val chat by produceState<String?>(null, room) { value = engine.tx { gameMessage(room)?.chat } }
 
     LaunchedEffect(room, connected) {

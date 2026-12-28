@@ -87,6 +87,7 @@ What holds for the four words themselves is in `EDGES-FOURWORDS.md`; here is wha
 | A table is opened from the call, and nobody is at it before the game began | nothing of it is left in the call | `TableGoesTest.aTableNobodyIsAtBeforeTheGameBegan` |
 | Both go back to the call while the game is only opening | the opening is broken off, the table is as before the start, and the call shows nothing of it | `TableGoesTest.bothGoDuringTheOpening` |
 | One still stands at the finished table while the other one asks to a new game from the call | the question stands above that table too, not only once it is left | `CallLooksTest.theAskOnTheLineAndInTheSmallWindow` |
+| A table is left or removed, and its page is still in sight on the way out | the page stays as it was; it used to turn into the grey rows of a table that is only being fetched | `BeginTogetherTest.thePageOfALeftTableStaysAsItWasOnTheWayOut` |
 | The game ends while one phone has no line, and the service is started anew | the line of the table goes with the next answer of the service | `TableGoesTest.theLineWasGoneWhenItEnded` |
 | The table is too old for the service, or removed there | nothing leads to it | `TableGoesTest.theTableIsNotAtTheServiceAnyMore` |
 | Three in a call: over, a wish, one refuses, a new game from the third | each phone by itself: gone, asked, gone, asked anew | `TableGoesTest.threeInACall` |

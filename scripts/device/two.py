@@ -211,7 +211,10 @@ def begin():
     _began('Homeward', lambda kind: _middle('Join'))
     def line(kind): e2e.home(A); return _middle('Join')
     _left('Homeward'); on(2); e2e.home(A); on(1); _began('Rosewood', line)
-    def note(kind): time.sleep(1); sh('cmd statusbar expand-notifications'); time.sleep(2); return _middle('Join')
+    def note(kind): # the notification is folded: a touch on it joins as its button does. The clock of the call beside it runs, and the reader of the screen may wait for rest in vain: then its place is known from pictures
+        import shade
+        time.sleep(1); shade.panel(); time.sleep(2); shot(f'begin-{kind}-1-shade'); b = shade.there(f'Local User wants to play {kind}', 15); w, h = map(int, sh('wm size').split()[-1].split('x')); print('   the notification stands at', b, flush=True)
+        return ((b[0] + b[2]) // 2, (b[1] + b[3]) // 2) if b else (int(w * .42), int(h * .525))
     _left('Rosewood'); on(2); e2e.home(A); sh('input keyevent 3'); on(1); _began('Shades', note)
 def _drops():
     """Beadfall, played to its end: each phone drops on a thread of its own until four hang there."""
