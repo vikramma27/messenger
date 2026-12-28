@@ -462,9 +462,11 @@ def beside():
     try:
         for mode in ('day', 'night'):
             sh(f"cmd uimode night {'yes' if mode == 'night' else 'no'}"); time.sleep(3); show('clear'); sh('input keyevent 3')
-            for k in ('one message', 'missed', 'a call runs', 'a call rings'): show(k)
-            panel(); time.sleep(1); shot(f'beside-{mode}'); x = [bare(n[0]) for n in seen() if n[0]]; print('  ', mode, x[:40], flush=True); assert any('Missed call' in w for w in x), x
-            panel(False); show('clear'); show('a call rings'); panel(); time.sleep(1); shot(f'beside-{mode}-rings'); panel(False); show('clear'); show('a call runs'); panel(); time.sleep(1); shot(f'beside-{mode}-runs'); panel(False)
+            for k in ('one message', 'missed'): show(k)
+            panel(); time.sleep(1); x = [bare(n[0]) for n in seen() if n[0]]; print('  ', mode, x[:40], flush=True); assert any('Missed call' in w for w in x), x # read before the call: beside a clock that runs Android gives nothing to read
+            for k in ('a call runs', 'a call rings'): show(k)
+            time.sleep(2.5); shot(f'beside-{mode}'); r = sh('dumpsys notification --noredact', ok=False); assert 'Call in progress' in r and 'Incoming voice call' in r, 'Android did not take the calls'
+            panel(False); show('clear'); show('a call rings'); panel(); time.sleep(2.5); shot(f'beside-{mode}-rings'); panel(False); show('clear'); show('a call runs'); panel(); time.sleep(2.5); shot(f'beside-{mode}-runs'); panel(False)
     finally: show('clear'); sh(f"cmd uimode night {'yes' if was else 'no'}"); time.sleep(3)
     for r in ('RECORD_AUDIO', 'CAMERA'): [sh(f'pm grant {p} android.permission.{r}', ok=False) for p in (A, B)]
     slow(); e2e.home(A); tap('Contact', exact=True); time.sleep(1.5); e2e.dial('Voice call'); time.sleep(5); sh('input keyevent 3'); time.sleep(3); shot('beside-real'); panel(); time.sleep(1); shot('beside-real-panel'); panel(False)
