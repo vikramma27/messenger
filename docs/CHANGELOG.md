@@ -10,7 +10,7 @@ Blomp: your encrypted copy can lie at Blomp, 40 GB free, in an account of your o
 
 Games: a game with other people begins when everybody has the table open. The players come in from both sides, and 3, 2, 1 counts down on every phone at once, with sound. In a call, "Join" leads straight to the table, and the call stays in sight until the table is drawn. The line "Back to the table" goes by itself when nobody plays there any more, and More offers a new game.
 
-Shades: new cards in blue, yellow, green and red, with large numbers and the signs people know. Nobody has to press "Draw" or "Pass" any more: when nothing fits, a card comes by itself, and the time of the next player begins at once. A drawn card that fits lies ready for a moment to be played. The first game explains itself in three pictures.
+Shades: new cards in blue, yellow, green and red, with large numbers and the signs people know. Nobody has to press "Draw" or "Pass" any more: when nothing fits, a card comes by itself, and the time of the next player begins at once. A drawn card that fits lies ready for a moment to be played. It is played with the cards everybody knows; X-ray, Gift and Trade come when the host turns on "New cards". The first game explains itself in three pictures.
 
 Volume: choose how loud messages, ringing, voices in a call and sound effects are, under Settings, Volume. Reminders from chats follow your notification volume and stay quiet on silent; until now they were as loud as an alarm.
 
