@@ -126,7 +126,7 @@ class AskCallTest {
     }
 
     /** A small group is asked for as one; in one larger than a call the choice of whom to ring is the yes. */
-    @Test fun groups() {
+    @Test fun aGroupAndOneLargerThanACall() {
         allowed()
         val g = rule.work { e.chats.createGroup("Rope makers", listOf(other.id)) }
         rule.runOnUiThread { nav.talk(g) }; rule.tap("Voice call"); asked("Voice call to Rope makers?"); rule.see("It rings one person."); rule.tap("Call"); rings(g, false); over()
