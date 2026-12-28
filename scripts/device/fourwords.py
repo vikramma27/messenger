@@ -239,9 +239,9 @@ def three():
 def crowd():
     side(); front(A); see('Word 1: ', 20); time.sleep(3); first = choose(A)[1]; write(first[:3]); front(B); time.sleep(1); loom = look()[0]; s = strips(); shot('f-three-typing')
     assert set(s) == {'You', 'Local User', 'Computer 3'}, s; assert turn(loom) == 'Local User' and 'of 10 shared rows left' in loom, loom
-    front(A); write(first); send(); time.sleep(3.5); front(B); time.sleep(1); word = choose(B)[1]; write(word); go(); end = time.time() + 60 # it types at once, and for a few seconds only
-    while 'Computer 3 is typing: ' not in (loom := look()[0]): assert time.time() < end, f'nobody sees the computer type: {loom}'
-    shot('f-three-computer'); front(A); time.sleep(12); loom = look()[0]; shot('f-three-round'); assert [r[0] for r in rows(loom)][:2] == [first, word] or hand(loom) == 2, loom
+    front(A); write(first); send(); time.sleep(3.5); front(B); time.sleep(1); word = choose(B)[1]; write(word); go() # it types at once, and Android reads a page only when nothing on it moves: so that is seen on pictures
+    for n in range(9): shot(f'f-three-computer-{n}')
+    front(A); time.sleep(12); loom = look()[0]; shot('f-three-round'); assert [r[0] for r in rows(loom)][:2] == [first, word] or hand(loom) == 2, loom
 
 def line():
     """The line is cut while somebody types: their letters go, and come again with it; a guess sent meanwhile goes when it is back, once."""
@@ -255,7 +255,9 @@ def cut_off():
     sh('svc wifi disable; svc data disable'); time.sleep(4); loom = look()[0]; shot('f-line-cut'); assert ' is typing: ' not in loom, f'letters stand there although nothing is heard: {loom}'
     sh('svc wifi enable; svc data enable'); end = time.time() + 60
     while 'Contact is typing: ' not in look()[0]: assert time.time() < end, f'the letters of the other one do not come back: {look()[0]}'; time.sleep(1)
-    front(B); write(word); send(); time.sleep(3.5); front(A); time.sleep(1); third = choose(A)[1]
+    front(B); write(word); send(); time.sleep(3.5); front(A); end = time.time() + 30; got = None
+    while not got: assert time.time() < end, f'it does not become my turn: {look()}'; time.sleep(1); got = choose(A) # it may have been the word: then the next one comes
+    third = got[1]
     sh('svc wifi disable; svc data disable'); time.sleep(4); write(third); go(); time.sleep(2); shot('f-line-sent'); sh('svc wifi enable; svc data enable'); end = time.time() + 60; ok = False
     while time.time() < end and not ok:
         time.sleep(1.5); loom, c, w = look()
