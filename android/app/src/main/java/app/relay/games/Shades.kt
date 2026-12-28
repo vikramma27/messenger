@@ -662,14 +662,14 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
                         val lift = 1f + 0.12f * sin(PI.toFloat() * x) // nearer the lamp half way: bigger
                         val sc = (s0 + (s1 - s0) * e) * lift
                         scaleX = sc * (if ((faceUp || mine) && f.kind != Fly.KEEP && !(f.kind == Fly.PLAY && f.from == me)) abs(cos(PI.toFloat() * minOf(1f, x * 1.3f))).coerceAtLeast(0.02f) else 1f); scaleY = sc
-                        shadowElevation = (4f + 10f * sin(PI.toFloat() * x)).dp.toPx(); shape = CARD; clip = false
+                        shadowElevation = (4f + 10f * sin(PI.toFloat() * x)).dp.toPx(); shape = CARD_EDGE; clip = false
                     }) {
                         val face = f.card
                         // What I play and what I keep has shown its face all along; every other card turns over on its way.
                         val turnAt = if (f.kind == Fly.KEEP || f.kind == Fly.PLAY && f.from == me) -1f else 0.5f / 1.3f
                         CardBack(cardW.dp, Modifier.graphicsLayer { val ms = reel.ms; val x = if (ms == REST) 1f else span(ms, f.at, f.at + f.ms); alpha = if ((face != null || mine) && x > turnAt) 0f else 1f }, tied = f.kind == Fly.GIFT)
                         if (face != null) CardFace(face, cardW.dp, Modifier.graphicsLayer { val ms = reel.ms; val x = if (ms == REST) 1f else span(ms, f.at, f.at + f.ms); alpha = if (x > turnAt) 1f else 0f })
-                        else if (mine) Box(Modifier.size(cardW.dp, (cardW * 1.5f).dp).clip(CARD).background(dye.edge).graphicsLayer { val ms = reel.ms; val x = if (ms == REST) 1f else span(ms, f.at, f.at + f.ms); alpha = if (x > turnAt) 1f else 0f })
+                        else if (mine) Box(Modifier.size(cardW.dp, (cardW * 1.5f).dp).clip(CARD_EDGE).background(dye.edge).graphicsLayer { val ms = reel.ms; val x = if (ms == REST) 1f else span(ms, f.at, f.at + f.ms); alpha = if (x > turnAt) 1f else 0f })
                     }
                 }
                 val colours: @Composable (Int) -> Unit = { wild ->
@@ -797,7 +797,7 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
                         alpha = k; scaleX = 1.25f - 0.25f * k; scaleY = scaleX
                     }) {
                         val layers = minOf(3, drawCount)
-                        for (k in layers - 1 downTo 0) CardBack(cardW.dp, Modifier.offset((k * 1.5f).dp, (k * -1.5f).dp).graphicsLayer { shadowElevation = if (k == layers - 1) 6.dp.toPx() else 0f; shape = CARD; clip = false })
+                        for (k in layers - 1 downTo 0) CardBack(cardW.dp, Modifier.offset((k * 1.5f).dp, (k * -1.5f).dp).graphicsLayer { shadowElevation = if (k == layers - 1) 6.dp.toPx() else 0f; shape = CARD_EDGE; clip = false })
                         val label = "Draw pile, $drawCount cards"
                         // Nobody has to draw: what does not fit is answered by the table itself. Whoever would rather draw than play touches the pile.
                         if (can("draw") && !busy && aim == null) Box(Modifier.size(cardW.dp, (cardW * 1.5f).dp).clickable(role = Role.Button, onClickLabel = "Draw instead") { reel.skip(); send(action("draw")) }.semantics { contentDescription = label })
@@ -816,7 +816,7 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
                             val angle = lean(card.id)
                             CardFace(card, cardW.dp, Modifier.graphicsLayer {
                                 rotationZ = angle
-                                if (isTop) { shadowElevation = 8.dp.toPx(); shape = CARD; clip = false }
+                                if (isTop) { shadowElevation = 8.dp.toPx(); shape = CARD_EDGE; clip = false }
                                 alpha = if (isTop && landing != null && reel.ms != REST && reel.ms < landing.at + landing.ms) 0f else 1f
                             }.then(if (isTop) Modifier.clearAndSetSemantics { contentDescription = "Top card: ${card.name}" } else Modifier.clearAndSetSemantics { }))
                         }
@@ -1139,7 +1139,7 @@ private fun Hand(
                         rotationZ = bend * 7f
                         scaleX = 1f + 0.05f * (stand.value - 1f).coerceIn(0f, 1f); scaleY = scaleX
                         cameraDistance = 12f * density
-                        shadowElevation = (2f + 3f * stand.value).dp.toPx(); shape = CARD; clip = false
+                        shadowElevation = (2f + 3f * stand.value).dp.toPx(); shape = CARD_EDGE; clip = false
                     }
                     .clearAndSetSemantics {
                         contentDescription = desc

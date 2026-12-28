@@ -86,7 +86,7 @@ internal fun SuitMark(suit: Int, side: Dp = 20.dp) {
     Canvas(Modifier.size(side)) { drawCircle(dye.suit(suit)); suitShape(suit, center, size.minDimension * 0.27f, dye.figure(suit)) }
 }
 
-internal val CARD = RoundedCornerShape(10.dp)
+internal val CARD_EDGE = RoundedCornerShape(10.dp)
 internal val SMALL_CARD = RoundedCornerShape(4.dp)
 internal val MADDER = Color(0xFFE1715A)
 
@@ -222,7 +222,7 @@ internal fun CardFace(card: PlayCard, width: Dp, modifier: Modifier = Modifier, 
     val dye = Ui.c.cards
     val measure = rememberTextMeasurer(2)
     val type = Type.display
-    Box(modifier.size(width, width * 1.5f).clip(if (width < 44.dp) SMALL_CARD else CARD).drawWithCache {
+    Box(modifier.size(width, width * 1.5f).clip(if (width < 44.dp) SMALL_CARD else CARD_EDGE).drawWithCache {
         val face = Face(card, dye, this, measure, type)
         onDrawBehind {
             face.draw(this)
@@ -240,7 +240,7 @@ internal fun CardFace(card: PlayCard, width: Dp, modifier: Modifier = Modifier, 
 @Composable
 internal fun CardBack(width: Dp, modifier: Modifier = Modifier, tied: Boolean = false) {
     val dye = Ui.c.cards
-    val shape = if (width < 44.dp) SMALL_CARD else CARD
+    val shape = if (width < 44.dp) SMALL_CARD else CARD_EDGE
     Box(modifier.size(width, width * 1.5f).clip(shape).background(dye.back).border(1.dp, dye.edge.copy(alpha = 0.45f), shape).drawWithCache {
         val w = size.width; val h = size.height
         val lattice = Path().apply {
