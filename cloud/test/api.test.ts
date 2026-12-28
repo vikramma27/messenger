@@ -822,11 +822,11 @@ describe("the turn timer", () => {
       assert.ok(fullTime(v.timeLeft, back) && v.away === undefined, JSON.stringify(v));
       b!.close();
       v = await until(0, (x) => x.game.turn === 0, 3000);
-      assert.ok(played(v, 1), "the time ran on while the phone was away");
+      assert.equal(v.seats[1].played, 1, "the time ran on while the phone was away"); // not by the event: the news that they are away may come after it and takes its place
       await a!.want(200, act(0, { type: "drop", col: 0 }));
       const start = Date.now();
       v = await until(0, (x) => x.game.turn === 0, 5000);
-      assert.ok(played(v, 1) && Date.now() - start >= 1300, "never back: the app plays after a while");
+      assert.ok(v.seats[1].played === 2 && Date.now() - start >= 1300, "never back: the app plays after a while");
     } finally {
       await s.stop();
     }
