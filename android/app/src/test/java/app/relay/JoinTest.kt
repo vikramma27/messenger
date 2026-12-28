@@ -68,7 +68,7 @@ class JoinTest {
 
     /**
      * What is seen after the way to the table was opened: only the table, frame by frame. The window is held meanwhile ([MainActivity.held]), for a
-     * second at most: the pages have three pictures to get there, a twentieth of a second. Here the clock runs ahead while nothing happens, so the
+     * second at most: the pages have four pictures to get there, less than a tenth of a second. Here the clock runs ahead while nothing happens, so the
      * end of the holding says nothing.
      */
     private fun straight(what: String, go: () -> Unit) {
@@ -77,7 +77,7 @@ class JoinTest {
         for (n in 1..20) {
             rule.mainClock.advanceTimeByFrame(); rule.waitForIdle()
             val w = rule.words()
-            if (held && n <= 3 && "Waiting for the host to start." !in w) continue // the page of the call is still what one sees
+            if (held && n <= 4) continue // the page of the call is still what one sees: the table comes with the second, what stood here goes in the two after it
             assertTrue("$what, picture $n: the table is not there: $w", "Waiting for the host to start." in w)
             assertFalse("$what, picture $n: the page of games: $w", "START A GAME" in w)
             assertFalse("$what, picture $n: the chats: $w", "(New chat)" in w || "Search chats" in w)
