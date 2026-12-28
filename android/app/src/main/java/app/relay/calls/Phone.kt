@@ -226,8 +226,10 @@ class PhoneOutside internal constructor(private val graph: Graph, private val bo
             if (!e.settings.value.notify) return@launch
             val hide = e.settings.value.preview == Preview.NOTHING || secret(c)
             val join = PendingIntent.getActivity(app, 9, Calls.intent(app, CallActivity.TABLE), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-            val b = graph.notifier.base(Notifier.GAMES, if (hide) "A game in your call" else "${t.by} wants to play ${gameName(t.kind)}", if (hide) "" else "In your call", shown = "A game in your call")
+            val b = graph.notifier.base(Notifier.GAMES, if (hide) "A game in your call" else "${t.by} wants to play ${gameName(t.kind)}", if (hide) "" else "In your call", shown = "A game in your call", sign = R.drawable.ic_casino)
                 .setContentIntent(join).addAction(R.drawable.ic_casino, "Join", join).setCategory(NotificationCompat.CATEGORY_SOCIAL)
+            // Whoever asks is seen, with the sign of the app, as with a message.
+            if (!hide && t.from.isNotEmpty()) with(graph.notifier) { b.like(e, t.from, e.tx { contact(t.from)?.avatar }) }
             if (c.table === t && c.stage != Stage.OVER) try { m.notify(TABLE, b.build()) } catch (_: SecurityException) { }
         }
     }
@@ -441,7 +443,7 @@ class PhoneOutside internal constructor(private val graph: Graph, private val bo
         return withContext(Dispatchers.IO) {
             val looks = Looks.of(e.dao.looksFlow().first()).also { known = it }
             // From Android 12 on Android draws the call and shows only the icon: nothing is drawn for nothing while a phone should ring.
-            suspend fun of(ref: String?, id: String, nobody: Look?) = Look(looks.dye(id), if (Build.VERSION.SDK_INT < 31) graph.notifier.faces(e, ref, id, c.group) else null, graph.notifier.face(e, ref, id, c.group), nobody)
+            suspend fun of(ref: String?, id: String, nobody: Look?) = Look(looks.dye(id), if (Build.VERSION.SDK_INT < 31) graph.notifier.faces(e, ref, id, c.group) else null, if (Build.VERSION.SDK_INT < 31) graph.notifier.face(e, ref, id, c.group) else graph.notifier.caller(e, ref, id, c.group), nobody)
             of(null, "", null).let { if (hide) Look(it.dye, it.face, it.icon, it) else of(c.avatar, c.chat, it) }
         }
     }
@@ -461,7 +463,8 @@ class PhoneOutside internal constructor(private val graph: Graph, private val bo
     /** What every note of a call has. It names a group of its own: Android 15 folds notes that name none into one line with "Ready to receive", without clock and button. Up to Android 11 the content is the app's own, from Android 12 on Android draws it and takes no other, see [incoming]. */
     private fun begin(c: Call, channel: String, name: String, look: Look, public: Boolean): Woven {
         val b = graph.notifier.plain(channel, name.ifBlank { "Contact" }, if (c.video) R.drawable.ic_videocam else R.drawable.ic_call_fill).of(look.dye, look.face)
-        b.setSmallIcon(if (c.video) R.drawable.ic_videocam else R.drawable.ic_call).setContentIntent(page("")).setOngoing(true).setCategory(NotificationCompat.CATEGORY_CALL).setGroup("call")
+        // The small sign stays the app's own, as on every other note: Android sets it beside the face, and it says whose call this is. That it is a call the words say.
+        b.setContentIntent(page("")).setOngoing(true).setCategory(NotificationCompat.CATEGORY_CALL).setGroup("call")
             .setVisibility(if (public) NotificationCompat.VISIBILITY_PUBLIC else NotificationCompat.VISIBILITY_PRIVATE)
         return b
     }

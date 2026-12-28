@@ -456,6 +456,20 @@ def waiting():
     r = sh('dumpsys notification --noredact', ok=False); assert 'Calling while you are in a call' in r, 'Android did not take it'
     panel(); shot('own-waiting'); ok = there('Decline', 5) or there('Expand', 2); panel(False); show('clear'); assert ok, 'no buttons'
 
+def beside():
+    """A message, a missed call and calls that ring and run stand below each other in the open panel, by day and by night: each with a face and the sign of the app. Then a real call comes down over the home screen, and a message."""
+    was = 'yes' in sh('cmd uimode night').lower()
+    try:
+        for mode in ('day', 'night'):
+            sh(f"cmd uimode night {'yes' if mode == 'night' else 'no'}"); time.sleep(3); show('clear'); sh('input keyevent 3')
+            for k in ('one message', 'missed', 'a call runs', 'a call rings'): show(k)
+            panel(); time.sleep(1); shot(f'beside-{mode}'); x = [bare(n[0]) for n in seen() if n[0]]; print('  ', mode, x[:40], flush=True); assert any('Missed call' in w for w in x), x
+            panel(False); show('clear'); show('a call rings'); panel(); time.sleep(1); shot(f'beside-{mode}-rings'); panel(False); show('clear'); show('a call runs'); panel(); time.sleep(1); shot(f'beside-{mode}-runs'); panel(False)
+    finally: show('clear'); sh(f"cmd uimode night {'yes' if was else 'no'}"); time.sleep(3)
+    for r in ('RECORD_AUDIO', 'CAMERA'): [sh(f'pm grant {p} android.permission.{r}', ok=False) for p in (A, B)]
+    slow(); e2e.home(A); tap('Contact', exact=True); time.sleep(1.5); e2e.dial('Voice call'); time.sleep(5); sh('input keyevent 3'); time.sleep(3); shot('beside-real'); panel(); time.sleep(1); shot('beside-real-panel'); panel(False)
+    e2e.callpage(A); e2e.press('End'); time.sleep(4); lasts(0)
+
 KINDS = ('one message', 'a long one', 'a photo', 'a group', 'nothing said', 'reaction', 'missed', 'missed, no name', 'reminder', 'not sent', 'a turn', 'location', 'sending', 'download', 'connection', 'locked', 'a full Drive', 'the others wait', 'location off', 'location ended', 'a large file', 'a backup', 'signed out', 'not answered', 'connected')
 BUTTONS = {**{k: ('Reply', 'Mark as read') for k in KINDS[:4]}, 'missed': ('Call back',), 'reminder': ('Done', 'In 10 minutes'), 'location': ('Stop',), 'download': ('Stop',)}
 def kind(n, k, bad):

@@ -9,6 +9,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
+import app.relay.calls.Call
 import app.relay.calls.CallBack
 import app.relay.calls.Calls
 import app.relay.calls.Stage
@@ -119,7 +120,7 @@ class AskCallTest {
     /** Somebody rings while the question stands: it goes, so that nobody says yes to a call by mistake while another one rings. */
     @Test fun aCallThatComesInTakesTheQuestionAway() {
         allowed(); rule.runOnUiThread { nav.talk(other.id) }; rule.tap("Voice call"); asked("Voice call to Contact?")
-        rule.runOnUiThread { now.value = app.relay.calls.Call("in", other.id, false, false, other.id, "Contact", null, e.now(), false).also { it.stage = Stage.ASKING } }
+        rule.runOnUiThread { now.value = Call("in", other.id, false, false, other.id, "Contact", null, e.now(), false).also { it.stage = Stage.ASKING } }
         rule.holds("the question is gone") { !there("Voice call to Contact?") }
         assertEquals("in", now.value?.id)
     }
