@@ -99,7 +99,10 @@ def _away():
     sh('input keyevent 3'); time.sleep(2); front(A); time.sleep(2)
 def _hidden(when):
     w = ' | '.join(words()); assert QUESTION not in w, f'{when}: what was talked about is on the screen: {w}'
-def _asks(when): see('Open the assistant', 20); _hidden(when)
+def _asks(when):
+    """The question comes by itself. Whoever left while it was open finds the locked page and its button: a no is not followed by the same question."""
+    if not e2e.appears('Open the assistant', 10): _hidden(when); print(f'   {when}: the page is locked and waits for a touch', flush=True); tap('Open', exact=True)
+    see('Open the assistant', 20); _hidden(when)
 
 def assistant():
     try:
