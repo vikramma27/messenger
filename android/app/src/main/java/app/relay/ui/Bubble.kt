@@ -219,7 +219,7 @@ fun Bubble(x: MessageItem, run: Run, t: Thread, picked: Boolean, picking: Boolea
     val cloth = if (stage == null) null else rememberFabric(m.guid, came && m.mine)
     // What others wrote is woven while one looks; what one wrote oneself flies in from the field.
     val woven = remember(m.guid) { Animatable(if (came && !m.mine && stage != null) 0f else 1f) }
-    if (stage != null && cloth != null) { Feels(stage, cloth, x); Fates(stage, cloth, m, woven) }
+    if (stage != null && cloth != null) { Feels(stage, cloth, x, t.me); Fates(stage, cloth, m, woven) }
     if (stage != null && cloth != null && came) {
         if (m.mine) DisposableEffect(cloth) { stage.land(cloth); onDispose { } }
         else LaunchedEffect(cloth) {
@@ -768,7 +768,7 @@ private fun CallPiece(x: MessageItem, t: Thread, /** Nobody can be called from h
         Column(Modifier.weight(1f)) { Say(callWords(n, x.message.mine), Type.titleSmall); if (!missed) Say(if (n.millis >= 1000) inAll(n.millis) else "Tap to call", Type.bodySmall, color = if (x.message.mine) Ui.c.bubbleOutMeta else Ui.c.text2); if (high) Time(Modifier.align(Alignment.End)) }
         if (!high) Time(Modifier.align(Alignment.Bottom))
     }
-        if (back) CallBackRow(Modifier.padding(end = 10.dp, bottom = 6.dp)) { t.onCall(n.video) }
+        if (back) CallBackRow(x.message.chat, Modifier.padding(end = 10.dp, bottom = 6.dp)) { t.onCall(n.video) }
     }
 }
 

@@ -517,21 +517,35 @@ class Notifier(private val graph: Graph) {
             .setIcon(face(e, if (chat.kind == ChatKind.GROUP) chat.avatar else who.avatar, chat.id, chat.kind == ChatKind.GROUP)).setCategories(setOf(SHARE)).build())
     }
 
+    /**
+     * The picture of a caller for the look of a call that Android draws itself, from Android 12 on. Beside the face of a message Android puts the sign of
+     * the app; beside that of a call it does so on some phones only, so this phone is asked ([CallSign]), and where it does not, the sign is in the picture.
+     */
+    internal suspend fun caller(e: Engine?, ref: String?, id: String, group: Boolean = false, signed: Boolean? = null): IconCompat {
+        val face = portrait(e, ref, id, group)
+        if (signed ?: CallSign.shown(app)) return IconCompat.createWithBitmap(face)
+        val dye = if (e == null || id.isEmpty()) 0 else Looks.of(e.dao.looksFlow().first()).dye(id)
+        return IconCompat.createWithBitmap(marked(face, dye, Day, inside = true))
+    }
+
     /** The picture of a person or a group for a notification. No [id]: somebody who shall not be recognised. */
     suspend fun face(e: Engine?, ref: String?, id: String, group: Boolean = false): IconCompat = IconCompat.createWithBitmap(portrait(e, ref, id, group))
 
     /** The same for the content the app draws itself: as large as it is shown, and by night in the colours of the night. A photo is a photo. */
     internal suspend fun faces(e: Engine?, ref: String?, id: String, group: Boolean = false): Face {
         val side = (40 * app.resources.displayMetrics.density).toInt().coerceIn(40, 160)
-        if (id.isEmpty()) return Face(portrait(e, ref, id, group, side))
+        if (id.isEmpty()) return Face(marked(portrait(e, ref, id, group, side), 0, Day))
         val dye = Looks.of((e ?: return Face(portrait(e, ref, id, group, side))).dao.looksFlow().first()).dye(id)
         val day = marked(portrait(e, ref, id, group, side), dye, Day)
         return if (ref != null || Build.VERSION.SDK_INT < 31) Face(day) else Face(day, marked(portrait(e, null, id, group, side, Night), dye, Night))
     }
 
-    /** The mark of the app, small on a piece of cloth in the [dye] of the chat, at the corner of a face; a gap cut out round it parts the two on every ground. */
-    private fun marked(face: Bitmap, dye: Int, colours: app.relay.ui.Palette): Bitmap {
-        val side = face.width.toFloat(); val r = side * 0.2f; val at = side - r
+    /**
+     * The mark of the app, small on a piece of cloth in the [dye] of the chat, at the corner of a face; a gap cut out round it parts the two on every ground.
+     * [inside]: it keeps within the round of the face, for a surface that cuts every picture round.
+     */
+    private fun marked(face: Bitmap, dye: Int, colours: app.relay.ui.Palette, inside: Boolean = false): Bitmap {
+        val side = face.width.toFloat(); val r = side * if (inside) 0.17f else 0.2f; val at = if (inside) side * 0.733f else side - r
         val c = Canvas(face); val p = Paint(Paint.ANTI_ALIAS_FLAG)
         p.xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR); c.drawCircle(at, at, r + side * 0.045f, p); p.xfermode = null
         p.color = colours.dyes[dye].solid.toArgb(); c.drawCircle(at, at, r, p)

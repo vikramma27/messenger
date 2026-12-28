@@ -269,6 +269,8 @@ interface Dao {
     @Query("DELETE FROM Kv WHERE k=:k") fun dropKv(k: String)
     @Query("DELETE FROM Kv WHERE substr(k, 1, length(:prefix))=:prefix") fun dropKvStarting(prefix: String)
     @Query("SELECT * FROM Kv WHERE substr(k, 1, length(:prefix))=:prefix") fun kvStarting(prefix: String): List<Kv>
+    @Query("SELECT * FROM Kv WHERE k>=:from AND k<:to") fun kvBetween(from: String, to: String): Flow<List<Kv>>
+    @Query("DELETE FROM Kv WHERE k>=:from AND k<:to") fun dropKvBetween(from: String, to: String)
     @Query("SELECT * FROM Kv WHERE substr(k, 1, length(:prefix))=:prefix") fun kvStartingFlow(prefix: String): Flow<List<Kv>>
 
     // people
@@ -412,6 +414,7 @@ interface Dao {
     @Query("SELECT * FROM Contact") fun everybody(): List<Contact>
 
     @Upsert fun put(x: Reaction)
+    @Query("SELECT * FROM Reaction WHERE message=:m AND who=:who") fun reaction(m: String, who: String): Reaction?
     @Query("DELETE FROM Reaction WHERE message=:m AND who=:who") fun dropReaction(m: String, who: String)
     @Upsert fun put(x: Receipt)
     @Query("SELECT * FROM Receipt WHERE message=:m AND who=:who") fun receipt(m: String, who: String): Receipt?

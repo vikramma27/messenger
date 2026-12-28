@@ -65,7 +65,6 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.first
 import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.atan2
 import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.exp
@@ -258,7 +257,7 @@ class Theatre internal constructor(private val context: GraphicsContext) {
             }
             // The words in the air begin exactly where they stood in the field.
             val start = Offset(f.left + 4.dp.toPx() + w, (f.bottom - h - 5.dp.toPx()).coerceAtLeast(f.top - pg.size.height * 0.3f))
-            play(Flight(start, Offset(if (patch) 52.dp.toPx() + w else w0 - 14.dp.toPx(), f.top - 14.dp.toPx() - h), cloth, Size(w, h), p.density.shadowOf(form, Size(w, h), 14.dp.toPx())))
+            play(Flight(start, Offset(if (patch) 52.dp.toPx() + w else w0 - 14.dp.toPx(), f.top - 14.dp.toPx() - h), cloth, Size(w, h), p.density.shadowOf(form, Size(w, h), 14.dp.toPx()), patch))
         }
     }
 
@@ -270,7 +269,7 @@ class Theatre internal constructor(private val context: GraphicsContext) {
         val open = acts.firstOrNull { it is Flight && it.cloth == null } as? Flight
         if (open != null) { open.cloth = f; f.away = true; return }
         val b = at(button) ?: run { f.away = false; return }
-        play(Flight(Offset(b.right, b.top - 6f), Offset(b.right, b.top - 60f), null, Size.Zero, null).also { it.cloth = f }); f.away = true
+        play(Flight(Offset(b.right, b.top - 6f), Offset(b.right, b.top - 60f), null, Size.Zero, null, patch).also { it.cloth = f }); f.away = true
     }
 
     /** When several messages come at once, each waits a moment for the one before. The answer: how long. */
@@ -428,14 +427,14 @@ internal class Gust(val strength: Float, val quick: Boolean) : Act(if (quick) 1_
 }
 
 /**
- * The words fly: thrown up on a thread by the shuttle, over their place, and down onto the line. [corner] is their upper right corner, [words] their
+ * The words fly: drawn up on the thread of the needle that shoots out of the key ([needleKey]), over their place, and down onto the line. [corner] is their upper right corner, [words] their
  * picture, made at the touch. Nothing else is in the air: the message itself, with its time, takes their place where they come down. What has no words
  * (a photo, a voice) flies as the message itself.
  */
-internal class Flight(private val corner: Offset, private val guess: Offset, private val words: Flat?, private val flat: Size, private val under: Flat?) : Act(1_050f) {
+internal class Flight(private val corner: Offset, private val guess: Offset, private val words: Flat?, private val flat: Size, private val under: Flat?, /** It is a patch of light paper, among the notes. */ private val patch: Boolean = false) : Act(1_050f) {
     override val room get() = Span.BELOW
     var cloth: Fabric? = null
-    private val drape = Drape(); private val line = Path(); private val bow = Path(); private val gleam = Path()
+    private val hem = FloatArray(2 * (HEM + 1)); private val drape = Drape(); private val line = Path(); private val bow = Path(); private val gleam = Path()
     private var goal = Offset.Unspecified
     private var full = flat
     private var landed = -1f
@@ -480,25 +479,26 @@ internal class Flight(private val corner: Offset, private val guess: Offset, pri
             drawCircle(p.dye.solid.copy(alpha = a), 5.dp.toPx(), Offset(to.x - full.width, y + sag)); drawCircle(p.dye.solid.copy(alpha = a), 5.dp.toPx(), Offset(to.x, y + sag))
         }
 
-        // The shuttle goes ahead with the thread and leaves the page.
-        val b = s.at(s.button)?.center ?: Offset(size.width, corner.y)
-        val away = ((t - FLY * 0.62f) / 150f).coerceAtLeast(0f)
-        if (away < 2.4f) {
-            val lead = way(t + 75f) + Offset(16.dp.toPx() + 260.dp.toPx() * away * away, -12.dp.toPx() - 60.dp.toPx() * away)
-            val k = swift(t / 110f)
-            val at = mid(b, lead, k)
-            val next = mid(b, way(t + 95f) + Offset(16.dp.toPx() + 260.dp.toPx() * (away + 0.1f) * (away + 0.1f), -12.dp.toPx()), swift((t + 20f) / 110f))
-            val d = next - at
-            val tied = way(t)
-            bow.rewind(); bow.moveTo(tied.x, tied.y); bow.quadraticTo((tied.x + at.x) / 2, maxOf(tied.y, at.y) + 26.dp.toPx() * (1f - away).coerceAtLeast(0f), at.x, at.y)
-            drawPath(bow, p.dye.solid, style = Stroke(2.6.dp.toPx(), cap = StrokeCap.Round))
-            shuttle(s, at, if (d.getDistance() < 0.5f) 0f else atan2(d.x, -d.y) * 57.3f, 25.dp.toPx(), p.c.ink, p.dye.solid, p.c.bg)
+        // The needle has left the page beside the key, which draws it itself; out there it draws the thread straight, up to the line on which the message will hang.
+        val gone = 1f - gentle((t - FLY * 0.75f) / 150f)
+        if (gone > 0f) {
+            val b = s.at(s.button)?.center ?: Offset(size.width, corner.y)
+            val end = Offset(minOf(b.x + eyeAt(t).dp.toPx(), size.width + 24.dp.toPx()), mid(b.y, to.y, gentle((t - 150f) / (FLY * 0.5f))))
+            val tied = way(t); val slack = 26.dp.toPx() * (1f - swift(t / (FLY * 0.6f)))
+            bow.rewind(); bow.moveTo(tied.x, tied.y); bow.quadraticTo((tied.x + end.x) / 2, maxOf(tied.y, end.y) + slack, end.x, end.y)
+            drawPath(bow, p.dye.solid, gone, Stroke(2.6.dp.toPx(), cap = StrokeCap.Round))
         }
 
         if (landed >= 0) {
             // The message hangs there already, and swings: the picture of its words fades over it and swings along.
             val k = 1f - (t - landed) / 90f
             if (words != null && f != null && k > 0f) target(s, full.width).let { c -> rotate(-s.swing(0), c) { translate(c.x - full.width, c.y) { fill(words, Rect(words.box.left, words.box.top, full.width - words.box.left, full.height - words.box.top), k) } } }
+            // Its lower edge is sewn; a moment later the stitches are tight, and nobody sees them any more.
+            val left = 1f - gentle((t - landed - 160f) / 380f)
+            if (f != null && left > 0f) target(s, full.width).let { c -> rotate(-s.swing(0), c) {
+                for (i in 0..HEM) { hem[2 * i] = c.x - full.width * (1f - i / HEM.toFloat()); hem[2 * i + 1] = c.y + full.height }
+                sew(1f, sewing(p), left)
+            } }
             return
         }
         // The cloth hangs from its upper right corner; what is farther from the hand comes later, and billows.
@@ -525,11 +525,22 @@ internal class Flight(private val corner: Offset, private val guess: Offset, pri
                 put(s.once(listOf("shade", full)) { flat(Rect(Offset.Zero, full), 0.5f) { drawPath(piece(full, 20.dp.toPx(), 6.dp.toPx(), true), Color.Black) } }, full, black = true, dim = fold)
             }
         }
+        // The thread runs along the lower edge while it flies, from the side on which the needle draws.
+        for (i in 0..HEM) { val back = 1f - i / HEM.toFloat(); val low = way(t - LAG * back - 34f); val wave = 15.dp.toPx() * high(t - LAG * back) * (0.25f + 0.75f * back); val a = 7.2f * back - t * 0.021f
+            hem[2 * i] = low.x - back * w + wave * 0.5f * cos(a); hem[2 * i + 1] = maxOf(low.y + h + wave * 1.25f * sin(a - 0.75f), way(t - LAG * back).y + wave * sin(a) + h * 0.55f) }
+        sew(gentle((t - 60f) / (FLY * 0.9f)), sewing(p), 1f)
         // Folds on dark cloth are seen by their light.
         gleam.rewind(); for (i in 0..16) { val u = i / 16f; val back = 1 - u; val c = way(t - LAG * back); val y = c.y + 15.dp.toPx() * high(t - LAG * back) * (0.25f + 0.75f * back) * sin(7.2f * back - t * 0.021f); if (i == 0) gleam.moveTo(c.x - back * w, y) else gleam.lineTo(c.x - back * w, y) }
         drawPath(gleam, p.dye.solid.copy(alpha = 0.9f * up), style = Stroke(2.2.dp.toPx(), cap = StrokeCap.Round))
     }
-    internal companion object { const val FLY = 340f; const val LAG = 80f
+    private fun sewing(p: Paints) = if (patch) p.dye.solid else (if (p.c.dark) Day else Night).dyes[p.c.dyes.indexOf(p.dye).coerceAtLeast(0)].solid
+    /** Stitches a little above the edge in [hem], [much] of them, from the right. */
+    private fun DrawScope.sew(much: Float, color: Color, alpha: Float) {
+        val long = hem[2 * HEM] - hem[0]; val n = (long / 11.dp.toPx()).toInt().coerceIn(2, 48); val up = 4.5.dp.toPx(); val side = 14.dp.toPx() / long.coerceAtLeast(1f)
+        fun at(u: Float): Offset { val v = u.coerceIn(0f, 1f) * HEM; val i = v.toInt().coerceAtMost(HEM - 1); return Offset(mid(hem[2 * i], hem[2 * i + 2], v - i), mid(hem[2 * i + 1], hem[2 * i + 3], v - i) - up) }
+        for (i in 0 until n) { val u = mid(1f - side, side, (i + 0.5f) / n); if ((i + 0.5f) / n > much) break; val half = 0.27f / n * (1f - 2 * side); drawLine(color, at(u - half), at(u + half), 2.dp.toPx(), StrokeCap.Round, alpha = alpha) }
+    }
+    internal companion object { const val FLY = 340f; private const val HEM = 16; const val LAG = 80f
         /** So long the words wait in their place for the message, when the phone is busy; then they give up. */
         const val PATIENCE = 8_000f; const val SETTLE = 300f }
 }

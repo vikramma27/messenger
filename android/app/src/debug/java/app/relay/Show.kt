@@ -44,7 +44,7 @@ class Show : BroadcastReceiver() {
                         val second = Call("second", who, false, false, who, "Contact", null, g.engine.now(), false).also { it.seats += Seat(who, "Contact", null); it.stage = Stage.ASKING }
                         withContext(Dispatchers.Main) { g.calls.waiting.value = second; PhoneOutside(g).waiting(second) }
                     }
-                    else -> { Rings.channel(c); val n = every(g, who).first { it.first == what }.second; shade.notify(what, 90, n); title = n.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: "" }
+                    else -> { Rings.channel(c); val n = if (what in CALLS) call(g, who, what) else every(g, who).first { it.first == what }.second; shade.notify(what, 90, n); title = n.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: "" }
                 }
                 done.resultData = "shown $what|$title"
             } catch (x: Exception) { x.printStackTrace(); done.resultData = "not shown $what: $x" } finally { done.finish() }
@@ -52,6 +52,14 @@ class Show : BroadcastReceiver() {
     }
 
     companion object {
+        private val CALLS = listOf("a call rings", "a video call rings", "a call runs")
+        /** A call as [PhoneOutside] tells of it. Android takes a running one from a service only, or from what could fill the screen: here nothing serves, so the sample says it could. */
+        private suspend fun call(g: Graph, who: String, what: String): Notification {
+            val stage = if (what == "a call runs") Stage.ON else Stage.ASKING; val video = what == "a video call rings"
+            val c = Call("shown", who, false, false, who, "Host", null, g.engine.now(), video).also { it.seats += Seat(who, "Host", null); it.stage = stage; if (stage == Stage.ON) it.answeredAt = System.currentTimeMillis() - 65_000 }
+            return PhoneOutside(g).notification(c, true).also { if (it.fullScreenIntent == null) it.fullScreenIntent = g.notifier.open("home") }
+        }
+
         suspend fun every(g: Graph, who: String): List<Pair<String, Notification>> {
             val notes = g.notifier; val app = g.app; val e = g.engine
             fun go() = notes.open("home")
@@ -83,6 +91,7 @@ class Show : BroadcastReceiver() {
                 "nothing said" to notes.base(messages, app.getString(R.string.app_name), "3 new messages").build(),
                 "reaction" to notes.base(Notifier.QUIET, "Host reacted 👍", "Dinner at eight", sign = R.drawable.ic_mood).of(4, face).build(),
                 "missed" to notes.missed("Missed call", "Host").of(4, face).addAction(R.drawable.ic_call, "Call back", go()).build(),
+                "missed, with a picture" to notes.missed("Missed video call", "Host").of(4, face).addAction(R.drawable.ic_videocam, "Call back", go()).build(),
                 "missed, no name" to notes.missed("Missed call", "").build(),
                 "reminder" to notes.plain(Rings.CHANNEL, "Host reminds you").setContentText("Take the tablets").addAction(0, "Done", go()).addAction(0, "In 10 minutes", go()).build(),
                 "not sent" to notes.base(Notifier.REMIND, "A scheduled message was not sent", words, sign = R.drawable.ic_schedule).build(),

@@ -264,9 +264,9 @@ fun AssistantTab() {
                 Field(text, { text = it.take(4_000) }, "", Modifier.weight(1f), hint, single = false, lines = 5, start = alone?.let { (id, name) -> ({ Box(Modifier.semantics { contentDescription = "Only this chat is read: $name" }) { val x = chats.firstOrNull { it.chat.id == id }; Avatar(id, name, x?.avatar, 26.dp, group = x?.chat?.kind == ChatKind.GROUP) } }) }, end = if (brain.ears.can) ({ Dictate(s.aiLanguage, { text }) { text = it.take(4_000) } }) else null)
                 val last = turns.lastOrNull()
                 // One round key in one place: it sends, and while an answer is written it stops it.
-                @Composable fun key(name: String, sign: Int, on: Boolean, go: () -> Unit) = Box(Modifier.padding(start = 8.dp, bottom = 3.dp).size(52.dp).clip(Shape.full).background(if (on) Ui.c.ink else Ui.c.surface3).clickable(enabled = on, onClickLabel = name, onClick = go).semantics { contentDescription = name }, Alignment.Center) { Glyph(sign, tint = if (on) Ui.c.onInk else Ui.c.text3) }
+                @Composable fun key(name: String, sign: Int?, on: Boolean, go: () -> Unit) = SendKey(name, Modifier.padding(start = 7.dp, bottom = 3.dp), if (sign == null) text else "", on, sign = sign, onClick = go)
                 if (last?.busy == true) key("Stop", R.drawable.ic_close, true) { last.cut = true; last.job?.cancel() }
-                else key("Send", R.drawable.ic_arrow_upward, text.isNotBlank()) { send(task, text.trim(), scope.takeIf { task == Task.ASK }); text = ""; keys?.hide() }
+                else key("Send", null, text.isNotBlank()) { send(task, text.trim(), scope.takeIf { task == Task.ASK }); text = ""; keys?.hide() }
             }
         }
     } }

@@ -525,7 +525,7 @@ def groups():
     do('groups-group-chat groups-group-info groups-group-link', talk)
 
     def call():
-        chat('Weekend circle'); tap('Voice call'); time.sleep(3); maybe('Ring 1 person', 3); time.sleep(2); take('groups-group-call', 'End'); e2e.press('End'); time.sleep(2)
+        chat('Weekend circle'); e2e.dial('Voice call'); time.sleep(3); maybe('Ring 1 person', 3); time.sleep(2); take('groups-group-call', 'End'); e2e.press('End'); time.sleep(2)
     do('groups-group-call', call)
 
     def short():
@@ -590,7 +590,7 @@ def notify():
 
 
 def _ring(video):
-    home(A); tap('Contact', exact=True); time.sleep(1.5); tap('Video call' if video else 'Voice call'); time.sleep(4)
+    home(A); tap('Contact', exact=True); time.sleep(1.5); e2e.dial('Video call' if video else 'Voice call'); time.sleep(4)
 
 
 def _pick_up():

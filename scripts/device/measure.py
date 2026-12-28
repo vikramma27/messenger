@@ -123,7 +123,7 @@ def history():
 def call():
     """A voice call between the two apps on this phone: how long it takes to stand after "Answer", and what it costs the one that people get."""
     for p in (A, B): sh(f'pm grant {p} android.permission.RECORD_AUDIO', ok=False)
-    e2e.home(A); tap('Contact', exact=True); time.sleep(1.5); tap('Voice call'); time.sleep(5)
+    e2e.home(A); tap('Contact', exact=True); time.sleep(1.5); e2e.dial('Voice call'); time.sleep(5)
     sh('cmd statusbar expand-notifications'); time.sleep(2); e2e.answer(); t = time.time(); time.sleep(8)
     sh('cmd statusbar collapse'); time.sleep(1)
     def arrived(): return sum(int(l.split(':', 1)[1].split()[0]) for l in sh('cat /proc/net/dev').splitlines() if ':' in l)
@@ -272,7 +272,7 @@ def leaves():
     e2e.home(A); tap('New chat'); tap('Scan an invitation'); tap('Use the camera'); over('a-question-of-android'); shut(); same('a-question-of-android', 'Paste a link')
     # Its own call, which nobody answers: the page of the call lies over the chat, and goes when it is ended. The second app is stopped, or it would ring on the same phone.
     back(); time.sleep(1); sh(f'pm grant {A} android.permission.RECORD_AUDIO', ok=False); sh(f'am force-stop {B}')
-    e2e.home(A); tap('Contact', exact=True); time.sleep(1.5); tap('Voice call'); over('its-own-call'); time.sleep(2); e2e.press('End'); time.sleep(4); same('its-own-call', 'Message')
+    e2e.home(A); tap('Contact', exact=True); time.sleep(1.5); e2e.dial('Voice call'); over('its-own-call'); time.sleep(2); e2e.press('End'); time.sleep(4); same('its-own-call', 'Message')
 
 def unlocked():
     """Opens the app from behind its code a dozen times in a row. In every second round the page of the code is photographed as well, through the emulator, for Android gives no picture of it."""

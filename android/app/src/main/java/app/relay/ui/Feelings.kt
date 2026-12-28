@@ -34,15 +34,16 @@ import kotlin.math.sin
 // ---- a reaction has its moment
 //
 // For about a second the whole page is hearts, laughter, a stamp. Then only the small sign at the message is left. It is seen once, by the
-// one who gives it and by the one who gets it while looking; what was there already when the page opened is not played again.
+// one who gives it and by the one who gets it. What somebody else feels about a message of one's own is shown by ui/Unseen.kt: at once while one looks,
+// else as soon as one does. Everything else that was there already when the page opened is not played again.
 
 @Composable
-internal fun Feels(s: Theatre, f: Fabric, x: MessageItem) {
+internal fun Feels(s: Theatre, f: Fabric, x: MessageItem, me: String) {
     val life = LocalLifecycleOwner.current.lifecycle
     val known = remember(x.message.guid) { x.reactions.mapTo(HashSet()) { it.who + it.emoji } }
     LaunchedEffect(x.reactions) {
         val now = x.reactions.mapTo(HashSet()) { it.who + it.emoji }
-        val new = x.reactions.filter { it.who + it.emoji !in known && it.emoji != Notes.DONE }
+        val new = x.reactions.filter { it.who + it.emoji !in known && it.emoji != Notes.DONE && (it.who == me || !x.message.mine) }
         known.clear(); known += now
         val e = new.lastOrNull()?.emoji ?: return@LaunchedEffect
         if (life.currentState.isAtLeast(Lifecycle.State.RESUMED) && s.seen(f)) s.feel(e, f, x.message.mine)
@@ -50,9 +51,9 @@ internal fun Feels(s: Theatre, f: Fabric, x: MessageItem) {
 }
 
 /** One large moment at a time; a new one takes the place of the last. */
-internal fun Theatre.feel(e: String, f: Fabric, mine: Boolean) {
+internal fun Theatre.feel(e: String, f: Fabric, mine: Boolean): Act {
     playing().filterIsInstance<Feeling>().forEach { it.fade() }
-    play(Feeling(e, f, mine))
+    return Feeling(e, f, mine).also(::play)
 }
 
 internal class Feeling(private val e: String, private val f: Fabric, private val mine: Boolean) : Act(1_250f) {

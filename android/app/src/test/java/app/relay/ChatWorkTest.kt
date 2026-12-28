@@ -38,6 +38,7 @@ import app.relay.ui.FirstKnot
 import app.relay.ui.Flyby
 import app.relay.ui.Lamp
 import app.relay.ui.Lasso
+import app.relay.ui.Garland
 import app.relay.ui.LocalTheatre
 import app.relay.ui.Pinning
 import app.relay.ui.Reweave
@@ -172,5 +173,6 @@ class ChatWorkTest {
     @Test fun wonder() = light("wonder") { feel("\uD83D\uDE2E", f, true) }
     @Test fun tears() = light("tears") { feel("\uD83D\uDE22", f, true) }
     @Test fun thanks() = light("thanks") { feel("\uD83D\uDE4F", f, true) }
+    @Test fun manyTogether() = light("many together", most = 200) { play(Garland(List(9) { listOf("\u2764\uFE0F", "\uD83D\uDE02", "\uD83D\uDC4D", "\uD83C\uDF89")[it % 4] to f.takeIf { _ -> it % 2 == 0 } })) }
     @Test fun anyOther() = light("any other") { feel("\uD83C\uDF89", f, true) }
 }

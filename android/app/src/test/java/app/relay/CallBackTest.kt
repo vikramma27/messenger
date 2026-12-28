@@ -59,7 +59,9 @@ class CallBackTest {
     private val me get() = e.me.value!!.id
     private fun missed(p: Phone, ago: Long = 3_600_000, video: Boolean = false) = CallRow("m-${p.id}-$ago", p.id, p.id, false, video, e.now() - ago, 0, e.now() - ago + 30_000, CallEnd.MISSED, true)
     private fun buttons(name: String) = rule.onAllNodes((hasText(name) or hasContentDescription(name)) and hasClickAction()).fetchSemanticsNodes(false).size
+    /** The app asks first; after the yes it rings. */
     private fun rung(p: Phone, video: Boolean = false) {
+        rule.see("${if (video) "Video" else "Voice"} call to"); assertNull("nothing rings before the yes", app.graph.calls.now.value); rule.tap("Call")
         rule.holds("the call goes out") { app.graph.calls.now.value?.let { it.chat == p.id && it.mine && it.video == video && it.stage != Stage.OVER } == true }
         rule.runOnUiThread { app.graph.calls.now.value = null }; rule.waitForIdle()
     }

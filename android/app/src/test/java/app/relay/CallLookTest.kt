@@ -19,6 +19,7 @@ import app.relay.core.befriend
 import app.relay.core.join
 import app.relay.ui.Day
 import app.relay.work.Notifier
+import kotlinx.coroutines.flow.first
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -110,6 +111,50 @@ class CallLookTest {
         val r = bench.resources; r.configuration.fontScale = 2f; r.updateConfiguration(r.configuration, r.displayMetrics)
         fits(); sheet(bench, every(), "calls-small-largest-letters", false, 2f, 304)
         assertEquals("the small one says it too", listOf("Host", "On hold", "End"), note(call(Stage.ON).also { it.held = true }).contentView.open(bench).said())
+    }
+
+    /** As beside the face of a message, the sign of the app stands beside that of a call: set there by Android itself, or, where this phone's Android does not, in the picture. */
+    @Config(sdk = [30, 31, 33, 34, 35, 36], qualifiers = "w412dp-h892dp-xhdpi") @Test fun theSignOfTheAppStandsBesideEveryFace() {
+        for ((what, n) in every()) assertEquals("$what: Android is given the sign of the app, not a picture of a phone", R.drawable.mark, n.smallIcon.resId)
+        if (Build.VERSION.SDK_INT < 31) return
+        val shown = rule.work { app.relay.work.CallSign.shown(bench) }
+        println("Android ${Build.VERSION.SDK_INT} sets the sign beside a call by itself: $shown")
+        val plain = rule.work { bench.graph.notifier.portrait(e, null, b.id) }
+        for (n in listOf(note(call(Stage.ASKING)), note(call(Stage.ON)))) {
+            val own = n.extras.getParcelable<android.app.Person>(Notification.EXTRA_CALL_PERSON)!!.icon!!.loadDrawable(bench).let { (it as android.graphics.drawable.BitmapDrawable).bitmap }
+            assertEquals("the sign stands there once", shown, own.sameAs(plain))
+        }
+    }
+
+    /** The sign that the app puts into the picture itself keeps within the round of the face: a phone that cuts pictures round takes nothing of it. */
+    @Test fun theOwnSignIsNeverCut() {
+        fun picture(signed: Boolean) = rule.work { bench.graph.notifier.caller(e, null, b.id, signed = signed) }.bitmap!!
+        val plain = picture(true); val own = picture(false); val r = own.width / 2f; val cloth = Day.dyes[rule.work { app.relay.ui.Looks.of(e.dao.looksFlow().first()) }.dye(b.id)].solid.toArgb()
+        var sign = 0
+        for (x in 0 until own.width) for (y in 0 until own.height) if (own.getPixel(x, y) != plain.getPixel(x, y) && own.getPixel(x, y) == cloth) { sign++; assertTrue("cut at $x, $y", kotlin.math.hypot(x + 0.5f - r, y + 0.5f - r) <= r) }
+        assertTrue("it can be seen: $sign", sign > own.width * own.height / 40)
+        java.io.File("build/shots").mkdirs(); java.io.File("build/shots/callsign.png").outputStream().use { own.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    /** What has no place for a sign is not taken for one that has. */
+    @Test fun aPhoneWithoutThePlaceIsNoticed() {
+        val v = android.widget.RemoteViews(bench.packageName, R.layout.woven_gap)
+        rule.runOnUiThread { assertFalse(app.relay.work.CallSign.signed(bench, v)) }
+    }
+
+    /** Somebody asks to a table while the app is not in front: their face with the sign, as with a message; not where nothing may be said. */
+    @Test fun whoAsksToATableIsSeen() {
+        rule.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED); rule.holds("the app is left") { org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(1)); !bench.graph.visible.value } // its clock does not go by itself
+        val shade = bench.getSystemService(android.app.NotificationManager::class.java)
+        for ((level, seen) in listOf(Preview.ALL to true, Preview.NOTHING to false)) {
+            rule.work { e.save { it.copy(preview = level) } }
+            val c = call(Stage.ON); val t = app.relay.calls.TableAsk("room", "secret", "ludo", "Host", false, false, b.id); c.table = t
+            out.asked(c, t)
+            rule.holds("the note") { shadowOf(shade).allNotifications.any { it.channelId == Notifier.GAMES } }
+            val n = shadowOf(shade).allNotifications.first { it.channelId == Notifier.GAMES }
+            assertEquals("$level", seen, n.contentView.open(bench).all().any { it.id == R.id.woven_face && it.visibility == View.VISIBLE }); assertEquals(R.drawable.mark, n.smallIcon.resId)
+            out.asked(c, null); rule.waitForIdle()
+        }
     }
 
     /** A watch, or a reader that speaks what comes down, takes the data of a note and not what it shows: both say the same. */

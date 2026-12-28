@@ -55,7 +55,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import app.relay.Graph
 import app.relay.R
-import app.relay.core.Bond
 import app.relay.core.ChatKind
 import app.relay.games.LocalCallStrip
 import app.relay.games.LocalSeatVideo
@@ -114,10 +113,7 @@ internal suspend fun Graph.callTable(room: String, video: Boolean): String? {
     val me = e.me.value?.id
     val people = t.seats.orEmpty().filter { !it.bot && !it.left && it.account != me }.map { it.account }.distinct()
     if (people.isEmpty()) return "Nobody else sits at this table"
-    val chat = e.tx {
-        gameMessage(room)?.chat?.takeIf { chat(it) != null }
-            ?: people.singleOrNull()?.takeIf { chat(it) != null && contact(it)?.bond == Bond.FRIEND }
-    } ?: return "Only people you share a chat with can be rung from the table"
+    val chat = tableChat(room, people) ?: return "Only people you share a chat with can be rung from the table"
     val group = e.tx { chat(chat)?.kind == ChatKind.GROUP }
     calls.ring(chat, video, people.take(Calls.PEOPLE - 1).takeIf { group }, TableAsk(t.id, t.secret, t.kind, "", true, seated = true))?.let { return it }
     calls.sitAt(room)
@@ -345,7 +341,7 @@ private fun CallTheTable(call: (Boolean) -> Unit) {
     }
 }
 
-/** Asks for the microphone (and the camera) first, then rings the table without leaving it. */
+/** Asks whether to call, then for the microphone (and the camera), and rings the table without leaving it. */
 @Composable
 private fun rememberTableCaller(room: String): (Boolean) -> Unit {
     val acts = LocalActs.current
@@ -355,9 +351,13 @@ private fun rememberTableCaller(room: String): (Boolean) -> Unit {
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
         if (r[Manifest.permission.RECORD_AUDIO] == false) acts.say("Android is not allowing the microphone, so the call cannot start. You can change that in the app's settings.") else go(video)
     }
-    return remember(room) { { v ->
+    fun start(v: Boolean) {
         video = v
         val need = listOfNotNull(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA.takeIf { v }).filter { context.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
         if (need.isEmpty()) go(v) else ask.launch(need.toTypedArray())
-    } }
+    }
+    var wish by remember { mutableStateOf<Wish?>(null) }
+    wish?.let { w -> AskCall(w, { wish = null }) { wish = null; start(w.video) } }
+    LaunchedEffect(wish) { if (wish != null) { acts.graph.calls.now.first { it != null && it.stage != Stage.OVER }; wish = null } }
+    return remember(room) { { v -> acts.run { val w = graph.tableWish(room, v); if (w == null) start(v) /* it says why nobody can be rung */ else if (wish == null) wish = w } } }
 }

@@ -2,7 +2,7 @@
 import sys, time, random
 import emu
 from emu import sh, see, tap, tapif, back, shot, words, find, nodes, crashes
-from e2e import A, B, home, front, maybe, down
+from e2e import A, B, home, front, maybe, down, dial
 
 def at(b): sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}')
 def start_game():
@@ -279,7 +279,7 @@ def atcall():
     from e2e import press, answer, callpage
     for p in (A, B):
         for r in ('RECORD_AUDIO', 'CAMERA'): sh(f'pm grant {p} android.permission.{r}', ok=False)
-    home(A); tap('Contact', exact=True); time.sleep(1.5); tap('Voice call'); time.sleep(6); sh('cmd statusbar expand-notifications'); time.sleep(2); answer(); time.sleep(6)
+    home(A); tap('Contact', exact=True); time.sleep(1.5); dial('Voice call'); time.sleep(6); sh('cmd statusbar expand-notifications'); time.sleep(2); answer(); time.sleep(6)
     callpage(A); shot('g-call-a'); press('More'); time.sleep(1); tap('Play a game together'); time.sleep(1); shot('g-call-choice'); tap('Homeward'); time.sleep(3); shot('g-call-asks'); time.sleep(3); shot('g-call-asks-later')
     callpage(B); time.sleep(1.5); shot('g-call-invited'); tap('Join', exact=True); time.sleep(3); shot('g-call-table-b'); front(A); time.sleep(1.5); shot('g-call-table-a'); print(words()[:24])
     if tapif('Roll', exact=True): time.sleep(2); shot('g-call-rolled')
@@ -294,7 +294,7 @@ def tablewindow():
     for p in (A, B):
         for r in ('RECORD_AUDIO', 'CAMERA'): sh(f'pm grant {p} android.permission.{r}', ok=False)
     def call(kind):
-        home(A); tap('Contact', exact=True); time.sleep(1.5); tap(kind); time.sleep(5); sh('cmd statusbar expand-notifications'); time.sleep(1.5); answer(); time.sleep(6)
+        home(A); tap('Contact', exact=True); time.sleep(1.5); dial(kind); time.sleep(5); sh('cmd statusbar expand-notifications'); time.sleep(1.5); answer(); time.sleep(6)
         callpage(A); press('More'); time.sleep(1); tap('Play a game together'); time.sleep(1); tap('Homeward'); time.sleep(4)
         front(A); time.sleep(2); at = [w for w in words() if 'in the call' in w]; assert at, f'not at the table during the call: {words()[:20]}'
     def end(p=A):
@@ -322,7 +322,7 @@ def watchplay():
     from e2e import press, answer, callpage
     for p in (A, B):
         for r in ('RECORD_AUDIO', 'CAMERA'): sh(f'pm grant {p} android.permission.{r}', ok=False)
-    home(A); tap('Contact', exact=True); time.sleep(1.5); tap('Video call'); time.sleep(5); sh('cmd statusbar expand-notifications'); time.sleep(1.5); answer(); time.sleep(6)
+    home(A); tap('Contact', exact=True); time.sleep(1.5); dial('Video call'); time.sleep(5); sh('cmd statusbar expand-notifications'); time.sleep(1.5); answer(); time.sleep(6)
     shot('w-1-call-b'); callpage(A); shot('w-1-call-a'); press('More'); time.sleep(1); shot('w-2-more'); print('more:', words()[:20])
     tap('Play a game together'); time.sleep(1); shot('w-3-choice'); tap('Homeward'); time.sleep(4); shot('w-4-a-waits')
     front(B); time.sleep(1.5); see('Join', 30, True); shot('w-5-b-is-asked'); tap('Join', exact=True); time.sleep(5); shot('w-6-table-b'); faces = [w for w in words() if 'in the call' in w]; print('B sees at the table:', faces)

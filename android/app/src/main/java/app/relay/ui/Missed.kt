@@ -23,8 +23,11 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
+import app.relay.calls.Stage
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 // ---- a missed call is a torn thread; whoever calls back ties it again
@@ -40,21 +43,22 @@ internal fun DrawScope.frayed(end: Offset, way: Float, w: Float, color: Color, u
 
 /** How far the two ends of a missed call have come together: 0 torn, 1 tied. */
 @Stable
-internal class Mend(private val scope: CoroutineScope, private val still: Boolean) {
+internal class Mend(private val scope: CoroutineScope, private val still: Boolean, private val going: suspend () -> Unit) {
     private val u = Animatable(0f)
     val at get() = u.value
-    /** The call goes out at the same moment; nobody waits for the picture. Torn again when the page comes back, if nobody answered. */
-    fun tie() { scope.launch { u.animateTo(1f, if (still) snap() else tween(260, easing = Film.enter)); delay(2_400); u.snapTo(0f) } }
+    private var job: Job? = null
+    /** Once the call goes out ([going]), not already when the app asks whether to call; nobody waits for the picture. Torn again when the page comes back, if nobody answered. */
+    fun tie() { job?.cancel(); job = scope.launch { going(); u.animateTo(1f, if (still) snap() else tween(260, easing = Film.enter)); delay(2_400); u.snapTo(0f) } }
 }
 
 @Composable
-internal fun rememberMend(): Mend { val scope = rememberCoroutineScope(); val still = Ui.still; return remember(still) { Mend(scope, still) } }
+internal fun rememberMend(chat: String): Mend { val scope = rememberCoroutineScope(); val still = Ui.still; val calls = LocalActs.current.graph.calls; return remember(still, chat) { Mend(scope, still) { calls.now.first { it != null && it.chat == chat && it.stage != Stage.OVER } } } }
 
 /** Under a missed call in a chat: their torn thread on the left, and the button that holds the other end of it. */
 @Composable
-internal fun CallBackRow(modifier: Modifier = Modifier, onCall: () -> Unit) {
+internal fun CallBackRow(chat: String, modifier: Modifier = Modifier, onCall: () -> Unit) {
     val torn = Ui.c.danger; val own = Ui.c.ink; val ground = Ui.dye.tint
-    val mend = rememberMend()
+    val mend = rememberMend(chat)
     Row(modifier.fillMaxWidth(), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
         Canvas(Modifier.weight(1f).height(30.dp).clearAndSetSemantics { }) {
             val u = mend.at; val y = size.height / 2; val w = 4.dp.toPx()

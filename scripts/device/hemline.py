@@ -3,7 +3,7 @@ The cloth is read as a screen reader reads it: "Row 2, patch 3: top open, right 
 import re, time
 import emu
 from emu import sh, see, tap, tapif, shot, words, find, nodes
-from e2e import A, B, home, front, down, press, answer, callpage
+from e2e import A, B, home, front, down, press, answer, callpage, dial
 from games import play as page, start_game, hints
 from proofs import _pinned, aside
 
@@ -114,7 +114,7 @@ def call():
     for p in (A, B):
         for r in ('RECORD_AUDIO', 'CAMERA'): sh(f'pm grant {p} android.permission.{r}', ok=False)
     home(B) # away from the chat: an older invitation there has a "Join" of its own
-    home(A); tap('Contact', exact=True); time.sleep(1.5); tap('Video call'); time.sleep(5); sh('cmd statusbar expand-notifications'); time.sleep(1.5); answer(); time.sleep(6)
+    home(A); tap('Contact', exact=True); time.sleep(1.5); dial('Video call'); time.sleep(5); sh('cmd statusbar expand-notifications'); time.sleep(1.5); answer(); time.sleep(6)
     callpage(A); press('More'); time.sleep(1); tap('Play a game together'); time.sleep(1); see('Hemline', 5, True); shot('h-call-choice'); tap('Hemline', exact=True); time.sleep(4)
     front(B); time.sleep(1.5); see('Join', 30, True); tap('Join', exact=True); see('Hemline: a cloth', 45); time.sleep(3); shot('h-call-start')
     global small

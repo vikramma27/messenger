@@ -15,7 +15,7 @@ DB_WORDS = 'Zebrafinch at the harbour'
 def _call(video):
     for p in (A, B):
         for r in ('RECORD_AUDIO', 'CAMERA'): sh(f'pm grant {p} android.permission.{r}', ok=False)
-    home(A); tap('Contact', exact=True); time.sleep(1.5); tap('Video call' if video else 'Voice call'); time.sleep(5)
+    home(A); tap('Contact', exact=True); time.sleep(1.5); e2e.dial('Video call' if video else 'Voice call'); time.sleep(5)
     sh('cmd statusbar expand-notifications'); time.sleep(2); e2e.answer(); time.sleep(6)
     sh('cmd statusbar collapse'); time.sleep(1)
 
@@ -280,7 +280,7 @@ def answered(rounds=13):
     stayed = []
     for p in (A, B): sh(f'pm grant {p} android.permission.RECORD_AUDIO', ok=False)
     for n in range(rounds):
-        home(A); tap('Contact', exact=True); time.sleep(1.5); tap('Voice call'); time.sleep(6); sh('cmd statusbar expand-notifications'); time.sleep(2)
+        home(A); tap('Contact', exact=True); time.sleep(1.5); e2e.dial('Voice call'); time.sleep(6); sh('cmd statusbar expand-notifications'); time.sleep(2)
         e2e.answer(); time.sleep((3, 6, 10)[n % 3]); e2e.press('More'); time.sleep(1.4)
         if not _sheet(): e2e.press('More'); time.sleep(1.4)
         assert _sheet(), f'{n}: the sheet does not open: {words()[:20]}'

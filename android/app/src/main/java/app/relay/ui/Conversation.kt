@@ -299,6 +299,15 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
         lit = null; delay(30); lit = guid
         stage?.let { s -> withTimeoutOrNull(500) { while (s.cloths[guid]?.alive != true) delay(16) }; s.cloths[guid]?.let { s.play(Lamp(it)) } }
     } }
+    /** Brings a message into sight without any ado. */
+    suspend fun sight(guid: String): Boolean {
+        val i = placeOf(guid) ?: return false
+        withTimeoutOrNull(4_000) { snapshotFlow { items.itemCount }.first { it > i } } ?: return false
+        list.animateScrollToItem(i + 1 + low, -(list.layoutInfo.viewportSize.height * 0.4f).toInt())
+        return withTimeoutOrNull(3_000) { snapshotFlow { list.layoutInfo.visibleItemsInfo.any { it.key == guid } }.first { it } } == true
+    }
+    // Nobody is taken away from what is unread, from a place that was asked for, or from something that is open over the page.
+    val echoes = rememberEchoes(chat, list, stage, placed, { start.fresh == 0 && jump == null && find == null && !write && reply == null && picked.isEmpty() && !seeking && !dating && !camera && actions == null && files == null && stage?.room != true }, { g -> sight(g) }) { list.animateScrollToItem(0) }
     val index = remember(rows) { HashMap<String, Int>(rows.size * 2).also { m -> rows.forEachIndexed { i, r -> m[r.guid] = i } } }
     val indexNow by rememberUpdatedState(index)
     val rowsNow by rememberUpdatedState(rows)
@@ -406,12 +415,13 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
                         if (newDay) DayMark(m.message.at, if (self) 24.dp else 10.dp)
                         if (mark) NewMark(start.fresh, if (s.ai && !x.chat.locked && start.fresh >= MANY) { { a.graph.assistant.about(chat, x.shown, start.fresh); nav.home(); nav.tab = Spot.ASSISTANT } } else null)
                         if (m.message.kind == MessageKind.NOTICE) SystemLine(m.message, thread)
-                        else Bubble(m, if (self) Run(true, true) else Run(newDay || mark || !near(older), !near(newer) || newer != null && day(newer.at) != day(m.message.at)), thread, m.message.guid in picked, picked.isNotEmpty(), lit == m.message.guid, s.swipeReply, closed = !writable(x) || !admin && Everyone.quiet(x.chat.everyone), came = fresh && stage != null, place = i)
+                        else Bubble(m, if (self) Run(true, true) else Run(newDay || mark || !near(older), !near(newer) || newer != null && day(newer.at) != day(m.message.at)), thread, m.message.guid in picked, picked.isNotEmpty(), lit == m.message.guid || m.message.guid in echoes.lit, s.swipeReply, closed = !writable(x) || !admin && Everyone.quiet(x.chat.everyone), came = fresh && stage != null, place = i)
                     }
                 }
             }
             }
             if (self && notes != null && rows.isEmpty()) NotesEmpty(sieve.isNotEmpty()) { sieve = "" }
+            EchoSign(echoes, Modifier.align(Alignment.TopEnd), { u -> (list.firstVisibleItemIndex - 1 - low).takeIf { it in 0 until items.itemCount }?.let { items.peek(it)?.message?.at }?.let { u.sent <= it } != false }) { g -> scope.launch { sight(g) } }
             if (away) Row(Modifier.align(Alignment.BottomEnd).padding(12.dp).clip(Shape.full).background(c.surface).border(1.dp, c.line, Shape.full).clickable(onClickLabel = "Go to the newest message") { scope.launch { if (list.firstVisibleItemIndex > 60) list.scrollToItem(30); list.animateScrollToItem(0) } }.heightIn(min = 44.dp).padding(horizontal = 14.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
                 writers(chat, ::name).firstOrNull()?.let { StrandMark(it, if (group) dyeOf(it.id).solid else dye.solid) } // they write down there
                 if (below > 0) Say("$below new", Type.label, color = c.text)

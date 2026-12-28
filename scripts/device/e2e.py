@@ -180,10 +180,18 @@ def answer():
             if b: return sh(f'input tap {(b[3][0]+b[3][2])//2} {(b[3][1]+b[3][3])//2}') # touched where it was seen: looking again can be too late
         time.sleep(0.4)
     see('\u2068Answer', 1)
+def dial(kind='Voice call'):
+    """Touches a button for a call and says yes to the question that comes first. An older app, or a group where a call goes on, has no question: there the page of the call is in front at once."""
+    tap(kind); end = time.time() + 15
+    while time.time() < end:
+        if find('Not now', exact=True) and find('Call', exact=True): time.sleep(0.6); return tap('Call', exact=True) # the cloth has come to rest
+        if find('Make the call small') or find('End', exact=True) or find('Whom to ring', exact=True): return
+        time.sleep(0.3)
+    raise AssertionError(f'neither the question nor the call after "{kind}": {words()[:20]}')
 def ring(kind='Video call'):
     """A calls out of the open chat, B takes the call from its notification. Without a push service B may have to come to the front to hear it."""
     if OWN: front(B); time.sleep(3); front(A)
-    tap(kind); time.sleep(5); sh('cmd statusbar expand-notifications'); time.sleep(1.5)
+    dial(kind); time.sleep(5); sh('cmd statusbar expand-notifications'); time.sleep(1.5)
     try: answer()
     except AssertionError:
         if not OWN: raise
@@ -220,7 +228,7 @@ def call(video=False):
     kind = 'video' if video else 'voice'
     for p in (A, B):
         for r in ('RECORD_AUDIO', 'CAMERA'): sh(f'pm grant {p} android.permission.{r}', ok=False)
-    home(A); tap('Contact', exact=True); time.sleep(1.5); tap('Video call' if video else 'Voice call'); time.sleep(3); shot(f'a-{kind}-calling'); print('caller:', words()[:14])
+    home(A); tap('Contact', exact=True); time.sleep(1.5); dial('Video call' if video else 'Voice call'); time.sleep(3); shot(f'a-{kind}-calling'); print('caller:', words()[:14])
     time.sleep(4); sh('cmd statusbar expand-notifications'); time.sleep(2); shot(f'b-{kind}-ringing')
     answer(); time.sleep(6); shot(f'b-{kind}-talking'); print('answered:', words()[:20])
     print(sh("dumpsys notification --noredact | grep -E 'android.callType|android.text=String \\(Incoming'", ok=False)); print(sh("dumpsys activity services app.relay.messenger.debug | grep -E 'ServiceRecord.*Call|types=|foregroundServiceType'", ok=False)[:400])
@@ -243,7 +251,7 @@ def bothways():
     for caller, other, who, name in ((A, B, 'Contact', 'a'), (B, A, 'Local User', 'b')):
         for kind in ('Voice call', 'Video call'):
             shotname = f'both-{name}-{kind.split()[0].lower()}'
-            home(caller); tap(who, exact=True); time.sleep(1.5); tap(kind); time.sleep(6); shot(shotname + '-calls')
+            home(caller); tap(who, exact=True); time.sleep(1.5); dial(kind); time.sleep(6); shot(shotname + '-calls')
             sh('cmd statusbar expand-notifications'); time.sleep(2); answer(); time.sleep(5)
             callpage(other); linked(f'{kind} from {name}: who was called'); shot(shotname + '-called')
             callpage(caller); linked(f'{kind} from {name}: who calls'); shot(shotname + '-caller')
@@ -318,7 +326,7 @@ def sleeping():
         time.sleep(0.5)
     print(f'message shown after {time.time() - t:.1f}s (Doze: {sh("dumpsys deviceidle get deep", ok=False).strip()})')
     sh('dumpsys deviceidle force-idle'); t = time.time()
-    tap('Voice call'); time.sleep(0.5)
+    dial('Voice call'); time.sleep(0.5)
     while not rings(A):
         if time.time() - t > 45: shot('b-asleep-calling'); raise AssertionError('the sleeping phone did not ring')
         time.sleep(0.3)

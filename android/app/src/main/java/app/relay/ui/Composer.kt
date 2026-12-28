@@ -7,6 +7,7 @@ import android.view.inputmethod.EditorInfo
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
@@ -20,6 +21,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.content.MediaType
 import androidx.compose.foundation.content.ReceiveContentListener
 import androidx.compose.foundation.content.TransferableContent
@@ -43,6 +46,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -81,24 +85,22 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.PlatformTextInputMethodRequest
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -108,6 +110,7 @@ import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -143,6 +146,10 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
+/** Where the field begins on the page: 9 dp after the plus as it is drawn, whose middle is 24 dp from the edge. */
+private val FIELD_FROM = 41.dp
+/** From the key to the edge of the page; its cloth is 2 dp farther in. */
+private val KEY_END = 6.dp
 private val FIELD = androidx.compose.foundation.shape.RoundedCornerShape(26.dp)
 
 /** What is being written: the text, what it answers or changes, and who it names. */
@@ -353,11 +360,13 @@ fun Composer(chat: String, w: Writing, people: List<Contact>, name: (String) -> 
         when {
             rec.step == Recording.Step.DRAFT && w.edit == null -> DraftBar(rec) // while a message is changed, the voice draft waits
             rec.locked -> RecordingBar(rec)
-            else -> Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 10.dp), Arrangement.spacedBy(6.dp), Alignment.Bottom) {
-                if (!rec.active && !embedded && w.edit == null) IconBtn(R.drawable.ic_add, "Attach", Modifier.padding(vertical = 2.dp), c.text, size = 26.dp) { keys?.hide(); attach = true }
+            else -> Row(Modifier.fillMaxWidth().padding(end = KEY_END, top = 6.dp, bottom = 10.dp), verticalAlignment = Alignment.Bottom) {
+                // The plus is touched on 48 dp; the last of them lie under the empty beginning of the field, so that no gap stands between the two.
+                if (!rec.active && !embedded && w.edit == null) IconBtn(R.drawable.ic_add, "Attach", Modifier.padding(vertical = 2.dp).layout { m, k -> val p = m.measure(k); layout(FIELD_FROM.roundToPx(), p.height) { p.placeRelative(0, 0) } }, c.text, size = 26.dp) { keys?.hide(); attach = true }
+                else Box(Modifier.size(8.dp))
                 if (rec.active) RecordingHint(rec, Modifier.weight(1f))
                 else Row(Modifier.weight(1f).heightIn(min = 52.dp).onPlaced { stage?.field = it }.clip(FIELD).background(c.surface).border(1.dp, c.line, FIELD), verticalAlignment = Alignment.Bottom) {
-                    Box(Modifier.size(18.dp))
+                    Box(Modifier.size(17.dp))
                     PrivateKeys(s.privateKeyboard) {
                         BasicTextField(
                             w.text, Modifier.weight(1f).padding(vertical = 14.dp).focusRequester(w.focus).dressKeys(w.text).semantics { contentDescription = "Message" }
@@ -368,12 +377,14 @@ fun Composer(chat: String, w: Writing, people: List<Contact>, name: (String) -> 
                             decorator = { inner -> Box { if (text.isEmpty()) Whole(hint, Type.body, color = c.text2, least = 0.5f); inner() } },
                         )
                     }
-                    IconBtn(if (emoji) R.drawable.ic_keyboard else R.drawable.ic_mood, if (emoji) "Keyboard" else "Emoji", Modifier.padding(vertical = 2.dp), c.text2) { if (emoji) { emoji = false; w.focus.requestFocus(); keys?.show() } else { keys?.hide(); emoji = true } }
-                    if (text.isEmpty() && !embedded) IconBtn(R.drawable.ic_photo_camera, "Camera", Modifier.padding(vertical = 2.dp), c.text2) { onCamera?.invoke() ?: nav.go(Page.Camera(chat)) }
-                    else if (text.isNotBlank() && !embedded && w.edit == null) IconBtn(R.drawable.ic_schedule, "Send later", Modifier.padding(vertical = 2.dp), c.text2) { keys?.hide(); later = true }
+                    val two = !embedded && (text.isBlank() || w.edit == null) // the camera, or the clock in the very same place
+                    FieldSign(if (emoji) R.drawable.ic_keyboard else R.drawable.ic_mood, if (emoji) "Keyboard" else "Emoji", 22.dp, if (two) 14.dp else 20.dp) { if (emoji) { emoji = false; w.focus.requestFocus(); keys?.show() } else { keys?.hide(); emoji = true } }
+                    if (two && text.isBlank()) FieldSign(R.drawable.ic_photo_camera, "Camera", 16.dp, 20.dp) { onCamera?.invoke() ?: nav.go(Page.Camera(chat)) }
+                    else if (two) FieldSign(R.drawable.ic_schedule, "Send later", 16.dp, 20.dp) { keys?.hide(); later = true }
                 }
+                Box(Modifier.size(7.dp)) // with the 2 dp between the key and its cloth the same 9 dp as beside the plus
                 val writes = text.isNotBlank() || w.edit != null
-                MainButton(writes, w.edit != null, rec, if (w.edit == null && !embedded) { { keys?.hide(); later = true } } else null) { send() }
+                MainButton(text, writes, w.edit != null, rec, if (w.edit == null && !embedded) { { keys?.hide(); later = true } } else null) { send() }
             }
         }
         if (!rec.active && (rec.step != Recording.Step.DRAFT || w.edit != null)) FormBar(w.text)
@@ -387,6 +398,18 @@ fun Composer(chat: String, w: Writing, people: List<Contact>, name: (String) -> 
     if (attach) AttachSheet(chat, { attach = false }, { attach = false; emoji = true; shelf = true }, onFiles, onCamera)
     if (rec.leaving) KeepAsk({ rec.leaving = false; rec.review(); nav.back() }, { rec.leaving = false; rec.cancel(); nav.back() }) { rec.leaving = false }
     rec.Permission()
+}
+
+/**
+ * A sign at the end of the field. Two of them stand 10 dp apart as they are drawn, and the last one 10 dp from the edge, but each is touched on a place of
+ * its own that is 36 dp wide or more and as high as the field: [before] and [after] are its shares on both sides of the middle of the sign.
+ */
+@Composable
+private fun FieldSign(@DrawableRes icon: Int, label: String, before: Dp, after: Dp, onClick: () -> Unit) {
+    val touch = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    Box(Modifier.size(before + after, 52.dp).clickable(touch, null, onClickLabel = label, role = Role.Button, onClick = onClick)) {
+        Box(Modifier.align(Alignment.CenterStart).offset(before - 20.dp).wrapContentWidth(Alignment.Start, unbounded = true).size(40.dp).indication(touch, androidx.compose.material3.ripple(false, 20.dp)), Alignment.Center) { Glyph(icon, tint = Ui.c.text2, label = label) }
+    }
 }
 
 /** The "@nam" just before the cursor, if there is one: where it starts and what was typed of the name. */
@@ -411,7 +434,7 @@ private val LOCK_AT = 67.dp // how far up the finger slides to record hands free
 private val CANCEL_AT = 80.dp // how far to the left the recording is thrown away at once; from half of it on, letting go does it, and the line says so
 
 @Composable
-private fun MainButton(writes: Boolean, edits: Boolean, rec: Recording, onLater: (() -> Unit)?, onSend: () -> Unit) {
+private fun MainButton(text: String, writes: Boolean, edits: Boolean, rec: Recording, onLater: (() -> Unit)?, onSend: () -> Unit) {
     val c = Ui.c
     // Pulled down, the button hangs on the thread of what is still to come: let go, and choose the time.
     val pull = remember { androidx.compose.animation.core.Animatable(0f) }
@@ -427,11 +450,15 @@ private fun MainButton(writes: Boolean, edits: Boolean, rec: Recording, onLater:
     val big by androidx.compose.animation.core.animateFloatAsState(if (holding) 1.16f else 1f, Motion.tie(still), label = "hold")
     val ground = Ui.dye.ground
     val stage = LocalTheatre.current
-    // While there is something to send the button is the shuttle, drawn back; sent, it is gone for a moment, and a new one grows.
-    val loaded by androidx.compose.animation.core.animateFloatAsState(if (writes && !edits) 1f else 0f, if (writes) Motion.tie(still) else androidx.compose.animation.core.snap(), label = "shuttle")
-    val new = remember { androidx.compose.animation.core.Animatable(1f) }
-    val yarn = Ui.dye.solid
-    Box(Modifier.size(52.dp).onPlaced { stage?.button = it }.then(if (writes) Modifier.clip(Shape.full).combinedClickable(onClickLabel = if (edits) "Save" else "Send", onLongClickLabel = if (onLater != null) "Send later" else null, onLongClick = onLater?.let { { tap.play(Tap.LONG); it() } }, onClick = { onSend(); if (!still && !edits) scope.launch { new.snapTo(0f); delay(120); new.animateTo(1f, Motion.tie()) } }).then(if (onLater == null) Modifier else Modifier.draggable(androidx.compose.foundation.gestures.rememberDraggableState { d -> val was = pull.value; val next = (was + d).coerceIn(0f, far * 1.2f); if (was < far && next >= far) tap.play(Tap.THRESHOLD); scope.launch { pull.snapTo(next) } }, androidx.compose.foundation.gestures.Orientation.Vertical, onDragStopped = { if (pull.value >= far) onLater(); pull.animateTo(0f, Motion.tie()) }))
+    // While there is something to send, the needle lies on the cloth in place of the microphone, see ui/SendSign.kt.
+    val sends = writes && !edits
+    val yarn = sendYarn; val dye = Ui.dye.solid
+    val touch = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val needle = rememberNeedle(if (sends) text else "", sends, touch.collectIsPressedAsState())
+    LaunchedEffect(rec.active) { if (rec.active) needle.stop() }
+    LaunchedEffect(needle) { snapshotFlow { pull.value / far }.drop(1).collect { p -> needle.hand = p.coerceIn(0f, 1f); needle.clock = gentle(p * 2f) } }
+    val later: (() -> Unit)? = onLater?.let { open -> { tap.play(Tap.LONG); if (still || !sends) open() else scope.launch { needle.goesRound(open) } } }
+    Box(Modifier.size(SEND_TOUCH, 52.dp).onPlaced { stage?.button = it }.then(if (writes) Modifier.combinedClickable(touch, androidx.compose.material3.ripple(false, SEND_CLOTH / 2), onClickLabel = if (edits) "Save" else "Send", onLongClickLabel = if (onLater != null) "Send later" else null, onLongClick = later, onClick = { onSend(); if (!still && !edits) needle.shoot(scope) }).then(if (onLater == null) Modifier else Modifier.draggable(androidx.compose.foundation.gestures.rememberDraggableState { d -> val was = pull.value; val next = (was + d).coerceIn(0f, far * 1.2f); if (was < far && next >= far) tap.play(Tap.THRESHOLD); scope.launch { pull.snapTo(next) } }, androidx.compose.foundation.gestures.Orientation.Vertical, onDragStopped = { if (pull.value >= far) onLater(); pull.animateTo(0f, Motion.tie()) }))
         else Modifier.recordOnHold(rec, androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl) { tap.play(Tap.THRESHOLD) }).semantics {
         if (writes) contentDescription = if (edits) "Save" else "Send"
         else { contentDescription = "Record a voice message"; onClick("Record hands free") { rec.start(lock = true); true } }
@@ -452,28 +479,13 @@ private fun MainButton(writes: Boolean, edits: Boolean, rec: Recording, onLater:
                 Say("Lock", Type.caption, color = c.text2, lines = 1)
             }
         }
-        if (rec.active) Canvas(Modifier.size(52.dp)) { drawCircle(c.ink, size.minDimension / 2 + (grow + 6.dp).toPx(), alpha = 0.35f, style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx())); drawCircle(c.ink, size.minDimension / 2 + (grow / 2).toPx(), alpha = 0.3f) }
+        if (rec.active) Canvas(Modifier.size(SEND_CLOTH)) { drawCircle(c.ink, size.minDimension / 2 + (grow + 6.dp).toPx(), alpha = 0.35f, style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx())); drawCircle(c.ink, size.minDimension / 2 + (grow / 2).toPx(), alpha = 0.3f) }
         if (pull.value > 0f) Canvas(Modifier.size(52.dp)) { drawLine(c.ink, center, Offset(center.x, center.y + pull.value), 2.4.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round, future()) }
-        Box(Modifier.offset { IntOffset(0, pull.value.roundToInt()) }.graphicsLayer { scaleX = big * new.value; scaleY = scaleX; rotationZ = -14f * loaded }.size(52.dp).drawBehind { button(loaded, c.ink, yarn, c.onInk) }, Alignment.Center) {
-            AnimatedContent(writes to edits, transitionSpec = { fadeIn(Motion.fast()) togetherWith fadeOut(Motion.fast()) }, label = "send") { (w, e) -> if (w && !e) Box(Modifier.size(24.dp)) else Glyph(if (!w) R.drawable.ic_mic else R.drawable.ic_check, tint = c.onInk) }
+        Box(Modifier.offset { IntOffset(0, pull.value.roundToInt()) }.graphicsLayer { scaleX = big * (1f - 0.07f * needle.pressNow); scaleY = scaleX }.size(SEND_CLOTH).drawBehind {
+            needleKey(needle, c.ink, c.onInk, yarn, c.ink, dye, needle.seen(sends))
+        }, Alignment.Center) {
+            AnimatedContent(writes to edits, transitionSpec = { fadeIn(Motion.fast()) togetherWith fadeOut(Motion.fast()) }, label = "send") { (w, e) -> if (w && !e) Box(Modifier.size(24.dp)) else Glyph(if (!w) R.drawable.ic_mic else R.drawable.ic_check, Modifier.graphicsLayer { alpha = 1f - needle.seen(sends) }, size = 22.dp, tint = c.onInk) }
         }
-    }
-}
-
-/** The round button; with something to send ([k] = 1) it is a shuttle, its nose toward the messages, the thread of the chat wound on it like arrows. */
-private fun DrawScope.button(k: Float, ink: Color, thread: Color, mark: Color) {
-    val r = size.minDimension / 2; val m = center
-    val h = r; val w = r * (1f - 0.30f * k); val a = 0.5523f // from a circle to a pointed boat
-    val nose = w * a * (1f - 0.82f * k.coerceAtMost(1f))
-    val p = Path().apply {
-        moveTo(m.x, m.y - h); cubicTo(m.x + nose, m.y - h, m.x + w, m.y - h * a, m.x + w, m.y); cubicTo(m.x + w, m.y + h * a, m.x + nose, m.y + h, m.x, m.y + h)
-        cubicTo(m.x - nose, m.y + h, m.x - w, m.y + h * a, m.x - w, m.y); cubicTo(m.x - w, m.y - h * a, m.x - nose, m.y - h, m.x, m.y - h); close()
-    }
-    drawPath(p, ink)
-    if (k <= 0.05f) return
-    for (i in 0..4) {
-        val y = m.y - 9.dp.toPx() + i * 5.2.dp.toPx(); val s = (if (i == 0) 6.5f else 8.5f).dp.toPx() * k.coerceAtMost(1f)
-        drawPath(Path().apply { moveTo(m.x - s, y + s * 0.62f); lineTo(m.x, y); lineTo(m.x + s, y + s * 0.62f) }, if (i == 0) mark else thread, k.coerceIn(0f, 1f), Stroke((if (i == 0) 3f else 2.6f).dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
 }
 
@@ -735,14 +747,14 @@ private const val LET_GO = "Let go to cancel"
 
 /** Hands free: throw away, pause, stop to listen first, or send. */
 @Composable
-private fun RecordingBar(r: Recording) = Row(Modifier.fillMaxWidth().arrive().padding(start = 4.dp, end = 8.dp, top = 6.dp, bottom = 10.dp).heightIn(min = 52.dp), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
+private fun RecordingBar(r: Recording) = Row(Modifier.fillMaxWidth().arrive().padding(start = 4.dp, end = KEY_END, top = 6.dp, bottom = 10.dp).heightIn(min = 52.dp), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
     val c = Ui.c
     IconBtn(R.drawable.ic_delete, "Delete the recording", tint = c.danger) { r.cancel() }
     Text(length(r.millis), color = if (r.paused) c.text2 else c.text, style = Type.meta.copy(fontSize = Type.bodySmall.fontSize))
     Spinning(r.loud, r.count, r.level, r.millis, r.paused, 0f, if (r.paused) c.text3 else c.ink, c.bg, c.danger, Modifier.weight(1f).height(36.dp).padding(horizontal = 6.dp))
     IconBtn(if (r.paused) R.drawable.ic_mic else R.drawable.ic_pause, if (r.paused) "Go on recording" else "Pause") { r.hold() }
     IconBtn(R.drawable.ic_stop, "Stop and listen") { r.listen() }
-    Box(Modifier.size(52.dp).clip(Shape.full).background(c.ink).clickable(onClickLabel = "Send") { r.finish() }.semantics { contentDescription = "Send" }, Alignment.Center) { Glyph(R.drawable.ic_arrow_upward, tint = c.onInk) }
+    SendKey("Send") { r.finish() }
 }
 
 /** A voice draft: hear it, move along it, throw it away or send it. */
@@ -757,14 +769,14 @@ private fun DraftBar(r: Recording) {
     val on = now?.takeIf { f != null && it.file.id == f.id }
     val at = on?.at ?: f?.let { marks[it.id] }
     val playing = on?.playing == true
-    Row(Modifier.fillMaxWidth().arrive().padding(start = 4.dp, end = 8.dp, top = 6.dp, bottom = 10.dp).heightIn(min = 52.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().arrive().padding(start = 4.dp, end = KEY_END, top = 6.dp, bottom = 10.dp).heightIn(min = 52.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
         IconBtn(R.drawable.ic_delete, "Throw away the voice draft", tint = c.danger) { r.cancel() }
         Bobbin(1f - (if (d != null && d.millis > 0) (at ?: 0L).toFloat() / d.millis else 0f), playing, on?.speed ?: 1f, Ui.dye.solid, Ui.dye.onSolid, Modifier.size(44.dp).clip(Shape.full).clickable(enabled = d != null, onClickLabel = if (playing) "Pause" else "Listen") { d?.let { a.graph.voice.play(it) } }) {
             Glyph(if (playing) R.drawable.ic_pause else R.drawable.ic_play_arrow, tint = Ui.dye.onSolid, label = if (playing) "Pause" else "Listen")
         }
         YarnLine(d?.wave.orEmpty(), d?.millis ?: 0L, at, playing, on?.speed ?: 1f, c.text, c.bg, Modifier.weight(1f).padding(start = 7.dp, end = 6.dp)) { s -> f?.let { a.graph.voice.seek(it, s) } }
         Text(if (at != null && at > 0) length(at) else length(d?.millis ?: 0L), color = c.text2, style = Type.meta)
-        Box(Modifier.size(52.dp).clip(Shape.full).background(c.ink).clickable(enabled = d != null, onClickLabel = "Send") { r.sendDraft() }.semantics { contentDescription = "Send the voice message" }, Alignment.Center) { Glyph(R.drawable.ic_arrow_upward, tint = c.onInk) }
+        SendKey("Send the voice message", enabled = d != null, action = "Send") { r.sendDraft() }
     }
 }
 
