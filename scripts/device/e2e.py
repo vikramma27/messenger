@@ -138,7 +138,7 @@ def accept():
     for n in range(4): # a service of its own cannot wake a phone: the app that shall answer has to be in front, and a busy machine takes its time
         if not OWN or appears('You are connected', 6): break
         front(A); time.sleep(6 + 4 * n); front(B)
-    if not appears('You are connected', 12): shot('b-waiting'); see('Waiting for Local User', 5); see('You are connected', 150)
+    if not appears('You are connected', 12): shot('b-waiting'); assert appears('Waiting for Local User', 5) or find('You are connected'), words(); see('You are connected', 150) # it may come between the two looks
     print(f'connected after {time.time() - t:.0f}s'); time.sleep(1); shot('b-connected'); print(words()[:20])
 def connect():
     """A copies the invitation, B opens it as a link: the way it goes through another messenger."""
