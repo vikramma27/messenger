@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -897,7 +898,7 @@ private fun SmallPoints(points: List<Int>, names: List<String>, letters: (Int) -
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         points.forEachIndexed { i, n ->
             val word = letters(i)
-            Row((if (i == turn) Modifier.clip(Shape.xs).background(finder(i).tint).border(1.4.dp, finder(i).solid, Shape.xs).padding(horizontal = 5.dp) else Modifier).clearAndSetSemantics { contentDescription = "${nameAt(names, i)}, ${shapeNames.getOrElse(i) { "" }}, ${pointsOf(n)}${out(i)}" + (if (i == turn) ", playing now" else "") + if (word.isNotEmpty()) ", typing ${word.uppercase().toList().joinToString(" ")}" else "" }, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+            Row((if (i == turn) Modifier.clip(Shape.xs).background(finder(i).tint).border(1.4.dp, finder(i).solid, Shape.xs).padding(horizontal = 5.dp) else Modifier).heightIn(max = each).clearAndSetSemantics { contentDescription = "${nameAt(names, i)}, ${shapeNames.getOrElse(i) { "" }}, ${pointsOf(n)}${out(i)}" + (if (i == turn) ", playing now" else "") + if (word.isNotEmpty()) ", typing ${word.uppercase().toList().joinToString(" ")}" else "" }, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
                 val dye = finder(i).solid
                 Canvas(Modifier.size(minOf(10.dp, each * 0.6f))) { seatShape(i, center, size.minDimension * 0.45f, dye) }
                 if (word.isEmpty()) Whole("$n", Type.label.within(each), color = c.text) else Spelling(word, minOf(each, (this@BoxWithConstraints.maxWidth - 22.dp) / FIVE), finder(i))
@@ -1165,8 +1166,9 @@ private fun Weaving(
                         w.near.take(w.size).forEachIndexed { n, (ch, by) ->
                             if (row != null && by == row.by && hidden.remove(ch)) return@forEachIndexed
                             val o = i.waiting(n); val dn = finder(by)
-                            drawCircle(dn.tint, i.bead, o); drawCircle(dn.solid, i.bead * 0.9f, o, style = Stroke((i.bead * 0.2f).coerceAtLeast(1.4.dp.toPx())))
-                            if (i.bead >= 6.dp.toPx()) write(ch.uppercase(), o, i.bead * 1.25f, c.text)
+                            // Where a ring round the letter would leave no room for it, the letter stands alone, in the dye of its finder.
+                            if (i.bead >= 6.dp.toPx()) { drawCircle(dn.tint, i.bead, o); drawCircle(dn.solid, i.bead * 0.9f, o, style = Stroke((i.bead * 0.2f).coerceAtLeast(1.4.dp.toPx()))); write(ch.uppercase(), o, i.bead * 1.25f, c.text) }
+                            else write(ch.uppercase(), o, i.bead * 2.1f, dn.solid)
                         }
                         // The rows that are used, along its hem, each in the dye of whoever wove it.
                         val each = i.across / tries; val y = cell.bottom - cell.height * 0.055f - 1.dp.toPx()

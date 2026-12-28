@@ -176,6 +176,9 @@ class FourTurnsTest {
             fun seen(what: String) {
                 shot("$s-$what")
                 assertEquals("$s-$what", emptyList<String>(), rule.stumblesHere() + cut())
+                rule.onAllNodes(hasTestTag("small points"), true).fetchSemanticsNodes(false).forEach { b -> // lying down with six, half of the last one's points was cut away
+                    val rows = b.children.map { it.boundsInRoot to it.size }; assertTrue("$s-$what: all points stand whole: $rows", rows.size == n && rows.all { (r, z) -> z.height >= 9 * rule.density.density && r.height >= z.height - 1f && r.bottom <= b.boundsInRoot.bottom + 0.5f } && rows.minOf { it.second.height } * 1.5f > rows.maxOf { it.second.height })
+                }
                 val keys = rule.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)).fetchSemanticsNodes(false).filter { it.config.getOrNull(SemanticsProperties.ContentDescription)?.singleOrNull()?.length == 1 }
                 assertEquals("$s-$what: all letters are there", 26, keys.size)
             }
