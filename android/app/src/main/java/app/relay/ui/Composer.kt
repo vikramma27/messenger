@@ -356,7 +356,7 @@ fun Composer(chat: String, w: Writing, people: List<Contact>, name: (String) -> 
             rec.locked -> RecordingBar(rec)
             else -> Row(Modifier.fillMaxWidth().padding(end = KEY_END, top = 6.dp, bottom = 10.dp), verticalAlignment = Alignment.Bottom) {
                 // The plus is touched on 48 dp; the last of them lie under the empty beginning of the field, so that no gap stands between the two.
-                if (!rec.active && !embedded && w.edit == null) IconBtn(R.drawable.ic_add, "Attach", Modifier.padding(vertical = 2.dp).layout { m, k -> val p = m.measure(k); layout(FIELD_FROM.roundToPx(), p.height) { p.place(0, 0) } }, c.text, size = 26.dp) { keys?.hide(); attach = true }
+                if (!rec.active && !embedded && w.edit == null) IconBtn(R.drawable.ic_add, "Attach", Modifier.padding(vertical = 2.dp).layout { m, k -> val p = m.measure(k); layout(FIELD_FROM.roundToPx(), p.height) { p.placeRelative(0, 0) } }, c.text, size = 26.dp) { keys?.hide(); attach = true }
                 else Box(Modifier.size(8.dp))
                 if (rec.active) RecordingHint(rec, Modifier.weight(1f))
                 else Row(Modifier.weight(1f).heightIn(min = 52.dp).onPlaced { stage?.field = it }.clip(FIELD).background(c.surface).border(1.dp, c.line, FIELD), verticalAlignment = Alignment.Bottom) {
