@@ -51,7 +51,7 @@ test("alone with a timer from an older app, away for an hour: no word", () => {
 });
 
 test("whatever people do at any table, in any order: rows carry only their own words and those of computer players, and no table acts without end", () => {
-  const seen = { missed: 0, passed: 0, playFor: 0, resting: 0, plans: 0, bots: 0, own: 0, done: 0 };
+  const seen = { missed: 0, playFor: 0, resting: 0, plans: 0, bots: 0, own: 0, done: 0 };
   for (let m = 0; m < 260; m++) {
     const r = new Splitmix(m * 101 + 7);
     cryptoRNG.intn = (n: number) => r.intn(n);
@@ -70,7 +70,10 @@ test("whatever people do at any table, in any order: rows carry only their own w
       else if (what === 11) t.may(who, "back");
       else if (what === 12) { t.h.off.has(who) ? t.h.off.delete(who) : t.h.off.add(who); t.rooms.presence(who); }
       else if (what === 13) { t.h.away.has(who) ? t.h.away.delete(who) : t.h.away.add(who); t.rooms.seen(who, [t.id]); }
-      else if (what === 14) t.pass(r.intn(2) ? DAY : 7_000_000, r.intn(2) === 0);
+      else if (what === 14) { // hours or a whole day; after that the host may let the table go on, and often does
+        t.pass(r.intn(3) ? DAY + 1000 : 7_000_000, r.intn(2) === 0);
+        if (r.intn(3) && t.may(t.room.host, "playFor")) seen.playFor++;
+      }
       else if (what === 15) { if (t.may(people.find((p) => t.room.host === p)!, "playFor")) seen.playFor++; }
       else if (what === 16) t.may(who, "action", { action: { type: "lamp", cloth: t.room.game?.s?.at ?? 0 } });
       else if (what === 17) t.restart(r.intn(2) ? (s) => { if (s.plans && !s.over) { s.plans = s.plans.map(() => plain[5]![r.intn(900)]); seen.plans++; } } : undefined);
