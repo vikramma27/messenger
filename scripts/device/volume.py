@@ -83,14 +83,14 @@ def loud():
             _page(); _pull('Messages', 0); _quiet('at 0'); assert max(_copies().values()) == 0, 'silence is not silent'; shot('volume-0')
             _pull('Messages', 30); assert all('/quiet/30/' in s for s, _ in _channels().values() if s != 'null'), 'the second movement on the same page was lost'
             now = _keys(25, 9); print('   the phone after nine touches of the key at its side:', now, flush=True); shot('volume-phone-zero'); there = ' | '.join(words())
-            assert now[0] == 0 and ('of your phone is at zero' in there or 'Your phone is on silent' in there), there
+            assert now[0] == 0 and any(w in there for w in ('of your phone is at zero', 'Your phone is on silent', 'not disturb is on')), there # Android 8 switches Do not disturb on by itself at the end of the key
             assert not _writes(ear, 'Bring the ladder back', 'a message while the phone is at zero'), 'heard although the phone is at zero'
-            _page(); up = _keys(24, 4); print('   and four up again:', up, flush=True); assert up[0] > 0, up; sh('settings put global zen_mode 1; cmd notification set_dnd priority', ok=False); time.sleep(2)
+            sh('settings put global zen_mode 0', ok=False); _page(); up = _keys(24, 4); print('   and four up again:', up, flush=True); assert up[0] > 0, up; sh('settings put global zen_mode 1; cmd notification set_dnd priority', ok=False); time.sleep(2)
             _page(); shot('volume-do-not-disturb'); there = ' | '.join(words()); assert 'not disturb is on' in there, there
             assert not _writes(ear, 'See you at the lake', 'a message on Do not disturb'), 'heard although Do not disturb is on'
             sh('settings put global zen_mode 0; cmd notification set_dnd off', ok=False); time.sleep(1)
         _page(); _pull('Messages', 100); _quiet('at 100 again'); assert not any('/quiet/' in s for s, _ in _channels().values()), 'at 100 it is the sound itself'
-        for kind in ('Ringing', 'Voices in a call', 'Sound effects'): e2e.down(kind, exact=True); _pull(kind, 50); shot('volume-' + kind.split()[0]); _pull(kind, 100)
+        for kind in ('Ringing', 'Voices in a call', 'Sound effects'): e2e.down(kind, exact=True); emu.swipe(540, 1500, 540, 1000, 400); time.sleep(1); _pull(kind, 50); shot('volume-' + kind.split()[0]); _pull(kind, 100)
     finally:
         sh('settings put global zen_mode 0; cmd notification set_dnd off', ok=False); _stream(RING, max(2, most // 2)); _stream(NOTES, before[0])
 
@@ -123,4 +123,5 @@ def assistant():
         sh('input keyevent 3'); time.sleep(1); print(sh('locksettings clear --old 1111', ok=False)); front(A); time.sleep(2); _hidden('no lock left'); shot('assistant-no-lock'); tap('Open', exact=True)
         see('The assistant needs a lock', 10); tap('Choose a code', exact=True); time.sleep(1); new.digits(new.CODE); new.digits(new.CODE); see(QUESTION, 20); shot('assistant-code')
         _away(); see('Your code for this app', 15); _hidden('with the code'); new.digits(new.CODE); see(QUESTION, 20)
-    finally: sh('locksettings clear --old 1111', ok=False)
+    finally:
+        sh('locksettings clear --old 1111', ok=False); front(A); time.sleep(1); emu.tapif('Close', True); time.sleep(1); emu.tapif('Chats', True) # the page has the same word as the lock of the whole app, which the next step would take it for
