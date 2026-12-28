@@ -44,6 +44,7 @@ import androidx.compose.ui.semantics.contentDescription
 import app.relay.ui.Toggle
 import app.relay.ui.Segment
 import androidx.compose.ui.platform.testTag
+import app.relay.work.Volume
 import kotlinx.coroutines.delay
 import kotlin.math.sqrt
 import android.content.Context
@@ -679,26 +680,27 @@ private fun GameSounds(t: Table, reel: Reel?, skipped: (Long) -> Boolean) {
     val take = reel?.take
     LaunchedEffect(take) {
         if (reel == null || !reel.playing || reel.act.rev <= opened || !life.currentState.isAtLeast(Lifecycle.State.RESUMED)) return@LaunchedEffect
-        val loud = context.getSystemService(AudioManager::class.java).ringerMode == AudioManager.RINGER_MODE_NORMAL
+        val part = Volume.effects(context)
         var at = 0L
         for (b in reel.pace.script.beats.sortedBy { it.at }) {
             if (b.at > at) { delay(b.at - at); at = b.at }
-            if (loud) pool.play(sound.getValue(b.sound), b.loud, b.loud, 1, 0, b.rate)
+            if (part > 0) pool.play(sound.getValue(b.sound), b.loud * part, b.loud * part, 1, 0, b.rate)
             b.tap?.let { tap.play(it) }
         }
     }
     var sitting by remember(t.id) { mutableIntStateOf(t.seats?.size ?: 0) }
     LaunchedEffect(t.seats?.size) {
         val n = t.seats?.size ?: 0
-        if (t.status == "lobby" && n > sitting && life.currentState.isAtLeast(Lifecycle.State.RESUMED) && context.getSystemService(AudioManager::class.java).ringerMode == AudioManager.RINGER_MODE_NORMAL) pool.play(sound.getValue(R.raw.pluck), 0.7f, 0.7f, 1, 0, 1.5f)
+        if (t.status == "lobby" && n > sitting && life.currentState.isAtLeast(Lifecycle.State.RESUMED)) { val v = 0.7f * Volume.effects(context); if (v > 0) pool.play(sound.getValue(R.raw.pluck), v, v, 1, 0, 1.5f) }
         sitting = n
     }
     LaunchedEffect(t.rev) {
         if (t.kind == "ludo" || t.kind == "vannam" || t.kind == "carrom") { seen = t.rev; return@LaunchedEffect }
-        val news = t.rev > seen && life.currentState.isAtLeast(Lifecycle.State.RESUMED) && context.getSystemService(AudioManager::class.java).ringerMode == AudioManager.RINGER_MODE_NORMAL
+        val part = Volume.effects(context)
+        val news = t.rev > seen && life.currentState.isAtLeast(Lifecycle.State.RESUMED) && context.getSystemService(AudioManager::class.java).ringerMode == AudioManager.RINGER_MODE_NORMAL // a hand feels it also with the effects at 0
         seen = t.rev
         if (!news) return@LaunchedEffect
-        fun play(res: Int, rate: Float = 1f, loud: Float = 0.8f) { pool.play(sound.getValue(res), loud, loud, 1, 0, rate) }
+        fun play(res: Int, rate: Float = 1f, loud: Float = 0.8f) { if (part > 0) pool.play(sound.getValue(res), loud * part, loud * part, 1, 0, rate) }
         val rev = t.rev
         /** A guess is heard as it is seen: the shuttle, then every letter with the sound of what it is, then the whole word. A touch that ends the scene ends this too. */
         suspend fun guess(marks: String, finds: String?, own: Boolean) {
@@ -750,12 +752,12 @@ private fun TurnSound(mine: Boolean?) {
 }
 
 private fun chime(context: Context) {
-    val audio = context.getSystemService(AudioManager::class.java)
-    if (audio.ringerMode != AudioManager.RINGER_MODE_NORMAL) return
+    val audio = context.getSystemService(AudioManager::class.java); val part = Volume.effects(context)
+    if (part == 0f) return
     val how = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
     MediaPlayer.create(context, R.raw.turn, how, audio.generateAudioSessionId())?.apply {
         setOnCompletionListener { it.release() }
-        start()
+        setVolume(part, part); start()
     }
 }
 

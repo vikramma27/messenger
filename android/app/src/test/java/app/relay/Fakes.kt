@@ -121,6 +121,9 @@ class FakeStudio : Studio {
     override fun wire(turn: Turn?, relayOnly: Boolean, on: Wire.Events) = FakeWire(on) { if (mic) stillOut += "voice"; if (camera || sharing) stillOut += "picture" }.also { wires += it }
     override fun mic(on: Boolean) { mic = on; asks += if (on) "mic on" else "mic off" }
     override fun sound(on: Boolean) { sound = on }
+    /** How strongly the others are heard. */
+    @Volatile var part = 1f
+    override fun loud(part: Float) { this.part = part }
     override fun camera(on: Boolean, front: Boolean): Boolean { if (on) asks += "camera"; camera = on && hasCamera; lens = camera; return hasCamera || !on }
     /** As Android's own "stop sharing" in its bar does it. */
     var stopShare: () -> Unit = {}

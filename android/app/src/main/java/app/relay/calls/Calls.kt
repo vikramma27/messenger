@@ -24,11 +24,13 @@ import app.relay.core.Event
 import app.relay.core.Ice
 import app.relay.core.Turn
 import app.relay.core.newId
+import app.relay.work.Volume
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.SharingStarted
@@ -248,6 +250,8 @@ interface Studio {
     fun wire(turn: Turn?, relayOnly: Boolean, on: Wire.Events): Wire
     fun mic(on: Boolean)
     fun sound(on: Boolean)
+    /** How strongly the others are heard, 0 to 1. A recording keeps them as they came. */
+    fun loud(part: Float) {}
     /** False when there is no camera or another app has it. */
     fun camera(on: Boolean, front: Boolean): Boolean
     /** Sends the screen instead of the camera; [grant] is Android's answer to its own question, null stops. False when it cannot. */
@@ -1328,6 +1332,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         clock?.cancel()
         clock = scope.launch {
             var looked = SystemClock.elapsedRealtime()
+            val loud = launch { e.settings.map { it.voiceLoud }.distinctUntilChanged().collect { r.loud(Volume.part(it)) } }
             while (c.stage != Stage.OVER) {
                 delay(if (watched || c.atTable != null) 250 else 2_000) // nobody looks: the levels can wait, the connections are still watched
                 for (s in c.seats.toList()) { // somebody may be added while a connection is asked
@@ -1365,6 +1370,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
                 if (saving != c.saving) { c.saving = saving; room?.thrift(saving); c.seats.forEach { portion(c, it) } }
                 if (c.stage == Stage.ON) tellLive(c, force = true)
             }
+            loud.cancel()
         }
     }
 

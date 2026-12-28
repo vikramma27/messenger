@@ -74,8 +74,8 @@ fun SettingsPage(section: String) {
     val s by a.engine.settings.collectAsStateWithLifecycle()
     val online by a.engine.online.collectAsStateWithLifecycle()
     fun set(f: (Settings) -> Settings) { a.run { engine.save(f) } }
-    val title = when (section) { "privacy" -> "Privacy"; "chats" -> "Chats"; "notifications" -> "Notifications"; "calls" -> "Calls"; "recording" -> "Recording calls"; "delivery" -> "Connection"; "assistant" -> "Assistant"; "look" -> "Text size and look"; "storage" -> "Storage and data"; "about" -> "About"; else -> "Settings" }
-    val sign = when (section) { "privacy" -> R.drawable.ic_shield_person; "chats" -> R.drawable.ic_chat_bubble; "notifications" -> if (s.notify) R.drawable.ic_notifications else R.drawable.ic_notifications_off; "calls" -> R.drawable.ic_call; "recording" -> R.drawable.ic_record; "delivery" -> if (online == Online.OFF) R.drawable.ic_wifi_off else R.drawable.ic_sync; "assistant" -> R.drawable.ic_assist; "look" -> R.drawable.ic_access; "storage" -> R.drawable.ic_storage; "about" -> R.drawable.ic_info; else -> R.drawable.ic_settings }
+    val title = when (section) { "privacy" -> "Privacy"; "chats" -> "Chats"; "notifications" -> "Notifications"; "calls" -> "Calls"; "recording" -> "Recording calls"; "volume" -> "Volume"; "delivery" -> "Connection"; "assistant" -> "Assistant"; "look" -> "Text size and look"; "storage" -> "Storage and data"; "about" -> "About"; else -> "Settings" }
+    val sign = when (section) { "privacy" -> R.drawable.ic_shield_person; "chats" -> R.drawable.ic_chat_bubble; "notifications" -> if (s.notify) R.drawable.ic_notifications else R.drawable.ic_notifications_off; "calls" -> R.drawable.ic_call; "recording" -> R.drawable.ic_record; "volume" -> R.drawable.ic_volume_up; "delivery" -> if (online == Online.OFF) R.drawable.ic_wifi_off else R.drawable.ic_sync; "assistant" -> R.drawable.ic_assist; "look" -> R.drawable.ic_access; "storage" -> R.drawable.ic_storage; "about" -> R.drawable.ic_info; else -> R.drawable.ic_settings }
     val cloth = rememberCloth(); val dye = Ui.c.dyes[4]
     // What is switched off here is said by the sign in the cloth, too: a wave runs through it, and another one is woven in.
     val known = remember { intArrayOf(sign) }; LaunchedEffect(sign) { if (known[0] != sign) { known[0] = sign; cloth.pluck() } }
@@ -87,6 +87,7 @@ fun SettingsPage(section: String) {
                 "notifications" -> NotificationsPart(s, ::set)
                 "calls" -> CallsPart(s, ::set)
                 "recording" -> RecordPart(s, ::set)
+                "volume" -> VolumePart(s)
                 "delivery" -> DeliveryPart(s, ::set)
                 "assistant" -> AssistantPart(s, ::set)
                 "look" -> LookPart(s, ::set)
@@ -251,7 +252,10 @@ private fun NotificationsPart(s: Settings, set: ((Settings) -> Settings) -> Unit
     val (access, seen) = rememberAccess()
     val allowed = remember(seen) { access.notifications }
     if (!allowed) Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp)) { NoticeCard("Android is not showing notifications of this app. Messages arrive, but silently.", "Open settings") { access.openNotifications() } }
-    Card { Toggle("Notifications", "Messages, missed calls, game turns and reminders.", s.notify, icon = R.drawable.ic_notifications) { on -> set { it.copy(notify = on) } } }
+    Card {
+        Toggle("Notifications", "Messages, missed calls, game turns and reminders.", s.notify, icon = R.drawable.ic_notifications) { on -> set { it.copy(notify = on) } }; Line()
+        Item("Volume", volumeLine(s), R.drawable.ic_volume_up, end = { Glyph(R.drawable.ic_chevron_right, tint = Ui.c.text3) }) { nav.go(Page.Settings("volume")) }
+    }
     if (s.notify) {
         Section("What they show")
         Card {
@@ -296,7 +300,10 @@ private fun CallsPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     Card { Item("Recording calls", recordLine(s), R.drawable.ic_record, end = { Glyph(R.drawable.ic_chevron_right, tint = Ui.c.text3) }) { nav.go(Page.Settings("recording")) } }
     app.relay.calls.CallChoices(s, set, relay)
     Card { Item("Calls on the lock screen", if (full) "Allowed. A call fills the screen and rings." else "Not allowed. A call only shows as a notification while the phone is locked.", R.drawable.ic_call, end = { if (!full) Button("Allow", kind = Btn.TEXT, small = true) { access.askFullScreen() } }) { if (!full) access.askFullScreen() else access.openDetails() } }
-    Card { Item("Ringtone", Tone.title(c, s.ringTone, true), R.drawable.ic_music_note, end = { Glyph(R.drawable.ic_chevron_right, tint = Ui.c.text3) }) { nav.go(Page.Sounds(Notifier.CALLS)) } }
+    Card {
+        Item("Ringtone", Tone.title(c, s.ringTone, true), R.drawable.ic_music_note, end = { Glyph(R.drawable.ic_chevron_right, tint = Ui.c.text3) }) { nav.go(Page.Sounds(Notifier.CALLS)) }; Line()
+        Item("Volume", "Ringing and the voices in a call", R.drawable.ic_volume_up, end = { Glyph(R.drawable.ic_chevron_right, tint = Ui.c.text3) }) { nav.go(Page.Settings("volume")) }
+    }
     Say("Up to ${app.relay.calls.Calls.PEOPLE} people can talk in one call, up to ${app.relay.calls.Calls.VIDEO_PEOPLE} with video; ${app.relay.calls.Calls.OLD_PEOPLE} and ${app.relay.calls.Calls.OLD_VIDEO} while somebody in it has an older version of the app. Every phone sends its sound and picture to each of the others, so nobody in between can listen.", Type.bodySmall, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
 }
 

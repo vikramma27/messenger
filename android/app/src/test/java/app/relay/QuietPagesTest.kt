@@ -24,6 +24,7 @@ import app.relay.core.newId
 import app.relay.core.until
 import app.relay.ui.Page
 import app.relay.ui.Spot
+import app.relay.work.Notifier
 import app.relay.work.Rings
 import kotlinx.coroutines.flow.first
 import org.junit.After
@@ -88,7 +89,7 @@ class QuietPagesTest {
     /** What people in the chats remind of has a channel of its own, and it can be set as well. */
     @Test fun remindersFromChatsCanBeSetInAndroid() {
         begin(friend = false); go(Page.Settings("notifications")); rule.tap("Reminders from chats")
-        assertTrue("Android knows it", app.getSystemService(android.app.NotificationManager::class.java).getNotificationChannel(Rings.CHANNEL) != null)
+        assertTrue("Android knows it", app.getSystemService(android.app.NotificationManager::class.java).getNotificationChannel(Notifier.channel(Rings.CHANNEL, e.settings.value)) != null)
     }
 
     /** One's own row in a group leads nowhere, so it does not answer to the finger either. */

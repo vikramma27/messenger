@@ -58,6 +58,7 @@ import kotlinx.serialization.json.booleanOrNull
 import app.relay.ui.preview
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.geometry.Size
@@ -83,35 +84,110 @@ class Notifier(private val graph: Graph) {
     private val app = graph.app
     private val manager = NotificationManagerCompat.from(app)
 
+    /** The settings the channels were last made for. */
+    @Volatile private var known = Settings()
+
+    private fun made(id: String, name: String, about: String, importance: Int, change: NotificationChannel.() -> Unit = {}) =
+        NotificationChannel(id, name, importance).apply { description = about; lockscreenVisibility = Notification.VISIBILITY_PRIVATE; change() }
+
     init {
-        fun channel(id: String, name: String, about: String, importance: Int, change: NotificationChannel.() -> Unit = {}) =
-            NotificationChannel(id, name, importance).apply { description = about; lockscreenVisibility = Notification.VISIBILITY_PRIVATE; change() }
-        manager.createNotificationChannels(listOf(
-            channel(QUIET, "Reactions and requests", "Reactions, contact requests and new status of favourites", NotificationManager.IMPORTANCE_LOW),
-            channel(GAMES, "Games", "When it is your turn", NotificationManager.IMPORTANCE_DEFAULT) { setSound(Uri.parse("android.resource://${app.packageName}/raw/turn"), talk) },
-            channel(CALLS, "Incoming calls", "Rings when somebody calls", NotificationManager.IMPORTANCE_HIGH) { setSound(null, null); enableVibration(false) }, // the app rings itself, so that answering stops it at once
-            channel(ONGOING, "Ongoing calls", "Shown during a call", NotificationManager.IMPORTANCE_LOW),
-            channel(MISSED, "Missed calls", "Calls you did not answer", NotificationManager.IMPORTANCE_DEFAULT),
-            channel(REMIND, "Reminders", "Reminders you set for messages", NotificationManager.IMPORTANCE_HIGH),
-            channel(CONNECTION, "Connection", "Keeps messages arriving. You can hide this one.", NotificationManager.IMPORTANCE_MIN) { setShowBadge(false) },
+        // Those with a sound may stand there already under a later address, see [voiced]: the first one would be a second one of the same name.
+        val there = manager.notificationChannels.map { it.id }
+        manager.createNotificationChannels(listOf(GAMES, MISSED, REMIND).filter { k -> there.none { it.startsWith("$k.") } }.map { first(it, it) } + listOf(
+            made(QUIET, "Reactions and requests", "Reactions, contact requests and new status of favourites", NotificationManager.IMPORTANCE_LOW),
+            made(CALLS, "Incoming calls", "Rings when somebody calls", NotificationManager.IMPORTANCE_HIGH) { setSound(null, null); enableVibration(false) }, // the app rings itself, so that answering stops it at once
+            made(ONGOING, "Ongoing calls", "Shown during a call", NotificationManager.IMPORTANCE_LOW),
+            made(CONNECTION, "Connection", "Keeps messages arriving. You can hide this one.", NotificationManager.IMPORTANCE_MIN) { setShowBadge(false) },
         ))
     }
 
+    /** A channel with a sound as it is at first, under the address [id]. */
+    private fun first(kind: String, id: String): NotificationChannel = when (kind) {
+        GAMES -> made(id, "Games", "When it is your turn", NotificationManager.IMPORTANCE_DEFAULT) { setSound(Uri.parse("android.resource://${app.packageName}/raw/turn"), talk) }
+        MISSED -> made(id, "Missed calls", "Calls you did not answer", NotificationManager.IMPORTANCE_DEFAULT)
+        REMIND -> made(id, "Reminders", "Reminders you set for messages", NotificationManager.IMPORTANCE_HIGH)
+        Rings.CHANNEL -> made(id, "Reminders from chats", "What people in your chats remind you of, at the time they chose", NotificationManager.IMPORTANCE_HIGH) { enableVibration(true) }
+        GROUPS -> made(id, "Groups", "New messages in groups", NotificationManager.IMPORTANCE_HIGH)
+        else -> made(id, "Messages", "New messages from your contacts", NotificationManager.IMPORTANCE_HIGH)
+    }
+
+    /** What the person has set for [old] in Android's own settings goes along. */
+    private fun NotificationChannel.like(old: NotificationChannel) {
+        importance = old.importance; lockscreenVisibility = old.lockscreenVisibility
+        vibrationPattern = old.vibrationPattern; enableVibration(old.shouldVibrate())
+        enableLights(old.shouldShowLights()); lightColor = old.lightColor
+        setShowBadge(old.canShowBadge())
+    }
+
+    /** Gives a channel [sound] at the loudness of the settings. A copy that cannot be made leaves the place to one of the app's own voice. */
+    private fun NotificationChannel.sounds(sound: Uri?, s: Settings) {
+        val soft = Softer.at(app, sound, s.messageLoud)
+        setSound(if (Softer.ready(app, soft)) soft else Softer.at(app, Tone.uri(app, Voice.LOOM.key, false), s.messageLoud).also { Softer.ready(app, it) }, talk)
+    }
+
     /**
-     * The channel for messages or groups. Android never changes the sound of a channel, so each new sound gets a new one.
-     * What the person has set for the old one in Android's own settings goes along.
+     * The channel of one kind of notification. Android never changes the sound of a channel, so each new sound and each new loudness gets a new one.
+     * What the person has set for the old one goes along: also another sound, as long as they choose none in the app.
      */
-    private fun voiced(kind: String, s: Settings) {
+    @Synchronized private fun voiced(kind: String, s: Settings) {
         val id = channel(kind, s)
         if (manager.getNotificationChannel(id) != null) return
-        val old = manager.notificationChannels.filter { it.id.startsWith("$kind.") }
-        manager.createNotificationChannel(NotificationChannel(id, if (kind == GROUPS) "Groups" else "Messages", old.firstOrNull()?.importance ?: NotificationManager.IMPORTANCE_HIGH).apply {
-            description = if (kind == GROUPS) "New messages in groups" else "New messages from your contacts"
-            lockscreenVisibility = Notification.VISIBILITY_PRIVATE
-            setSound(Tone.uri(app, s.tone(kind).takeIf { Tone.readable(app, it) } ?: Voice.LOOM.key, false), talk)
-            old.firstOrNull()?.let { vibrationPattern = it.vibrationPattern; enableVibration(it.shouldVibrate()); setShowBadge(it.canShowBadge()) }
-        })
-        old.forEach { manager.deleteNotificationChannel(it.id) }
+        val all = manager.notificationChannels.filter { it.id == kind || it.id.startsWith("$kind.") }
+        val old = all.firstOrNull { it.spoken == null }
+        val base = channel(kind, s.copy(loudRound = 0)); val new = first(kind, id)
+        val sound = when {
+            (kind == MESSAGES || kind == GROUPS) && (old == null || old.id != base && !old.id.startsWith("$base.")) -> Tone.uri(app, s.tone(kind).takeIf { Tone.readable(app, it) } ?: Voice.LOOM.key, false)
+            old != null -> Softer.source(old.sound)
+            else -> new.sound
+        }
+        if (old != null) new.like(old)
+        new.sounds(sound, s)
+        manager.createNotificationChannel(new)
+        // From Android 11 on the person can set a single conversation apart: that is a channel of its own below the old one, and it would go with it.
+        if (old != null && Build.VERSION.SDK_INT >= 30) for (x in all) { val chat = x.spoken ?: continue
+            if (x.parentChannelId == old.id) manager.createNotificationChannel(made("$id : $chat", x.name.toString(), x.description.orEmpty(), x.importance) { like(x); setConversationId(id, chat); sounds(if (x.sound == old.sound) sound else Softer.source(x.sound), s) }) }
+        all.forEach { manager.deleteNotificationChannel(it.id) }
+    }
+
+    /** The conversation Android made this channel for. */
+    private val NotificationChannel.spoken get() = if (Build.VERSION.SDK_INT >= 30) conversationId else null
+
+    /** All channels with a sound, as the settings want them now. The one of the reminders from chats is made when it is first needed. */
+    private fun voiced(s: Settings) {
+        listOf(MESSAGES, GROUPS, GAMES, MISSED, REMIND).forEach { voiced(it, s) }
+        if (manager.notificationChannels.any { it.id == Rings.CHANNEL || it.id.startsWith("${Rings.CHANNEL}.") }) voiced(Rings.CHANNEL, s)
+        known = s
+        val used = manager.notificationChannels.map { it.sound }
+        used.forEach { Softer.lend(app, it) }; Softer.tidy(app, used)
+    }
+
+    /** The channel of the reminders that people in chats set for each other. */
+    fun reminds() = voiced(Rings.CHANNEL, known)
+
+    /** The sound of a kind as Android has it, at its full loudness: the person may have chosen another one there. */
+    fun sound(kind: String, s: Settings): Uri? = manager.getNotificationChannel(channel(kind, s)).let { if (it == null) Tone.uri(app, s.tone(kind), false) else Softer.source(it.sound) }
+
+    /**
+     * Notifications at another loudness: first the quieter copies, then the choice, so that nothing changes when they cannot be made (no room, or a sound
+     * this app may not read). Says what is in the way, or null.
+     */
+    suspend fun loud(e: Engine, percent: Int): String? = withContext(Dispatchers.IO) {
+        val s = e.settings.value
+        if (percent == s.messageLoud) return@withContext null
+        for (k in listOf(MESSAGES, GROUPS)) if (!Softer.ready(app, Softer.at(app, sound(k, s), percent)))
+            return@withContext if (Softer.ready(app, Softer.at(app, Tone.uri(app, Voice.LOOM.key, false), percent))) "The sound for ${if (k == GROUPS) "groups" else "messages"} cannot be made quieter. Choose another one under Sounds."
+            else "There is no room on this phone for a quieter sound."
+        ensureActive() // the bead was moved on meanwhile
+        e.save { it.copy(messageLoud = percent, loudRound = it.loudRound + 1) }
+        voiced(e.settings.value)
+        null
+    }
+
+    /** The phone's own sound was changed after a quieter copy was made of it: a new copy, and new channels for it. */
+    private suspend fun fresh(e: Engine) {
+        val s = e.settings.value
+        if (s.messageLoud >= 100 || manager.notificationChannels.none { Softer.isCopy(it.sound) && Softer.source(it.sound) == android.provider.Settings.System.DEFAULT_NOTIFICATION_URI && it.sound != Softer.at(app, Softer.source(it.sound), s.messageLoud) }) return
+        e.save { it.copy(loudRound = it.loudRound + 1) }; voiced(e.settings.value)
     }
 
     /** A sound that was picked and then deleted from the phone would leave messages silent: the app's own takes its place, and the person is told. */
@@ -122,6 +198,7 @@ class Notifier(private val graph: Graph) {
             graph.words.tryEmit("The sound you chose for ${when (k) { CALLS -> "calls"; GROUPS -> "groups"; else -> "messages" }} is no longer on this phone. ${Voice.LOOM.title} plays instead.")
         }
         for (c in chat?.let(::listOf) ?: e.tx { chats() }) if (Tone.gone(app, c.tone)) e.chats.change(c.id) { it.copy(tone = Voice.LOOM.key, toneRound = it.toneRound + 1) }
+        fresh(e)
     }
 
     /** Whether Android's own settings have the last word: another sound, or no sound at all. */
@@ -129,7 +206,7 @@ class Notifier(private val graph: Graph) {
         val c = manager.getNotificationChannel(channel(kind, s)) ?: return false
         if (kind == CALLS) return c.importance < NotificationManager.IMPORTANCE_HIGH
         val want = Tone.uri(app, s.tone(kind), false)
-        return c.sound != want && Tone.readable(app, s.tone(kind)) || want != null && c.importance < NotificationManager.IMPORTANCE_DEFAULT
+        return Softer.source(c.sound) != want && Tone.readable(app, s.tone(kind)) || want != null && c.importance < NotificationManager.IMPORTANCE_DEFAULT
     }
 
     /**
@@ -137,7 +214,7 @@ class Notifier(private val graph: Graph) {
      * sound makes a new channel; vibration and importance chosen in Android for the old one go along.
      */
     private fun own(chat: Chat, s: Settings): String {
-        val id = "$CHAT${chat.id}.${chat.toneRound}"
+        val round = "$CHAT${chat.id}.${chat.toneRound}"; val id = if (s.loudRound == 0) round else "$round.${s.loudRound}"
         if (manager.getNotificationChannel(id) != null) return id
         val kind = if (chat.kind == ChatKind.GROUP) GROUPS else MESSAGES
         val old = manager.notificationChannels.filter { it.id.startsWith("$CHAT${chat.id}.") }
@@ -145,8 +222,8 @@ class Notifier(private val graph: Graph) {
         manager.createNotificationChannel(NotificationChannel(id, if (chat.kind == ChatKind.GROUP) "Group with its own sound" else "Chat with its own sound", base?.importance ?: NotificationManager.IMPORTANCE_HIGH).apply {
             description = "A chat for which you chose a sound"
             lockscreenVisibility = Notification.VISIBILITY_PRIVATE
-            setSound(Tone.uri(app, chat.tone.takeIf { Tone.readable(app, it) } ?: Voice.LOOM.key, false), talk)
-            base?.let { vibrationPattern = it.vibrationPattern; enableVibration(it.shouldVibrate()); setShowBadge(it.canShowBadge()) }
+            base?.let { like(it) }
+            sounds(old.firstOrNull { it.id == round || it.id.startsWith("$round.") }.let { if (it == null) Tone.uri(app, chat.tone.takeIf { t -> Tone.readable(app, t) } ?: Voice.LOOM.key, false) else Softer.source(it.sound) }, s)
             if (Build.VERSION.SDK_INT >= 30) setConversationId(channel(kind, s), chat.id)
         })
         old.forEach { manager.deleteNotificationChannel(it.id) }
@@ -154,14 +231,14 @@ class Notifier(private val graph: Graph) {
     }
 
     /** The channel a chat's messages are shown in now. */
-    fun channelOf(chat: Chat, s: Settings): String = if (chat.tone.isNotEmpty() && !chat.locked) own(chat, s) else channel(if (chat.kind == ChatKind.GROUP) GROUPS else MESSAGES, s)
+    fun channelOf(chat: Chat, s: Settings): String = if (chat.tone.isNotEmpty() && !chat.locked) own(chat, s) else (if (chat.kind == ChatKind.GROUP) GROUPS else MESSAGES).let { voiced(it, s); channel(it, s) }
 
     /** Takes away the own channel of a chat that has none any more. */
     fun dropOwn(chat: String) = manager.notificationChannels.filter { it.id.startsWith("$CHAT$chat.") }.forEach { manager.deleteNotificationChannel(it.id) }
 
     fun start(e: Engine) {
-        voiced(MESSAGES, e.settings.value); voiced(GROUPS, e.settings.value)
-        graph.scope.launch { e.settings.map { it.messageRound to it.groupRound }.distinctUntilChanged().collect { voiced(MESSAGES, e.settings.value); voiced(GROUPS, e.settings.value) } }
+        known = e.settings.value
+        graph.scope.launch(Dispatchers.IO) { e.settings.map { Triple(it.messageRound, it.groupRound, it.loudRound) }.distinctUntilChanged().collect { voiced(e.settings.value) } }
         // One event that cannot be shown must not end all notifications after it.
         graph.scope.launch { e.events.collect { try { handle(e, it) } catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (x: Exception) { x.printStackTrace() } } }
         graph.scope.launch { lost(e) }
@@ -620,8 +697,9 @@ class Notifier(private val graph: Graph) {
     /** Every notification of the app begins here: its sign, its colour and its look, and what it is about. */
     fun plain(channel: String, title: CharSequence, sign: Int? = null): Woven {
         val (glyph, dye) = when (channel) { MISSED -> R.drawable.ic_call_missed to 0; GAMES -> R.drawable.ic_casino to 6; REMIND, Rings.CHANNEL -> R.drawable.ic_alarm to 1; CONNECTION -> R.drawable.ic_sync to 0; ONGOING -> R.drawable.mark to 0; else -> R.drawable.ic_chat_bubble_fill to 0 }
-        val b = Woven(app, channel).of(dye).sign(sign ?: glyph).setContentTitle(title)
+        val b = Woven(app, now(channel)).of(dye).sign(sign ?: glyph).setContentTitle(title)
         b.setSmallIcon(R.drawable.mark)
+        if (known.messageLoud < 100) Softer.lend(app, manager.getNotificationChannel(now(channel))?.sound) // Android may have forgotten the leave to read it
         return b
     }
 
@@ -638,8 +716,11 @@ class Notifier(private val graph: Graph) {
     /** False when Android did not take it. */
     fun post(tag: String, b: NotificationCompat.Builder): Boolean = try { manager.notify(tag, MESSAGE, b.build()); true } catch (_: SecurityException) { false }
 
+    /** Where a kind of notification is shown now; the address of a channel is itself. */
+    private fun now(kind: String) = channel(kind, known).let { if (kind == MESSAGES || kind == GROUPS || it == kind || manager.getNotificationChannel(it) != null) it else { voiced(kind, known); it } }
+
     /** Whether Android shows what goes to this channel: notifications allowed for the app and the channel not switched off. */
-    fun allowed(channel: String) = manager.areNotificationsEnabled() && manager.getNotificationChannel(channel)?.importance != NotificationManager.IMPORTANCE_NONE
+    fun allowed(channel: String) = manager.areNotificationsEnabled() && manager.getNotificationChannel(now(channel))?.importance != NotificationManager.IMPORTANCE_NONE
 
     fun clear(chat: String) { manager.cancel(chat, MESSAGE); listOf("r-", "f-", "m-", "n-").forEach { manager.cancel(it + chat, MESSAGE) }; summary(without = chat) } // the chat shows the missed call as well
     fun cancel(tag: String) = manager.cancel(tag, MESSAGE)
@@ -682,9 +763,16 @@ class Notifier(private val graph: Graph) {
         const val COLOR = 0xFFBF3D24.toInt()
         private const val DYE = "relay.dye"
         private const val ABOUT = "about"
-        private val talk = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_COMMUNICATION_INSTANT).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
+        private val talk = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
         /** The channel that messages, groups or anything else is shown in now. */
-        fun channel(kind: String, s: Settings) = when (kind) { MESSAGES -> "$kind.${s.messageRound}"; GROUPS -> "$kind.${s.groupRound}"; else -> kind }
+        fun channel(kind: String, s: Settings): String {
+            val id = when (kind) {
+                MESSAGES -> "$kind.${s.messageRound}"; GROUPS -> "$kind.${s.groupRound}"; GAMES, MISSED, REMIND -> kind
+                Rings.CHANNEL -> "$kind.n" // the first one, without the letter, rang as an alarm: at the volume of the alarm clock, also on silent
+                else -> return kind
+            }
+            return if (s.loudRound == 0) id else "$id.${s.loudRound}"
+        }
     }
 }
 

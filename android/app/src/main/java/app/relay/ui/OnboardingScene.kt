@@ -3,7 +3,6 @@ package app.relay.ui
 import android.content.Context
 import android.graphics.RuntimeShader
 import android.media.AudioAttributes
-import android.media.AudioManager
 import android.media.SoundPool
 import android.os.Build
 import androidx.annotation.RequiresApi
@@ -74,6 +73,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import app.relay.R
 import app.relay.core.Mark
+import app.relay.work.Volume
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.currentCoroutineContext
@@ -729,11 +729,10 @@ internal fun Tag(s: Story, l: Live, onLarge: () -> Unit, onDrawn: (String) -> Un
 // ---- sound: one plucked string, only when the phone may ring
 
 /** The app's pluck, pitched to the colour (C major pentatonic, as the chats are). Silent unless the ringer is on normal. */
-internal class Chime(context: Context) {
-    private val audio = context.getSystemService(AudioManager::class.java)
+internal class Chime(private val context: Context) {
     private val pool = SoundPool.Builder().setMaxStreams(2).setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()).build()
     private val id = pool.load(context, R.raw.pluck, 1)
-    fun play(dye: Int, loud: Float = 0.3f) { if (audio?.ringerMode != AudioManager.RINGER_MODE_NORMAL) return; runCatching { pool.play(id, loud, loud, 1, 0, RATE[dye.coerceIn(0, 7)]) } }
+    fun play(dye: Int, loud: Float = 0.3f) { val v = loud * Volume.effects(context); if (v > 0) runCatching { pool.play(id, v, v, 1, 0, RATE[dye.coerceIn(0, 7)]) } }
     fun close() = pool.release()
     private companion object { val RATE = floatArrayOf(0.794f, 0.891f, 1f, 1.189f, 1.335f, 1.588f, 1.782f, 2f) }
 }
