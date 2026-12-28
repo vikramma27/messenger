@@ -154,8 +154,9 @@ private fun Acts.run(t: Turn, flow: suspend Assistant.() -> Flow<String>?) {
     }
 }
 
+/** The assistant itself; [AssistantTab] says when it may be seen. */
 @Composable
-fun AssistantTab() {
+internal fun AssistantRoom() {
     val a = LocalActs.current
     val nav = LocalNav.current
     val brain = a.graph.assistant
@@ -249,6 +250,7 @@ fun AssistantTab() {
                             Pair2({ Quick("Rewrite my text", R.drawable.ic_edit_note, 6, it, short) { task = Task.REWRITE } }, { Quick("Draft a reply", R.drawable.ic_reply, 2, it, short) { if (scope != null) send(Task.REPLY, "", scope) else pick = Task.REPLY } })
                         }
                     }
+                    if (turns.isEmpty()) OfferLock(s)
                     MindCard(mind) { nav.go(Page.Settings("assistant")) }
                 }
             }
@@ -545,6 +547,7 @@ fun AssistantPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
         listOf("Find what was said, in all chats or in one", "Sum up a long chat", "Translate between English, Tamil and Tanglish", "Rewrite your text, or draft a reply").forEach { Knotted(it, Modifier.padding(horizontal = 24.dp)) }
         return
     }
+    Card { AssistantLockRow(s, set) }
     ModelList(s)
     Section("Answers in")
     Card { TONGUES.forEachIndexed { i, (id, n) -> if (i > 0) Line(); Choice(n, null, s.aiLanguage == id) { set { it.copy(aiLanguage = id) } } } }

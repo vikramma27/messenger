@@ -529,10 +529,10 @@ private fun hide(a: Acts, ids: List<String>, onDone: () -> Unit) {
  * this app; it opens hidden chats from then on.
  */
 @Composable
-internal fun CodeFirst(onClose: () -> Unit, onSet: () -> Unit) {
+internal fun CodeFirst(onClose: () -> Unit, title: String = "Hidden chats need a lock", why: String = "This phone has no screen lock. Choose a code of your own for this app: it opens your hidden chats, and nobody else can.", onSet: () -> Unit) {
     val a = LocalActs.current
     var pad by remember { mutableStateOf(false) }
-    if (!pad) Ask("Hidden chats need a lock", "This phone has no screen lock. Choose a code of your own for this app: it opens your hidden chats, and nobody else can.", "Choose a code", danger = false, onNo = onClose) { pad = true }
+    if (!pad) Ask(title, why, "Choose a code", danger = false, onNo = onClose) { pad = true }
     else Over(onClose) { NewCode(onClose) { code -> a.graph.code.set(code); a.say("Your code is set."); onSet() } }
 }
 
