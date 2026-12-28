@@ -1,7 +1,7 @@
 """How loud the app is, read back from Android itself, and the lock of the assistant with a finger. On the installed app, after e2e:connect.
 volume:loud        our own volume for messages: the channel, the copy of the sound, who plays it, the phone at zero and on Do not disturb
 volume:assistant   the assistant opens with the right finger only, or with the PIN, and still opens when the phone has no lock any more"""
-import array, os, re, time, wave
+import array, base64, os, re, time, wave
 import emu, e2e, album, new, ours, proofs
 from e2e import A, B, front, home
 from emu import adb, find, nodes, see, sh, shot, tap, words
@@ -22,11 +22,16 @@ def _pull(kind, part):
     raise AssertionError(f'{kind} does not go to {part}')
 def _channels():
     """Android's own list: the channels of the app that live, each with its sound and what kind of sound it is."""
-    out = {}
-    for l in sh(f"dumpsys notification --noredact | grep -E 'NotificationChannel\\{{'", ok=False).splitlines():
+    out = {}; whose = ''
+    for l in sh("dumpsys notification --noredact | grep -E 'AppSettings: |NotificationChannel\\{'", ok=False).splitlines():
+        if 'AppSettings: ' in l: whose = l.split('AppSettings: ')[1].split()[0]
+        if whose != A: continue
         i = re.search(r"mId='([^']+)'", l); s = re.search(r'mSound=([^,]+)', l); u = re.search(r'usage=(\w+)', l)
         if i and s and 'mDeleted=true' not in l and re.match(r'(messages|groups|games|missed|remind|nudges|chat)\b', i[1]): out[i[1]] = (s[1], u[1] if u else '')
     return out
+def _made_of(all, kind):
+    """What the copy in the channel of this kind was made of."""
+    s = next(s for k, (s, _) in all.items() if k.startswith(kind)).rsplit('/', 1)[1]; return base64.urlsafe_b64decode(s + '=' * (-len(s) % 4)).decode()
 def _stream(n, to=None):
     """The phone's own volume of one kind, as Android says it: now, and the most."""
     if to is not None:
@@ -57,8 +62,11 @@ def loud():
     before = _stream(NOTES); most = before[1]; _stream(NOTES, max(2, most // 2)); was = _channels(); _quiet('before anything is moved')
     assert was and not any('/quiet/' in s for s, _ in was.values()), 'something is quieter before it was asked for'
     assert all(u in ('USAGE_NOTIFICATION', '5') for _, u in was.values()), f'a sound that does not follow the volume of notifications: {was}'
+    own = sh('settings get system notification_sound', ok=False).strip().startswith('content:')
     try:
         _page(); shot('volume-page'); _pull('Messages', 60); high = _copies(); sixty = _channels(); _quiet('at 60')
+        print('   the phone has:', sh('settings get system notification_sound', ok=False), '\n   ', sh("logcat -d | grep -E ' quiet *:| quiet  ' | tail -5", ok=False), flush=True)
+        assert _made_of(sixty, 'missed') != _made_of(sixty, 'messages') or not own, 'the own sound of the phone was not copied'
         with ours._Ear() as ear:
             assert _writes(ear, 'Is the door open', 'a message at 60'), 'the copy was not played'
             _page(); _pull('Messages', 30); low = _copies(); thirty = _channels(); _quiet('at 30'); shot('volume-30')

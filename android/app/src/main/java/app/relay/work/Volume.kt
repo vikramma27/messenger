@@ -12,6 +12,7 @@ import android.media.RingtoneManager
 import android.net.Uri
 import android.os.SystemClock
 import android.provider.Settings.System
+import android.util.Log
 import app.relay.R
 import app.relay.core.Settings
 import app.relay.graph
@@ -69,7 +70,11 @@ object Softer {
     class Pcm(val data: ByteArray, val rate: Int, val channels: Int)
 
     /** Tests have no decoder and bring their own. */
-    internal val usual: (Context, Uri) -> Pcm? = { c, u -> decoded(c, u) }
+    internal val usual: (Context, Uri) -> Pcm? = { c, u ->
+        // The phone's own sound: the file it means today first, for the address that always means it opens only where Android has laid a copy of its own.
+        val real = if (u == System.DEFAULT_NOTIFICATION_URI) RingtoneManager.getActualDefaultRingtoneUri(c, RingtoneManager.TYPE_NOTIFICATION) else null
+        listOfNotNull(real, u).firstNotNullOfOrNull { x -> runCatching { decoded(c, x) }.onFailure { Log.w("quiet", "not decoded: ${it.javaClass.simpleName}") }.getOrNull()?.takeIf { it.data.isNotEmpty() } }
+    }
     @Volatile internal var decode = usual
 
     /** [sound] at [percent] as an address for a channel. At 100 it is the sound itself, and what is silent stays silent. */
