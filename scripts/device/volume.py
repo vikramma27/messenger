@@ -86,9 +86,11 @@ def loud():
             assert now[0] == 0 and any(w in there for w in ('of your phone is at zero', 'Your phone is on silent', 'not disturb is on')), there # Android 8 switches Do not disturb on by itself at the end of the key
             assert not _writes(ear, 'Bring the ladder back', 'a message while the phone is at zero'), 'heard although the phone is at zero'
             sh('settings put global zen_mode 0', ok=False); _page(); up = _keys(24, 4); print('   and four up again:', up, flush=True); assert up[0] > 0, up; sh('settings put global zen_mode 1; cmd notification set_dnd priority', ok=False); time.sleep(2)
+            if sh('settings get global zen_mode', ok=False).strip() == '0' or ours._api() < 28: _page(); print('   Do not disturb by the keys, the shell may not here:', _keys(25, 9), flush=True)
             _page(); shot('volume-do-not-disturb'); there = ' | '.join(words()); assert 'not disturb is on' in there, there
             assert not _writes(ear, 'See you at the lake', 'a message on Do not disturb'), 'heard although Do not disturb is on'
             sh('settings put global zen_mode 0; cmd notification set_dnd off', ok=False); time.sleep(1)
+            if ours._api() < 28: _page(); _keys(24, 4)
         _page(); _pull('Messages', 100); _quiet('at 100 again'); assert not any('/quiet/' in s for s, _ in _channels().values()), 'at 100 it is the sound itself'
         for kind in ('Ringing', 'Voices in a call', 'Sound effects'): e2e.down(kind, exact=True); emu.swipe(540, 1500, 540, 1000, 400); time.sleep(1); _pull(kind, 50); shot('volume-' + kind.split()[0]); _pull(kind, 100)
     finally:
