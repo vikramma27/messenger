@@ -25,16 +25,30 @@ what a word means, and no word of another word game's list is used.
 2. **Form.** Four to six letters from a to z.
 3. **How common.** Four independent sources are asked: the sentences (at least 4 times), the books (at least 500,000 times, or among the 10,000
    words most used in novels), the list for learners (up to B2), and the middling size of the dictionary. An open word needs three of
-   them, a waiting one two.
+   them, a waiting one two. These lists lean on American and British texts, so a word that the second reader named as an everyday word in India
+   (`[second]` in `read.txt`: petrol, hostel, lorry, queue) has one source more.
 4. **Second language.** The list for learners counts as a source of its own, and the reading by eye asks for it again.
 5. **What is refused.** Names, places, nations, days and months; abbreviations; insults, by two lists; what is rude, or about drugs, violence, illness or death.
 6. **Look-alikes and tricks.** A word that America and Britain write in different ways. A form that is only a plural, or a shorter word with -ed, -er,
    -est or -ing; the few that are words of their own (`dinner`, `eraser`) stand under `[checked]` in `read.txt`. Of words that differ in the same
    one letter (bake, cake, lake) at most six stay: with more of them the last rows would be luck.
 7. **Reading by eye**, first word to last, three times with other work in between. Only a word that stands in `read.txt` can ever be hidden.
-8. **A second reader**, who does not know the marks of the first.
+8. **A second reader**, who does not know the marks of the first and reads with the English of India in mind.
 9. **Tests in every build.** `scripts/checks/words_from_their_sources.py` makes the list again and compares. `cloud/test/wordstock.test.ts` plays
    20,000 games and two years.
+
+What the second reader changed, of 3,397 words read:
+
+| Decision | Words |
+| --- | ---: |
+| Shut: unknown to many, rude, a name, a mere form, or written in two ways | 120 |
+| From open to waiting: known, but a step less common, or named with a doubt | 83 |
+| From waiting to open: everyday words in India | 192 |
+| Named with a doubt and left where they were | 83 |
+
+After that the collected words of five letters were read once more, 953 of them, for those that the first reading had left out: 54 passed every test and
+the eye, 7 of them open (check, yours, goods, slept, shawl, blown, slate). Words that only one source knows (dhoti, sitar, paisa) stay out: the bar is
+the same for all.
 
 How many words fell at each step:
 
@@ -68,7 +82,10 @@ How many words fell at each step:
   and of these the ones that lie back the longest. Who has met nearly all of them begins a new round; the last third of the round before stays out
   of the first third of the new one. A word counts as met when it is shown, so a game that is broken off uses up nothing else.
 - **No pattern.** Within one game no two words begin with the same letter, rhyme, or have three letters in the same places. Two words with the same kind
-  of double letter never follow each other.
+  of double letter never follow each other. Words with the same ending rhyme, so there is never more than one with -ing.
+- **Only five letters.** The same rules with one list. Who has met all of its words gets the ones that lie back the longest, in a new order.
+- **How long it lasts.** Measured in `cloud/test/wordstock.test.ts`: 795 mixed games, or 296 with only five letters, until the first word comes again. In 6,000
+  games the same four words never stood together twice.
 
 ## How the stock grows
 
