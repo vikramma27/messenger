@@ -60,7 +60,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.min
@@ -293,19 +295,26 @@ internal fun BeginningScene(b: Begin, kind: String, ms: () -> Long) {
             val sign = over - title - 52.dp
             Column(Modifier.sewnOn(dye.cloth, on, if (low) 10.dp else 18.dp).padding(horizontal = if (low) 16.dp else 26.dp, vertical = if (sign >= 44.dp) 14.dp else if (low) 1.dp else 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 if (sign >= 44.dp) { Emblem(kind, min(sign, 104.dp), on, dye.cloth) { scene(0.16f, 0.72f) }; Spacer(Modifier.height(8.dp)) }
-                Whole(gameName(kind), (if (low) Type.title else Type.display).copy(textAlign = TextAlign.Center, lineHeight = 1.15.em), Modifier, on, 0.4f) // the line shrinks with the letters where there is little height
+                Whole(gameName(kind), (if (low) Type.title else Type.display).within(over - 8.dp), Modifier, on, 0.5f)
             }
         }
         val under = (h - middle - round - 4.dp).coerceAtLeast(18.dp)
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(under).padding(horizontal = 16.dp).graphicsLayer { val k = scene(0.78f, 1f); alpha = k * (1f - away()) }, Alignment.Center) {
-            Whole(b.first, (if (low) Type.label else Type.titleSmall).copy(textAlign = TextAlign.Center, lineHeight = 1.2.em), Modifier.sewnOn(dye.cloth, on, 10.dp).padding(horizontal = 14.dp, vertical = if (under < 40.dp) 1.dp else 8.dp), on, 0.5f)
+            Whole(b.first, (if (low) Type.label else Type.titleSmall).within(under - 8.dp), Modifier.sewnOn(dye.cloth, on, 10.dp).padding(horizontal = 14.dp, vertical = if (under < 40.dp) 1.dp else 8.dp), on, 0.5f)
         }
     }
 }
 
+/** In the middle, and never larger than a place so high can hold: with large letters and little height even one line would be cut off below. */
+@Composable
+private fun TextStyle.within(high: Dp): TextStyle {
+    val most = with(LocalDensity.current) { (high / 1.3f).toSp() }
+    return copy(textAlign = TextAlign.Center, lineHeight = 1.2.em, fontSize = if (fontSize.value > most.value) most else fontSize)
+}
+
 /** A patch of the same cloth with its hem, sewn over the seam so that the words on it are not cut in two. */
 @Composable
-private fun Modifier.sewnOn(cloth: Color, on: Color, round: androidx.compose.ui.unit.Dp) = clip(RoundedCornerShape(round)).cloth(cloth).drawBehind {
+private fun Modifier.sewnOn(cloth: Color, on: Color, round: Dp) = clip(RoundedCornerShape(round)).cloth(cloth).drawBehind {
     val e = 3.dp.toPx()
     drawRoundRect(on.copy(alpha = 0.55f), Offset(e, e), Size(size.width - 2 * e, size.height - 2 * e), CornerRadius(round.toPx() - e), Stroke(1.4f.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 5.dp.toPx()))))
 }
