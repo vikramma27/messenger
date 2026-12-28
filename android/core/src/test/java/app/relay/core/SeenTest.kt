@@ -85,11 +85,12 @@ class SeenTest {
     /** Also outside a chat: in the list, in the settings, at a game. */
     @Test fun whoHasTheAppOpenAnywhereIsOnline() = runBlocking {
         val (a, b) = pair()
-        b.opens(null)
-        until("the service has it") { b.e.online.value == Online.ON }
-        delay(500)
-        a.opens(b)
-        until("answered from the list") { a.sees(b) }
+        a.e.wanted.value = false
+        until("one is off") { a.e.online.value == Online.OFF }
+        b.opens(null) // the other one cannot hear this
+        delay(1_500)
+        a.opens(b); a.e.wanted.value = true
+        until("answered from the list", 12) { a.sees(b) }
     }
 
     @Test fun whoHidesItLeavesNoTimeBehind() = runBlocking {
