@@ -457,7 +457,9 @@ class TableRoomTest {
             val least = when (t.kind) { "words" -> asked.words; "vannam" -> asked.cards to 0; "ludo" -> asked.home; "pairs" -> asked.tray; else -> asked.board }.let { if (t.seats!!.size > 3 && people == 2) it.second else it.first }
             assertTrue("$name $scene is asked for nothing", least > 0)
             if (plain < least) told += "TOO SMALL: $scene wants $least dp"
-            if (large < minOf(plain * asked.large, plain - 29f)) told += "TOO SMALL beside a large face: $scene"
+            // Shades has no keys beside the table: lying down it keeps the whole width there, twice that of the others, for a few dp of height.
+            val keeps = if (t.kind == "vannam") minOf(asked.large, 0.8f) else asked.large
+            if (large < minOf(plain * keeps, plain - 29f)) told += "TOO SMALL beside a large face: $scene"
             whole("$name $scene", 96f)
         }
         call = newCall(true)
