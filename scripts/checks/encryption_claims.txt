@@ -43,3 +43,5 @@ The encrypted copy of your chats, photos and files. Only $name opens it, with yo
 The same, as one encrypted file every day in a folder you choose, such as a memory card. A recovery key of 30 letters opens it. | work/Backups.kt, core/Archive.kt
 Your chats and files are encrypted on the phone before they go there, in the same way. The cloud stores them and cannot read them. | core/Attic.kt makes the same encrypted files for every place; work/Dav.kt only carries them; test RealDavTest
 In your Google Drive, or another cloud of yours such as Koofr. It is encrypted on the phone before it goes there, and the cloud cannot read it. | core/Attic.kt makes the same encrypted files for every place; docs/SECURITY_ARCHITECTURE.md, The copy in Google Drive
+All of it lies on this phone, encrypted, and in your own backup if you make one. Nobody else gets it, unless you send a card. | the walk: table WalkDay and Kv in the encrypted database, core/Archive.kt for the backup; nothing of it is in any request to the service (WalkKeptTest)
+It stays on this phone, encrypted. No location is used. | the same

@@ -70,6 +70,14 @@ sealed interface Page : NavKey {
     /** Recorded calls: all of them, or those of one chat. */
     @Serializable data class Recordings(val chat: String? = null) : Page
     @Serializable data class Recorded(val id: String) : Page
+    /** The person's own walk: steps, distance, calories and time. */
+    @Serializable data object Walk : Page
+    /** A card of it: of the time [span] (see [app.relay.core.Span]) around [day], and its [part]. */
+    @Serializable data class WalkMake(val span: Int, val part: Int, val day: Long) : Page
+    /** A card that was sent in a chat, large. */
+    @Serializable data class WalkSeen(val chat: String, val guid: String) : Page
+    /** The invitation to the walk, shown by itself once after an update. */
+    @Serializable data object WalkOffer : Page
     @Serializable data object Devices : Page
     @Serializable data object Backup : Page
     @Serializable data object Vault : Page
@@ -85,7 +93,7 @@ sealed interface Page : NavKey {
 val Page.ofChat: String? get() = when (this) {
     is Page.Talk -> chat; is Page.Info -> chat; is Page.Members -> chat; is Page.Gallery -> chat; is Page.Recordings -> chat; is Page.Safety -> who; is Page.Viewer -> chat; is Page.EditGroup -> chat
     is Page.Together -> chat; is Page.Nudge -> chat; is Page.Waiting -> chat; is Page.PickPlace -> chat; is Page.GiveCard -> chat; is Page.Meeting -> chat
-    is Page.Sketch -> chat; is Page.Camera -> chat; is Page.HeadToHead -> with; is Page.NewGame -> chat
+    is Page.Sketch -> chat; is Page.Camera -> chat; is Page.WalkSeen -> chat; is Page.HeadToHead -> with; is Page.NewGame -> chat
     else -> null
 }
 

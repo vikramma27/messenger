@@ -146,14 +146,14 @@ class Chats internal constructor(private val e: Engine) {
 
     suspend fun send(
         chat: String, text: String, files: List<FileRow> = emptyList(), reply: Message? = null, mentions: List<Mention> = emptyList(),
-        link: LinkCard? = null, forwarded: Int = 0,
+        link: LinkCard? = null, forwarded: Int = 0, walk: WalkCard? = null,
     ): String = e.tx {
         fits(text, files)
         val c = speakable(chat)
         everyone(c, mentions)
         val guid = newId()
         files.forEach { add(it.copy(id = 0, message = guid, state = FileState.READY)) }
-        deliver(c, guid, text, files, quote(reply), Extra(mentions, link), forwarded)
+        deliver(c, guid, text, files, quote(reply), Extra(mentions, link, walk), forwarded)
         guid
     }
 
@@ -169,13 +169,13 @@ class Chats internal constructor(private val e: Engine) {
     /** Read again: a message that was deleted or ran out while the answer was being written is not quoted any more. */
     // A status is no message: it is quoted as it was.
     private fun Tx.quote(was: Message?) = was?.let { w -> message(w.guid)?.takeIf { !it.deleted } ?: w.takeIf { message(w.guid) == null && story(w.guid) != null } }?.let { val f = files(it.guid).firstOrNull(); Quote(it.guid, it.sender, it.body.take(140), f?.kind ?: -1, f?.takeIf { x -> !x.once && (x.kind == FileKind.IMAGE || x.kind == FileKind.VIDEO) }?.thumb?.b64().orEmpty(), story(it.guid) != null) }
-    private fun Extra.text() = if (mentions.isEmpty() && link == null) "" else json.encodeToString(Extra.serializer(), this)
+    private fun Extra.text() = if (bare) "" else json.encodeToString(Extra.serializer(), this)
 
     /** The attachments are in the database already. */
     private fun Tx.deliver(c: Chat, guid: String, text: String, files: List<FileRow>, quote: Quote?, extra: Extra, forwarded: Int = 0) {
         show(c, guid, MessageKind.TEXT, text, extra.text(), quote.text(), forwarded)
         val local = c.kind == ChatKind.SELF && devices(e.need().id).isEmpty() // a note to oneself on the only phone goes nowhere
-        say(c, Text(text, files.map { it.ref() }, quote, extra.mentions, extra.link, forwarded, c.timer), guid, shows = true, ready = files.isEmpty() || local)
+        say(c, Text(text, files.map { it.ref() }, quote, extra.mentions, extra.link, forwarded, c.timer, walk = extra.walk), guid, shows = true, ready = files.isEmpty() || local)
         if (files.isNotEmpty()) after { e.media.resume() }
     }
 
@@ -272,7 +272,7 @@ class Chats internal constructor(private val e: Engine) {
             files.forEach { update(it.copy(blob = "")) } // what the service kept is gone after its days: up again
             val x = if (m.extra.isEmpty()) Extra() else json.decodeFromString(Extra.serializer(), m.extra)
             val q = if (m.reply.isEmpty()) null else json.decodeFromString(Quote.serializer(), m.reply)
-            say(c, Text(m.body, files.map { it.copy(blob = "").ref() }, q, x.mentions, x.link, m.forwarded, c.timer), guid, shows = true, ready = files.isEmpty(), wire = freshWire(guid))
+            say(c, Text(m.body, files.map { it.copy(blob = "").ref() }, q, x.mentions, x.link, m.forwarded, c.timer, walk = x.walk), guid, shows = true, ready = files.isEmpty(), wire = freshWire(guid))
         } else {
             // A place, a poll, a card, a date, a game: what is shown is what was sent. Of a list, what it is now; its lines went by themselves.
             val b = if (m.kind == MessageKind.LIST) list(m.extra)?.let { ListState(it.id, it.title, it.at, it.gone, it.kind) } else runCatching { json.decodeFromString(Content.serializer(), m.extra) }.getOrNull()
@@ -1223,7 +1223,7 @@ class Chats internal constructor(private val e: Engine) {
 /** The extra of a text after an edit: the card of a link goes when the link is no longer in the words. */
 internal fun Extra.edited(text: String, mentions: List<Mention>): String {
     val next = copy(mentions = mentions, link = link?.takeIf { text.contains(it.url) })
-    return if (next.mentions.isEmpty() && next.link == null) "" else json.encodeToString(Extra.serializer(), next)
+    return if (next.bare) "" else json.encodeToString(Extra.serializer(), next)
 }
 
 @kotlinx.serialization.Serializable data class CallNote(val video: Boolean, val end: Int, val millis: Long)

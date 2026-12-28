@@ -42,6 +42,9 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION"/>
 
+    <!-- The person's own steps, counted by the phone. Asked for only after "Turn on". -->
+    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION"/>
+
     <!-- Only the download of an assistant model -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
     <!-- A voice message goes on playing with the screen off. -->
@@ -54,6 +57,7 @@
     <uses-feature android:name="android.hardware.location.gps" android:required="false"/>
     <uses-feature android:name="android.hardware.telephony" android:required="false"/>
     <uses-feature android:name="android.hardware.bluetooth" android:required="false"/>
+    <uses-feature android:name="android.hardware.sensor.stepcounter" android:required="false"/>
 
     <!-- The libraries ask for newer Android versions than the app; they are only used where they work. -->
     <uses-sdk tools:overrideLibrary="com.google.mlkit.genai.prompt,com.google.mlkit.genai.common,com.google.ai.edge.litertlm,androidx.core.telecom"/>
@@ -162,6 +166,7 @@
         <receiver android:name=".work.ActionReceiver" android:exported="false"/>
         <receiver android:name=".work.DueReceiver" android:exported="false"/>
         <receiver android:name=".work.RingReceiver" android:exported="false"/>
+        <receiver android:name=".work.StepReceiver" android:exported="false"/>
 
         <!-- Hands a decrypted copy to another app, and only when the person taps "Open" or "Share". -->
         <provider android:name=".work.ShareProvider" android:authorities="${applicationId}.share" android:exported="false" android:grantUriPermissions="true"/>

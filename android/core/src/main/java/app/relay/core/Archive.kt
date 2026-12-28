@@ -58,9 +58,9 @@ internal class Archive(private val e: Engine) {
         d.writeInt(db.version)
         e.db.runInTransaction {
             for (t in TABLES) {
-                if (!messages && t in HISTORY || linked && t == "Later") continue
+                if (!messages && t in HISTORY || linked && (t == "Later" || t == WALK)) continue
                 val where = when {
-                    t == "Kv" -> " WHERE k IN (${(if (linked) KV - Attic.KEY else KV).joinToString(",") { "'$it'" }})" + ((if (linked) BESIDE else BESIDE + OWN) + (if (messages) listOf(Chats.HEARD) else emptyList())).joinToString("") { " OR k LIKE '$it%'" }
+                    t == "Kv" -> " WHERE k IN (${(if (linked) KV - Attic.KEY - Walks.PLAN - Offers.KEY else KV).joinToString(",") { "'$it'" }})" + ((if (linked) BESIDE else BESIDE + OWN) + (if (messages) listOf(Chats.HEARD) else emptyList())).joinToString("") { " OR k LIKE '$it%'" }
                     linked && t == "FileRow" -> " WHERE message NOT IN (SELECT guid FROM Later)"
                     else -> ""
                 }
@@ -298,13 +298,15 @@ internal class Archive(private val e: Engine) {
         const val ASIDE = "backup"
         private val MAGIC = "RELAYBK1".encodeToByteArray()
         private const val MAX_VALUE = 8 shl 20
-        private val KV = listOf(Engine.ME, Engine.SETTINGS, Crypto.IDENTITY, Crypto.RECOVERY, Crypto.RECOVERY_PUBLIC, "codes", Attic.KEY)
+        private val KV = listOf(Engine.ME, Engine.SETTINGS, Crypto.IDENTITY, Crypto.RECOVERY, Crypto.RECOVERY_PUBLIC, "codes", Attic.KEY, Walks.PLAN, Offers.KEY)
+        /** The steps of the days. A second phone counts for itself, or not at all: two that count the same walk would make two of it. */
+        private const val WALK = "WalkDay"
         /** Kept in Kv under a name for each chat or person: pictures of groups, their links and who asks to come in, since when only admins write, refused reminders, and who was a contact before being blocked. */
         private val BESIDE = listOf("picture/", Joins.LINK, Joins.ASK, Joins.WAIT, Chats.QUIET_AT, Chats.BLOCKED_FROM, Together.REFUSED)
         /** `Recording` is not here on purpose: nothing about a recorded call leaves the phone, neither to the Drive nor to a linked phone. */
         /** What this phone itself put into the person's own cloud, and what it took off its storage: a phone that takes its place has to know, a second one does not. */
         private val OWN = listOf(Attic.HAS, Space.CLEARED)
-        private val TABLES = listOf("Kv", "Contact", "Chat", "Member", "IdentityRow", "Folder", "InFolder", "ListRow", "ListItem", "Reminder", "Nudge", "NudgeSeen", "Later", "Message", "FileRow", "Reaction", "Receipt", "OldText", "Ballot", "CallRow", "Story", "StoryViewer")
+        private val TABLES = listOf("Kv", "Contact", "Chat", "Member", "IdentityRow", "Folder", "InFolder", "ListRow", "ListItem", "Reminder", "Nudge", "NudgeSeen", "Later", "Message", "FileRow", "Reaction", "Receipt", "OldText", "Ballot", "CallRow", "Story", "StoryViewer", WALK)
         /** Left out when only the account, the people and the groups move to a second phone. */
         private val HISTORY = setOf("Message", "FileRow", "Reaction", "Receipt", "OldText", "Ballot", "CallRow", "Story", "StoryViewer")
         private val STATE = listOf("Outbox", "Sent", "Parked", "PeerDevice", "SessionRow", "KeyRow", "Ask", "Held")

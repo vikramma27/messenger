@@ -54,12 +54,13 @@ internal object News {
     /** Not for somebody who has just installed the app: to them everything is new. */
     fun due(c: Context, s: Settings) = s.newsSeen != NOW && c.packageManager.getPackageInfo(c.packageName, 0).let { it.lastUpdateTime > it.firstInstallTime }
 
-    enum class Scene { WORDS, LOUD, LOCK, NEEDLE, START, SLIDE, SPARK }
+    enum class Scene { WALK, WORDS, LOUD, LOCK, NEEDLE, START, SLIDE, SPARK }
 
     /** [use]: what one gets from it, not how it is made. [go]: where it is; without it there is nothing to open. */
     class Thing(val title: String, val use: String, val scene: Scene, val button: String = "", val go: ((Nav) -> Unit)? = null)
 
     val things = listOf(
+        Thing("Your walk", "Steps, distance, calories and time on foot, by day, week, month and year, and cards of it to share. Nobody but you sees them.", Scene.WALK, "Look at it") { it.go(Page.Walk) },
         Thing("Each loudness by itself", "Messages quiet, calls loud, games without a sound: set each one as you like it.", Scene.LOUD, "Set the volume") { it.go(Page.Settings("volume")) },
         Thing("A lock for the assistant", "What you talk about with it opens only with your finger, your face or your code.", Scene.LOCK, "Turn it on") { it.go(Page.Settings("assistant")) },
         Thing("Games begin together", "In a call the game waits until both of you are at the table. Then it counts down, 3, 2, 1, on both phones.", Scene.START, "See the games") { it.home(); it.tab = Spot.PLAY },
@@ -78,7 +79,7 @@ internal fun NewsOnce(nav: Nav, quiet: Boolean) {
     val busy by a.graph.calls.busy.collectAsStateWithLifecycle()
     val due = remember(s.newsSeen) { News.due(c, s) }
     val front = nav.stack.size == 1
-    LaunchedEffect(due, front, quiet, busy) { if (due && front && quiet && !busy) { delay(1_200); nav.go(Page.New) } }
+    LaunchedEffect(due, front, quiet, busy) { if (due && front && quiet && !busy) { delay(1_200); if (!a.graph.mayInvite()) nav.go(Page.New) } } // the question about the walk comes first; on the way back from it this looks again
 }
 
 @Composable
@@ -88,8 +89,9 @@ internal fun NewPage() {
     LaunchedEffect(Unit) { a.engine.save { it.copy(newsSeen = News.NOW) } }
     Hall("What is new", R.drawable.ic_auto_stories, Ui.dye, { nav.back() }, note = "Version ${News.NOW}") {
         val dyes = Ui.c.dyes; val ink = Ui.dye.solid; val ground = Ui.c.bg
+        val things = remember { News.things.filter { it.scene != News.Scene.WALK || a.graph.strides.there } } // a phone that cannot count says nothing of it
         LazyColumn(Modifier.weight(1f).drawBehind { val x = 22.dp.toPx(); thread(Offset(x, 0f), Offset(x, size.height), ink, 3.dp.toPx()) }, contentPadding = PaddingValues(top = HEM_ROOM, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            itemsIndexed(News.things, { _, x -> x.title }) { i, x ->
+            itemsIndexed(things, { _, x -> x.title }) { i, x ->
                 val dye = dyes[i % dyes.size]
                 Column(Modifier.oneColumn().drawBehind { knot(Offset(22.dp.toPx(), 28.dp.toPx()), dye.solid, ground) }.padding(start = 44.dp, end = 16.dp).clip(Shape.l).background(Ui.c.surface).border(1.dp, Ui.c.line, Shape.l)) {
                     Moving(x.scene, dye)
@@ -118,6 +120,13 @@ private fun part(t: Float, from: Float, to: Float): Float { val x = ((t - from) 
 internal fun DrawScope.scene(what: News.Scene, t: Float, ink: Color, ground: Color) {
     val w = size.width; val h = size.height; val thin = 2.4.dp.toPx(); val pale = ink.copy(alpha = 0.35f)
     when (what) {
+        // Steps along a thread, and behind them the day stands up, hour by hour.
+        News.Scene.WALK -> {
+            val foot = h * 0.86f; val a = w * 0.12f; val b = w * 0.88f; val k = part(t, 0f, 0.95f); val day = floatArrayOf(0.12f, 0.3f, 0.5f, 0.24f, 0.18f, 0.4f, 0.3f, 0.66f, 0.95f, 0.5f, 0.2f)
+            drawLine(pale, Offset(a, foot), Offset(b, foot), thin, StrokeCap.Round); drawLine(ink, Offset(a, foot), Offset(a + (b - a) * k, foot), thin, StrokeCap.Round)
+            day.forEachIndexed { i, high -> val at = (i + 0.5f) / day.size; val up = part(k, at, at + 0.22f); if (up > 0f) drawLine(ink, Offset(a + (b - a) * at, foot - 7.dp.toPx()), Offset(a + (b - a) * at, foot - 7.dp.toPx() - h * 0.62f * high * up), 9.dp.toPx(), StrokeCap.Round) }
+            knot(Offset(a + (b - a) * k, foot), ink, ground, 6.dp.toPx())
+        }
         // Three answers come up, one after the other; the middle one is taken.
         News.Scene.WORDS -> for (i in 0..2) {
             val k = part(t, i * 0.16f, i * 0.16f + 0.4f); val wide = w * 0.24f; val high = 30.dp.toPx()

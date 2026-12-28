@@ -84,6 +84,7 @@ class Check(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
         val g = applicationContext.graph
         val e = g.ready()
         if (e.me.value == null) return Result.success()
+        Timers.unlessFull { g.strides.look(e) }
         g.delivery.hold(40_000) // the line opens for this check and closes again by itself, whichever way messages come
         e.prove(Engine.WOKEN)
         e.kick()
@@ -106,6 +107,8 @@ class BootReceiver : BroadcastReceiver() {
                 if (e.me.value != null) { if (!c.graph.delivery.viaGoogle.value && e.settings.value.stayConnected) LinkService.start(c) else LinkService.check(c) }
                 Timers.remind(c, e)
                 Timers.plan(c, e)
+                // The counter began at nothing again, or the hours have moved: what is known until now is written down by the old clock.
+                if (e.walks.plan().on) { c.graph.strides.next(); Timers.unlessFull { c.graph.strides.look(e) } }
                 // Android forgets every notification when the phone starts, and those of an app that is updated.
                 if (i.action == Intent.ACTION_BOOT_COMPLETED || i.action == Intent.ACTION_MY_PACKAGE_REPLACED) c.graph.notifier.restore(e)
             }

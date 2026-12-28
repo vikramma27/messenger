@@ -9,6 +9,10 @@ import app.relay.core.Relay
 import app.relay.core.online
 import app.relay.ui.News
 import app.relay.ui.Page
+import app.relay.work.Counted
+import app.relay.work.StepSource
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.flow
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -34,6 +38,8 @@ class NewsTest {
 
     private fun installed(first: Long, last: Long) = shadowOf(app.packageManager).getInternalMutablePackageInfo(app.packageName).let { it.firstInstallTime = first; it.lastUpdateTime = last }
     private fun begin() { rule.work { e.account.join(relay.door(), "local_user", "Local User"); app.phone.online(); e.save { it.copy(introDone = true) } } }
+    /** This phone counts no steps, unless a test gives it a counter. */
+    private val told get() = News.things.filter { it.scene != News.Scene.WALK }
     private val page get() = rule.activity.nav!!.stack.last()
 
     @Test fun whoUpdatesSeesItOnceAndEachThingHasItsWay() {
@@ -41,7 +47,7 @@ class NewsTest {
         rule.see("What is new")
         assertEquals(Page.New, page)
         rule.mainClock.advanceTimeBy(2_500); rule.shot("news-1-top")
-        News.things.forEach { rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(it.title)); rule.see(it.title) }
+        told.forEach { rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(it.title)); rule.see(it.title) }
         rule.mainClock.advanceTimeBy(2_500); rule.shot("news-2-further")
         rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Start")); rule.mainClock.advanceTimeBy(2_500); rule.shot("news-3-end")
         rule.tap("Start")
@@ -52,6 +58,20 @@ class NewsTest {
         rule.runOnUiThread { rule.activity.nav!!.go(Page.Settings("about")) }
         rule.tap("What is new")
         assertEquals("but it can be found again", Page.New, page)
+    }
+
+    /** Both want to be seen after the update: the question about the walk comes first, and the news when it is answered. Never one upon the other. */
+    @Test fun theQuestionAboutTheWalkComesFirst() {
+        app.graph.strides.source = object : StepSource { override val there = true; override fun counts() = flow<Counted> { awaitCancellation() } }
+        installed(1_000, 9_000); begin()
+        rule.see("See how far your day goes"); rule.mainClock.advanceTimeBy(5_000); rule.waitForIdle()
+        assertEquals(listOf(Page.Home, Page.WalkOffer), rule.activity.nav!!.stack.toList())
+        rule.tap("Not now")
+        rule.see("What is new"); rule.see("Your walk")
+        assertEquals(listOf(Page.Home, Page.New), rule.activity.nav!!.stack.toList())
+        rule.mainClock.advanceTimeBy(2_500); rule.shot("news-5-walk")
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Start")); rule.tap("Start"); rule.see("Chats")
+        rule.mainClock.advanceTimeBy(5_000); rule.waitForIdle(); assertEquals("neither of them again", Page.Home, page)
     }
 
     @Test fun whoHasJustInstalledIsNotTold() {
@@ -76,6 +96,6 @@ class NewsTest {
     @Test fun itFitsASmallPhoneAtNightWithLargeLetters() {
         installed(1_000, 9_000); begin()
         rule.see("What is new"); rule.mainClock.advanceTimeBy(2_500); rule.shot("news-4-small-night")
-        News.things.forEach { x -> rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(x.use)); rule.see(x.use); assertTrue(x.title, (x.go == null) == x.button.isEmpty()) }
+        told.forEach { x -> rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(x.use)); rule.see(x.use); assertTrue(x.title, (x.go == null) == x.button.isEmpty()) }
     }
 }

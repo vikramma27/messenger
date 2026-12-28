@@ -30,6 +30,7 @@ Read by a fresh reader on 25 December 2026, then each case brought about on purp
 | The app was just installed | nothing is new to somebody who does not know the old | `NewsTest.whoHasJustInstalledIsNotTold` |
 | Updated, and opened by a notification or in the middle of something | nobody is taken out of what they do | `NewsTest.nobodyIsTakenOutOfAChat` |
 | The news on a small phone at night with large letters | each can be read whole | `NewsTest.itFitsASmallPhoneAtNightWithLargeLetters` |
+| After the update both the question about the walk and the news want to be seen | the question first, the news when it is answered; never one upon the other, neither a second time | right | `NewsTest.theQuestionAboutTheWalkComesFirst` |
 | Loudspeaker, ear and calls with the real sound of a phone | only there | PHONE: a virtual phone has no ear piece and no second sound that takes the loudspeaker away |
 
 ## Notes, lists and reminders

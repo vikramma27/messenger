@@ -139,6 +139,7 @@ private fun Overview(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     }
     Card {
         Item("Scheduled messages", if (later.isEmpty()) "Nothing waits" else if (later.size == 1) "1 waits to be sent" else "${later.size} wait to be sent", R.drawable.ic_later) { nav.go(Page.Waiting(null)) }; Line()
+        Item("Your walk", "Steps, distance and calories, only on this phone", R.drawable.ic_steps) { nav.go(Page.Walk) }; Line()
         Item("Assistant", if (s.ai) "On, runs on this phone" else "Off", R.drawable.ic_assist, onClick = go("assistant")); Line()
         Item("Storage and data", null, R.drawable.ic_storage, onClick = go("storage")); Line()
         Item("Connection", if (online == Online.ON) "Connected" else "Not connected", R.drawable.ic_sync, onClick = go("delivery")); Line()

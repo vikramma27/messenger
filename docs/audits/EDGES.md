@@ -3,7 +3,7 @@
 The rule (owner, 25 December 2026): every feature is tried in all its edge cases and rare situations, each one is triggered and tested, and what
 goes wrong is repaired. It holds until the app is finished.
 
-**1982 cases, 0 of them open.**
+**2028 cases, 0 of them open.**
 
 | List | What it covers | Cases | Open |
 |---|---|---|---|
@@ -19,7 +19,7 @@ goes wrong is repaired. It holds until the app is finished.
 | EDGES-MEDIA.md | camera, photos, videos, files, status, location, vault, backup, sharing | 89 | 0 |
 | EDGES-NOTES.md | notes to oneself: the cloth, tags, what is done | 20 | 0 |
 | EDGES-NUMBERS.md | the owner's numbers: counting, the private link, the page | 31 | 0 |
-| EDGES-PAGES.md | voice messages and music, notes, lists, reminders, sharing, assistant, viewer, sounds, wallpapers, linked phones | 114 | 0 |
+| EDGES-PAGES.md | voice messages and music, notes, lists, reminders, sharing, assistant, viewer, sounds, wallpapers, linked phones | 115 | 0 |
 | EDGES-PEOPLE.md | the start, contacts, groups, several phones, settings, assistant | 78 | 0 |
 | EDGES-PHOTOS.md | photos, videos and contacts: choosing, sending, saving, the large look | 51 | 0 |
 | EDGES-PLACES.md | the large movements of the places: cloth, opening, turning room, rows that become pages | 36 | 0 |
@@ -28,6 +28,7 @@ goes wrong is repaired. It holds until the app is finished.
 | EDGES-ROSEWOOD.md | Rosewood: carrom on a polished board | 80 | 0 |
 | EDGES-SERVICE.md | the service, the invitation page, the website | 70 | 0 |
 | EDGES-TWOFOLD.md | the game Twofold: its secret, its lock, the hand, the table | 61 | 0 |
+| EDGES-WALK.md | steps, distance and calories: counting, time, the views, cards, the invitation | 45 | 0 |
 | EDGES-MOMENTS.md | the last seconds, the living score and the end, in every game | 105 | 0 |
 | EDGES-SMALL.md | calling back, played, words with a forward, the bar for bold, leaving quietly, polls with an end, the thread through Settings, profile and details | 51 | 0 |
 | EDGES-BIGGROUPS.md | groups of up to a hundred people, and apps from before | 23 | 0 |

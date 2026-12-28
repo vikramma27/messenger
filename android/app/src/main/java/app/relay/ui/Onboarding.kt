@@ -62,6 +62,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -127,6 +128,8 @@ fun Onboarding(graph: Graph, link: String?, onLinkTaken: () -> Unit) {
     var others by remember { mutableStateOf<Chapter?>(null) }
 
     fun go(c: Chapter) { problem = null; bad = null; drawing = false; chapter = c }
+    /** The last page before the chats: the offer to count one's steps, on a phone that can. */
+    var walk by rememberSaveable { mutableStateOf(false) }
     /** Runs to its end also when the page changes meanwhile, as it does the moment the account is here: what follows then must not be left half done. */
     suspend fun whole(work: suspend () -> Unit) = graph.scope.async { work() }.await()
     fun take(text: String): Boolean {
@@ -269,7 +272,7 @@ fun Onboarding(graph: Graph, link: String?, onLinkTaken: () -> Unit) {
             }
         },
         next = { station = open(at + 1) },
-        start = { go(Chapter.LAND) },
+        start = { scope.launch { if (runCatching { graph.mayInvite(start = true) }.getOrDefault(false)) walk = true else go(Chapter.LAND) } },
         landed = { graph.scope.launch { e.save { it.copy(introDone = true, newsSeen = News.NOW) } } },
     )
     val story = Story(
@@ -279,7 +282,11 @@ fun Onboarding(graph: Graph, link: String?, onLinkTaken: () -> Unit) {
     if (chapter == Chapter.RESTORE && cloud == "place") PlacePage(attics, null, false, null, { cloud = "" }) { cloud = ""; look() }
     else if (chapter == Chapter.RESTORE && cloud == "code") CloudBack(e.attic, attics.goal.place, { cloud = ""; attics.chooseNothing() }, { problem = null; key = ""; cloud = "key" }) { x ->
         whole { e.attic.open(attics.goal, graph.home, x); attics.settle() }; station = -1; chapter = Chapter.REACH
-    } else OnboardingView(story, turns, sound)
+    } else {
+        // The scene of the start waits below the offer as it stood, so that the end of the start goes on from there.
+        Box(if (walk) Modifier.clearAndSetSemantics { } else Modifier) { OnboardingView(story, turns, sound) }
+        if (walk) WalkStart { walk = false; go(Chapter.LAND) }
+    }
     others?.let { way ->
         Ask("The chats of another account are here", "This phone was signed out of the account they belong to. To keep them, go back and link this phone to that account again. To use another account here, they have to be erased first.", "Erase them", onNo = { others = null }) {
             others = null
