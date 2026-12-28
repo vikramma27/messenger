@@ -524,7 +524,7 @@ class FourWordsTest {
         assertEquals("a found word is not told before its letters have turned", "", status())
         assertTrue("the keys stay until then", rule.onAllNodes(hasTestTag("word done")).fetchSemanticsNodes(false).isEmpty())
         pass(1500); assertTrue("then it is: ${status()}", status().startsWith("You found CRANE"))
-        pass(1200); assertEquals("Word 1 was CRANE. You found it in row 2. You 18 points, Contact 0 points.", card())
+        pass(1200); assertEquals("Word 1 was CRANE. You found it in row 2. You 18 points, Contact 0 points. Word 2 comes next.", card())
         // Nobody waits for the strings either: a letter typed at once stands on the next word at once.
         put(Woven.table(33, Woven.game(listOf(listOf("0:react", "0:crane"), emptyList(), emptyList(), emptyList())), Woven.next(1), id = "quick")); pass(100)
         assertTrue("the keys are back", rule.onAllNodes(hasTestTag("word done")).fetchSemanticsNodes(false).isEmpty())
@@ -642,7 +642,7 @@ class FourWordsTest {
         show(Woven.table(44, Woven.game(Woven.FIRST), id = "shut")); type("cran")
         shown = Woven.table(45, Woven.game(listOf(Woven.DONE, emptyList(), emptyList(), emptyList()), between = true), Woven.guess(1, 0, 3, "word" to 1), id = "shut"); rule.waitForIdle()
         assertTrue("its letters went with it: ${loom()}", loom().endsWith("Found by Contact: CRANE."))
-        assertEquals("Word 1 was CRANE. Contact found it in row 4. You 9 points, Contact 9 points.", card())
+        assertEquals("Word 1 was CRANE. Contact found it in row 4. You 9 points, Contact 9 points. Word 2 comes next.", card())
         assertEquals("nobody types now", "draft" to Draft(0, "").number, told.last())
         assertTrue("no keys", rule.onAllNodes(hasContentDescription("Send the guess")).fetchSemanticsNodes(false).isEmpty())
         shown = Woven.table(46, Woven.game(listOf(Woven.DONE, emptyList(), emptyList(), emptyList())), Woven.next(1), id = "shut"); rule.waitForIdle()
