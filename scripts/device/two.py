@@ -173,7 +173,7 @@ def _sheets(name, a, b, joined):
     def cut(*x): r = subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', *x], capture_output=True, text=True); assert not r.returncode, r.stderr[-300:]
     late = max(0, a - b), max(0, b - a) # both films from the same moment on
     cut('-ss', f'{late[1]:.2f}', '-i', films[0], '-ss', f'{late[0]:.2f}', '-i', films[1], '-filter_complex', '[0:v]fps=2,scale=480:-2,setpts=N/TB[x];[1:v]fps=2,scale=480:-2,setpts=N/TB[y];[x][y]hstack=inputs=2:shortest=1', '-fps_mode', 'passthrough', f'{emu.OUT}{name}-%02d.png')
-    cut('-ss', f'{max(0, joined - b - .3):.2f}', '-t', '4', '-i', films[1], '-vf', 'fps=10,scale=200:-2,tile=10x4:padding=4:color=magenta', '-frames:v', '1', f'{emu.OUT}{name}-join.png')
+    cut('-ss', f'{max(0, joined - b - .3):.2f}', '-t', '8', '-i', films[1], '-vf', 'fps=10,scale=160:-2,tile=16x5:padding=4:color=magenta', '-frames:v', '1', f'{emu.OUT}{name}-join.png')
 def _began(kind, join, seconds=20):
     """The first phone asks to a game in the call, the second joins in the way [join]; both are filmed from there until the board is free."""
     on(1)
