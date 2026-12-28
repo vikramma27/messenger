@@ -398,7 +398,7 @@ class CallLooksTest {
             val c = call(Stage.OVER).also { it.video = true; it.camera = mine; it.note = "The connection was lost" }
             app.graph.calls.now.value = c
             show(Theme.LIGHT) { CallScreen(c, false, false, {}, {}) }
-            rule.tap("Call again")
+            rule.tap("Call again"); rule.see("${if (mine) "Video" else "Voice"} call to"); assertEquals("not before the yes", c, app.graph.calls.now.value); rule.tap("Call")
             rule.holds("it rings") { app.graph.calls.now.value.let { it != null && it !== c } }
             assertEquals("filmed before: $mine", then, app.graph.calls.now.value!!.let { it.video && it.camera })
             rule.runOnUiThread { app.graph.calls.hangUp(); app.graph.calls.close() }
