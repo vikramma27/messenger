@@ -100,6 +100,27 @@ What holds for the four words themselves is in `EDGES-FOURWORDS.md`; here is wha
 | A small phone, six people, under the faces of a call, lying down, a tablet | everything has its place, by day and by night | `BeginningTest.small`; `BeginningTest.underTheFacesOfACall`; `BeginningTest.lying`; `BeginningTest.tablet` |
 | Somebody who does not see it | the game, who plays, who begins, and the seconds are said | `BeginningTest.itIsSaid` |
 
+## Shades: turns that run by themselves (28 December 2026)
+
+| Case | What happened before, or what holds | Closed by |
+|---|---|---|
+| Nothing in the hand fits | was: one had to find and press "Draw a card", then "Pass"; now the hand shakes its head, a card comes by itself, and if it does not fit either the turn ends in the same act and the next one's time begins there | `vannam.test.ts: ${seats} people: nothing fits, the table draws; what does not fit either ends the turn in the same step`; `shades_live.test.ts: nothing fits: the card comes after the moment, not before it, and the next one's time starts then` |
+| The card that came fits | it lies beside the pile for 5 s: a touch plays it, no touch keeps it, for 2, 3 and 6 people | `vannam.test.ts: ${seats} people: the drawn card fits: it is offered, a touch plays it, no touch keeps it`; `ShadesTest.theDrawnCardThatFitsIsPlayedByATouch` |
+| Something fits, but one would rather draw | a touch on the pile, which says "or draw" | `vannam.test.ts: ${seats} people: something fits, but one would rather draw`; `ShadesTest.aTouchOnThePileDrawsInstead` |
+| The time is up while somebody is there | one card is drawn and the turn goes on; no card is played for them; when everybody is idle the table rests | `shades_live.test.ts: whoever is there has no card played for them, however often the time runs out; with everybody idle the table rests` |
+| The person and the table act in the same instant | one card, never two; the refusal that comes too late is not shown | `shades_live.test.ts: the person and the table act in the same instant: one card, never two` |
+| The person is away from the screen while a card is offered, in a game without a timer | the moment begins when they come | `shades_live.test.ts: without a timer a drawn card waits for whoever is not looking, and its moment begins when they come` |
+| The service starts anew while a table is about to draw | it goes on | `shades_live.test.ts: the service starts anew while a table is about to act: it goes on` |
+| An older app, with its two keys, at the same table | they work when pressed in time | `shades_live.test.ts: an older app at the table: its draw and its pass still work when they come in time` |
+| A table that was running before the change | loads in every phase and goes on with its deck | `vannam.test.ts: tables that were running before turns ran by themselves go on, in every phase` |
+| The service draws while the last card is still flying | the phones and the service count the same time, asserted on both sides | `vannam.test.ts: the phones and the service count the same time for what is shown`; `ShadesTest.thePhonesAndTheServiceCountTheSameTime` |
+| The pile is empty when the table draws by itself | the played cards are turned first | `vannam.test.ts: ${seats} people: an empty pile is turned, also when the table draws by itself` |
+| A touch while four cards still fly | counts; nobody waits for an effect | `ShadesTest.aTouchCountsWhileAnEffectStillEnds` |
+| Weak colour sight, by day and by night | the four colours and black are far apart in all three kinds, and the small shape in the corner says it again | `ShadesTest.theFourColoursAreFarApartForEveryEyeByDayAndByNight` |
+| Ten cards in the hand at 320 dp | each can be told by the strip that is seen | `ShadesTest.smallest`, its picture looked at |
+| The first game | three short pictures, once, skipped by a touch, and a card can be played while they lie there | `ShadesTest.theFirstGameExplainsItselfOnceAndNeverStandsInTheWay` |
+| "Last card!" forgotten, or not said by somebody else | the key is there only then | `ShadesTest.theLastCardIsCalledBeforeItIsPlayedOrJustAfter` |
+
 ## What was right and had no test
 
 | Case | What happened before, or what holds | Closed by |
