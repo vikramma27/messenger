@@ -88,6 +88,24 @@ class SmallWindowTest {
         assertNull("the call is over: nothing is left of the small window", rule.activity.cover)
     }
 
+    /** From the call to its table: the call stays in sight until the table is drawn over it, and is gone then. Else an empty sheet would be seen between the two. */
+    @Test fun theCallStaysInSightUntilTheTableCoversIt() {
+        val c = talk(video = true)
+        until("at the table") { c.atTable == room }
+        rule.work { other.e.net().joinRoom(room, app.graph.tables.rooms.value.getValue(room).secret); app.graph.tables.load(room); app.graph.tables.begin(room, together = false) } // a game runs: there is a way back to it
+        val ctl = Robolectric.buildActivity(CallActivity::class.java).setup()
+        val page = ctl.get()
+        until("the call page is in front") { c.atTable == null }
+        rule.tap("Back to the table")
+        until("on the way") { c.atTable == room }
+        assertFalse("the table is not there yet", page.isFinishing)
+        rule.runOnUiThread { ctl.pause().stop() }
+        assertTrue("covered by the table: it goes", page.isFinishing)
+        rule.runOnUiThread { ctl.destroy() }
+        rule.waitForIdle()
+        assertEquals("the call goes on at the table", room to c, c.atTable to calls.now.value)
+    }
+
     /** The call was made small, and the game is opened behind it: the same face stood in its tile and once more over the board. */
     @Test fun theSmallCallGoesWhenItsTableIsInSight() {
         val c = talk(video = true)

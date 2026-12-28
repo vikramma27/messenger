@@ -314,7 +314,7 @@ class FourWordsTableTest {
         go(Page.Game(t.id))
         rule.see("The app of Contact is older and does not know four words. You play for one word.")
         rule.shot("four-old-app")
-        rule.tap("Start the game")
+        rule.tap("Start the game"); rule.tap("Start without waiting")
         until("one word") { now(t.id).status == "playing" }
         assertEquals("words", now(t.id).plays)
         rule.see("Send the guess")
@@ -328,7 +328,7 @@ class FourWordsTableTest {
         relay.down()
         val f = File(relay.dir, "config.json")
         val o = Json.parseToJsonElement(f.readText()).jsonObject
-        f.writeText(JsonObject(o + ("vars" to JsonObject(listOf("CLOCK_SECOND_MS" to "150", "CLOCK_ALLOWANCE_MS" to "300", "CLOCK_GRACE_MS" to "300", "COUNT_IN_MS" to "500").associate { it.first to JsonPrimitive(it.second) }))).toString())
+        f.writeText(JsonObject(o + ("vars" to JsonObject(listOf("CLOCK_SECOND_MS" to "150", "CLOCK_ALLOWANCE_MS" to "300", "CLOCK_GRACE_MS" to "300", "COUNT_IN_MS" to "500", "OPENING_MS" to "900").associate { it.first to JsonPrimitive(it.second) }))).toString())
         relay.up(); e.kick(); other.e.kick(); runBlocking { app.phone.online(); other.online() }
         val t = game(clock = 10)
         until("a guess for somebody", 40) { cloths(now(t.id).game!!).any { it.rows.isNotEmpty() } }

@@ -1,6 +1,6 @@
 """Two people on two phones: two emulators on one computer, the same app on both, each with its own person before the camera.
 STEPS="two:call,table,play,states,end" python3 two.py; two:spare,call,weak,wifi for "Video only on Wi-Fi" and a weak line. On one phone Android holds one of two calls, so only this shows a call as it is."""
-import os, sys, threading, time, traceback
+import os, re, sys, threading, time, traceback
 import emu, e2e
 from emu import sh, see, tap, shot, words, find, back, nodes
 from PIL import Image
@@ -50,10 +50,10 @@ def knob(name, then):
     """Touches a button of the running call and waits for what it opens. The buttons step aside after four seconds, and a look at the screen takes about
     as long: so they are left to go first, then called back by a touch and used at once, both in one go on the phone."""
     w, h = map(int, sh('wm size').split()[-1].split('x'))
-    for again in range(4):
+    for again in range(5):
         end = time.time() + 15
         while lit() and time.time() < end: time.sleep(.3)
-        sh(f'input tap {w // 2} {h // 2}; sleep 0.7; input tap %d %d' % SPOT[name]); time.sleep(1)
+        sh(f'input tap {w // 2} {h // 2}; sleep {0.7 + again * .6:.1f}; input tap %d %d' % SPOT[name]); time.sleep(1)
         if any(then in x for x in words()): print(name, 'opened, try', again + 1, flush=True); return
     shot(f'FAIL-{name}'); raise AssertionError(f'{name} does not open: {words()}')
 
@@ -158,6 +158,103 @@ def table():
     if not find('Play a game together'): knob('More', 'Play a game together') # another step came between and closed the sheet
     tap('Play a game together'); time.sleep(1.2); pair('two-4-choice'); tap('Homeward', exact=True); time.sleep(3); pair('two-5-asked')
     on(2); see('Join', 40, True); tap('Join', exact=True); time.sleep(1.5); pair('two-6-sits'); time.sleep(5); pair('two-7-table'); faces('at the table')
+def _film(n, name, seconds):
+    """Films phone [n] in the background; gives what waits for the end and fetches the film."""
+    import subprocess
+    p = subprocess.Popen([emu.SDK + 'platform-tools/adb' + emu.EXE, '-s', f'emulator-{PHONES[n][1]}', 'shell', f'screenrecord --time-limit {seconds} --size 480x1040 --bit-rate 3000000 /sdcard/{name}.mp4'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **emu.QUIET)
+    began = time.time()
+    def done():
+        p.wait(timeout=seconds + 40); time.sleep(1); on(n); emu.adb('pull', f'/sdcard/{name}.mp4', f'{emu.OUT}{name}.mp4'); sh(f'rm /sdcard/{name}.mp4', ok=False); return began
+    return done
+def _sheets(name, a, b, joined):
+    """What both phones showed: twice a second side by side, and the second phone ten times a second from the touch on Join on."""
+    import subprocess
+    films = [f'{emu.OUT}{name}-{n}.mp4' for n in (1, 2)]
+    def cut(*x): r = subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', *x], capture_output=True, text=True); assert not r.returncode, r.stderr[-300:]
+    late = max(0, a - b), max(0, b - a) # both films from the same moment on
+    cut('-ss', f'{late[1]:.2f}', '-i', films[0], '-ss', f'{late[0]:.2f}', '-i', films[1], '-filter_complex', '[0:v]fps=2,scale=480:-2,setpts=N/TB[x];[1:v]fps=2,scale=480:-2,setpts=N/TB[y];[x][y]hstack=inputs=2:shortest=1', '-fps_mode', 'passthrough', f'{emu.OUT}{name}-%02d.png')
+    cut('-ss', f'{max(0, joined - b - .3):.2f}', '-t', '8', '-i', films[1], '-vf', 'fps=10,scale=160:-2,tile=16x5:padding=4:color=magenta', '-frames:v', '1', f'{emu.OUT}{name}-join.png')
+def _began(kind, join, seconds=20):
+    """The first phone asks to a game in the call, the second joins in the way [join]; both are filmed from there until the board is free."""
+    on(1)
+    if not any('Play a game together' in w for w in words()):
+        if not _calling(): _line()
+        knob('More', 'Play a game together')
+    tap('Play a game together'); time.sleep(1.2)
+    for _ in range(5):
+        if find(kind, exact=True): break
+        emu.swipe(360, 1300, 360, 800, 300); time.sleep(.8)
+    tap(kind, exact=True); time.sleep(5); pair(f'begin-{kind}-1-asked'); print('   the host sees:', words()[:24], flush=True)
+    seen = ' | '.join(words()); assert any(x in seen for x in ('game begins', 'asked to this table', 'Waiting for')), f'the host is not told what is waited for: {seen}'
+    on(2); spot = join(kind); f1, f2 = _film(1, f'begin-{kind}-1', seconds), _film(2, f'begin-{kind}-2', seconds); time.sleep(2)
+    on(2); sh('logcat -G 8M; logcat -b all -c', ok=False); joined = time.time(); sh(f'input tap {spot[0]} {spot[1]}'); a, b = f1(), f2(); on(2); _log(f'begin-{kind}'); _sheets(f'begin-{kind}', a, b, joined)
+    faces(f'{kind}, after the opening'); pair(f'begin-{kind}-2-free')
+    for n in (1, 2): on(n); w = ' | '.join(words()); print('   phone', n, w[:500], flush=True); assert 'begins when' not in w and 'Join' not in w.split(' | '), f'phone {n}: the game did not begin'
+def _calling():
+    """Is the page of the call in front on the phone that is chosen now?"""
+    return '.calls.CallActivity' in sh("dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity'", ok=False)
+def _middle(t):
+    b = see(t, 40, True)[3]; return (b[0] + b[2]) // 2, (b[1] + b[3]) // 2
+def _left(kind):
+    """Both leave the table of the game that is over for this step: the page of the call comes back, and the next game can be made there."""
+    for n in (1, 2):
+        on(n); e2e.front(A); time.sleep(n * 2); tap('More', exact=True); time.sleep(1); what = next(x for x in ('Resign', 'Leave table', 'Remove game') if find(x, exact=True)); tap(what, exact=True); time.sleep(1)
+        if what != 'Remove game': tap(what.split()[0], exact=True)
+        time.sleep(4); print('   phone', n, 'left', kind, 'by', what, '; the call in front:', _calling(), flush=True)
+    pair(f'begin-{kind}-3-left')
+def _log(name):
+    """What Android said about the windows on the way to the table: when the page was started, drawn, and shown."""
+    said = [x[:260] for x in sh('logcat -d -b all -v time', ok=False).splitlines() if re.search(r'SurfaceSyncGroup|Displayed|Davey|Skipped|wm_\w+.*relay|START u0.*relay', x)]
+    open(f'{emu.OUT}LOG-{name}.txt', 'w', encoding='utf-8').write('\n'.join(said)); print('   shown before it was drawn:', [x[6:18] + x[-110:] for x in said if 'transaction ready' in x], flush=True)
+def begin():
+    """Three games in one video call, each begun together, and joined in three ways: on the page of the call, on the line of the call over the chats, in the notification."""
+    _began('Homeward', lambda kind: _middle('Join'))
+    def line(kind): e2e.home(A); return _middle('Join')
+    _left('Homeward'); on(2); e2e.home(A); on(1); _began('Rosewood', line)
+    def note(kind): # the notification is folded: a touch on it joins as its button does. The clock of the call beside it runs, and the reader of the screen may wait for rest in vain: then its place is known from pictures
+        import shade
+        time.sleep(1); shade.panel(); time.sleep(2); shot(f'begin-{kind}-1-shade'); b = shade.there(f'Local User wants to play {kind}', 15); w, h = map(int, sh('wm size').split()[-1].split('x')); print('   the notification stands at', b, flush=True)
+        return ((b[0] + b[2]) // 2, (b[1] + b[3]) // 2) if b else (int(w * .42), int(h * .525))
+    _left('Rosewood'); on(2); e2e.home(A); sh('input keyevent 3'); on(1); _began('Shades', note)
+def _drops():
+    """Beadfall, played to its end: each phone drops on a thread of its own until four hang there."""
+    for _ in range(24):
+        for n in (1, 2):
+            on(n)
+            if find('Play again', exact=True) or find('Ask for another round', exact=True): time.sleep(4); return
+            if find('Your turn', exact=True): b = see(f'Thread {n + 1}')[3]; sh(f'input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}'); time.sleep(2.2)
+    pair('FAIL-drops'); raise AssertionError(f'the game does not end: {words()}')
+def _incall(n, what):
+    """The page of the call on phone [n] shows nothing of a table, and its More offers a new game and no way back."""
+    on(n); end = time.time() + 20
+    while not _calling() and time.time() < end: time.sleep(.5)
+    assert _calling(), f'{what}: the page of the call is not in front on phone {n}'
+    time.sleep(3); w = words(); assert not any('Back to the' in x or 'At the table' in x for x in w), f'{what}, phone {n}: {w}'
+def _offers(n, name):
+    for again in range(5):
+        _press(n, 'More'); time.sleep(1.4)
+        if find('Play a game together'): break
+    w = words(); shot(name); assert find('Play a game together') and not any('Back to the' in x for x in w), f'phone {n}: {w}'
+def again():
+    """The owner's way: a game from More, played, "Play again", played, both leave its page. The call shows nothing of it any more, and a new game of another kind is made, by the other one."""
+    on(1); knob('More', 'Play a game together'); tap('Play a game together'); time.sleep(1.2)
+    for _ in range(5):
+        if find('Beadfall', exact=True): break
+        emu.swipe(360, 1300, 360, 800, 300); time.sleep(.8)
+    tap('Beadfall', exact=True); on(2); see('Join', 40, True); tap('Join', exact=True); time.sleep(14); pair('again-1-begun')
+    on(1); see('Thread 2', 30); _drops(); pair('again-2-over')
+    on(1); tap('Play again', exact=True); time.sleep(9); pair('again-3-second-round'); see('Thread 2', 30); _drops(); pair('again-4-over-again')
+    on(1); tap('Back', exact=True); on(2); back(); time.sleep(3)
+    for n in (1, 2): _incall(n, 'both left the table')
+    pair('again-5-in-the-call')
+    _offers(1, 'again-6-more-1'); on(1); back(); time.sleep(1); _offers(2, 'again-6-more-2')
+    on(2); tap('Play a game together'); time.sleep(1.2); shot('again-7-games')
+    for _ in range(5):
+        if find('Hemline', exact=True): break
+        emu.swipe(360, 1300, 360, 800, 300); time.sleep(.8)
+    tap('Hemline', exact=True); on(1); see('Join', 40, True); pair('again-8-asked'); tap('Join', exact=True); time.sleep(14); pair('again-9-new-game')
+    for n in (1, 2): on(n); w = ' | '.join(words()); print('   phone', n, w[:300], flush=True); assert 'Hemline' in w and 'Join' not in w.split(' | '), f'phone {n}: {w}'
+    faces('at the new game')
 def play():
     for i in range(6):
         for n in (1, 2):

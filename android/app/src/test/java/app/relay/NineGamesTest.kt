@@ -89,7 +89,7 @@ class NineGamesTest {
                         TopBar(gameName(t.kind), {})
                         Box(Modifier.weight(1f).fillMaxWidth()) {
                             when {
-                                t.status == "lobby" -> Lobby(t, names, false, { what, seat -> asked += what to seat }, {}, {}, {}, {}, {}, false, {})
+                                t.status == "lobby" -> Lobby(t, names, false, { what, seat -> asked += what to seat }, {}, {}, {}, {}, {}, {}, false, {})
                                 t.fourWords -> FourWords(t, names, false, {}, {}, true)
                                 t.kind == "words" -> Hushword(t, names, false, {}, {}, true)
                                 t.kind == "beads" -> Beadfall(t, names, false, {}, {}, true)

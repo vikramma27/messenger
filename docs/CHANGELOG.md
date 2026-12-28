@@ -8,6 +8,8 @@ Calls: before a call the app asks once, with the person's face; nothing rings be
 
 Blomp: your encrypted copy can lie at Blomp, 40 GB free, in an account of your own. If you have none, give your e-mail address: the app makes the password, opens Blomp's page, and goes on by itself once you have opened the link in its e-mail. The chats can lie in your Google Drive as well, and the same code opens either. Whoever has a copy in Google Drive keeps it and is offered the move once. After ten months the app reminds you to sign in at Blomp, so that the free account stays open.
 
+Games: a game with other people begins when everybody has the table open. The players come in from both sides, and 3, 2, 1 counts down on every phone at once, with sound. In a call, "Join" opens the table without a blank page between. The line "Back to the table" goes by itself when nobody plays there any more, and More offers a new game.
+
 Volume: choose how loud messages, ringing, voices in a call and sound effects are, under Settings, Volume. Reminders from chats follow your notification volume and stay quiet on silent; until now they were as loud as an alarm.
 
 Assistant: it can be locked with your fingerprint, face, PIN or code.

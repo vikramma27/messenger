@@ -21,7 +21,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.relay.ui.Tap
 import app.relay.ui.Ui
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import app.relay.core.Room as Table
+import app.relay.core.mono
 
 // The reel: every answer of the service is one act, and the acts are played one after the other.
 // A board draws [Reel.act] and reads [Reel.ms] only while drawing, so that a moving piece repeats
@@ -86,6 +88,9 @@ fun paced(t: Table, before: Table?): Paced {
 
 /** A paced act: its script, and when and to whom the turn is handed over (-1: it is not), and from whom: the light walks from [handFrom] to [handTo]. */
 class Paced(val script: Script, val handAt: Long, val handTo: Int, val handFrom: Int)
+
+/** So long before the end of the common opening a game begins to lay itself out under the cloth. */
+private fun leadOf(kind: String) = when (kind) { "vannam" -> 1900L; "boxes" -> 1300L; else -> 0L }
 
 @Stable
 class Reel internal constructor(first: Table, still: Boolean) {
@@ -175,6 +180,11 @@ class Reel internal constructor(first: Table, still: Boolean) {
         pace = paced(t, before)
         val length = pace.script.length
         if (length <= 0) { rest(); return }
+        // Everybody watches the opening together: what the board shows at its start is done soon after the cloth parts, not long before it.
+        val from = t.starts - leadOf(t.kind)
+        while (from > mono() && queue.isEmpty() && act.rev == t.rev) delay(minOf(100L, from - mono()).coerceAtLeast(1L))
+        if (act.rev != t.rev) return // the newest is on the screen already
+        if (queue.isNotEmpty() && t.starts > mono()) { rest(); return } // it was broken off: the table waits again
         playing = true; take++
         val mine = take
         if (calm) { // no movement: the end of the act stands for as long as it would have played

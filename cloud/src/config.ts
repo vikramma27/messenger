@@ -47,6 +47,8 @@ export interface Env {
   ABSENT_MS?: string;
   NUDGE_AFTER_MS?: string;
   COUNT_IN_MS?: string;
+  OPENING_MS?: string;
+  OPENING_AGAIN_MS?: string;
   BOT_DELAY_MS?: string;
   LOOK_MS?: string;
   PAIR_LIFE_MS?: string;
@@ -91,6 +93,8 @@ export interface Config {
   absentMs: number;
   nudgeAfterMs: number;
   countInMs: number;
+  openingMs: number;
+  openingAgainMs: number;
   botDelayMs: number;
   lookMs: number;
   pairLifeMs: number;
@@ -151,6 +155,8 @@ export function loadConfig(env: Env): Config {
     absentMs: num(env.ABSENT_MS, 120000, 1),
     nudgeAfterMs: num(env.NUDGE_AFTER_MS, 86400000, 1),
     countInMs: num(env.COUNT_IN_MS, 3000), // the common count-in before the first turn of a timed game
+    openingMs: num(env.OPENING_MS, 6600), // the common opening of a game: a short scene, and three, two, one in its last three seconds
+    openingAgainMs: num(env.OPENING_AGAIN_MS, 4400), // before another round at the same table
     botDelayMs: num(env.BOT_DELAY_MS, 900, 1),
     // Two cards that differ lie open so long: about half a second goes for the way and for turning the second one.
     lookMs: num(env.LOOK_MS, 1900, 1),

@@ -1248,14 +1248,16 @@ class CallTest {
         return room
     }
 
-    private fun Side.sit(room: String) { val t = call!!.table!!; work { graph.tables.join(t.room, t.secret) }; calls.sitAt(room) }
+    private fun Side.sit(room: String) { val t = call!!.table!!; work { graph.tables.join(t.room, t.secret) }; atTable(room) }
+    /** The page of the table is in front of this person. */
+    private fun Side.atTable(room: String) { calls.sitAt(room); phone.e.net().at(room) }
 
     /** Call, table, back: the pictures get small at the table and large again, and the connection is never made anew. */
     @Test fun theCallGoesToTheTableAndBack() {
         connect(video = true)
         val wires = a.studio.wires.size to b.studio.wires.size
         val room = setTable()
-        a.calls.sitAt(room); b.sit(room)
+        a.atTable(room); b.sit(room)
         wait("small pictures both ways") { a.studio.wires.last().fitted == 480 && b.studio.wires.last().fitted == 480 }
         assertTrue("the voices stay whole at the table", a.studio.wires.last().shared?.second != true && b.studio.wires.last().shared?.second != true)
         a.calls.fit(350) // the table measured its pictures: B sends no more than that
@@ -1278,7 +1280,12 @@ class CallTest {
         val room = setTable("pairs")
         assertEquals("one of them sits", "lobby", a.graph.tables.rooms.value[room]?.status)
         b.sit(room)
-        wait("it starts by itself") { work { b.graph.tables.load(room) }; b.graph.tables.rooms.value[room]?.status == "playing" }
+        wait("it is started by itself, and waits for them") { work { b.graph.tables.load(room) }; b.graph.tables.rooms.value[room]?.gathers == true }
+        assertEquals("nobody's turn runs while they are away", "lobby", b.graph.tables.rooms.value[room]?.status)
+        a.atTable(room)
+        wait("it begins when they are back") { work { b.graph.tables.load(room) }; b.graph.tables.rooms.value[room]?.status == "playing" }
+        val theirs = b.graph.tables.rooms.value[room]!!.beginsAt
+        wait("the same moment on both phones") { theirs > 0 && a.graph.tables.rooms.value[room]?.beginsAt == theirs }
     }
 
     /** One person is enough for some games, but a table set from a call waits for who is still rung. */
@@ -1294,7 +1301,7 @@ class CallTest {
         b.calls.answer(false)
         wait("both hear each other") { a.call?.stage == Stage.ON && b.call?.stage == Stage.ON }
         val room = setTable("pairs")
-        a.calls.sitAt(room)
+        a.atTable(room)
         work { a.graph.tables.load(room); a.graph.startWhenAllSit(room); a.graph.tables.load(room) }
         assertEquals("they hear each other, and one of them sits", "lobby", a.graph.tables.rooms.value[room]?.status)
         b.sit(room)
@@ -1306,7 +1313,7 @@ class CallTest {
     @Test fun theCallEndsAtTheTable() {
         connect()
         val room = setTable()
-        a.calls.sitAt(room); b.sit(room)
+        a.atTable(room); b.sit(room)
         work { a.graph.tables.load(room); a.graph.startWhenAllSit(room) }
         wait("playing") { work { a.graph.tables.load(room) }; a.graph.tables.rooms.value[room]?.status == "playing" }
         a.calls.hangUp()
@@ -1342,10 +1349,26 @@ class CallTest {
         a.calls.sitAt(again); b.sit(again)
         wait("coming") { a.call!!.answers.values.singleOrNull() == true && asks.last() == "-" }
         assertEquals("Guest is coming", answerWords(a.call!!))
+        assertNull("once the game has begun they are there", answerWords(a.call!!, begun = true))
         // it is news, not a sign for the whole game: the line goes back to the call's time
         wait("said for a moment") { answerWords(a.call!!) == null }
         assertTrue("the answer itself is kept", a.call!!.answers.values.single())
         assertTrue(a.call!!.table?.mine == true && b.call?.stage == Stage.ON)
+    }
+
+    /** Both leave the table of the first game: the call knows it no longer, and either of them can ask to another one in the same call. */
+    @Test fun anotherGameInTheSameCall() {
+        connect()
+        val room = setTable("ludo")
+        a.calls.sitAt(room); b.sit(room)
+        wait("the answer") { a.call!!.answers.values.singleOrNull() == true }
+        work { a.graph.tables.leave(room); b.graph.tables.leave(room) }
+        a.calls.sitAt(null); b.calls.sitAt(null)
+        assertNull("the one who set it", a.call!!.table)
+        assertNull("the one who came", b.call!!.table)
+        val next = work { b.graph.setTable("beads") }
+        wait("now the other one asks") { a.call!!.table?.let { it.room == next && !it.mine } == true }
+        assertTrue(a.call?.stage == Stage.ON && b.call?.stage == Stage.ON)
     }
 
     /** Somebody who comes into the call after the ask is asked to the same table. */
@@ -1413,7 +1436,7 @@ class CallTest {
             listOf(b, c, d).forEach { it.calls.answer(false) }
             wait("all four", 40) { talking(a, b, c, d) }
             val room = setTable("ludo", b, c, d)
-            a.calls.sitAt(room)
+            a.atTable(room)
             listOf(b, c).forEach { it.sit(room) }
             work { a.graph.tables.load(room); a.graph.startWhenAllSit(room) }
             assertEquals("not before the fourth", "lobby", a.graph.tables.rooms.value[room]?.status)
@@ -1436,7 +1459,7 @@ class CallTest {
             listOf(b, c).forEach { it.calls.answer(false) }
             wait("all three", 40) { talking(a, b, c) }
             val room = setTable("ludo", b, c)
-            b.sit(room)
+            a.atTable(room); b.sit(room)
             wait("A knows that B sits") { a.graph.tables.rooms.value[room]?.seats?.size == 2 }
             assertEquals("not without the third", "lobby", a.graph.tables.rooms.value[room]?.status)
             c.calls.hangUp()

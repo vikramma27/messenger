@@ -412,13 +412,14 @@ fun Rosewood(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
     }
 
     // The opening: when the cloth is gone the coins roll out of the corners and lie down as the rose of the middle.
-    val fresh = events.isEmpty() && !over && table.lying == ROSE_COINS && game.int("left", 0) == 20 * seats
+    val fresh = !LocalCameBack.current && events.isEmpty() && !over && table.lying == ROSE_COINS && game.int("left", 0) == 20 * seats
     val begun = rememberSaveable(t.id) { mutableStateOf(!fresh || still) }
     val roll = remember(t.id) { Animatable(if (begun.value) 1f else 0f) }
     LaunchedEffect(t.id) {
         if (roll.value >= 1f) return@LaunchedEffect
-        val count = if (t.startsIn > 0 && t.got > 0) (t.got + t.startsIn - app.relay.core.mono()).coerceIn(0L, 10_000L) else 0L
-        delay(maxOf(1100L, count + 100))
+        // Under the cloth of a common opening they set out a little before it parts, and lie there soon after it.
+        val count = t.starts - app.relay.core.mono()
+        delay(if (count > 0) (count - 550).coerceIn(0L, 10_000L) else 1100L)
         begun.value = true
         roll.animateTo(1f, tween(1250, easing = LinearEasing))
     }

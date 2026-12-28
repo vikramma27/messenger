@@ -40,11 +40,13 @@ import app.relay.ui.Looks
 import app.relay.ui.LocalPictures
 import app.relay.ui.LocalSaid
 import app.relay.ui.Ui
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** The page of a call. It can show over the lock screen, and shows nothing but the call there. */
 class CallActivity : ComponentActivity() {
     private var small by mutableStateOf(false)
+    private var shown = false // since it was made; before that it is only on its way, perhaps from the table
     private var then: (() -> Unit)? = null
     private val ask = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r -> val go = then; then = null; if (r[Manifest.permission.RECORD_AUDIO] != false && has(Manifest.permission.RECORD_AUDIO)) go?.invoke() else graph.calls.now.value?.denied = "microphone" }
     /** Android's own question before the screen is shared. */
@@ -89,7 +91,7 @@ class CallActivity : ComponentActivity() {
                         // A call started from a game table: once answered, this phone goes straight to its seat there.
                         val t = x.table
                         LaunchedEffect(t, x.stage) {
-                            if (t != null && t.seated && !t.mine && x.stage != Stage.ASKING && x.stage != Stage.OVER && runCatching { graph.tables.join(t.room, t.secret) }.isSuccess) toTable(t.room)
+                            if (t != null && t.seated && !t.mine && x.sat != t.room && x.stage != Stage.ASKING && x.stage != Stage.OVER && runCatching { graph.tables.join(t.room, t.secret) }.isSuccess) toTable(t.room)
                         }
                         CallScreen(x, small, false, ::answer, ::camera, ::shareScreen, ::toTable) { if (!shrink()) moveTaskToBack(true) }
                     }
@@ -97,6 +99,8 @@ class CallActivity : ComponentActivity() {
             }
         }
         lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { calls.now.collect { if (it == null) finishAndRemoveTask() } } }
+        // Somebody went to the table from elsewhere (the line of the call, the notification) while this page lay behind: the call goes on there, and the page is not left among the recent apps.
+        lifecycleScope.launch { androidx.compose.runtime.snapshotFlow { calls.now.value?.atTable }.collect { if (it != null && shown && !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) finishAndRemoveTask() } }
         act(intent)
     }
 
@@ -122,8 +126,6 @@ class CallActivity : ComponentActivity() {
             // A button of a call that is over, or was another one, answers nothing.
             ANSWER -> graph.calls.now.value?.takeIf { c -> i?.data.let { it == null || it.schemeSpecificPart == c.id } }?.let { answer(it.video) }
             SWAP -> graph.calls.endAndAnswer(i?.data?.schemeSpecificPart)
-            // "Join" from the line at the top or from the notification: sit down, and the call goes on at the table
-            TABLE -> graph.calls.now.value?.table?.takeIf { !it.mine }?.let { t -> lifecycleScope.launch { if (runCatching { graph.tables.join(t.room, t.secret) }.isSuccess) toTable(t.room) else graph.calls.now.value?.note = "The table is no longer open" } }
         }
         i?.action = null; i?.data = null
     }
@@ -156,9 +158,12 @@ class CallActivity : ComponentActivity() {
     /** The call folds into the game table in the main window: this page closes, without the small window, and the call goes on. */
     private fun toTable(room: String) {
         if (Build.VERSION.SDK_INT >= 31) runCatching { setPictureInPictureParams(PictureInPictureParams.Builder().setAutoEnterEnabled(false).build()) }
+        folds = true
         graph.openTable(this, room)
-        finishAndRemoveTask()
+        lifecycleScope.launch { delay(4_000); finishAndRemoveTask() } // it never went out of sight: split screen, or the table did not come
     }
+    /** On its way into the table. It stays in sight until the table is drawn over it, so that nothing else is seen between the two, and goes then, see [onStop]. */
+    private var folds = false
 
     // ---- the small window over other apps
 
@@ -170,14 +175,14 @@ class CallActivity : ComponentActivity() {
     private fun shrink(): Boolean = graph.calls.now.value?.let(::floats) == true && packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE) && runCatching { enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(9, 16)).build()) }.getOrDefault(false)
 
     override fun onResume() { super.onResume(); lock.value = keyguard.isKeyguardLocked; CallService.refresh(this); if (graph.state.value is Graph.State.Open) graph.calls.wake() } // now the microphone may be named
-    override fun onStart() { super.onStart(); follow(); watched(true); if (graph.state.value is Graph.State.Open) graph.calls.sitAt(null) } // the call page is in front, not the table
-    override fun onStop() { unfollow(); watched(false); super.onStop() }
+    override fun onStart() { super.onStart(); shown = true; follow(); watched(true); if (graph.state.value is Graph.State.Open) graph.calls.sitAt(null) } // the call page is in front, not the table
+    override fun onStop() { unfollow(); watched(false); super.onStop(); if (folds) finishAndRemoveTask() }
     /** Closing over the table changes nothing: the table looks at the call then. */
     private fun watched(on: Boolean) { if (graph.state.value is Graph.State.Open && (on || graph.calls.now.value?.atTable == null)) graph.calls.watched = on && !small }
-    override fun onUserLeaveHint() { super.onUserLeaveHint(); if (Build.VERSION.SDK_INT < 31) shrink() }
+    override fun onUserLeaveHint() { super.onUserLeaveHint(); if (Build.VERSION.SDK_INT < 31 && !folds) shrink() }
     override fun onPictureInPictureModeChanged(on: Boolean, c: Configuration) { super.onPictureInPictureModeChanged(on, c); small = on; watched(!on) }
 
-    companion object { const val ANSWER = "answer"; const val SWAP = "swap"; const val TABLE = "table"
+    companion object { const val ANSWER = "answer"; const val SWAP = "swap"
         /** The call for which Android was asked about the screen; here, because Android may build this page anew behind its question. */
         private var shares: String? = null
     }

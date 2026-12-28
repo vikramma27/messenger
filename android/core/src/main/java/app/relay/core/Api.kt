@@ -135,6 +135,12 @@ data class Room(
     val clock: Int = 0, val away: Boolean = false, val canNudge: Boolean = false, val canPlayFor: Boolean = false, val nudged: Int = 0,
     /** Live: [here] the seats whose person has this table open right now; [startsIn] ms of the common count-in before the first turn. */
     val here: List<Int> = emptyList(), val startsIn: Long = 0,
+    /**
+     * [beginsAt]: the same moment by the service's time, one for all phones. [opens]: how long the common opening is in all, whose end
+     * that moment is; 0: only a count-in. Before the start, [gathers]: the host has started it, and it begins when everybody is [here];
+     * [stopped]: the last opening was broken off, because somebody went "away" from the table or "left" it.
+     */
+    val beginsAt: Long = 0, val opens: Long = 0, val gathers: Boolean = false, val stopped: String = "",
     /** The app would play for everybody: the table waits, without moves and without time, until one of them is back. */
     val resting: Boolean = false,
     /**
@@ -155,6 +161,8 @@ data class Room(
      */
     val fourWords: Boolean get() = plays == FOUR_WORDS || plays == FOUR_ALONE
     val kind: String get() = if (fourWords) "words" else plays
+    /** When the first turn begins, by [mono] of this phone; 0: nothing is counted in. */
+    val starts: Long get() = if (startsIn <= 0 || got <= 0) 0L else got + startsIn
 }
 
 private const val FOUR_WORDS = "words4"
@@ -275,6 +283,8 @@ class Api(val server: ServerRef, private val signIn: suspend (Api) -> String) {
     /** [four]: this app knows Hushword with four words; the service plays them only when everybody's app does (an older one says nothing of it). */
     suspend fun joinRoom(id: String, secret: String, four: Boolean = true): Room = ask("POST", "/v1/rooms/$id/join", buildJsonObject { put("secret", secret); if (four) { put("four", true); put("alone", true) } })
     suspend fun roomOp(id: String, op: String, seat: Int = 0): Room = ask("POST", "/v1/rooms/$id/$op", buildJsonObject { put("seat", seat) })
+    /** The host starts the game: it begins when everybody who sits there has the table open, with one opening for all. [call]: whoever has not is called. */
+    suspend fun startTogether(id: String, call: Boolean): Room = ask("POST", "/v1/rooms/$id/start", buildJsonObject { put("seat", 0); put("together", true); if (call) put("call", true) })
     /** With the helpers and the twist of this game, or by the plain rules. Only before the start. */
     suspend fun setRoom(id: String, twist: Boolean): Room = ask("POST", "/v1/rooms/$id/set", buildJsonObject { put("twist", twist) })
     suspend fun setFour(id: String, four: Boolean): Room = ask("POST", "/v1/rooms/$id/set", buildJsonObject { put("four", four) })

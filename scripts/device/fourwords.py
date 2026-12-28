@@ -256,7 +256,7 @@ def one():
     """The host turns four words off: the same table plays today's game, each on their own rows."""
     table('Contact'); down('Four words in a row')
     emu.switch('Four words in a row', False); shot('f-one-lobby')
-    home(B); tap('Local User', exact=True); time.sleep(2); tap('Join', exact=True); time.sleep(2); down('One word'); shot('f-one-guest'); front(A); start_game(); time.sleep(4); see('Send the guess'); w = look()[2]; assert 'Word 1: ' not in w, w; shot('f-one')
+    home(B); tap('Local User', exact=True); time.sleep(2); see('Join', exact=True); touch(max((n[3] for n in nodes() if 'Join' in (n[1], n[2])), key=lambda b: b[1])); time.sleep(2); down('One word'); shot('f-one-guest'); front(A); start_game(); time.sleep(4); see('Send the guess'); w = look()[2]; assert 'Word 1: ' not in w, w; shot('f-one')
     write('crane'); shot('f-one-typed'); go()
     for i in range(10): shot(f'f-one-reveal-{i}')
     if not find('Row 2 of 8'): send(); see('Row 2 of 8', 10)

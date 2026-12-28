@@ -234,11 +234,11 @@ private fun status(c: Call): String = when (c.stage) {
     Stage.ON -> if (c.held) "On hold" else elapsed(c)
 }
 
-/** Does the line of a call stand over the pages? Not over a table: that one shows its own strip for the call. */
+/** Does the line of a call stand over the pages? Not over a table, which shows its own strip for the call, unless somebody asks to another one. */
 @Composable
 fun callLine(graph: Graph): Boolean {
     val c by graph.calls.now.collectAsStateWithLifecycle()
-    return c.let { it != null && it.stage != Stage.OVER } && TableStrips.shown == 0
+    return c.let { it != null && it.stage != Stage.OVER && (it.atTable == null && TableStrips.shown == 0 || it.stage == Stage.ON && openAsk(it) != null) }
 }
 
 /** The strip in the app while a call goes on. */
@@ -246,7 +246,7 @@ fun callLine(graph: Graph): Boolean {
 fun CallStrip(graph: Graph) {
     val c by graph.calls.now.collectAsStateWithLifecycle()
     val x = c.takeIf { callLine(graph) } ?: return
-    val context = LocalContext.current
+    val context = LocalContext.current; val acts = LocalActs.current
     // Asked to a table: the line says so, with both answers, as long as the ask stands
     val t = openAsk(x)
     if (t != null) {
@@ -254,7 +254,8 @@ fun CallStrip(graph: Graph) {
             Glyph(R.drawable.ic_casino, size = 18.dp, tint = Ui.c.onSuccess)
             Say(tableWords(t), Type.label, Modifier.weight(1f), Ui.c.onSuccess, 2)
             Button("Not now", kind = Btn.TONAL, small = true) { graph.calls.notNow() }
-            Button("Join", kind = Btn.TONAL, small = true) { context.startActivity(Calls.intent(context, CallActivity.TABLE)) }
+            var busy by remember(t) { mutableStateOf(false) }
+            Button("Join", kind = Btn.TONAL, small = true, busy = busy) { if (!busy) { busy = true; acts.run { try { graph.joinTable(context, t)?.let { say(it) } } finally { busy = false } } } }
         }
         return
     }
@@ -537,17 +538,17 @@ private fun Talking(c: Call, filmed: Boolean, onCamera: (Boolean) -> Unit, onSha
 }
 
 /** What the line at the top says when somebody asks to a table. */
-internal fun tableWords(t: TableAsk) = "${t.by} wants to play ${app.relay.ui.gameName(t.kind)}"
+internal fun tableWords(t: TableAsk) = if (t.again) "${t.by} would like another round of ${app.relay.ui.gameName(t.kind)}" else "${t.by} wants to play ${app.relay.ui.gameName(t.kind)}"
 
-/** What the one who set a table hears back: who comes and who said not now. */
-internal fun answerWords(c: Call): String? {
+/** What the one who set a table hears back: who comes (not once the game has [begun]: then they are there) and who said not now. */
+internal fun answerWords(c: Call, begun: Boolean = false): String? {
     if (!c.answered || c.table?.mine != true || c.answers.isEmpty()) return null
     fun named(yes: Boolean) = c.answers.filterValues { it == yes }.keys.map { id -> c.seats.find { it.who == id }?.name ?: "Somebody" }
     val come = named(true); val not = named(false)
     return listOfNotNull(
-        come.takeIf { it.isNotEmpty() }?.let { "${it.joinToString(", ")} ${if (it.size == 1) "is" else "are"} coming" },
+        come.takeIf { it.isNotEmpty() && !begun }?.let { "${it.joinToString(", ")} ${if (it.size == 1) "is" else "are"} coming" },
         not.takeIf { it.isNotEmpty() }?.let { "${it.joinToString(", ")}: not now" },
-    ).joinToString(" · ")
+    ).joinToString(" · ").ifEmpty { null }
 }
 
 /** Somebody in the call has set a game table: one touch sits down at it, and the call goes on there. */
@@ -558,11 +559,11 @@ private fun TableInvite(t: TableAsk, onTable: (String) -> Unit) {
     Column(Modifier.fillMaxWidth().clip(Shape.l).background(Ui.c.surface).padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 4.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Glyph(R.drawable.ic_casino, size = 24.dp, tint = Ui.dye.solid)
-            Say("${t.by} has set a table: ${app.relay.ui.gameName(t.kind)}", Type.titleSmall, Modifier.weight(1f), Ui.c.text, 2)
+            Say(if (t.again) tableWords(t) else if (t.waits) "${t.by} waits at the table: ${app.relay.ui.gameName(t.kind)}" else "${t.by} has set a table: ${app.relay.ui.gameName(t.kind)}", Type.titleSmall, Modifier.weight(1f), Ui.c.text, 2)
         }
         Row(Modifier.align(Alignment.End)) {
             Button("Not now", kind = Btn.TEXT, small = true) { a.graph.calls.notNow() }
-            Button("Join", kind = Btn.TEXT, small = true, busy = busy) { busy = true; a.run(onDone = { busy = false }) { graph.tables.join(t.room, t.secret); onTable(t.room) } }
+            Button("Join", kind = Btn.TEXT, small = true, busy = busy) { busy = true; a.run(onDone = { busy = false }) { graph.comeTo(t); onTable(t.room) } }
         }
     }
 }
@@ -573,10 +574,15 @@ internal fun openAsk(c: Call): TableAsk? = c.table?.takeIf { !it.mine && c.atTab
 /** This phone sits at a table of this call and shows the call page: one touch goes back to the game. */
 @Composable
 private fun BackToTable(t: TableAsk, onTable: (String) -> Unit) {
-    Row(Modifier.fillMaxWidth().clip(Shape.l).background(Ui.c.surface).padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        Glyph(R.drawable.ic_casino, size = 24.dp, tint = Ui.dye.solid)
-        Say("At the table: ${app.relay.ui.gameName(t.kind)}", Type.titleSmall, Modifier.weight(1f), Ui.c.text, 2)
-        Button("Back to the table", kind = Btn.TEXT, small = true) { onTable(t.room) }
+    val low = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f // large letters: the button stands below, or the name of the game would be cut
+    val back: @Composable () -> Unit = { Button("Back to the table", kind = Btn.TEXT, small = true) { onTable(t.room) } }
+    Column(Modifier.fillMaxWidth().clip(Shape.l).background(Ui.c.surface).padding(start = 14.dp, end = 6.dp, top = if (low) 12.dp else 6.dp, bottom = if (low) 4.dp else 6.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Glyph(R.drawable.ic_casino, size = 24.dp, tint = Ui.dye.solid)
+            Say("At the table: ${app.relay.ui.gameName(t.kind)}", Type.titleSmall, Modifier.weight(1f), Ui.c.text, 2)
+            if (!low) back()
+        }
+        if (low) Box(Modifier.align(Alignment.End)) { back() }
     }
 }
 
@@ -902,8 +908,8 @@ private fun Controls(c: Call, words: Words, onCamera: (Boolean) -> Unit, onShare
     if (more) Sheet({ more = false }) {
         if (c.since > 0) { val runs = taping(c) != null; Item(if (runs) "Stop recording" else "Record this call", if (runs) "The call goes on. What is recorded stays." else "Only on this phone. The others are not told.", if (runs) R.drawable.ic_stop else R.drawable.ic_record) { more = false; if (runs) a.graph.tape.hand(c, false) else told { a.graph.tape.hand(c, true) } } }
         Item("Open the chat", "The call goes on", R.drawable.ic_chat_bubble) { more = false; home("chat/${c.chat}") }
-        c.table?.takeIf { it.mine }?.let { t -> Item("Back to the ${app.relay.ui.gameName(t.kind)} table", "The call goes on at the table", R.drawable.ic_casino) { more = false; onTable(t.room) } }
-            ?: Item("Play a game together", "Everybody in the call is asked to sit down. The call goes on at the table.", R.drawable.ic_casino) { more = false; games = true }
+        c.table?.takeIf { openAsk(c) == null && c.atTable == null }?.let { t -> Item("Back to the ${app.relay.ui.gameName(t.kind)} table", "The call goes on at the table", R.drawable.ic_casino) { more = false; onTable(t.room) } }
+        Item("Play a game together", "Everybody in the call is asked to sit down. The call goes on at the table.", R.drawable.ic_casino) { more = false; games = true }
         if (c.many && c.seats.any { !it.here }) Item("Ring the others again", c.seats.filter { !it.here }.joinToString(", ") { it.name }, R.drawable.ic_group_add) { more = false; calls.ringAgain() }
         if (c.others.size < c.most - 1) Item("Add somebody", if (c.group) "Somebody from the group" else "One of your contacts joins the call", R.drawable.ic_person_add) { more = false; a.run { adding = calls.candidates() } }
         if (c.sharing) Item("Stop sharing your screen", null, R.drawable.ic_screen_share) { more = false; onShare(false) }
@@ -982,6 +988,6 @@ internal fun Small(c: Call) = Box(Modifier.fillMaxSize().background(Ui.dye.cloth
     val s = filmed.firstOrNull { it.who == last } ?: filmed.firstOrNull()
     if (s != null) Film(s.picture, false, Modifier.watching(s.picture, LocalActs.current.graph.calls::shows).fillMaxSize())
     else Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) { Avatar(c.key, c.name, c.face, 56.dp, group = c.group); Text(if (c.sharing) "Sharing your screen" else status(c).substringBefore(" ·"), color = Color.White, style = Type.caption) }
-    c.table?.takeIf { !it.mine && c.atTable != it.room }?.let { Text("Asked to play", Modifier.align(Alignment.BottomCenter).padding(6.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.5f)).padding(horizontal = 8.dp, vertical = 2.dp), color = Color.White, style = Type.caption) }
+    openAsk(c)?.let { Text("Asked to play", Modifier.align(Alignment.BottomCenter).padding(6.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.5f)).padding(horizontal = 8.dp, vertical = 2.dp), color = Color.White, style = Type.caption) }
     if (c.sharing && s != null) Box(Modifier.align(Alignment.TopStart).padding(6.dp).size(10.dp).clip(Shape.full).background(Ui.c.danger).semantics { contentDescription = "Sharing your screen" })
 }

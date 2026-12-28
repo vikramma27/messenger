@@ -77,6 +77,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -134,7 +135,10 @@ fun GamePage(room: String, secret: String) {
     val tables = acts.graph.tables
     val all by tables.rooms.collectAsStateWithLifecycle()
     val online by engine.online.collectAsStateWithLifecycle()
-    val t = all[room]
+    // On the way out of a table that was left the page stays as it was: no grey rows of a table that is only being fetched.
+    var gone by remember { mutableStateOf(false) }
+    val last = remember { arrayOfNulls<Table>(1) }
+    val t = all[room]?.also { last[0] = it } ?: last[0].takeIf { gone }
     val closed = tables.closed.collectAsStateWithLifecycle().value[room]
     val connected = online == Online.ON
     val hints = engine.settings.collectAsStateWithLifecycle().value.gameHints
@@ -147,7 +151,6 @@ fun GamePage(room: String, secret: String) {
     var rules by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
     var inviting by remember { mutableStateOf(false) }
-    var gone by remember { mutableStateOf(false) }
     val chat by produceState<String?>(null, room) { value = engine.tx { gameMessage(room)?.chat } }
 
     LaunchedEffect(room, connected) {
@@ -165,6 +168,9 @@ fun GamePage(room: String, secret: String) {
     val tellsFour = connected && t != null && t.four != null && t.status != "playing" && t.seats?.getOrNull(t.you)?.let { !it.four || !it.alone } == true
     LaunchedEffect(room, tellsFour) { if (tellsFour) runCatching { tables.join(room, t!!.secret) } }
     LaunchedEffect(room, talking) { if (!talking) engine.open.value = "game/$room" } // a page opened from the chat, and back
+    // The others are told that this person is here when the page has been drawn: an opening that begins sooner would be missed.
+    LaunchedEffect(room) { repeat(4) { withFrameMillis { } }; tables.stands(room, true) }
+    DisposableEffect(room) { onDispose { tables.stands(room, false) } }
     // Coming from a chat (its "Join"), the keyboard of that chat must not stay open over the table.
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
@@ -192,8 +198,17 @@ fun GamePage(room: String, secret: String) {
         owner.lifecycle.addObserver(watch)
         onDispose { owner.lifecycle.removeObserver(watch); tables.shown(true) }
     }
-    TurnSound(t?.takeIf { it.kind != "words" }?.myTurn())
+    val soon = startsSoon(t)
+    TurnSound(t?.takeIf { it.kind != "words" }?.myTurn(), soon)
+    // Whoever has seen this game run and comes back finds the board as it stands: nothing is laid out before their eyes again.
+    val back = remember(room, t?.status) { t?.status == "playing" && tables.cameBack(room) }
+    LaunchedEffect(room, t?.status) { if (t != null) tables.showed(room, t.status == "playing") }
     val reel = t?.let { rememberReel(it) }
+    remember(reel) { reel.also { if (back) it?.skip() } }
+    val faces = t?.let { seatPictures(it) }.orEmpty()
+    val called = t?.let { seatNames(it) }.orEmpty()
+    val begin = rememberBegin(t, { t?.seats.orEmpty().mapIndexed { i, s -> Starter(i, nameAt(called, i), if (s.bot) null else s.account, faces.getOrNull(i)) } }, { t?.let { firstWords(it, called) }.orEmpty() }, callRoom != null)
+    if (t != null && (t.status == "lobby" || begin != null)) BeginningSounds(begin)
     val skipped = remember(room) { mutableLongStateOf(-1L) }
     if (t != null) GameSounds(t, reel) { skipped.longValue == it }
     // Four words: what the other one types is asked for when the table is opened, and nobody types here once it is left.
@@ -224,7 +239,6 @@ fun GamePage(room: String, secret: String) {
         gone = true
         acts.run(onDone = { if ((nav.stack.lastOrNull() as? Page.Game)?.room == room) nav.back() }) { try { graph.tables.leave(room) } catch (x: Exception) { gone = false; throw x } }
     }
-    val soon = startsSoon(t)
 
     Column(Modifier.fillMaxSize()) {
         val runs = t != null && t.status == "playing" && t.kind in gameKinds
@@ -238,7 +252,7 @@ fun GamePage(room: String, secret: String) {
                     if (t.kind in gameKinds) MenuItem("Rules", R.drawable.ic_help) { rules = true } else null,
                     if (hintOf(t.kind, t.solo()) == null) null else MenuItem(if (hints) "Turn hints off" else "Turn hints on", R.drawable.ic_lightbulb) { hint(!hints) },
                     when (t.status) {
-                        "playing" -> MenuItem("Resign", R.drawable.ic_logout, true) { leaving = true }
+                        "playing" -> MenuItem(if (soon) "Leave table" else "Resign", R.drawable.ic_logout, true) { leaving = true }
                         "lobby" -> MenuItem("Leave table", R.drawable.ic_logout, true) { leaving = true }
                         else -> MenuItem("Remove game", R.drawable.ic_delete, true) { leave() }
                     },
@@ -262,6 +276,8 @@ fun GamePage(room: String, secret: String) {
             LocalTell provides { what, value -> if (what != "draft") tables.tell(room, what, value) else if (value < 0) tables.askDrafts(room) else tables.draft(room, value) },
             LocalDrafts provides (if (connected) drafts else emptyMap()),
             LocalSkipped provides skipped,
+            LocalBeginning provides begin,
+            LocalCameBack provides back,
             LocalRoomCards provides roomCards,
             LocalEnding provides t?.let { x -> val who = seatNames(x); remember(x, who) { endingOf(x, who) } },
         ) { TableWithRoom(callRoom, t?.let { roomCardsOf(it, seatNames(it), roomCards.value, reel?.playing == true) }.orEmpty(), t?.kind.orEmpty(), t == null || t.status == "lobby", t?.status == "done" && reel?.playing != true) {
@@ -277,7 +293,7 @@ fun GamePage(room: String, secret: String) {
                     // The lobby gives way at once: the opening cloth of the board is the shared count-in, on both phones.
                     if (still || !targetState) EnterTransition.None togetherWith ExitTransition.None
                     else fadeIn(tween(160)) togetherWith fadeOut(tween(160))
-                }, modifier = Modifier.clipToBounds(), label = "start") { lobby -> if (lobby) Lobby(chosen.on(t), seatNames(t), sending || !connected, { op, seat -> run { lane.withLock { tables.op(room, op, seat) } } }, { on -> choose(chosen.copy(twist = on)) { tables.twist(room, on) } }, { on -> choose(chosen.copy(four = on)) { tables.four(room, on) } }, { seconds -> choose(chosen.copy(clock = seconds)) { tables.clock(room, seconds) } }, { inviting = true }, { leaving = true }, hints, ::hint, !connected, seatPictures(t)) else {
+                }, modifier = Modifier.clipToBounds(), label = "start") { lobby -> if (lobby) Lobby(chosen.on(t), seatNames(t), sending || !connected, { op, seat -> run { lane.withLock { tables.op(room, op, seat) } } }, { wait -> run { lane.withLock { tables.begin(room, wait, call = callRoom == null) } } }, { on -> choose(chosen.copy(twist = on)) { tables.twist(room, on) } }, { on -> choose(chosen.copy(four = on)) { tables.four(room, on) } }, { seconds -> choose(chosen.copy(clock = seconds)) { tables.clock(room, seconds) } }, { inviting = true }, { leaving = true }, hints, ::hint, !connected, faces) else {
                     val names = seatNames(t)
                     val busy = sending || !connected || t.status != "playing" || soon
                     // The result waits until the board has played the last move: never two big scenes at once.
@@ -325,7 +341,7 @@ fun GamePage(room: String, secret: String) {
         }
     }
     if (leaving && t != null) {
-        val playing = t.status == "playing"
+        val playing = t.status == "playing" && !soon // during the opening nothing was played: nobody loses
         Ask(
             if (playing) "Resign this game?" else "Leave this table?",
             if (playing) resigning(t.seats.orEmpty().count { !it.left }) else "You can join again from the invitation while it has a free seat.",
@@ -350,7 +366,7 @@ private fun seatPictures(t: Table): List<String?> {
 }
 
 @Composable
-internal fun Lobby(t: Table, names: List<String>, busy: Boolean, op: (String, Int) -> Unit, onTwist: (Boolean) -> Unit, onFour: (Boolean) -> Unit, onClock: (Int) -> Unit, onInvite: () -> Unit, onLeave: () -> Unit, hints: Boolean, onHints: (Boolean) -> Unit, offline: Boolean = busy, pictures: List<String?> = emptyList()) {
+internal fun Lobby(t: Table, names: List<String>, busy: Boolean, op: (String, Int) -> Unit, onStart: (Boolean) -> Unit, onTwist: (Boolean) -> Unit, onFour: (Boolean) -> Unit, onClock: (Int) -> Unit, onInvite: () -> Unit, onLeave: () -> Unit, hints: Boolean, onHints: (Boolean) -> Unit, offline: Boolean = busy, pictures: List<String?> = emptyList()) {
     val still = Ui.still
     val host = t.you >= 0 && t.you == t.host
     val seats = t.seats.orEmpty()
@@ -435,7 +451,14 @@ internal fun Lobby(t: Table, names: List<String>, busy: Boolean, op: (String, In
         Modifier.fillMaxWidth().background(Ui.c.bg).drawBehind { drawLine(c.line, Offset.Zero, Offset(size.width, 0f), 1.dp.toPx()) }.padding(horizontal = 16.dp, vertical = 10.dp),
         Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally,
     ) {
+        // Started, and somebody who sits here has not got the table open: it begins by itself when they have.
+        val call = LocalCallRoom.current
+        val missing = if (!t.gathers || offline) emptyList() else seats.indices.filter { it != t.you && !seats[it].bot && !seats[it].left && it !in t.here }
         val why = when {
+            t.gathers && offline -> "Waiting for the connection."
+            t.gathers -> gatherWords(missing.map { nameAt(names, it) }, t.stopped == "away")
+            t.stopped == "left" -> "Somebody left before the game began. Nobody has lost." + if (host) "" else " Waiting for the host to start."
+            host && call?.asked == true && seats.count { !it.bot } < minOf(call.accounts.size, t.maxSeats) -> "The others in the call are asked to this table. The game begins by itself when everybody is here."
             !host -> "Waiting for the host to start."
             seats.size < t.minSeats -> "At least ${t.minSeats} players are needed to start."
             offline -> "Waiting for the connection."
@@ -446,7 +469,11 @@ internal fun Lobby(t: Table, names: List<String>, busy: Boolean, op: (String, In
         val step = if (seats.size >= t.maxSeats) 2 else if (seats.size >= t.minSeats) 1 else 0
         val tug = remember { Animatable(0f) }; val stood = remember { intArrayOf(step) }
         LaunchedEffect(step) { val more = step > stood[0]; stood[0] = step; if (more && !still) { tug.snapTo(1f); tug.animateTo(0f, Motion.sag()) } }
-        if (host) Box(Modifier.widthIn(max = 640.dp).fillMaxWidth().graphicsLayer { translationY = -7.dp.toPx() * tug.value }) { Button("Start the game", enabled = !busy && seats.size >= t.minSeats) { op("start", 0) } }
+        if (missing.isNotEmpty()) { val inCall = call != null && seats[missing[0]].account in call.accounts; Button(if (inCall) "Ask to the table" else "Call back", Modifier.widthIn(max = 640.dp).fillMaxWidth(), kind = Btn.TEXT, enabled = !busy) { op("call", missing[0]) } }
+        if (host) Box(Modifier.widthIn(max = 640.dp).fillMaxWidth().graphicsLayer { translationY = -7.dp.toPx() * tug.value }) {
+            if (t.gathers) Button("Start without waiting", kind = Btn.TONAL, enabled = !busy) { onStart(false) }
+            else Button("Start the game", enabled = !busy && seats.size >= t.minSeats) { onStart(true) }
+        }
     }
     }
 }
@@ -498,6 +525,19 @@ internal fun Finished(t: Table, names: List<String>, busy: Boolean, ask: () -> U
 /** What somebody's number at the end of a game counts. */
 private fun scoreWords(kind: String, n: Int) = when (kind) { "vannam" -> "$n points left"; "carrom" -> "$n points"; "boxes" -> hemlinePoints(n); "pairs" -> pairsWords(n); else -> "worth $n coins" }
 
+/** For whom the started table waits; [again]: the opening ran already, and somebody went away from it. */
+internal fun gatherWords(missing: List<String>, again: Boolean): String {
+    val who = if (missing.size < 2) missing.firstOrNull() ?: return "Everybody is here. The game begins." else missing.dropLast(1).joinToString(", ") + " and " + missing.last()
+    return if (again) "$who went away before the game began. Nobody has lost any time. It begins again when everybody is at the table." else "Waiting for $who to come to the table. The game begins when everybody is here."
+}
+
+/** Who has the first turn, as the opening says it. */
+private fun firstWords(t: Table, names: List<String>): String {
+    if (t.kind == "words") return if (t.fourWords) "All of you guess the same words" else "All of you guess at the same time"
+    val turn = t.game?.int("turn") ?: -1
+    return if (turn < 0) "The game begins" else if (turn == t.you) "You begin" else "${nameAt(names, turn)} begins"
+}
+
 /** The host starts another round; everybody else can ask for one. */
 @Composable
 private fun AnotherRound(t: Table, names: List<String>, host: Boolean, busy: Boolean, ask: () -> Unit, again: () -> Unit) {
@@ -540,10 +580,10 @@ private fun news(t: Table, names: List<String>): List<String> {
     }
 }
 
-/** Whether the common count-in before the first turn still runs: until it is over the service takes no move, also when the opening cloth was touched away. */
+/** Whether the common count-in before the first turn still runs: until it is over the service takes no move, and the opening lies over the board. */
 @Composable
 private fun startsSoon(t: Table?): Boolean {
-    val end = if (t == null || t.startsIn <= 0 || t.got <= 0) 0L else t.got + t.startsIn
+    val end = if (t == null || t.status != "playing") 0L else t.starts
     var soon by remember(end) { mutableStateOf(end > mono()) }
     LaunchedEffect(end) { while (end > mono()) delay(minOf(100L, end - mono()).coerceAtLeast(1)); soon = false }
     return soon
@@ -561,10 +601,10 @@ internal fun TurnNews(t: Table, names: List<String>, connected: Boolean, busy: B
     val words = t.kind == "words"
     val mine = t.myTurn() || (words && t.you >= 0 && t.game?.objs("legal").orEmpty().isNotEmpty())
     val who = if (words || mine) "You" else nameAt(names, turn)
-    var counting by remember { mutableLongStateOf(if (t.startsIn <= 0) 0L else ((if (t.got > 0) t.got else mono()) + t.startsIn - mono()).coerceAtLeast(0)) }
+    var counting by remember { mutableLongStateOf(if (t.starts <= 0) 0L else (t.starts - mono()).coerceAtLeast(0)) }
     LaunchedEffect(t.rev, t.startsIn, t.got) {
-        if (t.startsIn <= 0) { counting = 0; return@LaunchedEffect }
-        val end = (if (t.got > 0) t.got else mono()) + t.startsIn
+        if (t.starts <= 0) { counting = 0; return@LaunchedEffect }
+        val end = t.starts
         while (true) { counting = (end - mono()).coerceAtLeast(0); if (counting == 0L) break; delay(minOf(100L, counting)) }
     }
     // who of the people at the table does not have it open right now (only known while this phone is connected)
@@ -583,6 +623,7 @@ internal fun TurnNews(t: Table, names: List<String>, connected: Boolean, busy: B
     val absent = if (missing < 0) null else absentWords(nameAt(names, missing), seats[missing].online, inCall)
     val line = when {
         !connected -> OFFLINE
+        counting > COUNT -> "Everybody is here. The game is about to begin."
         counting > 0 -> "Get ready: the game begins in ${(counting + 999) / 1000}"
         t.away && !mine -> "$who has no connection. Their time starts when they are back."
         t.nudged > 0 && mine && t.nudgeAt > 0 -> "The others nudged you. They are waiting for your move."
@@ -740,13 +781,13 @@ private fun GameSounds(t: Table, reel: Reel?, skipped: (Long) -> Boolean) {
 
 /** Three ticks when the turn comes to this person while they look at the table. */
 @Composable
-private fun TurnSound(mine: Boolean?) {
+private fun TurnSound(mine: Boolean?, opening: Boolean) {
     val context = LocalContext.current
     val life = LocalLifecycleOwner.current.lifecycle
     var was by remember { mutableStateOf<Boolean?>(null) }
     LaunchedEffect(mine) {
         if (mine == null) return@LaunchedEffect
-        if (was == false && mine && life.currentState.isAtLeast(Lifecycle.State.RESUMED)) chime(context)
+        if (was == false && mine && !opening && life.currentState.isAtLeast(Lifecycle.State.RESUMED)) chime(context)
         was = mine
     }
 }

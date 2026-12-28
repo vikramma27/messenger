@@ -299,7 +299,7 @@ class FourWordsTest {
     @Test fun aloneTheLobbyPromisesOnlyWhatTheServiceKnows() {
         var knows by mutableStateOf(false)
         rule.setContent { AppTheme(Theme.LIGHT, 1f, true) { CompositionLocalProvider(LocalHaptics provides false) { app.relay.games.Lobby(
-            Table("lobby", "words", "", 0, "lobby", 1, listOf(Seat("a0", online = true, four = true, alone = knows)), 0, 1, 6, 0, four = true), listOf("You"), false, { _, _ -> }, {}, {}, {}, {}, {}, false, {},
+            Table("lobby", "words", "", 0, "lobby", 1, listOf(Seat("a0", online = true, four = true, alone = knows)), 0, 1, 6, 0, four = true), listOf("You"), false, { _, _ -> }, {}, {}, {}, {}, {}, {}, false, {},
         ) } } }
         val alone = hasText("One word after the other, with points for each.", substring = true)
         rule.waitForIdle(); shot("lobby-alone-before")

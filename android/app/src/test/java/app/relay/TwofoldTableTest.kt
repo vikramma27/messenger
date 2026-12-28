@@ -18,6 +18,7 @@ import app.relay.core.Online
 import app.relay.core.Phone
 import app.relay.core.Refused
 import app.relay.core.Relay
+import app.relay.core.SHORT_OPENING
 import app.relay.core.Room
 import app.relay.core.Theme
 import app.relay.core.befriend
@@ -94,7 +95,7 @@ class TwofoldTableTest {
         relay.down()
         val f = File(relay.dir, "config.json")
         val o = Json.parseToJsonElement(f.readText()).jsonObject
-        f.writeText(JsonObject(o + ("vars" to JsonObject(v.associate { it.first to JsonPrimitive(it.second) }))).toString())
+        f.writeText(JsonObject(o + ("vars" to JsonObject((SHORT_OPENING + v).mapValues { JsonPrimitive(it.value) }))).toString())
         relay.up(); e.kick(); other.e.kick()
         runBlocking { app.phone.online(); other.online() }
     }

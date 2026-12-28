@@ -9,7 +9,14 @@ def start_game():
     for _ in range(4):
         if find('Start the game', exact=True): break
         scroll()
-    tap('Start the game', exact=True)
+    tap('Start the game', exact=True); now_start()
+def now_start():
+    """Two apps on one phone: the other one is away, and the table waits for it. The host does not want to wait."""
+    end = time.time() + 5
+    while time.time() < end:
+        if tapif('Start without waiting', exact=True): time.sleep(1); return
+        if not find('Start the game', exact=True) and not any('come to the table' in w for w in words()): return
+        time.sleep(.4)
 def play(p):
     home(p)
     b = [n for n in nodes() if (n[0] or '').split(',')[0] == 'Play'] # with a waiting game the name is 'Play, 1 waiting'
@@ -256,7 +263,7 @@ def table(kind, seconds):
     """A opens a table with a timer for B; both sit and see it."""
     play(A); tap(kind, exact=True); time.sleep(1); tap('Contact', exact=True); time.sleep(2); bring(A, 'No timer'); at(find('No timer', exact=True)[3]); time.sleep(1.2)
     bring(A, f'{seconds} s'); tap(f'{seconds} s', exact=True); time.sleep(1.2); shot(f'live-{kind}-timer'); print('A:', [w for w in words() if 'seconds' in w])
-    home(B); tap('Local User', exact=True); time.sleep(1.5); tap('Join', exact=True); time.sleep(2); bring(B, f'{seconds} seconds a turn'); shot(f'live-{kind}-both'); front(A)
+    home(B); tap('Local User', exact=True); time.sleep(1.5); tap('Join', exact=True); time.sleep(2); bring(B, f'{seconds} seconds a turn'); shot(f'live-{kind}-both'); front(A) # side by side both are at the table: nothing to wait for
     for _ in range(4):
         if find('Start the game', exact=True): break
         drag(A)
@@ -281,7 +288,7 @@ def atcall():
         for r in ('RECORD_AUDIO', 'CAMERA'): sh(f'pm grant {p} android.permission.{r}', ok=False)
     home(A); tap('Contact', exact=True); time.sleep(1.5); dial('Voice call'); time.sleep(6); sh('cmd statusbar expand-notifications'); time.sleep(2); answer(); time.sleep(6)
     callpage(A); shot('g-call-a'); press('More'); time.sleep(1); tap('Play a game together'); time.sleep(1); shot('g-call-choice'); tap('Homeward'); time.sleep(3); shot('g-call-asks'); time.sleep(3); shot('g-call-asks-later')
-    callpage(B); time.sleep(1.5); shot('g-call-invited'); tap('Join', exact=True); time.sleep(3); shot('g-call-table-b'); front(A); time.sleep(1.5); shot('g-call-table-a'); print(words()[:24])
+    callpage(B); time.sleep(1.5); shot('g-call-invited'); tap('Join', exact=True); time.sleep(3); shot('g-call-table-b'); front(A); time.sleep(1.5); shot('g-call-waits'); now_start(); time.sleep(2); shot('g-call-table-a'); print(words()[:24])
     if tapif('Roll', exact=True): time.sleep(2); shot('g-call-rolled')
     back()
     for i in range(5): shot(f'g-call-back-{i}' if i < 4 else 'g-call-back'); time.sleep(0.8) # the way from the table to the page of the call, and that it is whole at the end

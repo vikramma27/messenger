@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
@@ -74,6 +75,9 @@ class Tables(private val graph: Graph) {
     private val shown = MutableStateFlow(true)
     /** The game page is in front ([on]) or the screen went off, another app came in front: the page says it at once. */
     fun shown(on: Boolean) { shown.value = on }
+    /** The table that stands on this screen, drawn: not one whose page is only just being made. A game that waits for everybody waits for this too. */
+    private val stands = MutableStateFlow("")
+    fun stands(id: String, on: Boolean) { if (on) stands.value = id else stands.compareAndSet(id, "") }
 
     /**
      * Tells the others at the table what this person is doing right now (see [Live]). Sent only over the open connection, only
@@ -130,7 +134,7 @@ class Tables(private val graph: Graph) {
         graph.scope.launch { e.events.collect { if (it is Event.Table) keep(it.room, null) else if (it is Event.Signal) heard(it) } }
         // This person is at a table while its page is in front and the app is seen; the service tells the others.
         graph.scope.launch {
-            combine(e.open, graph.visible, shown) { open, seen, page -> if (seen && page && open?.startsWith("game/") == true) open.removePrefix("game/") else "" }
+            combine(e.open, graph.visible, shown, stands) { open, seen, page, stands -> if (seen && page && open == "game/$stands") stands else "" }
                 .distinctUntilChanged().collect { runCatching { net().at(it) } }
         }
 
@@ -215,7 +219,7 @@ class Tables(private val graph: Graph) {
 
     /** What the service told of a table: by itself ([asked] null), or as the answer to a question asked at [asked]. */
     internal fun keep(answer: Table, asked: Long?) {
-        val r = if (answer.got > 0) answer else answer.copy(got = mono() - runCatching { net().delay }.getOrDefault(0L))
+        val r = if (answer.got > 0) answer else answer.copy(got = mono() - maxOf(runCatching { net().delay }.getOrDefault(0L), lateness(answer)))
         if (r.left) { leftAt[r.id] = mono(); all.update { it - r.id }; forget(r.id); graph.notifier.left(r.id); return } // left on another phone of this person: no news to them
         if (r.you < 0) {
             // The service tells a person once more when it took them out of a game: the table is not theirs any more.
@@ -237,6 +241,9 @@ class Tables(private val graph: Graph) {
         heard.value = System.currentTimeMillis()
     }
 
+    /** How long the news of an opening was on its way, where that was longer than usual: by the clock that all phones share, they count to the same moment. */
+    private fun lateness(t: Table) = if (t.startsIn <= 0 || t.beginsAt <= 0) 0L else (graph.engine.now() - (t.beginsAt - t.startsIn)).coerceIn(0L, LATE)
+
     private suspend fun ask(question: suspend () -> Table): Table { val asked = mono(); return question().also { keep(it, asked) } }
 
     /** The person has read that the table is closed. */
@@ -250,9 +257,8 @@ class Tables(private val graph: Graph) {
      * If the service refuses it, it goes back and the reason is thrown.
      */
     suspend fun act(id: String, action: JsonObject) {
-        if (moving.value.containsKey(id)) return
         val key = java.util.UUID.randomUUID().toString()
-        moving.update { it + (id to action) }
+        if (moving.getAndUpdate { if (id in it) it else it + (id to action) }.containsKey(id)) return // looked at and taken in one step: two touches at the same moment are one move
         try {
             var tries = 0
             while (true) {
@@ -268,6 +274,20 @@ class Tables(private val graph: Graph) {
         }
     }
     suspend fun op(id: String, op: String, seat: Int = 0) { ask { net().roomOp(id, op, seat) } }
+
+    /**
+     * The host starts the game. [together]: it begins when everybody who sits there has the table open, with an opening that all see at the
+     * same moment ([call]: whoever is not there is called); else at once, whoever is there.
+     */
+    suspend fun begin(id: String, together: Boolean = true, call: Boolean = false) { if (together) ask { net().startTogether(id, call) } else op(id, "start") }
+
+    /** The tables whose running game this phone has shown: whoever comes back to one finds the board as it is, without an opening. */
+    private val shownGames = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    fun cameBack(id: String) = id in shownGames
+    fun showed(id: String, playing: Boolean) { if (playing) shownGames += id else shownGames -= id }
+
+    /** The names seen last, by account: a page that has just come shows them at once, not "Player 2" until the contacts are read. */
+    val named = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     suspend fun twist(id: String, on: Boolean) { ask { net().setRoom(id, on) } }
     /** The host chooses for Hushword with several players: four words one after the other, or one. */
@@ -293,6 +313,7 @@ class Tables(private val graph: Graph) {
         all.update { it - id }
         forget(id)
         graph.notifier.left(id)
+        graph.calls.tableLeft(id)
     }
 
     /** A new table with the timer this person chose last ([clock] when given). */
@@ -310,6 +331,8 @@ class Tables(private val graph: Graph) {
         private const val SCORES = "games/scores"
         private const val CLOCK = "games/clock"
         private const val OLD = 3_000L
+        /** News of an opening that seems later than this: the clocks differ, not the way. */
+        private const val LATE = 1_500L
         /** From one sign of the letters to the next while somebody types, and from the last one to its repetition. */
         private const val BETWEEN = 340L
         private const val SETTLED = 500L
