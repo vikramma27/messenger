@@ -53,10 +53,10 @@ Contrast is measured with the WCAG 2.x relative-luminance formula (script output
 | `success` | `#22703F` | `#6FD39A` | Answer, "Allowed", "verified" text |
 | `warn` | `#8A5600` | `#E8B858` | Offline banner text, expiring |
 | `scrim` | `#16171B` @ 40% | `#000000` @ 60% | Behind sheets and dialogs |
-| `p1` circle | `#2B3A9E` | `#AAB4FF` | Player 1 / suit "Ink" |
-| `p2` square | `#9A5B00` | `#F0B14A` | Player 2 / suit "Marigold" |
-| `p3` triangle | `#22703F` | `#6FD39A` | Player 3 / suit "Leaf" |
-| `p4` diamond | `#A8326A` | `#F28DBB` | Player 4 / suit "Rose" |
+| `p1` circle | `#2B3A9E` | `#AAB4FF` | Player 1 |
+| `p2` square | `#9A5B00` | `#F0B14A` | Player 2 |
+| `p3` triangle | `#22703F` | `#6FD39A` | Player 3 |
+| `p4` diamond | `#A8326A` | `#F28DBB` | Player 4 |
 
 Default avatars (tonal circle plus one initial; the pair is picked by hashing the person's identity key, so it carries no meaning):
 
@@ -405,7 +405,7 @@ As specified in Section 7.11. On a locked phone the screen shows over the lock s
 
 **The board comes first.** On a phone held upright the board gets the width of the phone. If it would not fit above the full controls, and always during a call, the controls are the slim ones: the die, whose turn it is and the stitches of patience share one card (56 dp), with the row for the thumb under it (52 dp). During a call the live pictures stand above the board and share the height that is left, never lower than 112 dp. A touch makes one face wide, and higher by at most a sixth of the board; a second touch, or one's own turn, gives that back. The line for news takes room only while it says something. Tests: `TableRoomTest.theBoardComesFirst*` measure it on five sizes of phone.
 
-**Shades (colour-matching card game).** Cards are 64 x 96 dp at rest in the hand and 88 x 132 dp for the centre discard; radius 10, `surface` face, 1 dp `line`. The face shows a large centre numeral (`display`, `tnum`) in the suit colour, corner index numerals and a **suit glyph** (Ink = ring, Marigold = square, Leaf = triangle, Rose = diamond; drawn shapes, D1) in two corners and as a watermark behind the numeral. Action cards use original glyphs: Skip (a ring with a slash), Turn-around (two arcs with arrowheads), Draw two (two offset card outlines with "+2"), and Any colour (a circle quartered into the four suit glyphs). The back is `primaryFill` with concentric rings in `onPrimaryFill` at 15%. The hand is a fan along a 600 dp radius arc at the bottom; playable cards rise 12 dp, unplayable ones dim to 60%. The table shows the draw pile, the discard and opponents as avatars around the top with card counts. The call button reads **"Last card!"** (a 52 dp tonal button that appears with one card left). Colour choice after an Any colour card is a 4-option sheet with shape + name.
+**Shades (colour-matching card game).** A card is one colour from edge to edge: red, yellow, green, blue, or black for the two wild ones (tokens `cards`; chosen so that any two are at least 25 apart in CIELAB for every kind of weak colour sight, `ShadesTest.theFourColoursAreFarApartForEveryEyeByDayAndByNight`). The figure stands large in the middle and small in two corners, so that a strip of 22 dp in the fan says what it is; the corner also carries the small shape of the colour (red diamond, yellow square, green triangle, blue ring). Skip is a barred ring, Reverse two arrows, Draw two "+2", Wild the four colours, Wild draw four the four colours with "+4": all as large as a number. Weave and seam are the finest detail and never cross a figure. The back is ours: deep blue cloth with the thread. The table is a quiet slate, so that the cards are the brightest thing on it. The hand is a fan; cards that fit stand a little higher, the others stay in full colour. Nothing is drawn or passed by a button: where nothing fits the hand shakes its head and a card comes by itself, a drawn card that fits waits beside the pile for 5 s, and a touch on the pile draws instead of playing. The foot is empty except for **"Last card!"** and **"Catch"** while they matter. The colour that counts runs out from the played card into the seam round the table; a thread with a running end shows which way round it goes. A wild card opens four large fields of colour.
 
 ### 8.7 Assistant
 

@@ -221,6 +221,35 @@ def play():
             tap('Roll', exact=True); time.sleep(.5); pair(f'two-8-{i}{n}-rolls'); time.sleep(2.2)
             if find('Move here', exact=True): tap('Move here', exact=True); time.sleep(.5); pair(f'two-8-{i}{n}-moves'); time.sleep(1.5)
     faces('after some turns'); pair('two-9-played')
+def cards():
+    """A whole game of Shades on two phones: only cards are touched. There is no key to draw or to pass, and the game goes on all the same, to its end."""
+    import games
+    on(1); games.play(A); games.down('Shades', exact=True); tap('Shades', exact=True); time.sleep(1.5); tap('Contact', exact=True); time.sleep(2); shot('cards-0-lobby')
+    on(2); e2e.home(A); tap('Local User', exact=True); time.sleep(2); see('Join', 30, True); games.at(max((n[3] for n in nodes() if 'Join' in (n[1], n[2])), key=lambda b: b[1])); time.sleep(2)
+    on(1); games.start_game(); time.sleep(9); pair('cards-1-first')
+    for n in (1, 2): on(n); e2e.maybe('Skip', 3)
+    did = {}; still = 0; last = None; end = time.time() + 900; seen = set()
+    def count(k): did[k] = did.get(k, 0) + 1
+    def touch(node): b = node[3]; sh(f'input tap {b[0] + (b[2] - b[0]) // 4} {(b[1] + b[3]) // 2}')
+    while time.time() < end:
+        said = []
+        for n in (1, 2):
+            on(n); there = nodes(); w = [x for m in there for x in (m[1], m[2]) if x]; said += w
+            assert not {'Draw a card', 'Draw', 'Pass'} & set(w), f'phone {n} has a key to draw or to pass: {w}'
+            if 'Play again' in w: pair('cards-9-end'); print('   a whole game, touched:', did, w[:14], flush=True); assert did.get('card', 0) >= 5, did; return
+            if any('Nothing fits' in x for x in w): count('nothing fits, seen')
+            mine = [m for m in there if 'can be played' in (m[2] or '')]
+            if not mine: continue
+            drawn = [m for m in mine if 'just drawn' in m[2]]
+            if 'Last card!' in w: tap('Last card!', exact=True); count('last card')
+            touch((drawn or mine)[0]); count('drawn card' if drawn else 'card'); time.sleep(.5); name = (drawn or mine)[0][2].split(',')[0]
+            kind = next((k for k in ('Skip', 'Reverse', 'Draw two', 'Wild draw four', 'Wild') if k in name), '')
+            if name.startswith('Wild') and find('Blue', exact=True): pair(f'cards-3-{name}-colours'); tap('Blue', exact=True); time.sleep(.4)
+            if kind and kind not in seen: seen.add(kind); pair(f'cards-4-{kind}')
+        now = [x for x in said if 'left' in x or 'cards' in x or ', can be played' in x or 'On the pile' in x]
+        still = still + 1 if now == last else 0; last = now
+        assert still < 25, f'the game stands still: {said}'
+    raise AssertionError(f'no end after 15 minutes: {did}')
 def states():
     """A face made large, a camera switched off and on, the app left and opened again."""
     on(1); tap('Contact, in the call'); time.sleep(1.5); pair('two-10-large'); time.sleep(4); faces('after the large face') # it grows small again by itself after 2.5 s: a back here would leave the table

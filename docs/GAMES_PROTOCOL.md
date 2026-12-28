@@ -61,7 +61,7 @@ Events (`seat` = mover): `choose {dice}` (followed by `roll`); `stitch {count}`;
 
 Phases: `play` (may play a card or draw), `drawn` (just drew one card: play it if allowed, or pass), `over`.
 
-Cards: stable ids `0..107`, with the twist `0..123`. Card JSON (used everywhere): `{"id":9,"suit":"kaavi","kind":"num","value":5}`; `suit` is one of `kaavi` (brick red), `manjal` (yellow), `pachai` (green), `neelam` (blue), or `""` for wilds. `kind`: `num` (with `value` 0-9), `pause`, `turn`, `take2`, `any`, `any4`; with the twist also `xray` (two of each suit), `gift` and `trade` (one of each suit).
+Cards: stable ids `0..107`, with the twist `0..123`. Card JSON (used everywhere): `{"id":9,"suit":"kaavi","kind":"num","value":5}`; `suit` is one of `kaavi` (brick red), `manjal` (yellow), `pachai` (green), `neelam` (blue), or `""` for wilds. People read them as Red, Yellow, Green and Blue; these names in the protocol stay, for apps that are out there. `kind`: `num` (with `value` 0-9), `pause`, `turn`, `take2`, `any`, `any4`; with the twist also `xray` (two of each suit), `gift` and `trade` (one of each suit).
 
 ```json
 {"kind":"vannam","turn":0,"phase":"play","seat":0,"dir":1,"suit":"manjal",
@@ -73,6 +73,8 @@ Cards: stable ids `0..107`, with the twist `0..123`. Card JSON (used everywhere)
           {"type":"draw"}],"result":null}
 ```
 
+* **The deck** is the classic one of 108 cards unless the host switches the new cards on before the start (`twist`); a table that runs keeps its deck.
+* **Turns run by themselves.** `soon` in the view says what the service is about to do for the seat on turn: `"draw"` (nothing fits; it draws a card for it), `"keep"` (the drawn card fits; it stays in the hand if it is not played by then), or `""` (it waits for the person). `settlesIn` of the room is the time until then, in ms. Before `"draw"` the service waits until everything of the last move has been seen (`vPace` in `vannam.ts`, `Pace` in `Shades.kt`: the same numbers) and 450 ms more; an offer stays for 5000 ms after the card has come. A drawn card that does not fit ends the turn in the same act, and the next seat's time starts then. `draw` and `pass` still work when somebody sends them in time, so older apps play at the same table; when the service was quicker they get `not_your_turn` or `illegal_action`, and nothing is changed. When the time of a turn runs out, a person who is there draws one card and the turn goes on: no card is played for them. After three turns in a row the app plays for them, as in every game.
 * `hand` is only the viewer's hand (empty for spectators); other seats show `count`. The draw pile order is never sent. `suit` = colour in force (after a wild it is the chosen colour). `dir` is `1` or `-1`. `drawn` = the card id just drawn (only for the seat on turn, `-1` otherwise).
 * **Twist** (`twist` in the view says which deck this match has). `xray`: a random card of another player, one not yet seen if there is one, turns its face to whoever played it. `gift`: a card of one's own choice goes into another hand. `trade`: both hands change places. All three have a suit, lie on their suit or on their own kind, and count 20 points.
 * `players[i].open` (twist) = the cards of seat `i` that the viewer has seen, by an xray or because they gave it away. Everything else stays a number. What was seen stays seen until the card is played or comes into the viewer's own hand. `seenBy` = `{"<id of an own card>":[seats that know it]}`.
@@ -87,12 +89,12 @@ Actions:
 | `{"type":"play","card":id,"suit":"pachai","last":bool}` | for `any` / `any4`; `suit` is one of `suits`. `any4` is offered only if the hand has no card of the colour in force. |
 | `{"type":"play","card":id,"target":seat,"last":bool}` | twist: `xray` and `trade`. `target` is one of `targets`; without it the next seat. `targets` is empty for the last card of a hand: it ends the round and does nothing more. |
 | `{"type":"play","card":id,"target":seat,"give":id,"last":bool}` | twist: `gift`. `give` is one of `gives`. `gives` is empty with only one other card left: the last card cannot be given away, and the gift is then a plain coloured card. |
-| `{"type":"draw"}` | phase `play`; draws exactly one card, phase becomes `drawn`. |
+| `{"type":"draw"}` | phase `play`; draws exactly one card. If it fits, phase becomes `drawn`; otherwise the turn is over. |
 | `{"type":"pass"}` | phase `drawn` only. In `drawn`, only the drawn card may be played. |
 | `{"type":"call"}` | the seat in `catch` declares late; legal until the next player acts. |
 | `{"type":"catch","seat":n}` | any other seat, any time (also out of turn) while `catch == n`: seat `n` draws 2. |
 
-Events: `play {card:{id,suit,kind,value},suit}` (`suit` = colour now in force); `draw {count}` (the card is NOT revealed); `pass`; `last` (declared); `reverse`; `penalty {count,reason}` (`seat` = the victim; reason `take2` or `any4`; the victim is also skipped); `catch {target,count}` (`seat` = catcher); `xray {target}`, `gift {target}`, `trade {target}` (twist; which card it was is never told); `reshuffle {count}` (`seat` -1); `forfeit`; `gameOver {scores,ranks}`.
+Events: `play {card:{id,suit,kind,value},suit}` (`suit` = colour now in force); `draw {count,auto?}` (the card is NOT revealed); `pass {auto?}`; `auto` says that the service did it: `"none"` nothing fitted, `"time"` the time was up, `"kept"` the offered card was not played; `last` (declared); `reverse`; `penalty {count,reason}` (`seat` = the victim; reason `take2` or `any4`; the victim is also skipped); `catch {target,count}` (`seat` = catcher); `xray {target}`, `gift {target}`, `trade {target}` (twist; which card it was is never told); `reshuffle {count}` (`seat` -1); `forfeit`; `gameOver {scores,ranks}`.
 
 Scoring: sum of cards left (number value, 20 for pause/turn/take2, 50 for any/any4). `result.winner` is the seat that emptied its hand (or the last seat left), listed first in `ranks`, then the others by lowest score; leavers last. One round is one match.
 

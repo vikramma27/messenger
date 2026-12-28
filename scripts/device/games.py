@@ -44,13 +44,12 @@ def shadesapp():
         if c and find('Your turn'):
             b = c[0][3]; sh(f'input tap {b[0] + (b[2] - b[0]) // 4} {(b[1] + b[3]) // 2}'); time.sleep(.9); did['card'] = did.get('card', 0) + 1
             for _ in range(3):
-                if find('Choose a colour'): shot('g-shades-colours'); at((find('Ink', exact=True) or find('Ink'))[3]); time.sleep(1); did['colour'] = did.get('colour', 0) + 1
+                if find('Choose a colour'): shot('g-shades-colours'); at((find('Blue', exact=True) or find('Blue'))[3]); time.sleep(1); did['colour'] = did.get('colour', 0) + 1
                 seat = [x for x in nodes() if (x[2] or '').startswith('Choose ')]
                 if seat: at(seat[0][3]); time.sleep(1); did['seat'] = did.get('seat', 0) + 1
                 g = [x for x in nodes() if ', can be given' in (x[2] or '')]
                 if g: b = g[0][3]; sh(f'input tap {b[0] + (b[2] - b[0]) // 4} {(b[1] + b[3]) // 2}'); time.sleep(1.2)
-        elif find('Draw a card', exact=True) and find('Your turn'): tap('Draw a card', exact=True); time.sleep(1.2); maybe('Pass', 1); did['draw'] = did.get('draw', 0) + 1
-        else: time.sleep(1.5)
+        else: time.sleep(1.5) # where nothing fits a card comes by itself and the turn goes on: there is nothing to touch
         if i % 5 == 0: shot(f'g-shades-six{i:02}')
         if sum(did.values()) >= 24: break
     shot('g-shades-last'); print('   played:', did, words()[:12], flush=True); assert not emu.ended(A) and did.get('card'), 'Shades did not go on'
@@ -231,10 +230,9 @@ def shades():
                 for k in ('X-ray', 'Gift', 'Trade'):
                     if k in name and k not in seen: seen.add(k); shot(f'g-shades-{k}-1'); time.sleep(1); shot(f'g-shades-{k}-2'); front(B if p == A else A); shot(f'g-shades-{k}-other'); front(p)
                 for _ in range(3):
-                    if find('Choose a colour'): at((find('Ink', exact=True) or find('Ink'))[3]); time.sleep(1)
+                    if find('Choose a colour'): at((find('Blue', exact=True) or find('Blue'))[3]); time.sleep(1)
                     g = [x for x in nodes() if ', can be given' in (x[2] or '')]
                     if g: sh(face(g[0][3])); time.sleep(1.2)
-            elif find('Draw a card', exact=True): tap('Draw a card', exact=True); time.sleep(1.2); maybe('Pass', 1)
             if i % 5 == 0: shot(f'g-shades-{i:02}{n}')
     print('new cards played:', seen, 'touches not taken:', missed)
 def side():

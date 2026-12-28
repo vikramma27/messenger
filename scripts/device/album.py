@@ -722,7 +722,7 @@ def games_():
     do('games-homeward', ludo)
 
     def shades():
-        invite('Shades'); time.sleep(3); take('games-shades', 'Draw a card', pause=2)
+        invite('Shades'); time.sleep(3); take('games-shades', 'Draw pile', pause=2)
     do('games-shades', shades)
 
     def beads():
@@ -860,8 +860,8 @@ def site2():
 
     def cards():
         _start('Shades', 'Play against the app')
-        if not find('Draw a card', exact=True): games.start_game()
-        see('Your turn', 40); take('site-shades', 'Draw a card', pause=2)
+        if not find('Draw pile'): games.start_game()
+        see('Your turn', 40); maybe('Skip', 1); take('site-shades', 'Draw pile', pause=2)
     do('site-shades', cards)
 
     def list_():
