@@ -147,7 +147,8 @@ class OnboardingLooksTest {
         fun size(w: Float, h: Float, frame: Float, high: Float) = listOf(w, h, frame, high)
         for ((w, h, fw, fh) in listOf(size(412f, 892f, 412f, 484f), size(360f, 740f, 360f, 332f), size(320f, 568f, 320f, 240f), size(892f, 412f, 446f, 412f), size(1_280f, 800f, 640f, 800f), size(800f, 1_280f, 800f, 872f))) for (high in listOf(60f, 128f, 190f)) {
             val p0 = poseOf(reach.copy(chapter = Chapter.LAND, station = 4), fw, fh, 24f, w, h, 1f, 1f); val loop = app.relay.ui.loopPoints(w, 306f, high, 1f); val curl = app.relay.ui.Curl(loop)
-            fun x(deg: Float) = kotlin.math.cos(Math.toRadians(deg.toDouble())).toFloat() * 0.38f; fun y(deg: Float) = kotlin.math.sin(Math.toRadians(deg.toDouble())).toFloat() * 0.38f
+            fun x(deg: Float) = kotlin.math.cos(Math.toRadians(deg.toDouble())).toFloat() * 0.38f
+            fun y(deg: Float) = kotlin.math.sin(Math.toRadians(deg.toDouble())).toFloat() * 0.38f
             val am = kotlin.math.hypot(p0.mx - p0.ax, p0.my - p0.ay); val mt = kotlin.math.hypot(p0.tx - p0.mx, p0.ty - p0.my)
             val line = (arc(p0.ax, p0.ay, p0.ax + am * 0.42f, p0.ay, p0.mx - x(p0.ma) * am, p0.my - y(p0.ma) * am, p0.mx, p0.my) + arc(p0.mx, p0.my, p0.mx + x(p0.ma) * mt, p0.my + y(p0.ma) * mt, p0.tx - x(p0.ta) * mt, p0.ty - y(p0.ta) * mt, p0.tx, p0.ty)).toFloatArray()
             val folds = (1..19).maxOf { t -> bent(FloatArray(line.size) { line[it] + (loop[it] - line[it]) * t / 20f }) }; assertTrue("$w: point by point it folded, $folds", folds > 60f)
