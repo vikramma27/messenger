@@ -3,7 +3,7 @@ package app.relay
 import android.content.Intent
 import android.net.Uri
 import android.os.SystemClock
-import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
@@ -33,7 +33,7 @@ import org.robolectric.Shadows.shadowOf
 /** "Join" goes from the call to the table, and nothing lies between: no list of chats, no page of games, no page of the call once more. */
 @RunWith(RobolectricTestRunner::class)
 class JoinTest {
-    @get:Rule val rule = createEmptyComposeRule()
+    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
     private val app get() = ApplicationProvider.getApplicationContext<BenchApp>()
     private val e get() = app.phone.e
     private val calls get() = app.graph.calls
@@ -41,7 +41,7 @@ class JoinTest {
     private lateinit var other: Phone
     private lateinit var table: Room
     private var scene: ActivityScenario<MainActivity>? = null
-    private lateinit var page: MainActivity
+    private val page get() = rule.activity
 
     @Before fun setUp() {
         relay = Relay()
@@ -50,8 +50,6 @@ class JoinTest {
     }
     @After fun tearDown() { rule.mainClock.autoAdvance = true; calls.now.value = null; scene?.close(); other.close(); app.phone.close(); relay.close() }
 
-    private fun start(i: Intent = Intent(app, MainActivity::class.java)) { scene = ActivityScenario.launch<MainActivity>(i).also { s -> s.onActivity { page = it } } }
-    private fun until(what: String, ok: () -> Boolean) = try { rule.waitUntil(20_000) { rule.waitForIdle(); ok() } } catch (x: Throwable) { throw AssertionError("$what. There is: ${rule.words()}", x) }
     private fun toTheTable() = Intent(app, MainActivity::class.java).setAction(Intent.ACTION_VIEW).setData(Uri.parse("open:game/${table.id}"))
 
     /** A call with somebody who has asked this person to the table. */
@@ -84,20 +82,20 @@ class JoinTest {
         assertEquals("back leads to the page of games, as from a game chosen there", listOf<Any>(Page.Home), on.stack.toList())
         rule.see("Start a game")
     }
-    private fun deliver(i: Intent) = InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(page, i)
+    private fun deliver(i: Intent) { val began = page.intent; InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(page, i); page.intent = began } // see Rule.arrives
 
     /** From the page of the call: the app stood on the list of chats behind it. */
-    @Test fun fromTheCallOverTheListOfChats() { start(); rule.see("Chats"); sitDown(); straight("over the chats") { deliver(toTheTable()) } }
+    @Test fun fromTheCallOverTheListOfChats() { rule.see("Chats"); sitDown(); straight("over the chats") { deliver(toTheTable()) } }
 
     /** The app stood in a chat. */
     @Test fun fromTheCallOverAChat() {
-        start(); rule.see("Chats"); rule.runOnUiThread { page.nav!!.go(Page.Talk(other.id)) }; rule.waitForIdle()
+        rule.see("Chats"); rule.runOnUiThread { page.nav!!.go(Page.Talk(other.id)) }; rule.waitForIdle()
         sitDown(); straight("over a chat") { deliver(toTheTable()) }
     }
 
     /** The app was not there at all: its first picture is the table. */
     @Test fun withTheAppNotRunning() {
-        sitDown(); rule.mainClock.autoAdvance = false; start(toTheTable())
+        sitDown(); rule.activityRule.scenario.close(); rule.mainClock.autoAdvance = false; scene = ActivityScenario.launch(toTheTable())
         for (n in 1..14) { rule.mainClock.advanceTimeByFrame(); rule.waitForIdle(); val w = rule.words(); assertFalse("picture $n: $w", "Start a game" in w || "(New chat)" in w || "Search chats" in w) }
         rule.mainClock.autoAdvance = true
         rule.see("Waiting for the host to start.")
@@ -105,7 +103,7 @@ class JoinTest {
 
     /** With the lock of the app: first the lock, then the table, and nothing of the table before. */
     @Test fun withTheAppLocked() {
-        start(); rule.see("Chats"); sitDown()
+        rule.see("Chats"); sitDown()
         rule.runOnUiThread { app.graph.lock.shown.value = true }; rule.waitForIdle()
         rule.runOnUiThread { deliver(toTheTable()) }; rule.waitForIdle()
         assertFalse("nothing of it over the lock", "Waiting for the host to start." in rule.words())
@@ -114,20 +112,20 @@ class JoinTest {
 
     /** "Join" on the line of the call at the top of a page: straight to the table, not by way of the page of the call. */
     @Test fun fromTheLineOfTheCall() {
-        start(); rule.see("Chats"); asked()
+        rule.see("Chats"); asked()
         rule.see("Contact wants to play Beadfall"); while (shadowOf(app).nextStartedActivity != null) Unit
         rule.tap("Join")
         var i: Intent? = null
-        until("something opens") { i = i ?: shadowOf(app).nextStartedActivity ?: shadowOf(page).nextStartedActivity; i != null }
+        rule.holds("something opens") { i = i ?: shadowOf(app).nextStartedActivity ?: shadowOf(page).nextStartedActivity; i != null }
         assertEquals("not the page of the call", MainActivity::class.java.name, i!!.component!!.className)
         assertTrue("this person sits there", app.graph.tables.rooms.value[table.id]!!.you == 1)
-        until("the call has sat down with them") { calls.now.value!!.atTable == table.id }
+        rule.holds("the call has sat down with them") { calls.now.value!!.atTable == table.id }
         straight("from the line") { deliver(i!!) }
     }
 
     /** "Join" in the notification: the app sits down itself, and says nothing in the notification that opens the table to others. */
     @Test fun fromTheNotification() {
-        start(); rule.see("Chats"); asked()
+        rule.see("Chats"); asked()
         rule.runOnUiThread { deliver(toTheTable()) }
         rule.see("Waiting for the host to start.")
         assertEquals(1, app.graph.tables.rooms.value[table.id]!!.you)
@@ -136,7 +134,7 @@ class JoinTest {
 
     /** From an invitation in a chat and from the page of games: the page of the table comes as every page does, and back leads where it was opened. */
     @Test fun fromAChatAndFromThePageOfGames() {
-        start(); rule.see("Chats")
+        rule.see("Chats")
         rule.runOnUiThread { page.nav!!.go(Page.Talk(other.id)); page.nav!!.go(Page.Game(table.id, table.secret)) }
         rule.see("Waiting for the host to start."); rule.runOnUiThread { page.nav!!.back() }; rule.waitForIdle()
         assertEquals(Page.Talk(other.id), page.nav!!.stack.last())

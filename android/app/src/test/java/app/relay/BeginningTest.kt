@@ -14,6 +14,9 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -32,6 +35,7 @@ import app.relay.games.gatherWords
 import app.relay.ui.AppTheme
 import app.relay.ui.LocalHaptics
 import app.relay.ui.Ui
+import com.github.takahirom.roborazzi.captureScreenRoboImage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -66,7 +70,8 @@ class BeginningTest {
             }
         } }
     }
-    private fun at(name: String, vararg moments: Long) { for (m in moments) { ms = m; rule.shot("begin/$name-$m") } }
+    private fun words() = rule.onAllNodes(SemanticsMatcher("any") { true }, true).fetchSemanticsNodes(false).flatMap { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } + n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().map { "($it)" } }.joinToString(" | ")
+    private fun at(name: String, vararg moments: Long) { for (m in moments) { ms = m; rule.waitForIdle(); captureScreenRoboImage("build/shots/begin/$name-$m.png") } }
 
     /** The whole scene of one game, by day. */
     @Config(qualifiers = "w412dp-h892dp-xhdpi")
@@ -95,9 +100,9 @@ class BeginningTest {
     /** What is said to somebody who does not see it: the game, who plays, who begins, and the seconds. */
     @Test fun itIsSaid() {
         page(); ms = 1000
-        assertTrue(rule.words(), "(Homeward. You and Contact. You begin.)" in rule.words())
+        assertTrue(words(), "(Homeward. You and Contact. You begin.)" in words())
         people = 3; ms = 5200; rule.waitForIdle()
-        assertTrue(rule.words(), "(Homeward. You, Contact and Guest with a rather long name. You begin. The game begins in 2)" in rule.words())
+        assertTrue(words(), "(Homeward. You, Contact and Guest with a rather long name. You begin. The game begins in 2)" in words())
     }
 
     /** It lies over the board until the first turn may begin: no touch goes through it. From then on the board has every touch, also while the cloth still parts. */
