@@ -181,7 +181,7 @@ class WalkTest {
     @Test fun aYearOfSomebodyWhoWorksAtNight() {
         val x = Life(sleepy = false) { l, r -> if (l.hour >= 22 || l.hour < 5) r.nextInt(0, 60) else 0 }
         assertEquals(x.truth.values.sum(), x.total + x.lost); assertEquals(emptyList<Long>(), x.wrong())
-        val d = LocalDate.parse("2026-06-10"); val n = x.book.sum(d.toEpochDay(), DayPart.NIGHT); assertEquals("one shift is one night, not two days", x.truth.getValue(d.toEpochDay()).toDouble(), n.steps.toDouble(), 250.0 /* a look every quarter of an hour shares its steps out evenly: up to about 110 at each end of the night */); assertEquals(n.steps, x.book.sum(d.toEpochDay()).steps)
+        val d = LocalDate.parse("2026-06-10"); val n = x.book.sum(d.toEpochDay(), DayPart.NIGHT); assertEquals("one shift is one night, not two days", x.truth.getValue(d.toEpochDay()).toDouble(), n.steps.toDouble(), 250.0 /* a look every quarter of an hour shares its steps out evenly: up to about 110 at each end of the night */); assertEquals("the end of the night before is all there is besides", n.steps.toDouble(), x.book.sum(d.toEpochDay()).steps.toDouble(), 250.0)
     }
     @Test fun aYearOfATraveller() {
         val places = listOf("Europe/Berlin", "Asia/Kolkata", "America/Los_Angeles", "Pacific/Auckland", "Asia/Kathmandu").map { ZoneId.of(it) }

@@ -69,8 +69,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.relay.Door
+import app.relay.Graph
 import app.relay.R
 import app.relay.core.DayPart
+import app.relay.core.Offers
 import app.relay.core.Quarters
 import app.relay.core.Span
 import app.relay.core.Stroll
@@ -318,13 +320,13 @@ private fun BodySheet(p: WalkPlan, onClose: () -> Unit) {
 // ---- the invitation
 
 /** Whether the app may ask by itself now: this phone can count, it is not on yet, and it was not asked too often. [start]: a page of the start. */
-internal suspend fun app.relay.Graph.mayInvite(start: Boolean = false): Boolean {
+internal suspend fun Graph.mayInvite(start: Boolean = false): Boolean {
     val e = engine; if (!strides.there) return false
     val on = e.walks.plan().on
     if (on && strides.allowed()) return false
     // A person who counted on the phone before this one: Android has to be asked again here.
     if (on) return start
-    return e.offers.mayAsk(app.relay.core.Offers.WALK, if (start) app.relay.core.Offers.When.START else app.relay.core.Offers.When.AT_ONCE)
+    return e.offers.mayAsk(Offers.WALK, if (start) Offers.When.START else Offers.When.AT_ONCE)
 }
 
 /**
@@ -337,7 +339,7 @@ fun WalkInvite(onDone: () -> Unit) = Inviting(false) { onDone() }
 @Composable
 private fun Inviting(/** On the walk's own page, which has its cloth already and is not an offer. */ own: Boolean, /** Whether it is on now. */ onDone: (Boolean) -> Unit) {
     val a = LocalActs.current; val g = a.graph; val c = LocalContext.current; val access = remember { Access(c) }; val dye = Ui.c.dyes[WALK_DYE]
-    var told by rememberSaveable { mutableStateOf(own) }; LaunchedEffect(Unit) { if (!told) { told = true; g.engine.offers.asked(app.relay.core.Offers.WALK) } }
+    var told by rememberSaveable { mutableStateOf(own) }; LaunchedEffect(Unit) { if (!told) { told = true; g.engine.offers.asked(Offers.WALK) } }
     var refused by rememberSaveable { mutableIntStateOf(0) }; var busy by remember { mutableStateOf(false) }
     fun on() { if (busy) return; busy = true; a.run { try { graph.strides.begin(engine); say("Counting begins now"); onDone(true) } finally { busy = false } } }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) on() else refused++ }
@@ -356,13 +358,13 @@ private fun Inviting(/** On the walk's own page, which has its cloth already and
         Button("Not now", Modifier.fillMaxWidth(), Btn.OUTLINE) { onDone(false) }
     } }
     Dyed(dye) { BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val inside = Modifier.padding(horizontal = 24.dp)
+        val inside = Modifier.padding(horizontal = 24.dp); val high = (maxHeight * if (own) 0.34f else 0.42f).coerceIn(120.dp, 380.dp)
         if (constraints.maxHeight == androidx.compose.ui.unit.Constraints.Infinity) Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp)) { WalkScene(Modifier.fillMaxWidth().height(190.dp), null); Box(inside) { words() }; Box(inside) { buttons() } }
         else if (maxWidth > maxHeight && maxHeight < 520.dp) Row(Modifier.fillMaxSize()) { // a phone that lies down
             InviteScene(own, dye, Modifier.weight(0.8f).fillMaxSize())
             Column(Modifier.weight(1f).fillMaxSize()) { val s = rememberScrollState(); Column(Modifier.weight(1f).verticalScroll(s).padding(horizontal = 24.dp, vertical = 12.dp)) { words() }; Box(inside.padding(bottom = 12.dp).safeBottom()) { buttons() } }
         } else Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-            val s = rememberScrollState(); val high = (maxHeight * if (own) 0.34f else 0.42f).coerceIn(120.dp, 380.dp)
+            val s = rememberScrollState()
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(s), Arrangement.spacedBy(20.dp), Alignment.CenterHorizontally) { InviteScene(own, dye, Modifier.fillMaxWidth().height(high)); Box(inside.widthIn(max = 520.dp)) { words() } }
             Box(inside.widthIn(max = 520.dp).padding(top = 8.dp, bottom = 16.dp).safeBottom()) { buttons() }
         }
