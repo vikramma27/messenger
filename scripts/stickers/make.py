@@ -18,7 +18,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "..", "..", "android", "app", "src", "main", "assets", "stickers")
 
 
-def reach(root, times=16, side=192):
+def reach(root, times=24, side=512):
     """How far a sticker goes, on all its way: left, top, right, bottom, in its own points."""
     import numpy
     out = [1e9, 1e9, -1e9, -1e9]
@@ -42,7 +42,7 @@ def fitted(s):
         word = cast.written(s.cap, path, 508 - half)
         floor = 508 - 2 * half - cast.FREE
     l, t, r, b = reach(s.root)
-    s.k = k = min(1.25, 504 / (r - l), (floor - 4) / (b - t))
+    s.k = k = min(1.25, 498 / (r - l), (floor - 7) / (b - t))
     down = floor - (b - 256) * k - 256 if word else (512 - (t + b - 512) * k) / 2 - 256  # it stands right above its word
     s.root = draw.G(draw.G(s.root, at=(256, 256), x=-((l + r) / 2 - 256) * k, y=down, k=k), word)
     s.word = None if word is None else 508 - 2 * half
@@ -57,6 +57,13 @@ def load(only=()):
     ids = [s.id for s in cast.ALL]
     assert len(ids) == len(set(ids)), [i for i in ids if ids.count(i) > 1]
     return [fitted(s) for s in cast.ALL if not only or s.pack in only or s.id in only]
+
+
+def jump(s, side=128):
+    """How many dots of the end of its movement are seen to differ from the beginning, where it starts anew."""
+    import numpy
+    a, b = (numpy.frombuffer(q.constBits(), numpy.uint8).reshape(side, side, 4).astype(int) for q in (draw.picture(s.root, 0, side), draw.picture(s.root, 1, side)))
+    return int((abs(a - b) > 48).any(axis=2).sum())
 
 
 def sheet(items, cols, side, out, t=0.0, bg="EFECE5", names=False):
@@ -95,6 +102,9 @@ def main():
     moves = lambda n: isinstance(n, draw.G) and (any(isinstance(v, (list, tuple)) for v in n.move.values()) or any(map(moves, n.kids))) or bool(getattr(n, "morph", None))
     rest = [s.id for s in all_ if not moves(s.root)]
     assert not rest, f"these stand still: {rest}"
+    leap = {s.id: jump(s) for s in all_}
+    leap = {k: v for k, v in leap.items() if v > 32}
+    assert not leap, f"these jump where they begin anew: {leap}"
     if x.sheet:
         for n, t in enumerate(x.times.split(",")):
             sheet(pick, x.cols, x.side, x.sheet if n == 0 else x.sheet.replace(".png", f"-{n}.png"), float(t), x.on)
