@@ -1345,6 +1345,21 @@ class CallTest {
         assertTrue(a.call!!.table?.mine == true && b.call?.stage == Stage.ON)
     }
 
+    /** Both leave the table of the first game: the call knows it no longer, and either of them can ask to another one in the same call. */
+    @Test fun anotherGameInTheSameCall() {
+        connect()
+        val room = setTable("ludo")
+        a.calls.sitAt(room); b.sit(room)
+        wait("the answer") { a.call!!.answers.values.singleOrNull() == true }
+        work { a.graph.tables.leave(room); b.graph.tables.leave(room) }
+        a.calls.sitAt(null); b.calls.sitAt(null)
+        assertNull("the one who set it", a.call!!.table)
+        assertNull("the one who came", b.call!!.table)
+        val next = work { b.graph.setTable("beads") }
+        wait("now the other one asks") { a.call!!.table?.let { it.room == next && !it.mine } == true }
+        assertTrue(a.call?.stage == Stage.ON && b.call?.stage == Stage.ON)
+    }
+
     /** Somebody who comes into the call after the ask is asked to the same table. */
     @Test fun whoJoinsLaterIsAskedToTheTableToo() = three(friends = false) { c, _ ->
         connect()
