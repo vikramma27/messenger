@@ -12,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -30,6 +31,7 @@ import app.relay.core.Seat
 import app.relay.core.Theme
 import app.relay.games.ClockNow
 import app.relay.games.Draft
+import app.relay.games.FourGeo
 import app.relay.games.FourWords
 import app.relay.games.LocalDrafts
 import app.relay.games.LocalHere
@@ -169,7 +171,7 @@ class FourTurnsTest {
 
     // ---- how it looks, on both sides of a turn
 
-    private fun looks(name: String, people: List<Int> = listOf(2), least: Float = 20f) {
+    private fun looks(name: String, people: List<Int> = listOf(2), least: Float = 19f) {
         page()
         for (night in listOf(false, true)) for (n in people) {
             dark = night; val s = "$name-$n${if (night) "-dark" else ""}"
@@ -189,14 +191,24 @@ class FourTurnsTest {
             clock = null
             show(table(3, four(2), turn = 1, nth = 9, people = n), 1 to Draft(2, "bi")); seen("four-letters")
             val rows = if (n > 4) 10 else if (n > 2) 9 else 8
-            show(table(4, six(rows), turn = 0, nth = 12, people = n)); type("silve"); seen("last-row")
+            show(table(4, six(rows), turn = 0, nth = 12, people = n)); type("silve"); seen("last-row"); whole("$s-last-row", n, least)
         }
-        assertTrue(least > 0)
+    }
+    /** Every row of the loom is in sight at once: nothing is rolled up, nothing has to be moved with a finger. */
+    private fun whole(what: String, people: Int, least: Float) {
+        val board = rule.onNodeWithTag("board").fetchSemanticsNode().size; val loom = rule.onNodeWithTag("loom").fetchSemanticsNode().size; val one = rule.density.density
+        val low = board.width / one < 600 && board.height / one < 300 && what.startsWith("land")
+        val g = FourGeo(Size(board.width.toFloat(), board.height.toFloat()), rule.density, if (people > 4) 11 else if (people > 2) 10 else 9, 0, low, false, 6, true)
+        assertEquals("$what: the loom is the one that is measured here", g.loom.height, loom.height.toFloat(), 2f)
+        assertFalse("$what: ${g.rows} of ${g.all} rows on a board of ${board.height / one} dp", g.rolls)
+        assertTrue("$what: a letter of ${g.r / one} dp", g.r / one >= least)
     }
     @Test fun bothSidesOfATurn() = looks("phone", listOf(2, 4, 6))
     @Config(qualifiers = "w320dp-h640dp-xhdpi") @Test fun onASmallPhone() = looks("small", listOf(2, 4, 6))
     @Config(qualifiers = "w360dp-h740dp-xhdpi", fontScale = 2f) @Test fun withTheLargestText() = looks("large-text", listOf(2, 6))
-    @Config(qualifiers = "w800dp-h360dp-land-xhdpi") @Test fun lyingDown() = looks("land", listOf(2, 6))
+    @Config(qualifiers = "w800dp-h360dp-land-xhdpi") @Test fun lyingDown() = looks("land", listOf(2, 4, 6), 16.4f)
+    /** The same under the bars of a real phone, which take a quarter of the height. */
+    @Config(qualifiers = "w780dp-h360dp-land-xhdpi") @Test fun lyingDownUnderTheBarsOfARealPhone() { bars = 64 to 24; looks("land-real", listOf(6), 16.4f) }
     @Config(qualifiers = "w900dp-h1200dp-xhdpi") @Test fun onATablet() = looks("tablet", listOf(2, 6))
 
     // ---- the turn goes over, and a square is sewn on or taken off

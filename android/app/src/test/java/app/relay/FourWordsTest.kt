@@ -466,9 +466,11 @@ class FourWordsTest {
                 assertTrue("$what: the number stands before or under them", i.numeral.x - i.digit * 0.3f >= c.left - 1 && (i.numeral.x + i.digit * 0.3f <= i.place(0).x + 1 || i.numeral.y - i.digit * 0.4f >= i.place(0).y + i.small - 1))
                 for (q in 0 until n) { val o = i.waiting(q); assertTrue("$what: waiting letter $q stands under the places and over the hem: $o ${i.bead} in $c", o.x + i.bead <= c.right && o.y - i.bead >= i.place(0).y + i.small - 1 && o.y + i.bead <= c.bottom - c.height * 0.055f + 1) }
             }
-            if (!low && h >= 250 && w >= 320) assertTrue("$what: a letter is ${g.r} dp", g.r >= if (turns) 19f else 27f)
+            if (!low && h >= 250 && w >= 320) assertTrue("$what: a letter is ${g.r} dp", g.r >= if (!turns) 27f else if (g.rolls) 19f else 16.4f)
             if (w >= 320) assertTrue("$what: even there a letter is ${g.r} dp", g.r >= 14f)
-            if (low && w >= 300 && h >= 150) assertTrue("$what: on a narrow board that is low a letter is ${g.r} dp", g.r >= if (turns) 19f else 22f)
+            if (low && w >= 300 && h >= 150) assertTrue("$what: on a narrow board that is low a letter is ${g.r} dp", g.r >= if (!turns) 22f else if (g.rolls) 19f else 16.4f)
+            // In turns every row is in sight as soon as there is any height for it, also lying down.
+            if (turns && w >= 340 && h >= (if (low) 220 else 290)) assertFalse("$what: ${g.rows} of ${g.all} rows", g.rolls)
             // A shorter word has a square less, always in the middle, of the same size.
             if (turns) assertEquals("$what: in the middle", g.x(0, n) + g.right(n), g.x(0, 4) + g.right(4), 0.01f * g.r + 0.1f)
             // Where the loom rolls, the row somebody is at always ends in sight, and it begins below the beam.
