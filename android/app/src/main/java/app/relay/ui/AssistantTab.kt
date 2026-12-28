@@ -548,7 +548,7 @@ fun AssistantPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     ModelList(s)
     Section("Answers in")
     Card { TONGUES.forEachIndexed { i, (id, n) -> if (i > 0) Line(); Choice(n, null, s.aiLanguage == id) { set { it.copy(aiLanguage = id) } } } }
-    Card { Toggle("Suggest replies", "Up to three short answers above the text field.", s.aiReplies) { x -> set { it.copy(aiReplies = x) } } }
+    Card { Toggle("Suggest replies", "Up to three short answers above the text field, in the words you use with this person. Worked out on this phone and never stored.", s.aiReplies) { x -> set { it.copy(aiReplies = x) } } }
     Section("Voice messages")
     Say(hearing(brain.ears.can, brain.canHear), Type.bodySmall, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), Ui.c.text2)
 }

@@ -5,10 +5,17 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.platform.LocalDensity
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -424,7 +431,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
         val aside = seeking && asking && WindowInsets.isImeVisible
         Column(pad.layout { m, k -> val p = m.measure(k); layout(p.width, if (aside) 0 else p.height) { if (!aside) p.place(0, 0) } }) {
             if (writable(x) && (admin || !Everyone.quiet(x.chat.everyone))) {
-                if (!embedded && s.ai && s.aiReplies && newest?.message?.let { !it.mine && it.kind == MessageKind.TEXT && it.body.isNotBlank() } == true && w.text.text.isEmpty()) Replies(chat, newest.message.guid) { w.set(it); w.focus.requestFocus() }
+                if (!embedded && s.ai && s.aiReplies) Replies(chat, newest?.message, w)
                 Composer(chat, w, members.map { it.contact }.filter { it.id != me }, ::name, embedded, { all, docs -> files = all; asDocs = docs }, { f -> val r = w.reply; w.reply = null; try { a.chats.send(chat, "", listOf(f), r) } catch (x: Exception) { if (w.reply == null) w.reply = r; throw x } }, onCamera = { camera = true }, hint = if (x.chat.kind == ChatKind.SELF) "Note" else "Message") { if (s.sounds) Sounds.sent(context) }
             } else Closed(x)
         }
@@ -557,15 +564,59 @@ private fun Closed(x: ChatItem) {
     }
 }
 
+/**
+ * Up to three answers in this person's own words, hung on the thread like tags: they are not woven in yet, so the thread through them is the dashed
+ * one of what is to come. A touch puts the words into the field. The row makes its own room above the field, so that it never lies over a message,
+ * and it stays open while the next message is thought about: the page moves once and not at every message.
+ */
 @Composable
-private fun Replies(chat: String, guid: String, onPick: (String) -> Unit) {
+private fun Replies(chat: String, newest: Message?, w: Writing) {
     val a = LocalActs.current
-    val all by produceState(emptyList<String>(), guid) { value = emptyList(); value = runCatching { a.graph.assistant.replies(chat) }.getOrDefault(emptyList()) }
-    if (all.isEmpty()) return
-    Column(Modifier.fillMaxWidth()) {
-        Say("Suggested on this phone", Type.caption, Modifier.padding(start = 16.dp, top = 4.dp), Ui.c.text3)
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp)) { all.forEach { t -> Chip(t) { onPick(t) } } }
+    val last = newest?.takeIf { !it.mine && !it.deleted && it.kind == MessageKind.TEXT && it.body.isNotBlank() }
+    var all by remember { mutableStateOf(emptyList<String>()) }
+    var of by remember { mutableStateOf<String?>(null) } // the message they belong to
+    LaunchedEffect(last?.guid, last?.edited) {
+        if (last == null) { of = null; return@LaunchedEffect }
+        val now = runCatching { a.graph.assistant.replies(chat) }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it; emptyList() }
+        if (now.isNotEmpty()) all = now
+        of = last.guid.takeIf { now.isNotEmpty() }
     }
+    val free = w.text.text.isEmpty() && w.edit == null && (w.reply == null || w.reply?.guid == last?.guid)
+    // The field is empty for a moment after sending, before the message stands in the chat: the row does not come back for that.
+    var quiet by remember { mutableStateOf(free) }
+    LaunchedEffect(free) { if (free) delay(500); quiet = free }
+    val on = free && quiet && last != null && of != null
+    val still = Ui.still
+    val at = rememberScrollState()
+    LaunchedEffect(all) { at.scrollTo(0) }
+    AnimatedVisibility(on, enter = if (still) EnterTransition.None else expandVertically(Motion.soft()) + fadeIn(), exit = if (still) ExitTransition.None else shrinkVertically(tween(140)) + fadeOut(tween(100))) {
+        Column(Modifier.fillMaxWidth()) {
+            Say("Suggested on this phone", Type.caption, Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp), Ui.c.text3)
+            val dye = Ui.dye.solid
+            Row(Modifier.fillMaxWidth().drawBehind { thread(Offset(0f, size.height / 2), Offset(size.width, size.height / 2), dye, 2.dp.toPx(), effect = future()) }.horizontalScroll(at).padding(horizontal = 14.dp), Arrangement.spacedBy(14.dp)) {
+                all.forEach { t -> Tag(t, on && of == last?.guid) { w.set(t); w.focus.requestFocus() } }
+            }
+        }
+    }
+}
+
+/** One answer on a tag. [ready]: false while a newer message is thought about, for these words belong to the one before. */
+@Composable
+private fun Tag(text: String, ready: Boolean, onPick: () -> Unit) {
+    val c = Ui.c; val dye = Ui.dye.solid
+    Box(Modifier.heightIn(min = 48.dp).clickable(ready, "Put into the text field", Role.Button, onPick), Alignment.Center) {
+        Text(text, Modifier.drawBehind { label(c.surface, c.line, dye) }.padding(start = 26.dp, end = 14.dp, top = 8.dp, bottom = 8.dp), color = c.text, style = Type.label, maxLines = 1, softWrap = false)
+    }
+}
+
+/** A tag with its left end cut like a label's, and the hole the thread goes through. */
+private fun DrawScope.label(paper: Color, edge: Color, dye: Color) {
+    val cut = 9.dp.toPx(); val r = 7.dp.toPx(); val w = size.width; val h = size.height
+    val tag = Path().apply { moveTo(cut, 0f); lineTo(w - r, 0f); quadraticTo(w, 0f, w, r); lineTo(w, h - r); quadraticTo(w, h, w - r, h); lineTo(cut, h); lineTo(0f, h / 2 + cut * 0.7f); lineTo(0f, h / 2 - cut * 0.7f); close() }
+    drawPath(tag, paper); drawPath(tag, edge, style = Stroke(1.2.dp.toPx()))
+    val o = Offset(14.dp.toPx(), h / 2)
+    thread(Offset(-2.dp.toPx(), h / 2), o, dye, 2.dp.toPx())
+    drawCircle(edge, 4.dp.toPx(), o, style = Stroke(1.5.dp.toPx())); drawCircle(dye, 1.8.dp.toPx(), o)
 }
 
 // ---- what can be done with messages

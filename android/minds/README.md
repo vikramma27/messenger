@@ -1,7 +1,7 @@
 # The assistant's models, measured
 
-`questions.json` holds 42 invented chats and texts, 14 each in English, Tamil and Tanglish, for every task the app offers: a drafted
-reply, three smart replies, a summary (also into another language), translation, rewriting, a question about one chat, a question about
+`questions.json` holds 39 invented chats and texts, 13 each in English, Tamil and Tanglish, for every task the app offers (42 when the
+results below were measured: three asked for short ready replies, which no model writes any more): a drafted reply, a summary (also into another language), translation, rewriting, a question about one chat, a question about
 all chats (also one the chats cannot answer) and an explanation. `Minds.kt` puts each to a model exactly as the app does (the app's own
 `Rules.kt` and `Simple.kt`), with the same engine (LiteRT-LM, its desktop build for Java) and the same model file, on the CPU of a
 GitHub computer (Linux x86_64, 4 cores). The answers, the raw words of the model and the times are written to

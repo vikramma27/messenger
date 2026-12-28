@@ -237,6 +237,10 @@ data class MessageItem(
 )
 
 data class Hit(@Embedded val message: Message, val title: String, val senderName: String?)
+/** A message as the suggested replies read it. [body] is empty when nothing may be learned from it; [reply] is only the beginning, where the answered message stands. */
+class SpokenRow(val id: Long, val guid: String, val sender: String, val mine: Boolean, val at: Long, val body: String, val reply: String)
+/** A message that may still be learned from, and its words. */
+class StandingRow(val id: Long, val body: String)
 data class Person2(@Embedded val contact: Contact, val admin: Boolean)
 data class FileItem(@Embedded val file: FileRow, val at: Long, val chat: String, val sender: String, val body: String)
 data class StoryGroup(@Embedded val contact: Contact, val count: Int, val fresh: Int, val latest: Long)
@@ -258,6 +262,8 @@ private const val HERE = "away=0"
 private const val NOTE = "m.deleted=0 AND m.away=0 AND m.kind NOT IN (${MessageKind.NOTICE},${MessageKind.CALL})"
 /** The kind of the first file of a message m; -1: none. */
 private const val FIRST = "COALESCE((SELECT f.kind FROM FileRow f WHERE f.message=m.guid ORDER BY f.id LIMIT 1),-1)"
+/** What may be learned from: written here by hand, there to stay, and not the words under something that opens once. */
+private const val LEARN = "m.kind=0 AND m.deleted=0 AND m.away=0 AND m.timer=0 AND m.expiresAt=0 AND m.forwarded=0 AND NOT EXISTS(SELECT 1 FROM FileRow f WHERE f.message=m.guid AND f.once=1)"
 private const val TIED = "EXISTS(SELECT 1 FROM Reaction r WHERE r.message=m.guid AND r.emoji='${Notes.DONE}')"
 
 @androidx.room.Dao
@@ -403,6 +409,12 @@ interface Dao {
         FROM Message JOIN Chat h ON h.id=Message.chat LEFT JOIN Contact c ON c.id=h.id
         WHERE Message.kind=0 AND Message.body!='' AND Message.deleted=0 AND Message.away=0 AND (:chat IS NULL AND h.locked=0 OR Message.chat=:chat) AND Message.at>=:from AND Message.at<:until ORDER BY Message.at DESC, Message.id DESC LIMIT :most""")
     fun written(chat: String?, from: Long, until: Long, most: Int): List<Hit>
+    /** The end of a chat as the suggested replies read it, newest first. */
+    @Query("SELECT m.id id, m.guid guid, m.sender sender, m.mine mine, m.at at, CASE WHEN $LEARN THEN substr(m.body,1,300) ELSE '' END body, substr(m.reply,1,100) reply FROM Message m WHERE m.chat=:chat AND m.away=0 AND m.kind!=${MessageKind.NOTICE} ORDER BY m.at DESC, m.id DESC LIMIT :most")
+    fun spoken(chat: String, most: Int): List<SpokenRow>
+    /** Which of these messages still stand in an open chat with one person who is not blocked. */
+    @Query("SELECT m.id id, substr(m.body,1,300) body FROM Message m JOIN Chat h ON h.id=m.chat JOIN Contact c ON c.id=h.id WHERE m.id IN (:ids) AND $LEARN AND h.kind=0 AND h.locked=0 AND h.timer=0 AND c.bond!=${Bond.BLOCKED}")
+    fun standing(ids: List<Long>): List<StandingRow>
     /** What came right behind a message in its chat, and what was written as a reply to it until then. */
     @Query("""SELECT * FROM Message WHERE chat=:chat AND $HERE AND deleted=0 AND kind=0 AND body!='' AND (at>:at OR (at=:at AND id>:id)) AND at<:until ORDER BY reply LIKE '%' || :guid || '%' DESC, at, id LIMIT :most""")
     fun behind(chat: String, guid: String, at: Long, id: Long, until: Long, most: Int): List<Message>

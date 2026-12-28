@@ -25,9 +25,6 @@ object Rules {
     fun hear(language: String) = "Write down word for word what is said in the voice message, in the language it is spoken" +
         (if (language == "ta") ", Tamil in Tamil script." else ".") + " Give only the words. If nothing can be understood, write nothing."
 
-    /** The question for three smart replies; [chat] as lines "Name: text". */
-    fun replies(chat: String) = "Give three different short replies, one per line, no numbers.\n$chat"
-
     /** Qwen3 thinks aloud unless told not to, and the measurement showed that it often does even then: told twice. */
     fun say(model: String, text: String) = if (model.startsWith("Qwen3")) "$text /no_think" else text
     fun system(model: String, rules: String) = if (model.startsWith("Qwen3")) "$rules /no_think" else rules

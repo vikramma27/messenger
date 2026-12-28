@@ -51,14 +51,6 @@ class AssistantTest {
         assertEquals("en", Simple.language("I bought a new poster"))
     }
 
-    @Test fun repliesInTheLanguageOfTheMessage() {
-        assertTrue("Sapten, nee?" in Simple.replies("sapta?"))
-        assertTrue("You're welcome" in Simple.replies("Thanks a lot!"))
-        assertTrue("பரவாயில்லை" in Simple.replies("மிக்க நன்றி"))
-        assertEquals(listOf("Yes", "No", "I'll tell you soon"), Simple.replies("Blue or green?"))
-        assertTrue(Simple.replies("The train was late.").isEmpty())
-    }
-
     @Test fun pointsQuoteAndNeverInvent() {
         val l = listOf("Contact" to "Can you bring the tent?", "Me" to "Yes", "Contact" to "We start on Saturday at 6 am", "Contact" to "Map: https://example.org/map", "Contact" to "ok")
         val p = Simple.points(l)
@@ -411,7 +403,7 @@ class AssistantTest {
             runBlocking {
                 phone.e.save { it.copy(ai = true) }
                 phone.chat("c1", "Contact", "Shall I pick you up?")
-                assertEquals("the short answers come at once", listOf("Yes", "No, sorry", "Let me check"), withTimeoutOrNull(5_000) { a.replies("c1") })
+                assertEquals("the short answers come at once", listOf("Yes", "No", "Let me check"), withTimeoutOrNull(5_000) { a.replies("c1") })
                 assertEquals("and the search has an end", Unit, withTimeoutOrNull(15_000) { a.wake() })
                 assertEquals(Mind.Simple(null), a.mind.value)
                 assertEquals(listOf<Own.Status>(Own.Status.No(0), Own.Status.No(0)), a.nanos.value!!.map { it.status })
@@ -507,7 +499,8 @@ class AssistantTest {
         assertEquals("answer", a.ask(Assistant.Task.TRANSLATE, "Naalaiku varen", "en")!!.last())
         p.e.save { it.copy(aiReplies = true) }
         p.chat("c5", "Contact", "Saptiya? Enna panra?")
-        assertEquals("the simple replies, not the weak model", Simple.replies("Saptiya? Enna panra?"), a.replies("c5"))
+        assertTrue("own answers, not those of the weak model", a.replies("c5").let { it.isNotEmpty() && "answer" !in it })
+        assertEquals("the model was not asked for them", "Naalaiku varen", echo.given)
     } }
 
     /** Which languages each model is offered for, as measured: Qwen3 English only, the smaller Gemma 4 no Tanglish, the larger all three; an unmeasured model English only. */

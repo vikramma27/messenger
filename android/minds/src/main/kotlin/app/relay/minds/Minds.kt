@@ -91,7 +91,6 @@ fun ask(engine: Engine, pick: Pick, q: Question): Answer {
     val lines = q.chat.joinToString("\n") { "${it[0]}: ${it[1]}" }
     val (task, language, body) = when (q.task) {
         "REPLY" -> Triple("REPLY", Simple.language(q.chat.takeLast(4).joinToString("\n") { it[1] }), lines)
-        "REPLIES" -> Triple("REPLY", Simple.language(q.chat.last()[1]), Rules.replies(lines))
         "SUM" -> Triple("SUM", q.language ?: "en", lines)
         "REWRITE" -> Triple("REWRITE", Simple.language(q.text), q.text)
         "CHATS" -> Triple("CHATS", q.language ?: "en", q.chat.joinToString("\n") { "[${it[0]}] ${it[1]}, ${it[2]}: ${it[3]}" } + "\n\nQuestion: ${q.question}")
