@@ -194,7 +194,7 @@ class RepliesTest {
         person("host", "Host")
         repeat(4) { said("host", 2 + it, "enna panra?", "Me: secret garden la iruken", timer = 60) }
         repeat(4) { said("host", 2 + it, "enna panra?", "Me: forwarded garden la iruken", hour = 15, forwarded = 1) }
-        repeat(4) { val ids = said("host", 2 + it, "enna panra?", "Me: once garden la iruken", hour = 17); e.tx { val m = latest("host", 50).map { x -> x.message }.first { x -> x.id == ids[1] }; put(FileRow(message = m.guid, kind = FileKind.IMAGE, mime = "image/jpeg", size = 1, key = "", state = FileState.READY, once = true)) } }
+        repeat(4) { val ids = said("host", 2 + it, "enna panra?", "Me: once garden la iruken", hour = 17); e.tx { val m = latest("host", 50).map { x -> x.message }.first { x -> x.id == ids[1] }; add(FileRow(message = m.guid, kind = FileKind.IMAGE, mime = "image/jpeg", size = 1, key = "", state = FileState.READY, once = true)) } }
         assertFalse(comes(a, "host", "enna panra").has("garden"))
     }
 
