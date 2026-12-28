@@ -81,8 +81,11 @@ def mended(w, was=0):
         if last is None: print(f'touch not delivered: {w} was typed, and there is {have!r}', flush=True); shot('touch-letters'); failed[w[same:same + 1].upper(), have[:same]] = 1
         elif last[1] == have: print(f'touch not delivered: {last[0]}, there is still {have!r}', flush=True); failed[last] = failed.get(last, 0) + 1
         if max(failed.values(), default=0) > 1: # with a time limit the time may have run out under the fingers: a moment later the turn is the other one's
-            time.sleep(3); loom = look()[0]
-            if turn(loom) not in ('You', ''): print(f'the time was up while {w} was typed', flush=True); return False
+            end = time.time() + 15
+            while time.time() < end:
+                loom, _, said = look()
+                if turn(loom) not in ('You', '') or 'Your time ran out' in said or 'The table rests' in said: print(f'the time was up while {w} was typed', flush=True); return False
+                time.sleep(.5)
         assert all(x < 2 for x in failed.values()), f'touched twice, without effect: {failed}'
         last = key, have; at(KEYS[key]); time.sleep(.5)
 def go(): at(KEYS['Send the guess'])
@@ -285,11 +288,21 @@ def limit():
     finally: alone_again()
 def hurried(A, B, front, shot):
     """[front] brings the one or the other before the hand: one of two apps on this phone, or one of two phones (two.py)."""
-    front(A); see('Word 1: ', 20); time.sleep(2); typed = {}; there = {}; out = []; turns = 0; begun = {A: '', B: ''}; rested = False; end = time.time() + 2400; last = 0
+    front(A); see('Word 1: ', 20); typed = {}; there = {}; out = []; turns = 0; begun = {A: '', B: ''}; rested = False; end = time.time() + 2400; last = 0; before_me = None
     def read(p):
         front(p); loom, c, w = look()
         for i, r in enumerate(rows(loom)): there[hand(loom), i] = r[0]
         return loom, c, w
+    def back(p):
+        """Who missed two turns is passed over until they touch the table: so they touch it."""
+        loom, c, w = read(p)
+        if 'Touch the table to go on' in w and c: at(c[hand(loom) or min(c)][1]); time.sleep(1.5); print('back at the table', flush=True)
+    where = {}
+    def hit(p, loom, w, enter=True):
+        """Letters and Enter in one go, for each look at this phone costs seconds and the time runs: what stands there goes first. Where the keys are is read once for each phone."""
+        if p not in where: where[p] = {(x[2] or x[1]).split(',')[0]: x[3] for x in nodes() if x[2]}
+        k = ['Delete the last letter'] * len(typing(loom)) + list(w.upper()) + (['Send the guess'] if enter else [])
+        sh('; '.join(f'input tap {(where[p][c][0] + where[p][c][2]) // 2} {(where[p][c][1] + where[p][c][3]) // 2}' for c in k))
     def passes(p, o, what):
         """The time of [p] runs out: the same rows as before, and the turn is the other one's."""
         loom = look()[0]; before = rows(loom), hand(loom); t = time.time()
@@ -301,23 +314,27 @@ def hurried(A, B, front, shot):
     while time.time() < end:
         loom, c, w = read(A)
         if over(w): break
-        if 'The table rests' in w: at(c[hand(loom) or 1][1]); time.sleep(2); continue
+        if 'Touch the table to go on' in w and c: at(c[hand(loom) or min(c)][1]); time.sleep(1.5); continue
         if not turn(loom): time.sleep(1); continue
-        p, o = (A, B) if turn(loom) == 'You' else (B, A); loom, c, w = read(p); got = choose(p, turns, (loom, c, w))
+        p, o = (A, B) if turn(loom) == 'You' else (B, A)
+        if p == before_me: back(o); before_me = None; continue # twice in a row: the other one is passed over
+        if p == B: loom, c, w = read(p)
+        got = choose(p, turns, (loom, c, w)) if turn(loom) == 'You' else None
         if not got: time.sleep(.5); continue
         if begun[p]: assert typing(loom) == begun[p] or hand(loom) != last, f'the letters that were begun are gone: {begun[p]} {loom}'
-        turns += 1; begun[p] = ''; last = hand(loom)
+        turns += 1; begun[p] = ''; last = hand(loom); before_me = p
         if not rested and turns == 3: # nobody plays: two turns of each, then the table rests
             t = time.time(); before = rows(loom)
             while time.time() - t < 200 and 'The table rests' not in look()[2]: time.sleep(2)
             shot('f-limit-rests'); loom, c, w = look(); assert 'The table rests' in w, w; assert rows(loom) == before or not loom, f'{before} {loom}'; print(f'the table rests after {time.time() - t:.0f} s', flush=True)
-            touch(find('The table rests')[3]); time.sleep(2); rested = True; loom = look()[0]; assert 'The table rests' not in look()[2]; assert rows(loom) == before, loom; continue
+            touch(find('The table rests')[3]); time.sleep(2); rested = True; loom = look()[0]; assert 'The table rests' not in look()[2]; assert rows(loom) == before, loom; back(o); before_me = None; continue
         if turns % 5 == 0: # some letters, and then nothing
-            part = got[1][:2]
-            if write(part, got[2]): begun[p] = part; passes(p, o, part)
+            hit(p, loom, got[1][:2], False); time.sleep(1); loom = look()[0]
+            if turn(loom) == 'You' and typing(loom): begun[p] = typing(loom); passes(p, o, begun[p])
             continue
-        if not write(got[1], got[2]): continue
-        typed[got[1]] = p; send(); time.sleep(2.2); read(p)
+        typed[got[1]] = p; hit(p, loom, got[1]); time.sleep(2.5); loom = read(p)[0]
+        if turn(loom) == 'You' and typing(loom) == got[1]: print('touch not delivered: Send the guess', flush=True); at(where[p]['Send the guess']); time.sleep(2)
+        elif turn(loom) == 'You' and typing(loom): print(f'touch not delivered: {got[1]} was typed, and there is {typing(loom)!r}', flush=True)
     read(A); shot('f-limit-end'); strange = {k: v for k, v in there.items() if v and v not in typed}
     print('turns', turns, 'run out', len(out), 'words', there, flush=True)
     assert over(look()[2]), 'the game does not come to its end'; assert rested and len(out) >= 3, f'the time ran out {len(out)} times'; assert not strange, f'words that nobody typed: {strange}'

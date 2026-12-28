@@ -164,7 +164,7 @@ def hushword():
     on(1); games.play(A); e2e.down('Hushword', exact=True); tap('Hushword', exact=True); time.sleep(1); games.rules('30 s', 'Mixed'); e2e.down('Contact', exact=True); tap('Contact', exact=True); time.sleep(2)
     on(2); e2e.home(A); tap('Local User', exact=True); time.sleep(2); tap('Join', exact=True); time.sleep(3)
     on(1); pair('two-hushword-lobby'); games.start_game()
-    for n in range(4): pair(f'two-hushword-open-{n}')
+    pair('two-hushword-open') # one picture only: the first half minute runs already
     fourwords.hurried(1, 2, on, lambda name: pair('two-' + name)); time.sleep(3); pair('two-hushword-end')
 def _film(n, name, seconds):
     """Films phone [n] in the background; gives what waits for the end and fetches the film."""
