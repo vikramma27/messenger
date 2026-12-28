@@ -12,7 +12,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
-import app.relay.ai.Task
+import app.relay.ai.Assistant.Task
 import app.relay.core.Relay
 import app.relay.core.Theme
 import app.relay.ui.AssistantLock
