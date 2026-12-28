@@ -263,6 +263,15 @@ class VolumeTest {
         assertEquals(emptyList<String>(), rule.stumbles())
     }
 
+    /** Found on Android 16: only the first movement on a page was kept. */
+    @Test fun everyMovementCounts() {
+        page()
+        for (to in listOf(60, 30, 0, 30, 100)) for ((name, now) in listOf<Pair<String, () -> Int>>("Messages" to { e.settings.value.messageLoud }, "Ringing" to { e.settings.value.ringLoud })) {
+            move(name, to.toFloat()); rule.holds("$name at $to is kept") { now() == to }
+        }
+        assertFalse(Softer.isCopy(one(Notifier.MESSAGES).sound))
+    }
+
     @Test fun whatDidNotWorkGoesBack() {
         page(); closed = setOf(voice("v_loom")); move("Messages", 30f)
         rule.see("There is no room on this phone for a quieter sound."); rule.holds("the bead is back") { says("Messages") == "100 of 100" }
