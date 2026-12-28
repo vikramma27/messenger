@@ -97,6 +97,13 @@ class RoundsTest {
         assertEquals("reached", ask(l, at(14, 11, 5)).firstOrNull())
     }
 
+    /** Last evening was yesterday: what is written every evening says nothing against what is written every morning. */
+    @Test fun anEveningHabitDoesNotSilenceTheMorning() {
+        val l = (chain(work(0..14)) + work(0..14).map { me(at(it, 18, 30), "Kelambiten") }).sortedBy { it.at }
+        assertEquals("leaving home", ask(l, at(15, 8, 50)).firstOrNull())
+        assertEquals("reached", ask(l + me(at(15, 8, 50), "leaving home"), at(15, 9, 35)).firstOrNull())
+    }
+
     // ---- places
 
     @Test fun whatIsWrittenOnArrivingIsOfferedOnArriving() {
@@ -153,6 +160,7 @@ class RoundsTest {
             Way("leave", listOf("Leaving home", "leaving home now"), 8 * 60 + 50, 10, place = 1, on = week), Way("reach", listOf("Reached", "reached"), 45, 8, after = "leave", place = 2, fresh = true, on = week),
             Way("lunch", listOf("Lunch ku poren", "lunch poren"), 13 * 60 + 5, 12, place = 2, on = week), Way("back", listOf("Back to office", "back in office"), 35, 6, after = "lunch", place = 2, on = week),
             Way("start", listOf("Kelambiten", "kilambiten"), 18 * 60 + 30, 25, place = 2, on = week), Way("temple", listOf("kovil ku poren"), 7 * 60 + 30, 10, place = 1, on = { it % 7 == 6 }))),
+        Person("loose", listOf(Way("came", listOf("Vandhuten", "vandhuten da"), 10 * 60 + 45, 85, place = 2, fresh = true, on = week), Way("left", listOf("veetuku kelambiten"), 19 * 60, 60, place = 2, on = week))),
         Person("stops", listOf(Way("gym", listOf("gym ku poren", "gym poren da"), 6 * 60 + 30, 10, on = { it < 30 }), Way("tea", listOf("tea kudika vaa", "tea ku vaa da"), 16 * 60 + 30, 15, 0.85))),
         Person("moves", listOf(Way("early", listOf("சாப்பிட போறேன்"), 13 * 60, 10, on = { it < 30 }), Way("later", listOf("சாப்பிட போறேன்"), 14 * 60, 10, on = { it >= 30 }), Way("sleep", listOf("தூங்க போறேன்"), 22 * 60 + 40, 25))),
         Person("night", listOf(Way("shift", listOf("shift start aagiduchu", "shift aarambichiduchu"), 23 * 60 + 55, 18, on = week), Way("done", listOf("shift mudinjuduchu"), 8 * 60 + 5, 12, on = { it % 7 in 1..5 }))),

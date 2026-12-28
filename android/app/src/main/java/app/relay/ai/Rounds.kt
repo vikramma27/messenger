@@ -119,8 +119,8 @@ class Rounds(private val habits: Habits) {
             val width = (1.5 * lately.sumOf { abs(it.first - mid) * it.second } / sum).coerceIn(25.0, 80.0)
             var fits = lately.sumOf { (o, w) -> if (off - o >= -width && off - o <= width * 1.4) w else 0.0 } / sum
 
-            // What was already said today: what comes behind it, and what does not come any more.
-            val before = themes.filter { it !== s.theme && today[it] != null }.sortedByDescending { today.getValue(it)!!.wall }
+            // What was already said on this day, as this habit counts its days (last evening belongs to yesterday): what comes behind it, and what does not come any more.
+            val before = themes.filter { t -> t !== s.theme && today[t]?.let { s.day(it.wall) == day } == true }.sortedByDescending { today.getValue(it)!!.wall }
             for (t in before.take(4)) {
                 val told = today.getValue(t)!!
                 var then = 0.0; var both = 0.0; var i = 0; val lags = ArrayList<Long>()
