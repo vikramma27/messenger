@@ -402,6 +402,7 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
             else -> play(card.id)
         }
     }
+    ChoosingInPeace(t, offered != null && (choosing != null || aim != null || sent == offered.id)) // a card on its way counts too: a "back" must not overtake it
     fun chooseSeat(seat: Int) {
         val a = aim ?: return
         if (seat !in a.targets) return
@@ -1160,5 +1161,16 @@ private fun Hand(
                 if (card.id == drawn) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 3.dp).size(18.dp, 3.dp).clip(Shape.full).background(c.ink))
             }
         }
+    }
+}
+
+/** While somebody chooses a colour or a person for the card that is offered, the service is told: the five seconds do not end in the middle of the choice. */
+@Composable
+private fun ChoosingInPeace(t: Table, on: Boolean) {
+    val tell = LocalTell.current
+    val told = remember(t.rev) { booleanArrayOf(false) }
+    LaunchedEffect(t.rev, on) {
+        if (on) { told[0] = true; tell("pick", 1); delay(1100); tell("pick", 1) } // again: more than four signs in a second are dropped, and twice counts once
+        else if (told[0]) { told[0] = false; tell("pick", 0) }
     }
 }

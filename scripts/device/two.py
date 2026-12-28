@@ -288,7 +288,8 @@ def cards():
             mine = [m for m in there if 'can be played' in (m[2] or '')]
             if not mine: continue
             drawn = [m for m in mine if 'just drawn' in m[2]]
-            if 'Last card!' in w: tap('Last card!', exact=True); count('last card')
+            called = [m for m in there if 'Last card!' in (m[1], m[2])] # touched where it was just seen: to read the screen again takes longer than an offered card lies there
+            if called: touch(called[-1]); count('last card'); time.sleep(.3)
             touch((drawn or mine)[0]); count('drawn card' if drawn else 'card'); time.sleep(.5); name = (drawn or mine)[0][2].split(',')[0]
             kind = next((k for k in ('Skip', 'Reverse', 'Draw two', 'Wild draw four', 'Wild') if k in name), '')
             if name.startswith('Wild') and find('Blue', exact=True): pair(f'cards-3-{name}-colours'); tap('Blue', exact=True); time.sleep(.4)

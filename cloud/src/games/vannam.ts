@@ -115,6 +115,8 @@ const HANDOVER = 650;
 const SHAKE_MS = 450;
 /** How long a drawn card that fits lies there to be played. */
 export const OFFER_MS = 5000;
+/** So much longer it lies there, once, while the person who has touched it chooses a colour or somebody (the signal pick). */
+export const CHOICE_MS = 7000;
 
 /**
  * How long the phones show each thing that happens, one after the other, in ms: the same numbers stand in the app's Shades.kt
