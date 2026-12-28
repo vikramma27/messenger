@@ -364,6 +364,6 @@ class WovenTest {
 
     private companion object {
         val TALKS = setOf("one message", "a long one", "a photo", "a group")
-        val BUTTONS = TALKS.associateWith { listOf("reply", "mark as read") } + mapOf("missed" to listOf("call back"), "reminder" to listOf("done", "in 10 minutes"), "location" to listOf("stop"), "download" to listOf("stop"))
+        val BUTTONS = TALKS.associateWith { listOf("reply", "mark as read") } + mapOf("missed" to listOf("call back"), "missed, with a picture" to listOf("call back"), "reminder" to listOf("done", "in 10 minutes"), "location" to listOf("stop"), "download" to listOf("stop"))
     }
 }

@@ -144,7 +144,7 @@ class CallLookTest {
 
     /** Somebody asks to a table while the app is not in front: their face with the sign, as with a message; not where nothing may be said. */
     @Test fun whoAsksToATableIsSeen() {
-        rule.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED); rule.holds("the app is left") { !bench.graph.visible.value }
+        rule.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED); rule.holds("the app is left") { org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(1)); !bench.graph.visible.value } // its clock does not go by itself
         val shade = bench.getSystemService(android.app.NotificationManager::class.java)
         for ((level, seen) in listOf(Preview.ALL to true, Preview.NOTHING to false)) {
             rule.work { e.save { it.copy(preview = level) } }

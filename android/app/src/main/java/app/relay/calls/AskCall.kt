@@ -12,10 +12,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.relay.Graph
 import app.relay.R
@@ -73,7 +75,7 @@ private fun rung(n: Int, video: Boolean) = "It rings ${if (n == 1) "one person" 
  */
 @Composable
 internal fun AskCall(w: Wish, onNo: () -> Unit, onYes: () -> Unit) = Dyed(w.chat) { Waits {
-    Hanging(w.words, false, onNo, onYes, { if (w.note.isNotEmpty()) Say(w.note, Type.body, color = Ui.c.text2) }, head = { Held(w) }) { go ->
+    Hanging(w.words, false, onNo, onYes, { if (w.note.isNotEmpty()) Say(w.note, Type.body, Modifier.fillMaxWidth(), Ui.c.text2, align = TextAlign.Center) }, head = { Held(w) }) { go ->
         Button("Not now", kind = Btn.TEXT, small = true, onClick = onNo)
         Button("Call", small = true, icon = if (w.video) R.drawable.ic_videocam else R.drawable.ic_call, onClick = go)
     }
@@ -85,7 +87,7 @@ private fun Held(w: Wish) {
     val met = remember { Animatable(if (still) 1f else 0f) }
     LaunchedEffect(Unit) { if (met.value < 1f) met.animateTo(1f, tween(420, 120, Film.enter)) }
     Box(Modifier.fillMaxWidth().height(104.dp).clearAndSetSemantics { }, Alignment.Center) {
-        Canvas(Modifier.matchParentSize()) {
+        Canvas(Modifier.matchParentSize().clipToBounds()) {
             val mid = size.width / 2; val y = size.height / 2; val u = met.value
             for (side in intArrayOf(-1, 1)) {
                 val edge = mid + side * mid; val end = edge + (mid - edge) * u; val sag = 16.dp.toPx() * (1f - 0.55f * u)

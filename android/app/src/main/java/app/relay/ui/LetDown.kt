@@ -60,6 +60,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.layout.positionInRoot
@@ -70,6 +71,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -177,6 +179,9 @@ private fun Modifier.goesOn(s: ScrollState, cloth: Color) = drawWithContent {
     if (s.value > 0) drawRect(Brush.verticalGradient(listOf(cloth, none), 0f, h), Offset(side, 0f), room, alpha = (s.value / h).coerceAtMost(1f))
 }
 
+/** As wide as the cloth, although the words round it keep [side] from its edges. */
+private fun Modifier.toTheEdge(side: Dp) = layout { m, k -> val more = side.roundToPx(); val p = m.measure(k.copy(maxWidth = k.maxWidth + 2 * more)); layout(k.maxWidth, p.height) { p.place(-more, 0) } }
+
 private val TOP = 26.dp
 /** The edge along which a sheet is torn, for this size of it. */
 private class RipEdge { var edge: Path? = null; var size = Size.Zero; var y = 0f }
@@ -237,7 +242,7 @@ internal fun Hanging(title: String, danger: Boolean, onNo: () -> Unit, onYes: ()
                 val stands = if (head == null) Modifier else Modifier.fillMaxWidth(); val set = if (head == null) null else TextAlign.Center
                 if (!tight) { head?.invoke(); Say(title, Type.title, stands.padding(horizontal = 24.dp).semantics { heading() }, align = set) }
                 Column(Modifier.weight(1f, false).goesOn(words, c.surface).verticalScroll(words).padding(start = 24.dp, end = 24.dp, top = if (tight) 0.dp else 12.dp, bottom = 10.dp), Arrangement.spacedBy(12.dp)) {
-                    if (tight) { head?.invoke(); Say(title, Type.title, stands.semantics { heading() }, align = set) }
+                    if (tight) { if (head != null) Box(Modifier.toTheEdge(24.dp)) { head() }; Say(title, Type.title, stands.semantics { heading() }, align = set) }
                     body()
                 }
                 if (danger) Box(Modifier.fillMaxWidth().height(34.dp).onPlaced { seamY = pad + it.positionInParent().y + it.size.height / 2 }.clearAndSetSemantics { }.then(if (still) Modifier else Modifier.pointerInput(Unit) {

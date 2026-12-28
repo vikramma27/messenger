@@ -108,7 +108,7 @@ class AskCallTest {
         allowed(); rule.work { e.chats.saveCall(CallRow("x", other.id, other.id, false, true, e.now() - 60_000, 0, e.now() - 30_000, CallEnd.MISSED, true)) }
         rule.runOnUiThread { nav.tab = Spot.CALLS }
         rule.tap("Call back"); asked("Video call to Contact?"); rule.tap("Not now"); rule.waitForIdle()
-        rule.tap("New call"); rule.see("Groups, up to"); rule.tap("Voice call"); asked("Voice call to Contact?"); rule.tap("Call"); rings(other.id, false)
+        rule.tap("New call"); rule.see("@contact_one"); rule.tap("Voice call"); asked("Voice call to Contact?"); rule.tap("Call"); rings(other.id, false)
     }
 
     /** The note of a missed call opens the app; it, too, only asks. */
@@ -144,13 +144,13 @@ class AskCallTest {
         rule.holds("the table") { app.graph.tables.rooms.value.isNotEmpty() }
         val t = app.graph.tables.rooms.value.values.first()
         rule.work { other.e.net().joinRoom(t.id, t.secret) }
-        rule.tap("Call the table"); asked("Voice call to Contact?"); rule.tap("Not now"); rule.waitForIdle()
+        rule.tap("Start the game"); rule.tap("Call the table"); asked("Voice call to Contact?"); rule.tap("Not now"); rule.waitForIdle()
         rule.tap("Video call the table"); asked("Video call to Contact?"); rule.tap("Call"); rings(other.id, true)
     }
 
     private fun looks(name: String) {
         allowed()
-        val g = rule.work { e.tx { put(contact(other.id)!!.copy(name = "Everybody who wants to learn weaving")) }; e.chats.createGroup("Rope makers", listOf(other.id)) }
+        val g = rule.work { e.tx { put(contact(other.id)!!.copy(name = "All who want to learn weaving")) }; e.chats.createGroup("Rope makers", listOf(other.id)) }
         for ((n, t) in listOf("day" to Theme.LIGHT, "night" to Theme.DARK)) for ((who, video) in listOf(other.id to false, g to true)) {
             rule.work { e.save { it.copy(theme = t) } }
             rule.runOnUiThread { nav.home(); nav.talk(who) }; rule.tap(if (video) "Video call" else "Voice call"); rule.see("call to"); rule.waitForIdle()

@@ -62,7 +62,7 @@ internal val SEND_CLOTH = 44.dp
 internal val SEND_TOUCH = 48.dp
 /** From the touch until the needle lies there again, in ms. Nothing waits for it. */
 internal const val NEEDLE_TRIP = 900f
-private const val OUT = 230f; private const val IN = 330f; private const val STITCHES = 12
+private const val GONE_AT = 230f; private const val BACK_AT = 330f; private const val STITCHES = 12
 
 /** The thread of the chat on the round cloth, which is dark by day and light by night: so the dye of the other time of day is the one that can be seen there. */
 internal val sendYarn: Color @Composable @ReadOnlyComposable get() { val c = Ui.c; return (if (c.dark) Day else Night).dyes[c.dyes.indexOf(Ui.dye).coerceAtLeast(0)].solid }
@@ -130,8 +130,8 @@ internal fun DrawScope.needleKey(n: KeyNeedle, cloth: Color, mark: Color, yarn: 
     val r = SEND_CLOTH.toPx() / 2; val u = r / 42f; val m = center
     drawCircle(cloth, r, m)
     if (k <= 0f) return
-    val c = n.clock
-    withTransform({ translate(m.x, m.y); scale(if (layoutDirection == LayoutDirection.Rtl) -u else u, u, Offset.Zero) }) {
+    val c = n.clock; val turned = layoutDirection == LayoutDirection.Rtl
+    withTransform({ translate(m.x, m.y); scale(if (turned) -u else u, u, Offset.Zero) }) {
         for (i in 0 until STITCHES) {
             val a = (i - 3) * PI.toFloat() / 6; val x = cos(a); val y = sin(a)
             val lit = (n.sewnNow - i).coerceIn(0f, 1f); val past = if (n.hand * STITCHES > (i + 9) % STITCHES) c else 0f
@@ -143,9 +143,9 @@ internal fun DrawScope.needleKey(n: KeyNeedle, cloth: Color, mark: Color, yarn: 
         }
         // Where it is: on its way out, not there, on its way in, or at rest. [pull]: how straight the thread is drawn behind it.
         val t = n.trip; val x: Float; val pull: Float
-        if (t < IN) { val go = (t / OUT).coerceAtMost(1f); x = 175f * go * go - 3.5f * n.pressNow * (1 - go); pull = swift(t / 90f) }
-        else { val come = if (n.travels) (t - IN) / 400f else n.hereNow; x = -92f * (1 - swift(come)) - 3.5f * n.pressNow; pull = 1f - gentle((come - 0.55f) / 0.45f) }
-        if (t in OUT..IN) return@withTransform
+        if (t < BACK_AT) { val go = (t / GONE_AT).coerceAtMost(1f); x = 175f * go * go - 3.5f * n.pressNow * (1 - go); pull = swift(t / 90f) }
+        else { val come = if (n.travels) (t - BACK_AT) / 400f else n.hereNow; x = -92f * (1 - swift(come)) - 3.5f * n.pressNow; pull = 1f - gentle((come - 0.55f) / 0.45f) }
+        if (t in GONE_AT..BACK_AT) return@withTransform
         val b = n.breath
         n.thread.rewind()
         for (i in 0..6) {
@@ -163,7 +163,7 @@ internal fun DrawScope.needleKey(n: KeyNeedle, cloth: Color, mark: Color, yarn: 
         }
         rotate(360f * n.hand, Offset.Zero) {
             clipPath(n.round) { body(mark, cloth, yarn, k) }
-            if (t < OUT && t > 0f) clipPath(n.round, ClipOp.Difference) { body(out, outYarn, outYarn, k * (1f - gentle((x - 60f) / 90f))) }
+            if (t < GONE_AT && t > 0f) clipPath(n.round, ClipOp.Difference) { body(out, outYarn, outYarn, k * (1f - gentle((x - 60f) / 90f))) }
         }
     }
 }

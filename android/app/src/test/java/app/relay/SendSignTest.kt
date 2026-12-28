@@ -85,7 +85,7 @@ class SendSignTest {
         rule.runOnUiThread { nav.talk(other.id) }
         for ((n, dark) in listOf("day" to false, "night" to true)) {
             rule.work { e.save { it.copy(theme = if (dark) Theme.DARK else Theme.LIGHT) } }
-            for ((lines, words) in listOf("one" to "See you at seven", "two" to "Line 1 of it\nLine 2 of it", "five" to List(5) { "Line ${it + 1} of it" }.joinToString("\n"), "most" to "The train leaves at seven, so we should be at the station by half past six. I will bring the tickets and something to eat. Do you still have the map? If not, I can print it again before I go, and the way to the hut as well.")) {
+            for ((lines, words) in listOf("one" to "See you soon", "two" to "Line 1 of it\nLine 2 of it", "five" to List(5) { "Line ${it + 1} of it" }.joinToString("\n"), "most" to "The train leaves at seven, so we should be at the station by half past six. I will bring the tickets and something to eat. Do you still have the map? If not, I can print it again before I go, and the way to the hut as well.")) {
                 rule.write("Message", words); rule.see("Send")
                 val s = seen("Send", "send-$name-$n-$lines", dark)
                 needle(s); assertTrue("a stitch for each word", s.lit > 0)
@@ -123,7 +123,7 @@ class SendSignTest {
 
     /** The assistant's page has the very same key: grey and still while there is nothing to send. */
     @Test fun theSameKeyAtTheAssistant() {
-        rule.runOnUiThread { nav.tab = Spot.ASSISTANT }; rule.see("Ask"); rule.shot("send-assistant-empty")
+        rule.work { e.save { it.copy(ai = true) } }; rule.runOnUiThread { nav.tab = Spot.ASSISTANT }; rule.see("Runs on this phone"); rule.shot("send-assistant-empty")
         rule.write("Ask", "When is the train"); val s = seen("Send", "send-assistant", rule.runOnUiThread<Boolean> { rule.activity.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK == android.content.res.Configuration.UI_MODE_NIGHT_YES })
         needle(s)
     }
