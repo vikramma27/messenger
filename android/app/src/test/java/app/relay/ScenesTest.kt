@@ -181,7 +181,7 @@ class ScenesTest {
 
     @Test fun theThreadsOfTheChatsRunThroughTheEye() {
         meet("Contact", "Host", "Guest")
-        look(false); rule.work { e.save { it.copy(ai = true) } }
+        look(false); rule.work { e.save { it.copy(ai = true, aiLockAsked = true) } } // the offer to lock it, once, takes the room of the words of the head
         film("scene-spindle", { at(Spot.ASSISTANT) }, 300, 600, 900, 1500)
         rule.see("Ask your chats"); rule.see("Sum up a chat"); rule.shot("scene-spindle-rest")
         rule.write("Ask about your chats", "Good morning"); rule.tap("Send")
