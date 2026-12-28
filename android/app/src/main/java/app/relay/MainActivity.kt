@@ -84,7 +84,7 @@ class MainActivity : FragmentActivity() {
     override fun onPictureInPictureModeChanged(on: Boolean, c: android.content.res.Configuration) { super.onPictureInPictureModeChanged(on, c); if (on) graph.lock.stays() }
 
     /**
-     * Android speaks of leaving also when this app opens something over itself: the question for a permission, the share sheet, a picker.
+     * Android speaks of leaving also when this app opens something over itself: the question for a permission, a picker.
      * Those stand in the app's own task, above this page; after Home this page is still the uppermost one.
      */
     internal var covered: () -> Boolean = {

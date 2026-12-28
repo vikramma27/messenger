@@ -38,7 +38,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -481,7 +480,7 @@ private fun TalkBar(x: ChatItem, notes: Int, members: List<Contact>, me: String,
                 // A long name gets smaller before it is cut, also with the largest letters; what has no room in one line even then gets a second one, and with usual letters the bar keeps its height. With larger ones it grows by some millimetres, and the name with it. Two lines are as high as 2.6 letters, for these stand 1.41 high.
                 val tamil = x.shown.any { it in '\u0B80'..'\u0BFF' } // taller letters
                 val high = with(androidx.compose.ui.platform.LocalDensity.current) { val l = 19.sp.toDp(); maxOf(if (tamil) 45.dp else 41.dp, l * 1.45f, minOf(l * 1.9f, if (tamil) 60.dp else 56.dp)) }
-                Text(x.shown, Modifier.heightIn(max = high), style = (if (width < 360) Type.titleSmall else Type.title).forText(x.shown).copy(lineHeight = if (tamil) 1.4.em else 1.2.em), onTextLayout = { l -> nameHigh = with(l.layoutInput) { with(density) { style.fontSize.toPx() } } }, maxLines = 2, overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(with(androidx.compose.ui.platform.LocalDensity.current) { 15.dp.toSp() }.let { if (it.value < 15f) it else 15.sp }, 19.sp, 0.5.sp))
+                Text(x.shown, Modifier.heightIn(max = high), style = (if (width < 360) Type.titleSmall else Type.title).forText(x.shown).copy(lineHeight = if (tamil) 1.4.em else 1.2.em), onTextLayout = { l -> nameHigh = with(l.layoutInput) { with(density) { style.fontSize.toPx() } } }, maxLines = 2, overflow = TextOverflow.Ellipsis, autoSize = Unbroken(with(androidx.compose.ui.platform.LocalDensity.current) { 15.dp.toSp() }.let { if (it.value < 15f) it else 15.sp }, 19.sp))
                 Row(verticalAlignment = Alignment.CenterVertically) { // the small strand at the name, in the writer's dye
                     writing.firstOrNull()?.let { StrandMark(it, if (group) dyeOf(it.id).solid else Ui.dye.solid, Modifier.padding(end = 5.dp)) }
                     Whole(brief, Type.caption.copy(lineHeight = 1.35.em).let { if (held) it.copy(fontSize = with(near) { (nameHigh * 0.85f).toSp() }) else it }, if (cut && gone) Modifier.clearAndSetSemantics { text = AnnotatedString(status) } else Modifier, color = if (writing.isNotEmpty()) Ui.dye.solid else c.text2, least = when { cut -> 0.5f; gone -> (0.7f / LocalDensity.current.fontScale).coerceIn(0.5f, 0.7f); status.endsWith(" · Encrypted") -> 0.8f; else -> 0.5f }.let { if (held) (it * most / (nameHigh * 0.85f)).coerceAtMost(0.98f) else it } /* rather without its end than tiny; what has no end to leave out gets smaller */, onCut = { cut = true }) // "45 notes · only on y…" with large text

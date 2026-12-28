@@ -151,7 +151,7 @@ class NinePeopleTest {
         } }
         look(if (low) Theme.DARK else Theme.LIGHT); go(Page.Talk(id(0))); rule.see("27. "); rule.shot("nine-chat-${if (low) "small-" else ""}before")
         rule.mainClock.advanceTimeBy(1_500); both("chat", "Pinned")
-        for ((theme, scale) in looks) { look(theme, scale); assertTrue("name and state are whole in the bar at $scale", rule.uncut("Contact") && rule.uncut("Encrypted")) }
+        for ((theme, scale) in looks) { look(theme, scale); assertTrue("name and state are whole in the bar at $scale", rule.uncut("Contact") && rule.uncut("Encrypted")); assertEquals("at $scale", emptyList<String>(), rule.crooked()) }
         rule.work { Walls.of(app).set(id(0), Wallcloth.KNOTS, null) }; both("chat-wall", "Pinned"); rule.work { Walls.of(app).clear(id(0)) }
         assertEquals(emptyList<String>(), rule.crooked())
     }

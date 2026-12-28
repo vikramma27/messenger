@@ -352,6 +352,19 @@ fun Whole(text: String, style: TextStyle, modifier: Modifier = Modifier, color: 
         autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(large.fontSize * least, large.fontSize, 0.5.sp))
 }
 
+/** The largest letters that fit, but rather smaller ones than a word in two pieces. Only a word that is too long even for the smallest letters is broken. */
+internal data class Unbroken(val least: TextUnit, val most: TextUnit) : androidx.compose.foundation.text.TextAutoSize {
+    override fun androidx.compose.foundation.text.modifiers.TextAutoSizeLayoutScope.getFontSize(constraints: Constraints, text: androidx.compose.ui.text.AnnotatedString): TextUnit {
+        val top = with(androidx.compose.foundation.text.TextAutoSize.StepBased(least, most, 0.5.sp)) { this@getFontSize.getFontSize(constraints, text) }
+        fun joined(at: Int) = text[at].let { it.isLetterOrDigit() && it.code < 0x2E80 && it.code !in 0x0E00..0x0EFF } // Chinese, Japanese, Korean and Thai go on in the next line anywhere
+        fun whole(size: Float): Boolean { val l = performLayout(constraints, text, size.sp); return (0 until l.lineCount - 1).none { val at = l.getLineEnd(it); at in 1 until text.length && joined(at - 1) && joined(at) } }
+        if (whole(top.value) || !whole(least.value)) return top
+        var low = least.value; var high = top.value
+        while (high - low > 0.5f) { val mid = (low + high) / 2; if (whole(mid)) low = mid else high = mid }
+        return low.sp
+    }
+}
+
 /** Top bar: 64 dp, no fill of its own; a hairline shows when content is under it. */
 /** The arrow of a page that is already leaving is still under the finger: a second quick touch must not close the next page too. */
 @Composable

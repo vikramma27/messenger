@@ -251,7 +251,7 @@ def _locks():
 
 def leaves():
     """"Lock after: At once" counts from the press on Home: whoever is back before Android has put the page away is asked for the code as well. What the app itself opens over
-    its page is no leaving: the share sheet, a question of Android, the page of its own call."""
+    its page is no leaving: its list for sharing, a question of Android, the page of its own call."""
     import new; _locks(); asked = []; LOCK = 'Your code for this app'
     def top(): return sh('dumpsys activity activities | grep -m1 -E "topResumedActivity|mResumedActivity"', ok=False)
     def over(what):
@@ -267,7 +267,7 @@ def leaves():
     def shut(): # some versions of Android do not let one go back out of their question
         back(); time.sleep(1.5)
         if f'{A}/app.relay.MainActivity' not in top(): any(tapif(w) for w in ('Don’t allow', "Don't allow", 'Deny'))
-    e2e.home(A); tap('New chat'); tap('Show my invitation'); see('Send as a link', 30); time.sleep(5); tap('Send as a link'); over('the-share-sheet'); back(); same('the-share-sheet', 'Send as a link')
+    e2e.home(A); tap('New chat'); tap('Show my invitation'); see('Send as a link', 30); time.sleep(5); tap('Send as a link'); see('Send the link with', 20); back(); same('the-list-for-sharing', 'Send as a link')
     back(); time.sleep(1); e2e.home(A); sh(f'pm revoke {A} android.permission.CAMERA', ok=False); time.sleep(2) # takes the right away, and Android ends the app with it
     e2e.home(A); tap('New chat'); tap('Scan an invitation'); tap('Use the camera'); over('a-question-of-android'); shut(); same('a-question-of-android', 'Paste a link')
     # Its own call, which nobody answers: the page of the call lies over the chat, and goes when it is ended. The second app is stopped, or it would ring on the same phone.
