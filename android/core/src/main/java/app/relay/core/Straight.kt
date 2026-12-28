@@ -242,6 +242,7 @@ class Straight internal constructor(private val e: Engine) {
         var wide = false; var held = false; var later = false
         var next: News? = null
         val no = HashSet<String>()
+        var soon = 0L // the question to somebody has not left yet: whether nobody has the file is looked at again after so long
         while (true) {
             val f = e.tx { if (kv(WISH + id) == null) null else file(id)?.takeIf { it.state != FileState.READY && !it.opened && message(it.message)?.deleted == false } } ?: return e.tx { dropKv(WISH + id) }
             val hold = if (cables == null) Step.WAITS else kept(f, false)
@@ -249,9 +250,9 @@ class Straight internal constructor(private val e: Engine) {
             if (held) { held = false; asked = 0 } // whoever said "here" before has long gone on
             if (now.value[id]?.step != Step.NO_WAY) say(id, now.value[id]?.takeIf { it.step == Step.THEIR_WIFI || it.step == Step.THEIR_ADDRESS || it.step == Step.THEIR_HOLD || it.step == Step.TURN } ?: Now(Step.WAITS, size = f.size))
             if (e.online.value != Online.ON) e.online.first { it == Online.ON }
-            if (e.now() - asked > LONG) { asked = e.now(); later = false; no.clear(); ask(f, wide) }
+            if (e.now() - asked > LONG) { asked = e.now(); later = false; no.clear(); soon = 0; ask(f, wide) }
             // Whoever has it says so; that can be in a second or in three days.
-            val n = next?.also { next = null } ?: withTimeoutOrNull(Engine.HOUR) { inbox.receive() }
+            val n = next?.also { next = null } ?: withTimeoutOrNull(if (soon > 0) soon else Engine.HOUR) { inbox.receive() }
             when (n?.what) {
                 HERE -> {
                     val r = if (!slot.tryAcquire()) { say(id, Now(Step.TURN, size = f.size)); slot.withPermit { draw(id, f, n.who) } } else try { draw(id, f, n.who) } finally { slot.release() }
@@ -269,20 +270,35 @@ class Straight internal constructor(private val e: Engine) {
                     if (next == null) asked = 0
                 }
                 LATER -> { later = true; say(id, Now(when (n.why) { WHY_WIFI -> Step.THEIR_WIFI; WHY_ADDRESS -> Step.THEIR_ADDRESS; WHY_HELD -> Step.THEIR_HOLD; else -> Step.TURN }, n.who.substringBeforeLast('.'), size = f.size)) }
-                NONE -> {
-                    no += n.who
-                    if (e.tx { with(e.finder) { near(f, wide) }.all { who -> devices(who).filter { who != e.need().id || it.device != e.need().device }.all { "$who.${it.device}" in no } } }) {
-                        if (!wide) { wide = true; asked = 0; continue }
-                        e.tx { dropKv(WISH + id); fileState(id, FileState.GONE); put(Kv(LoadTrouble.KEY + id, LoadTrouble.GONE.encodeToByteArray())) }
-                        return
-                    }
-                }
+                NONE -> { no += n.who; soon = SOON }
                 NOW -> asked = 0
                 NET -> if (later && e.now() - asked > askAgain) asked = 0 // that it goes on may have been said while this phone was away
-                null -> if (e.now() - asked > LONG) wide = true
+                null -> if (e.now() - asked > LONG) { wide = true; soon = 0 } else soon = (soon * 2).coerceAtMost(Engine.HOUR)
                 else -> Unit
             }
+            if (soon > 0 && (n == null || n.what == NONE)) when (e.tx { nobody(f, wide, no) }) {
+                true -> {
+                    if (!wide) { wide = true; asked = 0; continue }
+                    e.tx { dropKv(WISH + id); fileState(id, FileState.GONE); put(Kv(LoadTrouble.KEY + id, LoadTrouble.GONE.encodeToByteArray())) }
+                    return
+                }
+                false -> soon = 0
+                null -> Unit
+            }
         }
+    }
+
+    /**
+     * Whether every phone that was asked for [f] has said [no]. Null: nobody knows yet. A phone of somebody becomes known when something goes to
+     * them, so before the question has left they have not answered; when it has left and there is still none, their account is gone.
+     */
+    private fun Tx.nobody(f: FileRow, wide: Boolean, no: Set<String>): Boolean? {
+        val me = e.need(); val waits = questions(f.id).any { stillWaits(it) > 0 }; var open = false
+        for (who in with(e.finder) { near(f, wide) }) {
+            val phones = devices(who).filter { who != me.id || it.device != me.device }
+            if (phones.isEmpty() && waits) open = true else if (phones.any { "$who.${it.device}" !in no }) return false
+        }
+        return if (open) null else true
     }
 
     private suspend fun ask(f: FileRow, wide: Boolean) = e.tx {
@@ -573,6 +589,7 @@ class Straight internal constructor(private val e: Engine) {
         private const val LOST = 1L shl 20
         /** A line through which nothing came for so long, in milliseconds, is left when there is a reason to doubt it. */
         private const val QUIET = 3_000L
+        private const val SOON = 2_000L
         private const val SAFE = 64L shl 20
         private const val CHECKING = 5 * 60_000L
         private const val WAIT = 14 * 86_400L

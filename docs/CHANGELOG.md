@@ -1,5 +1,9 @@
 # Changelog
 
+## After 1.4.0
+
+A large file of a group, when the sender no longer has it: this phone asks the other members. In a rare moment it said that nobody has the file before the question had reached them. It waits for their answer now, and only somebody whose account is gone is not waited for.
+
 ## 1.4.0, 28 December 2026
 
 Every page that an independent reader had rated below 9 of 10 has a picture of its own now, which comes from what happens there.
