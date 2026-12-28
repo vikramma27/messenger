@@ -38,6 +38,7 @@ Read by a fresh reader on 25 December 2026, then each case brought about on purp
 | Case | What happened before, or what holds | Closed by |
 |---|---|---|
 | An alarm comes late and something plans in between | today's reminder never rang | `SharedEdgesTest.aReminderWhoseAlarmComesLateStillRings` |
+| The alarm starts the ended app on a slow phone, and its few seconds are over before the chats are open | the message or reminder waited for the check every quarter of an hour; now the work goes on by itself | `TogetherAppTest.anAlarmOnASlowPhoneIsNotForgotten` |
 | The other person writes while I write the same note | their words vanished on all phones | `TogetherEdgesTest.aLineThatArrivesWhileOneWritesIsNotLost`; `SharedEdgesTest.wordsThatArriveWhileOneIsTypingAreKeptBesideTheNote` |
 | Back at once after the last letter; the app lock while writing | the last words were gone | `TogetherEdgesTest.theLastLettersAreKeptWhenThePageIsLeftAtOnce`; `TogetherEdgesTest.whatWasTypedInANoteOutlivesTheLock` |
 | Two changes at the same moment, each plans the alarm | the one that had looked first could win: the new reminder had no alarm; now one plans after the other | `ChatPagesEdgesTest.theAlarmIsAlwaysThatOfTheNextReminder` |
