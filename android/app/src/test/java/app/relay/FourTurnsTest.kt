@@ -156,7 +156,7 @@ class FourTurnsTest {
     @Test fun betweenTwoWordsItIsNobodysTurnAndTheNextLengthIsSaid() {
         page(); val t = table(1, listOf(done, emptyList(), emptyList(), emptyList()), turn = 1, nth = 3, between = true); show(t)
         assertFalse(t.myTurn()); assertFalse(t.copy(you = 1).myTurn())
-        assertTrue(rule.onAllNodes(hasText("Word 2 comes next, with six letters.", substring = true)).fetchSemanticsNodes(false).isNotEmpty())
+        assertTrue(rule.onAllNodes(hasContentDescription("Word 2 comes next, with six letters.", substring = true)).fetchSemanticsNodes(false).isNotEmpty())
         shot("word-done")
     }
 
@@ -202,7 +202,7 @@ class FourTurnsTest {
         moving(); put(table(1, six(2), turn = 1, nth = 5)); pass(3000)
         put(table(2, six(2), turn = 0, nth = 6))
         for (at in listOf(60L, 200L, 360L)) { pass(if (at == 60L) 60 else 150); shot("over-to-me-$at") }
-        type("si"); assertTrue("typed while it runs", "You are typing: S I." in loom())
+        type("si"); pass(32); assertTrue("typed while it runs", "You are typing: S I." in loom())
         pass(600); shot("over-to-me-done")
         put(table(3, six(2), turn = 1, nth = 7)); pass(200); shot("over-to-them-200"); pass(700); shot("over-to-them-done")
     }

@@ -415,7 +415,7 @@ fun FourWords(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -
         hand != at -> "${held.name}: ${held.answer.uppercase()}, ${if (held.by >= 0) "found by ${within(nameAt(names, held.by))}" else "not found"}"
         between -> ""
         now.rows.size >= par && playing -> "${now.name} of $WORDS, extra time: row ${now.rows.size + 1} of $tries"
-        hints && now.fit >= 0 && now.rows.isNotEmpty() && game.flag("twist") -> "${now.name} of $WORDS: " + if (now.fit == 1) "one word still fits" else "${now.fit} words still fit"
+        hints && now.fit >= 0 && now.rows.isNotEmpty() && game.flag("twist") -> (if (turns && turn == me) "Your turn \u00b7 " else "${now.name} of $WORDS: ") + if (now.fit == 1) "one word still fits" else "${now.fit} words still fit"
         else -> (if (turns && turn == me) "Your turn" else "${now.name} of $WORDS") + " \u00b7 " + if (places == 6 && now.rows.isEmpty()) "${spelt(now.size).lowercase()} letters" else "row ${now.rows.size + 1} of $tries"
     }
 
@@ -524,6 +524,7 @@ private fun WordDone(w: Cloth4, next: Cloth4?, at: Int, par: Int, t: Table, play
     val still = Ui.still
     val got = players.indices.map { i -> w.rows.filter { it.by == i }.sumOf { it.points } }
     val who = if (w.by >= 0) "${nameAt(names, w.by)} found it in row ${w.rows.size}${if (w.rows.size > par) ", extra time" else ""}" else if (players.size == 1) "Not found this time" else "Nobody found it"
+    val follows = next?.let { "${it.name} comes next" + if (it.size != w.size) ", with ${spelt(it.size).lowercase()} letters." else "." }
     val rise = remember(w.n) { Animatable(if (still) 1f else 0f) }
     LaunchedEffect(w.n) { rise.animateTo(1f, tween(300, easing = FastOutSlowInEasing)) }
     val rest = remember(t.rev) { Animatable(1f) }
@@ -535,12 +536,12 @@ private fun WordDone(w: Cloth4, next: Cloth4?, at: Int, par: Int, t: Table, play
     BoxWithConstraints(
         Modifier.fillMaxSize().graphicsLayer { translationY = (1f - rise.value) * 28.dp.toPx(); alpha = rise.value }.clip(Shape.l).background(c.surface).border(1.dp, c.line, Shape.l).testTag("word done")
             .drawBehind { val y = size.height - 3.dp.toPx(); val x = 14.dp.toPx(); if (!still) drawLine(c.text2, Offset(x, y), Offset(x + (size.width - 2 * x) * rest.value, y), 2.dp.toPx(), StrokeCap.Round) }
-            .padding(horizontal = 12.dp, vertical = 6.dp).clearAndSetSemantics { contentDescription = "${w.name} was ${w.answer.uppercase()}. $who. " + got.indices.joinToString(", ") { "${nameAt(names, it)} ${pointsOf(got[it])}" } + "."; liveRegion = LiveRegionMode.Polite },
+            .padding(horizontal = 12.dp, vertical = 6.dp).clearAndSetSemantics { contentDescription = "${w.name} was ${w.answer.uppercase()}. $who. " + got.indices.joinToString(", ") { "${nameAt(names, it)} ${pointsOf(got[it])}" } + "." + follows?.let { " $it" }.orEmpty(); liveRegion = LiveRegionMode.Polite },
     ) {
         val high = maxHeight; val side = minOf(high * 0.36f, (maxWidth - 24.dp) / maxOf(FIVE, w.size), 52.dp)
         Column(Modifier.fillMaxSize(), Arrangement.SpaceEvenly, Alignment.CenterHorizontally) {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { w.places.forEach { (ch, by) -> Tile(ch, by, side, finder) } }
-            Whole(if (next != null) "$who. ${next.name} comes next" + (if (next.size != w.size) ", with ${spelt(next.size).lowercase()} letters." else ".") else who, Type.bodySmall.copy(textAlign = TextAlign.Center).within(high * 0.18f), color = c.text2)
+            Whole(if (follows != null) "$who. $follows" else who, Type.bodySmall.copy(textAlign = TextAlign.Center).within(high * 0.18f), color = c.text2)
             Row(horizontalArrangement = Arrangement.spacedBy(if (players.size > 3) 10.dp else 28.dp), verticalAlignment = Alignment.CenterVertically) {
                 got.forEachIndexed { i, n ->
                     Row(Modifier.weight(1f, fill = false), Arrangement.spacedBy(if (players.size > 3) 4.dp else 6.dp), Alignment.CenterVertically) {
