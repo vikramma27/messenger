@@ -550,6 +550,11 @@ interface Dao {
     @Query("UPDATE CallRow SET seen=1") fun callsSeen()
     @Query("DELETE FROM CallRow") fun dropCalls()
 
+    @Upsert fun put(x: WalkDay)
+    @Query("SELECT * FROM WalkDay WHERE day=:day") fun walkDay(day: Long): WalkDay?
+    @Query("SELECT * FROM WalkDay WHERE day BETWEEN :from AND :to ORDER BY day") fun walkFlow(from: Long, to: Long): Flow<List<WalkDay>>
+    @Query("DELETE FROM WalkDay") fun dropWalk()
+
     @Upsert fun put(x: Recording)
     @Query("SELECT * FROM Recording WHERE id=:id") fun recording(id: String): Recording?
     @Query("SELECT * FROM Recording WHERE id=:id") fun recordingFlow(id: String): Flow<Recording?>
@@ -664,16 +669,17 @@ interface Dao {
 }
 
 @Database(
-    version = 4, exportSchema = true,
+    version = 5, exportSchema = true,
     entities = [Kv::class, Contact::class, Chat::class, Member::class, Message::class, MessageText::class, FileRow::class, Reaction::class, Receipt::class,
         OldText::class, Ballot::class, Outbox::class, Sent::class, Parked::class, PeerDevice::class, SessionRow::class, KeyRow::class, IdentityRow::class, CallRow::class, Story::class,
         StoryViewer::class, Folder::class, ListRow::class, ListItem::class, Reminder::class, Later::class, Ask::class, Held::class, InFolder::class,
-        Nudge::class, NudgeSeen::class, Recording::class],
-    autoMigrations = [AutoMigration(from = 1, to = 2, spec = Db.Two::class), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)],
+        Nudge::class, NudgeSeen::class, Recording::class, WalkDay::class],
+    autoMigrations = [AutoMigration(from = 1, to = 2, spec = Db.Two::class), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5)],
 )
 abstract class Db : RoomDatabase() {
     abstract fun dao(): Dao
 
+    /** 5: the steps of the days ([WalkDay]). */
     /** 4: recorded calls ([Recording]). */
     /** 3: notes, to-dos and bucket lists among the shared lists; reminders of a chat ([Nudge], [NudgeSeen]). */
     /** 2: several folders per chat, own sounds, the creator of a group, pins that end, deleting with a way back, missed reminders. */

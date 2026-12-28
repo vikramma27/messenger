@@ -38,6 +38,8 @@ data class Text(
     val timer: Int = 0,
     /** Only on the way, see [Packet.toBytes]: files that go straight from phone to phone, with the words that belong to them. */
     val far: Far? = null,
+    /** Beside the picture of somebody's walk, see [WalkCard]. */
+    val walk: WalkCard? = null,
 ) : Content
 
 /** What a message with files too large for the service really says. An older app leaves this out, and shows the plain words beside it. */

@@ -146,6 +146,10 @@ class Engine(
     val account = Accounts(this)
     /** The copy in the person's own cloud. */
     val attic = Attic(this)
+    /** The person's own steps, only on this phone. */
+    val walks = Walks(this)
+    /** What the app invites to by itself, and how often it did. */
+    val offers = Offers(this)
     val space = Space(this)
     val straight = Straight(this)
     private val inbox = Inbox(this)

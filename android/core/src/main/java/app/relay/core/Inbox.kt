@@ -189,7 +189,9 @@ internal class Inbox(private val e: Engine) {
                 val mention = !mine && (b.mentions.any { it.who == m.id } || b.reply?.let { q -> q.who == m.id && message(q.id)?.mine == true } == true ||
                     b.mentions.any { it.who == Everyone.WHO } && chat(chat)?.let { with(e.chats) { mayNameAll(it, from) } } == true)
                 val link = b.link?.safeIn(b.text)
-                val extra = if (b.mentions.isEmpty() && link == null) "" else json.encodeToString(Extra.serializer(), Extra(b.mentions, link))
+                // The numbers of a walk belong to its one picture; without it, or with impossible ones, there are none.
+                val walk = b.walk?.takeIf { b.files.singleOrNull()?.let { f -> f.kind == FileKind.IMAGE && !f.once } == true }?.safe(e.now())
+                val extra = Extra(b.mentions, link, walk).let { if (it.bare) "" else json.encodeToString(Extra.serializer(), it) }
                 if (insert(MessageKind.TEXT, b.text, extra, b.reply?.let { q -> if (q.thumb.isNotEmpty() && files(q.id).any { it.once }) q.copy(thumb = "") else q }.text(), b.timer, b.forwarded, mention)) {
                     b.files.take(MAX_FILES).forEach { f ->
                         val id = add(f.row(p.id).let { if (Straight.marked(it.blob)) it.copy(blob = Straight.mark(from, device)) else it })
@@ -478,7 +480,9 @@ internal class Inbox(private val e: Engine) {
 }
 
 /** What a text message carries besides the text. */
-@kotlinx.serialization.Serializable data class Extra(val mentions: List<Mention> = emptyList(), val link: LinkCard? = null)
+@kotlinx.serialization.Serializable data class Extra(val mentions: List<Mention> = emptyList(), val link: LinkCard? = null, val walk: WalkCard? = null) {
+    val bare get() = mentions.isEmpty() && link == null && walk == null
+}
 
 /** A line the app itself writes into a chat. Screens turn [what] into words. */
 @kotlinx.serialization.Serializable data class Notice(val what: String, val who: List<String> = emptyList(), val value: String = "") {
