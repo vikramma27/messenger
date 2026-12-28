@@ -207,7 +207,7 @@ fun ChatList() {
                         Nudge(R.drawable.ic_key, "Keep a copy of your chats", "Without one, nobody can bring them back on a new phone.", { a.run { engine.save { it.copy(backupNoted = true) } } }) { nav.go(Page.Backup) }
                     }
                     else if (s.atticComing > 0 && !s.atticComingSeen && System.currentTimeMillis() - s.atticComing in 0..app.relay.work.Comings.LONGEST) item("coming") {
-                        val seen = { a.run { engine.save { it.copy(atticComingSeen = true) } } }
+                        val seen: () -> Unit = { a.run { engine.save { it.copy(atticComingSeen = true) } } }
                         Nudge(R.drawable.ic_backup, "Your copy at Blomp is nearly ready", "Open the link in the letter from Blomp. The rest goes by itself.", seen) { seen(); nav.go(Page.Backup) }
                     }
                     else if (moreRoom(s)) item("room") {
