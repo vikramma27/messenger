@@ -15,7 +15,7 @@ then several hands on one word, the letters that are seen while they are typed, 
 | Somebody reads everything the service sends, in every phase, from both seats | a hidden word, or a letter of it nobody has found, is in no view and no event before the word is found, closed, or the game is over | words4.test.ts: no hidden word is told before it is found, closed, or the game is over |
 | Somebody has stopped and looks on | they see the rows and what the others type, never a word that is not done | words4.test.ts: both stop: it ends there; one stops: the other goes on, and what was found stays; `FourWordsTest.whoStopsSeesTheOtherOneGoOn` |
 | The computer player could look | it guesses only from the rows both see | words4.test.ts: a computer player types what it then sends, and thinks again when that has become useless |
-| The number of a draft is made up by a changed app | only four words of five letters fit into it, larger ones are refused | words4.test.ts: the number of a draft: the cloth and five letters, and nothing above the largest |
+| The number of a draft is made up by a changed app | only four words of five letters fit into it (six places where a word may have six), larger ones are refused | words4.test.ts: the number of a draft: the cloth and five letters, and nothing above the largest |
 
 ## Who found what
 
@@ -36,7 +36,7 @@ then several hands on one word, the letters that are seen while they are typed, 
 | Both send in the same moment, on one word | both rows stand, one below the other, on both phones in the same order | words4_live.test.ts: both send in the same moment: both guesses stand, one below the other; the same guess counts for the first only |
 | Both send the same word in the same moment | one row, for the first; the second reads who tried it, keeps the letters and pays nothing | `FourWordsTableTest.theSameGuessInTheSameMoment` |
 | A word somebody tried there already | refused before it is sent, with the name of who tried it | `FourWordsTest.whatWasTriedThereIsNotSentAgainWhoeverTriedIt` |
-| Both race for the last row | one takes it, the other is told that the word is closed | words4_live.test.ts: a race for the last row: one takes it, the other is told that the word is closed; the next word begins for both at once |
+| With an older app at the table both race for the last row | one takes it, the other is told that the word is closed | words4_live.test.ts: a race for the last row: one takes it, the other is told that the word is closed; the next word begins for both at once |
 | The last row | the word can still be found there; if not it is closed and shown | words4.test.ts: seven common rows: the word can still be found on the last one, and is closed and shown when they are full |
 | Somebody else finds the word while I type at it | its scene is seen, my letters go with it, and the next word begins with none | `FourWordsTest.aWordThatIsFoundGivesWayToTheNext` |
 | Both type | both rows of letters stand below each other, each where it will land, also when only the last row is left | `FourWordsTest.allStatesByDayAndNight` |
@@ -123,7 +123,7 @@ then several hands on one word, the letters that are seen while they are typed, 
 | The app is ended in the middle and opened again | the same rows; letters of the other one come again | fourwords:bot |
 | The line is cut on the phone while a guess is sent | it goes when the line is back, once | `FourWordsTableTest.aGuessDuringALostLineCountsOnce`; fourwords:line |
 | 320 dp wide; the largest text; lying down; tablet; half a screen | four words, the loom and the keys inside the page, no word broken or cut | `FourWordsTest.onTheSmallestPhone`; `FourWordsTest.onTheSmallestPhoneWithTheLargestText`; `FourWordsTest.withTheLargestText`; `FourWordsTest.lyingDown`; `FourWordsTest.onATablet`; `FourWordsTest.inHalfAScreen` |
-| Not enough height for all seven rows (half a screen, large faces of a call) | the loom rolls: the row somebody types in is always in sight, a finger rolls back to the rows before; in half a screen the points stand beside the words | `FourWordsTest.nothingOverlapsAtAnySize`; `FourWordsTest.inHalfAScreen` |
+| Not enough height for all rows, nine to eleven in turns (half a screen, large faces of a call) | the loom rolls: the row somebody types in is always in sight, a finger rolls back to the rows before; in half a screen the points stand beside the words | `FourWordsTest.nothingOverlapsAtAnySize`; `FourWordsTest.inHalfAScreen` |
 | A phone that lies down, under Android's bars, the title, the line of news and the offer to call | hardly 200 dp are left: every key stays whole; the points move beside the words, and the offer to call gives way before the keys do | `FourWordsTest.lyingDownUnderTheBarsOfARealPhone`; `FourWordsTest.lyingDownOnAShortPhone`; `FourWordsTest.lyingDownUnderTheBarsWithTheLargestText`; `CardsAndWordsTest.theKeysStayWholeLyingDown`; `CardsAndWordsTest.theKeysStayWholeLyingDownWithTheLargestText` |
 | Any size in between | no part of the board stands on another | `FourWordsTest.nothingOverlapsAtAnySize` |
 | In a voice or video call | faces and the whole board together, as large as the other games | `TableRoomTest.phone`; `TableRoomTest.smallPhone`; `TableRoomTest.theBoardComesFirstOnTheSmallestPhone`; fourwords:call |

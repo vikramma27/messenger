@@ -117,7 +117,7 @@ test("the host chooses mixed or five letters, at the beginning and in the lobby;
   assert.equal(t.rooms.get(A, t.id).letters, 0);
   assert.ok(!t.may(B, "set", { letters: 5 }) && !t.may(A, "set", { letters: 4 }) && !t.may(A, "set", { letters: "5" }));
   const lengths = (): number[] => t.rooms.get(A, t.id).game.letters;
-  const round = (): void => { t.start(); t.op(B, "action", { action: { type: "stop" } }); t.op(A, "action", { action: { type: "stop" } }); };
+  const round = (): void => { t.start(); t.pass(10_000); t.op(B, "action", { action: { type: "stop" } }); t.op(A, "action", { action: { type: "stop" } }); };
   let last = "";
   for (let i = 0; i < 40; i++) {
     round();
@@ -144,9 +144,9 @@ test("no word comes twice for anybody, at whatever tables they meet; a game that
     t.pass(10_000);
     const words = t.room.game.s.words as string[];
     for (const p of people) for (const w of words) assert.ok(!met.get(p)!.has(w), `${w} came again`);
-    if (i % 5 === 0) { // only the first word is found, then the table is given up
+    if (i % 5 === 0) { // only the first word is found, then one after the other leaves: whoever is left at the end is shown all four, the others only the first
       t.guess(t.room.seats[t.room.game.turn()].account, right(t));
-      for (const p of people) { t.may(p, "leave"); met.get(p)!.add(words[0]!); }
+      people.forEach((p, k) => { t.may(p, "leave"); for (const w of k > 0 && k === people.length - 1 ? words : words.slice(0, 1)) met.get(p)!.add(w); });
       continue;
     }
     for (const p of people) t.op(p, "action", { action: { type: "stop" } });
