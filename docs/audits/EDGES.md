@@ -3,7 +3,7 @@
 The rule (owner, 25 December 2026): every feature is tried in all its edge cases and rare situations, each one is triggered and tested, and what
 goes wrong is repaired. It holds until the app is finished.
 
-**1971 cases, 0 of them open.**
+**1972 cases, 0 of them open.**
 
 | List | What it covers | Cases | Open |
 |---|---|---|---|
@@ -12,7 +12,7 @@ goes wrong is repaired. It holds until the app is finished.
 | EDGES-CHAT.md | writing, sending, changing, deleting, search, planned messages, polls | 92 | 0 |
 | EDGES-CHATFILM.md | how a chat moves: sending, arriving, holding, reactions, deleting, pictures, time, sheets | 60 | 0 |
 | EDGES-CLOUD.md | the copy in the person's own Google Drive | 37 | 0 |
-| EDGES-FOURWORDS.md | Hushword together: four words, one after the other | 93 | 0 |
+| EDGES-FOURWORDS.md | Hushword together: four words, one after the other | 94 | 0 |
 | EDGES-GAMES.md | games, alone, with others and in a call | 130 | 0 |
 | EDGES-HEMLINE.md | Hemline: dots and boxes on cloth | 64 | 0 |
 | EDGES-MEDIA.md | camera, photos, videos, files, status, location, vault, backup, sharing | 89 | 0 |
