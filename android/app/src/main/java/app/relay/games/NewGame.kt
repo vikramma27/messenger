@@ -86,10 +86,21 @@ fun NewGamePage(kind: String, chat: String?) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
             Column(Modifier.widthIn(max = 640.dp).fillMaxWidth()) {
                 GameHead(kind, about(kind))
+                // How the host of Hushword plays, as it was chosen last; it can be changed at the table too.
+                if (kind == "words") {
+                    var letters by remember { mutableStateOf<Int?>(null) }; var clock by remember { mutableStateOf<Int?>(null) }
+                    androidx.compose.runtime.LaunchedEffect(Unit) { letters = acts.graph.tables.lastLetters(); clock = acts.graph.tables.lastClock(kind) }
+                    val n = letters; val s = clock
+                    if (n != null && s != null) app.relay.ui.Card {
+                        LettersChoice(n) { letters = it; acts.run { graph.tables.keepLetters(it) } }
+                        Say("Time for a guess", Type.titleSmall, Modifier.padding(horizontal = 16.dp).padding(top = 8.dp))
+                        ClockChoice(s) { clock = it; acts.run { graph.tables.keepClock(kind, it) } }
+                    }
+                }
                 if (chat == null) {
                     if (kind == "words") Item("Play alone", "Four words, one after the other, just for you.", R.drawable.ic_person, enabled = !busy) { open(null, alone = true) }
                     if (kind == "pairs") Item("Play alone", "The whole tray is yours. Beat your own fewest tries.", R.drawable.ic_person, enabled = !busy) { open(null, alone = true) }
-                    Item("Play against the app", if (kind == "beads") "A computer player takes the other seat." else if (kind == "words") "Four words, one after the other, on shared rows. You can add more computers there." else "A computer player takes a seat. You can add more before you start.", R.drawable.ic_casino, enabled = !busy) { open(null) }
+                    Item("Play against the app", if (kind == "beads") "A computer player takes the other seat." else if (kind == "words") "Four words, one after the other. You guess in turns, on shared rows. You can add more computers there." else "A computer player takes a seat. You can add more before you start.", R.drawable.ic_casino, enabled = !busy) { open(null) }
                     Section("Or invite a chat")
                     ChatRows(chatTargets(), !busy) { open(it) }
                 } else {

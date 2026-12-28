@@ -74,19 +74,21 @@ val LocalDrafts = compositionLocalOf<Map<Int, Int>> { emptyMap() }
 
 /**
  * Letters on their way at a table of four words: which of the words ([cloth]), and what is typed so far. They travel as one number: the
- * cloth, then five digits of base 27, 0 for a place without a letter.
+ * cloth, then digits of base 27, 0 for a place without a letter. There are five digits where every word has five letters, else six ([placesOf]).
  */
 data class Draft(val cloth: Int, val word: String) {
-    val number: Int get() = word.padEnd(LEN, '`').take(LEN).fold(cloth) { n, ch -> n * 27 + (ch - '`') }
+    val number: Int get() = digits(5)
+    fun digits(places: Int): Int = word.padEnd(places, '`').take(places).fold(cloth) { n, ch -> n * 27 + (ch - '`') }
 
     companion object {
-        private const val LEN = 5
-        fun of(number: Int): Draft? {
+        fun of(number: Int, places: Int = 5): Draft? {
             var n = number
-            val word = CharArray(LEN)
-            for (i in LEN - 1 downTo 0) { word[i] = '`' + n.mod(27); n = n.floorDiv(27) }
+            val word = CharArray(places)
+            for (i in places - 1 downTo 0) { word[i] = '`' + n.mod(27); n = n.floorDiv(27) }
             return if (number < 0 || n > 3) null else Draft(n, String(word).takeWhile { it != '`' })
         }
+        /** So many digits a word has in the signal of a game whose words have [sizes] letters. */
+        fun placesOf(sizes: List<Int>) = if (sizes.all { it == 5 }) 5 else 6
     }
 }
 

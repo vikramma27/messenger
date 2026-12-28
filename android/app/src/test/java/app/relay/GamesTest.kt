@@ -204,6 +204,7 @@ open class GamesTest {
 
     /** Two phones at once: each sees the other's colours and not the letters, and the one who is late sees the time. */
     @Test fun aFriendGuessesTheSameWord() {
+        rule.work { app.graph.tables.keepClock("words", 0) } // without a timer; half a minute is chosen beforehand
         go(Page.NewGame("words", other.id))
         rule.tap("Open a table")
         rule.see("The others do not see your hints")

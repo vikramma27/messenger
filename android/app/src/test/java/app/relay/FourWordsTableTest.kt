@@ -7,7 +7,10 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
 import app.relay.core.Event
@@ -22,6 +25,8 @@ import app.relay.core.until
 import app.relay.games.Draft
 import app.relay.games.action
 import app.relay.games.cloths
+import app.relay.games.myTurn
+import app.relay.games.sizesOf
 import app.relay.games.int
 import app.relay.games.objs
 import app.relay.games.str
@@ -79,9 +84,10 @@ class FourWordsTableTest {
         try { rule.waitUntil(seconds * 1000L) { rule.waitForIdle(); ok() } } catch (x: Throwable) { throw AssertionError("$what: ${tables()}. There is: ${rule.words()}", x) }
     private fun go(p: Page) { rule.runOnUiThread { nav.home(); nav.go(p) }; rule.waitForIdle() }
 
-    /** Both at a running table: this person has its page open, the other one says they are there. */
-    private fun game(clock: Int = 0): Room {
-        val t = rule.work { app.graph.tables.create("words", clock).also { other.e.net().joinRoom(it.id, it.secret) } }
+    /** Without [turns] the other one has an app that does not know them yet: both guess at the same time, on seven rows, and every word has five letters.
+     * Both at a running table: this person has its page open, the other one says they are there. */
+    private fun game(clock: Int = 0, turns: Boolean = false): Room {
+        val t = rule.work { app.graph.tables.create("words", clock).also { other.e.net().joinRoom(it.id, it.secret, turns = turns) } }
         go(Page.Game(t.id)); other.e.net().at(t.id)
         until("both here") { tables()[t.id]?.here == listOf(0, 1) }
         rule.tap("Start the game")
@@ -104,13 +110,9 @@ class FourWordsTableTest {
     private fun titles() = shadowOf(app.getSystemService(NotificationManager::class.java)).allNotifications.map { it.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() }
 
     /** Everyday words of the game; a word that all rows of a cloth allow. */
-    private val everyday: List<String> by lazy {
-        val text = File(System.getProperty("relay.server")!!).parentFile!!.resolve("src/games/wordlist.ts").readText()
-        text.substringAfter("export const ANSWERS").substringBefore("export const MORE").let { Regex("\"([a-z]+)\"").findAll(it).joinToString("") { m -> m.groupValues[1] } }.chunked(5)
-    }
     private fun fit(t: Room, n: Int, skip: Int = 0): String {
         val w = cloths(t.game!!)[n]
-        val all = everyday.filter { a -> w.rows.all { r -> if (r.lamp) a[r.pos] == r.letter else Woven.marks(r.word, a) == r.marks } }
+        val all = everyday(w.size).filter { a -> w.rows.all { r -> if (r.lamp) a[r.pos] == r.letter else Woven.marks(r.word, a) == r.marks } }
         return all.getOrNull(skip % all.size.coerceAtLeast(1)) ?: throw AssertionError("no everyday word fits ${w.rows.map { it.word to it.marks }}")
     }
 
@@ -155,21 +157,20 @@ class FourWordsTableTest {
         assertEquals("the next round is Hushword in its lobby", "words", now(t.id).plays)
     }
 
-    /** Two computers at the table: everybody has a strip, and the letters of each are seen there while they type; all three guess the same word. */
+    /** Two computers at the table: one guesses after the other, and the letters of each are seen on the loom while they type; all three guess the same word. */
     @Test fun withTwoComputersTheLettersOfEachAreSeen() {
-        val t = rule.work { app.graph.tables.create("words").also { app.graph.tables.op(it.id, "addBot"); app.graph.tables.op(it.id, "addBot") } }
+        val t = rule.work { app.graph.tables.create("words", 0).also { app.graph.tables.op(it.id, "addBot"); app.graph.tables.op(it.id, "addBot") } }
         go(Page.Game(t.id)); rule.see("Four words in a row"); rule.tap("Start the game")
         until("it has begun") { now(t.id).let { it.fourWords && mono() > it.got + it.startsIn + 500 } }
-        assertEquals("three share eight rows", 8, now(t.id).game!!.int("tries"))
+        assertEquals("three share ten rows", 10, now(t.id).game!!.int("tries"))
         val typing = HashSet<Int>()
         until("each of them types, letter by letter", 60) {
-            for (i in 1..2) if (described("Computer").any { ", typing " in it && it.startsWith("Computer ${i + 1}, ") }) typing += i
+            if (now(t.id).myTurn() && cloths(now(t.id).game!!).any { it.open } && "nothing yet" in loom()) { type(fit(now(t.id), now(t.id).game!!.int("at"), typing.size)); press("Send the guess") }
+            for (i in 1..2) if ("Computer ${i + 1} is typing: " in loom()) typing += i
             typing.size == 2
         }
         rule.shot("four-three")
         until("and both have sent a word", 60) { cloths(now(t.id).game!!).flatMap { it.rows }.map { it.by }.containsAll(listOf(1, 2)) }
-        // One of them may find the word in this very moment: then the letters go with it, and the next word takes them.
-        until("my own letters are among them, as the others see them") { if ("You are typing: nothing yet." in loom()) type("s"); described("You, ").any { it.endsWith("typing S") } }
         assertEquals("nothing stands crooked", emptyList<String>(), rule.crooked())
     }
 
@@ -203,12 +204,12 @@ class FourWordsTableTest {
     /** Against the app: it shows what it types before it sends it, and what it sends is that. */
     @Test fun theComputerTypesWhereOneCanSeeIt() {
         go(Page.NewGame("words"))
-        rule.see("Four words, one after the other, on shared rows")
+        rule.see("You guess in turns, on shared rows.")
         rule.tap("Play against the app"); rule.see("Four words in a row"); rule.tap("Start the game")
         until("it has begun") { tables().values.any { it.fourWords } }
         val id = tables().values.first { it.fourWords }.id
         var typed: Draft? = null
-        until("it types", 40) { app.graph.tables.drafts.value[id]?.get(1)?.let { Draft.of(it) }?.takeIf { it.word.length == 5 }?.also { typed = it } != null }
+        until("it types", 40) { app.graph.tables.drafts.value[id]?.get(1)?.let { Draft.of(it, Draft.placesOf(sizesOf(now(id).game!!))) }?.takeIf { it.word.length == cloths(now(id).game!!)[it.cloth].size }?.also { typed = it } != null || now(id).myTurn().also { if (it && "nothing yet" in loom()) { type(fit(now(id), now(id).game!!.int("at"))); press("Send the guess") } } && false }
         until("and sends that", 40) { cloths(now(id).game!!)[typed!!.cloth].rows.any { it.by == 1 && it.word == typed!!.word } }
         rule.shot("four-computer")
         rule.tap("Stop looking for the words"); rule.tap("Stop")
@@ -321,19 +322,80 @@ class FourWordsTableTest {
         assertTrue("today's board: ${rule.words()}", described("on the loom").isEmpty())
     }
 
+    // ---- one guesses after the other
+
+    /** A whole game in turns: only whoever has the turn guesses, the other sees each letter on the loom; the words have more than one length, and somebody else begins each. */
+    @Test fun aWholeGameInTurns() {
+        val t = game(turns = true); val sizes = sizesOf(t.game!!)
+        assertTrue("$sizes", sizes.toSet().size > 1); assertEquals(9, t.game!!.int("tries"))
+        val began = ArrayList<Int>(); var n = 0; var before = -1; var at = -1; var seen = false
+        while (now(t.id).status == "playing" && n < 40) {
+            until("a word is open, or it is over") { now(t.id).status != "playing" || cloths(now(t.id).game!!).any { it.open } }
+            val g = now(t.id).game!!; if (now(t.id).status != "playing") break
+            val k = g.int("at"); val turn = g.int("turn"); val rev = now(t.id).rev; val word = fit(now(t.id), k, n + 1)
+            assertEquals(sizes[k], word.length)
+            if (k != at) began += turn else assertTrue("one after the other", turn != before)
+            at = k; before = turn
+            if (turn == 0) { type(word); press("Send the guess") }
+            else {
+                if (!seen) {
+                    press("Q"); rule.see("Contact is guessing"); assertFalse(loom(), "You are typing" in loom())
+                    runBlocking { other.e.net().tell(t.id, "draft", Draft(k, word.take(3)).digits(6)) }
+                    until("their letters on the loom") { "Contact is typing: ${word.take(3).uppercase().toList().joinToString(" ")}." in loom() }
+                    rule.shot("turns-waiting"); seen = true
+                }
+                runBlocking { other.e.net().play(t.id, action("guess") { put("cloth", k); put("word", word) }) }
+            }
+            until("the row is there") { now(t.id).rev > rev }; n++
+        }
+        until("the end") { now(t.id).status == "done" }
+        assertTrue("seen while waiting", seen)
+        assertTrue("somebody else begins each word: $began", began.zipWithNext().all { (a, b) -> a != b })
+        rule.see("Play again")
+    }
+
+    /** With a time limit and nobody who types: turns pass, no row is used, nothing is written; then the table rests, and a touch brings it back. What was begun is still there. */
+    @Test fun theTimeRunsOutAndTheLettersWait() {
+        quick(); val t = game(clock = 15, turns = true)
+        until("my turn") { now(t.id).myTurn() }
+        type("s")
+        until("it has passed on") { !now(t.id).myTurn() }
+        assertFalse("not seen now: ${loom()}", "You are typing" in loom())
+        until("and nobody plays: it rests", 60) { now(t.id).resting }
+        rule.shot("turns-rests")
+        assertTrue("no word that nobody typed", cloths(now(t.id).game!!).all { it.rows.isEmpty() })
+        rule.onNodeWithTag("table-board").performTouchInput { click(androidx.compose.ui.geometry.Offset(5f, 5f)) }
+        until("a touch brings it back") { !now(t.id).resting }
+        until("my turn again", 40) { now(t.id).myTurn() && "You are typing: S." in loom() }
+        assertTrue("still nothing", cloths(now(t.id).game!!).all { it.rows.isEmpty() })
+    }
+
     // ---- the clock
 
-    /** With a timer: the app guesses for whoever lets it run out, and says so; the board goes on for the other. */
-    @Test fun theClockGuessesForWhoeverIsAway() {
+    /** With a timer: whoever lets it run out has nothing written for them, however often, and the page says that it ran out. */
+    @Test fun theClockWritesNothingForAnybody() {
+        quick()
+        val t = game(clock = 10)
+        until("the time has run out", 40) { now(t.id).seats.orEmpty().any { it.played > 0 } }
+        rule.shot("four-clock")
+        until("and again, until the table rests", 40) { now(t.id).resting }
+        assertTrue("nobody has written a word", cloths(now(t.id).game!!).all { it.rows.isEmpty() })
+        assertTrue("still running", now(t.id).status == "playing")
+    }
+
+    /** The service again with short seconds. */
+    private fun quick() {
         relay.down()
         val f = File(relay.dir, "config.json")
         val o = Json.parseToJsonElement(f.readText()).jsonObject
         f.writeText(JsonObject(o + ("vars" to JsonObject(listOf("CLOCK_SECOND_MS" to "150", "CLOCK_ALLOWANCE_MS" to "300", "CLOCK_GRACE_MS" to "300", "COUNT_IN_MS" to "500", "OPENING_MS" to "900").associate { it.first to JsonPrimitive(it.second) }))).toString())
         relay.up(); e.kick(); other.e.kick(); runBlocking { app.phone.online(); other.online() }
-        val t = game(clock = 10)
-        until("a guess for somebody", 40) { cloths(now(t.id).game!!).any { it.rows.isNotEmpty() } }
-        rule.shot("four-clock")
-        runBlocking { delay(500) }
-        assertTrue("still running", now(t.id).status == "playing")
     }
 }
+
+/** The everyday words that the service hides, of [n] letters. */
+internal fun everyday(n: Int): List<String> = known.getOrPut(n) {
+    val text = File(System.getProperty("relay.server")!!).parentFile!!.resolve("src/games/wordlist.ts").readText()
+    Regex("""words: "([a-z]+)"""").findAll(text).toList()[n - 4].groupValues[1].chunked(n)
+}
+private val known = HashMap<Int, List<String>>()

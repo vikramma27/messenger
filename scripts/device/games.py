@@ -21,6 +21,9 @@ def play(p):
     home(p)
     b = [n for n in nodes() if (n[0] or '').split(',')[0] == 'Play'] # with a waiting game the name is 'Play, 1 waiting'
     at(b[-1][3]); time.sleep(1.2)
+def rules(limit='No limit', letters='Only 5 letters'):
+    """On the page of a new table of Hushword: the length of the words, and the time for a guess. Both stay chosen for the next table."""
+    for x in (letters, limit): down(x, exact=True); tap(x, exact=True); time.sleep(.5)
 def keys(): return {(n[2] or n[1]).split(',')[0]: n[3] for n in nodes() if n[2]}
 def word(w):
     k = keys()
@@ -57,7 +60,7 @@ def tab():
     """The Play page of both, and what a new table offers."""
     play(A); shot('g-play'); print(words())
 def alone():
-    play(A); tap('Hushword'); time.sleep(1); shot('g-word-new'); tap('Play alone'); down('do not see your hints'); shot('g-word-table'); start_game(); see('Send the guess'); shot('g-word-start')
+    play(A); tap('Hushword'); time.sleep(1); shot('g-word-new'); rules(); down('Play alone'); tap('Play alone'); down('do not see your hints'); shot('g-word-table'); start_game(); see('Send the guess'); shot('g-word-start')
     word('zzzzz'); print('refused:', [w for w in words() if 'list' in w]); shot('g-word-refused')
     k = keys()
     for _ in range(5): at(k['Delete the last letter']); time.sleep(.1)
@@ -94,7 +97,7 @@ def loose():
                 touch([place(gone)] * len(have), how); time.sleep(.8); rest = read(); away += len(have); left += len(rest)
                 if rest: touch([place(gone)] * (len(rest) + 3), 'rested'); time.sleep(.8)
             print(f'LOST {where}, {how}: {sum(len(b[2]) for b in bad)} of {keys_} letters, {left} of {away} deletions: {bad}', flush=True)
-    play(A); tap('Hushword'); time.sleep(1); tap('Play alone'); start_game(); see('Send the guess'); time.sleep(4); k = keys()
+    play(A); tap('Hushword'); time.sleep(1); rules(); down('Play alone'); tap('Play alone'); start_game(); see('Send the guess'); time.sleep(4); k = keys()
     def mid(b): return (b[0] + b[2]) // 2, (b[1] + b[3]) // 2
     def row():
         d = next(n[2] for n in nodes() if 'typing: ' in (n[2] or '')).split('typing: ')[1].split('.')[0]; return '' if d == 'nothing yet' else d.replace(' ', '').lower()
@@ -128,7 +131,7 @@ def early():
         for c in w.upper(): at(k[c]); time.sleep(.15)
     end = time.time() + 420; n = 0
     while time.time() < end:
-        play(A); tap('Hushword'); time.sleep(1); tap('Play alone'); start_game(); see('Send the guess'); t = now(); k = keys(); press(k, 'zzzzz'); time.sleep(.8); have = check('right after the opening', 'zzzzz', t)
+        play(A); tap('Hushword'); time.sleep(1); rules(); down('Play alone'); tap('Play alone'); start_game(); see('Send the guess'); t = now(); k = keys(); press(k, 'zzzzz'); time.sleep(.8); have = check('right after the opening', 'zzzzz', t)
         if len(have) < 5: empty(); k = keys(); press(k, 'zzzzz'); time.sleep(.8)
         t = now(); at(k['Send the guess']); time.sleep(2.2)
         for _ in range(5):
@@ -158,9 +161,11 @@ def personal():
     print('A sees:', 'still fit' in a, '| B sees:', 'still fit' in b or 'Lamp' in b); assert 'still fit' in a and 'still fit' not in b and 'Lamp' not in b
     front(A); hints(False); assert not find('still fit')
     for p in (A, B): front(p); maybe('Give up'); tap('Give up', exact=True); time.sleep(2)
-def invite(kind, bots=0, one=False):
-    """A opens a table for B, B joins from the chat. [one]: Hushword with one word, each on their own rows; four words are the rule for two. [bots]: so many computers sit down too."""
-    play(A); down(kind, exact=True); tap(kind); time.sleep(1); tap('Contact', exact=True); time.sleep(2); shot(f'g-{kind}-lobby')
+def invite(kind, bots=0, one=False, limit='No limit', letters='Mixed'):
+    """A opens a table for B, B joins from the chat. [one]: Hushword with one word, each on their own rows; four words are the rule for two. [limit], [letters]: how Hushword is played. [bots]: so many computers sit down too."""
+    play(A); down(kind, exact=True); tap(kind); time.sleep(1)
+    if kind == 'Hushword': rules(limit, letters); down('Contact', exact=True)
+    tap('Contact', exact=True); time.sleep(2); shot(f'g-{kind}-lobby')
     if one: down('Four words in a row'); emu.switch('Four words in a row', False)
     home(B); tap('Local User', exact=True); time.sleep(2); shot(f'g-{kind}-invite'); see('Join', exact=True)
     at(max((n[3] for n in nodes() if 'Join' in (n[1], n[2])), key=lambda b: b[1])); time.sleep(2); shot(f'g-{kind}-joined') # a large screen shows older invitations as well: the newest stands lowest

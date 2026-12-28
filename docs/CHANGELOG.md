@@ -12,6 +12,8 @@ Games: a game with other people begins when everybody has the table open. The pl
 
 Shades: new cards in blue, yellow, green and red, with large numbers and the signs people know. Nobody has to press "Draw" or "Pass" any more: when nothing fits, a card comes by itself, and the time of the next player begins at once. A drawn card that fits lies ready for a moment to be played. It is played with the cards everybody knows; X-ray, Gift and Trade come when the host turns on "New cards". The first game explains itself in three pictures.
 
+Hushword: with other people you guess one after the other, with two more tries, and see the letters of whoever is guessing as they are typed. The host chooses the time for a guess. When it is up, the turn passes, and nothing is written; the app never guesses for a person any more. The words have four, five or six letters, mixed anew for each game, or only five if the host wants it. They are everyday words, read one by one, and none comes twice until you have met them all; the service lets in new ones by itself.
+
 Volume: choose how loud messages, ringing, voices in a call and sound effects are, under Settings, Volume. Reminders from chats follow your notification volume and stay quiet on silent; until now they were as loud as an alarm.
 
 Assistant: it can be locked with your fingerprint, face, PIN or code.

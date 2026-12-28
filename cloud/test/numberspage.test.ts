@@ -26,7 +26,7 @@ function sums(n: number, top: number, gap = false): Record<string, unknown> {
     return { accounts, fresh: Math.max(0, Math.round(accounts / (i + 4))), today, week: Math.min(accounts, Math.round(today * 1.5)), month: Math.min(accounts, Math.round(today * 1.9)), phones: Math.round(accounts * 1.1) };
   };
   const days = Array.from({ length: n }, (_, i) => ({ date: iso(TODAY - n + i), ...of(i) })).filter((_, i) => !gap || i < n / 2 || i > n / 2 + 3);
-  return { at: Date.UTC(2026, 11, 26, 8, 35), today: iso(TODAY), now: { ...of(n), today: Math.round(of(n).today! * 0.6) }, left: 27, days };
+  return { at: Date.UTC(2026, 11, 26, 8, 35), today: iso(TODAY), now: { ...of(n), today: Math.round(of(n).today! * 0.6) }, left: 27, days, words: { open: 2163, waiting: 1260, opened: 20 } };
 }
 const release = (name: string, n: number, date: string, file = "app.apk"): unknown => ({ name, tag_name: name, published_at: `${date}T10:00:00Z`, assets: [{ name: file, download_count: n }, { name: "SHA256SUMS", download_count: 999 }] });
 const SMALL = { status: 200, json: { at: Date.UTC(2026, 11, 26, 8, 35), today: iso(TODAY), left: 27, days: [], now: { accounts: 1, fresh: 0, today: 1, week: 1, month: 1, phones: 1 } } };

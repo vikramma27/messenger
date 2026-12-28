@@ -3,7 +3,8 @@
 import { FOUR, FOUR_ALONE, Kinds, newGame, restoreGame, type Game, type GameEvent, type Kind, type RNG } from "./games/index.ts";
 import { GameError } from "./games/types.ts";
 import { CHOICE_MS } from "./games/vannam.ts";
-import { DRAFTS } from "./games/words4.ts";
+import { WIDE } from "./games/words4.ts";
+import { Met, Stock, type Before } from "./games/wordstock.ts";
 import { bad, conflict, errNotFound, Fail } from "./errors.ts";
 import { randomId, equalBytes, utf8 } from "./util.ts";
 import type { Obj } from "./body.ts";
@@ -37,21 +38,32 @@ export interface Seat {
   four?: boolean;
   /** This person's app also knows them for one person alone. */
   alone?: boolean;
+  /** This person's app knows Hushword as it is today: one guesses at a time, on more rows, and the words have four to six letters. */
+  turns?: boolean;
   /** When this person was last called to the table: once a minute at most, whoever calls. Never shown. */
   rang?: number;
 }
 
 /** Whether four words are played with these seats: everybody's app must know them, and for one alone it must know that too. */
 const knowFour = (seats: readonly Seat[]): boolean => (seats.length === 1 ? !!seats[0]!.four && !!seats[0]!.alone : seats.every((x) => x.bot || x.four));
+/** What the host chose for the words of Hushword: 5, every one has five letters; 0, they are mixed. */
+const lettersOf = (v: unknown): number => {
+  if (v !== 0 && v !== 5) throw bad("letters");
+  return v;
+};
+/** Whether it is played as it is today with these seats. */
+const knowTurns = (seats: readonly Seat[]): boolean => seats.every((x) => x.bot || x.turns);
 
 /**
  * Fleeting signals between the phones at a table: what each one is, and the numbers it may carry. Nothing else passes.
  * draft, only while four words are played: the letters this person is typing, and at which word; -1 asks the others for theirs.
  */
-const SIGNALS: Record<string, [number, number]> = { aim: [-1, 15], shake: [0, 1], hold: [-1, 63], typing: [0, 12], cheer: [0, 7], draft: [-1, DRAFTS], flick: [-1, 32767], needle: [-1, 83], pick: [0, 1] };
+const SIGNALS: Record<string, [number, number]> = { aim: [-1, 15], shake: [0, 1], hold: [-1, 63], typing: [0, 12], cheer: [0, 7], draft: [-1, WIDE], flick: [-1, 32767], needle: [-1, 83], pick: [0, 1] };
 
 /** Whoever lets the timer run out so many times in a row is played for at once until they move again; nobody is thrown out. */
 const MISSES = 3;
+/** Where one waits for the other's own word, two are enough. */
+const missesOf = (g: Game | null): number => ((g?.nth?.() ?? -1) >= 0 ? 2 : MISSES);
 /** So long before the end of the common opening the phones begin to deal (the app's Reel.kt, leadOf). */
 const SET_OUT = 1900;
 const DAY = 86400000;
@@ -115,6 +127,11 @@ export class Room {
   twist = true; // helpers and a twist, or the plain rules; only for kinds that have both
   four = true; // Hushword with two or more seats: four words, one after the other (the host may choose the one word instead)
   play = ""; // the game that is played now when it is not the table's own kind (FOUR)
+  nth = -1; // the number of the turn whose time runs, where the game counts them
+  told: number[] = []; // per seat: how many of the hidden words this person has been shown, so that they do not come again
+  letters = 0; // Hushword, what the host chose: 5, every word has five letters; 0, they are mixed
+  lengths = ""; // the lengths of the words of the last game, "4556": not twice in a row
+  typed: string[] = []; // the waiting words of the stock that were counted at this table: each only once
 
   seatOf(account: string): number {
     return this.seats.findIndex((s) => s.account === account && !s.left && account !== "");
@@ -168,6 +185,11 @@ export class Rooms {
         r.twist = o.twist !== false;
         r.four = o.four !== false;
         r.play = o.play === FOUR ? FOUR : "";
+        r.nth = Number(o.nth ?? -1);
+        r.told = nums(o.told);
+        r.letters = o.letters === 5 ? 5 : 0;
+        r.lengths = typeof o.lengths === "string" ? o.lengths : "";
+        r.typed = Array.isArray(o.typed) ? o.typed.map(String) : [];
         // tables from before the timer: quick was a minute, the calm pace had none
         r.clock = typeof o.clock === "number" && CLOCKS.includes(o.clock) ? o.clock : o.quick === true ? 60 : 0;
         r.snap = typeof o.snapshot === "string" ? o.snapshot : "";
@@ -209,10 +231,11 @@ export class Rooms {
       try {
         const s = r.seats[seat]!;
         const told = this.playedFor(r, seat);
-        // Where a missed turn simply passes, it does so; who has missed so many that the app plays for them gets a move.
+        // Where a missed turn simply passes, it does so; who has missed so many that the app plays for them gets a move. Where a word is
+        // everybody's own, nobody gets one, ever: only a computer player.
         const there = r.game.keeps === true && this.h.here(s.account ?? "", r.id);
-        const passes = !s.bot && !s.left && r.game.late !== undefined && ((s.missed ?? 0) < MISSES || there);
-        ev = [...told, ...(passes ? r.game.late!(seat) : r.game.apply(seat, r.game.auto(seat, !s.bot)))];
+        const passes = !s.bot && !s.left && r.game.late !== undefined && (r.game.own || (s.missed ?? 0) < MISSES || there);
+        ev = [...told, ...(this.givesUp(r, seat) ? r.game.apply(seat, '{"type":"stop"}') : passes ? r.game.late!(seat) : r.game.apply(seat, r.game.auto(seat, !s.bot)))];
       } catch (e) {
         fault("automatic move failed", e, r.kind);
         ev = r.game.forfeit(seat); // never leave a table stuck
@@ -226,13 +249,24 @@ export class Rooms {
   }
 
   /**
+   * Where all guess at once and nobody is guessed for: whoever has not answered for so long that only they are left, while somebody who is
+   * done waits for the end, counts as having stopped.
+   */
+  private givesUp(r: Room, seat: number): boolean {
+    const g = r.game;
+    if (!g?.own || !g.waiting || r.seats[seat]!.bot) return false;
+    const left = g.still!();
+    return left.every((i) => !r.seats[i]!.bot && (r.seats[i]!.missed ?? 0) >= MISSES) && r.seats.some((x, i) => !x.bot && !x.left && !left.includes(i));
+  }
+
+  /**
    * Where typing is seen, a computer player types before it sends: the phones that show the table get all its letters as one sign
    * and let them appear one after the other. False: it has typed already, or nobody looks.
    */
   private types(r: Room, seat: number, now: number): boolean {
     if (!r.seats[seat]!.bot || !r.game?.prepare) return false;
     const looking = r.seats.filter((s) => s.account && !s.left && this.h.here(s.account, r.id));
-    if (looking.length === 0 || r.game.waiting!().every((i) => r.seats[i]!.bot)) return false;
+    if (looking.length === 0 || r.game.still!().every((i) => r.seats[i]!.bot)) return false;
     try {
       const value = r.game.prepare(seat);
       if (value === null) return false;
@@ -310,7 +344,7 @@ export class Rooms {
     if (r.status !== "playing" && what !== "cheer") return;
     if (what === "pick") return this.picks(r, me, value === 1);
     if (what === "draft") {
-      if (r.play !== FOUR || !r.game) return;
+      if (r.play !== FOUR || !r.game || value > r.game.drafts!()) return;
       // whoever comes (back) to the table also gets what a computer player is typing
       if (value === -1) r.seats.forEach((s, seat) => {
         const now = s.bot ? r.game!.typing?.(seat) ?? null : null;
@@ -392,7 +426,10 @@ export class Rooms {
   private begin(r: Room, together: boolean): void {
     // Hushword: four words, unless the host chose the one word or somebody's app does not know them.
     r.play = r.kind === "words" && r.four && knowFour(r.seats) ? FOUR : "";
-    r.game = newGame(r.play || r.kind, r.seats.length, cryptoRNG, r.twist);
+    r.game = newGame(r.play || r.kind, r.seats.length, cryptoRNG, r.twist, r.play === FOUR && knowTurns(r.seats), r.kind === "words" ? this.before(r) : undefined);
+    r.nth = -1;
+    r.told = [];
+    r.lengths = r.game.secrets?.().map((w) => w.length).join("") ?? "";
     r.status = "playing";
     r.starting = false;
     r.stopped = "";
@@ -402,6 +439,59 @@ export class Rooms {
     // its time. Four words are a race from the first second: there the count-in comes without a timer too.
     const count = all && (r.clock > 0 || r.play === FOUR) ? this.h.cfg.countInMs : 0;
     r.begins = r.opens + count > 0 ? Date.now() + (r.opens || count) : 0;
+  }
+
+  /** The words that somebody at this table has met, and those of other games that they are in the middle of. */
+  private before(r: Room): Before {
+    const people = r.seats.flatMap((s) => (s.account && !s.left ? [s.account] : []));
+    const open = this.all().filter((x) => x !== r && x.kind === "words" && x.status === "playing" && people.some((a) => x.seatOf(a) >= 0)).flatMap((x) => x.game?.secrets?.() ?? []);
+    return { met: people.map((a) => new Met(this.h.store.setting(`words:${a}`))), open: new Set(open), stock: this.stock, ...(r.letters === 5 ? { only: 5 as const } : {}), last: r.lengths };
+  }
+
+  // ---- the stock of words of Hushword, which grows by itself (games/wordstock.ts). Kept when a game ends and once a day.
+
+  private stockNow: Stock | null = null;
+  private get stock(): Stock {
+    return (this.stockNow ??= new Stock(this.h.store.setting("words")));
+  }
+
+  /** A game of Hushword is over: what people typed themselves, and which words were found, is counted for the words, and for nothing else. */
+  private learn(r: Room): void {
+    const sum = r.game?.sum?.();
+    if (!sum) return;
+    for (const { seat, word } of sum.typed) if (!r.seats[seat]?.bot && !r.typed.includes(word) && this.stock.typed(word)) r.typed.push(word);
+    for (const { word, found } of sum.played) this.stock.played(word, found);
+    this.h.store.setSetting("words", this.stock.bytes());
+  }
+
+  /** Once a day, with the other upkeep. */
+  wordsDay(now: number): void {
+    this.stock.day(now);
+    this.h.store.setSetting("words", this.stock.bytes());
+  }
+  wordSums(now: number): { open: number; waiting: number; opened: number } {
+    return this.stock.sums(now);
+  }
+
+  /** Whoever was just shown a hidden word does not meet it again for long. Written down only then: a word that was never shown is not used up. */
+  private remember(r: Room): void {
+    if (!r.game?.told) return;
+    r.seats.forEach((s, i) => {
+      if (!s.account || s.left) return;
+      const words = r.game!.told!(i);
+      if (words.length <= (r.told[i] ?? 0)) return;
+      const met = new Met(this.h.store.setting(`words:${s.account}`));
+      if (words.slice(r.told[i] ?? 0).map((w) => met.add(w, this.stock)).includes(true)) {
+        this.h.store.setSetting(`words:${s.account}`, met.bytes());
+        this.stock.met(met);
+      }
+      r.told[i] = words.length;
+    });
+  }
+
+  /** The seconds of a turn in what is played now. Alone at Hushword nobody waits: there is no turn, and no time for it. */
+  private seconds(r: Room): number {
+    return r.kind === "words" && r.game && r.seats.length === 1 ? 0 : r.clock;
   }
 
   /** Refreshes the online marks of the rooms this account plays in. */
@@ -451,7 +541,7 @@ export class Rooms {
       r.id,
       JSON.stringify({
         id: r.id, kind: r.kind, secret: r.secret, host: r.host, status: r.status, seats: r.seats, rev: r.rev,
-        updated: r.updated, due: r.due, twist: r.twist, four: r.four, play: r.play, clock: r.clock, quick: r.clock > 0, snapshot: r.snap,
+        updated: r.updated, due: r.due, twist: r.twist, four: r.four, play: r.play, nth: r.nth, told: r.told, letters: r.letters, lengths: r.lengths, typed: r.typed, clock: r.clock, quick: r.clock > 0, snapshot: r.snap,
         ends: r.ends, at: r.at, away: r.away, since: r.since, turns: r.turns, waits: r.waits, calls: r.calls, nudges: r.nudges, key: r.key, nudged: r.nudged, lastNudge: r.lastNudge, begins: r.begins, opens: r.opens, starting: r.starting, stopped: r.stopped, again: r.again, look: r.look, step: r.step,
       }),
     );
@@ -466,9 +556,13 @@ export class Rooms {
       r.snap = r.game.snapshot();
       const end = r.game.result();
       if (end !== null) {
-        if (r.status === "playing") this.count(r, end.winners ?? (end.winner >= 0 ? [end.winner] : []));
+        if (r.status === "playing") {
+          this.count(r, end.winners ?? (end.winner >= 0 ? [end.winner] : []));
+          this.learn(r);
+        }
         r.status = "done";
       }
+      this.remember(r);
     }
     const before = r.turns;
     this.schedule(r, acted);
@@ -477,7 +571,7 @@ export class Rooms {
     // Only what happened here wakes a phone, and only once: never that somebody connects, looks, or goes away.
     const news = new Set<number>();
     // it has just become their turn (a drawn card that lies there for some seconds is no news for a phone that is away)
-    if (!(r.look > 0 && r.game?.offers?.())) r.turns.forEach((t, i) => { if (t > 0 && !((before[i] ?? 0) > 0) && i !== acted) news.add(i); });
+    if (!(r.look > 0 && r.game?.offers?.())) r.turns.forEach((t, i) => { if (t > 0 && !((before[i] ?? 0) > 0) && i !== acted && !this.passes(r, i)) news.add(i); });
     if (r.game?.waiting && ev.some((e) => e.type === "found" || e.type === "missed" || e.type === "stopped")) r.turns.forEach((t, i) => { if (t > 0) news.add(i); }); // somebody is done and waits
     for (const e of ev) {
       if (e.type === "call") news.add((e.data as { to: number }).to);
@@ -487,6 +581,11 @@ export class Rooms {
       const s = r.seats[i];
       if (s?.account && !s.left) this.h.wakeFor(s.account, r.id);
     }
+  }
+
+  /** One guesses after the other, and this person has missed so many turns that theirs are passed over: none of them is news. */
+  private passes(r: Room, i: number): boolean {
+    return (r.game?.nth?.() ?? -1) >= 0 && this.seconds(r) > 0 && (r.seats[i]?.missed ?? 0) >= missesOf(r.game);
   }
 
   /** Head to head: whoever won has beaten everybody who did not. Two winners, or a table without one, are a draw between them. */
@@ -562,27 +661,35 @@ export class Rooms {
       return;
     }
     const slow = on.filter(person).length;
+    // A turn that goes on (the lamp was lit, somebody else has stopped) keeps its time; a new one has its own, whoever had the one before.
+    const nth = r.game.nth?.() ?? -1;
+    const goesOn = nth >= 0 && nth === r.nth;
+    r.nth = nth;
+    const most = missesOf(r.game);
+    const clock = this.seconds(r);
     // Everybody the app plays for, nobody else: the table rests (no moves, no alarm) until one of them is back.
     if (this.resting(r)) return;
     const bots = on.length - slow;
     for (const i of on) {
       const s = r.seats[i]!;
-      const keep = acted === -2 || (all !== undefined && acted >= 0 && acted !== i);
+      const keep = nth >= 0 ? goesOn : acted === -2 || (all !== undefined && acted >= 0 && acted !== i);
       const old = was.at[i] ?? 0;
       if (!person(i)) {
         // computers think for a while so that nobody feels hurried; once only they are left they finish quickly
-        const next = Math.max(now, r.begins) + (all && slow > 0 ? (cfg.botDelayMs * (r.game.pace?.() ?? 15)) / bots : cfg.botDelayMs + watch);
+        const watched = all ? slow > 0 : nth >= 0 && r.game.still!().some(person);
+        const next = Math.max(now, r.begins) + (watched ? (cfg.botDelayMs * (r.game.pace?.() ?? 15)) / bots : cfg.botDelayMs + watch);
         r.at[i] = keep && old > 0 ? (slow > 0 ? old : Math.min(old, next)) : next;
         continue;
       }
-      if (r.clock === 0) continue; // no timer: nobody is hurried
-      if ((s.missed ?? 0) >= MISSES) {
-        // On common rows every guess of the app takes one from the others: while one of them plays, it leaves this person's alone.
-        if (r.game.shared && on.some((j) => j !== i && (r.seats[j]!.missed ?? 0) < MISSES)) continue;
+      if (clock === 0) continue; // no timer: nobody is hurried
+      if ((s.missed ?? 0) >= most) {
+        // Nobody is guessed for. Where one follows the other, the turn passes at once; where all guess at once there is nothing to do.
+        if (r.game.own && all && !this.givesUp(r, i)) continue;
         r.at[i] = keep && old > 0 ? old : now + cfg.botDelayMs + watch;
         continue;
       }
-      const here = this.h.online(s.account ?? "");
+      // A turn that passes costs nothing: between people its time runs whether a phone is connected or not, and nobody waits longer.
+      const here = this.h.online(s.account ?? "") || (nth >= 0 && people >= 2);
       if (keep && (was.ends[i] ?? 0) > 0 && (here || people >= 2)) {
         r.ends[i] = was.ends[i]!;
         r.at[i] = old;
@@ -594,11 +701,12 @@ export class Rooms {
         if (people >= 2) r.at[i] = gone + cfg.absentMs;
         continue;
       }
-      r.ends[i] = Math.max(now, r.begins) + Math.max(cfg.clockAllowanceMs, watch) + r.clock * cfg.clockSecondMs;
+      // Where the turn is handed on by a word, the next one's time begins at that moment.
+      r.ends[i] = Math.max(now, r.begins) + (nth >= 0 ? 0 : Math.max(cfg.clockAllowanceMs, watch)) + clock * cfg.clockSecondMs;
       r.at[i] = r.ends[i]! + cfg.clockGraceMs;
     }
     // Without a timer the table is told when the others may nudge (again): nobody would ask by themselves.
-    if (r.clock === 0 && slow > 0 && people >= 2) {
+    if (clock === 0 && slow > 0 && people >= 2) {
       for (const w of r.waits) {
         const next = w > 0 ? Math.max(w, r.lastNudge) + cfg.nudgeAfterMs : 0;
         if (next > now && (r.due === 0 || next < r.due)) r.due = next;
@@ -611,10 +719,14 @@ export class Rooms {
   /** A timed table at which the app would play for every person who still sits: it waits instead, at no cost. */
   private resting(r: Room): boolean {
     const people = r.seats.filter((x) => !x.bot && !x.left);
-    if (r.status !== "playing" || !r.game || r.clock === 0 || people.length === 0 || !people.every((x) => (x.missed ?? 0) >= MISSES) || r.game.settling?.()) return false;
+    if (r.status !== "playing" || !r.game || this.seconds(r) === 0 || people.length === 0 || r.game.settling?.()) return false;
+    const away = (x: Seat): boolean => (x.missed ?? 0) >= missesOf(r.game);
     // a computer on turn still makes its move: the table rests on a person's turn, so that an older app gets back in by a move
     const on = r.game.waiting?.() ?? [r.game.turn()];
-    return on.every((i) => i >= 0 && !r.seats[i]!.bot);
+    if (!on.every((i) => i >= 0 && !r.seats[i]!.bot)) return false;
+    // Where nobody is guessed for, only those count who still look for a word.
+    if (r.game.own) return r.game.still!().every((i) => r.seats[i]!.bot || away(r.seats[i]!)) && !on.some((i) => this.givesUp(r, i));
+    return people.every(away);
   }
 
   /** The people the table waits for, other than [seat], once they have been waited for long enough (only without a timer). */
@@ -626,16 +738,20 @@ export class Rooms {
   view(r: Room, account: string): Record<string, unknown> {
     const k = kindOf(r.kind);
     const you = r.seatOf(account);
+    const clock = this.seconds(r);
+    // An app from before says of a turn that was missed that the app has guessed: it is not told, for nobody did.
+    const says = !r.game?.own || !!r.seats[you]?.turns;
     const v: Record<string, unknown> = {
       id: r.id, kind: r.play === FOUR && r.seats.length === 1 ? FOUR_ALONE : r.play || r.kind, secret: r.secret, host: r.seatOf(r.host), status: r.status, rev: r.rev,
       // played: how many turns in a row the app has played for this person, so that every phone can say it, also later
       // auto: the app plays for this person at once, until they are back (a touch of the table, or a move)
-      seats: r.seats.map(({ missed, last: _, rang: __, ...s }) => ({ ...s, online: !!s.bot || (!s.left && this.h.online(s.account ?? "")), ...(missed ? { played: missed } : {}), ...(r.clock > 0 && (missed ?? 0) >= MISSES ? { auto: true } : {}) })),
+      seats: r.seats.map(({ missed, last: _, rang: __, ...s }) => ({ ...s, online: !!s.bot || (!s.left && this.h.online(s.account ?? "")), ...(missed && says ? { played: missed } : {}), ...(clock > 0 && (missed ?? 0) >= missesOf(r.game) ? { auto: true } : {}) })),
       you, minSeats: k.minSeats, maxSeats: k.maxSeats,
     };
     if (k.twist) v.twist = r.twist;
     if (r.kind === "words") v.four = r.four; // what is played when the apps of all who sit here know it
-    v.clock = r.clock;
+    if (r.kind === "words") v.letters = r.letters; // what the host chose: 5, every word has five letters; 0, they are mixed
+    v.clock = clock;
     if (this.resting(r)) v.resting = true;
     // who has this table open right now, so that the others see who plays along live
     v.here = r.seats.flatMap((s, i) => (s.account && !s.left && this.h.here(s.account, r.id) ? [i] : []));
@@ -648,7 +764,7 @@ export class Rooms {
     }
     if (r.status === "lobby" && r.starting) v.gathers = true; // it begins when everybody is in `here`
     if (r.status === "lobby" && r.stopped) v.stopped = r.stopped;
-    v.quick = r.clock > 0; // for older apps
+    v.quick = clock > 0; // for older apps
     v.until = this.until(r);
     // The time of the one on turn; where all play at once, the reader's own.
     const t = r.status === "playing" && r.game ? (r.game.waiting ? you : r.game.turn()) : -1;
@@ -665,12 +781,13 @@ export class Rooms {
     // By these a phone tells news from what it has said already, also after the app was ended: since when it is this person's
     // turn, when the last nudge was, and when somebody called them back (for an hour, or until they come).
     if (you >= 0) {
-      if (r.status === "playing" && (r.turns[you] ?? 0) > 0) v.turnAt = r.turns[you];
+      if (r.status === "playing" && (r.turns[you] ?? 0) > 0 && !this.passes(r, you)) v.turnAt = r.turns[you];
       if ((r.nudges[you] ?? 0) > 0) v.nudgeAt = r.nudges[you];
       if ((r.calls[you] ?? 0) > Date.now() - CALL_LIFE) v.calledAt = r.calls[you];
     }
     if (r.game) v.game = r.game.view(you);
-    if (r.events.length > 0) v.events = r.events;
+    const events = says ? r.events : r.events.filter((e) => e.type !== "played_for");
+    if (events.length > 0) v.events = events;
     // The score so far, for each other person at the table: before the start and at the end, when somebody looks at it.
     if (r.status !== "playing" && you >= 0) v.duels = r.seats.flatMap((s) => (s.account && s.account !== account ? (this.h.store.duel(account, s.account, r.kind) ?? []) : []));
     return v;
@@ -727,8 +844,8 @@ export class Rooms {
     return { rooms: out, kinds: Kinds };
   }
 
-  /** [four]: the app that asks knows four words, [alone]: also for one person (see [Seat.four]). */
-  create(account: string, kind: string, clock: unknown = 0, four = false, alone = false): Record<string, unknown> {
+  /** [four]: the app that asks knows four words, [alone]: also for one person (see [Seat.four]), [turns]: as they are played today. */
+  create(account: string, kind: string, clock: unknown = 0, four = false, alone = false, turns = false, letters: unknown = 0): Record<string, unknown> {
     if (kindOf(kind).id === "") throw bad("game_unknown");
     if (clock !== 0 && !CLOCKS.includes(clock as number)) throw bad("clock");
     const mine = this.all().filter((r) => r.host === account && r.status !== "done").length;
@@ -738,9 +855,10 @@ export class Rooms {
     r.kind = kind;
     r.clock = clock as number;
     r.twist = kind !== "vannam"; // Shades is played with the cards that everybody knows, unless the host adds the new ones
+    r.letters = lettersOf(letters);
     r.secret = randomId(16);
     r.host = account;
-    r.seats = [{ account, ...(four && kind === "words" ? { four, ...(alone ? { alone } : {}) } : {}) }];
+    r.seats = [{ account, ...(four && kind === "words" ? { four, ...(alone ? { alone } : {}), ...(turns ? { turns } : {}) } : {}) }];
     this.m.set(r.id, r);
     this.commit(r, []);
     return this.view(r, account);
@@ -771,16 +889,18 @@ export class Rooms {
       if (!equalBytes(utf8(q.str("secret")), utf8(rm.secret)) || q.str("secret").length !== rm.secret.length) throw errNotFound();
       const knows = rm.kind === "words" && q.has("four") && q.bool("four");
       const alone = knows && q.has("alone") && q.bool("alone");
+      const turns = knows && q.has("turns") && q.bool("turns");
       if (me >= 0) { // joining twice is a reconnect
-        if (!knows || (rm.seats[me]!.four && (rm.seats[me]!.alone || !alone)) || rm.status === "playing") return this.view(rm, account);
+        if (!knows || (rm.seats[me]!.four && (rm.seats[me]!.alone || !alone) && (rm.seats[me]!.turns || !turns)) || rm.status === "playing") return this.view(rm, account);
         rm.seats[me]!.four = true; // the app was updated meanwhile
         if (alone) rm.seats[me]!.alone = true;
+        if (turns) rm.seats[me]!.turns = true;
         return finish([], -2);
       }
       if (rm.status !== "lobby") throw conflict("game_started");
       if (rm.seats.length >= k.maxSeats) throw conflict("room_full");
       rm.stopped = "";
-      rm.seats.push({ account, ...(knows ? { four: true, ...(alone ? { alone } : {}) } : {}) });
+      rm.seats.push({ account, ...(knows ? { four: true, ...(alone ? { alone } : {}), ...(turns ? { turns } : {}) } : {}) });
       return finish([]);
     }
     if (me < 0) throw errNotFound();
@@ -826,6 +946,7 @@ export class Rooms {
         delete s.missed;
         // on their own turn (or in a game where all play at once) a full, fresh time; somebody else's time stays as it is
         const mine = !!rm.game && (rm.game.waiting ? rm.game.waiting().includes(me) : rm.game.turn() === me);
+        if (mine) rm.nth = -1; // their time begins anew; somebody else's goes on
         return finish([{ type: "back", seat: me, data: null }], mine ? me : -2);
       }
       case "call": { // somebody is not at the table: their phones are told that the others are waiting (once a minute)
@@ -843,7 +964,8 @@ export class Rooms {
         const slow = this.slowOnes(rm, me);
         if (slow.length === 0 || !rm.game) throw conflict("too_soon");
         const words = !!rm.game.waiting;
-        const ev = slow.flatMap((i) => [...this.playedFor(rm, i), ...rm.game!.apply(i, words ? '{"type":"stop"}' : rm.game!.auto(i, true))]);
+        // Where a word is everybody's own, nothing is guessed: the turn passes.
+        const ev = slow.flatMap((i) => [...this.playedFor(rm, i), ...(words ? rm.game!.apply(i, '{"type":"stop"}') : rm.game!.own ? rm.game!.late!(i) : rm.game!.apply(i, rm.game!.auto(i, true)))]);
         if (rm.game.offers?.() && rm.game.turn() === slow[0]) ev.push(...rm.game.settle!()); // it drew for them: the turn does not wait another day for that card
         return finish(ev, words ? -1 : slow[0]!);
       }
@@ -876,6 +998,7 @@ export class Rooms {
           rm.clock = c as number;
         } else if (q.has("quick")) rm.clock = q.bool("quick") ? 60 : 0; // older apps
         else if (rm.kind === "words" && q.has("four")) rm.four = q.bool("four");
+        else if (rm.kind === "words" && q.has("letters")) rm.letters = lettersOf(q.value("letters"));
         else if (!k.twist || !q.has("twist")) throw bad("twist");
         if (k.twist && q.has("twist")) rm.twist = q.bool("twist");
         break;

@@ -917,8 +917,8 @@ describe("the turn timer", () => {
       await act(0, { type: "guess", word: "stone" });
       const [mine, theirs] = [(await see(0)).timeLeft, (await see(1)).timeLeft];
       assert.ok(fullTime(mine, guessed, whole) && theirs <= whole - 250, `${mine} ${theirs}`);
-      const v = await until(1, (x) => x.game.players[1].rows.length === 1);
-      assert.ok(v.game.players[0].rows.length === 1, "the app guessed for the one whose time ran out, not for the other");
+      const v = await until(1, (x) => (x.timeLeft ?? 0) > theirs); // the time is up and begins anew
+      assert.deepEqual(v.game.players.map((x: any) => x.rows.length), [1, 0], "nothing was written for the one whose time ran out");
     } finally {
       await s.stop();
     }
@@ -1051,17 +1051,17 @@ describe("page, headers, pairing", () => {
 });
 
 describe("the turn timer in each game", () => {
-  // The step the seat on turn takes now: a plain legal one (words: a guess).
+  // The step the seat on turn takes now: a plain legal one. (Not Hushword: there nobody ever moves for a person, see ghost.test.ts.)
   const step = (v: any): any => {
     const legal: any[] = v.game.legal ?? [];
-    const pick = legal.find((x) => x.type === "draw") ?? legal.find((x) => x.type === "pass") ?? legal.find((x) => x.type === "roll") ?? legal.find((x) => x.type === "move") ?? legal.find((x) => x.type === "drop") ?? legal.find((x) => x.type === "guess") ?? legal.find((x) => x.type === "line");
+    const pick = legal.find((x) => x.type === "draw") ?? legal.find((x) => x.type === "pass") ?? legal.find((x) => x.type === "roll") ?? legal.find((x) => x.type === "move") ?? legal.find((x) => x.type === "drop") ?? legal.find((x) => x.type === "line");
     assert.ok(pick, "a legal step: " + JSON.stringify(legal));
     const { catches: _c, danger: _d, ...a } = pick;
-    return a.type === "guess" ? { ...a, word: "stone" } : a;
+    return a;
   };
   const onTurn = (v: any) => (v.game.turn ?? 0) as number;
 
-  for (const kind of ["beads", "ludo", "words", "boxes"]) { // Shades, whose turns run by themselves: shades_live.test.ts
+  for (const kind of ["beads", "ludo", "boxes"]) { // Shades, whose turns run by themselves: shades_live.test.ts; Hushword, where nothing is guessed for anybody: its own tests
     it(`${kind}: a move just after the end, within the grace, counts and the app does not play; one after it is the app's`, async () => {
       const s = await Server.start({ vars: T });
       try {
@@ -1077,13 +1077,13 @@ describe("the turn timer in each game", () => {
         assert.ok(!played(r.json, seat), "the app did not play as well");
         // the next one waits until after the grace: the app has played, the late move does not count twice
         v = await see(0);
-        seat = kind === "words" ? 1 : onTurn(v);
+        seat = onTurn(v);
         v = await see(seat);
         const late = step(v);
-        const end2 = Date.now() + (v.timeLeft ?? 0); // in words the other one's time began with the game and may be up already
+        const end2 = Date.now() + (v.timeLeft ?? 0);
         await until(seat, (x) => played(x, seat), 5000);
-        if (kind !== "words") assert.ok(Date.now() >= end2 + 200 - 30, "not before the end and the grace"); // words: the other's own clock began with the game
-        if (kind !== "ludo" && kind !== "words") {
+        assert.ok(Date.now() >= end2 + 200 - 30, "not before the end and the grace");
+        if (kind !== "ludo") {
           const r2 = await act(seat, late);
           assert.ok(r2.status === 409, `${kind}: a move too late is refused, not made after the app's: ${r2.status}`);
         }

@@ -158,6 +158,14 @@ def table():
     if not find('Play a game together'): knob('More', 'Play a game together') # another step came between and closed the sheet
     tap('Play a game together'); time.sleep(1.2); pair('two-4-choice'); tap('Homeward', exact=True); time.sleep(3); pair('two-5-asked')
     on(2); see('Join', 40, True); tap('Join', exact=True); time.sleep(1.5); pair('two-6-sits'); time.sleep(5); pair('two-7-table'); faces('at the table')
+def hushword():
+    """A whole game of Hushword on two phones with half a minute for each guess, and again and again somebody lets the time run out: no word stands there that no hand has typed."""
+    import fourwords, games
+    on(1); games.play(A); e2e.down('Hushword', exact=True); tap('Hushword', exact=True); time.sleep(1); games.rules('30 s', 'Mixed'); e2e.down('Contact', exact=True); tap('Contact', exact=True); time.sleep(2)
+    on(2); e2e.home(A); tap('Local User', exact=True); time.sleep(2); tap('Join', exact=True); time.sleep(3)
+    on(1); pair('two-hushword-lobby'); games.start_game()
+    pair('two-hushword-open') # one picture only: the first half minute runs already
+    fourwords.hurried(1, 2, on, lambda name: pair('two-' + name)); time.sleep(3); pair('two-hushword-end')
 def _film(n, name, seconds):
     """Films phone [n] in the background; gives what waits for the end and fetches the film."""
     import subprocess

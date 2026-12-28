@@ -56,9 +56,23 @@ export interface Game {
   /** The seat that must act now, or -1 when the game is over. */
   turn(): number;
   /** Only in games where everybody plays at the same time: all seats that can act now. */
-  waiting?(): number[];
-  /** Only where people guess on common rows: what the app plays for somebody who is away takes something from the others. */
-  readonly shared?: boolean;
+  readonly waiting?: () => number[];
+  /**
+   * Only where what somebody does is their own word (Hushword): the app never makes a move for a person, however long they are silent.
+   * A turn whose time is up passes ([late]), and [still] says who has not finished yet.
+   */
+  readonly own?: boolean;
+  still?(): number[];
+  /** Only where a move does not always end the turn: the number of this turn, -1 when nobody has one. While it stays, the same time runs on. */
+  nth?(): number;
+  /** Only where words are hidden: those that this seat has been shown by now, in the order of the game. */
+  told?(seat: number): string[];
+  /** Only where words are hidden: all of them. Never for a phone. */
+  secrets?(): string[];
+  /** Only where words are hidden, for the stock of words: which were played to their end, whether each was found, and what each seat has typed. */
+  sum?(): { played: { word: string; found: boolean }[]; typed: { seat: number; word: string }[] };
+  /** Only where letters are seen while they are typed: the largest number that they have at this table. */
+  drafts?(): number;
   /** Only in games in which a move takes its time to watch: how many ms the last one needs. The next turn's time starts after it. */
   shown?(): number;
   /** A sensible legal action (raw JSON text) for computer players and timeouts, or null. [late]: for a person whose time is up. */

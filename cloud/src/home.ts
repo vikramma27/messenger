@@ -231,6 +231,7 @@ export class Home extends DurableObject<Env> implements RoomHost {
       try {
         this.store.upkeep(this.cfg.blobLifeMs, this.cfg.pairLifeMs);
         this.rooms.expire();
+        this.rooms.wordsDay(Date.now());
       } catch (e) {
         fault("upkeep", e);
       }
@@ -285,7 +286,7 @@ export class Home extends DurableObject<Env> implements RoomHost {
       throw errNoToken();
     }
     const n = this.store.numbers();
-    return json(200, { at: this.store.countedNow(), today: dateOf(n.today), now: n.now, left: n.left, days: n.days });
+    return json(200, { at: this.store.countedNow(), today: dateOf(n.today), now: n.now, left: n.left, days: n.days, words: this.rooms.wordSums(Date.now()) });
   }
 
   private numbersPage(): Response {
@@ -1263,7 +1264,7 @@ export class Home extends DurableObject<Env> implements RoomHost {
   private async createRoom(r: Req): Promise<Response> {
     const q = await readJson(r.req, 1 << 10);
     // older apps ask for "quick": a minute for a turn
-    return json(200, this.rooms.create(r.account, q.str("kind"), q.has("clock") ? q.value("clock") : q.has("quick") && q.bool("quick") ? 60 : 0, q.has("four") && q.bool("four"), q.has("alone") && q.bool("alone")));
+    return json(200, this.rooms.create(r.account, q.str("kind"), q.has("clock") ? q.value("clock") : q.has("quick") && q.bool("quick") ? 60 : 0, q.has("four") && q.bool("four"), q.has("alone") && q.bool("alone"), q.has("turns") && q.bool("turns"), q.has("letters") ? q.value("letters") : 0));
   }
 
   private getRoom(r: Req): Response {

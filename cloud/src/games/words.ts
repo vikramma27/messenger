@@ -3,41 +3,13 @@
 import { entry, getString, isBoolArray, isInt, isIntArray, parseObject, pick, rngOrDefault } from "./common.ts";
 import { ErrBadAction, ErrIllegal, ErrNotYourTurn, ErrOver, ErrUnknownWord } from "./types.ts";
 import type { Game, GameEvent, Result, RNG } from "./types.ts";
-import { ANSWERS, MORE } from "./wordlist.ts";
+import { answersOf, drawWords, isWord, marksOf, type Before } from "./wordstock.ts";
 
+export { isWord, marksOf };
 export const TRIES = 8;
 export const PAR = 6;
 const LEN = 5;
-
-const cut = (s: string): string[] => s.match(/.{5}/g)!;
-export const answers: string[] = cut(ANSWERS);
-let known: Set<string> | null = null;
-/** Whether a word may be guessed at all. */
-export function isWord(w: string): boolean {
-  known ??= new Set([...answers, ...cut(MORE)]);
-  return known.has(w);
-}
-
-/**
- * g = right letter in the right place, y = in the word but elsewhere, - = not (or no longer) in the word.
- * The greens are given first; what is left of a letter then earns yellow from left to right, further copies stay grey.
- */
-export function marksOf(guess: string, word: string): string {
-  const m = new Array<string>(LEN).fill("-");
-  const left = new Map<string, number>();
-  for (let i = 0; i < LEN; i++) {
-    if (guess[i] === word[i]) m[i] = "g";
-    else left.set(word[i]!, (left.get(word[i]!) ?? 0) + 1);
-  }
-  for (let i = 0; i < LEN; i++) {
-    const n = left.get(guess[i]!) ?? 0;
-    if (m[i] !== "g" && n > 0) {
-      m[i] = "y";
-      left.set(guess[i]!, n - 1);
-    }
-  }
-  return m.join("");
-}
+export const answers: readonly string[] = answersOf(LEN);
 
 /** A guess with its colours, or a letter that the lamp showed. Both take one of the eight rows. */
 export interface Row {
@@ -63,12 +35,12 @@ export interface WordsState {
   result?: Result;
 }
 
-export function newWords(seats: number, rng: RNG | null | undefined, twist = true): Game {
+export function newWords(seats: number, rng: RNG | null | undefined, twist = true, before?: Before): Game {
   const r = rngOrDefault(rng);
   const each = <T>(v: () => T): T[] => Array.from({ length: seats }, v);
   return new WordsGame(
     {
-      seats, twist, word: answers[pick(r, answers.length)]!, rows: each(() => []), done: each(() => false), found: each(() => false),
+      seats, twist, word: drawWords(r, [LEN], before)[0]!, rows: each(() => []), done: each(() => false), found: each(() => false),
       out: each(() => false), fit: each(() => answers.length), over: false,
     },
     r,
@@ -93,6 +65,8 @@ export function restoreWords(snapshot: string, rng: RNG | null | undefined): Gam
 
 export class WordsGame implements Game {
   readonly s: WordsState;
+  /** A guess is somebody's own: nobody's is ever made by the app. */
+  readonly own = true;
   private readonly rng: RNG;
 
   constructor(s: WordsState, rng: RNG) {
@@ -100,12 +74,13 @@ export class WordsGame implements Game {
     this.rng = rng;
   }
 
-  waiting(): number[] {
+  readonly waiting = (): number[] => this.still();
+  still(): number[] {
     return this.s.over ? [] : this.s.done.flatMap((d, i) => (d ? [] : [i]));
   }
 
   turn(): number {
-    return this.waiting()[0] ?? -1;
+    return this.still()[0] ?? -1;
   }
 
   result(): Result | null {
@@ -190,16 +165,36 @@ export class WordsGame implements Game {
     ev.push({ type: "gameOver", seat: s.result.winner, data: { ranks: ranks.slice() } });
   }
 
-  /** A computer player guesses a word that fits, but now and then remembers only the letters in place. */
-  auto(seat: number): string | null {
+  /** Somebody's time is up: nothing is written, and it begins anew. */
+  late(seat: number): GameEvent[] {
+    if (this.s.over) throw ErrOver;
+    if (this.s.done[seat] !== false) throw ErrNotYourTurn;
+    return [];
+  }
+
+  /** A computer player guesses a word that fits, but now and then remembers only the letters in place. For a person ([late]) nobody guesses. */
+  auto(seat: number, late = false): string | null {
     const s = this.s;
-    if (s.over || s.done[seat] !== false) return null;
+    if (late || s.over || s.done[seat] !== false) return null;
     const rows = s.rows[seat]!;
     const sloppy = rows.length > 0 && pick(this.rng, 3) === 0;
     const fresh = answers.filter((w) => !rows.some((r) => r.word === w));
     const good = fresh.filter((w) => (sloppy ? rows.every((r) => [...w].every((c, i) => r.marks?.[i] !== "g" || r.word![i] === c)) : fits(w, rows)));
     const from = good.length > 0 ? good : fresh;
     return JSON.stringify({ type: "guess", word: from[pick(this.rng, from.length)]! });
+  }
+
+  secrets(): string[] {
+    return [this.s.word];
+  }
+  sum(): { played: { word: string; found: boolean }[]; typed: { seat: number; word: string }[] } {
+    const s = this.s;
+    return { played: [{ word: s.word, found: s.found.includes(true) }], typed: s.rows.flatMap((rows, seat) => rows.flatMap((r) => (r.word !== undefined ? [{ seat, word: r.word }] : []))) };
+  }
+  /** The word, for a seat that has been shown it: whoever has nothing left to guess, and everybody who stayed at the end. */
+  told(seat: number): string[] {
+    const s = this.s;
+    return !s.out[seat] && (s.over || s.done[seat]) ? [s.word] : [];
   }
 
   legal(seat: number): Record<string, unknown>[] {

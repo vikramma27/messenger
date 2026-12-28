@@ -3,7 +3,7 @@ STEPS="e2e:connect keyboard:talks,pages,sheets" python run.py. Each page leaves 
 import re, struct, time
 import album, e2e, emu, games
 from album import attach, chat, press, push, tab, you
-from e2e import A, home, maybe
+from e2e import A, down, home, maybe
 from emu import adb, find, nodes, see, sh, shot, tap
 
 NEAR = 40 # dp: the frame of the field, its own distance to the edge and nothing else
@@ -83,7 +83,7 @@ def _alias(): chat(); tap('Contact', exact=True); time.sleep(1.5); press('Your n
 def _status(): home(A); tab('Status'); press('Words'); time.sleep(1.5)
 
 def _table_chat():
-    games.play(A); press('Hushword', exact=False); time.sleep(1.5); press('Contact', exact=True); time.sleep(2.5) # on the smallest phone the people lie below the edge
+    games.play(A); press('Hushword', exact=False); time.sleep(1.5); down('Contact', exact=True); press('Contact', exact=True); time.sleep(2.5) # on the smallest phone the people lie below the edge
     maybe('Open chat', 2) or (tap('More', exact=True), tap('Open chat', exact=True)); time.sleep(1.5)
 
 def talks():

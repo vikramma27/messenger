@@ -373,7 +373,7 @@ export class Store {
       for (const b of blobs) freed += int(b.size);
       if (freed) this.addBlobBytes(-freed);
       this.run("DELETE FROM blob_day WHERE owner=?", id);
-      this.run("DELETE FROM settings WHERE k=?", `sent:${id}`);
+      this.run("DELETE FROM settings WHERE k IN (?,?)", `sent:${id}`, `words:${id}`); // the second: which words of Hushword they have met
       this.tallies.delete(id);
       this.removeDevices(id);
       // Its last word stays: the app says goodbye right before this, with a life of a week and nothing in it, and a contact whose phone
