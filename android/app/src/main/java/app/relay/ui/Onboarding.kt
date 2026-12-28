@@ -277,7 +277,7 @@ fun Onboarding(graph: Graph, link: String?, onLinkTaken: () -> Unit) {
         chapter, at, invite?.who?.takeIf { it.isNotEmpty() }, name, handle, dye, drawn, drawing && chapter == Chapter.MARK, busy, slow, shown, taken, typed, file != null || cloud == "key", key, check, allowed,
         asked && !allowed[0], self?.id, cloud = attics.grant.possible, fromCloud = cloud == "key", place = attics.goal.place,
     )
-    if (chapter == Chapter.RESTORE && (cloud == "place" || cloud == "blomp")) PlacePage(attics, null, false, null, { cloud = "" }, if (cloud == "blomp") app.relay.work.Way.BLOMP else null) { cloud = ""; look() }
+    if (chapter == Chapter.RESTORE && (cloud == "place" || cloud == "blomp")) PlacePage(attics, null, false, null, { cloud = "" }, if (cloud == "blomp") app.relay.work.Way.BLOMP else null, anew = true) { cloud = ""; look() }
     else if (chapter == Chapter.RESTORE && cloud == "code") CloudBack(e.attic, attics.goal.place, { cloud = ""; attics.chooseNothing() }, { problem = null; key = ""; cloud = "key" }) { x ->
         whole { e.attic.open(attics.goal, graph.home, x); attics.settle(e) }; station = -1; chapter = Chapter.REACH
     } else OnboardingView(story, turns, sound)
@@ -286,7 +286,7 @@ fun Onboarding(graph: Graph, link: String?, onLinkTaken: () -> Unit) {
             others = null
             busy = true
             scope.launch {
-                try { e.account.eraseHere(); attics.clean(); busy = false; if (way == Chapter.MARK) begin() else problem = "The old chats are erased. Now show a new code on the other phone." }
+                try { e.account.eraseHere(); attics.clean(); attics.coming.forget(); busy = false; if (way == Chapter.MARK) begin() else problem = "The old chats are erased. Now show a new code on the other phone." }
                 catch (x: CancellationException) { throw x } catch (x: Exception) { busy = false; problem = explain(x) }
             }
         }

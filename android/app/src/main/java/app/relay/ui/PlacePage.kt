@@ -60,10 +60,10 @@ private fun known(app: String) = listOf(
 
 /**
  * Where the copy shall lie when it is not at Google: the person chooses the place and types how to get in, and it is tried before it is used.
- * [typed]: how it was until now, without the password. [google]: their Google Drive can be chosen here, too. [now]: what the place is called where a copy lies already. [onDone]: the choice stands in [Attics.next]. [first]: the place the person has chosen already.
+ * [typed]: how it was until now, without the password. [google]: their Google Drive can be chosen here, too. [now]: what the place is called where a copy lies already. [onDone]: the choice stands in [Attics.next]. [first]: the place the person has chosen already. [anew]: on a new phone, where a copy shall come back.
  */
 @Composable
-internal fun PlacePage(attics: Attics, typed: Way?, google: Boolean, now: String?, onClose: () -> Unit, first: String? = typed?.place, onDone: () -> Unit) {
+internal fun PlacePage(attics: Attics, typed: Way?, google: Boolean, now: String?, onClose: () -> Unit, first: String? = typed?.place, anew: Boolean = false, onDone: () -> Unit) {
     val c = LocalContext.current
     val scope = rememberCoroutineScope()
     var place by rememberSaveable { mutableStateOf(first) }
@@ -83,7 +83,7 @@ internal fun PlacePage(attics: Attics, typed: Way?, google: Boolean, now: String
     fun choose(p: String?) { place = p; address = ""; user = ""; if (p != null && p == typed?.place) { address = typed.address; user = typed.user }; word = ""; seen = false; good = null; wrong = null; scope.launch { scroll.scrollTo(0) } }
     val there = at?.name() ?: "a cloud"
     val back = { if (busy) Unit else if (at == null || at.place == first) onClose() else choose(null) }
-    if (place == Way.BLOMP) return BlompPage(attics, typed?.takeIf { it.place == Way.BLOMP }, { if (first == Way.BLOMP) onClose() else choose(null) }, if (first == Way.BLOMP && typed?.place == Way.BLOMP) ({ choose(null) }) else null, onDone)
+    if (place == Way.BLOMP) return BlompPage(attics, typed?.takeIf { it.place == Way.BLOMP }, { if (first == Way.BLOMP) onClose() else choose(null) }, if (first == Way.BLOMP && typed?.place == Way.BLOMP) ({ choose(null) }) else null, anew, onDone)
     BackHandler(onBack = back)
     val still = Ui.still; val focus = LocalFocusManager.current
     // The answer, and the button that goes on, stand fast at the foot; the page turns to the picture, where the thread is tied or has come loose.

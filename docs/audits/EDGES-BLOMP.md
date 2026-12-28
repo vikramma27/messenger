@@ -15,7 +15,15 @@ The way to Blomp (`work/Blomp.kt`, on `work/PieceShelf.kt`), the second place (`
 | Files of the person in the same container, also inside a folder of the same name | left alone | new | `BlompTest.whatIsNotOursIsLeftAlone` |
 | The container is not there yet | made once | new | `BlompTest.theContainerIsMadeWhereItIsMissing` |
 | Thousands of names, or a place that gives fewer at a time than asked for | read to the end | new | `BlompTest.aLongListComesInPages` |
-| The app is closed while the person confirms the letter in the browser | the address is still there, the password is not | new | `BlompPageTest.anAccountIsOpenedInTheBrowserAndThePageWaits` |
+| Somebody has no account yet | an address; the app makes the password, opens Blomp's page, waits and goes on by itself | new | `BlompNewTest.anAddressAndTheRestByItself` |
+| The app is closed while the person is on Blomp's page | the address and the password wait sealed; a line in the list and on the page says so | new | `BlompNewTest.theAppWasClosedMeanwhile` |
+| The letter is never answered | asked fifteen times at most, then only on coming back or when they say so; forgotten after seven days | new | `BlompNewTest.theLetterIsNeverAnswered` |
+| The person comes and goes many times in a minute | not asked sooner than twenty seconds after the last time | new | `BlompNewTest.neverSoonerThanTwentySeconds` |
+| Blomp locks the account for a while | the app stops until the person says "Try again" | new | `BlompNewTest.whenBlompLocksTheAppStops` |
+| Blomp is away while the app waits | tried again, not counted as a wrong password | new | `BlompNewTest.blompIsAwayForAWhile` |
+| A password of one's own that Blomp would refuse | said before the page is opened | new | `BlompNewTest.aPasswordOfOnesOwn` |
+| No browser, or no mail app | said, with what to do instead | new | `BlompNewTest.noBrowserAndNoMailApp` |
+| The person has an account after all, or wants none | the address, the password and the clipboard are cleared | new | `BlompNewTest.whoWantsNoneForgetsItAtOnce` |
 | Blomp loses everything | Google opens the chats with the same code | new | `BesideTest.whenTheFirstIsGoneTheSecondOpensWithTheSameCode` |
 | The chats came back from Google, and Blomp is still there | connected again it goes on, the photos come back | new | `BesideTest.fromTheSecondBackToTheFirst` |
 | One of the two places is full, shut or gone | the other one goes on; the page says which is behind | new | `BesideTest.troubleAtOneNeverStopsTheOther` |

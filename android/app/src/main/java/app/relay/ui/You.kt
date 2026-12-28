@@ -55,8 +55,8 @@ import app.relay.core.FileRow
 import app.relay.core.Mark
 
 /** Copies text. Anything private is marked so that Android does not show or sync it. */
-fun copy(c: Context, text: String, private: Boolean = false) {
-    val clip = ClipData.newPlainText("text", text)
+fun copy(c: Context, text: String, private: Boolean = false, name: String = "text") {
+    val clip = ClipData.newPlainText(name, text)
     if (private && Build.VERSION.SDK_INT >= 24) clip.description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
     c.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
 }

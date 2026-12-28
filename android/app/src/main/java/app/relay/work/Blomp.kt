@@ -223,6 +223,9 @@ class Blomp(
         /** Where the person opens an account, and where they sign in. */
         const val NEW = "https://dashboard.blomp.com/register"
         const val OWN = "https://dashboard.blomp.com/"
+        /** Where Blomp sends its letter once more, and where it makes a new password. */
+        const val LETTER = "https://dashboard.blomp.com/resend_verify"
+        const val FORGOT = "https://dashboard.blomp.com/password/reset"
         /** What [ShelfTrouble.detail] says when [ShelfTrouble.Why.ASK] has a reason of its own: too many wrong passwords; no account any more; the password has to be changed; the storage does not open. */
         const val LOCKED = "locked"; const val CLOSED = "closed"; const val OLD = "expired"; const val SHUT = "shut"
         private const val TENANT = "storage"

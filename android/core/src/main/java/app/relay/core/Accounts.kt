@@ -390,7 +390,7 @@ class Accounts internal constructor(private val e: Engine) {
             val m = old.copy(device = s.deviceId, handle = s.handle)
             // The choices of the person come along; what belongs to the old phone does not: its permissions and its folder for backups.
             val kept = e.tx { kv(Engine.SETTINGS) }?.let { json.decodeFromString(Settings.serializer(), it.decodeToString()) } ?: Settings()
-            e.save { kept.copy(introDone = false, backupFolder = "", backupLast = 0, backupError = "", backupNoted = false, attic = false, atticLast = 0, atticError = "", atticPlace = "", atticBeside = false, atticBesideAsked = false, atticBesideLast = 0, atticBesideError = "", atticBefore = if (kept.attic) kept.atticPlace else kept.atticBefore, atticSeen = 0, atticNudged = 0, clearAfter = 0, missedLocked = false,
+            e.save { kept.copy(introDone = false, backupFolder = "", backupLast = 0, backupError = "", backupNoted = false, attic = false, atticLast = 0, atticError = "", atticPlace = "", atticBeside = false, atticBesideAsked = false, atticBesideLast = 0, atticBesideError = "", atticBefore = if (kept.attic) kept.atticPlace else kept.atticBefore, atticSeen = 0, atticNudged = 0, atticComing = 0, clearAfter = 0, missedLocked = false,
                 messageTone = tone(kept.messageTone, had), groupTone = tone(kept.groupTone, had), ringTone = tone(kept.ringTone, had)) }
             // From here on this phone belongs to the account. The chats follow; if the connection breaks or the app is closed now,
             // they come with the next connection (see [handOver]), while the service still keeps the copy.

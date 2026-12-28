@@ -180,6 +180,7 @@ open class Graph(val app: Application) {
             lock.begin(e)
             attics.place = { e.settings.value.atticPlace }
             if (e.settings.value.atticPlace.isEmpty()) attics.clean()
+            if (attics.coming.now == null && e.settings.value.atticComing != 0L) e.save { it.copy(atticComing = 0) } // it has waited too long
             e.attic.shelf = { attics.shelf }
             state.value = State.Open(e)
             launch(Dispatchers.Main) { run(e) }

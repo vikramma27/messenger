@@ -4,6 +4,7 @@ import android.content.Intent
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -67,12 +68,13 @@ class BlompPageTest {
     private fun photo(n: Int) = rule.work { e.chats.send(e.me.value!!.id, "", listOf(e.media.prepare(FileKind.IMAGE, "image/jpeg") { it.write(ByteArray(40_000) { i -> (i * n).toByte() }) })) }
     private fun there(start: String) = far.ours().count { it.substringAfter('/').startsWith(start) }
     private fun still() = rule.holds("the copy is there") { e.settings.value.atticLast > 0 && e.attic.now.value == null }
-    private fun signIn(password: String = far.opens) { rule.write("E-mail address", far.mail); rule.write("Password", password); rule.tap("Connect") }
+    private fun have() = rule.tap("I have an account")
+    private fun signIn(password: String = far.opens) { if (rule.onAllNodes(hasText("I have an account")).fetchSemanticsNodes().isNotEmpty()) have(); rule.write("E-mail address", far.mail); rule.write("Password", password); rule.tap("Connect") }
     private fun connect() { page(); rule.tap("Connect Blomp"); signIn(); type(); type(); still() }
     private fun set(change: (Settings) -> Settings) { rule.work { e.save(change) }; rule.waitForIdle() }
 
     @Test fun anAddressAPasswordAndTheCode() {
-        enter(); note("Lamp oil"); photo(3); page(); rule.see("40 GB free"); rule.gone("Connect Google Drive"); rule.shot("blomp-off"); rule.tap("Connect Blomp"); rule.see("goes to Blomp only"); rule.shot("blomp-sign-in"); far.quota = 40_000_000_000
+        enter(); note("Lamp oil"); photo(3); page(); rule.see("40 GB free"); rule.gone("Connect Google Drive"); rule.shot("blomp-off"); rule.tap("Connect Blomp"); have(); rule.see("goes to Blomp only"); rule.shot("blomp-sign-in"); far.quota = 40_000_000_000
         signIn(); rule.see("Choose a code of six digits"); rule.gone("Test it"); type(); type(); still(); rule.see("In your Blomp since"); rule.see("The chats, and 1 photo or file"); rule.see(far.mail); rule.see("free there. Tap to type the password again"); rule.shot("blomp-on")
         assertEquals(listOf(1, 1, 1), listOf("key", "chats-", "f-").map(::there)); rule.gone("Keep the chats in Google Drive, too"); assertEquals("nothing to Google", 0, drive.names("").size)
         assertTrue(e.settings.value.atticSeen > 0); assertEquals("Blomp", e.settings.value.atticPlace)
@@ -84,16 +86,8 @@ class BlompPageTest {
     }
 
     @Test fun aPasswordManagerKnowsTheFields() {
-        enter(); page(); rule.tap("Connect Blomp"); val fields = rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().map { it.config.getOrNull(SemanticsProperties.ContentType) }
+        enter(); page(); rule.tap("Connect Blomp"); have(); val fields = rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().map { it.config.getOrNull(SemanticsProperties.ContentType) }
         assertEquals(2, fields.size); assertTrue("$fields", fields.all { it != null }); assertTrue(fields[0] != fields[1])
-    }
-
-    @Test fun anAccountIsOpenedInTheBrowserAndThePageWaits() {
-        enter(); page(); rule.tap("Connect Blomp"); rule.write("E-mail address", far.mail); rule.write("Password", "typed too early"); shadowOf(bench).clearNextStartedActivities(); rule.tap("Create a free account")
-        val went = generateSequence { shadowOf(bench).nextStartedActivity }.first { it.action == Intent.ACTION_VIEW }; assertEquals("https://dashboard.blomp.com/register", went.dataString)
-        rule.see("First open the link in the letter from Blomp"); rule.shot("blomp-waits")
-        rule.runOnUiThread { rule.activity.recreate() }; rule.waitForIdle(); rule.see("First open the link in the letter from Blomp"); rule.see(far.mail); rule.gone("typed too early"); assertNull(graph.attics.typed)
-        signIn(); rule.see("Choose a code of six digits")
     }
 
     @Test fun eachTroubleHasItsOwnWords() {
@@ -130,7 +124,7 @@ class BlompPageTest {
         old.run { assertTrue(attic && atticPlace.isEmpty() && !atticBeside && !atticOffered && atticBefore.isEmpty()); assertTrue(moreRoom(this)); assertFalse(moreRoom(copy(atticOffered = true))); assertFalse(Backups.closes(this, now)) }
         google.possible = true; enter(); note("Lamp oil"); photo(3); page(); rule.tap("Connect Google Drive"); type(); type(); still(); rule.gone("More room for your copy"); set { it.copy(atticOffered = false) }
         rule.see("More room for your copy"); rule.shot("blomp-offer"); val before = drive.names("").toSet(); rule.tap("No, thank you"); rule.gone("More room for your copy"); page(); rule.gone("More room for your copy"); assertEquals(before, drive.names("").toSet()); assertEquals("", e.settings.value.atticPlace)
-        set { it.copy(atticOffered = false) }; rule.runOnUiThread { nav.home() }; rule.see("Blomp gives 40 GB for nothing."); rule.shot("blomp-offer-list"); page(); rule.tap("Move to Blomp"); signIn(); type("730264"); type("730264")
+        set { it.copy(atticOffered = false) }; rule.runOnUiThread { nav.home() }; rule.see("Blomp gives 40 GB free."); rule.shot("blomp-offer-list"); page(); rule.tap("Move to Blomp"); signIn(); type("730264"); type("730264")
         rule.holds("all of it is there") { there("f-") == 1 && e.settings.value.run { attic && atticPlace == "Blomp" } && e.attic.now.value == null }; rule.holds("and the chats at Google, too") { e.settings.value.run { atticBeside && atticBesideLast > 0 } }
         assertEquals("what lay there is not deleted", 1, drive.names("f-").size); assertEquals(1, drive.names("key").size)
     }
@@ -153,7 +147,7 @@ class BlompPageTest {
     }
 
     @Test fun aNewPhoneFindsItAtBlomp() {
-        val id = old(); google.possible = true; rule.tap("Restore from a backup"); rule.see("From my Google Drive"); rule.see("either of them will do"); rule.shot("blomp-start"); rule.tap("From Blomp"); rule.shot("blomp-start-sign-in"); signIn(); rule.see("You chose it when you connected your Blomp."); type()
+        val id = old(); google.possible = true; rule.tap("Restore from a backup"); rule.see("From my Google Drive"); rule.see("either of them will do"); rule.shot("blomp-start"); rule.tap("From Blomp"); rule.see("Is your copy at Blomp?"); rule.shot("blomp-start-ask"); have(); rule.shot("blomp-start-sign-in"); signIn(); rule.see("You chose it when you connected your Blomp."); type()
         rule.holds("the account is here") { e.me.value?.id == id }; rule.see("Notifications"); assertTrue(rule.work { e.dao.latest(id, 10).any { it.message.body == "Lamp oil" } }); rule.holds("it goes on there") { e.settings.value.run { attic && atticPlace == "Blomp" && atticBefore.isEmpty() && atticSeen > 0 } && graph.attics.typed != null }
     }
 
@@ -166,7 +160,7 @@ class BlompPageTest {
     private fun looks(name: String, dark: Boolean = false, scale: Float = 1f) {
         google.possible = true; google.says = Grant.Answer.No; enter(); note("Lamp oil"); set { it.copy(textScale = scale, theme = if (dark) app.relay.core.Theme.DARK else app.relay.core.Theme.LIGHT) }
         fun look(what: String) { rule.shot("blomp-$name-$what"); assertEquals("$name $what", emptyList<String>(), rule.stumbles()); assertEquals("$name $what", emptyList<String>(), rule.crooked()) }
-        page(); rule.see("Connect Blomp"); look("off"); rule.tap("Connect Blomp"); look("sign-in"); signIn("not this one"); rule.see("Blomp does not take this address"); rule.holds("the button is in sight") { rule.onNodeWithText("Connect").isDisplayed() }; look("wrong")
+        page(); rule.see("Connect Blomp"); look("off"); rule.tap("Connect Blomp"); rule.see("I am new to Blomp"); look("ask"); have(); look("sign-in"); signIn("not this one"); rule.see("Blomp does not take this address"); rule.holds("the button is in sight") { rule.onNodeWithText("Connect").isDisplayed() }; look("wrong")
         rule.write("Password", far.opens); rule.tap("Connect"); type(); type(); still(); rule.see("Keep the chats in Google Drive, too?"); look("both-ask"); google.says = Grant.Answer.Pass("pass"); rule.tap("Keep them there, too"); rule.holds("both") { e.settings.value.atticBesideLast > 0 }; look("on")
         set { it.copy(atticSeen = now - 305 * Engine.DAY) }; page(); rule.see("Sign in at Blomp once"); look("year")
     }

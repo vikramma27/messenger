@@ -24,6 +24,7 @@ import app.relay.core.ShelfTrouble
 import app.relay.core.Space
 import app.relay.graph
 import app.relay.ui.cloudName
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import java.io.File
 import java.io.IOException
@@ -67,6 +68,8 @@ class Attics(
     private val dav: (Way, File) -> Dav = { w, seen -> Dav(seen, w.address, w.user, w.word, app.getString(R.string.app_name), w.place) },
 ) {
     private val ways = Ways(File(app.noBackupFilesDir, "cloud.way"), secrets)
+    /** The account at Blomp that is being opened. */
+    val coming = Comings(File(app.noBackupFilesDir, "blomp.new"), secrets)
     private val google: Shelf by lazy { to(::pass) }
     /** Which place it is, by the settings of the engine that is open. */
     @Volatile var place: () -> String = { "" }
@@ -111,9 +114,34 @@ class Attics(
         if (n.way != null) ways.keep(n.way) else ways.forget()
         tidy(n.way)
         next = null
-        if (n.way?.place == Way.BLOMP) seen(e)
+        if (n.way?.place == Way.BLOMP) { coming.forget(); e.save { it.copy(atticComing = 0) }; seen(e) }
         else e.save { it.copy(atticBeside = false, atticBesideAsked = false, atticBesideLast = 0, atticBesideError = "") } // only beside Blomp are the chats kept twice
     }
+
+    /** The person goes to Blomp's page now, to open an account with this address and this password. */
+    suspend fun begin(mail: String, word: String) { coming.begin(mail, word); app.graph.ready().save { it.copy(atticComing = System.currentTimeMillis(), atticComingSeen = false) } }
+
+    /** The person has an account already, or wants none. */
+    suspend fun forgetComing() { coming.forget(); app.graph.ready().save { it.copy(atticComing = 0) } }
+
+    /** How long a second is; in the tests a short one. */
+    internal var tick = 1_000L
+
+    /**
+     * Whether Blomp lets the new account in by now. It goes on when the page is left in the middle, so that nothing half done stays there. Before the letter is
+     * answered Blomp says no in one way or another, and only "locked" and a lost connection are something else.
+     */
+    suspend fun knock(): Knock = app.graph.scope.async {
+        val c = coming.now ?: return@async Knock.WAIT
+        coming.asked()
+        try { trial(c.way); Knock.OPEN } catch (x: ShelfTrouble) {
+            if (x.why != ShelfTrouble.Why.ASK) return@async Knock.LOST
+            val locked = x.detail == Blomp.LOCKED; coming.no(locked); if (locked) Knock.LOCKED else Knock.WAIT
+        } catch (_: IOException) { Knock.LOST }
+    }.await()
+
+    /** The password of the place, for the person to see: they need it on a computer, or on a new phone. */
+    fun word(): Way? = ways.now
 
     /** The person has signed in at Blomp, or says so: the next reminder comes in ten months. */
     suspend fun seen(e: Engine) = e.save { it.copy(atticSeen = System.currentTimeMillis(), atticNudged = 0) }
