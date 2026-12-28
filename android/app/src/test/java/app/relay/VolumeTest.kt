@@ -274,6 +274,8 @@ class VolumeTest {
         audio.ringerMode = AudioManager.RINGER_MODE_SILENT; app.sendBroadcast(Intent(AudioManager.RINGER_MODE_CHANGED_ACTION)); rule.see("Your phone is on silent.")
         audio.ringerMode = AudioManager.RINGER_MODE_NORMAL; app.sendBroadcast(Intent(AudioManager.RINGER_MODE_CHANGED_ACTION)); rule.holds("gone again") { "on silent" !in rule.words() }
     }
+    /** Below Android 13 the page listens to the phone in another way. */
+    @Config(sdk = [28]) @Test fun theWordAboutAnOlderPhone() = theWordAboutThePhone()
 
     /** A voice is heard on the page of the sounds as it will be with a message: with its volume and its control. It played like music before, at the media volume. */
     @Test fun aSoundIsTriedAsItWillBe() {

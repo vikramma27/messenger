@@ -30,7 +30,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import app.relay.R
 import app.relay.core.Settings
 import app.relay.graph
@@ -57,8 +56,9 @@ internal fun rememberPhone(): Int {
     DisposableEffect(c) {
         val r = object : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { n++ } }
         val what = IntentFilter().apply { listOf(AudioManager.RINGER_MODE_CHANGED_ACTION, "android.media.VOLUME_CHANGED_ACTION", NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED).forEach(::addAction) }
-        ContextCompat.registerReceiver(c, r, what, ContextCompat.RECEIVER_NOT_EXPORTED)
-        onDispose { c.unregisterReceiver(r) }
+        // Only Android itself sends these.
+        if (Build.VERSION.SDK_INT >= 33) c.registerReceiver(r, what, Context.RECEIVER_NOT_EXPORTED) else c.registerReceiver(r, what)
+        onDispose { runCatching { c.unregisterReceiver(r) } }
     }
     val (_, seen) = rememberAccess()
     return remember(seen, n) { ++TICK }
