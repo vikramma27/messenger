@@ -123,6 +123,8 @@ class PlaceService : Service() {
 
         fun allowed(c: Context) = listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION).any { ContextCompat.checkSelfPermission(c, it) == PackageManager.PERMISSION_GRANTED }
 
+        fun exact(c: Context) = ContextCompat.checkSelfPermission(c, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
         /** False when Android does not let the sharing start; then it has ended for both sides already. */
         suspend fun start(c: Context, guid: String, until: Long): Boolean {
             shares.value += guid to until
@@ -160,12 +162,16 @@ class PlaceService : Service() {
 
         private fun providers(m: LocationManager, all: Boolean = false) = (if (all) m.allProviders else m.getProviders(true)).filter { it != LocationManager.PASSIVE_PROVIDER }.let { x -> if ("fused" in x) listOf("fused") else x }
 
-        /** Where Android last saw the phone, if that was just now and exact enough. Nothing is searched for, so it costs no battery. */
+        /**
+         * Where Android last saw the phone, if that was just now. Nothing is searched for, so it costs no battery. With the rough position, which is all
+         * the suggested words ask for, Android gives an area of about two kilometres; where the exact one is allowed already, that is used.
+         */
         @SuppressLint("MissingPermission")
         fun last(c: Context): Location? {
-            if (ContextCompat.checkSelfPermission(c, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) return null
+            if (!allowed(c)) return null
+            val most = if (exact(c)) 200f else 4_000f
             val m = c.getSystemService(LocationManager::class.java)
-            return m.allProviders.mapNotNull { runCatching { m.getLastKnownLocation(it) }.getOrNull() }.filter { System.currentTimeMillis() - it.time < 15 * 60_000 && it.accuracy <= 200f }.maxByOrNull { it.time }
+            return m.allProviders.mapNotNull { runCatching { m.getLastKnownLocation(it) }.getOrNull() }.filter { System.currentTimeMillis() - it.time < 15 * 60_000 && it.accuracy <= most }.maxByOrNull { it.time }
         }
 
         /** Where the phone is now, or null when it cannot tell within 20 seconds. */

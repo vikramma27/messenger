@@ -328,13 +328,48 @@ class RepliesTest {
     /** Without a yes the place is not even asked for; with it a place has a number and a point, and nothing else. */
     @Test fun placesOnlyAfterAYes() = bench { a ->
         person("host", "Host"); daily("host", "lunch ku poren da"); daily("host", "Any updates?", hour = 9); clock(13); var looked = 0; a.spot = { looked++; place(13.0) }
-        val o = a.offers("host"); assertTrue("asked once, for there is something to gain", o.askPlace); assertEquals(0, looked); assertTrue(e.tx { spots() }.isEmpty())
-        a.placeAsked(); assertFalse(a.offers("host").askPlace); assertEquals(0, looked)
+        a.offers("host"); assertEquals(0, looked); assertTrue(e.tx { spots() }.isEmpty())
         a.places(true); e.tx { add(Message(guid = "own", chat = "host", sender = "", mine = true, at = e.now(), body = "lunch ku poren da")) }; a.offers("host")
         assertEquals(1, looked); assertEquals(1, e.tx { spots() }.size); assertEquals(1, e.tx { traces("host", listOf(TraceKind.WROTE)) }.size)
         a.spot = { place(13.0008) }; a.offers("host"); assertEquals("ninety metres away is the same place", 1, e.tx { spots() }.size)
         a.spot = { place(13.02) }; a.offers("host"); assertEquals(2, e.tx { spots() }.size)
         a.places(false); assertTrue(e.tx { spots() }.isEmpty() && traces("host", listOf(TraceKind.WROTE)).isEmpty())
+    }
+
+    /** The offer: not in the first half hour, once a day whatever is offered, again after three weeks with another example, and then never. */
+    @Test fun placesAreOfferedTwiceAndNeverAgain() = bench { a ->
+        person("host", "Host"); person("contact", "Contact"); daily("host", "reached office da"); daily("host", "vandhuten", 1..8, hour = 19); clock(14)
+        assertEquals("the first minutes are left alone", null, a.offers("host").place)
+        moved += 3_600_000; assertEquals("nothing to show for it here", null, a.offers("contact").place)
+        a.keeper.asked("something else"); assertEquals("another offer today", null, a.offers("host").place)
+        moved += 86_400_000; val o = a.offers("host").place!!; assertTrue(o.arriving); assertTrue(o.example in listOf("reached office da", "vandhuten"))
+        a.placeAsked(o.example); assertEquals(null, a.offers("host").place); moved += 20 * 86_400_000L; assertEquals("after twenty days", null, a.offers("host").place)
+        moved += 86_400_000L + 3_600_000; val again = a.offers("host").place!!; assertTrue("a new example", again.example != o.example)
+        a.placeAsked(again.example); moved += 30 * 86_400_000L; assertEquals("never again", null, a.offers("host").place)
+    }
+
+    @Test fun afterAnAnswerPlacesAreNotOffered() = bench { a ->
+        person("host", "Host"); daily("host", "reached office da"); clock(14); a.offers("host"); moved += 3_600_000
+        assertTrue(a.offers("host").place != null); a.places(false); assertEquals(null, a.offers("host").place); moved += 22 * 86_400_000L; assertEquals(null, a.offers("host").place); assertFalse(a.keeper.mayAsk(Assistant.PLACE_OFFER))
+    }
+
+    /** Without a sentence about coming and going it is offered from the second week on, with what there is. */
+    @Test fun atTheLatestInTheSecondWeek() = bench { a ->
+        person("host", "Host"); daily("host", "lunch ku poren da"); clock(15); a.offers("host"); moved += 2 * 86_400_000L; assertEquals(null, a.offers("host").place)
+        moved += 7 * 86_400_000L; assertEquals("lunch ku poren da", a.offers("host").place!!.example); assertFalse(a.offers("host").place!!.arriving)
+    }
+
+    /** Where the words come from is said with the first habit, and once more when a place helped. */
+    @Test fun theLearningIntroducesItselfOnce() = bench { a ->
+        person("host", "Host"); daily("host", "lunch ku poren da"); clock(13)
+        assertEquals(Assistant.Hint.TIME, a.offers("host").hint); assertEquals(null, a.offers("host").hint)
+    }
+
+    /** With the rough position a place is a part of the town. */
+    @Test fun theRoughPositionTellsPartsOfATownApart() = bench { a ->
+        person("host", "Host"); a.places(true); fun rough(lat: Double) = place(lat).apply { accuracy = 2_000f }
+        a.spot = { rough(13.0) }; a.offers("host"); a.spot = { rough(13.009) }; a.offers("host"); assertEquals("a kilometre away", 1, e.tx { spots() }.size)
+        a.spot = { rough(13.08) }; a.offers("host"); assertEquals("nine kilometres away", 2, e.tx { spots() }.size); assertTrue(e.tx { spots() }.all { it.wide })
     }
 
     /** A message, a chat and a person take with them what was noted of them; the table never holds a word. */

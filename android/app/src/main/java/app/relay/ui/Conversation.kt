@@ -5,21 +5,10 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.platform.LocalDensity
 import android.net.Uri
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -97,9 +86,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.PagingConfig
@@ -438,7 +424,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
         val aside = seeking && asking && WindowInsets.isImeVisible
         Column(pad.layout { m, k -> val p = m.measure(k); layout(p.width, if (aside) 0 else p.height) { if (!aside) p.place(0, 0) } }) {
             if (writable(x) && (admin || !Everyone.quiet(x.chat.everyone))) {
-                if (!embedded && s.aiReplies) Offers(chat, newest?.message, w)
+                if (!embedded && s.aiReplies) Suggested(chat, newest?.message, w)
                 Composer(chat, w, members.map { it.contact }.filter { it.id != me }, ::name, embedded, { all, docs -> files = all; asDocs = docs }, { f -> val r = w.reply; w.reply = null; try { a.chats.send(chat, "", listOf(f), r) } catch (x: Exception) { if (w.reply == null) w.reply = r; throw x } }, onCamera = { camera = true }, hint = if (x.chat.kind == ChatKind.SELF) "Note" else "Message") { if (s.sounds) Sounds.sent(context) }
             } else Closed(x)
         }
@@ -569,101 +555,6 @@ private fun Closed(x: ChatItem) {
             p != null -> { Say("You are not connected with ${p.shown}.", Type.bodySmall, color = Ui.c.text2); Button("Ask to connect", small = true) { a.run { chats.ask(p.id, p.name, p.handle) } } }
         }
     }
-}
-
-/**
- * Up to three sentences in this person's own words, hung on the thread like tags: they are not woven in yet, so the thread through them is the dashed
- * one of what is to come. A touch puts the words into the field, a long one says "not this one". The row makes its own room above the field, so that it
- * never lies over a message, and it stays open while the next message is thought about: the page moves once and not at every message.
- */
-@Composable
-private fun Offers(chat: String, newest: Message?, w: Writing) {
-    val a = LocalActs.current; val brain = a.graph.assistant
-    var all by remember { mutableStateOf(emptyList<String>()) }
-    var of by remember { mutableStateOf<String?>(null) } // the message at the end of the chat when they were thought of
-    var some by remember { mutableStateOf(false) }
-    var card by remember { mutableStateOf(false) }
-    var no by remember { mutableStateOf<String?>(null) }
-    var turn by remember { mutableIntStateOf(0) }
-    val life = LocalLifecycleOwner.current
-    val end = newest?.guid.orEmpty()
-    LaunchedEffect(chat, end, newest?.edited, newest?.deleted, turn) {
-        life.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            while (true) { // the time of the day goes on, and so does this person
-                val now = runCatching { brain.offers(chat) }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it; null }
-                if (now != null && now.texts.isNotEmpty()) all = now.texts
-                some = now != null && now.texts.isNotEmpty(); of = end
-                if (now?.askPlace == true) card = true
-                delay(4 * 60_000L)
-            }
-        }
-    }
-    val free = w.text.text.isEmpty() && w.edit == null && (w.reply == null || w.reply?.guid == end)
-    // The field is empty for a moment after sending, before the message stands in the chat: the row does not come back for that.
-    var quiet by remember { mutableStateOf(free) }
-    LaunchedEffect(free) { if (free) delay(500); quiet = free }
-    val on = free && quiet && some
-    val still = Ui.still
-    val at = rememberScrollState()
-    LaunchedEffect(all) { at.scrollTo(0) }
-    AnimatedVisibility(on, enter = if (still) EnterTransition.None else expandVertically(Motion.soft()) + fadeIn(), exit = if (still) ExitTransition.None else shrinkVertically(tween(140)) + fadeOut(tween(100))) {
-        if (card) PlaceCard { card = false; turn++ } else Column(Modifier.fillMaxWidth()) {
-            Say("Suggested on this phone", Type.caption, Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp), Ui.c.text3)
-            val dye = Ui.dye.solid
-            Row(Modifier.fillMaxWidth().drawBehind { thread(Offset(0f, size.height / 2), Offset(size.width, size.height / 2), dye, 2.dp.toPx(), effect = future()) }.horizontalScroll(at).padding(horizontal = 14.dp), Arrangement.spacedBy(14.dp)) {
-                all.forEach { t -> Tag(t, on && of == end, { no = t }) { brain.took(chat, t); w.set(t); w.focus.requestFocus() } }
-            }
-        }
-    }
-    no?.let { t -> Ask("Not this one?", "“$t” is not suggested in this chat again.", "Do not suggest it", danger = false, onNo = { no = null }) { no = null; a.run { brain.refuse(chat, t) }; all = all - t; if (all.isEmpty()) some = false; turn++ } }
-}
-
-/** Asked once, where the row stands, and only when there are habits a place could help. Without a yes nothing about places is looked at. */
-@Composable
-private fun PlaceCard(onDone: () -> Unit) {
-    val a = LocalActs.current; val brain = a.graph.assistant
-    val ask = rememberPlaceYes(onDone)
-    LaunchedEffect(Unit) { brain.placeAsked() }
-    Column(Modifier.padding(horizontal = 14.dp, vertical = 6.dp).fillMaxWidth().clip(Shape.l).background(Ui.c.surface).border(1.2.dp, Ui.c.line, Shape.l).padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp)) {
-        Say("Should your place count too?", Type.label, Modifier.padding(end = 8.dp))
-        Say("Then what you write on arriving is suggested when you arrive. This phone keeps places without names, looks only while the app is open, and tells nobody.", Type.bodySmall, Modifier.padding(top = 2.dp, end = 8.dp), Ui.c.text2)
-        FlowRow(Modifier.align(Alignment.End), Arrangement.spacedBy(4.dp)) {
-            Button("No", kind = Btn.TEXT, small = true) { a.run { brain.places(false) }; onDone() }
-            Button("Use my place", kind = Btn.PRIMARY, small = true, onClick = ask)
-        }
-    }
-}
-
-/** Says yes to places: asks Android first where that is needed. */
-@Composable
-internal fun rememberPlaceYes(onDone: () -> Unit = {}): () -> Unit {
-    val a = LocalActs.current; val c = LocalContext.current; val brain = a.graph.assistant
-    val fine = android.Manifest.permission.ACCESS_FINE_LOCATION
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
-        val yes = r[fine] == true; a.run { brain.places(yes) }
-        if (!yes) a.say("Without the exact location from Android, only the time and the order of things count.")
-        onDone()
-    }
-    return { if (androidx.core.content.ContextCompat.checkSelfPermission(c, fine) == android.content.pm.PackageManager.PERMISSION_GRANTED) { a.run { brain.places(true) }; onDone() } else ask.launch(arrayOf(fine, android.Manifest.permission.ACCESS_COARSE_LOCATION)) }
-}
-
-/** One sentence on a tag. [ready]: false while something newer is thought about, for these words belong to what was before. */
-@Composable
-private fun Tag(text: String, ready: Boolean, onNo: () -> Unit, onPick: () -> Unit) {
-    val c = Ui.c; val dye = Ui.dye.solid
-    Box(Modifier.heightIn(min = 48.dp).combinedClickable(enabled = ready, onClickLabel = "Put into the text field", role = Role.Button, onLongClickLabel = "Not this one", onLongClick = onNo, onClick = onPick), Alignment.Center) {
-        Text(text, Modifier.drawBehind { label(c.surface, c.line, dye) }.padding(start = 26.dp, end = 14.dp, top = 8.dp, bottom = 8.dp), color = c.text, style = Type.label.forText(text), maxLines = 1, softWrap = false)
-    }
-}
-
-/** A tag with its left end cut like a label's, and the hole the thread goes through. */
-private fun DrawScope.label(paper: Color, edge: Color, dye: Color) {
-    val cut = 9.dp.toPx(); val r = 7.dp.toPx(); val w = size.width; val h = size.height
-    val tag = Path().apply { moveTo(cut, 0f); lineTo(w - r, 0f); quadraticTo(w, 0f, w, r); lineTo(w, h - r); quadraticTo(w, h, w - r, h); lineTo(cut, h); lineTo(0f, h / 2 + cut * 0.7f); lineTo(0f, h / 2 - cut * 0.7f); close() }
-    drawPath(tag, paper); drawPath(tag, edge, style = Stroke(1.2.dp.toPx()))
-    val o = Offset(14.dp.toPx(), h / 2)
-    thread(Offset(-2.dp.toPx(), h / 2), o, dye, 2.dp.toPx())
-    drawCircle(edge, 4.dp.toPx(), o, style = Stroke(1.5.dp.toPx())); drawCircle(dye, 1.8.dp.toPx(), o)
 }
 
 // ---- what can be done with messages

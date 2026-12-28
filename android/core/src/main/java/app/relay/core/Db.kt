@@ -247,9 +247,9 @@ object TraceKind { const val ZONE = 0; const val WROTE = 1; const val SHOWN = 2;
 @Entity(indices = [Index("chat", "kind"), Index("message"), Index("kind", "at")])
 data class Trace(@PrimaryKey(autoGenerate = true) val id: Long = 0, val kind: Int, val at: Long, val chat: String = "", val message: String = "", val what: String = "", val place: Int = 0, val fresh: Boolean = false)
 
-/** A place without a name in which something was written. [since]: when this person last came there, [seen]: when they were last there. No list of visits is kept. */
+/** A place without a name in which something was written. [wide]: known only roughly, as a part of the town. [since]: when this person last came there, [seen]: when they were last there. No list of visits is kept. */
 @Entity
-data class Spot(@PrimaryKey(autoGenerate = true) val id: Int = 0, val lat: Double, val lon: Double, val since: Long, val seen: Long)
+data class Spot(@PrimaryKey(autoGenerate = true) val id: Int = 0, val lat: Double, val lon: Double, val since: Long, val seen: Long, val wide: Boolean = false)
 
 /** A message as the suggested replies read it. [body] is empty when nothing may be learned from it; [reply] is only the beginning, where the answered message stands. */
 class SpokenRow(val id: Long, val guid: String, val sender: String, val mine: Boolean, val at: Long, val body: String, val reply: String)

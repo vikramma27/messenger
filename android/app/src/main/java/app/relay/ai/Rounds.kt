@@ -26,7 +26,8 @@ class Rounds(private val habits: Habits) {
 
     /** A sentence and when it is usually written. [minute] of the day, or -1 when at any time. [days]: on how many days it was written. */
     class Known(val text: String, val key: String, val minute: Int, val days: Int)
-    class Offer(val text: String, val key: String, internal val meaning: Set<String>, val sure: Double)
+    /** [placed]: without the place it would not stand there. */
+    class Offer(val text: String, val key: String, internal val meaning: Set<String>, val sure: Double, val placed: Boolean = false)
 
     /** [wall]: minutes since 1970 on the clock of the place where it was written. */
     private class Told(val guid: String, val at: Long, val wall: Long, val text: String, val said: Said, val answer: Boolean)
@@ -141,6 +142,7 @@ class Rounds(private val habits: Habits) {
             }
 
             // The place, where it is known.
+            val alone = rate >= SURE && fits >= 0.3
             val here = x.here; val at = s.all.mapNotNull { x.where[it.guid] }.takeLast(15)
             if (here != null && at.size >= DAYS) {
                 val same = at.count { it.place == here.place }.toDouble() / at.size; val came = at.count { it.fresh }.toDouble() / at.size
@@ -155,7 +157,7 @@ class Rounds(private val habits: Habits) {
             }
             val passed = x.passed[key] ?: 0
             rate *= 0.93.pow(minOf(passed, 10))
-            if (rate >= SURE && fits >= 0.3) offers += Offer(words(s.all, x), key, s.theme.meaning, rate * (0.5 + 0.5 * fits))
+            if (rate >= SURE && fits >= 0.3) offers += Offer(words(s.all, x), key, s.theme.meaning, rate * (0.5 + 0.5 * fits), !alone)
         }
         val picks = ArrayList<Offer>()
         for (o in offers.sortedByDescending { it.sure }) if (picks.size < 3 && picks.none { same(it.meaning, o.meaning) }) picks += o
@@ -167,6 +169,20 @@ class Rounds(private val habits: Habits) {
         val m = LinkedHashMap<String, Double>()
         all.sortedByDescending { it.at }.forEachIndexed { i, t -> m.merge(t.text, 0.75.pow(i) * (if (t.guid in x.bettered) 4 else 1), Double::plus) }
         return m.maxByOrNull { it.value }!!.key
+    }
+
+    /**
+     * The sentence with which to show what knowing the place would be good for: something of at least three days that says this person arrived or
+     * set out, or that follows another sentence of theirs. The second value: whether it speaks of arriving. Null while there is none.
+     */
+    fun example(x: Moment, but: String? = null): Pair<String, Boolean>? {
+        val now = wall(x.now); val all = themes(told(x))
+        val some = all.flatMap { t -> slots(t, now).filter { it.last.size >= DAYS && it.all.count { e -> e.answer } * 2 <= it.all.size } }.filter { habits.mark(x.chat, it.theme.meaning) !in x.refused }.sortedByDescending { it.last.size }
+        fun words(s: Slot) = words(s.all, x)
+        val said = some.map { it to words(it) }.let { l -> l.filter { it.second != but }.ifEmpty { l } }
+        said.firstOrNull { "come.did" in it.first.theme.meaning }?.let { return it.second to true }
+        said.firstOrNull { "start.did" in it.first.theme.meaning }?.let { return it.second to false }
+        return said.firstOrNull { (s, _) -> all.any { t -> t !== s.theme && t.all.map { s.day(it.wall) to it.wall }.let { o -> s.last.count { (d, v) -> o.any { (dd, w) -> dd == d && v.first().wall - w in 10..150 } } } >= DAYS } }?.let { it.second to false }
     }
 
     /** What has been learned in a chat, for the page that shows it: own sentences of at least three days, answers too, the most frequent first. */

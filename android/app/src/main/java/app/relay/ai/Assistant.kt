@@ -27,6 +27,7 @@ import app.relay.core.Trace
 import app.relay.core.TraceKind
 import app.relay.core.json
 import app.relay.work.ModelWork
+import app.relay.work.Offers
 import app.relay.work.PlaceService
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -34,6 +35,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onCompletion
@@ -391,19 +393,31 @@ class Assistant(
 
     // ---- what this person writes by themselves, see [Rounds]
 
-    /** What is offered in an open chat: [texts] for the field, and whether to ask, once, if places may be used. */
-    class Offered(val texts: List<String>, val askPlace: Boolean = false)
+    /** What learning places would be good for, in this person's own words. */
+    class PlaceOffer(val example: String, val arriving: Boolean)
+    /** Said once: that a habit was learned, and that a place helped. */
+    enum class Hint { TIME, PLACE }
+    /** What is offered in an open chat: [texts] for the field; [place]: learning places is offered now; [hint]: where these words come from, said once. */
+    class Offered(val texts: List<String>, val place: PlaceOffer? = null, val hint: Hint? = null)
+    val keeper get() = Offers(graph.engine)
     /** Where Android last saw the phone; a test puts its own here. */
     internal var spot: () -> Location? = { PlaceService.last(graph.app) }
 
     /** Before this moment nothing is learned from: "Forget everything" was pressed then. */
     private suspend fun since() = graph.engine.tx { tracesOf(TraceKind.SINCE) }.maxOfOrNull { it.at } ?: 0L
     private suspend fun placesOn() = graph.engine.tx { kv(PLACES) }?.decodeToString() == "yes"
-    /** The card was seen: it does not come a second time. */
-    suspend fun placeAsked() = graph.engine.tx { if (kv(PLACES) == null) put(Kv(PLACES, "asked".encodeToByteArray())) }
+    /** The card stands on the screen, with this example. "Not now" needs nothing more: it comes once again after three weeks, with another example. */
+    suspend fun placeAsked(example: String) { graph.engine.tx { put(Kv(EXAMPLE, example.encodeToByteArray())) }; keeper.asked(PLACE_OFFER) }
+    private suspend fun placeOffer(now: Rounds.Moment): PlaceOffer? {
+        val e = graph.engine; val (on, last) = e.tx { kv(PLACES) to kv(EXAMPLE)?.decodeToString() }
+        if (on != null || graph.calls.busy.first() || !keeper.mayAsk(PLACE_OFFER)) return null
+        return thinking.withLock { rounds.example(now, last) ?: if (e.now() - keeper.since() < 8 * 86_400_000L) null else rounds.known(now).let { k -> (k.firstOrNull { it.text != last } ?: k.firstOrNull())?.let { it.text to false } } }?.let { (t, come) -> PlaceOffer(t, come) }
+    }
+    /** True the first time only. */
+    private suspend fun once(what: String) = graph.engine.tx { (kv(what) == null).also { if (it) put(Kv(what, byteArrayOf(1))) } }
     val placesFlow get() = graph.engine.dao.kvFlow(PLACES).map { it?.decodeToString() == "yes" }
-    /** The answer to the card, or the switch on the page. "No" is kept as well: it is asked once. Switched off, the places are forgotten. */
-    suspend fun places(yes: Boolean) = graph.engine.tx { put(Kv(PLACES, (if (yes) "yes" else "no").encodeToByteArray())); if (!yes) { dropPlaces(); dropSpots() } }
+    /** The answer after Android's own question, or the switch on the page: from then on it is not offered any more. Switched off, the places are forgotten. */
+    suspend fun places(yes: Boolean) { graph.engine.tx { put(Kv(PLACES, (if (yes) "yes" else "no").encodeToByteArray())); if (!yes) { dropPlaces(); dropSpots() } }; keeper.settled(PLACE_OFFER) }
 
     /** Notes the time zone when it is another than before. */
     private suspend fun zone() {
@@ -420,14 +434,15 @@ class Assistant(
         val l = runCatching { spot() }.getOrNull() ?: return null
         val e = graph.engine; val now = e.now()
         return e.tx {
-            val all = spots()
-            val near = all.map { it to FloatArray(1).also { d -> Location.distanceBetween(it.lat, it.lon, l.latitude, l.longitude, d) }[0] }.filter { it.second <= NEAR }.minByOrNull { it.second }?.first
+            val wide = !PlaceService.exact(graph.app) && l.accuracy > 200f
+            val all = spots(); val reach = if (wide) FAR else NEAR
+            val near = all.filter { it.wide == wide }.map { it to FloatArray(1).also { d -> Location.distanceBetween(it.lat, it.lon, l.latitude, l.longitude, d) }[0] }.filter { it.second <= reach }.minByOrNull { it.second }?.first
             // Just come: a short while ago the phone was seen in another place.
             val away = all.filter { it.id != near?.id }.maxOfOrNull { it.seen } ?: 0
             val came = if (near != null && near.seen > away) near.since else if (now - away < 3 * 3_600_000L) now else now - 3_600_000L
             val id = if (near != null) near.id.also { put(near.copy(since = came, seen = now)) } else {
                 if (all.size >= SPOTS) all.minByOrNull { it.seen }?.let { dropSpot(it.id) }
-                put(Spot(lat = l.latitude, lon = l.longitude, since = came, seen = now)).toInt()
+                put(Spot(lat = l.latitude, lon = l.longitude, since = came, seen = now, wide = wide)).toInt()
             }
             Rounds.Where(id, now - came < 25 * 60_000L)
         }
@@ -466,8 +481,8 @@ class Assistant(
     suspend fun offers(id: String): Offered {
         val e = graph.engine; if (!e.settings.value.aiReplies) { if (shared != null) forgetReplies(); return Offered(emptyList()) }
         zone()
-        class Sight(val chat: Chat, val last: Message?, val people: List<Contact>, val asked: Boolean)
-        val x = e.tx { chat(id)?.let { Sight(it, latest(id, 1).firstOrNull()?.message, everybody(), kv(PLACES) != null) } } ?: return Offered(emptyList())
+        class Sight(val chat: Chat, val last: Message?, val people: List<Contact>)
+        val x = e.tx { chat(id)?.let { Sight(it, latest(id, 1).firstOrNull()?.message, everybody()) } } ?: return Offered(emptyList())
         val here = here()
         return withContext(Dispatchers.Default) {
             x.last?.let { note(x.chat, it, here) }
@@ -478,11 +493,12 @@ class Assistant(
             // A question nobody answered yet, or bad news: this is not the moment for what is always said.
             if (m != null && m.kind == MessageKind.TEXT) { val s = thinking.withLock { habits.said(m.body.take(300)) }; if (s.kind in Sayings.HEAVY && age < 24 * 3_600_000L || age < 30 * 60_000L && s.question) return@withContext Offered(emptyList()) }
             val now = moment(id, here, x.people, group)
-            val (offers, known) = thinking.withLock { rounds.suggest(now).let { it to (if (x.asked || it.isEmpty()) 0 else rounds.known(now).size) } }
+            val offers = thinking.withLock { rounds.suggest(now) }
             // Once a day each is noted as shown.
             if (offers.isNotEmpty()) { val day = e.now() - 12 * 3_600_000L
                 e.tx { val noted = traces(id, listOf(TraceKind.SHOWN)).filter { it.message.isEmpty() && it.at > day }.mapTo(HashSet()) { it.what }; offers.forEach { if (it.key !in noted) add(Trace(kind = TraceKind.SHOWN, at = e.now(), chat = id, what = it.key)) } } }
-            Offered(offers.map { it.text }, !x.asked && known >= 2)
+            val hint = if (offers.any { it.placed } && once(HINT_PLACE)) Hint.PLACE else if (offers.isNotEmpty() && once(HINT_TIME)) Hint.TIME else null
+            Offered(offers.map { it.text }, if (hint == null) placeOffer(now) else null, hint)
         }
     }
 
@@ -538,7 +554,12 @@ class Assistant(
         private const val TRACES = 5_000
         private const val SPOTS = 40
         /** Metres within which it is the same place. */ private const val NEAR = 150f
+        /** The same where Android tells the position only roughly. */ private const val FAR = 2_200f
         private const val PLACES = "places"
+        const val PLACE_OFFER = "places"
+        private const val EXAMPLE = "places/example"
+        private const val HINT_TIME = "hint/time"
+        private const val HINT_PLACE = "hint/place"
         private val NAME = Regex("[\\p{L}\\p{M}]+")
         private val QUOTED = Regex("\"id\":\"([^\"]+)\"")
         private val DAY = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)

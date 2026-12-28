@@ -37,7 +37,7 @@ fun LearnedPage() {
         Threaded(cloth, dye.solid, inside = PaddingValues(top = HEM_ROOM, bottom = 32.dp), gap = 12.dp) {
             Card {
                 Toggle("Suggest words", "Above the empty text field stand up to three sentences you usually write to this person: as an answer, or at this time of the day.", s.aiReplies) { x -> a.run { engine.save { it.copy(aiReplies = x) } } }
-                if (s.aiReplies) { Line(); Toggle("Use my place", "“Reached” is then suggested when you arrive. Places have no names, are looked at only while the app is open, and never leave this phone.", places) { x -> if (x) yes() else a.run { brain.places(false) } } }
+                if (s.aiReplies) { Line(); Toggle("Use my place", "What you write on arriving is ready when you arrive. The rough position is enough: it tells places some kilometres apart, not two in one street. No address and no track is kept, it looks only while the app is open, and nothing leaves this phone.", places) { x -> if (x) yes() else a.run { brain.places(false) } } }
             }
             Say("This phone learns it by counting, from the messages in your chats. Nothing is sent anywhere. What you delete is forgotten, and hidden or disappearing chats are never learned from.", Type.bodySmall, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
             val list = all
