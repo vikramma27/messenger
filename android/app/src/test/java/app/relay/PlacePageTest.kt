@@ -98,7 +98,7 @@ class PlacePageTest {
         }
         assertEquals("", attics.typed!!.word)
         // Begun anew, the app still gets in there without asking.
-        val again = app.relay.work.Attics(bench, google, bench.phone.secrets, { drive }, { w, seen -> Dav(seen, w.address, w.user, w.word, "Wagtongue", w.place, nap = 1, plain = true) }).apply { place = { "cloud" } }
+        val again = app.relay.work.Attics(bench, google, bench.phone.secrets, { drive }, dav = { w, seen -> Dav(seen, w.address, w.user, w.word, "Wagtongue", w.place, nap = 1, plain = true) }).apply { place = { "cloud" } }
         assertEquals("the chats and the key", 2, rule.work { again.shelf.list() }.size)
     }
 

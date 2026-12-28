@@ -149,7 +149,7 @@ open class BenchGraph(app: Application, val phone: Phone, private val studio: Fa
     /** The person's Google Drive is a folder of this computer. A test says whether this phone has Google at all. */
     val google = FakeGrant()
     val cloud = FolderShelf(File(phone.root, "cloud"))
-    override val attics by lazy { Attics(app, google, secrets, { cloud }, { w, seen -> Dav(seen, w.address, w.user, w.word, "Wagtongue", w.place, nap = 1, plain = true) }) }
+    override val attics by lazy { Attics(app, google, secrets, { cloud }, dav = { w, seen -> Dav(seen, w.address, w.user, w.word, "Wagtongue", w.place, nap = 1, plain = true) }) }
     /** How often the app would have ended itself; here that would end the tests. */
     @Volatile var ended = 0
     override fun end() { ended++ }
