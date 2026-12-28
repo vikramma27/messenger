@@ -23,6 +23,8 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
@@ -144,7 +146,7 @@ class ShadesTest {
             n.config.getOrNull(SemanticsActions.OnClick) != null && (n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() + n.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }).any { if (exact) it == name else name in it }
         }).fetchSemanticsNodes(false)
         assertTrue("nothing to press: $name in ${words()}", n.isNotEmpty())
-        rule.runOnUiThread { (if (exact) n.last() else n.first()).config[SemanticsActions.OnClick].action?.invoke() }
+        rule.runOnUiThread { n.first().config[SemanticsActions.OnClick].action?.invoke() }
         rule.waitForIdle()
     }
 
@@ -246,7 +248,8 @@ class ShadesTest {
         assertEquals("nothing is said before the touch", emptyList<String>(), picks())
         rule.onNodeWithTag("offered", true).performTouchInput { down(center); up() }; rule.waitForIdle()
         assertEquals(listOf("pick 1"), picks()); assertEquals(emptyList<String>(), sent)
-        press("Back", exact = true); assertEquals(listOf("pick 1", "pick 0"), picks())
+        rule.onNodeWithText("Back").performClick(); rule.waitForIdle() // the key at the foot, not the arrow of the page
+        assertEquals(listOf("pick 1", "pick 0"), picks())
         told.clear(); rule.onNodeWithTag("offered", true).performTouchInput { down(center); up() }; rule.waitForIdle()
         press("Green", exact = true); assertEquals(listOf("""{"type":"play","card":101,"suit":"pachai","last":false}"""), sent)
         assertEquals("nothing overtakes the card that is on its way", listOf("pick 1"), picks())
