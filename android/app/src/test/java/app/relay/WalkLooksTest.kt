@@ -80,7 +80,7 @@ class WalkLooksTest {
     private fun stroll(s: Span, p: DayPart = DayPart.WHOLE, back: Long = 0) = Walk.stroll(s, p, s.next(s.begin(now, java.time.DayOfWeek.MONDAY), -back), now.toEpochDay() * 96 + 57, days, Body(), 6_000)
     private val all = Put.entries.toSet()
 
-    private fun views(name: String, theme: Theme, scale: Float = 1f) {
+    private fun views(name: String, theme: Int, scale: Float = 1f) {
         var x by mutableStateOf<Stroll>(stroll(Span.DAY))
         rule.setContent { AppTheme(theme, scale, true) { CompositionLocalProvider(LocalHaptics provides false) { Dyed(Ui.c.dyes[WALK_DYE]) { Box(Modifier.fillMaxSize().background(Ui.c.bg)) { key(x) { Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 16.dp)) { StrollView(x, 6_000, now) { } } } } } } } }
         for ((n, s) in listOf("today" to stroll(Span.DAY), "evening" to stroll(Span.DAY, DayPart.EVENING, 1), "week" to stroll(Span.WEEK, back = 1), "month" to stroll(Span.MONTH), "year" to stroll(Span.YEAR), "nothing" to stroll(Span.DAY, back = 799 + 5))) {

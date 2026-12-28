@@ -78,7 +78,7 @@ class Quarters(private val steps: IntArray = IntArray(MANY), private val seconds
 
 /**
  * Turns steps into a way and into energy. Always "about". Where the numbers come from:
- * the length of a step is 0.414 of the height at an easy pace, and grows with the pace as the walk ratio says (Sekiya and others, 1996);
+ * the length of a step is 0.414 of the height at an easy pace, and grows with the pace as the walk ratio says (Sekiya and Nagasaki, 1998);
  * a hundred steps a minute is an easy pace (Tudor-Locke and others, 2018);
  * the energy follows the walking and running equations of the American College of Sports Medicine.
  */
