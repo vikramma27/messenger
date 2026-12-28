@@ -403,6 +403,7 @@ private val KINDS = listOf("Photos" to listOf(FileKind.IMAGE, FileKind.STICKER),
 @Composable
 private fun AboutPart() {
     val a = LocalActs.current
+    val nav = LocalNav.current
     val c = LocalContext.current
     val me by a.engine.me.collectAsStateWithLifecycle()
     var parts by remember { mutableStateOf(false) }
@@ -413,6 +414,7 @@ private fun AboutPart() {
     }
     SeesAndNot() // what most people come here for
     Card {
+        Item("What is new", "The newest things, and where to find them", R.drawable.ic_auto_stories) { nav.go(Page.New) }; Line()
         Item("The service", listOfNotNull("Always on, nobody has to run anything for it.", info).joinToString("\n"), R.drawable.ic_dns); Line()
         Item("Encryption", "Signal protocol with post-quantum key agreement (PQXDH) and a new key for every message. Files: AES-256-GCM. Calls: DTLS-SRTP with keys sent through the encrypted chat.", R.drawable.ic_key); Line()
         Item("Open-source parts", "Who wrote what this app is built from", R.drawable.ic_description) { parts = true }; Line()

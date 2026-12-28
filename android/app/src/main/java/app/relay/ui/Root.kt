@@ -226,6 +226,7 @@ private fun Pages(host: MainActivity, door: Door?, opens: Boolean) {
         acts.say(if (untold == 1) "1 reminder while you were away" else "$untold reminders while you were away", "Show") { nav.go(Page.Reminders) }
         acts.engine.tx { told() }
     }
+    NewsOnce(nav, door == null && link == null && ring == null)
     CompositionLocalProvider(LocalNav provides nav, LocalDawn provides dawn) {
         val wide = room() == Room.WIDE
         val beside by rememberUpdatedState(wide)
@@ -289,6 +290,7 @@ private fun pages(home: @Composable () -> Unit): (NavKey) -> androidx.navigation
             entry<Page.Archive> { ArchivePage(it.locked) }
             entry<Page.Lists> { ListsPage() }
             entry<Page.OneList> { ListPage(it.id) }
+            entry<Page.New> { NewPage() }
             entry<Page.Reminders> { RemindersPage() }
             entry<Page.Together> { TogetherPage(it.chat) }
             entry<Page.Nudge> { NudgePage(it.chat, it.id) }

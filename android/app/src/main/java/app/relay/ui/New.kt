@@ -1,0 +1,169 @@
+package app.relay.ui
+
+import android.content.Context
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.relay.R
+import app.relay.core.Settings
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlinx.coroutines.delay
+
+/** What an update brought. It shows itself once to whoever had the app before, and stays in the settings under "About". */
+internal object News {
+    /** The version these things came with. A later small version without news of its own leaves it as it is. */
+    const val NOW = "1.5.0"
+
+    /** Not for somebody who has just installed the app: to them everything is new. */
+    fun due(c: Context, s: Settings) = s.newsSeen != NOW && c.packageManager.getPackageInfo(c.packageName, 0).let { it.lastUpdateTime > it.firstInstallTime }
+
+    enum class Scene { WORDS, LOUD, LOCK, NEEDLE, START, SLIDE, SPARK }
+
+    /** [use]: what one gets from it, not how it is made. [go]: where it is; without it there is nothing to open. */
+    class Thing(val title: String, val use: String, val scene: Scene, val button: String = "", val go: ((Nav) -> Unit)? = null)
+
+    val things = listOf(
+        Thing("Each loudness by itself", "Messages quiet, calls loud, games without a sound: set each one as you like it.", Scene.LOUD, "Set the volume") { it.go(Page.Settings("volume")) },
+        Thing("A lock for the assistant", "What you talk about with it opens only with your finger, your face or your code.", Scene.LOCK, "Turn it on") { it.go(Page.Settings("assistant")) },
+        Thing("Games begin together", "In a call the game waits until both of you are at the table. Then it counts down, 3, 2, 1, on both phones.", Scene.START, "See the games") { it.home(); it.tab = Spot.PLAY },
+        Thing("Needle and thread", "The new key that sends. Each word you write lights a stitch; hold it to send later.", Scene.NEEDLE),
+        Thing("Voice messages: slide to cancel", "Keep your finger on the microphone and slide left. When it says “Let go to cancel”, nothing is sent.", Scene.SLIDE),
+        Thing("No reaction is missed", "Somebody reacted while your phone was locked? You see it move when you open the chat.", Scene.SPARK),
+    )
+}
+
+/** Goes to the news once, when the list of chats is in front and nothing else wants the person. */
+@Composable
+internal fun NewsOnce(nav: Nav, quiet: Boolean) {
+    val a = LocalActs.current
+    val c = LocalContext.current
+    val s by a.engine.settings.collectAsStateWithLifecycle()
+    val busy by a.graph.calls.busy.collectAsStateWithLifecycle()
+    val due = remember(s.newsSeen) { News.due(c, s) }
+    val front = nav.stack.size == 1
+    LaunchedEffect(due, front, quiet, busy) { if (due && front && quiet && !busy) { delay(1_200); nav.go(Page.New) } }
+}
+
+@Composable
+internal fun NewPage() {
+    val a = LocalActs.current
+    val nav = LocalNav.current
+    LaunchedEffect(Unit) { a.engine.save { it.copy(newsSeen = News.NOW) } }
+    Hall("What is new", R.drawable.ic_auto_stories, Ui.dye, { nav.back() }, note = "Version ${News.NOW}") {
+        val dyes = Ui.c.dyes; val ink = Ui.dye.solid; val ground = Ui.c.bg
+        LazyColumn(Modifier.weight(1f).drawBehind { val x = 22.dp.toPx(); thread(Offset(x, 0f), Offset(x, size.height), ink, 3.dp.toPx()) }, contentPadding = PaddingValues(top = HEM_ROOM, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            itemsIndexed(News.things, { _, x -> x.title }) { i, x ->
+                val dye = dyes[i % dyes.size]
+                Column(Modifier.oneColumn().drawBehind { knot(Offset(22.dp.toPx(), 28.dp.toPx()), dye.solid, ground) }.padding(start = 44.dp, end = 16.dp).clip(Shape.l).background(Ui.c.surface).border(1.dp, Ui.c.line, Shape.l)) {
+                    Moving(x.scene, dye)
+                    Say(x.title, Type.titleSmall, Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp).semantics { heading() })
+                    Say(x.use, Type.bodySmall, Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = if (x.go == null) 16.dp else 8.dp), Ui.c.text2)
+                    x.go?.let { go -> Button(x.button, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp), Btn.TONAL, small = true) { go(nav) } }
+                }
+            }
+            item("end") { Button("Start", Modifier.oneColumn().padding(start = 44.dp, end = 16.dp)) { nav.back() } }
+        }
+    }
+}
+
+/** A small scene that plays once, when it comes into sight; for whoever wants no movement it stands there finished. */
+@Composable
+private fun Moving(what: News.Scene, dye: Dye) {
+    val still = Ui.still
+    var played by rememberSaveable { mutableStateOf(false) }
+    val t = remember { Animatable(if (still || played) 1f else 0f) }
+    LaunchedEffect(Unit) { if (t.value < 1f) { delay(180); t.animateTo(1f, tween(1_700, easing = LinearEasing)) }; played = true }
+    Canvas(Modifier.fillMaxWidth().height(104.dp).background(dye.cloth).clearAndSetSemantics { }) { scene(what, t.value, dye.onCloth, dye.cloth) }
+}
+
+private fun part(t: Float, from: Float, to: Float): Float { val x = ((t - from) / (to - from)).coerceIn(0f, 1f); return 1f - (1f - x) * (1f - x) * (1f - x) }
+
+internal fun DrawScope.scene(what: News.Scene, t: Float, ink: Color, ground: Color) {
+    val w = size.width; val h = size.height; val thin = 2.4.dp.toPx(); val pale = ink.copy(alpha = 0.35f)
+    when (what) {
+        // Three answers come up, one after the other; the middle one is taken.
+        News.Scene.WORDS -> for (i in 0..2) {
+            val k = part(t, i * 0.16f, i * 0.16f + 0.4f); val wide = w * 0.24f; val high = 30.dp.toPx()
+            val at = Offset(w * (0.09f + i * 0.29f), h / 2 - high / 2 + (1f - k) * h * 0.7f)
+            val taken = if (i == 1) part(t, 0.72f, 0.95f) else 0f
+            if (taken > 0f) drawRoundRect(ink.copy(alpha = taken), at, Size(wide, high), CornerRadius(high / 2))
+            drawRoundRect(ink.copy(alpha = k), at, Size(wide, high), CornerRadius(high / 2), Stroke(thin))
+            drawLine(if (taken > 0.5f) ground else ink.copy(alpha = k), Offset(at.x + wide * 0.26f, h / 2 + at.y - (h - high) / 2), Offset(at.x + wide * 0.74f, h / 2 + at.y - (h - high) / 2), thin, StrokeCap.Round)
+        }
+        // Three threads, and on each the knot finds its own place.
+        News.Scene.LOUD -> listOf(0.82f, 0.38f, 0.6f).forEachIndexed { i, to ->
+            val y = h * (0.26f + i * 0.24f); val a = w * 0.14f; val b = w * 0.86f; val x = a + (b - a) * to * part(t, i * 0.14f, i * 0.14f + 0.6f)
+            drawLine(pale, Offset(a, y), Offset(b, y), thin, StrokeCap.Round); drawLine(ink, Offset(a, y), Offset(x, y), thin * 1.5f, StrokeCap.Round)
+            knot(Offset(x, y), ink, ground, 6.dp.toPx())
+        }
+        // The lines of a finger draw themselves, and the ring around them closes.
+        News.Scene.LOCK -> {
+            val m = Offset(w / 2, h / 2 + 4.dp.toPx())
+            for (i in 0..3) { val r = (6 + i * 7).dp.toPx(); val k = part(t, i * 0.1f, 0.4f + i * 0.1f); drawArc(ink, 180f - i * 12f, (180f + i * 24f) * k, false, Offset(m.x - r, m.y - r), Size(2 * r, 2 * r), style = Stroke(thin, cap = StrokeCap.Round)) }
+            val r = 42.dp.toPx(); drawArc(ink, -90f, 360f * part(t, 0.55f, 1f), false, Offset(w / 2 - r, h / 2 - r), Size(2 * r, 2 * r), style = Stroke(thin, cap = StrokeCap.Round))
+        }
+        // The needle goes through, and its thread is pulled straight.
+        News.Scene.NEEDLE -> {
+            val k = part(t, 0f, 0.9f); val tip = w * (0.1f + 0.76f * k); val long = 44.dp.toPx(); val eye = tip - long * 0.86f; val y = h / 2; val slack = h * 0.22f * (1f - k) + 2.dp.toPx()
+            drawPath(Path().apply { moveTo(0f, y); cubicTo(eye * 0.3f, y - slack * 1.6f, eye * 0.65f, y + slack * 1.6f, eye, y) }, ink.copy(alpha = 0.7f), style = Stroke(thin, cap = StrokeCap.Round))
+            drawPath(Path().apply { moveTo(tip, y); quadraticTo(tip - long * 0.45f, y - 4.dp.toPx(), tip - long * 0.9f, y - 4.dp.toPx()); quadraticTo(tip - long, y, tip - long * 0.9f, y + 4.dp.toPx()); quadraticTo(tip - long * 0.45f, y + 4.dp.toPx(), tip, y); close() }, ink)
+            drawLine(ground, Offset(eye - 3.dp.toPx(), y), Offset(eye + 3.dp.toPx(), y), 2.dp.toPx(), StrokeCap.Round)
+        }
+        // Two come to the table; three knots light up, and the ring opens.
+        News.Scene.START -> {
+            val near = part(t, 0f, 0.35f); val r = 13.dp.toPx(); val go = part(t, 0.8f, 1f)
+            for (s in listOf(-1f, 1f)) drawCircle(ink, r, Offset(w / 2 + s * (w * 0.5f - (w * 0.18f) * near), h / 2), style = Stroke(thin * 1.4f))
+            for (i in 0..2) knot(Offset(w / 2 + (i - 1) * 22.dp.toPx(), h / 2), if (t > 0.38f + i * 0.14f) ink else pale, ground, 6.dp.toPx(), open = t <= 0.38f + i * 0.14f)
+            if (go > 0f) drawCircle(ink.copy(alpha = 1f - 0.6f * go), 40.dp.toPx() * (0.8f + 0.2f * go), Offset(w / 2, h / 2), style = Stroke(thin))
+        }
+        // A voice is taken back, from the right to the left.
+        News.Scene.SLIDE -> {
+            val cut = 0.9f - 0.62f * part(t, 0.3f, 0.9f); val n = 26
+            for (i in 0 until n) { val x = w * (0.1f + 0.8f * i / (n - 1)); val high = h * (0.08f + 0.2f * kotlin.math.abs(sin(i * 1.7f) * cos(i * 0.6f))); val on = x < w * cut; drawLine(if (on) ink else pale.copy(alpha = 0.22f), Offset(x, h / 2 - high), Offset(x, h / 2 + high), thin, StrokeCap.Round) }
+            knot(Offset(w * cut, h / 2), ink, ground, 8.dp.toPx(), open = true)
+        }
+        // It waited as a knot, and now it opens.
+        News.Scene.SPARK -> {
+            val k = part(t, 0.35f, 0.9f); val m = Offset(w / 2, h / 2)
+            for (i in 0 until 10) { val a = (i * 36f - 90f) * PI.toFloat() / 180f; val d = Offset(cos(a), sin(a)); if (k > 0f) drawLine(ink, m + d * (14.dp.toPx() + 8.dp.toPx() * k), m + d * (14.dp.toPx() + 26.dp.toPx() * k), thin, StrokeCap.Round) }
+            knot(m, ink, ground, (7f + 4f * part(t, 0f, 0.4f)).dp.toPx())
+        }
+    }
+}

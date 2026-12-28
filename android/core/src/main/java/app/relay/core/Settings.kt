@@ -89,6 +89,7 @@ data class Settings(
     val backupWarned: Long = 0,
     // first steps
     val introDone: Boolean = false,
+    val newsSeen: String = "", // the version whose news this person was shown
 )
 
 /** Which calls are recorded by themselves. */

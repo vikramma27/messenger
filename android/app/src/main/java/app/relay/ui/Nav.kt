@@ -62,6 +62,8 @@ sealed interface Page : NavKey {
     @Serializable data object Profile : Page
     /** This person's own page: their picture and status, and the way to everything that is theirs. */
     @Serializable data object You : Page
+    /** What the last update brought. */
+    @Serializable data object New : Page
     @Serializable data class Settings(val section: String = "") : Page
     /** Which voice messages, groups or calls have: one of the kinds of Notifier. */
     @Serializable data class Sounds(val kind: String) : Page

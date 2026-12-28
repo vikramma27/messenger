@@ -270,7 +270,7 @@ fun Onboarding(graph: Graph, link: String?, onLinkTaken: () -> Unit) {
         },
         next = { station = open(at + 1) },
         start = { go(Chapter.LAND) },
-        landed = { graph.scope.launch { e.save { it.copy(introDone = true) } } },
+        landed = { graph.scope.launch { e.save { it.copy(introDone = true, newsSeen = News.NOW) } } },
     )
     val story = Story(
         chapter, at, invite?.who?.takeIf { it.isNotEmpty() }, name, handle, dye, drawn, drawing && chapter == Chapter.MARK, busy, slow, shown, taken, typed, file != null || cloud == "key", key, check, allowed,
