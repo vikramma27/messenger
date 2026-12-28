@@ -10,6 +10,7 @@ import androidx.work.testing.WorkManagerTestInitHelper
 import app.relay.ai.Assistant
 import app.relay.ai.Brain
 import app.relay.ai.MODELS
+import app.relay.calls.Call
 import app.relay.core.Bond
 import app.relay.core.Chat
 import app.relay.core.ChatKind
@@ -21,6 +22,8 @@ import app.relay.core.Member
 import app.relay.core.Message
 import app.relay.core.Phone
 import app.relay.core.Quote
+import app.relay.core.Spot
+import app.relay.core.until
 import app.relay.core.json
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
@@ -52,12 +55,13 @@ class RepliesTest {
     }
 
     private var n = 0
+    private lateinit var graphs: Graph
     private fun bench(brain: Brain? = null, work: suspend Phone.(Assistant) -> Unit) {
         val app = ApplicationProvider.getApplicationContext<Application>()
         WorkManagerTestInitHelper.initializeTestWorkManager(app)
         val phone = Phone("Local User phone")
         try {
-            val g = BenchGraph(app, phone).also { it.state.value = Graph.State.Open(phone.e) }
+            val g = BenchGraph(app, phone).also { it.state.value = Graph.State.Open(phone.e); graphs = it }
             val a = if (brain == null) Assistant(g, { emptyList() }) else Assistant(g, { emptyList() }, { _, _ -> brain })
             if (brain != null) a.models.file(MODELS.first()).apply { parentFile!!.mkdirs(); writeText("model") }
             runBlocking { phone.e.save { it.copy(ai = true) }; phone.work(a) }
@@ -362,6 +366,26 @@ class RepliesTest {
     @Test fun theLearningIntroducesItselfOnce() = bench { a ->
         person("host", "Host"); daily("host", "lunch ku poren da"); clock(13)
         assertEquals(Assistant.Hint.TIME, a.offers("host").hint); assertEquals(null, a.offers("host").hint)
+    }
+
+    /** Three hours late, but just arrived where it is always written: the place made it, and that is said once. */
+    @Test fun thatAPlaceHelpedIsSaidOnce() = bench { a ->
+        person("host", "Host"); daily("host", "reached office da"); a.places(true); clock(16)
+        a.spot = { null }; assertEquals("too late for the time alone", emptyList<String>(), a.offers("host").texts)
+        val lines = e.tx { spoken("host", 100) }; assertEquals(8, lines.size)
+        e.tx {
+            put(Spot(id = 1, lat = 13.0, lon = 80.0, since = e.now() - 9 * 3_600_000L, seen = e.now() - 3_600_000L)); put(Spot(id = 2, lat = 13.1, lon = 80.0, since = e.now() - 30 * 3_600_000L, seen = e.now() - 24 * 3_600_000L))
+            lines.forEach { add(Trace(kind = TraceKind.WROTE, at = it.at, chat = "host", message = it.guid, place = 2, fresh = true)) }
+        }
+        a.spot = { place(13.1) }; val o = a.offers("host"); assertEquals(listOf("reached office da"), o.texts); assertEquals(Assistant.Hint.PLACE, o.hint)
+        val again = a.offers("host"); assertEquals(listOf("reached office da"), again.texts); assertEquals("once", null, again.hint)
+    }
+
+    /** In a call nothing is asked; after it, it is. */
+    @Test fun placesAreNotOfferedDuringACall() = bench { a ->
+        person("host", "Host"); daily("host", "reached office da"); clock(14); a.offers("host"); moved += 3_600_000
+        graphs.calls.now.value = Call("c1", "host", false, true, "local", "Host", null, e.now(), false); until("the call is known") { graphs.calls.busy.value }
+        assertEquals(null, a.offers("host").place); graphs.calls.now.value = null; until("the call is over") { !graphs.calls.busy.value }; assertTrue(a.offers("host").place != null)
     }
 
     /** With the rough position a place is a part of the town. */

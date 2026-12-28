@@ -61,6 +61,8 @@ Reviewed 28 December 2026 on branch `replies15`. Paths are under `android/app/sr
 | The first half hour; another offer on the same day; "Not now"; twice | no offer; no offer; once more after three weeks with another example; never again | new | `RepliesTest.placesAreOfferedTwiceAndNeverAgain` |
 | No sentence about coming or going | offered from the second week on, with what there is | new | `RepliesTest.atTheLatestInTheSecondWeek` |
 | Somebody writes | the offer does not come | new | `OffersLooksTest.itNeverComesWhileSomebodyWrites` |
+| A call runs | the offer waits until it is over | new | `RepliesTest.placesAreNotOfferedDuringACall` |
+| A place helped for the first time | said once, with the way to change it | new | `RepliesTest.thatAPlaceHelpedIsSaidOnce` |
 | Android's no | taken kindly, with the way to change it, and not offered again | new | `OffersLooksTest.androidIsAskedForTheRoughPositionAfterTurnOnAndItsNoIsTakenKindly`; `RepliesTest.afterAnAnswerPlacesAreNotOffered` |
 | Android has not known the position for a quarter of an hour | the place is left out; nothing is searched for | new | PHONE: only a real phone moves; how often Android knows its position without being asked shows in use |
 

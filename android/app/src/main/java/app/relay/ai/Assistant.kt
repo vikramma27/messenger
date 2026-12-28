@@ -497,7 +497,7 @@ class Assistant(
             // Once a day each is noted as shown.
             if (offers.isNotEmpty()) { val day = e.now() - 12 * 3_600_000L
                 e.tx { val noted = traces(id, listOf(TraceKind.SHOWN)).filter { it.message.isEmpty() && it.at > day }.mapTo(HashSet()) { it.what }; offers.forEach { if (it.key !in noted) add(Trace(kind = TraceKind.SHOWN, at = e.now(), chat = id, what = it.key)) }; if (countTraces() > TRACES + 200) trimTraces(TRACES) } }
-            val hint = if (offers.any { it.placed } && once(HINT_PLACE)) Hint.PLACE else if (offers.isNotEmpty() && once(HINT_TIME)) Hint.TIME else null
+            val hint = if (offers.any { it.placed } && once(HINT_PLACE)) Hint.PLACE else if (offers.any { !it.placed } && once(HINT_TIME)) Hint.TIME else null
             Offered(offers.map { it.text }, if (hint == null) placeOffer(now) else null, hint)
         }
     }

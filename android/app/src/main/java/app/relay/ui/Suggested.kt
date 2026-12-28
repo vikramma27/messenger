@@ -114,7 +114,7 @@ internal fun Suggested(chat: String, newest: Message?, w: Writing) {
                     Modifier.weight(1f).then(if (h == null) Modifier else Modifier.clickable(onClickLabel = "Show what was learned", role = Role.Button) { nav.go(Page.Learned) }).padding(vertical = 6.dp), if (h == null) Ui.c.text3 else Ui.c.text2)
                 Box(Modifier.size(48.dp, 32.dp).clickable(onClickLabel = "About the suggested words", role = Role.Button) { nav.go(Page.Learned) }, Alignment.Center) { Glyph(R.drawable.ic_more_vert, size = 18.dp, tint = Ui.c.text3, label = "About the suggested words") }
             }
-            Row(Modifier.fillMaxWidth().drawBehind { thread(Offset(0f, size.height / 2), Offset(size.width, size.height / 2), dye, 2.dp.toPx(), effect = future()) }.horizontalScroll(at).padding(horizontal = 14.dp), Arrangement.spacedBy(14.dp)) {
+            Row(Modifier.fillMaxWidth().drawBehind { thread(Offset(0f, size.height / 2), Offset(size.width, size.height / 2), dye, 2.dp.toPx(), effect = future()) }.horizontalScroll(at).padding(horizontal = 14.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
                 all.forEach { t -> Tag(t, on && of == end, { no = t }) { brain.took(chat, t); w.set(t); w.focus.requestFocus() } }
             }
         }
