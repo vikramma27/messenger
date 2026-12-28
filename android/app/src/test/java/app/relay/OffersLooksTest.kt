@@ -116,6 +116,13 @@ class OffersLooksTest {
         assertFalse("Suggested on this phone" in rule.words())
     }
 
+    /** On opening it is thought of once: a second time would switch the tags off for a moment, and a touch would be lost. */
+    @Test fun onOpeningItIsThoughtOfOnce() {
+        days(6, "Me: lunch ku poren da"); val times = java.util.concurrent.atomic.AtomicInteger(); val a = bench.graph.assistant
+        a.spot = { times.incrementAndGet(); null }; rule.work { a.places(true) }
+        talk(); rule.see("About the suggested words"); rule.work { quiet() }; rule.waitForIdle(); assertEquals(1, times.get())
+    }
+
     @Test fun heldLongItNeverComesAgain() {
         days(6, "Me: lunch ku poren da"); talk(); rule.see("About the suggested words")
         rule.onAllNodes(hasText("lunch ku poren da") and SemanticsMatcher("a tag") { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Put into the text field" }).onLast().let { tag ->

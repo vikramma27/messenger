@@ -81,7 +81,7 @@ import kotlinx.coroutines.delay
  * lies on the messages ([held]) it neither comes nor goes: no message slides away under the finger.
  */
 @Composable
-internal fun Suggested(chat: String, newest: Message?, w: Writing, held: State<Boolean>) {
+internal fun Suggested(chat: String, newest0: Message?, w: Writing, held: State<Boolean>) {
     val a = LocalActs.current; val brain = a.graph.assistant
     var all by remember { mutableStateOf(emptyList<String>()) }
     var of by remember { mutableStateOf<String?>(null) } // the message at the end of the chat when they were thought of
@@ -91,8 +91,12 @@ internal fun Suggested(chat: String, newest: Message?, w: Writing, held: State<B
     var no by remember { mutableStateOf<String?>(null) }
     var turn by remember { mutableIntStateOf(0) }
     val life = LocalLifecycleOwner.current
+    // The messages come page by page: while the list is read it has no newest one for a moment. Without waiting for it the row was thought of twice, and a touch in between was lost.
+    var newest by remember(chat) { mutableStateOf(newest0) }
+    LaunchedEffect(newest0) { if (newest0 == null) delay(1_000); newest = newest0 }
     val end = newest?.guid.orEmpty()
     LaunchedEffect(chat, end, newest?.edited, newest?.deleted, turn) {
+        if (newest == null) { some = false; return@LaunchedEffect }
         life.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) { // the time of the day goes on, and so does this person
                 val now = runCatching { brain.offers(chat) }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it; null }
