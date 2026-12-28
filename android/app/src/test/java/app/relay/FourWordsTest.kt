@@ -82,49 +82,50 @@ internal object Woven {
     val WORDS = listOf("crane", "paper", "bunch", "tooth")
 
     fun marks(w: String, answer: String): String {
-        val m = CharArray(5) { '-' }; val left = answer.groupingBy { it }.eachCount().toMutableMap()
-        for (i in 0 until 5) if (w[i] == answer[i]) { m[i] = 'g'; left[w[i]] = left.getValue(w[i]) - 1 }
-        for (i in 0 until 5) if (m[i] != 'g' && (left[w[i]] ?: 0) > 0) { m[i] = 'y'; left[w[i]] = left.getValue(w[i]) - 1 }
+        val m = CharArray(w.length) { '-' }; val left = answer.groupingBy { it }.eachCount().toMutableMap()
+        for (i in w.indices) if (w[i] == answer[i]) { m[i] = 'g'; left[w[i]] = left.getValue(w[i]) - 1 }
+        for (i in w.indices) if (m[i] != 'g' && (left[w[i]] ?: 0) > 0) { m[i] = 'y'; left[w[i]] = left.getValue(w[i]) - 1 }
         return String(m)
     }
 
-    fun game(rows: List<List<String>>, words: List<String> = WORDS, seat: Int = 0, over: Boolean = false, stopped: List<Int> = emptyList(), hints: Boolean = true, out: List<Int> = emptyList(), between: Boolean = false, people: Int = 2): String {
-        val tries = if (people > 4) 9 else if (people > 2 || people == 1) 8 else 7; val par = if (people == 1) 6 else tries // alone: two rows of extra time
+    /** [turn] from 0: they guess one after the other, and it is that one's turn, the [nth] of the game. */
+    fun game(rows: List<List<String>>, words: List<String> = WORDS, seat: Int = 0, over: Boolean = false, stopped: List<Int> = emptyList(), hints: Boolean = true, out: List<Int> = emptyList(), between: Boolean = false, people: Int = 2, turn: Int = -1, nth: Int = 0): String {
+        val tries = if (turn >= 0) (if (people > 4) 11 else if (people > 2) 10 else 9) else if (people > 4) 9 else if (people > 2 || people == 1) 8 else 7; val par = if (people == 1) 6 else tries // alone: two rows of extra time
         fun shut(k: Int) = rows.getOrElse(k) { emptyList() }.let { x -> x.size >= tries || x.any { it.drop(2) == words[k] } }
         val done = words.indices.takeWhile { shut(it) }.size; val now = if (over || between) (done - 1).coerceAtLeast(rows.indexOfLast { it.isNotEmpty() }).coerceIn(0, 3) else done.coerceAtMost(3)
         val points = IntArray(people); val placed = IntArray(people); val letters = IntArray(people); val found = IntArray(people)
         val cloths = words.mapIndexed { k, word ->
-            val at = IntArray(5) { -1 }; val near = ArrayList<Pair<Char, Int>>(); val known = HashMap<Char, Int>(); var by = -1
+            val at = IntArray(word.length) { -1 }; val near = ArrayList<Pair<Char, Int>>(); val known = HashMap<Char, Int>(); var by = -1
             val told = rows.getOrElse(k) { emptyList() }.mapIndexed { row, r ->
                 val who = r.take(1).toInt()
                 if (r[1] == '@') { val p = r.drop(2).toInt(); at[p] = -2; known.merge(word[p], 1, ::maxOf); return@mapIndexed """{"by":$who,"pos":$p,"letter":"${word[p]}"}""" }
-                val g = r.drop(2); val m = marks(g, word); val f = CharArray(5) { '-' }; var n = 0
+                val g = r.drop(2); val m = marks(g, word); val f = CharArray(word.length) { '-' }; var n = 0
                 for (ch in g.toSet()) {
-                    val all = (0 until 5).filter { g[it] == ch }; var fresh = all.count { m[it] != '-' } - (known[ch] ?: 0); val shown = all.count { m[it] != '-' }
+                    val all = (word.indices).filter { g[it] == ch }; var fresh = all.count { m[it] != '-' } - (known[ch] ?: 0); val shown = all.count { m[it] != '-' }
                     for (i in all) if (m[i] == 'y' && fresh > 0) { fresh--; f[i] = 'n'; n++; letters[who]++ } else if (m[i] == 'g' && at[i] == -1) { at[i] = who; f[i] = 'p'; n += 2; placed[who]++ }
-                    known[ch] = maxOf(known[ch] ?: 0, shown, (0 until 5).count { word[it] == ch && at[it] != -1 })
+                    known[ch] = maxOf(known[ch] ?: 0, shown, (word.indices).count { word[it] == ch && at[it] != -1 })
                 }
-                for (i in 0 until 5) if (f[i] == 'n') near += g[i] to who
+                for (i in word.indices) if (f[i] == 'n') near += g[i] to who
                 if (g == word) { by = who; if (row < par) n += 5; found[who]++ }
                 points[who] += n
                 """{"by":$who,"word":"$g","marks":"$m","finds":"${String(f)}","points":$n}"""
             }
             val shut = by >= 0 || told.size >= tries
-            val open = known.flatMap { (ch, n) -> val left = n - (0 until 5).count { word[it] == ch && at[it] != -1 }; near.filter { it.first == ch }.takeLast(left.coerceAtLeast(0)) }.sortedBy { near.indexOf(it) }
+            val open = known.flatMap { (ch, n) -> val left = n - (word.indices).count { word[it] == ch && at[it] != -1 }; near.filter { it.first == ch }.takeLast(left.coerceAtLeast(0)) }.sortedBy { near.indexOf(it) }
             """{"state":"${if (by >= 0) "found" else if (shut) "closed" else if (over) "left" else if (k > now) "coming" else "open"}","by":$by,"rows":[${told.joinToString(",")}],""" +
-                """"places":[${(0 until 5).joinToString(",") { """{"letter":"${if (at[it] != -1 || shut || over) word[it] else ""}","by":${at[it]}}""" }}],"near":[${open.joinToString(",") { """{"letter":"${it.first}","by":${it.second}}""" }}]""" +
+                """"places":[${(word.indices).joinToString(",") { """{"letter":"${if (at[it] != -1 || shut || over) word[it] else ""}","by":${at[it]}}""" }}],"near":[${open.joinToString(",") { """{"letter":"${it.first}","by":${it.second}}""" }}]""" +
                 (if (shut || over) ""","answer":"$word"""" else if (hints && k == now) ""","fit":${maxOf(1, 2300 shr (2 * told.size))},"lamp":${told.none { it.startsWith("""{"by":$seat,"pos"""") }}""" else "") + "}"
         }
         val left = (0 until people).filter { it !in out }.ifEmpty { listOf(0) }; val worth = { i: Int -> points[i] * 10 + found[i] }
         val win = if (people == 1) (if (words.indices.all { k -> rows.getOrElse(k) { emptyList() }.let { x -> x.size <= par && x.any { it.drop(2) == words[k] } } }) listOf(0) else emptyList()) else left.filter { worth(it) == left.maxOf(worth) }; val ranks = (left.sortedByDescending(worth) + out).distinct()
-        return """{"kind":"words4","turn":${if (over) -1 else seat},"phase":"${if (over) "over" else if (between) "between" else "play"}","at":$now,"seat":$seat,"twist":$hints,"tries":$tries,${if (people == 1) "\"par\":6," else ""}"cloths":[${cloths.joinToString(",")}],
+        return """{"kind":"words4","turn":${if (over) -1 else if (turn >= 0) turn else seat},${if (turn >= 0) "\"nth\":$nth,\"first\":0," else ""}"letters":[${words.joinToString(",") { "${it.length}" }}],"phase":"${if (over) "over" else if (between) "between" else "play"}","at":$now,"seat":$seat,"twist":$hints,"tries":$tries,${if (people == 1) "\"par\":6," else ""}"cloths":[${cloths.joinToString(",")}],
             "players":[${(0 until people).joinToString(",") { """{"seat":$it,"out":${it in out},"done":${over || it in stopped},"words":${found[it]},"placed":${placed[it]},"letters":${letters[it]},"points":${points[it]}}""" }}],
             "legal":[${if (over || seat in stopped) "" else """{"type":"stop"}"""}],"result":${if (over) """{"winner":${win.firstOrNull() ?: -1},"ranks":[${ranks.joinToString(",")}],"scores":[${points.joinToString(",")}],"places":[${(0 until people).joinToString(",") { i -> "${1 + left.count { worth(it) > worth(i) }}" }}],"winners":[${win.joinToString(",")}]}""" else "null"}}"""
     }
 
     fun table(rev: Long, game: String, events: List<GameEvent> = emptyList(), bot: Boolean = false, id: String = "four$rev", you: Int = 0, people: Int = 2): Table {
         val over = "\"phase\":\"over\"" in game; val between = "\"phase\":\"between\"" in game
-        return Table(id, if (people == 1) "words4alone" else "words4", "", 0, if (over) "done" else "playing", rev, List(people) { Seat("a$it", bot = bot && it > 0, online = true, four = true, alone = people == 1) }, you, 1, 6, 0, game = Json.parseToJsonElement(game).jsonObject, events = events,
+        return Table(id, if (people == 1) "words4alone" else "words4", "", 0, if (over) "done" else "playing", rev, List(people) { Seat("a$it", bot = bot && it > 0, online = true, four = true, alone = people == 1, turns = "\"nth\"" in game) }, you, 1, 6, 0, game = Json.parseToJsonElement(game).jsonObject, events = events,
             duels = if (over && people == 2) listOf(Duel("a1", "words", 4, 2, 1, "wldwlww")) else null, here = List(people) { it }, four = true, settlesIn = if (between) 3000 else 0, got = if (between) app.relay.core.mono() else 0)
     }
     /** The next word begins. */
@@ -183,9 +184,9 @@ class FourWordsTest {
         var t by mutableStateOf(at(1, 1, 1, 0))
         rule.setContent { AppTheme(Theme.LIGHT, 1f, true) { app.relay.games.TurnNews(t, listOf("You", "Contact"), true, false, {}, {}, {}, {}) { } } }
         fun put(x: Table, ms: Long) { t = x; rule.waitForIdle(); rule.mainClock.advanceTimeBy(ms); rule.waitForIdle() }
-        fun said() = "Your time ran out, so the app guessed for you." in rule.wordsHere()
+        fun said() = "Your time ran out. Nothing was written." in rule.wordsHere()
         put(t, 100); assertFalse("nothing has run out", said())
-        put(at(2, 2, 0, 1), 300); assertTrue("the app has guessed", said())
+        put(at(2, 2, 0, 1), 300); assertTrue("it is said", said())
         put(at(3, 3, 1, 1), 5_000); assertTrue("the other one guessed at once: it can still be read", said())
         put(t, 5_000); assertFalse("it is no news any more", said())
         put(at(4, 3, 0, 2), 300); assertTrue("once more", said())
@@ -450,20 +451,24 @@ class FourWordsTest {
     /** At no size does one part of the board stand on another, and a letter on the loom never becomes unreadable. */
     @Test fun nothingOverlapsAtAnySize() {
         // A page lower than the board needs is moved with a finger: no board is ever lower than 110 dp ([inHalfAScreenWithATimer]).
-        for (low in listOf(false, true)) for (w in 280..1000 step 20) for (h in if (low) 110..220 step 10 else 150..1100 step 25) for ((tries, under, crowd) in listOf(Triple(7, 1, false), Triple(9, 0, true), Triple(8, 0, false))) {
-            val g = FourGeo(Size(w.toFloat(), h.toFloat()), Density(1f), tries, under, low, crowd); val what = "$w x $h, $tries rows${if (low) ", low" else ""}"
+        for (low in listOf(false, true)) for (w in 280..1000 step 20) for (h in if (low) 110..220 step 10 else 150..1100 step 25) for ((tries, under, crowd, size) in listOf(listOf(7, 1, 0, 0), listOf(9, 0, 1, 0), listOf(8, 0, 0, 0), listOf(9, 0, 0, 5), listOf(9, 0, 0, 6), listOf(11, 0, 0, 6))) {
+            // [size]: they guess in turns, and the longest word of the game has so many letters
+            val turns = size > 0; val n = if (turns) size else 5
+            val g = FourGeo(Size(w.toFloat(), h.toFloat()), Density(1f), tries, under, low, crowd == 1, n, turns); val what = "$w x $h, $tries rows${if (low) ", low" else ""}"
             for (at in listOf(0f, 1f, 1.4f, 3f)) {
-                val all = List(4) { g.cell(it, at) } + g.tools + Rect(g.x(0) - 0.8f * g.r, g.beam, g.right + 0.8f * g.r, g.end)
+                val all = List(4) { g.cell(it, at) } + g.tools + Rect(g.x(0, n) - 0.8f * g.r, g.beam, g.right(n) + 0.8f * g.r, g.end)
                 for (i in all.indices) for (j in 0 until i) { val o = all[i].intersect(all[j]); assertFalse("$what: $i and $j overlap: ${all[i]} ${all[j]}", o.width > 1f && o.height > 1f) }
                 for (x in all) assertTrue("$what: $x is on the board", x.left >= -1 && x.top >= -1 && x.right <= w + 1 && x.bottom <= h + 1)
-                val c = g.cell(1, at); val i = g.Inside(c)
-                assertTrue("$what: the five places stand in their cloth", i.place(0).x >= c.left && i.place(4).x + i.small <= c.right + 1 && i.place(0).y >= c.top)
+                val c = g.cell(1, at); val i = g.Inside(c, n)
+                assertTrue("$what: the five places stand in their cloth", i.place(0).x >= c.left && i.place(n - 1).x + i.small <= c.right + 1 && i.place(0).y >= c.top)
                 assertTrue("$what: the number stands before or under them", i.numeral.x - i.digit * 0.3f >= c.left - 1 && (i.numeral.x + i.digit * 0.3f <= i.place(0).x + 1 || i.numeral.y - i.digit * 0.4f >= i.place(0).y + i.small - 1))
-                for (n in 0..4) { val o = i.waiting(n); assertTrue("$what: waiting letter $n stands under the places and over the hem: $o ${i.bead} in $c", o.x + i.bead <= c.right && o.y - i.bead >= i.place(0).y + i.small - 1 && o.y + i.bead <= c.bottom - c.height * 0.055f + 1) }
+                for (q in 0 until n) { val o = i.waiting(q); assertTrue("$what: waiting letter $q stands under the places and over the hem: $o ${i.bead} in $c", o.x + i.bead <= c.right && o.y - i.bead >= i.place(0).y + i.small - 1 && o.y + i.bead <= c.bottom - c.height * 0.055f + 1) }
             }
-            if (!low && h >= 250 && w >= 320) assertTrue("$what: a letter is ${g.r} dp", g.r >= 27f)
+            if (!low && h >= 250 && w >= 320) assertTrue("$what: a letter is ${g.r} dp", g.r >= if (turns) 19f else 27f)
             if (w >= 320) assertTrue("$what: even there a letter is ${g.r} dp", g.r >= 14f)
-            if (low && w >= 300 && h >= 150) assertTrue("$what: on a narrow board that is low a letter is ${g.r} dp", g.r >= 22f)
+            if (low && w >= 300 && h >= 150) assertTrue("$what: on a narrow board that is low a letter is ${g.r} dp", g.r >= if (turns) 19f else 22f)
+            // A shorter word has a square less, always in the middle, of the same size.
+            if (turns) assertEquals("$what: in the middle", g.x(0, n) + g.right(n), g.x(0, 4) + g.right(4), 0.01f * g.r + 0.1f)
             // Where the loom rolls, the row somebody is at always ends in sight, and it begins below the beam.
             for (used in 1..(tries + under)) { g.roll = g.rolled(used); assertTrue("$what: row $used of ${g.rows} in sight", g.y(used - 1) + g.r <= g.end + 0.5f && g.y(used - 1) >= g.beam) }
         }

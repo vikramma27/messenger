@@ -197,7 +197,7 @@ class ScenesTest {
     /** Hushword for two: the room opens, the other one's letters come, their guess is woven in, and what it found flies to its cloth on the way and to its finder. */
     @Test fun fourWordsOnOneTable() {
         look(false); meet("Contact"); val o = folk[0]
-        val t = rule.work { app.graph.tables.create("words").also { o.e.net().joinRoom(it.id, it.secret) } }
+        val t = rule.work { app.graph.tables.create("words", 0).also { o.e.net().joinRoom(it.id, it.secret, turns = false) } }
         rule.runOnUiThread { nav.home(); nav.go(Page.Game(t.id)) }; o.e.net().at(t.id)
         rule.see("Four words in a row"); rule.shot("scene-four-lobby")
         fun now() = app.graph.tables.rooms.value.getValue(t.id)

@@ -112,7 +112,7 @@ class TableEdgesTest {
     private fun game(kind: String = "beads", four: Boolean = true): Room = rule.work {
         val t = app.graph.tables.create(kind)
         if (!four) app.graph.tables.four(t.id, false)
-        other.e.net().joinRoom(t.id, t.secret)
+        other.e.net().joinRoom(t.id, t.secret, turns = false) // of Hushword the kind where all guess at once
         app.graph.tables.op(t.id, "start")
         e.net().room(t.id)
     }
