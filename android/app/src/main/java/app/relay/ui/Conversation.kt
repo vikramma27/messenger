@@ -183,6 +183,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
         when (what) { Notes.ALL -> if (self) a.dao.notesPage(chat, what) else a.dao.page(chat); Notes.TAGGED -> a.dao.notesNamed(chat, namedNow); else -> a.dao.notesPage(chat, what) }
     }
     val paged by rememberUpdatedState(items)
+    val held = remember { mutableStateOf(false) } // a finger lies on the messages
     val list = rememberLazyListState()
     var placed by remember { mutableStateOf(start.index == 0) } // false until the list shows the message it shall open at
     var lit by remember { mutableStateOf(jump) }
@@ -386,7 +387,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
                 }
                 if (ahead > 0 && end < h) thread(Offset(x, end), Offset(x, h), dye.solid, 2.4.dp.toPx(), effect = future())
             }
-            CompositionLocalProvider(LocalSought provides marks) { LazyColumn(Modifier.fillMaxSize().then(if (stage == null) Modifier else Modifier.nestedScroll(remember(stage) { object : NestedScrollConnection { override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset { stage.scrolled(consumed.y); return Offset.Zero } } }).graphicsLayer { translationY = trip.value * size.height }).alpha(if (placed) 1f else 0f).semantics { contentDescription = "Messages" }, list, PaddingValues(top = 12.dp, bottom = 8.dp), reverseLayout = true) {
+            CompositionLocalProvider(LocalSought provides marks) { LazyColumn(Modifier.fillMaxSize().held(held).then(if (stage == null) Modifier else Modifier.nestedScroll(remember(stage) { object : NestedScrollConnection { override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset { stage.scrolled(consumed.y); return Offset.Zero } } }).graphicsLayer { translationY = trip.value * size.height }).alpha(if (placed) 1f else 0f).semantics { contentDescription = "Messages" }, list, PaddingValues(top = 12.dp, bottom = 8.dp), reverseLayout = true) {
                 if (next.isNotEmpty()) {
                     if (later.size > next.size) item("more") { MoreLater(later.size - next.size) { nav.go(Page.Waiting(chat)) } }
                     items(next.reversed(), { "later/${it.later.guid}" }) { LaterBubble(it) { nav.go(Page.Waiting(chat)) } }
@@ -424,7 +425,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
         val aside = seeking && asking && WindowInsets.isImeVisible
         Column(pad.layout { m, k -> val p = m.measure(k); layout(p.width, if (aside) 0 else p.height) { if (!aside) p.place(0, 0) } }) {
             if (writable(x) && (admin || !Everyone.quiet(x.chat.everyone))) {
-                if (!embedded && s.aiReplies) Suggested(chat, newest?.message, w)
+                if (!embedded && s.aiReplies) Suggested(chat, newest?.message, w, held)
                 Composer(chat, w, members.map { it.contact }.filter { it.id != me }, ::name, embedded, { all, docs -> files = all; asDocs = docs }, { f -> val r = w.reply; w.reply = null; try { a.chats.send(chat, "", listOf(f), r) } catch (x: Exception) { if (w.reply == null) w.reply = r; throw x } }, onCamera = { camera = true }, hint = if (x.chat.kind == ChatKind.SELF) "Note" else "Message") { if (s.sounds) Sounds.sent(context) }
             } else Closed(x)
         }

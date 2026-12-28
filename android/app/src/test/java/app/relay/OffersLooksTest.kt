@@ -88,6 +88,15 @@ class OffersLooksTest {
         rule.waitUntil(20_000) { val now = rule.onAllNodes(hasText("Suggested on this phone")).fetchSemanticsNodes(false).firstOrNull()?.boundsInRoot?.top; assertEquals("the row stands still", top, now); rule.onAllNodes(hasText("veetla dhaan da") and SemanticsMatcher("a tag") { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Put into the text field" }).fetchSemanticsNodes(false).isNotEmpty() }
     }
 
+    /** A finger lies on the messages: they stay where they are, and the row comes when it is lifted. */
+    @Test fun itWaitsWhileAFingerLiesOnTheMessages() {
+        rule.work { e.save { it.copy(aiReplies = false) } }; days(5, "Saptiya da?", "Me: ippo dhaan sapten da"); comes("saptiya"); talk()
+        val line = rule.see("You are connected."); val top = line.fetchSemanticsNode().boundsInRoot.top; line.performTouchInput { down(center) }
+        rule.work { e.save { it.copy(aiReplies = true) }; quiet(); quiet() }; rule.waitForIdle()
+        assertFalse("${rule.words()}", "Suggested on this phone" in rule.words()); assertEquals(top, line.fetchSemanticsNode().boundsInRoot.top)
+        line.performTouchInput { up() }; rule.see("Suggested on this phone")
+    }
+
     /** Nobody wrote: the chat is opened, and what is always written at this time stands there. */
     @Test fun aHabitStandsThereWhenTheChatIsOpened() { days(6, "Me: lunch ku poren da"); talk(); rule.see("Learned from what you usually write at this time"); rule.shot("offers/habit"); fine() }
 

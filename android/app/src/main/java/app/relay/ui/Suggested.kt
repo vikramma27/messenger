@@ -17,6 +17,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,6 +37,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -50,6 +54,8 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -71,10 +77,11 @@ import kotlinx.coroutines.delay
 /**
  * Up to three sentences in this person's own words, hung on the thread like tags: they are not woven in yet, so the thread through them is the dashed
  * one of what is to come. A touch puts the words into the field, a long one says "not this one". The row makes its own room above the field, so that it
- * never lies over a message, and it stays open while the next message is thought about: the page moves once and not at every message.
+ * never lies over a message, and it stays open while the next message is thought about: the page moves once and not at every message. While a finger
+ * lies on the messages ([held]) it neither comes nor goes: no message slides away under the finger.
  */
 @Composable
-internal fun Suggested(chat: String, newest: Message?, w: Writing) {
+internal fun Suggested(chat: String, newest: Message?, w: Writing, held: State<Boolean>) {
     val a = LocalActs.current; val brain = a.graph.assistant
     var all by remember { mutableStateOf(emptyList<String>()) }
     var of by remember { mutableStateOf<String?>(null) } // the message at the end of the chat when they were thought of
@@ -100,13 +107,16 @@ internal fun Suggested(chat: String, newest: Message?, w: Writing) {
     // The field is empty for a moment after sending, before the message stands in the chat: the row does not come back for that.
     var quiet by remember { mutableStateOf(free) }
     LaunchedEffect(free) { if (free) delay(500); quiet = free }
+    val want = if (!free || !quiet) 0 else if (card != null) 2 else if (some) 1 else 0
+    var stands by remember { mutableIntStateOf(0) }
+    LaunchedEffect(want, held.value) { if (!held.value) stands = want }
     val on = free && quiet && some
     val still = Ui.still
     val at = rememberScrollState()
     LaunchedEffect(all) { at.scrollTo(0) }
     val enter = if (still) EnterTransition.None else expandVertically(Motion.soft()) + fadeIn(); val exit = if (still) ExitTransition.None else shrinkVertically(tween(140)) + fadeOut(tween(100))
-    AnimatedVisibility(free && quiet && card != null, enter = enter, exit = exit) { val o = remember { card }; if (o != null) PlaceCard(chat, o) { card = null; turn++ } }
-    AnimatedVisibility(on && card == null, enter = enter, exit = exit) {
+    AnimatedVisibility(stands == 2, enter = enter, exit = exit) { val o = remember { card }; if (o != null) PlaceCard(chat, o) { card = null; turn++ } }
+    AnimatedVisibility(stands == 1, enter = enter, exit = exit) {
         Column(Modifier.fillMaxWidth()) {
             val nav = LocalNav.current; val dye = Ui.dye.solid; val h = hint
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -120,6 +130,14 @@ internal fun Suggested(chat: String, newest: Message?, w: Writing) {
         }
     }
     no?.let { t -> Ask("Not this one?", "“$t” is not suggested in this chat again.", "Do not suggest it", danger = false, onNo = { no = null }) { no = null; a.run { brain.refuse(chat, t) }; all = all - t; if (all.isEmpty()) some = false; turn++ } }
+}
+
+/** Tells whether a finger lies on this, whoever takes the touch. */
+internal fun Modifier.held(by: MutableState<Boolean>) = pointerInput(by) {
+    awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial); by.value = true
+        try { do { val e = awaitPointerEvent(PointerEventPass.Initial) } while (e.changes.any { it.pressed }) } finally { by.value = false }
+    }
 }
 
 /** The app offers by itself to learn places: what one gets first, with a sentence of one's own, then the question. Android asks only after "Turn on". */

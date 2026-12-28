@@ -73,6 +73,7 @@ Reviewed 28 December 2026 on branch `replies15`. Paths are under `android/app/sr
 | Case | What happens now | Verdict | What was done |
 |---|---|---|---|
 | The last message is long | the row stands below it, never over it | new | `OffersLooksTest.itNeverLiesOverTheLastMessage` |
+| A finger lies on a message when the row would open | the row waits until the finger is lifted; the long touch is not lost | found by a test of the chat page | `OffersLooksTest.itWaitsWhileAFingerLiesOnTheMessages`; `ChatEdgesAppTest.anAnswerInProgressSurvivesTheLockAndTurning` |
 | Another message comes while it stands there | the page does not move; the tags change | new | `OffersLooksTest.itDoesNotJumpWhenTheNextMessageComes` |
 | A tag is touched | its words are in the field and nothing is sent | new | `OffersLooksTest.aTouchPutsTheWordsIntoTheFieldAndTheRowGoes` |
 | The narrowest phone, the largest letters, lying, a tablet, night, no movement | nothing cut, everything has a name to be read out | new | `OffersLooksTest.looksOnTheNarrowestPhone`; `OffersLooksTest.looksWithTheLargestLetters`; `OffersLooksTest.looksLying`; `OffersLooksTest.looksOnATablet`; `OffersLooksTest.theCardWithTheLargestLetters` |
