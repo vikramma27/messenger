@@ -3,7 +3,7 @@
 The rule (owner, 25 December 2026): every feature is tried in all its edge cases and rare situations, each one is triggered and tested, and what
 goes wrong is repaired. It holds until the app is finished.
 
-**2188 cases, 2 of them open.**
+**2188 cases, 0 of them open.**
 
 | List | What it covers | Cases | Open |
 |---|---|---|---|
@@ -15,7 +15,7 @@ goes wrong is repaired. It holds until the app is finished.
 | EDGES-CLOUD.md | the copy in the person's own Google Drive | 37 | 0 |
 | EDGES-BLOMP.md | the copy at Blomp, and the chats at a second place | 29 | 0 |
 | EDGES-FOURWORDS.md | Hushword together: four words, one after the other | 67 | 0 |
-| EDGES-GAMES.md | games, alone, with others and in a call | 148 | 2 |
+| EDGES-GAMES.md | games, alone, with others and in a call | 148 | 0 |
 | EDGES-HEMLINE.md | Hemline: dots and boxes on cloth | 64 | 0 |
 | EDGES-MEDIA.md | camera, photos, videos, files, status, location, vault, backup, sharing | 89 | 0 |
 | EDGES-NOTES.md | notes to oneself: the cloth, tags, what is done | 20 | 0 |
