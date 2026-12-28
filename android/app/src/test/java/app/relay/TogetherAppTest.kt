@@ -118,6 +118,15 @@ class TogetherAppTest {
         rule.work { until("the Host sees it was done") { b.e.tx { seenOf(r).find { it.who == me }?.state } == Answer.DONE } }
     }
 
+    /** A slow phone starts the ended app for an alarm, and its few seconds are over before the chats are open: the work must go on without them, or it would wait for the next check. */
+    @Test fun anAlarmOnASlowPhoneIsNotForgotten() {
+        fun left() = androidx.work.WorkManager.getInstance(bench).getWorkInfosForUniqueWork(app.relay.work.Timers.DUE).get()
+        rule.work { app.relay.work.Timers.wake(bench) { e } }
+        assertTrue("nothing is due: nothing is left to do", left().isEmpty())
+        rule.work { app.relay.work.Timers.wake(bench, 200) { kotlinx.coroutines.awaitCancellation() } }
+        assertEquals("the rest goes on by itself", 1, left().size)
+    }
+
     /** The one who sets it: from the chat's menu, for the other person, every day at six; then what became of it. */
     @Test fun settingAReminderForTheOtherPersonAndSeeingWhatBecameOfIt() {
         rule.work { b.down() } // their phone is off at first

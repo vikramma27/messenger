@@ -93,25 +93,33 @@ object Timers {
         preview == Preview.NAME -> "Reminder" to (where?.let { "About a message in the chat with $it" } ?: "Open the app to see it")
         else -> "Reminder" to text
     }
+
+    /** What an alarm is for, within the few seconds Android gives. [open]: the app's data, which may be only just opening. */
+    internal suspend fun wake(c: Context, within: Long = 8_500, open: suspend () -> Engine) {
+        withTimeoutOrNull(within) {
+            val e = open()
+            remind(c, e)
+            if (e.me.value != null && e.tx { nextLater() }?.let { it <= e.now() + 1_000 } == true) {
+                goOn(c) // goes on by itself if these seconds are not enough
+                c.graph.delivery.hold(10_000)
+                e.upkeep()
+                e.kick()
+                delay(1_200)
+            }
+            plan(c, e)
+        }
+    }
+
+    /** The work of an alarm, without its few seconds. */
+    private fun goOn(c: Context) { WorkManager.getInstance(c).enqueueUniqueWork(DUE, ExistingWorkPolicy.REPLACE, OneTimeWorkRequestBuilder<Check>().build()) }
+    internal const val DUE = "due"
 }
 
+/** An alarm rang. */
 class DueReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         val done = goAsync()
-        c.graph.scope.launch {
-            try { withTimeoutOrNull(8_500) {
-                val e = c.graph.ready()
-                Timers.remind(c, e)
-                if (e.me.value != null && e.tx { nextLater() }?.let { it <= e.now() + 1_000 } == true) {
-                    // Goes on by itself if these seconds are not enough.
-                    WorkManager.getInstance(c).enqueueUniqueWork("due", ExistingWorkPolicy.REPLACE, OneTimeWorkRequestBuilder<Check>().build())
-                    c.graph.delivery.hold(10_000)
-                    e.upkeep()
-                    e.kick()
-                    delay(1_200)
-                }
-                Timers.plan(c, e)
-            } } finally { done.finish() } // whatever went wrong: without this word Android calls the whole app stuck
-        }
+        // Whatever goes wrong: without this word Android calls the whole app stuck.
+        c.graph.scope.launch { try { Timers.wake(c) { c.graph.ready() } } finally { done.finish() } }
     }
 }
