@@ -23,12 +23,12 @@ class WalkTest {
 
     private class Book {
         val days = HashMap<Long, Quarters>()
-        fun note(old: Look, new: Look) = Walk.between(old, new).forEach { s -> Walk.spread(s) { d -> days.getOrPut(d) { Quarters() } } }
+        fun note(old: StepLook, new: StepLook) = Walk.between(old, new).forEach { s -> Walk.spread(s) { d -> days.getOrPut(d) { Quarters() } } }
         fun sum(day: Long, part: DayPart = DayPart.WHOLE) = Walk.tally(days[day], part.quarters, Body())
     }
-    private fun looks(count0: Long, count1: Long, from: String, to: String, zone: ZoneId = berlin, last: Long = 0): Pair<Look, Look> {
+    private fun looks(count0: Long, count1: Long, from: String, to: String, zone: ZoneId = berlin, last: Long = 0): Pair<StepLook, StepLook> {
         val a = at(from, zone); val b = at(to, zone)
-        return Look(count0, 1_000_000, a, 1, zone.id) to Look(count1, 1_000_000 + b - a, b, 1, zone.id, last)
+        return StepLook(count0, 1_000_000, a, 1, zone.id) to StepLook(count1, 1_000_000 + b - a, b, 1, zone.id, last)
     }
 
     // ---- one look after the other
@@ -49,12 +49,12 @@ class WalkTest {
     }
     @Test fun afterTheLastStepNobodyWalked() {
         val a = at("2026-03-02T09:00"); val b = Book() // looked at after an hour; the last step was half an hour ago
-        b.note(Look(0, 1_000_000, a, 1, berlin.id), Look(3_000, 1_000_000 + 60 * minute, a + 60 * minute, 1, berlin.id, last = 1_000_000 + 30 * minute))
+        b.note(StepLook(0, 1_000_000, a, 1, berlin.id), StepLook(3_000, 1_000_000 + 60 * minute, a + 60 * minute, 1, berlin.id, last = 1_000_000 + 30 * minute))
         val d = b.days.getValue(day("2026-03-02")); assertEquals(3_000, d.steps(16) + d.steps(17)); assertEquals(0, d.steps(18) + d.steps(19)); assertTrue(d.known(19))
-        for (odd in listOf(5L, 999_999_999L)) { val c = Book(); c.note(Look(0, 1_000_000, a, 1, berlin.id), Look(3_000, 1_000_000 + 60 * minute, a + 60 * minute, 1, berlin.id, last = odd)); assertEquals("a time that cannot be is not believed", 750, c.days.values.single().steps(19)) }
+        for (odd in listOf(5L, 999_999_999L)) { val c = Book(); c.note(StepLook(0, 1_000_000, a, 1, berlin.id), StepLook(3_000, 1_000_000 + 60 * minute, a + 60 * minute, 1, berlin.id, last = odd)); assertEquals("a time that cannot be is not believed", 750, c.days.values.single().steps(19)) }
     }
     @Test fun aRestartBeginsAtNothingAndTheTimeBeforeItIsAGap() {
-        val b = Book(); val old = Look(80_000, 500 * minute, at("2026-03-02T12:00"), 4, berlin.id); val new = Look(300, 20 * minute, at("2026-03-02T15:00"), 5, berlin.id); b.note(old, new)
+        val b = Book(); val old = StepLook(80_000, 500 * minute, at("2026-03-02T12:00"), 4, berlin.id); val new = StepLook(300, 20 * minute, at("2026-03-02T15:00"), 5, berlin.id); b.note(old, new)
         val d = b.days.getValue(day("2026-03-02")); assertEquals("only what was walked since the start", 300L, b.sum(day("2026-03-02")).steps)
         assertFalse("off from noon on: nothing is known, which is not the same as nobody walked", d.known((13 - 5) * 4)); assertTrue(d.known((14 - 5) * 4 + 3)); assertEquals(2, b.sum(day("2026-03-02")).known)
         // the same start of the phone, but the counter is smaller: only the counter began anew
@@ -64,8 +64,8 @@ class WalkTest {
         val b = Book(); val (x, y) = looks(0, 60_000, "2026-03-02T08:00", "2026-03-02T08:15"); b.note(x, y); assertTrue(b.days.isEmpty())
         val c = Book(); val (p, q) = looks(0, 2_700, "2026-03-02T08:00", "2026-03-02T08:15"); c.note(p, q); assertEquals("a runner is possible", 2_700L, c.sum(day("2026-03-02")).steps)
         assertTrue("no time passed", Walk.between(p, p.copy(count = 5)).isEmpty())
-        assertTrue("the counter of another phone", Walk.between(Look(0, 5, 5, 1, "UTC"), Look(-4, 9, 9, 1, "UTC")).isEmpty())
-        assertTrue("half a year between two looks says nothing about any day", Walk.between(Look(0, 0, 0, 1, "UTC"), Look(9, 180 * 86_400_000L, 180 * 86_400_000L, 1, "UTC")).isEmpty())
+        assertTrue("the counter of another phone", Walk.between(StepLook(0, 5, 5, 1, "UTC"), StepLook(-4, 9, 9, 1, "UTC")).isEmpty())
+        assertTrue("half a year between two looks says nothing about any day", Walk.between(StepLook(0, 0, 0, 1, "UTC"), StepLook(9, 180 * 86_400_000L, 180 * 86_400_000L, 1, "UTC")).isEmpty())
     }
     @Test fun aNightBelongsToTheEveningItBeganWith() {
         val b = Book(); val (x, y) = looks(0, 1_200, "2026-03-02T23:30", "2026-03-03T00:30"); b.note(x, y)
@@ -85,14 +85,14 @@ class WalkTest {
     }
     @Test fun anotherTimeZoneCountsByTheClockOfThePlace() {
         val tokyo = ZoneId.of("Asia/Tokyo"); val b = Book(); val t = at("2026-05-10T20:00")
-        val x = Look(0, 1_000_000, t, 1, berlin.id); val y = Look(600, 1_000_000 + 15 * minute, t + 15 * minute, 1, tokyo.id); val z = Look(1_600, 1_000_000 + 30 * minute, t + 30 * minute, 1, tokyo.id)
+        val x = StepLook(0, 1_000_000, t, 1, berlin.id); val y = StepLook(600, 1_000_000 + 15 * minute, t + 15 * minute, 1, tokyo.id); val z = StepLook(1_600, 1_000_000 + 30 * minute, t + 30 * minute, 1, tokyo.id)
         b.note(x, y); b.note(y, z)
         assertEquals("until the phone knew of it, the old clock", 600L, b.sum(day("2026-05-10"), DayPart.EVENING).steps); assertEquals("three in the morning over there", 1_000L, b.sum(day("2026-05-10"), DayPart.NIGHT).steps)
         assertEquals("UTC", Walk.zone("Nowhere/Land").id)
     }
     @Test fun aClockThatIsSetMovesNoSteps() {
         val a = at("2026-03-02T09:00"); val b = Book() // the clock was an hour slow and is set right between two looks
-        b.note(Look(0, 1_000_000, a - 60 * minute, 1, berlin.id), Look(900, 1_000_000 + 15 * minute, a + 15 * minute, 1, berlin.id)); assertEquals(900, b.days.values.single().steps(16))
+        b.note(StepLook(0, 1_000_000, a - 60 * minute, 1, berlin.id), StepLook(900, 1_000_000 + 15 * minute, a + 15 * minute, 1, berlin.id)); assertEquals(900, b.days.values.single().steps(16))
     }
     @Test fun aDayIsKeptAsItIs() {
         val d = Quarters(); d.add(3, 1_500, 700, false); d.add(3, 200, 60, false); d.add(95, 40_000, 40_000, true); d.add(95, 40_000, 40_000, false); d.add(7, 0, 0, true)
@@ -153,7 +153,7 @@ class WalkTest {
         val truth = HashMap<Long, Long>(); val seen = HashMap<Long, Long>(); val book = Book(); var lost = 0L
         init {
             val r = Random(seed); val start = LocalDate.parse("2026-01-01").atTime(5, 0).atZone(zone(0)).toInstant().toEpochMilli()
-            var count = 0L; var up = 60_000L; var boot = 1; var next = 0; var on = true; var old = Look(0, up, start, 1, zone(0).id); var since = 0L
+            var count = 0L; var up = 60_000L; var boot = 1; var next = 0; var on = true; var old = StepLook(0, up, start, 1, zone(0).id); var since = 0L
             for (i in 1..365 * 1440) {
                 val now = start + i * 60_000L; val z = zone(i / 1440); val local = java.time.Instant.ofEpochMilli(now - 60_000).atZone(z).toLocalDateTime()
                 val n = pace(local, r); val d = local.minusHours(5).toLocalDate().toEpochDay()
@@ -162,7 +162,7 @@ class WalkTest {
                 if (!on) { on = true; boot++; count = 0; up = 0; next = i + 1 }
                 count += n; up += 60_000; since += n
                 if (i < next) continue
-                val look = Look(count, up, now, boot, z.id); book.note(old, look); old = look; since = 0
+                val look = StepLook(count, up, now, boot, z.id); book.note(old, look); old = look; since = 0
                 next = i + if (sleepy && local.hour in 0..4) r.nextInt(60, 180) else r.nextInt(14, 19)
             }
             truth[old.at] = 0 // nothing: keeps the last look apart from the days

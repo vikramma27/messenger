@@ -34,7 +34,7 @@ class WalkKeptTest {
     private fun phone(name: String) = Phone(name).also { phones += it }
 
     private suspend fun Phone.steps() = e.walks.days(0L..100_000L).first().values.sumOf { Walk.tally(it, DayPart.WHOLE.quarters, Body()).steps }
-    private fun Phone.look(count: Long, minutes: Long) = Look(count, minutes * 60_000, 1_780_000_000_000 + minutes * 60_000, 1, "UTC")
+    private fun Phone.look(count: Long, minutes: Long) = StepLook(count, minutes * 60_000, 1_780_000_000_000 + minutes * 60_000, 1, "UTC")
     private suspend fun Phone.walked(n: Long) { e.walks.begin(look(100, 10)); e.walks.note(look(100 + n, 25)) }
 
     @Test fun nothingIsCountedBeforeItIsTurnedOn() = runBlocking {

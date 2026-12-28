@@ -36,6 +36,7 @@ import app.relay.work.Delivery
 import app.relay.work.Pusher
 import app.relay.work.RtcCables
 import app.relay.work.StraightWork
+import app.relay.work.Strides
 import app.relay.work.googleGrant
 import app.relay.work.googlePush
 import app.relay.work.LinkService
@@ -138,6 +139,8 @@ open class Graph(val app: Application) {
     /** Google's wake-up signal; tests put a stand-in here. */
     open val pusher: Pusher by lazy { googlePush(app) }
     val delivery by lazy { Delivery(this) }
+    /** Looks at the phone's step counter, if the person wants it. */
+    val strides by lazy { Strides(this) }
     /** The copy in the person's own cloud; tests put a folder here. */
     open val attics by lazy { Attics(app, googleGrant(app), secrets) }
     /** How many bytes recordings of calls take. They lie outside the files of the chats: the page about room only counts them. */
@@ -214,6 +217,7 @@ open class Graph(val app: Application) {
             if (assistant.scope.value?.first?.let { it !in open } == true) assistant.scope.value = null
         } }
         delivery.start(e)
+        strides.start(e)
         // Connected while the app is on screen (and a moment after), during calls, uploads, live location and after a wake-up.
         // In the background only when Google does not wake this phone and the person wants messages at once: the own line.
         @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)

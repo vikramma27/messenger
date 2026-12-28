@@ -30,7 +30,7 @@ data class WalkPlan(val on: Boolean = false, val since: Long = 0, val height: In
  * then. [last]: when the last step was, on the clock of [up]; 0 when the sensor does not say. [at] is the time of day, [zone] the place.
  */
 @Serializable
-data class Look(val count: Long, val up: Long, val at: Long, val boot: Int, val zone: String, val last: Long = 0)
+data class StepLook(val count: Long, val up: Long, val at: Long, val boot: Int, val zone: String, val last: Long = 0)
 
 /** [steps] made some time between [from] and [to]. */
 data class Stretch(val from: Long, val to: Long, val steps: Long, val zone: String)
@@ -149,7 +149,7 @@ object Walk {
      * What is known after the look [new], when the one before was [old]. What the counter cannot know is left out: the time between the last look and
      * a restart, and numbers nobody can walk. The zone of the look before holds until this one: when it changed on the way, no phone says.
      */
-    fun between(old: Look, new: Look): List<Stretch> {
+    fun between(old: StepLook, new: StepLook): List<Stretch> {
         val same = old.boot == new.boot && new.up >= old.up
         // The counter began anew without a start of the phone: all it has was made since the last look.
         val steps = if (same && new.count >= old.count) new.count - old.count else new.count
@@ -252,7 +252,7 @@ class Walks internal constructor(private val e: Engine) {
     suspend fun change(how: (WalkPlan) -> WalkPlan) = e.tx { put(Kv(PLAN, json.encodeToString(WalkPlan.serializer(), how(kv(PLAN).plan())).encodeToByteArray())) }
 
     /** Counting begins now: nothing that was walked before is known. */
-    suspend fun begin(look: Look?) { e.tx { mark(look) }; change { it.copy(on = true, since = if (it.since == 0L) e.now() else it.since) } }
+    suspend fun begin(look: StepLook?) { e.tx { mark(look) }; change { it.copy(on = true, since = if (it.since == 0L) e.now() else it.since) } }
     /** Counting ends. [forget]: what was counted goes, too, and what the person said about themselves. */
     suspend fun end(forget: Boolean) {
         e.tx { dropKv(MARK); if (forget) { dropWalk(); dropKv(PLAN) } }
@@ -262,9 +262,9 @@ class Walks internal constructor(private val e: Engine) {
     suspend fun clear() { e.tx { dropWalk() }; change { if (it.on) it.copy(since = e.now()) else it.copy(since = 0) } }
 
     /** Writes down what a look at the counter says. Both in one step: a phone that goes out in between counts nothing twice. */
-    suspend fun note(look: Look) = e.tx {
+    suspend fun note(look: StepLook) = e.tx {
         if (!kv(PLAN).plan().on) return@tx
-        val old = kv(MARK)?.let { runCatching { json.decodeFromString(Look.serializer(), it.decodeToString()) }.getOrNull() }
+        val old = kv(MARK)?.let { runCatching { json.decodeFromString(StepLook.serializer(), it.decodeToString()) }.getOrNull() }
         if (old != null) {
             val days = HashMap<Long, Quarters>()
             Walk.between(old, look).forEach { s -> Walk.spread(s) { d -> days.getOrPut(d) { walkDay(d)?.let { Quarters.of(it.quarters) } ?: Quarters() } } }
@@ -272,7 +272,7 @@ class Walks internal constructor(private val e: Engine) {
         }
         mark(look)
     }
-    private fun Tx.mark(look: Look?) = if (look == null) dropKv(MARK) else put(Kv(MARK, json.encodeToString(Look.serializer(), look).encodeToByteArray()))
+    private fun Tx.mark(look: StepLook?) = if (look == null) dropKv(MARK) else put(Kv(MARK, json.encodeToString(StepLook.serializer(), look).encodeToByteArray()))
 
     fun days(all: LongRange): Flow<Map<Long, Quarters>> = e.dao.walkFlow(all.first, all.last).map { l -> l.associate { it.day to Quarters.of(it.quarters) } }
 

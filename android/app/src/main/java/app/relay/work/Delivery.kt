@@ -144,6 +144,7 @@ fun woken(c: Context) = runBlocking {
     g.delivery.hold(Delivery.AFTER_WAKE)
     e.prove(Engine.WOKEN) // Google was asked because nothing answered here: a line that looks open is most likely dead
     e.kick()
+    g.scope.launch { g.strides.look(e) } // awake anyway
     withTimeoutOrNull(8_000) { combine(e.online, e.caughtUp, g.calls.busy) { on, up, call -> call || (on == Online.ON && up) }.first { it } }
     delay(800)
 }
