@@ -45,6 +45,7 @@ import kotlinx.coroutines.launch
 /** The page of a call. It can show over the lock screen, and shows nothing but the call there. */
 class CallActivity : ComponentActivity() {
     private var small by mutableStateOf(false)
+    private var shown = false // since it was made; before that it is only on its way, perhaps from the table
     private var then: (() -> Unit)? = null
     private val ask = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r -> val go = then; then = null; if (r[Manifest.permission.RECORD_AUDIO] != false && has(Manifest.permission.RECORD_AUDIO)) go?.invoke() else graph.calls.now.value?.denied = "microphone" }
     /** Android's own question before the screen is shared. */
@@ -98,7 +99,7 @@ class CallActivity : ComponentActivity() {
         }
         lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { calls.now.collect { if (it == null) finishAndRemoveTask() } } }
         // Somebody went to the table from elsewhere (the line of the call, the notification) while this page lay behind: the call goes on there, and the page is not left among the recent apps.
-        lifecycleScope.launch { androidx.compose.runtime.snapshotFlow { calls.now.value?.atTable }.collect { if (it != null && !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) finishAndRemoveTask() } }
+        lifecycleScope.launch { androidx.compose.runtime.snapshotFlow { calls.now.value?.atTable }.collect { if (it != null && shown && !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) finishAndRemoveTask() } }
         act(intent)
     }
 
@@ -170,7 +171,7 @@ class CallActivity : ComponentActivity() {
     private fun shrink(): Boolean = graph.calls.now.value?.let(::floats) == true && packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE) && runCatching { enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(9, 16)).build()) }.getOrDefault(false)
 
     override fun onResume() { super.onResume(); lock.value = keyguard.isKeyguardLocked; CallService.refresh(this); if (graph.state.value is Graph.State.Open) graph.calls.wake() } // now the microphone may be named
-    override fun onStart() { super.onStart(); follow(); watched(true); if (graph.state.value is Graph.State.Open) graph.calls.sitAt(null) } // the call page is in front, not the table
+    override fun onStart() { super.onStart(); shown = true; follow(); watched(true); if (graph.state.value is Graph.State.Open) graph.calls.sitAt(null) } // the call page is in front, not the table
     override fun onStop() { unfollow(); watched(false); super.onStop() }
     /** Closing over the table changes nothing: the table looks at the call then. */
     private fun watched(on: Boolean) { if (graph.state.value is Graph.State.Open && (on || graph.calls.now.value?.atTable == null)) graph.calls.watched = on && !small }

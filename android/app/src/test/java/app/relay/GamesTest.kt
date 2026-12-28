@@ -401,6 +401,8 @@ open class GamesTest {
         rule.see("When the time is up, the app makes a simple move for that person")
         assertEquals("kept for the next table", 15, runBlocking { app.graph.tables.lastClock() })
         rule.shot("lobby-timer")
+        other.e.net().at(t.id)
+        until("both are at the table") { table().here == listOf(0, 1) }
         rule.tap("Start the game")
         until("start") { table().status == "playing" && table().myTurn() }
         rule.see("Your turn, 15 seconds.") // the clock on the stage

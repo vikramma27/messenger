@@ -6,10 +6,10 @@ import android.media.SoundPool
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -34,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -158,16 +160,17 @@ internal fun BeginningScene(b: Begin, kind: String, ms: () -> Long) {
     ) {
         val w = maxWidth; val h = maxHeight
         val low = h < 340.dp
-        val high = min(w * 0.34f, h * 0.36f).coerceIn(52.dp, 170.dp) // the numbers
-        val ring = high * 0.74f
+        val rows = (b.people.size + 1) / 2
+        val letters = with(LocalDensity.current) { 20.sp.toDp() }
+        val face = min(min(if (w >= 600.dp) 92.dp else 64.dp, w * 0.17f), (h * 0.66f) / rows.coerceAtLeast(1) - letters - 6.dp).coerceIn(26.dp, 92.dp)
+        // The ring stands free between the faces: nothing of it lies under them.
+        val high = min(min(w * 0.34f, h * 0.34f), (w / 2 - face - 14.dp) / (ROUND * 0.74f)).coerceIn(48.dp, 170.dp) // the numbers
+        val ring = high * 0.74f; val round = ring * ROUND
         val title = if (low) 30.dp else 40.dp
         // On a low stage the ring gives the name of the game its room above it, and who begins the line below.
         val middle = h / 2 + if (low) 2.dp else 10.dp
-        val side = (w / 2 - ring).coerceAtLeast(40.dp)
-        val rows = (b.people.size + 1) / 2
-        val letters = with(LocalDensity.current) { 20.sp.toDp() }
-        val face = min(min(if (w >= 600.dp) 92.dp else 64.dp, side - 14.dp), (h * 0.7f) / rows.coerceAtLeast(1) - letters - 6.dp).coerceIn(26.dp, 92.dp)
-        val stands = ring + min(side / 2, face * 0.5f + 44.dp) // how far a face stands from the middle
+        val stands = min(w / 2 - face / 2 - 8.dp, round + face / 2 + 26.dp) // how far a face stands from the middle
+        val broad = min(maxOf(face + 14.dp, (w / 2 - stands) * 2 - 4.dp), 132.dp) // its name
 
         // The two halves, each with its hem along the seam.
         for (left in listOf(true, false)) Box(
@@ -210,8 +213,20 @@ internal fun BeginningScene(b: Begin, kind: String, ms: () -> Long) {
                     drawCircle(glow, r * (0.5f + 1.2f * u), c, alpha = (1f - met) * 0.9f)
                     drawCircle(light.copy(alpha = (1f - met) * 0.8f), r * (0.3f + 2.2f * u), c, style = Stroke(5.dp.toPx() * (1f - met) + 0.5f))
                 }
+                // Each player's thread: at first behind them to the edge they came from, then to the thread on which the pieces are strung.
+                b.people.forEachIndexed { i, p ->
+                    val s = if (i % 2 == 0) -1f else 1f
+                    val y = c.y + rowAt(i, b.people.size, face.toPx() + letters.toPx() + 6.dp.toPx()) - letters.toPx() / 2
+                    val from = Offset(c.x + s * placeOf(::scene, size.width, face.toPx(), stands.toPx()) + s * gone * size.width * 0.6f, y)
+                    val far = Offset(s * stands.toPx(), y - c.y); val to = from + (c + far * (r * STRUNG / far.getDistance()) - from) * met
+                    for ((colour, wide) in listOf(on to 4.2f, threads[p.seat % threads.size] to 2.2f)) {
+                        drawLine(colour, Offset(if (s < 0) 0f else size.width, y), from, wide.dp.toPx(), StrokeCap.Round, alpha = here)
+                        if (met > 0f) drawLine(colour, from, to, wide.dp.toPx(), StrokeCap.Round, alpha = here * met)
+                    }
+                }
                 if (met > 0f) {
                     drawCircle(warm, r * 1.35f, c, alpha = met * here)
+                    drawCircle(on, r * STRUNG * out3(met), c, alpha = 0.45f * met * here, style = Stroke(1.6f.dp.toPx()))
                     // what the game is played with: thrown out of the knot, then a ring that turns slowly
                     val out = if (met >= 1f) 1f else settle(met)
                     val beat = if (still || left >= COUNT || left <= 0) 0f else 1f - span(1000 - ((left - 1) % 1000 + 1), 0, 380)
@@ -219,7 +234,7 @@ internal fun BeginningScene(b: Begin, kind: String, ms: () -> Long) {
                     val turn = if (still) 0f else (x - lead) * 0.012f
                     for (i in 0 until RING) {
                         val a = (i * 360f / RING - 90f + turn) * PI.toFloat() / 180f
-                        val far = r * (1.18f * out + 0.10f * beat) + gone * size.width * 0.7f
+                        val far = r * (STRUNG * out + 0.10f * beat) + gone * size.width * 0.7f
                         translate(c.x + cos(a) * far, c.y + sin(a) * far) {
                             val k = (0.4f + 0.6f * met) * (1f + if (i < lit) 0.22f * beat else 0f)
                             rotate((1f - out) * 260f + (i % 3 - 1) * 9f, Offset.Zero) { scale(k, k, Offset.Zero) { lay(pieces[i % pieces.size], (if (i < lit) 1f else 0.5f) * minOf(1f, met * 4f) * here) } }
@@ -249,17 +264,6 @@ internal fun BeginningScene(b: Begin, kind: String, ms: () -> Long) {
                         }
                     }
                 }
-                // Each player's thread: at first behind them to the edge they came from, then to the ring.
-                b.people.forEachIndexed { i, p ->
-                    val s = if (i % 2 == 0) -1f else 1f
-                    val y = c.y + rowAt(i, b.people.size, face.toPx() + letters.toPx() + 6.dp.toPx()) - letters.toPx() / 2
-                    val to = c.x + s * placeOf(::scene, size.width, face.toPx(), stands.toPx()) + s * gone * size.width * 0.6f
-                    val tint = threads[p.seat % threads.size]
-                    for ((colour, wide) in listOf(on to 4.2f, tint to 2.2f)) {
-                        drawLine(colour, Offset(if (s < 0) 0f else size.width, y), Offset(to, y), wide.dp.toPx(), StrokeCap.Round, alpha = here)
-                        if (met > 0f) drawLine(colour, Offset(to, y), Offset(to + (c.x + s * r * 0.98f - to) * met, y + (c.y - y) * 0.5f * met), wide.dp.toPx(), StrokeCap.Round, alpha = here * met)
-                    }
-                }
             }
         })
 
@@ -268,7 +272,7 @@ internal fun BeginningScene(b: Begin, kind: String, ms: () -> Long) {
             val s = if (i % 2 == 0) -1f else 1f
             val step = face + letters + 6.dp
             Column(
-                Modifier.width(maxOf(face + 8.dp, min(side - 4.dp, 132.dp))).height(step).graphicsLayer {
+                Modifier.width(broad).height(step).graphicsLayer {
                     translationX = w.toPx() / 2 - size.width / 2 + s * (placeOf(::scene, w.toPx(), face.toPx(), stands.toPx()) + away() * w.toPx() * 0.6f)
                     translationY = middle.toPx() + rowAt(i, b.people.size, step.toPx()) - size.height / 2
                     rotationZ = -s * 9f * (1f - scene(0.55f, 0.95f)); alpha = 1f - away()
@@ -282,22 +286,34 @@ internal fun BeginningScene(b: Begin, kind: String, ms: () -> Long) {
             }
         }
 
-        // The name of the game above, who begins below.
-        val over = (middle - ring * 1.36f).coerceAtLeast(title)
-        Column(Modifier.fillMaxWidth().height(over).padding(horizontal = 20.dp).graphicsLayer { val k = out3(scene(0.12f, 0.34f)); alpha = k * (1f - away()); translationY = (1f - k) * 16.dp.toPx() }, Arrangement.Center, Alignment.CenterHorizontally) {
-            val sign = over - title - 16.dp
-            if (sign >= 44.dp) Emblem(kind, min(sign, 104.dp), on, dye.cloth) { scene(0.16f, 0.72f) }
-            Whole(gameName(kind), if (low) Type.title.copy(textAlign = TextAlign.Center) else Type.display.copy(textAlign = TextAlign.Center), Modifier.fillMaxWidth(), on, 0.5f)
+        // The name of the game above, who begins below, each on a patch that is sewn over the seam.
+        val over = (middle - maxOf(round, (face + letters + 6.dp) * rows / 2f) - 6.dp).coerceAtLeast(title + 8.dp)
+        Box(Modifier.fillMaxWidth().height(over).padding(horizontal = 16.dp).graphicsLayer { val k = out3(scene(0.12f, 0.34f)); alpha = k * (1f - away()); translationY = (1f - k) * 16.dp.toPx() - away() * 60.dp.toPx() }, Alignment.Center) {
+            val sign = over - title - 52.dp
+            Column(Modifier.sewnOn(dye.cloth, on, if (low) 10.dp else 18.dp).padding(horizontal = if (low) 16.dp else 26.dp, vertical = if (sign >= 44.dp) 14.dp else if (low) 1.dp else 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                if (sign >= 44.dp) { Emblem(kind, min(sign, 104.dp), on, dye.cloth) { scene(0.16f, 0.72f) }; Spacer(Modifier.height(8.dp)) }
+                Whole(gameName(kind), if (low) Type.title.copy(textAlign = TextAlign.Center) else Type.display.copy(textAlign = TextAlign.Center), Modifier, on, 0.5f)
+            }
         }
-        val under = (h - middle - ring * 1.40f).coerceAtLeast(18.dp)
-        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(under).padding(horizontal = 20.dp).graphicsLayer { val k = scene(0.78f, 1f); alpha = k * (1f - away()) }, Alignment.Center) {
-            Whole(b.first, (if (low) Type.label else Type.titleSmall).copy(textAlign = TextAlign.Center), Modifier.fillMaxWidth(), on, 0.5f)
+        val under = (h - middle - round - 4.dp).coerceAtLeast(18.dp)
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(under).padding(horizontal = 16.dp).graphicsLayer { val k = scene(0.78f, 1f); alpha = k * (1f - away()) }, Alignment.Center) {
+            Whole(b.first, (if (low) Type.label else Type.titleSmall).copy(textAlign = TextAlign.Center), Modifier.sewnOn(dye.cloth, on, 10.dp).padding(horizontal = 14.dp, vertical = if (under < 40.dp) 1.dp else 8.dp), on, 0.5f)
         }
     }
 }
 
+/** A patch of the same cloth with its hem, sewn over the seam so that the words on it are not cut in two. */
+@Composable
+private fun Modifier.sewnOn(cloth: Color, on: Color, round: androidx.compose.ui.unit.Dp) = clip(RoundedCornerShape(round)).cloth(cloth).drawBehind {
+    val e = 3.dp.toPx()
+    drawRoundRect(on.copy(alpha = 0.55f), Offset(e, e), Size(size.width - 2 * e, size.height - 2 * e), CornerRadius(round.toPx() - e), Stroke(1.4f.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 5.dp.toPx()))))
+}
+
 /** So many pieces are in the ring. */
 private const val RING = 12
+/** The thread they are strung on, and with them the whole ring, in parts of the ring's own measure: as far as the pieces reach. */
+private const val STRUNG = 1.18f
+private const val ROUND = 1.42f
 
 /** The threads of the seats on the cloth, light enough for every dye. */
 private val threads = listOf(Color(0xFFFFD98E), Color(0xFFFFB3A1), Color(0xFFBFE8B5), Color(0xFFBBD9FF), Color(0xFFE9C6F2), Color(0xFFF1EEE7))

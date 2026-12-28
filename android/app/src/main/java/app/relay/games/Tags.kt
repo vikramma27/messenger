@@ -121,7 +121,7 @@ internal fun Tags(t: Table, names: List<String>, pictures: List<String?>, hem: D
                         val from = if (own) 3.dp else -hem
                         if (i >= seats.size) Free(i, from, yarn)
                         else {
-                            Taken(i, nameAt(names, i), t.presence(i).ifEmpty { if (i == t.host) "Host" else if (seats[i].bot) "Computer" else "Here" }, if (seats[i].bot) null else seats[i].account, pictures.getOrNull(i), from, yarn, i < here[0])
+                            Taken(i, nameAt(names, i), t.presence(i).ifEmpty { if (t.gathers && !seats[i].bot && i != t.you && i !in t.here) "Not here yet" else if (i == t.host) "Host" else if (seats[i].bot) "Computer" else "Here" }, if (seats[i].bot) null else seats[i].account, pictures.getOrNull(i), from, yarn, i < here[0])
                             if (host && seats[i].bot) Box(
                                 Modifier.fillMaxWidth().height(48.dp).clip(Shape.s).clickable(enabled = !busy, role = Role.Button, onClickLabel = "Remove ${nameAt(names, i)}") { onRemove(i) }.padding(horizontal = 4.dp), Alignment.Center,
                             ) { Whole("Remove", Type.label.copy(textAlign = TextAlign.Center, textDecoration = TextDecoration.Underline), Modifier.fillMaxWidth(), if (busy) c.text3 else c.text) }

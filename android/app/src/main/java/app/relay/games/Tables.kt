@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
@@ -253,9 +254,8 @@ class Tables(private val graph: Graph) {
      * If the service refuses it, it goes back and the reason is thrown.
      */
     suspend fun act(id: String, action: JsonObject) {
-        if (moving.value.containsKey(id)) return
         val key = java.util.UUID.randomUUID().toString()
-        moving.update { it + (id to action) }
+        if (moving.getAndUpdate { if (id in it) it else it + (id to action) }.containsKey(id)) return // looked at and taken in one step: two touches at the same moment are one move
         try {
             var tries = 0
             while (true) {

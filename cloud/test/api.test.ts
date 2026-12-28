@@ -1478,8 +1478,14 @@ describe("playing live", () => {
       const r = await lastRoom(b!, (x) => (x.events ?? []).some((e: any) => e.type === "call"));
       assert.equal(r.you, 1, "the one called hears of it");
       await a!.fails(409, "too_soon", "POST", `/v1/rooms/${rm.id}/call`, { seat: 1 });
+      assert.ok(!JSON.stringify(v.seats).includes("rang"), "when somebody was called is nobody's business: " + JSON.stringify(v.seats));
       at(b!, rm.id);
       await lastRoom(a!, (x) => JSON.stringify(x.here) === "[0,1]");
+      at(a!, "");
+      await lastRoom(b!, (x) => JSON.stringify(x.here) === "[1]");
+      await b!.want(200, op(1, "call", { seat: 0 })); // another person: that this one was called a moment ago does not matter
+      at(a!, rm.id);
+      await lastRoom(b!, (x) => JSON.stringify(x.here) === "[0,1]");
       await b!.want(400, op(1, "call", { seat: 1 }));
     } finally {
       await s.stop();

@@ -36,6 +36,8 @@ export interface Seat {
   four?: boolean;
   /** This person's app also knows them for one person alone. */
   alone?: boolean;
+  /** When this person was last called to the table: once a minute at most, whoever calls. Never shown. */
+  rang?: number;
 }
 
 /** Whether four words are played with these seats: everybody's app must know them, and for one alone it must know that too. */
@@ -101,7 +103,6 @@ export class Room {
   starting = false; // the host has started it, and it begins as soon as everybody who sits here is at the table
   stopped = ""; // why the last opening was broken off: somebody went "away" from the table, or "left" it
   again = false; // a round was played here: the next opening is a short one
-  lastCall = 0; // when somebody was last called back to the table
   snap = "";
   game: Game | null = null;
   events: GameEvent[] = [];
@@ -159,7 +160,6 @@ export class Rooms {
         r.stopped = typeof o.stopped === "string" ? o.stopped : "";
         r.again = o.again === true;
         r.look = Number(o.look ?? 0);
-        r.lastCall = Number(o.lastCall ?? 0);
         r.twist = o.twist !== false;
         r.four = o.four !== false;
         r.play = o.play === FOUR ? FOUR : "";
@@ -411,7 +411,7 @@ export class Rooms {
       JSON.stringify({
         id: r.id, kind: r.kind, secret: r.secret, host: r.host, status: r.status, seats: r.seats, rev: r.rev,
         updated: r.updated, due: r.due, twist: r.twist, four: r.four, play: r.play, clock: r.clock, quick: r.clock > 0, snapshot: r.snap,
-        ends: r.ends, at: r.at, away: r.away, since: r.since, turns: r.turns, waits: r.waits, calls: r.calls, nudges: r.nudges, key: r.key, nudged: r.nudged, lastNudge: r.lastNudge, begins: r.begins, opens: r.opens, starting: r.starting, stopped: r.stopped, again: r.again, look: r.look, lastCall: r.lastCall,
+        ends: r.ends, at: r.at, away: r.away, since: r.since, turns: r.turns, waits: r.waits, calls: r.calls, nudges: r.nudges, key: r.key, nudged: r.nudged, lastNudge: r.lastNudge, begins: r.begins, opens: r.opens, starting: r.starting, stopped: r.stopped, again: r.again, look: r.look, 
       }),
     );
   }
@@ -580,7 +580,7 @@ export class Rooms {
       id: r.id, kind: r.play === FOUR && r.seats.length === 1 ? FOUR_ALONE : r.play || r.kind, secret: r.secret, host: r.seatOf(r.host), status: r.status, rev: r.rev,
       // played: how many turns in a row the app has played for this person, so that every phone can say it, also later
       // auto: the app plays for this person at once, until they are back (a touch of the table, or a move)
-      seats: r.seats.map(({ missed, last: _, ...s }) => ({ ...s, online: !!s.bot || (!s.left && this.h.online(s.account ?? "")), ...(missed ? { played: missed } : {}), ...(r.clock > 0 && (missed ?? 0) >= MISSES ? { auto: true } : {}) })),
+      seats: r.seats.map(({ missed, last: _, rang: __, ...s }) => ({ ...s, online: !!s.bot || (!s.left && this.h.online(s.account ?? "")), ...(missed ? { played: missed } : {}), ...(r.clock > 0 && (missed ?? 0) >= MISSES ? { auto: true } : {}) })),
       you, minSeats: k.minSeats, maxSeats: k.maxSeats,
     };
     if (k.twist) v.twist = r.twist;
@@ -781,9 +781,9 @@ export class Rooms {
         const s = rm.seats[to];
         if (!s || s.bot || s.left || !s.account || to === me || rm.status === "done") throw bad("seat");
         if (this.h.here(s.account, rm.id)) throw conflict("is_here");
-        if (Date.now() - rm.lastCall < 60000) throw conflict("too_soon");
-        rm.lastCall = Date.now();
-        rm.calls = rm.seats.map((_, i) => (i === to ? rm.lastCall : rm.calls[i] ?? 0)); // kept: their phone may be asleep
+        if (Date.now() - (s.rang ?? 0) < 60000) throw conflict("too_soon");
+        s.rang = Date.now();
+        rm.calls = rm.seats.map((x, i) => (i === to ? x.rang! : rm.calls[i] ?? 0)); // kept: their phone may be asleep
         return finish([{ type: "call", seat: me, data: { to } }], -2);
       }
       case "playFor": { // the host lets the app play the turn of somebody the table has waited for too long
@@ -835,10 +835,10 @@ export class Rooms {
           if (rm.starting) return this.view(rm, account); // it waits already
           rm.starting = true;
           rm.stopped = "";
-          const absent = rm.seats.flatMap((x, i) => (x.account && i !== me && !this.h.here(x.account, rm.id) ? [i] : []));
-          if (!q.has("call") || !q.bool("call") || Date.now() - rm.lastCall < 60000) return finish([]);
-          rm.lastCall = Date.now();
-          rm.calls = rm.seats.map((_, i) => (absent.includes(i) ? rm.lastCall : rm.calls[i] ?? 0));
+          if (!q.has("call") || !q.bool("call")) return finish([]);
+          const absent = rm.seats.flatMap((x, i) => (x.account && i !== me && !this.h.here(x.account, rm.id) && Date.now() - (x.rang ?? 0) >= 60000 ? [i] : []));
+          for (const i of absent) rm.seats[i]!.rang = Date.now();
+          rm.calls = rm.seats.map((x, i) => (absent.includes(i) ? x.rang! : rm.calls[i] ?? 0));
           return finish(absent.map((to) => ({ type: "call", seat: me, data: { to } })));
         }
         this.begin(rm, q.has("together") && q.bool("together"));

@@ -1,6 +1,7 @@
 package app.relay
 
 import android.media.AudioManager
+import android.provider.Settings.Global
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,6 +13,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -23,6 +25,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
 import app.relay.core.Theme
 import app.relay.games.Begin
 import app.relay.games.Beginning
@@ -63,6 +66,7 @@ class BeginningTest {
     ).take(n), "You begin", false) { 0L }
 
     private fun page(still: Boolean = false) = rule.setContent {
+        remember { Global.putFloat(ApplicationProvider.getApplicationContext<android.app.Application>().contentResolver, Global.ANIMATOR_DURATION_SCALE, 1f) } // the tests stand still by themselves
         AppTheme(if (dark) Theme.DARK else Theme.LIGHT, 1f, still) { CompositionLocalProvider(LocalHaptics provides false) {
             Column(Modifier.fillMaxSize().background(Ui.c.bg)) {
                 if (high > 0) Box(Modifier.fillMaxWidth().weight(1f).background(Ui.c.surface3)) // the faces of a call stand here
@@ -114,7 +118,7 @@ class BeginningTest {
             Beginning(Begin("t", 5000, 5000, begin().people, "You begin", false) { now }, "beads")
         } } }
         fun there() = rule.onAllNodes(hasTestTag("beginning")).fetchSemanticsNodes(false).isNotEmpty()
-        fun pass(to: Long) { now = to; repeat(4) { rule.mainClock.advanceTimeByFrame() } }
+        fun pass(to: Long) { now = to; repeat(4) { rule.mainClock.advanceTimeByFrame(); rule.waitForIdle() } }
         pass(1000); assertTrue(there()); rule.onRoot().performTouchInput { click() }; pass(4990); assertEquals("under the cloth", 0, touched)
         pass(5010); assertTrue("the cloth parts", there()); rule.onRoot().performTouchInput { click() }; pass(5100); assertEquals("the board is free", 1, touched)
         pass(5600); assertFalse("nothing is left of it", there())
