@@ -81,7 +81,7 @@ def loud():
             assert now[0] == 0 and ('of your phone is at zero' in there or 'Your phone is on silent' in there), there
             assert not _writes(ear, 'Bring the ladder back', 'a message while the phone is at zero'), 'heard although the phone is at zero'
             _stream(RING, max(2, most // 2)); _stream(NOTES, max(2, most // 2)); sh('settings put global zen_mode 1; cmd notification set_dnd priority', ok=False); time.sleep(2)
-            _page(); shot('volume-do-not-disturb'); there = ' | '.join(words()); assert 'Do not disturb is on' in there, there
+            _page(); shot('volume-do-not-disturb'); there = ' | '.join(words()); assert 'not disturb is on' in there, there
             assert not _writes(ear, 'See you at the lake', 'a message on Do not disturb'), 'heard although Do not disturb is on'
             sh('settings put global zen_mode 0; cmd notification set_dnd off', ok=False); time.sleep(1)
         _page(); _pull('Messages', 100); _quiet('at 100 again'); assert not any('/quiet/' in s for s, _ in _channels().values()), 'at 100 it is the sound itself'
