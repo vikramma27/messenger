@@ -262,6 +262,7 @@ jobs:
       - name: The apps
         if: ${{ !startsWith(inputs.play, 'weigh:') }}
         run: |
+          [ -n "$BUILD" ] || { echo "::error::say with build=RUN whose app is played; without it the newest app of any branch would come"; exit 1; }
           if gh run download "$BUILD" -n service -D service 2> /dev/null; then # built for a service of its own: this branch's, on this machine
             gh run download "$BUILD" -n app-test -D dist; mkdir -p second; mv dist/*-debug.apk second/
             (cd cloud && npm ci > /dev/null && nohup node dev-server.mjs serve --data ../service > ../service.log 2>&1 &)
