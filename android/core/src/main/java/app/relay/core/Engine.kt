@@ -481,7 +481,7 @@ class Engine(
             val row = tx { nextOutbox(now(), after)?.also { leaving = it.guid } } ?: return
             after = row.id
             // Something of the same chat that was written before it still waits for its next try: it goes after that, never past it.
-            if (tx { waitsBefore(row.id, now(), row.targets, row.chat)?.also { update(row.copy(nextAt = it)) } } != null) { leaving = null; continue }
+            if (tx { waitsBefore(row.id, row.targets, row.chat)?.also { update(row.copy(nextAt = it)) } } != null) { leaving = null; continue }
             try {
                 deliver(row)
             } catch (e: Refused) {

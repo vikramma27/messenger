@@ -26,6 +26,8 @@ Calls: a phone stops ringing five seconds before its caller gives up, so whoever
 
 "Message" on the contact card of a friend whose chat was deleted opens their chat. It was an empty page.
 
+A message waiting for its next try, for example because the network was gone, could be overtaken by a later one in a rare moment. When the later one changed or deleted it, the other person never saw that. What waits always goes first now.
+
 ## 1.3.0, 27 December 2026
 
 Assistant: it finds what was said and takes the thing itself out of it. "When is Contact's birthday?", "Where is the spare key?", "What is the wifi password?", "How much is the rent?": the day, the place, the number stands there large, with the message it came from, and a tap opens the chat at that place. It works without a language model, in all chats or in one, from the first message on, in English, Tamil and Tanglish. An answer that came in the next message is found, too ("When is your birthday?", "14 March"), and "tomorrow" is told as the day it was. Where nothing was written it says so; hidden chats are left alone, and an answer goes when its message is deleted.
