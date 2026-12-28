@@ -7,6 +7,11 @@
 //   108..115 xray, two of each suit: one random card of another player turns its face to whoever played this
 //   116..119 gift: a card of one's own choice goes to another player; the last card cannot be given away
 //   120..123 trade: both hands change places
+//
+// A turn runs by itself. Whoever holds nothing that fits is given a card by the table after a moment. If that card does not fit
+// either, the turn is over in the same step; if it does, it is offered: played by a touch, kept when nobody touches it. A
+// person's time that runs out costs one card and never plays one for them. The words of the moves are as they always were
+// (`draw`, `pass`), so that an older app at the same table still finds what its buttons send.
 import {
   containsInt,
   copyInts,
@@ -96,7 +101,24 @@ export interface VState {
   result?: Result;
   twist?: boolean; // the deck of 124; tables from before it have the plain deck
   known?: [number, number][]; // [seat, card]: this seat has seen this card in somebody else's hand
+  n?: number; // how many steps the match has had: each has its own moment. Tables from before it have none
 }
+
+/** What the table does by itself next, for everybody to see: nothing, "draw" (nothing fits), or "keep" (the card that was drawn fits and is offered). */
+export type VSoon = "" | "draw" | "keep";
+
+/** The service counts the table's own moments in units of this (its LOOK_MS). */
+const UNIT = 1900;
+/** How long the last move is watched before the hand shakes its head: the light goes to the next seat (650), and about 0.8 s belong to the hand. */
+const SHAKE_MS = 1100;
+/** How long a drawn card that fits lies there to be played. */
+export const OFFER_MS = 5000;
+
+/**
+ * How long the phones show each thing that happens, one after the other, in ms: the same numbers stand in the app's Shades.kt
+ * (object Pace). Change both together.
+ */
+export const vPace = { least: 850, deal: 3900, play: 660, skip: 360, wild: 240, reverse: 600, penalty: 460, card: 130, draw: 660, pass: 300, last: 600, caught: 820, shuffle: 520, person: 1300, left: 500 } as const;
 
 const deckOf = (s: { twist?: boolean }): number => (s.twist ? vTwistCards : vCards);
 
@@ -215,6 +237,7 @@ function decode(o: Record<string, unknown>): VState {
       return [p[0]!, p[1]!];
     });
   }
+  if (o["n"] !== undefined) s.n = num(o, "n");
   const r = o["result"];
   if (r !== undefined && r !== null) {
     if (typeof r !== "object" || Array.isArray(r)) bad();
@@ -256,6 +279,7 @@ export function validateVannam(s: VState): void {
     if (!add(h)) bad();
   }
   if (!add(s.draw) || !add(s.disc) || count !== all || s.disc.length === 0) bad();
+  if ((s.n ?? 0) < 0) bad();
   if (s.suit < 0 || s.suit > 3 || (s.dir !== 1 && s.dir !== -1) || s.turn < 0 || s.turn >= s.seats) bad();
   if (s.phase !== "play" && s.phase !== "drawn" && s.phase !== "over") bad();
   if ((s.phase === "over") !== s.over || (s.over && !s.result)) bad();
@@ -346,8 +370,9 @@ export function vPlayableCards(s: VState, seat: number): number[] {
   return l;
 }
 
-
 export class VGame implements Game {
+  /** No card is played for somebody who has the table open, however often their time ran out. */
+  readonly keeps = true;
   s: VState;
   rng: RNG;
   ev: GameEvent[] = [];
@@ -377,6 +402,117 @@ export class VGame implements Game {
 
   snapshot(): string {
     return JSON.stringify(this.s);
+  }
+
+  // ---- what the table does by itself
+
+  soon(): VSoon {
+    const s = this.s;
+    if (s.over) return "";
+    const fits = vPlayableCards(s, s.turn).length > 0;
+    return !fits ? "draw" : s.phase === "drawn" ? "keep" : "";
+  }
+
+  settling(): boolean {
+    return this.soon() !== "";
+  }
+
+  offers(): boolean {
+    return this.soon() === "keep";
+  }
+
+  moments(): number {
+    return (this.offers() ? OFFER_MS : SHAKE_MS) / UNIT;
+  }
+
+  step(): number {
+    return this.s.n ?? 0;
+  }
+
+  settle(): GameEvent[] {
+    const s = this.s;
+    const soon = this.soon();
+    if (soon === "") throw ErrIllegal;
+    this.ev = [];
+    if (s.phase === "drawn") this.pass(s.turn, soon === "keep" ? "kept" : "none");
+    else this.drawOne(s.turn, "none");
+    return this.ev;
+  }
+
+  /** The time of this seat is up: one card, and the turn goes on. */
+  late(seat: number): GameEvent[] {
+    const s = this.s;
+    if (s.over) throw ErrOver;
+    if (seat !== s.turn) throw ErrNotYourTurn;
+    this.ev = [];
+    if (s.phase === "drawn") this.pass(seat, "kept");
+    else this.drawOne(seat, "time");
+    return this.ev;
+  }
+
+  shown(): number {
+    const p = vPace;
+    if (this.ev.length === 0) return this.step() === 0 ? p.deal : 0;
+    let ms = 0;
+    for (const e of this.ev) {
+      const d = (e.data ?? {}) as { card?: VCardView; count?: number; auto?: string };
+      switch (e.type) {
+        case "play":
+          ms += p.play + (d.card!.kind === "pause" ? p.skip : 0) + (d.card!.suit === "" ? p.wild : 0);
+          break;
+        case "reverse":
+          ms += p.reverse;
+          break;
+        case "penalty":
+          ms += p.penalty + p.card * (d.count ?? 0);
+          break;
+        case "draw":
+          ms += p.draw;
+          break;
+        case "pass":
+          if (d.auto === undefined) ms += p.pass;
+          break;
+        case "last":
+          ms += p.last;
+          break;
+        case "catch":
+          ms += p.caught;
+          break;
+        case "reshuffle":
+          ms += p.shuffle;
+          break;
+        case "forfeit":
+          ms += p.left;
+          break;
+        case "xray":
+        case "gift":
+        case "trade":
+          ms += p.person;
+          break;
+      }
+    }
+    return Math.max(p.least, ms);
+  }
+
+  /**
+   * One card from the pile, by this person's own wish or by the table's ([auto]: "none", nothing fitted; "time", their time was up).
+   * What does not fit ends the turn at once. A card that fits is offered, except to somebody whose time was up.
+   */
+  private drawOne(seat: number, auto?: "none" | "time"): void {
+    const s = this.s;
+    s.catch = -1;
+    s.n = this.step() + 1;
+    const n = this.give(seat, 1);
+    s.phase = "drawn";
+    s.drawn = n === 1 ? s.hands[seat]![s.hands[seat]!.length - 1]! : -1;
+    this.emit("draw", seat, { count: n, ...(auto ? { auto } : {}) });
+    if (auto === "time" || vPlayableCards(s, seat).length === 0) this.pass(seat, auto ?? "none");
+  }
+
+  private pass(seat: number, auto?: "none" | "time" | "kept"): void {
+    this.s.catch = -1;
+    this.emit("pass", seat, auto ? { auto } : undefined);
+    this.advance(seat, 1);
   }
 
   /** Turn the discard pile (except its top card) into a new draw pile. */
@@ -448,21 +584,14 @@ export class VGame implements Game {
         if (seat !== s.turn) throw ErrNotYourTurn;
         if (s.phase !== "play") throw ErrIllegal;
         this.ev = [];
-        s.catch = -1;
-        const n = this.give(seat, 1);
-        s.phase = "drawn";
-        s.drawn = -1;
-        if (n === 1) s.drawn = s.hands[seat]![s.hands[seat]!.length - 1]!;
-        this.emit("draw", seat, { count: n });
+        this.drawOne(seat);
         break;
       }
       case "pass":
         if (seat !== s.turn) throw ErrNotYourTurn;
         if (s.phase !== "drawn") throw ErrIllegal;
         this.ev = [];
-        s.catch = -1;
-        this.emit("pass", seat);
-        this.advance(seat, 1);
+        this.pass(seat);
         break;
       case "play": {
         if (seat !== s.turn) throw ErrNotYourTurn;
@@ -613,6 +742,7 @@ export class VGame implements Game {
     s.turn = n;
     s.phase = "play";
     s.drawn = -1;
+    s.n = this.step() + 1;
   }
 
   private scoreOf(seat: number): number {
@@ -771,6 +901,7 @@ export class VGame implements Game {
       hand,
       drawn,
       catch: s.catch,
+      soon: this.soon(),
       players,
       twist: s.twist === true,
       seenBy,

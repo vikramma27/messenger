@@ -51,6 +51,8 @@ const SIGNALS: Record<string, [number, number]> = { aim: [-1, 15], shake: [0, 1]
 
 /** Whoever lets the timer run out so many times in a row is played for at once until they move again; nobody is thrown out. */
 const MISSES = 3;
+/** So long before the end of the common opening the phones begin to deal (the app's Reel.kt, leadOf). */
+const SET_OUT = 1900;
 const DAY = 86400000;
 /** So long a call back to the table is news for a phone that was away. */
 const CALL_LIFE = 3600000;
@@ -97,6 +99,7 @@ export class Room {
   key = ""; // who they are
   nudged = 0; // how often they were nudged while waited for
   lastNudge = 0;
+  step = 0; // the game's step that [look] belongs to: the next one has a moment of its own
   look = 0; // while the table itself is about to do something (two cards that differ fold back, the next word begins): when
   begins = 0; // everybody is at the table: the first turn begins after the common opening, or after the count-in alone
   opens = 0; // how long that opening is in all, the count-in with it; 0: only a count-in, or none
@@ -160,6 +163,7 @@ export class Rooms {
         r.stopped = typeof o.stopped === "string" ? o.stopped : "";
         r.again = o.again === true;
         r.look = Number(o.look ?? 0);
+        r.step = Number(o.step ?? 0);
         r.twist = o.twist !== false;
         r.four = o.four !== false;
         r.play = o.play === FOUR ? FOUR : "";
@@ -205,7 +209,8 @@ export class Rooms {
         const s = r.seats[seat]!;
         const told = this.playedFor(r, seat);
         // Where a missed turn simply passes, it does so; who has missed so many that the app plays for them gets a move.
-        const passes = !s.bot && !s.left && r.game.late !== undefined && (s.missed ?? 0) < MISSES;
+        const there = r.game.keeps === true && this.h.here(s.account ?? "", r.id);
+        const passes = !s.bot && !s.left && r.game.late !== undefined && ((s.missed ?? 0) < MISSES || there);
         ev = [...told, ...(passes ? r.game.late!(seat) : r.game.apply(seat, r.game.auto(seat, !s.bot)))];
       } catch (e) {
         fault("automatic move failed", e, r.kind);
@@ -248,14 +253,28 @@ export class Rooms {
    * whoever looks at the table or wants to move does it.
    */
   private settle(r: Room, now = Date.now()): boolean {
-    if (r.gone || r.status !== "playing" || !r.game?.settling?.() || r.look > now) return false;
-    const seat = r.game.turn();
+    if (r.gone || r.status !== "playing" || !r.game?.settling?.() || r.look === 0 || r.look > now) return false;
+    const seat = r.game.step ? -1 : r.game.turn(); // where the table plays a turn itself nobody has moved
     try {
       this.commit(r, r.game.settle!(), seat);
     } catch (e) {
       fault("save game", e);
     }
     return true;
+  }
+
+  /** In how many ms the table acts by itself, once the last move has been watched for [watch] ms; 0: it does not. */
+  private own(r: Room, watch = 0): number {
+    const g = r.game;
+    if (r.gone || r.status !== "playing" || !g?.settling?.()) return 0;
+    const share = (g.moments?.() ?? 1) * this.h.cfg.lookMs + watch;
+    if (!g.offers?.()) return share;
+    // The moment is a person's. A computer player decides at its own pace, and so does the app for whoever it plays for; without a timer,
+    // or alone with computers, nobody is hurried who is not looking: it begins when they are at the table.
+    const s = r.seats[g.turn()]!;
+    const waits = r.clock === 0 || (s.missed ?? 0) >= MISSES || r.seats.filter((x) => !x.bot && !x.left).length < 2;
+    if (s.bot || s.left || (waits && !this.h.here(s.account ?? "", r.id))) return 0;
+    return share + this.h.cfg.clockGraceMs;
   }
 
   /** Says honestly that a move was not made by the person. */
@@ -307,6 +326,10 @@ export class Rooms {
       const me = r.seatOf(account);
       if ((r.calls[me] ?? 0) > 0 && this.h.here(account, r.id)) { // who was called back is here
         r.calls[me] = 0;
+        this.save(r);
+      }
+      if (r.look === 0 && this.own(r) > 0) { // a drawn card waited for them
+        this.schedule(r, -2);
         this.save(r);
       }
       if (!this.gather(r)) this.announce(r);
@@ -411,7 +434,7 @@ export class Rooms {
       JSON.stringify({
         id: r.id, kind: r.kind, secret: r.secret, host: r.host, status: r.status, seats: r.seats, rev: r.rev,
         updated: r.updated, due: r.due, twist: r.twist, four: r.four, play: r.play, clock: r.clock, quick: r.clock > 0, snapshot: r.snap,
-        ends: r.ends, at: r.at, away: r.away, since: r.since, turns: r.turns, waits: r.waits, calls: r.calls, nudges: r.nudges, key: r.key, nudged: r.nudged, lastNudge: r.lastNudge, begins: r.begins, opens: r.opens, starting: r.starting, stopped: r.stopped, again: r.again, look: r.look, 
+        ends: r.ends, at: r.at, away: r.away, since: r.since, turns: r.turns, waits: r.waits, calls: r.calls, nudges: r.nudges, key: r.key, nudged: r.nudged, lastNudge: r.lastNudge, begins: r.begins, opens: r.opens, starting: r.starting, stopped: r.stopped, again: r.again, look: r.look, step: r.step,
       }),
     );
   }
@@ -430,14 +453,13 @@ export class Rooms {
       }
     }
     const before = r.turns;
-    // Some moments are longer than the usual one: a whole word is looked at before the next begins.
-    if (r.look === 0 && r.status === "playing" && r.game?.settling?.()) r.look = Date.now() + (r.game.moments?.() ?? 1) * this.h.cfg.lookMs;
     this.schedule(r, acted);
     this.save(r);
     this.announce(r);
     // Only what happened here wakes a phone, and only once: never that somebody connects, looks, or goes away.
     const news = new Set<number>();
-    r.turns.forEach((t, i) => { if (t > 0 && !((before[i] ?? 0) > 0) && i !== acted) news.add(i); }); // it has just become their turn
+    // it has just become their turn (a drawn card that lies there for some seconds is no news for a phone that is away)
+    if (!(r.look > 0 && r.game?.offers?.())) r.turns.forEach((t, i) => { if (t > 0 && !((before[i] ?? 0) > 0) && i !== acted) news.add(i); });
     if (r.game?.waiting && ev.some((e) => e.type === "found" || e.type === "missed" || e.type === "stopped")) r.turns.forEach((t, i) => { if (t > 0) news.add(i); }); // somebody is done and waits
     for (const e of ev) {
       if (e.type === "call") news.add((e.data as { to: number }).to);
@@ -488,7 +510,8 @@ export class Rooms {
     }
     const all = r.game.waiting?.();
     const turn = r.game.turn();
-    const on = all ?? (turn >= 0 ? [turn] : []);
+    const draws = r.game.offers?.() === false && r.game.settling!(); // the table does this turn itself: it is nobody's news
+    const on = all ?? (turn >= 0 && !draws ? [turn] : []);
     const person = (i: number): boolean => !r.seats[i]!.bot && !r.seats[i]!.left;
     const people = r.seats.filter((x) => !x.bot && !x.left).length;
     const key = on.filter(person).join(",");
@@ -502,8 +525,19 @@ export class Rooms {
       r.since = now;
       r.nudged = 0;
     }
+    // What the last move set going may take longer to watch than the usual moment (a shot that runs over the whole board).
+    let watch = (acted >= 0 || (acted === -1 && r.game.step)) && cfg.clockAllowanceMs > 0 ? r.game.shown?.() ?? 0 : 0;
     // The table is about to do something itself: that has its moment, whatever else happens meanwhile, and no clock runs.
-    r.look = r.game.settling?.() ? r.look || now + cfg.lookMs : 0;
+    // Some moments are longer than the usual one: a whole word is looked at before the next begins.
+    const step = r.game.step?.() ?? 0;
+    if (r.game.step) {
+      if (step === 0 && r.opens > 0) watch = Math.max(0, watch - SET_OUT);
+      watch *= cfg.lookMs / 1900; // tests shorten all that the table does by itself with LOOK_MS
+    }
+    if (step !== r.step) r.look = 0;
+    r.step = step;
+    const own = this.own(r, watch);
+    r.look = own > 0 ? r.look || Math.max(now, r.begins) + own : 0;
     if (r.look > 0) {
       r.at[turn] = r.due = r.look;
       this.h.wantAlarm(r.due);
@@ -513,8 +547,6 @@ export class Rooms {
     // Everybody the app plays for, nobody else: the table rests (no moves, no alarm) until one of them is back.
     if (this.resting(r)) return;
     const bots = on.length - slow;
-    // What the last move set going may take longer to watch than the usual moment (a shot that runs over the whole board).
-    const watch = acted >= 0 && cfg.clockAllowanceMs > 0 ? r.game.shown?.() ?? 0 : 0;
     for (const i of on) {
       const s = r.seats[i]!;
       const keep = acted === -2 || (all !== undefined && acted >= 0 && acted !== i);
@@ -589,7 +621,8 @@ export class Rooms {
     if (this.resting(r)) v.resting = true;
     // who has this table open right now, so that the others see who plays along live
     v.here = r.seats.flatMap((s, i) => (s.account && !s.left && this.h.here(s.account, r.id) ? [i] : []));
-    if (r.look > 0) v.settlesIn = Math.max(1, r.look - Date.now()); // two cards that differ fold back then, or the next word begins
+    // two cards that differ fold back then, the next word begins, or a drawn card is kept (a touch that is on its way then still counts)
+    if (r.look > 0) v.settlesIn = Math.max(1, Math.round(r.look - Date.now() - (r.game?.offers?.() ? this.h.cfg.clockGraceMs : 0)));
     if (r.status === "playing" && r.begins > Date.now()) {
       v.startsIn = r.begins - Date.now();
       v.beginsAt = r.begins; // the same moment for all phones, however long this was on its way
@@ -686,6 +719,7 @@ export class Rooms {
     r.id = randomId(12);
     r.kind = kind;
     r.clock = clock as number;
+    r.twist = kind !== "vannam"; // Shades is played with the cards that everybody knows, unless the host adds the new ones
     r.secret = randomId(16);
     r.host = account;
     r.seats = [{ account, ...(four && kind === "words" ? { four, ...(alone ? { alone } : {}) } : {}) }];
@@ -792,6 +826,7 @@ export class Rooms {
         if (slow.length === 0 || !rm.game) throw conflict("too_soon");
         const words = !!rm.game.waiting;
         const ev = slow.flatMap((i) => [...this.playedFor(rm, i), ...rm.game!.apply(i, words ? '{"type":"stop"}' : rm.game!.auto(i, true))]);
+        if (rm.game.offers?.() && rm.game.turn() === slow[0]) ev.push(...rm.game.settle!()); // it drew for them: the turn does not wait another day for that card
         return finish(ev, words ? -1 : slow[0]!);
       }
       case "addBot":

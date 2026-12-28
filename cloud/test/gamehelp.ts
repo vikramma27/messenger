@@ -199,7 +199,7 @@ export function simulate(kind: string, seats: number, matches: number, maxSteps:
     while (g.result() === null) {
       steps++;
       if (steps > maxSteps) assert.fail(`${kind}/${seats} match ${m}: no end after ${maxSteps} steps`);
-      if (g.settling?.()) {
+      if (g.settling?.() && !(g.offers?.() && steps % 3 > 0)) { // a drawn card that is offered is mostly played
         const ev = g.settle!();
         check(g);
         secrecy?.(g, ev);

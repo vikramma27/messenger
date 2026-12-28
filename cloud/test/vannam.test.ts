@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { VGame, newVannam, restoreVannam, validateVannam, vCards, vKind, vPlayableCards, vSuitNames, vTop, vTwistCards, vView } from "../src/games/vannam.ts";
+import { OFFER_MS, VGame, newVannam, restoreVannam, validateVannam, vCards, vKind, vPlayableCards, vSuitNames, vTop, vTwistCards, vPace, vView } from "../src/games/vannam.ts";
 import { ErrBadAction, ErrIllegal, ErrNotYourTurn, ErrOver } from "../src/games/types.ts";
 import type { Game, GameEvent } from "../src/games/types.ts";
 import { Splitmix, apply, hasEvent, reject, simulate, viewJSON } from "./gamehelp.ts";
@@ -160,8 +160,7 @@ test("TestVannamReshuffle", () => {
   g = vSetup(2, [[yel7, blu9], [80, 81]], red5, 0);
   g.s.draw = [];
   apply(g, 0, '{"type":"draw"}');
-  assert.ok(g.s.phase === "drawn" && g.s.drawn === -1, "empty draw");
-  apply(g, 0, '{"type":"pass"}');
+  assert.ok(g.turn() === 1 && (g.s.hands[0]!.length as number) === 2, "an empty table: the turn goes on, nobody is stuck");
 });
 
 test("TestVannamLastCard", () => {
@@ -384,4 +383,156 @@ test("tables from before the twist go on with their deck", () => {
   assert.throws(() => restoreVannam(JSON.stringify({ ...old, twist: true }), null), /invalid/);
   const now = JSON.parse(newVannam(3, new Splitmix(4), true).snapshot()) as Record<string, unknown>;
   for (const known of [[[0]], [[9, 1]], [["a", 1]], 5, [[0, (now["hands"] as number[][])[0]![0]]], [[0, 999]]]) assert.throws(() => restoreVannam(JSON.stringify({ ...now, known }), null), /invalid/);
+});
+
+// ---- turns that run by themselves
+
+const soon = (g: VGame): [string, boolean, boolean] => [g.soon(), g.settling(), g.offers()];
+const types = (ev: GameEvent[]): string[] => ev.map((e) => { const d = (e.data ?? {}) as { auto?: string }; return e.type + (d.auto ? `:${d.auto}` : ""); });
+
+for (const seats of [2, 3, 6]) {
+  /** The first hand as given, everybody else holds four cards that say nothing. */
+  const table = (hand: number[], next: number): VGame => {
+    const rest = [80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 93, 94, 95, 96, 97, 98, 99, 78];
+    const g = vSetup(seats, [hand, ...Array.from({ length: seats - 1 }, (_, i) => rest.slice(i * 4, i * 4 + 4))], red5, 0);
+    g.s.draw = [...g.s.draw.filter((c) => c !== next), next];
+    return g;
+  };
+
+  test(`${seats} people: nothing fits, the table draws; what does not fit either ends the turn in the same step`, () => {
+    const g = table([yel7, blu9], yel3);
+    assert.deepEqual(soon(g), ["draw", true, false]);
+    assert.ok(Math.abs(g.moments() * 1900 - 1100) < 1, "a short moment that shows why");
+    for (let i = 0; i < seats; i++) assert.equal(g.view(i)["soon"], "draw", "everybody sees it");
+    const step = g.step();
+    const ev = g.settle();
+    assert.deepEqual(types(ev), ["draw:none", "pass:none"]);
+    assert.ok(!JSON.stringify(ev).includes(`"id"`), "nobody learns which card it was");
+    assert.deepEqual([g.turn(), g.s.phase, g.s.hands[0]], [1, "play", [yel7, blu9, yel3]]);
+    assert.notEqual(g.step(), step, "the next one has a moment of their own");
+    validateVannam(g.s);
+  });
+
+  test(`${seats} people: the drawn card fits: it is offered, a touch plays it, no touch keeps it`, () => {
+    for (const touch of [true, false]) {
+      const g = table([yel7, blu9], red7);
+      const step = g.step();
+      assert.deepEqual(types(g.settle()), ["draw:none"]);
+      assert.deepEqual([g.turn(), g.s.phase, g.s.drawn], [0, "drawn", red7]);
+      assert.deepEqual(soon(g), ["keep", true, true]);
+      assert.ok(Math.abs(g.moments() * 1900 - OFFER_MS) < 1 && OFFER_MS === 5000);
+      assert.notEqual(g.step(), step, "the five seconds are whole");
+      if (touch) {
+        apply(g, 0, play(red7, ""));
+        assert.equal(vTop(g.s), red7);
+      } else {
+        assert.deepEqual(types(g.settle()), ["pass:kept"]);
+        assert.ok(g.s.hands[0]!.includes(red7) && vTop(g.s) === red5, "it is never played for them");
+      }
+      assert.equal(g.turn(), 1);
+      validateVannam(g.s);
+    }
+  });
+
+  test(`${seats} people: something fits, but one would rather draw`, () => {
+    let g = table([red7, blu9], yel3);
+    assert.deepEqual(soon(g), ["", false, false], "the table waits for the person");
+    assert.throws(() => g.settle(), (e) => e === ErrIllegal);
+    assert.deepEqual(types(apply(g, 0, '{"type":"draw"}')), ["draw", "pass:none"], "what does not fit ends the turn at once");
+    assert.equal(g.turn(), 1);
+    g = table([red7, blu9], redPause);
+    assert.deepEqual(types(apply(g, 0, '{"type":"draw"}')), ["draw"]);
+    assert.deepEqual(soon(g), ["keep", true, true]);
+    reject(g, 0, play(red7, ""), ErrIllegal); // only the drawn one
+    apply(g, 0, '{"type":"pass"}'); // the button of an older app
+    assert.equal(g.turn(), 1);
+  });
+
+  test(`${seats} people: the time is up: one card, kept, and never one played`, () => {
+    for (const next of [red7, yel3]) {
+      const g = table([red7 + 1, blu9], next);
+      assert.deepEqual(types(g.late(0)), ["draw:time", "pass:time"]);
+      assert.deepEqual([g.turn(), g.s.hands[0]!.length, vTop(g.s)], [1, 3, red5]);
+    }
+    const g = table([red7, blu9], redPause);
+    apply(g, 0, '{"type":"draw"}');
+    assert.deepEqual(types(g.late(0)), ["pass:kept"], "one card in a turn, not two");
+    assert.equal(g.s.hands[0]!.length, 3);
+    assert.throws(() => g.late(0), (e) => e === ErrNotYourTurn);
+    assert.equal(g.keeps, true);
+  });
+
+  test(`${seats} people: every effect, and who is on turn after it`, () => {
+    const at = (n: number): number => ((n % seats) + seats) % seats;
+    const run = (card: number, extra = "", hand = [card, yel7, blu9]): [VGame, GameEvent[]] => {
+      const g = table(hand, yel3);
+      const before = g.s.hands.map((h) => h.length);
+      const ev = apply(g, 0, play(card, extra));
+      const took = g.s.hands.map((h, i) => h.length - before[i]!);
+      const more = card === redTake2 ? 2 : card === four1 ? 4 : 0;
+      assert.deepEqual(took, before.map((_, i) => (i === 0 ? -1 : i === at(1) ? more : 0)), "who takes how many");
+      return [g, ev];
+    };
+    assert.equal(run(red7)[0].turn(), at(1));
+    assert.equal(run(redPause)[0].turn(), at(2), "skip bars the next one");
+    const [back, ev] = run(redTurn);
+    assert.equal(back.turn(), seats === 2 ? 0 : at(-1), "with two, reverse is a skip");
+    assert.ok(ev.some((e) => e.type === "reverse") || seats === 2, JSON.stringify(types(ev)));
+    const [two, taken] = run(redTake2);
+    assert.equal(two.turn(), at(2), "who takes two is passed over");
+    assert.ok(taken.some((e) => e.type === "penalty" && e.seat === at(1) && (e.data as { count: number }).count === 2));
+    const [wild] = run(any1, ',"suit":"pachai"');
+    assert.deepEqual([wild.turn(), wild.s.suit], [at(1), 2]);
+    const [four] = run(four1, ',"suit":"neelam"');
+    assert.deepEqual([four.turn(), four.s.suit], [at(2), 3]);
+    reject(table([four1, red7, blu9], yel3), 0, play(four1, ',"suit":"neelam"'), ErrIllegal); // the known rule: not while the colour is in the hand
+  });
+
+  test(`${seats} people: an empty pile is turned, also when the table draws by itself`, () => {
+    const g = table([yel7, blu9], yel3);
+    g.s.disc = [...g.s.draw, red5];
+    g.s.draw = [];
+    const ev = g.settle();
+    assert.equal(types(ev)[0], "reshuffle");
+    assert.equal(types(ev)[1], "draw:none");
+    assert.deepEqual([g.s.hands[0]!.length, g.s.disc], [3, [red5]]);
+    validateVannam(g.s);
+  });
+}
+
+test("the phones and the service count the same time for what is shown", () => {
+  // the same numbers are asserted in the app's ShadesTest
+  assert.deepEqual({ ...vPace }, { least: 850, deal: 3900, play: 660, skip: 360, wild: 240, reverse: 600, penalty: 460, card: 130, draw: 660, pass: 300, last: 600, caught: 820, shuffle: 520, person: 1300, left: 500 });
+  const g = vSetup(3, [[four1, yel7, blu9], [80, 81], [82, 83]], red5, 0);
+  g.s.n = 5;
+  assert.equal(g.shown(), 0, "a table that was loaded shows nothing again");
+  apply(g, 0, play(four1, ',"suit":"neelam"'));
+  assert.equal(g.shown(), 660 + 240 + 460 + 4 * 130);
+  assert.equal(newVannam(3, new Splitmix(1)).shown!(), 3900, "the cards are dealt first");
+});
+
+test("tables that were running before turns ran by themselves go on, in every phase", () => {
+  // written by the version before: one in the middle of a match with the new cards, one that had drawn a card that does not fit
+  const olds = [
+    '{"seats":3,"hands":[[56,44,41,121,111,58,74,70,34],[107,8,17],[0,123,12,40,109,84,67]],"draw":[114,71,50,29,88,78,13,38,39,112,7,30,120,53,33,92,18,26,65,122,68,57,102,89,72,113,82,83,45,101,4,54,27,117,31,36,47,63,81,43,73,11,3,62,42,69,5,16,110,66,21,98,59,91,37,24,23,28,76,52,22,99,108,85,118,46,10,95,9,2,32,87,1,77,51,60,25,79,97,116,64,86,61,20],"disc":[6,55,80,119,90,96,104,48,35,49,100,19,15,14,103,106,115,94,75,93,105],"suit":1,"turn":1,"dir":-1,"phase":"play","drawn":-1,"catch":-1,"out":[false,false,false],"over":false,"twist":true,"known":[[2,111],[2,17]]}',
+    '{"seats":2,"hands":[[89,72],[15,34,8,91,55,84,7,36]],"draw":[9,3,14,104,70,62,23,46,85,19,13,17,102,56,1,31,105,35,21,83,45,5,27,66,43,6,29,81,52,33,11,37,42,41,54,49,92,63,50,59,57,74,38,86,106,2,67,61,51,76,98,12,44,73,75,40,25,16,30,103,53,95,58,71,100,4,69,79,20,93,77,97,87,82,47,28,78,10,65,64,24,94],"disc":[26,32,39,88,90,96,80,99,101,0,22,18,68,60,107,48],"suit":1,"turn":0,"dir":1,"phase":"drawn","drawn":72,"catch":-1,"out":[false,false],"over":false}',
+  ];
+  for (const [i, o] of olds.entries()) {
+    const g = restoreVannam(o, new Splitmix(3)) as VGame;
+    assert.equal(g.step(), 0);
+    assert.equal(g.s.twist === true, i === 0, "a running table keeps its deck");
+    if (i === 1) {
+      assert.deepEqual([g.s.phase, ...soon(g)], ["drawn", "draw", true, false]);
+      const n = g.s.hands[0]!.length;
+      assert.deepEqual(types(g.settle()), ["pass:none"], "it has drawn already: no second card");
+      assert.deepEqual([g.s.hands[0]!.length, g.turn()], [n, 1]);
+    }
+    for (let k = 0; k < 5000 && g.result() === null; k++) {
+      if (g.settling() && !g.offers()) g.settle();
+      else g.apply(g.turn(), g.auto(g.turn()));
+      assert.equal((restoreVannam(g.snapshot(), null) as VGame).step(), g.step(), "the step is stored");
+    }
+    assert.ok(g.result() !== null);
+  }
+  for (const n of [-1, 1.5, "x"]) assert.throws(() => restoreVannam(JSON.stringify({ ...JSON.parse(olds[1]!), n }), null), /invalid/);
 });
