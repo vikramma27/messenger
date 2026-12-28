@@ -259,6 +259,31 @@ class StraightTest {
         b.has(g, 60); assertArrayEquals(bytes, b.content(g))
     }
 
+    /** Asked twice, the sender's phone says twice that it is gone there. The second no does not speak for a member whom the question has not reached yet. */
+    @Test fun whoWasNotAskedYetHasNotSaidNo() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); val c = person("Player"); befriend(a, b); befriend(a, c)
+        val room = a.e.chats.createGroup("Room", listOf(b.id, c.id)); until("both are in") { listOf(b, c).all { it.e.dao.chat(room) != null } }
+        val g = a.e.chats.send(room, "", listOf(a.film())); b.has(g, 60); c.has(g, 60)
+        a.away(); b.e.media.free(listOf(b.file(g)))
+        assertTrue("no phone of the other member is known here", b.e.tx { devices(c.id) }.isEmpty())
+        val hash = b.file(g).hash; val host = a.e.me.value!!.device
+        b.e.media.fetch(b.file(g).id)
+        b.e.tx { with(b.e.straight) { repeat(2) { heard(a.id, host, null, room, Hand(Straight.NONE, g, hash)) } } }
+        b.has(g, 60); assertArrayEquals(bytes, b.content(g))
+    }
+
+    /** Whoever deleted their account can say nothing any more: the file is not looked for without end. */
+    @Test fun whoseAccountIsGoneIsNotWaitedFor() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); val c = person("Player"); befriend(a, b); befriend(a, c)
+        val room = a.e.chats.createGroup("Room", listOf(b.id, c.id)); until("both are in") { listOf(b, c).all { it.e.dao.chat(room) != null } }
+        val g = a.e.chats.send(room, "", listOf(a.film())); b.has(g, 60); c.has(g, 60)
+        c.e.account.deleteAccount(); b.e.media.free(listOf(b.file(g)))
+        a.e.tx { files(g).single().let { update(it.copy(state = FileState.GONE)) } }
+        b.e.media.fetch(b.file(g).id)
+        until("it says that nobody has it", 60, { "${b.file(g).state} ${b.e.straight.now.value}" }) { b.file(g).state == FileState.GONE }
+        assertTrue("whoever is gone still stands in the group here", c.id in b.e.tx { members(room) })
+    }
+
     @Test fun nobodyElseGetsItAndDeletedIsDeleted() = runBlocking {
         val a = person("Host"); val b = person("Guest"); val c = person("Player"); befriend(a, b); befriend(a, c)
         b.e.media.metered = { true }

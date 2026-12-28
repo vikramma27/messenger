@@ -559,7 +559,7 @@ class Straight internal constructor(private val e: Engine) {
         // Names in the small store: wanted by this person; allowed over any network; asked by another phone; who has it; the last question.
         internal const val WISH = "far/"; private const val YES = "farYes/"; private const val ASKED = "farAsked/"; internal const val GOT = "farGot/"; private const val LAST = "farLast/"; private const val HOLD = "farHold/"
 
-        internal const val ASK = "ask"; internal const val HERE = "here"; private const val LATER = "later"; private const val NONE = "none"; private const val OFFER = "offer"; private const val ANSWER = "answer"; private const val GOTTEN = "got"
+        internal const val ASK = "ask"; internal const val HERE = "here"; private const val LATER = "later"; internal const val NONE = "none"; private const val OFFER = "offer"; private const val ANSWER = "answer"; private const val GOTTEN = "got"
         private const val NET = "net"; private const val NOW = "now"
         private const val WHY_WIFI = "wifi"; private const val WHY_ADDRESS = "address"; private const val WHY_TURN = "turn"; private const val WHY_HELD = "held"
         private const val GET = "get"; private const val OK = "ok"; private const val PRINTS = "prints"; private const val BYE = "bye"
