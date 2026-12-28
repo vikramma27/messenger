@@ -353,7 +353,7 @@ class Notifier(private val graph: Graph) {
             is Event.Asked -> if (s.notify) show("a-${x.who.id}", base(QUIET, "New contact request", if (s.preview == Preview.NOTHING) "" else x.who.shown, open = "asked", shown = "New contact request", sign = R.drawable.ic_person_add).apply { if (s.preview != Preview.NOTHING) like(e, x.who.id, x.who.avatar) })
             is Event.Friends -> if (s.notify && !graph.looked) show("f-${x.who.id}", friends(x.who.id, if (s.preview == Preview.NOTHING) "" else x.who.shown).apply { if (s.preview != Preview.NOTHING) like(e, x.who.id, x.who.avatar) })
             is Event.Quiet -> again(e, x.chat, x.seen)
-            is Event.Planned -> Timers.plan(app, e)
+            is Event.Planned -> { Timers.late(app, e); Timers.plan(app, e) }
             is Event.Stuck -> {
                 val hidden = e.tx { chat(x.later.chat) }?.locked != false
                 show("l-${x.later.guid}", base(REMIND, "A scheduled message was not sent", if (s.preview == Preview.ALL && !hidden) x.later.body.take(120) else "Open the app to see why", open = "waiting", shown = "A scheduled message was not sent", sign = R.drawable.ic_schedule))

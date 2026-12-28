@@ -18,6 +18,8 @@ Stickers: two hundred of our own lie beside "Draw one" and "From a photo". They 
 
 Volume: choose how loud messages, ringing, voices in a call and sound effects are, under Settings, Volume. Reminders from chats follow your notification volume and stay quiet on silent; until now they were as loud as an alarm.
 
+A message planned for later goes out at its time also while the app still sleeps in the background; until now it could wait there until you opened the app or the next check came, up to a quarter of an hour.
+
 Assistant: it can be locked with your fingerprint, face, PIN or code.
 
 Writing: the send button is a needle with the thread of the chat: a stitch for each word, and a clock when you hold it. The text field is wider, and its signs stand closer together. A voice message is cancelled by sliding to the left; the words beside it no longer lie over the time.

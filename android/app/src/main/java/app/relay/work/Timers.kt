@@ -6,12 +6,16 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import app.relay.core.ChatKind
+import app.relay.core.Chats
 import app.relay.core.Engine
 import app.relay.core.Missed
+import app.relay.core.Online
 import app.relay.core.Preview
 import app.relay.graph
 import kotlinx.coroutines.Dispatchers
@@ -99,11 +103,8 @@ object Timers {
         val whole = withTimeoutOrNull(within) {
             val e = open()
             remind(c, e)
-            if (e.me.value != null && e.tx { nextLater() }?.let { it <= e.now() + 1_000 } == true) {
-                goOn(c) // goes on by itself if these seconds are not enough
-                c.graph.delivery.hold(10_000)
-                e.upkeep()
-                e.kick()
+            if (e.me.value != null && e.tx { nextLater() }?.let { it <= e.now() + 1_000 } == true || lineless(e)) {
+                send(c, e)
                 delay(1_200)
             }
             plan(c, e)
@@ -111,9 +112,26 @@ object Timers {
         if (whole == null) goOn(c) // a slow phone: the seconds were over before all was done, and an alarm rings only once
     }
 
+    /**
+     * The time of a planned message came while the app still ran in the background. There it has no line, so the message waits for one, and nothing
+     * would open it: its time is over, and with it the alarm. So the line is asked for here.
+     */
+    internal suspend fun late(c: Context, e: Engine) { if (e.online.value != Online.ON && lineless(e)) send(c, e) }
+    private suspend fun lineless(e: Engine) = e.me.value != null && e.tx { laterFailed(Chats.OFFLINE) }.isNotEmpty()
+
+    /** Opens the line for what is due. The work goes on by itself if these seconds are not enough, and without a network as soon as there is one. */
+    private fun send(c: Context, e: Engine) {
+        val online = Constraints(requiredNetworkType = NetworkType.CONNECTED)
+        WorkManager.getInstance(c).enqueueUniqueWork(LATER, ExistingWorkPolicy.REPLACE, OneTimeWorkRequestBuilder<Check>().setConstraints(online).build())
+        c.graph.delivery.hold(10_000)
+        e.upkeep()
+        e.kick()
+    }
+
     /** The work of an alarm, without its few seconds. */
     private fun goOn(c: Context) { WorkManager.getInstance(c).enqueueUniqueWork(DUE, ExistingWorkPolicy.REPLACE, OneTimeWorkRequestBuilder<Check>().build()) }
     internal const val DUE = "due"
+    internal const val LATER = "later"
 }
 
 /** An alarm rang. */
