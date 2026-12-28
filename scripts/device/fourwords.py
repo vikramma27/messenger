@@ -290,19 +290,18 @@ def limit():
     finally: alone_again()
 def hurried(A, B, front, shot):
     """[front] brings the one or the other before the hand: one of two apps on this phone, or one of two phones (two.py)."""
-    front(A); see('Word 1: ', 20); typed = {}; there = {}; out = []; turns = 0; begun = {A: (0, ''), B: (0, '')}; rested = False; end = time.time() + 1700; before_me = None
+    front(A); see('Word 1: ', 20); typed = {}; there = {}; out = []; turns = 0; begun = {A: (0, ''), B: (0, '')}; rested = False; end = time.time() + 1700; before_me = None; where = {}
     def read(p):
-        front(p); loom, c, w = look()
+        front(p); n = nodes(); loom, c, w = look(n); k = {(x[2] or x[1]).split(',')[0]: x[3] for x in n if x[2]}
+        if 'Send the guess' in k and all(chr(65 + i) in k for i in range(26)): where[p] = k # each look at the phone costs seconds, and the time runs: so where the keys are is kept from it
         for i, r in enumerate(rows(loom)): there[hand(loom), i] = r[0]
         return loom, c, w
     def back(p):
         """Who missed two turns is passed over until they touch the table: so they touch it."""
         loom, c, w = read(p)
         if 'Touch the table to go on' in w and c: at(c[hand(loom) or min(c)][1]); time.sleep(1.5); print('back at the table', flush=True)
-    where = {}
     def hit(p, loom, w, enter=True):
-        """Letters and Enter in one go, for each look at this phone costs seconds and the time runs: what stands there goes first. Where the keys are is read once for each phone."""
-        if p not in where: where[p] = {(x[2] or x[1]).split(',')[0]: x[3] for x in nodes() if x[2]}
+        """Letters and Enter in one go. What stands there goes first."""
         k = ['Delete the last letter'] * len(typing(loom)) + list(w.upper()) + (['Send the guess'] if enter else [])
         sh('; '.join(f'input tap {(where[p][c][0] + where[p][c][2]) // 2} {(where[p][c][1] + where[p][c][3]) // 2}' for c in k))
     def passes(p, o, what):
@@ -322,7 +321,7 @@ def hurried(A, B, front, shot):
         if p == before_me: back(o); before_me = None; continue # twice in a row: the other one is passed over
         if p == B: loom, c, w = read(p)
         got = choose(p, turns, (loom, c, w)) if turn(loom) == 'You' else None
-        if not got: time.sleep(.5); continue
+        if not got or p not in where: time.sleep(.5); continue
         if begun[p][0] == hand(loom): assert typing(loom) == begun[p][1], f'the letters that were begun are gone: {begun[p]} {loom}'; print('the begun letters waited:', begun[p][1], flush=True)
         turns += 1; begun[p] = 0, ''; before_me = p
         if not rested and turns == 3: # nobody plays: two turns of each, then the table rests
