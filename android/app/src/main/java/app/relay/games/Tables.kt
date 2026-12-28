@@ -215,7 +215,7 @@ class Tables(private val graph: Graph) {
 
     /** What the service told of a table: by itself ([asked] null), or as the answer to a question asked at [asked]. */
     internal fun keep(answer: Table, asked: Long?) {
-        val r = if (answer.got > 0) answer else answer.copy(got = mono() - runCatching { net().delay }.getOrDefault(0L))
+        val r = if (answer.got > 0) answer else answer.copy(got = mono() - maxOf(runCatching { net().delay }.getOrDefault(0L), lateness(answer)))
         if (r.left) { leftAt[r.id] = mono(); all.update { it - r.id }; forget(r.id); graph.notifier.left(r.id); return } // left on another phone of this person: no news to them
         if (r.you < 0) {
             // The service tells a person once more when it took them out of a game: the table is not theirs any more.
@@ -236,6 +236,9 @@ class Tables(private val graph: Graph) {
         if (asked == null) pushedAt[r.id] = now
         heard.value = System.currentTimeMillis()
     }
+
+    /** How long the news of an opening was on its way, where that was longer than usual: by the clock that all phones share, they count to the same moment. */
+    private fun lateness(t: Table) = if (t.startsIn <= 0 || t.beginsAt <= 0) 0L else (graph.engine.now() - (t.beginsAt - t.startsIn)).coerceIn(0L, LATE)
 
     private suspend fun ask(question: suspend () -> Table): Table { val asked = mono(); return question().also { keep(it, asked) } }
 
@@ -268,6 +271,17 @@ class Tables(private val graph: Graph) {
         }
     }
     suspend fun op(id: String, op: String, seat: Int = 0) { ask { net().roomOp(id, op, seat) } }
+
+    /**
+     * The host starts the game. [together]: it begins when everybody who sits there has the table open, with an opening that all see at the
+     * same moment ([call]: whoever is not there is called); else at once, whoever is there.
+     */
+    suspend fun begin(id: String, together: Boolean = true, call: Boolean = false) { if (together) ask { net().startTogether(id, call) } else op(id, "start") }
+
+    /** The tables whose running game this phone has shown: whoever comes back to one finds the board as it is, without an opening. */
+    private val shownGames = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    fun cameBack(id: String) = id in shownGames
+    fun showed(id: String, playing: Boolean) { if (playing) shownGames += id else shownGames -= id }
 
     suspend fun twist(id: String, on: Boolean) { ask { net().setRoom(id, on) } }
     /** The host chooses for Hushword with several players: four words one after the other, or one. */
@@ -310,6 +324,8 @@ class Tables(private val graph: Graph) {
         private const val SCORES = "games/scores"
         private const val CLOCK = "games/clock"
         private const val OLD = 3_000L
+        /** News of an opening that seems later than this: the clocks differ, not the way. */
+        private const val LATE = 1_500L
         /** From one sign of the letters to the next while somebody types, and from the last one to its repetition. */
         private const val BETWEEN = 340L
         private const val SETTLED = 500L

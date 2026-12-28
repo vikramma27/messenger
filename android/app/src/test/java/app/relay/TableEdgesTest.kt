@@ -24,6 +24,7 @@ import app.relay.core.mono
 import app.relay.core.Online
 import app.relay.core.Phone
 import app.relay.core.Relay
+import app.relay.core.SHORT_OPENING
 import app.relay.core.Room
 import app.relay.core.Seat
 import app.relay.core.befriend
@@ -103,7 +104,7 @@ class TableEdgesTest {
         relay.down()
         val f = File(relay.dir, "config.json")
         val o = Json.parseToJsonElement(f.readText()).jsonObject
-        f.writeText(JsonObject(o + ("vars" to JsonObject(v.associate { it.first to JsonPrimitive(it.second) }))).toString())
+        f.writeText(JsonObject(o + ("vars" to JsonObject((SHORT_OPENING + v).mapValues { JsonPrimitive(it.value) }))).toString())
         relay.up(); e.kick(); other.e.kick()
         runBlocking { app.phone.online(); other.online() }
     }
@@ -295,16 +296,18 @@ class TableEdgesTest {
 
     // ---- at the board
 
-    /** The opening cloth is touched away: nothing can be moved before the common count-in is over, then it can. */
+    /** The common opening is touched: nothing happens, nothing can be moved before it is over, then it can. */
     @Test fun noMoveDuringTheCountIn() {
-        timers("COUNT_IN_MS" to "6000")
+        timers("OPENING_MS" to "6000")
         val t = rule.work { app.graph.tables.create("beads", 30).also { other.e.net().joinRoom(it.id, it.secret) } }
         go(Page.Game(t.id)); other.e.net().at(t.id)
         until("both here") { tables()[t.id]?.here == listOf(0, 1) }
         rule.tap("Start the game")
         until("the count-in") { (tables()[t.id]?.startsIn ?: 0) > 0 }
-        val cloth = rule.onAllNodes(hasTestTag("opening"))
-        if (cloth.fetchSemanticsNodes(false).isNotEmpty()) cloth.onFirst().performTouchInput { click() }
+        val cloth = rule.onAllNodes(hasTestTag("beginning"))
+        until("the opening is seen") { cloth.fetchSemanticsNodes(false).isNotEmpty() }
+        cloth.onFirst().performTouchInput { click() }
+        rule.waitForIdle(); assertTrue("a touch does not take it away", cloth.fetchSemanticsNodes(false).isNotEmpty())
         rule.see("Get ready: the game begins in")
         assertTrue("nothing to do yet: ${offers()}", offers().none { it.startsWith("Drop on") })
         until("now it can") { offers().any { it.startsWith("Drop on") } }

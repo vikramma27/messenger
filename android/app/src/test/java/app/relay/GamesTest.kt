@@ -21,6 +21,7 @@ import app.relay.core.mono
 import app.relay.core.Room
 import app.relay.core.Seat
 import app.relay.core.Relay
+import app.relay.core.SHORT_OPENING
 import app.relay.core.Theme
 import app.relay.core.befriend
 import app.relay.core.join
@@ -217,7 +218,7 @@ open class GamesTest {
         assertEquals("four words are the rule for two", true, table().four)
         rule.tap("Four words in a row") // the host chooses the game with one word
         until("one word") { table().four == false }
-        rule.tap("Start the game")
+        rule.tap("Start the game"); rule.tap("Start without waiting")
         until("start") { table().status == "playing" }
         fun theirs(type: String, w: String = "") = runBlocking { other.e.net().play(t.id, action(type) { if (w.isNotEmpty()) put("word", w) }) }
         theirs("guess", "light")
@@ -354,7 +355,7 @@ open class GamesTest {
         val t = table()
         runBlocking { until("invitation") { other.text(e.me.value!!.id).isNotEmpty() || other.e.dao.latest(e.me.value!!.id, 10).isNotEmpty() }; other.e.net().joinRoom(t.id, t.secret) }
         rule.see("Contact"); rule.see("2 open seats")
-        rule.tap("Start the game")
+        rule.tap("Start the game"); rule.tap("Start without waiting")
         rule.waitUntil(20_000) { rule.waitForIdle(); table().status == "playing" }
         relay.down()
         rule.see("Offline. The game goes on when you are back.")
@@ -373,7 +374,7 @@ open class GamesTest {
         relay.down()
         val f = File(relay.dir, "config.json")
         val o = Json.parseToJsonElement(f.readText()).jsonObject
-        f.writeText(JsonObject(o + ("vars" to JsonObject(v.associate { it.first to JsonPrimitive(it.second) }))).toString())
+        f.writeText(JsonObject(o + ("vars" to JsonObject((SHORT_OPENING + v).mapValues { JsonPrimitive(it.value) }))).toString())
         relay.up(); e.kick(); other.e.kick()
     }
     private fun has(tag: String) = rule.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes(false).isNotEmpty()
@@ -469,7 +470,7 @@ open class GamesTest {
         val t = table()
         runBlocking { other.e.net().joinRoom(t.id, t.secret) }
         rule.see("Contact")
-        rule.tap("Start the game")
+        rule.tap("Start the game"); rule.tap("Start without waiting")
         until("start") { table().status == "playing" && table().myTurn() }
         other.e.wanted.value = false // Contact puts the phone away
         until("Contact is away") { !table().seats!![1].online }
@@ -488,7 +489,7 @@ open class GamesTest {
         val t = table()
         runBlocking { other.e.net().joinRoom(t.id, t.secret) }
         rule.see("Contact")
-        rule.tap("Start the game")
+        rule.tap("Start the game"); rule.tap("Start without waiting")
         until("start") { table().status == "playing" && table().myTurn() }
         assertFalse("no clock without a timer", rule.words().contains(" seconds."))
         val top = boardTop()
@@ -510,7 +511,7 @@ open class GamesTest {
     // ---- playing live: two engines against the real service
 
     /** A table with Contact seated and started; this phone is on its page. */
-    private fun liveTable(kind: String = "beads", clock: Int = 0, contactHere: Boolean = true): Room {
+    private fun liveTable(kind: String = "beads", clock: Int = 0, contactHere: Boolean = true, over: Boolean = true): Room {
         go(Page.NewGame(kind, other.id))
         rule.tap("Open a table")
         until("the table") { app.graph.tables.rooms.value.isNotEmpty() }
@@ -520,7 +521,9 @@ open class GamesTest {
         // the first test of a run starts slowly
         until("who is at the table", 60) { table().here == if (contactHere) listOf(0, 1) else listOf(0) }
         rule.tap("Start the game")
+        if (!contactHere) rule.tap("Start without waiting")
         until("start") { table().status == "playing" }
+        if (over) until("the opening is over") { table().let { it.startsIn <= 0 || mono() > it.starts + 300 } }
         return table()
     }
 
@@ -608,9 +611,10 @@ open class GamesTest {
 
     /** With a timer and both at the table: a common count-in; the time of the first turn starts after it. */
     @Test fun aCountInWhenBothAreAtTheTable() {
-        timers("COUNT_IN_MS" to "4000")
-        val t = liveTable(clock = 30)
-        assertTrue("a count-in: ${t.startsIn}", t.startsIn in 1..4000)
+        timers("OPENING_MS" to "5000")
+        val t = liveTable(clock = 30, over = false)
+        assertTrue("a count-in: ${t.startsIn}", t.startsIn in 1..5000)
+        assertEquals("the opening of all", 5000L, t.opens)
         rule.see("Get ready: the game begins in")
         assertTrue("the first turn's time starts after it", t.timeLeft > 30_000)
         rule.gone("Get ready: the game begins in", 10)

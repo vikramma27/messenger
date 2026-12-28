@@ -189,7 +189,7 @@ class TableRoomTest {
                     TopBar(app.relay.ui.gameName(t.kind), {}, news = if (t.status == "playing") { name -> TurnNews(t, names, true, false, {}, {}, {}, {}, name) } else null)
                     androidx.compose.foundation.layout.Box(Modifier.weight(1f)) {
                         TableWithRoom(ui, roomCardsOf(t, names, cards.value, false), t.kind, t.status == "lobby") {
-                            if (t.status == "lobby") Lobby(t, names, false, { _, _ -> }, {}, {}, {}, {}, {}, false, {})
+                            if (t.status == "lobby") Lobby(t, names, false, { _, _ -> }, {}, {}, {}, {}, {}, {}, false, {})
                             else when (t.kind) {
                                 "words" -> if (t.fourWords) app.relay.games.FourWords(t, names, false, {}, {}) else Hushword(t, names, false, {}, {})
                                 "beads" -> Beadfall(t, names, false, {}, {})

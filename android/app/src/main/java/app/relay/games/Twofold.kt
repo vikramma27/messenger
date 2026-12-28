@@ -314,18 +314,19 @@ fun Twofold(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
 
     // ---- the deal: once, while nothing has been touched yet
 
-    val fresh = act.rev == t.rev && !over && act.events.isNullOrEmpty() && found.all { it < 0 } && turned.isEmpty() && game.ints("seen").isEmpty() && players.all { it.int("tries", 0) == 0 }
+    val fresh = !LocalCameBack.current && act.rev == t.rev && !over && act.events.isNullOrEmpty() && found.all { it < 0 } && turned.isEmpty() && game.ints("seen").isEmpty() && players.all { it.int("tries", 0) == 0 }
     val deal = remember(t.id) { Animatable(if (fresh && !still) 0f else 1f) }
     var dealt by remember(t.id) { mutableStateOf(deal.value >= 1f) }
     val clock = LocalTurnClock.current
     val begins by rememberUpdatedState(clock?.let { if (it.opens > 0) it.at + it.opens else 0L } ?: 0L)
     LaunchedEffect(t.id) {
         if (dealt) return@LaunchedEffect
-        // The opening cloth hangs before the table for a second, and longer while everybody counts in together.
-        val wait = Animatable(0f)
-        wait.animateTo(1f, tween(1120, easing = LinearEasing))
-        delay((begins - mono()).coerceIn(0L, 10_000L))
-        deal.animateTo(1f, tween((DEAL_EACH * n + DEAL_WAY).toInt(), easing = LinearEasing))
+        // The opening cloth hangs before the table for a second. Where everybody begins together, the cloths lie there soon after it has parted.
+        val long = DEAL_EACH * n + DEAL_WAY
+        val count = begins - mono()
+        if (count > 0) delay((count - long + 350).coerceIn(0L, 10_000L))
+        else Animatable(0f).animateTo(1f, tween(1120, easing = LinearEasing))
+        deal.animateTo(1f, tween(long.toInt(), easing = LinearEasing))
         dealt = true
     }
     LaunchedEffect(fresh) { if (!fresh) dealt = true }

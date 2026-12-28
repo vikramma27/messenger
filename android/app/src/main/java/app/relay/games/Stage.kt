@@ -198,6 +198,8 @@ class CallRoomUi(
     val accounts: Set<String>,
     val grown: androidx.compose.runtime.MutableState<String?>,
     val room: @Composable (cards: List<RoomCard>, wide: Boolean, modifier: Modifier) -> Unit,
+    /** This person asked the others in the call to this table, and nobody has said "Not now": it is started by itself when all sit. */
+    val asked: Boolean = false,
     /** Whether the phone of this account in the call shows this table now (it said so to the call). */
     val atTable: (String) -> Boolean = { false },
 )
@@ -640,7 +642,9 @@ fun GameStage(
     if (told) EndStage(story!!, ending!!, !past, boardPrint(film, boardIs, Ui.c.bg, flights.framed), { past = true }, header)
     if (cast.isNotEmpty()) Cheers(cast.map { it.first }, cast.firstOrNull { it.second == "You" }?.first ?: -1) { s -> cast.firstOrNull { it.first == s }?.second ?: "Player" }
     if (ending != null && story == null) Finale(ending, ready, closing) { Box(Modifier.onSizeChanged { card = it.height }) { header() } }
-    if (opening != null && kind.isNotEmpty()) Opening(kind, opening, cast)
+    // Where all begin together, that opening is the only one: the short cloth of a table without it does not come after it, nor when somebody comes back to a game.
+    val begin = LocalBeginning.current; val begun = remember(opening) { booleanArrayOf(false) }
+    if (begin != null) { begun[0] = true; Beginning(begin, kind) } else if (opening != null && kind.isNotEmpty() && !begun[0] && !LocalCameBack.current) Opening(kind, opening, cast)
 } }
 
 // ---- the worlds
@@ -745,7 +749,8 @@ private fun Modifier.world(kind: String, light: Color): Modifier {
 private const val OPEN = 1500L
 
 /**
- * The opening: the game's cloth fills the stage, its sign is stitched in, its name and the players stand on it,
+ * The opening of a table where nobody waits for anybody (one person alone or with computer players, or a host who did not want to wait; where all
+ * begin together it is [Beginning]): the game's cloth fills the stage, its sign is stitched in, its name and the players stand on it,
  * then the cloth lifts away upwards and the table is there. About a second and a half; a tap lifts it at once.
  * Reduced motion: the cloth stands as long, then is gone without moving.
  */
@@ -753,33 +758,10 @@ private const val OPEN = 1500L
 private fun Opening(kind: String, key: Any, cast: List<Pair<Int, String>>) {
     val still = Ui.still
     var gone by remember(key) { mutableStateOf(false) }
-    // The shared count-in: the cloth stays down, with the seconds on it, until the first turn begins on both phones at once.
-    val clock = LocalTurnClock.current
-    val countEnd = clock?.let { if (it.opens > 0) it.at + it.opens else 0L } ?: 0L
-    var count by remember(key) { mutableIntStateOf(0) }
-    LaunchedEffect(countEnd) {
-        var turns = 0
-        while (countEnd > 0 && turns++ < 12) {
-            val r = countEnd - app.relay.core.mono()
-            count = if (r > 0) ((r + 999) / 1000).toInt() else 0
-            if (r <= 0) break
-            delay((r - 1) % 1000 + 1)
-        }
-        if (countEnd <= 0) count = 0
-    }
-    val endsAt by rememberUpdatedState(countEnd)
     if (gone) return
     val t = remember(key) { Animatable(0f) }
     LaunchedEffect(key) {
-        val hold = 1000f / OPEN
-        // one bounded wait for what is left of the count-in, never a loop of frames
-        fun rest() = (endsAt - app.relay.core.mono()).coerceIn(0L, 10_000L)
-        if (still) { val s = withFrameMillis { it }; while (withFrameMillis { it } - s < OPEN) Unit; delay(rest()) }
-        else {
-            t.animateTo(hold, tween(1000, easing = LinearEasing))
-            delay(rest())
-            t.animateTo(1f, tween((OPEN - 1000).toInt(), easing = LinearEasing))
-        }
+        if (still) { val s = withFrameMillis { it }; while (withFrameMillis { it } - s < OPEN) Unit } else t.animateTo(1f, tween(OPEN.toInt(), easing = LinearEasing))
         gone = true
     }
     val dye = gameDye(kind)
@@ -793,7 +775,7 @@ private fun Opening(kind: String, key: Any, cast: List<Pair<Int, String>>) {
                 translationY = -lift * size.height
             }
             .pointerInput(key) { detectTapGestures { gone = true } }
-            .clearAndSetSemantics { contentDescription = "$name. " + cast.joinToString(", ") { it.second } + if (count > 0) ". The game begins in $count" else "" },
+            .clearAndSetSemantics { contentDescription = "$name. " + cast.joinToString(", ") { it.second } },
     ) {
         Box(Modifier.fillMaxSize().cloth(dye.cloth))
         // The hem: the cloth's lower edge, a running stitch and a shadow on the table below.
@@ -833,10 +815,6 @@ private fun Opening(kind: String, key: Any, cast: List<Pair<Int, String>>) {
                         Say(who, Type.label, color = on, lines = 1)
                     }
                 }
-            }
-            // the seconds of the count-in, in a room that is always there, so nothing moves when they go
-            Box(Modifier.padding(top = 14.dp).height(64.dp), Alignment.Center) {
-                if (count > 0) Say("$count", Type.display, color = on, lines = 1)
             }
         }
     }

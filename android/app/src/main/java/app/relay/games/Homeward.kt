@@ -307,9 +307,9 @@ fun Homeward(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
     var pick by remember(t.rev) { mutableIntStateOf(moves.firstOrNull()?.int("token") ?: -1) }
     if (moves.none { it.int("token") == pick } && moves.isNotEmpty()) pick = moves.first().int("token")
     // The opening: a fresh table tilts up into view and the pieces are set down in their yards one after the other.
-    val fresh = events.isEmpty() && players.all { p -> p.ints("tokens").all { it < 0 } }
+    val fresh = !LocalCameBack.current && events.isEmpty() && players.all { p -> p.ints("tokens").all { it < 0 } }
     val opening = remember(t.id) { Animatable(if (fresh && !still) 0f else 1f) }
-    LaunchedEffect(opening) { if (opening.value < 1f) opening.animateTo(1f, tween(1500, easing = LinearEasing)) }
+    LaunchedEffect(opening) { if (opening.value < 1f) kotlinx.coroutines.delay((t.starts - app.relay.core.mono() - 600).coerceIn(0L, 10_000L)); if (opening.value < 1f) opening.animateTo(1f, tween(1500, easing = LinearEasing)) }
     val breathe = remember(t.rev) { Animatable(0f) }
     val trace = remember(t.rev) { Animatable(1f) }
     LaunchedEffect(t.rev, live) { if (live && moves.isNotEmpty() && !still) breathe.animateTo(1f, tween(760)) else breathe.snapTo(1f) }

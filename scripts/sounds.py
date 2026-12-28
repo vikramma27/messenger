@@ -118,6 +118,11 @@ SOUNDS = {
     "heart": mix((0, drum(112, 0.24, 0.6, 0.12)), (0, drum(224, 0.12, 0.16, 0.05)), (0.23, drum(98, 0.26, 0.4, 0.1))),
     "strike": [x * 0.72 for x in mix((0, drum(104, 0.5, 0.6, 0.5)), (0, knock(208, 0.22, 0.34)), (0.004, pluck(C4, 0.6, 0.24, 0.985)), (0.03, swish(0.2, 0.22)))],
     "snap": [x * 0.74 for x in mix((0, knock(2300, 0.05, 0.5)), (0, pluck(G5, 0.3, 0.42, 0.95)), (0.02, swish(0.2, 0.6)), (0.23, drum(86, 0.6, 0.62, 0.6)), (0.23, knock(160, 0.3, 0.34)))],
+    # a game begins: threads are drawn in from both sides, faster and higher, and tied with a strike of the hoop; three rising notes of wood and string; the cloth opens on a full chord
+    "gather": mix(*((0.9 * (1 - (1 - i / 9) ** 1.6), pluck(f, 0.4, 0.10 + 0.02 * i, 0.985, 4)) for i, f in enumerate((C4, D4, E4, G4, A4, C5, D5, E5, G5))), (0, [x * i / (0.9 * RATE) for i, x in enumerate(swish(0.9, 0.45))])),
+    "meet": [x * 0.8 for x in mix((0, drum(131, 0.4, 0.5, 0.3)), (0, pluck(C4, 1.0, 0.3)), (0.006, pluck(G4, 1.0, 0.26)), (0.012, pluck(C5, 1.1, 0.26)), (0.03, swish(0.35, 0.4)))],
+    "count": mix((0, knock(1047, 0.1, 0.3)), (0, pluck(C5, 0.55, 0.42, 0.99))),
+    "begin": [x * 0.72 for x in mix((0, flap(0.42, 0.2, 0.16, ((0.05, 0.035, 0.8), (0.16, 0.05, 1.0)))), *((0.035 * i, pluck(f, 1.5, 0.28)) for i, f in enumerate((C4, G4, C5, E5, G5, C5 * 2))))],
     "won": mix((0, pluck(C5, 1.3, 0.34)), (0.1, pluck(E5, 1.3, 0.34)), (0.2, pluck(G5, 1.3, 0.34)), (0.32, pluck(C5 * 2, 1.6, 0.36))),
     "ended": mix((0, pluck(E4, 0.5, 0.3)), (0.15, pluck(C4, 0.7, 0.3))),
     # what a letter of Hushword is: tied in its place (thread pulled tight, wood, a clear string), laid in a loop (two soft strings, the second open), or its thread runs out

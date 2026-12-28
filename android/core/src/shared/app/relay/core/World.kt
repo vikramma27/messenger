@@ -32,6 +32,9 @@ class SoftSecrets : Secrets {
     override fun wipe() { pair = null }
 }
 
+/** The common opening of a game, shorter than for people: a test that looks at it says how long it is. */
+val SHORT_OPENING = mapOf("OPENING_MS" to "1200", "OPENING_AGAIN_MS" to "800")
+
 /** The real cloud service on a free port of this computer, with its own folder. [mb]: how large one file may be; [vars]: shorter times, see dev-server.mjs. */
 class Relay(private val mb: Int = 25, private val vars: Map<String, String> = emptyMap()) : AutoCloseable {
     private val exe = System.getProperty("relay.server")!!
@@ -56,7 +59,7 @@ class Relay(private val mb: Int = 25, private val vars: Map<String, String> = em
     /** Takes a new address, for the next start. */
     fun move() {
         port = ServerSocket(0).use { it.localPort }
-        File(dir, "config.json").writeText("""{"name":"Test relay","listen":"$host","publicHost":"$host","maxAttachmentMB":$mb,"attachmentDays":30,"vars":{${vars.entries.joinToString(",") { "\"${it.key}\":\"${it.value}\"" }}}}""")
+        File(dir, "config.json").writeText("""{"name":"Test relay","listen":"$host","publicHost":"$host","maxAttachmentMB":$mb,"attachmentDays":30,"vars":{${(SHORT_OPENING + vars).entries.joinToString(",") { "\"${it.key}\":\"${it.value}\"" }}}}""")
     }
 
     fun up() {

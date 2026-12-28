@@ -126,14 +126,15 @@ internal suspend fun Graph.callTable(room: String, video: Boolean): String? {
 
 /**
  * The one who set the table from the call starts it once everybody in the call, and everybody still rung, sits there (or every seat is taken);
- * never for one alone. False when it should have begun and the service could not be reached.
+ * never for one alone. It begins when all of them have it before them: whoever has sat down is still on the way from the call to the table.
+ * False when it should have been started and the service could not be reached.
  */
 internal suspend fun Graph.startWhenAllSit(room: String): Boolean {
     val c = calls.now.value?.takeIf { it.stage != Stage.OVER && it.stage != Stage.ASKING } ?: return true
     val r = tables.rooms.value[room] ?: return true
-    if (r.status != "lobby" || r.you != r.host || c.table?.let { it.room == room && it.mine } != true) return true
+    if (r.status != "lobby" || r.gathers || r.stopped == "left" || r.you != r.host || c.table?.let { it.room == room && it.mine } != true) return true
     val sitting = r.seats.orEmpty().count { !it.bot && !it.left }
-    return sitting < minOf(r.maxSeats, c.expected + 1) || sitting < maxOf(2, r.minSeats) || runCatching { tables.op(room, "start") }.isSuccess
+    return sitting < minOf(r.maxSeats, c.expected + 1) || sitting < maxOf(2, r.minSeats) || runCatching { tables.begin(room) }.isSuccess
 }
 
 /**
@@ -275,7 +276,7 @@ fun TableCall(room: String, content: @Composable () -> Unit) {
             loud = way?.kind == Route.Kind.SPEAKER,
             unshare = { calls.share(null) },
         )
-        CallRoomUi(accounts, grown, { cards, wide, m -> Shown { CallRoom(c, self, cards, wide, grown, buttons, m) } }) { acc -> c.seats.any { it.who == acc && it.here && it.small } }
+        CallRoomUi(accounts, grown, { cards, wide, m -> Shown { CallRoom(c, self, cards, wide, grown, buttons, m) } }, c.table?.let { it.room == room && it.mine } == true && c.answers.values.none { !it }) { acc -> c.seats.any { it.who == acc && it.here && it.small } }
     }
     LaunchedEffect(c == null) { if (c == null) grown.value = null }
     val calling = rememberTableCaller(room)
