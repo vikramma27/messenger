@@ -318,7 +318,7 @@ private fun MakeRow(chat: String, onSent: () -> Unit) {
             Whole(name, Type.titleSmall, Modifier.weight(1f), c.text, 0.6f, lines = 2)
         }
     val draw: @Composable (Modifier) -> Unit = { m -> way("Draw one", m, { nav.go(Page.Sketch(chat)) }) { sketchScene(thread, c.text) } }
-    val from: @Composable (Modifier) -> Unit = { m -> way("From a photo", m, { photo.open() }) { photoScene(thread, c.text, c.surface3) } }
+    val from: @Composable (Modifier) -> Unit = { m -> way("From a photo", m, { photo.open() }) { photoScene(thread, c.text, c.surface3, c.surface) } }
     if (big) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { draw(Modifier.fillMaxWidth()); from(Modifier.fillMaxWidth()) }
     else Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) { draw(Modifier.weight(1f)); from(Modifier.weight(1f)) }
 }
@@ -340,12 +340,12 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.sketchScene(thread:
 }
 
 /** A photo with a hill and a sun, and the round piece that is cut out of it. */
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.photoScene(thread: Color, ink: Color, ground: Color) {
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.photoScene(thread: Color, ink: Color, ground: Color, paper: Color) {
     val u = size.width / 48; fun p(x: Float, y: Float) = Offset(x * u, y * u)
     val s = androidx.compose.ui.geometry.Size(38 * u, 32 * u); val r = androidx.compose.ui.geometry.CornerRadius(6 * u)
     drawRoundRect(ground, p(3f, 9f), s, r); drawRoundRect(ink, p(3f, 9f), s, r, androidx.compose.ui.graphics.drawscope.Stroke(2.4f * u))
     drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(5 * u, 37 * u); lineTo(16 * u, 24 * u); lineTo(23 * u, 31 * u); lineTo(29 * u, 26 * u); lineTo(39 * u, 37 * u) }, ink, style = androidx.compose.ui.graphics.drawscope.Stroke(2.4f * u, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
-    drawCircle(Color.White, 10.5f * u, p(35f, 15f)); drawCircle(thread, 10.5f * u, p(35f, 15f), style = androidx.compose.ui.graphics.drawscope.Stroke(2.6f * u, cap = StrokeCap.Round, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(4 * u, 4.2f * u))))
+    drawCircle(paper, 10.5f * u, p(35f, 15f)); drawCircle(thread, 10.5f * u, p(35f, 15f), style = androidx.compose.ui.graphics.drawscope.Stroke(2.6f * u, cap = StrokeCap.Round, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(4 * u, 4.2f * u))))
     drawCircle(ink, 1.7f * u, p(32f, 13.5f)); drawCircle(ink, 1.7f * u, p(38f, 13.5f)); drawArc(ink, 20f, 140f, false, p(31f, 13f), androidx.compose.ui.geometry.Size(8 * u, 7 * u), style = androidx.compose.ui.graphics.drawscope.Stroke(2f * u, cap = StrokeCap.Round))
 }
 

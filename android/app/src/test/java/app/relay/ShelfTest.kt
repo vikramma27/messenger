@@ -24,6 +24,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
@@ -87,7 +88,11 @@ class ShelfTest {
     }
     @After fun tearDown() { contact.close(); app.phone.close(); relay.close() }
 
-    private fun shelf() { rule.runOnUiThread { nav.talk(contact.id) }; rule.see("Message"); rule.tap("Attach"); rule.tap("Sticker"); rule.see("Draw one"); rule.see("Yes and no") }
+    /** The bench rolls a page until what is touched is seen whole; the sheet of a tablet on its side never gets there, so here the touch goes straight to it. */
+    private fun press(name: String) { rule.see(name); rule.onAllNodes(hasContentDescription(name) or hasText(name)).onLast().performClick(); rule.waitForIdle() }
+    private fun shelf() { rule.runOnUiThread { nav.talk(contact.id) }; rule.see("Message"); press("Attach"); rule.see("Sticker"); if (size == "-tablet") rule.shot("shelf-attach$size-day"); press("Sticker"); rule.see("Draw one"); rule.see("Yes and no") }
+    /** What the search found: it waits a moment for the next letter, and only then what lay there before is gone. */
+    private fun found(word: String) { rule.write("A word or an emoji", word); rule.mainClock.advanceTimeBy(300); rule.holds("only what fits $word") { rule.onAllNodes(hasText("Draw one") or hasText("Bring in stickers")).fetchSemanticsNodes(false).isEmpty() } }
     private fun to(what: String) { rule.onNode(GRID).performScrollToNode(hasContentDescription(what) or hasText(what)); rule.waitForIdle() }
     /** Touches the sign of a pack in the row below, which is longer than the screen. */
     private fun lot(name: String) { rule.onNode(SemanticsMatcher("the row of signs") { n -> n.config.getOrNull(SemanticsActions.ScrollToIndex) != null && n.config.getOrNull(SemanticsProperties.HorizontalScrollAxisRange) != null && n.children.any { c -> c.config.getOrNull(SemanticsProperties.Role) == Role.Tab } }).performScrollToNode(hasContentDescription(name)); rule.waitForIdle(); rule.tap(name) }
@@ -105,7 +110,7 @@ class ShelfTest {
         shelf(); rule.see("Used lately"); Thread.sleep(900); look("top")
         rule.tap("Laughing"); Thread.sleep(900); look("laughing"); lot("Festivals"); Thread.sleep(900); look("festivals"); to("Fluent Emoji"); Thread.sleep(600); look("fluent")
         to("Bring in stickers"); look("end")
-        rule.tap("Search stickers"); rule.write("A word or an emoji", "sirippu"); rule.see("Sticker: "); Thread.sleep(700); look("search")
+        rule.tap("Search stickers"); found("sirippu"); rule.see("Sticker: "); Thread.sleep(700); look("search")
         rule.tap("End the search"); rule.runOnUiThread { nav.go(Page.Bring()) }; rule.see("A sticker file"); look("bring")
     }
     @Test @Config(qualifiers = "w360dp-h740dp-xhdpi") fun theShelfLooksGood() = looks()
@@ -136,7 +141,7 @@ class ShelfTest {
 
     @Test fun theSearchKnowsTamilHindiAndEmoji() {
         shelf(); rule.tap("Search stickers")
-        for (q in listOf("saapadu", "kovam", "சரி", "हाँ", "😂")) { rule.write("A word or an emoji", q); rule.holds("something for $q") { rule.onAllNodes(hasContentDescription("Sticker: ", substring = true)).fetchSemanticsNodes(false).isNotEmpty() } }
+        for (q in listOf("saapadu", "kovam", "சரி", "हाँ", "😂")) { found(q); rule.holds("something for $q") { rule.onAllNodes(hasContentDescription("Sticker: ", substring = true)).fetchSemanticsNodes(false).isNotEmpty() } }
         rule.write("A word or an emoji", "qwrtz"); rule.see("Nothing is found for this word"); rule.tap("End the search"); rule.see("Draw one")
     }
 
