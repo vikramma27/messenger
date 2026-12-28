@@ -100,7 +100,7 @@ class Chats internal constructor(private val e: Engine) {
         if ((m?.at ?: 0) > t - Engine.HOUR) erased(guid, t)
         if (m?.mine == true) unfelt(m)
         forget(guid)
-        dropReactions(guid); dropReceipts(guid); dropOldText(guid); dropBallots(guid); dropOutboxOf(guid); dropSent(guid); dropMessage(guid); dropKv(Engine.WHY + guid); dropKv(HEARD + guid)
+        dropReactions(guid); dropReceipts(guid); dropOldText(guid); dropBallots(guid); dropOutboxOf(guid); dropSent(guid); dropMessage(guid); dropKv(Engine.WHY + guid); dropKv(HEARD + guid); dropTracesOfMessage(guid)
         unremind(guid)
     }
 
@@ -115,7 +115,7 @@ class Chats internal constructor(private val e: Engine) {
     internal fun Tx.tombstone(m: Message) {
         forget(m.guid, m.mine)
         if (m.mine) unfelt(m)
-        dropReactions(m.guid); dropOldText(m.guid); dropBallots(m.guid); dropSent(m.guid); dropKv(HEARD + m.guid)
+        dropReactions(m.guid); dropOldText(m.guid); dropBallots(m.guid); dropSent(m.guid); dropKv(HEARD + m.guid); dropTracesOfMessage(m.guid)
         update(m.copy(body = "", extra = "", reply = "", deleted = true, starred = false, pinned = 0, pinUntil = 0, read = true, kind = MessageKind.TEXT))
         unremind(m.guid)
         refresh(m.chat)
@@ -128,6 +128,7 @@ class Chats internal constructor(private val e: Engine) {
     internal fun Tx.eraseChat(id: String, whole: Boolean) {
         guids(id).forEach { erase(it) }
         laterOf(id).forEach { dropLater(it.guid); erase(it.guid) }
+        dropTracesOf(id)
         if (whole) {
             dropMembers(id); dropItems(id); dropLists(id); dropSeenOf(id); dropNudgesOf(id); dropCallsOf(id); dropRemindersOf(id); dropParked(id); dropFoldersOf(id); dropKv(NAMES + id); dropKv(KNOWN + id); dropKvStarting("$OLD$id/")
             after { e.emit(Event.Planned) }
@@ -757,7 +758,7 @@ class Chats internal constructor(private val e: Engine) {
         val c = contact(id) ?: return@tx
         with(e) { post(Bye, listOf(id)) }
         put(c.copy(bond = Bond.STRANGER, favourite = false, verified = false))
-        dropKv(BLOCKED_FROM + id)
+        dropKv(BLOCKED_FROM + id); dropTracesOf(id)
         // The chat stays readable, as the question before said; deleting it is a choice of its own.
         syncContact(c.copy(bond = Bond.STRANGER))
     }

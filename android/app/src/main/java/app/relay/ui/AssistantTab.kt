@@ -541,6 +541,8 @@ fun AssistantPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     val brain = LocalActs.current.graph.assistant
     LaunchedEffect(s.ai) { brain.wake() }
     Card { Toggle("Assistant", "Finds what was said, sums up, translates and helps you write. It runs on this phone and sends nothing.", s.ai, icon = R.drawable.ic_assist) { x -> set { it.copy(ai = x) } } }
+    val nav = LocalNav.current
+    Card { Item("Suggested words", if (s.aiReplies) "What you usually write, offered at its time. Needs no assistant and no download." else "Off", R.drawable.ic_lightbulb) { nav.go(Page.Learned) } }
     if (!s.ai) {
         // What one would switch on, before it is on: the page is not a single row on empty paper.
         BareSign(Bare.BRAID, Modifier.fillMaxWidth().height(170.dp))
@@ -552,7 +554,6 @@ fun AssistantPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     ModelList(s)
     Section("Answers in")
     Card { TONGUES.forEachIndexed { i, (id, n) -> if (i > 0) Line(); Choice(n, null, s.aiLanguage == id) { set { it.copy(aiLanguage = id) } } } }
-    Card { Toggle("Suggest replies", "Up to three short answers above the text field.", s.aiReplies) { x -> set { it.copy(aiReplies = x) } } }
     Section("Voice messages")
     Say(hearing(brain.ears.can, brain.canHear), Type.bodySmall, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), Ui.c.text2)
 }

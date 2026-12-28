@@ -61,6 +61,7 @@ internal object News {
 
     val things = listOf(
         Thing("Your walk", "Steps, distance, calories and time on foot, by day, week, month and year, and cards of it to share. Nobody but you sees them.", Scene.WALK, "Look at it") { it.go(Page.Walk) },
+        Thing("Words that are yours", "Up to three answers stand above the text field, the way you write, for this person and this time of day. Learned only on your phone.", Scene.WORDS, "See what is learned") { it.go(Page.Learned) },
         Thing("Each loudness by itself", "Messages quiet, calls loud, games without a sound: set each one as you like it.", Scene.LOUD, "Set the volume") { it.go(Page.Settings("volume")) },
         Thing("A lock for the assistant", "What you talk about with it opens only with your finger, your face or your code.", Scene.LOCK, "Turn it on") { it.go(Page.Settings("assistant")) },
         Thing("Games begin together", "In a call the game waits until both of you are at the table. Then it counts down, 3, 2, 1, on both phones.", Scene.START, "See the games") { it.home(); it.tab = Spot.PLAY },

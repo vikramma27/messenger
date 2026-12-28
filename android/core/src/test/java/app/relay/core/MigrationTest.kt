@@ -51,6 +51,8 @@ class MigrationTest {
 
     /** An update may skip any number of versions: from each database there ever was, the chats, people, calls and plans are still there. */
     @Test fun everyOlderDatabaseBecomesTheOneOfToday() {
+        // The description of a new version is made by the build; it is handed out with the evidence, so that it can be put into the project.
+        File("schemas/app.relay.core.Db").listFiles()!!.maxBy { it.nameWithoutExtension.toInt() }.let { it.copyTo(File("build/measurements/schema-${it.name}"), overwrite = true) }
         val all = File("schemas/app.relay.core.Db").listFiles()!!.map { it.nameWithoutExtension.toInt() }.sorted()
         for (from in all.dropLast(1)) {
             val file = File(JFiles.createTempDirectory("old$from").toFile(), "db")

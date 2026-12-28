@@ -765,6 +765,7 @@ def assistant():
     do('assistant-models', models)
 
     def replies():
+        say('Good night, see you')  # the password above keeps the row silent until one has answered
         other('Shall I pick you up?'); chat(); time.sleep(4); take('assistant-replies', 'Suggested on this phone')
     do('assistant-replies', replies)
 

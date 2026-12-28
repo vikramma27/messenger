@@ -94,6 +94,9 @@ object Recall {
         return cut(listOf("ing", "ies", "ed"), 4) ?: if (w.length > 3 && w.endsWith("s") && !w.endsWith("ss") && !w.endsWith("us") && !w.endsWith("is")) w.dropLast(1) else w
     }
 
+    /** The first of the words that mean the same thing as [w], or null: "amma" and "mom" are both "mother". */
+    internal fun kin(w: String): String? { val t = stem(w, true); return SAME.firstOrNull { r -> r.any { it == w || it == t } }?.first() }
+
     private fun begins(token: String, w: String) = if (w.length > 3 || TAMIL.containsMatchIn(w)) token.startsWith(w) else token == w || token == w + "s"
 
     // ---- the question

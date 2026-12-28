@@ -278,7 +278,7 @@ internal class Archive(private val e: Engine) {
         e.files.dir.listFiles().orEmpty().forEach(File::delete)
     }
 
-    private fun wipe() = (TABLES + STATE).forEach { db.execSQL("DELETE FROM `$it`") }
+    private fun wipe() = (TABLES + STATE + HERE).forEach { db.execSQL("DELETE FROM `$it`") }
 
     private fun cipher(key: ByteArray, salt: ByteArray) = Files.cipher(Hkdf.computeHkdf("HmacSha256", key, salt, MAGIC, 32))
 
@@ -309,6 +309,8 @@ internal class Archive(private val e: Engine) {
         private val TABLES = listOf("Kv", "Contact", "Chat", "Member", "IdentityRow", "Folder", "InFolder", "ListRow", "ListItem", "Reminder", "Nudge", "NudgeSeen", "Later", "Message", "FileRow", "Reaction", "Receipt", "OldText", "Ballot", "CallRow", "Story", "StoryViewer", WALK)
         /** Left out when only the account, the people and the groups move to a second phone. */
         private val HISTORY = setOf("Message", "FileRow", "Reaction", "Receipt", "OldText", "Ballot", "CallRow", "Story", "StoryViewer")
+        /** What the suggestions noted, the places above all, stays on the phone it was noted on: in no copy, and gone with everything else. */
+        private val HERE = listOf("Trace", "Spot")
         private val STATE = listOf("Outbox", "Sent", "Parked", "PeerDevice", "SessionRow", "KeyRow", "Ask", "Held")
     }
 }

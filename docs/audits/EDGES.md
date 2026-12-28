@@ -3,7 +3,7 @@
 The rule (owner, 25 December 2026): every feature is tried in all its edge cases and rare situations, each one is triggered and tested, and what
 goes wrong is repaired. It holds until the app is finished.
 
-**2065 cases, 0 of them open.**
+**2118 cases, 0 of them open.**
 
 | List | What it covers | Cases | Open |
 |---|---|---|---|

@@ -78,6 +78,8 @@ sealed interface Page : NavKey {
     @Serializable data class WalkSeen(val chat: String, val guid: String) : Page
     /** The invitation to the walk, shown by itself once after an update. */
     @Serializable data object WalkOffer : Page
+    /** What the suggestions above the text field have learned. */
+    @Serializable data object Learned : Page
     @Serializable data object Devices : Page
     @Serializable data object Backup : Page
     @Serializable data object Vault : Page

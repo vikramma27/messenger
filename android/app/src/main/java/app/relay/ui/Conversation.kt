@@ -183,6 +183,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
         when (what) { Notes.ALL -> if (self) a.dao.notesPage(chat, what) else a.dao.page(chat); Notes.TAGGED -> a.dao.notesNamed(chat, namedNow); else -> a.dao.notesPage(chat, what) }
     }
     val paged by rememberUpdatedState(items)
+    val held = remember { mutableStateOf(false) } // a finger lies on the messages
     val list = rememberLazyListState()
     var placed by remember { mutableStateOf(start.index == 0) } // false until the list shows the message it shall open at
     var lit by remember { mutableStateOf(jump) }
@@ -395,7 +396,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
                 }
                 if (ahead > 0 && end < h) thread(Offset(x, end), Offset(x, h), dye.solid, 2.4.dp.toPx(), effect = future())
             }
-            CompositionLocalProvider(LocalSought provides marks) { LazyColumn(Modifier.fillMaxSize().then(if (stage == null) Modifier else Modifier.nestedScroll(remember(stage) { object : NestedScrollConnection { override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset { stage.scrolled(consumed.y); return Offset.Zero } } }).graphicsLayer { translationY = trip.value * size.height }).alpha(if (placed) 1f else 0f).semantics { contentDescription = "Messages" }, list, PaddingValues(top = 12.dp, bottom = 8.dp), reverseLayout = true) {
+            CompositionLocalProvider(LocalSought provides marks) { LazyColumn(Modifier.fillMaxSize().held(held).then(if (stage == null) Modifier else Modifier.nestedScroll(remember(stage) { object : NestedScrollConnection { override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset { stage.scrolled(consumed.y); return Offset.Zero } } }).graphicsLayer { translationY = trip.value * size.height }).alpha(if (placed) 1f else 0f).semantics { contentDescription = "Messages" }, list, PaddingValues(top = 12.dp, bottom = 8.dp), reverseLayout = true) {
                 if (next.isNotEmpty()) {
                     if (later.size > next.size) item("more") { MoreLater(later.size - next.size) { nav.go(Page.Waiting(chat)) } }
                     items(next.reversed(), { "later/${it.later.guid}" }) { LaterBubble(it) { nav.go(Page.Waiting(chat)) } }
@@ -434,7 +435,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
         val aside = seeking && asking && WindowInsets.isImeVisible
         Column(pad.layout { m, k -> val p = m.measure(k); layout(p.width, if (aside) 0 else p.height) { if (!aside) p.place(0, 0) } }) {
             if (writable(x) && (admin || !Everyone.quiet(x.chat.everyone))) {
-                if (!embedded && s.ai && s.aiReplies && newest?.message?.let { !it.mine && it.kind == MessageKind.TEXT && it.body.isNotBlank() } == true && w.text.text.isEmpty()) Replies(chat, newest.message.guid) { w.set(it); w.focus.requestFocus() }
+                if (!embedded && s.aiReplies) Suggested(chat, newest?.message, w, held)
                 Composer(chat, w, members.map { it.contact }.filter { it.id != me }, ::name, embedded, { all, docs -> files = all; asDocs = docs }, { f -> val r = w.reply; w.reply = null; try { a.chats.send(chat, "", listOf(f), r) } catch (x: Exception) { if (w.reply == null) w.reply = r; throw x } }, onCamera = { camera = true }, hint = if (x.chat.kind == ChatKind.SELF) "Note" else "Message") { if (s.sounds) Sounds.sent(context) }
             } else Closed(x)
         }
@@ -564,17 +565,6 @@ private fun Closed(x: ChatItem) {
             p?.bond == Bond.BLOCKED -> { Say("You blocked ${p.shown}.", Type.bodySmall, color = Ui.c.text2); Button("Unblock", kind = Btn.TONAL, small = true) { a.run { chats.block(p.id, false) } } }
             p != null -> { Say("You are not connected with ${p.shown}.", Type.bodySmall, color = Ui.c.text2); Button("Ask to connect", small = true) { a.run { chats.ask(p.id, p.name, p.handle) } } }
         }
-    }
-}
-
-@Composable
-private fun Replies(chat: String, guid: String, onPick: (String) -> Unit) {
-    val a = LocalActs.current
-    val all by produceState(emptyList<String>(), guid) { value = emptyList(); value = runCatching { a.graph.assistant.replies(chat) }.getOrDefault(emptyList()) }
-    if (all.isEmpty()) return
-    Column(Modifier.fillMaxWidth()) {
-        Say("Suggested on this phone", Type.caption, Modifier.padding(start = 16.dp, top = 4.dp), Ui.c.text3)
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp)) { all.forEach { t -> Chip(t) { onPick(t) } } }
     }
 }
 
