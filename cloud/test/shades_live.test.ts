@@ -86,7 +86,7 @@ describe("Shades stands still", { concurrency: 5 }, () => {
         const v = await t.see(1);
         if (v.status !== was || v.rev !== rev) { was = v.status; rev = v.rev; since = Date.now(); }
         if (Date.now() - since > 12_000 || Date.now() > end) assert.fail(JSON.stringify({ missed, still: Date.now() - since, last: lastAct, v, zero: await t.see(0) }));
-        if (v.status === "done") { const x = [(await t.op(1, "rematch")).status, (await t.see(1)).status, (await t.op(0, "start")).status, (await t.op(1, "start")).status]; lastAct = JSON.stringify(x); continue; }
+        if (v.status === "done") { assert.equal((await t.op(0, "rematch")).status, 200); if ((await t.see(0)).status !== "playing") await t.op(0, "start"); continue; }
         if (v.status !== "playing") { await pause(5); continue; }
         assert.ok(!v.resting, "a table at which one plays does not rest");
         const lazy = v.seats.findIndex((x: any) => x.account === t.all[idle]!.account);
