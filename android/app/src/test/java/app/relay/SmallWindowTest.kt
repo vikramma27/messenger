@@ -106,6 +106,47 @@ class SmallWindowTest {
         assertEquals("the call goes on at the table", room to c, c.atTable to calls.now.value)
     }
 
+    /** On a slow phone the table takes longer than any time one could set: the call closed after four seconds, and black stood there until the table was drawn. */
+    @Test fun theCallWaitsForATableThatComesLate() {
+        val c = talk(video = true)
+        until("at the table") { c.atTable == room }
+        rule.work { other.e.net().joinRoom(room, app.graph.tables.rooms.value.getValue(room).secret); app.graph.tables.load(room); app.graph.tables.begin(room, together = false) }
+        val ctl = Robolectric.buildActivity(CallActivity::class.java).setup()
+        val page = ctl.get(); val clock = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+        until("the call page is in front") { c.atTable == null }
+        rule.runOnUiThread { app.graph.tables.stands(room, false) } // its page is not drawn yet
+        rule.tap("Back to the table")
+        until("on the way") { c.atTable == room }
+        clock.idleFor(java.time.Duration.ofSeconds(8))
+        assertFalse("eight seconds later the table is still not there: the call stays", page.isFinishing)
+        rule.runOnUiThread { app.graph.tables.stands(room, true) }
+        clock.idleFor(java.time.Duration.ofSeconds(2))
+        assertTrue("drawn beside it, on a divided screen: it goes", page.isFinishing)
+        rule.runOnUiThread { ctl.pause().stop().destroy() }
+        rule.waitForIdle()
+        assertEquals("the call goes on", c, calls.now.value)
+    }
+
+    /** The table never came: the page of the call is an ordinary page again, and is not closed when it goes out of sight for another reason. */
+    @Test fun aTableThatDoesNotComeLeavesTheCallWhereItWas() {
+        val c = talk(video = true)
+        until("at the table") { c.atTable == room }
+        rule.work { other.e.net().joinRoom(room, app.graph.tables.rooms.value.getValue(room).secret); app.graph.tables.load(room); app.graph.tables.begin(room, together = false) }
+        val ctl = Robolectric.buildActivity(CallActivity::class.java).setup()
+        val page = ctl.get(); val clock = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+        until("the call page is in front") { c.atTable == null }
+        rule.runOnUiThread { app.graph.tables.stands(room, false) }
+        rule.tap("Back to the table")
+        until("on the way") { c.atTable == room }
+        clock.idleFor(java.time.Duration.ofSeconds(40))
+        assertFalse(page.isFinishing)
+        rule.runOnUiThread { ctl.pause().stop() }
+        assertFalse("out of sight, and still there to come back to", page.isFinishing)
+        rule.runOnUiThread { ctl.destroy() }
+        rule.waitForIdle()
+        assertEquals("the call goes on", c, calls.now.value)
+    }
+
     /** The call was made small, and the game is opened behind it: the same face stood in its tile and once more over the board. */
     @Test fun theSmallCallGoesWhenItsTableIsInSight() {
         val c = talk(video = true)
