@@ -134,10 +134,11 @@ internal fun AssistantLockRow(s: Settings, set: ((Settings) -> Settings) -> Unit
     if (on) LockIt({ on = false }) { on = false; a.graph.assistantLock.shut(); set { it.copy(aiLock = true, aiLockAsked = true) } }
 }
 
+internal fun offers(s: Settings) = !s.aiLock && !s.aiLockAsked
+
 /** Offered once, where the assistant is opened for the first time. */
 @Composable
-internal fun OfferLock(s: Settings) {
-    if (s.aiLock || s.aiLockAsked) return
+internal fun OfferLock() {
     val a = LocalActs.current
     var on by remember { mutableStateOf(false) }
     Card(out = 0.dp) { Column(Modifier.padding(16.dp), Arrangement.spacedBy(8.dp)) {

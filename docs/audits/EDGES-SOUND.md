@@ -36,6 +36,7 @@ Reviewed 28 December 2026 on branch `sound15`. Paths are under `android/app/src/
 | Case | What happens | Closed by |
 |---|---|---|
 | The assistant is opened for the first time | a card offers the lock, one touch switches it on | `AssistantLockTest.offeredOnceWithOneTouch` |
+| An ordinary phone, not a tall one | both buttons of the card are in sight without scrolling; the head of the page folds for it | `AssistantLockTest.offeredWholeOnAnOrdinaryPhone` |
 | "Not now" | it is never offered again, also after the phone was turned | `AssistantLockTest.notNowIsNeverAskedAgain` |
 | The page slides in, the phone is turned | nothing of the talk is composed before it is open, in no picture | `AssistantLockTest.notForAMoment` |
 | A wrong code, a finger that was never enrolled, the question closed | it stays shut; "Open" asks again | `AssistantLockTest.nothingIsSeenBeforeTheCode`; `volume:assistant` |

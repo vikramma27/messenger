@@ -192,6 +192,9 @@ class AssistantLockTest {
     }
     @Test fun looksByDay() = looks("day", Theme.LIGHT)
     @Test fun looksByNight() { Daylight.held = 22.5f; looks("night", Theme.DARK) }
+    @Config(qualifiers = "w384dp-h760dp-xhdpi") @Test fun offeredWholeOnAnOrdinaryPhone() {
+        rule.work { app.graph.code.off() }; page(); rule.see("Lock the assistant?"); rule.shot("assistant-lock/offer-ordinary"); for (w in listOf("Lock it", "Not now")) assertTrue("$w is in sight", rule.whole(w))
+    }
     @Config(qualifiers = "w320dp-h568dp-xhdpi", fontScale = 2f) @Test fun looksSmallWithLargeText() = looks("small-large", Theme.LIGHT)
     @Config(qualifiers = "w1280dp-h800dp-mdpi") @Test fun looksOnATablet() = looks("tablet", Theme.DARK)
 }
