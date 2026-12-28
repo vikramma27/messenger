@@ -51,6 +51,9 @@ class MainActivity : FragmentActivity() {
     internal var nav: app.relay.ui.Nav? = null
     /** The pages are on the screen: not the lock, and not the first steps. */
     internal var paged = false
+    /** The window draws nothing new for a moment, see [holdFor]. */
+    internal var held = false
+        private set
     /** Which pages want white signs on the system bars, and which dark ones. */
     internal val signs = Signs()
     /** Pages with something very private on them; no screenshots while any is open. */
@@ -124,12 +127,14 @@ class MainActivity : FragmentActivity() {
 
     /** The window keeps what is on the screen (the page of the call, another app) until the table stands in it, at most about a second. */
     private fun holdFor(room: String) {
-        val v = window.decorView; var most = 60; var more = 2 // pictures; the line of the call goes one after the table has come
+        val v = window.decorView; val from = android.os.SystemClock.uptimeMillis(); var more = 2 // pictures: what stood here before goes one after the table has come
+        held = true
         v.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
             override fun onPreDraw(): Boolean {
                 val open = graph.state.value as? Graph.State.Open
-                val there = open == null || graph.lock.shown.value || open.engine.open.value == "game/$room" && (room in graph.tables.rooms.value || most < 30)
-                if (most-- > 0 && !(there && more-- <= 0)) return false
+                val there = open == null || graph.lock.shown.value || open.engine.open.value == "game/$room" && (room in graph.tables.rooms.value || android.os.SystemClock.uptimeMillis() - from > 500)
+                if (android.os.SystemClock.uptimeMillis() - from < 1_000 && !(there && more-- <= 0)) return false
+                held = false
                 v.viewTreeObserver.removeOnPreDrawListener(this)
                 return true
             }

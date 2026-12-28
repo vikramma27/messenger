@@ -66,23 +66,26 @@ class JoinTest {
     }
     private fun sitDown() = rule.work { app.graph.tables.join(table.id, table.secret) }
 
-    /** What the pages show from the first picture after the way to the table was opened: only the table, frame by frame. */
+    /** What is seen from the first picture that the window draws after the way to the table was opened: only the table, frame by frame. */
     private fun straight(what: String, go: () -> Unit) {
         rule.waitForIdle(); rule.mainClock.autoAdvance = false
         rule.runOnUiThread(go)
-        for (n in 1..14) {
+        var drawn = 0
+        for (n in 1..24) {
             rule.mainClock.advanceTimeByFrame(); rule.waitForIdle()
-            val w = rule.words()
+            if (page.held) continue // the page of the call is still what one sees
+            drawn++; val w = rule.words()
             assertTrue("$what, picture $n: the table is not there: $w", "Waiting for the host to start." in w)
-            assertFalse("$what, picture $n: the page of games: $w", "Start a game" in w)
+            assertFalse("$what, picture $n: the page of games: $w", "START A GAME" in w)
             assertFalse("$what, picture $n: the chats: $w", "(New chat)" in w || "Search chats" in w)
         }
+        assertTrue("$what: the table came after ${24 - drawn} pictures", drawn >= 14)
         rule.mainClock.autoAdvance = true
         val on = page.nav!!
         assertEquals(table.id, (on.stack.last() as Page.Game).room)
         rule.runOnUiThread { on.back() }; rule.waitForIdle()
         assertEquals("back leads to the page of games, as from a game chosen there", listOf<Any>(Page.Home), on.stack.toList())
-        rule.see("Start a game")
+        rule.see("START A GAME")
     }
     private fun deliver(i: Intent) { val began = page.intent; InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(page, i); page.intent = began } // see Rule.arrives
 
@@ -98,7 +101,7 @@ class JoinTest {
     /** The app was not there at all: its first picture is the table. */
     @Test fun withTheAppNotRunning() {
         sitDown(); rule.activityRule.scenario.close(); rule.mainClock.autoAdvance = false; scene = ActivityScenario.launch(toTheTable())
-        for (n in 1..14) { rule.mainClock.advanceTimeByFrame(); rule.waitForIdle(); val w = rule.words(); assertFalse("picture $n: $w", "Start a game" in w || "(New chat)" in w || "Search chats" in w) }
+        for (n in 1..14) { rule.mainClock.advanceTimeByFrame(); rule.waitForIdle(); val w = rule.words(); assertFalse("picture $n: $w", "START A GAME" in w || "(New chat)" in w || "Search chats" in w) }
         rule.mainClock.autoAdvance = true
         rule.see("Waiting for the host to start.")
     }
