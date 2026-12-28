@@ -423,9 +423,9 @@ class TableRoomTest {
         val quilt = HemScenes.early().table().human(); val tray = Trays.table(7, pairs = listOf(0 to 0, 1 to 1, 5 to 0)).human()
         val four = listOf(
             "hemline-four" to Quilt(4).play { edges.count { it >= 0 } >= 34 && turn == 0 }.table(id = "h4").human(), "twofold-four" to Trays.table(4, seats = 4, n = 24, pairs = listOf(0 to 0, 1 to 1, 5 to 2)).human(),
-            "words-four" to Woven.table(72, Woven.game(Woven.MIDDLE, people = 4), people = 4).human(),
+            "words-four" to Woven.table(72, Woven.game(Woven.MIDDLE, people = 4), people = 4).human(), "words-turns-four" to Woven.turns(75, 4, 2).human(),
         )
-        val all = scenes().filter { it.second.status == "playing" } + listOf("hemline" to quilt, "twofold" to tray) + four
+        val all = scenes().filter { it.second.status == "playing" } + listOf("hemline" to quilt, "twofold" to tray, "words-turns" to Woven.turns(74).human()) + four
         return all.flatMap { (name, t) -> if (t.seats!!.size > 3) listOf(Triple(name, t, 2), Triple("$name-in", t.copy(seats = t.seats!!.map { it.copy(bot = false) }), 4)) else listOf(Triple(name, t, 2)) }
     }
 

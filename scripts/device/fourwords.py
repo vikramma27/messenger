@@ -277,10 +277,12 @@ def limit():
     wait for the next turn; and when both let it run out twice the table rests until it is touched. At the end every word on the board is one that a hand here has typed.
     """
     invite('Hushword', limit='30 s'); time.sleep(4); shot('f-limit-start')
-    try: hurried()
+    side()
+    try: hurried(A, B, front, shot)
     finally: alone_again()
-def hurried():
-    side(); front(A); see('Word 1: ', 20); time.sleep(2); typed = {}; there = {}; out = []; turns = 0; begun = {A: '', B: ''}; rested = False; end = time.time() + 2400; last = 0
+def hurried(A, B, front, shot):
+    """[front] brings the one or the other before the hand: one of two apps on this phone, or one of two phones (two.py)."""
+    front(A); see('Word 1: ', 20); time.sleep(2); typed = {}; there = {}; out = []; turns = 0; begun = {A: '', B: ''}; rested = False; end = time.time() + 2400; last = 0
     def read(p):
         front(p); loom, c, w = look()
         for i, r in enumerate(rows(loom)): there[hand(loom), i] = r[0]
@@ -306,8 +308,8 @@ def hurried():
             t = time.time(); before = rows(loom)
             while time.time() - t < 200 and 'The table rests' not in look()[2]: time.sleep(2)
             shot('f-limit-rests'); loom, c, w = look(); assert 'The table rests' in w, w; assert rows(loom) == before or not loom, f'{before} {loom}'; print(f'the table rests after {time.time() - t:.0f} s', flush=True)
-            sh(f'input tap {410 if p == A else 1230} 500'); time.sleep(2); rested = True; loom = look()[0]; assert 'The table rests' not in look()[2]; assert rows(loom) == before, loom; continue
-        if turns % 6 == 0: # some letters, and then nothing
+            touch(find('The table rests')[3]); time.sleep(2); rested = True; loom = look()[0]; assert 'The table rests' not in look()[2]; assert rows(loom) == before, loom; continue
+        if turns % 5 == 0: # some letters, and then nothing
             part = got[1][:2]
             if write(part, got[2]): begun[p] = part; passes(p, o, part)
             continue

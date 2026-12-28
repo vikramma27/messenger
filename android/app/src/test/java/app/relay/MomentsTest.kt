@@ -607,11 +607,12 @@ class MomentsTest {
         fun all(t: Table) = t.copy(seats = t.seats!!.mapIndexed { i, s -> s.copy(account = "a$i", bot = false, online = true) })
         return if (n == 2) listOf(
             Triple("homeward", all(BoardLooksTest().homeward().toMap().getValue("ludo-start")), ends.first { it.second.kind == "ludo" && it.second.seats!!.size == 2 }.second), Triple("beadfall", m.getValue("beadfall"), ends.first { it.second.kind == "beads" }.second),
-            Triple("rosewood", m.getValue("rosewood"), roses(2)), Triple("hemline", m.getValue("hemline"), e.getValue("boxes-won")), Triple("twofold", m.getValue("twofold"), e.getValue("pairs-draw")), Triple("words", m.getValue("fourwords"), e.getValue("four-two")),
+            Triple("rosewood", m.getValue("rosewood"), roses(2)), Triple("hemline", m.getValue("hemline"), e.getValue("boxes-won")), Triple("twofold", m.getValue("twofold"), e.getValue("pairs-draw")), Triple("words", m.getValue("fourwords"), e.getValue("four-two")), Triple("words-turns", Woven.turns(74), e.getValue("four-two")),
             Triple("shades", m.getValue("shades"), ends.first { it.second.kind == "vannam" }.second), Triple("hushword", m.getValue("hushword"), ends.first { it.second.kind == "words" && !it.second.fourWords }.second),
         ) else listOf(
             Triple("homeward", m.getValue("homeward"), fourHome), Triple("rosewood", all(rose("four").after), roses(4)), Triple("hemline", Quilt(4).play { edges.count { it >= 0 } >= 34 && turn == 0 }.table(id = "h4", bots = false), e.getValue("boxes-four")),
             Triple("twofold", all(Trays.table(4, seats = 4, n = 24, pairs = listOf(0 to 0, 1 to 1, 5 to 2))), all(Trays.table(12, seats = 4, n = 24, pairs = Trays.shared(24, listOf(0, 1, 0, 2, 3)), over = true)).let { it.copy(duels = met(it)) }),
+            Triple("words-turns", all(Woven.turns(75, 4, 2)), all(Woven.table(505, Woven.game(Woven.END, over = true, people = 4), people = 4)).let { it.copy(duels = met(it)) }),
             Triple("words", Woven.table(72, Woven.game(Woven.MIDDLE, people = 4), people = 4), all(Woven.table(504, Woven.game(Woven.END, over = true, people = 4), people = 4)).let { it.copy(duels = met(it)) }),
         )
     }
@@ -662,10 +663,10 @@ class MomentsTest {
     private fun faces(prefix: String, n: Int, only: Set<String>? = null) { on.people = n; for ((name, play, end) in called(n)) if (only == null || name in only) { sit(play); shot("e-$prefix-$n-$name-1-play"); sit(end); shot("e-$prefix-$n-$name-2-end") } }
     @Config(qualifiers = "w412dp-h892dp-xhdpi") @Test fun everyGameInACallOfTwo() { on.inCall = true; begin(); faces("day", 2) }
     @Config(qualifiers = "w412dp-h892dp-xhdpi") @Test fun everyGameInACallOfFour() { on.inCall = true; begin(); faces("day", 4) }
-    @Config(qualifiers = "w412dp-h892dp-xhdpi") @Test fun threeGamesInACallByNight() { on.inCall = true; on.dark = true; begin(); faces("night", 2, setOf("homeward", "words")); faces("night", 4, setOf("hemline")) }
+    @Config(qualifiers = "w412dp-h892dp-xhdpi") @Test fun threeGamesInACallByNight() { on.inCall = true; on.dark = true; begin(); faces("night", 2, setOf("homeward", "words", "words-turns")); faces("night", 4, setOf("hemline")) }
     @Config(qualifiers = "w892dp-h412dp-xhdpi") @Test fun aCallLyingDown() { on.inCall = true; begin(); faces("land", 2, setOf("rosewood")); faces("land", 4, setOf("hemline")) }
     @Config(qualifiers = "w800dp-h1280dp-mdpi") @Test fun aCallOnATablet() { on.inCall = true; begin(); faces("tablet", 2, setOf("rosewood")); faces("tablet", 4, setOf("homeward")) }
-    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun aCallOnTheSmallestPhone() { on.inCall = true; begin(); faces("small", 2, setOf("homeward", "words")); faces("small", 4, setOf("hemline")) }
+    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun aCallOnTheSmallestPhone() { on.inCall = true; begin(); faces("small", 2, setOf("homeward", "words", "words-turns")); faces("small", 4, setOf("hemline", "words-turns")) }
 
     /** Of three and more, only those one has played with before have a line, and there is nothing at all when nobody is. */
     @Test fun onlyWhoeverOneHasPlayedWithBeforeHasALine() {

@@ -140,6 +140,8 @@ internal object Woven {
     val MIDDLE = listOf(DONE, listOf("1:apple", "0:super"), emptyList(), emptyList())
     val LATE = listOf(DONE, listOf("1:apple", "0:super", "1:viper", "0:piper", "1:taper", "0:caper"), emptyList(), emptyList())
     val LAMP = listOf(DONE, listOf("1:apple", "0:paper"), listOf("0:lunch", "0:bunch"), listOf("1:motor", "0:about", "0@4"))
+    /** In turns, words of several lengths, in the middle of one of six letters: seat [turn] guesses. */
+    fun turns(rev: Long, people: Int = 2, turn: Int = 1) = table(rev, game(listOf(DONE, listOf("1:garden", "0:sister", "1:simple", "0:liquid", "1:sliver").map { "${it[0].digitToInt() % people}${it.drop(1)}" }, emptyList(), emptyList()), listOf(DONE.last().drop(2), "silver", "bird", "planet"), people = people, turn = turn, nth = DONE.size + 5), people = people)
     val END = listOf(DONE, listOf("1:apple", "0:paper"), listOf("0:lunch", "0:bunch"), listOf("1:motor", "0:about", "0@4", "1:youth", "0:booth", "1:forth", "0:month"))
 }
 
