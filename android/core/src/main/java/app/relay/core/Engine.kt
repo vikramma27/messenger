@@ -151,6 +151,7 @@ class Engine(
     val media = Media(this)
     val account = Accounts(this)
     /** The copy in the person's own cloud. */
+    val stickers = Stickers(this)
     val attic = Attic(this)
     val space = Space(this)
     val straight = Straight(this)
