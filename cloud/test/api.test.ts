@@ -856,21 +856,23 @@ describe("the turn timer", () => {
   });
 
   it("against computers alone the timer runs too: the full time for each turn, played for when it is up, at rest after three; the computer has none", async () => {
-    const s = await Server.start({ vars: { ...T, BOT_DELAY_MS: "250" } });
+    // A second lasts longer here than in the others: an answer that a busy machine holds back for a moment must not use up the whole turn.
+    const s = await Server.start({ vars: { ...T, CLOCK_SECOND_MS: "200", BOT_DELAY_MS: "250" } }); const whole = 2000 + 100;
     try {
       const { all: [a], see, act, op, until } = await table(s, "beads", { clock: 10 }, 1);
       await a!.want(200, op(0, "addBot"));
       const began = Date.now();
       await a!.want(200, op(0, "start"));
       const v = await see(0);
-      assert.ok(v.game.turn === 0 && fullTime(v.timeLeft, began), "my turn, with its full time: " + JSON.stringify(v));
+      assert.ok(v.game.turn === 0 && fullTime(v.timeLeft, began, whole), "my turn, with its full time: " + JSON.stringify(v));
       await wait(150);
       assert.ok((await see(0)).timeLeft < v.timeLeft - 100, "it goes down");
-      await a!.want(200, act(0, { type: "drop", col: 3 }));
-      const theirs = await see(0);
+      const moved = await act(0, { type: "drop", col: 3 }); // the answer itself: asked again a moment later, the computer may have moved already
+      assert.equal(moved.status, 200);
+      const theirs = moved.json;
       assert.ok(theirs.game.turn === 1 && theirs.timeLeft === undefined, "the computer moves without a clock: " + JSON.stringify(theirs));
       const back = await until(0, (x) => x.game.turn === 0);
-      assert.ok(back.timeLeft > 0 && back.timeLeft <= 600, "and then my time again: " + back.timeLeft);
+      assert.ok(back.timeLeft > 0 && back.timeLeft <= whole, "and then my time again: " + back.timeLeft);
       const late = await until(0, (x) => (x.seats[0].played ?? 0) === 1);
       assert.ok(played(late, 0) || late.game.turn === 0, "the time was up: the app made one move for me");
       const rest = await until(0, (x) => x.resting === true);
@@ -904,17 +906,17 @@ describe("the turn timer", () => {
   });
 
   it("the hidden word: everybody has their own time for each guess", async () => {
-    const s = await Server.start({ vars: T });
+    const s = await Server.start({ vars: { ...T, CLOCK_SECOND_MS: "200" } }); const whole = 2000 + 100; // long enough for an answer that a busy machine holds back
     try {
       const { see, act, op, until } = await table(s, "words", { clock: 10 });
       const began = Date.now();
       await op(0, "start");
-      assert.ok(fullTime((await see(0)).timeLeft, began) && fullTime((await see(1)).timeLeft, began));
+      assert.ok(fullTime((await see(0)).timeLeft, began, whole) && fullTime((await see(1)).timeLeft, began, whole));
       await wait(250);
       const guessed = Date.now();
       await act(0, { type: "guess", word: "stone" });
       const [mine, theirs] = [(await see(0)).timeLeft, (await see(1)).timeLeft];
-      assert.ok(fullTime(mine, guessed) && theirs <= 350, `${mine} ${theirs}`);
+      assert.ok(fullTime(mine, guessed, whole) && theirs <= whole - 250, `${mine} ${theirs}`);
       const v = await until(1, (x) => x.game.players[1].rows.length === 1);
       assert.ok(v.game.players[0].rows.length === 1, "the app guessed for the one whose time ran out, not for the other");
     } finally {
@@ -1319,6 +1321,147 @@ describe("playing live", () => {
       at(t2.all[0]!, t2.rm.id);
       const w = (await t2.op(0, "start")).json;
       assert.equal(w.startsIn, undefined, "no count-in when somebody is not at the table");
+    } finally {
+      await s.stop();
+    }
+  });
+
+  // ---- the common opening: it begins when everybody who sits there is at the table, for all at the same moment
+  const O = { ...T, COUNT_IN_MS: "300", OPENING_MS: "1500", OPENING_AGAIN_MS: "700" };
+  const TOGETHER = { together: true };
+
+  it("started together: the table waits until everybody is there, then the opening runs for both, and the first turn has its full time after it", async () => {
+    const s = await Server.start({ vars: O });
+    try {
+      const { all: [a, b], rm, op, act, see } = await table(s, "beads", { clock: 10 });
+      at(a!, rm.id);
+      await lastRoom(a!, (r) => JSON.stringify(r.here) === "[0]");
+      const v = (await op(0, "start", TOGETHER)).json;
+      assert.deepEqual([v.status, v.gathers, v.game, v.startsIn], ["lobby", true, undefined, undefined], "nothing is dealt and no time runs");
+      assert.equal((await op(0, "start", TOGETHER)).json.rev, v.rev, "asked again while it waits: nothing changes");
+      assert.equal((await see(1)).calledAt, undefined, "nobody is called who was not to be called");
+      await wait(200);
+      assert.equal((await see(0)).status, "lobby", "however long it takes");
+      a!.take("room"); b!.take("room");
+      const came = Date.now();
+      at(b!, rm.id);
+      const [mine, theirs] = [await lastRoom(a!, (r) => r.status === "playing"), await lastRoom(b!, (r) => r.status === "playing")];
+      assert.deepEqual([mine.opens, theirs.opens, mine.gathers], [1500, 1500, undefined]);
+      assert.equal(mine.beginsAt, theirs.beginsAt, "one moment for both");
+      assert.ok(fullTime(mine.startsIn, came, 1500), JSON.stringify(mine.startsIn));
+      assert.ok(fullTime(mine.timeLeft, came, 1500 + 600), "the first turn has all its time after the opening: " + mine.timeLeft);
+      await a!.fails(409, "not_yet", "POST", `/v1/rooms/${rm.id}/action`, { action: { type: "drop", col: 3 } });
+      await wait(mine.beginsAt - Date.now() + 20);
+      const after = await see(1);
+      assert.deepEqual([after.startsIn, after.beginsAt, after.opens], [undefined, undefined, undefined], "whoever comes back later sees no opening");
+      await a!.want(200, act(0, { type: "drop", col: 3 }));
+    } finally {
+      await s.stop();
+    }
+  });
+
+  it("the opening is broken off when somebody goes away: no turn was lost, the table waits, says why, and begins anew", async () => {
+    const s = await Server.start({ vars: O });
+    try {
+      for (const away of ["page", "line"]) {
+        const { all: [a, b], rm, op, see } = await table(s, "carrom", { clock: 10 });
+        at(a!, rm.id); at(b!, rm.id);
+        await lastRoom(a!, (r) => JSON.stringify(r.here) === "[0,1]");
+        assert.equal((await op(0, "start", TOGETHER)).json.opens, 1500);
+        if (away === "page") at(b!, ""); else b!.close();
+        const v = await lastRoom(a!, (r) => r.status === "lobby" && r.gathers);
+        assert.deepEqual([v.stopped, v.game, v.startsIn, v.timeLeft, v.seats.length], ["away", undefined, undefined, undefined, 2]);
+        await wait(1700);
+        assert.equal((await see(0)).status, "lobby", "it does not begin without them");
+        if (away === "line") { await b!.connect(); await b!.next("idle"); }
+        at(b!, rm.id);
+        const w = await lastRoom(a!, (r) => r.status === "playing");
+        assert.ok(w.opens === 1500 && w.startsIn > 1000 && w.stopped === undefined, JSON.stringify(w));
+      }
+    } finally {
+      await s.stop();
+    }
+  });
+
+  it("leaving the table during the opening is no lost game: the host is back in the lobby", async () => {
+    const s = await Server.start({ vars: O });
+    try {
+      const { all: [a, b], rm, op, see } = await table(s, "beads", { clock: 0 });
+      at(a!, rm.id); at(b!, rm.id);
+      await lastRoom(a!, (r) => JSON.stringify(r.here) === "[0,1]");
+      assert.equal((await op(0, "start", TOGETHER)).json.opens, 1500, "without a timer they begin together as well");
+      await b!.want(200, op(1, "leave"));
+      const v = await see(0);
+      assert.deepEqual([v.status, v.seats.length, v.stopped, v.gathers, v.duels], ["lobby", 1, "left", undefined, []]);
+      await b!.want(200, op(1, "join", { secret: rm.secret }));
+      assert.equal((await see(0)).stopped, undefined, "somebody sits there again");
+    } finally {
+      await s.stop();
+    }
+  });
+
+  it("three people: it waits for all of them; the one it waits for may leave, and a computer player waits with the others", async () => {
+    const s = await Server.start({ vars: { ...O, BOT_DELAY_MS: "10" } });
+    try {
+      const { all: [a, b, c], rm, op, see } = await table(s, "ludo", { clock: 10 }, 3);
+      await a!.want(200, op(0, "addBot"));
+      at(a!, rm.id); at(b!, rm.id);
+      await lastRoom(a!, (r) => JSON.stringify(r.here) === "[0,1]");
+      assert.equal((await op(0, "start", { ...TOGETHER, call: true })).json.gathers, true);
+      assert.ok((await see(2)).calledAt > 0, "the one who is missing is called");
+      assert.equal((await see(1)).calledAt, undefined, "the one who is there is not");
+      await c!.want(200, op(2, "leave"));
+      const v = await see(1);
+      assert.deepEqual([v.status, v.seats.length, v.opens], ["playing", 3, 1500], "it begins with those who are there");
+      await wait(300);
+      assert.equal((await see(0)).rev, v.rev, "nobody moves during the opening, the computer neither");
+    } finally {
+      await s.stop();
+    }
+  });
+
+  it("the host does not want to wait, a round after a round, computers alone, and an older app", async () => {
+    const s = await Server.start({ vars: O });
+    try {
+      const { all: [a, b], rm, op, act, see } = await table(s, "beads", { clock: 0 });
+      at(a!, rm.id);
+      await lastRoom(a!, (r) => JSON.stringify(r.here) === "[0]");
+      await op(0, "start", TOGETHER);
+      const v = (await op(0, "start")).json;
+      assert.deepEqual([v.status, v.gathers, v.startsIn], ["playing", undefined, undefined], "without the others: at once");
+      await a!.want(200, act(0, { type: "drop", col: 3 }));
+      await b!.want(200, op(1, "leave"));
+      await a!.want(200, op(0, "rematch"));
+      await b!.want(200, op(1, "join", { secret: rm.secret }));
+      at(b!, rm.id);
+      await lastRoom(a!, (r) => JSON.stringify(r.here) === "[0,1]");
+      assert.equal((await op((await see(0)).you === (await see(0)).host ? 0 : 1, "start", TOGETHER)).json.opens, 700, "another round has a short opening");
+      const alone = await table(s, "beads", { clock: 10 }, 1);
+      await alone.op(0, "addBot");
+      const w = (await alone.op(0, "start", TOGETHER)).json;
+      assert.deepEqual([w.status, w.startsIn], ["playing", undefined], "nobody to wait for");
+      const old = await table(s, "beads", { clock: 10 });
+      for (const p of old.all) at(p, old.rm.id);
+      await lastRoom(old.all[0]!, (r) => r.id === old.rm.id && JSON.stringify(r.here) === "[0,1]");
+      const o = (await old.op(0, "start")).json;
+      assert.ok(o.opens === undefined && o.startsIn > 0 && o.startsIn <= 300, "an older host starts as before: the count-in alone");
+    } finally {
+      await s.stop();
+    }
+  });
+
+  it("a table that waits, and one in its opening, are the same after the service starts anew", async () => {
+    const s = await Server.start({ vars: { ...O, OPENING_MS: "60000" } });
+    try {
+      const { all: [a, b], rm, op, see } = await table(s, "beads", { clock: 10 });
+      at(a!, rm.id);
+      await lastRoom(a!, (r) => JSON.stringify(r.here) === "[0]");
+      await op(0, "start", TOGETHER);
+      await s.restart();
+      assert.equal((await see(0)).gathers, true);
+      for (const p of [a!, b!]) { p.close(); await p.connect(); await p.next("idle"); at(p, rm.id); }
+      const v = await lastRoom(a!, (r) => r.status === "playing");
+      assert.equal(v.opens, 60000);
     } finally {
       await s.stop();
     }

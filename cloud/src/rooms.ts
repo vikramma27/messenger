@@ -96,7 +96,11 @@ export class Room {
   nudged = 0; // how often they were nudged while waited for
   lastNudge = 0;
   look = 0; // while the table itself is about to do something (two cards that differ fold back, the next word begins): when
-  begins = 0; // with a timer and everybody at the table: the first turn begins after a common count-in
+  begins = 0; // everybody is at the table: the first turn begins after the common opening, or after the count-in alone
+  opens = 0; // how long that opening is in all, the count-in with it; 0: only a count-in, or none
+  starting = false; // the host has started it, and it begins as soon as everybody who sits here is at the table
+  stopped = ""; // why the last opening was broken off: somebody went "away" from the table, or "left" it
+  again = false; // a round was played here: the next opening is a short one
   lastCall = 0; // when somebody was last called back to the table
   snap = "";
   game: Game | null = null;
@@ -150,6 +154,10 @@ export class Rooms {
         r.nudged = Number(o.nudged ?? 0);
         r.lastNudge = Number(o.lastNudge ?? 0);
         r.begins = Number(o.begins ?? 0);
+        r.opens = Number(o.opens ?? 0);
+        r.starting = o.starting === true;
+        r.stopped = typeof o.stopped === "string" ? o.stopped : "";
+        r.again = o.again === true;
         r.look = Number(o.look ?? 0);
         r.lastCall = Number(o.lastCall ?? 0);
         r.twist = o.twist !== false;
@@ -301,14 +309,66 @@ export class Rooms {
         r.calls[me] = 0;
         this.save(r);
       }
-      this.announce(r);
+      if (!this.gather(r)) this.announce(r);
     }
+  }
+
+  /** Whether two or more people sit here, and each of them has the table open now. */
+  private gathered(r: Room): boolean {
+    const people = r.seats.filter((x) => !x.bot && !x.left);
+    return people.length >= 2 && people.every((x) => this.h.here(x.account ?? "", r.id));
+  }
+
+  /** The common opening still runs: nothing was played yet, and nobody's time. */
+  private opening(r: Room): boolean {
+    return r.status === "playing" && r.opens > 0 && Date.now() < r.begins;
+  }
+
+  /** The table is as it was before the start. */
+  private unstart(r: Room, why: string): void {
+    r.status = "lobby";
+    r.game = null;
+    r.snap = r.play = "";
+    r.begins = r.opens = 0;
+    r.stopped = why;
+  }
+
+  /**
+   * Who is at the table has changed. A table that was started begins when the last one has come, and an opening that somebody goes
+   * away from is broken off: the table waits for them again. True: everybody was told of it.
+   */
+  private gather(r: Room): boolean {
+    if (r.gone) return false;
+    if (r.status === "lobby" && r.starting && r.seats.length >= kindOf(r.kind).minSeats && this.gathered(r)) this.begin(r, true);
+    else if (this.opening(r) && !this.gathered(r)) {
+      this.unstart(r, "away");
+      r.starting = true;
+    } else return false;
+    this.commit(r, []);
+    return true;
+  }
+
+  /** Deals and begins. [together]: with the opening that all of them see at the same moment, if everybody is at the table. */
+  private begin(r: Room, together: boolean): void {
+    // Hushword: four words, unless the host chose the one word or somebody's app does not know them.
+    r.play = r.kind === "words" && r.four && knowFour(r.seats) ? FOUR : "";
+    r.game = newGame(r.play || r.kind, r.seats.length, cryptoRNG, r.twist);
+    r.status = "playing";
+    r.starting = false;
+    r.stopped = "";
+    const all = this.gathered(r);
+    r.opens = together && all ? (r.again ? this.h.cfg.openingAgainMs : this.h.cfg.openingMs) : 0;
+    // An app from before the opening starts with a timer and everybody at the table: a short count-in together, then the first turn and
+    // its time. Four words are a race from the first second: there the count-in comes without a timer too.
+    const count = all && (r.clock > 0 || r.play === FOUR) ? this.h.cfg.countInMs : 0;
+    r.begins = r.opens + count > 0 ? Date.now() + (r.opens || count) : 0;
   }
 
   /** Refreshes the online marks of the rooms this account plays in. */
   presence(account: string): void {
     for (const r of this.all()) {
       if (r.status === "done" || r.seatOf(account) < 0) continue;
+      if (this.gather(r)) continue;
       const before = JSON.stringify([r.ends, r.at, r.away, r.key, r.turns]);
       r.events = [];
       this.schedule(r, -2);
@@ -351,7 +411,7 @@ export class Rooms {
       JSON.stringify({
         id: r.id, kind: r.kind, secret: r.secret, host: r.host, status: r.status, seats: r.seats, rev: r.rev,
         updated: r.updated, due: r.due, twist: r.twist, four: r.four, play: r.play, clock: r.clock, quick: r.clock > 0, snapshot: r.snap,
-        ends: r.ends, at: r.at, away: r.away, since: r.since, turns: r.turns, waits: r.waits, calls: r.calls, nudges: r.nudges, key: r.key, nudged: r.nudged, lastNudge: r.lastNudge, begins: r.begins, look: r.look, lastCall: r.lastCall,
+        ends: r.ends, at: r.at, away: r.away, since: r.since, turns: r.turns, waits: r.waits, calls: r.calls, nudges: r.nudges, key: r.key, nudged: r.nudged, lastNudge: r.lastNudge, begins: r.begins, opens: r.opens, starting: r.starting, stopped: r.stopped, again: r.again, look: r.look, lastCall: r.lastCall,
       }),
     );
   }
@@ -530,7 +590,13 @@ export class Rooms {
     // who has this table open right now, so that the others see who plays along live
     v.here = r.seats.flatMap((s, i) => (s.account && !s.left && this.h.here(s.account, r.id) ? [i] : []));
     if (r.look > 0) v.settlesIn = Math.max(1, r.look - Date.now()); // two cards that differ fold back then, or the next word begins
-    if (r.status === "playing" && r.begins > Date.now()) v.startsIn = r.begins - Date.now();
+    if (r.status === "playing" && r.begins > Date.now()) {
+      v.startsIn = r.begins - Date.now();
+      v.beginsAt = r.begins; // the same moment for all phones, however long this was on its way
+      if (r.opens > 0) v.opens = r.opens;
+    }
+    if (r.status === "lobby" && r.starting) v.gathers = true; // it begins when everybody is in `here`
+    if (r.status === "lobby" && r.stopped) v.stopped = r.stopped;
     v.quick = r.clock > 0; // for older apps
     v.until = this.until(r);
     // The time of the one on turn; where all play at once, the reader's own.
@@ -570,8 +636,13 @@ export class Rooms {
     const i = r.seatOf(account);
     if (i < 0) throw errNotFound();
     let ev: GameEvent[] = [];
+    if (this.opening(r)) { // nothing was played yet: nobody loses, and the host starts it again
+      this.unstart(r, "left");
+      r.starting = false;
+    }
     if (r.status === "lobby") {
       r.seats.splice(i, 1);
+      if (r.seats.length < kindOf(r.kind).minSeats || r.seats.filter((x) => !x.bot).length < 2) r.starting = false;
     } else {
       r.seats[i]!.left = true;
       if (r.status === "playing" && r.game) ev = r.game.forfeit(i);
@@ -589,7 +660,7 @@ export class Rooms {
       this.remove(r);
       return;
     }
-    this.commit(r, ev);
+    if (!this.gather(r)) this.commit(r, ev); // the one it waited for has gone: it begins without them
   }
 
   // ---- requests
@@ -656,6 +727,7 @@ export class Rooms {
       }
       if (rm.status !== "lobby") throw conflict("game_started");
       if (rm.seats.length >= k.maxSeats) throw conflict("room_full");
+      rm.stopped = "";
       rm.seats.push({ account, ...(knows ? { four: true, ...(alone ? { alone } : {}) } : {}) });
       return finish([]);
     }
@@ -757,16 +829,19 @@ export class Rooms {
       case "start":
         if (rm.status !== "lobby") throw conflict("game_started");
         if (rm.seats.length < k.minSeats) throw conflict("need_players");
-        // Hushword: four words, unless the host chose the one word or somebody's app does not know them.
-        rm.play = rm.kind === "words" && rm.four && knowFour(rm.seats) ? FOUR : "";
-        rm.game = newGame(rm.play || rm.kind, rm.seats.length, cryptoRNG, rm.twist);
-        rm.status = "playing";
-        {
-          // With a timer and everybody at the table: a short count-in together, then the first turn and its time.
-          const people = rm.seats.filter((x) => !x.bot && !x.left);
-          // Four words are a race from the first second: there the count-in comes without a timer too.
-          rm.begins = (rm.clock > 0 || rm.play === FOUR) && people.length >= 2 && people.every((x) => this.h.here(x.account ?? "", rm.id)) ? Date.now() + this.h.cfg.countInMs : 0;
+        // The app of today asks for the common opening: the table waits until everybody who sits here is at it. Without that word it begins
+        // at once, as it does for older apps and for a host who does not want to wait. With computers alone there is nobody to wait for.
+        if (q.has("together") && q.bool("together") && rm.seats.filter((x) => !x.bot).length >= 2 && !this.gathered(rm)) {
+          if (rm.starting) return this.view(rm, account); // it waits already
+          rm.starting = true;
+          rm.stopped = "";
+          const absent = rm.seats.flatMap((x, i) => (x.account && i !== me && !this.h.here(x.account, rm.id) ? [i] : []));
+          if (!q.has("call") || !q.bool("call") || Date.now() - rm.lastCall < 60000) return finish([]);
+          rm.lastCall = Date.now();
+          rm.calls = rm.seats.map((_, i) => (absent.includes(i) ? rm.lastCall : rm.calls[i] ?? 0));
+          return finish(absent.map((to) => ({ type: "call", seat: me, data: { to } })));
         }
+        this.begin(rm, q.has("together") && q.bool("together"));
         break;
       case "rematch":
         if (rm.status !== "done") throw conflict("not_done");
@@ -778,7 +853,8 @@ export class Rooms {
         rm.seats.push(rm.seats.shift()!); // somebody else begins the next round
         rm.game = null;
         rm.play = "";
-        rm.begins = 0;
+        rm.begins = rm.opens = 0;
+        rm.again = true;
         rm.calls = [];
         rm.snap = "";
         rm.status = "lobby";
