@@ -43,18 +43,18 @@ How many words fell at each step:
 | --- | --- | ---: | ---: | --- |
 | Words of four to six letters in the dictionary |  |  | 36708 |  |
 | Written the same way everywhere | a word that only Americans or only the British write like this, or that has a second spelling | 1510 | 35198 | porte, whiney, mammas, swop, epilog, dreamt, wilful |
-| Not a name | it stands more often with a capital inside a sentence than without | 1099 | 34099 | jobe, lima, pope, lentos, jess, lobos, purim |
-| Not an insult | it stands on one of two lists of insults; a word they name only for a second meaning may pass when it was approved by eye | 378 | 33721 | (not shown) |
-| Common in at least two independent sources | fewer than two of: simple sentences, printed books, a list for learners, a middling dictionary | 24151 | 9570 | usably, giller, tikkas, tubar, bleb, huddup, blet |
-| Not a trick form | only the plural, or a form with -ed, -er, -est, -ing, of a shorter word | 3162 | 6408 | teared, yoked, toed, stared, slaver, hugs, rupees |
-| Read by eye and approved | old, technical, poetic, unknown to many for whom English is the second language, rude, sad or cruel, or simply not sure | 2981 | 3427 | idly, nodule, tipple, creak, servo, stoop, dully |
-| No large family of look-alikes | more than 6 words that differ in the same one letter: the least known of them go | 30 | 3397 | mall, cape, hail, fold, pail, rear, vine |
+| Not a name | it stands more often with a capital inside a sentence than without | 1098 | 34100 | jobe, lima, pope, lentos, jess, lobos, purim |
+| Not an insult | it stands on one of two lists of insults; a word they name only for a second meaning may pass when it was approved by eye | 378 | 33722 | (not shown) |
+| Common in at least two independent sources | fewer than two of: simple sentences, printed books, a list for learners, a middling dictionary | 24151 | 9571 | usably, giller, tikkas, tubar, bleb, huddup, blet |
+| Not a trick form | only the plural, or a form with -ed, -er, -est, -ing, of a shorter word | 3160 | 6411 | teared, yoked, toed, stared, slaver, hugs, rupees |
+| Read by eye and approved | old, technical, poetic, unknown to many for whom English is the second language, rude, sad or cruel, or simply not sure | 3050 | 3361 | idly, nodule, tipple, creak, servo, stoop, dully |
+| No large family of look-alikes | more than 6 words that differ in the same one letter: the least known of them go | 30 | 3331 | mall, cape, hail, fold, pail, rear, vine |
 
 | Letters | Open | Waiting |
 | ---: | ---: | ---: |
-| 4 | 671 | 230 |
-| 5 | 745 | 441 |
-| 6 | 728 | 582 |
+| 4 | 669 | 208 |
+| 5 | 773 | 424 |
+| 6 | 808 | 449 |
 <!-- end of table -->
 
 ## How a game gets its words

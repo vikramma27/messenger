@@ -99,7 +99,7 @@ def sort(rows, read):
     gone = set(out)
     left = [w for w in left if w not in gone]
     table.append(("No large family of look-alikes", f"more than {FAMILY} words that differ in the same one letter: the least known of them go", len(left), len(gone), sorted(gone)))
-    state = {w: "open" if eye[w] == "open" and evidence(rows[w]) >= 3 else "waiting" for w in left}
+    state = {w: "open" if eye[w] == "open" and evidence(rows[w]) + (w in read["second"]) >= 3 else "waiting" for w in left}
     return state, table, fell_though_read
 
 

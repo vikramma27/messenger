@@ -45,6 +45,7 @@ test("20,000 games of the same people: no word again before a round is over, eve
     rows.set(lengths, (rows.get(lengths) ?? 0) + 1);
     last = lengths;
     assert.ok(!games.has(words.join())); games.add(words.join());
+    assert.ok(words.filter((w) => w.endsWith("ing")).length <= 1, `two with the same ending: ${words}`);
     for (let i = 0; i < 4; i++) for (let j = 0; j < i; j++) if (!apart(words[j]!, words[i]!)) loose++;
     for (let i = 1; i < 4; i++) {
       if (!follows(words[i - 1], words[i]!)) loose++;
@@ -102,6 +103,43 @@ test("when everything was met: the words that the fewest have met, and among the
     const [w] = drawWords(r, [4], { met: [a, b] });
     assert.ok(all.indexOf(w!) < 40 || all.indexOf(w!) >= all.length - 20, "one that only one of the two has met");
   }
+});
+
+test("only five letters, and mixed: how many games until a word comes again; then the ones met longest ago, in a new order, never the same four together", () => {
+  for (const only of [5, undefined] as const) {
+    const r = new Splitmix(55);
+    const met = new Met(), stock = new Stock();
+    const lastAt = new Map<string, number>(), fours = new Set<string>(), pairs = new Map<string, number>(), drawn: Record<number, number> = { 4: 0, 5: 0, 6: 0 };
+    let first = -1, last = "";
+    for (let g = 0; g < 6000; g++) {
+      const b = { met: [met], stock, last, ...(only ? { only } : {}) };
+      const words = deal(r, b);
+      last = words.map((w) => w.length).join("");
+      if (only) assert.equal(last, "5555");
+      assert.ok(words.filter((w) => w.endsWith("ing")).length <= 1);
+      const four = [...words].sort();
+      assert.ok(!fours.has(four.join()), `game ${g}: the same four again: ${four}`); fours.add(four.join());
+      for (let i = 0; i < 4; i++) for (let j = 0; j < i; j++) { const two = `${four[j]} ${four[i]}`; pairs.set(two, (pairs.get(two) ?? 0) + 1); }
+      for (const w of words) {
+        const n = w.length as Letters, at = drawn[n]!++, size = answersOf(n).length;
+        if (lastAt.has(w)) {
+          if (first < 0) first = g;
+          assert.ok(at - lastAt.get(w)! >= Math.floor(size / 3) - 12, `${w} came again after ${at - lastAt.get(w)!} words of ${size}`);
+        }
+        lastAt.set(w, at);
+        met.add(w, stock); stock.met(met);
+      }
+    }
+    const all = (only ? [only] : SIZES).reduce((k, n) => k + answersOf(n).length, 0);
+    console.log(`${only ? "only five letters" : "mixed"}: ${first} games without a word again, of ${all} words; the same two together at most ${Math.max(...pairs.values())} times in 6000 games`);
+    assert.equal([...lastAt.keys()].length, all, "every word has come, the waiting ones too");
+    assert.ok(first >= (all / 4) * 0.95, `a word came again in game ${first}, though ${all} words are enough for ${Math.floor(all / 4)}`);
+    assert.ok(Math.max(...pairs.values()) <= 4);
+  }
+});
+
+test("what was struck is never hidden, and may still be guessed", () => {
+  for (const w of ["leaves", "mental", "dating", "bikini", "affair", "county", "advert"]) assert.ok(!answersOf(w.length).includes(w) && isWord(w), w);
 });
 
 test("two tables never get the same: other words, in another order, though both begin with nothing", () => {
