@@ -24,6 +24,7 @@ Reviewed 28 December 2026 on branch `sound15`. Paths are under `android/app/src/
 | Case | What happens | Closed by |
 |---|---|---|
 | Each is moved by touch | it is saved, and an example is heard in the kind and the loudness it will have | `VolumeTest.fourControlsByTouch`; `VolumeTest.aSoundIsTriedAsItWillBe` |
+| One bead is moved several times on the same page | each movement is kept; at first only the first one was, and the page still showed the last | `VolumeTest.everyMovementCounts`; `volume:loud` |
 | The phone is on silent, only vibrates, is at zero, or Do not disturb is on | a line says which, and goes when it is over | `VolumeTest.thePhoneSaysWhyNothingIsHeard`; `VolumeTest.theWordAboutThePhone` |
 | Ringing at 0 | no player is started; the phone still shakes as chosen | `VolumeTest.ringingFollowsItsControl` |
 | Voices are moved during a call | the call that runs follows at once | `CallTest.theVoicesFollowTheControl` |

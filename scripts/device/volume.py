@@ -77,7 +77,7 @@ def loud():
             a, b = max(high.values()), max(low.values()); print(f'   the strongest beat: {a} at 60, {b} at 30', flush=True); assert .2 < b / a < .3, 'a half of the way is a quarter of the strength'
             assert _writes(ear, 'The ferry leaves at nine', 'a message at 30'), 'the copy was not played'
             _page(); _pull('Messages', 0); _quiet('at 0'); assert max(_copies().values()) == 0, 'silence is not silent'; shot('volume-0')
-            _pull('Messages', 30)
+            _pull('Messages', 30); assert all('/quiet/30/' in s for s, _ in _channels().values() if s != 'null'), 'the second movement on the same page was lost'
             now = _stream(NOTES, 0); print('   the phone at zero:', now, flush=True); time.sleep(1); shot('volume-phone-zero'); there = ' | '.join(words())
             assert now[0] == 0 and ('of your phone is at zero' in there or 'Your phone is on silent' in there), there
             assert not _writes(ear, 'Bring the ladder back', 'a message while the phone is at zero'), 'heard although the phone is at zero'

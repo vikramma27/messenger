@@ -238,6 +238,7 @@ class VolumeTest {
         audio.ringerMode = AudioManager.RINGER_MODE_VIBRATE; assertEquals("Your phone is on silent and only vibrates.", Heard.RING.hushed(app))
         audio.ringerMode = AudioManager.RINGER_MODE_NORMAL; audio.setStreamVolume(AudioManager.STREAM_NOTIFICATION, 0, 0); assertEquals("The notification volume of your phone is at zero.", Heard.MESSAGES.hushed(app)); assertNull(Heard.RING.hushed(app))
         android.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY); assertTrue("Do not disturb" in Heard.MESSAGES.hushed(app)!! && "Do not disturb" in Heard.RING.hushed(app)!!); assertNull("a game is no notification", Heard.EFFECTS.hushed(app))
+        audio.ringerMode = AudioManager.RINGER_MODE_SILENT; assertTrue("Android calls itself silent then, too: the switch that did it is named", "Do not disturb" in Heard.MESSAGES.hushed(app)!!)
     }
 
     // ---- the page

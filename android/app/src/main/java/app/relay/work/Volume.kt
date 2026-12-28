@@ -36,11 +36,12 @@ enum class Heard(val stream: Int, private val its: String) {
     /** Why the phone itself lets nothing of this kind be heard now; null when it does. */
     fun hushed(c: Context): String? {
         val audio = c.getSystemService(AudioManager::class.java) ?: return null
+        // First: with Do not disturb on, Android may say of itself that it is on silent as well, and that alone would lead to the wrong switch.
+        val filter = c.getSystemService(NotificationManager::class.java)?.currentInterruptionFilter ?: 0
+        if ((this == MESSAGES || this == RING) && filter > NotificationManager.INTERRUPTION_FILTER_ALL) return "Do not disturb is on. Your phone decides what may be heard."
         val mode = audio.ringerMode
         if (this != VOICES && mode == AudioManager.RINGER_MODE_SILENT) return "Your phone is on silent."
         if (this != VOICES && mode == AudioManager.RINGER_MODE_VIBRATE) return "Your phone is on silent and only vibrates."
-        val filter = c.getSystemService(NotificationManager::class.java)?.currentInterruptionFilter ?: 0
-        if ((this == MESSAGES || this == RING) && filter > NotificationManager.INTERRUPTION_FILTER_ALL) return "Do not disturb is on. Your phone decides what may be heard."
         return if (audio.getStreamVolume(stream) == 0) "The $its volume of your phone is at zero." else null
     }
 }

@@ -115,7 +115,7 @@ internal fun VolumePart(s: Settings) {
                 Say(kind.title, Type.titleSmall, Modifier.weight(1f))
                 Say(if (at == 0) "Silent" else "$at", Type.titleSmall)
             }
-            Strung(now, { last = kind; now = it }, kind.title, Modifier.padding(vertical = 2.dp), 0f..100f, 19, { if (it < 0.5f) "Silent" else "${it.roundToInt()} of 100" }, onDone = ::done)
+            Strung(now, { last = kind; now = it }, kind.title, Modifier.padding(vertical = 2.dp), 0f..100f, 19, { if (it < 0.5f) "Silent" else "${it.roundToInt()} of 100" }, onDone = { done() }) // a reference to done would be taken for the one of the first picture: such references count as equal whatever they hold
             Say(kind.about(at == 0), Type.bodySmall, color = Ui.c.text2)
             if (kind == Heard.MESSAGES && s.messageTone == Tone.SILENT && s.groupTone == Tone.SILENT) Say("Under Sounds, Silent is chosen for messages and groups.", Type.bodySmall, Modifier.padding(top = 6.dp))
             if (kind == Heard.RING && s.ringTone == Tone.SILENT) Say("Under Sounds, Silent is chosen for calls.", Type.bodySmall, Modifier.padding(top = 6.dp))
