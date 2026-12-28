@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.res.Configuration
+import android.location.Location
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import app.relay.Graph
@@ -14,14 +15,19 @@ import app.relay.core.Contact
 import app.relay.core.Extra
 import app.relay.core.FileRow
 import app.relay.core.Hit
+import app.relay.core.Kv
 import app.relay.core.Message
 import app.relay.core.MessageItem
 import app.relay.core.MessageKind
 import app.relay.core.Quote
 import app.relay.core.Settings
 import app.relay.core.SpokenRow
+import app.relay.core.Spot
+import app.relay.core.Trace
+import app.relay.core.TraceKind
 import app.relay.core.json
 import app.relay.work.ModelWork
+import app.relay.work.PlaceService
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -29,6 +35,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.last
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -310,7 +317,10 @@ class Assistant(
 
     // ---- suggested replies, see [Habits]: worked out from the messages each time, nothing of it is stored
 
-    private val habits = Habits()
+    private val habits = Habits({ at -> zones.let { z -> (z.lastOrNull { it.first <= at } ?: z.firstOrNull())?.second } ?: ZoneId.systemDefault() })
+    private val rounds = Rounds(habits)
+    /** Since when this person was in which time zone. */
+    @Volatile private var zones = emptyList<Pair<Long, ZoneId>>()
     private val thinking = Mutex()
     /** The everyday phrases of all open chats. They are read once when the first chat needs them, and again after a while. */
     @Volatile private var shared: Habits.Shared? = null
@@ -322,14 +332,15 @@ class Assistant(
     private fun strangers(people: List<Contact>, but: String?): Set<String> = people.filter { it.id != but }.flatMapTo(HashSet()) { p -> NAME.findAll("${p.alias.orEmpty()} ${p.name} ${p.handle}".lowercase()).map { it.value }.filter { it.length > 2 && !Sayings.known(it) } } -
         people.find { it.id == but }?.let { p -> NAME.findAll("${p.alias.orEmpty()} ${p.name}".lowercase()).map { it.value }.toSet() }.orEmpty()
     private fun labels(p: Contact?) = p?.labels.orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
-    private fun line(r: SpokenRow) = Habits.Line(r.id, r.guid, r.sender, r.mine, r.at, r.body, if (r.reply.isEmpty()) "" else QUOTED.find(r.reply)?.groupValues?.get(1).orEmpty())
+    private fun line(r: SpokenRow, since: Long = 0) = Habits.Line(r.id, r.guid, r.sender, r.mine, r.at, if (r.at < since) "" else r.body, if (r.reply.isEmpty()) "" else QUOTED.find(r.reply)?.groupValues?.get(1).orEmpty())
 
     private suspend fun gather() {
         val e = graph.engine
         val people = e.tx { everybody() }; val who = people.associateBy { it.id }
         val open = e.tx { chats() }.filter { c -> c.kind == ChatKind.DIRECT && !c.locked && c.timer == 0 && who[c.id]?.bond == Bond.FRIEND }.sortedByDescending { it.lastAt }.take(40)
         // One chat at a time, so that nothing else has to wait for all of them.
-        val lines = open.associate { c -> c.id to e.tx { spoken(c.id, 160) }.asReversed().map(::line) }
+        val since = since()
+        val lines = open.associate { c -> c.id to e.tx { spoken(c.id, 160) }.asReversed().map { line(it, since) } }
         thinking.withLock { shared = habits.share(lines, open.associate { it.id to labels(who[it.id]) }, strangers(people, null), e.now()); sharedAt = e.now() }
     }
     private fun share(): Job = sharing?.takeIf { it.isActive } ?: graph.scope.launch(Dispatchers.Default) { gather() }.also { sharing = it }
@@ -341,27 +352,30 @@ class Assistant(
     suspend fun replies(id: String): List<String> {
         val e = graph.engine
         val s: Settings = e.settings.value
-        if (!s.ai || !s.aiReplies) { if (shared != null) forgetReplies(); return emptyList() }
+        if (!s.aiReplies) { if (shared != null) forgetReplies(); return emptyList() }
         class Sight(val chat: Chat, val rows: List<SpokenRow>, val last: MessageItem, val people: List<Contact>)
+        val since = since(); var refused = emptySet<String>()
         val x = e.tx {
             val c = chat(id) ?: return@tx null
             val last = latest(id, 1).firstOrNull() ?: return@tx null
             val m = last.message
             if (m.mine || m.deleted || m.kind != MessageKind.TEXT || m.body.isBlank() || last.files.any { it.once }) return@tx null
+            val kept = traces(id, listOf(TraceKind.SHOWN, TraceKind.REFUSED)); refused = kept.filter { it.kind == TraceKind.REFUSED }.mapTo(HashSet()) { it.what }
+            kept.forEach { if (it.kind == TraceKind.SHOWN && it.message.isNotEmpty()) habits.remember(it.message, it.what.split(' ').toSet()) }
             Sight(c, if (c.locked || c.timer > 0) emptyList() else spoken(id, REMEMBERED), last, everybody())
         } ?: return emptyList()
         return withContext(Dispatchers.Default) {
             val m = x.last.message; val group = x.chat.kind == ChatKind.GROUP; val writer = x.people.find { it.id == m.sender }
             if (writer?.bond == Bond.BLOCKED) return@withContext emptyList()
             val blocked = if (group) x.people.filter { it.bond == Bond.BLOCKED }.map { it.id }.toSet() else emptySet()
-            val lines = x.rows.filter { it.sender !in blocked || it.mine }.map(::line).asReversed()
+            val lines = x.rows.filter { it.sender !in blocked || it.mine }.map { line(it, since) }.asReversed()
             // Several short messages in a row are one thing said.
             val before = lines.dropLastWhile { it.guid != m.guid }.dropLast(1).takeLastWhile { !it.mine && it.who == m.sender && m.at - it.at < 30 * 60_000L }.takeLast(3).map { it.text }
             val scene = Habits.Scene(id, lines, before.filter { it.isNotEmpty() } + m.body, m.guid, m.sender, m.at, group, !group || meant(m), strangers(x.people, if (group) null else id), labels(writer))
             if (shared == null) withTimeoutOrNull(1_000) { share().join() } else if (e.now() - sharedAt > 10 * 60_000L) share()
             var picks: List<Habits.Pick>
             while (true) {
-                picks = thinking.withLock { habits.suggest(scene, shared) }
+                picks = thinking.withLock { habits.suggest(scene, shared, refused) }
                 // A phrase from other chats is shown only while three of them still hold it: deleted, hidden, blocked or changed since, it is forgotten.
                 val far = picks.filter { it.uses.isNotEmpty() }; if (far.isEmpty()) break
                 val there = e.tx { standing(far.flatMap { p -> p.uses.map { it.id } }.distinct().take(900)) }.associate { it.id to it.body }
@@ -369,9 +383,123 @@ class Assistant(
                 thinking.withLock { shared?.let { all -> gone.forEach { all.drop(it) } } }
                 sharedAt = 0
             }
-            thinking.withLock { habits.offered(m.guid, picks) }
+            val marks = thinking.withLock { habits.offered(m.guid, id, picks) }
+            if (marks.isNotEmpty()) e.tx { if (message(m.guid) != null && traced(m.guid, TraceKind.SHOWN) == 0) add(Trace(kind = TraceKind.SHOWN, at = e.now(), chat = id, message = m.guid, what = marks.joinToString(" "))) }
             picks.map { it.text }
         }
+    }
+
+    // ---- what this person writes by themselves, see [Rounds]
+
+    /** What is offered in an open chat: [texts] for the field, and whether to ask, once, if places may be used. */
+    class Offered(val texts: List<String>, val askPlace: Boolean = false)
+    /** Where Android last saw the phone; a test puts its own here. */
+    internal var spot: () -> Location? = { PlaceService.last(graph.app) }
+
+    /** Before this moment nothing is learned from: "Forget everything" was pressed then. */
+    private suspend fun since() = graph.engine.tx { tracesOf(TraceKind.SINCE) }.maxOfOrNull { it.at } ?: 0L
+    private suspend fun placesOn() = graph.engine.tx { kv(PLACES) }?.decodeToString() == "yes"
+    /** The card was seen: it does not come a second time. */
+    suspend fun placeAsked() = graph.engine.tx { if (kv(PLACES) == null) put(Kv(PLACES, "asked".encodeToByteArray())) }
+    val placesFlow get() = graph.engine.dao.kvFlow(PLACES).map { it?.decodeToString() == "yes" }
+    /** The answer to the card, or the switch on the page. "No" is kept as well: it is asked once. Switched off, the places are forgotten. */
+    suspend fun places(yes: Boolean) = graph.engine.tx { put(Kv(PLACES, (if (yes) "yes" else "no").encodeToByteArray())); if (!yes) { dropPlaces(); dropSpots() } }
+
+    /** Notes the time zone when it is another than before. */
+    private suspend fun zone() {
+        val e = graph.engine; val here = ZoneId.systemDefault(); if (zones.lastOrNull()?.second == here) return
+        zones = e.tx {
+            if (tracesOf(TraceKind.ZONE).lastOrNull()?.what != here.id) add(Trace(kind = TraceKind.ZONE, at = e.now(), what = here.id))
+            tracesOf(TraceKind.ZONE).mapNotNull { t -> runCatching { t.at to ZoneId.of(t.what) }.getOrNull() }
+        }
+    }
+
+    /** The nameless place this phone is in now, if places may be used and Android knows it. */
+    private suspend fun here(): Rounds.Where? {
+        if (!placesOn()) return null
+        val l = runCatching { spot() }.getOrNull() ?: return null
+        val e = graph.engine; val now = e.now()
+        return e.tx {
+            val all = spots()
+            val near = all.map { it to FloatArray(1).also { d -> Location.distanceBetween(it.lat, it.lon, l.latitude, l.longitude, d) }[0] }.filter { it.second <= NEAR }.minByOrNull { it.second }?.first
+            // Just come: a short while ago the phone was seen in another place.
+            val away = all.filter { it.id != near?.id }.maxOfOrNull { it.seen } ?: 0
+            val came = if (near != null && near.seen > away) near.since else if (now - away < 3 * 3_600_000L) now else now - 3_600_000L
+            val id = if (near != null) near.id.also { put(near.copy(since = came, seen = now)) } else {
+                if (all.size >= SPOTS) all.minByOrNull { it.seen }?.let { dropSpot(it.id) }
+                put(Spot(lat = l.latitude, lon = l.longitude, since = came, seen = now)).toInt()
+            }
+            Rounds.Where(id, now - came < 25 * 60_000L)
+        }
+    }
+
+    /** What was put into the field from the row, by chat, until it is sent. */
+    private val taken = java.util.concurrent.ConcurrentHashMap<String, String>()
+    /** A suggestion was touched: its words are in the field now. */
+    fun took(chat: String, text: String) { taken[chat] = text }
+    /** "Not this one": it is never offered in this chat again. */
+    suspend fun refuse(chat: String, text: String) { val m = thinking.withLock { habits.mark(chat, text) }; refuseMark(chat, m) }
+    suspend fun refuseMark(chat: String, mark: String) = graph.engine.tx { add(Trace(kind = TraceKind.REFUSED, at = graph.engine.now(), chat = chat, what = mark)); Unit }
+
+    /** One's own message that just went out: where it was written, and what became of the suggestion it began with. */
+    private suspend fun note(c: Chat, m: Message, here: Rounds.Where?) {
+        val e = graph.engine; if (!m.mine || m.kind != MessageKind.TEXT || e.now() - m.at > 2 * 60_000L || c.locked || c.timer > 0) return
+        if (here != null) e.tx { if (traced(m.guid, TraceKind.WROTE) == 0 && message(m.guid) != null) add(Trace(kind = TraceKind.WROTE, at = m.at, chat = c.id, message = m.guid, place = here.place, fresh = here.fresh)) }
+        val t = taken.remove(c.id) ?: return
+        val mark = thinking.withLock { habits.mark(c.id, t) }
+        e.tx { if (message(m.guid) != null) add(Trace(kind = if (t.trim() == m.body.trim()) TraceKind.TAKEN else TraceKind.CHANGED, at = m.at, chat = c.id, message = m.guid, what = mark)); trimTraces(TRACES); dropIdleSpots(e.now() - 86_400_000L) }
+    }
+
+    private suspend fun moment(id: String, here: Rounds.Where?, people: List<Contact>, group: Boolean): Rounds.Moment {
+        val e = graph.engine; val now = e.now(); val since = maxOf(since(), now - Rounds.KEPT * 86_400_000L)
+        val (rows, kept, seen) = e.tx { Triple(written(id, since, LONG), traces(id, listOf(TraceKind.WROTE, TraceKind.SHOWN, TraceKind.CHANGED, TraceKind.REFUSED)), if (here == null) emptyList() else places(since)) }
+        val lines = rows.asReversed().map { Habits.Line(it.id, it.guid, it.sender, it.mine, it.at, it.body, it.reply) }
+        return Rounds.Moment(id, lines, now, here, kept.filter { it.kind == TraceKind.WROTE }.associate { it.message to Rounds.Where(it.place, it.fresh) }, seen.map { Rounds.Seen(it.at, it.place) },
+            kept.filter { it.kind == TraceKind.SHOWN && it.message.isEmpty() && now - it.at < 14 * 86_400_000L }.groupingBy { it.what }.eachCount(), kept.filter { it.kind == TraceKind.REFUSED }.mapTo(HashSet()) { it.what },
+            kept.filter { it.kind == TraceKind.CHANGED }.mapTo(HashSet()) { it.message }, strangers(people, if (group) null else id))
+    }
+
+    /**
+     * What to write in this chat now: an answer to what was just said, or, when nothing waits for one, what this person usually writes here at this
+     * time, in this place, after what was said today. Asked while the chat is open on the screen, and only then the place is looked at.
+     */
+    suspend fun offers(id: String): Offered {
+        val e = graph.engine; if (!e.settings.value.aiReplies) { if (shared != null) forgetReplies(); return Offered(emptyList()) }
+        zone()
+        class Sight(val chat: Chat, val last: Message?, val people: List<Contact>, val asked: Boolean)
+        val x = e.tx { chat(id)?.let { Sight(it, latest(id, 1).firstOrNull()?.message, everybody(), kv(PLACES) != null) } } ?: return Offered(emptyList())
+        val here = here()
+        return withContext(Dispatchers.Default) {
+            x.last?.let { note(x.chat, it, here) }
+            val m = x.last?.takeIf { !it.mine && !it.deleted }; val age = if (m == null) Long.MAX_VALUE else e.now() - m.at
+            if (m != null && age < WAITS) { val r = replies(id); if (r.isNotEmpty()) return@withContext Offered(r) }
+            val group = x.chat.kind == ChatKind.GROUP
+            if (x.chat.locked || x.chat.timer > 0 || !group && x.people.find { it.id == id }?.bond != Bond.FRIEND) return@withContext Offered(emptyList())
+            // A question nobody answered yet, or bad news: this is not the moment for what is always said.
+            if (m != null && m.kind == MessageKind.TEXT) { val s = thinking.withLock { habits.said(m.body.take(300)) }; if (s.kind in Sayings.HEAVY && age < 24 * 3_600_000L || age < 30 * 60_000L && s.question) return@withContext Offered(emptyList()) }
+            val now = moment(id, here, x.people, group)
+            val (offers, known) = thinking.withLock { rounds.suggest(now).let { it to (if (x.asked || it.isEmpty()) 0 else rounds.known(now).size) } }
+            // Once a day each is noted as shown.
+            if (offers.isNotEmpty()) { val day = e.now() - 12 * 3_600_000L
+                e.tx { val noted = traces(id, listOf(TraceKind.SHOWN)).filter { it.message.isEmpty() && it.at > day }.mapTo(HashSet()) { it.what }; offers.forEach { if (it.key !in noted) add(Trace(kind = TraceKind.SHOWN, at = e.now(), chat = id, what = it.key)) } } }
+            Offered(offers.map { it.text }, !x.asked && known >= 2)
+        }
+    }
+
+    /** What was learned with one person or group, for the page that shows it. */
+    class Learned(val chat: Chat, val name: String, val all: List<Rounds.Known>)
+    /** Hidden chats, those whose messages disappear and blocked people are not here: nothing is learned from them. */
+    suspend fun learned(): List<Learned> = withContext(Dispatchers.Default) {
+        val e = graph.engine; zone(); val people = e.tx { everybody() }; val who = people.associateBy { it.id }
+        e.tx { chats() }.filter { c -> !c.locked && c.timer == 0 && (c.kind == ChatKind.GROUP || who[c.id]?.bond == Bond.FRIEND) }.sortedByDescending { it.lastAt }.take(60).mapNotNull { c ->
+            val m = moment(c.id, null, people, c.kind == ChatKind.GROUP); thinking.withLock { rounds.known(m) }.takeIf { it.isNotEmpty() }?.let { Learned(c, c.title.ifEmpty { who[c.id]?.shown.orEmpty() }, it) } }
+    }
+
+    /** "Forget everything": what was noted goes, and no message from before this moment is learned from. */
+    suspend fun forgetAll() {
+        val e = graph.engine
+        e.tx { dropTraces(); dropSpots(); add(Trace(kind = TraceKind.SINCE, at = e.now())) }
+        zones = emptyList(); taken.clear(); forgetReplies(); zone()
     }
 
     /** In a group: whether a message answers this person or names them. */
@@ -405,6 +533,12 @@ class Assistant(
     companion object {
         /** The ids of all of Android's own models begin so. */ const val PHONE = "phone"
         /** So many of a chat's newest messages are looked at, however long it is. */ private const val REMEMBERED = 1_000
+        /** So many of a chat's messages are read for the habits. */ private const val LONG = 3_000
+        /** An answer is offered so long after the message; later it is a new beginning. */ private const val WAITS = 3 * 3_600_000L
+        private const val TRACES = 5_000
+        private const val SPOTS = 40
+        /** Metres within which it is the same place. */ private const val NEAR = 150f
+        private const val PLACES = "places"
         private val NAME = Regex("[\\p{L}\\p{M}]+")
         private val QUOTED = Regex("\"id\":\"([^\"]+)\"")
         private val DAY = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)

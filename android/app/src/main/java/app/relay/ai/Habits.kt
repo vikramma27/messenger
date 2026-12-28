@@ -11,8 +11,11 @@ import kotlin.math.min
  * What this person would answer. No model: it looks at what was answered to the like of it before, first in this chat and to this person, and offers
  * those very words. Where little is known yet there is a small start, in the language and the spelling of the chat. It would rather say nothing.
  * It keeps no store: everything is worked out from the messages that are there, so what is deleted is forgotten. Plain Kotlin without Android.
+ * [clock]: the time zone this person was in at a moment, for a habit follows the clock on the wall. [start]: whether the small start is used at all.
  */
-class Habits(private val zone: ZoneId = ZoneId.systemDefault()) {
+class Habits(internal val clock: (Long) -> ZoneId = { ZoneId.systemDefault() }, private val start: Boolean = true) {
+    constructor(zone: ZoneId) : this({ zone })
+
     /** A message as it is read here. [text] is empty when nothing may be learned from it; it still stands between the others. [quote]: the message it answers. */
     class Line(val id: Long, val guid: String, val who: String, val mine: Boolean, val at: Long, val text: String, val quote: String = "")
 
@@ -40,15 +43,19 @@ class Habits(private val zone: ZoneId = ZoneId.systemDefault()) {
     private class Pair(val asked: Asked, val who: String, val guid: String, val at: Long, val said: List<Line>, val gap: Long)
 
     private val read = object : LinkedHashMap<String, Said>(512, 0.75f, true) { override fun removeEldestEntry(x: MutableMap.MutableEntry<String, Said>) = size > 8_000 }
-    private fun said(text: String): Said = read.getOrPut(text) { Sayings.read(text) }
-    /** What was offered for which message; only as long as the app runs. */
-    private val shown = object : LinkedHashMap<String, List<Set<String>>>() { override fun removeEldestEntry(x: MutableMap.MutableEntry<String, List<Set<String>>>) = size > 300 }
+    internal fun said(text: String): Said = read.getOrPut(text) { Sayings.read(text) }
+    /** What was offered for which message, by its [mark]. */
+    private val shown = object : LinkedHashMap<String, Set<String>>() { override fun removeEldestEntry(x: MutableMap.MutableEntry<String, Set<String>>) = size > 1_000 }
 
     fun forget() { read.clear(); shown.clear() }
 
     // ---- what may be offered at all
 
-    private fun safe(s: Said, others: Set<String>): Boolean = s.text.length <= LONGEST && s.spoken.size <= 8 && (s.words.isNotEmpty() || s.signs.isNotEmpty()) && s.text.none { it.isDigit() || it == '@' || it == '#' || it == '\n' } &&
+    /** The mark of what is said in a chat: it can be found again and not read back. */
+    internal fun mark(chat: String, meaning: Set<String>): String = java.security.MessageDigest.getInstance("SHA-256").digest((chat + "|" + meaning.sorted().joinToString(" ")).encodeToByteArray()).take(8).joinToString("") { "%02x".format(it) }
+    fun mark(chat: String, text: String) = mark(chat, said(text).meaning)
+
+    internal fun safe(s: Said, others: Set<String>): Boolean = s.text.length <= LONGEST && s.spoken.size <= 8 && (s.words.isNotEmpty() || s.signs.isNotEmpty()) && s.text.none { it.isDigit() || it == '@' || it == '#' || it == '\n' } &&
         !Sayings.secret(s.text) && !Sayings.sworn(s.text) && s.words.none { w -> w.raw in others || others.any { it.length > 3 && w.raw.startsWith(it) } }
 
     /** Without the form of address at its beginning and its end; null when one hangs on a word. */
@@ -116,12 +123,12 @@ class Habits(private val zone: ZoneId = ZoneId.systemDefault()) {
         return if (a.question == b.question) x else x * 0.8
     }
 
-    private fun hour(at: Long) = Instant.ofEpochMilli(at).atZone(zone).let { it.hour + it.minute / 60.0 }
-    private fun rest(at: Long) = Instant.ofEpochMilli(at).atZone(zone).dayOfWeek.value >= 6
+    private fun hour(at: Long) = Instant.ofEpochMilli(at).atZone(clock(at)).let { it.hour + it.minute / 60.0 }
+    private fun rest(at: Long) = Instant.ofEpochMilli(at).atZone(clock(at)).dayOfWeek.value >= 6
     /** What an answer from [at] is worth now: lately more than long ago, and at this time of the day more than at another. */
     private fun timely(at: Long, now: Long, kind: Kind): Double {
         val apart = abs(hour(at) - hour(now)).let { min(it, 24 - it) }; val near = exp(-(apart / 2.5) * (apart / 2.5))
-        return exp(-(now - at).coerceAtLeast(0) / 86_400_000.0 / 40).coerceAtLeast(0.2) * (if (kind in HOURLY) 0.2 + 0.8 * near else 0.7 + 0.3 * near) * (if (rest(at) == rest(now)) 1.0 else 0.8)
+        return exp(-(now - at).coerceAtLeast(0) / 86_400_000.0 / 20).coerceAtLeast(0.1) * (if (kind in HOURLY) 0.2 + 0.8 * near else 0.7 + 0.3 * near) * (if (rest(at) == rest(now)) 1.0 else 0.8)
     }
     private fun prompt(gap: Long) = if (gap < 10 * 60_000L) 1.0 else if (gap < 3_600_000L) 0.9 else 0.7
 
@@ -168,7 +175,7 @@ class Habits(private val zone: ZoneId = ZoneId.systemDefault()) {
     private fun alike(a: Set<String>, b: Set<String>) = a.containsAll(b) || b.containsAll(a)
 
     /** Up to three answers to what was just said, the likeliest first. Empty when nothing fits. */
-    internal fun suggest(x: Scene, shared: Shared? = null): List<Pick> {
+    internal fun suggest(x: Scene, shared: Shared? = null, refused: Set<String> = emptySet()): List<Pick> {
         if (x.now.isEmpty() || x.now.all { it.isBlank() }) return emptyList()
         val now = asked(x.now.filter { it.isNotBlank() }.map { it.take(300) })
         if (now.kind == Kind.PRIVATE) return emptyList()
@@ -194,7 +201,7 @@ class Habits(private val zone: ZoneId = ZoneId.systemDefault()) {
                 val c = all.getOrPut(s.meaning) { Choice(s.meaning) }
                 c.worth += w * prompt(p.gap) * (if (n == 0) 1.0 else if (n == 1) 0.75 else 0.5); c.times++; c.best = maxOf(c.best, near)
                 c.known = c.known && s.spoken.all { it.form != null || (vocabulary[it.raw] ?: 0) > 1 }
-                c.texts.merge(tidy(s.text), w, Double::plus)
+                c.texts.merge(tidy(s.text), w * exp(-(x.at - p.at).coerceAtLeast(0) / 86_400_000.0 / 7), Double::plus) // a new spelling wins over the old one
             }
         }
         // What is said once and has words of its own belonged to that day.
@@ -216,15 +223,17 @@ class Habits(private val zone: ZoneId = ZoneId.systemDefault()) {
             if (c.texts.isEmpty()) { c.texts[dress(s.text, lines, tone, x)] = w; c.uses = uses; c.key = key }
         }
 
-        if (kindred < 8 && (!x.group || x.meant || now.kind in FOR_ALL)) starts(now, tone.tongue ?: tongueOf(x) ?: shared?.tongue ?: "en", tone.polite).forEachIndexed { i, t ->
-            val d = dress(t, lines, tone, x); val s = said(d); val prior = START - i * 0.07
+        // Our own start is a crutch for the first days: with each answer of this person's own to the like of it, it weighs less, and after six it is gone.
+        if (start && kindred < 6 && (!x.group || x.meant || now.kind in FOR_ALL)) starts(now, tone.tongue ?: tongueOf(x) ?: shared?.tongue ?: "en", tone.polite).forEachIndexed { i, t ->
+            val d = dress(t, lines, tone, x); val s = said(d); val prior = (START - i * 0.07) * (1 - kindred / 6.0)
             if (d.isEmpty()) return@forEachIndexed
             val c = all.values.firstOrNull { alike(it.meaning, s.meaning) } ?: Choice(s.meaning).also { all[s.meaning] = it; it.start = true }
             c.worth += prior; if (c.texts.isEmpty()) c.texts[d] = prior
         }
 
-        judge(pairs).let { (passed, taken) -> all.values.forEach { c ->
-            val no = passed.entries.sumOf { (m, n) -> if (alike(m, c.meaning)) n else 0 }; val yes = taken.entries.sumOf { (m, n) -> if (alike(m, c.meaning)) n else 0 }
+        if (refused.isNotEmpty()) all.values.removeAll { mark(x.chat, it.meaning) in refused }
+        judge(x.chat, pairs).let { (passed, taken) -> all.values.forEach { c ->
+            val no = passed[mark(x.chat, c.meaning)] ?: 0; val yes = taken[mark(x.chat, c.meaning)] ?: 0
             c.worth *= (1 + 0.3 * min(yes, 3)) * (if (yes == 0 && no > 1) Math.pow(0.55, no - 1.0) else 1.0)
         } }
         val sum = all.values.sumOf { it.worth }
@@ -242,14 +251,17 @@ class Habits(private val zone: ZoneId = ZoneId.systemDefault()) {
 
     private fun fits(s: Said, now: Asked, x: Scene) = safe(s, x.others) && s.meaning.isNotEmpty() && (now.kind != Kind.SAD && now.kind != Kind.GRAVE || Sayings.grave(s))
 
-    fun offered(guid: String, picks: List<Pick>) { if (picks.isNotEmpty()) shown[guid] = picks.map { it.meaning } }
+    /** Notes what was offered for a message, and gives the marks of it. */
+    fun offered(guid: String, chat: String, picks: List<Pick>): Set<String> = picks.mapTo(LinkedHashSet()) { mark(chat, it.meaning) }.also { if (it.isNotEmpty()) shown[guid] = it }
+    /** The same from what was kept. */
+    fun remember(guid: String, marks: Set<String>) { shown.getOrPut(guid) { marks } }
 
     /** What was offered and what was then written: how often each meaning was passed over, and how often it was taken. */
-    private fun judge(pairs: List<Pair>): kotlin.Pair<Map<Set<String>, Int>, Map<Set<String>, Int>> {
-        val passed = HashMap<Set<String>, Int>(); val taken = HashMap<Set<String>, Int>()
+    private fun judge(chat: String, pairs: List<Pair>): kotlin.Pair<Map<String, Int>, Map<String, Int>> {
+        val passed = HashMap<String, Int>(); val taken = HashMap<String, Int>()
         for (p in pairs) { val offer = shown[p.guid] ?: continue; if (p.said.isEmpty()) continue
-            val wrote = p.said.map { said(it.text).meaning }
-            offer.forEach { m -> (if (wrote.any { alike(it, m) }) taken else passed).merge(m, 1, Int::plus) } }
+            val wrote = p.said.map { mark(chat, said(it.text).meaning) }
+            offer.forEach { m -> (if (m in wrote) taken else passed).merge(m, 1, Int::plus) } }
         return passed to taken
     }
 
@@ -285,7 +297,7 @@ class Habits(private val zone: ZoneId = ZoneId.systemDefault()) {
     }
 
     companion object {
-        private const val LONGEST = 48
+        const val LONGEST = 48
         /** With so many people a phrase must have been used before another one may see it. */
         const val PEOPLE = 3
         /** So long after one message another still belongs to it, and so long after the first line of an answer its others. */

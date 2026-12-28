@@ -1,0 +1,60 @@
+package app.relay.ui
+
+import android.content.Context
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.relay.R
+import app.relay.ai.Assistant
+import app.relay.ai.Rounds
+import java.time.LocalDate
+import java.time.ZoneId
+
+/** What the suggestions above the text field do, what they have learned with each person, and how to take it away again. */
+@Composable
+fun LearnedPage() {
+    val a = LocalActs.current; val nav = LocalNav.current; val c = LocalContext.current; val brain = a.graph.assistant
+    val s by a.engine.settings.collectAsStateWithLifecycle()
+    val places by remember { brain.placesFlow }.collectAsStateWithLifecycle(false)
+    val yes = rememberPlaceYes()
+    var all by remember { mutableStateOf<List<Assistant.Learned>?>(null) }
+    var turn by remember { mutableIntStateOf(0) }; var ask by remember { mutableStateOf(false) }
+    LaunchedEffect(turn, s.aiReplies) { all = if (s.aiReplies) brain.learned() else emptyList() }
+    val dye = Ui.c.dyes[4]; val cloth = rememberCloth()
+    PlaceStage("Suggested words", dye, Figure.Icon(R.drawable.ic_lightbulb), cloth = cloth, onBack = { nav.back() }, woven = true) {
+        Threaded(cloth, dye.solid, inside = PaddingValues(top = HEM_ROOM, bottom = 32.dp), gap = 12.dp) {
+            Card {
+                Toggle("Suggest words", "Above the empty text field stand up to three sentences you usually write to this person: as an answer, or at this time of the day.", s.aiReplies) { x -> a.run { engine.save { it.copy(aiReplies = x) } } }
+                if (s.aiReplies) { Line(); Toggle("Use my place", "“Reached” is then suggested when you arrive. Places have no names, are looked at only while the app is open, and never leave this phone.", places) { x -> if (x) yes() else a.run { brain.places(false) } } }
+            }
+            Say("This phone learns it by counting, from the messages in your chats. Nothing is sent anywhere. What you delete is forgotten, and hidden or disappearing chats are never learned from.", Type.bodySmall, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
+            val list = all
+            if (s.aiReplies && list != null) {
+                if (list.isEmpty()) Empty("Nothing learned yet", "What you write on three different days to the same person will stand here.", Modifier.fillMaxWidth().heightIn(min = 220.dp))
+                list.forEach { p ->
+                    Section(p.name)
+                    Card { p.all.forEachIndexed { i, k ->
+                        if (i > 0) Line()
+                        Item(k.text, usual(c, k), end = { IconBtn(R.drawable.ic_close, "Do not suggest “${k.text}”", tint = Ui.c.text2) { a.run { brain.refuseMark(p.chat.id, k.key) }; all = list.map { x -> if (x !== p) x else Assistant.Learned(x.chat, x.name, x.all - k) }.filter { it.all.isNotEmpty() } } })
+                    } }
+                }
+                if (list.isNotEmpty()) Button("Forget everything", Modifier.padding(horizontal = 16.dp).fillMaxWidth(), Btn.OUTLINE) { ask = true }
+            }
+        }
+    }
+    if (ask) Ask("Forget everything?", "All that was learned goes, places too. Your messages stay. From now on it learns anew, from what you write after this.", "Forget", onNo = { ask = false }) { ask = false; all = emptyList(); a.run { brain.forgetAll() } }
+}
+
+private fun usual(c: Context, k: Rounds.Known) = (if (k.minute < 0) "At any time" else "Around " + clock(c, LocalDate.now().atStartOfDay(ZoneId.systemDefault()).plusMinutes(k.minute / 5 * 5L).toInstant().toEpochMilli())) + ", on ${k.days} days"

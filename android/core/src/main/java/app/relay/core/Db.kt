@@ -237,6 +237,20 @@ data class MessageItem(
 )
 
 data class Hit(@Embedded val message: Message, val title: String, val senderName: String?)
+object TraceKind { const val ZONE = 0; const val WROTE = 1; const val SHOWN = 2; const val TAKEN = 3; const val CHANGED = 4; const val REFUSED = 5; const val SINCE = 6 }
+
+/**
+ * What the suggestions above the text field cannot read from the messages: where a message was written ([place] of a [Spot], [fresh]: just come there),
+ * what was offered, taken, changed or refused ([what]: marks that can be found again and not read back, never the words), the time zone since a moment,
+ * and since when anything may be learned. It is in no backup, no copy in the cloud and on no linked phone.
+ */
+@Entity(indices = [Index("chat", "kind"), Index("message"), Index("kind", "at")])
+data class Trace(@PrimaryKey(autoGenerate = true) val id: Long = 0, val kind: Int, val at: Long, val chat: String = "", val message: String = "", val what: String = "", val place: Int = 0, val fresh: Boolean = false)
+
+/** A place without a name in which something was written. [since]: when this person last came there, [seen]: when they were last there. No list of visits is kept. */
+@Entity
+data class Spot(@PrimaryKey(autoGenerate = true) val id: Int = 0, val lat: Double, val lon: Double, val since: Long, val seen: Long)
+
 /** A message as the suggested replies read it. [body] is empty when nothing may be learned from it; [reply] is only the beginning, where the answered message stands. */
 class SpokenRow(val id: Long, val guid: String, val sender: String, val mine: Boolean, val at: Long, val body: String, val reply: String)
 /** A message that may still be learned from, and its words. */
@@ -412,6 +426,9 @@ interface Dao {
     /** The end of a chat as the suggested replies read it, newest first. */
     @Query("SELECT m.id id, m.guid guid, m.sender sender, m.mine mine, m.at at, CASE WHEN $LEARN THEN substr(m.body,1,300) ELSE '' END body, substr(m.reply,1,100) reply FROM Message m WHERE m.chat=:chat AND m.away=0 AND m.kind!=${MessageKind.NOTICE} ORDER BY m.at DESC, m.id DESC LIMIT :most")
     fun spoken(chat: String, most: Int): List<SpokenRow>
+    /** The chat over a longer time, for the habits: only short messages with their words, newest first. */
+    @Query("SELECT m.id id, m.guid guid, m.sender sender, m.mine mine, m.at at, CASE WHEN length(m.body)<=60 AND $LEARN THEN m.body ELSE '' END body, CASE WHEN m.mine THEN substr(m.reply,1,1) ELSE '' END reply FROM Message m WHERE m.chat=:chat AND m.away=0 AND m.kind!=${MessageKind.NOTICE} AND m.at>:since ORDER BY m.at DESC, m.id DESC LIMIT :most")
+    fun written(chat: String, since: Long, most: Int): List<SpokenRow>
     /** Which of these messages still stand in an open chat with one person who is not blocked. */
     @Query("SELECT m.id id, substr(m.body,1,300) body FROM Message m JOIN Chat h ON h.id=m.chat JOIN Contact c ON c.id=h.id WHERE m.id IN (:ids) AND $LEARN AND h.kind=0 AND h.locked=0 AND h.timer=0 AND c.bond!=${Bond.BLOCKED}")
     fun standing(ids: List<Long>): List<StandingRow>
@@ -662,6 +679,26 @@ interface Dao {
     @Transaction @Query("SELECT * FROM Later WHERE (:chat IS NULL AND chat $SHOWN OR chat=:chat) ORDER BY at, made") fun laterFlow(chat: String?): Flow<List<LaterItem>>
     @Query("DELETE FROM Later WHERE guid=:guid") fun dropLater(guid: String)
 
+    // what the suggestions noted, see [Trace]
+    @Insert fun add(x: Trace): Long
+    @Query("SELECT * FROM Trace WHERE chat=:chat AND kind IN (:kinds) ORDER BY id DESC LIMIT 1500") fun traces(chat: String, kinds: List<Int>): List<Trace>
+    @Query("SELECT * FROM Trace WHERE kind=:kind ORDER BY at") fun tracesOf(kind: Int): List<Trace>
+    @Query("SELECT * FROM Trace WHERE kind=${TraceKind.WROTE} AND place>0 AND at>:since ORDER BY at DESC LIMIT 1500") fun places(since: Long): List<Trace>
+    @Query("SELECT COUNT(*) FROM Trace WHERE message=:m AND kind=:kind") fun traced(m: String, kind: Int): Int
+    @Query("DELETE FROM Trace WHERE chat=:chat") fun dropTracesOf(chat: String)
+    @Query("DELETE FROM Trace WHERE message=:m") fun dropTracesOfMessage(m: String)
+    @Query("DELETE FROM Trace WHERE kind=${TraceKind.WROTE}") fun dropPlaces()
+    @Query("DELETE FROM Trace") fun dropTraces()
+    /** The oldest go; what was refused, the time zones and the beginning stay. */
+    @Query("DELETE FROM Trace WHERE kind IN (${TraceKind.WROTE},${TraceKind.SHOWN},${TraceKind.TAKEN},${TraceKind.CHANGED}) AND id NOT IN (SELECT id FROM Trace ORDER BY id DESC LIMIT :most)") fun trimTraces(most: Int)
+    @Query("SELECT COUNT(*) FROM Trace") fun countTraces(): Int
+    @Query("SELECT * FROM Spot") fun spots(): List<Spot>
+    @Upsert fun put(x: Spot): Long
+    @Query("DELETE FROM Spot WHERE id=:id") fun dropSpot(id: Int)
+    @Query("DELETE FROM Spot") fun dropSpots()
+    /** A place nothing points to any more is forgotten. */
+    @Query("DELETE FROM Spot WHERE seen<:before AND id NOT IN (SELECT place FROM Trace WHERE kind=${TraceKind.WROTE})") fun dropIdleSpots(before: Long)
+
     // erasing what belongs to a message
     @Query("DELETE FROM Reaction WHERE message=:m") fun dropReactions(m: String)
     @Query("DELETE FROM Receipt WHERE message=:m") fun dropReceipts(m: String)
@@ -676,16 +713,17 @@ interface Dao {
 }
 
 @Database(
-    version = 4, exportSchema = true,
+    version = 5, exportSchema = true,
     entities = [Kv::class, Contact::class, Chat::class, Member::class, Message::class, MessageText::class, FileRow::class, Reaction::class, Receipt::class,
         OldText::class, Ballot::class, Outbox::class, Sent::class, Parked::class, PeerDevice::class, SessionRow::class, KeyRow::class, IdentityRow::class, CallRow::class, Story::class,
         StoryViewer::class, Folder::class, ListRow::class, ListItem::class, Reminder::class, Later::class, Ask::class, Held::class, InFolder::class,
-        Nudge::class, NudgeSeen::class, Recording::class],
-    autoMigrations = [AutoMigration(from = 1, to = 2, spec = Db.Two::class), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)],
+        Nudge::class, NudgeSeen::class, Recording::class, Trace::class, Spot::class],
+    autoMigrations = [AutoMigration(from = 1, to = 2, spec = Db.Two::class), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5)],
 )
 abstract class Db : RoomDatabase() {
     abstract fun dao(): Dao
 
+    /** 5: what the suggestions noted ([Trace], [Spot]). */
     /** 4: recorded calls ([Recording]). */
     /** 3: notes, to-dos and bucket lists among the shared lists; reminders of a chat ([Nudge], [NudgeSeen]). */
     /** 2: several folders per chat, own sounds, the creator of a group, pins that end, deleting with a way back, missed reminders. */

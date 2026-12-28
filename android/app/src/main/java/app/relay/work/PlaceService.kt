@@ -160,6 +160,14 @@ class PlaceService : Service() {
 
         private fun providers(m: LocationManager, all: Boolean = false) = (if (all) m.allProviders else m.getProviders(true)).filter { it != LocationManager.PASSIVE_PROVIDER }.let { x -> if ("fused" in x) listOf("fused") else x }
 
+        /** Where Android last saw the phone, if that was just now and exact enough. Nothing is searched for, so it costs no battery. */
+        @SuppressLint("MissingPermission")
+        fun last(c: Context): Location? {
+            if (ContextCompat.checkSelfPermission(c, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) return null
+            val m = c.getSystemService(LocationManager::class.java)
+            return m.allProviders.mapNotNull { runCatching { m.getLastKnownLocation(it) }.getOrNull() }.filter { System.currentTimeMillis() - it.time < 15 * 60_000 && it.accuracy <= 200f }.maxByOrNull { it.time }
+        }
+
         /** Where the phone is now, or null when it cannot tell within 20 seconds. */
         @SuppressLint("MissingPermission")
         suspend fun once(c: Context): Location? {

@@ -68,6 +68,8 @@ sealed interface Page : NavKey {
     /** Recorded calls: all of them, or those of one chat. */
     @Serializable data class Recordings(val chat: String? = null) : Page
     @Serializable data class Recorded(val id: String) : Page
+    /** What the suggestions above the text field have learned. */
+    @Serializable data object Learned : Page
     @Serializable data object Devices : Page
     @Serializable data object Backup : Page
     @Serializable data object Vault : Page

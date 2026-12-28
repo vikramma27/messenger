@@ -1,0 +1,198 @@
+package app.relay.ai
+
+import app.relay.ai.Habits.Line
+import app.relay.ai.Sayings.Said
+import java.time.Instant
+import kotlin.math.abs
+import kotlin.math.pow
+
+/**
+ * What this person writes by themselves again and again: "any updates?" on work mornings, "reached" after "leaving home". Which sentences these are,
+ * their hour, their days, what they follow and where they are written is all counted from the messages; no sentence is known beforehand. Something is
+ * offered only when it was written on three days at least, on most of the days on which it could have been, and when it fits now. Plain Kotlin.
+ */
+class Rounds(private val habits: Habits) {
+    /** Where something was written: a place without a name, and whether this person had just come there. */
+    class Where(val place: Int, val fresh: Boolean)
+    /** Something was written somewhere, in whatever chat: this person was at [place] then. */
+    class Seen(val at: Long, val place: Int)
+
+    /**
+     * A chat that was opened. [lines]: oldest first. [where]: by the guid of the message. [passed]: how often a sentence was offered and not written.
+     * [refused]: what is never offered again. [bettered]: messages that began as an offer and were changed: the new words count more.
+     */
+    class Moment(val chat: String, val lines: List<Line>, val now: Long, val here: Where? = null, val where: Map<String, Where> = emptyMap(), val seen: List<Seen> = emptyList(),
+        val passed: Map<String, Int> = emptyMap(), val refused: Set<String> = emptySet(), val bettered: Set<String> = emptySet(), val others: Set<String> = emptySet())
+
+    /** A sentence and when it is usually written. [minute] of the day, or -1 when at any time. [days]: on how many days it was written. */
+    class Known(val text: String, val key: String, val minute: Int, val days: Int)
+    class Offer(val text: String, val key: String, internal val meaning: Set<String>, val sure: Double)
+
+    /** [wall]: minutes since 1970 on the clock of the place where it was written. */
+    private class Told(val guid: String, val at: Long, val wall: Long, val text: String, val said: Said, val answer: Boolean)
+    private class Theme(val meaning: Set<String>) { val all = ArrayList<Told>() }
+    /** The writings of one sentence around one time of the day. */
+    private class Slot(val theme: Theme, val mean: Double, val all: List<Told>) {
+        fun day(wall: Long) = Math.floorDiv(wall - mean.toLong() + DAY / 2, DAY.toLong())
+        fun off(wall: Long) = wall - mean.toLong() - day(wall) * DAY
+        val last by lazy { all.groupBy { day(it.wall) }.toSortedMap() }
+    }
+
+    private fun wall(at: Long) = Math.floorDiv(at + habits.clock(at).rules.getOffset(Instant.ofEpochMilli(at)).totalSeconds * 1000L, 60_000L)
+    private fun rest(day: Long) = Math.floorMod(day + 3, 7L) >= 5
+
+    /** One's own short lines, and whether each was an answer to something just asked. */
+    private fun told(x: Moment): List<Told> {
+        val out = ArrayList<Told>(); var heard: Line? = null; var answered = 0L; var last: Line? = null
+        for (l in x.lines) {
+            if (!l.mine) { heard = l; continue }
+            val h = heard
+            val answer = l.quote.isNotEmpty() || h != null && l.at - h.at < TALK && h.text.isNotEmpty() && habits.said(h.text).let { it.question || it.kind !in OPEN } || last != null && l.at - last.at < 3 * 60_000L && l.at - answered < 3 * 60_000L
+            if (answer) answered = l.at
+            heard = null; last = l
+            if (l.text.isEmpty() || l.text.length > Habits.LONGEST) continue
+            val s = habits.said(l.text)
+            if (s.kind in NEVER || s.meaning.isEmpty() || !habits.safe(s, x.others)) continue
+            out += Told(l.guid, l.at, wall(l.at), l.text.trim(), s, answer)
+        }
+        return out
+    }
+
+    private fun same(a: Set<String>, b: Set<String>) = a == b || minOf(a.size, b.size) >= 2 && abs(a.size - b.size) <= 1 && (a.containsAll(b) || b.containsAll(a))
+    private fun themes(all: List<Told>): List<Theme> {
+        val exact = HashMap<Set<String>, Theme>(); val out = ArrayList<Theme>()
+        for (t in all) { val m = t.said.meaning
+            val th = exact.getOrPut(m) { out.firstOrNull { same(it.meaning, m) } ?: Theme(m).also { out += it } }
+            th.all += t }
+        return out
+    }
+
+    /** One sentence may have two times: "reached" in the morning and in the evening. A pause of two hours in the day without it parts them. */
+    private fun slots(t: Theme, now: Long): List<Slot> {
+        val late = t.all.filter { now - it.wall < KEPT * DAY }; if (late.isEmpty()) return emptyList()
+        val sorted = late.sortedBy { Math.floorMod(it.wall, DAY.toLong()) }; val tod = sorted.map { Math.floorMod(it.wall, DAY.toLong()).toInt() }
+        val cuts = tod.indices.filter { i -> (if (i == 0) tod[0] + DAY - tod.last() else tod[i] - tod[i - 1]) > APART }
+        val groups = if (cuts.isEmpty()) listOf(sorted) else cuts.mapIndexed { n, from -> val to = cuts.getOrNull(n + 1) ?: (cuts[0] + sorted.size); (from until to).map { sorted[it % sorted.size] } }
+        return groups.map { g ->
+            // The mean runs on past midnight: 23:50 and 0:10 are twenty minutes apart.
+            val first = Math.floorMod(g[0].wall, DAY.toLong()).toInt(); val newest = g.maxOf { it.wall }
+            var sum = 0.0; var w = 0.0; g.forEach { e -> val v = 0.5.pow((newest - e.wall) / DAY / 7.0); sum += v * Math.floorMod(Math.floorMod(e.wall, DAY.toLong()).toInt() - first, DAY); w += v }
+            Slot(t, (first + sum / w) % DAY, g.sortedBy { it.wall })
+        }
+    }
+
+    /** What fits now, the surest first; empty when nothing has become a habit or when it is not its time. */
+    fun suggest(x: Moment): List<Offer> {
+        val now = wall(x.now); val all = told(x); if (all.size < DAYS) return emptyList()
+        val themes = themes(all); val alive = x.lines.filter { it.mine }.mapTo(HashSet()) { Math.floorDiv(wall(it.at), DAY.toLong()) }
+        val slots = themes.flatMap { slots(it, now) }
+        val today = themes.associateWith { t -> t.all.lastOrNull { now - it.wall in 0..(16 * 60) } }
+        val spots = x.seen.map { wall(it.at) to it.place }
+        val offers = ArrayList<Offer>()
+        for (s in slots) {
+            if (s.last.size < DAYS || s.all.count { it.answer } * 2 > s.all.size) continue
+            val key = habits.mark(x.chat, s.theme.meaning); if (key in x.refused) continue
+            val day = s.day(now); val off = s.off(now)
+            // Said today, or just now: not again.
+            if (s.theme.all.any { now - it.wall in 0..60 || s.day(it.wall) == day && abs(s.off(it.wall)) <= 180 }) continue
+            val hits = s.last.keys; val first = hits.first(); if (first >= day) continue
+
+            // On how many of the days it was written; days like this one, and the late ones more.
+            var hit = 0.0; var could = 0.0; var hitSame = 0.0; var couldSame = 0.0; var n = 0; var k = 0; var timesSame = 0
+            var d = day - 1
+            while (d >= first) {
+                val silent = d !in hits && d !in alive; val part = if (silent) 0.4 else 1.0
+                if (rest(d) == rest(day)) { val w = 0.5.pow(n / HALF) * part; could += w; if (d in hits) hit += w; n++ }
+                if (Math.floorMod(d - day, 7L) == 0L) { val w = 0.5.pow(k / 3.0) * part; couldSame += w; if (d in hits) { hitSame += w; timesSame++ }; k++ }
+                d--
+            }
+            fun share(a: Double, b: Double) = (a + 0.3) / (b + 1)
+            var rate = share(hit, could)
+            if (k >= 3) { val r = share(hitSame, couldSame); rate = if (timesSame >= 3 && r > 0.7) maxOf(rate, 0.95 * r) else 0.5 * rate + 0.5 * r }
+
+            // The time: near enough to when it was written lately, as wide as this person scatters.
+            val lately = s.last.entries.reversed().mapIndexed { i, (_, v) -> s.off(v.first().wall) to 0.5.pow(i / HALF) }
+            val sum = lately.sumOf { it.second }; val mid = lately.sumOf { it.first * it.second } / sum
+            val width = (1.5 * lately.sumOf { abs(it.first - mid) * it.second } / sum).coerceIn(25.0, 80.0)
+            var fits = lately.sumOf { (o, w) -> if (off - o >= -width && off - o <= width * 1.4) w else 0.0 } / sum
+
+            // What was already said today: what comes behind it, and what does not come any more.
+            val before = themes.filter { it !== s.theme && today[it] != null }.sortedByDescending { today.getValue(it)!!.wall }
+            for (t in before.take(4)) {
+                val told = today.getValue(t)!!
+                var then = 0.0; var both = 0.0; var i = 0; val lags = ArrayList<Long>()
+                for ((dd, v) in t.all.groupBy { s.day(it.wall) }.toSortedMap(reverseOrder())) { if (dd >= day || dd < first || rest(dd) != rest(day)) continue
+                    val from = v.minBy { abs(s.off(it.wall) - s.off(told.wall)) }; if (abs(s.off(from.wall) - s.off(told.wall)) > 240) continue
+                    val w = 0.5.pow(i++ / HALF); both += w
+                    s.last[dd]?.firstOrNull { it.wall >= from.wall }?.let { then += w; lags += it.wall - from.wall } }
+                if (i < DAYS) continue
+                val follows = share(then, both)
+                if (follows < 0.3) { rate = 0.0; break }
+                if (t === before.first()) {
+                    rate = 0.4 * rate + 0.6 * follows
+                    val lag = lags.sorted().let { it[it.size / 2] }; val even = lags.count { abs(it - lag) <= maxOf(20L, lag / 2) } * 3 >= lags.size * 2
+                    if (even && lag <= 6 * 60) { val since = now - told.wall; fits = if (since >= lag * 0.4 && since <= lag * 2 + 30) maxOf(fits, 0.8) else if (since < lag * 0.4) 0.0 else fits }
+                }
+            }
+            // What it always follows has not been said today.
+            if (rate > 0 && before.isEmpty()) {
+                val led = themes.filter { it !== s.theme }.any { t -> val days = t.all.groupBy { s.day(it.wall) }; hits.count { h -> days[h]?.any { val lag = s.last.getValue(h).first().wall - it.wall; lag in 0..150 } == true } * 5 >= hits.size * 4 && (day - 1 downTo maxOf(first, day - 20)).count { it !in days && it in hits } == 0 }
+                if (led) rate *= 0.75
+            }
+
+            // The place, where it is known.
+            val here = x.here; val at = s.all.mapNotNull { x.where[it.guid] }.takeLast(15)
+            if (here != null && at.size >= DAYS) {
+                val same = at.count { it.place == here.place }.toDouble() / at.size; val came = at.count { it.fresh }.toDouble() / at.size
+                if (came >= 0.6) { // written on arriving
+                    if (same < 0.1) { if (at.size >= 5) rate *= 0.6 } else if (here.fresh && abs(off) <= 240) { fits = maxOf(fits, 0.9); rate = 0.7 * rate + 0.3 } else if (!here.fresh) rate *= 0.85
+                } else if (same >= 0.5 && abs(off) <= maxOf(75.0, 1.8 * width)) fits = maxOf(fits, 0.6)
+                else if (same < 0.1) {
+                    // Has this person been here at this time, and not written it?
+                    val been = spots.filter { (w, p) -> p == here.place && abs(s.off(w)) <= 90 }.map { s.day(it.first) }.filter { it < day }.toSet()
+                    if (been.count { it !in hits } >= 2 && been.none { it in hits }) rate *= 0.4
+                }
+            }
+            val passed = x.passed[key] ?: 0
+            rate *= 0.93.pow(minOf(passed, 10))
+            if (rate >= SURE && fits >= 0.3) offers += Offer(words(s.all, x), key, s.theme.meaning, rate * (0.5 + 0.5 * fits))
+        }
+        val picks = ArrayList<Offer>()
+        for (o in offers.sortedByDescending { it.sure }) if (picks.size < 3 && picks.none { same(it.meaning, o.meaning) }) picks += o
+        return picks
+    }
+
+    /** The words themselves: as they were written lately. A new spelling has won after its third time, one put right by hand after its first. */
+    private fun words(all: List<Told>, x: Moment): String {
+        val m = LinkedHashMap<String, Double>()
+        all.sortedByDescending { it.at }.forEachIndexed { i, t -> m.merge(t.text, 0.75.pow(i) * (if (t.guid in x.bettered) 4 else 1), Double::plus) }
+        return m.maxByOrNull { it.value }!!.key
+    }
+
+    /** What has been learned in a chat, for the page that shows it: own sentences of at least three days, answers too, the most frequent first. */
+    fun known(x: Moment, most: Int = 12): List<Known> {
+        val now = wall(x.now)
+        return themes(told(x)).flatMap { t -> slots(t, now).filter { it.last.size >= DAYS }.map { s ->
+            val scatter = s.all.map { abs(s.off(it.wall)) }.average()
+            Known(words(s.all, x), habits.mark(x.chat, t.meaning), if (scatter > 100) -1 else s.mean.toInt(), s.last.size)
+        } }.filter { it.key !in x.refused }.sortedByDescending { it.days }.distinctBy { it.text to it.minute / 60 }.take(most)
+    }
+
+    companion object {
+        private const val DAY = 1440
+        /** On so many different days something must have been written before it is a habit. */
+        const val DAYS = 3
+        /** So sure must it be: the share of days, the late ones counting more. */
+        private const val SURE = 0.62
+        /** After so many days a day counts half. */
+        private const val HALF = 5.0
+        private const val APART = 120
+        /** Older than so many days it says nothing about today. */
+        const val KEPT = 70
+        /** Within this time after a question one's words are the answer to it. */
+        private const val TALK = 20 * 60_000L
+        private val OPEN = setOf(Kind.NONE, Kind.OPEN, Kind.OK, Kind.LAUGH, Kind.COMING)
+        /** Said to what just happened, and no habit of its own however often it is said. */
+        private val NEVER = setOf(Kind.OK, Kind.LAUGH, Kind.THANKS, Kind.SORRY, Kind.SAD, Kind.GRAVE, Kind.PRIVATE, Kind.FESTIVAL, Kind.BIRTHDAY, Kind.CONGRATS)
+    }
+}

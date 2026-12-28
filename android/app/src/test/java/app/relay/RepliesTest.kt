@@ -1,5 +1,10 @@
 package app.relay
 
+import java.io.File
+import kotlinx.coroutines.delay
+import app.relay.core.TraceKind
+import app.relay.core.Trace
+import android.location.Location
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.testing.WorkManagerTestInitHelper
@@ -264,7 +269,7 @@ class RepliesTest {
     @Test fun offMeansOff() = bench { a ->
         person("host", "Host")
         e.save { it.copy(aiReplies = false) }; assertEquals(emptyList<String>(), comes(a, "host", "saptiya?"))
-        e.save { it.copy(aiReplies = true, ai = false) }; assertEquals(emptyList<String>(), comes(a, "host", "saptiya da?"))
+        e.save { it.copy(aiReplies = true, ai = false) }; assertTrue("it needs no assistant", comes(a, "host", "saptiya da?").isNotEmpty())
     }
 
     /** The answer to a message that is quoted counts for that message, not for the one before it. */
@@ -290,5 +295,84 @@ class RepliesTest {
         java.io.File("build/measurements").mkdirs(); java.io.File("build/measurements/replies-time.txt").writeText("2,000 messages: %.1f ms\n50,000 messages: %.1f ms\n".format(short, long))
         println("REPLIES 2,000 messages: %.1f ms, 50,000 messages: %.1f ms".format(short, long))
         assertTrue("$short ms, then $long ms", long < 25 && long < short * 2 + 5)
+    }
+
+    // ---- what this person writes by themselves
+
+    private suspend fun Phone.daily(chat: String, text: String, days: IntRange = 1..8, hour: Int = 13, timer: Int = 0) = days.forEach { said(chat, it, "Me: $text", hour = hour, timer = timer) }
+    private suspend fun Phone.clock(hour: Int) { moved += at(0, hour) - e.now() }
+    private fun place(lat: Double) = Location("gps").apply { latitude = lat; longitude = 80.0; accuracy = 20f; time = System.currentTimeMillis() }
+
+    /** Nobody wrote: what is usually said here at this time stands ready, in its own chat only, and nothing is sent. */
+    @Test fun aHabitIsOfferedWhenTheChatIsOpened() = bench { a ->
+        person("host", "Host"); person("contact", "Contact"); daily("host", "lunch ku poren da"); daily("contact", "Any updates?", hour = 9); clock(13)
+        val before = e.tx { spoken("host", 100) }.size
+        assertEquals(listOf("lunch ku poren da"), a.offers("host").texts); assertEquals(emptyList<String>(), a.offers("contact").texts)
+        assertEquals("nothing is sent by itself", before, e.tx { spoken("host", 100) }.size)
+        clock(16); assertEquals(emptyList<String>(), a.offers("host").texts)
+    }
+
+    @Test fun hiddenDisappearingAndBlockedChatsHaveNoHabits() = bench { a ->
+        person("host", locked = true); person("contact", timer = 3600); person("guest", bond = Bond.BLOCKED); person("player")
+        for (c in listOf("host", "contact", "guest")) daily(c, "lunch ku poren da"); daily("player", "lunch ku poren da", timer = 60); clock(13)
+        for (c in listOf("host", "contact", "guest", "player")) assertEquals(c, emptyList<String>(), a.offers(c).texts)
+        assertTrue("nor on the page", a.learned().isEmpty())
+    }
+
+    @Test fun badNewsIsNoMomentForAHabit() = bench { a ->
+        person("host", "Host"); daily("host", "lunch ku poren da 😊"); clock(13)
+        e.tx { add(Message(guid = "sad", chat = "host", sender = "host", mine = false, at = e.now() - 4 * 3_600_000L, body = "Thatha irandhutaru")) }
+        assertEquals(emptyList<String>(), a.offers("host").texts)
+    }
+
+    /** Without a yes the place is not even asked for; with it a place has a number and a point, and nothing else. */
+    @Test fun placesOnlyAfterAYes() = bench { a ->
+        person("host", "Host"); daily("host", "lunch ku poren da"); daily("host", "Any updates?", hour = 9); clock(13); var looked = 0; a.spot = { looked++; place(13.0) }
+        val o = a.offers("host"); assertTrue("asked once, for there is something to gain", o.askPlace); assertEquals(0, looked); assertTrue(e.tx { spots() }.isEmpty())
+        a.placeAsked(); assertFalse(a.offers("host").askPlace); assertEquals(0, looked)
+        a.places(true); e.tx { add(Message(guid = "own", chat = "host", sender = "", mine = true, at = e.now(), body = "lunch ku poren da")) }; a.offers("host")
+        assertEquals(1, looked); assertEquals(1, e.tx { spots() }.size); assertEquals(1, e.tx { traces("host", listOf(TraceKind.WROTE)) }.size)
+        a.spot = { place(13.0008) }; a.offers("host"); assertEquals("ninety metres away is the same place", 1, e.tx { spots() }.size)
+        a.spot = { place(13.02) }; a.offers("host"); assertEquals(2, e.tx { spots() }.size)
+        a.places(false); assertTrue(e.tx { spots() }.isEmpty() && traces("host", listOf(TraceKind.WROTE)).isEmpty())
+    }
+
+    /** A message, a chat and a person take with them what was noted of them; the table never holds a word. */
+    @Test fun whatWasNotedGoesWithTheMessage() = bench { a ->
+        person("host", "Host"); person("contact", "Contact"); daily("host", "lunch ku poren da"); daily("contact", "lunch ku poren da"); clock(13); a.places(true); a.spot = { place(13.0) }
+        for (c in listOf("host", "contact")) { assertEquals(1, a.offers(c).texts.size); a.took(c, "lunch ku poren da"); e.tx { add(Message(guid = "own-$c", chat = c, sender = "", mine = true, at = e.now(), body = "lunch poren")) }; a.offers(c) }
+        val all = e.tx { traces("host", (0..6).toList()) }; assertTrue(all.any { it.kind == TraceKind.CHANGED } && all.any { it.kind == TraceKind.SHOWN } && all.any { it.kind == TraceKind.WROTE }); assertTrue(all.none { "lunch" in it.toString() })
+        e.chats.delete(listOf(e.tx { message("own-host")!! }), false); moved += 60_000; e.tx { sweep(e.now()) }; delay(1_500)
+        assertTrue(e.tx { traces("host", (0..6).toList()) }.none { it.message == "own-host" })
+        e.chats.clear("contact", true); assertTrue(e.tx { traces("contact", (0..6).toList()) }.isEmpty())
+        e.chats.remove("host"); assertTrue(e.tx { traces("host", (0..6).toList()) }.isEmpty())
+    }
+
+    @Test fun notThisOneAndForgetEverything() = bench { a ->
+        person("host", "Host"); person("contact", "Contact"); daily("host", "lunch ku poren da"); daily("contact", "Lunch poren"); clock(13)
+        assertEquals(listOf("lunch ku poren da"), a.learned().single { it.chat.id == "host" }.all.map { it.text })
+        a.refuse("host", "lunch ku poren da"); assertEquals(emptyList<String>(), a.offers("host").texts); assertEquals("only in that chat", 1, a.offers("contact").texts.size)
+        assertTrue(a.learned().none { it.chat.id == "host" })
+        a.forgetAll(); assertEquals(emptyList<String>(), a.offers("contact").texts); assertTrue(a.learned().isEmpty()); assertEquals("the messages stay", 8, e.tx { spoken("contact", 100) }.size)
+    }
+
+    /** At most five thousand notes: the oldest go, what was refused stays. */
+    @Test fun theNotesAreBounded() = bench { a ->
+        person("host", "Host"); e.tx { add(Trace(kind = TraceKind.REFUSED, at = 1, chat = "host", what = "x")); repeat(5_200) { add(Trace(kind = TraceKind.SHOWN, at = it.toLong(), chat = "host", what = "y")) }; trimTraces(5_000) }
+        val all = e.tx { countTraces() }; assertEquals(5_001, all); assertEquals(1, e.tx { traces("host", listOf(TraceKind.REFUSED)) }.size)
+    }
+
+    /** Neither a backup nor a linked phone gets a place, or anything else that was noted. */
+    @Test fun nothingNotedIsInACopy() {
+        val s = File("../core/src/main/java/app/relay/core/Archive.kt").readText()
+        val lists = Regex("(TABLES|STATE|HISTORY) = \\w+\\(([^)]*)\\)").findAll(s).toList(); assertEquals(3, lists.size)
+        assertTrue(lists.none { "Trace" in it.groupValues[2] || "Spot" in it.groupValues[2] }); assertFalse("the yes to places neither", Regex("KV = listOf\\([^)]*places").containsMatchIn(s))
+    }
+
+    @Test fun aLongChatIsOpenedAsFast() = bench { a ->
+        person("host", "Host"); daily("host", "lunch ku poren da")
+        e.tx { repeat(20_000) { add(Message(guid = "l-$it", chat = "host", sender = if (it % 2 == 0) "" else "host", mine = it % 2 == 0, at = at(9, 1) - it * 60_000L, body = "word${it % 700} andha ${it % 90} veedu")) } }
+        clock(13); a.offers("host"); val t = (0 until 5).map { val x = System.nanoTime(); a.offers("host"); (System.nanoTime() - x) / 1_000_000 }.sorted()[2]
+        File("build/measurements").mkdirs(); File("build/measurements/habits-time.txt").writeText("a chat of 20,000 messages opened: $t ms on this computer\n"); assertTrue("$t ms", t < 60)
     }
 }

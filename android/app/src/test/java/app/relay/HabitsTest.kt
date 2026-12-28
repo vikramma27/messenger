@@ -250,9 +250,9 @@ class HabitsTest {
         fun line(name: String) = "%-10s right among three %5.1f %%, first %5.1f %%, something shown %5.1f %%, of what was shown right %5.1f %%, shown where nothing fits %5.1f %% (%d questions, %d odd ones)".format(name, 100.0 * hit / asked, 100.0 * first / asked, 100.0 * shown / asked, 100.0 * hit / maxOf(1, shown), 100.0 * oddShown / maxOf(1, odd), asked, odd) }
 
     /** Sixty days of [people]; what is written on the days of [tested] is guessed before it is learned. Gives the new way's score, the old way's, and what was wrong. */
-    private fun play(people: List<One>, seed: Int, tested: IntRange, wrong: MutableList<String>? = null): Triple<Map<String, Score>, Map<String, Score>, Double> {
+    private fun play(people: List<One>, seed: Int, tested: IntRange, wrong: MutableList<String>? = null, start: Boolean = true): Triple<Map<String, Score>, Map<String, Score>, Double> {
         val r = Random(seed); val chats = people.associate { it.id to ArrayList<Line>() }; val meant = people.associate { it.id to HashMap<String, MutableSet<String>>() }
-        val now = people.associate { it.id to Score() }; val was = people.associate { it.id to Score() }; var id = 0L; val h = Habits(zone); var spent = 0L; var calls = 0
+        val now = people.associate { it.id to Score() }; val was = people.associate { it.id to Score() }; var id = 0L; val h = Habits({ zone }, start); var spent = 0L; var calls = 0
         for (day in 0 until 60) {
             val shared = h.share(chats, emptyMap(), emptySet(), at(day, 6))
             for (p in people) {
@@ -266,7 +266,7 @@ class HabitsTest {
                     val guid = "m${++id}"; val at = at(day, hour, minute)
                     if (day in tested) {
                         val t0 = System.nanoTime(); val picks = h.suggest(Scene(p.id, chat.toList(), listOf(text), guid, p.id, at), shared); spent += System.nanoTime() - t0; calls++
-                        h.offered(guid, picks); val offer = picks.map { it.text }
+                        h.offered(guid, p.id, picks); val offer = picks.map { it.text }
                         for ((s, l) in listOf(now.getValue(p.id) to offer, was.getValue(p.id) to Before.of(text))) {
                             if (odd) { s.odd++; if (l.isNotEmpty()) s.oddShown++; if (l === offer && l.isNotEmpty()) wrong?.add("${p.id} ODD: $text -> $l"); continue }
                             if (said == null) { s.none++; if (l.isNotEmpty()) s.noneShown++; continue }
@@ -294,6 +294,9 @@ class HabitsTest {
         val (a, b) = tell("Six people, the last ten of sixty days held back", six, 50..59, wrong)
         val (c, d) = tell("The same six, the first five days", six, 0..4, null)
         val (e, f) = tell("Three others, the last ten days", three, 50..59, null)
+        // Does our own start help at all, and for how long?
+        for (days in listOf(0..1, 2..4, 5..9, 50..59)) { val (on, _, _) = play(six, 11, days); val (off, _, _) = play(six, 11, days, start = false)
+            out.append("Days ${days.first + 1} to ${days.last + 1}\n  with the start    ${on.all().line("all")}\n  without the start ${off.all().line("all")}\n") }
         File("build/measurements").mkdirs(); File("build/measurements/replies.txt").writeText(out.toString() + "\nNot right, of the six:\n" + wrong.joinToString("\n")); println(out)
         fun share(s: Score) = 100 * s.hit / s.asked
         assertTrue("$out", share(a) >= 80 && share(a) >= share(b) + 30)

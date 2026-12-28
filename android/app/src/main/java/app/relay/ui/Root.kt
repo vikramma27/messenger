@@ -307,6 +307,7 @@ private fun pages(home: @Composable () -> Unit): (NavKey) -> androidx.navigation
             entry<Page.Sounds> { SoundsPage(it.kind) }
             entry<Page.Devices> { DevicesPage() }
             entry<Page.Backup> { BackupPage() }
+            entry<Page.Learned> { LearnedPage() }
             entry<Page.Vault> { VaultPage() }
             entry<Page.Game> { app.relay.calls.TableCall(it.room) { app.relay.games.GamePage(it.room, it.secret) } }
             entry<Page.NewGame> { app.relay.games.NewGamePage(it.kind, it.chat) }
