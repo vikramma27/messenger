@@ -121,6 +121,20 @@ class StatusEdgesTest {
         next(); rule.see("Third part")
     }
 
+    /** The row of reactions stands open while the part in sight is deleted by its owner and the next one takes its place: what is tapped belongs to the one in sight. */
+    @Test fun aReactionGoesToThePartInSightAndNotToTheOneThatWasThere() {
+        posts(other, "First part", "Second part")
+        look(other.id)
+        rule.see("First part"); rule.tap("More reactions")
+        rule.waitForIdle()
+        rule.work { other.e.chats.deleteStory(other.e.dao.storiesFlow(other.id, 0).first().first()); until("gone here too") { stories(other.id).size == 1 } }
+        rule.see("Second part"); rule.waitForIdle()
+        val second = rule.work { stories(other.id).single().guid }
+        rule.tap("React with Funny")
+        rule.work { until("it arrives") { other.text(me).any { it.body == "\uD83D\uDE02" } } }
+        assertTrue("it quotes the part in sight", second in rule.work { other.text(me).single { it.body == "\uD83D\uDE02" }.reply })
+    }
+
     /** They took this person out of their contacts, or the phone is full: the words of the answer stand in the field again. */
     @Test fun anAnswerThatCannotGoKeepsItsWords() {
         posts(other, "First part")
