@@ -120,8 +120,32 @@ class SmallWindowTest {
         clock.idleFor(java.time.Duration.ofSeconds(8))
         assertFalse("eight seconds later the table is still not there: the call stays", page.isFinishing)
         rule.runOnUiThread { app.graph.tables.stands(room, true) }
+        clock.idleFor(java.time.Duration.ofSeconds(4))
+        assertFalse("drawn, but Android does not show it yet", page.isFinishing)
+        rule.runOnUiThread { ctl.pause().stop() }
+        assertTrue("covered: it goes", page.isFinishing)
+        rule.runOnUiThread { ctl.destroy() }
+        rule.waitForIdle()
+        assertEquals("the call goes on", c, calls.now.value)
+    }
+
+    /** On a divided screen nothing covers the page of the call: it goes when the table stands beside it. */
+    @Test fun onADividedScreenTheCallGoesWhenTheTableStandsBesideIt() {
+        val c = talk(video = true)
+        until("at the table") { c.atTable == room }
+        rule.work { other.e.net().joinRoom(room, app.graph.tables.rooms.value.getValue(room).secret); app.graph.tables.load(room); app.graph.tables.begin(room, together = false) }
+        val ctl = Robolectric.buildActivity(CallActivity::class.java).setup()
+        val page = ctl.get(); val clock = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+        org.robolectric.Shadows.shadowOf(page).setInMultiWindowMode(true)
+        until("the call page is in front") { c.atTable == null }
+        rule.runOnUiThread { app.graph.tables.stands(room, false) }
+        rule.tap("Back to the table")
+        until("on the way") { c.atTable == room }
+        clock.idleFor(java.time.Duration.ofSeconds(8))
+        assertFalse("not drawn yet", page.isFinishing)
+        rule.runOnUiThread { app.graph.tables.stands(room, true) }
         clock.idleFor(java.time.Duration.ofSeconds(2))
-        assertTrue("drawn beside it, on a divided screen: it goes", page.isFinishing)
+        assertTrue(page.isFinishing)
         rule.runOnUiThread { ctl.pause().stop().destroy() }
         rule.waitForIdle()
         assertEquals("the call goes on", c, calls.now.value)

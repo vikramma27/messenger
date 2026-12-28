@@ -95,6 +95,9 @@ What holds for the four words themselves is in `EDGES-FOURWORDS.md`; here is wha
 | A second game in the same call after both left the first table | the call kept the first table: its page offered only the way back to a table that was gone, and the ask of the other person could be passed over; now the call forgets a table that is left for good | `CallTest.anotherGameInTheSameCall` |
 | "Contact is coming" on one's own picture when the game has begun | not said any more: they are there | `CallTest.theAskIsSeenEverywhereAndAnswered` |
 | From the call to its table on a slow phone | the page of the call was closed at once, and an empty sheet, then black, stood there until the table was drawn; now the call stays in sight until the table covers it | `SmallWindowTest.theCallStaysInSightUntilTheTableCoversIt` |
+| The table needs longer than four seconds to be drawn | the page of the call closed after four seconds whatever happened, and black stood there for up to three more; now it goes only when it is covered |  |
+| Call and app side by side on a divided screen | nothing covers the page of the call there: it goes when the table stands beside it |  |
+| The table does not come at all | the page of the call closed all the same; now it stays, an ordinary page again |  |
 | "Join" on the line of the call over another page, and in the notification | the page of the call opened once more on the way; the app now sits down itself and goes straight to the table | `JoinTest.fromTheLineOfTheCall`; `JoinTest.fromTheNotification` |
 | "Join" with the app not running | the first picture was the page of games; now it is the table | `JoinTest.withTheAppNotRunning` |
 | "Join" with the lock of the app on | the lock first, with nothing of the table over or under it, then the table at once | `JoinTest.withTheAppLocked` |

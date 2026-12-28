@@ -11,6 +11,7 @@ import android.graphics.drawable.Icon
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.util.Rational
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -160,8 +161,19 @@ class CallActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= 31) runCatching { setPictureInPictureParams(PictureInPictureParams.Builder().setAutoEnterEnabled(false).build()) }
         folds = true
         graph.openTable(this, room)
-        lifecycleScope.launch { delay(4_000); finishAndRemoveTask() } // it never went out of sight: split screen, or the table did not come
+        going?.cancel()
+        going = lifecycleScope.launch {
+            // Never by a time alone: a slow phone had closed this page before the table was drawn, and showed black. Usually the table covers it, see [onStop].
+            val end = SystemClock.elapsedRealtime() + 30_000
+            while (SystemClock.elapsedRealtime() < end) {
+                delay(1_000)
+                if (isInMultiWindowMode && graph.tables.standing.value == room) return@launch finishAndRemoveTask() // beside it, on a divided screen: nothing covers this page
+            }
+            // The table did not come: an ordinary page of a call again.
+            folds = false; graph.calls.sitAt(null); graph.calls.now.value?.let(::shape)
+        }
     }
+    private var going: kotlinx.coroutines.Job? = null
     /** On its way into the table. It stays in sight until the table is drawn over it, so that nothing else is seen between the two, and goes then, see [onStop]. */
     private var folds = false
 

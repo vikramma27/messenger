@@ -77,6 +77,7 @@ class Tables(private val graph: Graph) {
     fun shown(on: Boolean) { shown.value = on }
     /** The table that stands on this screen, drawn: not one whose page is only just being made. A game that waits for everybody waits for this too. */
     private val stands = MutableStateFlow("")
+    val standing: StateFlow<String> get() = stands
     fun stands(id: String, on: Boolean) { if (on) stands.value = id else stands.compareAndSet(id, "") }
 
     /**
