@@ -285,6 +285,15 @@ Further models that the app finds on the site's list show their licence as the s
 | org.signal:libsignal-android | 0.110.0 | AGPL-3.0 |
 | org.signal:libsignal-client | 0.110.0 | AGPL-3.0 |
 
+## Pictures of others
+
+| Set | Where | Licence | Changed |
+| --- | --- | --- | --- |
+| Fluent Emoji, (c) Microsoft Corporation ([source](https://github.com/microsoft/fluentui-emoji)), 68 pictures | in the app, `assets/stickers/fluent` | MIT ([text](https://github.com/microsoft/fluentui-emoji/blob/main/LICENSE)) | smaller, as WebP |
+| Animated Noto Emoji, (c) Google ([source](https://googlefonts.github.io/noto-emoji-animation)), 36 pictures | not in the app: `stickers/noto.zip` of the website, when a person loads it | CC BY 4.0 ([text](https://creativecommons.org/licenses/by/4.0/)) | smaller, fewer pictures a second |
+
+Both are made by `scripts/stickers/free.py`. Both licences allow commercial use and changes; the notices stand on the page "Licences" of the app. All other stickers are our own (`scripts/stickers`).
+
 ## Service
 
 The program on Cloudflare has no outside parts of its own; the packages in `cloud/package.json` are for building and testing only. The word list of Hushword (`cloud/src/games/wordlist.ts`) is made from SCOWL (its full notice: `docs/licences/SCOWL.txt`) and from ENABLE (public domain).

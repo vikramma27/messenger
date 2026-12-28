@@ -19,6 +19,7 @@ GALLERY = "only for whoever does not let the app see the photos: the app's own g
 PLACE = "a folder outside the app: only Android can hand it over"
 # file: {what: why it is still there}. An entry that is not needed any more is a fault too: it is to be taken out.
 LEFT = {
+    "ui/Bring.kt": {"OpenDocument": "a sticker file of another place: only Android can hand it over", "OpenDocumentTree": "a folder of stickers outside the app: only Android can hand it over"},
     "ui/Cards.kt": {"ACTION_PICK": "only for whoever keeps the address book closed to the app: its own list is in ui/PhoneBook.kt"},
     "ui/Composer.kt": {"OpenMultipleDocuments": "files of other apps: only Android can hand them over"},
     "ui/Devices.kt": {"OpenDocumentTree": PLACE},

@@ -32,6 +32,13 @@ class YarnfolkTest {
         for (o in all) { assertTrue(o.id, Regex("[a-z0-9][a-z0-9-]{0,39}").matches(o.id)); assertTrue("${o.id} says what it means", o.means.length in 5..60 && o.faces.isNotEmpty() && o.find.size > 1); assertTrue("${o.id} ${o.millis}", o.millis in 500..4000) }
     }
 
+    /** In a chat a sticker is 120 dp wide or more. The maker measures the small letters of each word there and writes it down; none may be lower than 8 dp. */
+    @Test fun everyWordCanBeReadInAChat() {
+        val all = c.assets.open("stickers/own.txt").use { it.readBytes().decodeToString() }.lines().filter { it.isNotEmpty() }.map { it.split('\t') }
+        assertEquals("a word without its height, or a height without a word", emptyList<String>(), all.filter { x -> x[4].any { it.isLetter() } == (x[8] == "-") }.map { it[1] })
+        assertEquals(emptyList<String>(), all.filter { it[8] != "-" && it[8].toFloat() < 8f }.map { "${it[1]} ${it[8]}" })
+    }
+
     /** At no moment is one empty or cut off at the edge, and the end goes over into the beginning. */
     @Test fun everyOneIsPaintedWholeAndMoves() = runBlocking {
         val all = Yarnfolk.all(c); val day = Bitmap.createBitmap(14 * 148, (all.size + 13) / 14 * 148, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFFEFECE5.toInt()) }

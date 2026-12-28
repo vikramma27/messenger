@@ -39,6 +39,7 @@ import app.relay.core.Vault
 import app.relay.core.VaultDb
 import app.relay.record.Listen
 import app.relay.record.Tape
+import app.relay.ui.FreeSets
 import app.relay.work.Attics
 import app.relay.work.Dav
 import com.github.takahirom.roborazzi.captureScreenRoboImage
@@ -128,6 +129,8 @@ private fun wakeTheScreen() {
 
 /** Stands in for Hugging Face; nothing answers here unless a test says so. */
 var modelSite = "http://127.0.0.1:9"
+/** Stands in for our website with the moving pack of stickers. */
+var packSite = "http://127.0.0.1:9/"
 
 open class BenchGraph(app: Application, val phone: Phone, private val studio: FakeStudio = FakeStudio(), val outside: FakeOutside = FakeOutside()) : Graph(app) {
     override val secrets get() = phone.secrets
@@ -144,6 +147,7 @@ open class BenchGraph(app: Application, val phone: Phone, private val studio: Fa
     val players = java.util.concurrent.CopyOnWriteArrayList<ReelPlayback>()
     @Volatile var canFilm = true
     override val tape by lazy { Tape(this, reels, ::PlainCoder, { w, time, rests, failed -> if (canFilm) FakeFilm(w, time, rests, failed).also { films += it } else null }, { g -> Listen(g) { _, open -> ReelPlayback(open).also { players += it } } }) }
+    override val freeSets by lazy { FreeSets(app, packSite) }
     /** Google's wake-up signal, played by a test: off unless a test switches it on (then the app behaves as with Google services). */
     override val pusher = FakePush()
     /** The person's Google Drive is a folder of this computer. A test says whether this phone has Google at all. */

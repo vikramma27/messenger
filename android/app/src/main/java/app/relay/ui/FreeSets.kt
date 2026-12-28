@@ -2,7 +2,6 @@ package app.relay.ui
 
 import android.content.Context
 import app.relay.BuildConfig
-import app.relay.core.Webp
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
@@ -32,12 +31,12 @@ class NotWhole : IOException("sum")
  * Fluent Emoji by Microsoft (MIT) and the moving Noto Emoji by Google (CC BY 4.0), made small by scripts/stickers/free.py. The second set is a zip on our own
  * website. Its size and fingerprint are written down in the app: whatever else comes from there is thrown away unread.
  */
-class FreeSets(private val c: Context, private val site: String = BuildConfig.PAGES) {
+class FreeSets(private val c: Context, private val site: String = BuildConfig.PAGES, private val table: (String) -> String = { set -> c.assets.open("stickers/$set.txt").use { it.readBytes().decodeToString() } }) {
     private val http by lazy { OkHttpClient.Builder().readTimeout(20, TimeUnit.SECONDS).build() }
     private val dir = File(c.noBackupFilesDir, "stickers")
     private val one = Mutex()
 
-    private fun rows(set: String) = c.assets.open("stickers/$set.txt").use { it.readBytes().decodeToString() }.lines().filter { it.isNotEmpty() }.map { it.split('\t') }
+    private fun rows(set: String) = table(set).lines().filter { it.isNotEmpty() }.map { it.split('\t') }
     private fun read(set: String) = rows(set).filter { it[0] == "F" }.map { Free(set, it[1], it[2], it[3], it[4].split(' ')) }
     val fluent: List<Free> by lazy { read("fluent") }
     val noto: List<Free> by lazy { read("noto") }
@@ -79,6 +78,4 @@ class FreeSets(private val c: Context, private val site: String = BuildConfig.PA
 
     /** Takes the fetched set away again. */
     suspend fun drop() = withContext(Dispatchers.IO) { one.withLock { home.deleteRecursively(); here.value = false } }
-
-    companion object { fun fine(b: ByteArray) = runCatching { Webp.look(b) }.isSuccess }
 }

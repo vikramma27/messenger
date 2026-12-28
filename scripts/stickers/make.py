@@ -113,7 +113,7 @@ def main():
             lines = []
             for s in (s for s in all_ if s.pack == pack):
                 lines.append("S\t" + s.id)
-                index.append("\t".join(["S", s.id, s.pack, s.means, s.text, " ".join(s.faces), " ".join(s.find), str(round(s.secs * 1000))]))
+                index.append("\t".join(["S", s.id, s.pack, s.means, s.text, " ".join(s.faces), " ".join(s.find), str(round(s.secs * 1000)), f"{s.high * 120 / 512:.1f}" if s.high else "-"]))
                 draw.lines_of(s.root, lines)
             f = os.path.join(OUT, pack + ".txt")
             with open(f, "w", encoding="utf-8", newline="\n") as o:

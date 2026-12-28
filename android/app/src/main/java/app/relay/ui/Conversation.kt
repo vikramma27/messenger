@@ -619,7 +619,7 @@ private fun ActionSheet(x: MessageItem, chat: ChatItem, admin: Boolean, t: Threa
                 if (known == null) add(Deed("Keep this sticker", null, R.drawable.ic_star) { end(); a.run { chats.keepSticker(f); say("You find it beside the emoji.") } })
                 else { // it is one of the library: it needs no second place on the phone
                     add(Deed("Keep this sticker", "Among your favourites", R.drawable.ic_favorite) { end(); a.run { engine.stickers.like(known.key, true); say("You find it beside the emoji.") } })
-                    if (open) add(Deed("See the whole pack", lots.packOf(known)?.name, R.drawable.ic_sticker) { end(); lots.packOf(known)?.let { onPack(it.id) } })
+                    if (open) add(Deed("See the whole pack", lots?.packOf(known)?.name, R.drawable.ic_sticker) { end(); lots?.packOf(known)?.let { onPack(it.id) } })
                 }
             }
             if (open && m.kind != MessageKind.CALL && (chat.chat.kind != ChatKind.GROUP || admin)) add(Deed(if (m.pinned > 0) "Unpin" else if (self) "Pin" else "Pin for everybody", null, R.drawable.ic_push_pin) { if (m.pinned > 0) act { chats.pin(m, false) } else go("pin") })

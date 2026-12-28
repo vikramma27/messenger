@@ -9,6 +9,7 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import app.relay.ai.Assistant
 import app.relay.core.Online
 import app.relay.games.Tables
+import app.relay.ui.FreeSets
 import app.relay.ui.Voice
 import app.relay.calls.Calls
 import app.relay.calls.startTables
@@ -134,7 +135,7 @@ open class Graph(val app: Application) {
     open val tape by lazy { Tape(this) }
     open val assistant by lazy { Assistant(this) }
     /** The two free sets of stickers; tests give them a website of their own. */
-    open val freeSets by lazy { app.relay.ui.FreeSets(app) }
+    open val freeSets by lazy { FreeSets(app) }
     val voice by lazy { Voice(app, scope) }
     val tables by lazy { Tables(this) }
     /** Google's wake-up signal; tests put a stand-in here. */
