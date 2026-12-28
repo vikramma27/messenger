@@ -123,6 +123,18 @@ class OldFilesTest {
         assertEquals(FileState.GONE, c.e.media.fetch(c.file(h).id))
     }
 
+    /** Whoever deleted their account cannot say that it is not there: then nobody has it, and it is not looked for without end. */
+    @Test fun whoseAccountIsGoneIsNotWaitedFor() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); val c = person("Player"); befriend(a, b); befriend(a, c)
+        val id = a.e.chats.createGroup("Family group", listOf(b.id, c.id)); until("both are in") { listOf(b, c).all { it.e.dao.chat(id) != null } }
+        val g = a.e.chats.send(id, "look", listOf(a.video())); b.has(g); c.has(g)
+        until("the service has forgotten it") { relay.count("blobs") == 0 }
+        c.e.account.deleteAccount(); b.loses(g); a.loses(g)
+        assertEquals(FileState.ASKED, b.e.media.fetch(b.file(g).id))
+        until("it says that nobody has it", 40, { b.e.tx { "${question(b.file(g).id)}" } }) { b.file(g).state == FileState.GONE }
+        assertTrue("whoever is gone still stands in the group here", c.id in b.e.tx { members(id) })
+    }
+
     @Test fun onlyForThoseWhoGotItAndNeverWhatWasToBeSeenOnce() = runBlocking {
         val a = person("Host"); val b = person("Guest"); val c = person("Player"); befriend(a, b); befriend(a, c)
         val once = a.e.chats.send(b.id, "", listOf(a.video(once = true)))
