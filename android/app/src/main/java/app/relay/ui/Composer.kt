@@ -726,7 +726,7 @@ private fun RecordingHint(r: Recording, modifier: Modifier) = BoxWithConstraints
         else if (rest > 10.dp) Box(Modifier.width(rest - 10.dp)) // the time does not jump
         Text(length(r.millis), Modifier.semantics { testTag = "recorded" }, color = c.text, style = time, maxLines = 1, softWrap = false)
         // It leans the way of the finger, but never leaves its own place.
-        Say(if (going) LET_GO else TO_CANCEL, Type.bodySmall, Modifier.weight(1f).offset { IntOffset((-8.dp.toPx() * off).roundToInt(), 0) }.semantics { testTag = "cancel" }, if (going) c.danger else c.text2, 2)
+        Say(if (going) LET_GO else TO_CANCEL, Type.bodySmall, Modifier.weight(1f).offset { IntOffset(if (going) 0 else (-8.dp.toPx() * off).roundToInt(), 0) }.semantics { testTag = "cancel" }, if (going) c.danger else c.text2, 2)
     }
 }
 
