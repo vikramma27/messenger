@@ -41,7 +41,7 @@ class BesideTest {
         assertEquals(listOf(1, 1, 1), first.has()); assertEquals("no photo at the second", listOf(1, 1, 0), second.has())
         assertFalse(a.e.attic.besideDue()); assertFalse(a.e.attic.due())
         a.e.chats.send(a.id, "Two wicks"); a.quiet(); assertTrue(a.e.attic.besideDue()); repeat(3) { a.e.chats.send(a.id, "more $it"); a.quiet(); a.e.attic.saveBeside(second); a.e.attic.save(first) }
-        assertEquals(listOf(1, 2, 1), first.has()); assertEquals("the last ones only", listOf(1, Attic.KEPT, 0), second.has())
+        assertEquals(listOf(1, 2, 1), first.has()); assertEquals("the last ones only", listOf(1, 2, 0), second.has())
     }
 
     @Test fun troubleAtOneNeverStopsTheOther() = runBlocking {

@@ -77,7 +77,7 @@ internal fun BlompPage(attics: Attics, typed: Way?, onClose: () -> Unit, onOther
     val typing = WindowInsets.ime.getBottom(LocalDensity.current) > 0; val low = lowScreen()
     Private()
     Column(Modifier.fillMaxSize().imePadding()) {
-        TopBar("Blomp") { if (!busy) onClose() }
+        TopBar("Blomp", { if (!busy) onClose() })
         Column(Modifier.weight(1f).fillMaxWidth().fades(scroll).verticalScroll(scroll).oneColumn().padding(horizontal = 20.dp, vertical = 8.dp), Arrangement.spacedBy(14.dp)) {
             if (!typing) TwinCloth(0f, moving = busy, on = false, loose = if (wrong != null) Loose.THERE else null,
                 said = when { busy -> "This phone asks at Blomp"; wrong != null -> "This phone and Blomp are not connected"; else -> "This phone, and an empty place at Blomp" }, side = if (low) 48.dp else 72.dp, high = if (low) 88.dp else 132.dp)
