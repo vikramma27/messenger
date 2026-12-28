@@ -289,12 +289,14 @@ def typed(minutes=4):
     if not find('Hour', exact=True): tap('Type a time', exact=True); time.sleep(1.5)
     due = (int(sh('date +%s')) // 60 + minutes) * 60; want = sh(f'date -d @{due} +%H:%M').split(':')
     def part(k, name): n = [n for n in nodes() if 'EditText' in (n[4] or '')]; return next((x for x in n if x[2] == name), n[k - 2])
+    # Shortly before midnight "Today" offers the next time, which is tomorrow's already: the day is typed too.
+    day = sh(f'date -d @{due} +%d').strip(); b = part(-1, 'Day')[3]; sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(0.4); sh('input keyevent 123 67 67'); sh(f'input text {day}'); time.sleep(0.6)
     for k, name in enumerate(('Hour', 'Minute')):
         b = part(k, name)[3]; sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(0.4)
         sh('input keyevent 123 67 67'); sh(f'input text {want[k]}'); time.sleep(0.6)
     have = [part(k, x)[1] for k, x in enumerate(('Hour', 'Minute'))]; shot('later-time')
     assert [int(x) for x in have] == [int(x) for x in want], f'typed {want}, there is {have}'
-    hide(); tap(f'Send today at {want[0]}:{want[1]}'); time.sleep(2); return due
+    hide(); tap(f"Send {'today' if day == sh('date +%d').strip() else 'tomorrow'} at {want[0]}:{want[1]}"); time.sleep(2); return due
 
 def comes(text, due):
     """It arrives, and not before its time."""

@@ -171,7 +171,7 @@ describe("Shades at the table", () => {
       while (missed < 8) {
         assert.ok(Date.now() < end, `${missed}`);
         const v = await t.see(1);
-        if (v.status === "done") { await t.op(1, "rematch"); if ((await t.see(1)).status !== "playing") await t.op(0, "start"); await t.op(1, "start"); continue; }
+        if (v.status === "done") { assert.equal((await t.op(0, "rematch")).status, 200); if ((await t.see(0)).status !== "playing") await t.op(0, "start"); continue; }
         if (v.status !== "playing") { await pause(5); continue; }
         assert.ok(!v.resting, "a table at which one plays does not rest");
         const lazy = v.seats.findIndex((x: any) => x.account === t.all[idle]!.account);
