@@ -262,7 +262,7 @@ def cut_off():
     while time.time() < end and not ok:
         time.sleep(1.5); loom, c, w = look()
         if typing(loom) == third and find('Send the guess'): send(); time.sleep(1.5) # it came back to the hand: nothing was lost
-        ok = [r[0] for r in rows(look()[0])].count(third) == 1
+        loom, c, w = look(); ok = [r[0] for r in rows(loom)].count(third) == 1 or f'{third.upper()}, found by you' in c.get(1, ('',))[0] # once on the board, or it was the word
     shot('f-line-back'); assert ok, look()[0]
     # One stops, the other goes on; then the other leaves and it is over.
     tap('Stop looking for the words'); time.sleep(.6); shot('f-stop'); tap('Stop', exact=True); time.sleep(2); see('You have stopped. Contact goes on', 10); shot('f-stopped')

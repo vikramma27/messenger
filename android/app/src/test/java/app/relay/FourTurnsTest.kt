@@ -130,6 +130,13 @@ class FourTurnsTest {
         key("Send the guess"); assertEquals(listOf("""{"type":"guess","cloth":1,"word":"silver"}"""), sent)
     }
 
+    /** The turn ends with a counted guess: while it is on its way no second row of mine invites to type. Whoever types all the same (the word may come back) sees the letters. */
+    @Test fun whileMyGuessIsOnItsWayNoSecondRowWaitsForMe() {
+        page(); show(table(1, six(2), turn = 0, nth = 6)); type("silver"); key("Send the guess"); busy = true; rule.waitForIdle()
+        assertTrue(loom(), "On its way: S I L V E R." in loom()); shot("on-its-way"); assertFalse(loom(), "You are typing" in loom())
+        type("si"); assertTrue(loom(), "You are typing: S I." in loom())
+    }
+
     @Test fun begunLettersWaitForTheNextTurnAndNobodyElseSeesThem() {
         page(); show(table(1, six(2), turn = 0, nth = 6)); type("sil")
         show(table(2, six(2), turn = 1, nth = 7, events = listOf(GameEvent("passed", 0, Json.parseToJsonElement("""{"to":1}""")))))
