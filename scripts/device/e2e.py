@@ -335,12 +335,19 @@ def sleeping():
     callpage(B); press('End'); time.sleep(4)
     google(); assert not rings(A), 'it still rings after the caller hung up'
 
+def alarm(pkg):
+    a = sh('dumpsys alarm', ok=False).splitlines(); print('   alarms:', [' / '.join(x.strip()[:170] for x in a[i:i + 4]) for i, l in enumerate(a) if 'DueReceiver' in l and f'{pkg}/' in l][:3], sh('date +%T').strip(), flush=True)
 def later():
     """A message for in some minutes; the app is left and Android may end it; the message must arrive, at its time."""
     home(A); tap('Contact'); write('Message', 'This was written a while ago'); tap('Send later', exact=True); time.sleep(1.5); shot('a-later-sheet'); print(words()[-14:])
     due = typed(); shot('a-later-waiting'); print('waits:', see('Sends', 20)[0])
-    sh('input keyevent 3'); time.sleep(1); sh(f'am kill {A}'); time.sleep(2); print('A is', pid(A) or 'ended')
-    home(B); tap('Local User', exact=True); comes('This was written a while ago', due); print('A runs as', pid(A)); time.sleep(1); shot('b-later-arrived')
+    alarm(A); sh('logcat -c', ok=False); sh('input keyevent 3'); time.sleep(1); sh(f'am kill {A}'); time.sleep(2); print('A is', pid(A) or 'ended'); alarm(A)
+    home(B); tap('Local User', exact=True)
+    try: comes('This was written a while ago', due)
+    except AssertionError: # what Android did with the alarm, and whether it goes once the app is opened
+        alarm(A); print(sh('dumpsys activity processes', ok=False).count('mFrozen=true'), 'frozen; A is', pid(A)); print('\n'.join(l[:260] for l in sh('logcat -d', ok=False).splitlines() if re.search(r'DueReceiver|freez|Freez|' + re.escape(A) + r'[^.]', l))[-5000:], flush=True)
+        home(A); tap('Contact', exact=True); time.sleep(4); shot('a-later-missed'); print('opened again:', words()[-16:], flush=True); raise
+    print('A runs as', pid(A)); time.sleep(1); shot('b-later-arrived')
 
 def hard():
     """The same from B, whose process is ended by force: only Android can bring it back."""
