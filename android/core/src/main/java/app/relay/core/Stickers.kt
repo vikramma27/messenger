@@ -39,7 +39,7 @@ object StickerName {
     /** One line without signs that steer (line ends, turned writing), and not longer than a label may be. */
     fun clean(t: String): String {
         val b = StringBuilder()
-        for (c in t) { if (c.isISOControl() || Character.getType(c) == Character.FORMAT.toInt() && c != '\u200D' && c != '\u200C' || c == '\u2028' || c == '\u2029' || c == '~') { if (b.isNotEmpty() && b.last() != ' ') b.append(' ') } else b.append(c) }
+        for (c in t) { if (c.isISOControl() || Character.getType(c) == Character.FORMAT.toInt() && c != '\u200D' && c != '\u200C' || c == '\u2028' || c == '\u2029' || c == '~' || c == ' ') { if (b.isNotEmpty() && b.last() != ' ') b.append(' ') } else b.append(c) }
         val s = b.toString().trim(); if (s.length <= MOST) return s
         return s.take(if (s[MOST - 1].isHighSurrogate()) MOST - 1 else MOST).trimEnd()
     }

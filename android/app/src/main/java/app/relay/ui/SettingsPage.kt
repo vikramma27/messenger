@@ -233,6 +233,7 @@ private fun ChatsPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     Section("Writing")
     Card {
         Toggle("Swipe messages", "To the right: answer it. To the left: send it on to somebody.", s.swipeReply, icon = R.drawable.ic_reply) { on -> set { it.copy(swipeReply = on) } }; Line()
+        Toggle("Suggest stickers", "While a short word such as \"ok\" stands in the field, stickers that say the same lie above it. The words stay on this phone.", s.stickerHints, icon = R.drawable.ic_sticker) { on -> set { it.copy(stickerHints = on) } }; Line()
         Toggle("Enter sends", "The Enter key sends the message instead of starting a new line.", s.enterSends, icon = R.drawable.ic_keyboard) { on -> set { it.copy(enterSends = on) } }
     }
     Section("Games")

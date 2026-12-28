@@ -133,6 +133,8 @@ open class Graph(val app: Application) {
     /** Records calls on this phone, if the person wants it. */
     open val tape by lazy { Tape(this) }
     open val assistant by lazy { Assistant(this) }
+    /** The two free sets of stickers; tests give them a website of their own. */
+    open val freeSets by lazy { app.relay.ui.FreeSets(app) }
     val voice by lazy { Voice(app, scope) }
     val tables by lazy { Tables(this) }
     /** Google's wake-up signal; tests put a stand-in here. */

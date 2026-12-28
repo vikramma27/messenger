@@ -470,10 +470,15 @@ fun SharePage(id: Int) {
     var busy by remember { mutableStateOf(false) }
     LaunchedEffect(x) { if (x == null) { a.say("The app was closed meanwhile. Share it again from the other app."); nav.back() } } // the other app's files are out of reach now
     if (x == null) return
+    // Stickers from another app: a file of them goes where they are looked at first; pictures may be kept as stickers instead of being sent.
+    val kinds by androidx.compose.runtime.produceState<List<Attach.Picked>>(emptyList(), x) { value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { x.files.mapNotNull { u -> runCatching { Attach.look(c, u) }.getOrNull() } } }
+    LaunchedEffect(kinds) { if (kinds.any { BringIn.isPack(it.name) }) nav.replace(Page.Bring(id)) }
     if (one) return SendPage(picked.first(), x.files, false, words, null, { one = false }) { nav.talkFrom(Page.Share(id), picked.first()) }
     val dye = Ui.c.dyes[0]
     PlaceStage("Send to", dye, Figure.Icon(R.drawable.ic_share), Modifier.imePadding(), onBack = { nav.back() }, tight = true, woven = true) {
-        Handed(goesOut(x.files, words), whoGets(picked), dye, foot = { side -> Footed(side, {
+        Handed(goesOut(x.files, words), whoGets(picked), dye, foot = { side -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (kinds.isNotEmpty() && kinds.size == x.files.size && kinds.all { it.kind == FileKind.IMAGE }) Button("Keep as ${if (kinds.size == 1) "a sticker" else "stickers"}", Modifier.fillMaxWidth(), Btn.TEXT, small = true, icon = R.drawable.ic_sticker, enabled = !busy) { nav.replace(Page.Bring(id)) }
+            Footed(side, {
             val label = if (x.files.isEmpty()) "Message" else "Add words"
             Field(words, { if (it.length > app.relay.core.Chats.MAX_TEXT) a.say("This is as long as a message can be."); words = it.take(app.relay.core.Chats.MAX_TEXT) }, if (side) "" else label, hint = if (side) label else "", single = false, lines = if (side) 1 else 4)
         }) {
@@ -502,7 +507,7 @@ fun SharePage(id: Int) {
                     }
                 }
             }
-        } }) { m -> ChatTicks(picked, 10, m) { picked = it } }
+        } } }) { m -> ChatTicks(picked, 10, m) { picked = it } }
     }
 }
 

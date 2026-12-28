@@ -362,7 +362,7 @@ private fun Inside(x: MessageItem, t: Thread, closed: Boolean = false) {
             x.files.filter { it !in looks }.forEach { f -> when {
                 f.once -> OncePiece(x, f, t, if (f === last) time else null)
                 f.kind == FileKind.VOICE || f.kind == FileKind.AUDIO -> VoicePiece(x, f, t, if (f === last) time else null)
-                f.kind == FileKind.STICKER -> Picture(f, Modifier.size(150.dp).padding(4.dp), ContentScale.Fit)
+                f.kind == FileKind.STICKER -> Picture(f, Modifier.size(150.dp).padding(4.dp).semantics { contentDescription = stickerSays(f) }, ContentScale.Fit)
                 else -> FilePiece(x, f, t, if (f === last) time else null)
             } }
             extra.link?.let { LinkPiece(it, m.mine) }

@@ -59,6 +59,8 @@ android {
         versionName = brand("version")
         resValue("string", "app_name", brand("name"))
         buildConfigField("String", "SCHEME", "\"${brand("scheme")}\"")
+        // The website: the pages of the repository that also holds the installer.
+        buildConfigField("String", "PAGES", brand("download").split('/').let { "\"https://${it[3]}.github.io/${it[4]}/\"" })
         // The one service the app speaks to. A test build may name another one: -Pserver=host:port -PserverPin=<key>.
         buildConfigField("String", "SERVER", "\"${providers.gradleProperty("server").getOrElse(brand("server"))}\"")
         buildConfigField("String", "SERVER_PIN", "\"${providers.gradleProperty("serverPin").getOrElse("")}\"")

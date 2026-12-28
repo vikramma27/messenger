@@ -87,7 +87,7 @@ private class Leaf(val fill: Int?, val line: Int?, val w: Float, val rim: Boolea
 private class Branch(val px: Float, val py: Float, val clip: Path?, val move: Map<Char, Track>, val kids: List<Node>) : Node
 
 /** One sticker, read and ready to be painted. Not for two threads at once: its paths and brushes are used again and again. */
-class Drawn private constructor(private val root: Branch, val millis: Int) {
+class Patchwork private constructor(private val root: Branch, val millis: Int) {
     private val brush = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
 
@@ -132,7 +132,7 @@ class Drawn private constructor(private val root: Branch, val millis: Int) {
         private const val WHITE = -1
 
         /** [lines]: from behind its "S" to the next one. */
-        fun read(lines: List<String>, millis: Int): Drawn {
+        fun read(lines: List<String>, millis: Int): Patchwork {
             var i = 0
             fun kids(): List<Node> {
                 val all = ArrayList<Node>()
@@ -146,7 +146,7 @@ class Drawn private constructor(private val root: Branch, val millis: Int) {
                 }
                 return all
             }
-            return Drawn(Branch(0f, 0f, null, emptyMap(), kids()), millis)
+            return Patchwork(Branch(0f, 0f, null, emptyMap(), kids()), millis)
         }
         /** RRGGBB, or RRGGBBAA. */
         private fun color(s: String): Int? = if (s == "-") null else s.toLong(16).let { v -> if (s.length == 8) ((v and 255) shl 24 or (v shr 8)).toInt() else (v or 0xFF000000).toInt() }
@@ -168,7 +168,7 @@ object Yarnfolk {
     private val one = Mutex()
     @Volatile private var known: List<Own>? = null
     private var ids: Map<String, Own> = emptyMap()
-    private val read = LruCache<String, Drawn>(40)
+    private val read = LruCache<String, Patchwork>(40)
     private val texts = LruCache<String, String>(2)
 
     suspend fun all(c: Context): List<Own> = known ?: withContext(Dispatchers.IO) { one.withLock {
@@ -178,12 +178,12 @@ object Yarnfolk {
 
     private fun open(c: Context, name: String) = c.assets.open("stickers/$name.txt").use { it.readBytes().decodeToString() }
 
-    suspend fun drawn(c: Context, o: Own): Drawn = read.get(o.id) ?: withContext(Dispatchers.Default) { one.withLock {
+    suspend fun drawn(c: Context, o: Own): Patchwork = read.get(o.id) ?: withContext(Dispatchers.Default) { one.withLock {
         read.get(o.id) ?: run {
             val t = texts.get(o.pack) ?: open(c, o.pack).also { texts.put(o.pack, it) }
             val head = "S\t${o.id}\n"; val from = if (t.startsWith(head)) head.length else t.indexOf("\n$head").also { if (it < 0) throw IOException("no sticker ${o.id}") } + head.length + 1
             val to = t.indexOf("\nS\t", from - 1).let { if (it < 0) t.length else it }
-            Drawn.read(t.substring(from, to).lines(), o.millis).also { read.put(o.id, it) }
+            Patchwork.read(t.substring(from, to).lines(), o.millis).also { read.put(o.id, it) }
         }
     } }
 
@@ -206,7 +206,7 @@ object Yarnfolk {
     }
 
     /** Paints every step, leaves out what looks like the one before, and keeps of the others only the part that has changed. */
-    internal fun moving(d: Drawn, side: Int = SENT, going: () -> Unit = {}): ByteArray {
+    internal fun moving(d: Patchwork, side: Int = SENT, going: () -> Unit = {}): ByteArray {
         val n = (d.millis / STEP).coerceIn(1, 48); val each = d.millis / n
         val frames = ArrayList<Webp.Frame>(); var was: IntArray? = null; val b = createBitmap(side, side); val c = Canvas(b); val px = IntArray(side * side)
         var part: ByteArray? = null; var px0 = 0; var py0 = 0; var long = 0

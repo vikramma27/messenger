@@ -78,6 +78,8 @@ sealed interface Page : NavKey {
     /** Every game score with one person. */
     @Serializable data class HeadToHead(val with: String) : Page
     @Serializable data class Share(val id: Int) : Page
+    /** Stickers from elsewhere; [id]: what another app gave, see [Outside]. */
+    @Serializable data class Bring(val id: Int = 0) : Page
     @Serializable data class Forward(val guids: List<String>) : Page
 }
 
