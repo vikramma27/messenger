@@ -8,7 +8,7 @@ const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const say = (p: Phone, f: unknown) => p.ws!.send(JSON.stringify(f));
 const online = async (p: Phone) => { p.eager = true; await p.connect(); await p.next("idle"); };
 /** The app comes on the screen; what the service knows of the others. */
-const comes = async (p: Phone, ...to: Phone[]): Promise<Record<string, number>> => { say(p, { t: "seen", on: true, to: to.map((x) => x.account) }); return (await p.next("last")).of; };
+const comes = async (p: Phone, ...to: Phone[]): Promise<Record<string, number>> => { say(p, { t: "seen", on: true, to: to.map((x) => x.account) }); return (await p.next("last")).raw.of; };
 const leaves = async (p: Phone) => { say(p, { t: "seen", on: false }); await pause(150); };
 const near = (at: number | undefined, t: number, slack = 1_500) => assert.ok(at !== undefined && Math.abs(at - t) < slack, `${at} is not near ${t}`);
 
