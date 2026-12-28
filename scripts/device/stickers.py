@@ -22,7 +22,7 @@ def sign(name):
     for _ in range(16):
         n = [x for x in nodes() if x[2] == name and x[3][1] > h * .8]
         if n: return touch(n[-1][3])
-        b = see('Search stickers')[3]; y = (b[1] + b[3]) / 2; drag(w * .8, y, w * .3, y, 400); time.sleep(.8)
+        b = see('Search stickers')[3]; y = (b[1] + b[3]) / 2; drag(w * .8, y, w * .25, y, 1400); time.sleep(.8) # slowly: of a quick one this phone gives the app two or three places only
     raise AssertionError(f'no sign {name} in the row')
 def choose(n=0): x = whole()[n]; touch(x[3]); return x[0]
 def sent(says, name):
@@ -75,7 +75,8 @@ def _frames(name, act):
     print(f'   {name}: {int(n.group(1)) if n else 0} frames in {t:.1f} s; own work half {at(.5):.1f}, most (90 %) {at(.9):.1f}, longest {own[-1] if own else -1:.1f} ms (a frame has 16.7)', flush=True)
     return at(.5), at(.9)
 def smooth():
-    shelf(); sign('Laughing'); time.sleep(5)
+    e2e.home(B); time.sleep(12); shelf(); # the other person's app lies on the same phone: while its shelf is open, the sign "choosing a sticker" moves here
+    sign('Laughing'); time.sleep(5)
     _frames('the full shelf at rest, two of them move', lambda: time.sleep(6))
     def run():
         for up in (True, True, True, False, True, True): pull(up); time.sleep(.5)

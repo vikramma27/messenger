@@ -27,6 +27,7 @@ import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.test.core.app.ApplicationProvider
 import app.relay.core.FileKind
 import app.relay.core.FileState
@@ -95,7 +96,7 @@ class ShelfTest {
     private fun found(word: String) { rule.write("A word or an emoji", word); rule.mainClock.advanceTimeBy(300); rule.holds("only what fits $word") { rule.onAllNodes(hasText("Draw one") or hasText("Bring in stickers")).fetchSemanticsNodes(false).isEmpty() } }
     private fun to(what: String) { rule.onNode(GRID).performScrollToNode(hasContentDescription(what) or hasText(what)); rule.waitForIdle() }
     /** Touches the sign of a pack in the row below, which is longer than the screen. */
-    private fun lot(name: String) { rule.onNode(SemanticsMatcher("the row of signs") { n -> n.config.getOrNull(SemanticsActions.ScrollToIndex) != null && n.config.getOrNull(SemanticsProperties.HorizontalScrollAxisRange) != null && n.children.any { c -> c.config.getOrNull(SemanticsProperties.Role) == Role.Tab } }).performScrollToNode(hasContentDescription(name)); rule.waitForIdle(); rule.tap(name) }
+    private fun lot(name: String) { rule.onNode(SIGNS).performScrollToNode(hasContentDescription(name)); rule.waitForIdle(); rule.tap(name) }
     /** The stickers in the messages of this phone with the other one. */
     private suspend fun Phone.stickers(with: Phone) = e.tx { latest(with.e.me.value!!.id, 50) }.flatMap { it.files }.filter { it.kind == FileKind.STICKER }
     private fun arrived(says: String) = rule.work { var f: app.relay.core.FileRow? = null; until("it arrives") { f = contact.stickers(app.phone).firstOrNull { says in it.name && it.state == FileState.READY }; f != null }; f!! }
@@ -137,6 +138,12 @@ class ShelfTest {
     @Test fun oneOfTheFreeSetIsSentAsItLies() {
         shelf(); to("Sticker: red heart"); rule.tap("Sticker: red heart"); val f = arrived("fl-red-heart")
         assertEquals("image/webp", f.mime); assertEquals(256, f.width)
+    }
+
+    @Test fun theRowOfSignsFollowsTheFinger() {
+        shelf(); val row = rule.onNode(SIGNS); fun at() = row.fetchSemanticsNode().config[SemanticsProperties.HorizontalScrollAxisRange].value()
+        assertEquals(0f, at()); repeat(8) { row.performTouchInput { swipe(centerRight.copy(x = right - 20f), centerLeft.copy(x = left + 20f), 400) }; rule.waitForIdle() }
+        assertTrue("the last sign is reached, and the row stays there: ${at()}", rule.onAllNodes(hasContentDescription("Noto Emoji")).fetchSemanticsNodes().isNotEmpty())
     }
 
     @Test fun theSearchKnowsTamilHindiAndEmoji() {
@@ -264,6 +271,7 @@ class ShelfTest {
     }
 
     companion object {
+        private val SIGNS = SemanticsMatcher("the row of signs") { n -> n.config.getOrNull(SemanticsActions.ScrollToIndex) != null && n.config.getOrNull(SemanticsProperties.HorizontalScrollAxisRange) != null && n.children.any { c -> c.config.getOrNull(SemanticsProperties.Role) == Role.Tab } }
         private val GRID = SemanticsMatcher("the grid of the shelf") { n -> n.config.getOrNull(SemanticsActions.ScrollToIndex) != null && n.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange) != null && n.children.any { c -> any(c) } }
         private fun any(n: androidx.compose.ui.semantics.SemanticsNode): Boolean = n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it.startsWith("Sticker") } || n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text in setOf("Draw one", "Noto Emoji", "Bring in stickers") } || n.children.any(::any)
         private val FIELD = SemanticsMatcher("the field for a message") { n -> n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().contains("Message") && n.config.getOrNull(SemanticsActions.SetText) != null }
