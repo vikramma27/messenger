@@ -14,7 +14,7 @@ on:
       size: { description: "For play: screen as WIDTHxHEIGHT/DENSITY", default: "720x1560/300" }
       dark: { description: "For play: at night", type: boolean, default: false }
       android: { description: "For play: which Android the phone has, as its number (26 is Android 8, the oldest this app runs on)", default: "36" }
-      blomp: { description: "Only the live check of the copy at Blomp, with the account in the secrets BLOMP_EMAIL and BLOMP_PASSWORD. It says which steps passed, and nothing about the account", type: boolean, default: false }
+      blomp: { description: "Only the live check of the copy at Blomp, with the account in the secrets BLOMP_EMAIL and BLOMP_PASSWORD. It says which steps passed, and nothing about the account. Type yes, or large: then also one file of 300 MB", default: "" }
       repro: { description: "Only build the app twice and compare (with: metadata writes the dependency checksums)", default: "" }
 permissions: { contents: read }
 concurrency: { group: "${{ github.workflow }}-${{ github.ref }}-${{ inputs.server }}-${{ inputs.quick }}-${{ inputs.check != '' }}-${{ inputs.play }}-${{ inputs.size }}-${{ inputs.dark }}-${{ inputs.android }}-${{ inputs.repro }}-${{ inputs.blomp }}", cancel-in-progress: true }
@@ -309,7 +309,7 @@ jobs:
     name: The copy at Blomp, for real
     permissions: { contents: read }
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: { persist-credentials: false }
@@ -324,7 +324,7 @@ jobs:
         run: ./gradlew :app:testDebugUnitTest --tests app.relay.LiveBlompTest && ./gradlew --stop
       - name: The live check
         working-directory: android
-        env: { BLOMP_EMAIL: "${{ secrets.BLOMP_EMAIL }}", BLOMP_PASSWORD: "${{ secrets.BLOMP_PASSWORD }}", BLOMP_SAYS: "${{ runner.temp }}/blomp-says" }
+        env: { BLOMP_EMAIL: "${{ secrets.BLOMP_EMAIL }}", BLOMP_PASSWORD: "${{ secrets.BLOMP_PASSWORD }}", BLOMP_LARGE: "${{ inputs.blomp == 'large' }}", BLOMP_SAYS: "${{ runner.temp }}/blomp-says" }
         run: python3 ../scripts/blomp_live.py
 
   weaknesses:

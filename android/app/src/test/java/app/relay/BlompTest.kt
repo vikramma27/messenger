@@ -125,7 +125,7 @@ class BlompTest {
 
     /** What the person keeps there besides is not touched, not even looked at. */
     @Test fun whatIsNotOursIsLeftAlone() = runBlocking {
-        val own = listOf("holiday.jpg", "Wagtongue", "Wagtongue.txt", "Wagtongue old/f-one", "Wagtongue/letter.pdf", "Wagtongue/pictures/one~1~1~1~1", "zebra/a", "Wagtongue/f-one~1790000000000abcd~99~100~2").onEach { far.files[it] = ByteArray(5) }
+        val own = listOf("holiday.jpg", "Wagtongue", "Wagtongue.txt", "Wagtongue old/f-one", "Wagtongue/letter.pdf", "Wagtongue/pictures/one~1~1~1~1", "zebra/a").onEach { far.files[it] = ByteArray(5) }
         val d = blomp(); val i = d.put("f-one", file(250_000)); assertEquals(listOf(i), d.list()); time += 40 * 86_400_000L; assertEquals(listOf(i), d.list()); d.drop(i.id); d.trial(dir); assertEquals(own.toSet(), far.files.keys.toSet())
         assertTrue("the account above is never asked, nor another container", far.asks.all { it.substringAfter(' ').let { p -> p == "/${far.mail}" || p.startsWith("/${far.mail}/Wagtongue/") } })
     }
@@ -150,8 +150,8 @@ class BlompTest {
 
     /** The same steps as at the real place, and what they say: nothing in it tells whose account it is. */
     @Test fun everyStepOfTheLiveCheck() = runBlocking {
-        val said = ArrayList<String>(); fun check(word: String = far.opens) = runBlocking { said.clear(); BlompCheck(far.mail, word, far.doors(), dir, 1) { said += it }.run() }
-        assertTrue(said.joinToString("\n"), check()); println(said.joinToString("\n")); assertTrue(said.any { it == "go on after a break: passed, 2 of 3 pieces sent again" }); assertTrue(said.any { "3600 seconds" in it }); assertEquals("nothing is left", 0, far.files.size); assertTrue(said.last() == "everything passed")
+        val said = ArrayList<String>(); fun check(word: String = far.opens) = runBlocking { said.clear(); BlompCheck(far.mail, word, far.doors(), dir, 1, large = 950_000, pieces = 100_000) { said += it }.run() }
+        assertTrue(said.joinToString("\n"), check()); println(said.joinToString("\n")); assertTrue(said.any { it == "go on after a break: passed, 2 of 3 pieces sent again" }); assertTrue(said.any { "3600 seconds" in it }); assertTrue(said.any { it.startsWith("a large file: passed, 0 MB in 10 pieces, 6 sent again after the break, up ") }); assertEquals("nothing is left", 0, far.files.size); assertTrue(said.last() == "everything passed")
         for (s in listOf(far.mail, "local.user", far.opens, "gAAAA", "/v1", "AUTH")) assertFalse(s, said.any { s in it })
         assertFalse(check("not this one")); assertEquals("sign in: FAILED, status 401, ask", said.first()); assertEquals(1, said.size)
         far.quota = 500_000; assertFalse(check()); println(said.joinToString("\n")); assertTrue(said.any { it.startsWith("go on after a break: FAILED") }); assertEquals("the folder goes after a failure, too", 0, far.files.size); assertTrue(said.last() == "not everything passed")

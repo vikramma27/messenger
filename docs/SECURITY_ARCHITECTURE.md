@@ -63,6 +63,10 @@ The lock of `key` is made of two parts. A code of six digits has only a million 
 
 What Google learns: that this account uses the app, how much lies there and when it changes. What the app put there is deleted when the copy is switched off with "Delete it from my Drive" or the account is deleted; the permission is handed back.
 
+**The copy at Blomp** (or another cloud) is made of the same files in the same locks. The way in is the e-mail address and the password of the account there: the password is asked for by the app, kept on the phone sealed with a key of the Android Keystore, and goes only to `authenticate.blomp.com`. What comes back is a token for some time; it stays in memory. Blomp names the address of its files itself, so the app does not simply believe it: only https counts, the address has to answer as Swift before the token goes there, and otherwise Blomp's known address is used or nothing. The app follows no redirect. In the container of the account it asks only for what begins with its own folder. A password that is refused is not tried again and again, or the account would be locked.
+
+**The chats at two places.** With the copy at Blomp the card `key` and the last two `chats-` can lie in the person's Google Drive as well. Both cards are the same, so the ten tries at the service count for both together. Two places can each see the size and the times of the chats; neither can read them.
+
 ## Deleting
 
 Deleting destroys the key of a file and the row of a message (SQLite `secure_delete`). Flash storage may keep old blocks for a while, but without the key they are noise. A deleted message is also removed on the other phones; somebody may have made a photo of the screen before.

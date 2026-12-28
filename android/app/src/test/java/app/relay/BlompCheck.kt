@@ -6,6 +6,7 @@ import app.relay.core.json
 import app.relay.work.Blomp
 import app.relay.work.PieceShelf
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -18,10 +19,11 @@ import java.io.IOException
 import java.security.SecureRandom
 
 /**
+ * [large]: also one file of so many bytes, in pieces of [pieces], as large as the app makes them.
  * Everything the app does at Blomp, once, in a folder of its own with a random name that is gone at the end. [say] hears one line for each
  * step, made of fixed words, numbers and the name of a computer: never the address or the password, never what was asked or answered.
  */
-class BlompCheck(private val mail: String, private val word: String, private val doors: Blomp.Doors, private val dir: File, private val nap: Long = 1_000, private val say: (String) -> Unit) {
+class BlompCheck(private val mail: String, private val word: String, private val doors: Blomp.Doors, private val dir: File, private val nap: Long = 1_000, private val large: Long = 0, private val pieces: Long = PieceShelf.PIECE, private val say: (String) -> Unit) {
     private val folder = "Wagtongue check " + ByteArray(8).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
     // What the last answers were, without a word of what stood in them.
     @Volatile private var last = 0; @Volatile private var puts = 0; @Volatile private var made = false; @Volatile private var part = false; @Volatile private var way = "none"
@@ -46,7 +48,7 @@ class BlompCheck(private val mail: String, private val word: String, private val
             ((e["publicURL"] ?: e["url"]) as? JsonPrimitive)?.contentOrNull?.toHttpUrlOrNull()?.let { named += "${it.scheme} ${it.host} port ${it.port}" }
     }
 
-    private fun blomp(seen: String = "seen", clock: () -> Long = System::currentTimeMillis) = Blomp(File(dir, seen), mail, word, folder, doors, http, nap, piece = 1L shl 20, clock = clock)
+    private fun blomp(seen: String = "seen", piece: Long = 1L shl 20, clock: () -> Long = System::currentTimeMillis) = Blomp(File(dir, seen), mail, word, folder, doors, http, nap, piece = piece, clock = clock)
     private fun file(name: String, n: Int) = File(dir, name).apply { writeBytes(ByteArray(n).also { SecureRandom().nextBytes(it) }) }
 
     private var good = true
@@ -83,20 +85,40 @@ class BlompCheck(private val mail: String, private val word: String, private val
                 delay(nap * 5); puts = 0; val again = blomp().put("f-three", g); sure(again.print == Attic.print(g), "other bytes")
                 val sent = puts; val to = File(dir, "back"); b.get(again, to); sure(to.readBytes().contentEquals(g.readBytes()), "other bytes"); "$sent of 3 pieces sent again"
             }
-            step("room") { val r = b.room(); "used ${if (r == null) "not told" else "told"}, limit of the container ${if (r?.all == null) "not told" else "told"}" }
+            step("room") { val r = b.room(); "used ${if (r == null) "not told" else "told"}, limit of the container ${r?.all?.let { "told: ${it / 1_000_000_000} GB counted in thousands, ${it shr 30} GB counted in 1024s" } ?: "not told"}" }
             step("room of the account above") {
                 val r = http.newCall(Request.Builder().url(above!!).header("X-Auth-Token", key).head().build()).execute(); r.use {
                     fun told(h: String) = if (it.header(h) == null) "not told" else "told"
                     "status ${it.code}, used ${told("X-Account-Bytes-Used")}, limit ${told("X-Account-Meta-Quota-Bytes")}, ${it.header("X-Account-Container-Count")?.toLongOrNull()?.let { n -> if (n > 1) "more than one container" else "one container" } ?: "containers not told"}"
                 }
             }
+            if (large > 0) step("a large file") { withTimeout(LONGEST) { large() } }
         } finally { step("delete the folder") { clear() } }
         say(if (good) "everything passed" else "not everything passed"); return good
     }
 
+    /** Up, broken off in the middle, up again from there, down as a whole and down from the middle. */
+    private suspend fun large(): String {
+        val f = File(dir, "large"); val to = File(dir, "large back"); val b = ByteArray(1 shl 16); val dice = java.util.Random(SecureRandom().nextLong())
+        try {
+            f.outputStream().buffered().use { o -> var left = large; while (left > 0) { dice.nextBytes(b); val n = minOf(left, b.size.toLong()).toInt(); o.write(b, 0, n); left -= n } }
+            val print = Attic.print(f); val all = (large + pieces - 1) / pieces
+            val broke = runCatching { blomp("large", pieces).put("f-large", f) { if (it > large / 2) throw IOException("cut on purpose") } }.exceptionOrNull()
+            if (broke !is IOException || broke is ShelfTrouble) throw broke ?: Wrong("the break did not come")
+            delay(nap * 5); puts = 0; var at = System.nanoTime()
+            val i = blomp("large", pieces).put("f-large", f)
+            val sent = puts; val up = speed(large - (all - sent) * pieces, at); sure(i.print == print, "other bytes there"); sure(sent < all, "all of it went up again")
+            at = System.nanoTime(); blomp("large elsewhere", pieces).get(i, to); val down = speed(large, at); sure(to.length() == large && Attic.print(to) == print, "other bytes came back")
+            java.io.RandomAccessFile(to, "rw").use { it.setLength(large / 3 * 2) }; part = false; blomp("large elsewhere", pieces).get(i, to); sure(part, "not from the middle"); sure(to.length() == large && Attic.print(to) == print, "other bytes from the middle")
+            return "${large / 1_000_000} MB in $all pieces, $sent sent again after the break, up $up MB per second, down $down MB per second"
+        } finally { f.delete(); to.delete() }
+    }
+    private fun speed(bytes: Long, since: Long) = "%.1f".format(java.util.Locale.ROOT, bytes / 1e6 / ((System.nanoTime() - since) / 1e9).coerceAtLeast(0.001))
+    private companion object { const val LONGEST = 8 * 60_000L }
+
     /** What is whole and what broke off: for a clock forty days ahead that is old enough to go. Twice in a row nothing: then nothing is left. */
     private suspend fun clear(): String {
-        val b = blomp("last") { System.currentTimeMillis() + 40 * 86_400_000L }
+        val b = blomp("last", clock = { System.currentTimeMillis() + 40 * 86_400_000L })
         var clean = 0; var tries = 0
         while (clean < 3) {
             if (++tries > 30) throw Wrong("something is left")
