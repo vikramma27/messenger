@@ -634,9 +634,10 @@ private fun Loading(f: FileRow, waiting: Boolean, color: Color = Color.White) {
 @Composable
 private fun Pictures(x: MessageItem, all: List<FileRow>, t: Thread, bare: Boolean) {
     val shown = all.take(4)
-    val media = LocalActs.current.engine.media
-    @Composable fun one(f: FileRow, i: Int, modifier: Modifier, making: Boolean = media.making(f)) = Box(modifier.growsFrom(f.id).cut(Shape.m).clickable(onClickLabel = if (f.state == FileState.READY) "Open" else "Load") { if (!making) t.onFile(x, f) }.semantics { contentDescription = if (f.kind == FileKind.VIDEO) "Video" else "Photo" }, Alignment.Center) {
-        Picture(f, Modifier.fillMaxSize())
+    val media = LocalActs.current.engine.media; val nav = LocalNav.current
+    val walk = remember(x.message.extra) { if (all.size == 1) walkOf(x.message) else null }
+    @Composable fun one(f: FileRow, i: Int, modifier: Modifier, making: Boolean = media.making(f)) = Box(modifier.growsFrom(f.id).cut(Shape.m).clickable(onClickLabel = if (f.state == FileState.READY) "Open" else "Load") { if (walk != null && f.state == FileState.READY) nav.go(Page.WalkSeen(x.message.chat, x.message.guid)) else if (!making) t.onFile(x, f) }.semantics { contentDescription = if (f.kind == FileKind.VIDEO) "Video" else walk?.let(::heardOf) ?: "Photo" }, Alignment.Center) {
+        Picture(f, Modifier.fillMaxSize().wovenIn(x.message.guid, walk, f.state == FileState.READY))
         val busy = x.message.mine && x.message.state == SendState.WAITING
         if (f.state != FileState.READY || busy) Box(Modifier.size(56.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.5f)), Alignment.Center) { Loading(f, busy) }
         if (busy) Stop(x.message.guid) // a cross over the share: takes it back while it has not left this phone

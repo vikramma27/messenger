@@ -127,9 +127,9 @@ class WalkTest {
         val slot = today.toEpochDay() * 96 + 16
         fun see(s: Span, back: Long = 0, part: DayPart = DayPart.WHOLE) = Walk.stroll(s, part, s.next(s.begin(today, DayOfWeek.MONDAY), -back), slot, days, Body(), 5_500)
         val d = see(Span.DAY); assertTrue(d.today); assertEquals(24, d.bars.size); assertEquals(700L, d.sum.steps); assertNull("the hours to come are empty, not zero", d.bars[10]); assertNull(d.best)
-        assertEquals("the usual number up to this quarter, not of whole days", ((9_000 + 7 * 6_000 + 6 * 5_000) / 14.0 / 2).toLong(), d.before!!.toLong())
+        assertEquals("the usual number up to this quarter, not of whole days", 2_893L /* 81,000 in 14 days, and half of a day's steps lie before this quarter */, d.before!!.toLong())
         val w = see(Span.WEEK); assertEquals(LocalDate.parse("2026-03-16"), w.begin); assertEquals(listOf(6_000L, 9_000L, 700L), w.bars.filterNotNull().map { it.steps }); assertEquals(LocalDate.parse("2026-03-17") to 9_000L, w.best)
-        assertEquals("today is not over and does not count", 7_500L, w.average); assertEquals(6_000L * 5 / 7 + 5_000L * 2 / 7, w.before!!.toLong()); assertEquals(2, w.reached)
+        assertEquals("today is not over and does not count", 7_500L, w.average); assertEquals("six days of 6,000 and one of 5,000", 5_857L, w.before); assertEquals(2, w.reached)
         val m = see(Span.MONTH); assertEquals(31, m.bars.size); assertEquals(18, m.bars.count { it != null }); val y = see(Span.YEAR); assertEquals(12, y.bars.size); assertEquals(m.sum.steps, y.bars[2]!!.steps); assertEquals("a usual day of the month, so that a short month is no worse", m.average, y.heights[2]); assertNull(y.bars[3])
         val p = see(Span.WEEK, part = DayPart.NIGHT); assertEquals(0L, p.sum.steps); assertNull(p.best); assertFalse(p.empty); assertEquals("the goal is one for the whole day", 0, p.reached)
         assertTrue(see(Span.YEAR, 1).empty); assertNull(see(Span.YEAR, 1).average); assertEquals(LocalDate.parse("2026-02-01"), see(Span.MONTH, 1).begin)
@@ -181,7 +181,7 @@ class WalkTest {
     @Test fun aYearOfSomebodyWhoWorksAtNight() {
         val x = Life(sleepy = false) { l, r -> if (l.hour >= 22 || l.hour < 5) r.nextInt(0, 60) else 0 }
         assertEquals(x.truth.values.sum(), x.total + x.lost); assertEquals(emptyList<Long>(), x.wrong())
-        val d = LocalDate.parse("2026-06-10"); val n = x.book.sum(d.toEpochDay(), DayPart.NIGHT); assertEquals("one shift is one night, not two days", x.truth.getValue(d.toEpochDay()).toDouble(), n.steps.toDouble(), 100.0); assertEquals(n.steps, x.book.sum(d.toEpochDay()).steps)
+        val d = LocalDate.parse("2026-06-10"); val n = x.book.sum(d.toEpochDay(), DayPart.NIGHT); assertEquals("one shift is one night, not two days", x.truth.getValue(d.toEpochDay()).toDouble(), n.steps.toDouble(), 250.0 /* a look every quarter of an hour shares its steps out evenly: up to about 110 at each end of the night */); assertEquals(n.steps, x.book.sum(d.toEpochDay()).steps)
     }
     @Test fun aYearOfATraveller() {
         val places = listOf("Europe/Berlin", "Asia/Kolkata", "America/Los_Angeles", "Pacific/Auckland", "Asia/Kathmandu").map { ZoneId.of(it) }

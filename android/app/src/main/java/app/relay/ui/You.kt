@@ -99,6 +99,7 @@ fun YouPage() {
             Spacer(Modifier.height(10.dp))
             Pair2({ Kept("Lists", Bare.TICKS, own, kept.lists, it) { nav.go(Page.Lists) } }, { Kept("Starred messages", Bare.STAR, own, kept.stars, it) { nav.go(Page.Starred) } }, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp).tied(at = 40.dp))
             Pair2({ Kept("Reminders", Bare.BELL, own, kept.bells, it) { nav.go(Page.Reminders) } }, { Kept("Scheduled messages", Bare.CLOCK, own, kept.later, it) { nav.go(Page.Waiting(null)) } }, Modifier.padding(horizontal = 16.dp).tied(at = 40.dp))
+            WalkCardRow()
             Section("This phone and the app")
             Card {
                 Item("Devices", null, R.drawable.ic_devices) { nav.go(Page.Devices) }; Line()

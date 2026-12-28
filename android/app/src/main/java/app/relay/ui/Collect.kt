@@ -479,17 +479,17 @@ fun SharePage(id: Int) {
         }) {
             Button(if (picked.size > 1) "Send to ${picked.size} chats" else "Send", Modifier.fillMaxWidth(), enabled = picked.isNotEmpty() && (x.files.isNotEmpty() || words.isNotBlank()), busy = busy, tight = side) {
                 if (busy) return@Button // a second touch before the button has changed
-                if (x.files.isNotEmpty() && picked.size == 1) one = true // with a last look, as from inside the app
+                if (x.files.isNotEmpty() && picked.size == 1 && x.walk == null) one = true // with a last look, as from inside the app
                 else {
                     busy = true; val here = Page.Share(id); val text = words.trim(); val to = picked
                     fun front() = nav.stack.lastOrNull() == here // something else may have been shared meanwhile: its page stays
-                    fun again(why: String, chats: Set<String>) = a.say(why, "Open it again") { nav.go(Page.Share(Outside.keep(text, x.files, chats.singleOrNull()))) }
+                    fun again(why: String, chats: Set<String>) = a.say(why, "Open it again") { nav.go(Page.Share(Outside.keep(text, x.files, chats.singleOrNull(), x.walk))) }
                     a.run {
                         try {
                             val files = x.files.map { Attach.file(c, engine, Attach.look(c, it)) }
                             // One chat that takes nothing any more must not stop the others, and those that have it are not asked again.
                             val sent = ArrayList<String>(); var why: Exception? = null
-                            for (chat in to) try { chats.send(chat, text, if (sent.isEmpty()) files else files.map { engine.media.copy(it) }); sent += chat }
+                            for (chat in to) try { chats.send(chat, text, if (sent.isEmpty()) files else files.map { engine.media.copy(it) }, walk = x.walk); sent += chat }
                                 catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (x: Exception) { why = x }
                             val left = to - sent.toSet()
                             why?.let { if (sent.isEmpty()) { if (front()) throw it; return@run again("What you shared was not sent. ${explain(it)}", to) } }

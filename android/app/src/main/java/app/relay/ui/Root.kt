@@ -211,6 +211,7 @@ private fun Pages(host: MainActivity, door: Door?, opens: Boolean) {
         }
         host.door.compareAndSet(door, null) // only this one: another may stand at the door already
     }
+    OffersWalk(nav, door)
     // Everything of a hidden chat closes when the app goes, whatever page lies on top; not for the camera or a picker opened from there.
     val secret by remember { acts.dao.hiddenChatsFlow() }.collectAsStateWithLifecycle(emptyList(), minActiveState = androidx.lifecycle.Lifecycle.State.CREATED)
     if (stack.any { (it as? Page)?.ofChat in secret }) Private() // and nobody takes a picture of it, nor of what was opened from there
@@ -305,6 +306,10 @@ private fun pages(home: @Composable () -> Unit): (NavKey) -> androidx.navigation
             entry<Page.You> { YouPage() }
             entry<Page.Settings> { SettingsPage(it.section) }
             entry<Page.Sounds> { SoundsPage(it.kind) }
+            entry<Page.Walk> { WalkPage() }
+            entry<Page.WalkMake> { WalkMakePage(it) }
+            entry<Page.WalkSeen> { WalkSeenPage(it.chat, it.guid) }
+            entry<Page.WalkOffer> { WalkOfferPage() }
             entry<Page.Devices> { DevicesPage() }
             entry<Page.Backup> { BackupPage() }
             entry<Page.Vault> { VaultPage() }
@@ -337,10 +342,10 @@ private fun LockedOut(host: MainActivity) {
 /** What another app handed over, until the person has chosen a chat. */
 object Outside {
     /** [chat]: picked in Android's share sheet. */
-    class Parcel(val text: String, val files: List<android.net.Uri>, val chat: String? = null)
+    class Parcel(val text: String, val files: List<android.net.Uri>, val chat: String? = null, /** A card of the person's own walk: the chosen numbers beside its picture. */ val walk: app.relay.core.WalkCard? = null)
     private val all = HashMap<Int, Parcel>()
     /** The number is by chance: one that counts from 1 in every process would find the chats chosen for something shared before. */
-    fun keep(text: String, files: List<android.net.Uri>, chat: String? = null): Int = kotlin.random.Random.nextInt(1, Int.MAX_VALUE).also { all[it] = Parcel(text, files, chat) }
+    fun keep(text: String, files: List<android.net.Uri>, chat: String? = null, walk: app.relay.core.WalkCard? = null): Int = kotlin.random.Random.nextInt(1, Int.MAX_VALUE).also { all[it] = Parcel(text, files, chat, walk) }
     operator fun get(id: Int) = all[id]
 }
 

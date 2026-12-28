@@ -274,6 +274,8 @@ class Walks internal constructor(private val e: Engine) {
     }
     private fun Tx.mark(look: StepLook?) = if (look == null) dropKv(MARK) else put(Kv(MARK, json.encodeToString(StepLook.serializer(), look).encodeToByteArray()))
 
+    /** The first day anything is known of. */
+    val first: Flow<Long?> = e.dao.walkFirstFlow().distinctUntilChanged()
     fun days(all: LongRange): Flow<Map<Long, Quarters>> = e.dao.walkFlow(all.first, all.last).map { l -> l.associate { it.day to Quarters.of(it.quarters) } }
 
     internal companion object { const val PLAN = "walk"; const val MARK = "walk/mark" }

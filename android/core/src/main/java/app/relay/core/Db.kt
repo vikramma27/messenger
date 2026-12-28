@@ -553,6 +553,7 @@ interface Dao {
     @Upsert fun put(x: WalkDay)
     @Query("SELECT * FROM WalkDay WHERE day=:day") fun walkDay(day: Long): WalkDay?
     @Query("SELECT * FROM WalkDay WHERE day BETWEEN :from AND :to ORDER BY day") fun walkFlow(from: Long, to: Long): Flow<List<WalkDay>>
+    @Query("SELECT MIN(day) FROM WalkDay") fun walkFirstFlow(): Flow<Long?>
     @Query("DELETE FROM WalkDay") fun dropWalk()
 
     @Upsert fun put(x: Recording)
