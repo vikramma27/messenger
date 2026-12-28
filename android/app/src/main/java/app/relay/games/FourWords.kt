@@ -643,7 +643,8 @@ internal class FourGeo(size: Size, d: Density, tries: Int, under: Int = 1, val l
             fun next(n: Int) = if (each < 20.dp.toPx()) 0f else minOf((w - rail - aside - 2 * g) / wide, h / high(n), most) * 0.98f
             fun best(n: Int) = maxOf(above(n), next(n))
             val enough = minOf((if (turns) 20.dp else if (low) 24.dp else 28.dp).toPx(), best(fewest)) * 0.97f
-            rows = (all downTo fewest).first { it == fewest || best(it) >= enough }
+            // In turns there are more rows: they all stay in sight with squares that are a little smaller, before the loom begins to roll.
+            rows = if (turns && best(all) >= 16.dp.toPx()) all else (all downTo fewest).first { it == fewest || best(it) >= enough }
             beside = next(rows) > above(rows)
             r = maxOf(best(rows), 8.dp.toPx())
             gap = r * 0.1f

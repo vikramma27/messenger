@@ -206,9 +206,9 @@ class FourTurnsTest {
     @Test fun bothSidesOfATurn() = looks("phone", listOf(2, 4, 6))
     @Config(qualifiers = "w320dp-h640dp-xhdpi") @Test fun onASmallPhone() = looks("small", listOf(2, 4, 6))
     @Config(qualifiers = "w360dp-h740dp-xhdpi", fontScale = 2f) @Test fun withTheLargestText() = looks("large-text", listOf(2, 6))
-    @Config(qualifiers = "w800dp-h360dp-land-xhdpi") @Test fun lyingDown() = looks("land", listOf(2, 4, 6), 16.4f)
+    @Config(qualifiers = "w800dp-h360dp-land-xhdpi") @Test fun lyingDown() = looks("land", listOf(2, 4, 6), 16f)
     /** The same under the bars of a real phone, which take a quarter of the height. */
-    @Config(qualifiers = "w780dp-h360dp-land-xhdpi") @Test fun lyingDownUnderTheBarsOfARealPhone() { bars = 64 to 24; looks("land-real", listOf(6), 16.4f) }
+    @Config(qualifiers = "w780dp-h360dp-land-xhdpi") @Test fun lyingDownUnderTheBarsOfARealPhone() { bars = 64 to 24; looks("land-real", listOf(6), 16f) }
     @Config(qualifiers = "w900dp-h1200dp-xhdpi") @Test fun onATablet() = looks("tablet", listOf(2, 6))
 
     // ---- the turn goes over, and a square is sewn on or taken off
