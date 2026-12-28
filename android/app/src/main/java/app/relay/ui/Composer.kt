@@ -31,6 +31,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -45,6 +46,7 @@ import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -74,7 +76,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
@@ -407,7 +408,7 @@ private fun linkCard(text: String, on: Boolean, closed: Set<String>): Pair<LinkC
 // ---- the round button: send, or talk
 
 private val LOCK_AT = 67.dp // how far up the finger slides to record hands free
-private val CANCEL_AT = 96.dp // how far to the left to throw the recording away
+private val CANCEL_AT = 80.dp // how far to the left the recording is thrown away at once; from half of it on, letting go does it, and the line says so
 
 @Composable
 private fun MainButton(writes: Boolean, edits: Boolean, rec: Recording, onLater: (() -> Unit)?, onSend: () -> Unit) {
@@ -431,7 +432,7 @@ private fun MainButton(writes: Boolean, edits: Boolean, rec: Recording, onLater:
     val new = remember { androidx.compose.animation.core.Animatable(1f) }
     val yarn = Ui.dye.solid
     Box(Modifier.size(52.dp).onPlaced { stage?.button = it }.then(if (writes) Modifier.clip(Shape.full).combinedClickable(onClickLabel = if (edits) "Save" else "Send", onLongClickLabel = if (onLater != null) "Send later" else null, onLongClick = onLater?.let { { tap.play(Tap.LONG); it() } }, onClick = { onSend(); if (!still && !edits) scope.launch { new.snapTo(0f); delay(120); new.animateTo(1f, Motion.tie()) } }).then(if (onLater == null) Modifier else Modifier.draggable(androidx.compose.foundation.gestures.rememberDraggableState { d -> val was = pull.value; val next = (was + d).coerceIn(0f, far * 1.2f); if (was < far && next >= far) tap.play(Tap.THRESHOLD); scope.launch { pull.snapTo(next) } }, androidx.compose.foundation.gestures.Orientation.Vertical, onDragStopped = { if (pull.value >= far) onLater(); pull.animateTo(0f, Motion.tie()) }))
-        else Modifier.recordOnHold(rec, androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl)).semantics {
+        else Modifier.recordOnHold(rec, androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl) { tap.play(Tap.THRESHOLD) }).semantics {
         if (writes) contentDescription = if (edits) "Save" else "Send"
         else { contentDescription = "Record a voice message"; onClick("Record hands free") { rec.start(lock = true); true } }
     }, Alignment.Center) {
@@ -551,6 +552,9 @@ class Recording(private val chat: String, private val acts: Acts, private val c:
         clear()
     }
 
+    /** Slid away while held: it is felt and said that nothing was sent. */
+    fun throwAway() { if (step != Step.HOLDING) return; cancel(); tap.play(Tap.THRESHOLD); acts.say("Not sent. The recording is deleted.") }
+
     /** The chat was emptied or deleted: its voice draft is gone. */
     internal fun gone() { if (step == Step.DRAFT && saving?.isActive != true) { draft?.let { acts.graph.voice.stop(it.file) }; clear() } }
 
@@ -661,41 +665,73 @@ private fun rememberRecording(chat: String, onDone: suspend (FileRow) -> Unit): 
     return r
 }
 
-/** Hold to talk, let go to send; slide up for hands free, left to throw away. A short tap records hands free at once. */
-private fun Modifier.recordOnHold(r: Recording, rtl: Boolean) = pointerInput(r, rtl) {
+/**
+ * Hold to talk, let go to send; slide up for hands free, left to throw away. A short tap records hands free at once.
+ * What the line says is what happens: from half the way to the left on it says "Let go to cancel", and then nothing is sent.
+ * A finger that Android takes away (its own Back begins at the same edge) never sends: what was said waits as a draft.
+ */
+private fun Modifier.recordOnHold(r: Recording, rtl: Boolean, onEdge: () -> Unit) = systemGestureExclusion().pointerInput(r, rtl) {
     val cancelAt = CANCEL_AT.toPx()
     val lockAt = LOCK_AT.toPx()
     awaitEachGesture {
         val down = awaitFirstDown()
         if (r.step != Recording.Step.IDLE || !r.start()) return@awaitEachGesture
         var moved = Offset.Zero
-        var up = down.uptimeMillis
-        while (true) {
+        var up = 0L
+        while (up == 0L) {
             val e = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-            if (e.changedToUp()) { up = e.uptimeMillis; break }
+            if (!e.pressed && !e.changedToUp()) break // taken away
+            val was = r.slide
             moved += e.positionChange().let { if (rtl) Offset(-it.x, it.y) else it } // toward the start of the line, also right to left
             e.consume()
+            if (r.step != Recording.Step.HOLDING) return@awaitEachGesture // a call came, or the page was left
             r.slide = moved
-            if (moved.x < -cancelAt) { r.cancel(); return@awaitEachGesture }
-            if (moved.y < -lockAt) { r.lock(); return@awaitEachGesture }
+            // A thumb moves in a bow: what counts is where it goes most.
+            if (moved.x < -cancelAt && -moved.x >= -moved.y) { r.throwAway(); return@awaitEachGesture }
+            if (moved.y < -lockAt && -moved.y > -moved.x) { r.lock(); return@awaitEachGesture }
+            if (goes(was, cancelAt) != goes(moved, cancelAt)) onEdge()
+            if (!e.pressed) up = e.uptimeMillis
         }
         if (r.step != Recording.Step.HOLDING) return@awaitEachGesture
         r.slide = Offset.Zero
-        if (up - down.uptimeMillis < Recording.TAP && moved.getDistance() < viewConfiguration.touchSlop) r.lock() else r.finish()
+        when {
+            up == 0L -> r.listen()
+            goes(moved, cancelAt) -> r.throwAway()
+            up - down.uptimeMillis < Recording.TAP && moved.getDistance() < viewConfiguration.touchSlop -> r.lock()
+            else -> r.finish()
+        }
     }
 }
 
-/** While held: how long, what the microphone hears, and the way to throw it away. */
+/** Whether letting go here throws the recording away. */
+private fun goes(slide: Offset, cancelAt: Float) = slide.x < -cancelAt / 2 && -slide.x >= -slide.y
+
+/** While held: how long, what the microphone hears, and the way to throw it away. Each has its own place, at any size of the letters. */
 @Composable
-private fun RecordingHint(r: Recording, modifier: Modifier) = Row(modifier.heightIn(min = 52.dp).padding(horizontal = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+private fun RecordingHint(r: Recording, modifier: Modifier) = BoxWithConstraints(modifier.heightIn(min = 52.dp).padding(horizontal = 8.dp), Alignment.CenterStart) {
     val c = Ui.c
-    val far = with(androidx.compose.ui.platform.LocalDensity.current) { CANCEL_AT.toPx() }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val far = with(density) { CANCEL_AT.toPx() }
     val off = (-r.slide.x / far).coerceIn(0f, 1f)
-    if (off > 0.5f) Box(Modifier.size(26.dp), Alignment.Center) { Glyph(R.drawable.ic_delete, size = 20.dp, tint = c.danger) }
-    Spinning(r.loud, r.count, r.level, r.millis, false, off, c.ink, c.surface, c.danger, Modifier.width(if (off > 0.5f) 70.dp else 106.dp).height(30.dp))
-    Text(length(r.millis), color = c.text, style = Type.meta.copy(fontSize = Type.bodySmall.fontSize))
-    Say("‹ Slide to cancel", Type.bodySmall, Modifier.weight(1f).offset { IntOffset(r.slide.x.coerceIn(-far, 0f).roundToInt(), 0) }.alpha(1f - 0.5f * off), if (off > 0.5f) c.danger else c.text2, 1)
+    val going = goes(r.slide, far)
+    val time = Type.meta.copy(fontSize = Type.bodySmall.fontSize)
+    val measure = androidx.compose.ui.text.rememberTextMeasurer()
+    // The yarn takes what the time and the words leave free; where that is too little, it stays away.
+    val words = remember(density, maxWidth) { with(density) { (measure.measure("00:00", time).size.width + maxOf(measure.measure(TO_CANCEL, Type.bodySmall).size.width, measure.measure(LET_GO, Type.bodySmall).size.width)).toDp() } + 26.dp }
+    val yarn = (maxWidth - words).coerceAtMost(106.dp)
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+        if (going) Box(Modifier.size(26.dp), Alignment.Center) { Glyph(R.drawable.ic_delete, size = 20.dp, tint = c.danger) }
+        val rest = if (going) yarn - 36.dp else yarn
+        if (rest >= 30.dp) Spinning(r.loud, r.count, r.level, r.millis, false, off, c.ink, c.surface, c.danger, Modifier.width(rest).height(30.dp))
+        else if (rest > 10.dp) Box(Modifier.width(rest - 10.dp)) // the time does not jump
+        Text(length(r.millis), Modifier.semantics { testTag = "recorded" }, color = c.text, style = time, maxLines = 1, softWrap = false)
+        // It leans the way of the finger, but never leaves its own place.
+        Say(if (going) LET_GO else TO_CANCEL, Type.bodySmall, Modifier.weight(1f).offset { IntOffset((-8.dp.toPx() * off).roundToInt(), 0) }.semantics { testTag = "cancel" }, if (going) c.danger else c.text2, 2)
+    }
 }
+
+private const val TO_CANCEL = "‹ Slide to cancel"
+private const val LET_GO = "Let go to cancel"
 
 /** Hands free: throw away, pause, stop to listen first, or send. */
 @Composable

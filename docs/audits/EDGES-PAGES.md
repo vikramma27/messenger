@@ -22,6 +22,10 @@ Read by a fresh reader on 25 December 2026, then each case brought about on purp
 | Headphones pulled out, the phone held to the ear | pause; the ear takes over | `VoicePlayTest.pulledHeadphonesPauseAndTheEarTakesOver` |
 | Deleted while it plays | it stops | `ChatVoiceEdgesTest.aVoiceMessageDeletedWhileItPlaysStops` |
 | Back, another app, a call or a refusal while recording | asked or kept | `VoiceRecordTest.backWhileRecordingAsksAndKeeps`; `VoiceRecordTest.leavingTheAppKeepsTheRecording`; `VoiceRecordTest.aVoiceMessageThatCannotGoWaitsAsADraft` |
+| Held, slid to the left, let go before the end of the way | it was sent; from half the way on the line says "Let go to cancel", and nothing is sent | `VoiceRecordTest.lettingGoAfterSlidingLeftSendsNothing`; `VoiceRecordTest.slidingAllTheWayCancelsUnderTheFinger`; `VoiceRecordTest.whoSlidesBackStillSends` |
+| The thumb moves in a bow, to the left and up | it locked and recorded on; what counts is where it goes most | `VoiceRecordTest.aBowToTheLeftCancelsAndDoesNotLock`; `VoiceRecordTest.aBowUpwardLocks` |
+| Android takes the finger away, as for its own Back from the same edge | the recording ran on and the next touch sent it; it waits as a draft, and the key keeps its edge for itself | `VoiceRecordTest.aFingerTakenAwayNeverSends` |
+| "Slide to cancel" and the running time, small phone, large letters | the words ran over the time | `VoiceRecordTest.theWordsNeverLieOverTheTime`; `VoiceRecordTest.theWordsNeverLieOverTheTimeOnASmallPhone`; `VoiceRecordTest.theWordsNeverLieOverTheTimeInLargeText` |
 | Loudspeaker, ear and calls with the real sound of a phone | only there | PHONE: a virtual phone has no ear piece and no second sound that takes the loudspeaker away |
 
 ## Notes, lists and reminders

@@ -132,6 +132,89 @@ class VoiceRecordTest {
     @Config(qualifiers = "w360dp-h800dp-xhdpi", fontScale = 2f)
     @Test fun theWordLockIsReadInLargeText() = theWordIsClearOfTheKnot("record-6-held-large")
 
+    private val key = hasContentDescription("Record a voice message")
+    private fun held() { rule.onNode(key).performTouchInput { down(center); advanceEventTime(400) }; rule.see("Slide to cancel") }
+    private fun goes(x: Int, y: Int = 0) = rule.onNode(key).performTouchInput { val d = density; repeat(8) { moveBy(androidx.compose.ui.geometry.Offset(x * d / 8, y * d / 8)) } }
+    private fun nothingWent() {
+        rule.see("Record a voice message")
+        Thread.sleep(800); rule.waitForIdle()
+        assertTrue("nothing went", rule.work { e.dao.latest(other.id, 20) }.none { it.files.isNotEmpty() })
+    }
+    private fun noDraft() = assertEquals("and nothing waits", emptySet<String>(), voice.drafts.chats.value)
+
+    /** From half the way on the line says that letting go cancels, and then it must. It was sent. */
+    @Test fun lettingGoAfterSlidingLeftSendsNothing() {
+        open(); held(); goes(-50)
+        rule.see("Let go to cancel")
+        rule.shot("record-7-let-go")
+        rule.onNode(key).performTouchInput { up() }
+        rule.see("Not sent. The recording is deleted.")
+        nothingWent(); noDraft()
+    }
+
+    @Test fun slidingAllTheWayCancelsUnderTheFinger() {
+        open(); held(); goes(-90)
+        rule.see("Not sent. The recording is deleted.")
+        rule.onNode(key).performTouchInput { up() }
+        nothingWent(); noDraft()
+    }
+
+    /** A thumb moves in a bow: far to the left and also far up is still to the left. It was recorded on, hands free. */
+    @Test fun aBowToTheLeftCancelsAndDoesNotLock() {
+        open(); held(); goes(-78, -70)
+        rule.gone("Delete the recording")
+        rule.onNode(key).performTouchInput { up() }
+        nothingWent(); noDraft()
+    }
+
+    @Test fun aBowUpwardLocks() {
+        open(); held(); goes(-40, -80)
+        rule.see("Delete the recording")
+        rule.onNode(key).performTouchInput { up() }
+        rule.see("Stop and listen")
+    }
+
+    /** Thought better of it: back to the button, and it is sent as always. */
+    @Test fun whoSlidesBackStillSends() {
+        open(); held(); goes(-60); rule.see("Let go to cancel"); goes(60); rule.see("Slide to cancel")
+        rule.onNode(key).performTouchInput { up() }
+        rule.work { until("the voice message arrives") { other.e.dao.latest(me, 20).any { m -> m.files.any { it.kind == FileKind.VOICE } } } }
+    }
+
+    /** Android's own Back begins at the same edge and takes the finger away: the recording ran on, and the next touch sent it. */
+    @Test fun aFingerTakenAwayNeverSends() {
+        open(); held(); goes(-20)
+        rule.onNode(key).performTouchInput { cancel() }
+        rule.see("Send the voice message") // it waits, to be heard or thrown away
+        drafted()
+        assertTrue("nothing went", rule.work { e.dao.latest(other.id, 20) }.none { it.files.isNotEmpty() })
+    }
+
+    /** The words ran over the running time as the finger went to the left. */
+    private fun theTimeStaysClear(shot: String) {
+        open(); held()
+        fun look(at: String) {
+            rule.waitForIdle()
+            val time = rule.onNode(hasTestTag("recorded")).fetchSemanticsNode().boundsInRoot
+            val words = rule.onNode(hasTestTag("cancel")).fetchSemanticsNode().boundsInRoot
+            assertTrue("$at: the words begin at ${words.left}, the time ends at ${time.right}", words.left >= time.right)
+            assertTrue("$at: the time $time is whole", time.left >= 0 && time.width > 0)
+            assertTrue("$at: the words end at ${words.right}", words.right <= rule.onNode(key).fetchSemanticsNode().boundsInRoot.left + 1)
+            rule.shot("$shot-$at")
+        }
+        look("still"); goes(-34); look("on-the-way"); goes(-40); look("nearly")
+        rule.onNode(key).performTouchInput { up() }
+        nothingWent()
+    }
+
+    @Test fun theWordsNeverLieOverTheTime() = theTimeStaysClear("record-8-slide")
+
+    @Config(qualifiers = "w320dp-h640dp-xhdpi")
+    @Test fun theWordsNeverLieOverTheTimeOnASmallPhone() = theTimeStaysClear("record-9-slide-small")
+
+    @Config(qualifiers = "w360dp-h800dp-xhdpi", fontScale = 2f)
+    @Test fun theWordsNeverLieOverTheTimeInLargeText() = theTimeStaysClear("record-10-slide-large")
+
     @Test fun backWhileRecordingAsksAndKeeps() {
         open()
         tapToRecord()
