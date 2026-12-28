@@ -112,6 +112,7 @@ import app.relay.ui.KeepScreenOn
 import app.relay.ui.LocalActs
 import app.relay.ui.Motion
 import app.relay.ui.Say
+import app.relay.ui.SendKey
 import app.relay.ui.Shape
 import app.relay.ui.Sheet
 import app.relay.ui.Stitched
@@ -433,7 +434,7 @@ private fun Incoming(c: Call, onAnswer: (Boolean) -> Unit) = Box(Modifier.fillMa
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             Field(own, { own = it.take(300) }, "", Modifier.weight(1f), hint = "Write your own", single = false, lines = 3,
                 keyboard = KeyboardOptions(imeAction = ImeAction.Send), actions = KeyboardActions(onSend = { if (own.isNotBlank()) send(own.trim()) }))
-            IconBtn(R.drawable.ic_arrow_upward, "Decline and send", enabled = own.isNotBlank(), tint = Ui.c.ink) { send(own.trim()) }
+            SendKey("Decline and send", enabled = own.isNotBlank(), high = 48.dp) { send(own.trim()) }
         }
     }
 }

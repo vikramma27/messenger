@@ -81,6 +81,7 @@ import app.relay.ui.IconBtn
 import app.relay.ui.LocalActs
 import app.relay.ui.Motion
 import app.relay.ui.Say
+import app.relay.ui.SendKey
 import app.relay.ui.Shape
 import app.relay.ui.StateMark
 import app.relay.ui.StrandMark
@@ -299,9 +300,7 @@ internal fun WriteLine(c: Call, w: Words) {
                 hint = "Message", single = false, lines = 3, keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send), actions = KeyboardActions(onSend = { val t = c.draft; c.draft = ""; send(t) }))
             // The same round key as in a chat.
             val ready = c.draft.isNotBlank()
-            Box(Modifier.size(52.dp).clip(Shape.full).background(if (ready) Ui.c.ink else Ui.c.surface2).clickable(ready, onClickLabel = "Send", role = Role.Button) { val t = c.draft; c.draft = ""; send(t) }, Alignment.Center) {
-                Glyph(R.drawable.ic_arrow_upward, tint = if (ready) Ui.c.onInk else Ui.c.text3, label = "Send")
-            }
+            SendKey("Send", enabled = ready) { val t = c.draft; c.draft = ""; send(t) }
         }
         if (c.draft.isBlank()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp)) { QUICK.forEach { q -> Chip(q) { send(q) } } }
     }

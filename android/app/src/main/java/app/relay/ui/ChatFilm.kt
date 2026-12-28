@@ -428,7 +428,7 @@ internal class Gust(val strength: Float, val quick: Boolean) : Act(if (quick) 1_
 }
 
 /**
- * The words fly: thrown up on a thread by the shuttle, over their place, and down onto the line. [corner] is their upper right corner, [words] their
+ * The words fly: thrown up on a thread by the arrow of the key, over their place, and down onto the line. [corner] is their upper right corner, [words] their
  * picture, made at the touch. Nothing else is in the air: the message itself, with its time, takes their place where they come down. What has no words
  * (a photo, a voice) flies as the message itself.
  */
@@ -480,7 +480,7 @@ internal class Flight(private val corner: Offset, private val guess: Offset, pri
             drawCircle(p.dye.solid.copy(alpha = a), 5.dp.toPx(), Offset(to.x - full.width, y + sag)); drawCircle(p.dye.solid.copy(alpha = a), 5.dp.toPx(), Offset(to.x, y + sag))
         }
 
-        // The shuttle goes ahead with the thread and leaves the page.
+        // The arrow of the key goes ahead with the thread and leaves the page.
         val b = s.at(s.button)?.center ?: Offset(size.width, corner.y)
         val away = ((t - FLY * 0.62f) / 150f).coerceAtLeast(0f)
         if (away < 2.4f) {
@@ -492,7 +492,7 @@ internal class Flight(private val corner: Offset, private val guess: Offset, pri
             val tied = way(t)
             bow.rewind(); bow.moveTo(tied.x, tied.y); bow.quadraticTo((tied.x + at.x) / 2, maxOf(tied.y, at.y) + 26.dp.toPx() * (1f - away).coerceAtLeast(0f), at.x, at.y)
             drawPath(bow, p.dye.solid, style = Stroke(2.6.dp.toPx(), cap = StrokeCap.Round))
-            shuttle(s, at, if (d.getDistance() < 0.5f) 0f else atan2(d.x, -d.y) * 57.3f, 25.dp.toPx(), p.c.ink, p.dye.solid, p.c.bg)
+            arrowHead(at, if (d.getDistance() < 0.5f) 0f else atan2(d.x, -d.y) * 57.3f, p.dye.solid)
         }
 
         if (landed >= 0) {

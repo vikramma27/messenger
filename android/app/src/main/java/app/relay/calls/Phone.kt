@@ -227,7 +227,7 @@ class PhoneOutside internal constructor(private val graph: Graph, private val bo
             val hide = e.settings.value.preview == Preview.NOTHING || secret(c)
             val join = PendingIntent.getActivity(app, 9, Calls.intent(app, CallActivity.TABLE), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             val b = graph.notifier.base(Notifier.GAMES, if (hide) "A game in your call" else "${t.by} wants to play ${gameName(t.kind)}", if (hide) "" else "In your call", shown = "A game in your call", sign = R.drawable.ic_casino)
-                .setContentIntent(join).addAction(R.drawable.ic_casino, "Join", join).setCategory(NotificationCompat.CATEGORY_SOCIAL)
+            b.setContentIntent(join).addAction(R.drawable.ic_casino, "Join", join).setCategory(NotificationCompat.CATEGORY_SOCIAL)
             // Whoever asks is seen, with the sign of the app, as with a message.
             if (!hide && t.from.isNotEmpty()) with(graph.notifier) { b.like(e, t.from, e.tx { contact(t.from)?.avatar }) }
             if (c.table === t && c.stage != Stage.OVER) try { m.notify(TABLE, b.build()) } catch (_: SecurityException) { }

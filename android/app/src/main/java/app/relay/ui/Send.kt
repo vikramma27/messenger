@@ -350,7 +350,7 @@ fun SendPage(chat: String, uris: List<Uri>, asDocs: Boolean, text: String, reply
                     Field(if (mine) now!!.caption else words, { t -> if (mine) now!!.caption = t.take(4000) else words = t.take(4000) }, "", Modifier.weight(1f), hint = if (mine) "Words for this one" else if (drafts.size > 1) "Words for all of them" else "Add words", single = false, lines = if (!close) 4 else if (writing) 3 else if (large) 1 else 2)
                     if (busy.isEmpty() && !once && status == null) IconBtn(R.drawable.ic_schedule, "Send later", Modifier.padding(vertical = 4.dp), tint) { later = true }
                     if (busy.isNotEmpty()) Box(Modifier.size(56.dp), Alignment.Center) { Spinner() }
-                    else Box(Modifier.size(56.dp).clip(Shape.full).background(Ui.c.ink).clickable(onClickLabel = if (status != null) "Share" else "Send", onClick = { send() }).semantics { contentDescription = if (status != null) "Share" else "Send" }, Alignment.Center) { Glyph(R.drawable.ic_arrow_upward, tint = Ui.c.onInk) }
+                    else SendKey(if (status != null) "Share" else "Send", high = 56.dp) { send() }
                 }
                 if (busy.isNotEmpty()) Say(busy, Type.caption, Modifier.padding(start = 12.dp, bottom = 10.dp), tint)
             }

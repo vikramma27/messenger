@@ -226,7 +226,7 @@ On a new message the row moves to the top (spring `springSettle`) and its thread
 
 ### 5.8 Composer
 
-72 dp above the gesture area, `ground`. Attach button 44 dp (plus, 26 dp), field 52 dp radius 26 (`surface`, 1 dp `line`), placeholder "Message" `body` `text2`, sticker and camera icons 22 dp inside the end; a 52 dp ink circle at the end: microphone when empty, send arrow when there is text. **Long-press send (or drag the send button down by 24 dp)** opens Send later (5.11). Hold the microphone to record; slide up to lock; slide left to cancel.
+72 dp above the gesture area, `ground`. Attach button 44 dp (plus, 26 dp), field 52 dp radius 26 (`surface`, 1 dp `line`), placeholder "Message" `body` `text2`, sticker and camera icons 22 dp inside the end; a round ink cloth of 40 dp at the end (48 x 52 dp to touch, its middle on the line of the attach button and the emoji): microphone when empty, the thread arrow when there is text. **The thread arrow** (`ui/SendSign.kt`) is the one sign for sending everywhere: it stands upright, 2.6 dp thread in `onInk`, and its end is still being sewn, two stitches in the dye of the chat (the dye of the other time of day, because the cloth is dark by day). It is sewn from its end to its head when it takes the microphone's place; pressed, the cloth gives way by 7% and the arrow sinks 1.5 dp; sent, it goes up out of the cloth and flies ahead of the words on their thread. With reduced motion it is simply there. The earlier sign, a leaning weaver's shuttle of 52 dp, was too large and was not understood. **Long-press send (or drag the send button down by 24 dp)** opens Send later (5.11). Hold the microphone to record; slide up to lock; slide left to cancel.
 
 ### 5.9 Sheets
 

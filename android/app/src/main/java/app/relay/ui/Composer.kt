@@ -20,6 +20,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.content.MediaType
 import androidx.compose.foundation.content.ReceiveContentListener
 import androidx.compose.foundation.content.TransferableContent
@@ -80,14 +81,12 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.changedToUp
@@ -426,11 +425,15 @@ private fun MainButton(writes: Boolean, edits: Boolean, rec: Recording, onLater:
     val big by androidx.compose.animation.core.animateFloatAsState(if (holding) 1.16f else 1f, Motion.tie(still), label = "hold")
     val ground = Ui.dye.ground
     val stage = LocalTheatre.current
-    // While there is something to send the button is the shuttle, drawn back; sent, it is gone for a moment, and a new one grows.
-    val loaded by androidx.compose.animation.core.animateFloatAsState(if (writes && !edits) 1f else 0f, if (writes) Motion.tie(still) else androidx.compose.animation.core.snap(), label = "shuttle")
-    val new = remember { androidx.compose.animation.core.Animatable(1f) }
-    val yarn = Ui.dye.solid
-    Box(Modifier.size(52.dp).onPlaced { stage?.button = it }.then(if (writes) Modifier.clip(Shape.full).combinedClickable(onClickLabel = if (edits) "Save" else "Send", onLongClickLabel = if (onLater != null) "Send later" else null, onLongClick = onLater?.let { { tap.play(Tap.LONG); it() } }, onClick = { onSend(); if (!still && !edits) scope.launch { new.snapTo(0f); delay(120); new.animateTo(1f, Motion.tie()) } }).then(if (onLater == null) Modifier else Modifier.draggable(androidx.compose.foundation.gestures.rememberDraggableState { d -> val was = pull.value; val next = (was + d).coerceIn(0f, far * 1.2f); if (was < far && next >= far) tap.play(Tap.THRESHOLD); scope.launch { pull.snapTo(next) } }, androidx.compose.foundation.gestures.Orientation.Vertical, onDragStopped = { if (pull.value >= far) onLater(); pull.animateTo(0f, Motion.tie()) }))
+    // While there is something to send, an arrow is sewn on the cloth in place of the microphone, from its end to its head. Sent, it goes up with the message.
+    val loaded = androidx.compose.animation.core.animateFloatAsState(if (writes && !edits) 1f else 0f, if (still) androidx.compose.animation.core.snap() else if (writes) Motion.soft() else androidx.compose.animation.core.tween(90), label = "arrow")
+    val gone = remember { androidx.compose.animation.core.Animatable(1f) }
+    val yarn = sendYarn
+    val touch = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val down by touch.collectIsPressedAsState()
+    val press = androidx.compose.animation.core.animateFloatAsState(if (down && !still) 1f else 0f, Motion.soft(), label = "press")
+    val round = remember { Path() }
+    Box(Modifier.size(SEND_TOUCH, 52.dp).onPlaced { stage?.button = it }.then(if (writes) Modifier.combinedClickable(touch, androidx.compose.material3.ripple(false, SEND_CLOTH / 2), onClickLabel = if (edits) "Save" else "Send", onLongClickLabel = if (onLater != null) "Send later" else null, onLongClick = onLater?.let { { tap.play(Tap.LONG); it() } }, onClick = { onSend(); if (!still && !edits) scope.launch { gone.snapTo(0f); gone.animateTo(1f, androidx.compose.animation.core.tween(200, easing = androidx.compose.animation.core.FastOutLinearInEasing)) } }).then(if (onLater == null) Modifier else Modifier.draggable(androidx.compose.foundation.gestures.rememberDraggableState { d -> val was = pull.value; val next = (was + d).coerceIn(0f, far * 1.2f); if (was < far && next >= far) tap.play(Tap.THRESHOLD); scope.launch { pull.snapTo(next) } }, androidx.compose.foundation.gestures.Orientation.Vertical, onDragStopped = { if (pull.value >= far) onLater(); pull.animateTo(0f, Motion.tie()) }))
         else Modifier.recordOnHold(rec, androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl)).semantics {
         if (writes) contentDescription = if (edits) "Save" else "Send"
         else { contentDescription = "Record a voice message"; onClick("Record hands free") { rec.start(lock = true); true } }
@@ -451,28 +454,15 @@ private fun MainButton(writes: Boolean, edits: Boolean, rec: Recording, onLater:
                 Say("Lock", Type.caption, color = c.text2, lines = 1)
             }
         }
-        if (rec.active) Canvas(Modifier.size(52.dp)) { drawCircle(c.ink, size.minDimension / 2 + (grow + 6.dp).toPx(), alpha = 0.35f, style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx())); drawCircle(c.ink, size.minDimension / 2 + (grow / 2).toPx(), alpha = 0.3f) }
+        if (rec.active) Canvas(Modifier.size(SEND_CLOTH)) { drawCircle(c.ink, size.minDimension / 2 + (grow + 6.dp).toPx(), alpha = 0.35f, style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx())); drawCircle(c.ink, size.minDimension / 2 + (grow / 2).toPx(), alpha = 0.3f) }
         if (pull.value > 0f) Canvas(Modifier.size(52.dp)) { drawLine(c.ink, center, Offset(center.x, center.y + pull.value), 2.4.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round, future()) }
-        Box(Modifier.offset { IntOffset(0, pull.value.roundToInt()) }.graphicsLayer { scaleX = big * new.value; scaleY = scaleX; rotationZ = -14f * loaded }.size(52.dp).drawBehind { button(loaded, c.ink, yarn, c.onInk) }, Alignment.Center) {
-            AnimatedContent(writes to edits, transitionSpec = { fadeIn(Motion.fast()) togetherWith fadeOut(Motion.fast()) }, label = "send") { (w, e) -> if (w && !e) Box(Modifier.size(24.dp)) else Glyph(if (!w) R.drawable.ic_mic else R.drawable.ic_check, tint = c.onInk) }
+        Box(Modifier.offset { IntOffset(0, pull.value.roundToInt()) }.graphicsLayer { scaleX = big * (1f - 0.07f * press.value); scaleY = scaleX }.size(SEND_CLOTH).drawBehind {
+            drawCircle(c.ink); val g = gone.value; val low = 1.5.dp.toPx() * press.value
+            if (g >= 1f) threadArrow(center + Offset(0f, low), loaded.value, c.onInk, yarn)
+            else { round.rewind(); round.addOval(androidx.compose.ui.geometry.Rect(Offset.Zero, size)); clipPath(round) { threadArrow(center + Offset(0f, low - size.height * g), 1f, c.onInk, yarn) } }
+        }, Alignment.Center) {
+            AnimatedContent(writes to edits, transitionSpec = { fadeIn(Motion.fast()) togetherWith fadeOut(Motion.fast()) }, label = "send") { (w, e) -> if (w && !e) Box(Modifier.size(24.dp)) else Glyph(if (!w) R.drawable.ic_mic else R.drawable.ic_check, Modifier.graphicsLayer { alpha = gone.value }, size = 22.dp, tint = c.onInk) }
         }
-    }
-}
-
-/** The round button; with something to send ([k] = 1) it is a shuttle, its nose toward the messages, the thread of the chat wound on it like arrows. */
-private fun DrawScope.button(k: Float, ink: Color, thread: Color, mark: Color) {
-    val r = size.minDimension / 2; val m = center
-    val h = r; val w = r * (1f - 0.30f * k); val a = 0.5523f // from a circle to a pointed boat
-    val nose = w * a * (1f - 0.82f * k.coerceAtMost(1f))
-    val p = Path().apply {
-        moveTo(m.x, m.y - h); cubicTo(m.x + nose, m.y - h, m.x + w, m.y - h * a, m.x + w, m.y); cubicTo(m.x + w, m.y + h * a, m.x + nose, m.y + h, m.x, m.y + h)
-        cubicTo(m.x - nose, m.y + h, m.x - w, m.y + h * a, m.x - w, m.y); cubicTo(m.x - w, m.y - h * a, m.x - nose, m.y - h, m.x, m.y - h); close()
-    }
-    drawPath(p, ink)
-    if (k <= 0.05f) return
-    for (i in 0..4) {
-        val y = m.y - 9.dp.toPx() + i * 5.2.dp.toPx(); val s = (if (i == 0) 6.5f else 8.5f).dp.toPx() * k.coerceAtMost(1f)
-        drawPath(Path().apply { moveTo(m.x - s, y + s * 0.62f); lineTo(m.x, y); lineTo(m.x + s, y + s * 0.62f) }, if (i == 0) mark else thread, k.coerceIn(0f, 1f), Stroke((if (i == 0) 3f else 2.6f).dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
 }
 
@@ -706,7 +696,7 @@ private fun RecordingBar(r: Recording) = Row(Modifier.fillMaxWidth().arrive().pa
     Spinning(r.loud, r.count, r.level, r.millis, r.paused, 0f, if (r.paused) c.text3 else c.ink, c.bg, c.danger, Modifier.weight(1f).height(36.dp).padding(horizontal = 6.dp))
     IconBtn(if (r.paused) R.drawable.ic_mic else R.drawable.ic_pause, if (r.paused) "Go on recording" else "Pause") { r.hold() }
     IconBtn(R.drawable.ic_stop, "Stop and listen") { r.listen() }
-    Box(Modifier.size(52.dp).clip(Shape.full).background(c.ink).clickable(onClickLabel = "Send") { r.finish() }.semantics { contentDescription = "Send" }, Alignment.Center) { Glyph(R.drawable.ic_arrow_upward, tint = c.onInk) }
+    SendKey("Send") { r.finish() }
 }
 
 /** A voice draft: hear it, move along it, throw it away or send it. */
@@ -728,7 +718,7 @@ private fun DraftBar(r: Recording) {
         }
         YarnLine(d?.wave.orEmpty(), d?.millis ?: 0L, at, playing, on?.speed ?: 1f, c.text, c.bg, Modifier.weight(1f).padding(start = 7.dp, end = 6.dp)) { s -> f?.let { a.graph.voice.seek(it, s) } }
         Text(if (at != null && at > 0) length(at) else length(d?.millis ?: 0L), color = c.text2, style = Type.meta)
-        Box(Modifier.size(52.dp).clip(Shape.full).background(c.ink).clickable(enabled = d != null, onClickLabel = "Send") { r.sendDraft() }.semantics { contentDescription = "Send the voice message" }, Alignment.Center) { Glyph(R.drawable.ic_arrow_upward, tint = c.onInk) }
+        SendKey("Send the voice message", enabled = d != null, action = "Send") { r.sendDraft() }
     }
 }
 

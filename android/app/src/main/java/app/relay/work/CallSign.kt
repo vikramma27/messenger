@@ -9,7 +9,7 @@ import android.graphics.Bitmap
 import android.graphics.drawable.Icon
 import android.os.Build
 import android.view.View
-import android.widget.FrameLayout
+import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.RemoteViews
 import app.relay.MainActivity
@@ -40,10 +40,16 @@ internal object CallSign {
 
     /** The place of the small sign is there, has a size, and nothing around it is hidden. */
     internal fun signed(app: Context, v: RemoteViews): Boolean {
-        val frame = FrameLayout(app); val d = app.resources.displayMetrics.density
-        val page = v.apply(app, frame); frame.addView(page)
-        frame.measure(View.MeasureSpec.makeMeasureSpec((360 * d).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec((400 * d).toInt(), View.MeasureSpec.AT_MOST))
+        val room = Room(app); val d = app.resources.displayMetrics.density
+        val page = v.apply(app, room); room.addView(page)
+        room.measure(View.MeasureSpec.makeMeasureSpec((360 * d).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec((400 * d).toInt(), View.MeasureSpec.AT_MOST))
         val sign = page.findViewById<View>(android.R.id.icon) as? ImageView ?: return false
-        return sign.drawable != null && sign.measuredWidth > 0 && sign.measuredHeight > 0 && generateSequence(sign as View) { it.parent as? View }.takeWhile { it !== frame }.all { it.visibility == View.VISIBLE && it.alpha > 0f }
+        return sign.drawable != null && sign.measuredWidth > 0 && sign.measuredHeight > 0 && generateSequence(sign as View) { it.parent as? View }.takeWhile { it !== room }.all { it.visibility == View.VISIBLE && it.alpha > 0f }
+    }
+
+    /** Room for the sample to be measured in; it is never shown. */
+    private class Room(c: Context) : ViewGroup(c) {
+        override fun onMeasure(w: Int, h: Int) { for (i in 0 until childCount) measureChild(getChildAt(i), w, h); setMeasuredDimension(View.MeasureSpec.getSize(w), View.MeasureSpec.getSize(h)) }
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) = Unit
     }
 }
