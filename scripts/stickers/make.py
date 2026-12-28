@@ -82,6 +82,8 @@ def main():
     a.add_argument("--cols", type=int, default=6)
     a.add_argument("--on", default="EFECE5")
     a.add_argument("--write", action="store_true")
+    a.add_argument("--strip", default="", help="ids, each as five pictures of its movement")
+    a.add_argument("--sheet-strip", default="strip.png")
     x = a.parse_args()
     draw.FOLDERS.append(x.fonts)
     all_ = pick = load([w for w in x.only.split(",") if w])
@@ -93,18 +95,32 @@ def main():
     if x.sheet:
         for n, t in enumerate(x.times.split(",")):
             sheet(pick, x.cols, x.side, x.sheet if n == 0 else x.sheet.replace(".png", f"-{n}.png"), float(t), x.on)
+    if x.strip:
+        rows = [s for s in all_ if s.id in x.strip.split(",")]
+        from PySide6 import QtGui
+        i = QtGui.QImage(5 * x.side, len(rows) * x.side, QtGui.QImage.Format_RGB32)
+        i.fill(draw.colour(x.on))
+        q = QtGui.QPainter(i)
+        for n, s in enumerate(rows):
+            for f in range(5):
+                q.drawImage(f * x.side + 4, n * x.side + 4, draw.picture(s.root, f / 5, x.side - 8))
+        q.end()
+        i.save(x.sheet_strip)
     if x.write and not x.only:
         os.makedirs(OUT, exist_ok=True)
-        total = 0
+        total, index = 0, []
         for pack in dict.fromkeys(s.pack for s in all_):  # a file for each pack: only the open one is read
             lines = []
             for s in (s for s in all_ if s.pack == pack):
-                lines.append("\t".join(["S", s.id, s.pack, s.means, s.text, " ".join(s.faces), " ".join(s.find), str(round(s.secs * 1000))]))
+                lines.append("S\t" + s.id)
+                index.append("\t".join(["S", s.id, s.pack, s.means, s.text, " ".join(s.faces), " ".join(s.find), str(round(s.secs * 1000))]))
                 draw.lines_of(s.root, lines)
             f = os.path.join(OUT, pack + ".txt")
             with open(f, "w", encoding="utf-8", newline="\n") as o:
                 o.write("\n".join(lines) + "\n")
             total += os.path.getsize(f)
+        with open(os.path.join(OUT, "own.txt"), "w", encoding="utf-8", newline="\n") as o:  # what the shelf has to know of all of them
+            o.write("\n".join(index) + "\n")
         print(len(all_), "stickers,", total, "bytes")
 
 

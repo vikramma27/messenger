@@ -1,0 +1,68 @@
+F	face-with-tears-of-joy	face with tears of joy	😂	laugh sirippu hasi lol haha
+F	rolling-on-the-floor-laughing	laughing on the floor	🤣	laugh rofl sirippu lol
+F	smiling-face-with-heart-eyes	heart eyes	😍	love super kadhal pyaar
+F	smiling-face-with-hearts	face with hearts	🥰	love anbu pyaar
+F	star-struck	star eyes	🤩	wow super semma
+F	winking-face	wink	😉	wink joke
+F	zany-face	crazy face	🤪	crazy loosu pagal
+F	smiling-face-with-sunglasses	sunglasses	😎	cool gethu mass
+F	thinking-face	thinking	🤔	hmm think yosikiren soch
+F	face-with-raised-eyebrow	raised eyebrow	🤨	doubt really shak
+F	unamused-face	not amused	😒	bored seriously
+F	face-with-rolling-eyes	rolling eyes	🙄	kadavule whatever
+F	pensive-face	thoughtful and sad	😔	sad sogam dukhi
+F	crying-face	a tear	😢	sad cry azhugai
+F	loudly-crying-face	crying loudly	😭	cry azhugai rona
+F	pleading-face	pleading	🥺	please sorry
+F	pouting-face	furious	😡	angry kovam kobam gussa
+F	exploding-head	mind blown	🤯	boom shock wow
+F	flushed-face	flushed	😳	shock vekkam
+F	face-screaming-in-fear	screaming in fear	😱	shock bayam dar aiyo
+F	hot-face	too hot	🥵	hot veyil garmi
+F	cold-face	freezing	🥶	cold kulir thand
+F	sleeping-face	asleep	😴	sleep thookkam neend good night
+F	yawning-face	yawning	🥱	sleepy tired bored
+F	face-savoring-food	tasty	😋	yummy saapadu tasty khana
+F	drooling-face	mouth waters	🤤	hungry pasi bhookh
+F	partying-face	partying	🥳	party birthday celebrate
+F	zipper-mouth-face	zipped mouth	🤐	silent quiet
+F	face-with-thermometer	ill	🤒	sick fever kaaichal bukhar
+F	nauseated-face	sick to the stomach	🤢	sick
+F	upside-down-face	upside down	🙃	irony
+F	melting-face	melting	🫠	melting tired
+F	saluting-face	salute	🫡	yes sir ok
+F	shushing-face	hush	🤫	quiet secret
+F	clown-face	clown	🤡	clown joke
+F	skull	skull	💀	dead
+F	ghost	ghost	👻	ghost pei bhoot
+F	robot	robot	🤖	robot machine
+F	pile-of-poo	pile of poo	💩	poo
+F	see-no-evil-monkey	monkey that covers its eyes	🙈	shy vekkam monkey kurangu
+F	red-heart	red heart	❤️	love heart kadhal
+F	broken-heart	broken heart	💔	sad breakup
+F	two-hearts	two hearts	💕	love
+F	hundred-points	hundred points	💯	full marks super
+F	collision	bang	💥	boom
+F	fire	fire	🔥	fire semma mass neruppu
+F	sparkles	sparkles	✨	nice shine
+F	party-popper	party popper	🎉	party congratulations vaazhthukkal
+F	birthday-cake	birthday cake	🎂	birthday cake
+F	wrapped-gift	present	🎁	gift present parisu
+F	balloon	balloon	🎈	birthday party
+F	diya-lamp	clay lamp	🪔	diwali deepavali lamp vilakku
+F	fireworks	fireworks	🎆	diwali new year pattasu
+F	rocket	rocket	🚀	fast start
+F	trophy	cup	🏆	win won jeyichom
+F	cricket-game	cricket	🏏	cricket match bat
+F	hot-beverage	hot cup	☕	coffee tea kaapi chai
+F	pot-of-food	pot of food	🍲	food saapadu khana
+F	curry-rice	rice and curry	🍛	food saapadu biryani lunch
+F	mango	mango	🥭	mango maambazham aam
+F	rose	rose	🌹	love flower
+F	sunflower	sunflower	🌻	good morning flower
+F	sun-with-face	sun with a face	🌞	good morning kaalai
+F	first-quarter-moon-face	moon with a face	🌛	good night iravu
+F	umbrella-with-rain-drops	umbrella in the rain	☔	rain mazhai baarish
+F	hourglass-not-done	sand is running	⏳	wait late
+F	alarm-clock	alarm clock	⏰	time late wake up
+F	auto-rickshaw	three-wheeler	🛺	auto rickshaw travel

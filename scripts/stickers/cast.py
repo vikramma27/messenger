@@ -74,9 +74,10 @@ def cap(text, y=446, size=88, fill=WHITE, move=None, x=256, room=470):
 # The smallest letters of a word, in the points of a sticker (512 wide). In a chat it is 120 dp or more wide: these are 8 dp there, higher than the
 # small letters of a message of 15 sp (7.6 dp).
 LEAST = 34.2
+WISH = 40  # 9.4 dp: from here on the letters need not be larger, and one line is better than two
 EDGE = 22  # what the dark and the white line add around the letters
 FREE = 6  # between the figure and its word
-SMALL = {"Tamil": "\u0baa", "Devanagari": "\u092a", "Bangla": "\u09aa", "Telugu": "\u0c2a", "Kannada": "\u0caa", "Malayalam": "\u0d2a", "Gujarati": "\u0aaa", "Gurmukhi": "\u0a2a"}
+SMALL = {"Tamil": "\u0baa", "Devanagari": "\u092a", "Bangla": "\u09aa", "Telugu": "\u0c30", "Kannada": "\u0cb0", "Malayalam": "\u0d2a", "Gujarati": "\u0aaa", "Gurmukhi": "\u0a2a"}
 
 
 def low(text, wide):
@@ -107,8 +108,8 @@ def laid(c):
             size = min(c.size, *(100 * room / (r - l) for _, l, _, r, _ in o))
             high = low(c.text, wide) * size / 100
             tall = sum((b - t) * size / 100 for _, _, t, _, b in o) + 16 * (len(o) - 1)
-            # As few lines and as wide letters as will do; when nothing does, the one with the highest letters.
-            rank = (high >= LEAST, -len(lines) if high >= LEAST else high, high >= LEAST and wide == 100 or high)
+            # As few lines and as wide letters as will do for letters that are read at a glance; when nothing does, the highest letters.
+            rank = (high >= WISH, high if high < WISH else 99 - len(lines), wide)
             if best is None or rank > best[0] or rank == best[0] and high > best[1]:
                 best = (rank, high, lines, o, size, tall)
     _, high, lines, o, size, tall = best
