@@ -245,8 +245,10 @@ class TableGoesTest {
         val room = game(a, "beads", b); opened(room, a, b)
         a.leaves(); b.leaves()
         wait("the way back") { a.strip()?.room == room && b.strip()?.room == room }
-        tick(50)
-        for (s in listOf(a, b)) s.graph.tables.take(emptyList(), mono())
+        // The service of this test still has the table, and what it told of both going may be on its way yet: heard after the list it would rightly bring the table back.
+        var still = 0; var last = emptyList<Any?>()
+        wait("nothing more comes") { val now = listOf(a, b).map { it.graph.tables.rooms.value[room] }; still = if (now == last) still + 1 else 0; last = now; still > 40 }
+        wait("expired") { for (s in listOf(a, b)) s.graph.tables.take(emptyList(), mono()); a.nothing() && b.nothing() }
         gone("expired", a, b)
     }
 

@@ -152,7 +152,7 @@ class ShelfTest {
     /** What was used lately stands first in the row, and is seen there when the shelf opens: it lay hidden to the left of the edge. */
     @Test fun theRowOfSignsBeginsWithItsFirst() {
         rule.work { e.stickers.use("own:ok-button") }; shelf(); rule.see("Used lately"); Thread.sleep(500); rule.waitForIdle()
-        assertEquals(0f, rule.onNode(SIGNS).fetchSemanticsNode().config[SemanticsProperties.HorizontalScrollAxisRange].value()); rule.onNode(hasContentDescription("Used lately")).assertIsDisplayed()
+        assertEquals(0f, rule.onNode(SIGNS).fetchSemanticsNode().config[SemanticsProperties.HorizontalScrollAxisRange].value()); assertTrue("it is in sight", rule.onAllNodes(hasContentDescription("Used lately")).fetchSemanticsNodes().any { it.boundsInRoot.width > 40f })
     }
 
     @Test fun theRowOfSignsFollowsTheFinger() {

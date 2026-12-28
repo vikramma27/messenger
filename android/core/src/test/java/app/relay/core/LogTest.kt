@@ -24,7 +24,7 @@ class LogTest {
         p.e.fault("message skipped", IOException(text, IllegalArgumentException(text)))
         p.e.scope.launch { throw IllegalStateException(text) }
         val until = System.currentTimeMillis() + 10_000
-        while (ShadowLog.getLogs().none { it.msg.contains("background work failed") } && System.currentTimeMillis() < until) Thread.sleep(20)
+        while ((ShadowLog.getLogs().none { it.msg.contains("background work failed") } || Diary.lines().none { it.contains("BACKGROUND_FAILED") }) /* the record is written a moment after the log */ && System.currentTimeMillis() < until) Thread.sleep(20)
         val logs = ShadowLog.getLogs().joinToString("\n") { "${it.tag} ${it.msg} ${it.throwable?.message.orEmpty()}" }
         val record = Diary.lines().joinToString("\n")
         assertTrue(logs, logs.contains("message skipped: IOException"))
