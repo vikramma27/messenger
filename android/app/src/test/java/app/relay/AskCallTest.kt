@@ -144,7 +144,7 @@ class AskCallTest {
         rule.holds("the table") { app.graph.tables.rooms.value.isNotEmpty() }
         val t = app.graph.tables.rooms.value.values.first()
         rule.work { other.e.net().joinRoom(t.id, t.secret) }
-        rule.tap("Start the game"); rule.tap("Call the table"); asked("Voice call to Contact?"); rule.tap("Not now"); rule.waitForIdle()
+        rule.tap("Start the game"); rule.tap("Start without waiting"); rule.tap("Call the table"); asked("Voice call to Contact?"); rule.tap("Not now"); rule.waitForIdle()
         rule.tap("Video call the table"); asked("Video call to Contact?"); rule.tap("Call"); rings(other.id, true)
     }
 

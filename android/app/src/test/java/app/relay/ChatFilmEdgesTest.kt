@@ -220,7 +220,10 @@ class ChatFilmEdgesTest : FilmBench() {
     @Test fun manyReactionsOneAfterTheOtherComeToRest() {
         filled(); open(false); val m = rule.work { other.e.tx { latest(me, 9) }.first { it.message.body.startsWith("Yes!") }.message }; byHand()
         for (x in listOf("\uD83D\uDC4D", "\u2764\uFE0F", "\uD83D\uDE02", "\uD83D\uDE2E", "\uD83D\uDE4F")) { rule.work { other.e.chats.react(m, x) }; frames(110) }
-        waits("the last one stands") { there("1 reaction: \uD83D\uDE4F") }; frames(2_400); val a = look(); frames(200); assertTrue(a.sameAs(look())); rests()
+        waits("the last one stands") { there("1 reaction: \uD83D\uDE4F") }; frames(2_400)
+        // What the other phone still says (read, here now) may change the page once more: at rest is what stays the same for a while.
+        var a = look(); var n = 0; var still = 0; while (still < 3 && n++ < 20) { rule.work { kotlinx.coroutines.delay(100) }; frames(200); val b = look(); still = if (a.sameAs(b)) still + 1 else 0; a = b }
+        assertEquals("the page comes to rest", 3, still); rests()
     }
     @Test fun aTouchGoesThroughAReaction() {
         filled(); open(false); val m = rule.work { other.e.tx { latest(me, 9) }.first { it.message.body.startsWith("Yes!") }.message }; byHand()
