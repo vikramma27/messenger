@@ -112,6 +112,7 @@ class Attics(
         tidy(n.way)
         next = null
         if (n.way?.place == Way.BLOMP) seen(e)
+        else e.save { it.copy(atticBeside = false, atticBesideAsked = false, atticBesideLast = 0, atticBesideError = "") } // only beside Blomp are the chats kept twice
     }
 
     /** The person has signed in at Blomp, or says so: the next reminder comes in ten months. */
@@ -136,6 +137,14 @@ class Attics(
 
     /** The chats at the second place. Whatever happens there is kept in the settings, and the first place never hears of it. */
     private suspend fun twice(e: Engine, take: Boolean = false) { try { e.attic.saveBeside(google, take) } catch (x: IOException) { Diary.note(Diary.Kind.BACKUP_FAILED, x) } }
+
+    suspend fun besideNow(e: Engine) = twice(e)
+
+    /** The person does not want the chats at Google any more. When Google does not let the app in, there is nothing it could take away: then only nothing new goes there. */
+    suspend fun stopBeside(e: Engine) {
+        try { endBeside(e) } catch (x: ShelfTrouble) { if (x.why != ShelfTrouble.Why.ASK) throw x }
+        e.save { it.copy(atticBeside = false, atticBesideAsked = true, atticBesideLast = 0, atticBesideError = "") }
+    }
 
     /** Takes the chats away there and gives Google its permission back. */
     suspend fun endBeside(e: Engine) {

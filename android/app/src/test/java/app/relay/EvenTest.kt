@@ -224,12 +224,12 @@ class EvenTest {
     @Config(qualifiers = "w1280dp-h800dp-mdpi")
     @Test fun aBigButtonKeepsItsSizeOnATablet() {
         go(Page.Backup); rule.see("Backup"); rule.shot("even-tablet-backup")
-        val all = rule.onAllNodes((hasText("Turn backups on") or hasText("Use a folder")) and hasClickAction()).fetchSemanticsNodes().map { it.boundsInRoot.inDp() }
+        val all = rule.onAllNodes(hasText("Use a folder") and hasClickAction()).fetchSemanticsNodes().map { it.boundsInRoot.inDp() }
         assertTrue("the button is there: ${rule.words()}", all.isNotEmpty())
         for (at in all) assertTrue("$at", at.width in 280f..480.5f)
-        val words = rule.see("There is no copy of your chats").fetchSemanticsNode().boundsInRoot.inDp()
+        val words = rule.see("The same, as one encrypted file").fetchSemanticsNode().boundsInRoot.inDp()
         assertTrue("one column: $words over $all", all.all { abs(it.left - words.left) <= 5f } && words.right <= all.maxOf { it.right } + 1f)
-        rule.tap("Turn backups on"); rule.see("Your recovery key"); rule.shot("even-tablet-key")
+        rule.tap("Use a folder"); rule.see("Your recovery key"); rule.shot("even-tablet-key")
         val copy = rule.onAllNodes((hasText("Copy") or hasText("I have written it down")) and hasClickAction()).fetchSemanticsNodes().map { it.boundsInRoot.inDp() }; val told = rule.see("Write this down").fetchSemanticsNode().boundsInRoot.inDp()
         assertTrue("one column: $told over $copy", copy.isNotEmpty() && copy.all { abs(it.left - told.left) <= 1f })
         go(Page.Vault); val place = rule.see("Photos, documents and notes in the vault").fetchSemanticsNode().boundsInRoot.inDp(); rule.shot("even-tablet-vault")

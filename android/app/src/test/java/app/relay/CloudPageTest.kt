@@ -57,7 +57,7 @@ class CloudPageTest {
 
     @Test fun aFewTouchesAndEverythingLiesInTheOwnDrive() {
         enter(); note("Lamp oil"); photo(3); page()
-        rule.see("Your own copy in Google Drive"); rule.see("Use a folder"); rule.shot("cloud-off")
+        rule.see("Your own copy in the cloud"); rule.see("Use a folder"); rule.shot("cloud-off")
         fun left(t: String) = rule.see(t).fetchSemanticsNode().positionInRoot.x // also of what lies below the edge
         assertEquals("the heading stands in line with the words under it", left("The same, as one encrypted file"), left("OR A FILE OF YOUR OWN"), 1f)
         rule.tap("Connect Google Drive"); assertEquals("Google asks which account", 1, google.chosen)
@@ -104,7 +104,7 @@ class CloudPageTest {
 
     @Test fun aPhoneWithoutGoogleIsOfferedNothingOfIt() {
         google.possible = false; enter(); page()
-        rule.see("Turn backups on"); rule.gone("Connect Google Drive"); rule.gone("Your own copy in Google Drive")
+        rule.see("Connect Blomp"); rule.see("Use a folder"); rule.gone("Connect Google Drive")
     }
 
     @Test fun troubleIsSaidOnceAndOnThePage() {
@@ -180,7 +180,7 @@ class CloudPageTest {
 
     private fun looks(name: String, dark: Boolean = false, scale: Float = 1f) {
         enter(); note("Lamp oil"); photo(5); rule.work { e.save { it.copy(textScale = scale, theme = if (dark) app.relay.core.Theme.DARK else app.relay.core.Theme.LIGHT) } }
-        page(); rule.see("Your own copy in Google Drive"); rule.shot("cloud-$name-off"); assertEquals(name, emptyList<String>(), rule.stumbles())
+        page(); rule.see("Your own copy in the cloud"); rule.shot("cloud-$name-off"); assertEquals(name, emptyList<String>(), rule.stumbles())
         connect(); rule.see("In your Drive since"); rule.shot("cloud-$name-on")
         if (name != "flat") assertEquals("$name: the words of the message bar stand in line with those in the cards", 32f, rule.see("Everything is in your Google Drive").fetchSemanticsNode().boundsInRoot.left / rule.density.density, 1f)
         assertEquals(name, emptyList<String>(), rule.stumbles())

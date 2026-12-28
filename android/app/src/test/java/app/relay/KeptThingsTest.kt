@@ -113,12 +113,12 @@ class KeptThingsTest {
     /** The key may be on paper already: the lock, or a look into another app, does not make another one. */
     @Test fun aNewRecoveryKeyStaysTheSameThroughTheLock() {
         fun key() = Regex("Group [0-9]: ([0-9A-Z] ){4}[0-9A-Z]").findAll(rule.words()).joinToString { it.value }
-        go(Page.Backup); rule.tap("Turn backups on"); rule.see("Your recovery key"); rule.shot("recovery-key")
+        go(Page.Backup); rule.tap("Use a folder"); rule.see("Your recovery key"); rule.shot("recovery-key")
         val one = key(); assertTrue("the key is shown: ${rule.words()}", one.length > 30)
         lock(); rule.see("Your recovery key"); assertEquals(one, key())
         leave(); assertEquals(one, key())
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; rule.waitForIdle()
-        rule.see("Turn backups on"); rule.tap("Turn backups on"); rule.see("Your recovery key")
+        rule.see("Use a folder"); rule.tap("Use a folder"); rule.see("Your recovery key")
         assertTrue("left on purpose: a fresh one", key() != one)
     }
 

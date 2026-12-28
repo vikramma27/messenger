@@ -145,7 +145,7 @@ class NineOwnTest {
     // ---- B7
 
     private fun place(tiny: Boolean) {
-        graph.google.possible = false; begin(); go(Page.Backup); rule.tap("Use a cloud"); rule.see("an empty place in a cloud"); if (tiny) small("place-list", "InfiniCLOUD") else both("place-list", "InfiniCLOUD"); inSight("Koofr"); if (large.isNotEmpty()) return
+        graph.google.possible = false; begin(); go(Page.Backup); rule.tap("Use another cloud"); rule.see("an empty place in a cloud"); if (tiny) small("place-list", "InfiniCLOUD") else both("place-list", "InfiniCLOUD"); inSight("Koofr"); if (large.isNotEmpty()) return
         rule.tap("Koofr"); rule.see("an empty place in Koofr"); if (tiny) small("place-koofr") else both("place-koofr", "Make a new password for apps there")
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; rule.waitForIdle(); rule.tap("Another cloud")
         rule.write("Address", "${far.base()}/my%20files"); rule.write("User name", "local_user")
@@ -295,7 +295,7 @@ class NineOwnTest {
 
     // ---- B10
 
-    private fun key(name: String) { graph.google.possible = false; begin(); go(Page.Backup); rule.tap("Turn backups on"); rule.see("I have written it down"); if (name == "usual") both("key") else small("key-$name"); inSight("I have written it down"); assertTrue("each group by itself", (1..5).all { "Group $it: " in rule.words() }) }
+    private fun key(name: String) { graph.google.possible = false; begin(); go(Page.Backup); rule.tap("Use a folder"); rule.see("I have written it down"); if (name == "usual") both("key") else small("key-$name"); inSight("I have written it down"); assertTrue("each group by itself", (1..5).all { "Group $it: " in rule.words() }) }
     @Test fun theKey() = key("usual")
     @Test @Config(qualifiers = "w320dp-h568dp-xhdpi", fontScale = 2f) fun theKeySmall() = key("large")
     @Test @Config(qualifiers = "w320dp-h568dp-xhdpi") fun theKeyOnASmallPhone() = key("usual-letters")

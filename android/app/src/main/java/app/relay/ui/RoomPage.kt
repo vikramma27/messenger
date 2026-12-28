@@ -96,11 +96,12 @@ internal fun RoomPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     }
 
     Section("Make room")
-    if (a.graph.attics.grant.possible || s.attic) {
+    val chosen = s.attic || s.atticPlace.isNotEmpty(); val lies = if (chosen) cloudName(s.atticPlace) else "cloud"; val short = if (chosen) cloudShort(s.atticPlace) else "cloud"
+    run {
         val can = s.attic && s.atticMedia
         val on = can && s.clearAfter > 0
         Card {
-            Toggle("Old videos and files leave this phone", if (can) "On their own, once they lie whole in your ${cloudName(s.atticPlace)}. A tap brings one back." else "For this, your photos and files have to be in your ${cloudName(s.atticPlace)} first.", on, can, R.drawable.ic_backup) { x ->
+            Toggle("Old videos and files leave this phone", if (can) "On their own, once they lie whole in your $lies. A tap brings one back." else "For this, your photos and files have to be in your $lies first.", on, can, R.drawable.ic_backup) { x ->
                 set { it.copy(clearAfter = if (x) DAYS[0].first else 0) }
                 if (x) tidy(a)
             }
@@ -114,10 +115,10 @@ internal fun RoomPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
                 Toggle("Photos, too", "They stay as small pictures in the chat until you tap them.", s.clearPhotos, icon = R.drawable.ic_image) { x -> set { it.copy(clearPhotos = x) }; if (x) tidy(a) }
             }
             Line()
-            if (can) Item("Free up now", "Shows what lies whole in your ${cloudShort(s.atticPlace)} and can leave this phone", R.drawable.ic_delete, enabled = files > 0) { now = true }
-            else Item("Keep a copy in your ${cloudName(s.atticPlace)}", "Encrypted, in a folder of your own", R.drawable.ic_add) { nav.go(Page.Backup) }
+            if (can) Item("Free up now", "Shows what lies whole in your $short and can leave this phone", R.drawable.ic_delete, enabled = files > 0) { now = true }
+            else Item("Keep a copy in your $lies", "Encrypted, in a folder of your own", R.drawable.ic_add) { nav.go(Page.Backup) }
         }
-        Say("Right before a file leaves, your ${cloudShort(s.atticPlace)} is asked for it: it has to be there, whole and unchanged. Starred messages and voice messages stay here.", Type.bodySmall, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
+        Say("Right before a file leaves, your $short is asked for it: it has to be there, whole and unchanged. Starred messages and voice messages stay here.", Type.bodySmall, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
     }
     Card {
         Item("By chat", "Which chats take the most room", R.drawable.ic_chat_bubble, enabled = files > 0) { look = StoreLook.Chats }; Line()

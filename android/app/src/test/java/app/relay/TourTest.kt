@@ -302,7 +302,7 @@ class TourTest {
         page("forward", false) { to(Page.Forward(listOf(e.dao.latest(other.id, 100).first { it.message.body.isNotEmpty() }.message.guid))) }
         page("reminder", false) { to(Page.Nudge(other.id)); rule.see("Remind of") }
         page("place", false) { to(Page.PickPlace(other.id)); rule.see("Send this point") }
-        page("check-the-key", false) { to(Page.Backup); rule.tap("Turn backups on"); rule.tap("I have written it down"); rule.see("Five letters and digits") }
+        page("check-the-key", false) { to(Page.Backup); rule.tap("Use a folder"); rule.tap("I have written it down"); rule.see("Five letters and digits") }
         rule.work { app.graph.vault.create("258025") }
         page("vault-search", false) { to(Page.Vault); rule.see("Nothing here yet"); rule.tap("Search") }
         page("vault-note", false) { rule.tap("Add"); rule.tap("Note"); rule.see("Title") } // from the search: a vault that is left locks itself

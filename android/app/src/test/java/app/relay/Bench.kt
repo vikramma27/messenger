@@ -40,6 +40,7 @@ import app.relay.core.VaultDb
 import app.relay.record.Listen
 import app.relay.record.Tape
 import app.relay.work.Attics
+import app.relay.work.Blomp
 import app.relay.work.Dav
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import java.io.File
@@ -149,7 +150,9 @@ open class BenchGraph(app: Application, val phone: Phone, private val studio: Fa
     /** The person's Google Drive is a folder of this computer. A test says whether this phone has Google at all. */
     val google = FakeGrant()
     val cloud = FolderShelf(File(phone.root, "cloud"))
-    override val attics by lazy { Attics(app, google, secrets, { cloud }, { w, seen -> Dav(seen, w.address, w.user, w.word, "Wagtongue", w.place, nap = 1, plain = true) }) }
+    /** Blomp, where a test plays it. The real one is never asked from here. */
+    var swift: PlayedSwift? = null
+    override val attics by lazy { Attics(app, google, secrets, { cloud }, { w, seen -> Blomp(seen, w.user, w.word, "Wagtongue", (swift ?: error("this test plays no Blomp")).doors(), nap = 1) }, { w, seen -> Dav(seen, w.address, w.user, w.word, "Wagtongue", w.place, nap = 1, plain = true) }) }
     /** How often the app would have ended itself; here that would end the tests. */
     @Volatile var ended = 0
     override fun end() { ended++ }
