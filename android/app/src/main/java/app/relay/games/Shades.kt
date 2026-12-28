@@ -1141,7 +1141,7 @@ private fun Hand(
                         val ms = reel.ms
                         val dealt = if (ms != REST && plan.dealing) plan.flights.count { it.to == me && it.kind == Fly.DEAL && ms >= it.at + it.ms } else Int.MAX_VALUE
                         alpha = (if (i < dealt) 1f else 0f) * (if (comes > 0 && come.value <= 0f) 0f else 1f)
-                        translationY = -stand.value * 9.dp.toPx() + bend * bend * 8.dp.toPx() + (1 - come.value) * 14.dp.toPx()
+                        translationY = -stand.value * 9.dp.toPx() + bend * bend * 8.dp.toPx() - (1 - come.value) * 14.dp.toPx()
                         rotationZ = bend * 7f
                         scaleX = 1f + 0.05f * (stand.value - 1f).coerceIn(0f, 1f); scaleY = scaleX
                         cameraDistance = 12f * density
