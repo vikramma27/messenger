@@ -3,7 +3,7 @@ package app.relay.ui
 import android.content.Context
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -42,7 +42,11 @@ fun LearnedPage() {
             Say("This phone learns it by counting, from the messages in your chats. Nothing is sent anywhere. What you delete is forgotten, and hidden or disappearing chats are never learned from.", Type.bodySmall, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
             val list = all
             if (s.aiReplies && list != null) {
-                if (list.isEmpty()) Empty("Nothing learned yet", "What you write on three different days to the same person will stand here.", Modifier.fillMaxWidth().heightIn(min = 220.dp))
+                if (list.isEmpty()) {
+                    BareSign(Bare.LOOP, Modifier.fillMaxWidth().height(150.dp))
+                    Say("Nothing learned yet", Type.title, Modifier.padding(horizontal = 20.dp))
+                    Say("What you write on three different days to the same person will stand here.", Type.body, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
+                }
                 list.forEach { p ->
                     Section(p.name)
                     Card { p.all.forEachIndexed { i, k ->

@@ -182,7 +182,7 @@ class RoundsTest {
                     ids.zip(picks).forEach { (id, o) -> if (id !in offers) { offers[id] = o.text; offered.getOrPut(o.key) { ArrayList() } += opened; days[d].offered++; sum.offered++
                         // Right when it is written on this day from now on.
                         if (plan.any { it.way?.id == id && it.at >= x.at }) { days[d].right++; sum.right++ } else wrong?.add("day ${d + 1} ${p.id}: ${o.text} at ${java.time.Instant.ofEpochMilli(opened).atZone(zone).toLocalTime()}") } }
-                    if (x.way != null) { days[d].written++; sum.written++; if (x.way.id in ids) { days[d].met++; sum.met++ } }
+                    if (x.way != null) { days[d].written++; sum.written++; val one = by.getOrPut(p.id + "/" + x.way.id) { Day() }; one.written++; if (x.way.id in ids) { days[d].met++; sum.met++; one.met++ } }
                     if (x.text != null) { val l = me(x.at, x.text); lines += l; if (places && x.place > 0) { where[l.guid] = Where(x.place, x.fresh); seen += Seen(x.at, x.place) } }
                 }
             }
@@ -201,7 +201,7 @@ class RoundsTest {
             for ((a, b) in spans + (31 to 40) + (1 to 60)) { val s = Day(); runs.forEach { r -> r.span(a, b).let { s.offered += it.offered; s.right += it.right; s.written += it.written; s.met += it.met } }
                 out.append("  days %2d to %2d: %s\n".format(a, b, s.says())); if (!places && a to b in spans) curve += 100 * s.met / maxOf(1, s.written); if (a == 1 && b == 60) { last = s
                     File("build/measurements").mkdirs(); assertTrue("$out", s.right * 10 >= s.offered * 7) } }
-            by.forEach { (k, v) -> out.append("    %-8s %s\n".format(k, v.says())) }
+            by.forEach { (k, v) -> out.append("    %-15s %s\n".format(k, v.says())) }
         }
         File("build/measurements/habits.txt").writeText(out.toString() + "\nOffered and not written:\n" + wrong.take(400).joinToString("\n")); println(out)
         assertEquals("nothing is known on the first day", 0, curve[0]); assertTrue("$curve", curve[1] > curve[0] && curve[2] > curve[1] && curve[4] >= 65 && curve[4] >= curve[2]); assertTrue(last.offered > 0)

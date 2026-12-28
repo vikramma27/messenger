@@ -263,7 +263,7 @@ class HabitsTest {
                     val minute = r.nextInt(50); val odd = r.nextInt(100) < 12
                     var k = r.nextInt(sum); val t = p.themes.first { k -= it.often; k < 0 }
                     val text = typed(if (odd) p.odd.random(r) + " " + listOf("", "da", "innaiku", "paaru").random(r) else t.ins.random(r), r, 0.35).trim()
-                    val outs = t.outs.filter { hour in it.hours }; var o = r.nextInt(outs.sumOf { it.weight }); val out = outs.first { o -= it.weight; o < 0 }
+                    val outs = t.outs.filter { hour in it.hours }.ifEmpty { t.outs }; var o = r.nextInt(outs.sumOf { it.weight }); val out = outs.first { o -= it.weight; o < 0 }
                     val said = if (odd) (if (r.nextBoolean()) null else "odd" to listOf("apdiya", "oh", "aiyo", "nice").random(r)) else if (out.intent == "nothing") null else out.intent to typed(out.texts.random(r), r, 0.15)
                     val guid = "m${++id}"; val at = at(day, hour, minute)
                     if (day in tested) {

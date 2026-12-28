@@ -167,7 +167,7 @@ internal fun rememberPlaceYes(onDone: () -> Unit = {}): () -> Unit {
     val a = LocalActs.current; val c = LocalContext.current; val brain = a.graph.assistant
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { yes ->
         a.run { brain.places(yes) }
-        if (!yes) a.say("That is fine: time and order still count. Android can be told otherwise under Location.", "Open settings") { Access(c).openDetails() }
+        if (!yes) a.say("That is fine: time and order still count. You can change it in Android's settings, under Location.", "Open settings") { Access(c).openDetails() }
         onDone()
     }
     return { if (PlaceService.allowed(c)) { a.run { brain.places(true) }; onDone() } else ask.launch(android.Manifest.permission.ACCESS_COARSE_LOCATION) }

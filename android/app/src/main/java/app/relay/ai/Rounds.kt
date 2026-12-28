@@ -87,7 +87,9 @@ class Rounds(private val habits: Habits) {
         val now = wall(x.now); val all = told(x); if (all.size < DAYS) return emptyList()
         val themes = themes(all); val alive = x.lines.filter { it.mine }.mapTo(HashSet()) { Math.floorDiv(wall(it.at), DAY.toLong()) }
         val slots = themes.flatMap { slots(it, now) }
-        val today = themes.associateWith { t -> t.all.lastOrNull { now - it.wall in 0..(16 * 60) } }
+        // What was said today and is a habit itself: only that says something about what comes next. A remark at its own hour says nothing.
+        val steady = slots.filter { s -> s.last.size >= DAYS && s.last.keys.count { it > s.day(now) - 15 } >= 4 }.groupBy { it.theme }
+        val today = themes.associateWith { t -> t.all.lastOrNull { e -> now - e.wall in 0..(16 * 60) && steady[t]?.any { abs(it.off(e.wall)) <= 120 } == true } }
         val spots = x.seen.map { wall(it.at) to it.place }
         val offers = ArrayList<Offer>()
         for (s in slots) {
@@ -123,7 +125,7 @@ class Rounds(private val habits: Habits) {
                 val told = today.getValue(t)!!
                 var then = 0.0; var both = 0.0; var i = 0; val lags = ArrayList<Long>()
                 for ((dd, v) in t.all.groupBy { s.day(it.wall) }.toSortedMap(reverseOrder())) { if (dd >= day || dd < first || rest(dd) != rest(day)) continue
-                    val from = v.minBy { abs(s.off(it.wall) - s.off(told.wall)) }; if (abs(s.off(from.wall) - s.off(told.wall)) > 240) continue
+                    val from = v.minBy { abs(s.off(it.wall) - s.off(told.wall)) }; if (abs(s.off(from.wall) - s.off(told.wall)) > 150) continue
                     val w = 0.5.pow(i++ / HALF); both += w
                     s.last[dd]?.firstOrNull { it.wall >= from.wall }?.let { then += w; lags += it.wall - from.wall } }
                 if (i < DAYS) continue

@@ -194,7 +194,7 @@ x please * ; please pls plz ; please pls plz ; ப்ளீஸ்
 
     /** How a word sounds, whoever types it: "vandhuten", "vanthutten" and "வந்துட்டேன்" come out alike. The first and the last vowel stay, for "enga" is not "inga". */
     fun key(word: String): String {
-        val s = if (tamil(word)) latin(word) else word.lowercase()
+        val s = (if (tamil(word)) latin(word) else word.lowercase()).let { if (it.length > 5 && it.endsWith("lai")) it.dropLast(1) else it } // "theriyalai" is "theriyala"
         val b = StringBuilder(); var i = 0
         while (i < s.length) {
             val c = s[i]; val two = if (i + 1 < s.length) s.substring(i, i + 2) else ""
