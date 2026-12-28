@@ -1,7 +1,6 @@
 package app.relay.ui
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -175,7 +174,7 @@ private fun worth(q: Put, x: app.relay.core.Stroll): String = when (q) { Put.STE
 @Composable
 private fun rememberStickers(all: List<FileRow>): Map<Long, ImageBitmap> {
     val e = LocalActs.current.engine; val got by produceState(emptyMap<Long, ImageBitmap>(), all.map { it.id }) {
-        value = withContext(Dispatchers.IO) { all.mapNotNull { f -> value[f.id]?.let { f.id to it } ?: runCatching { e.media.open(f).use { s -> s.readBytes() }.let { BitmapFactory.decodeByteArray(it, 0, it.size) }?.asImageBitmap()?.let { f.id to it } }.getOrNull() }.toMap() }
+        value = withContext(Dispatchers.IO) { all.mapNotNull { f -> value[f.id]?.let { f.id to it } ?: runCatching { decode({ e.media.open(f) }, 720)?.asImageBitmap()?.let { f.id to it } }.getOrNull() }.toMap() }
     }
     return got
 }

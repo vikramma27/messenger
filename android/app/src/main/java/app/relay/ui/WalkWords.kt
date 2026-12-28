@@ -115,7 +115,7 @@ private fun article(w: String) = if (w[0] in "aeiou") "an" else "a"
 internal fun jokes(w: WalkCard): List<String> = buildList {
     val m = w.meters?.toDouble()
     if (m != null && m >= 50) {
-        of(m / 105, "football pitch", "football pitches")?.let { add("That is $it, end to end") }
+        of(m / 105, "football pitch", "football pitches")?.let { add("That is $it in a row") }
         if (m < 2_000_000) of(m / 25, "blue whale", "blue whales")?.let { add("As long as $it in a queue") }
         val days = m / 86.4; add(if (days < 1.5) "A snail would need a day for it" else if (days < 700) "A snail would need ${many(days.toLong())} days for it" else "A snail would need ${many((days / 365).toLong())} years for it")
         add("Only ${many(384_400 - (m / 1000).toLong().coerceAtMost(384_399))} km left to the moon")
