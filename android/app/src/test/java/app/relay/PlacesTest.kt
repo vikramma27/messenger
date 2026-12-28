@@ -144,7 +144,7 @@ class PlacesTest {
         assertTrue(there("Play")); assertFalse("nothing of the place between is left", there("No calls yet"))
     }
     @Test fun thereAndBackWhileItTurns() { begin(); moving(); touch("Calls"); pass(80); touch("Chats"); pass(1_500); assertEquals(Spot.CHATS, nav.tab); assertTrue(there("Bring both books")); touch("Bring both books"); pass(32); assertTrue(top() is Page.Talk) }
-    @Test fun aTouchOnThePlaceThatIsJustComingIn() { begin(); moving(); touch("Calls"); pass(1_500); touch("Chats"); pass(176); touch("Bring both books"); pass(32); assertTrue("reached", top() is Page.Talk) }
+    @Test fun aTouchOnThePlaceThatIsJustComingIn() { begin(); moving(); touch("Calls"); pass(1_500); touch("Chats"); pass(176); soon("Bring both books"); assertTrue("it is still coming in", there("No calls yet")); touch("Bring both books"); pass(32); assertTrue("reached", top() is Page.Talk) }
 
     // ---- the cloth
 

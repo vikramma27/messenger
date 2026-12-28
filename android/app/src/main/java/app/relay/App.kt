@@ -268,7 +268,8 @@ class AppLock(private val graph: Graph) {
     val shown = MutableStateFlow(false)
     private var leftAt = 0L
     /** Known only from the press on Home: a page of this app may still be on the screen. */
-    private var hinted = false
+    internal var hinted = false
+        private set
 
     internal fun begin(e: Engine) { shown.value = e.settings.value.lock && e.me.value != null }
     /** The app is away. It counts from the first sign of that. */

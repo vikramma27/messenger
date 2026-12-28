@@ -156,7 +156,14 @@ class LockTest {
         assertFalse("the page of a call came in front", home { lock.stays() })
         assertFalse("a film goes on in the small window", home { rule.activity.onPictureInPictureModeChanged(true, rule.activity.resources.configuration) })
         rule.runOnUiThread { rule.activity.covered = { true } }
-        assertFalse("a question of Android or the share sheet stands over it", home())
+        assertFalse("a question of Android stands over it", home())
+        // Android 10 names what is only just coming a moment later: a question for a right was taken for the press on Home, and whoever answered it had to give the code.
+        var asked = 0; fun wait() = shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(450))
+        rule.runOnUiThread { rule.activity.covered = { asked++ >= 2 } }
+        assertFalse("a question that is only just coming", home { wait() }); assertTrue("asked again until it was there: $asked", asked == 3)
+        rule.runOnUiThread { rule.activity.covered = { asked++; false } }
+        assertTrue("Home, and nothing comes over it", home { wait() }); val last = asked
+        rule.runOnUiThread { wait() }; assertEquals("nobody asks on when the page is in front", last, asked)
         rule.runOnUiThread { rule.activity.covered = { false } }; rule.work { e.save { it.copy(lockAfter = 60) } }
         assertFalse("within the minute", home())
     }

@@ -80,7 +80,9 @@ class MainActivity : FragmentActivity() {
      * are told not to take the picture at all.
      */
     private var leaving = false
-    override fun onUserLeaveHint() { super.onUserLeaveHint(); taken?.invoke(); away(); if (!isInPictureInPictureMode && !covered()) graph.lock.leaving() }
+    override fun onUserLeaveHint() { super.onUserLeaveHint(); taken?.invoke(); away(); if (!isInPictureInPictureMode && !covered()) { graph.lock.leaving(); lookAgain() } }
+    /** What is only just coming over this page is not named yet: Android 10 still names this one. So it is asked until this page has gone, or is in front again. */
+    private fun lookAgain() { window.decorView.postDelayed({ if (graph.lock.hinted) { if (covered()) graph.lock.stays() else lookAgain() } }, 100) }
     override fun onPictureInPictureModeChanged(on: Boolean, c: android.content.res.Configuration) { super.onPictureInPictureModeChanged(on, c); if (on) graph.lock.stays() }
 
     /**

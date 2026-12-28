@@ -58,6 +58,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 
+/** What the store finds, or nothing when it cannot answer. A look that is cut short, because one goes on writing, is no answer. */
+internal suspend fun <T> answers(ask: suspend () -> List<T>): List<T> = runCatching { ask() }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrDefault(emptyList())
+
 /** Finds chats, messages and files on this phone. The server has no index and no text to search. */
 @Composable
 fun Search(chats: List<ChatItem>, onClose: () -> Unit) {
@@ -68,11 +71,12 @@ fun Search(chats: List<ChatItem>, onClose: () -> Unit) {
     val focus = remember { FocusRequester() }
     // Each answer knows what it was looked for with: "Nothing found" only once the words on screen were searched, never while that runs.
     var most by remember(text) { mutableIntStateOf(200) }
-    val found by produceState("" to emptyList<Hit>(), text, most) { value = if (text.isBlank()) text to emptyList() else { delay(120); text to runCatching { a.chats.search(text, most = most + 1) }.getOrDefault(emptyList()) } }
+    val found by produceState("" to emptyList<Hit>(), text, most) { value = if (text.isBlank()) text to emptyList() else { delay(120); text to answers { a.chats.search(text, most = most + 1) } } }
     var mostFiles by remember(text) { mutableIntStateOf(50) }
-    val filed by produceState("" to emptyList<FileItem>(), text, mostFiles) { value = if (text.isBlank()) text to emptyList() else { delay(120); text to runCatching { a.engine.tx { findFiles(text.trim(), mostFiles + 1) } }.getOrDefault(emptyList()) } }
+    val filed by produceState("" to emptyList<FileItem>(), text, mostFiles) { value = if (text.isBlank()) text to emptyList() else { delay(120); text to answers { a.engine.tx { findFiles(text.trim(), mostFiles + 1) } } } }
     val hits = found.second; val files = filed.second
-    val searched = found.first == text && filed.first == text
+    // The list below is asked by itself as soon as a word changes, before this is: it takes the word from here, so that it never puts a new word together with the answer to the last one.
+    val words = text; val searched = found.first == words && filed.first == words
     val people = if (text.isBlank()) emptyList() else chats.filter { x -> x.shown.contains(text.trim(), true) || x.contact?.handle?.contains(text.trim().removePrefix("@"), true) == true }
     val faces = remember(chats) { chats.associateBy { it.chat.id } }
     LaunchedEffect(Unit) { focus.requestFocus() }
@@ -100,7 +104,7 @@ fun Search(chats: List<ChatItem>, onClose: () -> Unit) {
             if (part == 0 || part == 2) hits.takeIf { it.isNotEmpty() }?.let { some ->
                 val more = some.size > most // one more than shown came back: there are more
                 item { Section(if (more) "Messages, the newest $most" else "Messages") }
-                itemsIndexed(some.take(most), { _, h -> "m" + h.message.id }) { i, h -> Box(Modifier.caught(dyeOf(h.message.chat).solid, before + i, fresh).leads("hit/${h.message.guid}")) { Box(woven()) { HitRow(h, text, faces[h.message.chat], after = i > 0 && some[i - 1].message.chat == h.message.chat, before = i + 1 < minOf(some.size, most) && some[i + 1].message.chat == h.message.chat) { nav.go(Page.Talk(h.message.chat, h.message.guid, find = text.trim())) } } } }
+                itemsIndexed(some.take(most), { _, h -> "m" + h.message.id }) { i, h -> Box(Modifier.caught(dyeOf(h.message.chat).solid, before + i, fresh).leads("hit/${h.message.guid}")) { Box(woven()) { HitRow(h, words, faces[h.message.chat], after = i > 0 && some[i - 1].message.chat == h.message.chat, before = i + 1 < minOf(some.size, most) && some[i + 1].message.chat == h.message.chat) { nav.go(Page.Talk(h.message.chat, h.message.guid, find = words.trim())) } } } }
                 if (more) item { Button("Show more", Modifier.padding(16.dp), Btn.TONAL) { most += 200 } }
             }
             if ((part == 0 || part == 3) && files.isNotEmpty()) {
@@ -109,8 +113,8 @@ fun Search(chats: List<ChatItem>, onClose: () -> Unit) {
                 if (files.size > mostFiles) item { Button("Show more files", Modifier.padding(16.dp), Btn.TONAL) { mostFiles += 200 } }
             }
             val none = (part > 1 || people.isEmpty()) && (part == 1 || part == 3 || hits.isEmpty()) && (part == 1 || part == 2 || files.isEmpty())
-            if (text.isNotBlank() && none && (searched || part == 1)) item { Empty("Nothing found", "Try a shorter word, or another spelling.", Modifier.heightIn(max = 360.dp), scene = Bare.LENS) }
-            if (text.isBlank()) item { Empty("Search on this phone", "Your messages are read only here. The service cannot search them.", Modifier.heightIn(max = 360.dp), scene = Bare.LENS) }
+            if (words.isNotBlank() && none && (searched || part == 1)) item { Empty("Nothing found", "Try a shorter word, or another spelling.", Modifier.heightIn(max = 360.dp), scene = Bare.LENS) }
+            if (words.isBlank()) item { Empty("Search on this phone", "Your messages are read only here. The service cannot search them.", Modifier.heightIn(max = 360.dp), scene = Bare.LENS) }
         }
     } }
 }

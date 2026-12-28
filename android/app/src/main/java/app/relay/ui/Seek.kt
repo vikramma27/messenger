@@ -131,7 +131,7 @@ internal fun SeekBar(chat: String, people: List<Contact>, text: String, onText: 
     // Each answer knows what it was looked for with: "Nothing found" is said only of the words that stand there.
     val looked by produceState<Triple<String, Contact?, List<Hit>>?>(null, text, who) {
         if (text.isBlank() && who == null) value = null
-        else { delay(150); value = Triple(text, who, runCatching { a.chats.search(text, chat, who?.id, MOST + 1) }.getOrDefault(emptyList())) }
+        else { delay(150); value = Triple(text, who, answers { a.chats.search(text, chat, who?.id, MOST + 1) }) }
     }
     val hits = looked?.third.orEmpty()
     val done = looked?.let { it.first == text && it.second == who } == true

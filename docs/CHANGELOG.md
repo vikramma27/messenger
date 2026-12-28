@@ -10,6 +10,8 @@ Typing: the fields for names, searches, notes and passwords take every key, howe
 
 Looks: on a small phone with large letters the question whether the chats are copied comes when a device is linked; the switch for it lay below the edge. The name of a group in the bar of its chat grows with the letters. At the end of the welcome the thread curls into its loop, without a corner on the way. The sun at noon no longer touches the edge of the screen with a ray.
 
+Search: whoever writes on while the app still looks, and takes the letter back, no longer reads "Nothing found" for a moment.
+
 ## 1.4.0, 28 December 2026
 
 Every page that an independent reader had rated below 9 of 10 has a picture of its own now, which comes from what happens there.

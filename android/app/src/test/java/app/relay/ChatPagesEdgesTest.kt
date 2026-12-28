@@ -83,6 +83,17 @@ class ChatPagesEdgesTest {
         rule.see("Try a shorter word")
     }
 
+    /** One goes on writing while the store still looks, and takes the letter back: what was cut short has not found "nothing". */
+    @Test fun aLookThatIsCutShortIsNoAnswer() {
+        hears("The cake is in the kitchen"); rule.tap("Search"); rule.see("The service cannot search them")
+        val busy = java.util.concurrent.CountDownLatch(1); val held = java.util.concurrent.CountDownLatch(1); e.scope.launch { e.tx { held.countDown(); busy.await() } }; held.await()
+        rule.mainClock.autoAdvance = false
+        fun type(word: String, ms: Long) { rule.onAllNodes(hasSetTextAction()).onLast().performTextReplacement(word); rule.mainClock.advanceTimeBy(ms); rule.waitForIdle() }
+        type("kitchen", 200); type("kitchens", 48); type("kitchen", 48); busy.countDown()
+        repeat(3) { Thread.sleep(80); rule.waitForIdle(); rule.mainClock.advanceTimeByFrame(); assertFalse("the look that was cut short speaks", "Nothing found" in rule.words()) }
+        rule.mainClock.autoAdvance = true; rule.see("The cake is in the")
+    }
+
     /** A busy phone hands over the finger's coming and going at once: how long it was down stands in the touch itself, and a message that was held opens its menu. */
     @Test fun aMessageHeldWhileThePhoneIsBusyOpensItsMenu() {
         hears("The boat leaves at nine"); talk()
