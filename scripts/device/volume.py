@@ -104,8 +104,9 @@ def _asks(when): see('Open the assistant', 20); _hidden(when)
 def assistant():
     try:
         proofs._enroll(); album.tab('Assistant'); e2e.maybe('Turn it on', 4); see('Lock the assistant?', 20); shot('assistant-offer'); tap('Lock it', exact=True); time.sleep(1.5); assert not find('Lock the assistant?')
-        write = next(n for n in nodes() if 'EditText' in (n[4] or ''))[2] or 'Ask'; emu.write(write, QUESTION); e2e.hide(); tap('Send', exact=True); time.sleep(6); see(QUESTION, 10); shot('assistant-open')
-        sh('input keyevent 187'); time.sleep(2); shot('assistant-recents'); print('   among the recent apps:', words()[:20], flush=True); _hidden('recent apps')
+        write = next(n for n in nodes() if 'EditText' in (n[4] or ''))[2] or 'Ask'; emu.write(write, QUESTION); e2e.hide(); tap('Send', exact=True); time.sleep(6); see(QUESTION, 10)
+        size = os.path.getsize(shot('assistant-open')); print('   a picture of the open page has', size, 'bytes: Android gives none of a private window', flush=True); assert size < 60000
+        sh('input keyevent 3'); time.sleep(2); sh('input keyevent 187'); time.sleep(5); shot('assistant-recents'); print('   in front:', sh('dumpsys window | grep mCurrentFocus', ok=False), flush=True); print('   among the recent apps:', words()[:20], flush=True); _hidden('recent apps')
         safe = sh("dumpsys window windows | grep -A12 -E 'Window #.*app.relay' | grep -E 'fl=|SECURE' | head -4", ok=False); print('   the window:', safe, flush=True)
         _away(); _asks('back in the app'); shot('assistant-asks')
         proofs._touch(2); time.sleep(1); _hidden('a finger that was never enrolled')
