@@ -113,7 +113,7 @@ internal fun rememberNeedle(there: Boolean, pressed: State<Boolean>, text: () ->
     val here = remember { Animatable(if (there && still) 1f else 0f) }; val sewn = remember { Animatable(if (still) words.toFloat() else 0f) }; val press = remember { Animatable(0f) }
     n.follow(here, sewn, press)
     LaunchedEffect(there) { val to = if (there) 1f else 0f; if (still) here.snapTo(to) else here.animateTo(to, if (there) tween(420, easing = LinearEasing) else tween(140)) }
-    LaunchedEffect(words) { if (still) sewn.snapTo(words.toFloat()) else sewn.animateTo(words.toFloat(), tween(220)) }
+    LaunchedEffect(still) { snapshotFlow { words }.collectLatest { w -> if (still) sewn.snapTo(w.toFloat()) else sewn.animateTo(w.toFloat(), tween(220)) } } // read here, so that a new word does not go through the whole key anew
     LaunchedEffect(pressed.value) { if (!still) press.animateTo(if (pressed.value) 1f else 0f, Motion.snappy()) }
     // It stirs when the hand rests and not between two letters: a picture for the needle would stand in the way of the one for the next letter. A few seconds
     // later the thread lies still, and no frame is asked for any more.
