@@ -290,7 +290,7 @@ def limit():
     finally: alone_again()
 def hurried(A, B, front, shot):
     """[front] brings the one or the other before the hand: one of two apps on this phone, or one of two phones (two.py)."""
-    front(A); see('Word 1: ', 20); typed = {}; there = {}; out = []; turns = 0; begun = {A: (0, ''), B: (0, '')}; rested = False; end = time.time() + 1700; before_me = None; where = {}
+    front(A); see('Word 1: ', 120); typed = {}; there = {}; out = []; turns = 0; begun = {A: (0, ''), B: (0, '')}; rested = False; end = time.time() + 1700; before_me = None; where = {}
     def read(p):
         front(p); n = nodes(); loom, c, w = look(n); k = {(x[2] or x[1]).split(',')[0]: x[3] for x in n if x[2]}
         if 'Send the guess' in k and all(chr(65 + i) in k for i in range(26)): where[p] = k # each look at the phone costs seconds, and the time runs: so where the keys are is kept from it
