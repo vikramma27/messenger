@@ -96,8 +96,28 @@ def myself(pkg):
         if n: b = n[3]; sh(f'input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}'); time.sleep(1.5); return
         time.sleep(.5)
     see('You', 1, True)
+def still(text):
+    """Where this stands once the page has stopped gliding: a touch on a gliding page only stops it, on every Android."""
+    b = see(text, 10, True)[3]
+    for _ in range(12):
+        time.sleep(.3); n = find(text, True)
+        if n and n[3] == b: return b
+        b = n[3] if n else b
+    return b
 def section(pkg, name):
-    myself(pkg); down('Settings'); tap('Settings', exact=True); time.sleep(1); down(name); tap(name, exact=True); time.sleep(1.2)
+    myself(pkg); down('Settings'); still('Settings'); tap('Settings', exact=True); time.sleep(1); down(name); still(name); tap(name, exact=True); time.sleep(1.2)
+def gliding():
+    """Does a touch on Settings always open them? Twelve times on a page at rest, twelve times 0.8 s after a swipe. At rest each one has to."""
+    missed = {}
+    for rest in (True, False):
+        for k in range(12):
+            myself(A); down('Settings'); b = still('Settings') if rest else find('Settings', True)[3]
+            sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(2.5)
+            if find('THIS PHONE AND THE APP') or not find('Privacy'):
+                n = find('Settings', True); w = words()
+                if 'Lists' in w or 'Devices' in w and 'Reminders' in w: missed.setdefault(rest, []).append((k, b, n and n[3])); shot(f'gliding-{rest}-{k}')
+            back(); time.sleep(.6)
+    print('not opened (at rest: True):', missed or 'none', 'screen', emu.high(), flush=True); assert not missed.get(True), missed
 def wipe(pkg):
     """Removes the account from the service again, the way a person does it."""
     if emu.wide(): import games; games.alone_again() # a visit may leave both apps side by side, where a swipe hits the bar between them
