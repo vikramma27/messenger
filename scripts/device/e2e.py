@@ -85,7 +85,8 @@ def mark(kind):
 def down(text, times=8, exact=False):
     """Scrolls until this is on the screen."""
     for _ in range(times):
-        if find(text, exact): return
+        n = find(text, exact)
+        if n and n[3][3] > n[3][1]: return # Android 8 also names what still lies below the edge, with the place 0,0: a touch there hits the corner of the screen
         emu.swipe(540, 1700, 540, 700, 300); time.sleep(.8)
     see(text, 2, exact)
 def myself(pkg):
