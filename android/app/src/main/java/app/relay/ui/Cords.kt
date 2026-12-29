@@ -162,7 +162,7 @@ private fun AskCalls(onNo: () -> Unit, onYes: () -> Unit) {
     val a = LocalActs.current
     Hanging("Show when you are on a call?", false, onNo, { a.run { graph.showCalls() }; onYes() }, {
         Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-            Say("While you speak on the phone or in another app, your contacts see “$ELSEWHERE” and know why you do not answer.", Type.body, color = Ui.c.text2)
+            Say("While you speak on the phone or in another app, your contacts see “$OTHER_CALL” and know why you do not answer.", Type.body, color = Ui.c.text2)
             Say("Never with whom, and never in which app. This app does not know it either.", Type.bodySmall, color = Ui.c.text2)
         }
     }, head = { Box(Modifier.fillMaxWidth().height(64.dp).clearAndSetSemantics { }, Alignment.Center) { val t = running(); val theirs = Ui.dye.solid; val other = Ui.c.text3; val ground = Ui.c.surface
