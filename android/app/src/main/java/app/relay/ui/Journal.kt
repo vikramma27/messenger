@@ -67,15 +67,15 @@ import java.time.ZoneId
 /** One leaf of it. Without a message it says that the thing was done. */
 internal class DayLeaf(val day: Long, val at: Long, val item: String, val x: MessageItem? = null)
 
-private fun dayOf(at: Long) = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).toLocalDate().toEpochDay()
+private fun dayAt(at: Long) = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).toLocalDate().toEpochDay()
 private fun noon(day: Long) = LocalDate.ofEpochDay(day).atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
 /** When it was ticked off; an older app did not write it down, there the last change counts. */
 private val ListItem.tied get() = if (doneAt > 0) doneAt else at
 
 /** Newest first. [only]: one thing of the list; empty: all of them. */
 internal fun leaves(items: List<ListItem>, all: List<MessageItem>, only: String = ""): List<DayLeaf> =
-    (all.mapNotNull { x -> x.message.memory()?.takeIf { only.isEmpty() || it.item == only }?.let { m -> DayLeaf(if (m.day > 0) m.day.toLong() else dayOf(x.message.at), x.message.at, m.item, x) } } +
-        items.filter { it.done && !it.gone && (only.isEmpty() || it.id == only) }.map { DayLeaf(dayOf(it.tied), it.tied, it.id) }).sortedWith(compareByDescending<DayLeaf> { it.day }.thenByDescending { it.at })
+    (all.mapNotNull { x -> x.message.memory()?.takeIf { only.isEmpty() || it.item == only }?.let { m -> DayLeaf(if (m.day > 0) m.day.toLong() else dayAt(x.message.at), x.message.at, m.item, x) } } +
+        items.filter { it.done && !it.gone && (only.isEmpty() || it.id == only) }.map { DayLeaf(dayAt(it.tied), it.tied, it.id) }).sortedWith(compareByDescending<DayLeaf> { it.day }.thenByDescending { it.at })
 
 /** The day a leaf belongs to, on its chip; 0: today, when it is sent. */
 internal fun dayName(day: Int) = if (day == 0) "Today" else day(noon(day.toLong()))

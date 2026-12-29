@@ -260,7 +260,7 @@ fun ListPage(id: String) {
         Words2("Change", x.text, LINE, { editing = "" }, extra = { Button("Photos, videos and words", Modifier.fillMaxWidth(), Btn.TONAL, icon = R.drawable.ic_book) { editing = ""; journal(x.id) } }, danger = "Take it out", onDanger = { editing = ""; if (list != null) a.run { chats.putItem(list, x) { now -> now.copy(gone = true) } } }) { t -> editing = ""; if (list != null) a.run { chats.putItem(list, x) { now -> now.copy(text = t) } } }
     }
     if (rename && list != null) Words2("Name of the list", list.title, 120, { rename = false }) { t -> rename = false; a.run { chats.changeList(list.copy(title = t)) } }
-    if (gone && list != null) Ask("Delete “${list.title}”?", "It disappears for everybody in the chat.", "Delete", onNo = { gone = false }) { gone = false; a.run { chats.changeList(list.copy(gone = true)) } }
+    if (gone && list != null) Ask("Delete “${list.title}”?", "It disappears for everybody in the chat." + if (looks.isNotEmpty()) " The photos of its journal stay in the chat." else "", "Delete", onNo = { gone = false }) { gone = false; a.run { chats.changeList(list.copy(gone = true)) } }
 }
 
 /**

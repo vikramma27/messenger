@@ -424,11 +424,11 @@ private val WEB = Regex("""\bhttps?://[^\s<>"]+[^\s<>".,;:!?)\]}']""", RegexOpti
 fun links(text: String) = WEB.findAll(text)
 
 /** Also as people write them by hand: "www.example.org", or "example.org/page". Where it stands, and the address that opens. */
-private val PLAIN = Regex("""(?<![\w@/.:-])(?:www\.(?:[a-z0-9-]+\.)+[a-z]{2,}|(?:[a-z0-9-]+\.)+(?:com|org|net|in|be|io|app|co|me|tv|gl|gg|ly|de|uk|edu|gov)(?=/))(?:[/?#][^\s<>"]*[^\s<>".,;:!?)\]}'])?""", RegexOption.IGNORE_CASE)
+private val BY_HAND = Regex("""(?<![\w@/.:-])(?:www\.(?:[a-z0-9-]+\.)+[a-z]{2,}|(?:[a-z0-9-]+\.)+(?:com|org|net|in|be|io|app|co|me|tv|gl|gg|ly|de|uk|edu|gov)(?=/))(?:[/?#][^\s<>"]*[^\s<>".,;:!?)\]}'])?""", RegexOption.IGNORE_CASE)
 internal fun webIn(text: String): List<Pair<IntRange, String>> {
     if ('.' !in text) return emptyList()
     val sure = links(text).map { it.range to it.value }.toList()
-    return (sure + PLAIN.findAll(text).filter { p -> sure.none { it.first.first <= p.range.last && p.range.first <= it.first.last } }.map { it.range to "https://" + it.value }).sortedBy { it.first.first }
+    return (sure + BY_HAND.findAll(text).filter { p -> sure.none { it.first.first <= p.range.last && p.range.first <= it.first.last } }.map { it.range to "https://" + it.value }).sortedBy { it.first.first }
 }
 /** An address short enough for a button: without what is the same in all of them. */
 internal fun shortWeb(url: String) = url.substringAfter("://").removePrefix("www.").substringBefore('?').trimEnd('/').let { if (it.length > 34) it.take(33) + "…" else it }
