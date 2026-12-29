@@ -78,6 +78,7 @@ class MemoryTest {
     @Test fun theDayItWasDoneStays() = runBlocking {
         val (a, b) = pair(); val l = a.wish(b.id, "item-lake0000001", "See the lake"); val row = a.e.dao.list(l)!!
         fun Phone.it() = e.dao.allItems(l).single()
+        until("the list is there") { b.e.dao.allItems(l).size == 1 }
         a.e.chats.putItem(row, a.it()) { x -> x.copy(done = true) }; val at = a.it().doneAt
         assertTrue(at > 0); until("there too") { b.it().doneAt == at }
         Thread.sleep(5); b.e.chats.putItem(b.e.dao.list(l)!!, b.it()) { x -> x.copy(text = "See the large lake") }

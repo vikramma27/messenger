@@ -219,3 +219,21 @@ Found on a virtual phone: before the open app the line was gone for more than ha
 | The line "The service cannot be reached" while the app tries again every few seconds | each attempt took it away for four seconds, it would have blinked; it stays until the line is there | `NetTest.theLineStaysWhileTheAppTriesAgain` |
 | The internet goes away before the open app and comes back; a network that swallows everything, as in a tunnel; the app is left and opened meanwhile | connects by itself within seconds, and what was written goes | phone: `proofs:line` |
 | A network so slow that an attempt needs more than 15 seconds | the second attempt may take 30, the third 45: it is not given up for ever | `WakeTest.aSlowNetworkIsNotGivenUpAgainAndAgain` |
+
+## The journal of a list, links, and writing, 29 December 2026
+
+| Edge | What happens now | Test |
+|---|---|---|
+| "Deleted" with "Undo" at the foot of a page | it stood there until the app was closed; now it goes after eight seconds, and only what work is going on says stays | `TypingTest.aNoticeWithAButtonGoesByItself` |
+| A letter is written in a chat | the row around the field was gone through for every letter, the page for every draft; now only the field | `TypingTest.aLetterTouchesOnlyTheField`, phone: `measure:typed` |
+| The app is left before the hand has rested | the last letters were lost; they are kept | `TypingTest.leavingKeepsTheLastLetters` |
+| An address in a row that is ticked by a touch | it only ticked; now the address opens and ticks nothing, the rest of the row ticks | `JournalTest.anAddressOpensAndTheRestTicks`, phone: `two:journal` |
+| An address in a field, where it cannot be touched | a button below the field opens it | `JournalTest.anAddressInANoteAndInReminders` |
+| "Milk.Bread", "9.30", an e-mail address | they are no web addresses | `JournalTest.whatIsAnAddress` |
+| A photo for a list, in a chat whose messages disappear | it stays, on both phones, and the chat keeps its choice | `MemoryTest.aJournalStaysWhereMessagesDisappear` |
+| It is passed on to another chat | there it belongs to no list | `MemoryTest.aGroupKeepsItTogetherAndForwardingTakesOnlyThePicture` |
+| Another phone sends a name that is none, or a day still to come | the name is refused, the day becomes the day it was sent | `MemoryTest.namesAndDaysAreLookedAt` |
+| The app makes room and takes old videos off the phone | those of a journal stay | `MemoryTest.makingRoomLeavesTheJournal` |
+| The words of a thing are changed after it was done | the day it was done stays; undone, it is forgotten | `MemoryTest.theDayItWasDoneStays` |
+| The list of a hidden chat is open when the app is left | it stayed open; it closes like every other page of that chat, and so does its journal | `JournalTest.nothingOfAHiddenChatStaysOpen` |
+| The list is deleted while its journal is open on the other phone | the page closes; the photos stay in the chat | `JournalTest.takingItOut` |
