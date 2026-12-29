@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.6.0, 29 December 2026
+
+Lists become a journal: add photos, videos and words to each thing of a bucket list, and to any other list, for the day it happened. They stand under the thing, and in the journal of the whole list by day, newest first, with the days on which things were done. Everybody in the chat has the same journal; in Note to self it is yours alone. What stands there stays, also in a chat whose messages disappear, until somebody takes it out. An older app shows these photos and words in the chat.
+
+Links open: an address in a list, a note or a reminder, from Instagram, YouTube or anywhere else, opens with a touch. The rest of the row still ticks the thing off.
+
+"Deleted" with "Undo" goes by itself after eight seconds. Until now a notice with a button stood there until the app was closed.
+
+Writing is lighter: a letter redraws only the field. Until now every letter redrew the whole row around it, the draft redrew the page, and the thread of the send button went on moving for three seconds after each letter. The last letters are kept also when you leave the app at once.
+
 ## 1.5.1, 29 December 2026
 
 Notifications: when somebody reacts to a message of yours, the notification says only "Reacted 👍 to your message". What you wrote no longer stands there.

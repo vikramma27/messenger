@@ -245,7 +245,7 @@ class ChatRowsEdgesTest {
         rule.tap("Send")
         fun kept(words: String) = rule.work { until("kept: $words", why = { "; there is: " + e.dao.chat(other.id)!!.draft }) { e.dao.chat(other.id)!!.draft == words } }
         kept("First: https://example.org/slow")
-        rule.write("Message", "and then"); rule.mainClock.advanceTimeBy(600) // kept half a second after the last letter
+        rule.write("Message", "and then"); rule.mainClock.advanceTimeBy(1_600) // kept a second and a half after the last letter
         kept("First: https://example.org/slow\nand then")
         // The list and the page know what is on its way: neither shows it as something still to be sent.
         rule.runOnUiThread { rule.activity.nav!!.home() }

@@ -49,17 +49,24 @@ import kotlinx.coroutines.delay
 /** What an update brought. It shows itself once to whoever had the app before, and stays in the settings under "About". */
 internal object News {
     /** The version these things came with. A later small version without news of its own leaves it as it is. */
-    const val NOW = "1.5.0"
+    const val NOW = "1.6.0"
+    /** What stands below these came with the version before, for whoever left that one out. */
+    const val BEFORE = "1.5.0"
 
     /** Not for somebody who has just installed the app: to them everything is new. */
     fun due(c: Context, s: Settings) = s.newsSeen != NOW && c.packageManager.getPackageInfo(c.packageName, 0).let { it.lastUpdateTime > it.firstInstallTime }
 
-    enum class Scene { WALK, CLOUD, WORDS, LOUD, LOCK, NEEDLE, START, SLIDE, SPARK, FACES, LETTERS }
+    enum class Scene { WALK, CLOUD, WORDS, LOUD, LOCK, NEEDLE, START, SLIDE, SPARK, FACES, LETTERS, BOOK, WEB }
 
     /** [use]: what one gets from it, not how it is made. [go]: where it is; without it there is nothing to open. */
     class Thing(val title: String, val use: String, val scene: Scene, val button: String = "", val go: ((Nav) -> Unit)? = null)
 
+    /** How many of [things] are of [NOW]. */
+    const val FRESH = 2
+
     val things = listOf(
+        Thing("Your lists become a journal", "Add photos, videos and words to a thing of a list, for the day it happened. Everybody in the chat has them, by day, and they stay.", Scene.BOOK, "Open your lists") { it.go(Page.Lists) },
+        Thing("Links in lists open", "The address of a video, a picture or a page in a list, a note or a reminder opens with a touch. The rest of the row still ticks it off.", Scene.WEB, "Open your lists") { it.go(Page.Lists) },
         Thing("Your walk", "Steps, distance, calories and time on foot, by day, week, month and year, and cards of it to share. Nobody but you sees them.", Scene.WALK, "Look at it") { it.go(Page.Walk) },
         Thing("Words that are yours", "Up to three answers stand above the text field, the way you write, for this person and this time of day. Learned only on your phone.", Scene.WORDS, "See what is learned") { it.go(Page.Learned) },
         Thing("Each loudness by itself", "Messages quiet, calls loud, games without a sound: set each one as you like it.", Scene.LOUD, "Set the volume") { it.go(Page.Settings("volume")) },
@@ -97,6 +104,7 @@ internal fun NewPage() {
         LazyColumn(Modifier.weight(1f).drawBehind { val x = 22.dp.toPx(); thread(Offset(x, 0f), Offset(x, size.height), ink, 3.dp.toPx()) }, contentPadding = PaddingValues(top = HEM_ROOM, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             itemsIndexed(things, { _, x -> x.title }) { i, x ->
                 val dye = dyes[i % dyes.size]
+                if (i == News.FRESH) Say("From version ${News.BEFORE}", Type.title, Modifier.oneColumn().padding(start = 44.dp, end = 16.dp, top = 12.dp, bottom = 16.dp).semantics { heading() })
                 Column(Modifier.oneColumn().drawBehind { knot(Offset(22.dp.toPx(), 28.dp.toPx()), dye.solid, ground) }.padding(start = 44.dp, end = 16.dp).clip(Shape.l).background(Ui.c.surface).border(1.dp, Ui.c.line, Shape.l)) {
                     Moving(x.scene, dye)
                     Say(x.title, Type.titleSmall, Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp).semantics { heading() })
@@ -130,6 +138,24 @@ internal fun DrawScope.scene(what: News.Scene, t: Float, ink: Color, ground: Col
             drawLine(pale, Offset(a, foot), Offset(b, foot), thin, StrokeCap.Round); drawLine(ink, Offset(a, foot), Offset(a + (b - a) * k, foot), thin, StrokeCap.Round)
             day.forEachIndexed { i, high -> val at = (i + 0.5f) / day.size; val up = part(k, at, at + 0.22f); if (up > 0f) drawLine(ink, Offset(a + (b - a) * at, foot - 7.dp.toPx()), Offset(a + (b - a) * at, foot - 7.dp.toPx() - h * 0.62f * high * up), 9.dp.toPx(), StrokeCap.Round) }
             knot(Offset(a + (b - a) * k, foot), ink, ground, 6.dp.toPx())
+        }
+        // Three pictures hang themselves on the thread, one day after the other; the last one gets its knot.
+        News.Scene.BOOK -> {
+            val y = h * 0.22f; val k = part(t, 0f, 0.5f); drawLine(ink, Offset(w * 0.1f, y), Offset(w * (0.1f + 0.8f * k), y), thin, StrokeCap.Round)
+            for (i in 0..2) {
+                val on = part(t, 0.2f + i * 0.2f, 0.55f + i * 0.2f); if (on <= 0f) continue
+                val x = w * (0.26f + 0.24f * i); val s = 25.dp.toPx(); val top = y + 9.dp.toPx() - (1f - on) * 12.dp.toPx()
+                drawRoundRect(ink.copy(alpha = on), Offset(x - s, top), Size(2 * s, 1.7f * s), CornerRadius(5.dp.toPx()), style = Stroke(thin))
+                drawPath(Path().apply { moveTo(x - s * 0.7f, top + s * 1.4f); lineTo(x - s * 0.15f, top + s * 0.7f); lineTo(x + s * 0.2f, top + s * 1.1f); lineTo(x + s * 0.4f, top + s * 0.9f); lineTo(x + s * 0.72f, top + s * 1.4f) }, ink.copy(alpha = on), style = Stroke(thin))
+                knot(Offset(x, y), ink, ground, 5.dp.toPx())
+            }
+        }
+        // An address is underlined as if by hand, and goes out to where it leads.
+        News.Scene.WEB -> {
+            val y = h * 0.5f; val a = w * 0.2f; val b = w * 0.62f; val k = part(t, 0f, 0.5f); val out = part(t, 0.45f, 0.95f)
+            for (i in 0..5) drawLine(pale, Offset(a + (b - a) * (i + 0.1f) / 6, y - 9.dp.toPx()), Offset(a + (b - a) * (i + 0.72f) / 6, y - 9.dp.toPx()), 5.dp.toPx(), StrokeCap.Round)
+            drawLine(ink, Offset(a, y + 5.dp.toPx()), Offset(a + (b - a) * k, y + 5.dp.toPx()), thin, StrokeCap.Round)
+            if (out > 0f) { val m = Offset(w * 0.66f, y + 6.dp.toPx()); val e = m + Offset(26.dp.toPx() * out, -26.dp.toPx() * out); val p = 11.dp.toPx() * out; drawLine(ink, m, e, thin, StrokeCap.Round); drawLine(ink, e, e - Offset(p, 0f), thin, StrokeCap.Round); drawLine(ink, e, e + Offset(0f, p), thin, StrokeCap.Round) }
         }
         // The thread runs up to the cloud, and what hangs on it is drawn in.
         News.Scene.CLOUD -> {

@@ -273,7 +273,8 @@ private fun ClearItem(x: ChatItem) {
     val nav = LocalNav.current
     var ask by remember { mutableStateOf(false) }
     val later by remember(x.chat.id) { a.dao.laterFlow(x.chat.id) }.collectAsStateWithLifecycle(emptyList())
-    val also = when (later.size) { 0 -> ""; 1 -> " The message waiting to be sent goes too."; else -> " The ${later.size} messages waiting to be sent go too." }
+    val journal by remember(x.chat.id) { a.dao.memoriesFlow(x.chat.id, app.relay.core.Memory.MARK).map { it.isNotEmpty() } }.collectAsStateWithLifecycle(false)
+    val also = when (later.size) { 0 -> ""; 1 -> " The message waiting to be sent goes too."; else -> " The ${later.size} messages waiting to be sent go too." } + if (journal) " So do the photos and words in the journals of its lists." else ""
     Item("Delete messages", "On all your devices. The others keep theirs.", R.drawable.ic_delete, danger = true) { ask = true }
     if (ask) Sheet({ ask = false }) {
         Say("Delete the messages with ${x.title.ifEmpty { "yourself" }}?", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
