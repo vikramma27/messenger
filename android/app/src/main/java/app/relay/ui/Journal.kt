@@ -117,7 +117,7 @@ internal fun WebRow(text: String) {
     if (all.isEmpty()) return
     val open = LocalUriHandler.current; val a = LocalActs.current
     FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
-        all.forEach { url -> Button(shortWeb(url), Modifier.semantics { contentDescription = "Open ${shortWeb(url)}" }, Btn.TONAL, small = true, icon = R.drawable.ic_open_in_new) { runCatching { open.openUri(url) }.onFailure { a.say("No app on this phone opens this address.") } } }
+        all.forEach { url -> Button(shortWeb(url), kind = Btn.TONAL, small = true, icon = R.drawable.ic_open_in_new) { runCatching { open.openUri(url) }.onFailure { a.say("No app on this phone opens this address.") } } }
     }
 }
 
@@ -169,7 +169,7 @@ fun JournalPage(chat: String, list: String, item: String) {
                 else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(top = HEM_ROOM, bottom = 20.dp)) {
                     if (x != null) item("thing") { Thing(x) { a.run { chats.putItem(row, x) { now -> now.copy(done = !x.done) } } } }
                     if (leafs.none { it.x != null }) item("empty") {
-                        Empty("No photos or words yet", if (item.isEmpty()) "Open a thing of this list and add the photos, videos and words of that day. Here they stand together, day by day." else "Add the photos, videos and words of that day. " + if (alone) "They stay here for you." else "They stay here, for everybody in the chat.", scene = Bare.FRAMES)
+                        Empty("No photos or words yet", if (item.isEmpty()) "Open a thing of this list and add the photos, videos and words of that day. Here they stand together, day by day." else "Add the photos, videos and words of that day. " + if (alone) "They stay here for you." else "They stay here, for everybody in the chat.", Modifier.fillParentMaxHeight(if (item.isEmpty()) 1f else 0.7f), scene = Bare.FRAMES)
                     }
                     itemsIndexed(leafs, { _, f -> f.x?.message?.guid ?: "done/${f.item}" }) { i, f ->
                         val before = leafs.getOrNull(i - 1)

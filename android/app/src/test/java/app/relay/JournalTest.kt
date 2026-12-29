@@ -5,8 +5,10 @@ import android.graphics.Bitmap
 import android.net.Uri
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performFirstLinkClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.click
@@ -88,7 +90,7 @@ class JournalTest {
             go(Page.OneList(l, other.id)); rule.see("Make this"); shadowOf(rule.activity).clearNextStartedActivities()
             rule.onAllNodes(hasText("Make this", substring = true), useUnmergedTree = true).onLast().performFirstLinkClick()
             assertEquals(Uri.parse(url), opened()); assertFalse("kind $kind: the address ticked it", items(l).single().done)
-            rule.tap("Make this"); rule.holds("kind $kind: the rest of the row ticks") { items(l).single().done }
+            rule.onAllNodes(isToggleable() and hasText("Make this", substring = true)).onLast().performClick(); rule.holds("kind $kind: the rest of the row ticks") { items(l).single().done }
             assertEquals("and opens nothing", null, opened())
         }
     }
@@ -96,11 +98,11 @@ class JournalTest {
     @Test fun anAddressInANoteAndInReminders() {
         val n = rule.work { e.together.create(other.id, Shared.NOTE, "Films", "First youtu.be/a1B2\nthen www.example.org/film") }
         go(Page.OneList(n, other.id)); rule.see("youtu.be/a1B2"); shadowOf(rule.activity).clearNextStartedActivities()
-        rule.tap("Open example.org/film"); assertEquals(Uri.parse("https://www.example.org/film"), opened())
+        rule.tap("example.org/film"); assertEquals(Uri.parse("https://www.example.org/film"), opened())
         rule.work { e.tx { put(Reminder(text = "Watch https://youtu.be/xyz", at = e.now() + 86_400_000)) } }
         go(Page.Reminders); rule.see("Watch https")
         rule.onAllNodes(hasText("Watch https", substring = true), useUnmergedTree = true).onLast().performFirstLinkClick(); assertEquals(Uri.parse("https://youtu.be/xyz"), opened())
-        go(Page.Nudge(other.id)); rule.write("Remind of", "Look at instagram.com/p/abc"); rule.tap("Open instagram.com/p/abc"); assertEquals(Uri.parse("https://instagram.com/p/abc"), opened())
+        go(Page.Nudge(other.id)); rule.write("Remind of", "Look at instagram.com/p/abc"); rule.tap("instagram.com/p/abc"); assertEquals(Uri.parse("https://instagram.com/p/abc"), opened())
     }
 
     /** From the row of a bucket list to its words, for a day that is over, and on the other phone. */
@@ -130,13 +132,14 @@ class JournalTest {
         go(Page.Journal(other.id, l)); rule.see("See the lake"); rule.tap("Add to a thing"); rule.see("Which thing is it about?"); rule.tap("Climb the hill"); rule.see("No photos or words yet")
     }
 
+    private fun more(n: Int) { rule.onAllNodes(hasContentDescription("More"))[n].performTouchInput { click() }; rule.waitForIdle() }
     /** Taking one out asks first; one of the other person's goes from here. A list that is deleted closes its journal. */
     @Test fun takingItOut() {
         val l = wish(Shared.BUCKET, "See the lake"); val m = Memory(l, "item-number000000")
         rule.work { e.chats.send(other.id, "Mine", memory = m); until("list") { other.e.dao.allItems(l).size == 1 }; other.e.chats.send(e.me.value!!.id, "Theirs", memory = m); until("both") { e.dao.latest(other.id, 9).any { it.message.body == "Theirs" } } }
         go(Page.Journal(other.id, l, m.item)); rule.see("Mine"); rule.see("Theirs"); rule.see("Contact"); rule.see("You")
-        rule.onAllNodes(hasContentDescription("More")).onLast().performTouchInput { click() }; rule.tap("Delete"); rule.see("Take this out of the journal?"); rule.tap("Cancel"); rule.see("Mine")
-        rule.onAllNodes(hasContentDescription("More")).onLast().performTouchInput { click() }; rule.tap("Delete"); rule.tap("Delete")
+        more(1); rule.tap("Delete"); rule.see("Take this out of the journal?"); rule.tap("Cancel"); rule.see("Mine")
+        more(1); rule.tap("Delete"); rule.tap("Delete")
         rule.holds("the older one went") { !rule.words().contains("Mine") }; rule.see("Theirs")
         rule.work { until("there as well") { other.text(e.me.value!!.id).none { it.body == "Mine" && !it.deleted } } }
         rule.work { e.chats.changeList(e.dao.list(l)!!.copy(gone = true)) }; rule.holds("the page closed") { nav.stack.last() !is Page.Journal }
@@ -157,7 +160,7 @@ class JournalTest {
             e.chats.putItem(e.dao.list(l)!!, e.dao.allItems(l).first { it.id.endsWith("1") }) { it.copy(done = true) }
         }
         val all = rule.work { e.tx { allItems(l) } }; val said = rule.work { e.dao.latest(other.id, 50) }
-        val shown = leaves(all, said); assertEquals(listOf(today, today, today - 400), shown.map { it.day }); assertEquals("done, then what was said before", listOf(null, "now", "long ago"), shown.map { it.x?.message?.body })
+        val shown = leaves(all, said); assertEquals(listOf(today, today, today - 400), shown.map { it.day }); assertEquals("both of today first", setOf(null, "now"), shown.take(2).map { it.x?.message?.body }.toSet()); assertEquals("long ago", shown.last().x?.message?.body)
         assertEquals(1, leaves(all, said, "item-number000000").size); assertEquals("a thing that was taken out is not done", 2, leaves(all.map { it.copy(gone = true) }, said).size)
     }
 

@@ -232,7 +232,8 @@ fun stumblesIn(nodes: List<androidx.compose.ui.semantics.SemanticsNode>): List<S
         c.getOrNull(SemanticsProperties.EditableText)?.text.orEmpty() + c.getOrNull(SemanticsActions.OnClick)?.label.orEmpty()
     val w = (n.size.width / dp).toInt(); val h = (n.size.height / dp).toInt()
     val at = n.boundsInRoot.let { "at ${(it.left / dp).toInt()},${(it.top / dp).toInt()} dp" }
-    if (name.isBlank()) "no name: $w x $h dp $at" else if (w < 24 || h < 24) "small: \"${name.take(40)}\" $w x $h dp $at" else null
+    val link = c.any { it.key.name == "LinkTestMarker" } // an address inside a text: it is read out with the words around it, as Android does it
+    if (name.isBlank() && !link) "no name: $w x $h dp $at" else if (w < 24 || h < 24) "small: \"${name.take(40)}\" $w x $h dp $at" else null
 }
 
 /** The phone's own bar with the clock, [high] dp high. */

@@ -64,6 +64,7 @@ class TypingTest {
         gone.clear(); on = true
         type("e at the corner of the street")
         val quick = gone.toMap(); println("while typing: ${quick.entries.sortedByDescending { it.value }.take(30)}")
+        rule.mainClock.advanceTimeBy(1_600)
         rule.work { until("the draft is kept") { e.dao.chat(other.id)!!.draft == "See you there at the corner of the street" } }
         rule.waitForIdle(); on = false
         println("with the draft: ${gone.entries.sortedByDescending { it.value }.take(30)}")
