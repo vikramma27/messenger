@@ -290,7 +290,7 @@ def typed(minutes=4):
     due = (int(sh('date +%s')) // 60 + minutes) * 60; want = sh(f'date -d @{due} +%H:%M').split(':')
     def part(k, name): n = [n for n in nodes() if 'EditText' in (n[4] or '')]; return next((x for x in n if x[2] == name), n[k - 2])
     # Shortly before midnight "Today" offers the next time, which is tomorrow's already: the day is typed too.
-    day = sh(f'date -d @{due} +%d').strip(); b = part(-1, 'Day')[3]; sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(0.4); sh('input keyevent 123 67 67'); sh(f'input text {day}'); time.sleep(0.6)
+    day = sh(f'date -d @{due} +%d').strip(); b = part(-2, 'Day')[3]; sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(0.4); sh('input keyevent 123 67 67'); sh(f'input text {day}'); time.sleep(0.6)
     for k, name in enumerate(('Hour', 'Minute')):
         b = part(k, name)[3]; sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(0.4)
         sh('input keyevent 123 67 67'); sh(f'input text {want[k]}'); time.sleep(0.6)
