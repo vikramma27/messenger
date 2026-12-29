@@ -71,7 +71,7 @@ class TypingTest {
         fun times(all: Map<String, Int>, what: String) = all["app.relay.ui.$what"] ?: 0
         assertTrue("the counter hears nothing at all", quick.isNotEmpty() || gone.isNotEmpty() || run { gone.clear(); on = true; rule.runOnUiThread { nav.back() }; rule.waitForIdle(); gone.isNotEmpty() })
         for (part in listOf("Open", "Composer", "MainButton", "FormBar", "Suggested", "StickerHints")) assertTrue("$part was gone through ${times(quick, part)} times for 29 letters: $quick", times(quick, part) <= 2)
-        assertTrue("the whole page was gone through ${times(gone, "Open")} times when the draft was written: $gone", times(gone, "Open") <= 1)
+        val more = times(gone, "Open") - times(quick, "Open"); assertEquals("the whole page was gone through again when the draft was written: $gone", 0, more)
     }
 
     /** What the field sets going is not lost by it: the needle's key, the clock in the place of the camera, a name after "@", and all of it back again. */

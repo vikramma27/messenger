@@ -69,6 +69,7 @@ import app.relay.Door
 import app.relay.Graph
 import app.relay.MainActivity
 import app.relay.R
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import app.relay.calls.CallStrip
 import app.relay.calls.callLine
@@ -108,7 +109,8 @@ fun Root(host: MainActivity, state: Graph.State) {
                 val locked by host.graph.lock.shown.collectAsStateWithLifecycle()
                 val door by host.door.collectAsStateWithLifecycle()
                 val acts = remember { Acts(host.graph, host.graph.scope).also { host.acts = it } }
-                val looks by remember(e) { e.dao.looksFlow().map(Looks::of) }.collectAsStateWithLifecycle(Looks())
+                // The database tells this at every change of a chat, a draft or a message too: only other colours go on, or every open page would be drawn anew.
+                val looks by remember(e) { e.dao.looksFlow().distinctUntilChanged().map(Looks::of) }.collectAsStateWithLifecycle(Looks())
                 val out by e.signedOut.collectAsStateWithLifecycle(); val reading by host.graph.reading.collectAsStateWithLifecycle()
                 CompositionLocalProvider(LocalLooks provides looks, LocalHost provides host, LocalActs provides acts, LocalSaid provides acts, LocalPictures provides { e.media.open(it) }, LocalHaptics provides s.haptics) {
                     val kept = rememberSaveableStateHolder() // after unlocking, the person is where they left

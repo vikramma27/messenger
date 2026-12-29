@@ -129,8 +129,8 @@ internal fun rememberNeedle(there: Boolean, pressed: State<Boolean>, text: () ->
     return n
 }
 private const val BREATH = 2_600f
-/** So long after a letter the hand rests. */
-private const val REST = 450L
+/** So long after a letter the hand rests: longer than between two words, or it would stir in every gap and cost a picture for each of its steps. */
+private const val REST = 1_600L
 
 // ---- drawn in a box of 88 x 88, whose middle is 0, 0
 
