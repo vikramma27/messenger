@@ -51,7 +51,7 @@ import kotlin.math.sin
 // one end, now from the other, as two people talk. When the call begins the other cord winds itself round theirs, and when it ends it lets go.
 
 /** What stands wherever there are words for it. */
-internal const val ELSEWHERE = "On another call"
+internal const val OTHER_CALL = "On another call"
 
 /** Whether [who] is in another call now, and lets it be known. Not while they are in one with this phone: then it is this call. */
 @Composable
@@ -113,7 +113,7 @@ internal fun CordMark(color: Color, modifier: Modifier = Modifier) {
 @Composable
 internal fun CordBadge(color: Color, modifier: Modifier = Modifier) {
     val t = running(); val other = Ui.c.text3; val ground = Ui.c.bg; val c = Ui.c.surface
-    Canvas(modifier.size(26.dp).clearAndSetSemantics { contentDescription = ELSEWHERE }) {
+    Canvas(modifier.size(26.dp).clearAndSetSemantics { contentDescription = OTHER_CALL }) {
         drawCircle(ground); drawCircle(c, size.minDimension / 2 - 2.dp.toPx())
         cords(4.5.dp.toPx(), size.width - 4.5.dp.toPx(), size.height / 2, 4.dp.toPx(), 1f, 2.dp.toPx(), color, other, c, t())
     }
@@ -133,7 +133,7 @@ internal fun CordStrip(on: Boolean, modifier: Modifier = Modifier) {
     val t = running(); val theirs = Ui.dye.solid; val other = Ui.c.text3; val ground = Ui.c.bg
     Column(
         modifier.fillMaxWidth().clipToBounds().layout { m, k -> val p = m.measure(k); layout(p.width, (p.height * high.value).toInt()) { p.place(0, (p.height * (high.value - 1f)).toInt()) } }
-            .clearAndSetSemantics { contentDescription = "$ELSEWHERE. $WAITS"; liveRegion = LiveRegionMode.Polite }.padding(top = 6.dp, bottom = 4.dp),
+            .clearAndSetSemantics { contentDescription = "$OTHER_CALL. $WAITS"; liveRegion = LiveRegionMode.Polite }.padding(top = 6.dp, bottom = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Canvas(Modifier.fillMaxWidth().height(26.dp)) { cords(-8.dp.toPx(), size.width + 8.dp.toPx(), size.height / 2, 7.dp.toPx(), size.width / 74.dp.toPx(), 3.2.dp.toPx(), theirs, other, ground, t(), share.value) }

@@ -12,7 +12,7 @@ import app.relay.core.Relay
 import app.relay.core.befriend
 import app.relay.core.join
 import app.relay.core.until
-import app.relay.ui.ELSEWHERE
+import app.relay.ui.OTHER_CALL
 import app.relay.ui.Page
 import kotlinx.coroutines.delay
 import org.junit.After
@@ -52,13 +52,13 @@ class OtherCallTest {
 
     private fun everywhere(shots: String) {
         theyCall(true)
-        rule.see(ELSEWHERE); rule.shot("other-call/$shots-list")
+        rule.see(OTHER_CALL); rule.shot("other-call/$shots-list")
         rule.runOnUiThread { rule.activity.nav!!.talk(other.id) }; rule.see("Message")
-        rule.see(ELSEWHERE); rule.shot("other-call/$shots-chat"); assertEquals(emptyList<String>(), rule.crooked())
+        rule.see(OTHER_CALL); rule.shot("other-call/$shots-chat"); assertEquals(emptyList<String>(), rule.crooked())
         rule.runOnUiThread { rule.activity.nav!!.go(Page.Info(other.id)) }; rule.see("on another call"); rule.shot("other-call/$shots-person")
         rule.runOnUiThread { rule.activity.nav!!.back() }; rule.see("Message")
         rule.tap("Voice call"); rule.see("They are on another call right now."); rule.shot("other-call/$shots-before"); rule.tap("Not now")
-        theyCall(false); gone(ELSEWHERE)
+        theyCall(false); gone(OTHER_CALL)
     }
     @Test fun itStandsWhereverThePersonIsSeen() = everywhere("day")
     @Config(qualifiers = "w320dp-h640dp-night-xhdpi", fontScale = 1.6f)
@@ -66,10 +66,10 @@ class OtherCallTest {
 
     /** Nobody said that it is over: the other phone has died. */
     @Test fun itRunsOutByItself() {
-        theyCall(true); rule.see(ELSEWHERE)
+        theyCall(true); rule.see(OTHER_CALL)
         other.e.wanted.value = false
         rule.work { until("off") { other.e.online.value == app.relay.core.Online.OFF }; e.inCalls(mapOf(other.id to 1_500L)) }
-        rule.see(ELSEWHERE); gone(ELSEWHERE)
+        rule.see(OTHER_CALL); gone(OTHER_CALL)
     }
 
     /** The cords wind themselves on and let go again. */
@@ -85,7 +85,7 @@ class OtherCallTest {
         other.e.calling.value = false; while (hears() && System.currentTimeMillis() < end) Thread.sleep(20)
         repeat(20) { rule.mainClock.advanceTimeByFrame() }; captureNow("other-call/move-lets-go")
         repeat(80) { rule.mainClock.advanceTimeByFrame() }
-        assertTrue("it has gone", rule.onAllNodes(hasContentDescription(ELSEWHERE, substring = true)).fetchSemanticsNodes(false).isEmpty())
+        assertTrue("it has gone", rule.onAllNodes(hasContentDescription(OTHER_CALL, substring = true)).fetchSemanticsNodes(false).isEmpty())
         rule.mainClock.autoAdvance = true
     }
     private fun captureNow(name: String) = com.github.takahirom.roborazzi.captureScreenRoboImage("build/shots/$name.png")

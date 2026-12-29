@@ -476,7 +476,7 @@ private fun TalkBar(x: ChatItem, notes: Int, members: List<Contact>, me: String,
     val status = when {
         x.chat.kind == ChatKind.SELF -> notes.let { if (it > 0) "${plural(it, "note")} · only on your devices" else "Only on your devices" }
         writing.isNotEmpty() -> writingLine(writing, group)
-        away -> ELSEWHERE
+        away -> OTHER_CALL
         group && x.chat.left -> OUT
         group -> plural(members.size, "member") + (if (x.chat.until > 0) " · until ${moment(context, x.chat.until)}" else "") + " · Encrypted" // what matters most first: on a narrow phone the end is cut
         else -> (if (s.presence) seen(context, x.contact ?: Contact(""), live[x.chat.id]?.online == true) else "").replaceFirstChar(Char::uppercase).ifEmpty { "Encrypted" }
