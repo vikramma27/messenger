@@ -56,7 +56,7 @@ class SendNeedleTest : FilmBench() {
     private fun picture(): Bitmap = key().fetchSemanticsNode().boundsInRoot.let { r -> Bitmap.createBitmap(look(), r.left.toInt(), r.top.toInt(), r.width.toInt(), r.height.toInt()) }
     /** The thread stirs after the last letter and then lies still: a page that nobody touches costs nothing. */
     @Test fun theThreadComesToRest() {
-        begins(); rule.write("Message", "Are you there"); frames(700); val a = picture(); frames(500)
+        begins(); rule.write("Message", "Are you there"); frames(700); val rest = picture(); frames(500); assertTrue("not between two words", rest.sameAs(picture())); frames(1_000); val a = picture(); frames(500)
         assertFalse("it stirs", a.sameAs(picture())); frames(3_600); val b = picture(); frames(500); assertTrue("and lies still", b.sameAs(picture()))
     }
 

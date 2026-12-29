@@ -131,14 +131,19 @@ class JournalTest {
         go(Page.Journal(other.id, l)); rule.see("See the lake"); rule.tap("Add to a thing"); rule.see("Which thing is it about?"); rule.tap("Climb the hill"); rule.see("No photos or words yet")
     }
 
-    private fun more(n: Int) { rule.onAllNodes(hasContentDescription("More"))[n].performTouchInput { click() }; rule.waitForIdle() }
+    /** The menu of the leaf with these words: two of the same moment may stand in either order. */
+    private fun moreOf(words: String) {
+        val top = rule.onAllNodes(hasText(words)).onLast().fetchSemanticsNode().boundsInRoot.top
+        val all = rule.onAllNodes(hasContentDescription("More")); val n = all.fetchSemanticsNodes().withIndex().filter { it.value.boundsInRoot.center.y > top }.minBy { it.value.boundsInRoot.top }.index
+        all[n].performTouchInput { click() }; rule.waitForIdle()
+    }
     /** Taking one out asks first; one of the other person's goes from here. A list that is deleted closes its journal. */
     @Test fun takingItOut() {
         val l = wish(Shared.BUCKET, "See the lake"); val m = Memory(l, "item-number000000")
         rule.work { e.chats.send(other.id, "Mine", memory = m); until("list") { other.e.dao.allItems(l).size == 1 }; other.e.chats.send(e.me.value!!.id, "Theirs", memory = m); until("both") { e.dao.latest(other.id, 9).any { it.message.body == "Theirs" } } }
         go(Page.Journal(other.id, l, m.item)); rule.see("Mine"); rule.see("Theirs"); rule.see("Contact"); rule.see("You")
-        more(1); rule.tap("Delete"); rule.see("Take this out of the journal?"); rule.tap("Cancel"); rule.see("Mine")
-        more(1); rule.tap("Delete"); rule.tap("Delete")
+        moreOf("Mine"); rule.tap("Delete"); rule.see("Take this out of the journal?"); rule.tap("Cancel"); rule.see("Mine")
+        moreOf("Mine"); rule.tap("Delete"); rule.tap("Delete")
         rule.holds("the older one went") { !rule.words().contains("Mine") }; rule.see("Theirs")
         rule.work { until("there as well") { other.text(e.me.value!!.id).none { it.body == "Mine" && !it.deleted } } }
         rule.work { e.chats.changeList(e.dao.list(l)!!.copy(gone = true)) }; rule.holds("the page closed") { nav.stack.last() !is Page.Journal }
