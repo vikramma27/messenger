@@ -58,7 +58,7 @@ class TypingTest {
 
     /** A letter belongs to the field. The page with its messages, the key beside it and all else around it stay as they are; so does the page when the draft is written down. */
     @Test fun aLetterTouchesOnlyTheField() {
-        rule.work { repeat(30) { other.e.chats.send(e.me.value!!.id, "Line $it") }; until("there") { e.dao.latest(other.id, 1).firstOrNull()?.message?.body == "Line 29" } }
+        rule.work { repeat(30) { e.chats.send(other.id, "Line $it") }; until("there") { e.dao.latest(other.id, 1).firstOrNull()?.message?.body == "Line 29" } }
         rule.runOnUiThread { nav.talk(other.id) }; rule.see("Line 29")
         type("See you ther"); rule.mainClock.advanceTimeBy(6_000); rule.waitForIdle()
         gone.clear(); on = true
@@ -78,8 +78,9 @@ class TypingTest {
         rule.runOnUiThread { nav.talk(other.id) }; rule.see("Record a voice message"); rule.see("Camera")
         type("H"); rule.see("Send later"); assertFalse(rule.words().contains("Record a voice message")); assertFalse(rule.words().contains("Camera"))
         rule.write("Message", ""); rule.see("Record a voice message"); rule.see("Camera")
-        type("@Con"); rule.see("@contact_one"); rule.tap("@contact_one"); rule.holds("the name is written") { rule.words().contains("@Contact ") }
-        rule.tap("Send"); rule.work { until("it came") { other.text(e.me.value!!.id).any { it.body == "@Contact" } } }
+        val g = rule.work { e.chats.createGroup("Rowing", listOf(other.id)) }; rule.runOnUiThread { nav.home() }; rule.see("Status"); rule.runOnUiThread { nav.talk(g) }; rule.see("Record a voice message")
+        type("@Con"); rule.tap("@contact_one"); rule.holds("the name is written") { rule.words().contains("@Contact ") }
+        rule.tap("Send"); rule.work { until("it came") { other.text(g).any { it.body == "@Contact" } } }
     }
 
     /** Whoever leaves the app before the hand has rested finds the last letters again. */

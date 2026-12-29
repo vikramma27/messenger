@@ -40,6 +40,8 @@ data class Text(
     val far: Far? = null,
     /** Beside the picture of somebody's walk, see [WalkCard]. */
     val walk: WalkCard? = null,
+    /** It belongs to one thing of a shared list, see [Memory]. */
+    val memory: Memory? = null,
 ) : Content
 
 /** What a message with files too large for the service really says. An older app leaves this out, and shows the plain words beside it. */
@@ -58,6 +60,23 @@ data class FileRef(
 /** As a message keeps it, and back. */
 internal fun Quote?.text() = this?.let { json.encodeToString(Quote.serializer(), it) }.orEmpty()
 internal fun Message.quoted(): Quote? = if (reply.isEmpty()) null else runCatching { json.decodeFromString(Quote.serializer(), reply) }.getOrNull()
+/**
+ * A photo, a video or words that belong to one thing of a shared list: together they are its journal. It is a message like any other, so it is sealed, sent,
+ * fetched and copied as they are, and an older app shows it in the chat. It never disappears by itself. [day]: when it happened, in days since 1970;
+ * 0: on the day it was sent.
+ */
+@Serializable data class Memory(val list: String, val item: String, val day: Int = 0) {
+    companion object {
+        /** So every one of them begins in what a message carries. Inside a text the quotes would be written differently. */
+        const val MARK = "\"memory\":{\"list\":\""
+        private val NAME = Regex("[A-Za-z0-9_-]{1,64}")
+        private const val DAY = 24 * 3_600_000L
+    }
+    /** As another phone sent it: names that can be names, and no day that is still to come. */
+    fun safe(now: Long): Memory? = takeIf { NAME.matches(list) && NAME.matches(item) }?.copy(day = day.takeIf { it in 1..(now / DAY + 1).toInt() } ?: 0)
+}
+/** What of a list this message belongs to, if it does. */
+fun Message.memory(): Memory? = if (kind != MessageKind.TEXT || Memory.MARK !in extra) null else runCatching { json.decodeFromString(Extra.serializer(), extra).memory }.getOrNull()
 @Serializable data class Mention(val who: String, val from: Int, val to: Int)
 @Serializable data class LinkCard(val url: String, val title: String, val about: String = "", val image: String = "")
 
@@ -222,7 +241,7 @@ data class Meet(val title: String, val from: Long, val to: Long = 0, val where: 
  */
 @Serializable @SerialName("list") data class ListState(val list: String, val title: String, val at: Long, val gone: Boolean = false, val kind: Int? = null) : Content
 @Serializable @SerialName("item")
-data class ListEntry(val list: String, val item: String, val text: String, val done: Boolean, val order: Double, val at: Long, val gone: Boolean = false) : Content
+data class ListEntry(val list: String, val item: String, val text: String, val done: Boolean, val order: Double, val at: Long, val gone: Boolean = false, /** When it was ticked off; 0: not told, or not done. */ val doneAt: Long = 0) : Content
 
 /**
  * The words of a shared note. [base] is the version it was written over. Two versions written over the same one are both kept:

@@ -42,7 +42,9 @@ sealed interface Page : NavKey {
     @Serializable data object Starred : Page
     @Serializable data class Archive(val locked: Boolean = false) : Page
     @Serializable data object Lists : Page
-    @Serializable data class OneList(val id: String) : Page
+    @Serializable data class OneList(val id: String, /** Whose it is: with a hidden chat it closes. */ val chat: String? = null) : Page
+    /** The journal of a list: its photos, videos and words by day. With [item]: one thing of it, with what belongs to it. */
+    @Serializable data class Journal(val chat: String, val list: String, val item: String = "") : Page
     @Serializable data object Reminders : Page
     /** Lists, notes and reminders of one chat. */
     @Serializable data class Together(val chat: String) : Page
@@ -58,7 +60,7 @@ sealed interface Page : NavKey {
     @Serializable data class Status(val who: String, val seen: Boolean = false) : Page
     @Serializable data class NewStatus(val camera: Boolean) : Page
     /** [file]: a photo or video taken already, whose message could not be made: its last look again. */
-    @Serializable data class Camera(val chat: String, val file: String? = null) : Page
+    @Serializable data class Camera(val chat: String, val file: String? = null, /** What it is taken for, see [app.relay.core.Memory]. */ val memory: app.relay.core.Memory? = null) : Page
     @Serializable data object Profile : Page
     /** This person's own page: their picture and status, and the way to everything that is theirs. */
     @Serializable data object You : Page
@@ -96,7 +98,7 @@ sealed interface Page : NavKey {
 /** The chat a page belongs to, if it is one of a chat's own. */
 val Page.ofChat: String? get() = when (this) {
     is Page.Talk -> chat; is Page.Info -> chat; is Page.Members -> chat; is Page.Gallery -> chat; is Page.Recordings -> chat; is Page.Safety -> who; is Page.Viewer -> chat; is Page.EditGroup -> chat
-    is Page.Together -> chat; is Page.Nudge -> chat; is Page.Waiting -> chat; is Page.PickPlace -> chat; is Page.GiveCard -> chat; is Page.Meeting -> chat
+    is Page.Together -> chat; is Page.OneList -> chat; is Page.Journal -> chat; is Page.Nudge -> chat; is Page.Waiting -> chat; is Page.PickPlace -> chat; is Page.GiveCard -> chat; is Page.Meeting -> chat
     is Page.Sketch -> chat; is Page.Camera -> chat; is Page.WalkSeen -> chat; is Page.HeadToHead -> with; is Page.NewGame -> chat
     else -> null
 }

@@ -60,7 +60,7 @@ Two kinds of Durable Object, each with its own SQLite database (`cloud/src/store
 - **StoryViewer** — who has seen your status: `story`, `who`, `at`. Key: story, who
 - **Folder** — chat folders: `id`, `name`, `position`. Key: id
 - **ListRow** — shared lists and notes: `id`, `chat`, `title`, `at`, `gone`, `kind` (list, things to do, wishes, note), `body`, `bodyAt`, `bodyWho` (the text of a note, when and by whom), `versions` (its last versions), `other`, `otherWho`, `otherAt` (what somebody else wrote at the same time, kept beside it). Key: id
-- **ListItem** — their entries: `id`, `list`, `text`, `done`, `position`, `at`, `who`, `gone`. Key: id
+- **ListItem** — their entries: `id`, `list`, `text`, `done`, `position`, `at`, `who`, `gone`, `doneAt` (when it was ticked off). Key: id
 - **Reminder** — reminders about messages: `id`, `text`, `at`, `chat`, `message`, `done`, `missed` (it was due while the phone could not show it). Key: id
 - **Nudge** — reminders of a chat that ring for the people in it: `id`, `chat`, `text`, `people`, `times`, `repeat`, `days`, `start`, `end`, `at`, `maker`, `who` (changed it last), `gone`, `made`; on this phone only: `next` (when it rings here), `slot` (for which time of day), `rang` (the last one that rang), `off`, `snooze`. Key: id
 - **NudgeSeen** — what the others' phones said about such a reminder: `nudge`, `who`, `seen`, `slot`, `state`, `stateAt`, `flags`, `zone`, `offset`, `at`. Key: nudge, who

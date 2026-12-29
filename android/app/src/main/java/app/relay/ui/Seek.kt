@@ -208,9 +208,9 @@ private fun TimeThread(at: List<Float>, here: Int, modifier: Modifier = Modifier
  * nothing was written; the arrows skip months and years without any. [onGo] gets the first day of what was chosen. Null: still looking.
  */
 @Composable
-internal fun DaySheet(days: Set<Long>?, onClose: () -> Unit, onGo: (LocalDate) -> Unit) = Sheet(onClose) {
+internal fun DaySheet(days: Set<Long>?, onClose: () -> Unit, title: String = "Go to a date", /** A day is looked for: a year or a month only leads to its days. */ exact: Boolean = false, onGo: (LocalDate) -> Unit) = Sheet(onClose) {
     val c = Ui.c
-    Say("Go to a date", Type.title, Modifier.padding(horizontal = 20.dp).padding(bottom = 10.dp).semantics { heading() })
+    Say(title, Type.title, Modifier.padding(horizontal = 20.dp).padding(bottom = 10.dp).semantics { heading() })
     if (days == null) return@Sheet Skeleton(3)
     if (days.isEmpty()) return@Sheet Say("Nothing was written here yet.", Type.body, Modifier.padding(horizontal = 20.dp, vertical = 16.dp), c.text2)
     val all = remember(days) { days.map(LocalDate::ofEpochDay).sorted() }
@@ -240,14 +240,14 @@ internal fun DaySheet(days: Set<Long>?, onClose: () -> Unit, onGo: (LocalDate) -
             Turn("$year", years.lastOrNull { it < year }, years.firstOrNull { it > year }, "year") { y -> at = months.first { it.year == y }.toString() }
             repeat(4) { row -> Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) { repeat(3) { k ->
                 val m = YearMonth.of(year, row * 3 + k + 1)
-                Tile(m.month.getDisplayName(TextStyle.SHORT_STANDALONE, locale), named("LLLLyyyy", m.atDay(1)), m in months, Modifier.weight(1f)) { onGo(m.atDay(1)) }
+                Tile(m.month.getDisplayName(TextStyle.SHORT_STANDALONE, locale), named("LLLLyyyy", m.atDay(1)), m in months, Modifier.weight(1f)) { if (exact) { at = m.toString(); by = 0 } else onGo(m.atDay(1)) }
             } } }
         }
         else -> Column(Modifier.padding(top = 12.dp)) {
-            years.reversed().chunked(3).forEach { some -> Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) { repeat(3) { k -> some.getOrNull(k)?.let { y -> Tile("$y", "$y", true, Modifier.weight(1f)) { onGo(LocalDate.of(y, 1, 1)) } } ?: Spacer(Modifier.weight(1f)) } } }
+            years.reversed().chunked(3).forEach { some -> Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) { repeat(3) { k -> some.getOrNull(k)?.let { y -> Tile("$y", "$y", true, Modifier.weight(1f)) { if (exact) { at = months.first { it.year == y }.toString(); by = 1 } else onGo(LocalDate.of(y, 1, 1)) } } ?: Spacer(Modifier.weight(1f)) } } }
         }
     }
-    Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 8.dp), Arrangement.Center) { Button("The very first message", kind = Btn.TEXT) { onGo(all.first()) } }
+    if (!exact) Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 8.dp), Arrangement.Center) { Button("The very first message", kind = Btn.TEXT) { onGo(all.first()) } }
 }
 
 internal fun named(p: String, d: LocalDate) = Locale.getDefault().let { d.format(DateTimeFormatter.ofPattern(android.text.format.DateFormat.getBestDateTimePattern(it, p), it)) }

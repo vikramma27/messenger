@@ -293,6 +293,7 @@ private fun pages(home: @Composable () -> Unit): (NavKey) -> androidx.navigation
             entry<Page.Archive> { ArchivePage(it.locked) }
             entry<Page.Lists> { ListsPage() }
             entry<Page.OneList> { ListPage(it.id) }
+            entry<Page.Journal> { JournalPage(it.chat, it.list, it.item) }
             entry<Page.New> { NewPage() }
             entry<Page.Reminders> { RemindersPage() }
             entry<Page.Together> { TogetherPage(it.chat) }
@@ -305,7 +306,7 @@ private fun pages(home: @Composable () -> Unit): (NavKey) -> androidx.navigation
             entry<Page.Sketch> { SketchPage(it.chat) }
             entry<Page.Status> { StatusPage(it.who, it.seen) }
             entry<Page.NewStatus> { NewStatusPage(it.camera) }
-            entry<Page.Camera> { CameraPage(it.chat, it.file) }
+            entry<Page.Camera> { CameraPage(it.chat, it.file, it.memory) }
             entry<Page.Profile> { ProfilePage() }
             entry<Page.You> { YouPage() }
             entry<Page.Settings> { SettingsPage(it.section) }

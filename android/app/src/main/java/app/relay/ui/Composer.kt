@@ -948,7 +948,7 @@ fun NewListSheet(chat: String, onClose: () -> Unit) = Sheet(onClose) {
         Say("New list", Type.title)
         Say("Everybody in this chat can add to it and tick things off.", Type.bodySmall, color = Ui.c.text2)
         Field(t, { t = it.take(120) }, "Name", hint = "Shopping", keyboard = KeyboardOptions(KeyboardCapitalization.Sentences))
-        Button("Create", enabled = t.isNotBlank()) { onClose(); a.run { nav.go(Page.OneList(chats.createList(chat, t.trim()))) } }
+        Button("Create", enabled = t.isNotBlank()) { onClose(); a.run { nav.go(Page.OneList(chats.createList(chat, t.trim()), chat)) } }
     }
 }
 

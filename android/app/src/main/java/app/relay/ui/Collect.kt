@@ -154,7 +154,7 @@ fun ListsPage() {
     val nav = LocalNav.current
     val me by a.engine.me.collectAsStateWithLifecycle()
     val all by remember { a.dao.listsFlow(null) }.collectAsStateWithLifecycle(null)
-    val names = titles()
+    val names = titles(); val looks = memoryLooks(null)
     var where by remember { mutableStateOf(false) }
     var new by remember { mutableStateOf<String?>(null) }
     Box(Modifier.fillMaxSize()) {
@@ -168,7 +168,7 @@ fun ListsPage() {
                         val dye = Ui.dye.solid; val c = Ui.c
                         val share = if (items.isEmpty()) 0f else items.count { it.done } / items.size.toFloat()
                         // Its thread runs along the foot of the card, whole as far as things are done.
-                        Column(Modifier.fillMaxWidth().clip(Shape.l).background(c.surface).border(1.dp, c.line, Shape.l).clickable { nav.go(Page.OneList(l.id)) }.drawBehind {
+                        Column(Modifier.fillMaxWidth().clip(Shape.l).background(c.surface).border(1.dp, c.line, Shape.l).clickable { nav.go(Page.OneList(l.id, l.chat)) }.drawBehind {
                             val y = size.height - 16.dp.toPx(); val from = 20.dp.toPx(); val to = size.width - 20.dp.toPx(); val at = from + (to - from) * share
                             if (items.isEmpty()) return@drawBehind
                             if (share < 1f) drawLine(c.lineStrong, Offset(at, y), Offset(to, y), 1.6.dp.toPx(), StrokeCap.Round, future())
@@ -178,6 +178,7 @@ fun ListsPage() {
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { Say(l.title, Type.title, Modifier.weight(1f), lines = 1); if (items.isNotEmpty()) Say("${items.count { it.done }} of ${items.size}", Type.label, color = c.text2) }
                             Say(if (l.chat == me?.id) "Only you" else names[l.chat] ?: "Chat", Type.caption, color = dye)
                             items.filter { !it.done }.take(3).forEach { Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(9.dp).border(1.6.dp, dye, Shape.full)); Say(it.text, Type.bodySmall, color = c.text2, lines = 1) } }
+                            LookStrip(looks[l.id].orEmpty(), 56.dp)
                             if (items.isNotEmpty() && items.all { it.done }) Say("Everything is done", Type.bodySmall, color = c.success)
                         }
                     }
@@ -220,6 +221,7 @@ fun ListPage(id: String) {
     }
     val last = remember { arrayOf(l) }; if (l != null) last[0] = l
     val shown = l ?: last[0] ?: return // it comes a moment later, and the cloth in the colour of its chat with it
+    val looks = memoryLooks(shown.chat, id); fun journal(item: String = "") = nav.go(Page.Journal(shown.chat, id, item))
     val items = all; val count = items?.size ?: 0; val ready = items?.count { it.done } ?: 0; val whole = count > 0 && ready == count
     // The last thing is done: the thread is tied off once below it. Something new opens it again.
     val tie = remember { Animatable(1f) }; val still = Ui.still; val rows = rememberLazyListState()
@@ -229,7 +231,8 @@ fun ListPage(id: String) {
     Dyed(shown.chat) {
         PlaceStage(shown.title, dyeOf(shown.chat), Figure.Icon(kindIcon(shown.kind)), Modifier.imePadding(), onBack = { nav.back() }, note = note, stand = if (typing) Stand.SLIM else Stand.FULL, woven = true, actions = {
             if (count > 0) Say("$ready of $count", Type.titleSmall, Modifier.padding(start = 4.dp), Ui.c.text, 1)
-            Menu(listOf(MenuItem("Rename", R.drawable.ic_edit) { rename = true }, MenuItem("Open the chat", R.drawable.ic_chat_bubble) { list?.let { nav.talk(it.chat) } },
+            if (bucket || looks.isNotEmpty()) IconBtn(R.drawable.ic_book, "Journal") { journal() }
+            Menu(listOf(MenuItem("Rename", R.drawable.ic_edit) { rename = true }, MenuItem("Journal", R.drawable.ic_book) { journal() }, MenuItem("Open the chat", R.drawable.ic_chat_bubble) { list?.let { nav.talk(it.chat) } },
                 MenuItem("Take out what is done", R.drawable.ic_check_circle) { val done = all.orEmpty().filter { it.done }; if (list != null) if (done.isEmpty()) a.say("Nothing is done yet.") else a.run {
                     done.forEach { chats.putItem(list, it) { now -> now.copy(gone = true) } }
                     a.say("${plural(done.size, "thing")} taken out for everybody", "Undo") { a.run { done.forEach { chats.putItem(list, it) { now -> now.copy(gone = false) } } } }
@@ -241,7 +244,7 @@ fun ListPage(id: String) {
                 else if (items.isEmpty()) Empty("Nothing on it yet", if (bucket) "Write the first thing to do one day below." else "Write the first thing below.", Modifier.weight(1f).padding(top = HEM_ROOM), scene = Bare.TICKS)
                 else LazyColumn(Modifier.weight(1f), rows, PaddingValues(top = if (tight) HEM_ROOM - 8.dp else HEM_ROOM, bottom = 16.dp)) {
                     itemsIndexed(items, { _, x -> x.id }) { i, x ->
-                        Bead(x.text, x.done, items.getOrNull(i - 1)?.done, items.getOrNull(i + 1)?.done ?: if (whole) true else null, if (bucket) "Done one day" else "Done", Modifier.animateItem(), if (tight) 48.dp else 60.dp, { a.run { chats.putItem(shown, x) { now -> now.copy(done = !x.done) } } }) { editing = x.id }
+                        Bead(x.text, x.done, items.getOrNull(i - 1)?.done, items.getOrNull(i + 1)?.done ?: if (whole) true else null, if (bucket) "Done one day" else "Done", Modifier.animateItem(), if (tight) 48.dp else 60.dp, looks[x.id].orEmpty(), if (bucket || looks[x.id] != null) ({ journal(x.id) }) else null, { a.run { chats.putItem(shown, x) { now -> now.copy(done = !x.done) } } }) { editing = x.id }
                     }
                     if (whole) item("tied") { TiedOff { tie.value } }
                     if (tight) item("who") { Say(note, Type.caption, Modifier.padding(start = 60.dp, end = 16.dp, top = 12.dp), Ui.c.text2) } // on a low phone the cloth has no room for it
@@ -254,7 +257,7 @@ fun ListPage(id: String) {
         }
     }
     all?.find { it.id == editing }?.let { x ->
-        Words2("Change", x.text, 500, { editing = "" }, danger = "Take it out", onDanger = { editing = ""; if (list != null) a.run { chats.putItem(list, x) { now -> now.copy(gone = true) } } }) { t -> editing = ""; if (list != null) a.run { chats.putItem(list, x) { now -> now.copy(text = t) } } }
+        Words2("Change", x.text, LINE, { editing = "" }, extra = { Button("Photos, videos and words", Modifier.fillMaxWidth(), Btn.TONAL, icon = R.drawable.ic_book) { editing = ""; journal(x.id) } }, danger = "Take it out", onDanger = { editing = ""; if (list != null) a.run { chats.putItem(list, x) { now -> now.copy(gone = true) } } }) { t -> editing = ""; if (list != null) a.run { chats.putItem(list, x) { now -> now.copy(text = t) } } }
     }
     if (rename && list != null) Words2("Name of the list", list.title, 120, { rename = false }) { t -> rename = false; a.run { chats.changeList(list.copy(title = t)) } }
     if (gone && list != null) Ask("Delete “${list.title}”?", "It disappears for everybody in the chat.", "Delete", onNo = { gone = false }) { gone = false; a.run { chats.changeList(list.copy(gone = true)) } }
@@ -265,7 +268,7 @@ fun ListPage(id: String) {
  * done the thread is whole, towards what is to come it is dashed. [before] and [after]: whether its neighbours are done, null at the ends.
  */
 @Composable
-internal fun Bead(text: String, done: Boolean, before: Boolean?, after: Boolean?, word: String, modifier: Modifier = Modifier, high: Dp = 60.dp, onTurn: () -> Unit, onEdit: () -> Unit) {
+internal fun Bead(text: String, done: Boolean, before: Boolean?, after: Boolean?, word: String, modifier: Modifier = Modifier, high: Dp = 60.dp, /** Of its journal, newest first. */ looks: List<app.relay.core.FileRow> = emptyList(), onBook: (() -> Unit)? = null, onTurn: () -> Unit, onEdit: () -> Unit) {
     val c = Ui.c; val dye = Ui.dye.solid
     val tied by animateFloatAsState(if (done) 1f else 0f, if (Ui.still) snap() else Motion.tie(), label = "tie")
     val tap = haptics()
@@ -283,7 +286,11 @@ internal fun Bead(text: String, done: Boolean, before: Boolean?, after: Boolean?
             }
         }.heightIn(min = high).padding(start = 60.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
-        Say(text, if (done) Type.body.copy(textDecoration = TextDecoration.LineThrough) else Type.body, Modifier.weight(1f).padding(vertical = if (high < 60.dp) 4.dp else 10.dp), if (done) c.text3 else c.text)
+        Column(Modifier.weight(1f).padding(vertical = if (high < 60.dp) 4.dp else 10.dp), Arrangement.spacedBy(6.dp)) {
+            SayLinked(text, if (done) Type.body.copy(textDecoration = TextDecoration.LineThrough) else Type.body, color = if (done) c.text3 else c.text)
+            LookStrip(looks, 48.dp, onBook)
+        }
+        if (onBook != null) IconBtn(R.drawable.ic_book, "Photos and words of $text", tint = c.text3, onClick = onBook)
         IconBtn(R.drawable.ic_edit, "Change $text", tint = c.text3, onClick = onEdit)
     }
 }
@@ -303,11 +310,12 @@ private fun TiedOff(share: () -> Float) {
 
 /** A sheet with one field. */
 @Composable
-fun Words2(title: String, start: String, most: Int, onClose: () -> Unit, danger: String? = null, onDanger: () -> Unit = {}, note: String? = null, empty: Boolean = false, onDone: (String) -> Unit) = Sheet(onClose) {
+fun Words2(title: String, start: String, most: Int, onClose: () -> Unit, danger: String? = null, onDanger: () -> Unit = {}, note: String? = null, empty: Boolean = false, /** More that belongs to it, under the field. */ extra: @Composable () -> Unit = {}, onDone: (String) -> Unit) = Sheet(onClose) {
     var t by rememberSaveable(title) { mutableStateOf(start) }
     Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp)) {
         Say(title, Type.title)
         Field(t, { t = it.take(most) }, title, note = note, single = most <= 120, lines = 4, keyboard = KeyboardOptions(KeyboardCapitalization.Sentences))
+        extra()
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
             if (danger != null) Button(danger, kind = Btn.TEXT, onClick = onDanger) else Box(Modifier.width(1.dp))
             Button("Save", Modifier.weight(1f).padding(start = 12.dp), enabled = empty || t.isNotBlank()) { onDone(t.trim()) }
@@ -408,7 +416,7 @@ private fun Due(r: Reminder, soon: String?, time: String, chat: String?, modifie
             Say(time, Type.titleSmall, Modifier.weight(1f), if (missed) c.danger else c.text, 1)
             if (chat != null) Say(chat, Type.caption, Modifier.widthIn(max = 150.dp), dye, 1)
         }
-        Say(r.text, Type.body, color = c.text, lines = 4)
+        SayLinked(r.text, Type.body, color = c.text, lines = 4)
         FlowRow(Modifier.padding(top = 4.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) { Button("Done", kind = Btn.TONAL, small = true, icon = R.drawable.ic_check, onClick = onDone); Button("Another time", kind = Btn.TONAL, small = true, onClick = onTime) }
     }
 }

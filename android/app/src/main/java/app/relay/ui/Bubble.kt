@@ -354,6 +354,7 @@ private fun Inside(x: MessageItem, t: Thread, closed: Boolean = false) {
             if (m.reply.isNotEmpty()) { val q = remember(m.reply) { json.decodeFromString(Quote.serializer(), m.reply) }; val acts = LocalActs.current; val nav = LocalNav.current
                 QuoteBlock(q, m.mine, t.name, Modifier.layoutId(FILL).padding(start = 6.dp, end = 6.dp, top = 6.dp), full = true) { if (q.status) acts.run { Stories.open(acts, nav, q) } else t.onQuote(it) } }
             val looks = x.files.filter { (it.kind == FileKind.IMAGE || it.kind == FileKind.VIDEO) && !it.once }
+            memoryOf(m)?.let { MemoryLine(it, m.chat, quiet, Modifier.layoutId(FILL)) }
             if (looks.isNotEmpty()) Pictures(x, looks, t, m.body.isEmpty() && looks.size == x.files.size)
             val extra = remember(m.extra) { if (m.extra.isEmpty()) Extra() else json.decodeFromString(Extra.serializer(), m.extra) }
             // A document, a recording and a picture for one look have room for the time in their last line: no empty line for it below.
@@ -421,6 +422,16 @@ internal fun Timed(time: (@Composable () -> Unit)?, line: @Composable () -> Unit
 
 private val WEB = Regex("""\bhttps?://[^\s<>"]+[^\s<>".,;:!?)\]}']""", RegexOption.IGNORE_CASE)
 fun links(text: String) = WEB.findAll(text)
+
+/** Also as people write them by hand: "www.example.org", or "example.org/page". Where it stands, and the address that opens. */
+private val PLAIN = Regex("""(?<![\w@/.:-])(?:www\.(?:[a-z0-9-]+\.)+[a-z]{2,}|(?:[a-z0-9-]+\.)+(?:com|org|net|in|be|io|app|co|me|tv|gl|gg|ly|de|uk|edu|gov)(?=/))(?:[/?#][^\s<>"]*[^\s<>".,;:!?)\]}'])?""", RegexOption.IGNORE_CASE)
+internal fun webIn(text: String): List<Pair<IntRange, String>> {
+    if ('.' !in text) return emptyList()
+    val sure = links(text).map { it.range to it.value }.toList()
+    return (sure + PLAIN.findAll(text).filter { p -> sure.none { it.first.first <= p.range.last && p.range.first <= it.first.last } }.map { it.range to "https://" + it.value }).sortedBy { it.first.first }
+}
+/** An address short enough for a button: without what is the same in all of them. */
+internal fun shortWeb(url: String) = url.substringAfter("://").removePrefix("www.").substringBefore('?').trimEnd('/').let { if (it.length > 34) it.take(33) + "…" else it }
 
 /** The text of a message with its links and mentions; time and state sit at the end of the last line. */
 @Composable
@@ -618,7 +629,7 @@ fun Picture(f: FileRow, modifier: Modifier, scale: ContentScale = ContentScale.C
 
 /** Progress, "tap to load" and "tap to retry" for one file. */
 @Composable
-private fun Loading(f: FileRow, waiting: Boolean, color: Color = Color.White) {
+internal fun Loading(f: FileRow, waiting: Boolean, color: Color = Color.White) {
     val e = LocalActs.current.engine
     val all by e.media.progress.collectAsStateWithLifecycle()
     val p = all[f.id]
@@ -893,9 +904,9 @@ private fun ListPiece(x: MessageItem, t: Thread) {
     val list by remember(id) { a.dao.listFlow(id) }.collectAsStateWithLifecycle(null)
     val items by remember(id) { a.dao.itemsFlow(id) }.collectAsStateWithLifecycle(emptyList())
     val quiet = if (x.message.mine) Ui.c.bubbleOutMeta else Ui.c.text2
-    Column(Modifier.asCard().clickable(onClickLabel = "Open the list") { nav.go(Page.OneList(id)) }.padding(12.dp), Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.asCard().clickable(onClickLabel = "Open the list") { nav.go(Page.OneList(id, x.message.chat)) }.padding(12.dp), Arrangement.spacedBy(4.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { Glyph(kindIcon(list?.kind ?: 0), size = 20.dp); Say(list?.title ?: x.message.body, Type.titleSmall, Modifier.weight(1f)) }
-        items.filter { !it.done }.take(4).forEach { Say("•  ${it.text}", Type.bodySmall, lines = 1) }
+        items.filter { !it.done }.take(4).forEach { SayLinked("•  ${it.text}", Type.bodySmall, lines = 1) }
         Timed({ Meta(x, t) }) { Say(if (list?.gone == true) "Removed" else if (items.isEmpty()) "Empty. Tap to add" else "${items.count { it.done }} of ${items.size} done", Type.caption, color = quiet) }
     }
 }

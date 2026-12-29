@@ -292,7 +292,7 @@ class Together internal constructor(private val e: Engine) {
         listsOf(chat).forEach { l ->
             send(ListState(l.id, l.title, l.at, l.gone, l.kind))
             if (!l.gone) {
-                allItems(l.id).forEach { send(ListEntry(l.id, it.id, it.text, it.done, it.position, it.at, it.gone)) }
+                allItems(l.id).forEach { send(ListEntry(l.id, it.id, it.text, it.done, it.position, it.at, it.gone, it.doneAt)) }
                 if (l.bodyAt > 0) send(NoteState(l.id, l.body, l.bodyAt, WHOLE, l.other, l.otherWho, l.otherAt))
             }
         }

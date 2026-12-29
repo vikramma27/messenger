@@ -68,12 +68,12 @@ import java.util.UUID
 
 /** Takes a photo or a video for a chat with the camera app of this phone, then shows the last look before it goes. */
 @Composable
-fun CameraPage(chat: String, again: String? = null) {
+fun CameraPage(chat: String, again: String? = null, memory: app.relay.core.Memory? = null) {
     val nav = LocalNav.current
     var taken by rememberSaveable { mutableStateOf(again?.let(Uri::parse)?.takeIf { File(it.path.orEmpty()).length() > 0 }) } // kept while the lock is shown, and when Android makes the page anew
     val u = taken
     if (u == null) Shutter({ nav.back() }) { taken = it }
-    else SendPage(chat, listOf(u), false, "", null, { drop(u); if (again != null) nav.back() else taken = null }) { nav.back() } // the message is still being made from the file, and drops it then
+    else SendPage(chat, listOf(u), false, "", null, memory = memory, onClose = { drop(u); if (again != null) nav.back() else taken = null }) { nav.back() } // the message is still being made from the file, and drops it then
 }
 
 /**

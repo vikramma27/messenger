@@ -155,10 +155,10 @@ class Media internal constructor(private val e: Engine) {
      * Sends a message at once with stand-ins for its attachments. [make] turns each into the real one in the background, also after the page that
      * asked has closed; its share shows on the picture like an upload. A failure takes the message back and goes to [onFail]; so does [cancel].
      */
-    suspend fun sendMaking(chat: String, text: String, parts: List<Part>, reply: Message? = null, onFail: (Throwable) -> Unit = {}, make: suspend (Int, (Float) -> Unit) -> FileRow): String {
+    suspend fun sendMaking(chat: String, text: String, parts: List<Part>, reply: Message? = null, memory: Memory? = null, onFail: (Throwable) -> Unit = {}, make: suspend (Int, (Float) -> Unit) -> FileRow): String {
         val stand = parts.map { p -> FileRow(message = "", kind = p.kind, mime = p.mime, size = p.size, name = p.name, width = p.width, height = p.height, millis = p.millis, thumb = p.thumb.takeUnless { p.once }, key = "", hash = MAKING + newId(), once = p.once) }
         synchronized(makers) { stand.forEach { makers[it.hash] = null } }
-        val guid = try { e.chats.send(chat, text, stand, reply) } catch (x: Exception) { synchronized(makers) { stand.forEach { makers -= it.hash } }; throw x }
+        val guid = try { e.chats.send(chat, text, stand, reply, memory = memory) } catch (x: Exception) { synchronized(makers) { stand.forEach { makers -= it.hash } }; throw x }
         val job = e.scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             val made = ArrayList<FileRow>()
             try {

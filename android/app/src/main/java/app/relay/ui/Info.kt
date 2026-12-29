@@ -299,7 +299,7 @@ private fun Shared(chat: String) {
         }
         Item("Photos, files and links", icon = R.drawable.ic_photo_library, end = { Glyph(R.drawable.ic_chevron_right, tint = Ui.c.text3) }) { nav.go(Page.Gallery(chat)) }
         Line(); ExportItem(chat)
-        lists.forEach { l -> Line(); Item(l.title, "List", R.drawable.ic_checklist) { nav.go(Page.OneList(l.id)) } }
+        lists.forEach { l -> Line(); Item(l.title, kindName(l.kind), kindIcon(l.kind)) { nav.go(Page.OneList(l.id, chat)) } }
     }
 }
 

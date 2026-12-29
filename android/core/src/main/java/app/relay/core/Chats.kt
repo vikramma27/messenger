@@ -78,8 +78,8 @@ class Chats internal constructor(private val e: Engine) {
     /** Whether something of [who] that the service took at [at] came after the news that only admins write. What came before it counts. */
     internal fun Tx.silenced(c: Chat, who: String, at: Long) = quietFor(c, who) && at >= (kv(QUIET_AT + c.id)?.decodeToString()?.toLongOrNull() ?: 0)
 
-    private fun Tx.show(c: Chat, guid: String, kind: Int, body: String, extra: String = "", reply: String = "", forwarded: Int = 0) {
-        add(Message(guid = guid, chat = c.id, sender = e.need().id, mine = true, at = e.now(), kind = kind, body = body, extra = extra, reply = reply, forwarded = forwarded, timer = c.timer))
+    private fun Tx.show(c: Chat, guid: String, kind: Int, body: String, extra: String = "", reply: String = "", forwarded: Int = 0, timer: Int = c.timer) {
+        add(Message(guid = guid, chat = c.id, sender = e.need().id, mine = true, at = e.now(), kind = kind, body = body, extra = extra, reply = reply, forwarded = forwarded, timer = timer))
         // The draft stays: what is being written in the box is the composer's to clear, not a forward's, a shared file's or a planned message's.
         if (c.archived || c.markedUnread) put(c.copy(archived = false, markedUnread = false))
         refresh(c.id)
@@ -147,14 +147,14 @@ class Chats internal constructor(private val e: Engine) {
 
     suspend fun send(
         chat: String, text: String, files: List<FileRow> = emptyList(), reply: Message? = null, mentions: List<Mention> = emptyList(),
-        link: LinkCard? = null, forwarded: Int = 0, walk: WalkCard? = null,
+        link: LinkCard? = null, forwarded: Int = 0, walk: WalkCard? = null, memory: Memory? = null,
     ): String = e.tx {
         fits(text, files)
         val c = speakable(chat)
         everyone(c, mentions)
         val guid = newId()
         files.forEach { add(it.copy(id = 0, message = guid, state = FileState.READY)) }
-        deliver(c, guid, text, files, quote(reply), Extra(mentions, link, walk), forwarded)
+        deliver(c, guid, text, files, quote(reply), Extra(mentions, link, walk, memory), forwarded)
         guid
     }
 
@@ -174,9 +174,10 @@ class Chats internal constructor(private val e: Engine) {
 
     /** The attachments are in the database already. */
     private fun Tx.deliver(c: Chat, guid: String, text: String, files: List<FileRow>, quote: Quote?, extra: Extra, forwarded: Int = 0) {
-        show(c, guid, MessageKind.TEXT, text, extra.text(), quote.text(), forwarded)
+        val timer = if (extra.memory != null) 0 else c.timer // the journal of a list stays, also where messages disappear
+        show(c, guid, MessageKind.TEXT, text, extra.text(), quote.text(), forwarded, timer)
         val local = c.kind == ChatKind.SELF && devices(e.need().id).isEmpty() // a note to oneself on the only phone goes nowhere
-        say(c, Text(text, files.map { it.ref() }, quote, extra.mentions, extra.link, forwarded, c.timer, walk = extra.walk), guid, shows = true, ready = files.isEmpty() || local)
+        say(c, Text(text, files.map { it.ref() }, quote, extra.mentions, extra.link, forwarded, timer, walk = extra.walk, memory = extra.memory), guid, shows = true, ready = files.isEmpty() || local)
         if (files.isNotEmpty()) after { e.media.resume() }
     }
 
@@ -274,7 +275,7 @@ class Chats internal constructor(private val e: Engine) {
             files.forEach { update(it.copy(blob = "")) } // what the service kept is gone after its days: up again
             val x = if (m.extra.isEmpty()) Extra() else json.decodeFromString(Extra.serializer(), m.extra)
             val q = if (m.reply.isEmpty()) null else json.decodeFromString(Quote.serializer(), m.reply)
-            say(c, Text(m.body, files.map { it.copy(blob = "").ref() }, q, x.mentions, x.link, m.forwarded, c.timer, walk = x.walk), guid, shows = true, ready = files.isEmpty(), wire = freshWire(guid))
+            say(c, Text(m.body, files.map { it.copy(blob = "").ref() }, q, x.mentions, x.link, m.forwarded, if (x.memory != null) 0 else c.timer, walk = x.walk, memory = x.memory), guid, shows = true, ready = files.isEmpty(), wire = freshWire(guid))
         } else {
             // A place, a poll, a card, a date, a game: what is shown is what was sent. Of a list, what it is now; its lines went by themselves.
             val b = if (m.kind == MessageKind.LIST) list(m.extra)?.let { ListState(it.id, it.title, it.at, it.gone, it.kind) } else runCatching { json.decodeFromString(Content.serializer(), m.extra) }.getOrNull()
@@ -1170,9 +1171,9 @@ class Chats internal constructor(private val e: Engine) {
      */
     suspend fun putItem(list: ListRow, x: ListItem, change: (ListItem) -> ListItem = { x }) = e.tx {
         val was = item(x.id)
-        val n = (if (was == null) x else change(was)).copy(at = maxOf(e.now(), (was?.at ?: 0) + 1), who = e.need().id)
+        val n = (if (was == null) x else change(was)).copy(at = maxOf(e.now(), (was?.at ?: 0) + 1), who = e.need().id).let { it.copy(doneAt = if (!it.done) 0 else if (was?.done == true) was.doneAt.takeIf { t -> t > 0 } ?: was.at else it.doneAt.takeIf { t -> t > 0 } ?: it.at) }
         put(n)
-        say(writable(list.chat), ListEntry(n.list, n.id, n.text, n.done, n.position, n.at, n.gone))
+        say(writable(list.chat), ListEntry(n.list, n.id, n.text, n.done, n.position, n.at, n.gone, n.doneAt))
     }
 
     // ---- calls: the app reports, the history remembers

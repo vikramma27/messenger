@@ -180,7 +180,7 @@ fun TogetherPage(chat: String) {
                         Shared.NOTE -> l.body.lineSequence().firstOrNull { it.isNotBlank() }?.take(80) ?: "Empty note"
                         else -> if (mineItems.isEmpty()) "Empty" else "${mineItems.count { it.done }} of ${mineItems.size} ${if (l.kind == Shared.BUCKET) "done" else "ticked"}"
                     }
-                    Item(l.title, "${kindName(l.kind)} · $note" + if (l.other.isNotEmpty()) " · Two versions" else "", kindIcon(l.kind)) { nav.go(Page.OneList(l.id)) }
+                    Item(l.title, "${kindName(l.kind)} · $note" + if (l.other.isNotEmpty()) " · Two versions" else "", kindIcon(l.kind)) { nav.go(Page.OneList(l.id, chat)) }
                 }
                 if (!mine && ns.any { it.maker != self && it.forMe(self) }) item("off") {
                     Line()
@@ -208,12 +208,12 @@ fun NewSharedSheet(chat: String, start: Int = Shared.LIST, onClose: () -> Unit) 
         Segment(listOf("List", "To-do", "Bucket", "Note"), kind) { kind = it }
         Say(when (kind) {
             Shared.TODO -> "Things to get done. Everybody in this chat ticks them off and sees who did."
-            Shared.BUCKET -> "Things to do one day, together."
+            Shared.BUCKET -> "Things to do one day, together. Each can have its photos, videos and words, and they become a journal."
             Shared.NOTE -> "Words everybody can change. When two change it at once, nothing is lost."
             else -> "Everybody in this chat can add to it and tick things off."
         }, Type.bodySmall, color = Ui.c.text2)
         Field(t, { t = it.take(120) }, "Name", hint = when (kind) { Shared.TODO -> "Before the trip"; Shared.BUCKET -> "One day"; Shared.NOTE -> "Door code"; else -> "Shopping" }, keyboard = KeyboardOptions(KeyboardCapitalization.Sentences))
-        Button("Create", enabled = t.isNotBlank()) { onClose(); a.run { nav.go(Page.OneList(engine.together.create(chat, kind, t.trim()))) } }
+        Button("Create", enabled = t.isNotBlank()) { onClose(); a.run { nav.go(Page.OneList(engine.together.create(chat, kind, t.trim()), chat)) } }
     }
 }
 
@@ -256,6 +256,7 @@ fun NotePage(l: ListRow) {
                 }
             }
             Field(text, { if (it.length > app.relay.core.Together.NOTE) a.say("A note holds 10,000 letters. The end was left out."); text = it.take(app.relay.core.Together.NOTE); typed = true }, "", Modifier.heightIn(min = 240.dp), hint = "Write here", single = false, lines = 40, keyboard = KeyboardOptions(KeyboardCapitalization.Sentences))
+            WebRow(text)
             if (l.bodyAt > 0) Say("Last changed by $who, ${moment(c, l.bodyAt)}", Type.caption, color = Ui.c.text3)
         }
     }
@@ -332,6 +333,7 @@ fun NudgePage(chat: String, id: String?) {
                 if (n.forMe(self)) Toggle("Rings on my phone", if (n.off) "Off. $by sees that." else "At the times below, by your clock", !n.off) { on -> a.run { engine.together.turnOff(n.id, !on); app.relay.work.Timers.plan(c, engine) } }
             }
             Field(text, { if (it.length > app.relay.core.Together.NUDGE_TEXT) a.say("A reminder holds ${app.relay.core.Together.NUDGE_TEXT} letters."); text = it.take(app.relay.core.Together.NUDGE_TEXT) }, "Remind of", hint = "Take the tablets", single = false, lines = 3, keyboard = KeyboardOptions(KeyboardCapitalization.Sentences))
+            WebRow(text)
             if (!mine) {
                 Say("For whom", Type.label, color = Ui.c.text2)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

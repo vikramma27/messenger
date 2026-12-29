@@ -56,6 +56,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -149,7 +150,7 @@ class StatusTo(val hours: Int, val hidden: Set<String>, val among: Set<String>)
 
 /** The last look before pictures, videos or documents leave: words, cutting, turning, drawing, blurring, order, view once. */
 @Composable
-fun SendPage(chat: String, uris: List<Uri>, asDocs: Boolean, text: String, reply: Message? = null, onClose: () -> Unit, status: (() -> StatusTo)? = null, extra: @Composable () -> Unit = {}, onFailed: (String) -> Unit = {}, onSent: () -> Unit) {
+fun SendPage(chat: String, uris: List<Uri>, asDocs: Boolean, text: String, reply: Message? = null, onClose: () -> Unit, status: (() -> StatusTo)? = null, extra: @Composable () -> Unit = {}, onFailed: (String) -> Unit = {}, /** It goes into the journal of a list: it says on which day it was, and nothing of it passes. */ memory: app.relay.core.Memory? = null, onSent: () -> Unit) {
     val a = LocalActs.current
     val c = LocalContext.current
     val nav = LocalNav.current
@@ -159,6 +160,7 @@ fun SendPage(chat: String, uris: List<Uri>, asDocs: Boolean, text: String, reply
     var words by remember { mutableStateOf(text) }
     var each by remember { mutableStateOf(false) }
     var once by remember { mutableStateOf(false) }
+    var dayOf by rememberSaveable { mutableIntStateOf(memory?.day ?: 0) }; var dating by remember { mutableStateOf(false) }
     var hd by remember { mutableStateOf(s.bestQuality) } // for this sending only; the setting says how each one starts
     // What was written, drawn, cut and chosen here outlives the lock, turning the phone and Android ending the app. It goes when the page is left.
     val desk = remember(chat) { SendDesk(c, a.graph.secrets, chat) }
@@ -261,10 +263,10 @@ fun SendPage(chat: String, uris: List<Uri>, asDocs: Boolean, text: String, reply
                 // What the camera took is still here when its message could not be made: it is not lost, it can be tried again.
                 val taken = ds.map { it.p.uri }.firstOrNull { it.scheme == "file" }?.takeIf { java.io.File(it.path.orEmpty()).exists() }
                 // The message is taken back when its picture cannot be made: the words go back into the box, nothing typed is lost.
-                engine.media.sendMaking(chat, t, parts, if (n == 0) reply else null, onFail = { x ->
+                engine.media.sendMaking(chat, t, parts, if (n == 0) reply else null, memory?.copy(day = dayOf), onFail = { x ->
                     val why = Attach.words(x) ?: explain(x)
-                    fun tell(w: String) = if (taken != null) say(w, "Try again") { nav.go(Page.Camera(chat, taken.toString())) } else say(w)
-                    if (t.isEmpty()) tell(why) else a.run { chats.change(chat) { it.copy(draft = listOf(it.draft.trimEnd(), t).filter(String::isNotEmpty).joinToString(" ")) }; onFailed(t); tell("$why Your words are back in the box.") }
+                    fun tell(w: String) = if (taken != null) say(w, "Try again") { nav.go(Page.Camera(chat, taken.toString(), memory?.copy(day = dayOf))) } else say(w)
+                    if (t.isEmpty()) tell(why) else a.run { chats.change(chat) { it.copy(draft = listOf(it.draft.trimEnd(), t).filter(String::isNotEmpty).joinToString(" ")) }; onFailed(t); tell(if (memory != null) "$why Your words wait in the chat." else "$why Your words are back in the box.") }
                 }) { i, share ->
                     val d = ds[i]
                     Attach.file(app, engine, d.p, asDocs || parts[i].kind == FileKind.FILE && d.p.kind != FileKind.AUDIO, parts[i].once, Attach.Edits(if (d.photo) d.steps.now else PhotoEdit()), d.cut(), hd, share = share).also { drop(d.p.uri) }
@@ -323,8 +325,8 @@ fun SendPage(chat: String, uris: List<Uri>, asDocs: Boolean, text: String, reply
                 if (visual) {
                     val weight = if (drafts.any { it.photo && !it.unreadable || it.video }) quality(c, drafts, hd, close) else null
                     val mine = if (each) "Words for each" else "Words for all"
-                    val once1 = status == null && drafts.size == 1 && now != null && now.visual && !now.unreadable; val asSticker = status == null && drafts.size == 1 && photo && busy.isEmpty()
-                    val said = listOfNotNull(weight?.let { if (" · " in it) it else "Standard · 9.9 MB" }, mine.takeIf { drafts.size > 1 }, "Take this one out".takeIf { drafts.size > 1 && now != null }, "View once".takeIf { once1 }, "Send as sticker".takeIf { asSticker }) + if (status != null) listOf("24 hours", "All contacts") else emptyList()
+                    val once1 = status == null && memory == null && drafts.size == 1 && now != null && now.visual && !now.unreadable; val asSticker = status == null && memory == null && drafts.size == 1 && photo && busy.isEmpty()
+                    val said = listOfNotNull(weight?.let { if (" · " in it) it else "Standard · 9.9 MB" }, mine.takeIf { drafts.size > 1 }, "Take this one out".takeIf { drafts.size > 1 && now != null }, "View once".takeIf { once1 }, "Send as sticker".takeIf { asSticker }, dayName(dayOf).takeIf { memory != null }) + if (status != null) listOf("24 hours", "All contacts") else emptyList()
                     fun sign(x: Int) = if (close) null else x
                     Choices(said, if (status != null) 2 else 0, close) { m -> // all of them in sight, also who sees a status
                         if (weight != null) Weighed(weight, hd, close, m) { hd = !hd }
@@ -332,9 +334,11 @@ fun SendPage(chat: String, uris: List<Uri>, asDocs: Boolean, text: String, reply
                         if (drafts.size > 1 && now != null) Chip("Take this one out", false, sign(R.drawable.ic_delete), modifier = m) { picked = -1; drafts.remove(now) }
                         if (once1) Chip("View once", once, sign(R.drawable.ic_looks_one), modifier = m) { once = !once }
                         if (asSticker) Chip("Send as sticker", false, sign(R.drawable.ic_mood), modifier = m) { send(sticker = true) }
+                        if (memory != null) Chip(dayName(dayOf), dayOf > 0, sign(R.drawable.ic_history), modifier = m) { dating = true }
                         extra()
                     }
                 }
+                if (dating) MemoryDay({ dating = false }) { dating = false; dayOf = it }
                 if (later) TimeSheet("Send later", WAITS_HERE, "Send", { later = false }) { send(it) }
                 val note = when {
                     drafts.size == 1 && now?.unreadable == true && now.p.kind == FileKind.IMAGE -> "This phone cannot show this picture. It goes as a file, and view once is not possible for it."
@@ -348,7 +352,7 @@ fun SendPage(chat: String, uris: List<Uri>, asDocs: Boolean, text: String, reply
                     val mine = each && visual && drafts.size > 1 && now != null
                     val writing = WindowInsets.ime.getBottom(LocalDensity.current) > 0; val large = (LocalLetters.current ?: LocalDensity.current.fontScale) > 1.3f // on a low phone the picture has the room when nobody writes
                     Field(if (mine) now!!.caption else words, { t -> if (mine) now!!.caption = t.take(4000) else words = t.take(4000) }, "", Modifier.weight(1f), hint = if (mine) "Words for this one" else if (drafts.size > 1) "Words for all of them" else "Add words", single = false, lines = if (!close) 4 else if (writing) 3 else if (large) 1 else 2)
-                    if (busy.isEmpty() && !once && status == null) IconBtn(R.drawable.ic_schedule, "Send later", Modifier.padding(vertical = 4.dp), tint) { later = true }
+                    if (busy.isEmpty() && !once && status == null && memory == null) IconBtn(R.drawable.ic_schedule, "Send later", Modifier.padding(vertical = 4.dp), tint) { later = true }
                     if (busy.isNotEmpty()) Box(Modifier.size(56.dp), Alignment.Center) { Spinner() }
                     else SendKey(if (status != null) "Share" else "Send", text = if (mine) now!!.caption else words, high = 56.dp) { send() }
                 }

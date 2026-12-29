@@ -155,7 +155,7 @@ internal class Inbox(private val e: Engine) {
         // and none that something else here has already: a changed app could otherwise reach the stickers or another message's photos.
         if (!mine && (!OWN_FORM.matches(p.id) || p.body.new && (story(p.id) != null || later(p.id) != null))) return
         fun insert(kind: Int, body: String, extra: String = "", reply: String = "", timer: Int = 0, forwarded: Int = 0, mention: Boolean = false): Boolean {
-            if (p.group == null) with(e.chats) { again(chat, timer.takeIf { kind == MessageKind.TEXT }) }
+            if (p.group == null) with(e.chats) { again(chat, timer.takeIf { kind == MessageKind.TEXT && Memory.MARK !in extra }) } // what is kept for a list never disappears, and says nothing about the chat
             val here = e.shows(chat)
             // Written on this person's other phone while the news that only admins write was on its way: nobody shows it, so it is not called sent here either.
             val aside = mine && p.group != null && p.body.new && chat(chat)?.let { with(e.chats) { silenced(it, from, ts) } } == true
@@ -192,7 +192,7 @@ internal class Inbox(private val e: Engine) {
                 val link = b.link?.safeIn(b.text)
                 // The numbers of a walk belong to its one picture; without it, or with impossible ones, there are none.
                 val walk = b.walk?.takeIf { b.files.singleOrNull()?.let { f -> f.kind == FileKind.IMAGE && !f.once } == true }?.safe(e.now())
-                val extra = Extra(b.mentions, link, walk).let { if (it.bare) "" else json.encodeToString(Extra.serializer(), it) }
+                val extra = Extra(b.mentions, link, walk, b.memory?.safe(e.now())).let { if (it.bare) "" else json.encodeToString(Extra.serializer(), it) }
                 if (insert(MessageKind.TEXT, b.text, extra, b.reply?.let { q -> if (q.thumb.isNotEmpty() && files(q.id).any { it.once }) q.copy(thumb = "") else q }.text(), b.timer, b.forwarded, mention)) {
                     b.files.take(MAX_FILES).forEach { f ->
                         val id = add(f.row(p.id).let { if (Straight.marked(it.blob)) it.copy(blob = Straight.mark(from, device)) else it })
@@ -301,7 +301,8 @@ internal class Inbox(private val e: Engine) {
             is SharedAsk -> with(e.together) { asked(chat, from) }
             is ListEntry -> if (list(b.list)?.chat == chat) {
                 val old = item(b.item)
-                if (old == null || old.list == b.list && old.at < b.at) put(ListItem(b.item, b.list, b.text.take(500), b.done, b.order, b.at, from, b.gone))
+                if (old == null || old.list == b.list && old.at < b.at) put(ListItem(b.item, b.list, b.text.take(500), b.done, b.order, b.at, from, b.gone,
+                    if (!b.done) 0 else b.doneAt.takeIf { it in 1..e.now() + Engine.DAY } ?: old?.takeIf { it.done }?.let { it.doneAt.takeIf { t -> t > 0 } ?: it.at } ?: b.at)) // an older app does not say when: then it is the moment the tick came
             }
             is Leave -> with(e.chats) { memberLeft(chat, from, p.id, ts, b.quiet) }
             is GroupDoor -> with(e.joins) { door(chat, from, b) }
@@ -484,8 +485,8 @@ internal class Inbox(private val e: Engine) {
 }
 
 /** What a text message carries besides the text. */
-@kotlinx.serialization.Serializable data class Extra(val mentions: List<Mention> = emptyList(), val link: LinkCard? = null, val walk: WalkCard? = null) {
-    val bare get() = mentions.isEmpty() && link == null && walk == null
+@kotlinx.serialization.Serializable data class Extra(val mentions: List<Mention> = emptyList(), val link: LinkCard? = null, val walk: WalkCard? = null, val memory: Memory? = null) {
+    val bare get() = mentions.isEmpty() && link == null && walk == null && memory == null
 }
 
 /** A line the app itself writes into a chat. Screens turn [what] into words. */

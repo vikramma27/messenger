@@ -207,7 +207,8 @@ data class Nudge(@PrimaryKey val id: String, val chat: String, val text: String,
 @Entity(primaryKeys = ["nudge", "who"])
 data class NudgeSeen(val nudge: String, val who: String, val seen: Long, val slot: Long, val state: Int, val stateAt: Long, val flags: Int, val zone: String, val offset: Int, val at: Long)
 @Entity(indices = [Index("list")])
-data class ListItem(@PrimaryKey val id: String, val list: String, val text: String, val done: Boolean, val position: Double, val at: Long, val who: String, val gone: Boolean = false)
+data class ListItem(@PrimaryKey val id: String, val list: String, val text: String, val done: Boolean, val position: Double, val at: Long, val who: String, val gone: Boolean = false,
+    /** When it was ticked off; 0: not done, or by an app that did not write it down. */ @ColumnInfo(defaultValue = "0") val doneAt: Long = 0)
 
 /** [missed]: it was due while the phone could not show it ([Missed]); it waits in the app. */
 @Entity(indices = [Index("at")]) data class Reminder(@PrimaryKey(autoGenerate = true) val id: Long = 0, val text: String, val at: Long, val chat: String? = null, val message: String? = null, val done: Boolean = false,
@@ -472,11 +473,11 @@ interface Dao {
         AND (message='$SHELF' OR message IN (SELECT guid FROM Message WHERE deleted=0 AND timer=0))""") fun atticFiles(): List<AtticFile>
     @Query("SELECT COALESCE(MAX(id), 0) FROM Message") fun newest(): Long
     /**
-     * What [Space] may take off this phone when its copy in the cloud is whole: nothing that is starred, passes by itself or is seen once,
+     * What [Space] may take off this phone when its copy in the cloud is whole: nothing that is starred, stands in the journal of a list, passes by itself or is seen once,
      * and nothing that is still to be sent, to somebody or once more.
      */
     @Query("""SELECT f.*, m.id AS number, m.at AS at, m.chat AS chat FROM FileRow f JOIN Message m ON m.guid=f.message WHERE f.path IS NOT NULL AND f.state=2 AND f.once=0 AND f.hash!=''
-        AND f.kind IN (:kinds) AND m.deleted=0 AND m.timer=0 AND m.starred=0 AND m.at<:before AND (m.mine=0 OR m.state NOT IN (0,4)) AND (:hidden OR m.chat $SHOWN)
+        AND f.kind IN (:kinds) AND m.deleted=0 AND m.timer=0 AND m.starred=0 AND INSTR(m.extra, '"memory":{"list":"')=0 AND m.at<:before AND (m.mine=0 OR m.state NOT IN (0,4)) AND (:hidden OR m.chat $SHOWN)
         AND m.guid NOT IN (SELECT guid FROM Outbox) AND m.guid NOT IN (SELECT guid FROM Later) ORDER BY f.size DESC, f.id""") fun leaving(kinds: List<Int>, before: Long, hidden: Boolean): List<SpaceFile>
     @Query("""SELECT f.*, m.id AS number, m.at AS at, m.chat AS chat FROM FileRow f JOIN Message m ON m.guid=f.message WHERE f.id=:id AND f.path IS NOT NULL AND f.state=2 AND f.once=0 AND f.hash!=''
         AND m.deleted=0 AND m.timer=0 AND (m.mine=0 OR m.state NOT IN (0,4)) AND m.guid NOT IN (SELECT guid FROM Outbox) AND m.guid NOT IN (SELECT guid FROM Later)""") fun leavingOne(id: Long): SpaceFile?
@@ -647,6 +648,13 @@ interface Dao {
     @Query("SELECT * FROM ListRow WHERE gone=0 AND (:chat IS NULL AND chat $SHOWN OR chat=:chat) ORDER BY at DESC") fun listsFlow(chat: String?): Flow<List<ListRow>>
     @Query("SELECT * FROM ListRow WHERE id=:id") fun listFlow(id: String): Flow<ListRow?>
     @Query("SELECT * FROM ListItem WHERE list=:id AND gone=0 ORDER BY done, position") fun itemsFlow(id: String): Flow<List<ListItem>>
+    /** One thing of a list, also one that was taken out: its journal still names it. */
+    @Query("SELECT * FROM ListItem WHERE list=:id") fun everyItemFlow(id: String): Flow<List<ListItem>>
+    /** The journal of a list, oldest first. [mark]: [Memory.MARK] with the name of the list. */
+    @Transaction @Query("SELECT * FROM Message WHERE chat=:chat AND kind=0 AND deleted=0 AND away=0 AND extra!='' AND INSTR(extra, :mark)>0 ORDER BY at, id") fun memoriesFlow(chat: String, mark: String): Flow<List<MessageItem>>
+    /** The pictures of all these journals, newest first; what the message carries stands in [FileItem.body]. */
+    @Query("""SELECT f.*, m.at at, m.chat chat, m.sender sender, m.extra body FROM Message m JOIN FileRow f ON f.message=m.guid
+        WHERE (:chat IS NULL AND m.chat $SHOWN OR m.chat=:chat) AND m.kind=0 AND m.deleted=0 AND m.away=0 AND m.extra!='' AND INSTR(m.extra, :mark)>0 AND f.once=0 AND f.kind IN (0,1) ORDER BY m.at DESC, f.id LIMIT 600""") fun memoryLooksFlow(chat: String?, mark: String): Flow<List<FileItem>>
     @Query("SELECT * FROM ListRow WHERE chat=:chat") fun listsOf(chat: String): List<ListRow>
     @Query("SELECT * FROM ListItem WHERE list=:id") fun allItems(id: String): List<ListItem>
     @Query("SELECT * FROM ListItem WHERE list IN (SELECT id FROM ListRow WHERE chat=:chat AND gone=0) AND gone=0") fun itemsOfChatFlow(chat: String): Flow<List<ListItem>>
@@ -726,16 +734,17 @@ interface Dao {
 }
 
 @Database(
-    version = 6, exportSchema = true,
+    version = 7, exportSchema = true,
     entities = [Kv::class, Contact::class, Chat::class, Member::class, Message::class, MessageText::class, FileRow::class, Reaction::class, Receipt::class,
         OldText::class, Ballot::class, Outbox::class, Sent::class, Parked::class, PeerDevice::class, SessionRow::class, KeyRow::class, IdentityRow::class, CallRow::class, Story::class,
         StoryViewer::class, Folder::class, ListRow::class, ListItem::class, Reminder::class, Later::class, Ask::class, Held::class, InFolder::class,
         Nudge::class, NudgeSeen::class, Recording::class, WalkDay::class, Trace::class, Spot::class],
-    autoMigrations = [AutoMigration(from = 1, to = 2, spec = Db.Two::class), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6)],
+    autoMigrations = [AutoMigration(from = 1, to = 2, spec = Db.Two::class), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7)],
 )
 abstract class Db : RoomDatabase() {
     abstract fun dao(): Dao
 
+    /** 7: when a thing of a list was done. */
     /** 6: what the suggestions noted ([Trace], [Spot]). */
     /** 5: the steps of the days ([WalkDay]). */
     /** 4: recorded calls ([Recording]). */
