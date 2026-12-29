@@ -26,8 +26,17 @@ def there(word, s=8):
     while time.time() < t + s or n < 3: # one look takes some seconds on Android 15
         m = [x for x in seen() if x[6] in ('com.android.systemui', A, B) if bare(x[0]).lower() == word.lower()]; n += 1
         if m: return m[0][3]
+        if word in ('Answer', 'Decline') and android() == 29 and (b := coloured(word)): return b
         time.sleep(.3)
     print(f'   {word} not seen: {n} looks in {time.time() - t:.0f} s', flush=True); return None
+def coloured(word):
+    """Android 10 shows the call that has come down, and its reader of the screen does not name it. So the green and the red button are looked for in the picture."""
+    import io
+    from PIL import Image
+    p = Image.open(io.BytesIO(adb('exec-out', 'screencap -p', raw=True))).convert('RGB'); w, h = p.size; of = (lambda r, g, b: g > 85 and g > r + 40 and g > b + 25) if word == 'Answer' else (lambda r, g, b: r > 150 and r > g + 90 and r > b + 90)
+    at = [(x, y) for y in range(0, h // 3, 4) for x in range(0, w, 4) if of(*p.getpixel((x, y)))]
+    if len(at) < 200: return None
+    return [min(x for x, _ in at), min(y for _, y in at), max(x for x, _ in at), max(y for _, y in at)]
 def touch(b): sh(f'input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}')
 def press(word, then, what):
     """Touches the button once it stands still, and waits for what it does. The virtual phone loses about one touch in seventy before any app sees it: one without effect is written down and sent once more."""
