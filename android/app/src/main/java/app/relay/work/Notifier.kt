@@ -563,7 +563,7 @@ class Notifier(private val graph: Graph) {
         b.of(looks.dye(chat.id), faces(e, if (group) chat.avatar else who.avatar, chat.id, group)).talk(list.size)
         b.extras.putInt(DYE, looks.dye(chat.id))
         val me = Person.Builder().setName("You").setKey("me").build()
-        val style = NotificationCompat.MessagingStyle(me).setConversationTitle(title.takeIf { group }).setGroupConversation(group)
+        val style = NotificationCompat.MessagingStyle(me).setConversationTitle(if (group) title else if (nameless()) title + UNLIKE else null).setGroupConversation(group)
         suspend fun person(c: Contact?, id: String) = Person.Builder().setName(c?.shown ?: "Contact").setKey(id).setIcon(face(e, c?.avatar, id)).build()
         val after = echoes.toMutableList()
         suspend fun echo(x: Echo) { val id = x.who?.id.orEmpty(); style.addMessage(NotificationCompat.MessagingStyle.Message(reacted(x.emoji), x.at, person(x.who, id))); b.line(if (group) x.who?.shown ?: "Contact" else null, reacted(x.emoji), looks.dye(id), reacted(x.emoji, whole = false)) }
@@ -577,6 +577,7 @@ class Notifier(private val graph: Graph) {
             if (m === list.last().first) b.picture(shot?.let { u -> runCatching { decode({ app.contentResolver.openInputStream(u)!! }, 540)?.let { Drawn.photo(app, it) } }.getOrNull() })
         }
         after.forEach { echo(it) }
+        if (group && nameless()) b.setSubText(title)
         for (answer in answers) { style.addMessage(answer, e.now(), null as Person?); b.line("You", answer, looks.dye(e.me.value?.id.orEmpty())).picture(null) }
         shortcut(e, chat, title, who)
         b.setStyle(style).setShortcutId(chat.id).setLocusId(androidx.core.content.LocusIdCompat(chat.id)).addPerson(Person.Builder().setName(who.shown).setKey(who.id).build())
@@ -586,6 +587,13 @@ class Notifier(private val graph: Graph) {
         b.addAction(NotificationCompat.Action.Builder(R.drawable.ic_done_all, "Mark as read", action(READ, chat.id, false)).setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ).setShowsUserInterface(false).build())
         return b.build()
     }
+
+    /**
+     * From Android 12 on the opened note of a message is drawn by the phone. Android's own has the name in its first line, and leaves it out above the
+     * first message when both are the same (PeopleHelper.maybeHideFirstSenderName). Some makers write the name of the app into that line instead: then the
+     * name stood nowhere, and the words slid up beside the head of the face. There the two are made unlike by a sign that is not seen, and the name stays.
+     */
+    private fun nameless() = Build.VERSION.SDK_INT >= 31 && ownHead(Build.MANUFACTURER)
 
     /**
      * One message in the conversation that Android draws. Of a message with a picture it shows the picture alone, never the words (MessagingImageMessage):
@@ -888,3 +896,8 @@ class ActionReceiver : BroadcastReceiver() {
         }
     }
 }
+
+/** The makers whose phones write the name of the app, not that of the person, over an opened message. */
+internal fun ownHead(maker: String) = maker.lowercase() in setOf("xiaomi", "redmi", "poco", "oneplus", "oppo", "realme", "vivo", "iqoo")
+/** Has no width and is not drawn, but makes two names that look the same unlike each other. */
+internal const val UNLIKE = "\u200B"

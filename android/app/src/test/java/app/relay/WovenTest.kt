@@ -141,6 +141,22 @@ class WovenTest {
         assertEquals("the locked screen", listOf("New message", time), n.publicVersion.contentView.open(bench).said())
     }
 
+    /** The owner's phone: its maker writes the name of the app over an opened message, and Android then left out the name of the person because "it stands there already". */
+    @Config(sdk = [31, 34, 36], qualifiers = "w412dp-h892dp-xhdpi") @Test fun theNameStaysWhereTheMakerHasALineOfItsOwn() {
+        fun titled(text: String): Pair<String?, String> {
+            rule.work { b.e.chats.send(bench.phone.id, text) }; rule.holds("$text is shown") { shown(b.id)?.let { text in it.drawn(bench) } == true }
+            val s = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(shown(b.id)!!)!!; assertFalse("still a talk between two", s.isGroupConversation)
+            return s.conversationTitle?.toString() to s.messages.last().person!!.name.toString()
+        }
+        assertEquals("Android's own has it in its first line", null, titled("One").first)
+        val was = Build.MANUFACTURER
+        try {
+            org.robolectric.shadows.ShadowBuild.setManufacturer("OnePlus"); val (title, name) = titled("Two")
+            assertEquals("Host", name); assertFalse("the two are unlike, so none is left out", title == name); assertEquals("and look the same", name, title!!.filter { it != '\u200B' })
+            val said = Notification.Builder.recoverBuilder(bench, shown(b.id)!!).createBigContentView().open(bench).said(); assertTrue("the name stands over the words: $said", "Host" in said && "Two" in said)
+        } finally { org.robolectric.shadows.ShadowBuild.setManufacturer(was) }
+    }
+
     /** Every kind of note that has buttons, on every Android from 11 to 16 but 12L: they are there and can be touched, large and while it comes down. A new kind with buttons has to be named here. */
     @Config(sdk = [30, 31, 33, 34, 35, 36], qualifiers = "w412dp-h892dp-xhdpi") @Test fun noNoteLosesItsButtons() {
         val all = every(); assertEquals("every kind that is named is there", emptySet<String>(), BUTTONS.keys - all.map { it.first }.toSet())

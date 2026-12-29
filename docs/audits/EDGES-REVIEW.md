@@ -253,3 +253,4 @@ Found on a virtual phone: before the open app the line was gone for more than ha
 | Whoever opens the app in the middle of it | hears it with "last here" | `SeenTest.anotherCallIsSaidOnlyByWhoWantsIt` |
 | Small phone, night, large letters | the words and the cords have room | `OtherCallTest.alsoOnASmallPhoneAtNight` |
 | It is asked | not on the first day, once more after three weeks, never after a yes | `OtherCallTest.itIsAskedFirst` |
+| A message is opened in the panel of a phone whose maker writes the app's name over it | the name of the person was gone and the words slid up beside the face; it stays now | `WovenTest.theNameStaysWhereTheMakerHasALineOfItsOwn` |
