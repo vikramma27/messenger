@@ -125,8 +125,8 @@ class Call(val id: String, val chat: String, val group: Boolean, val mine: Boole
     internal var hushedAt: Route.Way? = null
     var held by mutableStateOf(false)
     /** An ordinary call of the phone has the sound since then (elapsedRealtime; 0: none has), and it was the app that saw it, not Android that said so. */
-    internal var taken = 0L
-    internal var seen = false
+    internal var simAt = 0L
+    internal var bySight = false
     /** The one rule for this phone's voice: it goes out while the call runs and is neither muted nor on hold. Nothing else opens the microphone. */
     internal val speaks get() = !muted && !held && stage != Stage.OVER && stage != Stage.ASKING
     /** This phone's own voice, as its microphone hears it. */
@@ -727,7 +727,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         val c = now.value?.takeIf { it.stage != Stage.OVER } ?: return
         if (c.held == on) return
         c.held = on
-        c.taken = 0; if (!on) c.seen = false
+        c.simAt = 0; if (!on) c.bySight = false
         gate(c)
         room?.sound(!on)
         if (on) {
@@ -745,9 +745,9 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
     /** Android tells of an ordinary call that goes before this one; some phones do not. Then the app sees by itself who has the sound, and goes back afterwards. */
     private fun behind(c: Call, t: Long) {
         if (now.value !== c || c.stage == Stage.ASKING || c.stage == Stage.OVER) return
-        if (outside.taken == (c.held && c.seen) || outside.taken && c.held) { c.taken = 0; return }
-        if (!outside.taken && !c.seen) { c.taken = 0; return }
-        if (c.taken == 0L) c.taken = t else if (t - c.taken >= TAKES) { if (outside.taken) { hold(true); c.seen = true } else { c.seen = false; c.taken = 0; resume() } }
+        if (outside.taken == (c.held && c.bySight) || outside.taken && c.held) { c.simAt = 0; return }
+        if (!outside.taken && !c.bySight) { c.simAt = 0; return }
+        if (c.simAt == 0L) c.simAt = t else if (t - c.simAt >= TAKES) { if (outside.taken) { hold(true); c.bySight = true } else { c.bySight = false; c.simAt = 0; resume() } }
     }
     /** Somebody looks at the call: a camera that rested may film again. Else it waits for the page ([wake]) and films no pocket. */
     private fun back() = !away && (watched || now.value?.atTable != null)
