@@ -147,7 +147,7 @@ def aside(b):
 def away(name):
     """Pushed up, it goes into the panel and rings on; pushed aside there, it stays."""
     ring(name); b = there('Answer', 10); assert b, 'it does not come down'
-    w = int(sh('wm size').split()[-1].split('x')[0]); sh(f'input swipe {w // 2} {b[1]} {w // 2} 5 120'); time.sleep(1.5); assert rings(), 'pushed up, it is lost'; shot('own-pushed-up')
+    w = int(sh('wm size').split()[-1].split('x')[0]); sh(f'input swipe {w // 2} {b[1] - 40} {w // 2} 5 120'); time.sleep(1.5); assert rings(), 'pushed up, it is lost or answered'; shot('own-pushed-up')
     panel(); b = there('Decline', 12); shot('own-pushed-up-panel'); assert b, 'not in the panel'; aside(b); assert rings(), 'pushed aside, it is lost'; shot('own-pushed-aside')
     panel(False); panel(); press('Answer', talks, name)
 def held(name):
