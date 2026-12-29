@@ -129,7 +129,9 @@ class ChatEdgesTest {
         until("both have both") { listOf(b, c).all { it.text(a.id).takeLast(2).map { x -> x.body } == listOf("Shall we?", "The boat goes at nine.") } }
         assertEquals("only what was passed on says so", listOf(0, 1), c.text(a.id).takeLast(2).map { it.forwarded })
         // Nothing to pass on: then no lonely line goes either. And a chat that takes nothing gets neither.
-        val empty = a.e.chats.send(b.id, "gone soon"); a.e.chats.delete(listOf(a.e.dao.message(empty)!!), everywhere = true)
+        val empty = a.e.chats.send(b.id, "gone soon")
+        until("it has gone out: one that has not is erased as a whole") { b.e.dao.message(empty) != null && a.e.tx { with(a.e) { !stillHere(message(empty)!!) } } }
+        a.e.chats.delete(listOf(a.e.dao.message(empty)!!), everywhere = true)
         val before = a.text(c.id).size
         assertEquals(0, a.e.chats.forward(listOf(a.e.dao.message(empty)!!), listOf(c.id), "Look").sent); assertEquals(before, a.text(c.id).size)
         a.e.tx { put(contact(c.id)!!.copy(bond = Bond.STRANGER)) }
