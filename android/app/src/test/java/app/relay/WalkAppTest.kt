@@ -208,7 +208,8 @@ class WalkAppTest {
         assertEquals(Body(182, 80, 0), rule.work { e.walks.plan().body })
     }
     @Test fun itIsFoundOnTheOwnPageAndInTheSettings() {
-        settled(); rule.work { Invented.fill(e, 40) }
+        // Something in the first quarter of today: between five and half past seven in the morning nothing was invented yet, and the page rightly said so.
+        settled(); rule.work { Invented.fill(e, 40); e.tx { put(WalkDay(yesterday.toEpochDay() + 1, Quarters().also { it.add(0, 200, 120, false) }.bytes())) } }
         rule.runOnUiThread { nav.go(Page.You) }; rule.tap("Your walk"); rule.see("Make a card"); rule.runOnUiThread { nav.home(); nav.go(Page.Settings()) }; rule.tap("Your walk"); rule.see("Make a card")
     }
 
