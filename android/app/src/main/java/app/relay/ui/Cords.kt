@@ -52,6 +52,8 @@ import kotlin.math.sin
 
 /** What stands wherever there are words for it. */
 internal const val OTHER_CALL = "On another call"
+/** Where that has no room: a narrow phone with large letters. */
+internal const val OTHER_CALL_SHORT = "On a call"
 
 /** Whether [who] is in another call now, and lets it be known. Not while they are in one with this phone: then it is this call. */
 @Composable
@@ -136,7 +138,7 @@ internal fun CordStrip(on: Boolean, modifier: Modifier = Modifier) {
             .clearAndSetSemantics { contentDescription = "$OTHER_CALL. $WAITS"; liveRegion = LiveRegionMode.Polite }.padding(top = 6.dp, bottom = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Canvas(Modifier.fillMaxWidth().height(26.dp)) { cords(-8.dp.toPx(), size.width + 8.dp.toPx(), size.height / 2, 7.dp.toPx(), size.width / 74.dp.toPx(), 3.2.dp.toPx(), theirs, other, ground, t(), share.value) }
+        Canvas(Modifier.fillMaxWidth().height(32.dp)) { cords(-8.dp.toPx(), size.width + 8.dp.toPx(), size.height / 2, 7.dp.toPx(), size.width / 74.dp.toPx(), 3.2.dp.toPx(), theirs, other, ground, t(), share.value) }
         Say(WAITS, Type.caption, Modifier.padding(horizontal = 24.dp).graphicsLayer { alpha = high.value }, Ui.c.text2)
     }
 }

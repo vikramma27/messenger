@@ -444,6 +444,10 @@ def elsewhere():
         takes('left'); time.sleep(5); on(1); tap('Contact', exact=True); t = time.time(); until('a phone whose app was left says it as well', there, 60); print(f'  the app was left: seen after {time.time() - t:.0f} s', flush=True); time.sleep(2); shot('elsewhere-6-asked')
     finally: ends()
     on(1); t = time.time(); until('and it goes again', gone, 130); print(f'  the app was left: gone after {time.time() - t:.0f} s', flush=True)
+def alone_():
+    """Nothing of the page below shines through the black page of a photo: Android 10 drew its title over it."""
+    p = _screen(); w, h = p.size; b = p.crop((int(w * .15), int(h * .05), int(w * .47), int(h * .26))).convert('L').tobytes(); lit = sum(v > 60 for v in b) / len(b)
+    print('  light in the empty part above the photo:', round(lit, 4)); assert lit < .002, 'something of the page below is seen over the photo'
 def journal():
     """A bucket list of two: an address in it opens the browser and ticks nothing, the rest of the row ticks; a photo and words come into its journal, on both phones, and stay when the app starts anew."""
     import album, photos
@@ -454,7 +458,7 @@ def journal():
     front = lambda: re.findall(r'(?:mResumedActivity|topResumedActivity|ResumedActivity)[:=]\s*\S+ \S+ (\S+)/', sh('dumpsys activity activities', ok=False))
     b = row(); sh(f'input tap {b[0] + 60} {b[1] + min(30, (b[3] - b[1]) // 4)}'); time.sleep(5); f = front(); shot('journal-2-opened'); print('  in front after the address was touched:', f); assert f and not f[0].startswith(A), f
     e2e.front(A); time.sleep(1.5); see('at sunrise'); shot('journal-3-back'); assert any('0 of 1' in w for w in words()), words()
-    tap('Photos and words of', 10); see('No photos or words yet'); see('Still to do'); tap('Photos, videos', exact=True); album.chosen(); emu.see('Today', 40); shot('journal-4-look'); time.sleep(4); shot('journal-4-rest'); tap('Send', exact=True); time.sleep(3)
+    tap('Photos and words of', 10); see('No photos or words yet'); see('Still to do'); tap('Photos, videos', exact=True); album.chosen(); emu.see('Today', 40); shot('journal-4-look'); time.sleep(4); shot('journal-4-rest'); alone_(); tap('Send', exact=True); time.sleep(3)
     see('Photo', 60, True); shot('journal-5-photo'); tap('Words', exact=True); time.sleep(1); emu.write('How was it?', 'Cold and wonderful'); tap('Save', exact=True); see('Cold and wonderful', 20); tap('Still to do'); see('Done, Today', 10); time.sleep(5); shot('journal-6-done')
     on(2); e2e.home(A); tap('Local User', exact=True); see('One day: https', 90); time.sleep(3); shot('journal-7-chat'); tap('One day: https'); see('Cold and wonderful', 30); see('Done, Today', 30); time.sleep(3); pair('journal-8-both')
     for n in (1, 2): on(n); sh(f'am force-stop {A}'); e2e.home(A); tap('Contact' if n == 1 else 'Local User', exact=True); time.sleep(1.5); tap('More', exact=True); tap('Lists, notes and reminders'); tap('One day'); see('photo or video', 30); tap('Journal', exact=True); see('Cold and wonderful', 30)

@@ -34,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -160,7 +161,8 @@ fun JournalPage(chat: String, list: String, item: String) {
     fun name(id: String) = if (id == me?.id) "You" else everyone.find { it.id == id }?.shown ?: "Somebody"
     val alone = chat == me?.id
     Dyed(chat) { Box(Modifier.fillMaxSize()) {
-        PlaceStage(row.title, dyeOf(chat), Figure.Icon(R.drawable.ic_book), onBack = { nav.back() }, note = if (item.isEmpty()) "Journal" else "Photos, videos and words", woven = true, actions = {
+        // Android 10 drew the words of the cloth over the page that covers them: what is covered is not drawn at all.
+        PlaceStage(row.title, dyeOf(chat), Figure.Icon(R.drawable.ic_book), Modifier.drawWithContent { if (files == null) drawContent() }, onBack = { nav.back() }, note = if (item.isEmpty()) "Journal" else "Photos, videos and words", woven = true, actions = {
             if (item.isNotEmpty()) Menu(listOf(MenuItem("The whole journal", R.drawable.ic_book) { nav.go(Page.Journal(chat, list)) }, MenuItem("Open the chat", R.drawable.ic_chat_bubble) { nav.talk(chat) }))
         }) {
             Column(Modifier.fillMaxSize()) {

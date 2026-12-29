@@ -6,6 +6,8 @@ On another call: while somebody speaks on the phone, in another app or in a call
 
 Notifications: on phones whose maker writes the name of the app over an opened message, the name of the person had gone and the words stood cramped beside the face. The name stands above the words again.
 
+Journal: on Android 10 the title of the page stood over the photo that was about to be added. What is covered is no longer drawn.
+
 ## 1.6.0, 29 December 2026
 
 Lists become a journal: add photos, videos and words to each thing of a bucket list, and to any other list, for the day it happened. They stand under the thing, and in the journal of the whole list by day, newest first, with the days on which things were done. Everybody in the chat has the same journal; in Note to self it is yours alone. What stands there stays, also in a chat whose messages disappear, until somebody takes it out. An older app shows these photos and words in the chat.
