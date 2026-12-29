@@ -348,7 +348,7 @@ def locked():
     try: rows(('locked answer', dark('Accept', talks)), ('locked decline', dark('Decline', gone)))
     finally: phone(2); open_up(); sh('locksettings clear --old 2580', ok=False); sh('input keyevent 224; wm dismiss-keyguard', ok=False); time.sleep(2)
 
-# ---- messages on two phones: 1 writes, 2 shows another app and gets the note (STEPS="two:msglooks,msgreply,msgread,msgchats,msgphoto,msghidden" python two.py)
+# ---- messages on two phones: 1 writes, 2 shows another app and gets the note (STEPS="two:msglooks,msgreply,msgread,msgchats,msgphoto,msghidden,msgrow" python two.py)
 def notes():
     """What Android keeps of the message notes of the app: the last words of each."""
     return '\n'.join(r for r in re.split(r'\n(?=\s+NotificationRecord\()', sh('dumpsys notification --noredact', ok=False)) if f'pkg={A} ' in r and re.search(r'\bid=1\b', r[:400]))
@@ -453,6 +453,22 @@ def msgphoto():
     for k in range(3): album.at(photos.tiles()[k])
     emu.see('3 of 20', 20); tap('Next', exact=True); emu.see('1 of 3', 20); time.sleep(4); tap('Send', exact=True); phone(2); sh('input keyevent 3'); until('three came, in one message', lambda: stands('Photo'), 120); time.sleep(4); said('msg-photos-down')
     up(); panel(); time.sleep(1); large('Local User', 'Reply'); said('msg-photos-large'); touch(arrow('Local User')); time.sleep(1.5); said('msg-photos-small'); panel(False); empty()
+def ours():
+    """The notes about people that stand there, without the head that Android draws over several chats: tag and what they say."""
+    r = [x for x in re.split(r'\n(?=\s+NotificationRecord\()', sh('dumpsys notification --noredact', ok=False)) if f'pkg={A} ' in x[:400] and re.search(r'\bid=1\b', x[:400])]
+    return [(m[1] if (m := re.search(r'\btag=(\S+)', x)) else '', re.findall(r'android\.(?:title|text)=\S+ \((.*?)\)\n', x)) for x in r if not re.search(r'tag=summary\b', x[:400])]
+def reacts(text, emoji):
+    """1 holds the message of 2 and touches a sign."""
+    phone(1); e2e.home(A); tap('Contact', exact=True); time.sleep(1.5); e2e.hide(); b = emu.see(text, 60)[3]; x, y = (b[0] + b[2]) // 2, (b[1] + b[3]) // 2
+    sh(f'input swipe {x} {y} {x} {y} 900'); emu.see('More reactions', 10); tap(emoji); time.sleep(1); phone(2)
+def msgrow():
+    """Three messages in a row and a reaction, all from one person: one note, and nothing in it of what this person has written."""
+    mine = 'The lake opens at nine'; empty(); e2e.say(A, 'Local User', mine); sh('input keyevent 3'); slow()
+    for k, text in enumerate(('Are you there', 'I have the tickets', 'Call me back')): writes(text); time.sleep(.5); shot(f'msg-row-down-{k + 1}')
+    reacts(mine, '\U0001f44d'); until('the reaction is told', lambda: 'eacted' in notes(), 60); shot('msg-row-reacted'); up(); panel(); time.sleep(1.5); shot('msg-row-panel'); x = ours(); print('   there stands:', x, flush=True); secret = mine in notes()
+    large('Local User', 'Reply'); shot('msg-row-large'); empty(); until('read, so gone', lambda: not ours(), 20)
+    sh('input keyevent 3'); reacts(mine, '\u2764'); until('the reaction alone is told', lambda: 'eacted' in notes(), 60); panel(); time.sleep(1.5); shot('msg-row-alone'); y = ours(); print('   alone:', y, flush=True); secret = secret or mine in notes(); empty()
+    assert len(x) == 1 and len(y) == 1, f'one person, and so many notes: {x} {y}'; assert not secret, 'the own message stands in the note'
 def msghidden():
     """Nothing may be said: neither who nor what stands in the note, on the screen or in what Android keeps."""
     lasts(0); empty(); up(); slow(); e2e.section(A, 'Notifications and sounds'); e2e.down('Nothing', exact=True); tap('Nothing', exact=True); time.sleep(1.5)

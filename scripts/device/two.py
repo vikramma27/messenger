@@ -424,6 +424,7 @@ def msgread(): calling('msgread')
 def msgchats(): calling('msgchats')
 def msgphoto(): calling('msgphoto')
 def msghidden(): calling('msghidden')
+def msgrow(): calling('msgrow')
 
 FILE, MOST = 'archive.zip', 250_000_000 # the largest one the app lets go: Straight.LARGEST
 def share_of(n):
