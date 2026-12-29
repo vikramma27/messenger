@@ -43,6 +43,7 @@ class Offers internal constructor(private val e: Engine, private val zone: () ->
     companion object {
         const val WALK = "walk"
         const val PLACES = "places"
+        const val CALLS = "calls"
         internal const val KEY = "offers"
         const val FIRST = 86_400_000L
         const val AGAIN = 21 * 86_400_000L

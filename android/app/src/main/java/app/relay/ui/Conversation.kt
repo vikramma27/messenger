@@ -365,6 +365,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
             !embedded -> TalkBar(x, notes?.size ?: 0, members.map { it.contact }, me, call, { seeking = true }) { dating = true }
         }
         ConnectionBanner()
+        if (x.chat.kind == ChatKind.DIRECT) CordStrip(elsewhere(chat))
         if (group) app.relay.calls.CallGoingOn(chat)
         if (x.chat.until > 0 || x.chat.timer > 0) Box(Modifier.fillMaxWidth().heightIn(min = 2.dp).background(dye.solid))
         x.contact?.takeIf { it.changedAt > 0 }?.let { p ->
@@ -471,9 +472,11 @@ private fun TalkBar(x: ChatItem, notes: Int, members: List<Contact>, me: String,
     var mute by remember { mutableStateOf(false) }
     val group = x.chat.kind == ChatKind.GROUP
     val writing = writers(x.chat.id) { id -> if (group) members.find { it.id == id }?.shown ?: "Somebody" else x.shown }
+    val away = !group && x.chat.kind == ChatKind.DIRECT && elsewhere(x.chat.id)
     val status = when {
         x.chat.kind == ChatKind.SELF -> notes.let { if (it > 0) "${plural(it, "note")} · only on your devices" else "Only on your devices" }
         writing.isNotEmpty() -> writingLine(writing, group)
+        away -> ELSEWHERE
         group && x.chat.left -> OUT
         group -> plural(members.size, "member") + (if (x.chat.until > 0) " · until ${moment(context, x.chat.until)}" else "") + " · Encrypted" // what matters most first: on a narrow phone the end is cut
         else -> (if (s.presence) seen(context, x.contact ?: Contact(""), live[x.chat.id]?.online == true) else "").replaceFirstChar(Char::uppercase).ifEmpty { "Encrypted" }
@@ -495,8 +498,8 @@ private fun TalkBar(x: ChatItem, notes: Int, members: List<Contact>, me: String,
                 val high = with(androidx.compose.ui.platform.LocalDensity.current) { val l = 19.sp.toDp(); maxOf(if (tamil) 45.dp else 41.dp, l * 1.45f, minOf(l * 1.9f, if (tamil) 60.dp else 56.dp)) }
                 Text(x.shown, Modifier.heightIn(max = high), style = (if (width < 360) Type.titleSmall else Type.title).forText(x.shown).copy(lineHeight = if (tamil) 1.4.em else 1.2.em), onTextLayout = { l -> nameHigh = with(l.layoutInput) { with(density) { style.fontSize.toPx() } } }, maxLines = 2, overflow = TextOverflow.Ellipsis, autoSize = Unbroken(with(androidx.compose.ui.platform.LocalDensity.current) { 15.dp.toSp() }.let { if (it.value < 15f) it else 15.sp }, 19.sp))
                 Row(verticalAlignment = Alignment.CenterVertically) { // the small strand at the name, in the writer's dye
-                    writing.firstOrNull()?.let { StrandMark(it, if (group) dyeOf(it.id).solid else Ui.dye.solid, Modifier.padding(end = 5.dp)) }
-                    Whole(brief, Type.caption.copy(lineHeight = 1.35.em).let { if (held) it.copy(fontSize = with(near) { (nameHigh * 0.85f).toSp() }) else it }, if (cut && gone) Modifier.clearAndSetSemantics { text = AnnotatedString(status) } else Modifier, color = if (writing.isNotEmpty()) Ui.dye.solid else c.text2, least = when { cut -> 0.5f; gone -> (0.7f / LocalDensity.current.fontScale).coerceIn(0.5f, 0.7f); status.endsWith(" · Encrypted") -> 0.8f; else -> 0.5f }.let { if (held) (it * most / (nameHigh * 0.85f)).coerceAtMost(0.98f) else it } /* rather without its end than tiny; what has no end to leave out gets smaller */, onCut = { cut = true }) // "45 notes · only on y…" with large text
+                    writing.firstOrNull()?.let { StrandMark(it, if (group) dyeOf(it.id).solid else Ui.dye.solid, Modifier.padding(end = 5.dp)) } ?: if (away) CordMark(Ui.dye.solid, Modifier.padding(end = 6.dp)) else Unit
+                    Whole(brief, Type.caption.copy(lineHeight = 1.35.em).let { if (held) it.copy(fontSize = with(near) { (nameHigh * 0.85f).toSp() }) else it }, if (cut && gone) Modifier.clearAndSetSemantics { text = AnnotatedString(status) } else Modifier, color = if (writing.isNotEmpty() || away) Ui.dye.solid else c.text2, least = when { cut -> 0.5f; gone -> (0.7f / LocalDensity.current.fontScale).coerceIn(0.5f, 0.7f); status.endsWith(" · Encrypted") -> 0.8f; else -> 0.5f }.let { if (held) (it * most / (nameHigh * 0.85f)).coerceAtMost(0.98f) else it } /* rather without its end than tiny; what has no end to leave out gets smaller */, onCut = { cut = true }) // "45 notes · only on y…" with large text
                 }
             }
         }

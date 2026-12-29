@@ -103,7 +103,7 @@ fun ChatInfo(chat: String) {
     }
     val name = if (group) x!!.chat.title else if (self) NOTES else p?.shown.orEmpty()
     val under = if (group && x!!.chat.left) OUT else if (group) plural(people.size, "member") + (if (x!!.chat.until > 0) " \u00b7 ends ${dayAndTimeIn(c, x.chat.until)}" else "") else if (self) "Only on your devices"
-        else if (p != null) listOf("@${p.handle}".takeIf { p.handle.isNotEmpty() }.orEmpty(), if (p.bond == Bond.FRIEND && s.presence) seen(c, p, live[p.id]?.online == true) else "").filter { it.isNotEmpty() }.joinToString(" \u00b7 ") else ""
+        else if (p != null) listOf("@${p.handle}".takeIf { p.handle.isNotEmpty() }.orEmpty(), if (p.bond == Bond.FRIEND && elsewhere(p.id)) ELSEWHERE.lowercase() else if (p.bond == Bond.FRIEND && s.presence) seen(c, p, live[p.id]?.online == true) else "").filter { it.isNotEmpty() }.joinToString(" \u00b7 ") else ""
     // Their cloth: their colour, and the mark they drew for themselves woven in.
     val cloth = rememberCloth()
     PlaceStage(name, dyeOf(chat), Figure.Mark(chat), cloth = cloth, onBack = { nav.back() }, note = under, woven = true, face = {

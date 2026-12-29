@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.7.0, 30 December 2026
+
+On another call: while somebody speaks on the phone, in another app or in a call here, their contacts see it: under the name, at the face in the list of chats, on their page, and before calling them. Two cords wound round each other are the sign for it, theirs in their colour, and what is said runs along them. When the call is over the cords let go. It is asked before it is turned on, needs no permission, and never says with whom or in which app: the app does not know it. It goes together with "Online and last seen". A sleeping phone is asked quietly when somebody opens the chat.
+
 ## 1.6.0, 29 December 2026
 
 Lists become a journal: add photos, videos and words to each thing of a bucket list, and to any other list, for the day it happened. They stand under the thing, and in the journal of the whole list by day, newest first, with the days on which things were done. Everybody in the chat has the same journal; in Note to self it is yours alone. What stands there stays, also in a chat whose messages disappear, until somebody takes it out. An older app shows these photos and words in the chat.

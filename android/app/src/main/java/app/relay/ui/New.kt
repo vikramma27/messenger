@@ -31,6 +31,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
@@ -49,22 +50,23 @@ import kotlinx.coroutines.delay
 /** What an update brought. It shows itself once to whoever had the app before, and stays in the settings under "About". */
 internal object News {
     /** The version these things came with. A later small version without news of its own leaves it as it is. */
-    const val NOW = "1.6.0"
+    const val NOW = "1.7.0"
     /** What stands below these came with the version before, for whoever left that one out. */
-    const val BEFORE = "1.5.0"
+    const val BEFORE = "1.6.0"
 
     /** Not for somebody who has just installed the app: to them everything is new. */
     fun due(c: Context, s: Settings) = s.newsSeen != NOW && c.packageManager.getPackageInfo(c.packageName, 0).let { it.lastUpdateTime > it.firstInstallTime }
 
-    enum class Scene { WALK, CLOUD, WORDS, LOUD, LOCK, NEEDLE, START, SLIDE, SPARK, FACES, LETTERS, BOOK, WEB }
+    enum class Scene { WALK, CLOUD, WORDS, LOUD, LOCK, NEEDLE, START, SLIDE, SPARK, FACES, LETTERS, BOOK, WEB, CALL }
 
     /** [use]: what one gets from it, not how it is made. [go]: where it is; without it there is nothing to open. */
     class Thing(val title: String, val use: String, val scene: Scene, val button: String = "", val go: ((Nav) -> Unit)? = null)
 
     /** How many of [things] are of [NOW]. */
-    const val FRESH = 2
+    const val FRESH = 1
 
     val things = listOf(
+        Thing("On another call", "While you speak on the phone or in another app, your contacts can see it, and know why you do not answer. Never with whom, and never in which app.", Scene.CALL, "See the setting") { it.go(Page.Settings("privacy")) },
         Thing("Your lists become a journal", "Add photos, videos and words to a thing of a list, for the day it happened. Everybody in the chat has them, by day, and they stay.", Scene.BOOK, "Open your lists") { it.go(Page.Lists) },
         Thing("Links in lists open", "The address of a video, a picture or a page in a list, a note or a reminder opens with a touch. The rest of the row still ticks it off.", Scene.WEB, "Open your lists") { it.go(Page.Lists) },
         Thing("Your walk", "Steps, distance, calories and time on foot, by day, week, month and year, and cards of it to share. Nobody but you sees them.", Scene.WALK, "Look at it") { it.go(Page.Walk) },
@@ -89,6 +91,7 @@ internal fun NewsOnce(nav: Nav, quiet: Boolean) {
     val s by a.engine.settings.collectAsStateWithLifecycle()
     val busy by a.graph.calls.busy.collectAsStateWithLifecycle()
     val due = remember(s.newsSeen) { News.due(c, s) }
+    OffersCalls(nav, quiet && !due)
     val front = nav.stack.size == 1
     LaunchedEffect(due, front, quiet, busy) { if (due && front && quiet && !busy) { delay(1_200); if (!a.graph.mayInvite()) nav.go(Page.New) } } // the question about the walk comes first; on the way back from it this looks again
 }
@@ -97,6 +100,7 @@ internal fun NewsOnce(nav: Nav, quiet: Boolean) {
 internal fun NewPage() {
     val a = LocalActs.current
     val nav = LocalNav.current
+    val s by a.engine.settings.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { a.engine.save { it.copy(newsSeen = News.NOW) } }
     Hall("What is new", R.drawable.ic_auto_stories, Ui.dye, { nav.back() }, note = "Version ${News.NOW}") {
         val dyes = Ui.c.dyes; val ink = Ui.dye.solid; val ground = Ui.c.bg
@@ -109,7 +113,8 @@ internal fun NewPage() {
                     Moving(x.scene, dye)
                     Say(x.title, Type.titleSmall, Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp).semantics { heading() })
                     Say(x.use, Type.bodySmall, Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = if (x.go == null) 16.dp else 8.dp), Ui.c.text2)
-                    x.go?.let { go -> Button(x.button, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp), Btn.TONAL, small = true) { go(nav) } }
+                    if (x.scene == News.Scene.CALL && s.presence && !s.inCall) Button("Turn it on", Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp), Btn.TONAL, small = true) { a.run { graph.showCalls(); say(CALLS_ON) } }
+                    else x.go?.let { go -> Button(x.button, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp), Btn.TONAL, small = true) { go(nav) } }
                 }
             }
             item("end") { Button("Start", Modifier.oneColumn().padding(start = 44.dp, end = 16.dp)) { nav.back() } }
@@ -150,6 +155,8 @@ internal fun DrawScope.scene(what: News.Scene, t: Float, ink: Color, ground: Col
                 knot(Offset(x, y), ink, ground, 5.dp.toPx())
             }
         }
+        // Two cords wind round each other, and what is said runs along them.
+        News.Scene.CALL -> cords(w * 0.1f, w * 0.9f, h * 0.5f, 13.dp.toPx(), 4f, 5.dp.toPx(), ink, ink.copy(alpha = 0.5f).compositeOver(ground), ground, if (t >= 1f) -1f else t * 1_700f, t * 1.8f)
         // An address is underlined as if by hand, and goes out to where it leads.
         News.Scene.WEB -> {
             val y = h * 0.5f; val a = w * 0.2f; val b = w * 0.62f; val k = part(t, 0f, 0.5f); val out = part(t, 0.45f, 0.95f)

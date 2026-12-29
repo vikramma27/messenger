@@ -514,6 +514,62 @@ describe("wake-ups through Google", () => {
     }
   });
 
+  it("whether somebody is in a call: asked without haste, only for who may know, and only a phone that says such things", async () => {
+    const { g, s, a, b } = await world();
+    const say = (p: Phone, f: unknown) => p.ws!.send(JSON.stringify(f));
+    try {
+      await b.want(200, b.do("PUT", "/v1/wake", { address: "address-of-b-0001" }));
+      a.eager = b.eager = true;
+      await a.connect();
+      await b.connect();
+      say(a, { t: "seen", on: true, to: [b.account] });
+      await a.next("last");
+      say(a, { t: "ask", who: b.account });
+      await settle();
+      b.ws!.close();
+      await settle();
+      say(a, { t: "ask", who: b.account });
+      await settle();
+      assert.equal(g.wakes.length, 0, "a phone that never spoke of calls is left alone");
+      await b.connect();
+      say(b, { t: "busy", for: 0 });
+      await settle();
+      b.ws!.close();
+      await settle();
+      say(a, { t: "ask", who: b.account });
+      await settle();
+      assert.equal(g.wakes.length, 0, "who may not know gets nothing and wakes nobody");
+      await b.connect();
+      say(b, { t: "seen", on: true, to: [a.account] });
+      await b.next("last");
+      say(a, { t: "ask", who: b.account });
+      await settle();
+      assert.equal(g.wakes.length, 0, "its line is open: it says so itself");
+      b.ws!.close();
+      await settle();
+      for (let i = 0; i < 3; i++) say(a, { t: "ask", who: b.account });
+      await settle();
+      assert.equal(g.wakes.length, 1, "asked once");
+      assert.deepEqual(g.wakes[0]!.body.message.android, { priority: "NORMAL", ttl: "20s" });
+      assert.deepEqual(g.wakes[0]!.body.message.data, { w: "1" });
+      await b.connect();
+      say(b, { t: "busy", for: 60 });
+      const left = (await a.next("busy")).raw.of[b.account];
+      assert.ok(left > 55_000 && left <= 60_000, `${left}`);
+      b.ws!.close();
+      await settle();
+      say(a, { t: "ask", who: b.account });
+      assert.ok((await a.next("busy")).raw.of[b.account] > 0, "what is known is said at once");
+      // The quiet question holds back no message.
+      await send(a, b, "after-the-question");
+      await settle();
+      assert.equal(g.wakes.length, 2);
+      assert.equal(g.wakes[1]!.body.message.android.priority, "HIGH");
+    } finally {
+      await s.stop();
+    }
+  });
+
   it("costs: one request to Google per wake-up, one sign-in an hour, no write for waking", async () => {
     const { g, s, a, b } = await world();
     try {

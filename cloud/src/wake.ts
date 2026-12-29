@@ -1,5 +1,6 @@
 // Wake-up signals through Google's Firebase Cloud Messaging (HTTP v1). A phone without its own line open is told only
-// "wake up": no sender, no text, no kind. All wake-ups look the same to Google (same priority and lifetime). None replaces
+// "wake up": no sender, no text, no kind. All wake-ups look the same to Google (same priority and lifetime), except the quiet question
+// whether its person is in another call: it may wait and is soon worthless, so Google is told that it is not pressing. None replaces
 // another: signals that do are held back by Google after 20 in a row, and then a call would ring minutes late.
 // The phone then opens its own line and fetches. Used only when the secret FCM_KEY (a service account key file) is set.
 import { fault } from "./log.ts";
@@ -49,6 +50,10 @@ const AFTER_FAILURE_MS = 30_000;
 const FCM = "https://fcm.googleapis.com";
 const SCOPE = "https://www.googleapis.com/auth/firebase.messaging";
 
+/** The quiet question whether somebody is in another call: a phone is asked again only after this long, sooner while its person is in one. */
+export const LOOK_MS = 120_000;
+export const LOOK_BUSY_MS = 50_000;
+
 /** How long the next wake-up waits when the phone did not come after [n] of them. */
 export const pause = (n: number, level: number): number =>
   level >= 2 ? URGENT_REWAKE_MS : Math.min(REWAKE_MS * 2 ** Math.max(0, n - 1), LONGEST_REWAKE_MS);
@@ -67,6 +72,8 @@ export class Waker {
   private readonly woken = new Map<string, { at: number; n: number }>();
   /** What each sender has left for each phone. In memory only. */
   private readonly senders = new Map<string, { at: number; all: number; urgent: number }>();
+  /** When each phone was last asked quietly. In memory only. */
+  private readonly looks = new Map<string, number>();
   private access: { token: string; until: number } | null = null;
   private signer: CryptoKey | null = null;
   /** Counted for the meter test: requests to Google. */
@@ -97,6 +104,7 @@ export class Waker {
   forgetMemory(): void {
     this.woken.clear();
     this.senders.clear();
+    this.looks.clear();
     this.access = null;
     this.refusing = undefined;
   }
@@ -123,6 +131,19 @@ export class Waker {
     }
     this.woken.set(k, { at: now, n: (last?.n ?? 0) + 1 });
     this.later(this.wake(k, account, device, address).catch((e: unknown) => fault("wake", e)));
+  }
+
+  /** Somebody looks at the chat with the person of this phone, who lets it be known when they are in a call: it is asked once, without haste. */
+  look(account: string, device: number, busy: boolean): void {
+    if (!this.key) return;
+    const k = `${account}|${device}`;
+    const now = Date.now();
+    if (now - (this.looks.get(k) ?? 0) < (busy ? LOOK_BUSY_MS : LOOK_MS)) return;
+    const address = this.store.wakeAddress(account, device);
+    if (!address) return;
+    if (this.looks.size > 10_000) for (const [x, t] of this.looks) if (now - t > LOOK_MS) this.looks.delete(x);
+    this.looks.set(k, now);
+    this.later(this.send(address, false, true).then((o) => { this.note(o); }).catch((e: unknown) => fault("look", e)));
   }
 
   /** What this sender has left for this phone now; it fills up again with time. */
@@ -154,7 +175,7 @@ export class Waker {
   }
 
   /** One wake-up. Never throws for what Google answers. */
-  async send(address: string, validateOnly = false): Promise<Outcome> {
+  async send(address: string, validateOnly = false, quiet = false): Promise<Outcome> {
     const key = this.key;
     if (!key) return "refused";
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -168,7 +189,7 @@ export class Waker {
           headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
           body: JSON.stringify({
             ...(validateOnly ? { validate_only: true } : {}),
-            message: { token: address, data: { w: "1" }, android: { priority: "HIGH", ttl: "86400s" } },
+            message: { token: address, data: { w: "1" }, android: quiet ? { priority: "NORMAL", ttl: "20s" } : { priority: "HIGH", ttl: "86400s" } },
           }),
         });
       } catch {

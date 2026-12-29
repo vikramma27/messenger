@@ -30,6 +30,7 @@ internal class Inbox(private val e: Engine) {
             "clock" -> if (f.n != Api.PROBE) socket.clocked()
             "wake" -> e.wakeKnown.value = f.known
             "last" -> e.tx { f.of.forEach { (who, at) -> if (e.live.value[who]?.online != true) seenIs(who, at) } }
+            "busy" -> e.inCalls(f.of)
             "idle" -> e.caughtUp.value = true
             "got" -> { e.tx { dropHeld(f.ids) }; if (f.ids.size >= 100) e.media.tell() }
         }

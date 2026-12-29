@@ -59,6 +59,8 @@ An envelope may carry `wake`: 0 this never wakes a phone, 1 it does (default), 2
 
 Over the live line: `{t:"seen", on, to}` says that the app came on the screen of this phone or left it, and which contacts may know (at most 1000; none: nothing is kept). Coming is answered with `{t:"last", of: {account: time}}`: when those of them were last here who name this person too. Whoever has the app open is left out. Fetching or confirming messages changes nothing of it. A line that breaks while the app is open counts as leaving.
 
+`{t:"busy", for: seconds}` (0 to 7200, 30 times a minute) says that the person of this phone is in another call, until then unless it is said again; 0: not (any more), but would say so; -1: does not let it be known. Those of the contacts named in `seen` who have the app open get `{t:"busy", of: {account: ms left}}` at once, and whoever opens it later gets it after `last`. Nothing says which call it is or with whom. For somebody who names nobody, nobody hears of it. `{t:"ask", who}` (30 a minute) asks for one person: the answer is `busy` when it is known, and a phone of theirs that says such things and has no line open is asked through Google with normal priority, at most every two minutes, or every 50 seconds during a call.
+
 ```json
 {"guid":"random, 8–64 characters","to":"account","device":1,"registrationId":123,"kind":"pre | msg","body":"base64, at most 256 KB","ephemeral":false,"ttl":0}
 ```

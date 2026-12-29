@@ -101,3 +101,64 @@ describe("last here", () => {
     }
   });
 });
+
+describe("in another call", () => {
+  const calls = (p: Phone, n: number) => say(p, { t: "busy", for: n });
+  const heard = async (p: Phone): Promise<Record<string, number>> => (await p.next("busy")).raw.of;
+
+  it("is said at once to those who may know, and to who comes later", async () => {
+    const { s, a, b, c } = await three();
+    try {
+      for (const p of [a, b, c]) await online(p);
+      await comes(a, b);
+      await comes(c, b);
+      await comes(b, a); // only the first may know
+      await leaves(b); // the phone is at the ear, or in the pocket
+      calls(b, 60);
+      const left = (await heard(a))[b.account]!;
+      assert.ok(left > 55_000 && left <= 60_000, `${left}`);
+      say(c, { t: "seen", on: true, to: [b.account, a.account] });
+      await c.next("last");
+      calls(b, 0);
+      assert.equal((await heard(a))[b.account], 0);
+      calls(b, 90);
+      await heard(a);
+      await leaves(a);
+      assert.deepEqual(await comes(a, b).then(() => heard(a)).then((x) => Object.keys(x)), [b.account], "who comes later hears it as well");
+      assert.deepEqual(c.take("busy"), [], "nobody else learns it");
+    } finally {
+      await s.stop();
+    }
+  });
+
+  it("runs out by itself, and hidden means that nothing is kept", async () => {
+    const { s, a, b } = await three();
+    try {
+      await online(a);
+      await online(b);
+      await comes(b, a);
+      await comes(a);
+      calls(b, 1);
+      await pause(1_300);
+      say(a, { t: "seen", on: true, to: [b.account] });
+      await a.next("last");
+      await pause(200);
+      assert.deepEqual(a.take("busy"), [], "it is over");
+      calls(b, 60);
+      await heard(a);
+      calls(b, -1);
+      assert.equal((await heard(a))[b.account], 0, "taken back: the call is no longer known");
+      await comes(b); // names nobody
+      calls(b, 60);
+      await pause(200);
+      await comes(a, b);
+      await pause(200);
+      assert.deepEqual(a.take("busy"), [], "hidden");
+      for (const n of [-2, 1.5, 7201, "60", null, undefined]) say(b, { t: "busy", for: n });
+      await pause(200);
+      assert.deepEqual(await comes(b, a), {}, "nonsense does no harm");
+    } finally {
+      await s.stop();
+    }
+  });
+});

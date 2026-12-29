@@ -95,7 +95,7 @@ data class NewDevice(val name: String, val authKey: String, val registrationId: 
     val id: String = "", val seat: Int = -1, val what: String = "", val value: Int = 0,
     // "wake": whether the service can wake this phone through Google
     val known: Boolean = false,
-    // "last": when those of one's contacts were last here who let one know
+    // "last": when those of one's contacts were last here who let one know; "busy": how much longer they are taken to be in another call, in ms
     val of: Map<String, Long> = emptyMap(),
 )
 
@@ -385,6 +385,10 @@ class Api(val server: ServerRef, private val signIn: suspend (Api) -> String) {
         internal fun tell(room: String, what: String, value: Int) = ws.send(buildJsonObject { put("t", "tell"); put("room", room); put("what", what); put("value", value) }.toString())
         /** The app came on the screen, or left it; [to]: who may know when that was last. The answer to coming is a frame "last". */
         internal fun seen(on: Boolean, to: Collection<String>) = ws.send(buildJsonObject { put("t", "seen"); put("on", on); put("to", kotlinx.serialization.json.JsonArray(to.map { kotlinx.serialization.json.JsonPrimitive(it) })) }.toString())
+        /** This phone's person is in another call, for so many [seconds] unless it is said again; 0: is not, below 0: does not let it be known. */
+        internal fun busy(seconds: Int) = ws.send("""{"t":"busy","for":$seconds}""")
+        /** Is this contact in another call? The answer is a frame "busy", or nothing. */
+        internal fun askBusy(who: String) = ws.send(buildJsonObject { put("t", "ask"); put("who", who) }.toString())
         private var asked = 0L
         private var lately = 0L
         private val trips = ArrayDeque<Long>()

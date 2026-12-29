@@ -17,6 +17,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -76,6 +77,8 @@ data class Live(
     val done: Long = 0,
     /** Which of their phones have the app on the screen. */
     val phones: Set<Int> = emptySet(),
+    /** They are in another call until then, by this phone's clock; it is said again while it lasts. */
+    val callUntil: Long = 0,
 )
 
 /** One database transaction. Work given to [after] starts only when everything is safely stored. */
@@ -136,6 +139,8 @@ class Engine(
     val beside = MutableStateFlow<String?>(null)
     /** The person whose page is on screen: their "online" is kept fresh as in their chat. */
     val about = MutableStateFlow<String?>(null)
+    /** Whether the person of this phone is in any call, as the app sees it. Never which one, or with whom: nobody here knows. */
+    val calling = MutableStateFlow(false)
     /** Whether this chat is in front of the person: what comes is read at once. */
     fun shows(chat: String) = open.value == chat || beside.value == chat
 
@@ -221,6 +226,8 @@ class Engine(
         scope.launch { upkeepLoop() }
         scope.launch { presenceLoop() }
         scope.launch { seenLoop() }
+        scope.launch { callingLoop() }
+        scope.launch { askCalls() }
         media.start()
         straight.look()
     }
@@ -812,11 +819,31 @@ class Engine(
             }
     }
 
+    /** Says that the person of this phone is in a call, again and again while it lasts, so that it runs out by itself when this phone dies. */
+    private suspend fun callingLoop() = combine(calling, settings.map { it.presence && it.inCall }.distinctUntilChanged(), line) { c, may, at -> Triple(c, may, at) }.distinctUntilChanged().collectLatest { (c, may, at) ->
+        if (at == null) return@collectLatest
+        at.busy(if (!may) -1 else if (c) CALL_LASTS else 0)
+        while (may && c) { delay(CALL_LASTS * 500L); at.busy(CALL_LASTS) }
+    }
+
+    /** While somebody looks at a chat, or at the page of a person: is that one in another call? Their phone may sleep, and is then asked. */
+    private suspend fun askCalls() = combine(combine(open, beside, about) { o, b, a -> b ?: o ?: a }, looked, settings.map { it.presence }.distinctUntilChanged(), line) { who, l, p, at -> if (l && p && who != null && at != null) who to at else null }
+        .distinctUntilChanged().collectLatest { x ->
+            val (who, at) = x ?: return@collectLatest
+            if (tx { contact(who)?.bond } != Bond.FRIEND) return@collectLatest
+            while (true) { at.askBusy(who); delay(60_000) }
+        }
+
+    /** What the service says of the calls of others: how much longer each lasts, 0: it is over. */
+    fun inCalls(of: Map<String, Long>) = live.update { all -> all + of.map { (who, left) -> who to (all[who] ?: Live()).copy(callUntil = if (left > 0) now() + left.coerceAtMost(7_200_000) else 0) } }
+
     private data class Here(val look: Boolean, val who: List<String>, val line: Api.Socket?)
 
     companion object {
         /** The times in Contact.seenAt are only of people who looked at their app. */
         private const val SEEN_RIGHT = "seenRight"
+        /** So many seconds "in a call" stands without being said again. */
+        private const val CALL_LASTS = 90
         internal const val TAG = "relay"
         internal const val ME = "me"
         internal const val OFFSET = "serverOffset"

@@ -33,6 +33,7 @@ const LARGE_GROUPS = 1;
 const SOCKET_MAX = 512 << 10; // a message sent over the live connection; larger ones come as a request
 const SMALL_MAX = 64 << 10; // everything else a phone says there
 const SEEN_MOST = 1000; // so many contacts can be told when somebody was last here
+const BUSY_MOST = 7200; // so many seconds a phone can say at once that its person is in another call
 const BLOBS_AT_ONCE = 100;
 const HOUSEKEEP_MS = 6 * 3600000;
 const HANDLE_RE = /^[a-z][a-z0-9_]{2,23}$/;
@@ -1014,6 +1015,8 @@ export class Home extends DurableObject<Env> implements RoomHost {
     if (o.t === "at") return void this.at(ws, att, q);
     if (o.t === "tell") return void this.tellOver(ws, att, q);
     if (o.t === "seen") return void this.seen(ws, att, q);
+    if (o.t === "busy") return void this.busy(att, q);
+    if (o.t === "ask") return void this.askBusy(ws, att, q);
     if (o.t !== "ack" || !Array.isArray(o.ids)) return;
     const ids = o.ids as unknown[];
     if (ids.length === 0 || ids.length > 4 * PAGE_SIZE || !ids.every((x) => typeof x === "number" && Number.isSafeInteger(x))) return;
@@ -1089,8 +1092,54 @@ export class Home extends DurableObject<Env> implements RoomHost {
         if (at > 0) of[who] = at;
       }
       this.send(ws, { t: "last", of });
+      const calls: Record<string, number> = {};
+      const now = Date.now();
+      for (const who of to) {
+        const left = this.store.busyFor(who, now, att.account);
+        if (left > 0) calls[who] = left;
+      }
+      if (Object.keys(calls).length > 0) this.send(ws, { t: "busy", of: calls });
     } catch (e) {
       this.toFail(e, "ws seen");
+    }
+  }
+
+  /**
+   * {t:"busy", for}: the person of this phone is in another call, for so many seconds unless it is said again; 0: is not; -1: does not let
+   * it be known (any more). It goes at once
+   * to those with the app open who may know when this person was last here, as {t:"busy", of: {account: ms}}. Nothing says what call it is.
+   */
+  private busy(att: Att, q: unknown): void {
+    try {
+      const n = (q as { for?: unknown }).for;
+      if (typeof n !== "number" || !Number.isInteger(n) || n < -1 || n > BUSY_MOST || !this.limiter.allow(`busy|${att.account}`, 30)) return;
+      const now = Date.now();
+      const who = this.store.mayKnow(att.account);
+      const was = this.store.busyFor(att.account, now);
+      this.store.busyUntil(att.account, att.device, n > 0 ? now + n * 1000 : n);
+      const left = this.store.busyFor(att.account, now);
+      if (left === 0 && was === 0) return;
+      for (const id of who) for (const ws of this.sockets(`a:${id}`)) if ((ws.deserializeAttachment() as Att | null)?.open === true) this.send(ws, { t: "busy", of: { [att.account]: left } });
+    } catch (e) {
+      this.toFail(e, "ws busy");
+    }
+  }
+
+  /**
+   * {t:"ask", who}: this person looks at the chat with that one. Is that one in another call? Answered with {t:"busy"} when it is known; a phone
+   * of theirs that lets it be known and has no line open is asked quietly and says so itself. Whoever may not know gets no answer at all.
+   */
+  private askBusy(ws: WebSocket, att: Att, q: unknown): void {
+    try {
+      const who = (q as { who?: unknown }).who;
+      if (typeof who !== "string" || !/^[\w-]{1,64}$/.test(who) || !this.limiter.allow(`ask|${att.account}`, 30)) return;
+      const says = this.store.busySayers(who);
+      if (says.length === 0 || !this.store.mayKnow(who).includes(att.account)) return;
+      const left = this.store.busyFor(who, Date.now());
+      if (left > 0) this.send(ws, { t: "busy", of: { [who]: left } });
+      for (const device of says) if (this.sockets(`d:${who}:${device}`).length === 0) this.waker.look(who, device, left > 0);
+    } catch (e) {
+      this.toFail(e, "ws ask");
     }
   }
 

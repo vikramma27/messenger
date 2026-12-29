@@ -340,6 +340,7 @@ export class Store {
     this.run("DELETE FROM messages WHERE account=?", account);
     this.run("DELETE FROM wake WHERE account=?", account);
     this.run("DELETE FROM seen WHERE account=?", account);
+    this.run("DELETE FROM busy WHERE account=?", account);
     for (const r of rows) this.queueLens.delete(`${account}|${int(r.id)}`);
   }
 
@@ -403,6 +404,7 @@ export class Store {
       this.run("DELETE FROM messages WHERE account=? AND device=?", account, id);
       this.run("DELETE FROM wake WHERE account=? AND device=?", account, id);
       this.run("DELETE FROM seen WHERE account=? AND device=?", account, id);
+      this.run("DELETE FROM busy WHERE account=? AND device=?", account, id);
       this.queueLens.delete(`${account}|${id}`);
     });
   }
@@ -415,6 +417,7 @@ export class Store {
     const was = this.one("SELECT named FROM seen WHERE account=? AND device=?", account, device);
     if (list === "") {
       if (was) this.run("DELETE FROM seen WHERE account=?", account); // hidden on one phone, hidden on all
+      this.run("DELETE FROM busy WHERE account=?", account);
     } else if (!was) this.run("INSERT INTO seen(account,device,at,named) VALUES(?,?,0,?)", account, device, list);
     else if (str(was.named) !== list) this.run("UPDATE seen SET named=? WHERE account=? AND device=?", list, account, device);
   }
@@ -429,6 +432,34 @@ export class Store {
     let last = 0;
     for (const r of this.all("SELECT at, named FROM seen WHERE account=?", who)) if (str(r.named).includes(` ${asker} `)) last = Math.max(last, int(r.at));
     return last;
+  }
+
+  // ---- in another call
+
+  /** The person of this phone is in another call until then; 0: is not, but would say so; below 0: does not let it be known. */
+  busyUntil(account: string, device: number, until: number): void {
+    if (until < 0) return this.run("DELETE FROM busy WHERE account=? AND device=?", account, device);
+    this.run("INSERT INTO busy(account,device,until) VALUES(?,?,?) ON CONFLICT(account,device) DO UPDATE SET until=excluded.until WHERE until<>excluded.until", account, device, until);
+  }
+
+  /** The phones of this person that say when their person is in another call. */
+  busySayers(account: string): number[] {
+    return this.all("SELECT device FROM busy WHERE account=?", account).map((r) => int(r.device));
+  }
+
+  /** How much longer [who] is taken to be in another call, in ms; 0: is not. With [asker]: only if they may know when this person was last here. */
+  busyFor(who: string, now: number, asker = ""): number {
+    const r = this.one("SELECT MAX(until) until FROM busy WHERE account=? AND until>?", who, now);
+    const left = r?.until ? int(r.until) - now : 0;
+    if (left <= 0 || asker === "") return Math.max(0, left);
+    return this.mayKnow(who).includes(asker) ? left : 0;
+  }
+
+  /** Whom this person lets know when they were last here. */
+  mayKnow(who: string): string[] {
+    const all = new Set<string>();
+    for (const r of this.all("SELECT named FROM seen WHERE account=?", who)) for (const x of str(r.named).split(" ")) if (x !== "") all.add(x);
+    return [...all];
   }
 
   // ---- wake-up addresses

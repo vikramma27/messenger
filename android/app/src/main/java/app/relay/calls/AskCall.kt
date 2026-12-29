@@ -35,6 +35,7 @@ import app.relay.ui.Type
 import app.relay.ui.Ui
 import app.relay.ui.Waits
 import app.relay.ui.cord
+import app.relay.ui.elsewhere
 
 /** A call that somebody has asked for and not yet said yes to: [name] and [face] of whom it rings, [room] a table, [note] what else is good to know before. */
 internal class Wish(val chat: String, val video: Boolean, val name: String, val face: String?, val group: Boolean, val note: String = "", val room: String? = null) {
@@ -75,7 +76,10 @@ private fun rung(n: Int, video: Boolean) = "It rings ${if (n == 1) "one person" 
  */
 @Composable
 internal fun AskCall(w: Wish, onNo: () -> Unit, onYes: () -> Unit) = Dyed(w.chat) { Waits {
-    Hanging(w.words, false, onNo, onYes, { if (w.note.isNotEmpty()) Say(w.note, Type.body, Modifier.fillMaxWidth(), Ui.c.text2, align = TextAlign.Center) }, head = { Held(w) }) { go ->
+    Hanging(w.words, false, onNo, onYes, {
+        if (!w.group && elsewhere(w.chat)) Say("They are on another call right now.", Type.titleSmall, Modifier.fillMaxWidth(), Ui.dye.solid, align = TextAlign.Center)
+        if (w.note.isNotEmpty()) Say(w.note, Type.body, Modifier.fillMaxWidth(), Ui.c.text2, align = TextAlign.Center)
+    }, head = { Held(w) }) { go ->
         Button("Not now", kind = Btn.TEXT, small = true, onClick = onNo)
         Button("Call", small = true, icon = if (w.video) R.drawable.ic_videocam else R.drawable.ic_call, onClick = go)
     }

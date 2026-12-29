@@ -427,6 +427,7 @@ fun ChatRow(x: ChatItem, picked: Boolean = false, waiting: Int = 0, onLong: (() 
             else Avatar(chat.id, x.shown, x.avatar, 52.dp, edge.shared(Travel.face(chat.id), Shape.full), group = chat.kind == ChatKind.GROUP) // the face travels to the chat's bar
             if (picked) Box(Modifier.align(Alignment.BottomEnd).size(22.dp).clip(Shape.full).background(c.bg).padding(2.dp).clip(Shape.full).background(c.ink), Alignment.Center) { Glyph(R.drawable.ic_check, size = 13.dp, tint = c.onInk, label = "Selected") }
             else if (visit != null) VisitSign(visit, dye.solid, Modifier.align(Alignment.BottomEnd))
+            else if (chat.kind == ChatKind.DIRECT && elsewhere(chat.id)) CordBadge(dye.solid, Modifier.align(Alignment.BottomEnd))
         }
         Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
             // With the largest letters the time goes to its own line, so that the name is read to its end.

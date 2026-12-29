@@ -125,4 +125,32 @@ class SeenTest {
         says(2, false)
         assertFalse(a.sees(b))
     }
+
+    private fun Phone.hearsCall(other: Phone) = (e.live.value[other.id]?.callUntil ?: 0) > e.now()
+
+    /** In another call: only after a yes, at once, to who comes later as well, and over when it is over. */
+    @Test fun anotherCallIsSaidOnlyByWhoWantsIt() = runBlocking {
+        val (a, b) = pair()
+        b.opens(); a.opens(b)
+        until("both there") { a.sees(b) && b.sees(a) }
+        b.e.calling.value = true
+        delay(1_500)
+        assertFalse("nobody has said yes", a.hearsCall(b))
+        b.e.save { it.copy(inCall = true) }
+        until("said at once") { a.hearsCall(b) }
+        b.closes() // the phone is at the ear
+        until("gone from the app") { !a.sees(b) }
+        assertTrue("and still in the call", a.hearsCall(b))
+        a.closes(); a.e.wanted.value = false
+        until("off") { a.e.online.value == Online.OFF }
+        a.opens(b); a.e.wanted.value = true
+        until("who comes later hears it") { a.hearsCall(b) }
+        b.e.calling.value = false
+        until("over") { !a.hearsCall(b) }
+        b.e.calling.value = true
+        until("another one") { a.hearsCall(b) }
+        b.e.save { it.copy(presence = false) }
+        until("hidden with the rest") { !a.hearsCall(b) }
+        assertFalse(b.hearsCall(a))
+    }
 }

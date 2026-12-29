@@ -9,6 +9,7 @@ data class Settings(
     val readReceipts: Boolean = true,
     val typing: Boolean = true,
     val presence: Boolean = true,
+    val inCall: Boolean = false, // contacts see "On another call"; only with [presence], and only after the person said yes
     val linkPreviews: Boolean = false, // fetching a page shows its owner this phone's address
     val maps: Boolean = true, // map pictures come from OpenStreetMap, only on pages with a map
     val relayCalls: Boolean = false, // hides the phone's address from the other person

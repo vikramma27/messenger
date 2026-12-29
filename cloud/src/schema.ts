@@ -74,4 +74,6 @@ export const migrations: string[] = [
   `ALTER TABLE devices ADD COLUMN can INTEGER NOT NULL DEFAULT 0;`,
   // When a person last had the app on the screen of this phone, and who may know (their contacts, unless they hide it: then there is no row).
   `CREATE TABLE seen (account TEXT NOT NULL, device INTEGER NOT NULL, at INTEGER NOT NULL, named TEXT NOT NULL, PRIMARY KEY (account, device)) WITHOUT ROWID;`,
+  // Until when a phone says that its person is in another call. Only for those named in seen; which call, and with whom, is never said.
+  `CREATE TABLE busy (account TEXT NOT NULL, device INTEGER NOT NULL, until INTEGER NOT NULL, PRIMARY KEY (account, device)) WITHOUT ROWID;`,
 ];
