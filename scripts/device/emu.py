@@ -114,6 +114,7 @@ def write(label, text):
     parts = re.findall(r'.{1,24}(?:\s|$)|.{1,24}', want) # Android throws keys away that wait longer than 10 s for a busy app, so they come in small parts
     for again in (False, True):
         so = ''
+        if again: parts = re.findall('.{1,4}', want) # a very slow phone: a few letters, and the next ones when they are there
         for part in parts[:-1]:
             sh("input text '" + part.replace(' ', '%s') + "'"); so += part; end = time.time() + 20
             while time.time() < end and not any(so.strip().lower() in h.lower() for h in [n[1] or '' for n in nodes() if 'EditText' in (n[4] or '')]): time.sleep(.4)
