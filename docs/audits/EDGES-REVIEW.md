@@ -240,3 +240,16 @@ Found on a virtual phone: before the open app the line was gone for more than ha
 | Somebody in the call takes an ordinary phone call | the other phone says "On hold" on the page, in the note, on the line and at the table; its clock rests | `CallTest.aHoldIsSaidAtTheOtherEnd`, `OutsideEdgesTest.aHeldCallSaysSoOutsideTheApp` |
 | The network goes for a moment just then | the word is said again until it is heard, and only while it is true | `CallTest.theWordOfAHoldIsSaidUntilItIsHeard` |
 | Android does not tell the app of the ordinary call | the app sees who has the sound, waits, and goes on afterwards; who had muted stays unheard | `CallTest.anOrdinaryCallThatAndroidDoesNotTellOf` |
+
+## 1.7.0: on another call
+
+| Case | What happens | Test |
+| --- | --- | --- |
+| The person has not said yes, or hides "Online and last seen" | nothing is looked at, said or kept | `SeenTest.anotherCallIsSaidOnlyByWhoWantsIt`, `OtherCallTest.theOwnPhoneNotices` |
+| A call of another app, an ordinary one, one that only rings | the first two are said, the last is none | `OtherCallTest.theOwnPhoneNotices` |
+| The phone dies during the call | the sign runs out by itself after at most a minute and a half | `OtherCallTest.itRunsOutByItself` |
+| The phone sleeps and has no line open | it is asked quietly when somebody opens the chat, at most every two minutes, and holds back no message | `wake.test.ts` |
+| Somebody who may not know asks | no answer, and nobody is woken | `wake.test.ts`, `seen.test.ts` |
+| Whoever opens the app in the middle of it | hears it with "last here" | `SeenTest.anotherCallIsSaidOnlyByWhoWantsIt` |
+| Small phone, night, large letters | the words and the cords have room | `OtherCallTest.alsoOnASmallPhoneAtNight` |
+| It is asked | not on the first day, once more after three weeks, never after a yes | `OtherCallTest.itIsAskedFirst` |

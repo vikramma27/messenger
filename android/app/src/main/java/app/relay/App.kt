@@ -44,6 +44,7 @@ import app.relay.work.googlePush
 import app.relay.work.LinkService
 import app.relay.work.Net
 import app.relay.work.Notifier
+import app.relay.work.OtherCalls
 import app.relay.work.Timers
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -145,7 +146,7 @@ open class Graph(val app: Application) {
     val delivery by lazy { Delivery(this) }
     /** Looks at the phone's step counter, if the person wants it. */
     val strides by lazy { Strides(this) }
-    private val otherCalls by lazy { app.relay.work.OtherCalls(this) }
+    private val otherCalls by lazy { OtherCalls(this) }
     /** The copy in the person's own cloud; tests put a folder here. */
     open val attics by lazy { Attics(app, googleGrant(app), secrets) }
     /** How many bytes recordings of calls take. They lie outside the files of the chats: the page about room only counts them. */
