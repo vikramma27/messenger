@@ -305,13 +305,14 @@ class CallLooksTest {
     /** On hold, or asked to a table: the notice stands above who is called, never on it. The name used to lie under it. */
     private fun noticesAndName(look: String) {
         fun box(text: String) = rule.onAllNodes(hasText(text)).onFirst().fetchSemanticsNode().boundsInRoot
-        for ((name, theme, scale) in listOf(Triple("light", Theme.LIGHT, 1f), Triple("dark", Theme.DARK, 1f), Triple("large", Theme.LIGHT, 1.6f))) for (asked in listOf(false, true)) {
-            val c = call().also { it.held = true; if (asked) it.table = TableAsk("room", "secret", "ludo", "Host", false, false, b.id) }
+        for ((name, theme, scale) in listOf(Triple("light", Theme.LIGHT, 1f), Triple("dark", Theme.DARK, 1f), Triple("large", Theme.LIGHT, 1.6f))) for (asked in listOf(false, true)) for (there in listOf(false, true)) {
+            val c = call().also { if (there) it.seats.forEach { s -> s.held = true; s.device = 1 } else it.held = true; if (asked) it.table = TableAsk("room", "secret", "ludo", "Host", false, false, b.id) }
             show(theme, scale) { CallScreen(c, false, false, {}, {}) }
-            rule.see("Back to this call")
-            val at = "$look-$name-${if (asked) "asked" else "held"}"
+            val words = if (there) listOf("Host has put the call on hold. Nobody hears you until it goes on.") else listOf("On hold while another call is active", "Back to this call")
+            words.forEach { rule.see(it) }; if (there) rule.gone("Back to this call")
+            val at = "$look-$name-${if (asked) "asked" else "held"}${if (there) "-there" else ""}"
             rule.shot("call-notice-$at")
-            val notices = listOfNotNull("On hold while another call is active", "Back to this call", "Host has set a table: Homeward".takeIf { asked }, "Join".takeIf { asked }).map { it to box(it) }
+            val notices = listOfNotNull(*words.toTypedArray(), "Host has set a table: Homeward".takeIf { asked }, "Join".takeIf { asked }).map { it to box(it) }
             for (said in listOf("On hold", "Host")) {
                 val own = box(said)
                 assertTrue("$at: \"$said\" is seen: $own", own.width > 0 && own.height > 0)

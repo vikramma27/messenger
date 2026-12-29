@@ -237,3 +237,6 @@ Found on a virtual phone: before the open app the line was gone for more than ha
 | The words of a thing are changed after it was done | the day it was done stays; undone, it is forgotten | `MemoryTest.theDayItWasDoneStays` |
 | The list of a hidden chat is open when the app is left | it stayed open; it closes like every other page of that chat, and so does its journal | `JournalTest.nothingOfAHiddenChatStaysOpen` |
 | The list is deleted while its journal is open on the other phone | the page closes; the photos stay in the chat | `JournalTest.takingItOut` |
+| Somebody in the call takes an ordinary phone call | the other phone says "On hold" on the page, in the note, on the line and at the table; its clock rests | `CallTest.aHoldIsSaidAtTheOtherEnd`, `OutsideEdgesTest.aHeldCallSaysSoOutsideTheApp` |
+| The network goes for a moment just then | the word is said again until it is heard, and only while it is true | `CallTest.theWordOfAHoldIsSaidUntilItIsHeard` |
+| Android does not tell the app of the ordinary call | the app sees who has the sound, waits, and goes on afterwards; who had muted stays unheard | `CallTest.anOrdinaryCallThatAndroidDoesNotTellOf` |

@@ -283,6 +283,7 @@ class TableRoomTest {
         state("camera-off", newCall(true, contactCamera = false))
         state("my-camera-off", newCall(true, myCamera = false))
         state("on-hold", newCall(true).apply { held = true })
+        state("their-hold", newCall(true).apply { seats[0].held = true })
         state("reconnecting", newCall(true).apply { seats[0].place = Place.LOST })
         state("weak", newCall(true).apply { seats[0].weak = true })
         state("ringing", newCall(true).apply { seats[0].place = Place.RINGING; seats[0].device = 0 })

@@ -48,6 +48,8 @@ class Seat(val who: String, val name: String, val avatar: String?) {
     var place by mutableStateOf(Place.ASKED)
     var muted by mutableStateOf(false)
     var camera by mutableStateOf(false)
+    /** They have put the call on hold: an ordinary phone call goes before it. */
+    var held by mutableStateOf(false)
     var level by mutableFloatStateOf(0f)
     /** How loud they were in the last seconds, as it arrives. */
     val voice = Voice()
@@ -122,6 +124,9 @@ class Call(val id: String, val chat: String, val group: Boolean, val mine: Boole
     /** Where the sound went when it was muted from there: only the same device lifts it. */
     internal var hushedAt: Route.Way? = null
     var held by mutableStateOf(false)
+    /** An ordinary call of the phone has the sound since then (elapsedRealtime; 0: none has), and it was the app that saw it, not Android that said so. */
+    internal var taken = 0L
+    internal var seen = false
     /** The one rule for this phone's voice: it goes out while the call runs and is neither muted nor on hold. Nothing else opens the microphone. */
     internal val speaks get() = !muted && !held && stage != Stage.OVER && stage != Stage.ASKING
     /** This phone's own voice, as its microphone hears it. */
@@ -227,6 +232,10 @@ class Call(val id: String, val chat: String, val group: Boolean, val mine: Boole
     /** How many are in the call or still rung: a table waits for them. */
     val expected get() = seats.count { it.place != Place.GONE }
     val weak get() = others.any { it.weak }
+    /** Everybody else has put the call on hold: nobody hears this phone, and it hears nobody. */
+    val rests get() = others.let { all -> all.isNotEmpty() && all.all { it.held && it.place == Place.ON } }
+    /** On hold here or there: the page and the note say so, and no clock runs beside it. */
+    val waits get() = held || rests
     /** More than two people: a group, or somebody was added. */
     val many get() = group || seats.size > 1
 }
@@ -332,6 +341,8 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         val route: Route
         /** An ordinary call of the phone rings or runs. */
         val sim: Boolean
+        /** An ordinary call of the phone runs and has the sound. */
+        val taken: Boolean get() = false
         /** A ringing call could not fill the screen now: the phone is locked and Android does not allow it. */
         val hidden: Boolean
         fun incoming(c: Call)
@@ -451,7 +462,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
     private fun signal(c: Call, what: String, s: Seat? = null, sdp: String = "", ice: List<Ice> = emptyList(), people: List<String> = emptyList()): CallSignal {
         // A call from a game table rings with the table, so that the answering phone goes straight to its seat.
         val t = c.table?.takeIf { it.mine && it.seated && (what == "ring" || what == "again") }
-        return CallSignal(c.id, what, c.video, if (t != null) "seated" else sdp, ice, people, (s?.device ?: 0).toLong(), c.muted || c.held, (c.camera || c.sharing) && s?.unsent != true, t?.let { GameInvite(it.room, it.kind, it.secret) }, CAN)
+        return CallSignal(c.id, what, c.video, if (t != null) "seated" else sdp, ice, people, (s?.device ?: 0).toLong(), c.muted || c.held, (c.camera || c.sharing) && s?.unsent != true, t?.let { GameInvite(it.room, it.kind, it.secret) }, CAN, c.held)
     }
 
     /** Sends and says whether it worked. A lost signal is repaired by the next attempt to connect. */
@@ -716,6 +727,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         val c = now.value?.takeIf { it.stage != Stage.OVER } ?: return
         if (c.held == on) return
         c.held = on
+        c.taken = 0; if (!on) c.seen = false
         gate(c)
         room?.sound(!on)
         if (on) {
@@ -726,8 +738,16 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         }
         graph.tape.look(c)
         outside.told(c)
-        if (!on && c.filmed) { c.filmed = false; if (back()) return camera(true); c.wanted = true }
-        tell(c)
+        if (!on && c.filmed) { c.filmed = false; if (back()) camera(true) else c.wanted = true }
+        // An ordinary call can take the network away for a moment, and this word with it: the others would go on talking to nobody.
+        for (s in c.others) scope.launch { insist(c, listOf(s.who), { stands(c, s) }) { now.value === c && c.stage != Stage.OVER && c.held == on } }
+    }
+    /** Android tells of an ordinary call that goes before this one; some phones do not. Then the app sees by itself who has the sound, and goes back afterwards. */
+    private fun behind(c: Call, t: Long) {
+        if (now.value !== c || c.stage == Stage.ASKING || c.stage == Stage.OVER) return
+        if (outside.taken == (c.held && c.seen) || outside.taken && c.held) { c.taken = 0; return }
+        if (!outside.taken && !c.seen) { c.taken = 0; return }
+        if (c.taken == 0L) c.taken = t else if (t - c.taken >= TAKES) { if (outside.taken) { hold(true); c.seen = true } else { c.seen = false; c.taken = 0; resume() } }
     }
     /** Somebody looks at the call: a camera that rested may film again. Else it waits for the page ([wake]) and films no pocket. */
     private fun back() = !away && (watched || now.value?.atTable != null)
@@ -798,7 +818,8 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         without.forEach { state(c, it) }
     }
     /** How things stand, for one of them: whoever does not get the picture reads "camera off", and newer apps why. */
-    private suspend fun state(c: Call, s: Seat) = send(c, listOf(s.who), signal(c, "state", s, sdp = if (s.unsent && !s.unwanted && (c.camera || c.sharing)) RESTS else ""))
+    private suspend fun state(c: Call, s: Seat) = send(c, listOf(s.who), stands(c, s))
+    private fun stands(c: Call, s: Seat) = signal(c, "state", s, sdp = if (s.unsent && !s.unwanted && (c.camera || c.sharing)) RESTS else "")
 
     // ---- a weak line, video only on Wi-Fi, and the relay that only carries voices
 
@@ -1118,6 +1139,14 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
 
     // ---- signals
 
+    /** Somebody has put the call on hold, or is back: the note says it too, for whoever does not look at the page. */
+    private fun waits(c: Call, s: Seat, on: Boolean) {
+        if (s.held == on) return
+        val was = c.waits; s.held = on
+        if (on) { s.level = 0f; s.voice.rest() }
+        if (c.waits != was) outside.told(c)
+    }
+
     internal suspend fun take(x: Event.Call) {
         val s = x.signal
         if (s.what == "live") return heardLive(x)
@@ -1137,6 +1166,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
             "accept", "here" -> {
                 if (c.stage == Stage.ASKING) { seat.device = x.device; return } // they are in; this phone has not answered yet
                 val rest = c.others.filter { it.who != x.from }
+                waits(c, seat, s.held)
                 // An older app in the call, or this one that comes, keeps it to six: it would send the seventh away by itself.
                 if (rest.size >= (if (s.can < 1 || rest.any { it.can < 1 }) OLD_PEOPLE else PEOPLE) - 1) return express(x, "full")
                 seat.camera = s.camera; seat.muted = s.muted
@@ -1145,7 +1175,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
             }
             "offer" -> {
                 if (c.stage == Stage.ASKING) return
-                seat.camera = s.camera; seat.muted = s.muted
+                seat.camera = s.camera; seat.muted = s.muted; waits(c, seat, s.held)
                 join(c, seat, x.device)
                 val w = seat.wire ?: return
                 val a = w.answer(s.sdp) ?: return
@@ -1157,7 +1187,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
             "ice" -> { seat.waiting += s.ice; if (seat.wire != null) drain(seat) }
             "restart" -> if (seat.wire != null && leads(seat)) offer(c, seat, true)
             "state" -> {
-                seat.muted = s.muted; seat.camera = s.camera; seat.rests = !s.camera && s.sdp == RESTS
+                seat.muted = s.muted; waits(c, seat, s.held); seat.camera = s.camera; seat.rests = !s.camera && s.sdp == RESTS
                 // Holding the phone in front of the face to see somebody needs the loudspeaker; a headset stays.
                 // While it rings here a voice call stays one, whatever is said: "Accept" must not turn on a camera nobody spoke of.
                 if (s.camera && !c.video && c.stage != Stage.ASKING) { c.video = true; route.prefer(true) }
@@ -1391,6 +1421,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
                 graph.tape.look(c)
                 ask(c)
                 val t = SystemClock.elapsedRealtime()
+                behind(c, t)
                 if (t - looked < 4_000) continue
                 looked = t
                 // Whoever came in and was never reached holds nobody in a call that all the others have left.
@@ -1628,6 +1659,8 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         private const val TAPED = 480
         /** What this app can do in a call ([CallSignal.can]). */
         const val CAN = 1
+        /** So long an ordinary call has the sound, or has let it go, before the app acts on it by itself: Android's own word comes first. */
+        const val TAKES = 1_500L
         private const val OLDER = "somebody here has an older version of the app"
         private fun full(most: Int, old: Boolean) = "This call is full. " + if (old) "Up to $most people can talk, because $OLDER." else "Up to $most people can talk in one call."
         internal fun tooMany(what: String, most: Int, old: Boolean) = "$what works with up to $most people" + if (old) ", because $OLDER." else if (what == "Video") ". It comes back when there are fewer." else "."

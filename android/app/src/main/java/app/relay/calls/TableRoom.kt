@@ -279,6 +279,7 @@ private fun Tile(c: Call, s: Seat?, me: Me, card: RoomCard?, controls: Boolean, 
         s.place == Place.LOST -> "Reconnecting"
         s.place == Place.ASKED || s.place == Place.RINGING -> "Ringing"
         s.place == Place.JOINING || !s.here -> "Joining"
+        s.held -> "On hold"
         else -> null
     }
     // The turn clock, as a thread that shortens round the picture of whose turn it is. Redrawn per frame only while it runs.
@@ -599,7 +600,7 @@ private fun Buttons(c: Call, acts: RoomActs, timed: Boolean, end: Boolean, acros
         all.chunked(across).forEachIndexed { n, some ->
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(4.dp, Alignment.End), Alignment.CenterVertically) {
                 if (timed && n == 0) {
-                    Say(answerWords(c) ?: elapsed(c), Type.meta, Modifier.clip(Shape.full).background(p.surface.copy(alpha = 0.9f)).clickable(onClickLabel = "Open the call page", onClick = acts.page).padding(horizontal = 8.dp, vertical = 4.dp), p.text, 1)
+                    Say(answerWords(c) ?: if (c.rests) "On hold" else elapsed(c), Type.meta, Modifier.clip(Shape.full).background(p.surface.copy(alpha = 0.9f)).clickable(onClickLabel = "Open the call page", onClick = acts.page).padding(horizontal = 8.dp, vertical = 4.dp), p.text, 1)
                     androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
                 }
                 some.forEach { it() }

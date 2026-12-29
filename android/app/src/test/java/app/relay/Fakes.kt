@@ -155,6 +155,7 @@ class FakeOutside : Calls.Outside {
     override val route = Route()
     val log = ArrayList<String>()
     override var sim = false
+    override var taken = false
     @Volatile var hot = false
     override fun hot(): Boolean = hot
     override var hidden = false
@@ -168,7 +169,7 @@ class FakeOutside : Calls.Outside {
     val notes = java.util.concurrent.CopyOnWriteArrayList<String>()
     /** What the notification of the running call would say each time it was told of a change. */
     val said = java.util.concurrent.CopyOnWriteArrayList<String>()
-    override fun told(c: Call) { said += if (c.held) "held" else if (c.answeredAt > 0) "clock" else "-" }
+    override fun told(c: Call) { said += if (c.held) "held" else if (c.rests) "waits" else if (c.answeredAt > 0) "clock" else "-" }
     override fun ended(c: Call, end: Int) { log += "ended"; notes += c.note }
     override fun missed(row: CallRow, title: String) { log += "missed" }
     /** The asks to a table as the notification would show them: the room, or null when it went. */

@@ -215,6 +215,45 @@ class CallTest {
         a.calls.hold(false); assertEquals("clock", a.graph.outside.said.last())
     }
 
+    /** Seen on two real phones: one took an ordinary phone call, and the other went on saying "Call in progress". */
+    @Test fun aHoldIsSaidAtTheOtherEnd() {
+        connect(video = true)
+        wait("its clock began") { b.graph.outside.said.lastOrNull() == "clock" }
+        a.calls.hold(true)
+        wait("the other page says it") { b.call!!.rests }
+        assertEquals("the note says it", "waits", b.graph.outside.said.last()); assertFalse("this phone holds nothing itself", b.call!!.held)
+        assertTrue("older apps read that nobody speaks", b.call!!.seats[0].muted); assertTrue("who waits is not hung up on", b.call!!.stage == Stage.ON)
+        b.calls.hold(true); wait("both wait") { a.call!!.rests }
+        a.calls.hold(false); wait("one is back") { !b.call!!.seats[0].held }; assertTrue(b.call!!.held); assertTrue(a.call!!.rests)
+        b.calls.hold(false); wait("both talk") { !a.call!!.waits && !b.call!!.waits }
+        assertEquals("clock", a.graph.outside.said.last()); assertEquals("clock", b.graph.outside.said.last()); assertTrue(a.studio.mic && b.studio.mic)
+    }
+
+    /** The ordinary call takes the network away at the same moment: the word is said again until it is heard, and only while it is true. */
+    @Test fun theWordOfAHoldIsSaidUntilItIsHeard() {
+        connect()
+        var lost = 0
+        a.graph.outside.post = { to, s -> if (s.what == "state" && lost < 3) { lost++; throw java.io.IOException("no network") }; a.phone.e.express(to, s) }
+        a.calls.hold(true)
+        pass("the other end hears it", 60, 500) { b.call!!.rests }
+        assertEquals(3, lost)
+        a.calls.hold(false); wait("and that it is over") { !b.call!!.rests }
+    }
+
+    /** Android said nothing of the ordinary call: the app sees who has the sound. A moment is not enough, and what the person holds by hand stays held. */
+    @Test fun anOrdinaryCallThatAndroidDoesNotTellOf() {
+        connect(); a.calls.watched = true; tick(20, 3000)
+        a.graph.outside.taken = true; tick(20, 600); a.graph.outside.taken = false; repeat(8) { tick(20, 500) }; assertFalse("a moment is none", a.call!!.held)
+        a.graph.outside.taken = true
+        pass("it waits", 30) { a.call!!.held }; assertFalse("nobody is heard", a.studio.mic)
+        wait("the other end knows") { b.call!!.rests }
+        a.graph.outside.taken = false
+        pass("it goes on by itself", 30) { !a.call!!.held }; assertTrue(a.studio.mic); wait("the other end knows that too") { !b.call!!.rests }
+        a.calls.mute(true); a.graph.outside.taken = true; pass("it waits again", 30) { a.call!!.held }
+        a.graph.outside.taken = false; pass("and goes on", 30) { !a.call!!.held }; assertFalse("who had muted stays unheard", a.studio.mic); assertTrue(a.call!!.muted)
+        a.calls.hold(true); repeat(8) { tick(20, 1000) }; assertTrue("what Android holds, only Android lets go", a.call!!.held)
+    }
+
     @Test fun declinedCall() {
         a.ring(b.phone.id, false)
         wait("ringing") { b.call?.stage == Stage.ASKING }

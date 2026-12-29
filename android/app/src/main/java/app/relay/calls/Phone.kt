@@ -125,6 +125,7 @@ class PhoneOutside internal constructor(private val graph: Graph, private val bo
 
     /** Android is busy with an ordinary call of the SIM: ringing, or talking. */
     override val sim get() = audio.mode == AudioManager.MODE_IN_CALL || audio.mode == AudioManager.MODE_RINGTONE
+    override val taken get() = audio.mode == AudioManager.MODE_IN_CALL
     override val hidden get() = app.getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked && Build.VERSION.SDK_INT >= 34 && !app.getSystemService(NotificationManager::class.java).canUseFullScreenIntent()
 
     override fun incoming(c: Call) {
@@ -485,12 +486,12 @@ class PhoneOutside internal constructor(private val graph: Graph, private val bo
         val who = person(name, look)
         val asking = c.stage == Stage.ASKING; val loud = asking && !seen
         val b = begin(c, if (loud) Notifier.CALLS else Notifier.ONGOING, name, look, public)
-            .says(if (asking) (if (c.video) "Incoming video call" else "Incoming voice call") else if (c.held) "On hold" else if (c.sharing) "Sharing your screen" else "Call in progress")
+            .says(if (asking) (if (c.video) "Incoming video call" else "Incoming voice call") else if (c.waits) "On hold" else if (c.sharing) "Sharing your screen" else "Call in progress")
         b.setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE).setPriority(if (loud) NotificationCompat.PRIORITY_MAX else NotificationCompat.PRIORITY_LOW)
         if (asking) b.call(listOf(Press("Decline", tell(CallService.DECLINE), Press.Kind.NO, R.drawable.ic_call_end), Press("Answer", page(CallActivity.ANSWER, c), Press.Kind.YES, if (c.video) R.drawable.ic_videocam else R.drawable.ic_call_fill)))
             .setFullScreenIntent(page(""), loud).setStyle(incoming(who, CallService.DECLINE, page(CallActivity.ANSWER, c)).setIsVideo(c.video))
         else {
-            val runs = c.answeredAt > 0 && !c.held
+            val runs = c.answeredAt > 0 && !c.waits
             // Coloured like the page of the call; Android allows that to the note of a running service only, and puts such a one at the top.
             b.setColorized(true).setStyle(NotificationCompat.CallStyle.forOngoingCall(who, tell(CallService.END)).setDeclineButtonColorHint(Day.danger.toArgb()).setIsVideo(c.video))
             if (runs) b.setUsesChronometer(true).setWhen(c.answeredAt).setShowWhen(true)

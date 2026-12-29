@@ -203,6 +203,8 @@ data class CallSignal(
     val table: GameInvite? = null,
     /** What the app that says this can do in a call; 0: version 1.1.0 or older, which holds up to six people and films with up to four. */
     val can: Int = 0,
+    /** The call waits at the one who says this, for instance behind an ordinary phone call. Older apps read [muted], which is said with it. */
+    val held: Boolean = false,
 ) : Content
 
 @Serializable data class Ice(val mid: String, val line: Int, val sdp: String)

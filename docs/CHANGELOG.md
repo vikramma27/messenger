@@ -10,6 +10,8 @@ Links open: an address in a list, a note or a reminder, from Instagram, YouTube 
 
 Writing is lighter: a letter redraws only the field. Until now every letter redrew the whole row around it, the draft redrew the page, and the thread of the send button went on moving for three seconds after each letter. The last letters are kept also when you leave the app at once.
 
+A call on hold is said on both phones: when somebody in your call takes an ordinary phone call, your page of the call and its note say "On hold", and that nobody hears you until it goes on. Until now only the phone with the ordinary call said so, and the other one went on counting. The word is said again until it is heard, for an ordinary call can take the network away for a moment. On phones whose Android does not tell the app of the ordinary call, the app sees it by itself.
+
 ## 1.5.1, 29 December 2026
 
 Notifications: when somebody reacts to a message of yours, the notification says only "Reacted 👍 to your message". What you wrote no longer stands there.
