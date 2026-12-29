@@ -206,7 +206,7 @@ internal fun rememberPlace(mime: () -> String = { SOME_FILE }, trip: Boolean = t
 }
 
 /** Says that it is saved. From the downloads it can be opened at once: the file [u], or the place itself if there are several or no app opens this one. */
-internal fun Acts.saved(c: Context, text: String, u: Uri? = null) = say(text, "Open", stays = false) {
+internal fun Acts.saved(c: Context, text: String, u: Uri? = null) = say(text, "Open") {
     run {
         val look = u?.let { withContext(Dispatchers.IO) { Intent(Intent.ACTION_VIEW).setDataAndType(it, c.contentResolver.getType(it)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).takeIf { i -> Takers.of(c, i).isNotEmpty() } } }
         if (look != null) c.pass(look, "Open with")

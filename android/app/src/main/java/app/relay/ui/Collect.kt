@@ -492,7 +492,7 @@ fun SharePage(id: Int) {
                 else {
                     busy = true; val here = Page.Share(id); val text = words.trim(); val to = picked
                     fun front() = nav.stack.lastOrNull() == here // something else may have been shared meanwhile: its page stays
-                    fun again(why: String, chats: Set<String>) = a.say(why, "Open it again") { nav.go(Page.Share(Outside.keep(text, x.files, chats.singleOrNull(), x.walk))) }
+                    fun again(why: String, chats: Set<String>) = a.say(why, "Open it again", rests = 60_000) { nav.go(Page.Share(Outside.keep(text, x.files, chats.singleOrNull(), x.walk))) }
                     a.run {
                         try {
                             val files = x.files.map { Attach.file(c, engine, Attach.look(c, it)) }

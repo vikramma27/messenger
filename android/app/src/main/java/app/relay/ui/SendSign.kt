@@ -15,11 +15,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,6 +52,8 @@ import kotlin.math.cos
 import kotlin.math.sin
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 // ---- the key that sends: a needle with the thread of the chat, on a round piece of cloth
@@ -98,26 +103,34 @@ internal class KeyNeedle {
     init { round.addOval(Rect(Offset.Zero, 42f)) }
 }
 
-/** The needle of a key. [there]: something can be sent. [text]: what is written; its words are the stitches, and each change of it stirs the thread. */
+/**
+ * The needle of a key. [there]: something can be sent. [text]: what is written; its words are the stitches, and the thread stirs when the hand rests.
+ * It is asked for and not handed in, so that a letter draws the field anew and not the key as well.
+ */
 @Composable
-internal fun rememberNeedle(text: String, there: Boolean, pressed: State<Boolean>): KeyNeedle {
-    val still = Ui.still; val n = remember { KeyNeedle() }; val words = stitches(text)
+internal fun rememberNeedle(there: Boolean, pressed: State<Boolean>, text: () -> CharSequence): KeyNeedle {
+    val still = Ui.still; val n = remember { KeyNeedle() }; val now by rememberUpdatedState(text); val words by remember { derivedStateOf { stitches(now()) } }
     val here = remember { Animatable(if (there && still) 1f else 0f) }; val sewn = remember { Animatable(if (still) words.toFloat() else 0f) }; val press = remember { Animatable(0f) }
     n.follow(here, sewn, press)
     LaunchedEffect(there) { val to = if (there) 1f else 0f; if (still) here.snapTo(to) else here.animateTo(to, if (there) tween(420, easing = LinearEasing) else tween(140)) }
     LaunchedEffect(words) { if (still) sewn.snapTo(words.toFloat()) else sewn.animateTo(words.toFloat(), tween(220)) }
     LaunchedEffect(pressed.value) { if (!still) press.animateTo(if (pressed.value) 1f else 0f, Motion.snappy()) }
-    // A few seconds after the last letter the thread lies still, and no frame is asked for any more.
-    LaunchedEffect(text) {
-        if (still || text.isEmpty()) { n.breath = 0f; return@LaunchedEffect }
+    // It stirs when the hand rests and not between two letters: a picture for the needle would stand in the way of the one for the next letter. A few seconds
+    // later the thread lies still, and no frame is asked for any more.
+    LaunchedEffect(still) { snapshotFlow { now().toString() }.collectLatest { t0 ->
+        if (still || t0.isEmpty()) { n.breath = 0f; return@collectLatest }
+        while (n.breath > 0f) { withFrameMillis { }; n.breath = (n.breath - 0.2f).coerceAtLeast(0f) }
+        delay(REST)
         var last = withFrameMillis { it }; var t = 0f
-        while (t < BREATH) { val now = withFrameMillis { it }; val d = (now - last).coerceIn(0, 50).toFloat(); last = now; t += d
+        while (t < BREATH) { val ms = withFrameMillis { it }; val d = (ms - last).coerceIn(0, 50).toFloat(); last = ms; t += d
             n.phase += d * 2 * PI.toFloat() / 2_400f; n.breath = minOf(n.breath + d / 260f, 1f - t / BREATH) }
         n.breath = 0f
-    }
+    } }
     return n
 }
-private const val BREATH = 3_200f
+private const val BREATH = 2_600f
+/** So long after a letter the hand rests. */
+private const val REST = 450L
 
 // ---- drawn in a box of 88 x 88, whose middle is 0, 0
 
@@ -178,7 +191,7 @@ private fun at(q: FloatArray, xy: Int, t: Float): Float { val s = 1 - t; return 
 internal fun SendKey(label: String, modifier: Modifier = Modifier, text: String = "", enabled: Boolean = true, action: String = label, @DrawableRes sign: Int? = null, high: Dp = 52.dp, onClick: () -> Unit) {
     val c = Ui.c; val still = Ui.still; val yarn = sendYarn; val dye = Ui.dye.solid; val scope = rememberCoroutineScope()
     val touch = remember { MutableInteractionSource() }; val down = touch.collectIsPressedAsState()
-    val n = rememberNeedle(text, true, down)
+    val n = rememberNeedle(true, down) { text }
     Box(modifier.size(SEND_TOUCH, high).clickable(touch, ripple(false, SEND_CLOTH / 2), enabled, action, Role.Button) { if (!still && sign == null) n.shoot(scope); onClick() }.semantics { contentDescription = label }, Alignment.Center) {
         Box(Modifier.graphicsLayer { val s = 1f - 0.07f * n.pressNow; scaleX = s; scaleY = s }.size(SEND_CLOTH).drawBehind {
             if (enabled) needleKey(n, c.ink, c.onInk, yarn, c.ink, dye, if (sign == null) 1f else 0f) else needleKey(n, c.surface3, c.text3, c.text3, c.text3, c.text3, if (sign == null) 1f else 0f)

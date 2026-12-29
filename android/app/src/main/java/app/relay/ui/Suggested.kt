@@ -39,10 +39,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -107,7 +109,7 @@ internal fun Suggested(chat: String, newest0: Message?, w: Writing, held: State<
             }
         }
     }
-    val free = w.text.text.isEmpty() && w.edit == null && (w.reply == null || w.reply?.guid == end)
+    val last by rememberUpdatedState(end); val free by remember(w) { derivedStateOf { w.text.text.isEmpty() && w.edit == null && (w.reply == null || w.reply?.guid == last) } } // asked with every letter, told only when it changes
     // The field is empty for a moment after sending, before the message stands in the chat: the row does not come back for that.
     var quiet by remember { mutableStateOf(free) }
     LaunchedEffect(free) { if (free) delay(500); quiet = free }

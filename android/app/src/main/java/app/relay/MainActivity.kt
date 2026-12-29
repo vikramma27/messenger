@@ -49,6 +49,7 @@ class MainActivity : FragmentActivity() {
     val door = MutableStateFlow<Door?>(null)
     /** Where the person is; tests go straight to a page with it. */
     internal var nav: app.relay.ui.Nav? = null
+    internal var acts: app.relay.ui.Acts? = null
     /** The pages are on the screen: not the lock, and not the first steps. */
     internal var paged = false
     /** The window draws nothing new for a moment, see [holdFor]. */

@@ -109,6 +109,7 @@ import kotlin.math.ceil
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -143,7 +144,8 @@ fun Conversation(chat: String, jump: String?, embedded: Boolean = false, write: 
             Start(fresh, if (target != null) (if (!embedded && chat(chat)?.kind == ChatKind.SELF) newerNotes(chat, target.at, target.id) else newerThan(chat, target.at, target.id)) else if (fresh > 6) fresh - 1 else 0, a.graph.going.without(chat, chat(chat)?.draft.orEmpty()), waiting.firstOrNull()?.guid, with(a.chats) { namesOf(chat) }, latest(chat, 5).maxOfOrNull { it.message.id } ?: 0, waiting.firstOrNull()?.let { newerThan(chat, it.at, it.id) + 1 } ?: 0)
         }
     }
-    val item by remember { a.dao.chatFlow(chat) }.collectAsStateWithLifecycle(null)
+    // Without the draft: it is written down in every pause of the typing, and the whole page with all its messages would be gone through anew each time.
+    val item by remember { a.dao.chatFlow(chat).map { it?.copy(chat = it.chat.copy(draft = "")) }.distinctUntilChanged() }.collectAsStateWithLifecycle(null)
     val s = start
     val x = item
     if (s == null || x == null) Column(Modifier.fillMaxSize()) { if (!embedded) TopBar("", LocalNav.current::back) } else Dyed(chat) { Open(x, s, jump, embedded, write, find, reply) }

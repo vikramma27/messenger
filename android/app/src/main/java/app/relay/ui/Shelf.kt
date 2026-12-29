@@ -423,8 +423,8 @@ private fun PatchSheet(p: Patch, lots: Lots?, onClose: () -> Unit, onSend: () ->
 
 /** One quiet row above the field while a short word stands there that a sticker could say. [onSend] takes the word out of the field. */
 @Composable
-internal fun StickerHints(text: String, onSend: (Patch) -> Unit) {
-    val a = LocalActs.current; val word = StickerWords.hint(text) ?: return
+internal fun StickerHints(text: androidx.compose.foundation.text.input.TextFieldState, onSend: (Patch) -> Unit) {
+    val a = LocalActs.current; val now by remember(text) { derivedStateOf { StickerWords.hint(text.text.toString()) } }; val word = now ?: return
     val lots = rememberLots() ?: return
     val fit by produceState(emptyList<Patch>(), word, lots) { delay(250); value = withContext(Dispatchers.Default) { lots.find(word, WHOLE).take(8) } }
     if (fit.isEmpty()) return
@@ -433,7 +433,7 @@ internal fun StickerHints(text: String, onSend: (Patch) -> Unit) {
         LazyRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             itemsIndexed(fit, { _, p -> p.key }) { _, p -> Box(Modifier.size(56.dp).clip(Shape.s).clickable(onClickLabel = "Send", role = Role.Button) { send(p) }.semantics { contentDescription = p.says }.padding(3.dp)) { PatchPicture(p, Modifier.fillMaxSize()) } }
         }
-        IconBtn(R.drawable.ic_close, "No stickers while writing", tint = Ui.c.text2, size = 18.dp) { a.run { engine.save { it.copy(stickerHints = false) }; say("Off. Settings, Chats, turns it on again.", "Undo", stays = false) { a.run { engine.save { it.copy(stickerHints = true) } } } } }
+        IconBtn(R.drawable.ic_close, "No stickers while writing", tint = Ui.c.text2, size = 18.dp) { a.run { engine.save { it.copy(stickerHints = false) }; say("Off. Settings, Chats, turns it on again.", "Undo") { a.run { engine.save { it.copy(stickerHints = true) } } } } }
     }
 }
 /** A whole word, or one that sounds the same: the beginning of a word is not enough while somebody writes. */

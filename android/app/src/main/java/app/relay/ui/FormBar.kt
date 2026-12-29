@@ -31,6 +31,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,6 +60,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 // ---- words that wear something: in a message, in the field, and the cord of beads that puts it on
@@ -123,10 +125,10 @@ internal fun Modifier.dressKeys(state: TextFieldState): Modifier = onPreviewKeyE
 @Composable
 internal fun FormBar(state: TextFieldState) {
     val a = LocalActs.current; val tap = haptics(); val still = Ui.still
-    val sel = state.selection; var on by remember { mutableStateOf(false) }
-    LaunchedEffect(sel) { delay(if (on) 120 else 220); on = !sel.collapsed }
+    var on by remember { mutableStateOf(false) }
+    LaunchedEffect(state) { snapshotFlow { state.selection }.collectLatest { s -> if (s.collapsed != on) return@collectLatest; delay(if (on) 120 else 220); on = !s.collapsed } } // a letter moves the cursor, and nothing here has to know
     AnimatedVisibility(on, enter = if (still) EnterTransition.None else expandVertically(Motion.soft()) + fadeIn(), exit = if (still) ExitTransition.None else shrinkVertically(Motion.soft()) + fadeOut()) {
-        val text = state.text.toString()
+        val text = state.text.toString(); val sel = state.selection
         val worn = remember(text, sel) { if (sel.collapsed) emptySet() else wears(text, sel.min, sel.max) }
         val pluck = rememberPluck(); val scope = rememberCoroutineScope(); val dye = Ui.dye.solid
         Box(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 6.dp), Alignment.Center) {

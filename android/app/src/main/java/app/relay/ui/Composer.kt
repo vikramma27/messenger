@@ -65,6 +65,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -289,9 +290,12 @@ fun Composer(chat: String, w: Writing, people: List<Contact>, name: (String) -> 
     val keys = LocalSoftwareKeyboardController.current
     val rec = rememberRecording(chat, onVoice)
     val stage = LocalTheatre.current
-    val text = w.text.text.toString()
+    // Never the words themselves: whoever reads them here is gone through anew with every letter, and with them all that stands around the field. Only what is
+    // asked of them, which seldom changes; what needs the letters asks for them in a place of its own.
+    val empty by remember(w) { derivedStateOf { w.text.text.isEmpty() } }
+    val blank by remember(w) { derivedStateOf { w.text.text.isBlank() } }
     var closed by androidx.compose.runtime.saveable.rememberSaveable(chat) { mutableStateOf(emptySet<String>()) } // cards taken away by hand
-    val looked = linkCard(text, s.linkPreviews && w.edit == null, closed)
+    val looked = linkCard(w.text, s.linkPreviews && w.edit == null, closed)
     val card = looked?.first
     val files by rememberUpdatedState(onFiles)
 
@@ -300,8 +304,10 @@ fun Composer(chat: String, w: Writing, people: List<Contact>, name: (String) -> 
         // Only the rhythm goes out (core Rhythm): an edit, and whether it took something away. All of it erased ends the thread.
         val back = t.length < was[0]; was[0] = t.length
         if (t.isNotEmpty()) a.chats.typed(chat, back) else a.chats.typing(chat, false)
-        if (w.edit == null) { delay(500); val n = Writing.pairs(w.draftNamed); a.run { chats.change(chat) { it.copy(draft = graph.going.with(chat, t)) }; chats.keepNames(chat, n) } }
+        if (w.edit == null) { delay(DRAFT_AFTER); val n = Writing.pairs(w.draftNamed); a.run { chats.change(chat) { it.copy(draft = graph.going.with(chat, t)) }; chats.keepNames(chat, n) } }
     } }
+    // Whoever leaves the app before that pause finds the last letters as well.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (w.edit == null) { val t = w.draft; val n = Writing.pairs(w.draftNamed); a.run { if (engine.tx { chat(chat) } != null) { chats.change(chat) { it.copy(draft = graph.going.with(chat, t)) }; chats.keepNames(chat, n) } } } }
     DisposableEffect(chat) { onDispose { val t = w.draft; val n = Writing.pairs(w.draftNamed); a.run { if (engine.tx { chat(chat) } != null) { chats.change(chat) { it.copy(draft = graph.going.with(chat, t)) }; chats.keepNames(chat, n) } }; a.chats.typing(chat, false) } }
     // Back while recording hands free: keep it as a draft, or throw it away. Nothing is thrown away without being asked.
     BackHandler(rec.active) { rec.leaving = true }
@@ -336,8 +342,21 @@ fun Composer(chat: String, w: Writing, people: List<Contact>, name: (String) -> 
         if (at != null) { if (s.sounds) Sounds.later(here) } else if (edit == null) onSent()
     }
 
+    // One and the same as long as the field stands: a new one with each letter would be a new field for the keyboard.
+    val sent by rememberUpdatedState(onSent)
+    val brought = remember(chat, w, embedded) { object : ReceiveContentListener { override fun onReceive(transferableContent: TransferableContent) = pictures(transferableContent, w.edit == null) { all ->
+        // One small sticker from the keyboard goes out at once, as it does everywhere; anything else gets its last look.
+        val one = all.singleOrNull(); if (one == null || embedded) files(all, false) else a.run {
+            val x = BringIn.fromKeys(here, one) ?: return@run files(all, false)
+            val r = w.reply; w.reply = null
+            try { chats.send(chat, "", listOf(engine.media.prepare(app.relay.core.FileKind.STICKER, x.mime, width = x.width, height = x.height) { it.write(x.bytes) }), r) } catch (e: Exception) { if (w.reply == null) w.reply = r; throw e }
+            sent()
+        }
+    } } }
+    val tall by remember(w) { derivedStateOf { w.text.text.any { it in '\u0B80'..'\u0BFF' } } } // Tamil letters need a taller line, see forText
     Column(Modifier.fillMaxWidth().background(Ui.dye.ground)) {
-        val at = remember(text, w.text.selection) { mentionAt(text, w.text.selection) }
+        val asked by remember(w) { derivedStateOf { mentionAt(w.text.text, w.text.selection) } }
+        val at = asked
         if (at != null && people.isNotEmpty()) {
             val fit = people.filter { it.shown.contains(at.second, true) || it.handle.startsWith(at.second, true) }.take(20)
             val all = people.size > 1 && "everybody".startsWith(at.second, true) // a group: name all members at once
@@ -362,7 +381,7 @@ fun Composer(chat: String, w: Writing, people: List<Contact>, name: (String) -> 
         }
         // Never more than one row above the field: whatever else stands there comes first.
         if (s.stickerHints && !embedded && !emoji && !rec.active && rec.step != Recording.Step.DRAFT && about == null && card == null && (at == null || people.isEmpty()))
-            StickerHints(text) { p -> val was = w.text.text.toString(); w.done(); a.run { try { sendPatch(chat, p, null) } catch (x: Exception) { if (w.text.text.isBlank()) w.set(was); throw x } }; onSent() }
+            StickerHints(w.text) { p -> val was = w.text.text.toString(); w.done(); a.run { try { sendPatch(chat, p, null) } catch (x: Exception) { if (w.text.text.isBlank()) w.set(was); throw x } }; onSent() }
         when {
             rec.step == Recording.Step.DRAFT && w.edit == null -> DraftBar(rec) // while a message is changed, the voice draft waits
             rec.locked -> RecordingBar(rec)
@@ -377,28 +396,20 @@ fun Composer(chat: String, w: Writing, people: List<Contact>, name: (String) -> 
                         BasicTextField(
                             w.text, Modifier.weight(1f).padding(vertical = 14.dp).focusRequester(w.focus).dressKeys(w.text).semantics { contentDescription = "Message" }
                                 .pointerInput(Unit) { awaitEachGesture { awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial); emoji = false } } // a tap in the field brings the keyboard, not both
-                                .contentReceiver(object : ReceiveContentListener { override fun onReceive(transferableContent: TransferableContent) = pictures(transferableContent, w.edit == null) { all ->
-                                    // One small sticker from the keyboard goes out at once, as it does everywhere; anything else gets its last look.
-                                    val one = all.singleOrNull(); if (one == null || embedded) files(all, false) else a.run {
-                                        val x = BringIn.fromKeys(here, one) ?: return@run files(all, false)
-                                        val r = w.reply; w.reply = null
-                                        try { chats.send(chat, "", listOf(engine.media.prepare(app.relay.core.FileKind.STICKER, x.mime, width = x.width, height = x.height) { it.write(x.bytes) }), r) } catch (e: Exception) { if (w.reply == null) w.reply = r; throw e }
-                                        onSent()
-                                    }
-                                } }),
-                            textStyle = Type.body.forText(text).written().copy(color = c.text), cursorBrush = SolidColor(Ui.dye.solid), lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
+                                .contentReceiver(brought),
+                            textStyle = Type.body.forText(if (tall) TALL else "").written().copy(color = c.text), cursorBrush = SolidColor(Ui.dye.solid), lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
                             keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = if (s.enterSends) ImeAction.Send else ImeAction.Default), onKeyboardAction = if (s.enterSends) { { send() } } else null, outputTransformation = rememberDressing(),
-                            decorator = { inner -> Box { if (text.isEmpty()) Whole(hint, Type.body, color = c.text2, least = 0.5f); inner() } },
+                            decorator = { inner -> Box { if (empty) Whole(hint, Type.body, color = c.text2, least = 0.5f); inner() } },
                         )
                     }
-                    val two = !embedded && (text.isBlank() || w.edit == null) // the camera, or the clock in the very same place
+                    val two = !embedded && (blank || w.edit == null) // the camera, or the clock in the very same place
                     FieldSign(if (emoji) R.drawable.ic_keyboard else R.drawable.ic_mood, if (emoji) "Keyboard" else "Emoji", 22.dp, if (two) 14.dp else 20.dp) { if (emoji) { emoji = false; w.focus.requestFocus(); keys?.show() } else { keys?.hide(); emoji = true } }
-                    if (two && text.isBlank()) FieldSign(R.drawable.ic_photo_camera, "Camera", 16.dp, 20.dp) { onCamera?.invoke() ?: nav.go(Page.Camera(chat)) }
+                    if (two && blank) FieldSign(R.drawable.ic_photo_camera, "Camera", 16.dp, 20.dp) { onCamera?.invoke() ?: nav.go(Page.Camera(chat)) }
                     else if (two) FieldSign(R.drawable.ic_schedule, "Send later", 16.dp, 20.dp) { keys?.hide(); later = true }
                 }
                 Box(Modifier.size(7.dp)) // with the 2 dp between the key and its cloth the same 9 dp as beside the plus
-                val writes = text.isNotBlank() || w.edit != null
-                MainButton(text, writes, w.edit != null, rec, if (w.edit == null && !embedded) { { keys?.hide(); later = true } } else null) { send() }
+                val writes = !blank || w.edit != null
+                MainButton(w.text, writes, w.edit != null, rec, if (w.edit == null && !embedded) { { keys?.hide(); later = true } } else null) { send() }
             }
         }
         if (!rec.active && (rec.step != Recording.Step.DRAFT || w.edit != null)) FormBar(w.text)
@@ -426,8 +437,12 @@ private fun FieldSign(@DrawableRes icon: Int, label: String, before: Dp, after: 
     }
 }
 
+/** So long the hand rests until the draft is written down; leaving the chat or the app does it at once. */
+private const val DRAFT_AFTER = 1_500L
+private const val TALL = "\u0B85"
+
 /** The "@nam" just before the cursor, if there is one: where it starts and what was typed of the name. */
-private fun mentionAt(t: String, sel: TextRange): Pair<Int, String>? {
+private fun mentionAt(t: CharSequence, sel: TextRange): Pair<Int, String>? {
     if (!sel.collapsed || sel.end > t.length) return null
     val i = t.lastIndexOf('@', (sel.end - 1).coerceAtLeast(0))
     if (i < 0 || i >= sel.end || i > 0 && !t[i - 1].isWhitespace()) return null
@@ -437,9 +452,9 @@ private fun mentionAt(t: String, sel: TextRange): Pair<Int, String>? {
 
 /** A page's title, asked for by this phone only when the person allowed it. */
 @Composable
-private fun linkCard(text: String, on: Boolean, closed: Set<String>): Pair<LinkCard, String?>? {
-    val url = if (on) links(text).firstOrNull()?.value?.takeIf { it.startsWith("https://", true) && it !in closed } else null
-    return produceState<Pair<LinkCard, String?>?>(null, url) { value = null; if (url != null) { delay(600); value = WebCard.stand?.let { it(url)?.to(url.takeIf { WebCard.pictures != null }) } ?: WebCard.look(url) } }.value
+private fun linkCard(text: TextFieldState, on: Boolean, closed: Set<String>): Pair<LinkCard, String?>? {
+    val url by remember(text, on, closed) { derivedStateOf { if (on && text.text.contains("://")) links(text.text.toString()).firstOrNull()?.value?.takeIf { it.startsWith("https://", true) && it !in closed } else null } }
+    return produceState<Pair<LinkCard, String?>?>(null, url) { value = null; val u = url; if (u != null) { delay(600); value = WebCard.stand?.let { it(u)?.to(u.takeIf { WebCard.pictures != null }) } ?: WebCard.look(u) } }.value
 }
 
 // ---- the round button: send, or talk
@@ -448,7 +463,7 @@ private val LOCK_AT = 67.dp // how far up the finger slides to record hands free
 private val CANCEL_AT = 80.dp // how far to the left the recording is thrown away at once; from half of it on, letting go does it, and the line says so
 
 @Composable
-private fun MainButton(text: String, writes: Boolean, edits: Boolean, rec: Recording, onLater: (() -> Unit)?, onSend: () -> Unit) {
+private fun MainButton(text: TextFieldState, writes: Boolean, edits: Boolean, rec: Recording, onLater: (() -> Unit)?, onSend: () -> Unit) {
     val c = Ui.c
     // Pulled down, the button hangs on the thread of what is still to come: let go, and choose the time.
     val pull = remember { androidx.compose.animation.core.Animatable(0f) }
@@ -468,7 +483,7 @@ private fun MainButton(text: String, writes: Boolean, edits: Boolean, rec: Recor
     val sends = writes && !edits
     val yarn = sendYarn; val dye = Ui.dye.solid
     val touch = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-    val needle = rememberNeedle(if (sends) text else "", sends, touch.collectIsPressedAsState())
+    val needle = rememberNeedle(sends, touch.collectIsPressedAsState()) { if (sends) text.text else "" }
     LaunchedEffect(rec.active) { if (rec.active) needle.stop() }
     LaunchedEffect(needle) { snapshotFlow { pull.value / far }.drop(1).collect { p -> needle.hand = p.coerceIn(0f, 1f); needle.clock = gentle(p * 2f) } }
     val later: (() -> Unit)? = onLater?.let { open -> { tap.play(Tap.LONG); if (still || !sends) open() else scope.launch { needle.goesRound(open) } } }
