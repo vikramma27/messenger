@@ -429,7 +429,7 @@ def journal():
     """A bucket list of two: an address in it opens the browser and ticks nothing, the rest of the row ticks; a photo and words come into its journal, on both phones, and stay when the app starts anew."""
     import album, photos
     wish = 'https://example.org/lake at sunrise'
-    on(1); [photos.put(n) for n in list(photos.MADE)[:1]]; e2e.home(A); tap('Contact', exact=True); time.sleep(1.5); tap('More', exact=True); tap('Lists, notes and reminders'); tap('New list or note'); time.sleep(1); tap('Bucket list', exact=True)
+    on(1); [photos.put(n) for n in list(photos.MADE)[:1]]; e2e.home(A); tap('Contact', exact=True); time.sleep(1.5); tap('More', exact=True); tap('Lists, notes and reminders'); tap('New list or note'); time.sleep(1); tap('Bucket', exact=True)
     emu.write('Name', 'One day'); e2e.hide(); tap('Create', exact=True); time.sleep(1.5); emu.write('Add something', wish); tap('Add', exact=True); time.sleep(1); e2e.hide(); time.sleep(1); shot('journal-1-list')
     row = lambda: next(n for n in nodes() if 'at sunrise' in (n[1] or '') and 'EditText' not in (n[4] or ''))[3]
     front = lambda: re.findall(r'(?:mResumedActivity|topResumedActivity|ResumedActivity)[:=]\s*\S+ \S+ (\S+)/', sh('dumpsys activity activities', ok=False))
