@@ -138,8 +138,9 @@ class SafetyAppTest {
         // a reaction from a hidden chat: only that there is one, and it goes when the chat is read
         rule.work { e.chats.send(b.id, "Noted") }
         rule.work { until("it arrives") { b.text(app.phone.id).any { it.body == "Noted" } }; b.e.chats.react(b.text(app.phone.id).first { it.body == "Noted" }, "👍") }
-        waitFor("the reaction") { shadowOf(android).getNotification("r-${b.id}", Notifier.MESSAGE) != null }
-        assertFalse(shadowOf(android).getNotification("r-${b.id}", Notifier.MESSAGE).text().contains("Contact"))
+        waitFor("the reaction, in the one note of the chat") { shadowOf(android).getNotification(b.id, Notifier.MESSAGE)?.text()?.contains("New message, new reaction") == true }
+        assertFalse(shadowOf(android).getNotification(b.id, Notifier.MESSAGE).text().let { it.contains("Contact") || it.contains("Noted") })
+        assertEquals("nothing beside it", null, shadowOf(android).getNotification("r-${b.id}", Notifier.MESSAGE))
 
         // opening it from the notification asks for the code first
         rule.runOnUiThread { rule.activity.door.value = Door.Open("chat/${b.id}") }
@@ -220,8 +221,8 @@ class SafetyAppTest {
     }
 
     @Test fun wordsSayOnlyWhatIsAllowed() {
-        assertEquals("New reaction" to "", Notifier.reactionWords(Preview.ALL, true, "Contact", "👍", "Hello"))
-        assertEquals("Contact reacted 👍" to "", Notifier.reactionWords(Preview.NAME, false, "Contact", "👍", "Hello"))
+        assertEquals("Reacted 👍 to your message", Notifier.reacted("👍"))
+        assertEquals("Contact reacted 👍 to your message", Notifier.reacted("👍", "Contact"))
         assertEquals("Reminder" to "", Timers.reminderWords(Preview.ALL, true, "Contact", "Secret"))
         assertEquals("Reminder" to "Secret", Timers.reminderWords(Preview.ALL, false, "Contact", "Secret"))
         assertEquals("1 photo could not be had and was not forwarded.", forwardWords(Chats.Forwarded(1, mapOf(FileKind.IMAGE to 1))))

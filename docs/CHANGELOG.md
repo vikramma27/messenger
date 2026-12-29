@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.1, 29 December 2026
+
+Notifications: when somebody reacts to a message of yours, the notification says only "Reacted 👍 to your message". What you wrote no longer stands there.
+
+Messages and reactions of one person are one notification, in the order in which they came. Several messages in a row ring once: the next ones join the notification that is already there. After a moment the chat may ring again.
+
 ## 1.5.0, 29 December 2026
 
 Your walk: steps, distance, calories and time on foot, woven into a band for each day, week, month and year, or only the evening. It is off until you turn it on. Make a card of your walk in seven looks, with your own photo, words and stickers, and send it to a chat, your status or another app. Only what you choose is sent.

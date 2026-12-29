@@ -21,6 +21,10 @@ Two fresh readers went through the pages and the engine on 25 December 2026. Eac
 | The app lock closes over a game table in a call | the call page opened over the lock and the invitation to the table was withdrawn | `CallLooksTest.theLockOverATableChangesNothingAtIt` |
 | Work ends after the person already went back | a second page closed | `KeptThingsTest.workThatEndsLateClosesOnlyItsOwnPage` |
 | A reaction is taken back, a status is seen, a request is answered, a planned message is thrown away, a missed call is called back | the notification stayed; now it goes with its reason | `NotifyLevelsTest.aNotificationGoesWithItsReason` |
+| Somebody reacts to a message of this person | the note showed the whole own message to whoever looked at the phone; now it says only "Reacted ... to your message", in a group with the name | `NotifyLevelsTest.aReactionNeverShowsTheOwnMessage` |
+| Messages and reactions of one person | the reaction was a second note beside the messages; now both are one note, in the order in which they came | `NotifyLevelsTest.oneNoteForOnePerson` |
+| A reaction in that note is taken back or changed, the messages beside it are deleted, or the app was ended meanwhile | the line goes or changes; the reactions stand on by themselves; what stands there is not lost; what was read once does not come again | `NotifyLevelsTest.oneNoteForOnePerson` |
+| Several messages in a row | each one rang and came down by itself; now the first one rings, those of the next five seconds join its note, and after that the chat may ring again | `NotifyLevelsTest.messagesInARowRingOnce` |
 | A group, a contact, a list or a reminder half filled in when the lock closes | the words were gone | `KeptThingsTest.wordsOnEveryPageWaitThroughTheLock` |
 | The caller gives up while a message for them is being written | the words were gone; now they wait in the chat | `CallLooksTest.wordsForTheCallerWaitInTheChatWhenTheRingingEnds` |
 | A status video starts while music plays | both sounded at once | `KeptThingsTest.aStatusVideoTakesTheSoundAndGivesItBack` |

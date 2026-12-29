@@ -161,10 +161,9 @@ class NotifyLevelsTest {
             waitFor("the message, round $round") { shown(b.id) != null }; check("message", shown(b.id), level, hidden, words)
 
             // a reaction to one of mine
-            val mine = Message(guid = "mine-$round", chat = b.id, sender = "me", mine = true, at = e.now(), body = "Plan $round")
-            e.events.tryEmit(Event.Reacted(mine, b.id, "👍"))
-            waitFor("the reaction, round $round") { shown("r-${b.id}") != null }
-            check("reaction", shown("r-${b.id}"), level, hidden, "Plan $round")
+            feel("Plan $round")
+            waitFor("the reaction, round $round") { shown(b.id)?.text()?.contains("eact") == true }
+            check("message with a reaction", shown(b.id), level, hidden, words); assertFalse("never the own words", shown(b.id)!!.text().contains("Plan $round"))
 
             // a new status
             e.events.tryEmit(Event.Story(b.id))
@@ -188,6 +187,75 @@ class NotifyLevelsTest {
 
             rule.work { e.chats.read(b.id) }
         }
+    }
+
+    /** This person writes [words], and the other one touches [sign] under it. Gives back which message it is. */
+    private fun feel(words: String, sign: String = "👍"): String = rule.work { e.chats.send(b.id, words).also { g -> until("there") { b.e.dao.message(g) != null }; b.e.chats.react(b.e.dao.message(g)!!, sign) } }
+    /** All notes that stand there of the chat with the other one: tags. */
+    private fun beside() = android.activeNotifications.filter { it.id == Notifier.MESSAGE && it.tag?.endsWith(b.id) == true }.map { it.tag }
+    private fun lines() = shown(b.id)?.let { NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(it) }?.messages.orEmpty().map { it.text.toString() }
+
+    /** Whoever looked over a shoulder read in the note of a reaction what this person had written. It says that there is one, and to a message. */
+    @Test fun aReactionNeverShowsTheOwnMessage() {
+        rule.work { app.graph.code.set("2580") }
+        for (hidden in listOf(false, true)) for (level in listOf(Preview.ALL, Preview.NAME, Preview.NOTHING)) {
+            rule.work { e.save { it.copy(preview = level) }; e.chats.change(b.id) { it.copy(locked = hidden) } }
+            val words = "My own words $hidden $level"; feel(words)
+            waitFor("told") { shown("r-${b.id}") != null }; val n = shown("r-${b.id}")!!
+            check("reaction", n, level, hidden, words, carriesWords = false)
+            fun says(k: String) = n.extras.getCharSequence(k)?.toString().orEmpty()
+            assertEquals(if (hidden || level == Preview.NOTHING) "New reaction" to "" else "Host" to "Reacted 👍 to your message", says(Notification.EXTRA_TITLE) to says(Notification.EXTRA_TEXT))
+            assertEquals("the locked screen", "New reaction", n.publicVersion.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
+            rule.work { e.chats.read(b.id) }; waitFor("read, so gone") { beside().isEmpty() }
+        }
+        // In a group the title is the group, so the line says who it was.
+        rule.work { e.save { it.copy(preview = Preview.ALL) } }
+        val g = rule.work { e.chats.createGroup("Circle", listOf(b.id)).also { g -> until("there") { b.e.dao.chat(g) != null } } }
+        rule.work { val m = e.chats.send(g, "Words for the circle"); until("there") { b.e.dao.message(m) != null }; b.e.chats.react(b.e.dao.message(m)!!, "❤️") }
+        waitFor("told in the group") { shown("r-$g") != null }
+        assertTrue(shown("r-$g")!!.text(), shown("r-$g")!!.text().let { "Circle" in it && "Host reacted ❤️ to your message" in it && "Words for" !in it })
+    }
+
+    /** A reaction stood beside the messages of the same person, as a second note. Whatever comes from one person is one note, in its order. */
+    @Test fun oneNoteForOnePerson() {
+        rule.work { e.save { it.copy(preview = Preview.ALL) } }
+        fun writes(x: String) = rule.work { b.e.chats.send(app.phone.id, x).also { until("it arrives") { e.dao.latest(b.id, 20).any { m -> m.message.body == x } } } }
+        val said = "Reacted 👍 to your message"
+        val one = feel("Mine, the first"); waitFor("the first reaction") { shown("r-${b.id}") != null }
+        feel("Mine, the second"); waitFor("two in one note") { shown("r-${b.id}")?.text()?.contains("2 new reactions to your messages") == true }; assertEquals(listOf("r-${b.id}"), beside())
+        // words join them
+        val w = writes("Lunch at one?"); waitFor("the words, and what was there before them") { lines() == listOf(said, said, "Lunch at one?") }
+        waitFor("one note") { beside() == listOf(b.id) }; assertEquals("only messages are counted", 1, shown(b.id)!!.number)
+        // a reaction joins the words, without a sound of its own
+        val last = feel("Mine, the third"); waitFor("after them") { lines() == listOf(said, said, "Lunch at one?", said) }; assertEquals(listOf(b.id), beside())
+        assertTrue("the note does not ring for it", shown(b.id)!!.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
+        // taken back, and changed
+        rule.work { b.e.chats.react(b.e.dao.message(last)!!, null) }; waitFor("taken back") { lines() == listOf(said, said, "Lunch at one?") }
+        rule.work { b.e.chats.react(b.e.dao.message(one)!!, "❤️") }; waitFor("changed: one line, with its last sign") { lines().sorted() == listOf("Lunch at one?", said, "Reacted ❤️ to your message").sorted() }
+        rule.work { b.e.chats.react(b.e.dao.message(one)!!, null) }; waitFor("the other one stays") { lines() == listOf(said, "Lunch at one?") }
+        // the app was ended meanwhile: what stands there says it itself
+        rule.work { delay(2_100) }; for (k in listOf("began", "given", "rang")) (Notifier::class.java.getDeclaredField(k).apply { isAccessible = true }.get(app.graph.notifier) as MutableMap<*, *>).clear()
+        val more = writes("By the lake"); waitFor("still in it") { lines() == listOf(said, "Lunch at one?", "By the lake") }
+        // the words are gone, not read: the reaction stands on, by itself
+        rule.work { e.chats.delete(listOf(w, more).map { e.dao.message(it)!! }, false) }
+        waitFor("the reaction alone") { beside() == listOf("r-${b.id}") }; assertTrue(shown("r-${b.id}")!!.text().contains(said))
+        rule.work { e.chats.read(b.id) }; waitFor("read") { beside().isEmpty() }
+        // what was read once does not come again with the next message
+        writes("Later"); waitFor("only the new one") { lines() == listOf("Later") }
+    }
+
+    /** Three messages in a row rang and came down three times. The first one rings, the next ones join it; after a moment the chat may ring again. */
+    @Test fun messagesInARowRingOnce() {
+        fun writes(x: String) { rule.work { b.e.chats.send(app.phone.id, x) }; waitFor(x) { lines().lastOrNull() == x } }
+        fun joins() = shown(b.id)!!.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0
+        fun mute() = shown(b.id)!!.groupAlertBehavior == Notification.GROUP_ALERT_SUMMARY
+        rule.work { e.save { it.copy(preview = Preview.ALL) } }
+        writes("Are you there"); assertFalse("the first one rings", joins() || mute())
+        rule.work { b.e.chats.send(app.phone.id, "I have the tickets"); b.e.chats.send(app.phone.id, "Call me back") }; waitFor("all three") { lines().size == 3 }
+        assertTrue("they join it", joins()); assertFalse("and do not send away what hangs down", mute())
+        assertEquals(listOf("Are you there", "I have the tickets", "Call me back"), lines()); assertEquals(listOf(b.id), beside()); assertEquals(3, shown(b.id)!!.number)
+        rule.work { delay(Notifier.ROW + 200) }; writes("Hello?"); assertFalse("after a moment it rings again", joins() || mute())
+        rule.work { e.chats.read(b.id) }; waitFor("read") { beside().isEmpty() }; writes("One more"); assertFalse("a new note rings at once", joins() || mute())
     }
 
     /** The list of what is new was drawn up a moment before the status came, and is looked at a moment after its notification was shown. */
