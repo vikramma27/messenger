@@ -139,7 +139,7 @@ class LinkedEdgesTest {
         val (a, b, n) = three()
         n.offline()
         a.e.chats.change(b.id) { it.copy(locked = true, pinned = 5) } // hidden here, while the tablet is off
-        Thread.sleep(20)
+        n.after(a)
         n.e.chats.change(b.id) { it.copy(mutedUntil = Long.MAX_VALUE) } // and muted there, later
         n.back()
         fun Chat?.all() = this?.let { "hidden=$locked pinned=$pinned muted=${mutedUntil > 0}" }
@@ -152,7 +152,7 @@ class LinkedEdgesTest {
         val (a, b, n) = three()
         n.offline()
         a.e.chats.change(b.id) { it.copy(archived = true) }
-        Thread.sleep(20)
+        n.after(a)
         n.e.chats.change(b.id) { it.copy(archived = true) }; Thread.sleep(20); n.e.chats.change(b.id) { it.copy(archived = false, pinned = 9) }
         n.back()
         until("not archived, pinned, on both") { listOf(a, n).all { p -> p.e.dao.chat(b.id)!!.let { !it.archived && it.pinned == 9L } } }
@@ -187,13 +187,17 @@ class LinkedEdgesTest {
     }
     private suspend fun Phone.take(l: ChatLook) = e.tx { with(e.mirror) { take(SyncLooks(chats = listOf(l))) } }
 
+    /** What this one does next is later than all that [other] did, by the clocks of both: each has its time from the answers of the service, and on a busy computer they differ by more than a few ms. */
+    private fun Phone.after(other: Phone) { val t = other.e.now(); while (e.now() <= t) Thread.sleep(5) }
+
     @Test fun aStarTakenAwayLaterStaysAwayWhateverComesFirst() = runBlocking {
         val (a, b, n) = three()
         val g = b.e.chats.send(a.id, "keep this")
         until("on both") { a.e.dao.message(g) != null && n.e.dao.message(g) != null }
         n.offline()
+        n.e.setServerTime(n.e.now() - 150) // its clock is a little behind, as after a slow answer of the service
         a.e.chats.star(listOf(a.e.dao.message(g)!!), true) // waits for the tablet
-        Thread.sleep(20)
+        n.after(a)
         n.e.chats.star(listOf(n.e.dao.message(g)!!), true); Thread.sleep(5)
         n.e.chats.star(listOf(n.e.dao.message(g)!!), false) // later, and without the internet
         n.back()
