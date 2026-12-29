@@ -463,7 +463,7 @@ def reacts(text, emoji):
     sh(f'input swipe {x} {y} {x} {y} 900'); emu.see('More reactions', 10); tap(emoji); time.sleep(1); phone(2)
 def msgrow():
     """Three messages in a row and a reaction, all from one person: one note, and nothing in it of what this person has written."""
-    mine = 'The lake opens at nine'; empty(); e2e.say(A, 'Local User', mine); sh('input keyevent 3'); slow()
+    mine = 'The lake opens at nine'; empty(); e2e.say(A, 'Local User', mine); sh('input keyevent 3'); slow(); awake()
     for k, text in enumerate(('Are you there', 'I have the tickets', 'Call me back')): writes(text); time.sleep(.5); shot(f'msg-row-down-{k + 1}')
     reacts(mine, '\U0001f44d'); until('the reaction is told', lambda: 'eacted' in notes(), 60); shot('msg-row-reacted'); up(); panel(); time.sleep(1.5); shot('msg-row-panel'); x = ours(); print('   there stands:', x, flush=True); secret = mine in notes()
     large('Local User', 'Reply'); shot('msg-row-large'); empty(); until('read, so gone', lambda: not ours(), 20)
