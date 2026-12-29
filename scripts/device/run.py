@@ -38,6 +38,9 @@ def step(name, f):
             try: AGAIN[name](); print('   ok', round(time.time() - t), 's', flush=True); return
             except BaseException: print('   not right after that either', flush=True)
         bad.append(name); traceback.print_exc(limit=3); shot('FAIL-' + name.replace(':', '-')); print('   there is:', words()[:40], flush=True)
+        # At once: a later step empties Android's record, and then nobody knows any more why an app has stopped.
+        fell = adb('logcat', '-d', '-b', 'crash', ok=False).strip()
+        if fell: print('   Android 8.0 ended', *androids()[::-1], 'of them by itself (own, all)\n' + '\n'.join(l[:240] for l in fell.splitlines()[:140]), flush=True)
 for n in ('joinA', 'joinB'): step('e2e:' + n, getattr(e2e, n))
 for part in os.environ.get('STEPS', '').split():
     m, _, l = part.partition(':')
