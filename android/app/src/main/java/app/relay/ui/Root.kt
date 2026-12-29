@@ -107,7 +107,7 @@ fun Root(host: MainActivity, state: Graph.State) {
                 val s by e.settings.collectAsStateWithLifecycle()
                 val locked by host.graph.lock.shown.collectAsStateWithLifecycle()
                 val door by host.door.collectAsStateWithLifecycle()
-                val acts = remember { Acts(host.graph, host.graph.scope) }
+                val acts = remember { Acts(host.graph, host.graph.scope).also { host.acts = it } }
                 val looks by remember(e) { e.dao.looksFlow().map(Looks::of) }.collectAsStateWithLifecycle(Looks())
                 val out by e.signedOut.collectAsStateWithLifecycle(); val reading by host.graph.reading.collectAsStateWithLifecycle()
                 CompositionLocalProvider(LocalLooks provides looks, LocalHost provides host, LocalActs provides acts, LocalSaid provides acts, LocalPictures provides { e.media.open(it) }, LocalHaptics provides s.haptics) {
