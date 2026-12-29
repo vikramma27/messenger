@@ -249,6 +249,37 @@ def _locks():
     album.section('Privacy'); album.press('Lock the app'); tap('A code of your own'); see('Choose a code')
     new.digits(new.CODE); see('The same code again'); new.digits(new.CODE); time.sleep(2); e2e.down('Lock after'); tap('Lock after'); tap('At once', exact=True); time.sleep(1)
 
+def _ticks(pkg):
+    """Hundredths of a second the thread that draws the pages has worked, and the whole app."""
+    pid = e2e.pid(pkg).split()[0]
+    def busy(path): f = sh(f'cat {path}', ok=False).rsplit(')', 1)[1].split(); return int(f[11]) + int(f[12])
+    return busy(f'/proc/{pid}/task/{pid}/stat'), busy(f'/proc/{pid}/stat')
+
+LETTERS = [29 + ord(c) - 97 if c != ' ' else 62 for c in 'we meet at the station and walk to the garden from there and then we eat ']
+
+def _write(n, gap=0.0):
+    """[n] letters one after the other, each a touch of its own, as from a hand that types quickly."""
+    for i in range(0, n, 12): sh('; '.join(f'input keyevent {LETTERS[(i + k) % len(LETTERS)]}' + (f'; sleep {gap}' if gap else '') for k in range(min(12, n - i))), t=120)
+
+def typed():
+    """What one letter costs in the field of a chat, in the app people get: work of the thread that draws the pages, and of the whole app. Quick typing, and with rests, when the draft is kept."""
+    sh('settings put global heads_up_notifications_enabled 0'); out = {}
+    for pkg, who in ((A, 'Contact'), (B, 'Local User')):
+        if pkg == B: print('  ', sh(f'am broadcast -n {B}/app.relay.Fill --ei n 60 --ei days 1', t=60).splitlines()[-1], flush=True)
+        e2e.home(pkg); tap(who, exact=True); time.sleep(3); tap('Message', exact=True); time.sleep(2); _write(60); time.sleep(5) # everything is warm then
+        for name, n, gap in (('quickly', 120, 0), ('with rests', 24, 0.9)):
+            sh(f'dumpsys gfxinfo {pkg} reset', ok=False); m0, a0 = _ticks(pkg); t = time.time(); _write(n, gap); took = time.time() - t; m1, a1 = _ticks(pkg); g = sh(f'dumpsys gfxinfo {pkg}', ok=False)
+            def part(k): x = re.search(k + r': (\d+)', g); return int(x.group(1)) if x else -1
+            out[f'{"app" if pkg == A else "second app"}, {name}'] = dict(main=round((m1 - m0) * 10 / n, 1), all=round((a1 - a0) * 10 / n, 1), pictures=part('Total frames rendered'), late=part('Janky frames'), half=part('50th percentile'), most=part('95th percentile'), gap=round(took * 1000 / n))
+            time.sleep(4)
+        shot('typed-' + ('a' if pkg == A else 'b'))
+        if pkg == B:
+            sh(f'am profile start --sampling 500 {B} /data/local/tmp/typed.trace'); time.sleep(1); _write(120); sh(f'am profile stop {B}'); time.sleep(4); emu.adb('pull', '/data/local/tmp/typed.trace', OUT + 'typed.trace', ok=False)
+        # The field is left as it was found.
+        sh('input keyevent 123; ' + '; '.join(['input keyevent ' + ' '.join(['67'] * 60)] * 5), t=120, ok=False); e2e.hide(); back(); time.sleep(1)
+    for k, v in out.items(): print(f'   typed, {k}: {v["main"]} ms of the drawing thread for each letter, {v["all"]} ms of the whole app; {v["pictures"]} pictures, {v["late"]} late, half within {v["half"]} ms, 95 of 100 within {v["most"]} ms; a letter every {v["gap"]} ms', flush=True)
+    json.dump(out, open(OUT + 'typed.json', 'w')); import weigh_trace; weigh_trace.tell(OUT + 'typed.trace')
+
 def leaves():
     """"Lock after: At once" counts from the press on Home: whoever is back before Android has put the page away is asked for the code as well. What the app itself opens over
     its page is no leaving: its list for sharing, a question of Android, the page of its own call."""
