@@ -181,8 +181,8 @@ fun JournalPage(chat: String, list: String, item: String) {
                 Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(10.dp)) {
                     if (item.isEmpty()) Button("Add to a thing", Modifier.weight(1f), icon = R.drawable.ic_add, enabled = items?.any { !it.gone } == true) { asks = true }
                     else {
-                        Button("Photos, videos", Modifier.weight(1f), icon = R.drawable.ic_photo_library, enabled = x != null) { gallery.open() }
-                        Button("Words", Modifier.weight(1f), Btn.TONAL, icon = R.drawable.ic_edit, enabled = x != null) { writes = true }
+                        Button("Photos, videos", Modifier.weight(1f), icon = R.drawable.ic_photo_library, enabled = x != null, tight = true) { gallery.open() }
+                        Button("Words", Modifier.weight(1f), Btn.TONAL, icon = R.drawable.ic_edit, enabled = x != null, tight = true) { writes = true }
                     }
                 }
             }

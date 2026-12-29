@@ -155,11 +155,11 @@ fun Say(text: String, style: TextStyle = Type.body, modifier: Modifier = Modifie
 
 /** Words with addresses in them: each address is a link of its own, and a touch opens it. Everything beside it is touched as before. */
 @Composable
-internal fun SayLinked(text: String, style: TextStyle = Type.body, modifier: Modifier = Modifier, color: Color = Color.Unspecified, lines: Int = Int.MAX_VALUE) {
+internal fun SayLinked(text: String, style: TextStyle = Type.body, modifier: Modifier = Modifier, color: Color = Color.Unspecified, lines: Int = Int.MAX_VALUE, /** Of the addresses; unspecified: as the words, only underlined. */ mark: Color = Ui.dye.solid) {
     val web = remember(text) { webIn(text) }
     if (web.isEmpty()) return Say(text, style, modifier, color, lines)
-    val strong = Ui.dye.solid; val under = remember(style) { TextDecoration.combine(listOfNotNull(TextDecoration.Underline, style.textDecoration)) }
-    val shown = remember(text, strong, under) { buildAnnotatedString { append(text); web.forEach { (at, url) -> addLink(LinkAnnotation.Url(url, TextLinkStyles(SpanStyle(strong, textDecoration = under))), at.first, at.last + 1) } } }
+    val under = remember(style) { TextDecoration.combine(listOfNotNull(TextDecoration.Underline, style.textDecoration)) }
+    val shown = remember(text, mark, under) { buildAnnotatedString { append(text); web.forEach { (at, url) -> addLink(LinkAnnotation.Url(url, TextLinkStyles(SpanStyle(mark, textDecoration = under))), at.first, at.last + 1) } } }
     val here = LocalDensity.current; val letters = LocalLetters.current ?: here.fontScale
     Text(shown, modifier, color = color, style = style.forText(text).let { if (kotlin.math.abs(letters / here.fontScale - 1f) < 0.01f) it else it.larger(it.fontSize.grown(here, letters)) }, maxLines = lines, overflow = TextOverflow.Ellipsis)
 }

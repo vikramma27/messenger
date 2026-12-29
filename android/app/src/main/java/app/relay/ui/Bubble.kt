@@ -906,7 +906,7 @@ private fun ListPiece(x: MessageItem, t: Thread) {
     val quiet = if (x.message.mine) Ui.c.bubbleOutMeta else Ui.c.text2
     Column(Modifier.asCard().clickable(onClickLabel = "Open the list") { nav.go(Page.OneList(id, x.message.chat)) }.padding(12.dp), Arrangement.spacedBy(4.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { Glyph(kindIcon(list?.kind ?: 0), size = 20.dp); Say(list?.title ?: x.message.body, Type.titleSmall, Modifier.weight(1f)) }
-        items.filter { !it.done }.take(4).forEach { SayLinked("•  ${it.text}", Type.bodySmall, lines = 1) }
+        items.filter { !it.done }.take(4).forEach { SayLinked("•  ${it.text}", Type.bodySmall, lines = 1, mark = Color.Unspecified) }
         Timed({ Meta(x, t) }) { Say(if (list?.gone == true) "Removed" else if (items.isEmpty()) "Empty. Tap to add" else "${items.count { it.done }} of ${items.size} done", Type.caption, color = quiet) }
     }
 }

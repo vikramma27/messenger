@@ -8,7 +8,6 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onLast
-import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performFirstLinkClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.click
@@ -90,7 +89,7 @@ class JournalTest {
             go(Page.OneList(l, other.id)); rule.see("Make this"); shadowOf(rule.activity).clearNextStartedActivities()
             rule.onAllNodes(hasText("Make this", substring = true), useUnmergedTree = true).onLast().performFirstLinkClick()
             assertEquals(Uri.parse(url), opened()); assertFalse("kind $kind: the address ticked it", items(l).single().done)
-            rule.onAllNodes(isToggleable() and hasText("Make this", substring = true)).onLast().performClick(); rule.holds("kind $kind: the rest of the row ticks") { items(l).single().done }
+            rule.onAllNodes(isToggleable() and hasText("Make this", substring = true)).onLast().performTouchInput { click(androidx.compose.ui.geometry.Offset(12f, height / 2f)) }; rule.holds("kind $kind: the rest of the row ticks") { items(l).single().done }
             assertEquals("and opens nothing", null, opened())
         }
     }
