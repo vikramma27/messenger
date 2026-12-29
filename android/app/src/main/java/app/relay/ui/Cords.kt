@@ -94,11 +94,11 @@ internal fun DrawScope.cords(a: Float, b: Float, y: Float, high: Float, turns: F
     }
 }
 
-/** ms since it came, for as long as it is seen; -1 where nothing shall move. */
+/** ms since it came, for as long as it is seen; -1 where nothing shall move. A call can last an hour: every second picture is enough for it. */
 @Composable
 private fun running(): () -> Float {
     val still = Ui.still; var now by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(still) { if (!still) { val from = withFrameMillis { it }; while (true) withFrameMillis { now = it - from } } }
+    LaunchedEffect(still) { if (!still) { val from = withFrameMillis { it }; while (true) withFrameMillis { if (it - from - now >= 30) now = it - from } } }
     return { if (still) -1f else now.toFloat() }
 }
 

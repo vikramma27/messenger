@@ -425,6 +425,25 @@ def msgchats(): calling('msgchats')
 def msgphoto(): calling('msgphoto')
 def msghidden(): calling('msghidden')
 def msgrow(): calling('msgrow')
+def elsewhere():
+    """Phone 2 lets it be known when its person is in another call, and takes an ordinary one: phone 1 sees it in the list, in the chat and before calling, and it goes when the call is over.
+    First with the app of phone 2 in front, then left for so long that its line is closed: there the phone is asked when somebody opens the chat."""
+    WORDS = 'On another call'
+    ringing = lambda: 'mCallState=1' in sh('dumpsys telephony.registry'); there = lambda: find(WORDS) or None; gone = lambda: True if not find(WORDS) else None
+    on(2); e2e.section(A, 'Privacy'); see('What others see'); tap(WORDS, exact=True); time.sleep(1.5); shot('elsewhere-1-setting'); e2e.home(A)
+    def takes(what):
+        on(2); emu.adb('emu', 'gsm', 'call', '5550100'); until(f'{what}: the phone rings', lambda: ringing() or None, 25); time.sleep(2); sh('input keyevent 5'); until(f'{what}: it is taken', lambda: not ringing() or None, 15)
+    def ends(): on(2); emu.adb('emu', 'gsm', 'cancel', '5550100', ok=False)
+    try:
+        on(1); e2e.home(A); takes('in front'); on(1); t = time.time(); until('the list says it', there, 30); print(f'  seen in the list after {time.time() - t:.0f} s', flush=True); shot('elsewhere-2-list')
+        tap('Contact', exact=True); time.sleep(2); see(WORDS); time.sleep(2); pair('elsewhere-3-chat'); tap('Voice call', exact=True); see('They are on another call'); shot('elsewhere-4-before'); tap('Not now', exact=True)
+    finally: ends()
+    on(1); t = time.time(); until('it goes when the call is over', gone, 40); print(f'  gone after {time.time() - t:.0f} s', flush=True); time.sleep(1); shot('elsewhere-5-over'); e2e.home(A)
+    on(2); sh('input keyevent 3'); time.sleep(60)
+    try:
+        takes('left'); time.sleep(5); on(1); tap('Contact', exact=True); t = time.time(); until('a phone whose app was left says it as well', there, 60); print(f'  the app was left: seen after {time.time() - t:.0f} s', flush=True); time.sleep(2); shot('elsewhere-6-asked')
+    finally: ends()
+    on(1); t = time.time(); until('and it goes again', gone, 130); print(f'  the app was left: gone after {time.time() - t:.0f} s', flush=True)
 def journal():
     """A bucket list of two: an address in it opens the browser and ticks nothing, the rest of the row ticks; a photo and words come into its journal, on both phones, and stay when the app starts anew."""
     import album, photos
