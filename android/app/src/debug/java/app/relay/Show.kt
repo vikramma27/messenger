@@ -89,7 +89,7 @@ class Show : BroadcastReceiver() {
                 "a photo" to talk("Host", 4, face, Triple(null, "Look at this", 4), Triple(null, "Photo", 4), photo = true),
                 "a group" to talk("Circle", 2, group, Triple("Host", "Who brings the map?", 4), Triple("Guest", "I do", 7), Triple("Host", "And who knows the way? The path is new since the winter", 4), Triple("Player", "நாளைக்கு எத்தனை மணிக்கு?", 1), Triple("Guest", "At nine 👍", 7)),
                 "nothing said" to notes.base(messages, app.getString(R.string.app_name), "3 new messages").build(),
-                "reaction" to notes.base(Notifier.QUIET, "Host", Notifier.reacted("👍"), sign = R.drawable.ic_mood).of(4, face).build(),
+                "reaction" to notes.base(Notifier.QUIET, "Host", Notifier.reacted("👍"), sign = R.drawable.ic_mood).of(4, face).brief(Notifier.reacted("👍", whole = false)).build(),
                 "missed" to notes.missed("Missed call", "Host").of(4, face).addAction(R.drawable.ic_call, "Call back", go()).build(),
                 "missed, with a picture" to notes.missed("Missed video call", "Host").of(4, face).addAction(R.drawable.ic_videocam, "Call back", go()).build(),
                 "missed, no name" to notes.missed("Missed call", "").build(),

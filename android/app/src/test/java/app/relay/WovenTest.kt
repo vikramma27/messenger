@@ -293,6 +293,21 @@ class WovenTest {
     @Config(sdk = [30, 31, 36], qualifiers = "w412dp-h892dp-xhdpi") @Test fun whatTheAppSaysIsNeverCut() = whole(380)
     @Config(sdk = [30, 31, 36], qualifiers = "w320dp-h568dp-xhdpi") @Test fun whatTheAppSaysIsNeverCutOnASmallPhone() = whole(288)
 
+    /** A reaction is said in full wherever that fits, and never cut in the middle; a long name takes no second line in its place. */
+    private fun felt(width: Int) {
+        for (name in listOf("Host", "Everybody who wants to walk around the lake on Sunday")) {
+            val n = notes.base(Notifier.QUIET, name, Notifier.reacted("👍")).brief(Notifier.reacted("👍", whole = false)).build()
+            assertTrue("$name: ${n.contentView.open(bench).said()}", (if (width > 340) "Reacted 👍 to your message" else "Reacted 👍") in n.contentView.open(bench).said())
+            assertTrue("the large one says it in full", "Reacted 👍 to your message" in n.bigContentView.open(bench).said())
+        }
+        // Among messages the last line is the reaction.
+        val n = notes.base(Notifier.channel(Notifier.MESSAGES, e.settings.value), "Host", "").talk(2).line(null, "Lunch at one?", 4).line(null, Notifier.reacted("👍"), 4, Notifier.reacted("👍", whole = false)).build()
+        assertTrue("${n.contentView.open(bench).said()}", n.contentView.open(bench).said().any { it == "Reacted 👍" || width > 340 && it == "Reacted 👍 to your message" })
+    }
+    @Config(sdk = [31, 36], qualifiers = "w412dp-h892dp-xhdpi") @Test fun aReactionIsSaidInFull() = felt(412)
+    @Config(sdk = [31, 36], qualifiers = "w360dp-h740dp-xhdpi") @Test fun aReactionIsSaidInFullOnAUsualPhone() = felt(360)
+    @Config(sdk = [31, 36], qualifiers = "w320dp-h568dp-xhdpi") @Test fun aReactionIsShortOnASmallPhone() = felt(320)
+
     /** The small note says when it came, behind the name: the name ends in dots, the time never, and neither lies over the other, the number or the edge. */
     private fun timed(wide: Int) {
         val r = bench.resources; val density = r.displayMetrics.density; val bad = mutableListOf<String>()

@@ -369,7 +369,7 @@ class Notifier(private val graph: Graph) {
         val felt = since(id)?.takeIf { e.settings.value.reactionsNotify }?.let { from -> e.chats.unseen(id).first().filter { it.at >= from } }.orEmpty()
         return e.tx {
             val chat = chat(id) ?: return@tx null
-            val list = unread(id).takeLast(8).map { x -> Triple(x, contact(x.sender), files(x.guid).firstOrNull()) }
+            val list = unread(id).filter { it.away == 0L }.takeLast(8).map { x -> Triple(x, contact(x.sender), files(x.guid).firstOrNull()) }
             val who = contact(sender ?: list.lastOrNull()?.first?.sender ?: felt.lastOrNull()?.who ?: id) ?: return@tx null
             Talk(chat, who, list, felt.map { Echo(contact(it.who), it.emoji, it.at) })
         }
@@ -418,6 +418,7 @@ class Notifier(private val graph: Graph) {
             val x = t.echoes.last(); val looks = Looks.of(e.dao.looksFlow().first())
             base(QUIET, if (group) t.chat.title else t.who.shown, if (n == 1) reacted(x.emoji, if (group) x.who?.shown ?: "Contact" else null) else "$said to your messages", t.chat.id, shown = "New reaction", sign = R.drawable.ic_mood, at = at)
                 .like(e, t.chat.id, if (group) t.chat.avatar else t.who.avatar, group)
+                .brief(if (n > 1) said else reacted(x.emoji, if (group) x.who?.shown ?: "Contact" else null, false))
                 .apply { if (n > 1) t.echoes.takeLast(5).forEach { line(if (group) it.who?.shown ?: "Contact" else null, reacted(it.emoji), looks.dye(it.who?.id.orEmpty())) } }
         }
         b.extras.putLong(SINCE, began[t.chat.id] ?: t.echoes.first().at)
@@ -565,7 +566,7 @@ class Notifier(private val graph: Graph) {
         val style = NotificationCompat.MessagingStyle(me).setConversationTitle(title.takeIf { group }).setGroupConversation(group)
         suspend fun person(c: Contact?, id: String) = Person.Builder().setName(c?.shown ?: "Contact").setKey(id).setIcon(face(e, c?.avatar, id)).build()
         val after = echoes.toMutableList()
-        suspend fun echo(x: Echo) { val id = x.who?.id.orEmpty(); style.addMessage(NotificationCompat.MessagingStyle.Message(reacted(x.emoji), x.at, person(x.who, id))); b.line(if (group) x.who?.shown ?: "Contact" else null, reacted(x.emoji), looks.dye(id)) }
+        suspend fun echo(x: Echo) { val id = x.who?.id.orEmpty(); style.addMessage(NotificationCompat.MessagingStyle.Message(reacted(x.emoji), x.at, person(x.who, id))); b.line(if (group) x.who?.shown ?: "Contact" else null, reacted(x.emoji), looks.dye(id), reacted(x.emoji, whole = false)) }
         for ((m, c, file) in list) {
             while (after.isNotEmpty() && after.first().at < m.at) echo(after.removeAt(0))
             val p = person(c, m.sender)
@@ -838,7 +839,7 @@ class Notifier(private val graph: Graph) {
         private const val SHARED = 4
 
         /** What a note says of a reaction: never the own words it belongs to. [who] where the title does not say it, as in a group. */
-        fun reacted(emoji: String, who: String? = null) = if (who == null) "Reacted $emoji to your message" else "$who reacted $emoji to your message"
+        fun reacted(emoji: String, who: String? = null, whole: Boolean = true) = (if (who == null) "Reacted $emoji" else "$who reacted $emoji") + if (whole) " to your message" else ""
         /** So long after it has rung a note takes further messages in without ringing again: as long as it hangs down over the screen. */
         internal const val ROW = 5_000L
         /** Madder, the dye of the app itself. */

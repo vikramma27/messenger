@@ -59,7 +59,7 @@ private fun alone(channel: String) = "alone/$channel"
  * a message its place among the conversations, and any other leaves the buttons out: there only the small content of a message is the app's.
  */
 class Woven(private val app: Context, private val channel: String) : NotificationCompat.Builder(app, channel) {
-    private class Line(val who: CharSequence?, val words: CharSequence, val dye: Int)
+    private class Line(val who: CharSequence?, val words: CharSequence, val dye: Int, val brief: CharSequence? = null)
 
     private var title: CharSequence = ""
     private var words: CharSequence? = null
@@ -79,6 +79,7 @@ class Woven(private val app: Context, private val channel: String) : Notificatio
     private var talk = false
     private var fixed = false
     private var long: CharSequence? = null
+    private var brief: CharSequence? = null
     private var call: List<Press>? = null
     private var since: Long? = null
 
@@ -118,12 +119,15 @@ class Woven(private val app: Context, private val channel: String) : Notificatio
      */
     fun own(short: CharSequence, whole: CharSequence? = null): Woven { fixed = true; long = whole; if (whole != null) extras.putCharSequence(NotificationCompat.EXTRA_BIG_TEXT, whole); return setContentText(short) }
 
+    /** The words of the app are said with these fewer ones where the note is folded and too narrow for all. The title keeps to one line: without the words it says nothing. */
+    fun brief(words: CharSequence): Woven { fixed = true; brief = words; return this }
+
     /** Messages of a chat: they hang on a thread, and Android keeps its buttons (see above). [n]: how many are unread. */
     fun talk(n: Int): Woven { talk = true; count = n; return this }
 
     /** The time that the small content says, where it is not the one at which the note is made: a note that is made anew says nothing newer. */
     fun came(at: Long): Woven { this.at = at; return this }
-    fun line(who: CharSequence?, words: CharSequence, dye: Int): Woven { lines += Line(who, words, dye); return this }
+    fun line(who: CharSequence?, words: CharSequence, dye: Int, brief: CharSequence? = null): Woven { lines += Line(who, words, dye, brief); return this }
     fun picture(b: Bitmap?): Woven { picture = b; return this }
 
     /** A call with its own buttons; [since]: the time by the phone's running clock at which it was answered, if its clock runs. */
@@ -167,14 +171,17 @@ class Woven(private val app: Context, private val channel: String) : Notificatio
         // How far the letters may grow: two lines have to fit into what Android leaves, 48 dp, and 40 dp with a bar or buttons under them. The large content grows as it likes.
         val grow = if (size == Size.LARGE) Drawn.MOST else if (bar || pressed) 1.1f else 1.3f
         val last = lines.lastOrNull()
-        val say = when { size == Size.LARGE && long != null -> long; last == null || !talk && size != Size.LARGE -> words; size == Size.LARGE -> if (talk && count > 1) "$count new messages" else null; else -> last.said() }
+        val full = when { size == Size.LARGE && long != null -> long; last == null || !talk && size != Size.LARGE -> words; size == Size.LARGE -> if (talk && count > 1) "$count new messages" else null; else -> last.said() }
         val counted = count > 1 && size != Size.LARGE
+        val fewer = if (size == Size.LARGE) null else if (talk) last?.brief?.let { Line(last.who, it, 0).said() } else brief
         // What the app itself says is never cut ("... was not sent"): it takes a second line, in the small content instead of the words. A name may end in dots.
         // From Android 12 on Android says the time around a large content and one that comes down, and up to Android 11 the paper says it.
         val time = if (Build.VERSION.SDK_INT >= 31 && size == Size.SMALL && timed && !bar && channel != Notifier.ONGOING) moment() else null
         show(R.id.woven_at, false)
         val on = if (Build.VERSION.SDK_INT < 31) 116 else if (size == Size.LARGE) 152 else 192
-        val two = head(this, counted, on, if (size == Size.LARGE || !talk && (presses.isEmpty() || bar || fixed && size == Size.SMALL)) 2 else 1, grow, time)
+        val least = if (talk) Drawn.fitted(app, "", 14f, grow, 0) else 0.82f * 14f * app.resources.displayMetrics.density // as small as the words may become to be whole
+        val say = if (fewer != null && full != null && Drawn.wide(full, least) > room(on, counted) * app.resources.displayMetrics.density) fewer else full
+        val two = head(this, counted, on, if (brief != null && size != Size.LARGE) 1 else if (size == Size.LARGE || !talk && (presses.isEmpty() || bar || fixed && size == Size.SMALL)) 2 else 1, grow, time)
         show(R.id.woven_words, !say.isNullOrEmpty() && !(two && (size == Size.SMALL || size == Size.DOWN && pressed)))
         setTextViewText(R.id.woven_words, say ?: "")
         if (size != Size.LARGE) {

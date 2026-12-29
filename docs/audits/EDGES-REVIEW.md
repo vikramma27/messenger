@@ -25,6 +25,8 @@ Two fresh readers went through the pages and the engine on 25 December 2026. Eac
 | Messages and reactions of one person | the reaction was a second note beside the messages; now both are one note, in the order in which they came | `NotifyLevelsTest.oneNoteForOnePerson` |
 | A reaction in that note is taken back or changed, the messages beside it are deleted, or the app was ended meanwhile | the line goes or changes; the reactions stand on by themselves; what stands there is not lost; what was read once does not come again | `NotifyLevelsTest.oneNoteForOnePerson` |
 | Several messages in a row | each one rang and came down by itself; now the first one rings, those of the next five seconds join its note, and after that the chat may ring again | `NotifyLevelsTest.messagesInARowRingOnce` |
+| A reaction on a very narrow phone, or from somebody with a long name | the sentence was cut in the middle, or the name took its place; now it says "Reacted ..." where all of it does not fit | `WovenTest.aReactionIsShortOnASmallPhone` |
+| Messages are deleted for oneself while their note stands | they stayed in it for as long as the deletion could be taken back; now they leave at once | `NotifyLevelsTest.oneNoteForOnePerson` |
 | A group, a contact, a list or a reminder half filled in when the lock closes | the words were gone | `KeptThingsTest.wordsOnEveryPageWaitThroughTheLock` |
 | The caller gives up while a message for them is being written | the words were gone; now they wait in the chat | `CallLooksTest.wordsForTheCallerWaitInTheChatWhenTheRingingEnds` |
 | A status video starts while music plays | both sounded at once | `KeptThingsTest.aStatusVideoTakesTheSoundAndGivesItBack` |
