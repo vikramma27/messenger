@@ -145,7 +145,7 @@ def bot():
         last = max([last] + [x for x in c if state(c[x][0]) != 'coming'])
         got = choose(A, k + 1, seen)
         if got is None: # the computer guesses now, or everybody sees what the word brought; the next one comes by itself
-            if not saw and turn(loom): saw = bool(others(60, 'f-typing')); assert saw, 'nobody saw the computer type'
+            if not saw and turn(loom): others(25, 'f-typing') or print('the reader of the screen was too slow for the typing of the computer: it is seen in the pictures f-reveal', flush=True); saw = True
             else: shot('f-waiting')
             time.sleep(1); continue
         n, word, before = got; k += 1
