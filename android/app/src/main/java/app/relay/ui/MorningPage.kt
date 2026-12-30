@@ -240,7 +240,7 @@ internal fun Modifier.dawn(rise: Float, still: Boolean, card: Boolean = false): 
 
 private fun DrawScope.morning(u: Float, t: Float, card: Boolean, night: Color, rose: Color, gold: Color, glow: Color, sky: Color, land: Color) {
     val w = size.width; val h = size.height; val edge = h * if (card) 0.84f else 0.62f
-    val words = if (card) 0f else 236.dp.toPx() // so far down reach the time, two lines of the title and the words: nothing small flies among them
+    val words = if (card) 0f else 252.dp.toPx() // so far down reach the time, two lines of the title and the words: nothing small flies among them
     val top = lerp(lerp(Night.bg, night, 0.5f), sky, (u * 1.1f - 0.35f).coerceIn(0f, 1f)); val low = lerp(lerp(night, rose, (u * 2.2f).coerceIn(0f, 1f)), glow, (u * 1.5f - 0.5f).coerceIn(0f, 1f))
     drawRect(Brush.verticalGradient(listOf(top, lerp(top, low, 0.45f), low), 0f, edge))
     val sun = Offset(w / 2, edge + h * 0.10f - (h * 0.30f) * u); val r = w * 0.17f

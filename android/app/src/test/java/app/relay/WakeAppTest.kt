@@ -67,7 +67,7 @@ class WakeAppTest {
         rule.work { e.wanted.value = true; e.account.join(relay.door(), "local_user", "Local User"); e.save { it.copy(introDone = true) } }
         b = rule.work { relay.join("Host", "host") }; rule.work { befriend(app.phone, b) }; rule.see("Chats")
     }
-    @After fun tearDown() { Morning.clock = System::currentTimeMillis; Morning.loud = ::Bells; Morning.now.value = null; runCatching { b.close() }; app.phone.close(); relay.close() }
+    @After fun tearDown() { Morning.clock = System::currentTimeMillis; Morning.loud = ::Bells; Morning.now.value = null; Morning.seen = false; runCatching { b.close() }; app.phone.close(); relay.close() }
 
     private fun waitFor(what: String, ok: () -> Boolean) = try { rule.waitUntil(20_000) { rule.waitForIdle(); shadowOf(android.os.Looper.getMainLooper()).idle(); ok() } } catch (x: Throwable) { throw AssertionError("$what. On screen: ${rule.words()}", x) }
     private fun go(p: Page) { rule.runOnUiThread { rule.activity.nav!!.home(); rule.activity.nav!!.go(p) }; rule.waitForIdle() }
@@ -117,6 +117,13 @@ class WakeAppTest {
 
     @Test fun takenBackWhileItRingsItIsQuiet() {
         val id = agreed(); at = six; val s = strike(); waitFor("rings") { on }; rule.work { b.e.wakes.stop(id) }; waitFor("quiet") { !on && Morning.now.value == null }; waitFor("nothing set") { alarms.nextAlarmClock == null }; s.destroy()
+    }
+
+    /** The page still stands there from the round before: a banner would only lie over its title. */
+    @Test fun noBannerOverThePageThatIsOpen() {
+        val id = agreed(); at = six; Morning.seen = true; val s = strike(); waitFor("rings") { on && mine(id).step == Step.RINGS }
+        val n = notes.activeNotifications.first { it.id != MorningService.PLAIN && it.notification.category == Notification.CATEGORY_ALARM }.notification
+        assertNull(n.fullScreenIntent); assertEquals("Host wakes you", n.extras.getCharSequence(Notification.EXTRA_TITLE).toString()); s.destroy()
     }
 
     /** What the notification may show is what the locked screen shows. */

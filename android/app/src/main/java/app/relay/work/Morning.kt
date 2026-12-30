@@ -56,6 +56,8 @@ object Morning {
     /** Tests give another clock and a quiet instrument. */
     internal var clock: () -> Long = System::currentTimeMillis
     internal var loud: (Context) -> Loud = ::Bells
+    /** The page is before somebody's eyes, with the screen on: then no banner lies over it. */
+    @Volatile internal var seen = false
 
     /** The wake-up whose page is open, or shall open. */
     val now = MutableStateFlow<String?>(null)
@@ -233,7 +235,7 @@ class MorningService : Service() {
 
     private fun note(w: WakeUp, who: String?, words: String): Notification = graph.notifier.plain(Morning.CHANNEL, if (who == null) "Time to wake up" else "$who wakes you").setContentText(words.ifEmpty { minuteWords(this, w.minute) })
         .setCategory(NotificationCompat.CATEGORY_ALARM).setPriority(NotificationCompat.PRIORITY_MAX).setOngoing(true).setAutoCancel(false).setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-        .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE).setContentIntent(Morning.page(this)).setFullScreenIntent(Morning.page(this), true)
+        .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE).setContentIntent(Morning.page(this)).apply { if (Morning.seen) setSilent(true) else setFullScreenIntent(Morning.page(this@MorningService), true) }
         .addAction(NotificationCompat.Action.Builder(R.drawable.ic_check, "I am coming", Morning.page(this, Morning.COME)).build())
         .addAction(NotificationCompat.Action.Builder(R.drawable.ic_schedule, "In 5 minutes", Morning.tell(this, Morning.NAP)).build()).build()
 

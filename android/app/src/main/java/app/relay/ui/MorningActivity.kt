@@ -52,6 +52,8 @@ class MorningActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() { super.onStart(); Morning.seen = true }
+    override fun onStop() { Morning.seen = false; super.onStop() }
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); act(i) }
 
     private fun act(i: Intent?) {
