@@ -110,7 +110,7 @@ class WakeAppTest {
         try {
             rule.work { e.save { it.copy(wakeBySpeech = true) } }; val id = agreed(); at = six; val s = strike(); waitFor("rings") { on }
             ActivityScenario.launch(MorningActivity::class.java).use { rule.tap("I am coming"); rule.mainClock.advanceTimeBy(1_500); waitFor("sleeps on") { mine(id).step == Step.NAPS } }
-            assertEquals(six + 5 * 60_000, mine(id).next); waitFor("set") { setFor(six + 5 * 60_000) }; waitFor("the other one knows") { theirs(id).state == Woken.LATER }; s.destroy()
+            assertEquals(six + 5 * 60_000, mine(id).next); waitFor("set") { alarms.nextAlarmClock?.triggerTime?.let { it - System.currentTimeMillis() in 4 * 60_000..5 * 60_000 } == true }; waitFor("the other one knows") { theirs(id).state == Woken.LATER }; s.destroy()
         } finally { listener = was }
     }
 

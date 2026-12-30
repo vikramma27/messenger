@@ -235,7 +235,7 @@ internal fun Modifier.dawn(rise: Float, still: Boolean, card: Boolean = false): 
     var t by remember { mutableLongStateOf(0L) }
     LaunchedEffect(still) { if (!still) { val from = withFrameMillis { it }; while (true) withFrameMillis { t = it - from } } }
     val night = Night.dyes[5].cloth; val rose = Day.dyes[7].solid; val gold = Day.dyes[1].solid; val glow = Night.dyes[1].solid; val sky = Day.dyes[4].solid; val land = Night.dyes[3].cloth
-    return drawBehind { morning(rise, t / 1000f, card, night, rose, gold, glow, sky, land) }
+    return drawBehind { morning(rise, t / 1000f, card, night, rose, gold, glow, sky, land); if (card) drawRect(Night.bg.copy(alpha = 0.3f)) } // white words stand before a bright sun
 }
 
 private fun DrawScope.morning(u: Float, t: Float, card: Boolean, night: Color, rose: Color, gold: Color, glow: Color, sky: Color, land: Color) {
