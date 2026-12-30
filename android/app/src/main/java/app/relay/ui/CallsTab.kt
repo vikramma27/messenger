@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -82,11 +83,14 @@ fun CallsTab() {
     // The threads of the calls are drawn out one after another when the place is opened.
     val still = Ui.still; val drawn = remember { Animatable(if (still) 1f else 0f) }
     LaunchedEffect(list != null) { if (list != null && drawn.value < 1f) drawn.animateTo(1f, tween(760, 80, LinearEasing)) }
+    // What comes in above the first line while somebody looks at the top would stand hidden under the cloth: the list keeps the line it has, so it is turned back to its beginning.
+    val turn = rememberLazyListState(); val notice = !full && !s.lockClosed
+    LaunchedEffect(notice, open.firstOrNull()?.chat) { if (turn.firstVisibleItemIndex <= 1 && turn.firstVisibleItemScrollOffset == 0) turn.requestScrollToItem(0) }
     Box(Modifier.fillMaxSize()) {
         HomeStage(Spot.CALLS, actions = { IconBtn(R.drawable.ic_record, "Recordings", tint = Ui.c.text) { nav.go(Page.Recordings()) }; if (all?.isNotEmpty() == true) Menu(listOf(MenuItem("Delete the call history", R.drawable.ic_delete, true) { clear = true }), tint = Ui.c.text) }) {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = HEM_ROOM, bottom = 96.dp)) {
+            LazyColumn(Modifier.fillMaxSize(), turn, contentPadding = PaddingValues(top = HEM_ROOM, bottom = 96.dp)) {
                 // Only Android switches this on and off. It is said once; who closes it is left in peace until it was allowed and taken away once more.
-                if (!full && !s.lockClosed) item("screen") {
+                if (notice) item("screen") {
                     val close: () -> Unit = { a.run { engine.save { it.copy(lockClosed = true) } } }
                     if (s.lockShown) Nudge(R.drawable.ic_call, "Calls no longer show when locked", "It was allowed, and now this phone says it is switched off. The app cannot switch it itself. Tap to open the switch.", close) { access.askFullScreen() }
                     else Nudge(R.drawable.ic_call, "Calls cannot show when locked", "Android does not allow it at the moment. Allow it, so a call fills the screen while the phone is locked.", close) { access.askFullScreen() }

@@ -16,6 +16,8 @@ Your walk: a phone hands over the steps it has collected a moment after the app 
 
 Calls over the locked screen: the note in the list of calls can be closed and then stays closed, also after a new start. The app remembers that Android allowed it once; if the phone says no later, the note says so, instead of asking as if for the first time. A missed call from before the permission is not brought up again. Android alone keeps these switches: the visit of an update now compares everything that was allowed before and after it.
 
+A note that comes into the list of calls while it is open stands below the cloth. It stood behind it, and nobody saw it.
+
 ## 1.7.1, 30 December 2026
 
 Your walk counts more reliably. When a phone's step counter said nothing or an old number for one moment, everything since the start of the phone was counted a second time; the same could happen after a restart on phones whose counter goes on. Now nothing is counted until it is certain. The app stays registered with the counter as long as it is in memory, as Android asks, and where Google's services are on the phone their step recorder counts along while the app is closed, without an account. For every quarter of an hour it has recorded, its number stands; the two are never added up.

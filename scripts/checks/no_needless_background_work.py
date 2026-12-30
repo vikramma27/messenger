@@ -24,6 +24,7 @@ ALLOWED = {
     "manifest .work.StepReceiver": (1, "a look at the step counter each quarter of an hour, only when the person turned the walk on"),
     "manifest .work.MorningReceiver": (1, "the alarm clock of a wake-up the person agreed to, also before the first unlocking after a restart"),
     "manifest .work.MorningService": (1, "a wake-up rings, for one minute at a time"),
+    "foreground Morning.kt": (1, "a wake-up rings, for one minute at a time"),
     "alarm Morning.kt": (2, "one alarm for the next wake-up: the phone's alarm clock, or not exact when that is not allowed"),
     "start service MorningService": (1, "a wake-up rings"),
     "manifest .work.RingReceiver": (1, "the buttons Done and In 10 minutes on a reminder"),

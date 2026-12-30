@@ -6,6 +6,7 @@ import android.os.Build
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
+import app.relay.work.Morning
 import app.relay.ai.Assistant
 import app.relay.core.Online
 import app.relay.games.Tables
@@ -78,7 +79,7 @@ open class App : Application() {
     /** After a restart Android starts the app for a wake-up before the phone is unlocked for the first time. Nothing of the chats can be read then: they are opened as soon as somebody asks for them afterwards. */
     @Synchronized fun begin(): Boolean {
         if (::graph.isInitialized) return true
-        if (!app.relay.work.Morning.unlocked(this)) return false
+        if (!Morning.unlocked(this)) return false
         Diary.open(noBackupFilesDir)
         graph = createGraph()
         graph.start()

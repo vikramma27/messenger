@@ -26,6 +26,8 @@ import androidx.core.app.RemoteInput
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
+import app.relay.ui.wokenNote
+import app.relay.ui.wokenTitle
 import app.relay.Graph
 import app.relay.MainActivity
 import app.relay.R
@@ -364,7 +366,7 @@ class Notifier(private val graph: Graph) {
         val (w, who, hidden) = e.tx { val w = wake(id); Triple(w, w?.let { contact(it.sleeper)?.shown }, w?.let { chat(it.chat)?.locked } == true) }
         if (w == null || w.gone || w.maker == w.sleeper) return
         val name = if (hidden || s.preview == Preview.NOTHING) "Your contact" else who ?: "Your contact"
-        show("w-$id", base(REMIND, app.relay.ui.wokenTitle(w, name), app.relay.ui.wokenNote(app, w), open = if (hidden) "home" else "wake/${w.chat}/$id", shown = "Wake-up", sign = R.drawable.ic_alarm))
+        show("w-$id", base(REMIND, wokenTitle(w, name), wokenNote(app, w), open = if (hidden) "home" else "wake/${w.chat}/$id", shown = "Wake-up", sign = R.drawable.ic_alarm))
     }
 
     private fun onScreen(e: Engine, chat: String) = graph.visible.value && e.shows(chat) || graph.calls.telling == chat // also over a game table, and on the page of a call

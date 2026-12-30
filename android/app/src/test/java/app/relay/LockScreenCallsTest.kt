@@ -1,7 +1,10 @@
 package app.relay
 
 import android.app.NotificationManager
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
@@ -9,6 +12,7 @@ import app.relay.core.Relay
 import app.relay.core.join
 import app.relay.ui.Spot
 import org.junit.After
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -66,6 +70,14 @@ class LockScreenCallsTest {
         rule.tap("Not now"); gone(again); chats(); calls(); gone(again)
         // Allowed and taken away once more: that is news again.
         android(true); gone(again); android(false); rule.see(again)
+    }
+
+    /** It comes while the page is open, and stands below the cloth, not behind it. */
+    @Test fun whatComesWhileThePageIsOpenIsSeen() {
+        android(true); calls(); android(false); rule.see(again); rule.waitForIdle()
+        val top = rule.onNode(hasText(again), useUnmergedTree = true).getUnclippedBoundsInRoot().top
+        val list = rule.onAllNodes(hasScrollToNodeAction()).onFirst().getUnclippedBoundsInRoot().top
+        assertTrue("it stands at $top, and the list begins at $list, under the cloth", top >= list)
     }
 
     @Test fun allowedOnTheWayIsKnownWithoutOpeningTheCalls() { android(true); chats(); android(false); calls(); rule.see(again) }
