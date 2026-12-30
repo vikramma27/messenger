@@ -26,14 +26,15 @@ private class GoogleRecorder(private val app: Application) : StepRecorder {
     override suspend fun read(from: Long, to: Long): List<Paced>? {
         if (!there() || to <= from) return null
         // Said every time: it ends when Android takes the permission back, and once it is there this does nothing.
-        if (!client.subscribe(steps).done()) return null
+        val writes = try { client.subscribe(steps).done() } catch (_: SecurityException) { false } // taken back between the look at it and this
+        if (!writes) return null
         val ask = LocalDataReadRequest.Builder().aggregate(steps).bucketByTime((Walk.QUARTER / 60_000).toInt(), TimeUnit.MINUTES).setTimeRange(from, to, TimeUnit.MILLISECONDS).build()
-        val said = client.readData(ask).answer() ?: return null
+        val said = try { client.readData(ask).answer() } catch (_: SecurityException) { null } ?: return null
         return runCatching {
             said.buckets.flatMap { it.dataSets }.flatMap { it.dataPoints }.map { Paced(it.getStartTime(TimeUnit.MILLISECONDS), it.getEndTime(TimeUnit.MILLISECONDS), it.getValue(LocalField.FIELD_STEPS).asInt()) }
         }.getOrNull()
     }
-    override suspend fun end() { if (there()) client.unsubscribe(steps).done() }
+    override suspend fun end() { if (there()) try { client.unsubscribe(steps).done() } catch (_: SecurityException) { } }
 }
 
 private suspend fun Task<*>.done(): Boolean = suspendCancellableCoroutine { c -> addOnCompleteListener { c.resume(it.isSuccessful) } }
