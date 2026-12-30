@@ -26,7 +26,9 @@ def views():
     low = not find('kcal and')
     if low: down('kcal and'); shot('walk-hour-low') # on a small phone the words lie further down
     assert find('kcal and'), words()
-    if low: sh(f'input swipe {w // 2} {h * 35 // 100} {w // 2} {h * 9 // 10} 300'); time.sleep(1)
+    for _ in range(4):
+        if find('Week', exact=True): break
+        sh(f'input swipe {w // 2} {h * 35 // 100} {w // 2} {h * 9 // 10} 300'); time.sleep(1)
     tap('Evening', exact=True); time.sleep(2); shot('walk-evening'); tap('Whole day', exact=True)
     for s in ('Week', 'Month', 'Year'): tap(s, exact=True); time.sleep(2.5); shot('walk-' + s.lower())
     tap('Day', exact=True); down('How it is counted'); shot('walk-choices'); back()
@@ -46,7 +48,10 @@ def share():
             sh(f'input swipe 540 {row[1] - 60} {540 + d} {row[1] - 60} 300'); time.sleep(.8); n = find(look, exact=True)
         if n: tap(look, exact=True); time.sleep(1); shot('walk-look-' + look.lower())
     down('Distance'); tap('Distance', exact=True); time.sleep(.6); shot('walk-chosen') # the distance is not to be told
-    tap('Send to a chat', exact=True); see('Send to', 20); time.sleep(1); tap('Local User', exact=True); time.sleep(.6); shot('walk-to'); tap('Send', exact=True); time.sleep(3)
+    tap('Send to a chat', exact=True); see('Send to', 20); time.sleep(1)
+    w, h = map(int, sh('wm size').split()[-1].split('x'))
+    if not find('Local User', exact=True): sh(f'input swipe {w // 2} {h * 58 // 100} {w // 2} {h * 25 // 100} 300'); time.sleep(1) # on a small phone the people lie under the lower part
+    tap('Local User', exact=True); time.sleep(.6); shot('walk-to'); tap('Send', exact=True); time.sleep(3)
     home(A); tap('Contact', exact=True); n = see('A walk:', 90); time.sleep(.4); shot('walk-comes'); time.sleep(3); shot('walk-arrived'); heard = n[2] or n[1]; print('heard:', heard); assert 'evening' in heard and 'steps' in heard and ' km' not in heard and ' m,' not in heard, heard
     tap('A walk:'); see('The walk of', 20); time.sleep(2.5); shot('walk-large'); down('This is all that was sent'); shot('walk-large-foot'); assert not find('km'), words(); back()
 def off():
