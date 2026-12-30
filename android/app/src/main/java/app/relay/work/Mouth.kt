@@ -63,7 +63,7 @@ class PhoneMouth(private val c: Context) : Mouth {
             for (s in text.split(Regex("(?<=[.!?\\n])\\s+")).map { it.trim() }.filter { it.isNotEmpty() }) {
                 val code = if (s.any(::tamil)) "ta" else if (s.any { it.isLetterOrDigit() }) Locale.ENGLISH.language else continue
                 val last = out.lastOrNull()
-                if (last?.second == code) out[out.size - 1] = "${last.first} $s" to code else out += s to code
+                if (last != null && last.second == code) out[out.size - 1] = "${last.first} $s" to code else out += s to code
             }
             return out
         }
