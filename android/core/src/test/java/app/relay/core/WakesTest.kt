@@ -120,7 +120,7 @@ class WakesTest {
     @Test fun takenBackBlockedOrDeletedNothingRings() = runBlocking {
         val (a, b) = pair(); val id = agreed(a, b); b.plans(at(5, 0)); b.due(at(6, 0)); b.e.wakes.ringing(id, at(6, 0)); a.e.wakes.stop(id); until("also while it rings") { b.wake(id)!!.gone }; assertEquals(0L, b.wake(id)!!.next); assertTrue(b.due(at(6, 3)).isEmpty())
         val x = agreed(a, b, minute = 420); b.plans(at(5, 0)); b.e.chats.block(a.id, true); assertTrue("blocked", b.due(at(7, 0)).isEmpty()); b.plans(at(5, 0)); assertEquals(0L, b.wake(x)!!.next); b.e.chats.block(a.id, false)
-        val y = agreed(a, b, minute = 430); b.e.chats.deleteChat(a.id); until("told") { a.wake(y)?.yes == Yes.NO }; assertNull(b.wake(y))
+        val y = agreed(a, b, minute = 430); b.e.chats.clear(a.id, whole = true); until("told") { a.wake(y)?.yes == Yes.NO }; assertNull(b.wake(y))
     }
     @Test fun onlyWhoAskedChangesIt() = runBlocking {
         val (a, b) = pair(); val id = agreed(a, b); assertTrue(runCatching { b.e.wakes.ask(a.id, 100, Repeat.ONCE, 0, day, id = id) }.isFailure); assertTrue(runCatching { a.e.wakes.agree(id, true) }.isFailure)
