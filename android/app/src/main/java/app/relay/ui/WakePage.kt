@@ -170,7 +170,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.Asking(chat: String, 
         Say(when (kind) {
             WakeKind.GENTLE -> "Slow bells that begin very softly and grow for forty seconds."
             WakeKind.VOICE -> "A few bells, then your voice, again and again."
-            WakeKind.WORDS -> "Your words stand large on the page, with clear bells."
+            WakeKind.WORDS -> "Your words stand large on the page, with clear bells, and are read out if the phone has a voice for them."
             else -> "Clear bells, like a call that does not give up at once."
         }, Type.bodySmall, color = Ui.c.text2)
         if (kind == WakeKind.VOICE) VoicePart(voice, w?.voice?.isNotEmpty() == true)
@@ -246,6 +246,7 @@ internal fun Needs() {
         if (x and Unable.SCREEN != 0) Item("Allow the page before the locked screen", "Without it only a small note comes, with the sound", R.drawable.ic_call) { access.askFullScreen() }
         if (x and Unable.BATTERY != 0) Item("The battery saver holds the app back", "Allow it to work in the background", R.drawable.ic_bolt) { access.openDetails() }
         if (x and Unable.QUIET != 0) Item("The alarms of this phone are silent", "Turn up the volume of alarms, or it only trembles", R.drawable.ic_notifications_off) { runCatching { c.startActivity(android.content.Intent(android.provider.Settings.ACTION_SOUND_SETTINGS)) } }
+        Toggle("It speaks to you", "After “I am coming” your phone says who wakes you and reads the words out, and says when it rings again. With a voice that is on this phone, never over the internet.", s.wakeSpeaks, icon = R.drawable.ic_volume_up) { on -> a.run { engine.save { it.copy(wakeSpeaks = on) } } }
         Toggle("Answer by speaking", "After “I am coming” the phone listens for a moment, in Tamil or English. It understands you by itself, and nothing is kept.", s.wakeBySpeech, icon = R.drawable.ic_mic) { on ->
             if (on && !access.has(Manifest.permission.RECORD_AUDIO)) ask.launch(Manifest.permission.RECORD_AUDIO) else a.run { engine.save { it.copy(wakeBySpeech = on) } }
         }

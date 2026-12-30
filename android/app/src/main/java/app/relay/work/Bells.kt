@@ -89,6 +89,9 @@ class Bells(private val c: Context) : Loud {
         /** Half a second in bytes. Android refuses a size that ends in the middle of a sample of two bytes. */
         fun room(least: Int): Int = maxOf(least, RATE).let { it + it % 2 }
         private val SOFT = doubleArrayOf(392.0, 440.0, 523.25, 587.33, 659.25, 587.33, 783.99, 659.25)
+        /** Not a kind of wake-up: the tune for somebody who is awake and still lies there. It climbs, and starts again one step higher. */
+        const val UP = 100
+        private val CLIMB = doubleArrayOf(392.0, 493.88, 587.33, 783.99, 440.0, 554.37, 659.25, 880.0, 493.88, 622.25, 739.99, 987.77, 587.33, 739.99, 880.0, 1174.66)
         private val CLEAR = doubleArrayOf(523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5, 0.0, 0.0)
 
         /** How loud after so many seconds: the first round needs forty of them, the last begins with all. */
@@ -96,7 +99,7 @@ class Bells(private val c: Context) : Loud {
 
         /** Fills [out] from the sample [at] on. Each note is a bell: a tone, its octave and a high shimmer that dies first. */
         fun fill(out: ShortArray, at: Long, kind: Int, round: Int, under: Float) {
-            val calm = kind == WakeKind.GENTLE && round < 3; val notes = if (calm) SOFT else CLEAR; val step = if (calm) 0.95 else 0.24
+            val calm = kind == WakeKind.GENTLE && round < 3; val notes = if (kind == UP) CLIMB else if (calm) SOFT else CLEAR; val step = if (calm) 0.95 else if (kind == UP) 0.2 else 0.24
             for (i in out.indices) {
                 val s = (at + i) / RATE.toDouble(); var x = 0.0; val n = (s / step).toLong()
                 for (k in 0..3) { // the notes before go on sounding

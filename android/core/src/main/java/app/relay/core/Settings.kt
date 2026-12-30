@@ -41,6 +41,7 @@ data class Settings(
     val missedLocked: Boolean = false, // a call came while the phone was not allowed to show it
     val wakeBySpeech: Boolean = false, // a wake-up may be answered by speaking: the microphone listens for a moment after "I am coming"
     val wakeTongue: String = "", // the language of that answer, "ta" or "en"; empty: the one of the phone
+    val wakeSpeaks: Boolean = true, // in the morning the phone says who wakes, the words for it, and what it understood
     val lockShown: Boolean = false, // Android allowed calls over the locked screen once: if it says no later, somebody or something took it away
     val lockClosed: Boolean = false, // the note about it was closed: quiet until it was allowed once more
     val callSaver: Int = 0, // calls use less data: 0 never, 1 on mobile data, 2 always

@@ -27,6 +27,9 @@ import app.relay.ui.listener
 import app.relay.work.Bells
 import app.relay.work.Loud
 import app.relay.work.Morning
+import app.relay.work.MorningVoice
+import app.relay.work.Mouth
+import app.relay.work.PhoneMouth
 import app.relay.work.MorningReceiver
 import app.relay.work.MorningService
 import app.relay.work.Timers
@@ -54,7 +57,8 @@ class WakeAppTest {
     private lateinit var relay: Relay
     private lateinit var b: Phone
     private class Quiet : Loud { override fun start(kind: Int, round: Int, voice: (() -> MediaDataSource)?, quiet: Boolean) { played += Triple(kind, round, voice != null); on = true }; override fun stop() { on = false } }
-    private companion object { val played = java.util.concurrent.CopyOnWriteArrayList<Triple<Int, Int, Boolean>>(); @Volatile var on = false }
+    private class Silent : Mouth { override suspend fun say(text: String) { spoken += text }; override fun stop() {} }
+    private companion object { val spoken = java.util.concurrent.CopyOnWriteArrayList<String>(); val played = java.util.concurrent.CopyOnWriteArrayList<Triple<Int, Int, Boolean>>(); @Volatile var on = false }
     private val alarms get() = app.getSystemService(AlarmManager::class.java)
     private val notes get() = app.getSystemService(NotificationManager::class.java)
     private val tomorrow = LocalDate.now().plusDays(1)
@@ -62,12 +66,12 @@ class WakeAppTest {
     private var at = System.currentTimeMillis()
 
     @Before fun setUp() {
-        org.robolectric.shadows.ShadowAlarmManager.setCanScheduleExactAlarms(true); quietRig(); played.clear(); on = false; at = System.currentTimeMillis(); Morning.clock = { at }; Morning.loud = { Quiet() }; Morning.now.value = null
+        org.robolectric.shadows.ShadowAlarmManager.setCanScheduleExactAlarms(true); quietRig(); played.clear(); on = false; at = System.currentTimeMillis(); Morning.clock = { at }; Morning.loud = { Quiet() }; spoken.clear(); MorningVoice.mouth = { Silent() }; Morning.now.value = null
         relay = Relay()
         rule.work { e.wanted.value = true; e.account.join(relay.door(), "local_user", "Local User"); e.save { it.copy(introDone = true) } }
         b = rule.work { relay.join("Host", "host") }; rule.work { befriend(app.phone, b) }; rule.see("Chats")
     }
-    @After fun tearDown() { Morning.clock = System::currentTimeMillis; Morning.loud = ::Bells; Morning.now.value = null; Morning.seen = false; runCatching { b.close() }; app.phone.close(); relay.close() }
+    @After fun tearDown() { Morning.clock = System::currentTimeMillis; Morning.loud = ::Bells; MorningVoice.hush(); MorningVoice.mouth = ::PhoneMouth; Morning.now.value = null; Morning.seen = false; runCatching { b.close() }; app.phone.close(); relay.close() }
 
     private fun waitFor(what: String, ok: () -> Boolean) = try { rule.waitUntil(20_000) { rule.waitForIdle(); shadowOf(android.os.Looper.getMainLooper()).idle(); ok() } } catch (x: Throwable) { throw AssertionError("$what. On screen: ${rule.words()}", x) }
     private fun go(p: Page) { rule.runOnUiThread { rule.activity.nav!!.home(); rule.activity.nav!!.go(p) }; rule.waitForIdle() }
@@ -98,7 +102,9 @@ class WakeAppTest {
         ActivityScenario.launch(MorningActivity::class.java).use {
             rule.see("Host wakes you"); rule.see("The train goes at seven"); rule.shot("wake-3-rings")
             rule.tap("I am coming"); rule.see("Are you awake?"); waitFor("quiet") { !on }; rule.shot("wake-4-awake")
-            rule.tap("I am awake"); rule.see("Good morning"); rule.shot("wake-5-morning"); waitFor("the other one knows") { theirs(id).state == Woken.AWAKE }
+            waitFor("greeted") { spoken.toList() == listOf("Good morning. Host wakes you. The train goes at seven. Are you awake?") }; assertTrue("the answer has its time after the words", mine(id).next > six + Wakes.ANSWER)
+            rule.tap("I am awake"); rule.see("Good morning"); rule.see("Are you standing up?"); rule.shot("wake-5-standing"); waitFor("the other one knows") { theirs(id).state == Woken.AWAKE }
+            rule.tap("Still lying down"); waitFor("the tune") { on && played.last().first == Bells.UP }; rule.see("One foot on the floor, then the other."); rule.tap("I am up"); waitFor("quiet again") { !on }; rule.shot("wake-5-morning")
             rule.tap("Drink some water"); waitFor("ticked") { mine(id).steps == 1 }; assertEquals("seen by nobody else", 0, theirs(id).steps)
             rule.tap("Start the day"); waitFor("closed") { Morning.now.value == null }
         }
@@ -113,6 +119,15 @@ class WakeAppTest {
             ActivityScenario.launch(MorningActivity::class.java).use { rule.tap("I am coming"); rule.mainClock.advanceTimeBy(1_500); waitFor("sleeps on") { mine(id).step == Step.NAPS } }
             assertEquals(six + 5 * 60_000, mine(id).next); waitFor("set") { alarms.nextAlarmClock?.triggerTime?.let { it - System.currentTimeMillis() in 4 * 60_000..5 * 60_000 } == true }; waitFor("the other one knows") { theirs(id).state == Woken.LATER }; s.destroy()
         } finally { listener = was }
+    }
+
+    /** What is read out, and with which voice. Who wants no voice hears none. */
+    @Test fun itSpeaksOnlyWhatThePageShows() {
+        assertEquals("Good morning. Are you awake?", MorningVoice.greeting(null, "")); assertEquals("Good morning. Host wakes you. Up! Are you awake?", MorningVoice.greeting("Host", "Up! "))
+        assertEquals(listOf("Good morning. Host wakes you." to "en", "எழுந்திரு." to "ta", "Are you awake?" to "en"), PhoneMouth.parts("Good morning. Host wakes you. எழுந்திரு. Are you awake?")); assertTrue(PhoneMouth.parts(" ... ").isEmpty())
+        rule.work { e.save { it.copy(wakeSpeaks = false) } }; val id = agreed(); at = six; val s = strike(); waitFor("rings") { on }
+        ActivityScenario.launch(MorningActivity::class.java).use { rule.tap("I am coming"); rule.tap("5 minutes"); waitFor("sleeps on") { mine(id).step == Step.NAPS } }
+        assertTrue(spoken.isEmpty()); s.destroy()
     }
 
     @Test fun takenBackWhileItRingsItIsQuiet() {
@@ -165,12 +180,12 @@ class WakeAppTest {
         val x = runCatching { rule.work { e.wakes.ask(b.id, 420, Repeat.ONCE, 0, tomorrow.toEpochDay()) } }.exceptionOrNull(); assertTrue(explain(x!!), "wake-ups" in explain(x))
     }
 
-    /** The bells begin softly and never break the sound; the last round begins with all. */
     /** Android refuses a buffer that ends in the middle of a sample: then the page stood there and nothing rang. */
     @Test fun androidTakesTheBells() {
         for (least in listOf(-2, 0, 3_528, 11_025, 40_001)) { val n = Bells.room(least); assertEquals(0, n % 2); assertTrue(n >= maxOf(least, Bells.RATE)) }
         Bells(app).track().release()
     }
+    /** The bells begin softly and never break the sound; the last round begins with all. */
     @Test fun theBellsGrow() {
         fun peak(round: Int, second: Int, kind: Int): Int { val x = ShortArray(Bells.RATE); Bells.fill(x, second.toLong() * Bells.RATE, kind, round, 1f); return x.maxOf { kotlin.math.abs(it.toInt()) } }
         for (k in listOf(WakeKind.GENTLE, WakeKind.CALL)) { assertTrue(peak(1, 1, k) < 6_000); assertTrue(peak(1, 45, k) > 9_000); assertTrue(peak(3, 0, k) > 9_000); assertTrue("not cut off", peak(3, 50, k) < 32_767) }

@@ -18,6 +18,7 @@ import app.relay.core.Engine
 import app.relay.core.Step
 import app.relay.graph
 import app.relay.work.Morning
+import app.relay.work.MorningVoice
 import app.relay.work.Timers
 import kotlinx.coroutines.launch
 
@@ -58,7 +59,7 @@ class MorningActivity : ComponentActivity() {
 
     private fun act(i: Intent?) {
         val come = i?.action == Morning.COME; i?.action = null
-        if (come) lifecycleScope.launch { val e = graph.ready(); Morning.now.value?.let { e.wakes.accepted(it, Morning.clock()); Timers.plan(applicationContext, e) } }
+        if (come) lifecycleScope.launch { val e = graph.ready(); Morning.now.value?.let { MorningVoice.accept(e, it); Timers.plan(applicationContext, e) } }
     }
 
     private fun close() { graph.notifier.cancel(Morning.TAG); Morning.now.value = null }

@@ -222,7 +222,7 @@ class MorningService : Service() {
     private fun time(at: Long) = android.text.format.DateFormat.getTimeFormat(this).format(java.util.Date(at))
 
     private fun ring(kind: Int, round: Int, voice: (() -> android.media.MediaDataSource)?) {
-        hush()
+        hush(); MorningVoice.hush()
         // Somebody who is on the phone is not asleep: the phone only trembles.
         val talks = getSystemService(AudioManager::class.java).mode != AudioManager.MODE_NORMAL
         sound = Morning.loud(this).also { x -> runCatching { x.start(kind, round, voice, talks) } }
