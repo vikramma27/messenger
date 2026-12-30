@@ -34,6 +34,7 @@ PAGES = {
     "found": ["ui/Conversation.kt", "ui/Bubble.kt", "ui/Seek.kt"],
     "assistant": ["ui/AssistantTab.kt"],
     "later": ["ui/Waiting.kt"],
+    "morning": ["ui/MorningPage.kt"],
     "invite": ["ui/People.kt", "ui/Codes.kt"],
 }
 
