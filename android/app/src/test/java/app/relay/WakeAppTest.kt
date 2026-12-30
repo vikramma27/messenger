@@ -21,6 +21,7 @@ import app.relay.core.befriend
 import app.relay.core.join
 import app.relay.ui.MorningActivity
 import app.relay.ui.Page
+import app.relay.ui.explain
 import app.relay.ui.listener
 import app.relay.work.Bells
 import app.relay.work.Loud
@@ -137,6 +138,12 @@ class WakeAppTest {
         rule.work { b.e.wakes.agree(id, true); b.e.wakes.plan(six - 1_000); b.e.wakes.ringing(b.e.wakes.due(six).single().id, six); b.e.wakes.awake(id, six) }
         waitFor("the news") { notes.activeNotifications.any { it.notification.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() == "Host is awake" } }
         go(Page.Together(b.id)); rule.see("Wake-ups"); rule.shot("wake-7-list"); go(Page.Talk(b.id)); rule.see("You wake Host"); rule.shot("wake-8-chat")
+    }
+
+    /** What a person reads when it does not go: about wake-ups, not about groups. */
+    @Test fun elevenAreTooManyAndItSaysSo() {
+        repeat(Wakes.MOST) { i -> rule.work { e.wakes.ask(b.id, 360 + i, Repeat.ONCE, 0, tomorrow.toEpochDay()) } }
+        val x = runCatching { rule.work { e.wakes.ask(b.id, 420, Repeat.ONCE, 0, tomorrow.toEpochDay()) } }.exceptionOrNull(); assertTrue(explain(x!!), "wake-ups" in explain(x))
     }
 
     /** The bells begin softly and never break the sound; the last round begins with all. */

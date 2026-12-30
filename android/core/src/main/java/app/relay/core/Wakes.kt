@@ -23,7 +23,7 @@ class Wakes internal constructor(private val e: Engine) {
         val own = c.kind == ChatKind.SELF
         val old = id?.let { wake(it) }
         if (old != null) check(old.chat == chat && !old.gone && old.maker == me) { "not_yours" }
-        else check(wakesOf(chat).count { !it.gone && it.maker == me && !over(it) } < MOST) { "too_many" }
+        else check(wakesOf(chat).count { !it.gone && it.maker == me && !over(it) } < MOST) { "too_many_wakes" }
         val t = maxOf(e.now(), (old?.at ?: 0) + 1)
         val b = WakeState(old?.id ?: newId(), minute, repeat, if (repeat == Repeat.WEEKDAYS) days and 0x7f else 0, start, kind, text.trim().take(TEXT), voice, t)
         put(row(chat, me, if (own) me else chat, b, old).let { if (own) it.copy(yes = Yes.YES, here = true) else it })
