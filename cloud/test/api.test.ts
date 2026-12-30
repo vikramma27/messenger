@@ -914,7 +914,7 @@ describe("the turn timer", () => {
       assert.ok(fullTime((await see(0)).timeLeft, began, whole) && fullTime((await see(1)).timeLeft, began, whole));
       await wait(250);
       const guessed = Date.now();
-      await act(0, { type: "guess", word: "stone" });
+      await act(0, { type: "guess", word: "tepid" }); // a word that is never hidden: "stone" can be, and who finds it has no time left
       const [mine, theirs] = [(await see(0)).timeLeft, (await see(1)).timeLeft];
       assert.ok(fullTime(mine, guessed, whole) && theirs <= whole - 250, `${mine} ${theirs}`);
       const v = await until(1, (x) => (x.timeLeft ?? 0) > theirs); // the time is up and begins anew
