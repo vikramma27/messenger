@@ -33,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
@@ -64,7 +65,6 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.TextStyle
-import java.util.Locale
 
 // ---- words
 
@@ -159,7 +159,8 @@ private fun androidx.compose.foundation.layout.ColumnScope.Asking(chat: String, 
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("Once" to Repeat.ONCE, "Every day" to Repeat.DAILY, "Some days" to Repeat.WEEKDAYS).forEach { (t, r) -> Chip(t, repeat == r) { repeat = r; if (r == Repeat.WEEKDAYS && days == 0) days = 0x1f } }
         }
-        if (repeat == Repeat.WEEKDAYS) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { DayOfWeek.entries.forEach { d -> val bit = Nudges.weekday(d); Chip(d.getDisplayName(TextStyle.SHORT, Locale.getDefault()), days and bit != 0) { (days xor bit).let { if (it != 0) days = it } } } }
+        val locale = LocalConfiguration.current.locales[0]
+        if (repeat == Repeat.WEEKDAYS) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { DayOfWeek.entries.forEach { d -> val bit = Nudges.weekday(d); Chip(d.getDisplayName(TextStyle.SHORT, locale), days and bit != 0) { (days xor bit).let { if (it != 0) days = it } } } }
         Item(if (repeat == Repeat.ONCE) "Day" else "From", day(LocalDate.ofEpochDay(start).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()), R.drawable.ic_event) { asks = "day" }
         if (!own) Say("By the clock where $name is.", Type.caption, color = Ui.c.text3)
         Say("How", Type.label, color = Ui.c.text2)
