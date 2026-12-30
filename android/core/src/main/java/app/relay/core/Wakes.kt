@@ -27,9 +27,9 @@ class Wakes internal constructor(private val e: Engine) {
         val t = maxOf(e.now(), (old?.at ?: 0) + 1)
         val b = WakeState(old?.id ?: newId(), minute, repeat, if (repeat == Repeat.WEEKDAYS) days and 0x7f else 0, start, kind, text.trim().take(TEXT), voice, t)
         put(row(chat, me, if (own) me else chat, b, old).let { if (own) it.copy(yes = Yes.YES, here = true) else it })
-        val guid = LINE + b.id
+        val guid = b.id
         if (old == null) { add(Message(guid = guid, chat = c.id, sender = me, mine = true, at = t, kind = MessageKind.WAKE, body = b.text, extra = b.id, timer = 0)); refresh(c.id) }
-        else message(guid)?.let { update(it.copy(body = b.text)); refresh(c.id) }
+        else line(guid)?.let { update(it.copy(body = b.text)); refresh(c.id) }
         with(e.chats) { if (old == null) say(c, b, guid, shows = true) else say(c, b) }
         after { e.emit(Event.Planned) }
         b.id
@@ -187,6 +187,8 @@ class Wakes internal constructor(private val e: Engine) {
         with(e.chats) { say(c, WakeMark(w.id, w.at, w.yes, w.state, w.stateAt.let { if (it > 0) it + ahead else 0 }, if (w.step == Step.NAPS) w.next + ahead else 0, flags, zone.id, zone.rules.getOffset(Instant.now()).totalSeconds / 60, if (w.shares) w.steps else 0, w.shares, e.now())) }
     }
 
+    /** The line of a plan in its chat has the name of the plan. Another app could send any name: only a line that belongs to it is changed. */
+    private fun Tx.line(id: String) = message(id)?.takeIf { it.kind == MessageKind.WAKE && it.extra == id && !it.deleted }
     internal fun WakeUp.state() = WakeState(id, minute, repeat, days, start, kind, text, voice, at, gone)
     private fun row(chat: String, maker: String, sleeper: String, b: WakeState, old: WakeUp?) = (old ?: WakeUp(b.id, chat, maker, sleeper, made = e.now()))
         .copy(minute = b.minute, repeat = b.repeat, days = b.days, start = b.start, kind = b.kind, text = b.text, voice = b.voice, at = b.at, gone = b.gone)
@@ -212,7 +214,7 @@ class Wakes internal constructor(private val e: Engine) {
         }
         if (w.gone) w = w.copy(next = 0, step = Step.IDLE)
         put(w)
-        if (old != null) message(LINE + w.id)?.let { update(it.copy(body = w.text)) }
+        if (old != null) line(w.id)?.let { update(it.copy(body = w.text)) }
         if (w.sleeper == me && !w.gone) tell(w)
         refresh(chat)
         after { e.emit(Event.Planned) }
@@ -257,7 +259,6 @@ class Wakes internal constructor(private val e: Engine) {
         private const val LONGEST = 2 * 3_600_000L
         /** The things of the morning list: water, teeth, freshening up, breakfast, leaving home. */
         const val THINGS = 5
-        internal const val LINE = "w-"
         internal const val ALWAYS = "wakesFrom/"
         private const val FLAGS = "wakeFlags"
         /** A single one that has had its morning. */

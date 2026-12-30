@@ -162,25 +162,31 @@ class Models(c: Context, private val http: OkHttpClient = OkHttpClient.Builder()
         dir.mkdirs()
         val part = File(dir, "${m.id}.part")
         if (dir.usableSpace < m.size - part.length() + 300_000_000) throw IllegalStateException("no_space")
-        val from = part.length()
-        http.newCall(Request.Builder().url(m.url).apply { if (from > 0) header("Range", "bytes=$from-") }.build()).execute().use { r ->
-            if (r.code != 416) { // 416: everything is here already
-                if (!r.isSuccessful) throw IOException("http ${r.code}")
-                val more = r.code == 206
-                val all = r.body.contentLength() + if (more) from else 0
-                RandomAccessFile(part, "rw").use { f ->
-                    if (!more) f.setLength(0)
-                    f.seek(f.length())
-                    val b = ByteArray(1 shl 17)
-                    val s = r.body.byteStream()
-                    while (true) { kotlinx.coroutines.currentCoroutineContext().let { if (!it[kotlinx.coroutines.Job]!!.isActive) throw kotlinx.coroutines.CancellationException() }; val n = s.read(b); if (n < 0) break; f.write(b, 0, n); onShare(f.filePointer.toFloat() / all) }
-                }
-            }
-        }
-        onShare(1f)
-        val d = MessageDigest.getInstance("SHA-256")
-        part.inputStream().use { s -> val b = ByteArray(1 shl 20); while (true) { val n = s.read(b); if (n < 0) break; d.update(b, 0, n) } }
-        if (d.digest().joinToString("") { "%02x".format(it) } != m.sha256) { part.delete(); throw IllegalStateException("damaged") }
+        http.bring(m.url, part, m.sha256, onShare)
         check(part.renameTo(file(m)))
     }
+}
+
+/** Brings a file to [part], goes on where it stopped, and lets it stand only if every byte is right. */
+internal suspend fun OkHttpClient.bring(url: String, part: File, sha256: String, onShare: (Float) -> Unit) = withContext(Dispatchers.IO) {
+    val http = this@bring
+    val from = part.length()
+    http.newCall(Request.Builder().url(url).apply { if (from > 0) header("Range", "bytes=$from-") }.build()).execute().use { r ->
+        if (r.code != 416) { // 416: everything is here already
+            if (!r.isSuccessful) throw IOException("http ${r.code}")
+            val more = r.code == 206
+            val all = r.body.contentLength() + if (more) from else 0
+            RandomAccessFile(part, "rw").use { f ->
+                if (!more) f.setLength(0)
+                f.seek(f.length())
+                val b = ByteArray(1 shl 17)
+                val s = r.body.byteStream()
+                while (true) { kotlinx.coroutines.currentCoroutineContext().let { if (!it[kotlinx.coroutines.Job]!!.isActive) throw kotlinx.coroutines.CancellationException() }; val n = s.read(b); if (n < 0) break; f.write(b, 0, n); onShare(f.filePointer.toFloat() / all) }
+            }
+        }
+    }
+    onShare(1f)
+    val d = MessageDigest.getInstance("SHA-256")
+    part.inputStream().use { s -> val b = ByteArray(1 shl 20); while (true) { val n = s.read(b); if (n < 0) break; d.update(b, 0, n) } }
+    if (d.digest().joinToString("") { "%02x".format(it) } != sha256) { part.delete(); throw IllegalStateException("damaged") }
 }

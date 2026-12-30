@@ -8,6 +8,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import app.relay.work.Morning
 import app.relay.ai.Assistant
+import app.relay.ai.Tongues
 import app.relay.core.Online
 import app.relay.games.Tables
 import app.relay.ui.FreeSets
@@ -164,6 +165,7 @@ open class Graph(val app: Application) {
     val lock = AppLock(this)
     val assistantLock = AssistantLock(this)
     /** The person's own code for the app, if they do not want the phone's lock to open it. */
+    val tongues by lazy { Tongues(app, scope) }
     val code by lazy { AppCode(java.io.File(app.noBackupFilesDir, "app.code"), secrets) }
 
     /** Set right before the vault opens Android's own file picker, which would otherwise lock it at once. */

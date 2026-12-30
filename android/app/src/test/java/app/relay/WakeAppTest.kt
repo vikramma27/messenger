@@ -101,7 +101,7 @@ class WakeAppTest {
     }
 
     @Test fun fiveMinutesMoreByVoice() {
-        val was = listener; listener = { _, heard -> heard("இன்னும் அஞ்சு நிமிஷம்") }
+        val was = listener; listener = { _, _, heard -> heard("இன்னும் அஞ்சு நிமிஷம்"); true }
         shadowOf(app).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
         try {
             rule.work { e.save { it.copy(wakeBySpeech = true) } }; val id = agreed(); at = six; val s = strike(); waitFor("rings") { on }

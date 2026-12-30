@@ -49,10 +49,16 @@ class WakesTest {
     @Test fun nothingRingsBeforeAYes() = runBlocking {
         val (a, b) = pair(); val id = a.e.wakes.ask(b.id, 360, Repeat.ONCE, 0, day, text = "The train"); until("asked") { b.wake(id) != null }
         b.plans(at(5, 0)); assertEquals("not agreed", 0L, b.wake(id)!!.next); assertTrue(b.due(at(6, 0)).isEmpty())
-        val m = b.e.dao.message("w-$id")!!; assertEquals(MessageKind.WAKE, m.kind); assertFalse("it is news", m.read); assertEquals("The train", m.body)
+        val m = b.e.dao.message(id)!!; assertEquals(MessageKind.WAKE, m.kind); assertFalse("it is news", m.read); assertEquals("The train", m.body)
         b.e.wakes.agree(id, true); until("agreed") { a.wake(id)?.yes == Yes.YES }; b.plans(at(5, 0)); a.plans(at(5, 0))
         assertEquals(at(6, 0), b.wake(id)!!.next); assertEquals("the phone of the one who asks does not ring", 0L, a.wake(id)!!.next); assertEquals(listOf(id), b.due(at(6, 0)))
         b.e.wakes.agree(id, false); until("taken back") { a.wake(id)?.yes == Yes.NO }; b.plans(at(5, 30)); assertTrue(b.due(at(6, 0)).isEmpty())
+    }
+    /** A changed app names a plan like another message, to put its words there. */
+    @Test fun aPlanNamedLikeAMessageLeavesItAlone() = runBlocking {
+        val (a, b) = pair(); val said = b.e.chats.send(a.id, "My own words"); until("arrived") { a.e.dao.message(said) != null }
+        a.e.tx { with(a.e.chats) { say(chat(b.id)!!, WakeState(said, 360, Repeat.ONCE, 0, day, text = "Others", at = 5)); say(chat(b.id)!!, WakeState(said, 370, Repeat.ONCE, 0, day, text = "Others again", at = 6)) } }
+        a.e.kick(); until("heard") { b.wake(said)?.minute == 370 }; assertEquals("My own words", b.e.dao.message(said)!!.body)
     }
     /** Six o'clock, nobody answers: three rounds, then it is quiet and the other one hears it. */
     @Test fun threeRoundsAndThenTheOtherOneHearsIt() = runBlocking {

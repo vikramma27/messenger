@@ -62,6 +62,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.relay.R
 import app.relay.ai.Ears
+import app.relay.ai.Tongues
 import app.relay.core.Engine
 import app.relay.core.Step
 import app.relay.core.WakeReply
@@ -70,6 +71,7 @@ import app.relay.core.WakeWords
 import app.relay.core.Wakes
 import app.relay.core.Woken
 import app.relay.core.Yes
+import app.relay.graph
 import app.relay.work.Morning
 import app.relay.work.Timers
 import kotlinx.coroutines.delay
@@ -81,13 +83,10 @@ import kotlin.math.sin
 /** The morning list, in the order of [Wakes.THINGS]. */
 internal val MORNING = listOf("Drink some water", "Brush your teeth", "Freshen up", "Have breakfast", "Leave the house")
 
-/** Which languages the answer may be spoken in. The first one the phone can hear is taken. */
-private val TONGUES = listOf("ta-IN", "en-IN")
-
-/** Tests answer for the recogniser. */
-internal var listener: suspend (android.content.Context, (String) -> Unit) -> Unit = { c, heard ->
-    val here = java.util.Locale.getDefault().toLanguageTag()
-    for (t in (if (here.startsWith("ta")) TONGUES else TONGUES.reversed())) if (runCatching { Ears(c).listen(t).collect { heard(it) } }.isSuccess) break
+/** Hears an answer in the language [code] and gives the words as they grow. False: this phone cannot listen now. Tests answer for it. */
+internal var listener: suspend (android.content.Context, String, (String) -> Unit) -> Boolean = { c, code, heard ->
+    val t = Tongues.of(code)
+    c.graph.tongues.listen(t, heard = heard) || runCatching { Ears(c).listen("${t.code}-IN").collect { heard(it) } }.isSuccess // else what Android itself has
 }
 
 /**
@@ -140,7 +139,7 @@ internal fun MorningPage(e: Engine, id: String, onClose: () -> Unit, onOut: (Str
                                 Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) { Large("In 5 minutes", false, Modifier.weight(1f)) { nap(5) }; Large("Not today", false, Modifier.weight(1f)) { then { e.wakes.skip(id, Morning.clock()) } } }
                             }
                             1 -> {
-                                if (s.wakeBySpeech) Hearing { said, sure -> val r = WakeWords.of(said); if (r != null || sure) answer(r) }
+                                if (s.wakeBySpeech) Hearing(s.wakeTongue) { said, sure -> val r = WakeWords.of(said); if (r != null || sure) answer(r) }
                                 Large("I am awake", true) { answer(WakeReply.Awake) }
                                 if (own) Mine { nap(it) }
                                 else FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), Arrangement.spacedBy(10.dp)) {
@@ -193,21 +192,21 @@ private fun Mine(onMinutes: (Int) -> Unit) {
 
 /** Listens for a few seconds, on this phone only. Nothing is kept. [onSaid]: the words, and whether the speaker has ended. */
 @Composable
-private fun Hearing(onSaid: (String, Boolean) -> Unit) {
+internal fun Hearing(tongue: String, onSaid: (String, Boolean) -> Unit) {
     val c = LocalContext.current
-    var said by remember { mutableStateOf("") }; var on by remember { mutableStateOf(true) }
+    var said by remember { mutableStateOf("") }; var on by remember { mutableStateOf(true) }; var able by remember { mutableStateOf(true) }
     if (!Access(c).has(Manifest.permission.RECORD_AUDIO)) return Say("To answer by speaking, allow the microphone in the app once.", Type.caption, color = LIGHT, align = TextAlign.Center)
     LaunchedEffect(on) {
         if (!on) return@LaunchedEffect
         delay(700) // the last bell has to die away
         said = ""
-        listener(c) { said = it }
+        able = listener(c, tongue) { said = it }
         val x = said; on = false
         if (x.isNotEmpty()) onSaid(x, true)
     }
     Row(Modifier.clip(Shape.full).background(DEEP).clickable(enabled = !on, role = Role.Button, onClickLabel = "Listen once more") { on = true }.padding(horizontal = 18.dp, vertical = 12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         Glyph(R.drawable.ic_mic, tint = LIGHT)
-        Say(if (on) said.ifEmpty { "Say “I'm awake” or “5 minutes”" } else "Touch to speak once more", Type.body, color = LIGHT)
+        Say(if (!able) "This phone cannot listen now. The buttons do the same." else if (on) said.ifEmpty { "Say “I'm awake” or “5 minutes”" } else "Touch to speak once more", Type.body, color = LIGHT)
     }
 }
 

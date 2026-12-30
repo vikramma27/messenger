@@ -38,13 +38,16 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.relay.R
+import app.relay.ai.Tongues
 import app.relay.core.ChatKind
 import app.relay.core.Memory
 import app.relay.core.Nudges
 import app.relay.core.Repeat
 import app.relay.core.Unable
 import app.relay.core.WakeKind
+import app.relay.core.WakeReply
 import app.relay.core.WakeUp
+import app.relay.core.WakeWords
 import app.relay.core.Wakes
 import app.relay.core.Woken
 import app.relay.core.Yes
@@ -240,7 +243,23 @@ internal fun Needs() {
         Toggle("Answer by speaking", "After “I am coming” the phone listens for a moment, in Tamil or English. It understands you by itself, and nothing is kept.", s.wakeBySpeech, icon = R.drawable.ic_mic) { on ->
             if (on && !access.has(Manifest.permission.RECORD_AUDIO)) ask.launch(Manifest.permission.RECORD_AUDIO) else a.run { engine.save { it.copy(wakeBySpeech = on) } }
         }
+        if (s.wakeBySpeech) Speech(s.wakeTongue)
     }
+}
+
+/** The language of the answer, the small recogniser for it, and a try before it is needed. */
+@Composable
+private fun Speech(code: String) {
+    val a = LocalActs.current; val c = LocalContext.current; val ears = a.graph.tongues; val t = Tongues.of(code)
+    val coming by ears.coming.collectAsStateWithLifecycle(); val turn by ears.turn.collectAsStateWithLifecycle()
+    val here = remember(t, turn) { ears.has(t) }
+    var ask by remember { mutableStateOf(false) }; var tries by remember { mutableStateOf(false) }; var heard by remember { mutableStateOf("") }
+    Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), Arrangement.spacedBy(8.dp)) { Tongues.ALL.forEach { x -> Chip(x.name, x.code == t.code) { tries = false; heard = ""; a.run { engine.save { it.copy(wakeTongue = x.code) } } } } }
+    if (ears.can) Item(if (here) "It understands ${t.name}" else if (coming?.first == t.code) "It comes, ${((coming?.second ?: 0f) * 100).toInt()} %" else "Get what it needs for ${t.name}", if (here) "Touch to remove it, ${size(c, t.size)}" else if (coming != null) "You can go on meanwhile" else "${size(c, t.size)}, once, from GitHub. Afterwards nothing you say leaves this phone.", if (here) R.drawable.ic_check_circle else R.drawable.ic_download, onClick = if (coming != null) null else ({ ask = true }))
+    if (tries) Column(Modifier.fillMaxWidth().padding(12.dp).clip(Shape.m).dawn(0.4f, true).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) { Hearing(code) { said, _ -> heard = said } }
+    else Item("Try it", "Say “I'm awake” or “5 minutes more”", R.drawable.ic_mic) { heard = ""; tries = true }
+    if (heard.isNotEmpty()) Say("“$heard”: " + when (val r = WakeWords.of(heard)) { WakeReply.Awake -> "you are awake."; WakeReply.Stop -> "not today."; is WakeReply.Later -> "again in ${r.minutes} minutes."; null -> "not understood. It would ask again." }, Type.body, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+    if (ask) Ask(if (here) "Remove it?" else "Download ${size(c, t.size)}?", if (here) "The buttons go on working. You can get it again at any time." else "It is the open recogniser tinyASR. It stays on this phone and works without the internet.", if (here) "Remove" else "Download", danger = here, onNo = { ask = false }) { ask = false; if (here) ears.drop(t) else ears.fetch(t) { a.fault(it) } }
 }
 
 private fun flagWords(flags: Int, name: String): String? = when {
