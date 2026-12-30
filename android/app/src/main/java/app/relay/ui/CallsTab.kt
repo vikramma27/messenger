@@ -88,7 +88,7 @@ fun CallsTab() {
                 // Only Android switches this on and off. It is said once; who closes it is left in peace until it was allowed and taken away once more.
                 if (!full && !s.lockClosed) item("screen") {
                     val close: () -> Unit = { a.run { engine.save { it.copy(lockClosed = true) } } }
-                    if (s.lockShown) Nudge(R.drawable.ic_call, "Calls no longer show when locked", "It was allowed, and now this phone says it is switched off. Wagtongue cannot switch it itself. Tap to open the switch.", close) { access.askFullScreen() }
+                    if (s.lockShown) Nudge(R.drawable.ic_call, "Calls no longer show when locked", "It was allowed, and now this phone says it is switched off. The app cannot switch it itself. Tap to open the switch.", close) { access.askFullScreen() }
                     else Nudge(R.drawable.ic_call, "Calls cannot show when locked", "Android does not allow it at the moment. Allow it, so a call fills the screen while the phone is locked.", close) { access.askFullScreen() }
                 }
                 items(open, { "live" + it.chat }) { l -> Going(l) { call(l.chat, false) } }
