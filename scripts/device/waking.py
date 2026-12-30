@@ -37,10 +37,16 @@ def asleep_until(due):
     """The screen is off, the app ended, the phone in deep sleep."""
     sh('input keyevent 3'); time.sleep(1); sh(f'am kill {A}'); sh('input keyevent 223'); time.sleep(1); sh('dumpsys battery unplug; dumpsys deviceidle force-idle', ok=False)
     print('A is', pid(A) or 'ended', '|', [l.strip()[:120] for l in sh('dumpsys alarm', ok=False).splitlines() if 'WAKE_RING' in l][:2]); time.sleep(max(0, due - now() - 1))
+def sounds():
+    """The alarm sounds that Android plays now."""
+    return [l.strip()[:170] for l in sh('dumpsys audio', ok=False).splitlines() if 'USAGE_ALARM' in l and 'state:started' in l]
 def rung(due, title='wakes you'):
+    time.sleep(max(0, due - now() - 1))
     until('it rings', lambda: title in notes(A), 40); late = now() - due; print(f'rings {late} s after its minute'); assert -2 <= late <= 25, late
     until('the page stands there', lambda: 'MorningActivity' in sh('dumpsys activity activities | grep -E "ResumedActivity|topResumed"', ok=False), 20)
-    print('sound:', [l.strip()[:140] for l in sh('dumpsys audio', ok=False).splitlines() if 'USAGE_ALARM' in l and 'started' in l][:2])
+    time.sleep(2); x = sounds(); print('sound:', x[:2])
+    if not x: print('\n'.join('   < ' + l.strip()[:220] for l in sh('dumpsys audio', ok=False).splitlines() if 'piid' in l or 'player' in l.lower())[-5000:]); print('\n'.join('   < ' + l[:220] for l in sh('logcat -d -v time', ok=False).splitlines() if re.search(r'AudioTrack|AudioFlinger|APM|bells|MorningS', l))[-5000:]); print(sh('dumpsys audio | grep -A8 STREAM_ALARM', ok=False)[:700])
+    assert x, 'the page stands there, and nothing sounds'
 def awake():
     sh('dumpsys deviceidle unforce; dumpsys battery reset', ok=False)
 
@@ -53,11 +59,11 @@ def rings():
     due = ask(4); asleep_until(due)
     try: rung(due); time.sleep(2); shot('waking-7-rings'); see('Contact wakes you', 10); see('The train goes at seven', 5)
     finally: awake()
-    tap('I am coming'); see('Are you awake?', 15); time.sleep(3); shot('waking-8-awake'); until('it is quiet', lambda: not any('USAGE_ALARM' in l and 'started' in l for l in sh('dumpsys audio', ok=False).splitlines()), 10)
+    tap('I am coming', exact=True); see('Are you awake?', 15); time.sleep(3); shot('waking-8-awake'); until('it is quiet', lambda: not sounds(), 10)
     tap('5 minutes', exact=True); time.sleep(3); home(B); tap('Local User', exact=True); see('sleeps on until', 60); shot('waking-9-later'); again = [l for l in sh('dumpsys alarm', ok=False).splitlines() if 'WAKE_RING' in l]; print('set again:', again[:1])
-    time.sleep(1); at = now(); sh('input keyevent 3'); until('it rings again', lambda: 'wakes you' in notes(A), 330); print('again after', now() - at, 's'); front(A) if not find('I am coming') else None
-    if not find('I am coming'): sh('cmd statusbar expand-notifications'); time.sleep(1.5); shot('waking-10-note'); tap('wakes you')
-    tap('I am coming'); tap('I am awake', 15); see('Good morning', 15); time.sleep(3); shot('waking-11-morning'); tap('Drink some water'); time.sleep(1); shot('waking-12-list'); tap('Start the day')
+    time.sleep(1); at = now(); sh('input keyevent 3'); until('it rings again', lambda: 'wakes you' in notes(A), 330); print('again after', now() - at, 's'); front(A) if not find('I am coming', exact=True) else None
+    if not find('I am coming', exact=True): sh('cmd statusbar expand-notifications'); time.sleep(1.5); shot('waking-10-note'); tap('wakes you')
+    tap('I am coming', exact=True); tap('I am awake', 15, exact=True); see('Good morning', 15); time.sleep(3); shot('waking-11-morning'); tap('Drink some water'); time.sleep(1); shot('waking-12-list'); tap('Start the day')
     home(B); tap('Local User', exact=True); see('was awake', 60); shot('waking-13-told'); sh('cmd statusbar expand-notifications'); time.sleep(1.5); shot('waking-14-news'); sh('cmd statusbar collapse')
 
 def unheard():
@@ -85,6 +91,7 @@ def restart():
         sh('reboot', ok=False); time.sleep(20); end = time.time() + 300
         while time.time() < end and sh('getprop sys.boot_completed', ok=False, t=15) != '1': time.sleep(3)
         print('started', due - now(), 's before the time; unlocked:', sh('am get-started-user-state 0', ok=False).strip()); assert 'LOCKED' in sh('am get-started-user-state 0', ok=False).upper()
+        print('alarms after the start:', [l.strip()[:150] for l in sh('dumpsys alarm', ok=False).splitlines() if 'WAKE_RING' in l][:3], '| what was sent:', [l.strip()[:200] for l in sh('dumpsys activity broadcasts history', ok=False).splitlines() if 'LOCKED_BOOT' in l][:3])
         due = max(due, now()); time.sleep(max(0, due - now())); until('it rings before the lock', lambda: 'Wake-up' in notes(A), 60); print('rings', now() - due, 's after its minute, before the first unlocking'); sh('input keyevent 224'); time.sleep(2); shot('waking-40-locked')
         assert 'Contact wakes' not in notes(A) and 'After the restart' not in notes(A), 'a name is told before the phone is unlocked'
         n = find('I am awake'); print('the button is there:', bool(n))
