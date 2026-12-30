@@ -137,13 +137,46 @@ class WalkTest {
     }
     @Test fun aDayThatIsHalfUnknownDoesNotPullTheAverageDown() {
         val today = LocalDate.parse("2026-03-18"); val days = HashMap<Long, Quarters>(); for (i in 1..2) days[today.toEpochDay() - i] = full(8_000)
-        days[today.toEpochDay() - 2] = Quarters().also { it.add(90, 50, 60, false) }
+        days[today.toEpochDay() - 2] = Quarters().also { it.add(70, 50, 60, false) }
         assertEquals(8_000L, Walk.stroll(Span.MONTH, DayPart.WHOLE, today.withDayOfMonth(1), today.toEpochDay() * 96 + 40, days, Body()).average)
     }
     @Test fun aYearHasAllItsDaysAlsoALongOne() {
         val days = (LocalDate.parse("2028-01-01").toEpochDay()..LocalDate.parse("2028-12-31").toEpochDay()).associateWith { full(1_000) }
         val y = Walk.stroll(Span.YEAR, DayPart.WHOLE, LocalDate.parse("2028-01-01"), day("2029-01-05") * 96, days, Body()); assertEquals(366_000L, y.sum.steps); assertEquals(29_000L, y.bars[1]!!.steps); assertEquals(1_000L, y.average)
-        assertEquals(day("2027-01-01") until day("2029-01-01"), Walk.needs(Span.YEAR, LocalDate.parse("2028-01-01")))
+        assertEquals(day("2026-12-31") until day("2029-01-01"), Walk.needs(Span.YEAR, LocalDate.parse("2028-01-01")))
+    }
+
+    // ---- the day by the calendar, and the recorder
+
+    @Test fun theWholeDayGoesFromMidnightToMidnight() {
+        val b = Book(); val (x, y) = looks(0, 1_200, "2026-03-02T23:30", "2026-03-03T00:30"); b.note(x, y)
+        fun whole(d: String, now: String) = Walk.stroll(Span.DAY, DayPart.WHOLE, LocalDate.parse(d), Walk.slot(at(now), berlin), b.days, Body())
+        assertEquals(600L, whole("2026-03-02", "2026-03-03T00:40").sum.steps); val today = whole("2026-03-03", "2026-03-03T00:40"); assertEquals("as in every other app", 600L, today.sum.steps); assertTrue(today.today); assertEquals("the first hour of the day", 600L, today.bars[0]!!.steps); assertNull(today.bars[1])
+        val night = Walk.stroll(Span.DAY, DayPart.NIGHT, LocalDate.parse("2026-03-02"), Walk.slot(at("2026-03-03T00:40"), berlin), b.days, Body()); assertEquals("a night stays in one piece", 1_200L, night.sum.steps)
+        assertEquals(LocalDate.parse("2026-03-03").toEpochDay(), Walk.dayOf(Walk.slot(at("2026-03-03T00:00"), berlin))); assertEquals(LocalDate.parse("2026-03-02").toEpochDay(), Walk.dayOf(Walk.slot(at("2026-03-02T23:59"), berlin))); assertEquals(0 to 0, DayPart.WHOLE.begins to DayPart.WHOLE.ends)
+    }
+    /** Nine to eleven o'clock: the counter also counts a bumpy ride from ten to half past ten. */
+    private fun ride(b: Book) { val (x, y) = looks(0, 1_000, "2026-03-02T09:00", "2026-03-02T09:15"); b.note(x, y); val (p, q) = looks(1_000, 1_000, "2026-03-02T09:15", "2026-03-02T10:00"); b.note(p, q); val (r, s) = looks(1_000, 1_600, "2026-03-02T10:00", "2026-03-02T10:30"); b.note(r, s); val (t, u) = looks(1_600, 2_100, "2026-03-02T10:30", "2026-03-02T11:00"); b.note(t, u) }
+    private fun Book.settle(x: Checked, now: String, vararg r: Recorded) = Walk.settle(x, r.toList(), at(now), berlin) { d -> days.getOrPut(d) { Quarters() } }
+    private fun wrote(from: String, to: String, n: Int) = Recorded(at("2026-03-02T$from"), at("2026-03-02T$to"), n)
+    @Test fun whatNobodyWalkedIsTakenOut() {
+        val b = Book(); ride(b); assertEquals(2_100L, b.sum(day("2026-03-02")).steps); val all = arrayOf(wrote("08:50", "08:55", 40), wrote("09:00", "09:15", 980), wrote("10:45", "11:00", 480))
+        val c = b.settle(Checked(at("2026-03-02T08:00"), at("2026-03-02T08:45"), at("2026-03-02T08:52")), "2026-03-02T11:06", *all); val d = b.days.getValue(day("2026-03-02"))
+        assertEquals("the ride is gone, and the two are not added up", 1_500L, b.sum(day("2026-03-02")).steps); assertEquals(0, d.steps(20) + d.steps(21)); assertTrue("known, not a gap", d.known(20)); assertEquals(980, d.steps(16)); assertEquals(at("2026-03-02T11:00"), c.through); assertEquals(mapOf(day("2026-03-02") to 600), c.off)
+        assertEquals("said twice it changes nothing", c, b.settle(c, "2026-03-02T11:06", *all)); assertEquals(1_500L, b.sum(day("2026-03-02")).steps)
+        val e = b.settle(c, "2026-03-02T11:07", *all.copyOf(2).requireNoNulls(), wrote("10:45", "11:00", 500)); assertEquals("some comes late", 1_520L, b.sum(day("2026-03-02")).steps); assertEquals(580, e.off.values.single())
+    }
+    @Test fun whereTheRecorderKnowsNothingTheCounterStays() {
+        val since = Checked(at("2026-03-02T08:00")); val a = Book(); ride(a); assertEquals(since, a.settle(since, "2026-03-02T11:06")); assertEquals(2_100L, a.sum(day("2026-03-02")).steps)
+        val b = Book(); ride(b); val c = b.settle(since, "2026-03-02T11:06", wrote("10:32", "10:40", 300), wrote("10:46", "10:58", 250)); val d = b.days.getValue(day("2026-03-02"))
+        assertEquals("its first quarter is not a whole one, nor is its last", 2_100L, b.sum(day("2026-03-02")).steps); assertEquals("nothing is taken over yet", since, c)
+        val e = b.settle(c, "2026-03-02T11:20", wrote("10:32", "10:40", 300), wrote("10:46", "10:58", 200), wrote("11:01", "11:14", 90)); assertEquals("now it is whole", 200, d.steps(23)); assertEquals("before that the counter stays", 1_000, d.steps(16)); assertEquals(at("2026-03-02T11:00"), e.through)
+        // Begun anew after it was gone: from the first thing it knows on, not from where it was left.
+        val f = Book(); ride(f); f.settle(Checked(at("2026-03-02T08:00"), at("2026-03-02T09:00"), at("2026-03-02T09:03")), "2026-03-02T11:06", wrote("10:32", "10:44", 260), wrote("10:46", "11:00", 240)); assertEquals("nothing is wiped out that it has not seen", 1_000, f.days.getValue(day("2026-03-02")).steps(16)); assertEquals(300, f.days.getValue(day("2026-03-02")).steps(20))
+    }
+    @Test fun aSettledQuarterGetsNothingFromTheCounter() {
+        val b = Book(); val a = at("2026-03-02T09:00"); val x = Stretch(a, a + 60 * minute, 1_200, berlin.id)
+        Walk.spread(x, a until a + 30 * minute) { d -> b.days.getOrPut(d) { Quarters() } }; assertEquals("only the half hour that is still open", 600L, b.sum(day("2026-03-02")).steps)
     }
 
     // ---- a year of four people

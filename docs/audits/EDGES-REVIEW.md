@@ -255,3 +255,9 @@ Found on a virtual phone: before the open app the line was gone for more than ha
 | It is asked | not on the first day, once more after three weeks, never after a yes | `OtherCallTest.itIsAskedFirst` |
 | A message is opened in the panel of a phone whose maker writes the app's name over it | the name of the person was gone and the words slid up beside the face; it stays now | `WovenTest.theNameStaysWhereTheMakerHasALineOfItsOwn` |
 | A photo is added to a journal on Android 10 | the title of the page below shone through the photo page; what is covered is not drawn | phone step `journal`, measured in the picture |
+| The step counter says nothing, or an old number, for a moment | everything since the start of the phone was counted twice; nothing is counted now until the counter goes on | `WalkKeptTest.aCounterThatStumblesCountsNothingTwice` |
+| A step counter that goes on over a restart | only what is new counts | `WalkKeptTest.aCounterThatGoesOnOverARestartCountsNothingTwice` |
+| A bumpy ride is counted as steps | the recorder has not seen them: they are taken out, and the page says how many | `WalkTest.whatNobodyWalkedIsTakenOut` |
+| The recorder is missing, silent, or began later | the counter's number stays | `WalkTest.whereTheRecorderKnowsNothingTheCounterStays`, `WalkAppTest.aRecorderThatDoesNotAnswerTakesNothingAway` |
+| Both have counted the same quarter of an hour | never added up, also when the clock is set or everything was deleted | `WalkKeptTest.theRecorderAndTheCounterAreNeverAddedUp` |
+| Steps after midnight | they belong to the new day, the night stays in one piece | `WalkTest.theWholeDayGoesFromMidnightToMidnight` |

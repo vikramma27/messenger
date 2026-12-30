@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.7.1, 30 December 2026
+
+Your walk counts more reliably. When a phone's step counter said nothing or an old number for one moment, everything since the start of the phone was counted a second time; the same could happen after a restart on phones whose counter goes on. Now nothing is counted until it is certain. The app stays registered with the counter as long as it is in memory, as Android asks, and where Google's services are on the phone their step recorder counts along while the app is closed, without an account. For every quarter of an hour it has recorded, its number stands; the two are never added up.
+
+The whole day goes from midnight to midnight. It went from five to five, so the number could not be compared with other apps. A night still goes on until five in the morning. "How it is counted" says what was taken out or added today.
+
 ## 1.7.0, 30 December 2026
 
 On another call: while somebody speaks on the phone, in another app or in a call here, their contacts see it: under the name, at the face in the list of chats, on their page, and before calling them. Two cords wound round each other are the sign for it, theirs in their colour, and what is said runs along them. When the call is over the cords let go. It is asked before it is turned on, needs no permission, and never says with whom or in which app: the app does not know it. It goes together with "Online and last seen". A sleeping phone is asked quietly when somebody opens the chat.

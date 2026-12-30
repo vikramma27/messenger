@@ -20,6 +20,7 @@ import app.relay.core.Kv
 import app.relay.core.Offers
 import app.relay.core.Phone
 import app.relay.core.Quarters
+import app.relay.core.Recorded
 import app.relay.core.Relay
 import app.relay.core.Span
 import app.relay.core.Theme
@@ -35,6 +36,7 @@ import app.relay.ui.tallyWords
 import app.relay.ui.walkOf
 import app.relay.work.Counted
 import app.relay.work.StepReceiver
+import app.relay.work.StepRecorder
 import app.relay.work.StepSource
 import app.relay.work.Strides
 import java.time.LocalDate
@@ -91,7 +93,7 @@ class WalkAppTest {
     /** The page's own clock goes on: whatever wanted to come by itself has come. */
     private fun later() { repeat(3) { rule.mainClock.advanceTimeBy(1_000); rule.waitForIdle(); Thread.sleep(100) }; rule.waitForIdle() }
     private fun leave() { rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED); rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED); rule.waitForIdle() }
-    private val yesterday get() = LocalDate.ofEpochDay(Math.floorDiv(Walk.slot(e.now(), ZoneId.systemDefault()), 96L) - 1)
+    private val yesterday get() = LocalDate.ofEpochDay(Walk.dayOf(Walk.slot(e.now(), ZoneId.systemDefault())) - 1)
 
     // ---- the offer
 
@@ -184,11 +186,29 @@ class WalkAppTest {
         allow(); rule.work { app.graph.strides.look(e) }; assertTrue("allowed now", asked > 0) // the app that is open may have looked by itself, too
     }
 
+    /** The recorder of the phone as Google's services bring it: what it wrote, and whether it was told to stop. */
+    private class Wrote(var said: List<Recorded>?) : StepRecorder { var ended = false; override suspend fun read(from: Long, to: Long) = said?.filter { it.to > from }; override suspend fun end() { ended = true } }
+    @Test fun whatTheRecorderSawStandsInThePlaceOfWhatTheCounterSaid() {
+        settled(); val g = app.graph; val now = e.now(); val r = Wrote(emptyList()); g.strides.recorder = r; rule.work { g.strides.begin(e); g.strides.look(e) }
+        rule.work { e.tx { put(WalkDay(Math.floorDiv(Walk.slot(now, ZoneId.systemDefault()), 96L), Quarters().also { it.add(0, 1, 1, false) }.bytes())) } }
+        assertNotNull("it is asked from now on", rule.work { e.walks.checked.first() }); page(); rule.see("How it is counted").performScrollTo(); rule.tap("How it is counted"); rule.see("Google's step recorder on this phone counts along"); rule.shot("walk-how-recorder")
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; rule.work { g.strides.end(e, forget = false) }; assertTrue("turned off it writes no more", r.ended); assertNull(rule.work { e.walks.checked.first() })
+    }
+    @Test fun aRecorderThatDoesNotAnswerTakesNothingAway() {
+        settled(); val g = app.graph; rule.work { g.strides.begin(e) }; org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMinutes(15)); steps.walk(300)
+        g.strides.recorder = object : StepRecorder { override suspend fun read(from: Long, to: Long): List<Recorded>? = kotlinx.coroutines.awaitCancellation(); override suspend fun end() = Unit }
+        rule.work { g.strides.look(e) }; assertEquals(300L, rule.work { counted() })
+    }
+    @Test fun theAppStaysWithTheCounterAsLongAsItCounts() {
+        var held = 0; settled(); app.graph.strides.source = object : StepSource by steps { override fun hold() = kotlinx.coroutines.flow.flow<Unit> { held++; try { kotlinx.coroutines.awaitCancellation() } finally { held-- } } }
+        rule.work { app.graph.strides.begin(e) }; rule.holds("it listens") { held == 1 }; rule.work { app.graph.strides.end(e, forget = false) }; rule.holds("it lets go") { held == 0 }
+    }
+
     // ---- the views
 
     @Test fun dayWeekMonthAndYearAndTheirParts() {
         settled(); open(400); val days = rule.work { e.walks.days(yesterday.toEpochDay() - 400..yesterday.toEpochDay() + 1).first() }
-        fun sum(d: LocalDate, p: DayPart) = Walk.tally(days[d.toEpochDay()], p.quarters, Body())
+        fun sum(d: LocalDate, p: DayPart) = Walk.tally((if (p == DayPart.WHOLE) Walk.calendar(days) else days)[d.toEpochDay()], p.quarters, Body())
         rule.see("Today"); rule.tap("Earlier"); rule.see("Yesterday")
         for (p in DayPart.entries) { rule.tap(p.name.lowercase().replace("whole", "whole day").replaceFirstChar(Char::uppercase)); if (sum(yesterday, p).known > 0) rule.see(steps(sum(yesterday, p).steps)) }
         rule.tap("Whole day")
@@ -199,7 +219,7 @@ class WalkAppTest {
         settled(); rule.work { Invented.fill(e, 30); e.tx { put(WalkDay(yesterday.toEpochDay(), Quarters().also { q -> for (i in 0 until 96) q.add(i, if (i == 13) 1_000 else 0, if (i == 13) 600 else 0, false) }.bytes())) } }
         page(); rule.tap("Earlier"); rule.see(steps(1_000)); rule.see("Touch the band for its numbers")
         val band = rule.onAllNodes(hasContentDescription("The band: hours", substring = true)).onFirst(); band.performScrollTo()
-        band.performSemanticsAction(SemanticsActions.SetProgress) { it(3f) }; rule.see(tallyWords(Walk.stroll(Span.DAY, DayPart.WHOLE, yesterday, yesterday.toEpochDay() * 96 + 200, mapOf(yesterday.toEpochDay() to Quarters().also { q -> for (i in 0 until 96) q.add(i, if (i == 13) 1_000 else 0, if (i == 13) 600 else 0, false) }), Body()).bars[3]).replaceFirstChar(Char::lowercase))
+        band.performSemanticsAction(SemanticsActions.SetProgress) { it(8f) }; rule.see(tallyWords(Walk.stroll(Span.DAY, DayPart.WHOLE, yesterday, yesterday.toEpochDay() * 96 + 200, mapOf(yesterday.toEpochDay() to Quarters().also { q -> for (i in 0 until 96) q.add(i, if (i == 13) 1_000 else 0, if (i == 13) 600 else 0, false) }), Body()).bars[8]).replaceFirstChar(Char::lowercase))
     }
     @Test fun aGoalAndWhatOneSaysAboutOneself() {
         settled(); open()
@@ -218,7 +238,7 @@ class WalkAppTest {
     @Test fun onlyWhatWasChosenIsSentAndOnlyOfTheEvening() {
         settled(); val x = friend(); rule.work { Invented.fill(e, 40) }; val day = yesterday
         rule.runOnUiThread { nav.go(Page.WalkMake(Span.DAY.ordinal, DayPart.WHOLE.ordinal, day.toEpochDay())) }; rule.see("A card of your walk"); rule.shot("walk-make")
-        rule.tap("Loud"); rule.see("5:00\u00A0AM to").performScrollTo(); rule.tap("Evening"); rule.see("5:00\u00A0PM to"); rule.tap("Distance"); rule.write("Your words", "Along the canal"); assertEquals(emptyList<String>(), rule.stumbles())
+        rule.tap("Loud"); rule.see("12:00\u00A0AM to").performScrollTo(); rule.tap("Evening"); rule.see("5:00\u00A0PM to"); rule.tap("Distance"); rule.write("Your words", "Along the canal"); assertEquals(emptyList<String>(), rule.stumbles())
         val sum = rule.work { Walk.tally(e.walks.days(day.toEpochDay()..day.toEpochDay()).first()[day.toEpochDay()], DayPart.EVENING.quarters, Body()) }
         rule.see("Your words: Along the canal"); rule.tap("Send to a chat"); rule.see("Send to"); rule.tap("Contact"); rule.tap("Send")
         rule.holds("it has arrived") { x.text(e.me.value!!.id).any { it.extra.isNotEmpty() } }

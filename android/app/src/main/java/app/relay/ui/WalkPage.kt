@@ -101,7 +101,7 @@ internal fun rememberSlot(again: Any?): Long {
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { round++ }
     return remember(again, round) { Walk.slot(e.now(), ZoneId.systemDefault()) }
 }
-internal fun dayOf(slot: Long): LocalDate = LocalDate.ofEpochDay(Math.floorDiv(slot, Quarters.MANY.toLong()))
+internal fun dayOf(slot: Long): LocalDate = LocalDate.ofEpochDay(Walk.dayOf(slot))
 internal fun firstOfWeek() = WeekFields.of(Locale.getDefault()).firstDayOfWeek
 
 /**
@@ -163,7 +163,7 @@ private fun WalkViews(p: WalkPlan, first: Long?) {
     SpanPick(at, Modifier.tied(at = androidx.compose.ui.unit.Dp.Unspecified)) { at = it }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         PartChips(half) { part = it.ordinal }
-        Say(if (half == DayPart.WHOLE) "From ${hoursWords(c, half)}, so that a night belongs to its evening" else hoursWords(c, half), Type.caption, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
+        Say(if (half == DayPart.WHOLE) "From midnight to midnight" else hoursWords(c, half), Type.caption, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
     }
     key(span) {
         val pages = rememberPagerState { many }; val back = pages.currentPage; val begin = span.next(now, -back.toLong())
@@ -273,7 +273,7 @@ private fun BandNames(x: Stroll) {
 
 @Composable
 private fun WalkChoices(p: WalkPlan) {
-    val a = LocalActs.current; val strides = a.graph.strides; val c = LocalContext.current
+    val a = LocalActs.current; val strides = a.graph.strides; val c = LocalContext.current; val check by remember { a.engine.walks.checked }.collectAsStateWithLifecycle(null); val today = dayOf(rememberSlot(check))
     var sheet by rememberSaveable { mutableStateOf("") }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) a.run { graph.strides.begin(engine) } else a.say("Without Android's permission the app cannot ask for your steps.") }
     Card {
@@ -290,7 +290,10 @@ private fun WalkChoices(p: WalkPlan) {
         "body" -> BodySheet(p) { sheet = "" }
         "how" -> Sheet({ sheet = "" }) { Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 20.dp), Arrangement.spacedBy(12.dp)) {
             Say("How it is counted", Type.title, Modifier.semantics { heading() })
-            for (t in listOf("A small part inside your phone counts your steps by itself, also while the app is closed. The app only asks it for the number, about every quarter of an hour. It does not use your location.",
+            for (t in listOfNotNull("A small part inside your phone counts your steps by itself. The app asks it for the number about every quarter of an hour, and at every step while this page is open. It does not use your location.",
+                if (check == null) null else "Google's step recorder on this phone counts along, also while the app is closed. It needs no account. For every quarter of an hour that it has recorded, its number is used. That takes a few minutes, so a number can still change a little.",
+                check?.off?.get(today.toEpochDay())?.let { n -> if (n > 0) "Today ${steps(n.toLong())} counted by the small part were taken out, for the recorder did not see them." else if (n < 0) "Today ${steps(-n.toLong())} that the small part had missed were added." else null },
+                "The day goes from midnight to midnight. Another app can still show another number: it may have started at another time, or count a watch as well. No phone counts exactly: slow walking, a bumpy ride or a phone left on the table change the number.",
                 "Counting began when you turned it on. What you walked before that, or while the phone was off, is not known.", "Distance, calories and time are worked out from your steps, their pace and what you said about yourself. They are about right, never exact.",
                 "All of it lies on this phone, encrypted, and in your own backup if you make one. Nobody else gets it, unless you send a card.")) Say(t, Type.body, color = Ui.c.text2)
         } }

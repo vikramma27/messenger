@@ -22,7 +22,7 @@ def views():
     """A year of invented days: every view, the evening alone, the time before, and an hour under the finger."""
     pretend(days=420); page(); see('Today', 20); time.sleep(3); shot('walk-today')
     w, h = map(int, sh('wm size').split()[-1].split('x')); sh(f'input swipe {w // 5} {h * 6 // 10} {w * 9 // 10} {h * 6 // 10} 250'); see('Yesterday', 10); time.sleep(3); shot('walk-yesterday') # the finger pulls the day before into the room
-    b = see('The band: hours', 10)[3]; sh(f'input tap {b[0] + (b[2] - b[0]) * 10 // 48} {(b[1] + b[3]) // 2}'); time.sleep(1); shot('walk-hour'); assert find('kcal and'), words()
+    b = see('The band: hours', 10)[3]; sh(f'input tap {b[0] + (b[2] - b[0]) * 25 // 48} {(b[1] + b[3]) // 2}'); time.sleep(1); shot('walk-hour'); assert find('kcal and'), words()
     tap('Evening', exact=True); time.sleep(2); shot('walk-evening'); tap('Whole day', exact=True)
     for s in ('Week', 'Month', 'Year'): tap(s, exact=True); time.sleep(2.5); shot('walk-' + s.lower())
     tap('Day', exact=True); down('How it is counted'); shot('walk-choices'); back()

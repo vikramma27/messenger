@@ -20,7 +20,7 @@ Further models that the app finds on the site's list show their licence as the s
 | Licence | Parts |
 | --- | --- |
 | AGPL-3.0 | 2 |
-| Android SDK licence | 12 |
+| Android SDK licence | 13 |
 | Apache-2.0 | 233 |
 | BSD-3-Clause | 3 |
 | GPL-2.0 with Classpath Exception | 1 |
@@ -224,6 +224,7 @@ Further models that the app finds on the site's list show their licence as the s
 | com.google.android.gms:play-services-basement | 18.10.0 | Android SDK licence |
 | com.google.android.gms:play-services-cloud-messaging | 17.4.0 | Android SDK licence |
 | com.google.android.gms:play-services-fido | 20.0.1 | Android SDK licence |
+| com.google.android.gms:play-services-fitness | 21.3.0 | Android SDK licence |
 | com.google.android.gms:play-services-stats | 17.0.2 | Android SDK licence |
 | com.google.android.gms:play-services-tasks | 18.4.1 | Android SDK licence |
 | com.google.auto.value:auto-value-annotations | 1.6.3 | Apache-2.0 |
