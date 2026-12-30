@@ -97,6 +97,12 @@ class WakesTest {
         b.plans(at(5, 0)); assertEquals(listOf(id), b.due(at(6, 0))); b.e.wakes.ringing(id, at(6, 0)); b.e.wakes.awake(id, at(6, 1), zone); assertEquals(Woken.NONE, a.wake(id)!!.state)
         b.back(); until("told afterwards") { a.wake(id)?.state == Woken.AWAKE }
     }
+    /** The clock of the phone was ahead and is set right in the middle of the morning: what is said after that still counts as newer. */
+    @Test fun aClockThatIsSetBackSwallowsNothing() = runBlocking {
+        val (a, b) = pair(); val id = agreed(a, b); val ahead = b.e.now() + 3_600_000; b.e.tx { put(wake(id)!!.copy(said = ahead)) }
+        b.plans(at(5, 0)); b.due(at(6, 0)); b.e.wakes.ringing(id, at(6, 0)); until("it rings") { a.wake(id)?.state == Woken.RINGS }; assertTrue(a.wake(id)!!.said > ahead)
+        b.e.wakes.awake(id, at(6, 1), zone); until("awake") { a.wake(id)?.state == Woken.AWAKE }
+    }
     /** Monday to Friday, over a weekend. */
     @Test fun onWeekdays() = runBlocking {
         val (a, b) = pair(); val friday = LocalDate.of(2031, 3, 7).toEpochDay(); val id = agreed(a, b, repeat = Repeat.WEEKDAYS, days = 0x1f, start = friday); b.plans(at(5, 0, friday)); b.due(at(6, 0, friday)); b.e.wakes.ringing(id, at(6, 0, friday)); b.e.wakes.awake(id, at(6, 1, friday), zone)

@@ -184,7 +184,9 @@ class Wakes internal constructor(private val e: Engine) {
         val c = chat(w.chat)?.takeIf { !it.left } ?: return
         val zone = ZoneId.systemDefault(); val flags = kv(FLAGS)?.decodeToString()?.toIntOrNull() ?: 0
         val ahead = e.now() - System.currentTimeMillis()
-        with(e.chats) { say(c, WakeMark(w.id, w.at, w.yes, w.state, w.stateAt.let { if (it > 0) it + ahead else 0 }, if (w.step == Step.NAPS) w.next + ahead else 0, flags, zone.id, zone.rules.getOffset(Instant.now()).totalSeconds / 60, if (w.shares) w.steps else 0, w.shares, e.now())) }
+        // Each word is newer than the last one, also within one millisecond and when the clock is set back: the other phone leaves out what is not.
+        val said = maxOf(e.now(), w.said + 1); if (wake(w.id) != null) put(w.copy(said = said))
+        with(e.chats) { say(c, WakeMark(w.id, w.at, w.yes, w.state, w.stateAt.let { if (it > 0) it + ahead else 0 }, if (w.step == Step.NAPS) w.next + ahead else 0, flags, zone.id, zone.rules.getOffset(Instant.now()).totalSeconds / 60, if (w.shares) w.steps else 0, w.shares, said)) }
     }
 
     /** The line of a plan in its chat has the name of the plan. Another app could send any name: only a line that belongs to it is changed. */
