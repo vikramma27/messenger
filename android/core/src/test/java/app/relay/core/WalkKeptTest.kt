@@ -55,7 +55,8 @@ class WalkKeptTest {
     @Test fun theRecorderAndTheCounterAreNeverAddedUp() = runBlocking {
         val a = person("Host"); val q = 15L; fun Phone.said(vararg x: Pair<Long, Int>) = x.map { (m, n) -> Paced(look(0, m).at, look(0, m + q).at, n) }
         val first = (0L..14L).first { a.look(0, it).at % Walk.QUARTER == 0L } // a whole quarter of an hour by the clock
-        fun at(n: Long) = first + n * q; a.e.walks.begin(a.look(0, at(1))); a.e.walks.note(a.look(0, at(1)), emptyList())
+        fun at(n: Long) = first + n * q
+        a.e.walks.begin(a.look(0, at(1))); a.e.walks.note(a.look(0, at(1)), emptyList())
         a.e.walks.note(a.look(400, at(2) + 6), a.said(at(0) to 10, at(1) to 300)); a.e.walks.note(a.look(800, at(3) + 6), a.said(at(0) to 10, at(1) to 300, at(2) to 310)); a.e.walks.note(a.look(1_300, at(5) + 6), a.said(at(0) to 10, at(1) to 300, at(2) to 310, at(4) to 200))
         val sum = a.steps(); assertTrue("four quarters by the recorder, 810, and a little of the open one by the counter: $sum", sum in 810L..910L)
         a.e.walks.note(a.look(1_300, at(5) + 7)); assertEquals("a look without an answer changes nothing", sum, a.steps())
