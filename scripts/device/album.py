@@ -300,10 +300,10 @@ def push(kind):
     sh(f"touch '{far}'; content call --uri content://media --method scan_volume --arg external_primary", ok=False); time.sleep(2)
 
 
-def tidy_bar():
+def tidy_bar(hour='0930'):
     """Half past nine, a full battery, no signs of notifications: Android's own demo mode. A call or a restart of the bar can end it."""
     sh('settings put global sysui_demo_allowed 1', ok=False)
-    for c in ('enter', 'clock -e hhmm 0930', 'battery -e level 100 -e plugged false', 'network -e wifi hide -e mobile hide', 'notifications -e visible false'):
+    for c in ('enter', f'clock -e hhmm {hour}', 'battery -e level 100 -e plugged false', 'network -e wifi hide -e mobile hide', 'notifications -e visible false'):
         sh(f'am broadcast -a com.android.systemui.demo -e command {c}', ok=False)
 
 
@@ -941,6 +941,19 @@ def site4():
     do('site-beadfall', beads)
 
 
-STEPS = {'setup': setup, 'site': site, 'site2': site2, 'site3': site3, 'site4': site4, 'sitetable': sitetable, 'onboarding': onboarding, 'connect': connect, 'chats': chats, 'media': media, 'attach': attach_more, 'groups': groups, 'status': status, 'later': later, 'notify': notify,
+def site5():
+    """The page of a wake-up, really rung by the alarm clock. The phone goes to a place of the earth where it is morning now."""
+    import waking
+    def morning():
+        utc = int(sh('date -u +%H')); by = (6 - utc) % 24; by -= 24 if by > 14 else 0
+        sh(f"cmd alarm set-timezone Etc/GMT{'-' if by > 0 else '+'}{abs(by)}"); time.sleep(3); print('it is', sh('date +%H:%M'), flush=True)
+        due = waking.ask(4); waking.asleep_until(due)
+        try: waking.rung(due); tidy_bar(waking.clock(due).replace(':', '')); time.sleep(3); see('The train goes at seven'); shot('site-morning'); TAKEN.add('site-morning')
+        finally: waking.awake()
+        tap('Not today', exact=True)
+    do('site-morning', morning)
+
+
+STEPS = {'setup': setup, 'site': site, 'site2': site2, 'site3': site3, 'site4': site4, 'site5': site5, 'sitetable': sitetable, 'onboarding': onboarding, 'connect': connect, 'chats': chats, 'media': media, 'attach': attach_more, 'groups': groups, 'status': status, 'later': later, 'notify': notify,
          'putaway': put_away, 'calls': calls, 'vault': vault, 'devices': devices, 'games': games_, 'assistant': assistant, 'settings': settings, 'lock': lock}
 run = types.SimpleNamespace(**STEPS)  # run.py looks a step up by its name
