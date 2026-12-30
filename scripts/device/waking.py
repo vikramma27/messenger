@@ -47,7 +47,7 @@ def awake():
 def asked():
     """No from the one who sleeps: nothing is set. Then the plan is taken back."""
     ask(30); tap('Do not wake me'); see('You said no', 20); assert 'WAKE_RING' not in sh('dumpsys alarm | grep -A3 ' + A + '/', ok=False), 'an alarm stands although A said no'
-    home(B); tap('Local User', exact=True); see('does not want this', 60); shot('waking-6-refused'); tap('You wake'); tap('Take it back'); time.sleep(1); tap('Take it back'); time.sleep(2); home(A); tap('Contact', exact=True); see('Taken back', 60)
+    home(B); tap('Local User', exact=True); see('does not want this', 60); shot('waking-6-refused'); tap('You wake'); e2e.down('Take it back'); tap('Take it back'); see('Take this wake-up back?', 10); shot('waking-6-back'); time.sleep(1); tap('Take it back'); time.sleep(2); home(A); tap('Contact', exact=True); see('Taken back', 60)
 
 def rings():
     due = ask(4); asleep_until(due)
