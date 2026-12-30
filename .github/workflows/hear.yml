@@ -12,25 +12,23 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           git clone -q https://github.com/dkaraush/tinyasr t && git -C t checkout -q c2e03f26442ab2e4b9e14c3919a85eede2f86d84
-          sudo apt-get install -yq espeak-ng sox > /dev/null
-          rustup target add aarch64-linux-android > /dev/null 2>&1
-      - name: Listen
+          rustup target add aarch64-linux-android x86_64-linux-android > /dev/null 2>&1
+      - name: For phones
         run: |
-          cd t; cargo build -q --release --features c-api; ls models | tr '\n' ' '; ls -l models/*ta-* models/*en-* models/silero*
+          cd t; N=$(ls -d $ANDROID_HOME/ndk/29.* | tail -1)/toolchains/llvm/prebuilt/linux-x86_64/bin; echo "$N"; export RUSTFLAGS="--remap-path-prefix=$HOME=/build --remap-path-prefix=$PWD=/tinyasr"
+          for x in "aarch64 arm64-v8a" "x86_64 x86_64"; do set -- $x
+            cargo build -q --release --features c-api --target $1-linux-android
+            mkdir -p ../out/$2; $N/$1-linux-android26-clang -shared -O2 -Wall -fvisibility=hidden -Iinclude ../android/hear/ears.c -Wl,--gc-sections,-z,max-page-size=16384,--no-undefined,--exclude-libs,ALL,--build-id=none target/$1-linux-android/release/libtinyasr.a -lm -llog -ldl -o ../out/$2/libears.so -s
+          done
+          cd ../out; ls -l */*; sha256sum */*; $N/llvm-readelf --dyn-syms arm64-v8a/libears.so | grep Java; strings arm64-v8a/libears.so | grep -c "/home/runner" || true
+          cd ../t; cat Cargo.lock 2>/dev/null | grep -A2 "^name"; rustc --version
+      - uses: actions/upload-artifact@v4
+        with: { name: ears, path: out }
+      - name: Live
+        run: |
+          cd t; cargo build -q --release --features c-api
           for m in models/*ta-*.gz models/*en-ru*.gz models/silero*.gz; do gunzip -k $m; done
-          cc -O2 -Iinclude ../scripts/hear/hear.c target/release/libtinyasr.a -lm -lpthread -ldl -o hear
+          cc -O2 -Iinclude ../scripts/hear/live.c target/release/libtinyasr.a -lm -lpthread -ldl -o live
           pip install -q torch --index-url https://download.pytorch.org/whl/cpu; pip install -q transformers scipy soundfile numpy
           python3 ../scripts/hear/speak.py ../scripts/hear/ta.txt
-          curl -sL https://huggingface.co/datasets/google/fleurs/resolve/main/data/ta_in/audio/dev.tar.gz | tar xz 2>/dev/null || true
-          curl -sL https://huggingface.co/datasets/google/fleurs/resolve/main/data/ta_in/dev.tsv -o dev.tsv || true
-          i=0; for f in $(ls dev/*.wav | head -6); do sox $f -r 16000 -c 1 -t f32 real-$i.f32; grep $(basename $f) dev.tsv | cut -f3 | sed "s/^/real-$i = /"; i=$((i+1)); done
-          ./hear models/*ta-*.tzf models/silero*.onnx ta ta-*.f32 real-*.f32
-          for f in real-*.f32; do sox -r 16000 -c 1 -t f32 $f -r 16000 -c 1 -t f32 $f-n.f32 trim 0 2.5 pad 0.3 0.8; done
-          ./hear models/*ta-*.tzf models/silero*.onnx ta real-*-n.f32
-      - name: For phones
-        if: always()
-        run: |
-          cd t; N=$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin
-          cargo build -q --release --features c-api --target aarch64-linux-android
-          $N/aarch64-linux-android29-clang -shared -O2 -Iinclude -Wl,--gc-sections -Wl,-u,tinyasr_load -Wl,-u,tinyasr_file_new -Wl,-u,tinyasr_session_new -Wl,-u,tinyasr_session_push -Wl,-u,tinyasr_file_next -Wl,-z,max-page-size=16384 -Wl,--no-undefined target/aarch64-linux-android/release/libtinyasr.a -lm -llog -ldl -o libhear.so -s
-          ls -l libhear.so; gzip -9k libhear.so; ls -l libhear.so.gz; cargo tree
+          ./live models/*ta-*.tzf models/silero*.onnx ta ta-1[0-4]-[01].f32 ta-17-0.f32 ta-20-[03].f32 ta-21-0.f32
