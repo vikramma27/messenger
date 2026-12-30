@@ -266,3 +266,10 @@ Found on a virtual phone: before the open app the line was gone for more than ha
 | A call missed before the permission was given, and the permission goes much later | the old call is not brought up again | `LockScreenCallsTest.anOldMissedCallIsNotBroughtUpAgain` |
 | An update over the older app | everything allowed before is still allowed | visit `older:update` compares it |
 | The step counter first says an old number, and the right one a second later | the steps count; only what nobody can walk is left out | `WalkKeptTest.whatComesAMomentLateIsNotThrownAway` |
+| Somebody is asked whether they may be woken | nothing is set before their yes; after a no or "Do not wake me" nothing rings | `WakeAppTest.askedAgreedAndSetOnThePhonesAlarmClock` |
+| The wake-up time comes | it rings by the phone's alarm clock, with the page before the locked screen; the next round is set before the first is over, should the app be ended | `WakeAppTest.itRingsAndSomebodyIsAwake` |
+| The phone was restarted at night and nobody has unlocked it | a plain sound at the right time, no name; who says "I am awake" is not rung again after unlocking | `WakeAppTest.restartedAndStillLockedItRingsAllTheSame` |
+| It is taken back by the other one while it rings | it falls silent at once | `WakeAppTest.takenBackWhileItRingsItIsQuiet` |
+| The wake-up belongs to a hidden chat | neither the name nor the words stand on the locked screen | `WakeAppTest.aHiddenChatGivesNothingAway` |
+| The answer is spoken with "five minutes more" | it rings again after exactly that time, and the other one sees it | `WakeAppTest.fiveMinutesMoreByVoice` |
+| The recogniser writes a word wrongly | the known mistakes are understood, everything else is asked again and never guessed | `WakeWordsTest.asTheRecogniserWritesIt`, `WakeWordsTest.whatIsNotSureIsNotGuessed` |

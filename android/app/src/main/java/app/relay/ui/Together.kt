@@ -138,6 +138,7 @@ fun TogetherPage(chat: String) {
     val nudges by remember { a.dao.nudgesFlow(chat) }.collectAsStateWithLifecycle(null)
     val seen by remember { a.dao.seenOfChatFlow(chat) }.collectAsStateWithLifecycle(emptyList())
     val refused by remember { a.engine.together.refusedFlow(chat) }.collectAsStateWithLifecycle(false)
+    val wakes by remember { a.dao.wakesOfFlow(chat) }.collectAsStateWithLifecycle(emptyList())
     var new by rememberSaveable { mutableStateOf(false) }
     val everyone by remember { a.dao.everyoneFlow() }.collectAsStateWithLifecycle(emptyList())
     val members by remember(chat) { a.dao.peopleFlow(chat) }.collectAsStateWithLifecycle(emptyList())
@@ -148,7 +149,7 @@ fun TogetherPage(chat: String) {
     Box(Modifier.fillMaxSize()) {
         Hall("Lists, notes and reminders", R.drawable.ic_checklist, dyeOf(chat), { nav.back() }, note = if (mine) "Only you" else item?.shown) {
             if (lists == null || nudges == null) return@Hall Box(Modifier.padding(top = HEM_ROOM)) { Skeleton() }
-            if (lists!!.isEmpty() && nudges!!.isEmpty()) return@Hall Empty(
+            if (lists!!.isEmpty() && nudges!!.isEmpty() && wakes.isEmpty()) return@Hall Empty(
                 "Nothing kept here yet",
                 if (mine) "Lists, notes and reminders for yourself." else "What you keep here is the same on every phone of this chat, also when one is offline. A reminder rings on the other phone at the time you choose.",
                 Modifier.padding(top = HEM_ROOM), action = "New reminder", second = "New list or note", onSecond = { new = true }, scene = Bare.TICKS,
@@ -172,6 +173,11 @@ fun TogetherPage(chat: String) {
                     Item(n.text, listOfNotNull(whenWords(c, n.repeat, n.days, n.start, n.end, n.clock), who, if (n.maker != self) "Set by $by" else null, if (n.off && forMe) "Off on your phone" else null, told).joinToString(" · "),
                         R.drawable.ic_alarm) { nav.go(Page.Nudge(chat, n.id)) }
                 }
+                if (wakes.isNotEmpty()) item("wh") { Section("Wake-ups", Modifier.semantics { heading() }) }
+                items(wakes, { "w/" + it.id }) { w ->
+                    val name = item?.shown ?: "Your contact"; val asked = w.maker == self
+                    Item(if (w.maker == w.sleeper) wakeWhen(c, w) else if (asked) "You wake $name, ${wakeWhen(c, w)}" else "$name wakes you, ${wakeWhen(c, w)}", listOfNotNull(w.text.ifEmpty { null }, wakeState(c, w, name, asked, w.maker == w.sleeper)).joinToString(" · "), R.drawable.ic_alarm) { nav.go(Page.Wake(chat, w.id)) }
+                }
                 val ls = lists.orEmpty()
                 if (ls.isNotEmpty()) item("lh") { Section("Lists and notes", Modifier.semantics { heading() }) }
                 items(ls, { "l/" + it.id }) { l ->
@@ -188,7 +194,7 @@ fun TogetherPage(chat: String) {
                 }
             }
         }
-        if (lists?.isNotEmpty() == true || nudges?.isNotEmpty() == true) Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(16.dp), Arrangement.spacedBy(12.dp)) {
+        if (lists?.isNotEmpty() == true || nudges?.isNotEmpty() == true || wakes.isNotEmpty()) Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(16.dp), Arrangement.spacedBy(12.dp)) {
             Button("List or note", Modifier.weight(1f), kind = Btn.TONAL, icon = R.drawable.ic_add) { new = true }
             Button("Reminder", Modifier.weight(1f), icon = R.drawable.ic_alarm) { nav.go(Page.Nudge(chat)) }
         }

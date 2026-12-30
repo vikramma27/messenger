@@ -18,7 +18,7 @@ object WakeWords {
     const val LITTLE = 5
 
     private fun set(words: String) = words.split(' ').toHashSet()
-    private val AWAKE = set("awake up woke woken risen ezhunthutten ezhundhutten ezhunthuten ezhunthachu ezhundhachu ezhunthuvitten eluntuten elunthuten elundhuten eluntutten elunthutten elundhutten muzhichitten mulichitten muzhichuten mulichuten muzhichutten mulichutten எழுந்துட்டேன் எழுந்திட்டேன் எழுந்துவிட்டேன் எழுந்தாச்சு எழுந்துட்டன் முழிச்சுட்டேன் முழிச்சிட்டேன் முழித்துவிட்டேன் விழித்துவிட்டேன் விழிச்சுட்டேன்")
+    private val AWAKE = set("awake up woke woken risen ezhunthutten ezhundhutten ezhunthuten ezhunthachu ezhundhachu ezhunthuvitten eluntuten elunthuten elundhuten eluntutten elunthutten elundhutten muzhichitten mulichitten muzhichuten mulichuten muzhichutten mulichutten எழுந்துட்டேன் எழுந்திட்டேன் எழுந்துவிட்டேன் எழுந்தாச்சு எழுந்துட்டன் முழிச்சுட்டேன் முழிச்சிட்டேன் மொழிசுட்டேன் மொழிச்சுட்டேன் எழுந்துதேன் முழித்துவிட்டேன் விழித்துவிட்டேன் விழிச்சுட்டேன்")
     private val YES = set("yes yeah yep yup aama aamaa ama amaa aam ஆமா ஆமாம் ஆம்")
     private val STOP = set("cancel stop quiet vendam vendaam venam venaam niruthu niruththu podhum pothum வேண்டாம் வேணாம் நிறுத்து நிறுத்துங்க போதும் கேன்சல் ஸ்டாப்")
     private val LATER = set("later wait snooze sleep sleepy asleep sleeping longer thoongu thungu thookam thukkam thookkam thoongaren thoonguren appuram apparam aprom konjam konja konjum neram தூக்கம் தூங்கு தூங்குறேன் தூங்கறேன் அப்புறம் கொஞ்சம் கொஞ்ச நேரம்")
@@ -30,7 +30,7 @@ object WakeWords {
     private val NUMBERS: Map<String, Int> = HashMap<String, Int>().apply {
         fun n(value: Int, words: String) = words.split(' ').forEach { put(it, value) }
         n(1, "one oru onnu ஒரு ஒன்று ஒண்ணு"); n(2, "two rendu randu irandu ரெண்டு இரண்டு"); n(3, "three moonu munu moondru மூணு மூன்று"); n(4, "four naalu nalu naangu நாலு நான்கு")
-        n(5, "five anju anji ainthu aindhu ainju அஞ்சு ஐந்து ஃபைவ்"); n(6, "six aaru ஆறு"); n(7, "seven ezhu elu ஏழு"); n(8, "eight ettu எட்டு"); n(9, "nine onbathu onbadhu ombathu ombodhu ஒன்பது ஒம்பது")
+        n(5, "five anju anji ainthu aindhu ainju அஞ்சு அன்சு அஞ்ச ஐந்து ஃபைவ்"); n(6, "six aaru ஆறு"); n(7, "seven ezhu elu ஏழு"); n(8, "eight ettu எட்டு"); n(9, "nine onbathu onbadhu ombathu ombodhu ஒன்பது ஒம்பது")
         n(10, "ten pathu paththu patthu பத்து டென்"); n(12, "twelve pannendu பன்னிரண்டு பன்னெண்டு"); n(15, "fifteen pathinanju padhinanju pathinainthu பதினஞ்சு பதினைந்து")
         n(20, "twenty iruvathu irubathu irubadhu இருபது"); n(25, "twentyfive"); n(30, "thirty muppathu muppadhu முப்பது"); n(40, "forty naapathu நாற்பது நாப்பது"); n(45, "fortyfive"); n(50, "fifty ambathu ஐம்பது அம்பது"); n(60, "sixty arubathu அறுபது")
     }
@@ -46,7 +46,8 @@ object WakeWords {
         if (words.isEmpty() || words.size > 40) return null
         val not = words.any { it in NOT }
         val unit = words.any { it in MINUTES }; val hour = words.any { it in HOURS }
-        val awake = words.any { it in AWAKE } && !(words.contains("wake") && !words.contains("awake"))
+        // The recogniser sometimes breaks one long word into two.
+        val awake = (words.any { it in AWAKE } || words.zipWithNext().any { (a, b) -> a + b in AWAKE }) && !(words.contains("wake") && !words.contains("awake"))
         val ago = words.any { it == "ago" || it == "since" || it == "munnadi" || it == "முன்னாடி" }
 
         // The largest number that has a unit, "twenty five" being one number.

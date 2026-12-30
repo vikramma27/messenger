@@ -346,6 +346,7 @@ private fun Inside(x: MessageItem, t: Thread, closed: Boolean = false) {
         MessageKind.PLACE -> PlacePiece(x, t)
         MessageKind.POLL -> PollPiece(x, t)
         MessageKind.LIST -> ListPiece(x, t)
+        MessageKind.WAKE -> WakePiece(m.extra, m.mine, quiet) { Meta(x, t) }
         MessageKind.CARD -> CardPiece(x, t) { Meta(x, t) }
         MessageKind.MEET -> MeetPiece(x, t) { Meta(x, t) }
         MessageKind.GAME -> app.relay.games.InviteCard(m, remember(m.extra) { json.decodeFromString(Content.serializer(), m.extra) as GameInvite }) { Meta(x, t) }

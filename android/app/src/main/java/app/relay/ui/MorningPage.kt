@@ -1,0 +1,280 @@
+package app.relay.ui
+
+import android.Manifest
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import app.relay.R
+import app.relay.ai.Ears
+import app.relay.core.Engine
+import app.relay.core.Step
+import app.relay.core.WakeReply
+import app.relay.core.WakeUp
+import app.relay.core.WakeWords
+import app.relay.core.Wakes
+import app.relay.core.Woken
+import app.relay.core.Yes
+import app.relay.work.Morning
+import app.relay.work.Timers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+
+/** The morning list, in the order of [Wakes.THINGS]. */
+internal val MORNING = listOf("Drink some water", "Brush your teeth", "Freshen up", "Have breakfast", "Leave the house")
+
+/** Which languages the answer may be spoken in. The first one the phone can hear is taken. */
+private val TONGUES = listOf("ta-IN", "en-IN")
+
+/** Tests answer for the recogniser. */
+internal var listener: suspend (android.content.Context, (String) -> Unit) -> Unit = { c, heard ->
+    val here = java.util.Locale.getDefault().toLanguageTag()
+    for (t in (if (here.startsWith("ta")) TONGUES else TONGUES.reversed())) if (runCatching { Ears(c).listen(t).collect { heard(it) } }.isSuccess) break
+}
+
+/**
+ * The page somebody wakes up to: the sun rises over a woven land while it rings, stands higher when they are coming, and is up when they are awake.
+ * Every answer has a button; speaking is only another way to press it.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun MorningPage(e: Engine, id: String, onClose: () -> Unit, onOut: (String, Boolean) -> Unit) {
+    val c = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val w by remember(id) { e.dao.wakeFlow(id) }.collectAsState(null as WakeUp?)
+    val s by e.settings.collectAsState()
+    val x = w ?: return
+    val words by produceState<Pair<String?, String>?>(null, x.id, x.text) { value = Morning.words(e, x) }
+    var asleep by remember { mutableStateOf("") } // why another "again" is not possible, or that nothing was understood
+    var own by remember { mutableStateOf(false) }
+    val awake = x.step == Step.IDLE && x.state == Woken.AWAKE
+    // What ended without this person, or by the other one, leaves the page.
+    LaunchedEffect(x.gone, x.step, x.state, x.yes) { if (x.gone || x.yes != Yes.YES || x.step == Step.IDLE && x.state != Woken.AWAKE && x.state != Woken.NONE) onClose() }
+    BackHandler { if (awake) onClose() } // going back is no answer: it would go on ringing without a page
+    fun then(what: suspend () -> Unit) { scope.launch { what(); Timers.plan(c.applicationContext, e); e.kick() } }
+    fun nap(minutes: Int) = then { if (e.wakes.nap(id, minutes, Morning.clock())) onClose() else asleep = if (x.naps >= Wakes.NAPS) "That was ${Wakes.NAPS} times. Now it is time to get up." else "Not that long: an hour in all is the most." }
+    fun answer(r: WakeReply?) { when (r) { WakeReply.Awake -> then { e.wakes.awake(id, Morning.clock()) }; WakeReply.Stop -> then { e.wakes.skip(id, Morning.clock()) }; is WakeReply.Later -> nap(r.minutes); null -> asleep = "I did not understand that. Say it once more, or touch a button." } }
+
+    val rise by animateFloatAsState(when { awake -> 1f; x.step == Step.ASKS -> 0.56f; x.step == Step.NAPS -> 0.08f; else -> 0.24f }, tween(if (Ui.still) 0 else 2_600), label = "sun")
+    Box(Modifier.fillMaxSize().dawn(rise, Ui.still)) {
+        Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 20.dp), Arrangement.SpaceBetween, Alignment.CenterHorizontally) {
+            Column(Modifier.widthIn(max = 520.dp).fillMaxWidth().padding(top = 24.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+                Say(minuteWords(c, x.minute), Type.title, color = LIGHT)
+                val (who, text) = words ?: (null to "")
+                Say(when {
+                    awake -> "Good morning"
+                    x.step == Step.ASKS -> "Are you awake?"
+                    who != null -> "$who wakes you"
+                    else -> "Time to wake up"
+                }, Type.display, Modifier.semantics { heading(); liveRegion = LiveRegionMode.Assertive }, LIGHT, align = TextAlign.Center)
+                if (awake) Say(if (who != null) "$who knows that you are awake." else "A good day to you.", Type.body, color = LIGHT, align = TextAlign.Center)
+                else if (text.isNotEmpty()) Say(text, Type.titleSmall, color = LIGHT, align = TextAlign.Center)
+                if (x.step == Step.RINGS && x.round > 1) Say("Round ${x.round} of ${Wakes.ROUNDS}", Type.caption, color = LIGHT)
+            }
+            Spacer(Modifier.defaultMinSize(minHeight = 220.dp))
+            Column(Modifier.widthIn(max = 520.dp).fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
+                if (asleep.isNotEmpty() && !awake) Say(asleep, Type.body, Modifier.clip(Shape.m).background(DEEP).padding(horizontal = 14.dp, vertical = 10.dp).semantics { liveRegion = LiveRegionMode.Polite }, LIGHT, align = TextAlign.Center)
+                AnimatedContent(if (awake) 2 else if (x.step == Step.ASKS) 1 else 0, transitionSpec = { fadeIn(tween(500)) togetherWith fadeOut(tween(200)) }, label = "answers") { stage ->
+                    Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
+                        when (stage) {
+                            0 -> {
+                                Large("I am coming", true) { then { e.wakes.accepted(id, Morning.clock()) } }
+                                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) { Large("In 5 minutes", false, Modifier.weight(1f)) { nap(5) }; Large("Not today", false, Modifier.weight(1f)) { then { e.wakes.skip(id, Morning.clock()) } } }
+                            }
+                            1 -> {
+                                if (s.wakeBySpeech) Hearing { said, sure -> val r = WakeWords.of(said); if (r != null || sure) answer(r) }
+                                Large("I am awake", true) { answer(WakeReply.Awake) }
+                                if (own) Mine { nap(it) }
+                                else FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), Arrangement.spacedBy(10.dp)) {
+                                    listOf(5, 10, 15).forEach { m -> Small("$m minutes") { nap(m) } }
+                                    Small("Other time") { own = true }; Small("Not today") { answer(WakeReply.Stop) }
+                                }
+                                Say("Without an answer it rings again.", Type.caption, color = LIGHT, align = TextAlign.Center)
+                            }
+                            else -> Risen(e, x, words?.first, onClose) { onOut(x.chat, it) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** After getting up: the small list, whether the other one sees it, and the way to them. */
+@Composable
+private fun ColumnScope.Risen(e: Engine, x: WakeUp, who: String?, onClose: () -> Unit, onOut: (Boolean) -> Unit) {
+    val scope = rememberCoroutineScope()
+    Column(Modifier.fillMaxWidth().clip(Shape.l).background(DEEP).padding(vertical = 6.dp)) {
+        MORNING.forEachIndexed { i, t ->
+            val on = x.steps and (1 shl i) != 0
+            Row(Modifier.fillMaxWidth().clickable(role = Role.Checkbox, onClickLabel = if (on) "Not done" else "Done") { scope.launch { e.wakes.tick(x.id, i, !on) } }.semantics { if (on) stateOf("Done") }.padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                Glyph(if (on) R.drawable.ic_check_circle else R.drawable.ic_schedule, tint = LIGHT); Say(t, Type.body, color = if (on) LIGHT.copy(alpha = 0.7f) else LIGHT)
+            }
+        }
+        if (who != null) Row(Modifier.fillMaxWidth().clickable(role = Role.Switch, onClickLabel = "Change") { scope.launch { e.wakes.share(x.id, !x.shares) } }.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Say(if (x.shares) "$who sees this list. Touch here so that only you see it." else "Only you see this list. Touch here to show it to $who.", Type.caption, color = LIGHT)
+        }
+    }
+    if (who != null) Large("Write or call $who", false) { onOut(true) }
+    Large("Start the day", true, onClick = onClose)
+}
+
+private fun androidx.compose.ui.semantics.SemanticsPropertyReceiver.stateOf(x: String) { this[androidx.compose.ui.semantics.SemanticsProperties.StateDescription] = x }
+
+/** Minutes of one's own. */
+@Composable
+private fun Mine(onMinutes: (Int) -> Unit) {
+    var n by remember { mutableFloatStateOf(20f) }
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+        Small("Less") { n = (n - 5f).coerceAtLeast(5f) }
+        Say("${n.toInt()} minutes", Type.titleSmall, color = LIGHT)
+        Small("More") { n = (n + 5f).coerceAtMost(Wakes.MOST_NAP.toFloat()) }
+    }
+    Large("Ring again in ${n.toInt()} minutes", false) { onMinutes(n.toInt()) }
+}
+
+/** Listens for a few seconds, on this phone only. Nothing is kept. [onSaid]: the words, and whether the speaker has ended. */
+@Composable
+private fun Hearing(onSaid: (String, Boolean) -> Unit) {
+    val c = LocalContext.current
+    var said by remember { mutableStateOf("") }; var on by remember { mutableStateOf(true) }
+    if (!Access(c).has(Manifest.permission.RECORD_AUDIO)) return Say("To answer by speaking, allow the microphone in the app once.", Type.caption, color = LIGHT, align = TextAlign.Center)
+    LaunchedEffect(on) {
+        if (!on) return@LaunchedEffect
+        delay(700) // the last bell has to die away
+        said = ""
+        listener(c) { said = it }
+        val x = said; on = false
+        if (x.isNotEmpty()) onSaid(x, true)
+    }
+    Row(Modifier.clip(Shape.full).background(DEEP).clickable(enabled = !on, role = Role.Button, onClickLabel = "Listen once more") { on = true }.padding(horizontal = 18.dp, vertical = 12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+        Glyph(R.drawable.ic_mic, tint = LIGHT)
+        Say(if (on) said.ifEmpty { "Say “I'm awake” or “5 minutes”" } else "Touch to speak once more", Type.body, color = LIGHT)
+    }
+}
+
+@Composable
+private fun Large(text: String, first: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) = Box(
+    modifier.fillMaxWidth().defaultMinSize(minHeight = 64.dp).clip(Shape.button).background(if (first) LIGHT else DEEP).then(if (first) Modifier else Modifier.border(1.4.dp, LIGHT.copy(alpha = 0.5f), Shape.button)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp), Alignment.Center,
+) { Say(text, Type.titleSmall, color = if (first) INK else LIGHT, align = TextAlign.Center) }
+
+@Composable
+private fun Small(text: String, onClick: () -> Unit) = Box(Modifier.defaultMinSize(minHeight = 52.dp).clip(Shape.full).background(DEEP).border(1.2.dp, LIGHT.copy(alpha = 0.5f), Shape.full).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 18.dp, vertical = 12.dp), Alignment.Center) { Say(text, Type.body, color = LIGHT) }
+
+// The sky has the same light in both themes: it is dark in the room, and the morning comes from the page.
+private val LIGHT = Night.text
+private val INK = Day.text
+private val DEEP = Night.bg.copy(alpha = 0.55f)
+
+/**
+ * The woven morning. [rise]: 0 before the dawn, 1 the sun is up. Rows of threads carry the colour of the sky from the night above to the light at the
+ * edge of the land; stars are knots that come undone one after the other; the sun is wound of thread and its rays are stitches.
+ */
+@Composable
+internal fun Modifier.dawn(rise: Float, still: Boolean): Modifier {
+    var t by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(still) { if (!still) { val from = withFrameMillis { it }; while (true) withFrameMillis { t = it - from } } }
+    val night = Night.dyes[5].cloth; val rose = Day.dyes[7].solid; val gold = Day.dyes[1].solid; val glow = Night.dyes[1].solid; val sky = Day.dyes[4].solid; val land = Night.dyes[3].cloth
+    return drawBehind { morning(rise, t / 1000f, night, rose, gold, glow, sky, land) }
+}
+
+private fun DrawScope.morning(u: Float, t: Float, night: Color, rose: Color, gold: Color, glow: Color, sky: Color, land: Color) {
+    val w = size.width; val h = size.height; val edge = h * 0.62f
+    val top = lerp(lerp(Night.bg, night, 0.5f), sky, (u * 1.1f - 0.35f).coerceIn(0f, 1f)); val low = lerp(lerp(night, rose, (u * 2.2f).coerceIn(0f, 1f)), glow, (u * 1.5f - 0.5f).coerceIn(0f, 1f))
+    drawRect(Brush.verticalGradient(listOf(top, lerp(top, low, 0.45f), low), 0f, edge))
+    val sun = Offset(w / 2, edge + h * 0.10f - (h * 0.30f) * u); val r = w * 0.17f
+    drawCircle(Brush.radialGradient(listOf(glow.copy(alpha = 0.75f * u.coerceAtLeast(0.15f)), Color.Transparent), sun, r * 4.2f), r * 4.2f, sun)
+    // rays: stitches that grow out of the sun, turning slowly
+    val rays = 24; val line = 2.4.dp.toPx()
+    for (i in 0 until rays) {
+        val a = (2 * PI * i / rays + t * 0.02).toFloat(); val long = r * (0.32f + 0.22f * sin(t * 0.9f + i * 1.7f) * 0.5f + 0.5f * u) * if (i % 2 == 0) 1f else 0.6f; val d = Offset(cos(a), sin(a))
+        drawLine(glow.copy(alpha = 0.25f + 0.6f * u), sun + d * (r * 1.16f), sun + d * (r * 1.16f + long), line, StrokeCap.Round)
+    }
+    drawCircle(lerp(rose, glow, 0.3f + 0.7f * u), r, sun)
+    for (k in 1..6) drawCircle(lerp(gold, Color.White, 0.25f * u).copy(alpha = 0.55f), r * k / 6.6f, sun + Offset(sin(t * 0.3f + k) * r * 0.012f, 0f), style = Stroke(1.6.dp.toPx())) // wound of thread
+    // the weft of the sky lies over everything that shines
+    val step = 5.dp.toPx(); var y = 0f
+    while (y < edge) { drawLine(Color.Black.copy(alpha = 0.07f), Offset(0f, y), Offset(w, y), 1.dp.toPx()); y += step }
+    // stars: small knots; each comes undone at its own hour
+    for (i in 0 until 34) {
+        val a = 1f - ((u - i / 34f * 0.42f) / 0.16f).coerceIn(0f, 1f); if (a <= 0f) continue
+        val p = Offset(w * ((i * 0.6180f + 0.13f) % 1f), edge * 0.72f * ((i * 0.3819f + 0.07f) % 1f)); val q = (1.6f + i % 3 * 0.7f).dp.toPx() * (0.85f + 0.15f * sin(t * 1.3f + i))
+        drawLine(Night.text.copy(alpha = 0.85f * a), p - Offset(q, q), p + Offset(q, q), 1.3.dp.toPx(), StrokeCap.Round); drawLine(Night.text.copy(alpha = 0.85f * a), p - Offset(q, -q), p + Offset(q, -q), 1.3.dp.toPx(), StrokeCap.Round)
+    }
+    val dash = PathEffect.dashPathEffect(floatArrayOf(9.dp.toPx(), 7.dp.toPx()))
+    // the land: three hems of cloth, the nearest the darkest, each with its seam
+    for (k in 0..2) {
+        val base = edge + k * h * 0.085f; val wave = Path().apply {
+            moveTo(0f, h); lineTo(0f, base)
+            for (i in 0..24) { val x = w * i / 24f; lineTo(x, base + sin(i * (0.42f + 0.1f * k) + k * 2.1f) * h * 0.016f) }
+            lineTo(w, h); close()
+        }
+        val dye = lerp(lerp(land, glow, 0.22f * u * (1f - k / 3f)), Night.bg, k * 0.28f)
+        drawPath(wave, dye)
+        val seam = Path().apply { for (i in 0..24) { val x = w * i / 24f; val yy = base + 9.dp.toPx() + sin(i * (0.42f + 0.1f * k) + k * 2.1f) * h * 0.016f; if (i == 0) moveTo(x, yy) else lineTo(x, yy) } }
+        drawPath(seam, Night.text.copy(alpha = 0.35f + 0.2f * u), style = Stroke(1.6.dp.toPx(), cap = StrokeCap.Round, pathEffect = dash))
+    }
+    // two birds of thread, once it is light
+    if (u > 0.6f) for (i in 0..1) {
+        val f = ((t * 0.018f + i * 0.13f) % 1.2f) - 0.1f; val p = Offset(w * f, edge * (0.30f + 0.06f * i) + sin(t * 0.7f + i) * 8.dp.toPx()); val s = 9.dp.toPx(); val flap = sin(t * 5f + i * 2f) * s * 0.5f
+        drawPath(Path().apply { moveTo(p.x - s, p.y - flap); quadraticTo(p.x - s * 0.4f, p.y - s * 0.5f, p.x, p.y); quadraticTo(p.x + s * 0.4f, p.y - s * 0.5f, p.x + s, p.y - flap) }, INK.copy(alpha = (u - 0.6f) * 2f), style = Stroke(1.8.dp.toPx(), cap = StrokeCap.Round))
+    }
+}

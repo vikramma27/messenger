@@ -156,6 +156,7 @@ fun preview(m: Message, file: Int): String = when {
     m.kind == MessageKind.GAME -> "Game invitation"
     m.kind == MessageKind.POLL -> "Poll: ${m.body}"
     m.kind == MessageKind.LIST -> "List: ${m.body}"
+    m.kind == MessageKind.WAKE -> if (m.body.isEmpty()) "Wake-up" else "Wake-up: ${m.body}"
     m.kind == MessageKind.CARD -> "Contact: ${m.body}"
     m.kind == MessageKind.MEET -> "Event: ${m.body}"
     m.kind == MessageKind.NEWER -> "Update the app to see this message"

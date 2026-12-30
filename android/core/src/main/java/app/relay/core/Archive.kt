@@ -313,7 +313,7 @@ internal class Archive(private val e: Engine) {
         private val ADDED = listOf(Stickers.KEY)
         /** `Recording` is not here on purpose: nothing about a recorded call leaves the phone, neither to the Drive nor to a linked phone. */
         /** What this phone itself put into the person's own cloud, and what it took off its storage: a phone that takes its place has to know, a second one does not. */
-        private val OWN = listOf(Attic.HAS, Space.CLEARED)
+        private val OWN = listOf(Attic.HAS, Space.CLEARED, Wakes.ALWAYS) // the last: which phone rings by itself; two would ring at once
         private val TABLES = listOf("Kv", "Contact", "Chat", "Member", "IdentityRow", "Folder", "InFolder", "ListRow", "ListItem", "Reminder", "Nudge", "NudgeSeen", WAKE, "Later", "Message", "FileRow", "Reaction", "Receipt", "OldText", "Ballot", "CallRow", "Story", "StoryViewer", WALK)
         /** Left out when only the account, the people and the groups move to a second phone. */
         private val HISTORY = setOf("Message", "FileRow", "Reaction", "Receipt", "OldText", "Ballot", "CallRow", "Story", "StoryViewer")

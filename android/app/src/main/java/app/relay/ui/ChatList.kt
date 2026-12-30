@@ -487,6 +487,7 @@ private fun icon(x: ChatItem): Int? = when (x.last?.kind) {
     MessageKind.GAME -> R.drawable.ic_casino
     MessageKind.POLL -> R.drawable.ic_ballot
     MessageKind.LIST -> R.drawable.ic_checklist
+    MessageKind.WAKE -> R.drawable.ic_alarm
     MessageKind.CARD -> R.drawable.ic_person
     MessageKind.MEET -> R.drawable.ic_schedule
     MessageKind.TEXT -> if (x.last?.deleted == true) null else when (x.lastFile) { FileKind.VOICE -> R.drawable.ic_mic; FileKind.IMAGE -> R.drawable.ic_image; FileKind.VIDEO -> R.drawable.ic_videocam; FileKind.AUDIO -> R.drawable.ic_music_note; FileKind.FILE -> R.drawable.ic_description; else -> null }

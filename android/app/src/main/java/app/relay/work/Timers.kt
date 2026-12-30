@@ -46,6 +46,7 @@ object Timers {
             unlessFull { e.together.canRing(exact(c), e.settings.value.notify && c.graph.notifier.allowed(Rings.CHANNEL.also { Rings.channel(c) })) }
             Rings.tidy(c, e)
         }
+        unlessFull { Morning.plan(c, e) }
         val next = e.tx { listOfNotNull(nextReminder(), nextLater()?.minus(ahead), nextNudge()).minOrNull() }
             ?.let { if (stuck) maxOf(it, System.currentTimeMillis() + 15 * 60_000L) else it }
         val alarms = c.getSystemService(AlarmManager::class.java)

@@ -279,7 +279,7 @@ class Chats internal constructor(private val e: Engine) {
             say(c, Text(m.body, files.map { it.copy(blob = "").ref() }, q, x.mentions, x.link, m.forwarded, if (x.memory != null) 0 else c.timer, walk = x.walk, memory = x.memory), guid, shows = true, ready = files.isEmpty(), wire = freshWire(guid))
         } else {
             // A place, a poll, a card, a date, a game: what is shown is what was sent. Of a list, what it is now; its lines went by themselves.
-            val b = if (m.kind == MessageKind.LIST) list(m.extra)?.let { ListState(it.id, it.title, it.at, it.gone, it.kind) } else runCatching { json.decodeFromString(Content.serializer(), m.extra) }.getOrNull()
+            val b = if (m.kind == MessageKind.LIST) list(m.extra)?.let { ListState(it.id, it.title, it.at, it.gone, it.kind) } else if (m.kind == MessageKind.WAKE) wake(m.extra)?.let { w -> with(e.wakes) { w.state() } } else runCatching { json.decodeFromString(Content.serializer(), m.extra) }.getOrNull()
             say(speakable(m.chat), checkNotNull(b) { "gone" }, guid, shows = true, wire = freshWire(guid))
         }
         update(m.copy(state = SendState.WAITING))

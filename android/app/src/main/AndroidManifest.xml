@@ -8,7 +8,9 @@
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <!-- Scheduled messages and reminders on the minute; asked for only when somebody schedules one. -->
-    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32"/>
+    <!-- Wake-ups ring like an alarm clock. From Android 13 on nobody has to be asked for it: without it somebody would sleep on. -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM"/>
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
     <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
 
@@ -176,6 +178,21 @@
         <receiver android:name=".work.ActionReceiver" android:exported="false"/>
         <receiver android:name=".work.DueReceiver" android:exported="false"/>
         <receiver android:name=".work.RingReceiver" android:exported="false"/>
+        <!-- Wake-ups. They ring also when the phone was restarted at night and nobody has unlocked it: these three know only the time then. -->
+        <receiver android:name=".work.MorningReceiver" android:exported="false" android:directBootAware="true">
+            <intent-filter><action android:name="android.intent.action.LOCKED_BOOT_COMPLETED"/></intent-filter>
+        </receiver>
+        <service android:name=".work.MorningService" android:exported="false" android:directBootAware="true" android:foregroundServiceType="mediaPlayback"/>
+        <activity
+            android:name=".ui.MorningActivity"
+            android:exported="false"
+            android:theme="@style/App.Call"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:taskAffinity=".morning"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|density|fontScale|uiMode"/>
         <receiver android:name=".work.StepReceiver" android:exported="false"/>
 
         <!-- Hands a decrypted copy to another app, and only when the person taps "Open" or "Share". -->

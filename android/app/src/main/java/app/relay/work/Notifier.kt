@@ -347,6 +347,7 @@ class Notifier(private val graph: Graph) {
             is Event.Friends -> if (s.notify && !graph.looked) show("f-${x.who.id}", friends(x.who.id, if (s.preview == Preview.NOTHING) "" else x.who.shown).apply { if (s.preview != Preview.NOTHING) like(e, x.who.id, x.who.avatar) })
             is Event.Quiet -> again(e, x.chat, x.seen)
             is Event.Planned -> { Timers.late(app, e); Timers.plan(app, e) }
+            is Event.Woke -> woke(e, x.id)
             is Event.Stuck -> {
                 val hidden = e.tx { chat(x.later.chat) }?.locked != false
                 show("l-${x.later.guid}", base(REMIND, "A scheduled message was not sent", if (s.preview == Preview.ALL && !hidden) x.later.body.take(120) else "Open the app to see why", open = "waiting", shown = "A scheduled message was not sent", sign = R.drawable.ic_schedule))
@@ -355,6 +356,15 @@ class Notifier(private val graph: Graph) {
             Event.Removed -> show("removed", removed())
             else -> Unit
         }
+    }
+
+    /** What came of a wake-up this person asked for. */
+    private suspend fun woke(e: Engine, id: String) {
+        val s = e.settings.value; if (!s.notify) return
+        val (w, who, hidden) = e.tx { val w = wake(id); Triple(w, w?.let { contact(it.sleeper)?.shown }, w?.let { chat(it.chat)?.locked } == true) }
+        if (w == null || w.gone || w.maker == w.sleeper) return
+        val name = if (hidden || s.preview == Preview.NOTHING) "Your contact" else who ?: "Your contact"
+        show("w-$id", base(REMIND, app.relay.ui.wokenTitle(w, name), app.relay.ui.wokenNote(app, w), open = if (hidden) "home" else "wake/${w.chat}/$id", shown = "Wake-up", sign = R.drawable.ic_alarm))
     }
 
     private fun onScreen(e: Engine, chat: String) = graph.visible.value && e.shows(chat) || graph.calls.telling == chat // also over a game table, and on the page of a call
@@ -789,7 +799,7 @@ class Notifier(private val graph: Graph) {
 
     /** Every notification of the app begins here: its sign, its colour and its look, and what it is about. */
     fun plain(channel: String, title: CharSequence, sign: Int? = null): Woven {
-        val (glyph, dye) = when (channel) { MISSED -> R.drawable.ic_call_missed to 0; GAMES -> R.drawable.ic_casino to 6; REMIND, Rings.CHANNEL -> R.drawable.ic_alarm to 1; CONNECTION -> R.drawable.ic_sync to 0; ONGOING -> R.drawable.mark to 0; else -> R.drawable.ic_chat_bubble_fill to 0 }
+        val (glyph, dye) = when (channel) { MISSED -> R.drawable.ic_call_missed to 0; GAMES -> R.drawable.ic_casino to 6; REMIND, Rings.CHANNEL, Morning.CHANNEL -> R.drawable.ic_alarm to 1; CONNECTION -> R.drawable.ic_sync to 0; ONGOING -> R.drawable.mark to 0; else -> R.drawable.ic_chat_bubble_fill to 0 }
         val b = Woven(app, now(channel)).of(dye).sign(sign ?: glyph).setContentTitle(title)
         b.setSmallIcon(R.drawable.mark)
         if (known.messageLoud < 100) Softer.lend(app, manager.getNotificationChannel(now(channel))?.sound) // Android may have forgotten the leave to read it

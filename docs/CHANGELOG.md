@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.8.0, 31 December 2026
+
+Wake somebody up: choose a time, how it sounds, a few words or your own voice, and ask the other person of a chat. Nothing rings without their yes, which they can give once, for always, or take back at any time. After that their phone rings by itself, without the internet, in deep sleep and after a restart, also while nobody has unlocked it yet. It begins softly and grows; without an answer it rings three times, and then you hear that you could call.
+
+The page of the morning stands before the locked screen: the sun rises over a woven land, "Are you awake?" follows after "I am coming", with 5, 10, 15 or other minutes more. A small list helps out of bed; whether the other one sees it is theirs to choose. You see how it went: awake, five minutes more, not today, no answer, or that the phone was off.
+
+The answer can be spoken, in Tamil or English, if this is turned on. The phone understands it by itself and keeps nothing.
+
+"Wake me up" in Note to self does the same for yourself.
+
 ## 1.7.2, 30 December 2026
 
 Your walk: a phone hands over the steps it has collected a moment after the app has asked for them. The app saw thousands of steps within one second and threw them away as impossible. Now it measures from when the older number was true, so they are counted. A number nobody can walk is still left out.

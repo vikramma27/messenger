@@ -50,14 +50,14 @@ import kotlinx.coroutines.delay
 /** What an update brought. It shows itself once to whoever had the app before, and stays in the settings under "About". */
 internal object News {
     /** The version these things came with. A later small version without news of its own leaves it as it is. */
-    const val NOW = "1.7.0"
+    const val NOW = "1.8.0"
     /** What stands below these came with the version before, for whoever left that one out. */
-    const val BEFORE = "1.6.0"
+    const val BEFORE = "1.7.0"
 
     /** Not for somebody who has just installed the app: to them everything is new. */
     fun due(c: Context, s: Settings) = s.newsSeen != NOW && c.packageManager.getPackageInfo(c.packageName, 0).let { it.lastUpdateTime > it.firstInstallTime }
 
-    enum class Scene { WALK, CLOUD, WORDS, LOUD, LOCK, NEEDLE, START, SLIDE, SPARK, FACES, LETTERS, BOOK, WEB, CALL }
+    enum class Scene { WALK, CLOUD, WORDS, LOUD, LOCK, NEEDLE, START, SLIDE, SPARK, FACES, LETTERS, BOOK, WEB, CALL, DAWN }
 
     /** [use]: what one gets from it, not how it is made. [go]: where it is; without it there is nothing to open. */
     class Thing(val title: String, val use: String, val scene: Scene, val button: String = "", val go: ((Nav) -> Unit)? = null)
@@ -66,6 +66,7 @@ internal object News {
     const val FRESH = 1
 
     val things = listOf(
+        Thing("Wake somebody up", "Ask in a chat whether you may wake the other person: with bells, your words or your voice. After their yes it rings on their phone by itself, and you see when they are awake. In Note to self it wakes you.", Scene.DAWN, "Open your chats") { it.home() },
         Thing("On another call", "While you speak on the phone or in another app, your contacts can see it, and know why you do not answer. Never with whom, and never in which app.", Scene.CALL, "See the setting") { it.go(Page.Settings("privacy")) },
         Thing("Your lists become a journal", "Add photos, videos and words to a thing of a list, for the day it happened. Everybody in the chat has them, by day, and they stay.", Scene.BOOK, "Open your lists") { it.go(Page.Lists) },
         Thing("Links in lists open", "The address of a video, a picture or a page in a list, a note or a reminder opens with a touch. The rest of the row still ticks it off.", Scene.WEB, "Open your lists") { it.go(Page.Lists) },
@@ -156,6 +157,13 @@ internal fun DrawScope.scene(what: News.Scene, t: Float, ink: Color, ground: Col
             }
         }
         // Two cords wind round each other, and what is said runs along them.
+        // The sun comes up behind the hem of the land, its rays stitch by stitch.
+        News.Scene.DAWN -> {
+            val up = part(t, 0f, 0.7f); val edge = h * 0.74f; val r = h * 0.2f; val sun = Offset(w / 2, edge + r * 1.3f - (h * 0.52f) * up)
+            for (i in 0 until 14) { val a = (Math.PI * 2 * i / 14).toFloat(); val k = part(t, 0.45f + i * 0.02f, 0.75f + i * 0.02f); val d = Offset(kotlin.math.cos(a), kotlin.math.sin(a)); if (k > 0f) drawLine(ink, sun + d * (r * 1.3f), sun + d * (r * (1.3f + 0.5f * k)), thin, StrokeCap.Round) }
+            drawCircle(ink, r, sun); drawCircle(ground, r * 0.62f, sun, style = Stroke(thin * 0.6f))
+            drawRect(ground, Offset(0f, edge), Size(w, h - edge)); drawLine(pale, Offset(w * 0.12f, edge), Offset(w * 0.88f, edge), thin, StrokeCap.Round)
+        }
         News.Scene.CALL -> cords(w * 0.1f, w * 0.9f, h * 0.5f, 13.dp.toPx(), 4f, 5.dp.toPx(), ink, ink.copy(alpha = 0.5f).compositeOver(ground), ground, if (t >= 1f) -1f else t * 1_700f, t * 1.8f)
         // An address is underlined as if by hand, and goes out to where it leads.
         News.Scene.WEB -> {

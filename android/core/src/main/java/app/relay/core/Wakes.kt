@@ -187,7 +187,7 @@ class Wakes internal constructor(private val e: Engine) {
         with(e.chats) { say(c, WakeMark(w.id, w.at, w.yes, w.state, w.stateAt.let { if (it > 0) it + ahead else 0 }, if (w.step == Step.NAPS) w.next + ahead else 0, flags, zone.id, zone.rules.getOffset(Instant.now()).totalSeconds / 60, if (w.shares) w.steps else 0, w.shares, e.now())) }
     }
 
-    private fun WakeUp.state() = WakeState(id, minute, repeat, days, start, kind, text, voice, at, gone)
+    internal fun WakeUp.state() = WakeState(id, minute, repeat, days, start, kind, text, voice, at, gone)
     private fun row(chat: String, maker: String, sleeper: String, b: WakeState, old: WakeUp?) = (old ?: WakeUp(b.id, chat, maker, sleeper, made = e.now()))
         .copy(minute = b.minute, repeat = b.repeat, days = b.days, start = b.start, kind = b.kind, text = b.text, voice = b.voice, at = b.at, gone = b.gone)
     private fun sameTime(a: WakeUp, b: WakeUp) = a.minute == b.minute && a.repeat == b.repeat && a.days == b.days && a.start == b.start

@@ -72,16 +72,24 @@ open class App : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        begin()
+    }
+
+    /** After a restart Android starts the app for a wake-up before the phone is unlocked for the first time. Nothing of the chats can be read then: they are opened as soon as somebody asks for them afterwards. */
+    @Synchronized fun begin(): Boolean {
+        if (::graph.isInitialized) return true
+        if (!app.relay.work.Morning.unlocked(this)) return false
         Diary.open(noBackupFilesDir)
         graph = createGraph()
         graph.start()
+        return true
     }
 
     /** Tests put their own parts in here. */
     protected open fun createGraph() = Graph(this)
 }
 
-val Context.graph: Graph get() = (applicationContext as App).graph
+val Context.graph: Graph get() = (applicationContext as App).also { it.begin() }.graph
 
 /** Outside the vault's own folder: the way to open it with a finger. And the models of the assistant, which know nothing of anybody. */
 private val STAYS = setOf("vault.finger", "models")
