@@ -137,11 +137,13 @@ fun WakePage(chat: String, id: String?) {
 @Composable
 private fun androidx.compose.foundation.layout.ColumnScope.Asking(chat: String, w: WakeUp?, name: String, own: Boolean) {
     val a = LocalActs.current; val nav = LocalNav.current; val c = LocalContext.current
-    val now = remember { java.time.ZonedDateTime.now() }
+    // The next time the clock shows it, until somebody chooses a day.
+    fun next(at: Int): Long { val now = java.time.LocalDateTime.now(); return now.toLocalDate().toEpochDay() + if (now.hour * 60 + now.minute >= at) 1 else 0 }
+    var dayChosen by rememberSaveable { mutableStateOf(w != null) }
     var minute by rememberSaveable(w?.id) { mutableIntStateOf(w?.minute ?: (6 * 60)) }
     var repeat by rememberSaveable(w?.id) { mutableIntStateOf(w?.repeat ?: Repeat.ONCE) }
     var days by rememberSaveable(w?.id) { mutableIntStateOf(w?.days ?: 0) }
-    var start by rememberSaveable(w?.id) { mutableLongStateOf(w?.start ?: now.toLocalDate().toEpochDay().let { if (now.hour >= 6) it + 1 else it }) }
+    var start by rememberSaveable(w?.id) { mutableLongStateOf(w?.start ?: next(6 * 60)) }
     var kind by rememberSaveable(w?.id) { mutableIntStateOf(w?.kind ?: WakeKind.CALL) }
     var text by rememberSaveable(w?.id) { mutableStateOf(w?.text.orEmpty()) }
     val voice = remember { VoiceTake(c) }; DisposableEffect(Unit) { onDispose { voice.drop() } }
@@ -190,8 +192,8 @@ private fun androidx.compose.foundation.layout.ColumnScope.Asking(chat: String, 
         }
     }
     when (asks) {
-        "time" -> ClockSheet("Wake up at", minute, { asks = "" }) { minute = it }
-        "day" -> CalendarSheet(if (repeat == Repeat.ONCE) "Which day?" else "From which day?", LocalDate.ofEpochDay(start), { asks = "" }) { start = it.toEpochDay() }
+        "time" -> ClockSheet("Wake up at", minute, { asks = "" }) { minute = it; if (!dayChosen) start = next(it) }
+        "day" -> CalendarSheet(if (repeat == Repeat.ONCE) "Which day?" else "From which day?", LocalDate.ofEpochDay(start), { asks = "" }) { start = it.toEpochDay(); dayChosen = true }
     }
     if (stop && w != null) Ask("Take this wake-up back?", if (own) "It does not ring any more." else "It does not ring on the phone of $name any more, as soon as that phone hears of it.", "Take it back", onNo = { stop = false }) { stop = false; a.run({ nav.back() }) { engine.wakes.stop(w.id); Timers.plan(c, engine) } }
 }
