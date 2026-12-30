@@ -56,6 +56,16 @@ The service is the referee: its `Home` object rolls the dice, shuffles, checks e
 
 `Assistant` asks a `Brain`: the phone's own model (Gemini Nano through AICore, in whichever of its four versions Android offers; on Wi-Fi it is fetched by itself once the assistant is on) if there is one, else a model file the person downloaded (LiteRT-LM), else none. `Catalogue` lists the models on Hugging Face that write text, run on any phone, need no account and fit this phone's memory; the size and the SHA-256 of a file come from the site before the download and are checked after it. Without a model it only picks out questions, dates and links. The suggested words above the text field are no part of it and need no model: `Sayings` reads a text (word, spelling, kind), `Habits` finds what was answered to the like of it, `Rounds` what this person writes by themselves at this time, in this order and place. All three count in the stored messages; what those cannot tell stands in `Trace` and `Spot`, which no copy contains. `Offers` keeps the app from offering two things on one day. It reads what a tap hands to it. Nothing runs before the person switches it on.
 
+### Wake-ups
+
+`Wakes` (in `core`) holds the plan and everything that follows from the time given to it: the next ringing, rounds, naps, what came of it. The plan (`WakeState`) and what the sleeper's phone says of it (`WakeMark`) travel as normal encrypted messages; the service knows nothing of either. Only the phone on which the yes was given rings.
+
+`Morning` (in `app/work`) sets the phone's alarm clock (`setAlarmClock`) for the next moment. A foreground service rings for a minute at a time, with the page `MorningActivity` before the locked screen. The next round is stored and set before the first one is over, so that an ended app rings again. The bells are made as they are played (`Bells`), at the loudness of alarms.
+
+After a restart, before the first unlocking, the database cannot be read. For that case one number, the next moment, lies in storage that Android can read by then. `MorningReceiver` sets the alarm again from it and the service rings plainly. `App.begin` opens nothing before the unlocking.
+
+Spoken answers: `TinyEars` is the engine tinyASR behind a small door in C (`android/hear`), a language pack is fetched once after a yes and judged by its SHA-256 (`Tongues`). `WakeWords` turns the words into awake, not today, or so many minutes; what is not certain is asked again.
+
 ### Maps
 
 Position pins and live location are drawn on OpenStreetMap pictures; the search for places uses OpenStreetMap's search (`ui/Map.kt`). It is the setting "Maps", on by default. When on, OpenStreetMap sees the map area and the phone's internet address. When off, a position can still be sent as numbers. No map data goes through the service.

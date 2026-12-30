@@ -1,10 +1,50 @@
 # Wagtongue
 
-A private messenger for people who know each other. Chats, calls, files, games, a vault and an assistant that runs on the phone. Nobody hosts a server: the app talks to one small service on Cloudflare's free plan, which the Maintainer deploys once. There is no phone number, no e-mail, no password, no advert and no tracking. It costs nothing, and on the free plan the limits stop the service until 00:00 UTC instead of charging anybody.
+A private messenger for Android, for the people you know: chats, calls, files, games, a morning alarm between two people, a vault, and an assistant that runs on the phone.
 
-**Website: https://vikramma27.github.io/wagtongue-app/**
+**[Download the app](https://github.com/vikramma27/wagtongue-app/releases/latest/download/wagtongue.apk)** (Android 8 and newer, 64-bit ARM) · **[Website](https://vikramma27.github.io/wagtongue-app/)** · [What is new](docs/CHANGELOG.md) · [What is tested, and what is not](docs/CHECKLIST.md)
 
-The product name (Wagtongue), application id, link scheme, version and the service address are set in [brand.properties](brand.properties) and nowhere else.
+<p>
+<picture><source media="(prefers-color-scheme: dark)" srcset="site/shots/chats-dark.webp"><img src="site/shots/chats.webp" width="190" alt="The list of chats"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="site/shots/talk-dark.webp"><img src="site/shots/talk.webp" width="190" alt="A chat"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="site/shots/call-dark.webp"><img src="site/shots/call.webp" width="190" alt="A voice call"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="site/shots/table-dark.webp"><img src="site/shots/table.webp" width="190" alt="The games"></picture>
+</p>
+
+No phone number, no e-mail, no password, no advert, no tracking, and no cost. Nobody hosts a server: the app talks to one small service on Cloudflare's free plan, which the Maintainer deploys once. When a free limit is reached the service stops until 00:00 UTC instead of charging anybody.
+
+## What it does
+
+| | |
+|---|---|
+| **Chats** | One to one and groups up to 100. Replies, reactions, editing, polls, events, stickers, drawings, disappearing messages, messages for later, search in all chats |
+| **Files** | Up to 2 GB, in their own quality if wished. Above 100 MB they go straight from phone to phone |
+| **Calls** | Voice up to 32 people, video up to 8, phone to phone. Texting and games during a call. Whoever is in a call can record it on their own phone (off as delivered), and the others are not told |
+| **Together** | Shared lists that become a journal, notes, reminders, and **waking each other up**: after a yes, the other phone rings by itself, also without the internet |
+| **Games** | Hushword, Beadfall, Homeward, Shades, Rosewood, Hemline, Twofold: with friends, in a call, or against the computer |
+| **For oneself** | Notes, a vault with a PIN of its own, a step counter that sends nothing |
+| **Assistant** | Sums up, translates between English, Tamil and Tanglish, writes down voice. It runs on the phone, and is off until switched on |
+| **Moving house** | Encrypted copy in a folder, in one's own Google Drive, at Blomp or over WebDAV; a second phone with a code |
+
+The whole list, with what it does not do and why: [product specification](docs/PRODUCT_SPECIFICATION.md).
+
+## How it works
+
+```mermaid
+flowchart LR
+  A["Phone A<br/>keys, chats, files"] <-- "sealed messages" --> S["Service<br/>Cloudflare, free plan"]
+  S <-- "sealed messages" --> B["Phone B<br/>keys, chats, files"]
+  A <-. "calls and large files, encrypted, straight" .-> B
+  G["Google"] -. "an empty signal: look for news" .-> B
+```
+
+The chats live on the phones. The service hands sealed envelopes on and forgets them when they have arrived. More: [architecture](docs/ARCHITECTURE.md), [security](docs/SECURITY_ARCHITECTURE.md).
+
+## What the service and others can see
+
+The service cannot read messages, files, names of groups, profile pictures or calls. It can see which account sends to which, when, how much, and from which internet address. It can see the moves in games, because it rolls the dice and shuffles the cards. Cloudflare, which runs it, sees the same metadata. If "Maps" is on, OpenStreetMap sees the map area and the phone's internet address. Details: [threat model](docs/THREAT_MODEL.md).
+
+The encryption is Signal's own library. The app as a whole has **not** had an outside security audit.
 
 ## Start
 
@@ -12,12 +52,15 @@ The product name (Wagtongue), application id, link scheme, version and the servi
 
 **Run the service (Maintainer):** make a free Cloudflare account, put one token into GitHub, run one workflow. Steps in the same guide.
 
-**Work on it:** one command checks the tools, runs all tests and builds the app. It needs Node 22 or newer, JDK 21 and the Android SDK.
+**Work on it:** see [CONTRIBUTING](CONTRIBUTING.md). One command checks the tools, runs all tests and builds the app. It needs Node 22 or newer, JDK 21 and the Android SDK.
+
 
 | | |
 |---|---|
 | Windows | `powershell -ExecutionPolicy Bypass -File scripts\setup.ps1` |
 | Linux, macOS | `sh scripts/setup.sh` |
+
+The product name, application id, link scheme, version and the service address are set in [brand.properties](brand.properties) and nowhere else.
 
 ## Parts
 
@@ -30,22 +73,18 @@ The product name (Wagtongue), application id, link scheme, version and the servi
 | `scripts` | setup, icons, sounds, design tokens, licence list |
 | `.github/workflows` | `build.yml` tests and builds, `service.yml` tests and deploys the service |
 
-## What the service and others can see
-
-The service cannot read messages, files, names of groups, profile pictures or calls. It can see which account sends to which, when, how much, and from which internet address. It can see the moves in games, because it rolls the dice and shuffles the cards. Cloudflare, which runs it, sees the same metadata. If "Maps" is on, OpenStreetMap sees the map area and the phone's internet address. Details: [threat model](docs/THREAT_MODEL.md).
-
-The encryption is Signal's own library. The app as a whole has **not** had an outside security audit.
-
 ## Documents
+
+Begin with the first four.
 
 | | |
 |---|---|
-| [CHECKLIST](docs/CHECKLIST.md) | what is finished, what is not, known faults, test status |
 | [PRODUCT_SPECIFICATION](docs/PRODUCT_SPECIFICATION.md) | what it does and does not do |
 | [ARCHITECTURE](docs/ARCHITECTURE.md) | how the parts work together |
+| [SECURITY_ARCHITECTURE](docs/SECURITY_ARCHITECTURE.md) | keys, encryption, storage, recovery |
+| [CHECKLIST](docs/CHECKLIST.md) | what is finished, what is not, known faults, test status |
 | [TECHNOLOGY_SELECTION](docs/TECHNOLOGY_SELECTION.md) | which tools, and what else was looked at |
 | [DECISIONS](docs/DECISIONS.md) | what was decided and what it costs |
-| [SECURITY_ARCHITECTURE](docs/SECURITY_ARCHITECTURE.md) | keys, encryption, storage, recovery |
 | [THREAT_MODEL](docs/THREAT_MODEL.md) | who could attack, what holds, what does not |
 | [DATABASE_SCHEMA](docs/DATABASE_SCHEMA.md) | tables on the phone and in the service |
 | [API_CONTRACTS](docs/API_CONTRACTS.md) | what app and service say to each other |
@@ -60,6 +99,8 @@ The encryption is Signal's own library. The app as a whole has **not** had an ou
 | [CHANGELOG](docs/CHANGELOG.md) | versions |
 | [cloud/README](cloud/README.md) | the service in detail: costs per action, capacity, settings |
 | [Design: Loom](docs/design/v2/DESIGN.md) | the current visual language; the first design, [Still water](docs/design/DESIGN.md), is replaced |
+| [SECURITY](SECURITY.md) | how to report a weakness |
+| [CONTRIBUTING](CONTRIBUTING.md) | how to build, test and change it |
 
 ## Licence
 

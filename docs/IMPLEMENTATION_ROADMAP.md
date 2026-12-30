@@ -12,7 +12,8 @@
 | 6b | Scheduled messages, maps, contact cards, events, stickers, drawings, audio files, new design (Loom) | done in code; see CHECKLIST for what was tested |
 | 7 | Assistant | done |
 | 8 | Tests, analysis, emulator, real screenshots | see [CHECKLIST.md](CHECKLIST.md) |
-| 9 | Build workflows, website, release (1.0.0, not released yet) | see [CHECKLIST.md](CHECKLIST.md) |
+| 9 | Build workflows, website, releases | done; every version since 1.0.0 is on the release pages, see [CHANGELOG.md](CHANGELOG.md) |
+| 10 | Journal, step counter, on another call, wake-ups between two people, spoken answers | done; see [CHECKLIST.md](CHECKLIST.md) for what was tested and seen |
 
 ## Later, if somebody misses it
 
