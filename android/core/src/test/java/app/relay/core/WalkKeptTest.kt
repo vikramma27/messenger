@@ -44,6 +44,18 @@ class WalkKeptTest {
         a.down(); a.up(); a.e.walks.note(a.look(7_000, 56)); assertEquals("the app was away in between", 1_000L, a.steps())
     }
     @Test fun withoutAFirstLookItBeginsWithTheNextOne() = runBlocking { val a = person("Host"); a.e.walks.begin(null); a.e.walks.note(a.look(90_000, 10)); assertEquals(0L, a.steps()); a.e.walks.note(a.look(90_400, 25)); assertEquals(400L, a.steps()) }
+    /** Some counters say nothing at all, or an old number, for one moment. Everything since the start of the phone was then counted a second time. */
+    @Test fun aCounterThatStumblesCountsNothingTwice() = runBlocking {
+        val a = person("Host"); a.e.walks.begin(a.look(1_200, 10)); a.e.walks.note(a.look(1_300, 25)); assertEquals(100L, a.steps())
+        a.e.walks.note(a.look(0, 40)); assertEquals("nobody walked backwards", 100L, a.steps()); a.e.walks.note(a.look(1_350, 55)); assertEquals("a nothing in between", 150L, a.steps())
+        a.e.walks.note(a.look(1_290, 70)); assertEquals("an old number", 150L, a.steps()); a.e.walks.note(a.look(1_290, 85)); a.e.walks.note(a.look(1_400, 100)); assertEquals("said twice", 200L, a.steps())
+        a.e.walks.note(a.look(0, 115)); a.e.walks.note(a.look(40, 130)); assertEquals("it goes on from nothing: it has really begun anew", 240L, a.steps()); a.e.walks.note(a.look(90, 145)); assertEquals(290L, a.steps())
+    }
+    /** Not every phone sets its counter to nothing when it starts. */
+    @Test fun aCounterThatGoesOnOverARestartCountsNothingTwice() = runBlocking {
+        val a = person("Host"); a.e.walks.begin(a.look(1_200, 600)); a.e.walks.note(a.look(1_300, 615)); val x = a.look(1_320, 630)
+        a.e.walks.note(x.copy(up = 5 * 60_000, boot = 2)); assertEquals("twenty after the restart, not all of them again", 120L, a.steps())
+    }
     @Test fun turnedOffItStaysOrGoes() = runBlocking {
         val a = person("Host"); a.walked(800); a.e.walks.change { it.copy(height = 181, goal = 6_000) }
         a.e.walks.end(forget = false); assertEquals(800L, a.steps()); a.e.walks.note(a.look(5_000, 60)); assertEquals("off is off", 800L, a.steps()); assertEquals(181, a.e.walks.plan().height)
