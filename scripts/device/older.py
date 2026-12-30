@@ -38,7 +38,9 @@ def over(pkg, file):
     for op in SWITCHES[:1]: sh(f'cmd appops set {pkg} {op} allow', ok=False)
     before = allowed(pkg); assert any('POST_NOTIFICATIONS' in x or 'INTERNET' in x for x in before), before
     said = adb('install', '-r', '-t', file, t=300).splitlines()[-1]; print(pkg, 'newest over older:', said); assert 'Success' in said, said
-    lost = before - allowed(pkg); print('allowed before:', len(before), sorted(x for x in before if ':' in x), 'lost by the update:', sorted(lost) or 'nothing'); assert not lost, lost
+    now = allowed(pkg); lost = before - now
+    if 'android.permission.USE_EXACT_ALARM' in now: lost.discard('SCHEDULE_EXACT_ALARM: allow') # the newer app may ring to the minute without the switch: Android gives it that by itself, and nobody is asked
+    print('allowed before:', len(before), sorted(x for x in before if ':' in x), 'lost by the update:', sorted(lost) or 'nothing'); assert not lost, lost
 
 def locked():
     """Calls over the locked screen, with Android's real switch: taken away it is said once, closed it stays closed, allowed again it is gone. Android 14 and newer."""
