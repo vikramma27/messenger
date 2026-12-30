@@ -51,6 +51,15 @@ class WalkKeptTest {
         a.e.walks.note(a.look(1_290, 70)); assertEquals("an old number", 150L, a.steps()); a.e.walks.note(a.look(1_290, 85)); a.e.walks.note(a.look(1_400, 100)); assertEquals("said twice", 200L, a.steps())
         a.e.walks.note(a.look(0, 115)); a.e.walks.note(a.look(40, 130)); assertEquals("it goes on from nothing: it has really begun anew", 240L, a.steps()); a.e.walks.note(a.look(90, 145)); assertEquals(290L, a.steps())
     }
+    /** The chip hands over what it collected a moment after the app has asked: the first number is some minutes old, the right one comes a second later. */
+    @Test fun whatComesAMomentLateIsNotThrownAway() = runBlocking {
+        fun Phone.sec(count: Long, s: Long, last: Long = 0) = look(count, 0).copy(up = s * 1_000, at = 1_977_777 * Walk.QUARTER + s * 1_000, last = last * 1_000)
+        val a = person("Host"); a.e.walks.begin(a.sec(500, 600)); a.e.walks.note(a.sec(500, 1_200)); a.e.walks.note(a.sec(1_500, 1_201)); assertEquals("the same number, then all at once", 1_000L, a.steps())
+        // The old number had moved a little: when it was true, only the counter itself says.
+        val b = person("Guest"); b.e.walks.begin(b.sec(500, 600, 590)); b.e.walks.note(b.sec(700, 1_200, 710)); b.e.walks.note(b.sec(1_500, 1_201, 1_199)); assertEquals("a part first, then the rest", 1_000L, b.steps())
+        // What nobody can walk is still left out, however long the number stood before.
+        val c = person("Other"); c.e.walks.begin(c.sec(500, 600)); c.e.walks.note(c.sec(500, 90_000)); c.e.walks.note(c.sec(20_000, 90_001)); assertEquals(0L, c.steps())
+    }
     /** The recorder of the phone and the counter over a morning, look by look, as the app does it. */
     @Test fun theRecorderAndTheCounterAreNeverAddedUp() = runBlocking {
         val a = person("Host"); val q = 15L; val clock = 1_977_777 * Walk.QUARTER // a whole quarter of an hour
