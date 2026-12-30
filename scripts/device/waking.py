@@ -22,8 +22,8 @@ def ask(minutes, words_='The train goes at seven', kind=None):
     """B asks A for a time some minutes from now, and A says yes. Gives the moment."""
     sh('settings put system time_12_24 24'); page(B, 'Local User'); tap('Wake them up'); time.sleep(1.5); shot('waking-1-new')
     due = (now() // 60 + minutes) * 60; want = clock(due).split(':'); tap('Time', exact=True); time.sleep(1.2); tap('Type it', exact=True); time.sleep(1)
-    for name, x in zip(('Hour', 'Minute'), want):
-        n = next(n for n in nodes() if 'EditText' in (n[4] or '') and n[2] == name)[3]; sh(f'input tap {(n[0]+n[2])//2} {(n[1]+n[3])//2}'); time.sleep(.4); sh('input keyevent 123 67 67'); sh(f'input text {x}'); time.sleep(.5)
+    for k, x in enumerate(want): # the first field is the hour, the second the minute
+        n = sorted((n for n in nodes() if 'EditText' in (n[4] or '')), key=lambda n: n[3][0])[k][3]; sh(f'input tap {(n[0]+n[2])//2} {(n[1]+n[3])//2}'); time.sleep(.4); sh('input keyevent 123 67 67'); sh(f'input text {x}'); time.sleep(.5)
     hide(); tap(f'Choose {want[0]}:{want[1]}'); time.sleep(1)
     if kind: tap(kind, exact=True)
     write('A few words', words_); hide(); shot('waking-2-filled'); print('asked for', want, 'day:', [w for w in words() if 'oday' in w or 'omorrow' in w]); tap('Ask Local User'); time.sleep(2)
