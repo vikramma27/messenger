@@ -155,7 +155,7 @@ class MorningService : Service() {
         val locked = !Morning.unlocked(this)
         // At once and before anything is known: Android ends an app that keeps it waiting, and the phone must not fall asleep again.
         try {
-            ServiceCompat.startForeground(this, ID, shown ?: plain(locked), if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0)
+            inFront(shown ?: plain(locked))
         } catch (_: Exception) { stopSelf(); return START_NOT_STICKY }
         if (held == null) held = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "app:morning").apply { setReferenceCounted(false) }
         held?.acquire(4 * Wakes.RING)
@@ -168,6 +168,8 @@ class MorningService : Service() {
     }
 
     private var shown: Notification? = null
+    private var number = PLAIN
+    private fun inFront(n: Notification) = ServiceCompat.startForeground(this, number, n, if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0)
 
     private suspend fun nap() {
         val e = withTimeoutOrNull(5_000) { graph.ready() } ?: return
@@ -213,7 +215,8 @@ class MorningService : Service() {
         else if (left?.state == Woken.MISSED || left?.state == Woken.OFF) { Morning.now.value = null; graph.notifier.cancel(Morning.TAG) }
     }
 
-    private fun startIt(n: Notification) { graph.notifier.cancel(Morning.TAG); runCatching { getSystemService(NotificationManager::class.java).notify(ID, n) } }
+    /** Android opens the page over a sleeping screen only for a notification that is new, never for one that changes. So each ringing comes under another number; the one before goes. */
+    private fun startIt(n: Notification) { graph.notifier.cancel(Morning.TAG); val was = number; number = if (was == RINGS) RINGS + 1 else RINGS; runCatching { inFront(n) }.onFailure { number = was } }
     private fun time(at: Long) = android.text.format.DateFormat.getTimeFormat(this).format(java.util.Date(at))
 
     private fun ring(kind: Int, round: Int, voice: (() -> android.media.MediaDataSource)?) {
@@ -238,7 +241,7 @@ class MorningService : Service() {
     override fun onDestroy() { hush(); scope.cancel(); held?.let { if (it.isHeld) it.release() }; super.onDestroy() }
 
     companion object {
-        private const val ID = 78
+        internal const val PLAIN = 78; private const val RINGS = 79 // and 80
         private const val SLOW = 9_000L
         fun ring(c: Context) {
             try { ContextCompat.startForegroundService(c, Intent(c, MorningService::class.java)) }

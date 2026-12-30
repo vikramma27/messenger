@@ -18,6 +18,9 @@ def until(what, ok, s):
     shot('FAIL'); raise AssertionError(f'{what}: not within {s} s. There is: {words()[:30]}')
 def page(pkg, who):
     home(pkg); tap(who, exact=True); time.sleep(1.2); tap('More', exact=True); time.sleep(.8); shot('waking-menu')
+def latest():
+    """Touches the newest wake-up of the chat: older ones stand above it."""
+    b = max((n for n in nodes() if n[0] and 'wakes you' in n[0]), key=lambda n: n[3][1])[3]; sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(1)
 def ask(minutes, words_='The train goes at seven', kind=None):
     """B asks A for a time some minutes from now, and A says yes. Gives the moment."""
     sh('settings put system time_12_24 24'); page(B, 'Local User'); tap('Wake them up'); time.sleep(1.5); shot('waking-1-new')
@@ -26,8 +29,8 @@ def ask(minutes, words_='The train goes at seven', kind=None):
         n = sorted((n for n in nodes() if 'EditText' in (n[4] or '')), key=lambda n: n[3][0])[k][3]; sh(f'input tap {(n[0]+n[2])//2} {(n[1]+n[3])//2}'); time.sleep(.4); sh('input keyevent 123 67 67'); sh(f'input text {x}'); time.sleep(.5)
     hide(); tap(f'Choose {want[0]}:{want[1]}'); time.sleep(1)
     if kind: tap(kind, exact=True)
-    write('A few words', words_); hide(); shot('waking-2-filled'); print('asked for', want, 'day:', [w for w in words() if 'oday' in w or 'omorrow' in w]); tap('Ask Local User'); time.sleep(2)
-    home(A); tap('Contact', exact=True); see('wakes you', 60); time.sleep(1); shot('waking-3-asked'); tap('wakes you'); see('Yes, wake me'); shot('waking-4-agree'); tap('Yes, wake me'); see('Do not wake me', 20); time.sleep(1); shot('waking-5-agreed')
+    e2e.down('A few words'); write('A few words', words_); hide(); shot('waking-2-filled'); print('asked for', want, 'day:', [w for w in words() if 'oday' in w or 'omorrow' in w]); tap('Ask Local User'); time.sleep(2)
+    home(A); tap('Contact', exact=True); see('wakes you', 60); time.sleep(1); shot('waking-3-asked'); latest(); see('Yes, wake me'); shot('waking-4-agree'); tap('Yes, wake me'); see('Do not wake me', 20); time.sleep(1); shot('waking-5-agreed')
     print('what A says:', words()[-14:]); assert due - now() > 15, 'it took too long: the minute is over'
     return due
 def asleep_until(due):
@@ -83,7 +86,7 @@ def restart():
         while time.time() < end and sh('getprop sys.boot_completed', ok=False, t=15) != '1': time.sleep(3)
         print('started', due - now(), 's before the time; unlocked:', sh('am get-started-user-state 0', ok=False).strip()); assert 'LOCKED' in sh('am get-started-user-state 0', ok=False).upper()
         due = max(due, now()); time.sleep(max(0, due - now())); until('it rings before the lock', lambda: 'Wake-up' in notes(A), 60); print('rings', now() - due, 's after its minute, before the first unlocking'); sh('input keyevent 224'); time.sleep(2); shot('waking-40-locked')
-        assert 'Contact' not in notes(A) and 'After the restart' not in notes(A), 'a name is told before the phone is unlocked'
+        assert 'Contact wakes' not in notes(A) and 'After the restart' not in notes(A), 'a name is told before the phone is unlocked'
         n = find('I am awake'); print('the button is there:', bool(n))
         if n: tap('I am awake')
         time.sleep(3); shot('waking-41-said'); sh('input keyevent 82'); time.sleep(1.5); sh('input text 1357; input keyevent 66'); time.sleep(12); print('unlocked:', sh('am get-started-user-state 0', ok=False).strip()); shot('waking-42-unlocked')

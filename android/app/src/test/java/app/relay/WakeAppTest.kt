@@ -91,7 +91,8 @@ class WakeAppTest {
 
     @Test fun itRingsAndSomebodyIsAwake() {
         val id = agreed(); at = six; val s = strike(); waitFor("rings") { on && mine(id).step == Step.RINGS }
-        val n = notes.activeNotifications.map { it.notification }.first { it.fullScreenIntent != null }
+        val x = notes.activeNotifications.first { it.notification.fullScreenIntent != null }; val n = x.notification
+        assertTrue("Android opens the page only for a new notification, not for a changed one", x.id != MorningService.PLAIN)
         assertEquals(Notification.CATEGORY_ALARM, n.category); assertEquals("Host wakes you", n.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
         assertEquals("the next round is set at once, should the app be ended", six + Wakes.RING + Wakes.PAUSE, mine(id).next)
         ActivityScenario.launch(MorningActivity::class.java).use {
