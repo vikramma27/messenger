@@ -22,7 +22,11 @@ def views():
     """A year of invented days: every view, the evening alone, the time before, and an hour under the finger."""
     pretend(days=420); page(); see('Today', 20); time.sleep(3); shot('walk-today')
     w, h = map(int, sh('wm size').split()[-1].split('x')); sh(f'input swipe {w // 5} {h * 6 // 10} {w * 9 // 10} {h * 6 // 10} 250'); see('Yesterday', 10); time.sleep(3); shot('walk-yesterday') # the finger pulls the day before into the room
-    b = see('The band: hours', 10)[3]; sh(f'input tap {b[0] + (b[2] - b[0]) * 25 // 48} {(b[1] + b[3]) // 2}'); time.sleep(1); shot('walk-hour'); assert find('kcal and'), words()
+    b = see('The band: hours', 10)[3]; sh(f'input tap {b[0] + (b[2] - b[0]) * 25 // 48} {(b[1] + b[3]) // 2}'); time.sleep(1); shot('walk-hour')
+    low = not find('kcal and')
+    if low: down('kcal and'); shot('walk-hour-low') # on a small phone the words lie further down
+    assert find('kcal and'), words()
+    if low: sh(f'input swipe {w // 2} {h * 35 // 100} {w // 2} {h * 9 // 10} 300'); time.sleep(1)
     tap('Evening', exact=True); time.sleep(2); shot('walk-evening'); tap('Whole day', exact=True)
     for s in ('Week', 'Month', 'Year'): tap(s, exact=True); time.sleep(2.5); shot('walk-' + s.lower())
     tap('Day', exact=True); down('How it is counted'); shot('walk-choices'); back()
@@ -33,6 +37,7 @@ def recorder():
 def share():
     """The evening of yesterday goes to the other phone as a card: only what was chosen, and it opens large there."""
     pretend(days=60); page(); tap('Earlier', exact=True); see('Yesterday', 10); time.sleep(1); tap('Evening', exact=True); time.sleep(1.5); down('Make a card'); tap('Make a card', exact=True); see('A card of your walk', 15); time.sleep(2); shot('walk-make')
+    if not find('Woven', exact=True): down('Woven') # their names lie under the pictures
     for look in ('Spool', 'Award', 'Trail', 'Loud', 'Receipt', 'Patch', 'Woven'):
         n = find(look, exact=True)
         for _ in range(3):
