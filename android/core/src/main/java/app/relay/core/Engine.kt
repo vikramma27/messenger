@@ -60,6 +60,8 @@ sealed interface Event {
     data class Emptied(val chat: String) : Event
     /** The next scheduled message changed. */
     data object Planned : Event
+    /** Something came of the wake-up [id] that this person asked for, or it was agreed to or refused. */
+    data class Woke(val id: String) : Event
     /** A scheduled message could not go out; the reason is in it. */
     data class Stuck(val later: Later) : Event
     /** This phone was removed from the account. */
@@ -170,6 +172,7 @@ class Engine(
     val joins = Joins(this)
     internal val moves = Moves(this)
     val together = Together(this)
+    val wakes = Wakes(this)
 
     @Volatile internal var api: Api? = null
     private val senderWake = Channel<Unit>(Channel.CONFLATED)

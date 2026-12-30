@@ -264,6 +264,18 @@ data class NudgeState(val id: String, val text: String, val people: List<String>
 @Serializable @SerialName("nudgeMark")
 data class NudgeMark(val id: String, val seen: Long, val slot: Long = 0, val state: Int = 0, val stateAt: Long = 0, val flags: Int = 0, val zone: String = "", val offset: Int = 0) : Content
 
+/**
+ * One person asks to wake the other, see [Wakes]. [minute] of the day on the clock of the one who sleeps, [start] the day since 1970, [voice] the message
+ * with the recording for the morning. The newest version ([at]) wins.
+ */
+@Serializable @SerialName("wake")
+data class WakeState(val id: String, val minute: Int, val repeat: Int, val days: Int, val start: Long, val kind: Int = 0, val text: String = "", val voice: String = "", val at: Long, val gone: Boolean = false) : Content
+
+/** What the phone that rings tells: whether its person agreed ([yes]) to the version [seen], how the last morning went, and what keeps it from ringing. */
+@Serializable @SerialName("wakeMark")
+data class WakeMark(val id: String, val seen: Long, val yes: Int = 0, val state: Int = 0, val stateAt: Long = 0, val until: Long = 0, val flags: Int = 0, val zone: String = "", val offset: Int = 0,
+    val steps: Int = 0, val shares: Boolean = false, val said: Long = 0) : Content
+
 /** Asks for everything shared in a chat: lists, notes and reminders. A newcomer asks, and a phone whose app was too old to keep them. */
 @Serializable @SerialName("sharedAsk") data class SharedAsk(val all: Boolean = true) : Content
 

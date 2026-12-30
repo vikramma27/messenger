@@ -45,7 +45,7 @@ data class Chat(
 @Entity(primaryKeys = ["chat", "who"], indices = [Index("who")])
 data class Member(val chat: String, val who: String, val admin: Boolean)
 
-object MessageKind { const val TEXT = 0; const val NOTICE = 1; const val CALL = 2; const val PLACE = 3; const val GAME = 4; const val POLL = 5; const val LIST = 6; const val LOST = 7; const val CARD = 8; const val MEET = 9; const val NEWER = 10 }
+object MessageKind { const val TEXT = 0; const val NOTICE = 1; const val CALL = 2; const val PLACE = 3; const val GAME = 4; const val POLL = 5; const val LIST = 6; const val LOST = 7; const val CARD = 8; const val MEET = 9; const val NEWER = 10; const val WAKE = 11 }
 object SendState { const val WAITING = 0; const val SENT = 1; const val DELIVERED = 2; const val READ = 3; const val FAILED = 4 }
 
 @Entity(indices = [Index("guid", unique = true), Index("chat", "at", "id"), Index("chat", "read"), Index("expiresAt")])
@@ -202,6 +202,17 @@ data class Nudge(@PrimaryKey val id: String, val chat: String, val text: String,
     val clock: List<Int> get() = times.split(',').mapNotNull { it.toIntOrNull() }
     fun forMe(me: String) = people.isEmpty() || me in folk
 }
+
+/**
+ * One person wakes another, see [Wakes]. [yes]: whether the sleeper agreed; [here]: on this phone, which is the one that rings. On that phone [next] is
+ * when it rings next for the wall-clock [slot], [rang] the last one that rang, [step], [round], [naps] and [napped] how far the morning has got.
+ * [state] with [stateAt] is what came of the last one ([Woken]). On the other phone [until], [flags], [zone] and [offset] are what the first one told, last at [said].
+ */
+@Entity(indices = [Index("chat"), Index("next")])
+data class WakeUp(@PrimaryKey val id: String, val chat: String, val maker: String, val sleeper: String, val minute: Int = 0, val repeat: Int = 0, val days: Int = 0, val start: Long = 0, val kind: Int = 0,
+    val text: String = "", val voice: String = "", val at: Long = 0, val gone: Boolean = false, val made: Long = 0, val yes: Int = 0, val here: Boolean = false,
+    val next: Long = 0, val slot: Long = 0, val rang: Long = 0, val step: Int = 0, val round: Int = 0, val naps: Int = 0, val napped: Int = 0,
+    val state: Int = 0, val stateAt: Long = 0, val stateSlot: Long = 0, val until: Long = 0, val flags: Int = 0, val zone: String = "", val offset: Int = 0, val steps: Int = 0, val shares: Boolean = false, val said: Long = 0)
 
 /** What the phone of [who] last told about reminder [nudge] ([NudgeMark]); [at] is when this phone heard it. */
 @Entity(primaryKeys = ["nudge", "who"])
@@ -662,6 +673,14 @@ interface Dao {
     // reminders of a chat
     @Upsert fun put(x: Nudge)
     @Upsert fun put(x: NudgeSeen)
+    @Upsert fun put(x: WakeUp)
+    @Query("SELECT * FROM WakeUp WHERE id=:id") fun wake(id: String): WakeUp?
+    @Query("SELECT * FROM WakeUp WHERE id=:id") fun wakeFlow(id: String): Flow<WakeUp?>
+    @Query("SELECT * FROM WakeUp WHERE chat=:chat") fun wakesOf(chat: String): List<WakeUp>
+    @Query("SELECT * FROM WakeUp WHERE chat=:chat AND gone=0 ORDER BY start, minute") fun wakesOfFlow(chat: String): Flow<List<WakeUp>>
+    @Query("SELECT * FROM WakeUp WHERE gone=0") fun liveWakes(): List<WakeUp>
+    @Query("SELECT MIN(next) FROM WakeUp WHERE gone=0 AND here=1 AND next>0") fun nextWake(): Long?
+    @Query("DELETE FROM WakeUp WHERE chat=:chat") fun dropWakesOf(chat: String)
     @Query("SELECT * FROM Nudge WHERE id=:id") fun nudge(id: String): Nudge?
     @Query("SELECT * FROM Nudge WHERE id=:id") fun nudgeFlow(id: String): Flow<Nudge?>
     @Query("SELECT * FROM Nudge WHERE chat=:chat") fun nudgesOf(chat: String): List<Nudge>
@@ -734,16 +753,17 @@ interface Dao {
 }
 
 @Database(
-    version = 7, exportSchema = true,
+    version = 8, exportSchema = true,
     entities = [Kv::class, Contact::class, Chat::class, Member::class, Message::class, MessageText::class, FileRow::class, Reaction::class, Receipt::class,
         OldText::class, Ballot::class, Outbox::class, Sent::class, Parked::class, PeerDevice::class, SessionRow::class, KeyRow::class, IdentityRow::class, CallRow::class, Story::class,
         StoryViewer::class, Folder::class, ListRow::class, ListItem::class, Reminder::class, Later::class, Ask::class, Held::class, InFolder::class,
-        Nudge::class, NudgeSeen::class, Recording::class, WalkDay::class, Trace::class, Spot::class],
-    autoMigrations = [AutoMigration(from = 1, to = 2, spec = Db.Two::class), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7)],
+        Nudge::class, NudgeSeen::class, Recording::class, WalkDay::class, Trace::class, Spot::class, WakeUp::class],
+    autoMigrations = [AutoMigration(from = 1, to = 2, spec = Db.Two::class), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8)],
 )
 abstract class Db : RoomDatabase() {
     abstract fun dao(): Dao
 
+    /** 8: one person wakes another ([WakeUp]). */
     /** 7: when a thing of a list was done. */
     /** 6: what the suggestions noted ([Trace], [Spot]). */
     /** 5: the steps of the days ([WalkDay]). */

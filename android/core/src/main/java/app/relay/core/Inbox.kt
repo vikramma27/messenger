@@ -299,6 +299,8 @@ internal class Inbox(private val e: Engine) {
             is NoteState -> with(e.together) { note(chat, from, b) }
             is NudgeState -> with(e.together) { if (p.group == null && !b.gone && nudge(b.id) == null) with(e.chats) { again(chat) }; nudge(chat, from, b, ts) }
             is NudgeMark -> with(e.together) { mark(chat, from, b) }
+            is WakeState -> with(e.wakes) { if (p.group == null && wake(b.id) == null && !b.gone && (from == e.need().id || contact(from)?.bond == Bond.FRIEND)) with(e.chats) { again(chat) }; if (came(chat, from, b)) insert(MessageKind.WAKE, b.text.take(Wakes.TEXT), b.id) }
+            is WakeMark -> with(e.wakes) { mark(chat, from, b) }
             is SharedAsk -> with(e.together) { asked(chat, from) }
             is ListEntry -> if (list(b.list)?.chat == chat) {
                 val old = item(b.item)
@@ -520,7 +522,7 @@ private fun Meet.tidy() = copy(title = title.take(200), where = where.take(200),
 
 /** What makes something new in a chat, as opposed to answering what is there. */
 internal val Content.new get() = this is Text || this is Place || this is PersonCard || this is Meet || this is GameInvite || this is Poll ||
-    this is ListState || this is Typing
+    this is ListState || this is WakeState || this is Typing
 /** It only changes something that is there already: where that is gone, nothing begins with it. */
 internal val Content.touches get() = this is EditText || this is Delete || this is OnceOpened || this is Heard || this is Pin || this is React || this is Receipts || this is Typing ||
-    this is Presence || this is PlaceMove || this is MeetMove || this is Vote || this is PollEnd || this is NudgeMark || this is ListEntry || this is NoteState || this is SharedAsk
+    this is Presence || this is PlaceMove || this is MeetMove || this is Vote || this is PollEnd || this is NudgeMark || this is WakeMark || this is ListEntry || this is NoteState || this is SharedAsk

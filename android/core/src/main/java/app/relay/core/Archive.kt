@@ -58,7 +58,7 @@ internal class Archive(private val e: Engine) {
         d.writeInt(db.version)
         e.db.runInTransaction {
             for (t in TABLES) {
-                if (!messages && t in HISTORY || linked && (t == "Later" || t == WALK)) continue
+                if (!messages && t in HISTORY || linked && (t == "Later" || t == WALK || t == WAKE)) continue
                 val where = when {
                     t == "Kv" -> " WHERE k IN (${(if (linked) KV - Attic.KEY - Walks.PLAN - Offers.KEY else KV).joinToString(",") { "'$it'" }})" + (ADDED + (if (linked) BESIDE else BESIDE + OWN) + (if (messages) listOf(Chats.HEARD) else emptyList())).joinToString("") { " OR k LIKE '$it%'" }
                     linked && t == "FileRow" -> " WHERE message NOT IN (SELECT guid FROM Later)"
@@ -303,6 +303,8 @@ internal class Archive(private val e: Engine) {
         private val KV = listOf(Engine.ME, Engine.SETTINGS, Crypto.IDENTITY, Crypto.RECOVERY, Crypto.RECOVERY_PUBLIC, "codes", Attic.KEY, Walks.PLAN, Offers.KEY)
         /** The steps of the days. A second phone counts for itself, or not at all: two that count the same walk would make two of it. */
         private const val WALK = "WalkDay"
+        /** The wake-ups. They ring on the phone where somebody agreed to them, and never on two at once. */
+        private const val WAKE = "WakeUp"
         /** So much of the kept stickers a linked phone gets. */
         private const val SHELF_MOST = 64L shl 20
         /** Kept in Kv under a name for each chat or person: pictures of groups, their links and who asks to come in, since when only admins write, refused reminders, and who was a contact before being blocked. */
@@ -312,7 +314,7 @@ internal class Archive(private val e: Engine) {
         /** `Recording` is not here on purpose: nothing about a recorded call leaves the phone, neither to the Drive nor to a linked phone. */
         /** What this phone itself put into the person's own cloud, and what it took off its storage: a phone that takes its place has to know, a second one does not. */
         private val OWN = listOf(Attic.HAS, Space.CLEARED)
-        private val TABLES = listOf("Kv", "Contact", "Chat", "Member", "IdentityRow", "Folder", "InFolder", "ListRow", "ListItem", "Reminder", "Nudge", "NudgeSeen", "Later", "Message", "FileRow", "Reaction", "Receipt", "OldText", "Ballot", "CallRow", "Story", "StoryViewer", WALK)
+        private val TABLES = listOf("Kv", "Contact", "Chat", "Member", "IdentityRow", "Folder", "InFolder", "ListRow", "ListItem", "Reminder", "Nudge", "NudgeSeen", WAKE, "Later", "Message", "FileRow", "Reaction", "Receipt", "OldText", "Ballot", "CallRow", "Story", "StoryViewer", WALK)
         /** Left out when only the account, the people and the groups move to a second phone. */
         private val HISTORY = setOf("Message", "FileRow", "Reaction", "Receipt", "OldText", "Ballot", "CallRow", "Story", "StoryViewer")
         /** What the suggestions noted, the places above all, stays on the phone it was noted on: in no copy, and gone with everything else. */

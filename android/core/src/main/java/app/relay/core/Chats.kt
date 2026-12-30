@@ -130,6 +130,7 @@ class Chats internal constructor(private val e: Engine) {
         laterOf(id).forEach { dropLater(it.guid); erase(it.guid) }
         dropTracesOf(id)
         if (whole) {
+            with(e.wakes) { leave(id) }
             dropMembers(id); dropItems(id); dropLists(id); dropSeenOf(id); dropNudgesOf(id); dropCallsOf(id); dropRemindersOf(id); dropParked(id); dropFoldersOf(id); dropKv(NAMES + id); dropKv(KNOWN + id); dropKvStarting("$OLD$id/")
             after { e.emit(Event.Planned) }
             dropChat(id)
