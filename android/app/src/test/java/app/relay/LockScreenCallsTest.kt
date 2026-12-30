@@ -14,10 +14,21 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadows.ShadowNotificationManager
+
+/** Android's switch for calls over the locked screen. */
+@Implements(NotificationManager::class)
+class LockSwitch : ShadowNotificationManager() {
+    @Implementation(minSdk = 34) fun canUseFullScreenIntent(): Boolean = on
+    companion object { @Volatile var on = false }
+}
 
 /** Calls over the locked screen: Android alone allows and forbids them. The app says it once, can be told to be quiet, and knows that it was allowed before. */
 @RunWith(RobolectricTestRunner::class)
+@Config(shadows = [LockSwitch::class])
 class LockScreenCallsTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
     private val app get() = ApplicationProvider.getApplicationContext<BenchApp>()
@@ -27,7 +38,7 @@ class LockScreenCallsTest {
     private val again = "Calls no longer show when locked"
 
     @Before fun setUp() {
-        relay = Relay()
+        LockSwitch.on = false; relay = Relay()
         rule.work { e.wanted.value = true; e.account.join(relay.door(), "local_user", "Local User"); e.save { it.copy(introDone = true) } }
         rule.see("Chats")
     }
@@ -37,7 +48,7 @@ class LockScreenCallsTest {
     /** Android's own page is opened, something is chosen there, and the person comes back. */
     private fun android(allows: Boolean) {
         rule.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
-        shadowOf(app.getSystemService(NotificationManager::class.java)).setCanUseFullScreenIntent(allows)
+        LockSwitch.on = allows
         rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED); rule.waitForIdle()
     }
     private fun calls() { rule.runOnUiThread { rule.activity.nav!!.home(); rule.activity.nav!!.tab = Spot.CALLS }; rule.see("No calls yet") }
