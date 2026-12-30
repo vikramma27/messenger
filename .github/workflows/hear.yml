@@ -13,21 +13,24 @@ jobs:
       - run: |
           git clone -q https://github.com/dkaraush/tinyasr t && git -C t checkout -q c2e03f26442ab2e4b9e14c3919a85eede2f86d84
           sudo apt-get install -yq espeak-ng sox > /dev/null
-          rustup target add aarch64-linux-android armv7-linux-androideabi > /dev/null 2>&1
+          rustup target add aarch64-linux-android > /dev/null 2>&1
       - name: Listen
         run: |
           cd t; cargo build -q --release --features c-api; ls models | tr '\n' ' '; ls -l models/*ta-* models/*en-* models/silero*
           for m in models/*ta-*.gz models/*en-ru*.gz models/silero*.gz; do gunzip -k $m; done
           cc -O2 -Iinclude ../scripts/hear/hear.c target/release/libtinyasr.a -lm -lpthread -ldl -o hear
-          say() { espeak-ng -v $1 -s $2 -w a.wav "$3"; sox a.wav -r 16000 -c 1 -t f32 "$4" pad 0.4 0.8; }
-          i=10; while read -r p; do say ta 130 "$p" ta-$i.f32; say ta+f3 150 "$p" ta-$i-f.f32; echo "ta-$i = $p"; i=$((i+1)); done < ../scripts/hear/ta.txt
-          i=10; while read -r p; do say en-gb 140 "$p" en-$i.f32; say en+f3 160 "$p" en-$i-f.f32; echo "en-$i = $p"; i=$((i+1)); done < ../scripts/hear/en.txt
-          /usr/bin/time -v ./hear models/*ta-*.tzf models/silero*.onnx ta ta-*.f32 2> mem || true; grep -E "Maximum|rror" mem || cat mem
-          ./hear models/en-ru*.tzf models/silero*.onnx en en-*.f32
+          pip install -q torch --index-url https://download.pytorch.org/whl/cpu; pip install -q transformers scipy soundfile numpy
+          python3 ../scripts/hear/speak.py ../scripts/hear/ta.txt
+          curl -sL https://huggingface.co/datasets/google/fleurs/resolve/main/data/ta_in/audio/dev.tar.gz | tar xz 2>/dev/null || true
+          curl -sL https://huggingface.co/datasets/google/fleurs/resolve/main/data/ta_in/dev.tsv -o dev.tsv || true
+          i=0; for f in $(ls dev/*.wav | head -6); do sox $f -r 16000 -c 1 -t f32 real-$i.f32; grep $(basename $f) dev.tsv | cut -f3 | sed "s/^/real-$i = /"; i=$((i+1)); done
+          ./hear models/*ta-*.tzf models/silero*.onnx ta ta-*.f32 real-*.f32
+          for f in real-*.f32; do sox -r 16000 -c 1 -t f32 $f -r 16000 -c 1 -t f32 $f-n.f32 trim 0 2.5 pad 0.3 0.8; done
+          ./hear models/*ta-*.tzf models/silero*.onnx ta real-*-n.f32
       - name: For phones
         if: always()
         run: |
           cd t; N=$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin
-          for a in aarch64-linux-android armv7-linux-androideabi; do cargo build -q --release --features c-api --target $a; done
+          cargo build -q --release --features c-api --target aarch64-linux-android
           $N/aarch64-linux-android29-clang -shared -O2 -Iinclude -Wl,--gc-sections -Wl,-u,tinyasr_load -Wl,-u,tinyasr_file_new -Wl,-u,tinyasr_session_new -Wl,-u,tinyasr_session_push -Wl,-u,tinyasr_file_next -Wl,-z,max-page-size=16384 -Wl,--no-undefined target/aarch64-linux-android/release/libtinyasr.a -lm -llog -ldl -o libhear.so -s
           ls -l libhear.so; gzip -9k libhear.so; ls -l libhear.so.gz; cargo tree
