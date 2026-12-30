@@ -141,9 +141,9 @@ class Tongues(private val c: Context, private val scope: CoroutineScope, private
         /** The project's own files at one fixed state: what was tried is what everybody gets. */
         const val PLACE = "https://raw.githubusercontent.com/dkaraush/tinyasr/c2e03f26442ab2e4b9e14c3919a85eede2f86d84/models/"
         private const val SILENCE = "silero_vad.onnx.gz"
-        internal var SILENCE_SUM = "5f11de329dc094e1b85adb607b724d8480e3cd61512f822b836e10bf84c32e0b"
-        val TAMIL = Tongue("ta", "Tamil", "ta-te-kn-ml.tzf.gz", 38_749_394, "53eabdded8cf2e0327dff793e1195b175fbadea1b5bee53e2a892a9c69dbeb5c")
-        val ENGLISH = Tongue("en", "English", "en-ru-uk.tzf.gz", 33_400_935, "75bc3ec33bc08d06bf13ffdb4b47b20aba06a4730dc5d15483331ae166615bcf")
+        internal var SILENCE_SUM = "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13"
+        val TAMIL = Tongue("ta", "Tamil", "ta-te-kn-ml.tzf.gz", 38_749_394, "650a602c38c3472f0edc7aed79419fa059dc1b8887dc2e49e2333503add04853")
+        val ENGLISH = Tongue("en", "English", "en-ru-uk.tzf.gz", 33_400_935, "5215d4e6c90b9c119f1267862d83833ba5b6ea9c28c5df4ebefe4265e26f2f53")
         val ALL = listOf(TAMIL, ENGLISH)
         /** What was chosen, or else what the phone itself speaks. */
         fun of(code: String) = ALL.find { it.code == code } ?: if (java.util.Locale.getDefault().language == "ta") TAMIL else ENGLISH
