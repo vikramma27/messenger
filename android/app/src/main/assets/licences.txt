@@ -145,6 +145,10 @@ LANGUAGE MODELS
 
 The app contains no language model. A person may download one from huggingface.co (publisher: litert-community); each stands under its own licence, which the list in the app names beside its size. Offered in every version: Gemma 4 E2B by Google, Qwen3 1.7B and Qwen3 0.6B by Alibaba Cloud, all under the Apache License, Version 2.0. Gemini Nano belongs to Android on some phones and is used through Google's ML Kit under the ML Kit Terms of Service.
 
+SPEECH
+
+The engine for spoken answers is tinyASR, https://github.com/dkaraush/tinyasr, under the Apache License, Version 2.0 (see above). Its language packs are not in the app; a person may download one, under the same licence. They were trained primarily on YODAS v3 (ESPnet, CC BY 3.0). The part that finds speech in a sound is Silero VAD, https://github.com/snakers4/silero-vad, MIT License.
+
 MAP DATA
 
 Map pictures and place search, when "Maps" is switched on in the app: (c) OpenStreetMap contributors. The data is available under the Open Database License (ODbL) 1.0, https://www.openstreetmap.org/copyright. The app loads single pictures when a person looks at a place; it neither contains nor redistributes the data.

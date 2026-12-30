@@ -54,7 +54,7 @@ class WakeAppTest {
     private lateinit var b: Phone
     private class Quiet : Loud { override fun start(kind: Int, round: Int, voice: (() -> MediaDataSource)?, quiet: Boolean) { played += Triple(kind, round, voice != null); on = true }; override fun stop() { on = false } }
     private companion object { val played = java.util.concurrent.CopyOnWriteArrayList<Triple<Int, Int, Boolean>>(); @Volatile var on = false }
-    private val alarms get() = shadowOf(app.getSystemService(AlarmManager::class.java))
+    private val alarms get() = app.getSystemService(AlarmManager::class.java)
     private val notes get() = app.getSystemService(NotificationManager::class.java)
     private val tomorrow = LocalDate.now().plusDays(1)
     private val six = tomorrow.atTime(6, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()

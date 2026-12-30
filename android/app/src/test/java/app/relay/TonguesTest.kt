@@ -74,5 +74,8 @@ class TonguesTest {
         say("""[{"type":"partial","open":[{"text":"இன்னும்"}],"tail":[]}]"""); assertEquals("a guess may be taken back", "இன்னும்", h.text)
         say("""[{"type":"commit","words":[{"text":"இன்னும்"},{"text":"அஞ்சு"}]},{"type":"partial","open":[],"tail":[{"text":"நிமி"}]},{"type":"eou","at":2.0,"p":0.2}]"""); assertEquals("இன்னும் அஞ்சு நிமி", h.text); assertFalse("a pause for thought", h.ended)
         say("""[{"type":"commit","words":[{"text":"நிமிஷம்."}]},{"type":"eou","at":3.0,"p":0.93},{"type":"new","x":1}]"""); assertEquals("இன்னும் அஞ்சு நிமிஷம்.", h.text); assertTrue(h.ended)
+        // As it really came in the trial with natural voices: no word about an end, only sure words and nothing behind them.
+        val real = Hearsay(); real.take("""[{"type":"partial","open":[{"text":"பத்து"},{"text":"நிமிஷம்.'"}],"tail":[]}]""".encodeToByteArray()); assertFalse(real.ended)
+        real.take("""[{"type":"commit","words":[{"text":"பத்து"},{"text":"நிமிஷம்.'."}]},{"type":"partial","open":[],"tail":[]}]""".encodeToByteArray()); assertTrue(real.ended); assertEquals("பத்து நிமிஷம்.'.", real.text)
     }
 }
