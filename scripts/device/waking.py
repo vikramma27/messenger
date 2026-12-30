@@ -63,7 +63,7 @@ def rings():
     tap('5 minutes', exact=True); time.sleep(3); home(B); tap('Local User', exact=True); see('sleeps on until', 60); shot('waking-9-later'); again = [l for l in sh('dumpsys alarm', ok=False).splitlines() if 'WAKE_RING' in l]; print('set again:', again[:1])
     time.sleep(1); at = now(); sh('input keyevent 3'); until('it rings again', lambda: 'wakes you' in notes(A), 330); print('again after', now() - at, 's'); front(A) if not find('I am coming', exact=True) else None
     if not find('I am coming', exact=True): sh('cmd statusbar expand-notifications'); time.sleep(1.5); shot('waking-10-note'); tap('wakes you')
-    tap('I am coming', exact=True); tap('I am awake', 15, exact=True); see('Good morning', 15); time.sleep(3); shot('waking-11-morning'); tap('Drink some water'); time.sleep(1); shot('waking-12-list'); tap('Start the day')
+    tap('I am coming', exact=True); tap('I am awake', 15, exact=True); see('Good morning', 15); time.sleep(3); shot('waking-11-morning'); tap('Drink some water'); time.sleep(1); shot('waking-12-list'); e2e.down('Start the day'); tap('Start the day')
     home(B); tap('Local User', exact=True); see('was awake', 60); shot('waking-13-told'); sh('cmd statusbar expand-notifications'); time.sleep(1.5); shot('waking-14-news'); sh('cmd statusbar collapse')
 
 def unheard():

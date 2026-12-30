@@ -240,6 +240,7 @@ internal fun Modifier.dawn(rise: Float, still: Boolean, card: Boolean = false): 
 
 private fun DrawScope.morning(u: Float, t: Float, card: Boolean, night: Color, rose: Color, gold: Color, glow: Color, sky: Color, land: Color) {
     val w = size.width; val h = size.height; val edge = h * if (card) 0.84f else 0.62f
+    val words = if (card) 0f else 236.dp.toPx() // so far down reach the time, two lines of the title and the words: nothing small flies among them
     val top = lerp(lerp(Night.bg, night, 0.5f), sky, (u * 1.1f - 0.35f).coerceIn(0f, 1f)); val low = lerp(lerp(night, rose, (u * 2.2f).coerceIn(0f, 1f)), glow, (u * 1.5f - 0.5f).coerceIn(0f, 1f))
     drawRect(Brush.verticalGradient(listOf(top, lerp(top, low, 0.45f), low), 0f, edge))
     val sun = Offset(w / 2, edge + h * 0.10f - (h * 0.30f) * u); val r = w * 0.17f
@@ -260,7 +261,7 @@ private fun DrawScope.morning(u: Float, t: Float, card: Boolean, night: Color, r
         val a = 1f - ((u - i / 34f * 0.42f) / 0.16f).coerceIn(0f, 1f); if (a <= 0f) continue
         // These two numbers scatter evenly (0.618 with 0.382 would stand in one line). On the page they leave out the lines of the title.
         val x = (i * 0.7549f + 0.13f) % 1f; val y1 = (i * 0.5698f + 0.07f) % 1f; if (card && x in 0.17f..0.83f) continue
-        val p = Offset(w * x, if (card) edge * 0.8f * y1 else if (i % 6 == 0) h * 0.045f * y1 else h * (0.21f + 0.27f * y1)); val q = (1.6f + i % 3 * 0.7f).dp.toPx() * (0.85f + 0.15f * sin(t * 1.3f + i))
+        val p = Offset(w * x, if (card) edge * 0.8f * y1 else if (i % 6 == 0) h * 0.045f * y1 else maxOf(h * 0.21f, words).let { it + (maxOf(h * 0.48f, it + 40.dp.toPx()) - it) * y1 }); val q = (1.6f + i % 3 * 0.7f).dp.toPx() * (0.85f + 0.15f * sin(t * 1.3f + i))
         drawLine(Night.text.copy(alpha = 0.85f * a), p - Offset(q, q), p + Offset(q, q), 1.3.dp.toPx(), StrokeCap.Round); drawLine(Night.text.copy(alpha = 0.85f * a), p - Offset(q, -q), p + Offset(q, -q), 1.3.dp.toPx(), StrokeCap.Round)
     }
     val dash = PathEffect.dashPathEffect(floatArrayOf(9.dp.toPx(), 7.dp.toPx()))
@@ -278,7 +279,7 @@ private fun DrawScope.morning(u: Float, t: Float, card: Boolean, night: Color, r
     }
     // two birds of thread, once it is light
     if (u > 0.6f) for (i in 0..1) {
-        val f = ((t * 0.018f + i * 0.13f) % 1.2f) - 0.1f; val p = Offset(w * f, edge * (0.30f + 0.06f * i) + sin(t * 0.7f + i) * 8.dp.toPx()); val s = 9.dp.toPx(); val flap = sin(t * 5f + i * 2f) * s * 0.5f
+        val f = ((t * 0.018f + i * 0.13f) % 1.2f) - 0.1f; val p = Offset(w * f, maxOf(edge * (0.30f + 0.06f * i), words + 14.dp.toPx() * i) + sin(t * 0.7f + i) * 8.dp.toPx()); val s = 9.dp.toPx(); val flap = sin(t * 5f + i * 2f) * s * 0.5f
         drawPath(Path().apply { moveTo(p.x - s, p.y - flap); quadraticTo(p.x - s * 0.4f, p.y - s * 0.5f, p.x, p.y); quadraticTo(p.x + s * 0.4f, p.y - s * 0.5f, p.x + s, p.y - flap) }, INK.copy(alpha = (u - 0.6f) * 2f), style = Stroke(1.8.dp.toPx(), cap = StrokeCap.Round))
     }
 }

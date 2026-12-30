@@ -159,6 +159,11 @@ class WakeAppTest {
     }
 
     /** The bells begin softly and never break the sound; the last round begins with all. */
+    /** Android refuses a buffer that ends in the middle of a sample: then the page stood there and nothing rang. */
+    @Test fun androidTakesTheBells() {
+        for (least in listOf(-2, 0, 3_528, 11_025, 40_001)) { val n = Bells.room(least); assertEquals(0, n % 2); assertTrue(n >= maxOf(least, Bells.RATE)) }
+        Bells(app).track().release()
+    }
     @Test fun theBellsGrow() {
         fun peak(round: Int, second: Int, kind: Int): Int { val x = ShortArray(Bells.RATE); Bells.fill(x, second.toLong() * Bells.RATE, kind, round, 1f); return x.maxOf { kotlin.math.abs(it.toInt()) } }
         for (k in listOf(WakeKind.GENTLE, WakeKind.CALL)) { assertTrue(peak(1, 1, k) < 6_000); assertTrue(peak(1, 45, k) > 9_000); assertTrue(peak(3, 0, k) > 9_000); assertTrue("not cut off", peak(3, 50, k) < 32_767) }

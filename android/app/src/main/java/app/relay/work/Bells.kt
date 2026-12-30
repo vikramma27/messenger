@@ -6,6 +6,7 @@ import android.media.AudioFormat
 import android.media.AudioTrack
 import android.media.MediaDataSource
 import android.media.MediaPlayer
+import android.media.RingtoneManager
 import android.os.Build
 import android.os.VibrationAttributes
 import android.os.VibrationEffect
@@ -36,7 +37,7 @@ class Bells(private val c: Context) : Loud {
         on = true
         tremble(kind, round)
         if (quiet) return
-        thread(name = "bells", isDaemon = true) { runCatching { play(kind, round) } }
+        thread(name = "bells", isDaemon = true) { runCatching { play(kind, round) }.onFailure { runCatching { spare() } } }
         if (voice != null) thread(name = "voice", isDaemon = true) { runCatching { say(voice) } }
     }
 
@@ -59,10 +60,14 @@ class Bells(private val c: Context) : Loud {
         }
     }
 
-    private fun play(kind: Int, round: Int) {
-        val size = AudioTrack.getMinBufferSize(RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT).coerceAtLeast(RATE / 2)
-        val t = AudioTrack.Builder().setAudioAttributes(how).setAudioFormat(AudioFormat.Builder().setSampleRate(RATE).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+    internal fun track(): AudioTrack {
+        val size = room(AudioTrack.getMinBufferSize(RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT))
+        return AudioTrack.Builder().setAudioAttributes(how).setAudioFormat(AudioFormat.Builder().setSampleRate(RATE).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
             .setBufferSizeInBytes(size).setTransferMode(AudioTrack.MODE_STREAM).build()
+    }
+
+    private fun play(kind: Int, round: Int) {
+        val t = track()
         try {
             t.play()
             val part = ShortArray(RATE / 10); var at = 0L
@@ -70,10 +75,19 @@ class Bells(private val c: Context) : Loud {
         } finally { runCatching { t.pause(); t.flush() }; t.release() }
     }
 
+    /** Should this phone not play the bells, its own alarm sound does it: whatever happens, it does not stay silent. */
+    private fun spare() {
+        val at = RingtoneManager.getActualDefaultRingtoneUri(c, RingtoneManager.TYPE_ALARM) ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE) ?: return
+        val p = MediaPlayer()
+        try { p.setAudioAttributes(how); p.setDataSource(c, at); p.isLooping = true; p.prepare(); p.start(); while (on) Thread.sleep(100) } finally { runCatching { p.release() } }
+    }
+
     override fun stop() { on = false; runCatching { shaker?.cancel() }; talker?.let { p -> runCatching { p.stop() } } }
 
     internal companion object {
         const val RATE = 22_050
+        /** Half a second in bytes. Android refuses a size that ends in the middle of a sample of two bytes. */
+        fun room(least: Int): Int = maxOf(least, RATE).let { it + it % 2 }
         private val SOFT = doubleArrayOf(392.0, 440.0, 523.25, 587.33, 659.25, 587.33, 783.99, 659.25)
         private val CLEAR = doubleArrayOf(523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5, 0.0, 0.0)
 
