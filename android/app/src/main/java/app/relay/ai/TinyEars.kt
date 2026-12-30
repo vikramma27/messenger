@@ -126,7 +126,7 @@ class Tongues(private val c: Context, private val scope: CoroutineScope, private
     private fun microphone(): Sound? {
         val least = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         if (least <= 0) return null
-        val r = try { AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(least, RATE * 16)) // eight seconds wait for a slow phone, nothing is lost } catch (_: Exception) { return null }
+        val r = try { AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(least, RATE * 16)) } catch (_: Exception) { return null }
         if (r.state != AudioRecord.STATE_INITIALIZED || runCatching { r.startRecording() }.isFailure || r.recordingState != AudioRecord.RECORDSTATE_RECORDING) { r.release(); return null }
         return object : Sound {
             private val raw = ShortArray(RATE / 10)
