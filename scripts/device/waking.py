@@ -92,11 +92,11 @@ def restart():
         while time.time() < end and sh('getprop sys.boot_completed', ok=False, t=15) != '1': time.sleep(3)
         print('started', due - now(), 's before the time; unlocked:', sh('am get-started-user-state 0', ok=False).strip()); assert 'LOCKED' in sh('am get-started-user-state 0', ok=False).upper()
         print('alarms after the start:', [l.strip()[:150] for l in sh('dumpsys alarm', ok=False).splitlines() if 'WAKE_RING' in l][:3], '| what was sent:', [l.strip()[:200] for l in sh('dumpsys activity broadcasts history', ok=False).splitlines() if 'LOCKED_BOOT' in l][:3])
-        due = max(due, now()); time.sleep(max(0, due - now())); until('it rings before the lock', lambda: 'Wake-up' in notes(A), 60); print('rings', now() - due, 's after its minute, before the first unlocking'); sh('input keyevent 224'); time.sleep(2); shot('waking-40-locked')
+        due = max(due, now()); time.sleep(max(0, due - now())); until('it rings before the lock', lambda: 'Wake-up' in notes(A), 60); print('rings', now() - due, 's after its minute, before the first unlocking'); time.sleep(2); x = sounds(); print('sound:', x[:2]); assert x, 'it says so before the lock, and nothing sounds'; sh('input keyevent 224'); time.sleep(2); shot('waking-40-locked')
         assert 'Contact wakes' not in notes(A) and 'After the restart' not in notes(A), 'a name is told before the phone is unlocked'
         n = find('I am awake'); print('the button is there:', bool(n))
         if n: tap('I am awake')
         time.sleep(3); shot('waking-41-said'); sh('input keyevent 82'); time.sleep(1.5); sh('input text 1357; input keyevent 66'); time.sleep(12); print('unlocked:', sh('am get-started-user-state 0', ok=False).strip()); shot('waking-42-unlocked')
     finally: sh('locksettings clear --old 1357', ok=False)
     if n: assert 'MorningActivity' not in sh('dumpsys activity activities | grep ResumedActivity', ok=False), 'it rings again although A said to be awake'
-    home(B); tap('Local User', exact=True); see('was awake' if n else 'It rings now', 200); shot('waking-43-told')
+    home(B); tap('Local User', exact=True); see('was awake' if n else 'It rings now', 200); shot('waking-43-told'); sh(f'am force-stop {A}') # it would go on ringing over everything that follows

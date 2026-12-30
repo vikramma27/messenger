@@ -95,8 +95,8 @@ Updated with every step of the work. Three columns, because they are different t
 | Journal: photos, videos and words for each thing of a list, by day | yes | yes | yes | `JournalTest`; phone step `journal` between two phones |
 | Your walk: steps by day, week, month, year, cards | yes | yes | part | `WalkTest`, `WalkAppTest`, `WalkLooksTest`, `WalkKeptTest`; the emulator has no real step counter, and no count was compared with steps walked on a real phone |
 | On another call: contacts see it | yes | yes | yes | `SeenTest`, `OtherCallTest`; phone step between two phones |
-| Waking each other up, and oneself | yes | yes | no | `WakesTest`, `WakeAppTest`; phone steps `waking:asked,rings,unheard,restart` |
-| Spoken answers to a wake-up | yes | part | no | `WakeWordsTest`, `TonguesTest`; the engine was tried with made-up Tamil and English voices on a computer, no person has spoken to it yet |
+| Waking each other up, and oneself | yes | yes | yes | `WakesTest`, `WakeAppTest`; phone steps `waking:asked,rings,unheard,restart` |
+| Spoken answers to a wake-up | yes | part | part | `WakeWordsTest`, `TonguesTest`; the engine was tried with made-up Tamil and English voices on a computer, on virtual phones the Tamil file was fetched and it listened to silence; no person has spoken to it yet |
 | Several phones for one account | yes | yes | no | |
 | Encrypted copy in the person's own Google Drive | yes | part | no | `CloudPageTest`, `AtticTest`, all over a stand-in for Google: never tried with a real Google account |
 | Service address can be changed | no | no | no | a new address needs a new APK, and the app refuses invitations that name another address |
