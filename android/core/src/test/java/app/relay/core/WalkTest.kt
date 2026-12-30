@@ -157,8 +157,8 @@ class WalkTest {
     }
     /** Nine to eleven o'clock: the counter also counts a bumpy ride from ten to half past ten. */
     private fun ride(b: Book) { val (x, y) = looks(0, 1_000, "2026-03-02T09:00", "2026-03-02T09:15"); b.note(x, y); val (p, q) = looks(1_000, 1_000, "2026-03-02T09:15", "2026-03-02T10:00"); b.note(p, q); val (r, s) = looks(1_000, 1_600, "2026-03-02T10:00", "2026-03-02T10:30"); b.note(r, s); val (t, u) = looks(1_600, 2_100, "2026-03-02T10:30", "2026-03-02T11:00"); b.note(t, u) }
-    private fun Book.settle(x: Checked, now: String, vararg r: Recorded) = Walk.settle(x, r.toList(), at(now), berlin) { d -> days.getOrPut(d) { Quarters() } }
-    private fun wrote(from: String, to: String, n: Int) = Recorded(at("2026-03-02T$from"), at("2026-03-02T$to"), n)
+    private fun Book.settle(x: Checked, now: String, vararg r: Paced) = Walk.settle(x, r.toList(), at(now), berlin) { d -> days.getOrPut(d) { Quarters() } }
+    private fun wrote(from: String, to: String, n: Int) = Paced(at("2026-03-02T$from"), at("2026-03-02T$to"), n)
     @Test fun whatNobodyWalkedIsTakenOut() {
         val b = Book(); ride(b); assertEquals(2_100L, b.sum(day("2026-03-02")).steps); val all = arrayOf(wrote("08:50", "08:55", 40), wrote("09:00", "09:15", 980), wrote("10:45", "11:00", 480))
         val c = b.settle(Checked(at("2026-03-02T08:00"), at("2026-03-02T08:45"), at("2026-03-02T08:52")), "2026-03-02T11:06", *all); val d = b.days.getValue(day("2026-03-02"))

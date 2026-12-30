@@ -26,6 +26,10 @@ def views():
     tap('Evening', exact=True); time.sleep(2); shot('walk-evening'); tap('Whole day', exact=True)
     for s in ('Week', 'Month', 'Year'): tap(s, exact=True); time.sleep(2.5); shot('walk-' + s.lower())
     tap('Day', exact=True); down('How it is counted'); shot('walk-choices'); back()
+def recorder():
+    """The step recorder of Google's services is really asked, on a phone that has them, and takes nothing away while it knows nothing."""
+    pretend(steps=120); page(); see('steps', 20); time.sleep(3); shot('walk-with-recorder'); down('How it is counted'); tap('How it is counted', exact=True); see('counts your steps by itself', 15); time.sleep(1); shot('walk-how')
+    print('the recorder answers:', bool(find("Google's step recorder"))); back(); back()
 def share():
     """The evening of yesterday goes to the other phone as a card: only what was chosen, and it opens large there."""
     pretend(days=60); page(); tap('Earlier', exact=True); see('Yesterday', 10); time.sleep(1); tap('Evening', exact=True); time.sleep(1.5); down('Make a card'); tap('Make a card', exact=True); see('A card of your walk', 15); time.sleep(2); shot('walk-make')

@@ -20,7 +20,7 @@ import app.relay.core.Kv
 import app.relay.core.Offers
 import app.relay.core.Phone
 import app.relay.core.Quarters
-import app.relay.core.Recorded
+import app.relay.core.Paced
 import app.relay.core.Relay
 import app.relay.core.Span
 import app.relay.core.Theme
@@ -187,7 +187,7 @@ class WalkAppTest {
     }
 
     /** The recorder of the phone as Google's services bring it: what it wrote, and whether it was told to stop. */
-    private class Wrote(var said: List<Recorded>?) : StepRecorder { var ended = false; override suspend fun read(from: Long, to: Long) = said?.filter { it.to > from }; override suspend fun end() { ended = true } }
+    private class Wrote(var said: List<Paced>?) : StepRecorder { var ended = false; override suspend fun read(from: Long, to: Long) = said?.filter { it.to > from }; override suspend fun end() { ended = true } }
     @Test fun whatTheRecorderSawStandsInThePlaceOfWhatTheCounterSaid() {
         settled(); val g = app.graph; val now = e.now(); val r = Wrote(emptyList()); g.strides.recorder = r; rule.work { g.strides.begin(e); g.strides.look(e) }
         rule.work { e.tx { put(WalkDay(Math.floorDiv(Walk.slot(now, ZoneId.systemDefault()), 96L), Quarters().also { it.add(0, 1, 1, false) }.bytes())) } }
@@ -196,7 +196,7 @@ class WalkAppTest {
     }
     @Test fun aRecorderThatDoesNotAnswerTakesNothingAway() {
         settled(); val g = app.graph; rule.work { g.strides.begin(e) }; org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMinutes(15)); steps.walk(300)
-        g.strides.recorder = object : StepRecorder { override suspend fun read(from: Long, to: Long): List<Recorded>? = kotlinx.coroutines.awaitCancellation(); override suspend fun end() = Unit }
+        g.strides.recorder = object : StepRecorder { override suspend fun read(from: Long, to: Long): List<Paced>? = kotlinx.coroutines.awaitCancellation(); override suspend fun end() = Unit }
         rule.work { g.strides.look(e) }; assertEquals(300L, rule.work { counted() })
     }
     @Test fun theAppStaysWithTheCounterAsLongAsItCounts() {

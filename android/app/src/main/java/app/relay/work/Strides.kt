@@ -21,7 +21,7 @@ import app.relay.Graph
 import app.relay.core.Engine
 import app.relay.core.StepLook
 import app.relay.core.Offers
-import app.relay.core.Recorded
+import app.relay.core.Paced
 import app.relay.core.Walk
 import app.relay.graph
 import kotlinx.coroutines.channels.awaitClose
@@ -62,7 +62,7 @@ interface StepSource {
  */
 interface StepRecorder {
     /** What it has written down since [from]; null: it is not there, or does not answer. From the first time on it writes. Both by the clock of the phone. */
-    suspend fun read(from: Long, to: Long): List<Recorded>?
+    suspend fun read(from: Long, to: Long): List<Paced>?
     suspend fun end()
 }
 
@@ -105,7 +105,7 @@ class Strides(private val g: Graph, var source: StepSource = PhoneSteps(g.app), 
     private suspend fun ask(): Counted? = if (!there || !allowed()) null else withTimeoutOrNull(PATIENCE) { source.counts().first() }
 
     /** What the recorder has, by the clock of the app. It gets its own time and no more: without an answer the counter alone counts. */
-    private suspend fun recorded(e: Engine): List<Recorded>? {
+    private suspend fun recorded(e: Engine): List<Paced>? {
         val r = recorder ?: return null; if (!there || !allowed()) return null
         val from = e.walks.asks(); val ahead = e.now() - System.currentTimeMillis()
         return withTimeoutOrNull(PATIENCE) { r.read(from - ahead, e.now() - ahead) }?.map { it.copy(from = it.from + ahead, to = it.to + ahead) }

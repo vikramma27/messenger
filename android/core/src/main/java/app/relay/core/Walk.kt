@@ -34,7 +34,7 @@ data class WalkPlan(val on: Boolean = false, val since: Long = 0, val height: In
 data class StepLook(val count: Long, val up: Long, val at: Long, val boot: Int, val zone: String, val last: Long = 0, val odd: StepLook? = null)
 
 /** What the step recorder of the phone wrote down on its own: [steps] between [from] and [to]. */
-data class Recorded(val from: Long, val to: Long, val steps: Int)
+data class Paced(val from: Long, val to: Long, val steps: Int)
 
 /**
  * How far the recorder has been taken over. It counts since [since]; the whole quarter hours up to [through] are its own, [last] is the end of the last
@@ -195,7 +195,7 @@ object Walk {
      * Takes the whole quarter hours over from the recorder. Only what it has surely seen: from the first thing it knows on, or without a gap from where
      * it was left, and up to the last thing it knows. Before and after that the counter's number stays. The two are never added up.
      */
-    fun settle(x: Checked, all: List<Recorded>, now: Long, zone: ZoneId, day: (Long) -> Quarters): Checked {
+    fun settle(x: Checked, all: List<Paced>, now: Long, zone: ZoneId, day: (Long) -> Quarters): Checked {
         val got = all.filter { it.steps > 0 && it.to > it.from && it.from < now }; if (got.isEmpty()) return x
         val from = x.from(now); val goesOn = x.last > 0 && got.any { it.from < x.last }
         val first = if (goesOn) from else maxOf(from, up(got.minOf { it.from } + 1)); val last = minOf(got.maxOf { it.to }, now)
@@ -350,7 +350,7 @@ class Walks internal constructor(private val e: Engine) {
      * Writes down what a look at the counter says, and then what the recorder says: [recorded], null when there is none or it did not answer. All in one
      * step: a phone that goes out in between counts nothing twice.
      */
-    suspend fun note(look: StepLook, recorded: List<Recorded>? = null) = e.tx {
+    suspend fun note(look: StepLook, recorded: List<Paced>? = null) = e.tx {
         if (!kv(PLAN).plan().on) return@tx
         val old = kv(MARK)?.let { runCatching { json.decodeFromString(StepLook.serializer(), it.decodeToString()) }.getOrNull() }
         val anew = old == null || old.zone != look.zone || Walk.moved(old, look) // by another clock the recorder begins anew, too
