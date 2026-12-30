@@ -58,7 +58,7 @@ class WalkKeptTest {
         // The old number had moved a little: when it was true, only the counter itself says.
         val b = person("Guest"); b.e.walks.begin(b.sec(500, 600, 590)); b.e.walks.note(b.sec(700, 1_200, 710)); b.e.walks.note(b.sec(1_500, 1_201, 1_199)); assertEquals("a part first, then the rest", 1_000L, b.steps())
         // What nobody can walk is still left out, however long the number stood before.
-        val c = person("Other"); c.e.walks.begin(c.sec(500, 600)); c.e.walks.note(c.sec(500, 90_000)); c.e.walks.note(c.sec(20_000, 90_001)); assertEquals(0L, c.steps())
+        val c = person("Player"); c.e.walks.begin(c.sec(500, 600)); c.e.walks.note(c.sec(500, 90_000)); c.e.walks.note(c.sec(20_000, 90_001)); assertEquals(0L, c.steps())
     }
     /** The recorder of the phone and the counter over a morning, look by look, as the app does it. */
     @Test fun theRecorderAndTheCounterAreNeverAddedUp() = runBlocking {

@@ -29,9 +29,12 @@ data class WalkPlan(val on: Boolean = false, val since: Long = 0, val height: In
  * One look at the step counter of the phone. [count] begins at nothing with every start of the phone; [boot] numbers those, [up] is the time since
  * then. [last]: when the last step was, on the clock of [up]; 0 when the sensor does not say. [at] is the time of day, [zone] the place.
  * [odd]: a smaller number that came after this one. Whether the counter stumbled or began anew only the next looks tell.
+ * [rose]: the look at which this number was seen first, on the clock since the start; 0: at this one.
  */
 @Serializable
-data class StepLook(val count: Long, val up: Long, val at: Long, val boot: Int, val zone: String, val last: Long = 0, val odd: StepLook? = null)
+data class StepLook(val count: Long, val up: Long, val at: Long, val boot: Int, val zone: String, val last: Long = 0, val odd: StepLook? = null, val rose: Long = 0) {
+    val since get() = if (rose in 1..up) rose else up
+}
 
 /** What the step recorder of the phone wrote down on its own: [steps] between [from] and [to]. */
 data class Paced(val from: Long, val to: Long, val steps: Int)
@@ -183,7 +186,7 @@ object Walk {
      */
     fun after(old: StepLook, new: StepLook): Pair<StepLook, List<Stretch>> {
         val odd = old.odd; val before = old.copy(odd = null)
-        if (old.boot != new.boot || new.up < old.up || new.count >= old.count) return new to between(before, new)
+        if (old.boot != new.boot || new.up < old.up || new.count >= old.count) return (if (old.boot == new.boot && new.up >= old.up && new.count == old.count) new.copy(rose = old.since) else new) to between(before, new)
         if (odd != null && new.count > odd.count && new.up - odd.up >= 60_000) return new to between(before, new)
         return before.copy(odd = if (odd == null || new.count < odd.count) new else odd) to emptyList()
     }
@@ -223,7 +226,10 @@ object Walk {
         // The counter began anew without a start of the phone: all it has was made since the last look.
         // After a restart a number that is not smaller goes on from the old one, soon after the start: not every phone begins at nothing.
         val steps = if (new.count >= old.count && (same || new.up < SOON)) new.count - old.count else new.count
-        val span = if (same) new.up - old.up else new.up
+        // The chip hands over what it has collected a moment after it was asked. The number before was then older than its look: what is too much since
+        // the look is measured from when that number was true, by the counter's own word or, without it, since the number stood still.
+        val late = if (!same || steps <= most((new.up - old.up) / 1000.0)) old.up else minOf(if (old.last in 1..old.up) maxOf(old.last, new.up - SOON) else old.up, maxOf(old.since, new.up - QUARTER), old.up)
+        val span = if (same) new.up - late else new.up
         val zone = if (same) old.zone else new.zone
         if (span !in 1..FAR || steps < 0 || steps > most(span / 1000.0)) return emptyList()
         // Since the last step nobody has walked.

@@ -2,6 +2,8 @@
 
 ## 1.7.2, 30 December 2026
 
+Your walk: a phone hands over the steps it has collected a moment after the app has asked for them. The app saw thousands of steps within one second and threw them away as impossible. Now it measures from when the older number was true, so they are counted. A number nobody can walk is still left out.
+
 Calls over the locked screen: the note in the list of calls can be closed and then stays closed, also after a new start. The app remembers that Android allowed it once; if the phone says no later, the note says so, instead of asking as if for the first time. A missed call from before the permission is not brought up again. Android alone keeps these switches: the visit of an update now compares everything that was allowed before and after it.
 
 ## 1.7.1, 30 December 2026
