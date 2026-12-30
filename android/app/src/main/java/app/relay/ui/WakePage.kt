@@ -92,7 +92,7 @@ internal fun wakeState(c: Context, w: WakeUp, name: String, mine: Boolean, own: 
     return when {
         w.gone -> "Taken back"
         w.yes == Yes.NO -> if (mine) "$name does not want this" else "You said no"
-        w.yes == Yes.OPEN -> if (!mine) "Waits for your yes" else if (w.said == 0L) "Not on their phone yet" else "Waits for the yes of $name"
+        w.yes == Yes.OPEN -> if (!mine) "Waits for your yes" else if (w.said == 0L) "Not on their phone yet. Their app has to be 1.8.0 or newer" else "Waits for the yes of $name"
         w.state == Woken.RINGS -> "It rings now"
         w.state == Woken.ANSWERED -> if (mine) "$name is getting up" else "Are you awake?"
         w.state == Woken.LATER -> if (mine && w.until > 0) "$name sleeps on until ${at(w.until)}" else if (w.next > 0) "Rings again at ${at(w.next)}" else "Rings again soon"
