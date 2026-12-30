@@ -87,7 +87,8 @@ internal fun wokenNote(c: Context, w: WakeUp): String = when {
 
 /** One line about where a wake-up stands, for the one who asked ([mine]) or the one who is woken. */
 internal fun wakeState(c: Context, w: WakeUp, name: String, mine: Boolean, own: Boolean): String {
-    fun at(t: Long) = android.text.format.DateFormat.getTimeFormat(c).format(java.util.Date(t))
+    // The clocks of two phones differ by a breath: 5:59:59.9 is six o'clock.
+    fun at(t: Long) = android.text.format.DateFormat.getTimeFormat(c).format(java.util.Date(t + 1_000))
     return when {
         w.gone -> "Taken back"
         w.yes == Yes.NO -> if (mine) "$name does not want this" else "You said no"
@@ -205,7 +206,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.Asked(w: WakeUp, name
     val always by remember(w.chat) { a.engine.wakes.alwaysFlow(w.chat) }.collectAsStateWithLifecycle(null)
     var every by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).oneColumn().padding(16.dp), Arrangement.spacedBy(14.dp)) {
-        Box(Modifier.fillMaxWidth().clip(Shape.l).dawn(if (w.yes == Yes.YES) 0.9f else 0.3f, true).padding(horizontal = 20.dp, vertical = 44.dp), Alignment.Center) {
+        Box(Modifier.fillMaxWidth().clip(Shape.l).dawn(if (w.yes == Yes.YES) 0.9f else 0.3f, true, card = true).padding(horizontal = 20.dp, vertical = 44.dp), Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Say(minuteWords(c, w.minute), Type.display, color = Night.text); Say(wakeWhen(c, w), Type.body, color = Night.text)
                 if (w.text.isNotEmpty()) Say(w.text, Type.titleSmall, color = Night.text)
@@ -258,7 +259,7 @@ private fun Speech(code: String) {
     var ask by remember { mutableStateOf(false) }; var tries by remember { mutableStateOf(false) }; var heard by remember { mutableStateOf("") }
     Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), Arrangement.spacedBy(8.dp)) { Tongues.ALL.forEach { x -> Chip(x.name, x.code == t.code) { tries = false; heard = ""; a.run { engine.save { it.copy(wakeTongue = x.code) } } } } }
     if (ears.can) Item(if (here) "It understands ${t.name}" else if (coming?.first == t.code) "It comes, ${((coming?.second ?: 0f) * 100).toInt()} %" else "Get what it needs for ${t.name}", if (here) "Touch to remove it, ${size(c, t.size)}" else if (coming != null) "You can go on meanwhile" else "${size(c, t.size)}, once, from GitHub. Afterwards nothing you say leaves this phone.", if (here) R.drawable.ic_check_circle else R.drawable.ic_download, onClick = if (coming != null) null else ({ ask = true }))
-    if (tries) Column(Modifier.fillMaxWidth().padding(12.dp).clip(Shape.m).dawn(0.4f, true).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) { Hearing(code) { said, _ -> heard = said } }
+    if (tries) Column(Modifier.fillMaxWidth().padding(12.dp).clip(Shape.m).dawn(0.4f, true, card = true).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) { Hearing(code) { said, _ -> heard = said } }
     else Item("Try it", "Say “I'm awake” or “5 minutes more”", R.drawable.ic_mic) { heard = ""; tries = true }
     if (heard.isNotEmpty()) Say("“$heard”: " + when (val r = WakeWords.of(heard)) { WakeReply.Awake -> "you are awake."; WakeReply.Stop -> "not today."; is WakeReply.Later -> "again in ${r.minutes} minutes."; null -> "not understood. It would ask again." }, Type.body, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
     if (ask) Ask(if (here) "Remove it?" else "Download ${size(c, t.size)}?", if (here) "The buttons go on working. You can get it again at any time." else "It is the open recogniser tinyASR. It stays on this phone and works without the internet.", if (here) "Remove" else "Download", danger = here, onNo = { ask = false }) { ask = false; if (here) ears.drop(t) else ears.fetch(t) { a.fault(it) } }
@@ -314,7 +315,7 @@ internal fun WakePiece(id: String, mine: Boolean, quiet: androidx.compose.ui.gra
     val own = x.maker == x.sleeper; val name = all.find { it.id == (if (mine) x.sleeper else x.maker) }?.shown ?: "Your contact"
     Column(Modifier.clickable(onClickLabel = "Open the wake-up") { nav.go(Page.Wake(x.chat, x.id)) }.padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(4.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.clip(Shape.m).dawn(if (x.state == Woken.AWAKE) 1f else if (x.yes == Yes.YES) 0.7f else 0.3f, true).padding(horizontal = 14.dp, vertical = 12.dp)) { Say(minuteWords(c, x.minute), Type.titleSmall, color = Night.text) }
+            Box(Modifier.clip(Shape.m).dawn(if (x.state == Woken.AWAKE) 1f else if (x.yes == Yes.YES) 0.7f else 0.3f, true, card = true).padding(horizontal = 14.dp, vertical = 12.dp)) { Say(minuteWords(c, x.minute), Type.titleSmall, color = Night.text) }
             Column(Modifier.weight(1f, false)) { Say(if (own) "Wake-up" else if (mine) "You wake $name" else "$name wakes you", Type.bubble); Say(wakeWhen(c, x), Type.caption, color = quiet) }
         }
         if (x.text.isNotEmpty()) Say(x.text, Type.bubble)

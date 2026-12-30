@@ -24,8 +24,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -165,7 +167,7 @@ private fun ColumnScope.Risen(e: Engine, x: WakeUp, who: String?, onClose: () ->
         MORNING.forEachIndexed { i, t ->
             val on = x.steps and (1 shl i) != 0
             Row(Modifier.fillMaxWidth().clickable(role = Role.Checkbox, onClickLabel = if (on) "Not done" else "Done") { scope.launch { e.wakes.tick(x.id, i, !on) } }.semantics { if (on) stateOf("Done") }.padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                Glyph(if (on) R.drawable.ic_check_circle else R.drawable.ic_schedule, tint = LIGHT); Say(t, Type.body, color = if (on) LIGHT.copy(alpha = 0.7f) else LIGHT)
+                if (on) Glyph(R.drawable.ic_check_circle, tint = LIGHT) else Box(Modifier.size(24.dp).padding(3.dp).border(2.dp, LIGHT, CircleShape)); Say(t, Type.body, color = if (on) LIGHT.copy(alpha = 0.7f) else LIGHT)
             }
         }
         if (who != null) Row(Modifier.fillMaxWidth().clickable(role = Role.Switch, onClickLabel = "Change") { scope.launch { e.wakes.share(x.id, !x.shares) } }.padding(horizontal = 16.dp, vertical = 12.dp)) {
@@ -226,17 +228,18 @@ private val DEEP = Night.bg.copy(alpha = 0.55f)
 /**
  * The woven morning. [rise]: 0 before the dawn, 1 the sun is up. Rows of threads carry the colour of the sky from the night above to the light at the
  * edge of the land; stars are knots that come undone one after the other; the sun is wound of thread and its rays are stitches.
+ * [card]: a small picture behind words. Its land lies low and its stars at the sides, so that no thread runs through a letter.
  */
 @Composable
-internal fun Modifier.dawn(rise: Float, still: Boolean): Modifier {
+internal fun Modifier.dawn(rise: Float, still: Boolean, card: Boolean = false): Modifier {
     var t by remember { mutableLongStateOf(0L) }
     LaunchedEffect(still) { if (!still) { val from = withFrameMillis { it }; while (true) withFrameMillis { t = it - from } } }
     val night = Night.dyes[5].cloth; val rose = Day.dyes[7].solid; val gold = Day.dyes[1].solid; val glow = Night.dyes[1].solid; val sky = Day.dyes[4].solid; val land = Night.dyes[3].cloth
-    return drawBehind { morning(rise, t / 1000f, night, rose, gold, glow, sky, land) }
+    return drawBehind { morning(rise, t / 1000f, card, night, rose, gold, glow, sky, land) }
 }
 
-private fun DrawScope.morning(u: Float, t: Float, night: Color, rose: Color, gold: Color, glow: Color, sky: Color, land: Color) {
-    val w = size.width; val h = size.height; val edge = h * 0.62f
+private fun DrawScope.morning(u: Float, t: Float, card: Boolean, night: Color, rose: Color, gold: Color, glow: Color, sky: Color, land: Color) {
+    val w = size.width; val h = size.height; val edge = h * if (card) 0.84f else 0.62f
     val top = lerp(lerp(Night.bg, night, 0.5f), sky, (u * 1.1f - 0.35f).coerceIn(0f, 1f)); val low = lerp(lerp(night, rose, (u * 2.2f).coerceIn(0f, 1f)), glow, (u * 1.5f - 0.5f).coerceIn(0f, 1f))
     drawRect(Brush.verticalGradient(listOf(top, lerp(top, low, 0.45f), low), 0f, edge))
     val sun = Offset(w / 2, edge + h * 0.10f - (h * 0.30f) * u); val r = w * 0.17f
@@ -255,13 +258,15 @@ private fun DrawScope.morning(u: Float, t: Float, night: Color, rose: Color, gol
     // stars: small knots; each comes undone at its own hour
     for (i in 0 until 34) {
         val a = 1f - ((u - i / 34f * 0.42f) / 0.16f).coerceIn(0f, 1f); if (a <= 0f) continue
-        val p = Offset(w * ((i * 0.6180f + 0.13f) % 1f), edge * 0.72f * ((i * 0.3819f + 0.07f) % 1f)); val q = (1.6f + i % 3 * 0.7f).dp.toPx() * (0.85f + 0.15f * sin(t * 1.3f + i))
+        // These two numbers scatter evenly (0.618 with 0.382 would stand in one line). On the page they leave out the lines of the title.
+        val x = (i * 0.7549f + 0.13f) % 1f; val y1 = (i * 0.5698f + 0.07f) % 1f; if (card && x in 0.17f..0.83f) continue
+        val p = Offset(w * x, if (card) edge * 0.8f * y1 else if (i % 6 == 0) h * 0.045f * y1 else h * (0.21f + 0.27f * y1)); val q = (1.6f + i % 3 * 0.7f).dp.toPx() * (0.85f + 0.15f * sin(t * 1.3f + i))
         drawLine(Night.text.copy(alpha = 0.85f * a), p - Offset(q, q), p + Offset(q, q), 1.3.dp.toPx(), StrokeCap.Round); drawLine(Night.text.copy(alpha = 0.85f * a), p - Offset(q, -q), p + Offset(q, -q), 1.3.dp.toPx(), StrokeCap.Round)
     }
     val dash = PathEffect.dashPathEffect(floatArrayOf(9.dp.toPx(), 7.dp.toPx()))
     // the land: three hems of cloth, the nearest the darkest, each with its seam
     for (k in 0..2) {
-        val base = edge + k * h * 0.085f; val wave = Path().apply {
+        val base = edge + k * h * if (card) 0.05f else 0.085f; val wave = Path().apply {
             moveTo(0f, h); lineTo(0f, base)
             for (i in 0..24) { val x = w * i / 24f; lineTo(x, base + sin(i * (0.42f + 0.1f * k) + k * 2.1f) * h * 0.016f) }
             lineTo(w, h); close()

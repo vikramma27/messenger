@@ -13,6 +13,7 @@ import app.relay.core.Phone
 import app.relay.core.Relay
 import app.relay.core.Repeat
 import app.relay.core.Step
+import app.relay.core.Unable
 import app.relay.core.WakeKind
 import app.relay.core.Wakes
 import app.relay.core.Woken
@@ -61,7 +62,7 @@ class WakeAppTest {
     private var at = System.currentTimeMillis()
 
     @Before fun setUp() {
-        quietRig(); played.clear(); on = false; at = System.currentTimeMillis(); Morning.clock = { at }; Morning.loud = { Quiet() }; Morning.now.value = null
+        org.robolectric.shadows.ShadowAlarmManager.setCanScheduleExactAlarms(true); quietRig(); played.clear(); on = false; at = System.currentTimeMillis(); Morning.clock = { at }; Morning.loud = { Quiet() }; Morning.now.value = null
         relay = Relay()
         rule.work { e.wanted.value = true; e.account.join(relay.door(), "local_user", "Local User"); e.save { it.copy(introDone = true) } }
         b = rule.work { relay.join("Host", "host") }; rule.work { befriend(app.phone, b) }; rule.see("Chats")
@@ -70,6 +71,8 @@ class WakeAppTest {
 
     private fun waitFor(what: String, ok: () -> Boolean) = try { rule.waitUntil(20_000) { rule.waitForIdle(); shadowOf(android.os.Looper.getMainLooper()).idle(); ok() } } catch (x: Throwable) { throw AssertionError("$what. On screen: ${rule.words()}", x) }
     private fun go(p: Page) { rule.runOnUiThread { rule.activity.nav!!.home(); rule.activity.nav!!.go(p) }; rule.waitForIdle() }
+    /** The clock of the test stands still, the phone's goes on: between them lies what the test has taken. */
+    private fun setFor(t: Long) = alarms.nextAlarmClock?.triggerTime?.let { it - t in 0..60_000 } == true
     private fun mine(id: String) = e.dao.wake(id)!!
     private fun theirs(id: String) = b.e.dao.wake(id)!!
     private fun asked(kind: Int = WakeKind.CALL): String { val id = rule.work { b.e.wakes.ask(app.phone.id, 360, Repeat.ONCE, 0, tomorrow.toEpochDay(), kind, "The train goes at seven") }; waitFor("arrived") { e.dao.wake(id) != null }; return id }
@@ -81,8 +84,8 @@ class WakeAppTest {
         val id = asked()
         go(Page.Wake(b.id, id)); rule.see("Yes, wake me"); rule.see("The train goes at seven"); rule.shot("wake-1-asked")
         assertNull("nothing is set before the yes", alarms.nextAlarmClock)
-        rule.tap("Yes, wake me"); waitFor("agreed") { mine(id).yes == Yes.YES && alarms.nextAlarmClock?.triggerTime == six }
-        rule.see("This phone is ready"); rule.shot("wake-2-agreed"); waitFor("the other one knows") { theirs(id).yes == Yes.YES }
+        rule.tap("Yes, wake me"); waitFor("agreed") { mine(id).yes == Yes.YES && setFor(six) }
+        rule.see("Rings on this phone"); rule.shot("wake-2-agreed"); waitFor("the other one knows") { theirs(id).yes == Yes.YES }
         rule.tap("Do not wake me"); waitFor("taken back") { theirs(id).yes == Yes.NO && alarms.nextAlarmClock == null }
     }
 
@@ -107,7 +110,7 @@ class WakeAppTest {
         try {
             rule.work { e.save { it.copy(wakeBySpeech = true) } }; val id = agreed(); at = six; val s = strike(); waitFor("rings") { on }
             ActivityScenario.launch(MorningActivity::class.java).use { rule.tap("I am coming"); rule.mainClock.advanceTimeBy(1_500); waitFor("sleeps on") { mine(id).step == Step.NAPS } }
-            assertEquals(six + 5 * 60_000, mine(id).next); waitFor("set") { alarms.nextAlarmClock?.triggerTime == six + 5 * 60_000 }; waitFor("the other one knows") { theirs(id).state == Woken.LATER }; s.destroy()
+            assertEquals(six + 5 * 60_000, mine(id).next); waitFor("set") { setFor(six + 5 * 60_000) }; waitFor("the other one knows") { theirs(id).state == Woken.LATER }; s.destroy()
         } finally { listener = was }
     }
 
@@ -124,7 +127,7 @@ class WakeAppTest {
     /** Restarted at night and never unlocked: only the time is known. It rings plainly; who says that they are awake is not rung again after unlocking. */
     @Test fun restartedAndStillLockedItRingsAllTheSame() {
         val id = agreed(); val um = shadowOf(app.getSystemService(android.os.UserManager::class.java)); um.setUserUnlocked(false)
-        Morning.set(app, null); app.sendBroadcast(Intent(app, MorningReceiver::class.java).setAction(Intent.ACTION_LOCKED_BOOT_COMPLETED)); waitFor("set again") { alarms.nextAlarmClock?.triggerTime == six }
+        Morning.set(app, null); app.sendBroadcast(Intent(app, MorningReceiver::class.java).setAction(Intent.ACTION_LOCKED_BOOT_COMPLETED)); waitFor("set again") { setFor(six) }
         at = six; val s = strike(); waitFor("rings") { on }; val n = notes.activeNotifications.map { it.notification }.first { it.category == Notification.CATEGORY_ALARM }
         assertEquals("Wake-up", n.extras.getCharSequence(Notification.EXTRA_TITLE).toString()); assertTrue("Host" !in n.extras.toString())
         s.withIntent(Intent(app, MorningService::class.java).setAction(Morning.UP)).startCommand(0, 2); waitFor("quiet") { !on }; s.destroy()
@@ -137,7 +140,15 @@ class WakeAppTest {
         val id = e.dao.wakesOf(b.id).single().id; waitFor("there") { b.e.dao.wake(id) != null }; assertEquals(WakeKind.GENTLE, theirs(id).kind)
         rule.work { b.e.wakes.agree(id, true); b.e.wakes.plan(six - 1_000); b.e.wakes.ringing(b.e.wakes.due(six).single().id, six); b.e.wakes.awake(id, six) }
         waitFor("the news") { notes.activeNotifications.any { it.notification.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() == "Host is awake" } }
-        go(Page.Together(b.id)); rule.see("Wake-ups"); rule.shot("wake-7-list"); go(Page.Talk(b.id)); rule.see("You wake Host"); rule.shot("wake-8-chat")
+        go(Page.Together(b.id)); rule.see("WAKE-UPS"); rule.see("Host was awake at 6:00 AM"); rule.shot("wake-7-list"); go(Page.Talk(b.id)); rule.see("You wake Host"); rule.shot("wake-8-chat")
+    }
+
+    /** What keeps the phone from ringing is said to the one who sleeps, and the other one learns that it may not ring. */
+    @Test fun whatIsMissingIsNamed() {
+        val audio = app.getSystemService(android.media.AudioManager::class.java); audio.setStreamVolume(android.media.AudioManager.STREAM_ALARM, 0, 0)
+        assertTrue(Morning.unable(app) and Unable.QUIET != 0); audio.setStreamVolume(android.media.AudioManager.STREAM_ALARM, 3, 0); assertEquals(0, Morning.unable(app) and (Unable.QUIET or Unable.ALARM))
+        org.robolectric.shadows.ShadowAlarmManager.setCanScheduleExactAlarms(false); val id = agreed(); assertTrue(Morning.unable(app) and Unable.ALARM != 0)
+        waitFor("the other one knows") { theirs(id).flags and Unable.ALARM != 0 }; go(Page.Wake(b.id, id)); rule.see("Allow alarms")
     }
 
     /** What a person reads when it does not go: about wake-ups, not about groups. */
