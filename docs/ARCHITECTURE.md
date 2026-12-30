@@ -34,7 +34,7 @@ One Android app, one cloud service (`cloud/`), one static website. Nobody hosts 
 
 1. Compose → `chats.send` → rows in `Message` and `Outbox`, one transaction. The screen shows it at once.
 2. Send loop: for every device of every receiver fetch a key bundle if there is no session, pad the content to a multiple of 160 bytes, encrypt with the Double Ratchet, `POST /v1/messages`.
-3. The service stores the envelope and pushes it over the receiver's WebSocket, at most 50 unacknowledged at a time.
+3. The service hands the envelope over, or stores it if the phone is away or does not confirm within 2.5 s, and pushes what waits over the receiver's WebSocket, at most 50 unacknowledged at a time.
 4. The receiver decrypts, stores and acknowledges. The service deletes the envelope.
 5. A receipt goes back the same way (if the person allows receipts).
 
@@ -85,7 +85,7 @@ TypeScript on Cloudflare Workers and Durable Objects with SQLite storage, free p
 - **Messages pass through.** A message for a connected phone is handed over on its connection and not stored; only without a confirmation within 2.5 s, or for a phone that is away, it is. Sending uses the same connection.
 - **Files leave when everybody has them.** Each phone reports a file once it has it (`Held` keeps the report until the service confirms). For old files the phones ask each other (`core/Finder.kt`).
 - **Transport** is ordinary HTTPS and WSS with public certificates. The app pins no key by default (a test build can: `-PserverPin`).
-- **Deployment** is the workflow `.github/workflows/service.yml`: tests, deploy, check `/healthz`.
+- **Deployment** is the workflow `.github/workflows/service.yml`: tests, deploy, check `/v1/server`.
 - The app's tests run the real Android client against the real service through `cloud/dev-server.mjs` (Miniflare/workerd on the build computer).
 
 ## The website (`site/`)

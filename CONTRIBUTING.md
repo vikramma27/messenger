@@ -27,7 +27,7 @@ These checks hold the rules of the project: no name of a real person, no other b
 
 ## Where things are
 
-`android/core` knows nothing of screens, `android/app` nothing of the network, `cloud` nothing of what is in a message. See [ARCHITECTURE](docs/ARCHITECTURE.md).
+`android/core` knows nothing of screens, `android/app` nothing of how the service is spoken to, `cloud` nothing of what is in a message. See [ARCHITECTURE](docs/ARCHITECTURE.md).
 
 ## Licence
 

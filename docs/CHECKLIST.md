@@ -39,7 +39,7 @@ Updated with every step of the work. Three columns, because they are different t
 
 | | Built | Tested | Seen | Note |
 |---|---|---|---|---|
-| Voice, video, groups | yes | part | part | a voice and a video call between two installs on one emulator: connected, encrypted, own camera picture; two real phones, the other side's picture and group calls not. Two phones behind strict mobile networks may not connect without TURN (optional, needs the two TURN secrets) |
+| Voice, video, groups | yes | part | part | a voice and a video call between two installs on one emulator: connected, encrypted, own camera picture; two real phones, the other side's picture and group calls not. Two phones behind strict mobile networks need a relay; tried between virtual phones, not between two real mobile networks |
 | Incoming and outgoing screens, history, duration | yes | part | yes | |
 | Microphone, camera, speaker, Bluetooth | yes | no | part | microphone, camera, speaker; Bluetooth needs a phone |
 | Call quality, reconnection | yes | part | part | quality line seen; reconnection only in tests |
@@ -81,7 +81,7 @@ Updated with every step of the work. Three columns, because they are different t
 
 | | Built | Tested | Seen | Note |
 |---|---|---|---|---|
-| Hushword, Beadfall, Homeward, Shades, Rosewood: rules | yes | yes | yes | in the service |
+| Hushword, Beadfall, Homeward, Shades, Rosewood, Hemline, Twofold: rules | yes | yes | yes | in the service |
 | Hushword, one to six people: four words one after the other, shared rows, points, letters seen while they are typed | yes | yes | yes | `words4.test.ts`, `words4_live.test.ts`, `FourWordsTest`, `FourWordsTableTest`; cases in `audits/EDGES-FOURWORDS.md`; on virtual phones `fourwords:` alone, bot, pair, three, line, one, timer, call, and tablet on a large screen. Sounds and touch only on a real phone |
 | Rooms, invitations, turns, reconnection, saved games | yes | part | yes | against the app and between two people; the host may set a turn timer (10, 15, 30 or 60 seconds): when the time is up, the app plays that turn (in Hushword it never writes a word for anybody: the turn passes); it runs against the computer too and is a ring that counts down. Without a timer the app plays for nobody by itself |
 | Chat and calls during a game | yes | yes | part | `GamesTest.theChatOpensInsideAGame`, `CallTest.theCallGoesToTheTableAndBack`; the call screen offers "Play a game together" |
@@ -92,6 +92,11 @@ Updated with every step of the work. Three columns, because they are different t
 |---|---|---|---|---|
 | Contact labels, notification choices, status, galleries | yes | part | part | status written and seen by the other side; `ChatPagesEdgesTest.whatWasSharedIsFoundByItsKind`: photos, documents, voice and links of a chat |
 | Polls, shared lists, places, temporary chats, reminders | yes | part | part | poll and shared list from both sides; reminders and disappearing messages in tests; `GroupEdgesTest`: a temporary group ends on every phone |
+| Journal: photos, videos and words for each thing of a list, by day | yes | yes | yes | `JournalTest`; phone step `journal` between two phones |
+| Your walk: steps by day, week, month, year, cards | yes | yes | part | `WalkTest`, `WalkAppTest`, `WalkLooksTest`, `WalkKeptTest`; the emulator has no real step counter, and no count was compared with steps walked on a real phone |
+| On another call: contacts see it | yes | yes | yes | `SeenTest`, `OtherCallTest`; phone step between two phones |
+| Waking each other up, and oneself | yes | yes | no | `WakesTest`, `WakeAppTest`; phone steps `waking:asked,rings,unheard,restart` |
+| Spoken answers to a wake-up | yes | part | no | `WakeWordsTest`, `TonguesTest`; the engine was tried with made-up Tamil and English voices on a computer, no person has spoken to it yet |
 | Several phones for one account | yes | yes | no | |
 | Encrypted copy in the person's own Google Drive | yes | part | no | `CloudPageTest`, `AtticTest`, all over a stand-in for Google: never tried with a real Google account |
 | Service address can be changed | no | no | no | a new address needs a new APK, and the app refuses invitations that name another address |
@@ -106,7 +111,7 @@ Updated with every step of the work. Three columns, because they are different t
 | Open sign-up with proof of work, limits per account | in the code and in tests; proof of work not measured on a phone |
 | Deployment workflow `service.yml` and `cloud/deploy.mjs` | in use since 24 December 2026; checks after each deployment that the stored part answers |
 | Real Cloudflare: billing of rows, hibernation timing, TURN interface, CPU time with 100 MB uploads | not verified |
-| TURN | off until the Maintainer adds `TURN_KEY_ID` and `TURN_KEY_TOKEN` |
+| Relays for calls (TURN) | ExpressTURN, and Metered for voice calls that find no other way; free accounts without a card, counted by the service |
 
 ## Delivery
 
@@ -119,7 +124,7 @@ Updated with every step of the work. Three columns, because they are different t
 | Website | built by `scripts/site.py`, with pictures from the emulator; published since 25 December 2026, with the installer to download |
 | Product name | Wagtongue; on 24 December 2026 no same or similar app on Google Play or the App Store |
 | Test versions | `test-1` to `test-3` are releases with their installer |
-| Releases | 1.0.0 and 1.1.0, both 26 December 2026; 1.2.0, 27 December 2026 |
+| Releases | every version since 1.0.0 (26 December 2026), with its installer, its SHA-256 and what is proven in it: [CHANGELOG.md](CHANGELOG.md) |
 
 ## Requirements, line by line
 
@@ -128,7 +133,7 @@ From the requirement text (the Maintainer keeps it, it is not in this repository
 | Section | Line | State | Note |
 |---|---|---|---|
 | 4.1 | one-to-one, groups, real-time, E2E, text, emoji, reactions, replies, edit, delete, forward, search, receipts, typing, last seen, pins, mute, archive, media, documents, voice messages, link previews, pagination, offline queue, notifications, backup | ok | see Messaging |
-| 4.2 | audio, video, group calls (6, video 4), call screens, history, mute and camera, audio devices, duration, quality indicator, picture in picture, background, notifications, reconnection | ok | tests use simulated media; two installs on one emulator were connected for real |
+| 4.2 | audio, video, group calls (32, video 8), call screens, history, mute and camera, audio devices, duration, quality indicator, picture in picture, background, notifications, reconnection | ok | tests use simulated media; two installs on one emulator were connected for real |
 | 4.2 | Android system call integration | ok | `calls/Phone.kt`; seen on the emulator |
 | 4.3 | E2E with forward secrecy and post-compromise security, keys in Android's key store, encrypted storage, biometric lock, sessions, no content in logs, private notifications, screenshot protection, secure attachments, backup and recovery | ok | key store and encrypted database seen on the emulator |
 | 4.3 | outside review | missing | no outside security audit |
@@ -142,7 +147,7 @@ From the requirement text (the Maintainer keeps it, it is not in this repository
 | 5.3 | calls, TURN, without recurring cost | part | TURN is optional and capped; without it some calls fail |
 | 6.3 | AICore, other models replaceable | ok | the library for the phone's own model is not open source |
 | 7 | one setup command; few accounts | part | `scripts/setup.sh`, played on an empty Linux computer by the workflow Repro; `setup.ps1` on an empty Windows computer by the same workflow |
-| 7 | automated database migrations | ok | service: a migration list; phone: Room, version 3, both steps made by Room and tested |
+| 7 | automated database migrations | ok | service: a migration list; phone: Room, version 8, with tests of the steps |
 | 8 | original design, dark and light, tablets, accessibility | part | Loom; no real tablet, no foldable, and nobody has listened to it with TalkBack |
 | 9 | tests of each kind; static analysis; vulnerability check | part | tests exist; lint and the check for known weaknesses run on GitHub with every full run and passed on 24 December; security tests are partial |
 | 12 | all listed documents | ok | |
@@ -158,8 +163,8 @@ What does not belong to the project and can change without it. Costs, limits and
 |---|---|---|
 | Cloudflare Workers and Durable Objects | accounts, messages, files, games | nothing new arrives; what is on the phones stays |
 | Firebase Cloud Messaging | waking a phone | the app's own line with a permanent notification, or a check every 15 minutes |
-| Google Drive, by choice | a person's own copy of everything | the encrypted file in a folder, and the recovery key |
-| Cloudflare STUN and, by choice, TURN | calls | no calls between networks; with STUN alone some strict mobile networks cannot meet |
+| Google Drive, Blomp or another cloud (WebDAV), by choice | a person's own copy of everything | the encrypted file in a folder, and the recovery key |
+| Cloudflare STUN; ExpressTURN and Metered as relays | calls | no calls between networks; with STUN alone some strict mobile networks cannot meet |
 | GitHub | source, builds, website, installers | the scripts build on a computer; the website is plain files |
 | OpenStreetMap | map and place search | places go as numbers |
 | Hugging Face | downloading a language model | the phone's own model or the simple helpers |
@@ -174,7 +179,7 @@ Done once by the Maintainer, each described in [DEPLOYMENT_GUIDE](DEPLOYMENT_GUI
 | Cloudflare account and token (`CLOUDFLARE_API_TOKEN`) | GitHub secret | the service is not deployed |
 | Signing key (`SIGN_KEYSTORE`, `SIGN_PASSWORD`, `SIGN_ALIAS`) | GitHub secrets, a copy kept safe | no installer that updates the app |
 | Firebase project (`FCM_KEY`, `GOOGLE_SERVICES`) | GitHub secrets | the app keeps its own line |
-| TURN key (`TURN_KEY_ID`, `TURN_KEY_TOKEN`), optional | GitHub secrets | some calls between strict mobile networks fail |
+| Relays for calls (`EXPRESSTURN_USERNAME`, `EXPRESSTURN_PASSWORD`, `METERED_SECRET_KEY`), optional; Cloudflare's own (`TURN_KEY_ID`, `TURN_KEY_TOKEN`) is not used | GitHub secrets | some calls between strict mobile networks fail |
 | Backups (`ADMIN_TOKEN`, `BACKUP_KEY`) | GitHub secrets, set; daily into a private repository (`BACKUP_REPO`, `BACKUP_DEPLOY_KEY`), made and restored on 26 December 2026 | no copy of the accounts: a lost service loses them |
 | Words that must not appear (`PERSONAL_WORDS`), optional | GitHub secret | the check for personal names knows only its own list |
 
@@ -182,7 +187,7 @@ Done once by the Maintainer, each described in [DEPLOYMENT_GUIDE](DEPLOYMENT_GUI
 
 - If the service loses an account, the person has to open a new one in the app. The chats on the phone stay; contacts with an older version of the app have to connect again (see [INFRASTRUCTURE](INFRASTRUCTURE.md#backups)).
 - The service address cannot be changed in the app.
-- The live service has no backup. If Cloudflare loses its storage, every account is gone; the chats on the phones stay.
+- The live service is backed up once a day. If Cloudflare loses its storage, what was registered after the last backup is gone; the chats on the phones stay.
 - The copy in Google Drive has never met a real Google account.
 - Nothing was seen on a real phone. The real service was checked with two pretend phones (`cloud/test/probe.ts`), not under load.
 

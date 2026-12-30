@@ -15,6 +15,7 @@ What was chosen, what else was looked at, and why. Every part is free of charge 
 | Waking the app | an empty signal through Firebase Cloud Messaging; without Google the own WebSocket in a foreground service, or a 15-minute check | UnifiedPush, only the own line | The own line needs a permanent notification and battery. UnifiedPush needs a second app. Google learns only that a phone was woken and when; whoever does not want that turns it off. |
 | Assistant | AICore through ML Kit; LiteRT-LM with Gemma or Qwen; rules | cloud models, llama.cpp | The phone's own model costs no space. LiteRT-LM uses the graphics chip and has ready models with open licences. Cloud models cost money and see the text. |
 | Speech to text | Android's on-device recogniser | Whisper | Already on the phone, no download, works for English and Tamil where Android offers it. |
+| Spoken answers to a wake-up | tinyASR, on the phone | Android's recogniser (used when tinyASR cannot listen) | Works without the internet in Tamil and English; a language file of 33 or 39 MB is fetched once after a yes. |
 | Playing media | Media3, Coil | own decoder | Standard, reads from an encrypted channel. |
 | Website | Plain HTML, CSS and one script | site generators | Nothing to maintain, loads at once, GitHub Pages is free. |
 | Build and deployment | GitHub Actions (`build.yml`, `service.yml`) | own build machine | Free quota is enough: about 25 minutes per build. The service is deployed by the same system with one token. |
@@ -23,7 +24,7 @@ What was chosen, what else was looked at, and why. Every part is free of charge 
 
 ## The assistant's models, measured
 
-47 tasks in English, Tamil and Tanglish (`android/minds/questions.json`), each model on a GitHub computer with four cores, 25 December 2026. The answers were read and judged one by one. A phone may be slower or faster; that is not measured.
+tasks in English, Tamil and Tanglish (`android/minds/questions.json`), each model on a GitHub computer with four cores, 25 December 2026. The answers were read and judged one by one. A phone may be slower or faster; that is not measured.
 
 | Model | Download | Memory at most | First word | English | Tamil | Tanglish |
 |---|---|---|---|---|---|---|

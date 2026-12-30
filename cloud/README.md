@@ -14,13 +14,13 @@ no paid feature, no card. On the free plan the limits stop the service until 00:
 | `Files` (`src/files.ts`) | Attachments in rows of at most 1 MiB. 16 objects, chosen by the file id, so none nears 1 GB. |
 
 - WebSocket Hibernation API only (`ctx.acceptWebSocket`, `webSocketMessage`, `setWebSocketAutoResponse` for a text `ping`). Per-socket state (account, device, position, frames in flight) lives in the socket attachment. No timers keep an object awake; computer moves, game timeouts and housekeeping use one alarm.
-- Few writes: tables are `WITHOUT ROWID`, the only secondary index is the unique handle; who was in touch is written once a day for each phone; tokens hold the account id so no token index exists; one-time keys are one list row per device and kind.
+- Few writes: tables are `WITHOUT ROWID`, there are only three secondary indexes (the unique handle, the owner of a file, the account of a half key); who was in touch is written once a day for each phone; tokens hold the account id so no token index exists; one-time keys are one list row per device and kind.
 - Rate limits are in object memory (per minute). Lost when the object is evicted; accepted. The sign-up count per address, used login nonces and the TURN counter are stored.
 - Three limits protect the free allowance. All answer `507 quota_exceeded`, and the app shows "The free service has reached its limit for now":
 
 | Limit | Default | What it stops |
 |---|---|---|
-| `SENDER_PER_DAY` | 6,000 | Stored messages one account may send in a UTC day. Counted one per receiving device; a message handed straight to a connected phone counts a tenth, so 60,000 of those; typing and call signals (`ephemeral`) are not counted. One account cannot use up the daily allowance of everybody. The count is kept in memory and written to storage every 25 messages, so an evicted object may forget up to 24. |
+| `SENDER_PER_DAY` | 6,000 | Stored messages one account may send in a UTC day. Counted one per receiving device and for each 8 KB; whatever else an account has written (a move, new keys, a file) counts as one, too; a message handed straight to a connected phone counts a tenth, so 60,000 of those; typing and call signals (`ephemeral`) are not counted. One account cannot use up the daily allowance of everybody. The count is kept in memory and written to storage every 25 messages, so an evicted object may forget up to 24. |
 | `MAIL_QUOTA_BYTES` | 400,000,000 | New stored messages once the `Home` database is larger than this. Messages already stored are still delivered. |
 | `BLOB_QUOTA_BYTES` | 4,500,000,000 | New uploads once all files together reach this. One account may hold at most a quarter of it (1,125,000,000 bytes) at a time, and 20 times the largest file (2 GB) per UTC day. |
 
@@ -104,7 +104,7 @@ Variables in `wrangler.jsonc` (strings). Secrets are set with `wrangler secret p
 | `RESERVE_MONTHLY_GRANTS` | 100 | How often the reserve at Metered is handed out in a month at most (500 MB) |
 | `METERED_HOST` | from `metered=` in `brand.properties` | The address of our app at Metered |
 | `STUN_URLS` | `stun:stun.cloudflare.com:3478` | Always returned |
-| `TURN_TIMEOUT_MS`, `AWAY_TIMEOUT_MS`, `BOT_DELAY_MS` | 60000, 20000, 900 | Game timing |
+| `CLOCK_ALLOWANCE_MS`, `CLOCK_GRACE_MS`, `ABSENT_MS`, `NUDGE_AFTER_MS`, `BOT_DELAY_MS`, `LOOK_MS` | 2250, 1500, 120000, 86400000, 900, 1900 | Game timing |
 | `PAIR_LIFE_MS`, `PAIR_WAIT_MS` | 300000, 25000 | Pairing box |
 | `NO_LIMITS`, `TEST_HOOKS` | false | Tests and the local dev server only |
 | secrets `ADMIN_TOKEN` | none | Admin door; absent means `/admin/*` is 404 |
@@ -116,11 +116,11 @@ Variables in `wrangler.jsonc` (strings). Secrets are set with `wrangler secret p
 
 The owner's numbers (`src/numbers.ts`, page in `src/numberspage.ts`): `GET /numbers`, `GET /v1/numbers`; `node recovery.mjs numbers HOST` makes the private link.
 
-Admin (bearer `ADMIN_TOKEN`): `POST /admin/invite {uses,days,admin}`, `GET /admin/accounts`, `DELETE /admin/accounts/{id|handle}`, `GET /admin/stats`, `GET /admin/files`, `GET /admin/meter`, `POST /admin/meter/reset`. `/admin/test/forget` exists only with `TEST_HOOKS`.
+Admin (bearer `ADMIN_TOKEN`): `POST /admin/invite {uses,days,admin}`, `GET /admin/accounts`, `DELETE /admin/accounts/{id|handle}`, `GET /admin/stats`, `GET /admin/files`, `GET /admin/meter`, `POST /admin/meter/reset`, `GET /admin/integrations`, `GET /admin/files`, `GET /admin/backup`, `POST /admin/restore`. `/admin/test/*` exists only with `TEST_HOOKS`.
 
 ## Deploying (needs a Cloudflare account)
 
-Normally the workflow `.github/workflows/service.yml` does it: on a push to `main` that changes `cloud/**`, and by hand. It needs the repository secret `CLOUDFLARE_API_TOKEN` (template "Edit Cloudflare Workers"), runs `npm run check` and `npm test`, then `node deploy.mjs`. `deploy.mjs` finds the account, creates a `workers.dev` name if there is none, deploys the Worker `private-relay` with the name, version and scheme from `brand.properties`, stores the optional secrets `ADMIN_TOKEN`, `EXPRESSTURN_USERNAME`, `EXPRESSTURN_PASSWORD`, `METERED_SECRET_KEY`, `TURN_KEY_ID` and `TURN_KEY_TOKEN` if they are set as repository secrets, waits until `/healthz` answers, and writes the address into `server=` of `brand.properties`. If that changed, the workflow commits it and starts the app build. Steps: [DEPLOYMENT_GUIDE](../docs/DEPLOYMENT_GUIDE.md).
+Normally the workflow `.github/workflows/service.yml` does it: on a push to `main` that changes `cloud/**`, and by hand. It needs the repository secret `CLOUDFLARE_API_TOKEN` (template "Edit Cloudflare Workers"), runs `npm run check` and `npm test`, then `node deploy.mjs`. `deploy.mjs` finds the account, creates a `workers.dev` name if there is none, deploys the Worker `private-relay` with the name, version and scheme from `brand.properties`, stores the optional secrets `ADMIN_TOKEN`, `EXPRESSTURN_USERNAME`, `EXPRESSTURN_PASSWORD`, `METERED_SECRET_KEY`, `TURN_KEY_ID`, `TURN_KEY_TOKEN`, `BACKUP_KEY` and `FCM_KEY` if they are set as repository secrets, waits until `/v1/server` answers, and writes the address into `server=` of `brand.properties`. If that changed, the workflow commits it and starts the app build. Steps: [DEPLOYMENT_GUIDE](../docs/DEPLOYMENT_GUIDE.md).
 
 By hand, from this folder:
 
@@ -162,4 +162,4 @@ Deployed on 24 December 2026. `node test/probe.ts https://<address>` lets two pr
 
 ## Not verified on the real service
 
-Billing counts (what Cloudflare counts as a row, a request or a WebSocket message); real hibernation and eviction timing (locally the object state is cleared by a test hook and by restarting the runtime); the `apac` placement; the real Realtime TURN API (mocked); Worker CPU time per request; memory use with 100 MB uploads; many phones at the same time. The local runtime is Miniflare 4.20260730.0 (workerd 1.20260730.1, compatibility date 2026-08-01); `wrangler` 4.177.0 bundles the Worker (164 KiB, 44 KiB gzipped).
+Billing counts (what Cloudflare counts as a row, a request or a WebSocket message); real hibernation and eviction timing (locally the object state is cleared by a test hook and by restarting the runtime); the `apac` placement; the real Realtime TURN API (mocked); Worker CPU time per request; memory use with 100 MB uploads; many phones at the same time. The local runtime is Miniflare 5.20261217.1 (workerd 1.20261217.1, compatibility date 2026-08-01); `wrangler` 4.177.0 bundles the Worker (164 KiB, 44 KiB gzipped).

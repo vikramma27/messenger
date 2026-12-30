@@ -42,7 +42,7 @@ The chats live on the phones. The service hands sealed envelopes on and forgets 
 
 ## What the service and others can see
 
-The service cannot read messages, files, names of groups, profile pictures or calls. It can see which account sends to which, when, how much, and from which internet address. It can see the moves in games, because it rolls the dice and shuffles the cards. Cloudflare, which runs it, sees the same metadata. If "Maps" is on, OpenStreetMap sees the map area and the phone's internet address. Details: [threat model](docs/THREAT_MODEL.md).
+The service cannot read messages, files, names of groups, profile pictures or calls. It can see which account sends to which, when, how much, and from which internet address. It can see the moves in games, because it rolls the dice and shuffles the cards. Cloudflare, which runs it, sees the same metadata. Google learns when a phone is woken, and ExpressTURN, the relay for calls, sees the internet address and the time of a call. If "Maps" is on, OpenStreetMap sees the map area and the phone's internet address. Details: [threat model](docs/THREAT_MODEL.md).
 
 The encryption is Signal's own library. The app as a whole has **not** had an outside security audit.
 
@@ -71,7 +71,7 @@ The product name, application id, link scheme, version and the service address a
 | `cloud` | the service (TypeScript, Cloudflare Workers and Durable Objects): passes on encrypted messages, helps calls connect, referees games |
 | `site` | [website](https://vikramma27.github.io/wagtongue-app/); `python scripts/site.py --repo vikramma27/wagtongue-app` builds it, the repository `wagtongue-app` publishes it |
 | `scripts` | setup, icons, sounds, design tokens, licence list |
-| `.github/workflows` | `build.yml` tests and builds, `service.yml` tests and deploys the service |
+| `.github/workflows` | `build.yml` tests and builds, `service.yml` tests and deploys the service, `rules.yml` checks the rules of the project, `repro.yml` builds twice and compares, `backup.yml` keeps a locked backup of the service |
 
 ## Documents
 

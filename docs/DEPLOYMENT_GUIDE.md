@@ -13,7 +13,7 @@ The service was deployed this way on 24 December 2026 and checked with two prete
 
 To be sure a file is the real app: its certificate has the SHA-256 in [brand.properties](../brand.properties) (`cert`); `apksigner verify --print-certs` shows it. Android itself refuses an update signed with another one.
 
-Other ways in: **Restore from a backup** (backup file and recovery key, or the copy in your own Google Drive and its code of six digits) and **Link to my other phone** (up to five phones for one account).
+Other ways in: **Restore from a backup** (backup file and recovery key, or the copy in your own Google Drive, at Blomp or at another cloud, and its code of six digits) and **Link to my other phone** (up to five phones for one account).
 
 ## For the Maintainer (one time, about twenty minutes)
 
@@ -22,7 +22,7 @@ You need a GitHub repository with this code and a free Cloudflare account (no ca
 1. **Cloudflare account.** Sign up at cloudflare.com. Open "Workers & Pages" once in the dashboard so that the account has a Workers area.
 2. **API token.** My Profile › API Tokens › Create Token › template **Edit Cloudflare Workers**. Copy the token once.
 3. **GitHub secret.** Repository › Settings › Secrets and variables › Actions › New repository secret: name `CLOUDFLARE_API_TOKEN`, value the token.
-4. **Run the workflow.** Actions › **Service** › Run workflow (it also runs on every push to `main` that changes `cloud/`). It tests the service, deploys it as the Worker `private-relay`, creates a `workers.dev` name if the account has none, waits until `/healthz` answers, and writes the address into `server=` of `brand.properties`. If the address was new, the workflow commits that line to `main` and starts the app build. If the token is missing it only prints a warning and deploys nothing.
+4. **Run the workflow.** Actions › **Service** › Run workflow (it also runs on every push to `main` that changes `cloud/`). It tests the service, deploys it as the Worker `private-relay`, creates a `workers.dev` name if the account has none, waits until `/v1/server` answers, and writes the address into `server=` of `brand.properties`. If the address was new, the workflow commits that line to `main` and starts the app build. If the token is missing it only prints a warning and deploys nothing.
 5. **Check.** Open `https://<address>/healthz`: it answers `{"status":"ok"}`. If the line in `brand.properties` is missing or wrong (for example the commit could not be pushed), set `server=<address>` by hand and build again. The address is built into the app: a new address needs a new APK.
 6. **Build and hand out the app.** The `Build` workflow makes the APK. Put it into a release of the repository that `download=` in `brand.properties` names, under exactly the file name that stands there: the website and every invitation lead to that file of the newest release.
 
@@ -84,7 +84,7 @@ The account's files are removed a little later, not at once.
 
 ## When a limit is reached
 
-On the free plan Cloudflare stops the service until 00:00 UTC; nothing is charged. The service has three limits of its own, so that one account cannot use up the day for everybody. All answer `507 quota_exceeded` and the app says "The free service has reached its limit for now."
+On the free plan Cloudflare stops the service until 00:00 UTC; nothing is charged. The service has limits of its own, so that one account cannot use up the day for everybody. All answer `507 quota_exceeded` and the app says "The free service has reached its limit for now."
 
 | Seen | Meaning | Do |
 |---|---|---|
@@ -93,7 +93,7 @@ On the free plan Cloudflare stops the service until 00:00 UTC; nothing is charge
 | Photos and files fail, text works | all files together reached 4,500,000,000 bytes, or this account holds a quarter of it, or sent more than 2 GB today | files leave when everybody has them, after 30 days at the latest; deleting a message for everybody frees its file at once |
 | Everything fails for some hours | Cloudflare's daily allowance is used up | wait for 00:00 UTC |
 | "The service takes no new accounts" | 2,000 accounts, or `OPEN_SIGNUP` is off | raise `ACCOUNT_CEILING` (and watch the daily allowance) |
-| "Too many tries" at sign-up | 20 accounts from one internet address today, or too many tries in a minute | wait; the day limit ends at 00:00 UTC |
+| "Too many accounts were opened from this internet connection today", or "Too many tries", at sign-up | 20 accounts from one internet address today, or too many tries in a minute | wait; the day limit ends at 00:00 UTC |
 
 ### Optional: the owner's numbers
 
@@ -113,7 +113,7 @@ This writes `numbers-link.html` into your home folder (or the file you name as t
 
 4. Make a second repository that is **private** and holds nothing else, with one commit on `main`. Make a key for it (`ssh-keygen -t ed25519 -N "" -f key`), add `key.pub` there as a deploy key with write access, put the content of `key` into the secret `BACKUP_DEPLOY_KEY` of this repository and `owner/name` of the second one into its variable `BACKUP_REPO`. Delete both files. The key reaches that one repository and nothing else.
 
-The workflow **Backup** runs every day (it needs `ADMIN_TOKEN` too) and puts the locked file into the private repository; from a public one anybody could fetch it. The service locks the backup to your public key before it leaves Cloudflare, and only the locked file is kept, for 90 days. A backup holds the accounts, their phones and public keys, open invitations, game scores and the half keys of the copies in Google Drive; not waiting messages or files, which are end-to-end locked, short-lived, and sent again by the phones. `node recovery.mjs open FILE backup-private.jwk` shows what one holds.
+The workflow **Backup** runs every day (it needs `ADMIN_TOKEN` too) and puts the locked file into the private repository; from a public one anybody could fetch it. The service locks the backup to your public key before it leaves Cloudflare, and only the locked file is kept, for 90 days. A backup holds the accounts, their phones and public keys, open invitations, game scores, the sums of each day and the half keys of the copies in people's own clouds; not waiting messages or files, which are end-to-end locked, short-lived, and sent again by the phones. `node recovery.mjs open FILE backup-private.jwk` shows what one holds.
 
 Cloudflare's own point-in-time recovery of Durable Objects keeps 30 days, but only inside the same Cloudflare account and Worker: it is gone with a closed account or a deleted Worker, so it does not replace this backup.
 
@@ -136,7 +136,7 @@ A restore goes only into a service without accounts, so nothing present is overw
 | Workflow warns "CLOUDFLARE_API_TOKEN is not set" | Add the secret (step 3). |
 | Workflow: "The token reaches N accounts" | Make a token for one account, or set `CLOUDFLARE_ACCOUNT_ID`. |
 | Workflow: no `workers.dev` name could be made | Open "Workers & Pages" once in the dashboard, run again. |
-| Deployed, but `/healthz` does not answer yet | A new `workers.dev` name can take some minutes. Run the workflow again. |
+| Deployed, but `/v1/server` does not answer | A new `workers.dev` name can take some minutes. Run the workflow again. |
 | "This invitation is not for this app" | The link names another service. Ask for a new one from a person who uses the same app version. |
 | Calls connect at home but not outside | TURN is not set up (see above). |
 | Messages arrive late | On the phone, Settings has a "Battery saving" line that shows whether Android lets the connection stay open. Some makers stop apps in the background. |

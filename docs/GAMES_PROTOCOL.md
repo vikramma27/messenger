@@ -1,4 +1,4 @@
-# Games protocol (words, beads, ludo, vannam, pairs)
+# Games protocol (words, beads, ludo, vannam, carrom, pairs, boxes)
 
 Server-authoritative. The client contains no rules: it draws `View`, offers exactly the entries in `legal`, and sends one action JSON per tap. Seats are numbers `0..n-1`; spectators use seat `-1` (their `legal` is always `[]`). All JSON below is what `View(seat)` marshals and what `Apply(seat, action)` accepts.
 
@@ -14,7 +14,7 @@ View header, identical in all games:
 | `seat` | the viewer (`-1` spectator) |
 | `players` | array indexed by seat, each has `seat` and `out` (true after leaving or giving up) plus public status |
 | `legal` | actions this viewer may send right now; send an entry back as the action (add the extra fields named below). `[]` when it is not your move |
-| `result` | `null`, or `{"winner":seat,"ranks":[seats best first],"scores":[by seat]}` (`scores` only in vannam, carrom, boxes and pairs). Words, beads, carrom, boxes and pairs add `"places":[by seat, 1 is best, ties share]` and `"winners":[seats]`; `winner` is `-1` and `winners` empty for a draw or a word that nobody found in six |
+| `result` | `null`, or `{"winner":seat,"ranks":[seats best first],"scores":[by seat]}` (`scores` only in vannam, carrom, boxes, pairs and words4). Words, beads, carrom, boxes and pairs add `"places":[by seat, 1 is best, ties share]` and `"winners":[seats]`; `winner` is `-1` and `winners` empty for a draw or a word that nobody found in six |
 
 **Twist or plain rules.** All games have a twist, most of them helpers too, which the host can switch off in the lobby (`op` `set` with `{"twist":false}`; the room shows `twist`). Plain rules are exactly the classic ones; the fields named "twist" below are then missing or empty.
 

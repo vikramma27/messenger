@@ -36,7 +36,7 @@ Tests use the real thing wherever that is possible: real engines, the real encry
 
 ## Not tested
 
-On the real service: billing of rows and requests, hibernation timing, the TURN interface, CPU time with 100 MB uploads, the proof of work on a phone, the limits under real traffic, and everything that needs a phone (listed in [CHECKLIST](CHECKLIST.md)). The real service itself is checked with `cloud/test/probe.ts`: two pretend phones sign up, write, send files, play, and delete their accounts.
+On the real service: billing of rows and requests, hibernation timing, Cloudflare's own TURN interface (not set up), CPU time with 100 MB uploads, the proof of work on a phone, the limits under real traffic, and everything that needs a phone (listed in [CHECKLIST](CHECKLIST.md)). The real service itself is checked with `cloud/test/probe.ts`: two pretend phones sign up, write, send files, play, and delete their accounts.
 
 ## Measured on 25 December 2026
 

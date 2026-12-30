@@ -36,6 +36,7 @@ Two emulators, or an emulator and a phone, make a conversation. Friend invitatio
 ```
 android/core      engine, encryption, database, network, vault, backup, and their tests
 android/app       screens (ui), calls, games, assistant (ai), background work (work)
+android/hear      the engine for spoken answers (tinyASR), built apart from the app
 android/minds     asks the language models the same questions on a computer, to compare them
 cloud             the service (TypeScript, Cloudflare Workers), tests, dev-server.mjs, deploy.mjs
 site              website

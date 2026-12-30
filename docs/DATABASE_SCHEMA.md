@@ -4,11 +4,11 @@ Databases: the service's (SQLite in Durable Objects), the app's and the vault's 
 
 ## Service
 
-Two kinds of Durable Object, each with its own SQLite database (`cloud/src/store.ts`, `files.ts`). All tables are `WITHOUT ROWID`; the only secondary indexes are `accounts_handle` (unique) and `blobs_owner`. Migrations are the list `migrations` in `store.ts` (now six steps); a new step is added at the end, an old one never changes. No plain contents, no names; internet addresses only in `signups`.
+Two kinds of Durable Object, each with its own SQLite database (`cloud/src/store.ts`, `files.ts`). All tables are `WITHOUT ROWID`; the only secondary indexes are `accounts_handle` (unique), `blobs_owner` and `halves_account`. Migrations are the list `migrations` in `store.ts` (now ten steps); a new step is added at the end, an old one never changes. No plain contents, no names; internet addresses only in `signups`.
 
 **`Home` (one object)**
 
-- **settings** — keys of the service and counters. Columns: `k`, `v`. Rows: `mac_key`, `housekeep`, `count_day` (the day that is being counted), `blob_bytes` (all files together), `turn_grants` (`YYYY-MM:count`), `sent:<account>` (`day|count` of messages and other writing today, in tenths), `words:<account>` (which hidden words of Hushword the account has met: one bit for each word and round, a few hundred bytes, no times and no partners; deleted with the account), `words` (for each hidden word whether it is open or waiting, and its counters), `wake_refused` (Google does not take the key)
+- **settings** — keys of the service and counters. Columns: `k`, `v`. Rows: `mac_key`, `housekeep`, `count_day` (the day that is being counted), `blob_bytes` (all files together), `schema` (how many steps were taken), `turn_grants`, `express_grants` and `reserve_grants` (`YYYY-MM:count`, one for each relay), `reserve_ready` (the credential of Metered that is ready), `turn_fault` (when a relay last refused, and why), `sent:<account>` (`day|count` of messages and other writing today, in tenths), `words:<account>` (which hidden words of Hushword the account has met: one bit for each word and round, a few hundred bytes, no times and no partners; deleted with the account), `words` (for each hidden word whether it is open or waiting, and its counters), `wake_refused` (Google does not take the key)
 - **accounts** — random id, handle, public keys. Columns: `id`, `handle`, `identity_key`, `recovery_key`, `discoverable`, `admin`, `next_device`, `created`
 - **devices** — the phones of an account; the day last in touch, not the time: `seen_day` in UTC (the apps show it), `here_day` in India (the owner's numbers); written once a day; `can`: 1 when its app takes groups of more than fifty people. Columns: `account`, `id`, `name`, `auth_key`, `registration_id`, `signed_prekey`, `kyber_prekey`, `token_hash`, `token_expires`, `created`, `seen_day`, `here_day`, `can`
 - **days** — the owner's sums of each day that is over, without any account; kept for two years. Columns: `day` (India's, counted from 1970), `accounts`, `fresh`, `today`, `week`, `month`, `phones`
@@ -32,7 +32,7 @@ Two kinds of Durable Object, each with its own SQLite database (`cloud/src/store
 - **blobs** — Columns: `id`, `created`, `size`, `received`
 - **chunks** — the bytes in rows of at most 1 MiB. Columns: `id`, `idx`, `data`
 
-## App (version 5; Room makes the steps from version 1, 2, 3 and 4 by itself)
+## App (version 8; Room makes the steps from versions 1 to 7 by itself)
 
 - **Kv** — own account, settings, small notes of the app (among them `attic`: the lock and the names of the copy in the person's own cloud, also part of that copy, never given to a linked phone; `signup`: a sign-up whose answer has not come yet, `look/<chat>/<part>`: when a look of a chat was last changed, so that of two linked phones the later change wins part by part; `card`: when this phone last told its own name and picture; `left`: the account this phone was signed out of, whose chats are still here; `gapOf/<pairing>` and `gap/<pairing>/<number>`: what happened while another phone was being linked and has not reached it yet, deleted once it has): `k`, `v`. Key: k
 - **Contact** — people: name, key, state of the connection: `id`, `name`, `handle`, `about`, `avatar`, `alias`, `note`, `favourite`, `labels`, `bond`, `verified`, `changedAt`, `profileAt`, `seenAt`, `hello`, `hideStory`, `mark` (colour and hand-drawn sign). Key: id
@@ -78,6 +78,6 @@ Two kinds of Durable Object, each with its own SQLite database (`cloud/src/store
 
 ## Changes
 
-- **App:** Room migrations. A new version needs a `Migration` and a test with `MigrationTestHelper`; destructive migration is never switched on, so a missing one stops the build's tests and not the person's data.
+- **App:** Room migrations. A new version needs an `AutoMigration` (or a `Migration` where Room cannot work it out) and its schema file; `TakeOverTest` opens a database of every stored version; destructive migration is never switched on, so a missing one stops the build's tests and not the person's data.
 - **Service:** add one entry at the end of `migrations` in `store.ts`; never change an old one. Backups of the service are optional (see [INFRASTRUCTURE](INFRASTRUCTURE.md#backups)).
 - **Backup files** carry their own format number and are read table by table, so a newer app opens older files.
