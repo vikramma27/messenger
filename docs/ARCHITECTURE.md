@@ -64,6 +64,8 @@ The service is the referee: its `Home` object rolls the dice, shuffles, checks e
 
 After a restart, before the first unlocking, the database cannot be read. For that case one number, the next moment, lies in storage that Android can read by then. `MorningReceiver` sets the alarm again from it and the service rings plainly. `App.begin` opens nothing before the unlocking.
 
+The phone speaks through `Mouth` (`PhoneMouth`: Android's own voices, only those that need no network). `MorningVoice` goes on when the page has closed and is hushed when it rings again. The page listens only after it has finished speaking, and the time for the answer begins after the words.
+
 Spoken answers: `TinyEars` is the engine tinyASR behind a small door in C (`android/hear`), a language pack is fetched once after a yes and judged by its SHA-256 (`Tongues`). `WakeWords` turns the words into awake, not today, or so many minutes; what is not certain is asked again.
 
 ### Maps

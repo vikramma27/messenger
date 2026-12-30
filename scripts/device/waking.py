@@ -59,11 +59,11 @@ def rings():
     due = ask(4); asleep_until(due)
     try: rung(due); time.sleep(2); shot('waking-7-rings'); see('Contact wakes you', 10); see('The train goes at seven', 5)
     finally: awake()
-    tap('I am coming', exact=True); see('Are you awake?', 15); time.sleep(3); shot('waking-8-awake'); until('it is quiet', lambda: not sounds(), 10)
+    tap('I am coming', exact=True); see('Are you awake?', 15); time.sleep(1.5); print('it speaks:', sounds()[:2]); shot('waking-8-awake'); until('it is quiet', lambda: not sounds(), 40)
     tap('5 minutes', exact=True); time.sleep(3); home(B); tap('Local User', exact=True); see('sleeps on until', 60); shot('waking-9-later'); again = [l for l in sh('dumpsys alarm', ok=False).splitlines() if 'WAKE_RING' in l]; print('set again:', again[:1])
     time.sleep(1); at = now(); sh('input keyevent 3'); until('it rings again', lambda: 'wakes you' in notes(A), 330); print('again after', now() - at, 's'); front(A) if not find('I am coming', exact=True) else None
     if not find('I am coming', exact=True): sh('cmd statusbar expand-notifications'); time.sleep(1.5); shot('waking-10-note'); tap('wakes you')
-    tap('I am coming', exact=True); tap('I am awake', 15, exact=True); see('Good morning', 15); time.sleep(3); shot('waking-11-morning'); tap('Drink some water'); time.sleep(1); shot('waking-12-list'); e2e.down('Start the day'); tap('Start the day')
+    tap('I am coming', exact=True); tap('I am awake', 15, exact=True); see('Are you standing up?', 15); time.sleep(3); shot('waking-11-standing'); tap('Still lying down'); time.sleep(3); x = sounds(); print('the tune:', x[:1]); assert x; shot('waking-11-lying'); tap('I am up', exact=True); time.sleep(1); until('the tune ends', lambda: not sounds(), 12); see('Drink some water', 5); time.sleep(3); shot('waking-11-morning'); tap('Drink some water'); time.sleep(1); shot('waking-12-list'); e2e.down('Start the day'); tap('Start the day')
     home(B); tap('Local User', exact=True); see('was awake', 60); shot('waking-13-told'); sh('cmd statusbar expand-notifications'); time.sleep(1.5); shot('waking-14-news'); sh('cmd statusbar collapse')
 
 def unheard():

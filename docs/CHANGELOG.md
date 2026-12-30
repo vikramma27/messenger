@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.8.1, 31 December 2026
+
+A wake-up speaks. After "I am coming" the phone says who wakes you, reads the words out, and asks whether you are awake; then it listens, if you answer by speaking. It says when it rings again. Only a voice that is on the phone is used, never one over the internet; without one it stays silent and shows everything as before. "It speaks to you" turns it off.
+
+"I am awake" is not the end of it: "Are you standing up?" follows. Who is still lying down gets a tune that climbs, and a word of encouragement, until they stand.
+
 ## 1.8.0, 31 December 2026
 
 Wake somebody up: choose a time, how it sounds, a few words or your own voice, and ask the other person of a chat. Nothing rings without their yes, which they can give once, for always, or take back at any time. After that their phone rings by itself, without the internet, in deep sleep and after a restart, also while nobody has unlocked it yet. It begins softly and grows; without an answer it rings three times, and then you hear that you could call.
