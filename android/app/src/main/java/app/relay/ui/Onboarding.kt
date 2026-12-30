@@ -408,6 +408,13 @@ class Access(private val c: Context) {
     private fun open(vararg all: Intent) { for (i in all) if (runCatching { c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess) return }
 }
 
+/** Remembers that Android allows calls over the locked screen. What was said while it did not is settled by it. */
+@Composable
+internal fun KeepLockScreen(access: Pair<Access, Int>) {
+    val e = LocalActs.current.engine
+    LaunchedEffect(access.second) { val s = e.settings.value; if (access.first.fullScreen && (!s.lockShown || s.lockClosed || s.missedLocked)) e.save { it.copy(lockShown = true, lockClosed = false, missedLocked = false) } }
+}
+
 @Composable
 fun rememberAccess(): Pair<Access, Int> {
     val c = LocalContext.current

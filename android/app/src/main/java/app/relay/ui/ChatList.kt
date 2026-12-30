@@ -157,7 +157,7 @@ fun ChatList() {
     var searching by rememberSaveable { mutableStateOf(false) }
     val fresh = rememberHub() // the sheet of new things comes back with back from the page it opened
     var folder by rememberSaveable { mutableStateOf<Long?>(null) } // 0: a new one
-    val access = rememberAccess()
+    val access = rememberAccess(); KeepLockScreen(access)
     val visits = rememberVisits()
     val list = rememberLazyListState()
     val open = all.orEmpty().filter { !it.chat.archived && !it.chat.locked }

@@ -261,3 +261,7 @@ Found on a virtual phone: before the open app the line was gone for more than ha
 | The recorder is missing, silent, or began later | the counter's number stays | `WalkTest.whereTheRecorderKnowsNothingTheCounterStays`, `WalkAppTest.aRecorderThatDoesNotAnswerTakesNothingAway` |
 | Both have counted the same quarter of an hour | never added up, also when the clock is set or everything was deleted | `WalkKeptTest.theRecorderAndTheCounterAreNeverAddedUp` |
 | Steps after midnight | they belong to the new day, the night stays in one piece | `WalkTest.theWholeDayGoesFromMidnightToMidnight` |
+| The note about calls over the locked screen is closed | it stays closed, also after a new start | `LockScreenCallsTest.closedItStaysClosed`, visit `older:locked` |
+| Android takes the permission away after it was given | the note says that it was allowed, not as if it were the first time | `LockScreenCallsTest.whatWasAllowedIsNotAskedAsIfForTheFirstTime`, `LockScreenCallsTest.allowedOnTheWayIsKnownWithoutOpeningTheCalls` |
+| A call missed before the permission was given, and the permission goes much later | the old call is not brought up again | `LockScreenCallsTest.anOldMissedCallIsNotBroughtUpAgain` |
+| An update over the older app | everything allowed before is still allowed | visit `older:update` compares it |

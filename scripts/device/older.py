@@ -27,9 +27,28 @@ def both():
     """For a step that needs an older app on B as well: a build of a push to main has none, and the visit would say nothing about older ones."""
     assert e2e.DBG.startswith(FOLDER), 'B has the newest app: take an older build that was started by hand, it has a second app'
 
+SWITCHES = ('USE_FULL_SCREEN_INTENT', 'POST_NOTIFICATION', 'SCHEDULE_EXACT_ALARM', 'RUN_ANY_IN_BACKGROUND')
+def allowed(pkg):
+    """All that Android allows an app: the permissions, the switches of its settings, and that the battery saver leaves it alone."""
+    said = sh(f'dumpsys package {pkg}'); got = {n for n in re.findall(r'(android\.permission\.\w+): granted=true', said)}
+    for op in SWITCHES: got.add(op + ': ' + ' '.join(re.findall(rf'{op}: (\w+)', sh(f'cmd appops get {pkg} {op}', ok=False))))
+    return got | {'battery: ' + str(pkg in sh('dumpsys deviceidle whitelist', ok=False))}
 def over(pkg, file):
-    """Over the older one, nothing taken away: Android refuses it when the key is another one."""
+    """Over the older one, nothing taken away: Android refuses it when the key is another one. All that was allowed stays allowed."""
+    for op in SWITCHES[:1]: sh(f'cmd appops set {pkg} {op} allow', ok=False)
+    before = allowed(pkg); assert any('POST_NOTIFICATIONS' in x or 'INTERNET' in x for x in before), before
     said = adb('install', '-r', '-t', file, t=300).splitlines()[-1]; print(pkg, 'newest over older:', said); assert 'Success' in said, said
+    lost = before - allowed(pkg); print('allowed before:', len(before), sorted(x for x in before if ':' in x), 'lost by the update:', sorted(lost) or 'nothing'); assert not lost, lost
+
+def locked():
+    """Calls over the locked screen, with Android's real switch: taken away it is said once, closed it stays closed, allowed again it is gone. Android 14 and newer."""
+    if int(sh('getprop ro.build.version.sdk')) < 34: print('Android asks nothing here'); return
+    turn = lambda how: (sh('input keyevent 3'), time.sleep(1), sh(f'cmd appops set {A} USE_FULL_SCREEN_INTENT {how}'), time.sleep(1), front(A), time.sleep(3))
+    home(A); tap('Calls', exact=True); time.sleep(1); turn('allow'); assert not find('when locked'), words()
+    turn('ignore'); see('Calls no longer show when locked', 10); shot('lock-1-taken'); tap('Calls no longer show when locked'); time.sleep(3); shot('lock-2-switch'); print('the switch:', words()[:8]); back(); time.sleep(1)
+    tap('Not now', exact=True); time.sleep(1); assert not find('when locked'), words()
+    sh(f'am force-stop {A}'); home(A); tap('Calls', exact=True); time.sleep(2); assert not find('when locked'), 'closed, and it asks again after a new start'
+    turn('allow'); turn('ignore'); see('Calls no longer show when locked', 10); turn('allow'); assert not find('when locked'), words(); shot('lock-3-allowed')
 
 def update():
     both(); home(A); shot('up-0-before'); print('before:', words()[:20]); sh('input keyevent 3'); time.sleep(1); over(A, NEW)

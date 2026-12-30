@@ -70,7 +70,9 @@ fun CallsTab() {
     val list = if (missed) lost else all
     val going by a.graph.calls.live.collectAsStateWithLifecycle()
     val mine by a.graph.calls.now.collectAsStateWithLifecycle()
-    val (access, seen) = rememberAccess()
+    val reach = rememberAccess(); KeepLockScreen(reach)
+    val (access, seen) = reach
+    val s by a.engine.settings.collectAsStateWithLifecycle()
     val full = remember(seen) { access.fullScreen }
     // Calls in groups that go on without this phone: one line each, with the way in.
     val open = going.values.filter { l -> l.until > SystemClock.elapsedRealtime() && mine?.let { it.chat == l.chat && it.stage != app.relay.calls.Stage.OVER } != true }.sortedByDescending { it.at }
@@ -83,7 +85,12 @@ fun CallsTab() {
     Box(Modifier.fillMaxSize()) {
         HomeStage(Spot.CALLS, actions = { IconBtn(R.drawable.ic_record, "Recordings", tint = Ui.c.text) { nav.go(Page.Recordings()) }; if (all?.isNotEmpty() == true) Menu(listOf(MenuItem("Delete the call history", R.drawable.ic_delete, true) { clear = true }), tint = Ui.c.text) }) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = HEM_ROOM, bottom = 96.dp)) {
-                if (!full) item("screen") { Nudge(R.drawable.ic_call, "Calls cannot show when locked", "Android does not allow it at the moment. Allow it, so a call fills the screen while the phone is locked.") { access.askFullScreen() } }
+                // Only Android switches this on and off. It is said once; who closes it is left in peace until it was allowed and taken away once more.
+                if (!full && !s.lockClosed) item("screen") {
+                    val close: () -> Unit = { a.run { engine.save { it.copy(lockClosed = true) } } }
+                    if (s.lockShown) Nudge(R.drawable.ic_call, "Calls no longer show when locked", "It was allowed, and now this phone says it is switched off. Wagtongue cannot switch it itself. Tap to open the switch.", close) { access.askFullScreen() }
+                    else Nudge(R.drawable.ic_call, "Calls cannot show when locked", "Android does not allow it at the moment. Allow it, so a call fills the screen while the phone is locked.", close) { access.askFullScreen() }
+                }
                 items(open, { "live" + it.chat }) { l -> Going(l) { call(l.chat, false) } }
                 if (all?.isNotEmpty() == true) item("chips") { Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), Arrangement.spacedBy(8.dp)) { Chip("All", !missed) { missed = false }; Chip("Missed", missed) { missed = true } } }
                 when {
