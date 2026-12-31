@@ -41,7 +41,17 @@ def shapes():
     f = [l for l in sh("find /sdcard -name '*.mp4' -mmin -5", ok=False).splitlines() if l.strip()]; assert f, 'no video on the phone'; to = emu.OUT + 'shapes.mp4'; adb('pull', f[-1].strip(), to)
     p = subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'stream=codec_name,width,height,nb_frames,duration', '-of', 'compact', to], capture_output=True, text=True); print('   the video:', p.stdout.strip() or p.stderr[-300:], flush=True); assert 'h264' in p.stdout or 'hevc' in p.stdout, 'no picture in the video'
     subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', to, '-vf', 'fps=1,scale=240:-1,tile=6x1', '-frames:v', '1', emu.OUT + 'worlds-4-film.png'])
-def thread():
+def thread_():
     home(A); tap('Contact', exact=True); time.sleep(1); tap('Attach', exact=True); time.sleep(1.5); e2e.down('Countdown'); tap('Countdown', exact=True); see('A new countdown'); shot('worlds-5-new'); tap('Go on to the knots'); time.sleep(2.5); shot('worlds-5-knots')
     e2e.down('Empty. Touch to tie something in'); b = [n for n in emu.nodes() if 'Touch to tie something in' in (n[1] + n[2])][0][3]; sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); see('Tie it in'); write('Your words', 'The first knot'); hide(); shot('worlds-5-sheet'); tap('Tie it in', exact=True); time.sleep(2.5); shot('worlds-5-tied')
-    tap('Start it and send it'); time.sleep(4); shot('worlds-5-started'); home(B); tap('Local User', exact=True); time.sleep(5); shot('worlds-5-there'); print(words()[-14:]); tap('Until your birthday'); time.sleep(2.5); shot('worlds-5-theirs'); assert not find('The first knot'), 'the words can be read before their day'
+    tap('Start it and send it'); time.sleep(4)
+def thread():
+    thread_(); shot('worlds-5-begun'); home(B); tap('Local User', exact=True); time.sleep(5); shot('worlds-5-there'); print(words()[-14:]); tap('Until your birthday'); time.sleep(2.5); shot('worlds-5-theirs'); assert not find('The first knot'), 'the words can be read before their day'
+def site():
+    """The pictures of the website: -f size=824x1784/320, by day and at night. After e2e:connect."""
+    import album
+    world('Gravity')
+    for x in (240, 640, 860): swipe(x, 900 + x // 4, x + 150, 1230, 900); time.sleep(3)
+    album.tidy_bar(); time.sleep(5); shot('worlds-1-shown'); world('Atlas of history')
+    for _ in range(3): tap('The next moment'); time.sleep(2)
+    album.tidy_bar(); time.sleep(3); shot('worlds-3-shown'); thread_(); album.tidy_bar(); time.sleep(9); shot('worlds-5-started')

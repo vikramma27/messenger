@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.9.3, 31 December 2026
+## 2.0.0, 1 January 2027
 
 Stickers: 128 new ones with people and doodles who say everyday words in Tamil, Tanglish, Hindi and English, and 109 emoji that move. 768 more lie in 17 packs on our website and come when you load them. The search understands Tamil and Hindi words for all of them.
 

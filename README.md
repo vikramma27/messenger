@@ -11,7 +11,7 @@ A private messenger for Android, for the people you know: chats, calls, files, g
 <picture><source media="(prefers-color-scheme: dark)" srcset="site/shots/table-dark.webp"><img src="site/shots/table.webp" width="190" alt="The games"></picture>
 </p>
 
-No phone number, no e-mail, no password, no advert, no tracking, and no cost. Nobody hosts a server: the app talks to one small service on Cloudflare's free plan, which the Maintainer deploys once. When a free limit is reached the service stops until 00:00 UTC instead of charging anybody.
+No phone number needed, no e-mail, no password, no advert, no tracking, and no cost. Nobody hosts a server: the app talks to one small service on Cloudflare's free plan, which the Maintainer deploys once. When a free limit is reached the service stops until 00:00 UTC instead of charging anybody.
 
 ## What it does
 
@@ -24,7 +24,9 @@ No phone number, no e-mail, no password, no advert, no tracking, and no cost. No
 | **A listening room** | Two people hear the same sound files at the same moment, from one queue that both change, also beside a call |
 | **SOS** | A tile, a widget or a held volume key sends words and place to up to five people. It does not replace 112 |
 | **Between two people** | Good morning and good night by themselves once both want it, one touch for support, thank-you patches, "I answer later", a good time to call |
-| **Games** | Hushword, Beadfall, Homeward, Shades, Rosewood, Hemline, Twofold: with friends, in a call, or against the computer. A guess and a word chain without a clock |
+| **Games** | Hushword, Beadfall, Homeward, Shades, Rosewood, Hemline, Twofold: with friends, in a call, or against the computer. A word chain without a clock |
+| **Worlds** | A sky to throw planets into, a small garden that lives by itself, an atlas of history from 3000 BC to today, and sound as moving shapes |
+| **Countdowns** | A cord with a knot for each day; each opens only on its day |
 | **For oneself** | Notes, a vault with a PIN of its own, a step counter that sends nothing |
 | **Assistant** | Sums up, translates between English, Tamil and Tanglish, writes down voice. It runs on the phone, and is off until switched on |
 | **New versions** | The app finds, checks and installs its own new versions; each step can be switched off, and the chats stay |

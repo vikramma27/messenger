@@ -161,7 +161,7 @@ summary { min-height: 48px; display: inline-flex; align-items: center; cursor: p
 .film .overture { height: 240svh; }
 .film .none { height: 330svh; }
 .film .say { height: 430svh; }
-.film .reel { height: 1100svh; }
+.film .reel { height: 1500svh; }
 .film .parade { height: 668svh; }
 .film .finale { height: 190svh; }
 

@@ -36,6 +36,9 @@ PAGES = {
     "later": ["ui/Waiting.kt"],
     "morning": ["ui/MorningPage.kt"],
     "invite": ["ui/People.kt", "ui/Codes.kt"],
+    "countdown": ["worlds/Thread.kt", "worlds/ThreadForm.kt"],
+    "sky": ["worlds/Gravity.kt", "worlds/GravityStage.kt"],
+    "atlas": ["worlds/Atlas.kt", "worlds/AtlasWheel.kt"],
 }
 
 
