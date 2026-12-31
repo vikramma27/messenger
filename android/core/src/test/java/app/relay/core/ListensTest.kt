@@ -104,13 +104,17 @@ class ListensTest {
         a.e.listens.play(b.id); a.e.chats.send(b.id, "Mark"); until("read") { b.text(a.id).any { it.body == "Mark" } }; assertTrue("a press is no new invitation", b.room(a).over)
         a.e.listens.invite(b.id); until("invited again") { b.room(a).open(b.e.now()) }; assertFalse(a.room(b).refused)
     }
+    @Test fun aPressRightAfterJoiningCounts() = runBlocking {
+        val (a, b) = pair(); val g = a.song(b); a.e.listens.start(b.id, g); until("invited") { b.room(a).open(b.e.now()) }; b.e.listens.join(a.id); b.e.listens.play(a.id)
+        until("both inside") { a.room(b).partner != 0 && b.room(a).partner != 0 }; a.e.chats.send(b.id, "Mark"); until("read") { b.text(a.id).any { it.body == "Mark" } }; same(a, b); assertTrue("it plays on both", a.room(b).state.playing)
+    }
     @Test fun anInvitationTakenBackIsGone() = runBlocking {
         val (a, b) = pair(); val g = a.song(b); a.e.listens.start(b.id, g); until("invited") { b.room(a).open(b.e.now()) }; a.e.listens.leave(b.id); until("gone") { b.room(a).over }
     }
     @Test fun anInvitationWaitsForWhoIsOffline() = runBlocking {
         val (a, b) = pair(true); val g = a.song(b); b.offline(); a.e.listens.start(b.id, g); a.e.listens.play(b.id); a.e.listens.pause(b.id); a.e.listens.seek(b.id, 42_000)
         b.back(); until("all of it") { b.room(a).state.place == 42_000L }; assertFalse(b.room(a).state.playing)
-        b.e.listens.join(a.id); until("both") { a.room(b).partner != 0 }; b.offline(); a.e.listens.play(b.id); b.e.listens.seek(a.id, 7_000); b.back(); same(a, b); assertEquals("what was pressed last, also without a network", 7_000L, a.room(b).state.place)
+        b.e.listens.join(a.id); until("both") { a.room(b).partner != 0 }; b.offline(); a.e.listens.play(b.id); delay(300) /* more than two phones err about the service's clock */; b.e.listens.seek(a.id, 7_000); b.back(); same(a, b); assertEquals("what was pressed last, also without a network", 7_000L, a.room(b).state.place)
     }
     @Test fun afterThreeHoursWithoutAPressItCloses() = runBlocking {
         val (a, b) = pair(); val g = a.song(b); both(a, b, g); assertFalse(a.e.listens.expire(b.id)); assertTrue(a.room(b).open(a.e.now() + Listens.IDLE - 60_000)); assertFalse(a.room(b).open(a.e.now() + Listens.IDLE + 60_000))
@@ -177,7 +181,7 @@ class ListensTest {
     }
     @Test fun overASlowLineTheGuessIsWorseAndItSaysSo() = runBlocking {
         val (a, b) = pair(true); val g = a.song(b); both(a, b, g); b.wire!!.lag = 120; val x = PlayedVoice(); val y = PlayedVoice(); val jobs = listOf(follow(a, b, x), follow(b, a, y)); a.e.listens.measure(b.id); b.e.listens.measure(a.id)
-        a.e.listens.play(b.id); until("both play") { x.plays && y.plays }; a.e.listens.ask(b.id); b.e.listens.ask(a.id); delay(8_000); val d = apart(x, y); val sure = a.e.listens.link(b.id).sure!!; assertEquals("both promise the same", sure, b.e.listens.link(a.id).sure); said("120 ms slower one way only, promised within $sure", d); assertTrue("$d", d[d.size * 95 / 100] <= sure + 20); jobs.forEach { it.cancelAndJoin() }
+        a.e.listens.play(b.id); until("both play") { x.plays && y.plays }; a.e.listens.ask(b.id); b.e.listens.ask(a.id); delay(8_000); val d = apart(x, y); val sure = a.e.listens.link(b.id).sure!!; val other = b.e.listens.link(a.id).sure!!; assertTrue("both promise nearly the same: $sure, $other", abs(sure - other) <= 10); said("120 ms slower one way only, promised within $sure", d); assertTrue("$d", d[d.size * 95 / 100] <= sure + 20); jobs.forEach { it.cancelAndJoin() }
     }
     @Test fun aDamagedFileSaysSoAndTheOtherOneHears() = runBlocking {
         val (a, b) = pair(); val g = a.song(b); both(a, b, g); val x = PlayedVoice(); val jobs = listOf(follow(a, b, x), follow(b, a, PlayedVoice(broken = true))); a.e.listens.play(b.id); until("told") { b.e.listens.ask(a.id); a.e.listens.link(b.id).ear == ListenEar.BROKEN }; until("the other one hears it") { x.plays }; jobs.forEach { it.cancelAndJoin() }

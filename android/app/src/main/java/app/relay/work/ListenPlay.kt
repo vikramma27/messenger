@@ -272,6 +272,6 @@ class ListenPlay(private val graph: Graph) {
         /** Seconds between two looks at the other phone's clock. Each is one small message there and one back. */
         const val EVERY = 30
         private val WORDS = mapOf("came" to "$ is in the listening room.", "left" to "$ has left the listening room.", "no" to "$ does not want to listen now.", "closed" to "This listening room is closed already.",
-            "old" to "$ has an older version of the app, which knows no listening room. The music is in the chat as a file. After an update you can listen together.")
+            "old" to "The app of $ is too old for a listening room.")
     }
 }

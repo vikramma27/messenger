@@ -12,7 +12,6 @@ import app.relay.calls.Route
 import app.relay.calls.Seat
 import app.relay.calls.Stage
 import app.relay.core.FileKind
-import app.relay.core.FileState
 import app.relay.core.Kv
 import app.relay.core.ListenBook
 import app.relay.core.ListenEar
@@ -91,7 +90,7 @@ class ListenAppTest {
     private fun titles() = notes.activeNotifications.mapNotNull { it.notification.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() }
     private fun song(from: Phone, to: String, name: String = "Evening song.mp3", millis: Long = 200_000): String = rule.work {
         val f = from.e.media.prepare(FileKind.AUDIO, "audio/mpeg", name, 0, 0, millis) { it.write(ByteArray(9_000) { i -> (i % 77).toByte() }) }
-        from.e.chats.send(to, "", listOf(f)).also { g -> val other = if (from === b) app.phone else b; until("the file is there") { other.e.tx { files(g) }.singleOrNull()?.state == FileState.READY } }
+        from.e.chats.send(to, "", listOf(f)).also { g -> val other = if (from === b) app.phone else b; until("the message is there") { other.e.tx { files(g) }.size == 1 } } // music is not fetched by itself: the room does that
     }
     /** The other one has opened a room, and this phone is in it. */
     private fun together(): String { val g = song(b, app.phone.id); rule.work { b.e.listens.start(app.phone.id, g) }; go(Page.Listen(b.id)); rule.tap("Join"); rule.holds("both inside") { mine().partner != 0 && theirs().partner != 0 && room.now.value != null }; return g }
@@ -121,8 +120,8 @@ class ListenAppTest {
     }
 
     @Test fun musicIsChosenFromTheChatAndAStreamingServiceIsNot() {
-        song(b, app.phone.id, "First.mp3"); song(b, app.phone.id, "Second.mp3"); go(Page.Listen(b.id)); rule.see("Their terms do not allow it"); rule.tap("Choose music"); rule.see("From this chat"); rule.see("From this phone"); rule.shot("room-7-choose")
-        rule.tap("First"); rule.holds("open") { mine().inside }; rule.tap("Add music"); rule.see("From this chat"); rule.tap("Second"); rule.holds("two tracks, on both") { mine().tracks.size == 2 && theirs().tracks.size == 2 }
+        song(b, app.phone.id, "First.mp3"); song(b, app.phone.id, "Second.mp3"); go(Page.Listen(b.id)); rule.see("Their terms do not allow it"); rule.tap("Choose music"); rule.see("FROM THIS CHAT"); rule.see("From this phone"); rule.shot("room-7-choose")
+        rule.tap("First"); rule.holds("open") { mine().inside }; rule.tap("Add music"); rule.see("FROM THIS CHAT"); rule.tap("Second"); rule.holds("two tracks, on both") { mine().tracks.size == 2 && theirs().tracks.size == 2 }
         rule.work { b.e.listens.join(app.phone.id) }
         rule.tap("Next track"); rule.holds("the next one, on both") { theirs().state.track == mine().tracks[1].key }; rule.shot("room-8-two")
     }
