@@ -87,7 +87,8 @@ internal fun AtlasWheel(d: AtlasDesk, modifier: Modifier = Modifier, onHand: () 
                 // The threads wound on it lie one below the other.
                 val lie = 5f * dp; var y = lie; while (y < h) { drawLine(ink, Offset(0f, y), Offset(w, y), dp * 0.7f, alpha = 0.09f); y += lie }
                 val reach = round * asin((w / 2 / r).coerceAtMost(1f)); val from = d.place - reach; val to = d.place + reach
-                fun x(at: Float) = w / 2 + r * sin((at - d.place) / round); fun flat(at: Float) = cos((at - d.place) / round)
+                fun x(at: Float) = w / 2 + r * sin((at - d.place) / round)
+                fun flat(at: Float) = cos((at - d.place) / round)
                 var year = AtlasTime.year(from.coerceAtLeast(0f)).toInt(); year -= Math.floorMod(year, AtlasTime.step(year.toFloat())); val last = minOf(AtlasTime.year(to), AtlasTime.year(d.end))
                 while (year <= last) {
                     val at = AtlasTime.place(year.toFloat()); val f = flat(at)

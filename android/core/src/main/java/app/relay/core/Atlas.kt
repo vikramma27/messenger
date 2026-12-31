@@ -39,7 +39,8 @@ object AtlasTime {
     /** A whole year, never 0. */
     fun whole(year: Float): Int { val y = if (year < 0) -(-year + 0.5f).toInt() else (year + 0.5f).toInt(); return if (y == 0) 1 else y.coerceIn(FIRST, END) }
     /** How many years lie between two: from 1 BC to AD 1 is one. */
-    fun apart(a: Int, b: Int): Int { fun line(y: Int) = if (y < 0) y + 1 else y; return abs(line(a) - line(b)) }
+    fun apart(a: Int, b: Int): Int = abs(line(a) - line(b))
+    private fun line(year: Int) = if (year < 0) year + 1 else year
     fun words(year: Int) = if (year < 0) "${-year} BC" else if (year < 1000) "AD $year" else "$year"
     /** The marks on the rim: so many years between two of them, at this place. */
     fun step(year: Float) = if (year < -1000) 100 else if (year < 1000) 50 else if (year < 1500) 20 else if (year < 1800) 10 else 5
