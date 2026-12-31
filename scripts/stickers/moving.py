@@ -7,7 +7,7 @@ of each pack), noto/looks/*.webp (six small pictures of each pack), and site/sti
 holds the beginning of its fingerprint: a pack that is changed gets a new name, and an app of before still finds the one it knows. So never take an old one away.
 
 Animated Noto Emoji: (c) Google, CC BY 4.0, https://googlefonts.github.io/noto-emoji-animation. Changed: numbers rounded, names of layers and formulas taken out.
-Needs Pillow.
+The still pictures it is compared with are of googlefonts/noto-emoji; none of them goes anywhere. Needs Pillow.
 """
 import hashlib
 import io
@@ -187,6 +187,40 @@ def small(folder, code):
     return b
 
 
+def look(folder, code):
+    return load(f"{FROM}{code}/512.webp", os.path.join(folder, "look", code + ".webp"))
+
+
+def rests(folder, code):
+    """(how far into the movement, in thousandths; the picture there): the moment most like Google's still picture of the same emoji. Many begin with a face
+    that says nothing yet, or with an empty sky."""
+    from PIL import Image, ImageChops, ImageStat
+    name = "_".join(q for q in code.split("_") if q != "fe0f")
+    try:
+        want = Image.open(load("https://raw.githubusercontent.com/googlefonts/noto-emoji/v2.047/png/72/emoji_u" + name + ".png", os.path.join(folder, "still", name + ".png"))).convert("RGBA")
+    except OSError:
+        want = None
+    i = Image.open(look(folder, code))
+    flat = lambda p, on: Image.alpha_composite(Image.new("RGBA", (48, 48), on), p.resize((48, 48), Image.BILINEAR)).convert("RGB")
+    cut = lambda p: p.crop(p.getbbox()) if p.getbbox() else p  # the still ones have another margin
+    if want:
+        want = [flat(cut(want), on) for on in ("white", "black")]
+    all_, t = [], 0
+    for f in range(i.n_frames):
+        i.seek(f)
+        p = i.convert("RGBA").resize((96, 96), Image.LANCZOS)
+        if want:
+            far = sum(sum(ImageStat.Stat(ImageChops.difference(flat(cut(p), on), w)).rms) for on, w in zip(("white", "black"), want))
+        else:  # no such picture: where most of it is seen
+            far = 1 / (1 + sum(p.getchannel("A").histogram()[128:]))
+        all_.append((far, t, p))
+        t += i.info.get("duration", 33) or 33
+    best = min(all_, key=lambda v: v[0])
+    if all_[0][0] <= best[0] * 1.08:
+        best = all_[0]
+    return round(best[1] / t * 1000), best[2]
+
+
 def emoji(code):
     return "".join(chr(int(q, 16)) for q in code.split("_"))
 
@@ -197,7 +231,7 @@ def file(code):
 
 def main(folder):
     from PIL import Image
-    for d in ("lottie", "look"):
+    for d in ("lottie", "look", "still"):
         os.makedirs(os.path.join(folder, d), exist_ok=True)
     icons = json.load(open(load("https://googlefonts.github.io/noto-emoji-animation/data/api.json", os.path.join(folder, "api.json")), encoding="utf-8"))["icons"]
     group = {i["codepoint"]: i["categories"][0] for i in icons if i["codepoint"] not in LEFT_OUT}
@@ -207,6 +241,13 @@ def main(folder):
     shade = lambda c: next((s for s in SHADES if s in c.split("_")), None)
     plain = [c for c in group if not shade(c)]
     app = rows(HERE_ALREADY)
+    with ThreadPoolExecutor(8) as x:
+        list(x.map(lambda c: look(folder, c), plain))
+    rest = {c: rests(folder, c) for c in plain}
+    bare = {"_".join(q for q in c.split("_") if q != "fe0f"): c for c in plain}
+
+    def base_of(c):  # a hand in another shade rests like the yellow one
+        return bare.get("_".join(q for q in c.split("_") if q not in SHADES and q != "fe0f"))
     used = {c for c, *_ in app}
     assert len(used) == len(app) and used <= set(plain), used - set(plain)
     packs = []
@@ -247,7 +288,7 @@ def main(folder):
         if shade(c):
             means += f", {SHADES[shade(c)]} skin"
         o = json.load(open(os.path.join(folder, "lottie", c + ".json"), encoding="utf-8"))
-        return "\t".join(["F", pack, file(c), means, emoji(c), find, str(round((o["op"] - o["ip"]) / o["fr"] * 1000))])
+        return "\t".join(["F", pack, file(c), means, emoji(c), find, str(round((o["op"] - o["ip"]) / o["fr"] * 1000)), str(rest[base_of(c)][0] if base_of(c) else 0)])
 
     os.makedirs(os.path.join(ASSETS, "noto", "looks"), exist_ok=True)
     os.makedirs(SITE, exist_ok=True)
@@ -277,18 +318,13 @@ def main(folder):
         label = (label + [c for c in codes if c not in label])[:6]
         strip = Image.new("RGBA", (6 * 96, 96))
         for n, c in enumerate(label):
-            try:
-                i = Image.open(load(f"{FROM}{c}/512.webp", os.path.join(folder, "look", c + ".webp")))
-            except OSError:
-                raise SystemExit(f"no picture of {c}")
-            best = None
-            for at in range(0, i.n_frames, max(1, i.n_frames // 8)):  # the fullest of eight moments, the first where it is as good
-                i.seek(at)
+            if c in rest:
+                p = rest[c][1]
+            else:
+                i, at = Image.open(look(folder, c)), rest[base_of(c)][0] if base_of(c) else 0
+                i.seek(min(i.n_frames - 1, round(at / 1000 * i.n_frames)))
                 p = i.convert("RGBA").resize((96, 96), Image.LANCZOS)
-                full = sum(p.getchannel("A").histogram()[128:])
-                if best is None or full > best[0] * 1.15:
-                    best = (full, p)
-            strip.paste(best[1], (n * 96, 0))
+            strip.paste(p, (n * 96, 0))
         strip.save(os.path.join(ASSETS, "noto", "looks", id + ".webp"), quality=80, alpha_quality=85, method=6)
         heads.append("\t".join(["P", id, name, find, str(len(b)), sha, str(len(codes))]))
         print(f"{id}: {len(codes)} in {len(b)} bytes")

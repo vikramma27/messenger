@@ -49,7 +49,7 @@ class MovingTest {
         all.forEachIndexed { i, (f, open) ->
             val m = open(); val rest = m.bitmap(96); val px = rest.dots(); val full = px.count { it ushr 24 > 100 }
             if (full < 96 * 96 / 40) bad += "${f.id} is nearly empty at rest: $full"
-            if ((1..5).all { m.bitmap(96, it / 6f).dots().contentEquals(px) }) bad += "${f.id} stands still"
+            if ((1..6).all { m.bitmap(96, it / 7f).dots().contentEquals(px) }) bad += "${f.id} stands still"
             if (kotlin.math.abs(m.millis - f.millis) > 60) bad += "${f.id} takes ${m.millis} ms, the table says ${f.millis}"
             Canvas(sheet).drawBitmap(rest, i % 16 * 100f + 2, i / 16 * 100f + 2, null)
         }
@@ -70,7 +70,7 @@ class MovingTest {
         val f = FreeSets(c); val bad = ArrayList<String>()
         for (p in f.packs) {
             val b = File(site, p.file).readBytes(); assertEquals(p.name, p.size, b.size.toLong()); assertEquals(p.name, p.sum, hash(b)); assertTrue("${p.name} has its label", f.label(p).use { it.read() } >= 0)
-            ZipFile(File(site, p.file)).use { z -> assertEquals(p.all.map { it.file + ".json" }.toSet(), z.entries().asSequence().map { it.name }.toSet()); bad += painted(p.id, p.all.map { x -> x to { Moving.read(z.getInputStream(z.getEntry(x.file + ".json"))) } }) }
+            ZipFile(File(site, p.file)).use { z -> assertEquals(p.all.map { it.file + ".json" }.toSet(), z.entries().asSequence().map { it.name }.toSet()); bad += painted(p.id, p.all.map { x -> x to { Moving.read(z.getInputStream(z.getEntry(x.file + ".json")), x.rest) } }) }
         }
         assertEquals(emptyList<String>(), bad)
     }
@@ -92,7 +92,7 @@ class MovingTest {
 
     private val drawing by lazy { c.assets.open("stickers/noto/1f602.json").use { it.readBytes() } }
     private fun zip(vararg all: Pair<String, ByteArray>) = ByteArrayOutputStream().also { o -> ZipOutputStream(o).use { z -> all.forEach { (n, b) -> z.putNextEntry(ZipEntry(n)); z.write(b); z.closeEntry() } } }.toByteArray()
-    private fun table(b: ByteArray) = { set: String -> if (set == "noto") "P\ttea\tTea\ttea\t${b.size}\t${hash(b)}\t2\nF\ttea\t1f602\tlaughs\t\uD83D\uDE02\tlol\t2000\nF\ttea\t2615\tcup\t☕\ttea\t2000\n" else "" }
+    private fun table(b: ByteArray) = { set: String -> if (set == "noto") "P\ttea\tTea\ttea\t${b.size}\t${hash(b)}\t2\nF\ttea\t1f602\tlaughs\t\uD83D\uDE02\tlol\t2000\t0\nF\ttea\t2615\tcup\t☕\ttea\t2000\t0\n" else "" }
     /** A website that gives what [answer] says: null is "not there"; [slow] makes it stop after half. */
     private fun serving(answer: () -> ByteArray?, slow: Boolean = false, asked: () -> Unit = {}, go: (String) -> Unit) {
         val s = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply { executor = java.util.concurrent.Executors.newCachedThreadPool { r -> Thread(r).also { it.isDaemon = true } }; createContext("/stickers/") { x -> asked(); val b = answer(); runCatching { if (b == null) x.sendResponseHeaders(404, -1) else { x.sendResponseHeaders(200, b.size.toLong()); x.responseBody.use { o -> if (slow) { o.write(b, 0, b.size / 2); o.flush(); Thread.sleep(8_000) } else o.write(b) } } }; x.close() }; start() }

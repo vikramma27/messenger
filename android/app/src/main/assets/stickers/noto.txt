@@ -15,880 +15,880 @@ P	hands-c	Hands, medium light skin	hand	576210	5270237d714b295b058b5856614f75df8
 P	hands-d	Hands, medium skin	hand	556751	0fce4d40374cb41fab96a637e91209890ac1e0ffe5b333a7e6a184c1ce9909d4	54
 P	hands-e	Hands, medium dark skin	hand	536882	ec200bd503efed699bb45572f1584764f445a7ca719c7d81d99263d79f3d789a	52
 P	hands-f	Hands, dark skin	hand	516640	878c1e95da13dff981d0dcda0efe45bbdf26dccd1f2d56ee3903acbfcc5ac146	50
-F	noto	1f602	laughs tears	😂	laugh lol haha funny	1967
-F	noto	1f923	laughs on the floor	🤣	laugh rofl lol	1000
-F	noto	1f606	laughs with its eyes shut	😆	laugh haha happy	3083
-F	noto	1f604	laughs happily	😄	happy smile laugh	2333
-F	noto	1f605	laughs and sweats	😅	laugh relief phew nervous	2000
-F	noto	1f60a	smiles and blushes	😊	happy smile shy thanks	2650
-F	noto	1f642-200d-2195-fe0f	nods	🙂‍↕️	yes ok agree	2000
-F	noto	1f642-200d-2194-fe0f	shakes its head	🙂‍↔️	no not never	1167
-F	noto	1f60d	heart eyes	😍	love super beautiful	1717
-F	noto	1f970	hearts all around	🥰	love happy cute	1633
-F	noto	1f618	blows a kiss	😘	kiss love umma	1750
-F	noto	1f61a	kisses	😚	kiss love	1467
-F	noto	1f929	star eyes	🤩	wow super awesome	2000
-F	noto	1f973	celebrates	🥳	party birthday celebrate	1800
-F	noto	1f60e	sunglasses	😎	cool style mass gethu	2417
-F	noto	1f60b	tasty	😋	food tasty yummy	1417
-F	noto	1f924	mouth waters	🤤	hungry food tasty	2167
-F	noto	1f61c	winks with its tongue out	😜	joke crazy tease	1583
-F	noto	1f92a	zany	🤪	crazy joke	1833
-F	noto	1f609	winks	😉	joke wink	2500
-F	noto	1f60f	smirks	😏	sly smirk	2000
-F	noto	1f914	thinks	🤔	think hmm doubt	2000
-F	noto	1f928	raises an eyebrow	🤨	doubt really what	1433
-F	noto	1f9d0	looks closely	🧐	doubt check look	3400
-F	noto	1f644	rolls its eyes	🙄	whatever bored	3267
-F	noto	1f612	not amused	😒	bored angry seriously	3200
-F	noto	1f610	says nothing	😐	silent bored	3333
-F	noto	1f62c	grimaces	😬	nervous oops	2950
-F	noto	1f910	zips its mouth	🤐	silent secret quiet	3700
-F	noto	1f92b	says hush	🤫	silent quiet secret	2000
-F	noto	1f92d	giggles behind its hand	🤭	laugh giggle shy	1800
-F	noto	1fae3	peeks	🫣	shy fear look	3850
-F	noto	1fae1	salutes	🫡	yes sir ok respect	2000
-F	noto	1f917	hugs	🤗	hug love comfort	2000
-F	noto	1f979	holds back its tears	🥹	cry touched happy proud	3867
-F	noto	1f972	smiles with a tear	🥲	sad cry smile	3000
-F	noto	1f622	a tear	😢	sad cry	1833
-F	noto	1f62d	cries loudly	😭	cry sad	2000
-F	noto	1f97a	pleads	🥺	please sorry	3433
-F	noto	1f614	thoughtful and sad	😔	sad sorry	2633
-F	noto	1f494	breaking heart	💔	sad heart breakup	3300
-F	noto	1f621	furious	😡	angry	3000
-F	noto	1f624	snorts with anger	😤	angry proud	1500
-F	noto	1f92c	swears	🤬	angry	3000
-F	noto	1f92f	mind blown	🤯	wow shock	2900
-F	noto	1f631	screams	😱	fear shock	1700
-F	noto	1f633	flushed	😳	shock shy	2000
-F	noto	1f62e	mouth open	😮	wow shock surprise	2533
-F	noto	1f630	anxious and sweating	😰	fear worried exam	2800
-F	noto	1f629	cannot any more	😩	tired	1717
-F	noto	1f971	yawns	🥱	sleep tired bored	2350
-F	noto	1f634	asleep	😴	sleep night tired	2000
-F	noto	1f975	too hot	🥵	hot heat summer	1400
-F	noto	1f976	freezes	🥶	cold winter	2033
-F	noto	1f912	has a fever	🤒	sick fever medicine	2700
-F	noto	1f927	sneezes	🤧	sick cold sneeze	2600
-F	noto	1f635-200d-1f4ab	dizzy	😵‍💫	dizzy confused tired	2000
-F	noto	1fae0	melts	🫠	hot tired shy	3817
-F	noto	1f607	halo	😇	good innocent	3417
-F	noto	1f921	clown	🤡	joke clown	2300
-F	noto	1f480	skull	💀	dead laugh	5000
-F	noto	1f47b	ghost	👻	ghost fear	2400
-F	noto	1f4a9	pile of poo	💩	poo joke	2400
-F	noto	1f648	monkey that covers its eyes	🙈	shy monkey	2383
-F	noto	1f44d	thumb up	👍	ok yes good	1200
-F	noto	1f44e	thumb down	👎	no bad	1200
-F	noto	1f44f	claps	👏	clap bravo congratulations super	733
-F	noto	1f64f	folded hands	🙏	thanks hello please pray namaste vanakkam	2000
-F	noto	1f64c	raised hands	🙌	happy hurray congratulations	1833
-F	noto	1f91d	handshake	🤝	deal agree friend	1200
-F	noto	1f4aa	strong arm	💪	strong power	1567
-F	noto	1f44b	waves	👋	hello bye	1533
-F	noto	1f44c	perfect	👌	ok super good	1167
-F	noto	1f91e	crossed fingers	🤞	luck exam	1867
-F	noto	270c-fe0f	two fingers	✌️	peace win	1883
-F	noto	1faf6	hands that make a heart	🫶	love thanks	1833
-F	noto	2764-fe0f	beating heart	❤️	love heart	1833
-F	noto	1f495	two hearts	💕	love heart	1233
-F	noto	1f49b	yellow heart	💛	love heart friend	1833
-F	noto	1f499	blue heart	💙	love heart	1833
-F	noto	1f5a4	black heart	🖤	love heart	1833
-F	noto	1f525	fire	🔥	fire super	1083
-F	noto	2728	sparkles	✨	nice shine	2033
-F	noto	1f4af	hundred	💯	super hundred right	2250
-F	noto	1f389	party popper	🎉	party congratulations celebrate	1533
-F	noto	1f38a	confetti ball	🎊	party congratulations celebrate	2400
-F	noto	1f382	birthday cake	🎂	birthday cake sweet	2633
-F	noto	1f381	present	🎁	gift birthday	2400
-F	noto	1f388	balloon	🎈	birthday party	1600
-F	noto	1f386	fireworks	🎆	diwali party newyear	2067
-F	noto	1fa94	clay lamp	🪔	diwali lamp light pray	2700
-F	noto	1f3cf	bat and ball	🏏	cricket play match	1400
-F	noto	1f3c6	cup	🏆	win congratulations	2267
-F	noto	2615	hot cup	☕	tea coffee drink	2017
-F	noto	1f375	cup of green tea	🍵	tea drink	1500
-F	noto	1f37f	popcorn	🍿	film popcorn	2867
-F	noto	1f35c	steaming bowl	🍜	food noodles hungry	1800
-F	noto	1f366	ice cream	🍦	icecream sweet	3933
-F	noto	1f96d	mango	🥭	mango fruit	1800
-F	noto	1f339	rose	🌹	flower love	2400
-F	noto	1f31e	sun with a face	🌞	morning sun	1867
-F	noto	1f31b	moon with a face	🌛	night moon	4100
-F	noto	1f327-fe0f	rain cloud	🌧️	rain weather	3267
-F	noto	1f680	rocket	🚀	fast start	667
-F	noto	23f0	alarm clock	⏰	time late wake	567
-F	noto	1f440	eyes	👀	look see	2000
-F	noto	2705	tick	✅	done yes right	1667
-F	noto	274c	cross	❌	no wrong	1967
-F	noto	2753	question mark	❓	what question doubt	3333
-F	faces	1f600	smile	😀	smile	2333
-F	faces	1f603	smile with big eyes	😃	smile with big eyes	2667
-F	faces	1f601	grinning	😁	grinning	2717
-F	faces	1f617	kissing	😗	kissing	2867
-F	faces	1f619	kissing smiling eyes	😙	kissing smiling eyes	3000
-F	faces	1f643	upside down face	🙃	upside down face	1750
-F	faces	1f642	slightly happy	🙂	slightly happy	3333
-F	faces	263a-fe0f	warm smile	☺️	warm smile	2200
-F	faces	1f60c	relieved	😌	relieved	2900
-F	faces	1f61b	stuck out tongue	😛	stuck out tongue	2000
-F	faces	1f61d	squinting tongue	😝	squinting tongue	1667
-F	faces	1faea	distorted face	🫪	distorted face	2800
-F	faces	1f611	expressionless	😑	expressionless	2500
-F	faces	1f636	mouth none	😶	mouth none	3333
-F	faces	1f636-200d-1f32b-fe0f	face in clouds	😶‍🌫️	face in clouds lost	2867
-F	faces	1fae5	dotted line face	🫥	dotted line face invisible	3600
-F	faces	1fae2	hand over mouth	🫢	hand over mouth	1083
-F	faces	1f62e-200d-1f4a8	exhale	😮‍💨	exhale	1567
-F	faces	1f620	angry	😠	angry	2000
-F	faces	1f61e	sad	😞	sad	3000
-F	faces	1f613	sweat	😓	sweat downcast	2250
-F	faces	1f61f	worried	😟	worried	2567
-F	faces	1f625	concerned	😥	concerned	4250
-F	faces	2639-fe0f	big frown	☹️	big frown	2000
-F	faces	1f641	frown	🙁	frown	2600
-F	faces	1fae4	diagonal mouth	🫤	diagonal mouth	2267
-F	faces	1f615	slightly frowning	😕	slightly frowning	3317
-F	faces	1f628	scared	😨	scared	2533
-F	faces	1f627	anguished	😧	anguished	2367
-F	faces	1f626	gasp	😦	gasp	3167
-F	faces	1f62f	surprised	😯	surprised hushed	1467
-F	faces	1f632	astonished	😲	astonished	2567
-F	faces	1f616	scrunched mouth	😖	scrunched mouth confounded zigzag	2033
-F	faces	1f623	scrunched eyes	😣	scrunched eyes persevering	3250
-F	faces	1f62b	distraught	😫	distraught	1700
-F	faces	1f635	x eyes	😵	x eyes	2833
-F	faces	1fae8	shaking face	🫨	shaking face	2167
-F	faces	1f974	woozy	🥴	woozy	1800
-F	faces	1f922	sick	🤢	sick nauseated	2567
-F	faces	1f92e	vomit	🤮	vomit	4000
-F	faces	1fae9	tired	🫩	tired bags under eyes	2333
-F	faces	1f62a	sleepy	😪	sleepy	2000
-F	faces	1f915	bandage face	🤕	bandage face	3333
-F	faces	1f637	mask	😷	mask	3233
-F	faces	1f925	liar	🤥	liar	2300
-F	faces	1f920	cowboy	🤠	cowboy	1617
-F	faces	1f911	money face	🤑	money face	2383
-F	faces	1f913	nerd face	🤓	nerd face	3000
-F	faces	1f978	disguise	🥸	disguise	3700
-F	faces	1faef	fight	🫯	fight	1033
-F	faces	1fae6	biting lip	🫦	biting lip	1600
-F	creatures	1f479	ogre	👹	ogre	2467
-F	creatures	1f47d	alien	👽	alien	3033
-F	creatures	1f47e	alien monster	👾	alien monster	1067
-F	creatures	1f47f	imp frown	👿	imp frown	3500
-F	creatures	1f608	imp smile	😈	imp smile	3500
-F	creatures	1f916	robot	🤖	robot	2733
-F	creatures	2603-fe0f	snowman with snow	☃️	snowman with snow	2900
-F	creatures	26c4	snowman	⛄	snowman	2900
-F	creatures	1f31a	moon face new	🌚	moon face new	3200
-F	creatures	1f31d	moon face full	🌝	moon face full	3200
-F	creatures	1f31c	moon face last quarter	🌜	moon face last quarter	4233
-F	creatures	1f638	smile cat	😸	smile cat	3500
-F	creatures	1f639	joy cat	😹	joy cat	2933
-F	creatures	1f63a	smiley cat	😺	smiley cat	2450
-F	creatures	1f63b	heart eyes cat	😻	heart eyes cat	2800
-F	creatures	1f63c	smirk cat	😼	smirk cat	2967
-F	creatures	1f63d	kissing cat	😽	kissing cat	2400
-F	creatures	1f63e	pouting cat	😾	pouting cat	2233
-F	creatures	1f63f	crying cat face	😿	crying cat face	1700
-F	creatures	1f640	scream cat	🙀	scream cat	2400
-F	creatures	1f649	hear no evil monkey	🙉	hear no evil monkey	2300
-F	creatures	1f64a	speak no evil monkey	🙊	speak no evil monkey	2500
-F	creatures	1fac8	hairy creature	🫈	hairy creature	3000
-F	creatures	2b50	star	⭐	star	2433
-F	creatures	1f31f	glowing star	🌟	glowing star	1783
-F	hearts	1f48b	kiss	💋	kiss	2000
-F	hearts	1f48c	love letter	💌	love letter	3067
-F	hearts	1f493	beating heart	💓	beating heart	800
-F	hearts	1f496	sparkling heart	💖	sparkling heart	1000
-F	hearts	1f497	heart grow	💗	heart grow	1833
-F	hearts	1f498	cupid	💘	cupid	2467
-F	hearts	1f49a	green heart	💚	green heart	1833
-F	hearts	1f49c	purple heart	💜	purple heart	1833
-F	hearts	1f49d	gift heart	💝	gift heart	4767
-F	hearts	1f49e	revolving hearts	💞	revolving hearts	1000
-F	hearts	1f49f	heart box	💟	heart box	1667
-F	hearts	1f90d	white heart	🤍	white heart	1833
-F	hearts	1f90e	brown heart	🤎	brown heart	1833
-F	hearts	1f9e1	orange heart	🧡	orange heart	1833
-F	hearts	1fa75	light blue heart	🩵	light blue heart	1833
-F	hearts	1fa76	grey heart	🩶	grey heart	1833
-F	hearts	1fa77	pink heart	🩷	pink heart	1833
-F	hearts	2665-fe0f	heart	♥️	heart	2167
-F	hearts	2763-fe0f	heart exclamation point	❣️	heart exclamation point	2150
-F	hearts	2764-fe0f-200d-1f525	fire heart	❤️‍🔥	fire heart	1000
-F	hearts	2764-fe0f-200d-1fa79	bandaged heart	❤️‍🩹	bandaged heart	3167
-F	hearts	1fac0	anatomical heart	🫀	anatomical heart	1300
-F	hearts	1fac2	hugging	🫂	hugging	1983
-F	hands	26a1	electricity	⚡	electricity zap lightning	1383
-F	hands	1f4a5	collision	💥	collision	1267
-F	hands	1f573-fe0f	hole	🕳️	hole	3233
-F	hands	1f5e3-fe0f	speaking head	🗣️	speaking head	1533
-F	hands	1f463	footprints	👣	footprints	1067
-F	hands	1fac6	fingerprint	🫆	fingerprint	2467
-F	hands	1f9e0	brain	🧠	brain	1700
-F	hands	1fa78	blood	🩸	blood	2133
-F	hands	1f9a0	microbe	🦠	microbe virus	1200
-F	hands	1f9b4	bone	🦴	bone	2200
-F	hands	1f441-fe0f	eye	👁️	eye	3967
-F	hands	1f443	nose	👃	nose	1267
-F	hands	1f442	ear	👂	ear	2267
-F	hands	1f9bb	hearing aid	🦻	hearing aid	2783
-F	hands	1f9b6	foot	🦶	foot	1467
-F	hands	1f9b5	leg	🦵	leg	1400
-F	hands	1f9bf	leg mechanical	🦿	leg mechanical	1433
-F	hands	1f9be	arm mechanical	🦾	arm mechanical	2033
-F	hands	1f450	open hands	👐	open hands	1783
-F	hands	1f932	palms up	🤲	palms up	1233
-F	hands	1f91c	fist rightwards	🤜	fist rightwards	1400
-F	hands	1f91b	fist leftwards	🤛	fist leftwards	1400
-F	hands	270a	raised fist	✊	raised fist	1933
-F	hands	1f44a	fist	👊	fist bump	1100
-F	hands	1faf3	palm down	🫳	palm down drop	2100
-F	hands	1faf4	palm up	🫴	palm up throw	1867
-F	hands	1faf1	rightwards hand	🫱	rightwards hand	1500
-F	hands	1faf2	leftwards hand	🫲	leftwards hand	1500
-F	hands	1faf8	push rightwards	🫸	push rightwards	1633
-F	hands	1faf7	push leftwards	🫷	push leftwards	1633
-F	hands	1f91a	back hand	🤚	back hand	2333
-F	hands	1f590-fe0f	palm	🖐️	palm	1733
-F	hands	270b	raised hand	✋	raised hand	1200
-F	hands	1f596	vulcan	🖖	vulcan prosper spock	1800
-F	hands	1f91f	love you gesture	🤟	love you gesture	3267
-F	hands	1f918	metal	🤘	metal horns	1500
-F	hands	1faf0	hand with index finger and thumb crossed	🫰	hand with index finger and thumb crossed snap heart	1333
-F	hands	1f919	call me hand	🤙	call me hand	2567
-F	hands	1f90c	pinched fingers	🤌	pinched fingers	2133
-F	hands	1f90f	pinch	🤏	pinch	1933
-F	hands	1faf5	pointing	🫵	pointing	1200
-F	hands	1f449	point right	👉	point right	1767
-F	hands	1f448	point left	👈	point left	1767
-F	hands	261d-fe0f	index finger	☝️	index finger	2200
-F	hands	1f446	point up	👆	point up	1767
-F	hands	1f447	point down	👇	point down	1767
-F	hands	270d-fe0f	writing hand	✍️	writing hand	2100
-F	hands	1f933	selfie	🤳	selfie	2017
-F	hands	1f485	nail care	💅	nail care	3000
-F	animals	1f981	lion face	🦁	lion face	2333
-F	animals	1f43a	wolf	🐺	wolf	3167
-F	animals	1f43b	bear face	🐻	bear face	1833
-F	animals	1f43c	panda	🐼	panda	2667
-F	animals	1f98a	fox face	🦊	fox face	2100
-F	animals	1f42e	cow face	🐮	cow face	1767
-F	animals	1f984	unicorn	🦄	unicorn	3800
-F	animals	1f98e	lizard	🦎	lizard	1700
-F	animals	1f409	dragon	🐉	dragon	2000
-F	animals	1f996	t rex	🦖	t rex	1550
-F	animals	1f995	dinosaur	🦕	dinosaur	3367
-F	animals	1f422	turtle	🐢	turtle	3400
-F	animals	1f40a	crocodile	🐊	crocodile	2933
-F	animals	1f40d	snake	🐍	snake	3267
-F	animals	1f438	frog	🐸	frog	4067
-F	animals	1f407	rabbit	🐇	rabbit	1333
-F	animals	1f400	rat	🐀	rat	2633
-F	animals	1f429	poodle	🐩	poodle	2800
-F	animals	1f415	dog	🐕	dog	2433
-F	animals	1f9ae	guide dog	🦮	guide dog	2167
-F	animals	1f415-200d-1f9ba	service dog	🐕‍🦺	service dog	3000
-F	animals	1f416	pig	🐖	pig	3567
-F	animals	1f40e	racehorse	🐎	racehorse	517
-F	animals	1facf	donkey	🫏	donkey	2000
-F	animals	1f402	ox	🐂	ox	3300
-F	animals	1f410	goat	🐐	goat	2067
-F	animals	1f9a5	sloth	🦥	sloth	4533
-F	animals	1f998	kangaroo	🦘	kangaroo	1600
-F	animals	1f405	tiger	🐅	tiger	5100
-F	animals	1f412	monkey	🐒	monkey	1767
-F	animals	1f98d	gorilla	🦍	gorilla	2733
-F	animals	1f9a7	orangutan	🦧	orangutan	3833
-F	animals	1f43f-fe0f	chipmunk	🐿️	chipmunk	3067
-F	animals	1f99d	raccoon	🦝	raccoon	3217
-F	animals	1f994	hedgehog	🦔	hedgehog	2200
-F	animals	1f9a6	otter	🦦	otter	3000
-F	animals	1f43e	paw prints	🐾	paw prints	1100
-F	birds	1f987	bat	🦇	bat	1000
-F	birds	1f426	bird	🐦	bird	3367
-F	birds	1f426-200d-2b1b	black bird	🐦‍⬛	black bird	3367
-F	birds	1f413	rooster	🐓	rooster	2850
-F	birds	1f423	hatching chick	🐣	hatching chick	3467
-F	birds	1f424	baby chick	🐤	baby chick	2200
-F	birds	1f425	hatched chick	🐥	hatched chick	2967
-F	birds	1f985	eagle	🦅	eagle	1333
-F	birds	1f989	owl	🦉	owl	2833
-F	birds	1f54a-fe0f	peace	🕊️	peace dove	3167
-F	birds	1fabf	goose	🪿	goose	2400
-F	birds	1f9a9	flamingo	🦩	flamingo	3700
-F	birds	1f99a	peacock	🦚	peacock	1333
-F	birds	1f426-200d-1f525	phoenix	🐦‍🔥	phoenix	3933
-F	birds	1f427	penguin	🐧	penguin	5000
-F	birds	1f9ad	seal	🦭	seal	2567
-F	birds	1f988	shark	🦈	shark	3200
-F	birds	1facd	orca	🫍	orca	1633
-F	birds	1f42c	dolphin	🐬	dolphin	1833
-F	birds	1f433	whale	🐳	whale	2633
-F	birds	1f41f	fish	🐟	fish	2400
-F	birds	1f421	blowfish	🐡	blowfish	2800
-F	birds	1f99e	lobster	🦞	lobster	1833
-F	birds	1f980	crab	🦀	crab	2300
-F	birds	1f419	octopus	🐙	octopus	1600
-F	birds	1fabc	jellyfish	🪼	jellyfish	2533
-F	birds	1fae7	bubbles	🫧	bubbles	2333
-F	birds	1f982	scorpion	🦂	scorpion	1800
-F	birds	1f577-fe0f	spider	🕷️	spider	2400
-F	birds	1f40c	snail	🐌	snail	2700
-F	birds	1f41c	ant	🐜	ant	4033
-F	birds	1f997	cricket	🦗	cricket	2367
-F	birds	1f99f	mosquito	🦟	mosquito	1800
-F	birds	1fab3	cockroach	🪳	cockroach	2200
-F	birds	1fab0	fly	🪰	fly	2400
-F	birds	1f41d	bee	🐝	bee	5500
-F	birds	1f41e	lady bug	🐞	lady bug	5900
-F	birds	1f98b	butterfly	🦋	butterfly	2800
-F	birds	1f41b	bug	🐛	bug	3933
-F	birds	1fab1	worm	🪱	worm	4267
-F	sky	1f490	bouquet	💐	bouquet flowers	2233
-F	sky	1f940	wilted flower	🥀	wilted flower	2400
-F	sky	1f337	tulip	🌷	tulip	3733
-F	sky	1fab7	lotus	🪷	lotus	3100
-F	sky	1f338	cherry blossom	🌸	cherry blossom	3567
-F	sky	1fabb	hyacinth	🪻	hyacinth	3733
-F	sky	1f33c	blossom	🌼	blossom	4000
-F	sky	1f342	fallen leaf	🍂	fallen leaf	3533
-F	sky	1f341	maple leaf	🍁	maple leaf	2033
-F	sky	1f344	mushroom	🍄	mushroom	3133
-F	sky	1f33f	herb	🌿	herb	2600
-F	sky	1f331	plant	🌱	plant seed	5750
-F	sky	1f343	leaves	🍃	leaves	2600
-F	sky	1f340	luck	🍀	luck four leaf clover	1800
-F	sky	1f335	cactus	🌵	cactus	3033
-F	sky	1fabe	leafless tree	🪾	leafless tree	3367
-F	sky	1f332	evergreen tree	🌲	evergreen tree	2300
-F	sky	1faa8	rock	🪨	rock	3333
-F	sky	1f6d8	debris	🛘	debris landslide	1400
-F	sky	1f30b	volcano	🌋	volcano	1200
-F	sky	1f3de-fe0f	national park	🏞️	national park	4033
-F	sky	1f305	sunrise	🌅	sunrise	5000
-F	sky	1f304	sunrise over mountains	🌄	sunrise over mountains	1017
-F	sky	1f30a	ocean	🌊	ocean	1233
-F	sky	1f32c-fe0f	wind face	🌬️	wind face	1600
-F	sky	2744-fe0f	snowflake	❄️	snowflake winter cold	4500
-F	sky	1f300	cyclone	🌀	cyclone	2483
-F	sky	1f32a-fe0f	tornado	🌪️	tornado	2000
-F	sky	1f308	rainbow	🌈	rainbow	2000
-F	sky	1f4a7	droplet	💧	droplet	1200
-F	sky	2601-fe0f	cloud	☁️	cloud	2000
-F	sky	1f329-fe0f	cloud with lightning	🌩️	cloud with lightning	1400
-F	sky	26c5	partly sunny	⛅	partly sunny	1500
-F	sky	1fa90	ringed planet	🪐	ringed planet	1500
-F	sky	1f30d	globe showing europe africa	🌍	globe showing europe africa	2700
-F	sky	1f30e	globe showing americas	🌎	globe showing americas	2700
-F	sky	1f30f	globe showing asia australia	🌏	globe showing asia australia	2700
-F	sky	1f30c	milky way	🌌	milky way	4000
-F	sky	2604-fe0f	comet	☄️	comet	1650
-F	food	1f353	strawberry	🍓	strawberry	1667
-F	food	1f352	cherries	🍒	cherries	1800
-F	food	1f34e	red apple	🍎	red apple	1000
-F	food	1f345	tomato	🍅	tomato	2767
-F	food	1f349	watermelon	🍉	watermelon	2000
-F	food	1f34a	tangerine	🍊	tangerine orange mandarin	1600
-F	food	1f955	carrot	🥕	carrot	1167
-F	food	1f34d	pineapple	🍍	pineapple	1833
-F	food	1f33d	ear of corn	🌽	ear of corn	1900
-F	food	1f34b	lemon	🍋	lemon	1800
-F	food	1f348	melon	🍈	melon	1800
-F	food	1f350	pear	🍐	pear	2033
-F	food	1fadb	pea pod	🫛	pea pod	1267
-F	food	1f96c	leafy green	🥬	leafy green	2000
-F	food	1fad1	bell pepper	🫑	bell pepper	1800
-F	food	1f95d	kiwi fruit	🥝	kiwi fruit	1100
-F	food	1f951	avocado	🥑	avocado	1033
-F	food	1f966	broccoli	🥦	broccoli	1867
-F	food	1f952	cucumber	🥒	cucumber	1733
-F	food	1fad0	blueberries	🫐	blueberries	1667
-F	food	1f347	grapes	🍇	grapes	1733
-F	food	1fadc	root vegetable	🫜	root vegetable beet turnip	667
-F	food	1f954	potato	🥔	potato	1733
-F	food	1f9c5	onion	🧅	onion	2000
-F	food	1fada	ginger	🫚	ginger	1733
-F	food	1f9c4	garlic	🧄	garlic	1000
-F	food	1fad8	beans	🫘	beans	2000
-F	food	1f35e	bread	🍞	bread	1900
-F	food	1f95e	pancakes	🥞	pancakes	4367
-F	food	1f373	cooking	🍳	cooking	2200
-F	food	1f9c0	cheese wedge	🧀	cheese wedge	2600
-F	food	1f953	bacon	🥓	bacon	3367
-F	food	1f357	poultry leg	🍗	poultry leg	2500
-F	food	1f354	hamburger	🍔	hamburger	2633
-F	food	1f32d	hot dog	🌭	hot dog	3267
-F	food	1f968	pretzel	🥨	pretzel	2833
-F	food	1f355	pizza	🍕	pizza	2500
-F	food	1f32e	taco	🌮	taco	3000
-F	food	1f32f	burrito	🌯	burrito	1733
-F	food	1f35d	spaghetti	🍝	spaghetti	2050
-F	food	1f957	green salad	🥗	green salad	3400
-F	food	1f362	oden	🍢	oden	2700
-F	food	1f361	dango	🍡	dango	2733
-F	food	1f368	ice cream	🍨	ice cream	3233
-F	food	1f967	pie	🥧	pie	2100
-F	food	1f369	doughnut	🍩	doughnut	3533
-F	food	1f36a	cookie	🍪	cookie	1967
-F	food	1f9c2	salt	🧂	salt	3133
-F	food	1f9cb	bubble tea	🧋	bubble tea milk	3200
-F	food	1f9c3	beverage box	🧃	beverage box	2533
-F	food	1f37c	baby bottle	🍼	baby bottle	2900
-F	food	1fad6	teapot	🫖	teapot	3000
-F	food	1f9c9	mate	🧉	mate	3467
-F	food	1f37b	clinking beer mugs	🍻	clinking beer mugs	1767
-F	food	1f942	clinking glasses	🥂	clinking glasses	2333
-F	food	1f37e	bottle with popping cork	🍾	bottle with popping cork	2500
-F	food	1f377	wine glass	🍷	wine glass	1800
-F	food	1fad7	pour	🫗	pour	3083
-F	food	1f379	tropical drink	🍹	tropical drink	3600
-F	food	1f962	chopsticks	🥢	chopsticks	2133
-F	food	1f37d-fe0f	fork and knife with plate	🍽️	fork and knife with plate	2000
-F	play	1fa85	piñata	🪅	piñata	2967
-F	play	1faa9	mirror ball	🪩	mirror ball disco	1800
-F	play	1f947	gold medal	🥇	gold medal 1st place	2000
-F	play	1f948	silver medal	🥈	silver medal 2nd place	2000
-F	play	1f949	bronze medal	🥉	bronze medal 3rd place	2000
-F	play	26bd	soccer ball	⚽	soccer ball	2000
-F	play	26be	baseball	⚾	baseball	2333
-F	play	1f94e	softball	🥎	softball	2333
-F	play	1f3c0	basketball	🏀	basketball	3400
-F	play	1f3c9	rugby football	🏉	rugby football	1733
-F	play	1f3be	tennis	🎾	tennis	1400
-F	play	1f3f8	badminton	🏸	badminton	1400
-F	play	1f94d	lacrosse	🥍	lacrosse	2600
-F	play	1f3d1	field hockey	🏑	field hockey	2133
-F	play	1f3d2	ice hockey	🏒	ice hockey	1600
-F	play	1f3bf	skis	🎿	skis	1600
-F	play	26f8-fe0f	ice skate	⛸️	ice skate	3367
-F	play	1f6fc	roller skates	🛼	roller skates	2367
-F	play	1fa70	ballet shoes	🩰	ballet shoes	2067
-F	play	1f6f9	skateboard	🛹	skateboard	1500
-F	play	26f3	flag in hole	⛳	flag in hole	2100
-F	play	1f3af	direct hit	🎯	direct hit target	2333
-F	play	1f94f	flying disc	🥏	flying disc	800
-F	play	1fa83	boomerang	🪃	boomerang	1467
-F	play	1fa81	kite	🪁	kite	1600
-F	play	1f3a3	fishing pole	🎣	fishing pole	2000
-F	play	1f94b	martial arts uniform	🥋	martial arts uniform	2433
-F	play	1f3b1	8 ball	🎱	8 ball	867
-F	play	1f3d3	ping pong	🏓	ping pong	1567
-F	play	1f3b3	bowling	🎳	bowling	1550
-F	play	265f-fe0f	chess pawn	♟️	chess pawn	3333
-F	play	1f3b2	die	🎲	die	2033
-F	play	1f3b0	slot machine	🎰	slot machine	2000
-F	play	1fa84	wand	🪄	wand	1700
-F	play	1f4f7	camera	📷	camera	3433
-F	play	1f4f8	camera flash	📸	camera flash	1200
-F	play	1fadf	splatter	🫟	splatter	1700
-F	play	1f3b7	saxophone	🎷	saxophone	1883
-F	play	1f3ba	trumpet	🎺	trumpet	2100
-F	play	1fa8a	trombone	🪊	trombone	2333
-F	play	1f3b8	guitar	🎸	guitar	3000
-F	play	1fa95	banjo	🪕	banjo	2900
-F	play	1f3bb	violin	🎻	violin	6517
-F	play	1fa89	harp	🪉	harp	3033
-F	play	1f941	drum	🥁	drum	2700
-F	play	1fa87	maracas	🪇	maracas	1533
-F	play	1f4fa	television	📺	television	2967
-F	play	1f39e-fe0f	film	🎞️	film	4267
-F	play	1f3ac	clapper	🎬	clapper	1767
-F	play	1f3ad	performing arts	🎭	performing arts	2200
-F	play	1f39f-fe0f	admission tickets	🎟️	admission tickets	2000
-F	road	1f6d1	stop sign	🛑	stop sign	1967
-F	road	1f6a7	construction	🚧	construction	2400
-F	road	1f6a8	police car light	🚨	police car light	1667
-F	road	26fd	fuel pump	⛽	fuel pump	3267
-F	road	1f6df	ring buoy	🛟	ring buoy	2667
-F	road	2693	anchor	⚓	anchor	2867
-F	road	1f6a6	vertical traffic light	🚦	vertical traffic light	1267
-F	road	1f6b2	bicycle	🚲	bicycle	3000
-F	road	1f3cd-fe0f	motorcycle	🏍️	motorcycle	3567
-F	road	1f697	automobile	🚗	automobile	2267
-F	road	1f69a	delivery truck	🚚	delivery truck	2633
-F	road	1f69c	tractor	🚜	tractor	3367
-F	road	1f3ce-fe0f	racing car	🏎️	racing car	1500
-F	road	1f695	taxi	🚕	taxi	3500
-F	road	1f68c	bus	🚌	bus	3633
-F	road	1f682	locomotive	🚂	locomotive	3200
-F	road	26f5	sailboat	⛵	sailboat	3600
-F	road	1f6f6	canoe	🛶	canoe	3467
-F	road	1f6f8	flying saucer	🛸	flying saucer	4633
-F	road	2708-fe0f	airplane	✈️	airplane	1800
-F	road	1f6eb	airplane departure	🛫	airplane departure	2100
-F	road	1f6ec	airplane arrival	🛬	airplane arrival	1933
-F	road	1f3a2	roller coaster	🎢	roller coaster	2167
-F	road	1f3a1	ferris wheel	🎡	ferris wheel	8067
-F	road	1f3a0	carousel horse	🎠	carousel horse	2067
-F	road	1f5ff	moai	🗿	moai	2700
-F	road	1f3da-fe0f	derelict house	🏚️	derelict house	2100
-F	road	1f3e0	house	🏠	house	3583
-F	road	1f3d5-fe0f	camping	🏕️	camping	2717
-F	road	1f307	sunset	🌇	sunset	4000
-F	things	1fa82	parachute	🪂	parachute	2400
-F	things	1f483	dances	💃	dancer woman	1600
-F	things	1f4df	pager	📟	pager	2267
-F	things	1f50c	electric plug	🔌	electric plug	3367
-F	things	1f50b	battery full	🔋	battery full	1733
-F	things	1faab	battery low	🪫	battery low	6300
-F	things	1f4bf	optical disk	💿	optical disk	3600
-F	things	1f4bb	laptop computer	💻	laptop computer	3267
-F	things	1f5a8-fe0f	printer	🖨️	printer	1400
-F	things	1fa8e	treasure	🪎	treasure	2267
-F	things	1fa99	coin	🪙	coin	3150
-F	things	1f48e	gem stone	💎	gem stone	1333
-F	things	1f4b8	money with wings	💸	money with wings	800
-F	things	2696-fe0f	balance scale	⚖️	balance scale	4367
-F	things	1f6d2	shopping cart	🛒	shopping cart	3500
-F	things	1f4a1	light bulb	💡	light bulb	2400
-F	things	1f9f9	broom	🧹	broom	2033
-F	things	1f9e6	socks	🧦	socks	2200
-F	things	1f393	graduation cap	🎓	graduation cap	1400
-F	things	1f451	crown	👑	crown	1900
-F	things	1f48d	ring	💍	ring	1500
-F	things	1faad	fan	🪭	fan	2017
-F	things	2602-fe0f	umbrella	☂️	umbrella	3333
-F	things	1f460	high heeled shoe	👠	high heeled shoe	1367
-F	things	1f45f	running shoe	👟	running shoe	1033
-F	things	1f321-fe0f	thermometer	🌡️	thermometer	4533
-F	things	1fa7a	stethoscope	🩺	stethoscope	2600
-F	things	1f6e0-fe0f	hammer and wrench	🛠️	hammer and wrench	3017
-F	things	1fa8f	shovel	🪏	shovel dig	1967
-F	things	2699-fe0f	gear	⚙️	gear	5000
-F	things	26d3-fe0f-200d-1f4a5	broken chain	⛓️‍💥	broken chain	2367
-F	things	26d3-fe0f	chains	⛓️	chains	1900
-F	things	1f587-fe0f	linked paperclips	🖇️	linked paperclips	3000
-F	things	2702-fe0f	scissors	✂️	scissors	1900
-F	things	270f-fe0f	pencil	✏️	pencil	2100
-F	things	1f4da	books	📚	books	3000
-F	things	1f4ca	bar chart	📊	bar chart	2967
-F	things	1f4c8	chart increasing	📈	chart increasing	1700
-F	things	1f4c9	chart decreasing	📉	chart decreasing	1700
-F	things	1f5d1-fe0f	wastebasket	🗑️	wastebasket	2400
-F	things	1f4e6	package	📦	package	1033
-F	things	1f5f3-fe0f	ballot box	🗳️	ballot box	1400
-F	things	231b	hourglass done	⌛	hourglass done	2600
-F	things	23f3	hourglass not done	⏳	hourglass not done	2200
-F	things	1f6ce-fe0f	bellhop bell	🛎️	bellhop bell	1333
-F	things	1f514	bell	🔔	bell	800
-F	things	1f4e3	megaphone	📣	megaphone	1933
-F	things	1f50e	magnifying glass tilted right	🔎	magnifying glass tilted right	2800
-F	things	1f52e	crystal ball	🔮	crystal ball	2400
-F	things	1f4a3	bomb	💣	bomb	2333
-F	things	1faa4	mouse trap	🪤	mouse trap	3117
-F	things	1f512	locked	🔒	locked	2533
-F	things	1f3c1	chequered flag	🏁	chequered flag	4000
-F	things	1f6a9	triangular flag	🚩	triangular flag	3967
-F	things	1f3f4	black flag	🏴	black flag	4000
-F	things	1f3f3-fe0f	white flag	🏳️	white flag	4000
-F	signs	2660-fe0f	spade	♠️	spade	2167
-F	signs	2648	aries	♈	aries	5700
-F	signs	2649	taurus	♉	taurus	5700
-F	signs	264a	gemini	♊	gemini	5700
-F	signs	264b	cancer	♋	cancer	5700
-F	signs	264c	leo	♌	leo	5700
-F	signs	264d	virgo	♍	virgo	5700
-F	signs	264e	libra	♎	libra	5700
-F	signs	264f	scorpio	♏	scorpio	5700
-F	signs	2650	sagittarius	♐	sagittarius	5700
-F	signs	2651	capricorn	♑	capricorn	6400
-F	signs	2652	aquarius	♒	aquarius	5700
-F	signs	2653	pisces	♓	pisces	5700
-F	signs	26ce	ophiuchus	⛎	ophiuchus	5700
-F	signs	1f5ef-fe0f	anger bubble	🗯️	anger bubble	2167
-F	signs	1f4ac	speech bubble	💬	speech bubble	4067
-F	signs	2757	exclamation	❗	exclamation mark	3333
-F	signs	2049-fe0f	exclamation question mark	⁉️	exclamation question mark !?	3333
-F	signs	203c-fe0f	exclamation double	‼️	exclamation double !!	3333
-F	signs	1f198	sos	🆘	sos	1667
-F	signs	2668-fe0f	hot springs	♨️	hot springs	1133
-F	signs	1f4f4	phone off	📴	phone off	1667
-F	signs	2622-fe0f	radioactive	☢️	radioactive	1583
-F	signs	2623-fe0f	biohazard	☣️	biohazard	1583
-F	signs	26a0-fe0f	warning	⚠️	warning	1600
-F	signs	1f195	new	🆕	new	1667
-F	signs	1f193	free	🆓	free	1667
-F	signs	1f199	up!	🆙	up!	1667
-F	signs	1f197	ok button	🆗	ok button	1667
-F	signs	1f192	cool	🆒	cool	1667
-F	signs	1f6ae	litter	🚮	litter	1417
-F	signs	262e-fe0f	peace symbol	☮️	peace symbol	1667
-F	signs	262f-fe0f	yin yang	☯️	yin yang	1667
-F	signs	267e-fe0f	infinity	♾️	infinity	1667
-F	signs	1f3b6	musical notes	🎶	musical notes	1000
-F	signs	2795	plus sign	➕	plus sign +	2800
-F	hands-b	1f443-1f3fb	nose, light skin	👃🏻	nose	1267
-F	hands-b	1f442-1f3fb	ear, light skin	👂🏻	ear	2267
-F	hands-b	1f9bb-1f3fb	hearing aid, light skin	🦻🏻	hearing aid	2783
-F	hands-b	1f9b6-1f3fb	foot, light skin	🦶🏻	foot	1467
-F	hands-b	1f9b5-1f3fb	leg, light skin	🦵🏻	leg	1400
-F	hands-b	1f4aa-1f3fb	strong arm, light skin	💪🏻	strong power	1567
-F	hands-b	1f44f-1f3fb	claps, light skin	👏🏻	clap bravo congratulations super	733
-F	hands-b	1f44d-1f3fb	thumb up, light skin	👍🏻	ok yes good	1200
-F	hands-b	1f44e-1f3fb	thumb down, light skin	👎🏻	no bad	1200
-F	hands-b	1faf6-1f3fb	hands that make a heart, light skin	🫶🏻	love thanks	1833
-F	hands-b	1f64c-1f3fb	raised hands, light skin	🙌🏻	happy hurray congratulations	1833
-F	hands-b	1f450-1f3fb	open hands, light skin	👐🏻	open hands	1783
-F	hands-b	1f932-1f3fb	palms up, light skin	🤲🏻	palms up	1233
-F	hands-b	1f91c-1f3fb	fist rightwards, light skin	🤜🏻	fist rightwards	1400
-F	hands-b	1f91b-1f3fb	fist leftwards, light skin	🤛🏻	fist leftwards	1400
-F	hands-b	270a-1f3fb	raised fist, light skin	✊🏻	raised fist	1933
-F	hands-b	1f44a-1f3fb	fist, light skin	👊🏻	fist bump	1100
-F	hands-b	1faf3-1f3fb	palm down, light skin	🫳🏻	palm down drop	2100
-F	hands-b	1faf4-1f3fb	palm up, light skin	🫴🏻	palm up throw	1867
-F	hands-b	1faf1-1f3fb	rightwards hand, light skin	🫱🏻	rightwards hand	1500
-F	hands-b	1faf2-1f3fb	leftwards hand, light skin	🫲🏻	leftwards hand	1500
-F	hands-b	1faf8-1f3fb	push rightwards, light skin	🫸🏻	push rightwards	1633
-F	hands-b	1faf7-1f3fb	push leftwards, light skin	🫷🏻	push leftwards	1633
-F	hands-b	1f44b-1f3fb	waves, light skin	👋🏻	hello bye	1533
-F	hands-b	1f91a-1f3fb	back hand, light skin	🤚🏻	back hand	2333
-F	hands-b	1f590-1f3fb	palm, light skin	🖐🏻	palm	1733
-F	hands-b	270b-1f3fb	raised hand, light skin	✋🏻	raised hand	1200
-F	hands-b	1f596-1f3fb	vulcan, light skin	🖖🏻	vulcan prosper spock	1800
-F	hands-b	1f91f-1f3fb	love you gesture, light skin	🤟🏻	love you gesture	3267
-F	hands-b	1f918-1f3fb	metal, light skin	🤘🏻	metal horns	1500
-F	hands-b	270c-1f3fb	two fingers, light skin	✌🏻	peace win	1883
-F	hands-b	1f91e-1f3fb	crossed fingers, light skin	🤞🏻	luck exam	1867
-F	hands-b	1faf0-1f3fb	hand with index finger and thumb crossed, light skin	🫰🏻	hand with index finger and thumb crossed snap heart	1333
-F	hands-b	1f919-1f3fb	call me hand, light skin	🤙🏻	call me hand	2567
-F	hands-b	1f90c-1f3fb	pinched fingers, light skin	🤌🏻	pinched fingers	2133
-F	hands-b	1f90f-1f3fb	pinch, light skin	🤏🏻	pinch	1933
-F	hands-b	1f44c-1f3fb	perfect, light skin	👌🏻	ok super good	1167
-F	hands-b	1faf5-1f3fb	pointing, light skin	🫵🏻	pointing	1200
-F	hands-b	1f449-1f3fb	point right, light skin	👉🏻	point right	1767
-F	hands-b	1f448-1f3fb	point left, light skin	👈🏻	point left	1767
-F	hands-b	261d-1f3fb	index finger, light skin	☝🏻	index finger	2200
-F	hands-b	1f446-1f3fb	point up, light skin	👆🏻	point up	1767
-F	hands-b	1f447-1f3fb	point down, light skin	👇🏻	point down	1767
-F	hands-b	1f595-1f3fb	middle finger, light skin	🖕🏻	middle finger	1367
-F	hands-b	270d-1f3fb	writing hand, light skin	✍🏻	writing hand	2100
-F	hands-b	1f933-1f3fb	selfie, light skin	🤳🏻	selfie	2017
-F	hands-b	1f64f-1f3fb	folded hands, light skin	🙏🏻	thanks hello please pray namaste vanakkam	2000
-F	hands-b	1f485-1f3fb	nail care, light skin	💅🏻	nail care	3000
-F	hands-b	1f91d-1f3fb	handshake, light skin	🤝🏻	deal agree friend	1200
-F	hands-b	1faf1-1f3fb-200d-1faf2-1f3fc	handshake, light skin	🫱🏻‍🫲🏼	handshake	1200
-F	hands-b	1faf1-1f3fb-200d-1faf2-1f3fd	handshake, light skin	🫱🏻‍🫲🏽	handshake	1200
-F	hands-b	1faf1-1f3fb-200d-1faf2-1f3fe	handshake, light skin	🫱🏻‍🫲🏾	handshake	1200
-F	hands-b	1faf1-1f3fb-200d-1faf2-1f3ff	handshake, light skin	🫱🏻‍🫲🏿	handshake	1200
-F	hands-b	1faf1-1f3fc-200d-1faf2-1f3fb	handshake, light skin	🫱🏼‍🫲🏻	handshake	1200
-F	hands-b	1faf1-1f3fd-200d-1faf2-1f3fb	handshake, light skin	🫱🏽‍🫲🏻	handshake	1200
-F	hands-b	1faf1-1f3fe-200d-1faf2-1f3fb	handshake, light skin	🫱🏾‍🫲🏻	handshake	1200
-F	hands-b	1faf1-1f3ff-200d-1faf2-1f3fb	handshake, light skin	🫱🏿‍🫲🏻	handshake	1200
-F	hands-b	1f483-1f3fb	dances, light skin	💃🏻	dancer woman	1600
-F	hands-c	1f443-1f3fc	nose, medium light skin	👃🏼	nose	1267
-F	hands-c	1f442-1f3fc	ear, medium light skin	👂🏼	ear	2267
-F	hands-c	1f9bb-1f3fc	hearing aid, medium light skin	🦻🏼	hearing aid	2783
-F	hands-c	1f9b6-1f3fc	foot, medium light skin	🦶🏼	foot	1467
-F	hands-c	1f9b5-1f3fc	leg, medium light skin	🦵🏼	leg	1400
-F	hands-c	1f4aa-1f3fc	strong arm, medium light skin	💪🏼	strong power	1567
-F	hands-c	1f44f-1f3fc	claps, medium light skin	👏🏼	clap bravo congratulations super	733
-F	hands-c	1f44d-1f3fc	thumb up, medium light skin	👍🏼	ok yes good	1200
-F	hands-c	1f44e-1f3fc	thumb down, medium light skin	👎🏼	no bad	1200
-F	hands-c	1faf6-1f3fc	hands that make a heart, medium light skin	🫶🏼	love thanks	1833
-F	hands-c	1f64c-1f3fc	raised hands, medium light skin	🙌🏼	happy hurray congratulations	1833
-F	hands-c	1f450-1f3fc	open hands, medium light skin	👐🏼	open hands	1783
-F	hands-c	1f932-1f3fc	palms up, medium light skin	🤲🏼	palms up	1233
-F	hands-c	1f91c-1f3fc	fist rightwards, medium light skin	🤜🏼	fist rightwards	1400
-F	hands-c	1f91b-1f3fc	fist leftwards, medium light skin	🤛🏼	fist leftwards	1400
-F	hands-c	270a-1f3fc	raised fist, medium light skin	✊🏼	raised fist	1933
-F	hands-c	1f44a-1f3fc	fist, medium light skin	👊🏼	fist bump	1100
-F	hands-c	1faf3-1f3fc	palm down, medium light skin	🫳🏼	palm down drop	2100
-F	hands-c	1faf4-1f3fc	palm up, medium light skin	🫴🏼	palm up throw	1867
-F	hands-c	1faf1-1f3fc	rightwards hand, medium light skin	🫱🏼	rightwards hand	1500
-F	hands-c	1faf2-1f3fc	leftwards hand, medium light skin	🫲🏼	leftwards hand	1500
-F	hands-c	1faf8-1f3fc	push rightwards, medium light skin	🫸🏼	push rightwards	1633
-F	hands-c	1faf7-1f3fc	push leftwards, medium light skin	🫷🏼	push leftwards	1633
-F	hands-c	1f44b-1f3fc	waves, medium light skin	👋🏼	hello bye	1533
-F	hands-c	1f91a-1f3fc	back hand, medium light skin	🤚🏼	back hand	2333
-F	hands-c	1f590-1f3fc	palm, medium light skin	🖐🏼	palm	1733
-F	hands-c	270b-1f3fc	raised hand, medium light skin	✋🏼	raised hand	1200
-F	hands-c	1f596-1f3fc	vulcan, medium light skin	🖖🏼	vulcan prosper spock	1800
-F	hands-c	1f91f-1f3fc	love you gesture, medium light skin	🤟🏼	love you gesture	3267
-F	hands-c	1f918-1f3fc	metal, medium light skin	🤘🏼	metal horns	1500
-F	hands-c	270c-1f3fc	two fingers, medium light skin	✌🏼	peace win	1883
-F	hands-c	1f91e-1f3fc	crossed fingers, medium light skin	🤞🏼	luck exam	1867
-F	hands-c	1faf0-1f3fc	hand with index finger and thumb crossed, medium light skin	🫰🏼	hand with index finger and thumb crossed snap heart	1333
-F	hands-c	1f919-1f3fc	call me hand, medium light skin	🤙🏼	call me hand	2567
-F	hands-c	1f90c-1f3fc	pinched fingers, medium light skin	🤌🏼	pinched fingers	2133
-F	hands-c	1f90f-1f3fc	pinch, medium light skin	🤏🏼	pinch	1933
-F	hands-c	1f44c-1f3fc	perfect, medium light skin	👌🏼	ok super good	1167
-F	hands-c	1faf5-1f3fc	pointing, medium light skin	🫵🏼	pointing	1200
-F	hands-c	1f449-1f3fc	point right, medium light skin	👉🏼	point right	1767
-F	hands-c	1f448-1f3fc	point left, medium light skin	👈🏼	point left	1767
-F	hands-c	261d-1f3fc	index finger, medium light skin	☝🏼	index finger	2200
-F	hands-c	1f446-1f3fc	point up, medium light skin	👆🏼	point up	1767
-F	hands-c	1f447-1f3fc	point down, medium light skin	👇🏼	point down	1767
-F	hands-c	1f595-1f3fc	middle finger, medium light skin	🖕🏼	middle finger	1367
-F	hands-c	270d-1f3fc	writing hand, medium light skin	✍🏼	writing hand	2100
-F	hands-c	1f933-1f3fc	selfie, medium light skin	🤳🏼	selfie	2017
-F	hands-c	1f64f-1f3fc	folded hands, medium light skin	🙏🏼	thanks hello please pray namaste vanakkam	2000
-F	hands-c	1f485-1f3fc	nail care, medium light skin	💅🏼	nail care	3000
-F	hands-c	1f91d-1f3fc	handshake, medium light skin	🤝🏼	deal agree friend	1200
-F	hands-c	1faf1-1f3fc-200d-1faf2-1f3fd	handshake, medium light skin	🫱🏼‍🫲🏽	handshake	1200
-F	hands-c	1faf1-1f3fc-200d-1faf2-1f3fe	handshake, medium light skin	🫱🏼‍🫲🏾	handshake	1200
-F	hands-c	1faf1-1f3fc-200d-1faf2-1f3ff	handshake, medium light skin	🫱🏼‍🫲🏿	handshake	1200
-F	hands-c	1faf1-1f3fd-200d-1faf2-1f3fc	handshake, medium light skin	🫱🏽‍🫲🏼	handshake	1200
-F	hands-c	1faf1-1f3fe-200d-1faf2-1f3fc	handshake, medium light skin	🫱🏾‍🫲🏼	handshake	1200
-F	hands-c	1faf1-1f3ff-200d-1faf2-1f3fc	handshake, medium light skin	🫱🏿‍🫲🏼	handshake	1200
-F	hands-c	1f483-1f3fc	dances, medium light skin	💃🏼	dancer woman	1600
-F	hands-d	1f443-1f3fd	nose, medium skin	👃🏽	nose	1267
-F	hands-d	1f442-1f3fd	ear, medium skin	👂🏽	ear	2267
-F	hands-d	1f9bb-1f3fd	hearing aid, medium skin	🦻🏽	hearing aid	2783
-F	hands-d	1f9b6-1f3fd	foot, medium skin	🦶🏽	foot	1467
-F	hands-d	1f9b5-1f3fd	leg, medium skin	🦵🏽	leg	1400
-F	hands-d	1f4aa-1f3fd	strong arm, medium skin	💪🏽	strong power	1567
-F	hands-d	1f44f-1f3fd	claps, medium skin	👏🏽	clap bravo congratulations super	733
-F	hands-d	1f44d-1f3fd	thumb up, medium skin	👍🏽	ok yes good	1200
-F	hands-d	1f44e-1f3fd	thumb down, medium skin	👎🏽	no bad	1200
-F	hands-d	1faf6-1f3fd	hands that make a heart, medium skin	🫶🏽	love thanks	1833
-F	hands-d	1f64c-1f3fd	raised hands, medium skin	🙌🏽	happy hurray congratulations	1833
-F	hands-d	1f450-1f3fd	open hands, medium skin	👐🏽	open hands	1783
-F	hands-d	1f932-1f3fd	palms up, medium skin	🤲🏽	palms up	1233
-F	hands-d	1f91c-1f3fd	fist rightwards, medium skin	🤜🏽	fist rightwards	1400
-F	hands-d	1f91b-1f3fd	fist leftwards, medium skin	🤛🏽	fist leftwards	1400
-F	hands-d	270a-1f3fd	raised fist, medium skin	✊🏽	raised fist	1933
-F	hands-d	1f44a-1f3fd	fist, medium skin	👊🏽	fist bump	1100
-F	hands-d	1faf3-1f3fd	palm down, medium skin	🫳🏽	palm down drop	2100
-F	hands-d	1faf4-1f3fd	palm up, medium skin	🫴🏽	palm up throw	1867
-F	hands-d	1faf1-1f3fd	rightwards hand, medium skin	🫱🏽	rightwards hand	1500
-F	hands-d	1faf2-1f3fd	leftwards hand, medium skin	🫲🏽	leftwards hand	1500
-F	hands-d	1faf8-1f3fd	push rightwards, medium skin	🫸🏽	push rightwards	1633
-F	hands-d	1faf7-1f3fd	push leftwards, medium skin	🫷🏽	push leftwards	1633
-F	hands-d	1f44b-1f3fd	waves, medium skin	👋🏽	hello bye	1533
-F	hands-d	1f91a-1f3fd	back hand, medium skin	🤚🏽	back hand	2333
-F	hands-d	1f590-1f3fd	palm, medium skin	🖐🏽	palm	1733
-F	hands-d	270b-1f3fd	raised hand, medium skin	✋🏽	raised hand	1200
-F	hands-d	1f596-1f3fd	vulcan, medium skin	🖖🏽	vulcan prosper spock	1800
-F	hands-d	1f91f-1f3fd	love you gesture, medium skin	🤟🏽	love you gesture	3267
-F	hands-d	1f918-1f3fd	metal, medium skin	🤘🏽	metal horns	1500
-F	hands-d	270c-1f3fd	two fingers, medium skin	✌🏽	peace win	1883
-F	hands-d	1f91e-1f3fd	crossed fingers, medium skin	🤞🏽	luck exam	1867
-F	hands-d	1faf0-1f3fd	hand with index finger and thumb crossed, medium skin	🫰🏽	hand with index finger and thumb crossed snap heart	1333
-F	hands-d	1f919-1f3fd	call me hand, medium skin	🤙🏽	call me hand	2567
-F	hands-d	1f90c-1f3fd	pinched fingers, medium skin	🤌🏽	pinched fingers	2133
-F	hands-d	1f90f-1f3fd	pinch, medium skin	🤏🏽	pinch	1933
-F	hands-d	1f44c-1f3fd	perfect, medium skin	👌🏽	ok super good	1167
-F	hands-d	1faf5-1f3fd	pointing, medium skin	🫵🏽	pointing	1200
-F	hands-d	1f449-1f3fd	point right, medium skin	👉🏽	point right	1767
-F	hands-d	1f448-1f3fd	point left, medium skin	👈🏽	point left	1767
-F	hands-d	261d-1f3fd	index finger, medium skin	☝🏽	index finger	2200
-F	hands-d	1f446-1f3fd	point up, medium skin	👆🏽	point up	1767
-F	hands-d	1f447-1f3fd	point down, medium skin	👇🏽	point down	1767
-F	hands-d	1f595-1f3fd	middle finger, medium skin	🖕🏽	middle finger	1367
-F	hands-d	270d-1f3fd	writing hand, medium skin	✍🏽	writing hand	2100
-F	hands-d	1f933-1f3fd	selfie, medium skin	🤳🏽	selfie	2017
-F	hands-d	1f64f-1f3fd	folded hands, medium skin	🙏🏽	thanks hello please pray namaste vanakkam	2000
-F	hands-d	1f485-1f3fd	nail care, medium skin	💅🏽	nail care	3000
-F	hands-d	1f91d-1f3fd	handshake, medium skin	🤝🏽	deal agree friend	1200
-F	hands-d	1faf1-1f3fd-200d-1faf2-1f3fe	handshake, medium skin	🫱🏽‍🫲🏾	handshake	1200
-F	hands-d	1faf1-1f3fd-200d-1faf2-1f3ff	handshake, medium skin	🫱🏽‍🫲🏿	handshake	1200
-F	hands-d	1faf1-1f3fe-200d-1faf2-1f3fd	handshake, medium skin	🫱🏾‍🫲🏽	handshake	1200
-F	hands-d	1faf1-1f3ff-200d-1faf2-1f3fd	handshake, medium skin	🫱🏿‍🫲🏽	handshake	1200
-F	hands-d	1f483-1f3fd	dances, medium skin	💃🏽	dancer woman	1600
-F	hands-e	1f443-1f3fe	nose, medium dark skin	👃🏾	nose	1267
-F	hands-e	1f442-1f3fe	ear, medium dark skin	👂🏾	ear	2267
-F	hands-e	1f9bb-1f3fe	hearing aid, medium dark skin	🦻🏾	hearing aid	2783
-F	hands-e	1f9b6-1f3fe	foot, medium dark skin	🦶🏾	foot	1467
-F	hands-e	1f9b5-1f3fe	leg, medium dark skin	🦵🏾	leg	1400
-F	hands-e	1f4aa-1f3fe	strong arm, medium dark skin	💪🏾	strong power	1567
-F	hands-e	1f44f-1f3fe	claps, medium dark skin	👏🏾	clap bravo congratulations super	733
-F	hands-e	1f44d-1f3fe	thumb up, medium dark skin	👍🏾	ok yes good	1200
-F	hands-e	1f44e-1f3fe	thumb down, medium dark skin	👎🏾	no bad	1200
-F	hands-e	1faf6-1f3fe	hands that make a heart, medium dark skin	🫶🏾	love thanks	1833
-F	hands-e	1f64c-1f3fe	raised hands, medium dark skin	🙌🏾	happy hurray congratulations	1833
-F	hands-e	1f450-1f3fe	open hands, medium dark skin	👐🏾	open hands	1783
-F	hands-e	1f932-1f3fe	palms up, medium dark skin	🤲🏾	palms up	1233
-F	hands-e	1f91c-1f3fe	fist rightwards, medium dark skin	🤜🏾	fist rightwards	1400
-F	hands-e	1f91b-1f3fe	fist leftwards, medium dark skin	🤛🏾	fist leftwards	1400
-F	hands-e	270a-1f3fe	raised fist, medium dark skin	✊🏾	raised fist	1933
-F	hands-e	1f44a-1f3fe	fist, medium dark skin	👊🏾	fist bump	1100
-F	hands-e	1faf3-1f3fe	palm down, medium dark skin	🫳🏾	palm down drop	2100
-F	hands-e	1faf4-1f3fe	palm up, medium dark skin	🫴🏾	palm up throw	1867
-F	hands-e	1faf1-1f3fe	rightwards hand, medium dark skin	🫱🏾	rightwards hand	1500
-F	hands-e	1faf2-1f3fe	leftwards hand, medium dark skin	🫲🏾	leftwards hand	1500
-F	hands-e	1faf8-1f3fe	push rightwards, medium dark skin	🫸🏾	push rightwards	1633
-F	hands-e	1faf7-1f3fe	push leftwards, medium dark skin	🫷🏾	push leftwards	1633
-F	hands-e	1f44b-1f3fe	waves, medium dark skin	👋🏾	hello bye	1533
-F	hands-e	1f91a-1f3fe	back hand, medium dark skin	🤚🏾	back hand	2333
-F	hands-e	1f590-1f3fe	palm, medium dark skin	🖐🏾	palm	1733
-F	hands-e	270b-1f3fe	raised hand, medium dark skin	✋🏾	raised hand	1200
-F	hands-e	1f596-1f3fe	vulcan, medium dark skin	🖖🏾	vulcan prosper spock	1800
-F	hands-e	1f91f-1f3fe	love you gesture, medium dark skin	🤟🏾	love you gesture	3267
-F	hands-e	1f918-1f3fe	metal, medium dark skin	🤘🏾	metal horns	1500
-F	hands-e	270c-1f3fe	two fingers, medium dark skin	✌🏾	peace win	1883
-F	hands-e	1f91e-1f3fe	crossed fingers, medium dark skin	🤞🏾	luck exam	1867
-F	hands-e	1faf0-1f3fe	hand with index finger and thumb crossed, medium dark skin	🫰🏾	hand with index finger and thumb crossed snap heart	1333
-F	hands-e	1f919-1f3fe	call me hand, medium dark skin	🤙🏾	call me hand	2567
-F	hands-e	1f90c-1f3fe	pinched fingers, medium dark skin	🤌🏾	pinched fingers	2133
-F	hands-e	1f90f-1f3fe	pinch, medium dark skin	🤏🏾	pinch	1933
-F	hands-e	1f44c-1f3fe	perfect, medium dark skin	👌🏾	ok super good	1167
-F	hands-e	1faf5-1f3fe	pointing, medium dark skin	🫵🏾	pointing	1200
-F	hands-e	1f449-1f3fe	point right, medium dark skin	👉🏾	point right	1767
-F	hands-e	1f448-1f3fe	point left, medium dark skin	👈🏾	point left	1767
-F	hands-e	261d-1f3fe	index finger, medium dark skin	☝🏾	index finger	2200
-F	hands-e	1f446-1f3fe	point up, medium dark skin	👆🏾	point up	1767
-F	hands-e	1f447-1f3fe	point down, medium dark skin	👇🏾	point down	1767
-F	hands-e	1f595-1f3fe	middle finger, medium dark skin	🖕🏾	middle finger	1367
-F	hands-e	270d-1f3fe	writing hand, medium dark skin	✍🏾	writing hand	2100
-F	hands-e	1f933-1f3fe	selfie, medium dark skin	🤳🏾	selfie	2017
-F	hands-e	1f64f-1f3fe	folded hands, medium dark skin	🙏🏾	thanks hello please pray namaste vanakkam	2000
-F	hands-e	1f485-1f3fe	nail care, medium dark skin	💅🏾	nail care	3000
-F	hands-e	1f91d-1f3fe	handshake, medium dark skin	🤝🏾	deal agree friend	1200
-F	hands-e	1faf1-1f3fe-200d-1faf2-1f3ff	handshake, medium dark skin	🫱🏾‍🫲🏿	handshake	1200
-F	hands-e	1faf1-1f3ff-200d-1faf2-1f3fe	handshake, medium dark skin	🫱🏿‍🫲🏾	handshake	1200
-F	hands-e	1f483-1f3fe	dances, medium dark skin	💃🏾	dancer woman	1600
-F	hands-f	1f443-1f3ff	nose, dark skin	👃🏿	nose	1267
-F	hands-f	1f442-1f3ff	ear, dark skin	👂🏿	ear	2267
-F	hands-f	1f9bb-1f3ff	hearing aid, dark skin	🦻🏿	hearing aid	2783
-F	hands-f	1f9b6-1f3ff	foot, dark skin	🦶🏿	foot	1467
-F	hands-f	1f9b5-1f3ff	leg, dark skin	🦵🏿	leg	1400
-F	hands-f	1f4aa-1f3ff	strong arm, dark skin	💪🏿	strong power	1567
-F	hands-f	1f44f-1f3ff	claps, dark skin	👏🏿	clap bravo congratulations super	733
-F	hands-f	1f44d-1f3ff	thumb up, dark skin	👍🏿	ok yes good	1200
-F	hands-f	1f44e-1f3ff	thumb down, dark skin	👎🏿	no bad	1200
-F	hands-f	1faf6-1f3ff	hands that make a heart, dark skin	🫶🏿	love thanks	1833
-F	hands-f	1f64c-1f3ff	raised hands, dark skin	🙌🏿	happy hurray congratulations	1833
-F	hands-f	1f450-1f3ff	open hands, dark skin	👐🏿	open hands	1783
-F	hands-f	1f932-1f3ff	palms up, dark skin	🤲🏿	palms up	1233
-F	hands-f	1f91c-1f3ff	fist rightwards, dark skin	🤜🏿	fist rightwards	1400
-F	hands-f	1f91b-1f3ff	fist leftwards, dark skin	🤛🏿	fist leftwards	1400
-F	hands-f	270a-1f3ff	raised fist, dark skin	✊🏿	raised fist	1933
-F	hands-f	1f44a-1f3ff	fist, dark skin	👊🏿	fist bump	1100
-F	hands-f	1faf3-1f3ff	palm down, dark skin	🫳🏿	palm down drop	2100
-F	hands-f	1faf4-1f3ff	palm up, dark skin	🫴🏿	palm up throw	1867
-F	hands-f	1faf1-1f3ff	rightwards hand, dark skin	🫱🏿	rightwards hand	1500
-F	hands-f	1faf2-1f3ff	leftwards hand, dark skin	🫲🏿	leftwards hand	1500
-F	hands-f	1faf8-1f3ff	push rightwards, dark skin	🫸🏿	push rightwards	1633
-F	hands-f	1faf7-1f3ff	push leftwards, dark skin	🫷🏿	push leftwards	1633
-F	hands-f	1f44b-1f3ff	waves, dark skin	👋🏿	hello bye	1533
-F	hands-f	1f91a-1f3ff	back hand, dark skin	🤚🏿	back hand	2333
-F	hands-f	1f590-1f3ff	palm, dark skin	🖐🏿	palm	1733
-F	hands-f	270b-1f3ff	raised hand, dark skin	✋🏿	raised hand	1200
-F	hands-f	1f596-1f3ff	vulcan, dark skin	🖖🏿	vulcan prosper spock	1800
-F	hands-f	1f91f-1f3ff	love you gesture, dark skin	🤟🏿	love you gesture	3267
-F	hands-f	1f918-1f3ff	metal, dark skin	🤘🏿	metal horns	1500
-F	hands-f	270c-1f3ff	two fingers, dark skin	✌🏿	peace win	1883
-F	hands-f	1f91e-1f3ff	crossed fingers, dark skin	🤞🏿	luck exam	1867
-F	hands-f	1faf0-1f3ff	hand with index finger and thumb crossed, dark skin	🫰🏿	hand with index finger and thumb crossed snap heart	1333
-F	hands-f	1f919-1f3ff	call me hand, dark skin	🤙🏿	call me hand	2567
-F	hands-f	1f90c-1f3ff	pinched fingers, dark skin	🤌🏿	pinched fingers	2133
-F	hands-f	1f90f-1f3ff	pinch, dark skin	🤏🏿	pinch	1933
-F	hands-f	1f44c-1f3ff	perfect, dark skin	👌🏿	ok super good	1167
-F	hands-f	1faf5-1f3ff	pointing, dark skin	🫵🏿	pointing	1200
-F	hands-f	1f449-1f3ff	point right, dark skin	👉🏿	point right	1767
-F	hands-f	1f448-1f3ff	point left, dark skin	👈🏿	point left	1767
-F	hands-f	261d-1f3ff	index finger, dark skin	☝🏿	index finger	2200
-F	hands-f	1f446-1f3ff	point up, dark skin	👆🏿	point up	1767
-F	hands-f	1f447-1f3ff	point down, dark skin	👇🏿	point down	1767
-F	hands-f	1f595-1f3ff	middle finger, dark skin	🖕🏿	middle finger	1367
-F	hands-f	270d-1f3ff	writing hand, dark skin	✍🏿	writing hand	2100
-F	hands-f	1f933-1f3ff	selfie, dark skin	🤳🏿	selfie	2017
-F	hands-f	1f64f-1f3ff	folded hands, dark skin	🙏🏿	thanks hello please pray namaste vanakkam	2000
-F	hands-f	1f485-1f3ff	nail care, dark skin	💅🏿	nail care	3000
-F	hands-f	1f91d-1f3ff	handshake, dark skin	🤝🏿	deal agree friend	1200
-F	hands-f	1f483-1f3ff	dances, dark skin	💃🏿	dancer woman	1600
+F	noto	1f602	laughs tears	😂	laugh lol haha funny	1967	0
+F	noto	1f923	laughs on the floor	🤣	laugh rofl lol	1000	0
+F	noto	1f606	laughs with its eyes shut	😆	laugh haha happy	3083	0
+F	noto	1f604	laughs happily	😄	happy smile laugh	2333	186
+F	noto	1f605	laughs and sweats	😅	laugh relief phew nervous	2000	367
+F	noto	1f60a	smiles and blushes	😊	happy smile shy thanks	2650	425
+F	noto	1f642-200d-2195-fe0f	nods	🙂‍↕️	yes ok agree	2000	917
+F	noto	1f642-200d-2194-fe0f	shakes its head	🙂‍↔️	no not never	1167	771
+F	noto	1f60d	heart eyes	😍	love super beautiful	1717	0
+F	noto	1f970	hearts all around	🥰	love happy cute	1633	0
+F	noto	1f618	blows a kiss	😘	kiss love umma	1750	679
+F	noto	1f61a	kisses	😚	kiss love	1467	205
+F	noto	1f929	star eyes	🤩	wow super awesome	2000	917
+F	noto	1f973	celebrates	🥳	party birthday celebrate	1800	0
+F	noto	1f60e	sunglasses	😎	cool style mass gethu	2417	0
+F	noto	1f60b	tasty	😋	food tasty yummy	1417	651
+F	noto	1f924	mouth waters	🤤	hungry food tasty	2167	123
+F	noto	1f61c	winks with its tongue out	😜	joke crazy tease	1583	500
+F	noto	1f92a	zany	🤪	crazy joke	1833	564
+F	noto	1f609	winks	😉	joke wink	2500	0
+F	noto	1f60f	smirks	😏	sly smirk	2000	0
+F	noto	1f914	thinks	🤔	think hmm doubt	2000	633
+F	noto	1f928	raises an eyebrow	🤨	doubt really what	1433	0
+F	noto	1f9d0	looks closely	🧐	doubt check look	3400	333
+F	noto	1f644	rolls its eyes	🙄	whatever bored	3267	296
+F	noto	1f612	not amused	😒	bored angry seriously	3200	0
+F	noto	1f610	says nothing	😐	silent bored	3333	0
+F	noto	1f62c	grimaces	😬	nervous oops	2950	0
+F	noto	1f910	zips its mouth	🤐	silent secret quiet	3700	345
+F	noto	1f92b	says hush	🤫	silent quiet secret	2000	167
+F	noto	1f92d	giggles behind its hand	🤭	laugh giggle shy	1800	537
+F	noto	1fae3	peeks	🫣	shy fear look	3850	336
+F	noto	1fae1	salutes	🫡	yes sir ok respect	2000	783
+F	noto	1f917	hugs	🤗	hug love comfort	2000	0
+F	noto	1f979	holds back its tears	🥹	cry touched happy proud	3867	310
+F	noto	1f972	smiles with a tear	🥲	sad cry smile	3000	767
+F	noto	1f622	a tear	😢	sad cry	1833	545
+F	noto	1f62d	cries loudly	😭	cry sad	2000	800
+F	noto	1f97a	pleads	🥺	please sorry	3433	0
+F	noto	1f614	thoughtful and sad	😔	sad sorry	2633	0
+F	noto	1f494	breaking heart	💔	sad heart breakup	3300	202
+F	noto	1f621	furious	😡	angry	3000	422
+F	noto	1f624	snorts with anger	😤	angry proud	1500	578
+F	noto	1f92c	swears	🤬	angry	3000	786
+F	noto	1f92f	mind blown	🤯	wow shock	2900	161
+F	noto	1f631	screams	😱	fear shock	1700	471
+F	noto	1f633	flushed	😳	shock shy	2000	717
+F	noto	1f62e	mouth open	😮	wow shock surprise	2533	842
+F	noto	1f630	anxious and sweating	😰	fear worried exam	2800	845
+F	noto	1f629	cannot any more	😩	tired	1717	404
+F	noto	1f971	yawns	🥱	sleep tired bored	2350	746
+F	noto	1f634	asleep	😴	sleep night tired	2000	0
+F	noto	1f975	too hot	🥵	hot heat summer	1400	0
+F	noto	1f976	freezes	🥶	cold winter	2033	0
+F	noto	1f912	has a fever	🤒	sick fever medicine	2700	0
+F	noto	1f927	sneezes	🤧	sick cold sneeze	2600	535
+F	noto	1f635-200d-1f4ab	dizzy	😵‍💫	dizzy confused tired	2000	0
+F	noto	1fae0	melts	🫠	hot tired shy	3817	52
+F	noto	1f607	halo	😇	good innocent	3417	699
+F	noto	1f921	clown	🤡	joke clown	2300	773
+F	noto	1f480	skull	💀	dead laugh	5000	863
+F	noto	1f47b	ghost	👻	ghost fear	2400	0
+F	noto	1f4a9	pile of poo	💩	poo joke	2400	0
+F	noto	1f648	monkey that covers its eyes	🙈	shy monkey	2383	819
+F	noto	1f44d	thumb up	👍	ok yes good	1200	0
+F	noto	1f44e	thumb down	👎	no bad	1200	692
+F	noto	1f44f	claps	👏	clap bravo congratulations super	733	0
+F	noto	1f64f	folded hands	🙏	thanks hello please pray namaste vanakkam	2000	0
+F	noto	1f64c	raised hands	🙌	happy hurray congratulations	1833	297
+F	noto	1f91d	handshake	🤝	deal agree friend	1200	917
+F	noto	1f4aa	strong arm	💪	strong power	1567	128
+F	noto	1f44b	waves	👋	hello bye	1533	0
+F	noto	1f44c	perfect	👌	ok super good	1167	852
+F	noto	1f91e	crossed fingers	🤞	luck exam	1867	0
+F	noto	270c-fe0f	two fingers	✌️	peace win	1883	743
+F	noto	1faf6	hands that make a heart	🫶	love thanks	1833	163
+F	noto	2764-fe0f	beating heart	❤️	love heart	1833	283
+F	noto	1f495	two hearts	💕	love heart	1233	0
+F	noto	1f49b	yellow heart	💛	love heart friend	1833	309
+F	noto	1f499	blue heart	💙	love heart	1833	309
+F	noto	1f5a4	black heart	🖤	love heart	1833	309
+F	noto	1f525	fire	🔥	fire super	1083	970
+F	noto	2728	sparkles	✨	nice shine	2033	0
+F	noto	1f4af	hundred	💯	super hundred right	2250	59
+F	noto	1f389	party popper	🎉	party congratulations celebrate	1533	283
+F	noto	1f38a	confetti ball	🎊	party congratulations celebrate	2400	597
+F	noto	1f382	birthday cake	🎂	birthday cake sweet	2633	241
+F	noto	1f381	present	🎁	gift birthday	2400	662
+F	noto	1f388	balloon	🎈	birthday party	1600	646
+F	noto	1f386	fireworks	🎆	diwali party newyear	2067	677
+F	noto	1fa94	clay lamp	🪔	diwali lamp light pray	2700	333
+F	noto	1f3cf	bat and ball	🏏	cricket play match	1400	452
+F	noto	1f3c6	cup	🏆	win congratulations	2267	147
+F	noto	2615	hot cup	☕	tea coffee drink	2017	0
+F	noto	1f375	cup of green tea	🍵	tea drink	1500	0
+F	noto	1f37f	popcorn	🍿	film popcorn	2867	0
+F	noto	1f35c	steaming bowl	🍜	food noodles hungry	1800	463
+F	noto	1f366	ice cream	🍦	icecream sweet	3933	407
+F	noto	1f96d	mango	🥭	mango fruit	1800	0
+F	noto	1f339	rose	🌹	flower love	2400	0
+F	noto	1f31e	sun with a face	🌞	morning sun	1867	143
+F	noto	1f31b	moon with a face	🌛	night moon	4100	0
+F	noto	1f327-fe0f	rain cloud	🌧️	rain weather	3267	337
+F	noto	1f680	rocket	🚀	fast start	667	250
+F	noto	23f0	alarm clock	⏰	time late wake	567	588
+F	noto	1f440	eyes	👀	look see	2000	0
+F	noto	2705	tick	✅	done yes right	1667	252
+F	noto	274c	cross	❌	no wrong	1967	545
+F	noto	2753	question mark	❓	what question doubt	3333	753
+F	faces	1f600	smile	😀	smile	2333	329
+F	faces	1f603	smile with big eyes	😃	smile with big eyes	2667	250
+F	faces	1f601	grinning	😁	grinning	2717	500
+F	faces	1f617	kissing	😗	kissing	2867	498
+F	faces	1f619	kissing smiling eyes	😙	kissing smiling eyes	3000	0
+F	faces	1f643	upside down face	🙃	upside down face	1750	0
+F	faces	1f642	slightly happy	🙂	slightly happy	3333	720
+F	faces	263a-fe0f	warm smile	☺️	warm smile	2200	409
+F	faces	1f60c	relieved	😌	relieved	2900	0
+F	faces	1f61b	stuck out tongue	😛	stuck out tongue	2000	450
+F	faces	1f61d	squinting tongue	😝	squinting tongue	1667	440
+F	faces	1faea	distorted face	🫪	distorted face	2800	634
+F	faces	1f611	expressionless	😑	expressionless	2500	187
+F	faces	1f636	mouth none	😶	mouth none	3333	0
+F	faces	1f636-200d-1f32b-fe0f	face in clouds	😶‍🌫️	face in clouds lost	2867	0
+F	faces	1fae5	dotted line face	🫥	dotted line face invisible	3600	280
+F	faces	1fae2	hand over mouth	🫢	hand over mouth	1083	0
+F	faces	1f62e-200d-1f4a8	exhale	😮‍💨	exhale	1567	0
+F	faces	1f620	angry	😠	angry	2000	0
+F	faces	1f61e	sad	😞	sad	3000	756
+F	faces	1f613	sweat	😓	sweat downcast	2250	221
+F	faces	1f61f	worried	😟	worried	2567	0
+F	faces	1f625	concerned	😥	concerned	4250	766
+F	faces	2639-fe0f	big frown	☹️	big frown	2000	783
+F	faces	1f641	frown	🙁	frown	2600	0
+F	faces	1fae4	diagonal mouth	🫤	diagonal mouth	2267	260
+F	faces	1f615	slightly frowning	😕	slightly frowning	3317	0
+F	faces	1f628	scared	😨	scared	2533	902
+F	faces	1f627	anguished	😧	anguished	2367	0
+F	faces	1f626	gasp	😦	gasp	3167	262
+F	faces	1f62f	surprised	😯	surprised hushed	1467	0
+F	faces	1f632	astonished	😲	astonished	2567	317
+F	faces	1f616	scrunched mouth	😖	scrunched mouth confounded zigzag	2033	262
+F	faces	1f623	scrunched eyes	😣	scrunched eyes persevering	3250	0
+F	faces	1f62b	distraught	😫	distraught	1700	510
+F	faces	1f635	x eyes	😵	x eyes	2833	235
+F	faces	1fae8	shaking face	🫨	shaking face	2167	140
+F	faces	1f974	woozy	🥴	woozy	1800	0
+F	faces	1f922	sick	🤢	sick nauseated	2567	421
+F	faces	1f92e	vomit	🤮	vomit	4000	293
+F	faces	1fae9	tired	🫩	tired bags under eyes	2333	0
+F	faces	1f62a	sleepy	😪	sleepy	2000	500
+F	faces	1f915	bandage face	🤕	bandage face	3333	0
+F	faces	1f637	mask	😷	mask	3233	0
+F	faces	1f925	liar	🤥	liar	2300	0
+F	faces	1f920	cowboy	🤠	cowboy	1617	0
+F	faces	1f911	money face	🤑	money face	2383	639
+F	faces	1f913	nerd face	🤓	nerd face	3000	332
+F	faces	1f978	disguise	🥸	disguise	3700	0
+F	faces	1faef	fight	🫯	fight	1033	0
+F	faces	1fae6	biting lip	🫦	biting lip	1600	0
+F	creatures	1f479	ogre	👹	ogre	2467	0
+F	creatures	1f47d	alien	👽	alien	3033	0
+F	creatures	1f47e	alien monster	👾	alien monster	1067	0
+F	creatures	1f47f	imp frown	👿	imp frown	3500	695
+F	creatures	1f608	imp smile	😈	imp smile	3500	752
+F	creatures	1f916	robot	🤖	robot	2733	0
+F	creatures	2603-fe0f	snowman with snow	☃️	snowman with snow	2900	0
+F	creatures	26c4	snowman	⛄	snowman	2900	47
+F	creatures	1f31a	moon face new	🌚	moon face new	3200	0
+F	creatures	1f31d	moon face full	🌝	moon face full	3200	269
+F	creatures	1f31c	moon face last quarter	🌜	moon face last quarter	4233	591
+F	creatures	1f638	smile cat	😸	smile cat	3500	653
+F	creatures	1f639	joy cat	😹	joy cat	2933	0
+F	creatures	1f63a	smiley cat	😺	smiley cat	2450	741
+F	creatures	1f63b	heart eyes cat	😻	heart eyes cat	2800	844
+F	creatures	1f63c	smirk cat	😼	smirk cat	2967	372
+F	creatures	1f63d	kissing cat	😽	kissing cat	2400	0
+F	creatures	1f63e	pouting cat	😾	pouting cat	2233	0
+F	creatures	1f63f	crying cat face	😿	crying cat face	1700	0
+F	creatures	1f640	scream cat	🙀	scream cat	2400	0
+F	creatures	1f649	hear no evil monkey	🙉	hear no evil monkey	2300	0
+F	creatures	1f64a	speak no evil monkey	🙊	speak no evil monkey	2500	0
+F	creatures	1fac8	hairy creature	🫈	hairy creature	3000	0
+F	creatures	2b50	star	⭐	star	2433	411
+F	creatures	1f31f	glowing star	🌟	glowing star	1783	463
+F	hearts	1f48b	kiss	💋	kiss	2000	0
+F	hearts	1f48c	love letter	💌	love letter	3067	944
+F	hearts	1f493	beating heart	💓	beating heart	800	42
+F	hearts	1f496	sparkling heart	💖	sparkling heart	1000	0
+F	hearts	1f497	heart grow	💗	heart grow	1833	0
+F	hearts	1f498	cupid	💘	cupid	2467	270
+F	hearts	1f49a	green heart	💚	green heart	1833	309
+F	hearts	1f49c	purple heart	💜	purple heart	1833	309
+F	hearts	1f49d	gift heart	💝	gift heart	4767	801
+F	hearts	1f49e	revolving hearts	💞	revolving hearts	1000	0
+F	hearts	1f49f	heart box	💟	heart box	1667	847
+F	hearts	1f90d	white heart	🤍	white heart	1833	255
+F	hearts	1f90e	brown heart	🤎	brown heart	1833	255
+F	hearts	1f9e1	orange heart	🧡	orange heart	1833	309
+F	hearts	1fa75	light blue heart	🩵	light blue heart	1833	200
+F	hearts	1fa76	grey heart	🩶	grey heart	1833	200
+F	hearts	1fa77	pink heart	🩷	pink heart	1833	200
+F	hearts	2665-fe0f	heart	♥️	heart	2167	0
+F	hearts	2763-fe0f	heart exclamation point	❣️	heart exclamation point	2150	723
+F	hearts	2764-fe0f-200d-1f525	fire heart	❤️‍🔥	fire heart	1000	300
+F	hearts	2764-fe0f-200d-1fa79	bandaged heart	❤️‍🩹	bandaged heart	3167	821
+F	hearts	1fac0	anatomical heart	🫀	anatomical heart	1300	0
+F	hearts	1fac2	hugging	🫂	hugging	1983	0
+F	hands	26a1	electricity	⚡	electricity zap lightning	1383	0
+F	hands	1f4a5	collision	💥	collision	1267	79
+F	hands	1f573-fe0f	hole	🕳️	hole	3233	837
+F	hands	1f5e3-fe0f	speaking head	🗣️	speaking head	1533	0
+F	hands	1f463	footprints	👣	footprints	1067	0
+F	hands	1fac6	fingerprint	🫆	fingerprint	2467	568
+F	hands	1f9e0	brain	🧠	brain	1700	200
+F	hands	1fa78	blood	🩸	blood	2133	622
+F	hands	1f9a0	microbe	🦠	microbe virus	1200	28
+F	hands	1f9b4	bone	🦴	bone	2200	530
+F	hands	1f441-fe0f	eye	👁️	eye	3967	0
+F	hands	1f443	nose	👃	nose	1267	105
+F	hands	1f442	ear	👂	ear	2267	191
+F	hands	1f9bb	hearing aid	🦻	hearing aid	2783	93
+F	hands	1f9b6	foot	🦶	foot	1467	0
+F	hands	1f9b5	leg	🦵	leg	1400	0
+F	hands	1f9bf	leg mechanical	🦿	leg mechanical	1433	0
+F	hands	1f9be	arm mechanical	🦾	arm mechanical	2033	0
+F	hands	1f450	open hands	👐	open hands	1783	0
+F	hands	1f932	palms up	🤲	palms up	1233	54
+F	hands	1f91c	fist rightwards	🤜	fist rightwards	1400	0
+F	hands	1f91b	fist leftwards	🤛	fist leftwards	1400	0
+F	hands	270a	raised fist	✊	raised fist	1933	743
+F	hands	1f44a	fist	👊	fist bump	1100	737
+F	hands	1faf3	palm down	🫳	palm down drop	2100	0
+F	hands	1faf4	palm up	🫴	palm up throw	1867	643
+F	hands	1faf1	rightwards hand	🫱	rightwards hand	1500	559
+F	hands	1faf2	leftwards hand	🫲	leftwards hand	1500	0
+F	hands	1faf8	push rightwards	🫸	push rightwards	1633	781
+F	hands	1faf7	push leftwards	🫷	push leftwards	1633	906
+F	hands	1f91a	back hand	🤚	back hand	2333	0
+F	hands	1f590-fe0f	palm	🖐️	palm	1733	911
+F	hands	270b	raised hand	✋	raised hand	1200	294
+F	hands	1f596	vulcan	🖖	vulcan prosper spock	1800	0
+F	hands	1f91f	love you gesture	🤟	love you gesture	3267	204
+F	hands	1f918	metal	🤘	metal horns	1500	0
+F	hands	1faf0	hand with index finger and thumb crossed	🫰	hand with index finger and thumb crossed snap heart	1333	0
+F	hands	1f919	call me hand	🤙	call me hand	2567	0
+F	hands	1f90c	pinched fingers	🤌	pinched fingers	2133	859
+F	hands	1f90f	pinch	🤏	pinch	1933	0
+F	hands	1faf5	pointing	🫵	pointing	1200	0
+F	hands	1f449	point right	👉	point right	1767	132
+F	hands	1f448	point left	👈	point left	1767	0
+F	hands	261d-fe0f	index finger	☝️	index finger	2200	804
+F	hands	1f446	point up	👆	point up	1767	132
+F	hands	1f447	point down	👇	point down	1767	0
+F	hands	270d-fe0f	writing hand	✍️	writing hand	2100	0
+F	hands	1f933	selfie	🤳	selfie	2017	0
+F	hands	1f485	nail care	💅	nail care	3000	741
+F	animals	1f981	lion face	🦁	lion face	2333	803
+F	animals	1f43a	wolf	🐺	wolf	3167	0
+F	animals	1f43b	bear face	🐻	bear face	1833	796
+F	animals	1f43c	panda	🐼	panda	2667	597
+F	animals	1f98a	fox face	🦊	fox face	2100	0
+F	animals	1f42e	cow face	🐮	cow face	1767	0
+F	animals	1f984	unicorn	🦄	unicorn	3800	0
+F	animals	1f98e	lizard	🦎	lizard	1700	0
+F	animals	1f409	dragon	🐉	dragon	2000	534
+F	animals	1f996	t rex	🦖	t rex	1550	85
+F	animals	1f995	dinosaur	🦕	dinosaur	3367	890
+F	animals	1f422	turtle	🐢	turtle	3400	0
+F	animals	1f40a	crocodile	🐊	crocodile	2933	35
+F	animals	1f40d	snake	🐍	snake	3267	786
+F	animals	1f438	frog	🐸	frog	4067	41
+F	animals	1f407	rabbit	🐇	rabbit	1333	0
+F	animals	1f400	rat	🐀	rat	2633	0
+F	animals	1f429	poodle	🐩	poodle	2800	893
+F	animals	1f415	dog	🐕	dog	2433	0
+F	animals	1f9ae	guide dog	🦮	guide dog	2167	169
+F	animals	1f415-200d-1f9ba	service dog	🐕‍🦺	service dog	3000	278
+F	animals	1f416	pig	🐖	pig	3567	860
+F	animals	1f40e	racehorse	🐎	racehorse	517	0
+F	animals	1facf	donkey	🫏	donkey	2000	250
+F	animals	1f402	ox	🐂	ox	3300	0
+F	animals	1f410	goat	🐐	goat	2067	952
+F	animals	1f9a5	sloth	🦥	sloth	4533	0
+F	animals	1f998	kangaroo	🦘	kangaroo	1600	479
+F	animals	1f405	tiger	🐅	tiger	5100	0
+F	animals	1f412	monkey	🐒	monkey	1767	0
+F	animals	1f98d	gorilla	🦍	gorilla	2733	0
+F	animals	1f9a7	orangutan	🦧	orangutan	3833	0
+F	animals	1f43f-fe0f	chipmunk	🐿️	chipmunk	3067	889
+F	animals	1f99d	raccoon	🦝	raccoon	3217	0
+F	animals	1f994	hedgehog	🦔	hedgehog	2200	0
+F	animals	1f9a6	otter	🦦	otter	3000	0
+F	animals	1f43e	paw prints	🐾	paw prints	1100	0
+F	birds	1f987	bat	🦇	bat	1000	0
+F	birds	1f426	bird	🐦	bird	3367	247
+F	birds	1f426-200d-2b1b	black bird	🐦‍⬛	black bird	3367	247
+F	birds	1f413	rooster	🐓	rooster	2850	0
+F	birds	1f423	hatching chick	🐣	hatching chick	3467	0
+F	birds	1f424	baby chick	🐤	baby chick	2200	0
+F	birds	1f425	hatched chick	🐥	hatched chick	2967	907
+F	birds	1f985	eagle	🦅	eagle	1333	700
+F	birds	1f989	owl	🦉	owl	2833	0
+F	birds	1f54a-fe0f	peace	🕊️	peace dove	3167	284
+F	birds	1fabf	goose	🪿	goose	2400	0
+F	birds	1f9a9	flamingo	🦩	flamingo	3700	0
+F	birds	1f99a	peacock	🦚	peacock	1333	75
+F	birds	1f426-200d-1f525	phoenix	🐦‍🔥	phoenix	3933	153
+F	birds	1f427	penguin	🐧	penguin	5000	560
+F	birds	1f9ad	seal	🦭	seal	2567	636
+F	birds	1f988	shark	🦈	shark	3200	687
+F	birds	1facd	orca	🫍	orca	1633	551
+F	birds	1f42c	dolphin	🐬	dolphin	1833	423
+F	birds	1f433	whale	🐳	whale	2633	13
+F	birds	1f41f	fish	🐟	fish	2400	0
+F	birds	1f421	blowfish	🐡	blowfish	2800	143
+F	birds	1f99e	lobster	🦞	lobster	1833	0
+F	birds	1f980	crab	🦀	crab	2300	0
+F	birds	1f419	octopus	🐙	octopus	1600	0
+F	birds	1fabc	jellyfish	🪼	jellyfish	2533	0
+F	birds	1fae7	bubbles	🫧	bubbles	2333	0
+F	birds	1f982	scorpion	🦂	scorpion	1800	0
+F	birds	1f577-fe0f	spider	🕷️	spider	2400	0
+F	birds	1f40c	snail	🐌	snail	2700	457
+F	birds	1f41c	ant	🐜	ant	4033	0
+F	birds	1f997	cricket	🦗	cricket	2367	0
+F	birds	1f99f	mosquito	🦟	mosquito	1800	0
+F	birds	1fab3	cockroach	🪳	cockroach	2200	523
+F	birds	1fab0	fly	🪰	fly	2400	889
+F	birds	1f41d	bee	🐝	bee	5500	994
+F	birds	1f41e	lady bug	🐞	lady bug	5900	936
+F	birds	1f98b	butterfly	🦋	butterfly	2800	179
+F	birds	1f41b	bug	🐛	bug	3933	0
+F	birds	1fab1	worm	🪱	worm	4267	391
+F	sky	1f490	bouquet	💐	bouquet flowers	2233	955
+F	sky	1f940	wilted flower	🥀	wilted flower	2400	0
+F	sky	1f337	tulip	🌷	tulip	3733	0
+F	sky	1fab7	lotus	🪷	lotus	3100	816
+F	sky	1f338	cherry blossom	🌸	cherry blossom	3567	28
+F	sky	1fabb	hyacinth	🪻	hyacinth	3733	607
+F	sky	1f33c	blossom	🌼	blossom	4000	0
+F	sky	1f342	fallen leaf	🍂	fallen leaf	3533	0
+F	sky	1f341	maple leaf	🍁	maple leaf	2033	574
+F	sky	1f344	mushroom	🍄	mushroom	3133	148
+F	sky	1f33f	herb	🌿	herb	2600	600
+F	sky	1f331	plant	🌱	plant seed	5750	671
+F	sky	1f343	leaves	🍃	leaves	2600	218
+F	sky	1f340	luck	🍀	luck four leaf clover	1800	0
+F	sky	1f335	cactus	🌵	cactus	3033	308
+F	sky	1fabe	leafless tree	🪾	leafless tree	3367	0
+F	sky	1f332	evergreen tree	🌲	evergreen tree	2300	0
+F	sky	1faa8	rock	🪨	rock	3333	0
+F	sky	1f6d8	debris	🛘	debris landslide	1400	0
+F	sky	1f30b	volcano	🌋	volcano	1200	0
+F	sky	1f3de-fe0f	national park	🏞️	national park	4033	0
+F	sky	1f305	sunrise	🌅	sunrise	5000	0
+F	sky	1f304	sunrise over mountains	🌄	sunrise over mountains	1017	0
+F	sky	1f30a	ocean	🌊	ocean	1233	0
+F	sky	1f32c-fe0f	wind face	🌬️	wind face	1600	271
+F	sky	2744-fe0f	snowflake	❄️	snowflake winter cold	4500	0
+F	sky	1f300	cyclone	🌀	cyclone	2483	13
+F	sky	1f32a-fe0f	tornado	🌪️	tornado	2000	0
+F	sky	1f308	rainbow	🌈	rainbow	2000	483
+F	sky	1f4a7	droplet	💧	droplet	1200	312
+F	sky	2601-fe0f	cloud	☁️	cloud	2000	683
+F	sky	1f329-fe0f	cloud with lightning	🌩️	cloud with lightning	1400	595
+F	sky	26c5	partly sunny	⛅	partly sunny	1500	0
+F	sky	1fa90	ringed planet	🪐	ringed planet	1500	933
+F	sky	1f30d	globe showing europe africa	🌍	globe showing europe africa	2700	0
+F	sky	1f30e	globe showing americas	🌎	globe showing americas	2700	0
+F	sky	1f30f	globe showing asia australia	🌏	globe showing asia australia	2700	0
+F	sky	1f30c	milky way	🌌	milky way	4000	0
+F	sky	2604-fe0f	comet	☄️	comet	1650	0
+F	food	1f353	strawberry	🍓	strawberry	1667	900
+F	food	1f352	cherries	🍒	cherries	1800	0
+F	food	1f34e	red apple	🍎	red apple	1000	0
+F	food	1f345	tomato	🍅	tomato	2767	612
+F	food	1f349	watermelon	🍉	watermelon	2000	0
+F	food	1f34a	tangerine	🍊	tangerine orange mandarin	1600	771
+F	food	1f955	carrot	🥕	carrot	1167	0
+F	food	1f34d	pineapple	🍍	pineapple	1833	18
+F	food	1f33d	ear of corn	🌽	ear of corn	1900	0
+F	food	1f34b	lemon	🍋	lemon	1800	407
+F	food	1f348	melon	🍈	melon	1800	315
+F	food	1f350	pear	🍐	pear	2033	0
+F	food	1fadb	pea pod	🫛	pea pod	1267	0
+F	food	1f96c	leafy green	🥬	leafy green	2000	250
+F	food	1fad1	bell pepper	🫑	bell pepper	1800	0
+F	food	1f95d	kiwi fruit	🥝	kiwi fruit	1100	0
+F	food	1f951	avocado	🥑	avocado	1033	258
+F	food	1f966	broccoli	🥦	broccoli	1867	125
+F	food	1f952	cucumber	🥒	cucumber	1733	38
+F	food	1fad0	blueberries	🫐	blueberries	1667	0
+F	food	1f347	grapes	🍇	grapes	1733	0
+F	food	1fadc	root vegetable	🫜	root vegetable beet turnip	667	450
+F	food	1f954	potato	🥔	potato	1733	135
+F	food	1f9c5	onion	🧅	onion	2000	300
+F	food	1fada	ginger	🫚	ginger	1733	519
+F	food	1f9c4	garlic	🧄	garlic	1000	600
+F	food	1fad8	beans	🫘	beans	2000	0
+F	food	1f35e	bread	🍞	bread	1900	0
+F	food	1f95e	pancakes	🥞	pancakes	4367	0
+F	food	1f373	cooking	🍳	cooking	2200	212
+F	food	1f9c0	cheese wedge	🧀	cheese wedge	2600	0
+F	food	1f953	bacon	🥓	bacon	3367	180
+F	food	1f357	poultry leg	🍗	poultry leg	2500	0
+F	food	1f354	hamburger	🍔	hamburger	2633	0
+F	food	1f32d	hot dog	🌭	hot dog	3267	479
+F	food	1f968	pretzel	🥨	pretzel	2833	0
+F	food	1f355	pizza	🍕	pizza	2500	129
+F	food	1f32e	taco	🌮	taco	3000	0
+F	food	1f32f	burrito	🌯	burrito	1733	302
+F	food	1f35d	spaghetti	🍝	spaghetti	2050	597
+F	food	1f957	green salad	🥗	green salad	3400	0
+F	food	1f362	oden	🍢	oden	2700	901
+F	food	1f361	dango	🍡	dango	2733	878
+F	food	1f368	ice cream	🍨	ice cream	3233	0
+F	food	1f967	pie	🥧	pie	2100	0
+F	food	1f369	doughnut	🍩	doughnut	3533	0
+F	food	1f36a	cookie	🍪	cookie	1967	222
+F	food	1f9c2	salt	🧂	salt	3133	532
+F	food	1f9cb	bubble tea	🧋	bubble tea milk	3200	0
+F	food	1f9c3	beverage box	🧃	beverage box	2533	0
+F	food	1f37c	baby bottle	🍼	baby bottle	2900	816
+F	food	1fad6	teapot	🫖	teapot	3000	0
+F	food	1f9c9	mate	🧉	mate	3467	0
+F	food	1f37b	clinking beer mugs	🍻	clinking beer mugs	1767	434
+F	food	1f942	clinking glasses	🥂	clinking glasses	2333	257
+F	food	1f37e	bottle with popping cork	🍾	bottle with popping cork	2500	320
+F	food	1f377	wine glass	🍷	wine glass	1800	926
+F	food	1fad7	pour	🫗	pour	3083	704
+F	food	1f379	tropical drink	🍹	tropical drink	3600	0
+F	food	1f962	chopsticks	🥢	chopsticks	2133	0
+F	food	1f37d-fe0f	fork and knife with plate	🍽️	fork and knife with plate	2000	0
+F	play	1fa85	piñata	🪅	piñata	2967	0
+F	play	1faa9	mirror ball	🪩	mirror ball disco	1800	37
+F	play	1f947	gold medal	🥇	gold medal 1st place	2000	0
+F	play	1f948	silver medal	🥈	silver medal 2nd place	2000	0
+F	play	1f949	bronze medal	🥉	bronze medal 3rd place	2000	0
+F	play	26bd	soccer ball	⚽	soccer ball	2000	0
+F	play	26be	baseball	⚾	baseball	2333	0
+F	play	1f94e	softball	🥎	softball	2333	0
+F	play	1f3c0	basketball	🏀	basketball	3400	0
+F	play	1f3c9	rugby football	🏉	rugby football	1733	0
+F	play	1f3be	tennis	🎾	tennis	1400	310
+F	play	1f3f8	badminton	🏸	badminton	1400	0
+F	play	1f94d	lacrosse	🥍	lacrosse	2600	223
+F	play	1f3d1	field hockey	🏑	field hockey	2133	0
+F	play	1f3d2	ice hockey	🏒	ice hockey	1600	0
+F	play	1f3bf	skis	🎿	skis	1600	393
+F	play	26f8-fe0f	ice skate	⛸️	ice skate	3367	152
+F	play	1f6fc	roller skates	🛼	roller skates	2367	246
+F	play	1fa70	ballet shoes	🩰	ballet shoes	2067	773
+F	play	1f6f9	skateboard	🛹	skateboard	1500	556
+F	play	26f3	flag in hole	⛳	flag in hole	2100	891
+F	play	1f3af	direct hit	🎯	direct hit target	2333	412
+F	play	1f94f	flying disc	🥏	flying disc	800	958
+F	play	1fa83	boomerang	🪃	boomerang	1467	0
+F	play	1fa81	kite	🪁	kite	1600	0
+F	play	1f3a3	fishing pole	🎣	fishing pole	2000	100
+F	play	1f94b	martial arts uniform	🥋	martial arts uniform	2433	0
+F	play	1f3b1	8 ball	🎱	8 ball	867	0
+F	play	1f3d3	ping pong	🏓	ping pong	1567	289
+F	play	1f3b3	bowling	🎳	bowling	1550	649
+F	play	265f-fe0f	chess pawn	♟️	chess pawn	3333	172
+F	play	1f3b2	die	🎲	die	2033	0
+F	play	1f3b0	slot machine	🎰	slot machine	2000	65
+F	play	1fa84	wand	🪄	wand	1700	561
+F	play	1f4f7	camera	📷	camera	3433	39
+F	play	1f4f8	camera flash	📸	camera flash	1200	285
+F	play	1fadf	splatter	🫟	splatter	1700	818
+F	play	1f3b7	saxophone	🎷	saxophone	1883	0
+F	play	1f3ba	trumpet	🎺	trumpet	2100	147
+F	play	1fa8a	trombone	🪊	trombone	2333	0
+F	play	1f3b8	guitar	🎸	guitar	3000	0
+F	play	1fa95	banjo	🪕	banjo	2900	80
+F	play	1f3bb	violin	🎻	violin	6517	328
+F	play	1fa89	harp	🪉	harp	3033	0
+F	play	1f941	drum	🥁	drum	2700	0
+F	play	1fa87	maracas	🪇	maracas	1533	391
+F	play	1f4fa	television	📺	television	2967	0
+F	play	1f39e-fe0f	film	🎞️	film	4267	0
+F	play	1f3ac	clapper	🎬	clapper	1767	733
+F	play	1f3ad	performing arts	🎭	performing arts	2200	0
+F	play	1f39f-fe0f	admission tickets	🎟️	admission tickets	2000	0
+F	road	1f6d1	stop sign	🛑	stop sign	1967	559
+F	road	1f6a7	construction	🚧	construction	2400	0
+F	road	1f6a8	police car light	🚨	police car light	1667	0
+F	road	26fd	fuel pump	⛽	fuel pump	3267	571
+F	road	1f6df	ring buoy	🛟	ring buoy	2667	0
+F	road	2693	anchor	⚓	anchor	2867	116
+F	road	1f6a6	vertical traffic light	🚦	vertical traffic light	1267	0
+F	road	1f6b2	bicycle	🚲	bicycle	3000	0
+F	road	1f3cd-fe0f	motorcycle	🏍️	motorcycle	3567	0
+F	road	1f697	automobile	🚗	automobile	2267	660
+F	road	1f69a	delivery truck	🚚	delivery truck	2633	228
+F	road	1f69c	tractor	🚜	tractor	3367	178
+F	road	1f3ce-fe0f	racing car	🏎️	racing car	1500	576
+F	road	1f695	taxi	🚕	taxi	3500	0
+F	road	1f68c	bus	🚌	bus	3633	0
+F	road	1f682	locomotive	🚂	locomotive	3200	0
+F	road	26f5	sailboat	⛵	sailboat	3600	435
+F	road	1f6f6	canoe	🛶	canoe	3467	10
+F	road	1f6f8	flying saucer	🛸	flying saucer	4633	0
+F	road	2708-fe0f	airplane	✈️	airplane	1800	0
+F	road	1f6eb	airplane departure	🛫	airplane departure	2100	461
+F	road	1f6ec	airplane arrival	🛬	airplane arrival	1933	436
+F	road	1f3a2	roller coaster	🎢	roller coaster	2167	558
+F	road	1f3a1	ferris wheel	🎡	ferris wheel	8067	0
+F	road	1f3a0	carousel horse	🎠	carousel horse	2067	0
+F	road	1f5ff	moai	🗿	moai	2700	0
+F	road	1f3da-fe0f	derelict house	🏚️	derelict house	2100	0
+F	road	1f3e0	house	🏠	house	3583	0
+F	road	1f3d5-fe0f	camping	🏕️	camping	2717	512
+F	road	1f307	sunset	🌇	sunset	4000	600
+F	things	1fa82	parachute	🪂	parachute	2400	556
+F	things	1f483	dances	💃	dancer woman	1600	0
+F	things	1f4df	pager	📟	pager	2267	662
+F	things	1f50c	electric plug	🔌	electric plug	3367	792
+F	things	1f50b	battery full	🔋	battery full	1733	0
+F	things	1faab	battery low	🪫	battery low	6300	0
+F	things	1f4bf	optical disk	💿	optical disk	3600	0
+F	things	1f4bb	laptop computer	💻	laptop computer	3267	0
+F	things	1f5a8-fe0f	printer	🖨️	printer	1400	48
+F	things	1fa8e	treasure	🪎	treasure	2267	0
+F	things	1fa99	coin	🪙	coin	3150	358
+F	things	1f48e	gem stone	💎	gem stone	1333	0
+F	things	1f4b8	money with wings	💸	money with wings	800	0
+F	things	2696-fe0f	balance scale	⚖️	balance scale	4367	0
+F	things	1f6d2	shopping cart	🛒	shopping cart	3500	48
+F	things	1f4a1	light bulb	💡	light bulb	2400	868
+F	things	1f9f9	broom	🧹	broom	2033	0
+F	things	1f9e6	socks	🧦	socks	2200	861
+F	things	1f393	graduation cap	🎓	graduation cap	1400	0
+F	things	1f451	crown	👑	crown	1900	0
+F	things	1f48d	ring	💍	ring	1500	0
+F	things	1faad	fan	🪭	fan	2017	279
+F	things	2602-fe0f	umbrella	☂️	umbrella	3333	834
+F	things	1f460	high heeled shoe	👠	high heeled shoe	1367	24
+F	things	1f45f	running shoe	👟	running shoe	1033	321
+F	things	1f321-fe0f	thermometer	🌡️	thermometer	4533	636
+F	things	1fa7a	stethoscope	🩺	stethoscope	2600	0
+F	things	1f6e0-fe0f	hammer and wrench	🛠️	hammer and wrench	3017	220
+F	things	1fa8f	shovel	🪏	shovel dig	1967	0
+F	things	2699-fe0f	gear	⚙️	gear	5000	0
+F	things	26d3-fe0f-200d-1f4a5	broken chain	⛓️‍💥	broken chain	2367	169
+F	things	26d3-fe0f	chains	⛓️	chains	1900	0
+F	things	1f587-fe0f	linked paperclips	🖇️	linked paperclips	3000	733
+F	things	2702-fe0f	scissors	✂️	scissors	1900	70
+F	things	270f-fe0f	pencil	✏️	pencil	2100	261
+F	things	1f4da	books	📚	books	3000	507
+F	things	1f4ca	bar chart	📊	bar chart	2967	0
+F	things	1f4c8	chart increasing	📈	chart increasing	1700	957
+F	things	1f4c9	chart decreasing	📉	chart decreasing	1700	959
+F	things	1f5d1-fe0f	wastebasket	🗑️	wastebasket	2400	0
+F	things	1f4e6	package	📦	package	1033	0
+F	things	1f5f3-fe0f	ballot box	🗳️	ballot box	1400	595
+F	things	231b	hourglass done	⌛	hourglass done	2600	51
+F	things	23f3	hourglass not done	⏳	hourglass not done	2200	0
+F	things	1f6ce-fe0f	bellhop bell	🛎️	bellhop bell	1333	0
+F	things	1f514	bell	🔔	bell	800	708
+F	things	1f4e3	megaphone	📣	megaphone	1933	0
+F	things	1f50e	magnifying glass tilted right	🔎	magnifying glass tilted right	2800	0
+F	things	1f52e	crystal ball	🔮	crystal ball	2400	444
+F	things	1f4a3	bomb	💣	bomb	2333	209
+F	things	1faa4	mouse trap	🪤	mouse trap	3117	0
+F	things	1f512	locked	🔒	locked	2533	968
+F	things	1f3c1	chequered flag	🏁	chequered flag	4000	0
+F	things	1f6a9	triangular flag	🚩	triangular flag	3967	0
+F	things	1f3f4	black flag	🏴	black flag	4000	942
+F	things	1f3f3-fe0f	white flag	🏳️	white flag	4000	942
+F	signs	2660-fe0f	spade	♠️	spade	2167	0
+F	signs	2648	aries	♈	aries	5700	105
+F	signs	2649	taurus	♉	taurus	5700	105
+F	signs	264a	gemini	♊	gemini	5700	105
+F	signs	264b	cancer	♋	cancer	5700	102
+F	signs	264c	leo	♌	leo	5700	105
+F	signs	264d	virgo	♍	virgo	5700	105
+F	signs	264e	libra	♎	libra	5700	105
+F	signs	264f	scorpio	♏	scorpio	5700	105
+F	signs	2650	sagittarius	♐	sagittarius	5700	105
+F	signs	2651	capricorn	♑	capricorn	6400	99
+F	signs	2652	aquarius	♒	aquarius	5700	102
+F	signs	2653	pisces	♓	pisces	5700	105
+F	signs	26ce	ophiuchus	⛎	ophiuchus	5700	105
+F	signs	1f5ef-fe0f	anger bubble	🗯️	anger bubble	2167	143
+F	signs	1f4ac	speech bubble	💬	speech bubble	4067	0
+F	signs	2757	exclamation	❗	exclamation mark	3333	209
+F	signs	2049-fe0f	exclamation question mark	⁉️	exclamation question mark !?	3333	753
+F	signs	203c-fe0f	exclamation double	‼️	exclamation double !!	3333	348
+F	signs	1f198	sos	🆘	sos	1667	252
+F	signs	2668-fe0f	hot springs	♨️	hot springs	1133	0
+F	signs	1f4f4	phone off	📴	phone off	1667	275
+F	signs	2622-fe0f	radioactive	☢️	radioactive	1583	0
+F	signs	2623-fe0f	biohazard	☣️	biohazard	1583	0
+F	signs	26a0-fe0f	warning	⚠️	warning	1600	0
+F	signs	1f195	new	🆕	new	1667	275
+F	signs	1f193	free	🆓	free	1667	870
+F	signs	1f199	up!	🆙	up!	1667	274
+F	signs	1f197	ok button	🆗	ok button	1667	0
+F	signs	1f192	cool	🆒	cool	1667	200
+F	signs	1f6ae	litter	🚮	litter	1417	0
+F	signs	262e-fe0f	peace symbol	☮️	peace symbol	1667	251
+F	signs	262f-fe0f	yin yang	☯️	yin yang	1667	274
+F	signs	267e-fe0f	infinity	♾️	infinity	1667	893
+F	signs	1f3b6	musical notes	🎶	musical notes	1000	0
+F	signs	2795	plus sign	➕	plus sign +	2800	36
+F	hands-b	1f443-1f3fb	nose, light skin	👃🏻	nose	1267	105
+F	hands-b	1f442-1f3fb	ear, light skin	👂🏻	ear	2267	191
+F	hands-b	1f9bb-1f3fb	hearing aid, light skin	🦻🏻	hearing aid	2783	93
+F	hands-b	1f9b6-1f3fb	foot, light skin	🦶🏻	foot	1467	0
+F	hands-b	1f9b5-1f3fb	leg, light skin	🦵🏻	leg	1400	0
+F	hands-b	1f4aa-1f3fb	strong arm, light skin	💪🏻	strong power	1567	128
+F	hands-b	1f44f-1f3fb	claps, light skin	👏🏻	clap bravo congratulations super	733	0
+F	hands-b	1f44d-1f3fb	thumb up, light skin	👍🏻	ok yes good	1200	0
+F	hands-b	1f44e-1f3fb	thumb down, light skin	👎🏻	no bad	1200	692
+F	hands-b	1faf6-1f3fb	hands that make a heart, light skin	🫶🏻	love thanks	1833	163
+F	hands-b	1f64c-1f3fb	raised hands, light skin	🙌🏻	happy hurray congratulations	1833	297
+F	hands-b	1f450-1f3fb	open hands, light skin	👐🏻	open hands	1783	0
+F	hands-b	1f932-1f3fb	palms up, light skin	🤲🏻	palms up	1233	54
+F	hands-b	1f91c-1f3fb	fist rightwards, light skin	🤜🏻	fist rightwards	1400	0
+F	hands-b	1f91b-1f3fb	fist leftwards, light skin	🤛🏻	fist leftwards	1400	0
+F	hands-b	270a-1f3fb	raised fist, light skin	✊🏻	raised fist	1933	743
+F	hands-b	1f44a-1f3fb	fist, light skin	👊🏻	fist bump	1100	737
+F	hands-b	1faf3-1f3fb	palm down, light skin	🫳🏻	palm down drop	2100	0
+F	hands-b	1faf4-1f3fb	palm up, light skin	🫴🏻	palm up throw	1867	643
+F	hands-b	1faf1-1f3fb	rightwards hand, light skin	🫱🏻	rightwards hand	1500	559
+F	hands-b	1faf2-1f3fb	leftwards hand, light skin	🫲🏻	leftwards hand	1500	0
+F	hands-b	1faf8-1f3fb	push rightwards, light skin	🫸🏻	push rightwards	1633	781
+F	hands-b	1faf7-1f3fb	push leftwards, light skin	🫷🏻	push leftwards	1633	906
+F	hands-b	1f44b-1f3fb	waves, light skin	👋🏻	hello bye	1533	0
+F	hands-b	1f91a-1f3fb	back hand, light skin	🤚🏻	back hand	2333	0
+F	hands-b	1f590-1f3fb	palm, light skin	🖐🏻	palm	1733	911
+F	hands-b	270b-1f3fb	raised hand, light skin	✋🏻	raised hand	1200	294
+F	hands-b	1f596-1f3fb	vulcan, light skin	🖖🏻	vulcan prosper spock	1800	0
+F	hands-b	1f91f-1f3fb	love you gesture, light skin	🤟🏻	love you gesture	3267	204
+F	hands-b	1f918-1f3fb	metal, light skin	🤘🏻	metal horns	1500	0
+F	hands-b	270c-1f3fb	two fingers, light skin	✌🏻	peace win	1883	743
+F	hands-b	1f91e-1f3fb	crossed fingers, light skin	🤞🏻	luck exam	1867	0
+F	hands-b	1faf0-1f3fb	hand with index finger and thumb crossed, light skin	🫰🏻	hand with index finger and thumb crossed snap heart	1333	0
+F	hands-b	1f919-1f3fb	call me hand, light skin	🤙🏻	call me hand	2567	0
+F	hands-b	1f90c-1f3fb	pinched fingers, light skin	🤌🏻	pinched fingers	2133	859
+F	hands-b	1f90f-1f3fb	pinch, light skin	🤏🏻	pinch	1933	0
+F	hands-b	1f44c-1f3fb	perfect, light skin	👌🏻	ok super good	1167	852
+F	hands-b	1faf5-1f3fb	pointing, light skin	🫵🏻	pointing	1200	0
+F	hands-b	1f449-1f3fb	point right, light skin	👉🏻	point right	1767	132
+F	hands-b	1f448-1f3fb	point left, light skin	👈🏻	point left	1767	0
+F	hands-b	261d-1f3fb	index finger, light skin	☝🏻	index finger	2200	804
+F	hands-b	1f446-1f3fb	point up, light skin	👆🏻	point up	1767	132
+F	hands-b	1f447-1f3fb	point down, light skin	👇🏻	point down	1767	0
+F	hands-b	1f595-1f3fb	middle finger, light skin	🖕🏻	middle finger	1367	0
+F	hands-b	270d-1f3fb	writing hand, light skin	✍🏻	writing hand	2100	0
+F	hands-b	1f933-1f3fb	selfie, light skin	🤳🏻	selfie	2017	0
+F	hands-b	1f64f-1f3fb	folded hands, light skin	🙏🏻	thanks hello please pray namaste vanakkam	2000	0
+F	hands-b	1f485-1f3fb	nail care, light skin	💅🏻	nail care	3000	741
+F	hands-b	1f91d-1f3fb	handshake, light skin	🤝🏻	deal agree friend	1200	917
+F	hands-b	1faf1-1f3fb-200d-1faf2-1f3fc	handshake, light skin	🫱🏻‍🫲🏼	handshake	1200	0
+F	hands-b	1faf1-1f3fb-200d-1faf2-1f3fd	handshake, light skin	🫱🏻‍🫲🏽	handshake	1200	0
+F	hands-b	1faf1-1f3fb-200d-1faf2-1f3fe	handshake, light skin	🫱🏻‍🫲🏾	handshake	1200	0
+F	hands-b	1faf1-1f3fb-200d-1faf2-1f3ff	handshake, light skin	🫱🏻‍🫲🏿	handshake	1200	0
+F	hands-b	1faf1-1f3fc-200d-1faf2-1f3fb	handshake, light skin	🫱🏼‍🫲🏻	handshake	1200	0
+F	hands-b	1faf1-1f3fd-200d-1faf2-1f3fb	handshake, light skin	🫱🏽‍🫲🏻	handshake	1200	0
+F	hands-b	1faf1-1f3fe-200d-1faf2-1f3fb	handshake, light skin	🫱🏾‍🫲🏻	handshake	1200	0
+F	hands-b	1faf1-1f3ff-200d-1faf2-1f3fb	handshake, light skin	🫱🏿‍🫲🏻	handshake	1200	0
+F	hands-b	1f483-1f3fb	dances, light skin	💃🏻	dancer woman	1600	0
+F	hands-c	1f443-1f3fc	nose, medium light skin	👃🏼	nose	1267	105
+F	hands-c	1f442-1f3fc	ear, medium light skin	👂🏼	ear	2267	191
+F	hands-c	1f9bb-1f3fc	hearing aid, medium light skin	🦻🏼	hearing aid	2783	93
+F	hands-c	1f9b6-1f3fc	foot, medium light skin	🦶🏼	foot	1467	0
+F	hands-c	1f9b5-1f3fc	leg, medium light skin	🦵🏼	leg	1400	0
+F	hands-c	1f4aa-1f3fc	strong arm, medium light skin	💪🏼	strong power	1567	128
+F	hands-c	1f44f-1f3fc	claps, medium light skin	👏🏼	clap bravo congratulations super	733	0
+F	hands-c	1f44d-1f3fc	thumb up, medium light skin	👍🏼	ok yes good	1200	0
+F	hands-c	1f44e-1f3fc	thumb down, medium light skin	👎🏼	no bad	1200	692
+F	hands-c	1faf6-1f3fc	hands that make a heart, medium light skin	🫶🏼	love thanks	1833	163
+F	hands-c	1f64c-1f3fc	raised hands, medium light skin	🙌🏼	happy hurray congratulations	1833	297
+F	hands-c	1f450-1f3fc	open hands, medium light skin	👐🏼	open hands	1783	0
+F	hands-c	1f932-1f3fc	palms up, medium light skin	🤲🏼	palms up	1233	54
+F	hands-c	1f91c-1f3fc	fist rightwards, medium light skin	🤜🏼	fist rightwards	1400	0
+F	hands-c	1f91b-1f3fc	fist leftwards, medium light skin	🤛🏼	fist leftwards	1400	0
+F	hands-c	270a-1f3fc	raised fist, medium light skin	✊🏼	raised fist	1933	743
+F	hands-c	1f44a-1f3fc	fist, medium light skin	👊🏼	fist bump	1100	737
+F	hands-c	1faf3-1f3fc	palm down, medium light skin	🫳🏼	palm down drop	2100	0
+F	hands-c	1faf4-1f3fc	palm up, medium light skin	🫴🏼	palm up throw	1867	643
+F	hands-c	1faf1-1f3fc	rightwards hand, medium light skin	🫱🏼	rightwards hand	1500	559
+F	hands-c	1faf2-1f3fc	leftwards hand, medium light skin	🫲🏼	leftwards hand	1500	0
+F	hands-c	1faf8-1f3fc	push rightwards, medium light skin	🫸🏼	push rightwards	1633	781
+F	hands-c	1faf7-1f3fc	push leftwards, medium light skin	🫷🏼	push leftwards	1633	906
+F	hands-c	1f44b-1f3fc	waves, medium light skin	👋🏼	hello bye	1533	0
+F	hands-c	1f91a-1f3fc	back hand, medium light skin	🤚🏼	back hand	2333	0
+F	hands-c	1f590-1f3fc	palm, medium light skin	🖐🏼	palm	1733	911
+F	hands-c	270b-1f3fc	raised hand, medium light skin	✋🏼	raised hand	1200	294
+F	hands-c	1f596-1f3fc	vulcan, medium light skin	🖖🏼	vulcan prosper spock	1800	0
+F	hands-c	1f91f-1f3fc	love you gesture, medium light skin	🤟🏼	love you gesture	3267	204
+F	hands-c	1f918-1f3fc	metal, medium light skin	🤘🏼	metal horns	1500	0
+F	hands-c	270c-1f3fc	two fingers, medium light skin	✌🏼	peace win	1883	743
+F	hands-c	1f91e-1f3fc	crossed fingers, medium light skin	🤞🏼	luck exam	1867	0
+F	hands-c	1faf0-1f3fc	hand with index finger and thumb crossed, medium light skin	🫰🏼	hand with index finger and thumb crossed snap heart	1333	0
+F	hands-c	1f919-1f3fc	call me hand, medium light skin	🤙🏼	call me hand	2567	0
+F	hands-c	1f90c-1f3fc	pinched fingers, medium light skin	🤌🏼	pinched fingers	2133	859
+F	hands-c	1f90f-1f3fc	pinch, medium light skin	🤏🏼	pinch	1933	0
+F	hands-c	1f44c-1f3fc	perfect, medium light skin	👌🏼	ok super good	1167	852
+F	hands-c	1faf5-1f3fc	pointing, medium light skin	🫵🏼	pointing	1200	0
+F	hands-c	1f449-1f3fc	point right, medium light skin	👉🏼	point right	1767	132
+F	hands-c	1f448-1f3fc	point left, medium light skin	👈🏼	point left	1767	0
+F	hands-c	261d-1f3fc	index finger, medium light skin	☝🏼	index finger	2200	804
+F	hands-c	1f446-1f3fc	point up, medium light skin	👆🏼	point up	1767	132
+F	hands-c	1f447-1f3fc	point down, medium light skin	👇🏼	point down	1767	0
+F	hands-c	1f595-1f3fc	middle finger, medium light skin	🖕🏼	middle finger	1367	0
+F	hands-c	270d-1f3fc	writing hand, medium light skin	✍🏼	writing hand	2100	0
+F	hands-c	1f933-1f3fc	selfie, medium light skin	🤳🏼	selfie	2017	0
+F	hands-c	1f64f-1f3fc	folded hands, medium light skin	🙏🏼	thanks hello please pray namaste vanakkam	2000	0
+F	hands-c	1f485-1f3fc	nail care, medium light skin	💅🏼	nail care	3000	741
+F	hands-c	1f91d-1f3fc	handshake, medium light skin	🤝🏼	deal agree friend	1200	917
+F	hands-c	1faf1-1f3fc-200d-1faf2-1f3fd	handshake, medium light skin	🫱🏼‍🫲🏽	handshake	1200	0
+F	hands-c	1faf1-1f3fc-200d-1faf2-1f3fe	handshake, medium light skin	🫱🏼‍🫲🏾	handshake	1200	0
+F	hands-c	1faf1-1f3fc-200d-1faf2-1f3ff	handshake, medium light skin	🫱🏼‍🫲🏿	handshake	1200	0
+F	hands-c	1faf1-1f3fd-200d-1faf2-1f3fc	handshake, medium light skin	🫱🏽‍🫲🏼	handshake	1200	0
+F	hands-c	1faf1-1f3fe-200d-1faf2-1f3fc	handshake, medium light skin	🫱🏾‍🫲🏼	handshake	1200	0
+F	hands-c	1faf1-1f3ff-200d-1faf2-1f3fc	handshake, medium light skin	🫱🏿‍🫲🏼	handshake	1200	0
+F	hands-c	1f483-1f3fc	dances, medium light skin	💃🏼	dancer woman	1600	0
+F	hands-d	1f443-1f3fd	nose, medium skin	👃🏽	nose	1267	105
+F	hands-d	1f442-1f3fd	ear, medium skin	👂🏽	ear	2267	191
+F	hands-d	1f9bb-1f3fd	hearing aid, medium skin	🦻🏽	hearing aid	2783	93
+F	hands-d	1f9b6-1f3fd	foot, medium skin	🦶🏽	foot	1467	0
+F	hands-d	1f9b5-1f3fd	leg, medium skin	🦵🏽	leg	1400	0
+F	hands-d	1f4aa-1f3fd	strong arm, medium skin	💪🏽	strong power	1567	128
+F	hands-d	1f44f-1f3fd	claps, medium skin	👏🏽	clap bravo congratulations super	733	0
+F	hands-d	1f44d-1f3fd	thumb up, medium skin	👍🏽	ok yes good	1200	0
+F	hands-d	1f44e-1f3fd	thumb down, medium skin	👎🏽	no bad	1200	692
+F	hands-d	1faf6-1f3fd	hands that make a heart, medium skin	🫶🏽	love thanks	1833	163
+F	hands-d	1f64c-1f3fd	raised hands, medium skin	🙌🏽	happy hurray congratulations	1833	297
+F	hands-d	1f450-1f3fd	open hands, medium skin	👐🏽	open hands	1783	0
+F	hands-d	1f932-1f3fd	palms up, medium skin	🤲🏽	palms up	1233	54
+F	hands-d	1f91c-1f3fd	fist rightwards, medium skin	🤜🏽	fist rightwards	1400	0
+F	hands-d	1f91b-1f3fd	fist leftwards, medium skin	🤛🏽	fist leftwards	1400	0
+F	hands-d	270a-1f3fd	raised fist, medium skin	✊🏽	raised fist	1933	743
+F	hands-d	1f44a-1f3fd	fist, medium skin	👊🏽	fist bump	1100	737
+F	hands-d	1faf3-1f3fd	palm down, medium skin	🫳🏽	palm down drop	2100	0
+F	hands-d	1faf4-1f3fd	palm up, medium skin	🫴🏽	palm up throw	1867	643
+F	hands-d	1faf1-1f3fd	rightwards hand, medium skin	🫱🏽	rightwards hand	1500	559
+F	hands-d	1faf2-1f3fd	leftwards hand, medium skin	🫲🏽	leftwards hand	1500	0
+F	hands-d	1faf8-1f3fd	push rightwards, medium skin	🫸🏽	push rightwards	1633	781
+F	hands-d	1faf7-1f3fd	push leftwards, medium skin	🫷🏽	push leftwards	1633	906
+F	hands-d	1f44b-1f3fd	waves, medium skin	👋🏽	hello bye	1533	0
+F	hands-d	1f91a-1f3fd	back hand, medium skin	🤚🏽	back hand	2333	0
+F	hands-d	1f590-1f3fd	palm, medium skin	🖐🏽	palm	1733	911
+F	hands-d	270b-1f3fd	raised hand, medium skin	✋🏽	raised hand	1200	294
+F	hands-d	1f596-1f3fd	vulcan, medium skin	🖖🏽	vulcan prosper spock	1800	0
+F	hands-d	1f91f-1f3fd	love you gesture, medium skin	🤟🏽	love you gesture	3267	204
+F	hands-d	1f918-1f3fd	metal, medium skin	🤘🏽	metal horns	1500	0
+F	hands-d	270c-1f3fd	two fingers, medium skin	✌🏽	peace win	1883	743
+F	hands-d	1f91e-1f3fd	crossed fingers, medium skin	🤞🏽	luck exam	1867	0
+F	hands-d	1faf0-1f3fd	hand with index finger and thumb crossed, medium skin	🫰🏽	hand with index finger and thumb crossed snap heart	1333	0
+F	hands-d	1f919-1f3fd	call me hand, medium skin	🤙🏽	call me hand	2567	0
+F	hands-d	1f90c-1f3fd	pinched fingers, medium skin	🤌🏽	pinched fingers	2133	859
+F	hands-d	1f90f-1f3fd	pinch, medium skin	🤏🏽	pinch	1933	0
+F	hands-d	1f44c-1f3fd	perfect, medium skin	👌🏽	ok super good	1167	852
+F	hands-d	1faf5-1f3fd	pointing, medium skin	🫵🏽	pointing	1200	0
+F	hands-d	1f449-1f3fd	point right, medium skin	👉🏽	point right	1767	132
+F	hands-d	1f448-1f3fd	point left, medium skin	👈🏽	point left	1767	0
+F	hands-d	261d-1f3fd	index finger, medium skin	☝🏽	index finger	2200	804
+F	hands-d	1f446-1f3fd	point up, medium skin	👆🏽	point up	1767	132
+F	hands-d	1f447-1f3fd	point down, medium skin	👇🏽	point down	1767	0
+F	hands-d	1f595-1f3fd	middle finger, medium skin	🖕🏽	middle finger	1367	0
+F	hands-d	270d-1f3fd	writing hand, medium skin	✍🏽	writing hand	2100	0
+F	hands-d	1f933-1f3fd	selfie, medium skin	🤳🏽	selfie	2017	0
+F	hands-d	1f64f-1f3fd	folded hands, medium skin	🙏🏽	thanks hello please pray namaste vanakkam	2000	0
+F	hands-d	1f485-1f3fd	nail care, medium skin	💅🏽	nail care	3000	741
+F	hands-d	1f91d-1f3fd	handshake, medium skin	🤝🏽	deal agree friend	1200	917
+F	hands-d	1faf1-1f3fd-200d-1faf2-1f3fe	handshake, medium skin	🫱🏽‍🫲🏾	handshake	1200	0
+F	hands-d	1faf1-1f3fd-200d-1faf2-1f3ff	handshake, medium skin	🫱🏽‍🫲🏿	handshake	1200	0
+F	hands-d	1faf1-1f3fe-200d-1faf2-1f3fd	handshake, medium skin	🫱🏾‍🫲🏽	handshake	1200	0
+F	hands-d	1faf1-1f3ff-200d-1faf2-1f3fd	handshake, medium skin	🫱🏿‍🫲🏽	handshake	1200	0
+F	hands-d	1f483-1f3fd	dances, medium skin	💃🏽	dancer woman	1600	0
+F	hands-e	1f443-1f3fe	nose, medium dark skin	👃🏾	nose	1267	105
+F	hands-e	1f442-1f3fe	ear, medium dark skin	👂🏾	ear	2267	191
+F	hands-e	1f9bb-1f3fe	hearing aid, medium dark skin	🦻🏾	hearing aid	2783	93
+F	hands-e	1f9b6-1f3fe	foot, medium dark skin	🦶🏾	foot	1467	0
+F	hands-e	1f9b5-1f3fe	leg, medium dark skin	🦵🏾	leg	1400	0
+F	hands-e	1f4aa-1f3fe	strong arm, medium dark skin	💪🏾	strong power	1567	128
+F	hands-e	1f44f-1f3fe	claps, medium dark skin	👏🏾	clap bravo congratulations super	733	0
+F	hands-e	1f44d-1f3fe	thumb up, medium dark skin	👍🏾	ok yes good	1200	0
+F	hands-e	1f44e-1f3fe	thumb down, medium dark skin	👎🏾	no bad	1200	692
+F	hands-e	1faf6-1f3fe	hands that make a heart, medium dark skin	🫶🏾	love thanks	1833	163
+F	hands-e	1f64c-1f3fe	raised hands, medium dark skin	🙌🏾	happy hurray congratulations	1833	297
+F	hands-e	1f450-1f3fe	open hands, medium dark skin	👐🏾	open hands	1783	0
+F	hands-e	1f932-1f3fe	palms up, medium dark skin	🤲🏾	palms up	1233	54
+F	hands-e	1f91c-1f3fe	fist rightwards, medium dark skin	🤜🏾	fist rightwards	1400	0
+F	hands-e	1f91b-1f3fe	fist leftwards, medium dark skin	🤛🏾	fist leftwards	1400	0
+F	hands-e	270a-1f3fe	raised fist, medium dark skin	✊🏾	raised fist	1933	743
+F	hands-e	1f44a-1f3fe	fist, medium dark skin	👊🏾	fist bump	1100	737
+F	hands-e	1faf3-1f3fe	palm down, medium dark skin	🫳🏾	palm down drop	2100	0
+F	hands-e	1faf4-1f3fe	palm up, medium dark skin	🫴🏾	palm up throw	1867	643
+F	hands-e	1faf1-1f3fe	rightwards hand, medium dark skin	🫱🏾	rightwards hand	1500	559
+F	hands-e	1faf2-1f3fe	leftwards hand, medium dark skin	🫲🏾	leftwards hand	1500	0
+F	hands-e	1faf8-1f3fe	push rightwards, medium dark skin	🫸🏾	push rightwards	1633	781
+F	hands-e	1faf7-1f3fe	push leftwards, medium dark skin	🫷🏾	push leftwards	1633	906
+F	hands-e	1f44b-1f3fe	waves, medium dark skin	👋🏾	hello bye	1533	0
+F	hands-e	1f91a-1f3fe	back hand, medium dark skin	🤚🏾	back hand	2333	0
+F	hands-e	1f590-1f3fe	palm, medium dark skin	🖐🏾	palm	1733	911
+F	hands-e	270b-1f3fe	raised hand, medium dark skin	✋🏾	raised hand	1200	294
+F	hands-e	1f596-1f3fe	vulcan, medium dark skin	🖖🏾	vulcan prosper spock	1800	0
+F	hands-e	1f91f-1f3fe	love you gesture, medium dark skin	🤟🏾	love you gesture	3267	204
+F	hands-e	1f918-1f3fe	metal, medium dark skin	🤘🏾	metal horns	1500	0
+F	hands-e	270c-1f3fe	two fingers, medium dark skin	✌🏾	peace win	1883	743
+F	hands-e	1f91e-1f3fe	crossed fingers, medium dark skin	🤞🏾	luck exam	1867	0
+F	hands-e	1faf0-1f3fe	hand with index finger and thumb crossed, medium dark skin	🫰🏾	hand with index finger and thumb crossed snap heart	1333	0
+F	hands-e	1f919-1f3fe	call me hand, medium dark skin	🤙🏾	call me hand	2567	0
+F	hands-e	1f90c-1f3fe	pinched fingers, medium dark skin	🤌🏾	pinched fingers	2133	859
+F	hands-e	1f90f-1f3fe	pinch, medium dark skin	🤏🏾	pinch	1933	0
+F	hands-e	1f44c-1f3fe	perfect, medium dark skin	👌🏾	ok super good	1167	852
+F	hands-e	1faf5-1f3fe	pointing, medium dark skin	🫵🏾	pointing	1200	0
+F	hands-e	1f449-1f3fe	point right, medium dark skin	👉🏾	point right	1767	132
+F	hands-e	1f448-1f3fe	point left, medium dark skin	👈🏾	point left	1767	0
+F	hands-e	261d-1f3fe	index finger, medium dark skin	☝🏾	index finger	2200	804
+F	hands-e	1f446-1f3fe	point up, medium dark skin	👆🏾	point up	1767	132
+F	hands-e	1f447-1f3fe	point down, medium dark skin	👇🏾	point down	1767	0
+F	hands-e	1f595-1f3fe	middle finger, medium dark skin	🖕🏾	middle finger	1367	0
+F	hands-e	270d-1f3fe	writing hand, medium dark skin	✍🏾	writing hand	2100	0
+F	hands-e	1f933-1f3fe	selfie, medium dark skin	🤳🏾	selfie	2017	0
+F	hands-e	1f64f-1f3fe	folded hands, medium dark skin	🙏🏾	thanks hello please pray namaste vanakkam	2000	0
+F	hands-e	1f485-1f3fe	nail care, medium dark skin	💅🏾	nail care	3000	741
+F	hands-e	1f91d-1f3fe	handshake, medium dark skin	🤝🏾	deal agree friend	1200	917
+F	hands-e	1faf1-1f3fe-200d-1faf2-1f3ff	handshake, medium dark skin	🫱🏾‍🫲🏿	handshake	1200	0
+F	hands-e	1faf1-1f3ff-200d-1faf2-1f3fe	handshake, medium dark skin	🫱🏿‍🫲🏾	handshake	1200	0
+F	hands-e	1f483-1f3fe	dances, medium dark skin	💃🏾	dancer woman	1600	0
+F	hands-f	1f443-1f3ff	nose, dark skin	👃🏿	nose	1267	105
+F	hands-f	1f442-1f3ff	ear, dark skin	👂🏿	ear	2267	191
+F	hands-f	1f9bb-1f3ff	hearing aid, dark skin	🦻🏿	hearing aid	2783	93
+F	hands-f	1f9b6-1f3ff	foot, dark skin	🦶🏿	foot	1467	0
+F	hands-f	1f9b5-1f3ff	leg, dark skin	🦵🏿	leg	1400	0
+F	hands-f	1f4aa-1f3ff	strong arm, dark skin	💪🏿	strong power	1567	128
+F	hands-f	1f44f-1f3ff	claps, dark skin	👏🏿	clap bravo congratulations super	733	0
+F	hands-f	1f44d-1f3ff	thumb up, dark skin	👍🏿	ok yes good	1200	0
+F	hands-f	1f44e-1f3ff	thumb down, dark skin	👎🏿	no bad	1200	692
+F	hands-f	1faf6-1f3ff	hands that make a heart, dark skin	🫶🏿	love thanks	1833	163
+F	hands-f	1f64c-1f3ff	raised hands, dark skin	🙌🏿	happy hurray congratulations	1833	297
+F	hands-f	1f450-1f3ff	open hands, dark skin	👐🏿	open hands	1783	0
+F	hands-f	1f932-1f3ff	palms up, dark skin	🤲🏿	palms up	1233	54
+F	hands-f	1f91c-1f3ff	fist rightwards, dark skin	🤜🏿	fist rightwards	1400	0
+F	hands-f	1f91b-1f3ff	fist leftwards, dark skin	🤛🏿	fist leftwards	1400	0
+F	hands-f	270a-1f3ff	raised fist, dark skin	✊🏿	raised fist	1933	743
+F	hands-f	1f44a-1f3ff	fist, dark skin	👊🏿	fist bump	1100	737
+F	hands-f	1faf3-1f3ff	palm down, dark skin	🫳🏿	palm down drop	2100	0
+F	hands-f	1faf4-1f3ff	palm up, dark skin	🫴🏿	palm up throw	1867	643
+F	hands-f	1faf1-1f3ff	rightwards hand, dark skin	🫱🏿	rightwards hand	1500	559
+F	hands-f	1faf2-1f3ff	leftwards hand, dark skin	🫲🏿	leftwards hand	1500	0
+F	hands-f	1faf8-1f3ff	push rightwards, dark skin	🫸🏿	push rightwards	1633	781
+F	hands-f	1faf7-1f3ff	push leftwards, dark skin	🫷🏿	push leftwards	1633	906
+F	hands-f	1f44b-1f3ff	waves, dark skin	👋🏿	hello bye	1533	0
+F	hands-f	1f91a-1f3ff	back hand, dark skin	🤚🏿	back hand	2333	0
+F	hands-f	1f590-1f3ff	palm, dark skin	🖐🏿	palm	1733	911
+F	hands-f	270b-1f3ff	raised hand, dark skin	✋🏿	raised hand	1200	294
+F	hands-f	1f596-1f3ff	vulcan, dark skin	🖖🏿	vulcan prosper spock	1800	0
+F	hands-f	1f91f-1f3ff	love you gesture, dark skin	🤟🏿	love you gesture	3267	204
+F	hands-f	1f918-1f3ff	metal, dark skin	🤘🏿	metal horns	1500	0
+F	hands-f	270c-1f3ff	two fingers, dark skin	✌🏿	peace win	1883	743
+F	hands-f	1f91e-1f3ff	crossed fingers, dark skin	🤞🏿	luck exam	1867	0
+F	hands-f	1faf0-1f3ff	hand with index finger and thumb crossed, dark skin	🫰🏿	hand with index finger and thumb crossed snap heart	1333	0
+F	hands-f	1f919-1f3ff	call me hand, dark skin	🤙🏿	call me hand	2567	0
+F	hands-f	1f90c-1f3ff	pinched fingers, dark skin	🤌🏿	pinched fingers	2133	859
+F	hands-f	1f90f-1f3ff	pinch, dark skin	🤏🏿	pinch	1933	0
+F	hands-f	1f44c-1f3ff	perfect, dark skin	👌🏿	ok super good	1167	852
+F	hands-f	1faf5-1f3ff	pointing, dark skin	🫵🏿	pointing	1200	0
+F	hands-f	1f449-1f3ff	point right, dark skin	👉🏿	point right	1767	132
+F	hands-f	1f448-1f3ff	point left, dark skin	👈🏿	point left	1767	0
+F	hands-f	261d-1f3ff	index finger, dark skin	☝🏿	index finger	2200	804
+F	hands-f	1f446-1f3ff	point up, dark skin	👆🏿	point up	1767	132
+F	hands-f	1f447-1f3ff	point down, dark skin	👇🏿	point down	1767	0
+F	hands-f	1f595-1f3ff	middle finger, dark skin	🖕🏿	middle finger	1367	0
+F	hands-f	270d-1f3ff	writing hand, dark skin	✍🏿	writing hand	2100	0
+F	hands-f	1f933-1f3ff	selfie, dark skin	🤳🏿	selfie	2017	0
+F	hands-f	1f64f-1f3ff	folded hands, dark skin	🙏🏿	thanks hello please pray namaste vanakkam	2000	0
+F	hands-f	1f485-1f3ff	nail care, dark skin	💅🏿	nail care	3000	741
+F	hands-f	1f91d-1f3ff	handshake, dark skin	🤝🏿	deal agree friend	1200	917
+F	hands-f	1f483-1f3ff	dances, dark skin	💃🏿	dancer woman	1600	0

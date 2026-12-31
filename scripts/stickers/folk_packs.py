@@ -106,7 +106,7 @@ S(p, "f-badhiya", "man who is delighted", "बहुत बढ़िया!", "�
 S(p, "f-shukriya", "woman who thanks with a hand on her heart", "शुक्रिया", "🙏 ❤️", "thanks thank you shukriya dhanyavaad", 2.2,
   person("Explaining", "Long", "Calm", 1, cloth=SEA, bindi=True, move=dict(turn=bow)), hearts((430, 120, 30)), cap("शुक्रिया", size=108))
 S(p, "f-do-minute", "man with a finger up who needs two minutes", "दो मिनट!", "⏳ ✌️", "two minutes wait do minute moment later", 1.6,
-  person("PointingUp", "Short", "Hectic", 2, dark=NAVY, more="A9C7E0", move=shake(2, 8)), put(clock(50), 92, 150), cap("दो मिनट!", size=104))
+  person("PointingUp", "Short", "Hectic", 2, dark=NAVY, more="A9C7E0", tilt=swing(3), move=shake(2, 8)), G(put(clock(50), 92, 150), turn=swing(9, 2), at=(92, 150)), cap("दो मिनट!", size=104))
 S(p, "f-khana", "grandmother who asks whether you have eaten", "खाना खाया?", "🍛 😋", "food eat ate khana khaya lunch dinner hungry", 2.0,
   person("Explaining", "GrayMedium", "Explaining", 1, cloth=PLUM, bindi=True, turns=("Smile", talk)), G(put(bowl(inside="E8B04A"), 422, 330, .9), y=small(5)), put(steam(422, 290), 0, 0), cap("खाना खाया?", size=100))
 S(p, "f-kahan-ho", "young man with a phone who asks where you are", "कहाँ हो?", "📍 📱", "where are you kahan ho location", 1.8,
@@ -227,7 +227,7 @@ S(p, "f-monday", "woman who is not ready for Monday", "Monday…", "😩 ☕", "
 S(p, "f-office", "woman at work with a computer", "ऑफिस में हूँ", "🏢 💻", "office work busy at", 2.2,
   person("Geek", "Hijab", "Smile", 2, cloth=SEA, scarf=SUN, dark=WINE, move=breathe()), cap("ऑफिस में हूँ"))
 S(p, "f-traffic", "man who is stuck in traffic", "Traffic la irukken", "🚗 😤", "traffic stuck late road jam", 1.8,
-  person("PocketShirt", "ShortVolumed", "Angry", 2, dark=NAVY, more=GOLD, at=(256, 200), k=.4, tilt=swing(3)), G(put(bus(), 110, 350, .62), x=beat(0, 6, 3)), G(put(auto(), 400, 350, .62), x=beat(0, -6, 3)), cap("Traffic la irukken"))
+  person("BlazerBlackTee", "ShortVolumed", "Angry", 2, cloth=SKY, at=(256, 200), k=.4, tilt=swing(3)), G(put(bus(), 110, 350, .62), x=beat(0, 6, 3)), G(put(auto(), 400, 350, .62), x=beat(0, -6, 3)), cap("Traffic la irukken"))
 S(p, "f-all-the-best", "teacher who wishes you luck", "All the best!", "🤞 🍀", "luck all the best exam wishes vaazhthukkal shubhkamna", 1.8,
   person("PointingUp", "Bun", "SmileTeeth", 2, dark=RED, more=GOLD, bindi=True, flowers=True, glasses="GlassButterflyOutline", blush=False, nod=beat(0, 8, 2)), sparkle(90, 130, 26), cap("All the best!", fill=GOLD))
 S(p, "f-salary", "man whose pay has come", "சம்பளம் வந்துச்சு!", "💸 🤑", "salary money pay sambalam panam", 1.4,

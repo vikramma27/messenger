@@ -7,6 +7,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import app.relay.core.FileKind
@@ -56,14 +57,14 @@ class PacksTest {
         }
         packSite = "http://127.0.0.1:${site.address.port}/"; relay = Relay()
         rule.work { e.wanted.value = true; e.account.join(relay.door(), "local_user", "Local User"); e.save { it.copy(introDone = true, backupNoted = true, theme = Theme.LIGHT) } }
-        contact = rule.work { relay.join("Contact", "contact_one") }; rule.work { befriend(app.phone, contact) }; rule.see("Chats")
+        contact = rule.work { relay.join("Contact", "contact_one") }; rule.work { befriend(app.phone, contact) }; rule.see("Chats"); e.media.metered = { false }
     }
     @After fun tearDown() { holds = false; packSite = "http://127.0.0.1:9/"; site.stop(0); contact.close(); app.phone.close(); relay.close() }
 
     private val size: String get() { val c = rule.activity.resources.configuration; return (if (c.screenWidthDp < 340) "-320" else if (c.screenWidthDp > 700) "-tablet" else "") + if (c.fontScale > 1.5f) "-large" else "" }
     private fun look(page: String) { for ((t, n) in listOf(Theme.LIGHT to "day", Theme.DARK to "night")) { rule.work { e.save { it.copy(theme = t) } }; rule.waitForIdle(); Thread.sleep(500); rule.shot("packs-$page$size-$n") }; assertEquals("on $page$size", emptyList<String>(), rule.stumbles()); assertEquals("on $page$size", emptyList<String>(), rule.crooked()) }
     private val list = SemanticsMatcher("what scrolls") { n -> n.config.getOrNull(SemanticsActions.ScrollToIndex) != null && n.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange) != null }
-    private fun to(what: String) { rule.onNode(list).performScrollToNode(hasContentDescription(what) or hasText(what)); rule.waitForIdle() }
+    private fun to(what: String) { rule.onAllNodes(list).onLast().performScrollToNode(hasContentDescription(what) or hasText(what)); rule.waitForIdle() }
     private fun page(at: String = "") { rule.runOnUiThread { nav.go(Page.Packs(at)) }; rule.see("Sticker packs") }
     private fun shelf() { rule.runOnUiThread { nav.home(); nav.talk(contact.id) }; rule.see("Message"); rule.tap("Attach"); rule.tap("Sticker"); rule.see("Draw one"); rule.see("Yes and no") }
 

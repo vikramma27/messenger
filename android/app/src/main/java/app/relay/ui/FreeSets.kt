@@ -24,7 +24,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 
 /** One of the free pictures of others. [set]: "fluent" and "noto" lie in the app, any other is a [FreePack] from our website. [millis]: how long it moves, 0 for a still one. */
-class Free(val set: String, val file: String, val means: String, val face: String, val find: List<String>, val millis: Int = 0) {
+class Free(val set: String, val file: String, val means: String, val face: String, val find: List<String>, val millis: Int = 0, /** At which moment it rests, from 0 to 1. */ val rest: Float = 0f) {
     /** As it is called on the way; its letters keep it apart from one of our own with the same name. */
     val id = (if (set == "fluent") "fl-" else "no-") + file
 }
@@ -52,7 +52,7 @@ class FreeSets(private val c: Context, private val site: String = BuildConfig.PA
     private fun rows(set: String) = table(set).lines().filter { it.isNotEmpty() }.map { it.split('\t') }
     val fluent: List<Free> by lazy { rows("fluent").filter { it[0] == "F" }.map { Free("fluent", it[1], it[2], it[3], it[4].split(' ')) } }
     private val told by lazy { rows("noto") }
-    private val moving by lazy { told.filter { it[0] == "F" }.map { Free(it[1], it[2], it[3], it[4], it[5].split(' '), it[6].toInt()) }.groupBy { it.set } }
+    private val moving by lazy { told.filter { it[0] == "F" }.map { Free(it[1], it[2], it[3], it[4], it[5].split(' '), it[6].toInt(), it[7].toInt() / 1000f) }.groupBy { it.set } }
     /** The moving ones that lie in the app. */
     val noto: List<Free> by lazy { moving[NOTO].orEmpty() }
     val packs: List<FreePack> by lazy { told.filter { it[0] == "P" }.map { FreePack(it[1], it[2], it[3].split(' '), it[4].toLong(), it[5], moving[it[1]].orEmpty()) } }
@@ -78,7 +78,7 @@ class FreeSets(private val c: Context, private val site: String = BuildConfig.PA
     private val read = LruCache<String, Moving>(16)
     /** One of the moving ones, ready to be painted. */
     suspend fun moving(f: Free): Moving = read.get(f.id) ?: withContext(Dispatchers.Default) {
-        (if (f.set == NOTO) Moving.read(c.assets.open("stickers/noto/${f.file}.json")) else ZipFile(home(pack(f.set))).use { z -> Moving.read(z.getInputStream(z.getEntry("${f.file}.json") ?: throw NotWhole())) }).also { read.put(f.id, it) }
+        (if (f.set == NOTO) Moving.read(c.assets.open("stickers/noto/${f.file}.json"), f.rest) else ZipFile(home(pack(f.set))).use { z -> Moving.read(z.getInputStream(z.getEntry("${f.file}.json") ?: throw NotWhole()), f.rest) }).also { read.put(f.id, it) }
     }
 
     /** Fetches a pack. It is there whole or not at all; a second touch while it comes does nothing. */

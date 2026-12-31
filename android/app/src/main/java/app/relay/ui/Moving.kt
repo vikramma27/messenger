@@ -15,7 +15,7 @@ import java.io.IOException
 import java.io.InputStream
 
 /** A moving emoji: lines like those of our own stickers, in the form that others draw them in (Lottie). Painted beside the screen, one moment after another. */
-class Moving private constructor(private val whole: LottieComposition) : Painted {
+class Moving private constructor(whole: LottieComposition, /** Where it rests, from 0 to 1: many begin with a face that says nothing yet, or an empty sky. */ private val rest: Float) : Painted {
     private val film = LottieDrawable().apply {
         asyncUpdates = AsyncUpdates.DISABLED // whoever paints says when; it starts no work of its own
         enableFeatureFlag(LottieFeatureFlag.MergePathsApi19, true)
@@ -23,20 +23,13 @@ class Moving private constructor(private val whole: LottieComposition) : Painted
         (this as Drawable).setBounds(0, 0, SIDE, SIDE)
     }
     override val millis = whole.duration.toInt().coerceIn(200, 20_000)
-    /** Some begin with an empty field, such as fireworks. Then it rests where most of it is seen. */
-    private val rest: Float by lazy {
-        val b = createBitmap(48, 48); val c = Canvas(b); val px = IntArray(48 * 48); var best = 0f; var most = -1f
-        for (i in 0 until 8) { b.eraseColor(0); raw(c, 48f, i / 8f); b.getPixels(px, 0, 48, 0, 0, 48, 48); val full = px.count { it ushr 24 > 100 } * (if (i == 0) 1.18f else 1f); if (full > most) { most = full; best = i / 8f } }
-        b.recycle(); best
-    }
-
     private fun raw(c: Canvas, side: Float, t: Float) = c.withSave { scale(side / SIDE, side / SIDE); film.progress = t; film.draw(this) }
     @Synchronized override fun paint(c: Canvas, side: Float, t: Float) = (rest + t).let { raw(c, side, if (it >= 1f) it - 1f else it) }
 
     companion object {
         private const val SIDE = 512
         /** Reads one of the app's own files, or one of a pack whose fingerprint was right. */
-        fun read(from: InputStream): Moving = from.use { i -> LottieCompositionFactory.fromJsonInputStreamSync(i, null).let { r -> Moving(r.value ?: throw IOException("no moving picture", r.exception)) } }
+        fun read(from: InputStream, rest: Float = 0f): Moving = from.use { i -> LottieCompositionFactory.fromJsonInputStreamSync(i, null).let { r -> Moving(r.value ?: throw IOException("no moving picture", r.exception), rest.coerceIn(0f, 0.999f)) } }
     }
 }
 
