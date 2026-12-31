@@ -30,7 +30,7 @@ def together():
 def music():
     m = main(); on = m.on; on(1); fresh.tone(180); e2e.home(e2e.A); tap('Contact', exact=True); time.sleep(1.2); tap('More', exact=True); time.sleep(.8); tap('Listening room', exact=True); time.sleep(1.5)
     fresh.choose(); tapif('Send', exact=True); time.sleep(4)
-    on(2); e2e.home(e2e.A); tap('Local User', exact=True); see('Look', 90, True); shot('music-1-invited'); tap('Look', exact=True); see('Join', 60); tap('Join', exact=True); see('is in the room', 60); time.sleep(3)
+    on(2); e2e.home(e2e.A); tap('Local User'); see('Look', 90, True); shot('music-1-invited'); tap('Look', exact=True); see('Join', 60); tap('Join', exact=True); see('is in the room', 60); time.sleep(3)
     heard('before anybody presses', False); m.pair('music-2-both')
     on(2); tap('Play for both', exact=True); heard('one presses play', True); time.sleep(4); m.pair('music-3-plays'); together()
     on(1); tap('Pause for both', exact=True); heard('the other one presses pause', False); m.pair('music-4-rests')
