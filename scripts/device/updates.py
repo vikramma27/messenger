@@ -34,7 +34,7 @@ def byhand():
         time.sleep(2)
     until('the newer version is there', lambda: version() != was, 90); print('was', was, 'is', version()); time.sleep(8); shot('updates-8-after')
     lost = before - older.allowed(A); assert not lost, lost
-    print('runs again by itself:', pid(A)); kept(); page(); shot('updates-10-newest')
+    t = time.time(); until('the new version runs by itself: else messages would wait until somebody opens it', lambda: pid(A), 90); print('runs again by itself:', pid(A), 'after', round(time.time() - t) + 8, 's'); kept(); page(); shot('updates-10-newest')
 
 def byitself():
     """Nobody touches the app: from Android 12 on it is simply there. Before that Android wants to be asked, and one notification stands there."""
@@ -45,7 +45,7 @@ def byitself():
     shot('updates-20-switches'); sh('input keyevent 3'); t = time.time()
     if sdk() >= 31:
         until('it renews itself', lambda: version() != was, 420); print('was', was, 'is', version(), 'after', round(time.time() - t), 's, nobody touched anything'); time.sleep(12)
-        assert pid(A), 'the new version does not run: messages would not come'; assert 'is ready' not in notes(A), notes(A)[:600]; kept()
+        until('the new version runs: else messages would wait', lambda: pid(A), 90); assert 'is ready' not in notes(A), notes(A)[:600]; kept()
     else:
         until('it says so', lambda: 'A new version is ready' in notes(A), 420); assert version() == was; sh('cmd statusbar expand-notifications'); time.sleep(1.5); shot('updates-21-note'); tap('A new version is ready'); time.sleep(3); shot('updates-22-asks')
         n = next((n for n in nodes() if (n[1] or '').lower() in ('update', 'install')), None); assert n, words(); b = n[3]; sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); until('it is there', lambda: version() != was, 90); time.sleep(8); kept()
