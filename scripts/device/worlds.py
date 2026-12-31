@@ -11,29 +11,29 @@ def drawn(pkg, what):
     m = {k: (re.search(k + r': (\S+)', s) or [0, '?'])[1] for k in ('Total frames rendered', '50th percentile', '95th percentile')}; print('   drawn in 5 s,', what + ':', m, flush=True)
 def world(name):
     home(A); tap('Play', exact=True); time.sleep(1.5); e2e.down('A sky of your own'); tap('A sky of your own'); time.sleep(1.5); shot('worlds-0-page'); e2e.down(name); tap(name); time.sleep(3)
-def sent(n):
+def sent(n, what):
     """The page where to send it: to the other one, and there it is opened."""
-    see('Contact', 20); shot(f'worlds-{n}-send'); tap('Contact', exact=True); time.sleep(1.5); tapif('Send', exact=True) or tapif('Send to 1 chat'); time.sleep(4); shot(f'worlds-{n}-sent'); print('   after sending:', words()[-14:], flush=True)
-    home(B); tap('Local User', exact=True); time.sleep(5); shot(f'worlds-{n}-there'); print('   it came:', words()[-14:], flush=True)
+    see('Contact', 20); shot(f'worlds-{n}-send'); tap('Contact', exact=True); time.sleep(1.5); tap('Done', exact=True); time.sleep(4); shot(f'worlds-{n}-sent'); print('   after sending:', words()[-14:], flush=True)
+    home(B); tap('Local User', exact=True); time.sleep(5); shot(f'worlds-{n}-there'); print('   it came:', words()[-14:], flush=True); assert find(what), 'it did not come'; tap(what); time.sleep(4); shot(f'worlds-{n}-opened'); print('   opened there:', words()[:12], flush=True); back()
 def sky():
     world('Gravity'); shot('worlds-1-sky'); drawn(A, 'the sky')
     for x in (300, 760): swipe(x, 1000, x + 130, 1330, 900); time.sleep(2); shot(f'worlds-1-thrown-{x}')
     tap('Stop the time'); see('Let time go on'); tap('One small step on'); tap('Let time go on'); see('Stop the time'); tap('Skies and tasks'); time.sleep(1.5); shot('worlds-1-skies'); tap('Tasks', exact=True); time.sleep(1.5); shot('worlds-1-tasks'); back(); time.sleep(1); back() if not find('More', exact=True) else None
-    tap('More', exact=True); time.sleep(.8); tap('Send this sky'); time.sleep(1.5); sent('1')
+    tap('More', exact=True); time.sleep(.8); tap('Send this sky'); time.sleep(1.5); sent('1', 'Tap to go on with it')
 def garden():
-    world('Small garden'); shot('worlds-2-begin'); e2e.down('Begin', exact=True); tap('Begin', exact=True); time.sleep(4); shot('worlds-2-garden'); drawn(A, 'the garden')
+    world('Small garden'); shot('worlds-2-begin'); e2e.down('Meadow'); tap('Meadow', exact=True); time.sleep(1.5); shot('worlds-2-how'); e2e.down('Begin', exact=True); tap('Begin', exact=True); time.sleep(4); shot('worlds-2-garden'); drawn(A, 'the garden')
     tap('Rain', exact=True); swipe(400, 900, 600, 1000, 2500); shot('worlds-2-rain'); tap('More', exact=True); tap('Ten days ahead'); time.sleep(6); shot('worlds-2-later'); assert find('Day 1') or find('Day 2'), words()
-    tap('Diary', exact=True); time.sleep(1.5); shot('worlds-2-diary'); back(); time.sleep(1); tap('More', exact=True); tap('Send to a chat'); time.sleep(1.5); sent('2')
+    tap('Diary', exact=True); time.sleep(1.5); shot('worlds-2-diary'); back(); time.sleep(1); tap('More', exact=True); tap('Send to a chat'); time.sleep(1.5); sent('2', 'Tap to grow the same one')
 def atlas():
     world('Atlas of history'); shot('worlds-3-map'); drawn(A, 'the map')
     for k in range(3): tap('The next moment'); time.sleep(2)
     shot('worlds-3-card'); swipe(300, 900, 800, 1000, 500); time.sleep(1); shot('worlds-3-turned'); tapif('Close the card', exact=True); time.sleep(1)
     tap('Search', exact=True); time.sleep(1); write('A word, a place or a year', 'Chola'); hide(); time.sleep(1.5); shot('worlds-3-search'); back(); time.sleep(1)
     tapif('Close the card', exact=True); tap('Side by side', exact=True); time.sleep(2); shot('worlds-3-beside'); back(); time.sleep(1); tap('More', exact=True); tap('Guess the year'); time.sleep(2); shot('worlds-3-guess'); back(); time.sleep(1)
-    tap('More', exact=True); tap('Send this moment'); time.sleep(1.5); sent('3')
+    tap('More', exact=True); tap('Send this moment'); time.sleep(1.5); sent('3', 'History. Tap to open')
 def shapes():
     """A voice message becomes shapes, and the shapes become a real video, made by the encoder of the phone."""
-    home(A); tap('Contact', exact=True); b = see('Record a voice message')[3]; x, y = (b[0] + b[2]) // 2, (b[1] + b[3]) // 2; sh(f'input swipe {x} {y} {x} {y} 7000'); time.sleep(4); shot('worlds-4-voice')
+    sh(f'pm grant {A} android.permission.RECORD_AUDIO'); home(A); tap('Contact', exact=True); b = see('Record a voice message')[3]; x, y = (b[0] + b[2]) // 2, (b[1] + b[3]) // 2; sh(f'input swipe {x} {y} {x} {y} 7000'); time.sleep(4); shot('worlds-4-voice')
     b = see('Voice message')[3]; x, y = (b[0] + b[2]) // 2, (b[1] + b[3]) // 2; sh(f'input swipe {x} {y} {x} {y} 900'); time.sleep(1.5); e2e.down('See it as shapes'); shot('worlds-4-menu'); tap('See it as shapes'); time.sleep(3)
     for k in ('Rings', 'Hills', 'Sparks', 'Cloth', 'Bells', 'Knot'):
         if tapif(k, exact=True): time.sleep(1.5); shot('worlds-4-' + k.lower())
@@ -44,4 +44,4 @@ def shapes():
 def thread():
     home(A); tap('Contact', exact=True); time.sleep(1); tap('Attach', exact=True); time.sleep(1.5); e2e.down('Countdown'); tap('Countdown', exact=True); see('A new countdown'); shot('worlds-5-new'); tap('Go on to the knots'); time.sleep(2.5); shot('worlds-5-knots')
     e2e.down('Empty. Touch to tie something in'); b = [n for n in emu.nodes() if 'Touch to tie something in' in (n[1] + n[2])][0][3]; sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); see('Tie it in'); write('Your words', 'The first knot'); hide(); shot('worlds-5-sheet'); tap('Tie it in', exact=True); time.sleep(2.5); shot('worlds-5-tied')
-    tap('Start it and send it'); time.sleep(4); shot('worlds-5-started'); home(B); tap('Local User', exact=True); time.sleep(5); shot('worlds-5-there'); print(words()[-14:]); tap('Open the countdown' if find('Open the countdown') else 'Tap to open'); time.sleep(2.5); shot('worlds-5-theirs'); assert not find('The first knot'), 'the words can be read before their day'
+    tap('Start it and send it'); time.sleep(4); shot('worlds-5-started'); home(B); tap('Local User', exact=True); time.sleep(5); shot('worlds-5-there'); print(words()[-14:]); tap('Until your birthday'); time.sleep(2.5); shot('worlds-5-theirs'); assert not find('The first knot'), 'the words can be read before their day'
