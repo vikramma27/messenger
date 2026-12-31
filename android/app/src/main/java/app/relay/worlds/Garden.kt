@@ -98,7 +98,7 @@ internal fun GardenLook(seed: String, modifier: Modifier) {
     Glasshouse("${gift.start}/${gift.number}", "${aStart(gift.start)} under glass", modifier.height(132.dp)) { morning(gift.start, gift.number) }
 }
 
-/** The first day, a little before noon. */
+/** The first day, a little before noon: nobody should see a new garden in the dark first. */
 private fun morning(start: Int, number: Int) = Garden(start, number).also { g -> repeat(Garden.DAY * 2 / 5) { g.step() } }
 
 /** A still picture of a garden, made aside. Nothing stands there until it is ready. */
@@ -159,7 +159,7 @@ private fun NewGarden(start: Int, onClose: () -> Unit, onMade: (String) -> Unit)
         Say("A new ${GARDEN_STARTS[start].lowercase()}", Type.title)
         Field(name, { name = it.take(60) }, "Name")
         Field(number, { t -> number = t.filter { it in '0'..'9' }.take(9) }, "Number", note = if (n == null) "A number from 1 to 999999999." else "The same number makes the same garden, on every phone.", bad = n == null, keyboard = KeyboardOptions(keyboardType = KeyboardType.Number))
-        Button("Begin", enabled = n != null, busy = busy) { if (n != null && !busy) { busy = true; a.run { try { val j = GardenJar(newId(), GardenNote.clean(name).ifEmpty { GARDEN_STARTS[start] }, withContext(Dispatchers.Default) { Garden(start, n) }); shelf.add(j); onMade(j.id) } finally { busy = false } } } }
+        Button("Begin", enabled = n != null, busy = busy) { if (n != null && !busy) { busy = true; a.run { try { val j = GardenJar(newId(), GardenNote.clean(name).ifEmpty { GARDEN_STARTS[start] }, withContext(Dispatchers.Default) { morning(start, n) }); shelf.add(j); onMade(j.id) } finally { busy = false } } } }
     }
 }
 
@@ -178,7 +178,7 @@ private fun Sent(seed: String, onOpen: (String) -> Unit) {
             Say("Yours begins exactly as theirs did, on the first day. As long as nobody reaches in, both go the same way, thread for thread." + (if (gift.day > 0) " Theirs has been kept until day ${gift.day}" + (if (gift.touched) ", and a hand reached into it." else ", untouched.") else ""), Type.body, color = Ui.c.text2)
             if (had != null) Button("Go on with yours, day ${had.day}") { onOpen(had.id) }
             Button(if (had == null) "Grow the same one" else "Begin it once more", kind = if (had == null) Btn.PRIMARY else Btn.OUTLINE, busy = busy) {
-                if (!busy) { busy = true; a.run { try { val j = GardenJar(newId(), "${GARDEN_STARTS[gift.start]} ${gift.number}", withContext(Dispatchers.Default) { Garden(gift.start, gift.number) }, gift = gift); shelf.add(j); onOpen(j.id) } finally { busy = false } } }
+                if (!busy) { busy = true; a.run { try { val j = GardenJar(newId(), "${GARDEN_STARTS[gift.start]} ${gift.number}", withContext(Dispatchers.Default) { morning(gift.start, gift.number) }, gift = gift); shelf.add(j); onOpen(j.id) } finally { busy = false } } }
             }
         }
     }

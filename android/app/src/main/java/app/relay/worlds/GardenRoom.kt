@@ -28,6 +28,8 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableIntState
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -39,6 +41,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -159,6 +162,8 @@ internal fun GardenRoom(id: String, onShelf: () -> Unit) {
     val a = LocalActs.current; val shelf = remember { GardenShelf(a.engine) }; val dp = LocalDensity.current.density
     var live by remember(id) { mutableStateOf<GardenLive?>(null) }; var gone by remember(id) { mutableStateOf(false) }; var away by remember(id) { mutableStateOf<GardenAway?>(null) }
     var part by rememberSaveable(id) { mutableStateOf(GardenPart.NONE) }; var round by remember(id) { mutableIntStateOf(0) }; var chosen by rememberSaveable(id) { mutableIntStateOf(0) }
+    // These outlive the garden's own page: who let the time stand finds it standing when coming back.
+    val hands = rememberSaveable(id) { mutableStateOf(GardenHand.LOOK) }; val going = rememberSaveable(id) { mutableStateOf(true) }; val paces = rememberSaveable(id) { mutableIntStateOf(0) }
     // It is kept whenever the page goes out of sight, and nothing runs from then on. What was missed is made up when it comes back.
     LifecycleStartEffect(id) { round++; onStopOrDispose { live?.let { keep(a, shelf, it) }; live = null } }
     LaunchedEffect(id, round) {
@@ -175,7 +180,7 @@ internal fun GardenRoom(id: String, onShelf: () -> Unit) {
     else if (l == null) Column { TopBar("Small garden", onShelf); Box(Modifier.fillMaxSize(), Alignment.Center) { Spinner(40.dp) } }
     else {
         LaunchedEffect(l) { while (true) { delay(45_000); keep(a, shelf, l) } }
-        Inside(l, part, { part = it }, { chosen = it }, onShelf)
+        Inside(l, hands, going, paces, part, { part = it }, { chosen = it }, onShelf)
         GardenParts(l, part, away, { part = it }, { l.view.chosen = it; l.own = false; chosen = it; l.redraw() }) { keep(a, shelf, l) }
         if (part == GardenPart.SEND) { val gift = remember { GardenGift.of(l.g) }; SendWorld(WorldCard(WorldCard.GARDEN, l.jar.name.take(WorldCard.TITLE), gift.text()), "A small garden: ${l.jar.name}. Plants, grazers and hunters live in it by themselves. To grow the same one, the newest version of the app is needed.") { part = GardenPart.NONE } }
         if (part == GardenPart.DROP) Ask("Give “${l.jar.name}” away?", "The garden and everything that was written down in it are gone then. This cannot be undone.", "Give it away", onNo = { part = GardenPart.NONE }) { a.run { shelf.drop(id) }; onShelf() }
@@ -186,9 +191,9 @@ internal fun GardenRoom(id: String, onShelf: () -> Unit) {
 private fun keep(a: Acts, shelf: GardenShelf, l: GardenLive) { val packed = GardenShelf.pack(l.jar, a.engine.now()); a.run { shelf.keep(l.jar.id, packed) } }
 
 @Composable
-private fun Inside(l: GardenLive, part: GardenPart, onPart: (GardenPart) -> Unit, onChosen: (Int) -> Unit, onShelf: () -> Unit) {
+private fun Inside(l: GardenLive, hands: MutableState<GardenHand>, going: MutableState<Boolean>, paces: MutableIntState, part: GardenPart, onPart: (GardenPart) -> Unit, onChosen: (Int) -> Unit, onShelf: () -> Unit) {
     val a = LocalActs.current; val still = Ui.still; val life = LocalLifecycleOwner.current.lifecycle; val g = l.g
-    var hand by rememberSaveable { mutableStateOf(GardenHand.LOOK) }; var runs by rememberSaveable { mutableStateOf(true) }; var pace by rememberSaveable { mutableIntStateOf(0) }; var ahead by remember { mutableIntStateOf(0) }
+    var hand by hands; var runs by going; var pace by paces; var ahead by remember { mutableIntStateOf(0) }
     LaunchedEffect(l, runs, pace, still, part, ahead) {
         if (ahead > 0) { while (ahead > 0) { withFrameNanos { }; l.pass(Garden.DAY); l.show(); ahead-- }; return@LaunchedEffect }
         if (!runs || part != GardenPart.NONE) return@LaunchedEffect // who reads, does not miss anything
@@ -228,7 +233,7 @@ private fun Glass(l: GardenLive, hand: GardenHand, modifier: Modifier, onPick: (
     val a = LocalActs.current; val tap = haptics(); val page = Ui.c.bg.toArgb(); val g = l.g; val scale = LocalDensity.current.fontScale
     fun lets(kind: Int, at: Offset) { if (l.letIn(kind, at)) tap.play(Tap.PICK) else a.say(if (!g.land(l.art.groundX(at.x, l.art.groundY(at.y)), l.art.groundY(at.y))) "Nobody can stand there." else if (kind == Garden.GRAZER) "There is no room for more grazers." else "There is no room for more hunters.") }
     l.seen; val words = "The garden on day ${g.day}, ${SEASON_NAMES[g.season]}: ${counted(g.plants, "plant")}, ${counted(g.grazers, "grazer")}, ${counted(g.hunters, "hunter")}. ${hand.does}."
-    Canvas(modifier.semantics {
+    Canvas(modifier.clipToBounds().semantics {
         contentDescription = words
         onClick(if (hand == GardenHand.LOOK) "See who lives here" else "${hand.title} in the middle") {
             val mid = Offset(l.art.w / 2, l.art.atY(330f))

@@ -308,7 +308,7 @@ internal class GardenArt(private val dp: Float) {
             for (n in wetInk.indices) { val i = (n / WET - 1).coerceIn(0, Garden.CELLS - 1) * Garden.CELLS + (n % WET - 1).coerceIn(0, Garden.CELLS - 1); wetInk[n] = if (g.heat[i] > .04f) alpha(mixed(GardenInk.gold, GardenInk.madder, g.heat[i]), (g.heat[i] * 150).toInt()) else alpha(GardenInk.woad, ((g.water[i] - .45f) * 70).toInt().coerceIn(0, 38)) }
             wet.setPixels(wetInk, 0, WET, 0, 0, WET, WET)
         }
-        c.drawBitmapMesh(wet, 6, 6, mesh, 0, null, 0, cloth)
+        c.save(); c.clipRect(0f, top, w, h); c.drawBitmapMesh(wet, 6, 6, mesh, 0, null, 0, cloth); c.restore()
         c.drawRect(0f, top, w, h, weave)
         if (start != Garden.MEADOW) {
             line.color = alpha(GardenInk.cream, 170); line.strokeWidth = 1.6f * unit; line.pathEffect = seam; c.drawPath(shoreLine, line); line.pathEffect = null

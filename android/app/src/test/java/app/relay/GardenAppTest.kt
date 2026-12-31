@@ -68,7 +68,7 @@ class GardenAppTest {
         back(); rule.see("YOUR GARDENS"); rule.see("Day 30."); assertEquals("By the window", tags().single().name); rule.see("By the window, as you left it"); rule.shot("garden-8-kept"); rule.tap("Give By the window away"); rule.tap("Give it away"); rule.holds("gone") { tags().isEmpty() }
     }
     /** The sheet has a window of its own: it is put away as a finger does it. */
-    private fun shut() { rule.tap("Close sheet"); rule.gone("Close sheet") }
+    private fun shut() { rule.onAllNodes(hasContentDescription("Close sheet")).onLast().performSemanticsAction(SemanticsActions.OnClick); rule.gone("Close sheet") }
     private fun back() { rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; rule.waitForIdle() }
 
     @Test fun anAnimalIsTouchedNamedAndItsFamilyIsSeen() {
@@ -96,7 +96,7 @@ class GardenAppTest {
     @Test fun turnedAndLeftItIsKept() {
         put("a", days = 12); open(); rule.tap("Let the time stand"); menu("Ten days ahead"); rule.see("Day 22"); rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED); rule.holds("kept") { tags().single().day == 22 }
         val at = rule.work { shelf.open("a")!!.garden.time }; rule.mainClock.advanceTimeBy(20_000); assertEquals("nothing runs out of sight", at, rule.work { shelf.open("a")!!.garden.time })
-        rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED); rule.see("Day 22"); rule.activityRule.scenario.recreate(); rule.see("Day 22, autumn")
+        rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED); rule.see("Day 22"); rule.see("Let the time go on"); rule.activityRule.scenario.recreate(); rule.see("Day 22, autumn"); rule.see("Let the time go on")
     }
     @Test fun aGardenThatIsGone() { put("a"); open(); rule.work { shelf.drop("a") }; rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED); rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED); rule.see("This garden is no longer here"); rule.tap("To your gardens"); rule.see("BEGIN A NEW ONE") }
     @Test fun withLessMovementTheTimeStillGoesOn() { put("a", days = 3, hours = 23); open(); rule.see("Day 3"); rule.tap("Pace"); rule.tap("Pace"); for (i in 0..20) { rule.mainClock.advanceTimeBy(1_100); rule.waitForIdle(); if ("Day 3" !in rule.words()) return }; throw AssertionError(rule.words()) }
