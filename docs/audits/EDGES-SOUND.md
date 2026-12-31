@@ -46,7 +46,7 @@ Reviewed 28 December 2026 on branch `sound15`. Paths are under `android/app/src/
 | An answer is being written when it shuts | it goes on and is there after opening | `AssistantLockTest.theAnswerGoesOn` |
 | A link, a shortcut, "Ask about this chat" | none leads past the lock | `AssistantLockTest.noWayAroundIt` |
 | The recent apps | the window is marked as private, Android shows no picture of it | `AssistantLockTest.nothingIsSeenBeforeTheCode`; `volume:assistant` |
-| The app lock was opened a moment ago | no second question; long afterwards, or with an app that stayed open, it asks | `AssistantLockTest.whoJustCameThroughTheLockOfTheAppIsNotAskedTwice`; `AssistantLockTest.longAfterTheLockOfTheAppItAsks` |
+| The app lock was opened a moment ago | the assistant asks all the same: its lock is another one | `AssistantLockTest.theLockOfTheAppDoesNotOpenTheAssistant`; `AssistantLockTest.longAfterTheLockOfTheAppItAsks` |
 | Switching it off | needs the finger or the code, from both places | `AssistantLockTest.theSwitchIsInTwoPlaces`; `volume:assistant` |
 | No lock on the phone and no code | a code is chosen first; it stays when the lock of the app is switched off | `AssistantLockTest.withoutALockACodeComesFirst` |
 | The finger does not work, or the fingers were changed | the PIN of the phone opens it | `volume:assistant` |
