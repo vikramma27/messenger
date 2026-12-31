@@ -37,6 +37,16 @@ A private messenger for people who know each other: family, friends, a club. Nob
 
 **Between two people.** A page of every chat of two. Good morning and good night by themselves, once both have turned it on, at a time and with words of one's own; not when somebody has already written. "I could use some support": one touch without a word, the thread glows for this one person for a day at most, and they can answer "I am here". Thank-you patches on a cloth both see. A good time to call, guessed on the phone from when both were here. In the chat: "I answer later" as a sign the other one sees, and, while a question is typed, a quiet line to the day it was asked before.
 
+**The listening room.** Two people hear one sound file at the same moment: play, pause, place and next track are kept together over encrypted messages, by the clock of the service. Nothing plays before one has come in. In a call with each other it plays beside the voices and is never sent with them; any other call pauses it. No streaming services: their terms do not allow it.
+
+**Two small games without a clock.** "Guess what I am doing": three choices, one guess; a seal that goes with the question proves that the answer was not changed. Word chain: each word begins with the last letter of the one before; English from the app's own list (words of 4 to 6 letters), or free words in any language, with letters counted as a reader counts them.
+
+**SOS.** Up to 5 people, up to 300 letters, 10 seconds to take it back; the place never, once, for 1 hour or for 8 hours (15 minutes with a nearly empty battery). A tile, a widget, or volume down held for three seconds while the app is open: Android gives no app the power button. Kept without a network and sent later. It does not replace 112.
+
+**A status for one person, then and now.** A status goes to all contacts, all except some, only some, or exactly one person. Old profile pictures, one's own and those of contacts who allow it, with a bead that weaves one into the other; at most 36 of one's own and 12 of each contact, counted in the storage page.
+
+**Reading a call.** Captions in a call between two, in Tamil or English, made on the phone that reads from the voice that arrives, never from its microphone. They begin only after the other phone has shown that they are on. They end with a hold, a third person, a nearly empty battery or too little memory.
+
 **On foot.** Steps, distance, calories and time by day, week, month and year, from the phone's own step counter; cards to share. Nobody else sees them. Off until switched on.
 
 **On another call.** Contacts can see that somebody is speaking in another call, never with whom or in which app. Off until switched on.

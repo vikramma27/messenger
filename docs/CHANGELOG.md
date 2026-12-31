@@ -15,6 +15,22 @@ Between you two, a new page of every chat of two:
 
 "You asked this before": while you write a question, a quiet line leads to the day you asked much the same. It can be switched off under "Suggested words".
 
+The listening room, for two: the same sound file at the same moment on both phones. Either of you can stop it, go on or choose another place; in a call it plays beside your voices and is never sent with them. Streaming services cannot be used, because their terms do not allow it.
+
+Captions in a call between two: what the other person says, in Tamil or English, in a woven band. It is understood on the phone that reads, from the voice that arrives; the other person sees the whole time that captions are on, and nothing is kept. Both need this version. Expect mistakes, in Tamil more than every fourth word.
+
+A silent SOS to up to five people chosen beforehand: by a tile in the quick settings, a widget, or the volume key held for three seconds while the app is open. Ten seconds to take it back; then your words go out, and your place if you wish. "I am safe" ends it for everybody. It does not replace the emergency number 112, and it needs a network.
+
+A status for one person: only they get it, they see that it is only for them, and nobody else learns of it.
+
+Then and now: old profile pictures stay on the phone from this version on, and a bead weaves the new one into the old one. Others keep yours only if you allow it.
+
+"Guess what I am doing": three choices, one is true, one guess, and the answer opens on both phones, with a photo if you like. Nobody can change it afterwards.
+
+Word chain: one word each, whenever there is time, in English from the app's own list or in any language. When you have both had enough, a picture of the thread is there to share.
+
+Less noise in voice messages: a switch beside the recording, where the phone has such a filter.
+
 ## 1.8.1, 31 December 2026
 
 A wake-up speaks. After "I am coming" the phone says who wakes you, reads the words out, and asks whether you are awake; then it listens, if you answer by speaking. It says when it rings again. Only a voice that is on the phone is used, never one over the internet; without one it stays silent and shows everything as before. "It speaks to you" turns it off.

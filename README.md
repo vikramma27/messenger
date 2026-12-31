@@ -19,10 +19,12 @@ No phone number, no e-mail, no password, no advert, no tracking, and no cost. No
 |---|---|
 | **Chats** | One to one and groups up to 100. Replies, reactions, editing, polls, events, stickers, drawings, disappearing messages, messages for later, search in all chats |
 | **Files** | Up to 2 GB, in their own quality if wished. Above 100 MB they go straight from phone to phone |
-| **Calls** | Voice up to 32 people, video up to 8, phone to phone. Texting and games during a call. Whoever is in a call can record it on their own phone (off as delivered), and the others are not told |
+| **Calls** | Voice up to 32 people, video up to 8, phone to phone. Texting and games during a call. Whoever is in a call can record it on their own phone (off as delivered), and the others are not told. Captions between two, made on the phone that reads |
 | **Together** | Shared lists that become a journal, notes, reminders, and **waking each other up**: after a yes, the other phone rings by itself, also without the internet |
+| **A listening room** | Two people hear the same sound file at the same moment, also beside a call |
+| **SOS** | A tile, a widget or a held volume key sends words and place to up to five people. It does not replace 112 |
 | **Between two people** | Good morning and good night by themselves once both want it, one touch for support, thank-you patches, "I answer later", a good time to call |
-| **Games** | Hushword, Beadfall, Homeward, Shades, Rosewood, Hemline, Twofold: with friends, in a call, or against the computer |
+| **Games** | Hushword, Beadfall, Homeward, Shades, Rosewood, Hemline, Twofold: with friends, in a call, or against the computer. A guess and a word chain without a clock |
 | **For oneself** | Notes, a vault with a PIN of its own, a step counter that sends nothing |
 | **Assistant** | Sums up, translates between English, Tamil and Tanglish, writes down voice. It runs on the phone, and is off until switched on |
 | **New versions** | The app finds, checks and installs its own new versions; each step can be switched off, and the chats stay |
