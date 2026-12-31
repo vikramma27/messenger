@@ -30,6 +30,7 @@
 | The app is left, and Android stops it a few seconds later | Android keeps the time and wakes it for the installation; before, it waited for hours | `UpdatesTest.afterTheAppWasLeftAndroidKeepsTheTime`, and the visit on Android 15 |
 | Somebody uses the app, or a wake-up is near | the installation waits | `UpdatesTest.byItselfOnlyWhatIsSwitchedOnAndOnlyWhenItIsQuiet` |
 | Android wants to ask first | one notification, not one every six hours | `UpdatesTest.androidsQuestionComesOnceAndNotEverySixHours` |
+| Told of a version first, allowed or fetched only later | it is installed by itself from then on | `UpdatesTest.whatWasOnlyToldIsInstalledOnceItIsAllowed` |
 | Android does not allow this app to install | told once; the page leads to the switch | `UpdatesTest.withoutTheLeaveItIsToldOnce` |
 | The person says no in Android's window | the version one has stays; it can be tried again without fetching it twice | `UpdatesTest.foundBroughtAndHandedToAndroid` |
 | After the update | the installer is deleted, the card goes | `UpdatesTest.theNewVersionCleansUpAndTheCardCanBePutAway` |

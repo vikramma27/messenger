@@ -75,6 +75,9 @@ class Updates(private val g: Graph) {
     private fun part(v: NewVersion) = File(dir, "${v.code}-${v.sha256.take(12)}.part")
     /** The version Android has already asked the person about: it is not asked for again by itself. */
     private val asked get() = File(dir, "asked")
+    /** The version the person was told of. That is no question of Android's: once it is allowed, or fetched, it is installed by itself all the same. */
+    private val told get() = File(dir, "told")
+    private fun File.names(v: NewVersion) = runCatching { readText() }.getOrNull() == "${v.code}"
     private val one = Mutex()
     private val now: Long get() = PackageInfoCompat.getLongVersionCode(app.packageManager.getPackageInfo(app.packageName, 0))
 
@@ -106,7 +109,7 @@ class Updates(private val g: Graph) {
                 val v = json.decodeFromString(NewVersion.serializer(), read())
                 if (!v.sane()) throw IllegalStateException("not a version")
                 if (v.code <= now || v.least > Build.VERSION.SDK_INT) { tidy(); state.value = State.Newest; return@withLock }
-                dir.listFiles()?.filter { it != whole(v) && it != part(v) && it != asked }?.forEach { it.delete() }
+                dir.listFiles()?.filter { it != whole(v) && it != part(v) && it != asked && it != told }?.forEach { it.delete() }
                 about.writeText(json.encodeToString(NewVersion.serializer(), v))
                 state.value = if (whole(v).length() == v.size) State.Ready(v) else State.Found(v)
             } catch (x: CancellationException) { state.value = before; throw x } catch (_: Exception) {
@@ -157,10 +160,10 @@ class Updates(private val g: Graph) {
         val at = state.value
         if (at is State.Found && s.updateLoad && (s.updateMobile || !g.net.metered)) load()
         val v = when (val x = state.value) { is State.Ready -> x.v; is State.Found -> x.v; else -> return }
-        val had = runCatching { asked.readText() }.getOrNull() == "${v.code}"
+        val had = asked.names(v)
         if (state.value is State.Ready && s.updateInstall && allowed() && !had) { if (quiet()) install(); return } // not quiet now: at the next look
-        if (had || !s.notify) return
-        asked.writeText("${v.code}") // told once, not at every look
+        if (had || told.names(v) || !s.notify) return
+        told.writeText("${v.code}") // told once, not at every look
         g.notifier.run { show(NOTE, base(Notifier.QUIET, "Version ${v.version} is there", if (state.value is State.Ready) "Touch to install it. Your chats stay." else "Touch to see what is new.", open = "update", shown = "A new version", sign = R.drawable.ic_download)) }
     }
 

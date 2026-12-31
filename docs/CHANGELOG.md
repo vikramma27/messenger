@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.9.2, 31 December 2026
+
+A new version that the app had only told of, because it was not allowed to install yet or waited for Wi-Fi, was never installed by itself afterwards, only by touch. Now it is, as soon as it is allowed and there.
+
 ## 1.9.1, 31 December 2026
 
 A chat that is hidden while its notifications stand on the screen takes the name along everywhere: also from an invitation to listen, a call for support, news of a wake-up, a reminder, a message that was not sent, and an SOS. Each stays and says only what it is. The same when a message comes in the very moment the chat is hidden.
