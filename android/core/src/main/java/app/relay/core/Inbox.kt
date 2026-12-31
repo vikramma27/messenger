@@ -197,7 +197,7 @@ internal class Inbox(private val e: Engine) {
                 // The numbers of a walk belong to its one picture; without it, or with impossible ones, there are none.
                 val walk = b.walk?.takeIf { b.files.singleOrNull()?.let { f -> f.kind == FileKind.IMAGE && !f.once } == true }?.safe(e.now())
                 val play = if (p.group == null && chat != m.id) b.play?.safe() else null
-                val extra = Extra(b.mentions, link, walk, b.memory?.safe(e.now()), play).let { if (it.bare) "" else json.encodeToString(Extra.serializer(), it) }
+                val extra = Extra(b.mentions, link, walk, b.memory?.safe(e.now()), play, b.world?.safe()).let { if (it.bare) "" else json.encodeToString(Extra.serializer(), it) }
                 if (insert(MessageKind.TEXT, play?.words ?: b.text.removeSuffix(Play.OVER), extra, b.reply?.let { q -> if (q.thumb.isNotEmpty() && files(q.id).any { it.once }) q.copy(thumb = "") else q }.text(), b.timer, b.forwarded, mention)) {
                     if (p.group == null && b.memory != null) with(e.sos) { came(chat, mine, b.memory, p.id, b.text, ts) }
                     if (play != null) with(e.plays) { filed(chat, p.id, mine, play, ts) } else b.files.take(MAX_FILES).forEach { f ->
@@ -500,8 +500,8 @@ internal class Inbox(private val e: Engine) {
 }
 
 /** What a text message carries besides the text. */
-@kotlinx.serialization.Serializable data class Extra(val mentions: List<Mention> = emptyList(), val link: LinkCard? = null, val walk: WalkCard? = null, val memory: Memory? = null, val play: Play? = null) {
-    val bare get() = mentions.isEmpty() && link == null && walk == null && memory == null && play == null
+@kotlinx.serialization.Serializable data class Extra(val mentions: List<Mention> = emptyList(), val link: LinkCard? = null, val walk: WalkCard? = null, val memory: Memory? = null, val play: Play? = null, val world: WorldCard? = null) {
+    val bare get() = mentions.isEmpty() && link == null && walk == null && memory == null && play == null && world == null
 }
 
 /** A line the app itself writes into a chat. Screens turn [what] into words. */

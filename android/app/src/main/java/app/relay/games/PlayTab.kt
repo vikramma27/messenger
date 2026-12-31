@@ -148,6 +148,8 @@ fun PlayTab() {
                 }
                 if (large) Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp)) { gameKinds.forEach { tile(it) } }
                 else Loft(gameKinds, if (wide) 4 else 2, if (tables.isEmpty() && !wide && gameKinds.size <= 4) ((page - 270.dp) / 2).coerceIn(172.dp, 240.dp) else 172.dp) { nav.go(Page.NewGame(it)) }
+                Section("On your own, or to send")
+                app.relay.ui.Card { app.relay.ui.Item("Worlds", "A sky of your own, a small garden, the map of history, and the shapes of sound", R.drawable.ic_game) { nav.go(Page.Worlds) } }
                 if (tables.isEmpty() && known) Say("Everybody plays on their own phone and in their own time: without a turn timer nobody is hurried. An invitation appears in the chat you choose. You can also play against the app.", Type.body, Modifier.padding(20.dp), Ui.c.text2)
                 val done = tables.filter { it.status == "done" }
                 HeadToHeadSection(done.size)

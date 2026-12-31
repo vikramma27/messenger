@@ -133,6 +133,7 @@ import app.relay.core.Quote
 import app.relay.core.SendState
 import app.relay.core.json
 import app.relay.core.play
+import app.relay.core.world
 import app.relay.graph
 import app.relay.work.PlaceService
 import app.relay.work.ShareProvider
@@ -361,6 +362,7 @@ private fun Inside(x: MessageItem, t: Thread, closed: Boolean = false) {
                 QuoteBlock(q, m.mine, t.name, Modifier.layoutId(FILL).padding(start = 6.dp, end = 6.dp, top = 6.dp), full = true) { if (q.status) acts.run { Stories.open(acts, nav, q) } else t.onQuote(it) } }
             val looks = x.files.filter { (it.kind == FileKind.IMAGE || it.kind == FileKind.VIDEO) && !it.once }
             memoryOf(m)?.let { val sos = it.sos(); if (sos != null) SosLine(sos, m, quiet, Modifier.layoutId(FILL)) else if (it.greets()) GreetScene(it, t.fresh(m), Modifier.layoutId(FILL)) else MemoryLine(it, m.chat, quiet, Modifier.layoutId(FILL)) }
+            remember(m.extra) { m.world() }?.let { w -> app.relay.worlds.WorldPiece(m, w, quiet) { Meta(x, t) }; return }
             remember(m.extra) { m.play() }?.chain?.let { chain ->
                 ChainPiece(m, chain, t.name(m.chat), quiet) { Meta(x, t) }
                 return

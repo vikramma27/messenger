@@ -131,8 +131,8 @@ class PlaysTest {
         b.e.plays.add(a.id, g, "egg"); until("came") { a.words(b, g).size == 2 }; assertEquals(g, a.e.plays.chainOf(b.id, g)?.id); a.e.plays.remind(b.id, g, false); assertNull("switched off", a.e.plays.next(now, zone)); a.e.plays.remind(b.id, g, true); assertNotNull(a.e.plays.next(now, zone))
     }
     @Test fun aChainStaysWhereMessagesDisappear() = runBlocking {
-        val (a, b) = pair(); a.e.chats.setTimer(b.id, 3600); val g = a.e.plays.begin(b.id, "apple", false); val q = a.e.plays.ask(b.id, three, 1); b.has(q); b.has(g)
-        for (x in listOf(a, b)) { assertEquals(0, x.e.dao.message(g)!!.timer); assertEquals("a question does not stay", 3600, x.e.dao.message(q)!!.timer) }
+        val (a, b) = pair(); a.e.chats.setTimer(b.id, 3600); val g = a.e.plays.begin(b.id, "apple", false); b.has(g)
+        for (x in listOf(a, b)) assertEquals(0, x.e.dao.message(g)!!.timer)
     }
     @Test fun aLongThreadIsFullInTime() {
         val b = ChainBook("g", "p", ChainStart("aa", true), true, 1); var on = "g"

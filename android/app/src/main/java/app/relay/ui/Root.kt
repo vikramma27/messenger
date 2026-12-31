@@ -316,6 +316,13 @@ private fun pages(home: @Composable () -> Unit): (NavKey) -> androidx.navigation
             entry<Page.Listen> { ListenPage(it.chat) }
             entry<Page.Chain> { ChainPage(it.chat, it.id) }
             entry<Page.NewChain> { NewChainPage(it.chat) }
+            entry<Page.Worlds> { app.relay.worlds.WorldsPage() }
+            entry<Page.Gravity> { app.relay.worlds.GravityPage(it.seed) }
+            entry<Page.Garden> { app.relay.worlds.GardenPage(it.seed) }
+            entry<Page.Atlas> { app.relay.worlds.AtlasPage(it.seed) }
+            entry<Page.Shapes> { app.relay.worlds.ShapesPage(it.file) }
+            entry<Page.Thread> { app.relay.worlds.ThreadPage(it.chat, it.id) }
+            entry<Page.NewThread> { app.relay.worlds.NewThreadPage(it.chat) }
             entry<Page.Wake> { WakePage(it.chat, it.id) }
             entry<Page.Waiting> { WaitingPage(it.chat) }
             entry<Page.PickPlace> { PickPlacePage(it.chat) }

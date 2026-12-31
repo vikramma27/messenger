@@ -42,8 +42,10 @@ data class Text(
     val walk: WalkCard? = null,
     /** It belongs to one thing of a shared list, see [Memory]. */
     val memory: Memory? = null,
-    /** It is a question to guess, or begins a word chain, see [Plays]. */
+    /** It begins a word chain, see [Plays]. */
     val play: Play? = null,
+    /** Something to open and go on with, see [WorldCard]. */
+    val world: WorldCard? = null,
 ) : Content
 
 /** What a message with files too large for the service really says. An older app leaves this out, and shows the plain words beside it. */
