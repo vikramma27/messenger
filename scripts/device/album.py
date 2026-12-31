@@ -298,6 +298,9 @@ def push(kind):
     sh(f"mkdir -p /sdcard/{folder}")
     adb('push', local, far, t=120)
     sh(f"touch '{far}'; content call --uri content://media --method scan_volume --arg external_primary", ok=False); time.sleep(2)
+    if int(sh('getprop ro.build.version.sdk') or 0) < 30: # these know no such call: the phone is told of the one file
+        for to in ('', ' -n com.android.providers.media/.MediaScannerReceiver'): sh(f"am broadcast{to} -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d 'file://{far.replace(' ', '%20')}'", ok=False)
+        time.sleep(3)
 
 
 def tidy_bar(hour='0930'):
