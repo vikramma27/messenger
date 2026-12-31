@@ -136,12 +136,12 @@ internal class ShapePaint(private val keep: Boolean = false) {
 
     private fun ridge(c: Canvas, w: ShapeWorld, s: FloatArray, old: Int, sky: Float, cx: Float) {
         val d = (old + s[0]) / ShapeWorld.RIDGES; val y = sky + (w.h * 1.04f - sky) * d.pow(1.7f); val size = 0.20f + 1.25f * d
-        val o = 2 + old * ShapeTone.BANDS; val n = 41; val half = w.w * (0.62f + 0.9f * d)
+        val o = 2 + old * ShapeTone.BANDS; val n = 41; val half = w.w * (0.56f + 0.25f * d); val seen = w.w * 0.5f / half
         for (j in 0 until n) {
-            val side = abs(j - 20) / 20f; val f = side * (ShapeTone.BANDS - 1); val b = f.toInt().coerceAtMost(ShapeTone.BANDS - 2); val t = f - b
+            val side = abs(j - 20) / 20f; val f = (side / seen).coerceAtMost(1f) * (ShapeTone.BANDS - 1); val b = f.toInt().coerceAtMost(ShapeTone.BANDS - 2); val t = f - b
             // Low sounds make the mountains at both sides, high ones the small folds in the valley one flies through.
             val v = s[o + ShapeTone.BANDS - 1 - b] * (1 - t) + s[o + ShapeTone.BANDS - 2 - b] * t
-            put(w, j, cx + (j - 20) / 20f * half, y - (0.012f + v * 0.17f * (0.25f + 0.75f * side)) * size)
+            put(w, j, cx + (j - 20) / 20f * half, y - (0.012f + v * 0.24f * (0.35f + 0.65f * side)) * size)
         }
         path.rewind(); path.moveTo(at[0], at[1]); for (j in 1 until n) path.lineTo(at[2 * j], at[2 * j + 1])
         val low = (y + 0.16f * size) * u; path.lineTo(at[2 * n - 2], low); path.lineTo(at[0], low); path.close()
@@ -181,12 +181,12 @@ internal class ShapePaint(private val keep: Boolean = false) {
         val need = (rows * cols + rows) * 4; for (i in 0 until tints.size * 3) { if (woven[i].size < need) woven[i] = FloatArray(need); count[i] = 0 }
         val number = s[1].toInt()
         for (r in 0 until rows) {
-            val o = 2 + r * ShapeWorld.ROW; val y = fell + (r + s[0]) * cell; val beat = s[o + ShapeTone.BANDS] > 0.45f; val row = Math.floorMod(number - r, 840)
+            val o = 2 + r * ShapeWorld.ROW; val y = fell + (r + s[0]) * cell; val beat = s[o + ShapeTone.BANDS] > 0.45f && (r + 1 >= ShapeWorld.ROWS || s[o + ShapeWorld.ROW + ShapeTone.BANDS] <= 0.45f); val row = Math.floorMod(number - r, 840)
             for (i in 0 until cols) {
                 val far = abs((i + 0.5f) * cell - w.w / 2) / (w.w / 2); val b = (far * ShapeTone.BANDS).toInt().coerceIn(0, ShapeTone.BANDS - 1); val v = s[o + b]
                 val over = (row + i) % 2 == 0
                 if (!over && !beat && v < 0.42f) continue // the thread goes under here, unless the sound lifts it
-                val how = if (beat || v > 0.62f) 2 else if (v > 0.28f) 1 else 0; val which = (if (beat) 0 else b * tints.size / ShapeTone.BANDS) * 3 + how
+                val how = if (beat) 1 else if (v > 0.62f) 2 else if (v > 0.28f) 1 else 0 // a beat is one plain thread from edge to edge: brighter ones, row after row, would flicker; val which = (if (beat) 0 else b * tints.size / ShapeTone.BANDS) * 3 + how
                 val a = woven[which]; var n = count[which]
                 w.bend(i * cell - cell / 2, y); a[n++] = w.bx * u; a[n++] = w.by * u; w.bend((i + 1) * cell - cell / 2, y); a[n++] = w.bx * u; a[n++] = w.by * u; count[which] = n
             }

@@ -154,10 +154,10 @@ internal class ShapeWorld(val w: Float, val h: Float, val calm: Boolean) {
     private fun bells(s: FloatArray, beat: Float) {
         for (i in 0 until ribbons) {
             val a = 1 + 2 * i; val band = level[bandOf(i)]
-            var push = -24f * s[a] - 1.3f * s[a + 1] + band * sin(time * 4.2f + i * 1.7f) * 5f * if (calm) 0.4f else 1f
+            var push = -30f * s[a] - 1.8f * s[a + 1] + band * sin(time * 4.2f + i * 1.7f) * 3.4f * if (calm) 0.4f else 1f
             val near = force * exp(-sq(ribbonAt(i) - fx) / REACH); push += near * vx * 7f
-            s[a + 1] += push * DT + if (beat > 0f) (if ((i + s[0].toInt()) % 2 == 0) 1f else -1f) * beat * (0.6f + 1.6f * band) else 0f
-            s[a] = (s[a] + s[a + 1] * DT).coerceIn(-1.1f, 1.1f)
+            s[a + 1] += push * DT + if (beat > 0f) (if ((i + s[0].toInt()) % 2 == 0) 1f else -1f) * beat * (0.5f + 0.7f * band) else 0f
+            s[a] = (s[a] + s[a + 1] * DT).coerceIn(-0.8f, 0.8f)
         }
         if (beat > 0f) s[0] = (s[0] + 1f) % 2f
     }

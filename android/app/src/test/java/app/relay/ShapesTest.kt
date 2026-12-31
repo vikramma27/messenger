@@ -207,7 +207,7 @@ class ShapesTest {
         }
     }
     @Test fun calmIsCalmer() {
-        fun moved(calm: Boolean, look: Int): Float { val w = ShapeWorld(1f, 1.8f, calm); val b = ByteArray(ShapeInput.SIZE); val p = ByteArray(ShapeTone.SIZE); var sum = 0f; var last: Bitmap? = null; repeat(240) { i -> pretended(i, p); w.step(moment(b, { ShapeTone.of(p, it) }, look)); if (i % 12 == 0) { val x = paint(w, 100); last?.let { sum += differ(it, x) }; last = x } }; return sum }
+        fun moved(calm: Boolean, look: Int): Float { val w = ShapeWorld(1f, 1.8f, calm); val b = ByteArray(ShapeInput.SIZE); val p = ByteArray(ShapeTone.SIZE); var sum = 0f; var last: Bitmap? = null; repeat(240) { i -> pretended(i, p); w.step(moment(b, { ShapeTone.of(p, it) }, look)); if (i % 3 == 0) { val x = paint(w, 100); last?.let { sum += differ(it, x) }; last = x } }; return sum }
         for (l in looks) { val calm = moved(true, l); val usual = moved(false, l); assertTrue("${ShapeLook.entries[l]}: $calm, $usual", calm < usual) }
     }
 

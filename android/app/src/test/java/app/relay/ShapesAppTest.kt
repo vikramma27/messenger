@@ -90,7 +90,7 @@ class ShapesAppTest {
     private val show: ShapeShow get() = ShapeRig.last!!
     /** So many seconds go by, for the player and for the picture: the bench has no clock for pictures without an end. */
     private fun pass(seconds: Float) { rule.runOnUiThread { val s = show; repeat((seconds * 60).toInt()) { FakeSound.all.lastOrNull()?.let { x -> if (x.playing) x.position += if (it % 3 == 0) 16 else 17 }; s.frame(1.0001f / 60) } }; rule.waitForIdle() }
-    private fun opened(kind: Int = FileKind.AUDIO): String { val g = send(kind); go(Page.Shapes(row(g).id)); rule.see("Pause"); return g }
+    private fun opened(kind: Int = FileKind.AUDIO): String { val g = send(kind, if (kind == FileKind.VOICE) "" else "Evening song.mp3"); go(Page.Shapes(row(g).id)); rule.see("Pause"); return g }
     private fun allowed() = shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
     private fun listening(): Room { allowed(); go(Page.Shapes()); rule.tap("This room"); rule.see("Stop listening"); return rooms.last() }
     private fun call() = Call("call", b.id, false, true, app.phone.id, "Host", null, e.now(), false).also { c -> c.stage = Stage.ON; c.seats += Seat(b.id, "Host", null); rule.runOnUiThread { app.graph.calls.now.value = c }; rule.waitForIdle() }
@@ -117,7 +117,7 @@ class ShapesAppTest {
         rule.runOnUiThread { shadowOf(rule.activity).receiveResult(i!!, Activity.RESULT_OK, Intent().setData(u)) }; rule.waitForIdle()
     }
     @Test fun aSoundOfThePhoneIsChosenAndSomethingElseRefused() {
-        go(Page.Shapes()); rule.tap("A sound of this phone"); give("Garden.pdf", "application/pdf"); rule.see("This is no music or sound file."); rule.tap("A sound of this phone"); give("River.mp3", "audio/mpeg"); rule.see("River"); rule.see("Pause"); rule.tap("Back"); rule.see("What do you want to see?")
+        go(Page.Shapes()); rule.tap("A sound of this phone"); give("Garden.pdf", "application/pdf"); rule.see("This is no music or sound file."); rule.tap("A sound of this phone"); give("River.mp3", "audio/mpeg"); rule.holds("shown, or why not: ${rule.words().take(60)}", 3) { "River" in rule.words() || "cannot" in rule.words().also(::println) }; rule.see("River"); rule.see("Pause"); rule.tap("Back"); rule.see("What do you want to see?")
     }
     @Test fun aSoundThatCannotBeReadIsSaid() { opened(); rule.runOnUiThread { FakeSound.all.last().fail() }; rule.see("This phone cannot read this sound"); assertTrue(FakeSound.all.last().released); assertFalse("no button without a use", "(Play)" in rule.words()); rule.shot("shapes-9-broken"); opened(); rule.runOnUiThread { broken!!() }; rule.see("This phone cannot read this sound") }
 

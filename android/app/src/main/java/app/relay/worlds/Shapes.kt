@@ -299,7 +299,8 @@ private fun BoxScope.Foot(content: @Composable androidx.compose.foundation.layou
 @Composable
 private fun BoxScope.Controls(s: ShapeShow, onLook: (Int) -> Unit, onTouch: () -> Unit, onColours: () -> Unit) = Foot {
     s.fault?.let { Say(it, Type.body, Modifier.widthIn(max = 480.dp).padding(horizontal = 20.dp, vertical = 8.dp)) }
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) { ShapeLook.entries.forEachIndexed { i, l -> Chip(l.title, i == s.look) { onLook(i) } } }
+    val along = rememberScrollState(); LaunchedEffect(along.maxValue) { if (along.maxValue in 1 until Int.MAX_VALUE) along.scrollTo(along.maxValue * s.look / (ShapeLook.entries.size - 1)) } // the one that is chosen is in sight
+    Row(Modifier.fillMaxWidth().horizontalScroll(along).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) { ShapeLook.entries.forEachIndexed { i, l -> Chip(l.title, i == s.look) { onLook(i) } } }
     if (!s.live && s.fault == null) Column(Modifier.widthIn(max = 640.dp).padding(horizontal = 20.dp)) {
         YarnLine(s.from.wave, s.long, s.at, s.playing, 1f, Ui.c.text, Ui.dye.cloth, lead = false) { onTouch(); s.seek(it) }
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { Say(length(s.at), Type.meta); if (s.long > 0) Say(length(s.long), Type.meta) }
