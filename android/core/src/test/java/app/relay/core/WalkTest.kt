@@ -60,10 +60,17 @@ class WalkTest {
         // the same start of the phone, but the counter is smaller: only the counter began anew
         val c = Book(); val (x, y) = looks(5_000, 200, "2026-03-02T08:00", "2026-03-02T08:15"); c.note(x, y); assertEquals(200L, c.sum(day("2026-03-02")).steps)
     }
+    /** Two looks within the same thousandth of a second: the steps between them are as real as any. */
+    @Test fun twoLooksAtOnceLoseNothing() {
+        val (a, _) = looks(1_000, 1_000, "2026-12-31T00:18", "2026-12-31T00:18"); val b = a.copy(count = 1_040)
+        assertEquals(40L, Walk.after(a, b).second.sumOf { it.steps }); val all = HashMap<Long, Quarters>(); Walk.after(a, b).second.forEach { x -> Walk.spread(x) { all.getOrPut(it) { Quarters() } } }
+        assertEquals(40, all.values.sumOf { q -> (0 until Quarters.MANY).sumOf { q.steps(it) } }); assertTrue("and nobody walks a thousand at once", Walk.after(a, a.copy(count = 2_000)).second.isEmpty())
+    }
+
     @Test fun numbersNobodyCanWalkAreLeftOut() {
         val b = Book(); val (x, y) = looks(0, 60_000, "2026-03-02T08:00", "2026-03-02T08:15"); b.note(x, y); assertTrue(b.days.isEmpty())
         val c = Book(); val (p, q) = looks(0, 2_700, "2026-03-02T08:00", "2026-03-02T08:15"); c.note(p, q); assertEquals("a runner is possible", 2_700L, c.sum(day("2026-03-02")).steps)
-        assertTrue("no time passed", Walk.between(p, p.copy(count = 5)).isEmpty())
+        assertTrue("no time passed and no step", Walk.between(p, p).isEmpty())
         assertTrue("the counter of another phone", Walk.between(StepLook(0, 5, 5, 1, "UTC"), StepLook(-4, 9, 9, 1, "UTC")).isEmpty())
         assertTrue("half a year between two looks says nothing about any day", Walk.between(StepLook(0, 0, 0, 1, "UTC"), StepLook(9, 180 * 86_400_000L, 180 * 86_400_000L, 1, "UTC")).isEmpty())
     }

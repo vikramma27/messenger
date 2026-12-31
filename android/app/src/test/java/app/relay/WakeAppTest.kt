@@ -161,7 +161,9 @@ class WakeAppTest {
     @Test fun iAskSomebodyAndHearHowItWent() {
         go(Page.Wake(b.id)); rule.see("Ask Host"); rule.shot("wake-6-ask"); rule.tap("Gentle bells"); rule.tap("Ask Host"); waitFor("asked") { e.dao.wakesOf(b.id).size == 1 }
         val id = e.dao.wakesOf(b.id).single().id; waitFor("there") { b.e.dao.wake(id) != null }; assertEquals(WakeKind.GENTLE, theirs(id).kind)
-        rule.work { b.e.wakes.agree(id, true); b.e.wakes.plan(six - 1_000); b.e.wakes.ringing(b.e.wakes.due(six).single().id, six); b.e.wakes.awake(id, six) }
+        rule.work { b.e.wakes.agree(id, true); b.e.wakes.plan(System.currentTimeMillis()) }
+        val six = theirs(id).next; assertTrue("the next six o'clock, which before six is today's", six - System.currentTimeMillis() in 1..24 * 3_600_000L + 3_600_000L)
+        rule.work { b.e.wakes.ringing(b.e.wakes.due(six).single().id, six); b.e.wakes.awake(id, six) }
         waitFor("the news") { notes.activeNotifications.any { it.notification.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() == "Host is awake" } }
         go(Page.Together(b.id)); rule.see("WAKE-UPS"); rule.see("Host was awake at 6:00 AM"); rule.shot("wake-7-list"); go(Page.Talk(b.id)); rule.see("You wake Host"); rule.shot("wake-8-chat")
     }

@@ -40,6 +40,15 @@ def asleep_until(due):
 def sounds():
     """The alarm sounds that Android plays now."""
     return [l.strip()[:170] for l in sh('dumpsys audio', ok=False).splitlines() if 'USAGE_ALARM' in l and 'state:started' in l]
+def speaks():
+    """Does the phone say it aloud? A phone without a voice of its own stays silent, and then the log has to say so."""
+    end = time.time() + 20
+    while time.time() < end:
+        x = [l for l in sounds() if 'CONTENT_TYPE_SPEECH' in l]
+        if x: print('it speaks:', x[0]); return
+        time.sleep(0.4)
+    print('it does not speak. Engines:', sh("cmd package query-services -a android.intent.action.TTS_SERVICE | grep -E 'packageName|name=' | head -6", ok=False))
+    print('\n'.join('   < ' + l[:240] for l in sh('logcat -d -v time', ok=False).splitlines() if re.search(r'TextToSpeech|[Tt]ts|Mouth', l))[-4000:])
 def rung(due, title='wakes you'):
     time.sleep(max(0, due - now() - 1))
     until('it rings', lambda: title in notes(A), 40); late = now() - due; print(f'rings {late} s after its minute'); assert -2 <= late <= 25, late
@@ -59,7 +68,7 @@ def rings():
     due = ask(4); asleep_until(due)
     try: rung(due); time.sleep(2); shot('waking-7-rings'); see('Contact wakes you', 10); see('The train goes at seven', 5)
     finally: awake()
-    tap('I am coming', exact=True); see('Are you awake?', 15); time.sleep(1.5); print('it speaks:', sounds()[:2]); shot('waking-8-awake'); until('it is quiet', lambda: not sounds(), 40)
+    tap('I am coming', exact=True); see('Are you awake?', 15); shot('waking-8-awake'); speaks(); until('it is quiet', lambda: not sounds(), 40)
     tap('5 minutes', exact=True); time.sleep(3); home(B); tap('Local User', exact=True); see('sleeps on until', 60); shot('waking-9-later'); again = [l for l in sh('dumpsys alarm', ok=False).splitlines() if 'WAKE_RING' in l]; print('set again:', again[:1])
     time.sleep(1); at = now(); sh('input keyevent 3'); until('it rings again', lambda: 'wakes you' in notes(A), 330); print('again after', now() - at, 's'); front(A) if not find('I am coming', exact=True) else None
     if not find('I am coming', exact=True): sh('cmd statusbar expand-notifications'); time.sleep(1.5); shot('waking-10-note'); tap('wakes you')
