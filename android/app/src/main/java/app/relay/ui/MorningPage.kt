@@ -153,15 +153,15 @@ internal fun MorningPage(e: Engine, id: String, onClose: () -> Unit, onOut: (Str
                         when (stage) {
                             0 -> {
                                 Large("I am coming", true) { then { MorningVoice.accept(e, id) } }
-                                Naps(own, { own = true }, ::nap) { then { e.wakes.skip(id, Morning.clock()) } }
+                                Naps(own, { own = true }, { nap(it) }) { then { e.wakes.skip(id, Morning.clock()) } }
                             }
                             1 -> {
                                 if (s.wakeBySpeech && greeted) Hearing(s.wakeTongue) { said, sure -> val r = WakeWords.of(said); if (r != null || sure) answer(r) }
                                 Large("I am awake", true) { answer(WakeReply.Awake) }
-                                Naps(own, { own = true }, ::nap) { answer(WakeReply.Stop) }
+                                Naps(own, { own = true }, { nap(it) }) { answer(WakeReply.Stop) }
                                 Say("Without an answer it rings again.", Type.caption, color = LIGHT, align = TextAlign.Center)
                             }
-                            2 -> Standing(::aloud) { up = true; aloud("Great. Have a good day.") }
+                            2 -> Standing({ aloud(it) }) { up = true; aloud("Great. Have a good day.") }
                             else -> Risen(e, x, words?.first, onClose) { onOut(x.chat, it) }
                         }
                     }
