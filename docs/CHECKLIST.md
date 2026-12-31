@@ -249,6 +249,7 @@ Found and fixed in these runs, each with a test where one is possible: calls ans
 |---|---|---|
 | The app updates itself, by hand and by itself | 8.0, 10, 14, 15 | ok; by itself seen on 14 and 15, on 8.0 and 10 Android wants one touch |
 | 1.8.1 replaced by 1.9.0 | 14 | chats and all permissions kept, the app runs again without being opened |
+| 1.9.0 replaced by 1.9.1 | 16 | the published 1.9.0 finds the published 1.9.1 and installs it; with both built for the machine, messages arrive before and after. The public file itself is for ARM: translated on these machines it cannot even sign up, so it was not tried whole |
 | Listening room, two phones | 8.0, 10, 14, 15 | play, pause, back to the beginning and the app in the background: both together, to about a second as far as two screens can be compared |
 | Captions, two phones | 15 | 22 of 37 different spoken words, then "this phone does not keep up": the machine is too slow |
 | Silent SOS, support, patches, status, guess, word chain | 8.0, 10, 14, 15, not each on each | ok |

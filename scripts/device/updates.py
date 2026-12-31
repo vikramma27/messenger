@@ -8,15 +8,19 @@ from e2e import A, B, home, pid
 from waking import until, notes
 
 def version(): return re.search(r'versionName=(\S+)', sh(f'dumpsys package {A}'))[1]
+def abi(): return re.search(r'primaryCpuAbi=(\S+)', sh(f'dumpsys package {A}'))[1]
+BORN = [] # what the app was built for before the update
 def sdk(): return int(sh('getprop ro.build.version.sdk'))
 def page(): e2e.myself(A); e2e.down('Settings', exact=True); tap('Settings', exact=True); time.sleep(1); e2e.down('New versions', exact=True); tap('New versions', exact=True); time.sleep(1.5)
 def kept():
     """What was there before is there now: the chat, its messages, and that they still reach each other."""
     home(A); see('Contact', 40, exact=True); shot('updates-9-chats'); tap('Contact', exact=True); time.sleep(1.5); print('in the chat:', words()[:14])
+    # The public file is for ARM. On this machine Android translates it, and libsignal does not live through that: such an app cannot even sign up (31 December, 52947534344 and 52947538486).
+    if BORN and BORN[0] != abi(): print('the new version is translated from', abi(), 'here: whether messages arrive is for older:update to say'); return
     text = f'After {version()}'; e2e.say(B, 'Local User', text); home(A); tap('Contact', exact=True); see(text, 60)
 
 def byhand():
-    was = version(); before = older.allowed(A); page(); shot('updates-1-page'); tapif('Look now', exact=True); until('it is found, or already brought', lambda: find('is there') or find('is ready'), 90); time.sleep(1); shot('updates-2-found'); print('found:', [w for w in words() if 'ersion' in w])
+    was = version(); BORN[:] = [abi()]; before = older.allowed(A); page(); shot('updates-1-page'); tapif('Look now', exact=True); until('it is found, or already brought', lambda: find('is there') or find('is ready'), 90); time.sleep(1); shot('updates-2-found'); print('found:', [w for w in words() if 'ersion' in w])
     if not find('is ready'): tapif('Get it'); see('is ready', 240)
     shot('updates-3-ready'); tap('Install', exact=True); time.sleep(1.5)
     if find('Allow it once'): # Android's own switch, on its own page
@@ -38,7 +42,8 @@ def byhand():
 
 def byitself():
     """Nobody touches the app: from Android 12 on it is simply there. Before that Android wants to be asked, and one notification stands there."""
-    was = version(); page(); tapif('Look now', exact=True); until('it is found, or already brought', lambda: find('is there') or find('is ready'), 90)
+    was = version(); BORN[:] = [abi()]; sh(f'cmd appops set {A} REQUEST_INSTALL_PACKAGES allow') # what a person allows once: byhand does it by touch
+    page(); tapif('Look now', exact=True); until('it is found, or already brought', lambda: find('is there') or find('is ready'), 90)
     for n in ('Also over mobile data',): # the network of the emulator may count as a dear one
         e2e.down(n); on = checked(n)
         if not on[0]: sh(f"input tap {on[2][0]} {on[2][1]}"); time.sleep(1)
