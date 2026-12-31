@@ -65,7 +65,8 @@ class ShelfTrouble(val why: Why, val detail: String = "", val place: String = ""
  * never again. The cloud alone misses the half; the service alone misses the copy. The recovery key opens it without either.
  *
  * The chats and the card can lie at a second place as well ([saveBeside]), for a first one that may lose files or close its doors. The same
- * code opens both. Photos and files are at the first place only.
+ * code opens both. Photos and files are at the first place; only when that is full they go on at the second ([OVER]), which holds the
+ * chats with their keys already. Whatever lies at the second is known by its mark, and is looked for there.
  *
  * One phone writes. Another phone of the person can take it over; the first one notices and stops.
  *
@@ -75,6 +76,8 @@ class ShelfTrouble(val why: Why, val detail: String = "", val place: String = ""
 class Attic(private val e: Engine) {
     /** Set by the app: the way to the person's cloud. Null: never chosen, or this phone has none. */
     @Volatile var shelf: suspend () -> Shelf? = { null }
+    /** Set by the app: the way to the second place, whether the chats go there now or not. Null: there is none. */
+    @Volatile var second: suspend () -> Shelf? = { null }
 
     /** How far a copy, or the way back, has come. [files]: photos and files; else the chats. */
     data class Now(val done: Long, val all: Long, val files: Boolean)
@@ -91,7 +94,9 @@ class Attic(private val e: Engine) {
         /** [listed]: since this version it is written down what this phone put there, see [HAS]. [lost]: files that lay only there and are gone. */
         val listed: Boolean = false, val lost: Int = 0, val used: Long = 0, val room: Long = -1,
         /** The newest message that lies at the second place, too. */
-        val beside: Long = 0)
+        val beside: Long = 0,
+        /** What lies at the second place because the first one was full; [full]: neither of the two has room. */
+        val over: Int = 0, val overBytes: Long = 0, val full: Boolean = false)
 
     /** What lies in the cloud, found by its name or, when another phone of the person put it there, by its fingerprint. */
     internal class Lying(all: List<Shelf.Item>) {
@@ -102,17 +107,20 @@ class Attic(private val e: Engine) {
         fun named(name: String) = names[name].orEmpty()
     }
 
-    /** For the page about room: what lies there, what is gone from there, and how full the place is. [all] null: no limit is known. */
-    data class Cloud(val files: Int, val bytes: Long, val lost: Int, val used: Long, val all: Long?)
-    fun cloud(): kotlinx.coroutines.flow.Flow<Cloud?> = e.dao.kvFlow(KEY).map { v -> v?.let { read(it) }?.let { Cloud(it.files, it.bytes, it.lost, it.used, it.room.takeIf { r -> r >= 0 }) } }
+    /** For the page about room: what lies there, what is gone from there, and how full the place is. [all] null: no limit is known. [over]: photos and files at the second place; [full]: no room at either. */
+    data class Cloud(val files: Int, val bytes: Long, val lost: Int, val used: Long, val all: Long?, val over: Int = 0, val overBytes: Long = 0, val full: Boolean = false)
+    fun cloud(): kotlinx.coroutines.flow.Flow<Cloud?> = e.dao.kvFlow(KEY).map { v -> v?.let { read(it) }?.let { Cloud(it.files, it.bytes, it.lost, it.used, it.room.takeIf { r -> r >= 0 }, it.over, it.overBytes, it.full) } }
 
     private val one = Mutex()
     @Volatile private var there: Lying? = null
+    /** The same for the second place. */
+    @Volatile private var beyond: Lying? = null
     /** Files that arrived there otherwise than they should, most likely because they are damaged on this phone: not sent again and again. */
     private val odd = HashSet<String>()
     /** The way back is still on: who asks for a photo meanwhile waits until it is known where they lie. */
     @Volatile private var returning = false
     private var looked = 0L
+    private var lookedBeyond = 0L
 
     /** Whether this phone has a copy there that it goes on with. */
     suspend fun known(): Boolean = state() != null
@@ -154,6 +162,7 @@ class Attic(private val e: Engine) {
         keep(State(old?.names ?: randomBytes(32).b64(), lock.b64(), card, mark(key), listed = old == null || old.listed))
         val beside = beside(e.settings.value)
         if (s.place != e.settings.value.atticPlace) e.tx { dropKvStarting(HAS) } // it says what lies at the place of before
+        if (s.place.isEmpty()) e.tx { dropKvStarting(OVER) } // the second place has become the first
         // Another phone of the person kept the copy until now. Some of what lies there may be nowhere else any more: this phone takes none of it away.
         if (before == null || before.who == card.who && before.device != me.device) found(all)
         // The copy of somebody else could never be opened again with this code: it only takes room.
@@ -168,6 +177,7 @@ class Attic(private val e: Engine) {
         check(known()) { "no copy" }
         val all = s.list(); val st = state()
         if (s.place != e.settings.value.atticPlace || e.tx { kvStarting(HAS) }.isEmpty()) { e.tx { dropKvStarting(HAS) }; found(all) }
+        if (s.place.isEmpty()) e.tx { dropKvStarting(OVER) }
         // This phone came back from the other place, and the card here still names the old phone.
         if (st != null) card(s, all)?.let { if (it.half == st.card.half && it.device != st.card.device) write(s, st.card, all) }
         missed()
@@ -176,6 +186,9 @@ class Attic(private val e: Engine) {
 
     /** This phone has no way to the place any more, and nothing lies only there: what it knew of it is forgotten. The names and the code stay, for whoever comes back. */
     suspend fun forget(): Unit = one.withLock { e.tx { dropKvStarting(HAS) }; missed() }
+
+    /** There is no second place any more. */
+    suspend fun forgetSecond(): Unit = one.withLock { e.tx { dropKvStarting(OVER) }; count(); missed() }
 
     /**
      * Brings the copy up to date: the chats first, they are small; then the photos and files that are not there yet, the newest first.
@@ -234,7 +247,8 @@ class Attic(private val e: Engine) {
             if (there != st.card) write(s, st.card, all)
             if (there != null && there.who != who(me)) all.filter { it.name.startsWith(CHATS) || it.name.startsWith(FILE) }.forEach { s.drop(it.id) } // of somebody else, whose card is gone: nothing opens it any more
             val last = lay(s, key, all).last
-            state()?.let { keep(it.copy(beside = last)) }
+            if (there == null || there.who == who(me)) adopt(Lying(all))
+            state()?.let { keep(it.copy(beside = last)) }; count()
             e.save { it.copy(atticBesideError = "", atticBesideLast = System.currentTimeMillis()) }
             if (there != null && there.half != st.card.half) e.attempt { e.net().dropHalves(but = st.card.half) } // see [begin]
         } catch (x: CancellationException) { throw x } catch (x: Exception) {
@@ -244,10 +258,93 @@ class Attic(private val e: Engine) {
         }
     }
 
-    /** Takes away what this account has at the second place, the chats first and the card last. */
-    suspend fun endBeside(s: Shelf): Unit = one.withLock {
+    /** Takes away what this account has at the second place, the chats first and the card last. [lost]: also photos and files that lie nowhere else, the person knows it. */
+    suspend fun endBeside(s: Shelf, lost: Boolean = false): Unit = one.withLock {
+        if (!lost) onlyThere(first = false).let { if (it.isNotEmpty()) throw OnlyThere(it.size, it.sumOf { f -> f.size }) }
         val all = s.list(); val there = card(s, all)
         if (there == null || there.who == who(e.need())) ours(all).forEach { s.drop(it.id) }
+        val some = marks().isNotEmpty()
+        e.tx { dropKvStarting(OVER) }; count(); missed()
+        if (some) state()?.let { keep(it.copy(whole = false)) } // what lay there goes to the first place now, as far as it has room
+    }
+
+    // ---- photos and files at the second place, when the first is full
+
+    /** The second place, open for photos and files. [free]: how much may still go there, null when it does not say. */
+    internal class Beyond(val s: Shelf, val lying: Lying) { var asked = false; var free: Long? = null }
+
+    /** Null: there is none, it cannot be reached now, or what lies there is not this very copy. Its chats hold the keys, so without them nothing goes there. */
+    private suspend fun beyond(set: Settings, st: State): Beyond? {
+        if (!beside(set)) return null
+        return try {
+            val s = second()?.takeIf { it.place != set.atticPlace } ?: return null
+            val all = s.list(); val c = card(s, all)
+            if (c == null || c.half != st.card.half || c.device != st.card.device || all.none { it.name.startsWith(CHATS) }) null else Beyond(s, Lying(all))
+        } catch (_: IOException) { null }
+    }
+
+    private suspend fun marks() = e.tx { kvStarting(OVER) }.associate { it.k.removePrefix(OVER) to it.v.decodeToString() }
+
+    /** What lies at the second place and neither here nor, as far as it is known, at the first: a new phone learns of it so, and so does one that moved. */
+    private suspend fun adopt(lying: Lying) {
+        val names = state()?.names?.unb64() ?: return
+        val rows = e.tx { atticFiles() }.groupBy { it.hash }
+        val news = withContext(Dispatchers.IO) { rows.filterValues { !here(it) }.keys.mapNotNull { h -> lying.of(name(names, h), h)?.let { h to it.name } } }
+        e.tx { for ((h, n) in news) if (kv(OVER + h) == null && kv(HAS + h).let { it == null || it[0] == GOING.code.toByte() }) put(Kv(OVER + h, (FOUND + n).encodeToByteArray())) }
+    }
+    private fun here(same: List<AtticFile>) = same.any { it.path != null && it.state == FileState.READY && e.files.file(it.path).exists() }
+
+    /** Writes down how much lies at the second place. */
+    private suspend fun count() {
+        val st = state() ?: return
+        val has = marks().filterValues { !it.startsWith(GOING) }.keys
+        val rows = if (has.isEmpty()) emptyList() else e.tx { atticFiles() }.filter { it.hash in has }.distinctBy { it.hash }
+        val new = st.copy(over = rows.size, overBytes = rows.sumOf { it.size })
+        if (new != st) keep(new)
+    }
+
+    /**
+     * What this phone laid down at the second place, compared with what lies there: the hashes of what it has, and how many are gone from there.
+     * What was deleted here leaves there, too. When the place cannot be asked, everything is taken to be there still: nothing is sent twice for that.
+     */
+    private suspend fun beyondNow(o: Beyond?, st: State, set: Settings): Pair<Set<String>, Int> {
+        val marks = marks(); if (marks.isEmpty()) return emptySet<String>() to 0
+        fun taken() = marks.filterValues { !it.startsWith(GOING) }.keys to 0
+        if (o == null) return taken()
+        val names = st.names.unb64(); val alone = alone()
+        val rows = e.tx { atticFiles() }.groupBy { it.hash }
+        val good = HashSet<String>(); var lost = 0
+        try {
+            for ((hash, v) in marks) {
+                val same = rows[hash]; val may = alone || !v.startsWith(FOUND)
+                if (same == null) {
+                    val all = o.lying.named(v.trimStart(FOUND, GOING))
+                    if (all.isNotEmpty() && !may) continue
+                    all.forEach { o.s.drop(it.id) }; e.tx { dropKv(OVER + hash) }; continue
+                }
+                val n = name(names, hash); val i = o.lying.of(n, hash)
+                val file = same.firstOrNull { here(listOf(it)) }
+                if (i == null) { if (file != null) e.tx { dropKv(OVER + hash) } else if (!v.startsWith(GOING)) lost++; continue }
+                val wanted = set.atticMedia && (set.atticKeep == Keep.ALL || same.any { it.mine })
+                if (!wanted && may && file != null && withContext(Dispatchers.IO) { print(e.files.file(file.path!!)) } == hash) { o.s.drop(i.id); e.tx { dropKv(OVER + hash) }; continue }
+                good += hash
+                if (v.startsWith(GOING)) e.tx { put(Kv(OVER + hash, (if (i.name == n) n else FOUND + i.name).encodeToByteArray())) }
+            }
+        } catch (_: IOException) { return taken() }
+        return good to lost
+    }
+
+    /** One file to the second place, unless it lies there already. False: it arrived otherwise than it should. Throws [ShelfTrouble.Why.FULL] before the place is quite full: the person's mail may live there. */
+    private suspend fun beyondPut(o: Beyond, n: String, f: AtticFile, file: File, going: (Long) -> Unit): Boolean {
+        o.lying.of(n, f.hash)?.takeIf { it.print == f.hash }?.let { i -> e.tx { put(Kv(OVER + f.hash, (if (kv(OVER + f.hash) != null && i.name == n) n else FOUND + i.name).encodeToByteArray())); dropKv(HAS + f.hash) }; return true }
+        if (!o.asked) { o.free = o.s.room()?.let { r -> r.all?.let { it - r.used } }; o.asked = true }
+        o.free?.let { if (it - f.size < SPARE) throw ShelfTrouble(ShelfTrouble.Why.FULL, "", o.s.place) }
+        e.tx { put(Kv(OVER + f.hash, "$GOING$n".encodeToByteArray())) }
+        val up = o.s.put(n, file, going); o.free = o.free?.minus(f.size)
+        if (up.print.isNotEmpty() && up.print != f.hash) { odd += f.hash; o.s.drop(up.id); e.tx { dropKv(OVER + f.hash) }; return false }
+        e.tx { put(Kv(OVER + f.hash, n.encodeToByteArray())); dropKv(HAS + f.hash) }
+        o.lying.named(n).filter { it.id != up.id }.forEach { o.s.drop(it.id) }
+        return true
     }
 
     /** What lies there already counts as put there by somebody else. */
@@ -256,6 +353,7 @@ class Attic(private val e: Engine) {
         val lying = Lying(all)
         e.tx {
             kvStarting(HAS).forEach { val v = it.v.decodeToString(); if (v[0] != FOUND && v[0] != GOING) put(Kv(it.k, (FOUND + v).encodeToByteArray())) }
+            kvStarting(OVER).forEach { val v = it.v.decodeToString(); if (v[0] != FOUND && v[0] != GOING) put(Kv(it.k, (FOUND + v).encodeToByteArray())) }
             for (f in atticFiles()) { val i = lying.of(name(names, f.hash), f.hash) ?: continue; put(Kv(HAS + f.hash, (FOUND + i.name).encodeToByteArray())) }
         }
     }
@@ -274,28 +372,52 @@ class Attic(private val e: Engine) {
         e.attempt { st = st.copy(tries = e.net().halfLeft(st.card.half) ?: 0) }
         keep(st)
 
-        val plan = plan(all, st, set)
-        try { st = chats(s, st, key, all); clear(s, plan) } catch (x: ShelfTrouble) {
-            // No room even for the chats. What the person does not want there any more makes some.
-            if (x.why != ShelfTrouble.Why.FULL || plan.drop.isEmpty()) throw x
-            clear(s, plan); st = chats(s, st, key, all)
-        }
+        val two = beside(set)
+        /** Asked once, and only when something lies there or has to go there. */
+        var asked = false; var over: Beyond? = null
+        suspend fun over(): Beyond? { if (!asked) { over = beyond(set, st); asked = true }; return over }
+        val marked = marks().isNotEmpty()
+        val (known, lostThere) = if (marked && set.atticPlace.isNotEmpty()) beyondNow(over(), st, set) else emptySet<String>() to 0
+        val plan = plan(all, st, set, known)
+        /** The first place has no room any more. */
+        var full: ShelfTrouble? = null; var chatsBehind = false
+        try {
+            try { st = chats(s, st, key, all); clear(s, plan) } catch (x: ShelfTrouble) {
+                // No room even for the chats. What the person does not want there any more makes some.
+                if (x.why != ShelfTrouble.Why.FULL || plan.drop.isEmpty()) throw x
+                clear(s, plan); st = chats(s, st, key, all)
+            }
+        } catch (x: ShelfTrouble) { if (x.why != ShelfTrouble.Why.FULL || !two) throw x; full = x; chatsBehind = true } // the chats lie at the second place, and photos can go on there
 
         val sum = plan.go.sumOf { it.second.size }; var gone = 0L
-        var stopped = false
+        var stopped = false; var both = false; var moved = false; var stuck: ShelfTrouble? = null
         val good = plan.good
+        // Photos never take the last room at the first place: the chats of tomorrow need it. Without a second place it is filled as before.
+        var free = if (!two || plan.go.isEmpty() || full != null) null else try { s.room()?.let { r -> r.all?.let { it - r.used - maxOf(LEAST, 3 * all.filter { i -> i.name.startsWith(CHATS) }.maxOfOrNull { i -> i.size }.let { m -> m ?: 0 }) } } } catch (_: IOException) { null }
         for ((n, f) in plan.go) {
             if (!more()) { stopped = true; break }
             val file = e.files.file(f.path!!)
             if (!file.exists() || f.hash in odd) continue // deleted a moment ago
             now.value = Now(gone, sum, true)
-            e.tx { put(Kv(HAS + f.hash, "$GOING$n".encodeToByteArray())) } // before it goes: whatever breaks here, it is known whose it is
-            val up = s.put(n, file) { now.value = Now(gone + it, sum, true) }
-            gone += f.size
-            if (up.print.isNotEmpty() && up.print != f.hash) { odd += f.hash; s.drop(up.id); continue }
-            good[f.hash] = up
-            e.tx { put(Kv(HAS + f.hash, n.encodeToByteArray())) }
-            plan.lying.named(n).filter { it.id != up.id }.forEach { s.drop(it.id) } // the damaged one it takes the place of
+            if (full == null && (free == null || free >= f.size || over() == null)) try {
+                e.tx { put(Kv(HAS + f.hash, "$GOING$n".encodeToByteArray())) } // before it goes: whatever breaks here, it is known whose it is
+                val up = s.put(n, file) { now.value = Now(gone + it, sum, true) }
+                gone += f.size; free = free?.minus(f.size)
+                if (up.print.isNotEmpty() && up.print != f.hash) { odd += f.hash; s.drop(up.id); continue }
+                good[f.hash] = up
+                e.tx { put(Kv(HAS + f.hash, n.encodeToByteArray())) }
+                plan.lying.named(n).filter { it.id != up.id }.forEach { s.drop(it.id) } // the damaged one it takes the place of
+                continue
+            } catch (x: ShelfTrouble) { if (x.why != ShelfTrouble.Why.FULL) throw x; full = x }
+            val o = over()
+            if (o == null) { stuck = full; break }
+            try { if (beyondPut(o, n, f, file) { now.value = Now(gone + it, sum, true) }) moved = true; gone += f.size }
+            catch (x: IOException) {
+                both = x is ShelfTrouble && x.why == ShelfTrouble.Why.FULL
+                stuck = full ?: ShelfTrouble(ShelfTrouble.Why.FULL, "", s.place)
+                if (!both) { val why = why(x); e.save { it.copy(atticBesideError = why) } } // it is the second place that needs help
+                break
+            }
         }
         // What nobody knows the fingerprint of may be damaged there. It is read once; if it is not what it should be, it is laid down anew the next time.
         for ((hash, i) in good.filterValues { it.print.isEmpty() }) {
@@ -304,8 +426,14 @@ class Attic(private val e: Engine) {
             if (now?.print == hash) good[hash] = now else if (now == null || now.print.isNotEmpty()) { good -= hash; stopped = true }
         }
         there = Lying(good.values.toList()); looked = e.now()
-        val room = try { s.room() } catch (x: CancellationException) { throw x } catch (_: IOException) { null }
-        keep(st.copy(files = good.size, bytes = good.values.sumOf { it.size }, whole = !stopped, listed = true, lost = plan.lost, used = room?.used ?: 0, room = room?.all ?: -1))
+        if (moved) { beyond = null; lookedBeyond = 0 }
+        // The first files at the second place: the chats say so from now on, for a new phone that begins at the first.
+        if (moved && !marked && !chatsBehind) e.attempt { st = chats(s, st, key, s.list()) }
+        val room = try { s.room() } catch (_: IOException) { null }
+        // The chats did not find room at the first place: it stays behind, whatever became of the photos.
+        val end = stuck ?: full.takeIf { chatsBehind }
+        keep(st.copy(files = good.size, bytes = good.values.sumOf { it.size }, whole = !stopped && end == null, listed = true, lost = plan.lost + lostThere, used = room?.used ?: 0, room = room?.all ?: -1, full = both)); count()
+        if (end != null) throw end
         return !stopped
     }
 
@@ -340,7 +468,8 @@ class Attic(private val e: Engine) {
     /** [good]: what lies there whole, by its hash. [go]: what is still missing there, the newest first. [drop]: what leaves; with its hash when nothing of it stays. */
     private class Plan(val lying: Lying, val good: HashMap<String, Shelf.Item>, val go: List<Pair<String, AtticFile>>, val drop: List<Pair<String?, Shelf.Item>>, val lost: Int)
 
-    private suspend fun plan(all: List<Shelf.Item>, st: State, set: Settings): Plan {
+    /** [beyond]: what lies at the second place, and does not have to go to the first. */
+    private suspend fun plan(all: List<Shelf.Item>, st: State, set: Settings, beyond: Set<String>): Plan {
         val names = st.names.unb64()
         val lying = Lying(all)
         val rows = e.tx { atticFiles() }.groupBy { it.hash }
@@ -357,6 +486,7 @@ class Attic(private val e: Engine) {
                 val wanted = set.atticMedia && (set.atticKeep == Keep.ALL || same.any { it.mine })
                 val item = lying.of(n, hash)
                 if (item == null) {
+                    if (hash in beyond) continue
                     if (here == null) { if (has[hash]?.startsWith(GOING) == false) lost++ } else if (wanted) go += n to here
                     continue
                 }
@@ -385,10 +515,15 @@ class Attic(private val e: Engine) {
     /** No other phone belongs to this account, as far as this one knows. */
     private suspend fun alone() = e.me.value.let { me -> me == null || e.tx { devices(me.id) }.none { it.device != me.device } }
 
-    /** Files that lie nowhere but there, as far as this phone knows: how many, and how many bytes. */
-    suspend fun onlyThere(): List<AtticFile> {
-        val rows = e.tx { val has = kvStarting(HAS).filter { it.v[0] != GOING.code.toByte() }.mapTo(HashSet()) { it.k.removePrefix(HAS) }; atticFiles().filter { it.hash in has } }.groupBy { it.hash }
-        return withContext(Dispatchers.IO) { rows.values.filter { same -> same.none { it.path != null && it.state == FileState.READY && e.files.file(it.path).exists() } }.map { it.first() } }
+    /** Files that lie nowhere but in the cloud, as far as this phone knows. [first], [second]: at which of the two places. */
+    suspend fun onlyThere(first: Boolean = true, second: Boolean = true): List<AtticFile> {
+        val rows = e.tx {
+            fun known(p: String) = kvStarting(p).filter { it.v[0] != GOING.code.toByte() }.mapTo(HashSet()) { it.k.removePrefix(p) }
+            val one = known(HAS); val two = known(OVER)
+            val has = if (first && second) one + two else if (first) one - two else two - one
+            atticFiles().filter { it.hash in has }
+        }.groupBy { it.hash }
+        return withContext(Dispatchers.IO) { rows.values.filter { !here(it) }.map { it.first() } }
     }
 
     /** Files would be lost for this phone: they lie only there. */
@@ -402,10 +537,10 @@ class Attic(private val e: Engine) {
             val all = to.list()
             ours(all).forEach { to.drop(it.id) }
             e.attempt { e.net().dropHalves() }
-            e.tx { dropKv(KEY); dropKvStarting(HAS) }
+            e.tx { dropKv(KEY); dropKvStarting(HAS); dropKvStarting(OVER) }
             e.save { it.copy(atticMail = "") }
         }
-        there = null
+        there = null; beyond = null
         e.save { it.copy(attic = false, atticError = "", atticLast = if (erase) 0 else it.atticLast) }
     }
 
@@ -456,6 +591,7 @@ class Attic(private val e: Engine) {
                         keep(st.copy(card = card, listed = true))
                         val other = e.settings.value.atticBefore.let { it.isNotEmpty() && it != s.place }
                         if (other) e.tx { dropKvStarting(HAS) } // it says what lies at the place of before, and that is not this one
+                        if (other || s.place.isEmpty()) e.tx { dropKvStarting(OVER) } // the same for the second place: it is the first one now
                         found(all) // the old phone may still be in use, and rely on what lies there
                         e.save { it.copy(attic = true, atticPlace = s.place, atticBefore = if (other) it.atticBefore else "", atticMedia = it.atticMedia, atticLast = i.name.removePrefix(CHATS).toLongOrNull() ?: 0, atticError = "") }
                         e.attempt { write(s, card, all) }
@@ -470,13 +606,31 @@ class Attic(private val e: Engine) {
 
     // ---- photos and files from there
 
+    /** Where a file lies: at the first place, or at the [second]. */
+    internal class Spot(val item: Shelf.Item, val second: Boolean)
+
     /**
      * Where a file lies in the person's cloud, or null. Asks for the list once, and again only after a while. Also after the copy was
      * switched off here, for what this phone knows to lie there. Throws when it lies there and the cloud cannot be asked now.
      */
-    internal suspend fun find(hash: String): Shelf.Item? {
+    internal suspend fun find(hash: String): Spot? {
         if (returning) one.withLock { }
         if (hash.isEmpty()) return null
+        val over = e.tx { kv(OVER + hash) }?.let { it[0] != GOING.code.toByte() } == true
+        var why: IOException? = null
+        if (over) try { beyond(hash)?.let { return Spot(it, true) } } catch (x: IOException) { why = x }
+        try { first(hash)?.let { return Spot(it, false) } } catch (x: IOException) { why = why ?: x }
+        why?.let { throw it }
+        return null
+    }
+
+    private suspend fun beyond(hash: String): Shelf.Item? {
+        val n = name((state() ?: return null).names.unb64(), hash)
+        beyond?.let { it.of(n, hash)?.let { i -> return i }; if (e.now() - lookedBeyond < AGAIN) return null }
+        return Lying(atSecond { it.list() }).also { beyond = it; lookedBeyond = e.now() }.of(n, hash)
+    }
+
+    private suspend fun first(hash: String): Shelf.Item? {
         val known = e.tx { kv(HAS + hash) }?.let { it[0] != GOING.code.toByte() } == true
         if (!known && !e.settings.value.attic) return null
         val n = name((state() ?: return null).names.unb64(), hash)
@@ -487,8 +641,8 @@ class Attic(private val e: Engine) {
         } catch (x: IOException) { if (known) throw x else null }
     }
 
-    /** It was not there after all: the list is read anew at the next question. */
-    internal fun missed() { there = null; looked = 0 }
+    /** It was not there after all: the lists are read anew at the next question. */
+    internal fun missed() { there = null; looked = 0; beyond = null; lookedBeyond = 0 }
 
     /** Why nothing can leave this phone now. */
     class NoCopy(val why: String) : IOException("no_copy $why")
@@ -516,28 +670,31 @@ class Attic(private val e: Engine) {
         val chats = all.firstOrNull { it.name == st.chats && it.print == st.print } ?: throw NoCopy(OLD)
         // Google works out the fingerprint each time the list is asked for. Another place may only remember what was read there once: it is asked like for each file.
         if (s.place.isNotEmpty() && s.pin(chats.id)?.print != st.print) throw NoCopy(OLD)
-        return work(Sure(s, st, Lying(all)))
+        val set = e.settings.value
+        return work(Sure(s, st, Lying(all), if (e.tx { kvStarting(OVER) }.isEmpty()) null else beyond(set, st)))
     }
 
-    internal inner class Sure(private val s: Shelf, private val st: State, private val lying: Lying) {
+    internal inner class Sure(private val s: Shelf, private val st: State, private val lying: Lying, private val over: Beyond?) {
         private val names = st.names.unb64()
+        private fun whole(f: FileRow, l: Lying?) = l?.of(name(names, f.hash), f.hash)?.takeIf { it.print == f.hash && it.size > 0 && it.size == e.files.file(f.path!!).length() }
         /** By the list. [message]: its number, for the copy of the chats has to know it. */
-        fun looks(f: FileRow, message: Long): Shelf.Item? {
-            if (f.hash.isEmpty() || message > st.last || f.path == null) return null
-            val i = lying.of(name(names, f.hash), f.hash) ?: return null
-            return i.takeIf { it.print == f.hash && it.size > 0 && it.size == e.files.file(f.path).length() }
-        }
+        fun looks(f: FileRow, message: Long): Shelf.Item? = if (f.hash.isEmpty() || message > st.last || f.path == null) null else whole(f, lying) ?: whole(f, over?.lying)
         /** Asked at the place itself, for this one file. */
         suspend fun certain(f: FileRow, message: Long): Boolean {
             val i = looks(f, message) ?: return false
-            val now = s.pin(i.id) ?: return false
+            val first = whole(f, lying) != null; val key = if (first) HAS else OVER
+            val now = (if (first) s else over!!.s).pin(i.id) ?: return false
             if (now.print != f.hash || now.size != e.files.file(f.path!!).length()) return false
-            e.tx { if (kv(HAS + f.hash) == null) put(Kv(HAS + f.hash, (if (i.name == name(names, f.hash)) i.name else FOUND + i.name).encodeToByteArray())) }
+            e.tx { if (kv(key + f.hash) == null) put(Kv(key + f.hash, (if (i.name == name(names, f.hash)) i.name else FOUND + i.name).encodeToByteArray())) }
             return true
         }
     }
 
-    internal suspend fun load(i: Shelf.Item, to: File, coming: (Long) -> Unit) = (shelf() ?: throw ShelfTrouble(ShelfTrouble.Why.ASK)).get(i, to, coming)
+    internal suspend fun load(i: Spot, to: File, coming: (Long) -> Unit) =
+        if (i.second) atSecond { it.get(i.item, to, coming) } else (shelf() ?: throw ShelfTrouble(ShelfTrouble.Why.ASK)).get(i.item, to, coming)
+
+    /** Asks the second place. When the person has to allow it again, it is said that it is that one, see [BEYOND]. */
+    private suspend fun <T> atSecond(ask: suspend (Shelf) -> T): T = try { ask(second() ?: throw ShelfTrouble(ShelfTrouble.Why.ASK)) } catch (x: ShelfTrouble) { throw if (x.why == ShelfTrouble.Why.ASK) ShelfTrouble(x.why, BEYOND, x.place) else x }
 
     // ---- the card
 
@@ -560,8 +717,12 @@ class Attic(private val e: Engine) {
 
     companion object {
         const val KEY = "attic"
+        /** What stands in a [ShelfTrouble] of the second place. */
+        internal const val BEYOND = "beyond"
         /** What lies there, by the hash of the file: the name it has there, with [FOUND] before it when another phone may rely on it. */
         internal const val HAS = "atticHas/"
+        /** The same for the second place, where photos and files go on when the first is full. */
+        internal const val OVER = "atticOver/"
         private const val FOUND = '='
         /** Before the name while the file is still on its way. */
         private const val GOING = '+'
@@ -573,6 +734,9 @@ class Attic(private val e: Engine) {
         const val OFF = "off"; const val OLD = "old"; const val BUSY = "busy"
         internal const val CARD = "key"; internal const val CHATS = "chats-"; internal const val FILE = "f-"
         private const val KEPT = 2
+        /** So much stays free at the second place, for whatever else the person keeps there; and so much at the first, for the chats. */
+        const val SPARE = 1L shl 30
+        private const val LEAST = 64L shl 20
         private const val AGAIN = 600_000L
         private val PROOF = "attic proof".encodeToByteArray()
         private val LOCK = "attic lock".encodeToByteArray()

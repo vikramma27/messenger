@@ -1,0 +1,25 @@
+# Edge cases: the second cloud, the sun, thank-yous, who sees when I was here, and more
+
+## A second cloud when the first is full
+
+| Case | What holds | Proof |
+|---|---|---|
+| Blomp has no room for the next photo | it goes on in Google Drive by itself, encrypted as it lies on the phone, and nothing counts as wrong | `OverflowTest.whenTheFirstIsFullTheyGoOnAtTheSecond` |
+| The next copy, with both places as they are | nothing goes up a second time | `OverflowTest.whenTheFirstIsFullTheyGoOnAtTheSecond` |
+| There is room at the first again | what is new goes there; what lies at the second stays | `OverflowTest.whenTheFirstIsFullTheyGoOnAtTheSecond` |
+| A new phone is set up from Blomp, Google Drive is not connected yet | it knows that files lie at Google, and says that Google has to be allowed; once it is, they open | `OverflowTest.aNewPhoneFindsEachWhereItLies` |
+| A new phone is set up from Google Drive | files there come at once, those at Blomp once Blomp is connected; nothing is sent twice | `OverflowTest.aNewPhoneThatBeginsAtTheSecondGetsBoth` |
+| Both places are full | it is said, everything stays on the phone, and it goes on when there is room | `OverflowTest.bothFullIsSaidAndGoesOnLater`, `BlompPageTest.bothFullIsSaidInWords` |
+| The mail of the person lives in the same Google account | the last gigabyte there stays free | `OverflowTest.theLastGigabyteOfTheSecondStaysFree` |
+| Photos would take the last room at Blomp | 64 MB, or three times the chats, stay free there for the chats of tomorrow | `OverflowTest.theFirstKeepsRoomForTheChats` |
+| Nobody switched on Google Drive | nothing goes there, and Blomp is filled as before | `OverflowTest.withoutASecondPlaceItIsAsBefore` |
+| The line breaks while a file goes to the second place | the next copy sends it once more, and only that one | `OverflowTest.halfSentIsSentOnceMoreAndNeverTwice` |
+| The app ended after a file arrived and before that was written down | it is found there and not sent again | `OverflowTest.halfSentIsSentOnceMoreAndNeverTwice` |
+| Google asks for its permission again | what lies there counts as there; nothing is sent again to Blomp | `OverflowTest.whileTheSecondIsClosedNothingIsSentAgain` |
+| Somebody deleted files at the second place | what is still on the phone is laid down anew | `OverflowTest.goneFromTheSecondItIsLaidDownAnew` |
+| A message is deleted, or photos are left out of the copy | its file leaves the second place too | `OverflowTest.whatIsDeletedLeavesTheSecondToo` |
+| Old files leave the phone to make room | also those at the second place, each asked for there first; a tap brings them back | `OverflowTest.whatLiesAtTheSecondMayLeaveThePhoneAndComesBack` |
+| A file at the second place is damaged | the phone keeps its own, and lays a whole one down | `OverflowTest.aDamagedOneAtTheSecondDoesNotLetThePhoneForget` |
+| The person wants nothing at Google any more, and files lie only there | they are brought back first, or everything stays as it is | `BlompPageTest.whenBlompIsFullPhotosGoOnAtGoogle`, `OverflowTest.whatLiesAtTheSecondMayLeaveThePhoneAndComesBack` |
+| The chats with the keys do not lie at the second place yet | no photo goes there before them | `OverflowTest.nothingGoesToAPlaceWithoutTheChats` |
+| A narrow phone with large letters; a tablet at night | the page says how much lies where | `BlompPageTest.twoPlacesOnTheNarrowestPhone`, `BlompPageTest.twoPlacesOnATabletAtNight` |

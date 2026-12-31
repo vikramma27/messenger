@@ -112,6 +112,26 @@ class BlompPageTest {
         rule.tap("Keep the chats in Google Drive, too"); rule.holds("nothing at Google") { drive.names("").isEmpty() && !e.settings.value.atticBeside }; page(); rule.gone("Keep the chats in Google Drive, too?")
     }
 
+    private fun spill(scale: Float = 1f, dark: Boolean = false) {
+        google.possible = true; enter(); set { it.copy(textScale = scale, theme = if (dark) app.relay.core.Theme.DARK else app.relay.core.Theme.LIGHT) }; note("Lamp oil"); photo(3); connect(); rule.holds("both hold the chats") { drive.names("chats-").size == 1 && e.attic.now.value == null }
+        far.quota = far.files.values.sumOf { it.size.toLong() } + (64L shl 20) + 1_000; photo(5); photo(7); rule.tap("Copy now"); rule.holds("they went on at Google") { drive.names("f-").size == 2 && e.attic.now.value == null }
+    }
+
+    @Test fun whenBlompIsFullPhotosGoOnAtGoogle() {
+        spill(); assertEquals(1, there("f-")); assertEquals("", e.settings.value.atticError); rule.see("At two places"); rule.see("In your Google Drive: the chats, and 2 photos and files"); rule.shot("points-1-two-places")
+        // Two of them leave this phone; whoever wants nothing at Google any more gets them back first.
+        rule.work { val f = e.attic; val ids = e.dao.latest(e.me.value!!.id, 10).flatMap { e.dao.files(it.message.guid) }.map { it.id }; e.space.clear(graph.attics.shelf, ids); assertEquals(2, f.onlyThere(first = false).size) }
+        rule.tap("Keep the chats in Google Drive, too"); rule.see("2 files lie only in your Google Drive"); rule.shot("points-1-only-there"); assertEquals(2, drive.names("f-").size)
+        rule.tap("Bring back first"); rule.holds("nothing at Google, and nothing lost") { drive.names("").isEmpty() && !e.settings.value.atticBeside && rule.work { e.attic.onlyThere(first = false).isEmpty() } }
+    }
+
+    @Test fun bothFullIsSaidInWords() {
+        spill(); drive.limit = 1; photo(9); rule.tap("Copy now"); rule.holds("said") { e.settings.value.atticError == Attic.FULL }; rule.see("No room there"); rule.shot("points-1-full")
+    }
+
+    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun twoPlacesOnTheNarrowestPhone() { spill(2f); rule.see("At two places"); rule.shot("points-1-narrow"); assertEquals(emptyList<String>(), rule.stumbles()); assertEquals(emptyList<String>(), rule.crooked()) }
+    @Config(qualifiers = "w800dp-h1280dp-xhdpi") @Test fun twoPlacesOnATabletAtNight() { spill(dark = true); rule.see("At two places"); rule.shot("points-1-tablet"); assertEquals(emptyList<String>(), rule.stumbles()) }
+
     @Test fun whoAllowedGoogleBeforeIsNotAsked() { google.possible = true; enter(); note("Lamp oil"); connect(); rule.holds("by itself") { e.settings.value.atticBeside && drive.names("chats-").size == 1 }; rule.gone("Keep the chats in Google Drive, too?"); assertEquals(0, google.chosen) }
 
     @Test fun whoSaysNoIsNotAskedAgain() {

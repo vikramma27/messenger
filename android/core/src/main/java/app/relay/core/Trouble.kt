@@ -44,8 +44,10 @@ object LoadTrouble {
     const val OTHER = "other"
     /** It lies in the person's own cloud, and they have to allow this app its folder there again. */
     const val CLOUD = "cloud"
+    /** The same at the second place, where files go on when the first is full. */
+    const val BEYOND = "beyond"
 
-    fun of(x: Throwable) = if (x is ShelfTrouble) { if (x.why == ShelfTrouble.Why.ASK) CLOUD else OTHER } else when (Trouble.of(x)) {
+    fun of(x: Throwable) = if (x is ShelfTrouble) { if (x.why == ShelfTrouble.Why.ASK) { if (x.detail == Attic.BEYOND) BEYOND else CLOUD } else OTHER } else when (Trouble.of(x)) {
         Trouble.FULL -> FULL
         Trouble.NETWORK -> OFFLINE
         Trouble.PHONE, Trouble.UNREADABLE -> PHONE
