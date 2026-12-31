@@ -212,11 +212,13 @@ def rests(folder, code):
         if want:
             far = sum(sum(ImageStat.Stat(ImageChops.difference(flat(cut(p), on), w)).rms) for on, w in zip(("white", "black"), want))
         else:  # no such picture: where most of it is seen
-            far = 1 / (1 + sum(p.getchannel("A").histogram()[128:]))
-        all_.append((far, t, p))
+            far = 1
+        all_.append((far, t, p, sum(p.getchannel("A").histogram()[128:])))
         t += i.info.get("duration", 33) or 33
-    best = min(all_, key=lambda v: v[0])
-    if all_[0][0] <= best[0] * 1.08:
+    most = max(v[3] for v in all_)  # not while it is seen from its edge, or has flown away
+    all_ = [v for v in all_ if v[3] >= most * .7]
+    best = min(all_, key=lambda v: v[0]) if want else max(all_, key=lambda v: v[3])
+    if all_[0][1] == 0 and all_[0][0] <= best[0] * 1.08 and want:
         best = all_[0]
     return round(best[1] / t * 1000), best[2]
 
