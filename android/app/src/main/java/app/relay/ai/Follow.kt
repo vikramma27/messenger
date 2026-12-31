@@ -16,9 +16,9 @@ internal interface Understands {
 
 /**
  * Understands somebody who goes on speaking, sentence after sentence, until the sound ends. [heard] gets the words of the sentence as they grow, and with
- * true once it is over. Each sentence is a recognition of its own, and a long silence begins a new one too, so that nothing grows with the length of a call.
+ * true once it is over. [whole]: what was said last is finished, too, when the sound ends. Each sentence is a recognition of its own, and a long silence begins a new one too, so that nothing grows with the length of a call.
  */
-internal suspend fun follow(ears: Understands, sound: Tongues.Sound, heard: suspend (String, Boolean) -> Unit): Boolean {
+internal suspend fun follow(ears: Understands, sound: Tongues.Sound, whole: Boolean = false, heard: suspend (String, Boolean) -> Unit): Boolean {
     val part = FloatArray(Tongues.RATE / 10)
     var goes = true
     while (goes) {
@@ -33,7 +33,7 @@ internal suspend fun follow(ears: Understands, sound: Tongues.Sound, heard: susp
                 if (said.text != last) { last = said.text; if (!said.ended) heard(last, false) }
                 if (said.ended || millis >= if (last.isEmpty()) SILENCE else LONGEST) break
             }
-            if (goes) { said.take(ears.finish(session)); if (said.text.isNotEmpty()) heard(said.text, true) }
+            if (goes || whole) { said.take(ears.finish(session)); if (said.text.isNotEmpty()) heard(said.text, true) }
         } finally { ears.end(session) }
     }
     return true
@@ -43,7 +43,7 @@ private const val LONGEST = 25_000
 private const val SILENCE = 60_000
 
 /** The same with the language file of [t] on this phone. False: it could not be opened, or the phone gave no memory for it. */
-internal suspend fun Tongues.follow(t: Tongue, sound: Tongues.Sound, heard: suspend (String, Boolean) -> Unit): Boolean = withContext(Dispatchers.IO) {
+internal suspend fun Tongues.follow(t: Tongue, sound: Tongues.Sound, whole: Boolean = false, heard: suspend (String, Boolean) -> Unit): Boolean = withContext(Dispatchers.IO) {
     if (!can || !has(t)) return@withContext false
     val (words, silence) = files(t)
     val models = TinyEars.load(words, silence); if (models == 0L) return@withContext false
@@ -53,7 +53,7 @@ internal suspend fun Tongues.follow(t: Tongue, sound: Tongues.Sound, heard: susp
             override fun push(session: Long, pcm: FloatArray, count: Int) = TinyEars.push(session, pcm, count)
             override fun finish(session: Long) = TinyEars.finish(session)
             override fun end(session: Long) = TinyEars.end(session)
-        }, sound) { x, over -> withContext(Dispatchers.Main) { heard(x, over) } }
+        }, sound, whole) { x, over -> withContext(Dispatchers.Main) { heard(x, over) } }
     } finally { TinyEars.free(models) }
 }
 

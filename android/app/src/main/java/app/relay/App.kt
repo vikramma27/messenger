@@ -10,6 +10,8 @@ import app.relay.calls.Captions
 import app.relay.work.Updates
 import app.relay.work.Morning
 import app.relay.ai.Assistant
+import app.relay.ai.PhoneScribe
+import app.relay.ai.Scribe
 import app.relay.ai.Tongues
 import app.relay.calls.Calls
 import app.relay.calls.startTables
@@ -179,6 +181,8 @@ open class Graph(val app: Application) {
     val assistantLock = AssistantLock()
     /** The person's own code for the app, if they do not want the phone's lock to open it. */
     val tongues by lazy { Tongues(app, scope) }
+    /** Voice messages and what is dictated, into text; tests put a pretended one here. */
+    open val scribe: Scribe by lazy { PhoneScribe(tongues) }
     val code by lazy { AppCode(java.io.File(app.noBackupFilesDir, "app.code"), secrets) }
 
     /** Set right before the vault opens Android's own file picker, which would otherwise lock it at once. */

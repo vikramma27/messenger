@@ -1,0 +1,74 @@
+name: Hear
+# How well the recognisers hear, measured with free recordings, and libears.so for phones. By hand only; see android/hear/README.md.
+on:
+  workflow_dispatch: { inputs: { what: { type: choice, options: [all, tanglish], default: all } } }
+permissions: { contents: read }
+jobs:
+  # Mixed speech, and the whole way in the app's own code: spoken sound, the real recogniser, the question, what Recall finds in the chats.
+  tanglish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with: { distribution: temurin, java-version: 21 }
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with: { packages: "platforms;android-37.1 build-tools;36.1.0" }
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+      - name: The recogniser for this computer
+        run: |
+          git clone -q https://github.com/dkaraush/tinyasr t; cd t; git checkout -q c2e03f26442ab2e4b9e14c3919a85eede2f86d84; cargo build -q --release --features c-api
+          cc -shared -o ../ears.so -Wl,--whole-archive target/release/libtinyasr.a -Wl,--no-whole-archive -lm -lpthread -ldl
+          mkdir ../host; cc -shared -fPIC -O2 -o ../host/libears.so -Iinclude -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" ../android/hear/ears.c target/release/libtinyasr.a -lm -lpthread -ldl
+          for m in ta-te-kn-ml.tzf en-ru-uk.tzf silero_vad.onnx tinylid.bin; do gunzip -k models/$m.gz; done
+          sudo apt-get install -yq ffmpeg espeak-ng > /dev/null; pip install -q numpy
+      - run: python3 android/hear/measure/measure.py prepare sounds
+      - run: python3 android/hear/measure/measure.py inside ./ears.so t/models sounds
+      - run: python3 android/hear/measure/measure.py ways ./ears.so t/models sounds
+      - run: python3 android/hear/measure/measure.py ask sounds; cd cloud; npm ci --no-audit --no-fund
+      - name: From the sound to the answer
+        run: |
+          export LD_LIBRARY_PATH=$PWD/host EARS_MODELS=$PWD/t/models EARS_SOUNDS=$PWD/sounds EARS_SAYS=$PWD/way.txt; cd android; ./gradlew -q :app:testDebugUnitTest --tests app.relay.HeardForRealTest || bad=1; cat ../way.txt; exit ${bad:-0}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with: { name: tanglish, path: "way.txt\nsounds/inside.json\nandroid/app/build/reports/tests", retention-days: 5 }
+  small:
+    if: inputs.what != 'tanglish'
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: For phones
+        run: sh android/hear/build.sh; ls -l android/app/src/main/jniLibs/*/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: { name: ears, path: android/app/src/main/jniLibs, retention-days: 5 }
+      - name: For this computer
+        run: |
+          git clone -q https://github.com/dkaraush/tinyasr t; cd t; git checkout -q c2e03f26442ab2e4b9e14c3919a85eede2f86d84; cargo build -q --release --features c-api
+          cc -shared -o ../ears.so -Wl,--whole-archive target/release/libtinyasr.a -Wl,--no-whole-archive -lm -lpthread -ldl
+          for m in ta-te-kn-ml.tzf en-ru-uk.tzf silero_vad.onnx tinylid.bin; do gunzip -k models/$m.gz; sha256sum models/$m.gz; done
+          sudo apt-get install -yq ffmpeg > /dev/null; pip install -q numpy; lscpu | grep "Model name"
+      - run: python3 android/hear/measure/measure.py prepare sounds
+      - run: python3 android/hear/measure/measure.py small ./ears.so t/models sounds
+      - run: python3 android/hear/measure/measure.py pick sounds picked 30
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: { name: heard-small, path: "small.json\npicked", retention-days: 5 }
+  large:
+    needs: small
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with: { distribution: temurin, java-version: 21 }
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with: { packages: "platforms;android-37.1 build-tools;36.1.0" }
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with: { name: heard-small }
+      - run: |
+          rm -f android/minds/sounds/*; cp picked/* android/minds/sounds/
+          sudo rm -rf /usr/share/dotnet /opt/ghc; cd android; ./gradlew :minds:run -Pmodel=hear
+      - run: pip install -q numpy; python3 android/hear/measure/measure.py large android/minds/build/reports/tests/minds/hear.json small.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: { name: heard-large, path: android/minds/build/reports/tests/minds/hear.json, retention-days: 5 }

@@ -118,7 +118,23 @@ class Assistant(
 
     val memory: Int by lazy { ActivityManager.MemoryInfo().also { graph.app.getSystemService(ActivityManager::class.java).getMemoryInfo(it) }.totalMem.let { ((it + 700_000_000) / 1_000_000_000).toInt() } }
     /** Android's own recogniser (Android 13 and later), or else a downloaded model that hears. */
-    val canHear get() = ears.can || models.here().any { it.hears }
+    val canHear get() = ears.can || models.here().any { it.hears } || listOf("ta", "en").any(graph.scribe::has)
+    /** Who writes speech down. The small recogniser that somebody has fetched comes first: it was measured, see docs/TECHNOLOGY_SELECTION.md. */
+    enum class Way { OWN, ANDROID, MODEL, NONE }
+    /** [speaks]: into the microphone, and not a recording. */
+    fun way(code: String, speaks: Boolean = false) = when {
+        graph.scribe.has(code) -> Way.OWN
+        code == BOTH -> Way.NONE
+        ears.can -> Way.ANDROID
+        // In Tamil it heard seven of ten words wrong, the small one three: there the small one is offered instead, wherever it runs.
+        !speaks && (code == "en" || !graph.scribe.can) && models.here().any { it.hears } -> Way.MODEL
+        else -> Way.NONE
+    }
+    /** How mixed speech is typed here: the words of this person's own chats and the names in them, never those behind the lock. */
+    suspend fun spelling(): Map<String, String> = withContext(Dispatchers.Default) { val (texts, names) = graph.engine.tx { written(null, 0, Long.MAX_VALUE, 2_000).map { it.message.body } to everybody().map { it.shown } }; Spoken.known(texts, names) }
+    /** What was written down since the app began, so that a bubble that comes back into sight costs nothing. Never kept on the storage. */
+    private val written = android.util.LruCache<String, String>(80)
+    fun written(f: FileRow, code: String): String? = written.get("${f.id}/$code")
 
     fun about(chat: String, name: String, sum: Int = 0) { scope.value = chat to name; fresh.value = sum }
 
@@ -532,21 +548,30 @@ class Assistant(
         return s.tongues[who] ?: Simple.speech(graph.engine.tx { latest(m.chat, 60).map { it.message }.filter { it.mine == m.mine && it.sender == m.sender && it.kind == MessageKind.TEXT && !it.deleted }.map { it.body } }, s.aiLanguage)
     }
 
-    /** Writes down a voice message, on this phone. Null when nothing was understood. A [language] given here is kept for this person. */
-    suspend fun transcribe(f: FileRow, language: String? = null): String? {
+    /** Writes down a voice message, on this phone. Null when nothing was understood. A [language] given here is kept for this person. [heard]: the words as they grow, where the way gives them. */
+    suspend fun transcribe(f: FileRow, language: String? = null, heard: suspend (String) -> Unit = {}): String? {
         if (language != null) graph.engine.tx { message(f.message) }?.let { m -> graph.engine.save { it.copy(tongues = it.tongues + ((if (m.mine) "me" else m.sender) to language)) } }
         val tongue = language ?: tongue(f)
-        if (ears.can) return ears.write(graph.engine.media.open(f), if (tongue == "ta") "ta-IN" else "en-IN")
+        written(f, tongue)?.let { return it.ifEmpty { null } }
+        return hear(f, tongue, heard).also { if (!f.once) written.put("${f.id}/$tongue", it.orEmpty()) }
+    }
+    private suspend fun hear(f: FileRow, tongue: String, heard: suspend (String) -> Unit): String? {
+        val sound = app.relay.ui.ChannelSource { graph.engine.media.seek(f) }; val way = way(tongue)
+        if (way == Way.OWN) return graph.scribe.write(sound, tongue, heard).takeIf { it.isNotBlank() }
+        if (way == Way.ANDROID) return ears.write(sound, if (tongue == "ta") "ta-IN" else "en-IN")
         // Below Android 13: the model hears it, if it is one that can. One that is not in use is opened for this and closed again.
         wake()
         val m = models.here().firstOrNull { it.hears } ?: return null
         val b = brain?.takeIf { it.name == m.name }
-        val wav = ears.wav(graph.engine.media.open(f))
+        val wav = ears.wav(sound)
         val ear = b ?: open(m, models.file(m))
-        return try { ear.hear(wav, if (tongue == "ta") "ta" else "en")?.last()?.trim()?.takeIf { it.isNotEmpty() } } finally { if (b == null) ear.close() }
+        return try { ear.hear(wav, if (tongue == "ta") "ta" else "en")?.last()?.trim()?.takeIf { it.isNotEmpty() && !chatter(it) } } finally { if (b == null) ear.close() }
     }
 
     companion object {
+        /** Where nobody speaks, a large model does not write nothing but talks about the recording. Nobody said that. */
+        internal fun chatter(x: String) = CHATTER.containsMatchIn(x)
+        private val CHATTER = Regex("^I (?:do not|don't|did not|can't|cannot|can not|need|am unable|have no)\\b.*\\b(?:voice message|audio|speech|transcribe)", RegexOption.DOT_MATCHES_ALL)
         /** The ids of all of Android's own models begin so. */ const val PHONE = "phone"
         /** So many of a chat's newest messages are looked at, however long it is. */ private const val REMEMBERED = 1_000
         /** So many of a chat's messages are read for the habits. */ private const val LONG = 3_000

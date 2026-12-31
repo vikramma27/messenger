@@ -29,7 +29,9 @@ import androidx.startup.InitializationProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.work.testing.WorkManagerTestInitHelper
 import app.relay.ai.Assistant
+import app.relay.ai.Brain
 import app.relay.ai.Catalogue
+import app.relay.ai.FileBrain
 import app.relay.calls.Calls
 import app.relay.calls.Captions
 import app.relay.core.Between
@@ -155,6 +157,11 @@ open class BenchGraph(app: Application, val phone: Phone, private val studio: Fa
     override val tape by lazy { Tape(this, reels, ::PlainCoder, { w, time, rests, failed -> if (canFilm) FakeFilm(w, time, rests, failed).also { films += it } else null }, { g -> Listen(g) { _, open -> ReelPlayback(open).also { players += it } } }) }
     /** Understands what a test tells it to, and never a real voice. */
     val ears = FakeEars()
+    /** Writes down what a test tells it to. Off, unless a test switches it on. */
+    /** A pretended large model, when a test wants one; its file has to be there too. */
+    @Volatile var thinks: Brain? = null
+    val writer = FakeScribe()
+    override val scribe: app.relay.ai.Scribe get() = writer
     @Volatile var tired: String? = null
     override val captions by lazy { Captions(this, ears) { tired } }
     override val freeSets by lazy { FreeSets(app, packSite) }
@@ -170,7 +177,7 @@ open class BenchGraph(app: Application, val phone: Phone, private val studio: Fa
     @Volatile var ended = 0
     override fun end() { ended++ }
     /** Without Google's library and without the internet. */
-    override val assistant by lazy { Assistant(this, { emptyList() }, catalogue = Catalogue(app, modelSite)) }
+    override val assistant by lazy { Assistant(this, { emptyList() }, { m, f -> thinks ?: FileBrain(app, m, f) }, catalogue = Catalogue(app, modelSite)) }
 }
 
 typealias Rule = AndroidComposeTestRule<*, MainActivity>

@@ -191,5 +191,5 @@ class Captions(private val graph: Graph, private val ears: CaptionEars = PhoneEa
 private class PhoneEars(private val graph: Graph) : CaptionEars {
     override val can get() = graph.tongues.can
     override fun has(t: Tongue) = graph.tongues.has(t)
-    override suspend fun follow(t: Tongue, sound: Tongues.Sound, heard: suspend (String, Boolean) -> Unit) = graph.tongues.follow(t, sound, heard)
+    override suspend fun follow(t: Tongue, sound: Tongues.Sound, heard: suspend (String, Boolean) -> Unit) = graph.tongues.follow(t, sound, heard = heard)
 }
