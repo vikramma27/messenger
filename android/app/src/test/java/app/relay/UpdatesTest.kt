@@ -122,6 +122,10 @@ class UpdatesTest {
         rule.work { e.save { it.copy(updateCheck = true, updateLoad = false) } }; g.visible.value = false; u.look(); u.byItself(e); assertTrue("Version 9.1.0 is there" in titles()); assertEquals(0, fetched)
         rule.work { e.save { it.copy(updateLoad = true, updateMobile = true) } }; u.look(); u.byItself(e); assertEquals(1, fetched); assertEquals(1, handed)
     }
+    /** Android's own installer takes the leave for calls over the locked screen away from whatever is installed by hand. This one hands on what was allowed, and never more than that. */
+    @Test fun whatWasAllowedForCallsIsHandedOn() {
+        assertEquals(PackageInstaller.SessionParams.PERMISSION_STATE_GRANTED, Updates.lockScreen(true)); assertEquals(PackageInstaller.SessionParams.PERMISSION_STATE_DEFAULT, Updates.lockScreen(false))
+    }
     @Test fun theNewVersionCleansUpAndTheCardCanBePutAway() {
         rule.work { u.look() }; rule.runOnUiThread { rule.activity.nav!!.home() }; rule.see("Version 9.1.0 is there"); rule.shot("update-5-card"); rule.work { e.save { it.copy(updateSeen = next.code) } }; rule.gone("Version 9.1.0 is there")
         rule.work { u.load() }; assertTrue(dir.listFiles().orEmpty().isNotEmpty()); u.renewed(); assertTrue(dir.listFiles().orEmpty().isEmpty()); assertEquals(State.Newest, u.state.value); assertFalse("Version 9.1.0 is there" in titles())

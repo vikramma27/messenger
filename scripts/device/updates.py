@@ -9,6 +9,10 @@ from waking import until, notes
 
 def version(): return re.search(r'versionName=(\S+)', sh(f'dumpsys package {A}'))[1]
 def abi(): return re.search(r'primaryCpuAbi=(\S+)', sh(f'dumpsys package {A}'))[1]
+def calls(on=None):
+    """Android's switch for calls over the locked screen, as a person sets it. Its own installer takes it away from what is installed by hand; the app's updater must not."""
+    if on: sh(f'cmd appops set {A} USE_FULL_SCREEN_INTENT allow', ok=False)
+    return sh(f'cmd appops get {A} USE_FULL_SCREEN_INTENT', ok=False).strip().splitlines()[-1:]
 BORN = [] # what the app was built for before the update
 def sdk(): return int(sh('getprop ro.build.version.sdk'))
 def page(): e2e.myself(A); e2e.down('Settings', exact=True); tap('Settings', exact=True); time.sleep(1); e2e.down('New versions', exact=True); tap('New versions', exact=True); time.sleep(1.5)
@@ -20,7 +24,7 @@ def kept():
     text = f'After {version()}'; e2e.say(B, 'Local User', text); home(A); tap('Contact', exact=True); see(text, 60)
 
 def byhand():
-    was = version(); BORN[:] = [abi()]; before = older.allowed(A); page(); shot('updates-1-page'); tapif('Look now', exact=True); until('it is found, or already brought', lambda: find('is there') or find('is ready'), 90); time.sleep(1); shot('updates-2-found'); print('found:', [w for w in words() if 'ersion' in w])
+    calls(True); was = version(); BORN[:] = [abi()]; before = older.allowed(A); page(); shot('updates-1-page'); tapif('Look now', exact=True); until('it is found, or already brought', lambda: find('is there') or find('is ready'), 90); time.sleep(1); shot('updates-2-found'); print('found:', [w for w in words() if 'ersion' in w])
     if not find('is ready'): tapif('Get it'); see('is ready', 240)
     shot('updates-3-ready'); tap('Install', exact=True); time.sleep(1.5)
     if find('Allow it once'): # Android's own switch, on its own page
@@ -37,7 +41,7 @@ def byhand():
         if n: shot('updates-7-android'); b = n[3]; sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}')
         time.sleep(2)
     until('the newer version is there', lambda: version() != was, 90); print('was', was, 'is', version()); time.sleep(8); shot('updates-8-after')
-    lost = before - older.allowed(A); assert not lost, lost
+    print('calls over the locked screen after the update:', calls()); lost = before - older.allowed(A); assert not lost, lost
     t = time.time(); until('the new version runs by itself: else messages would wait until somebody opens it', lambda: pid(A), 90); print('runs again by itself:', pid(A), 'after', round(time.time() - t) + 8, 's'); kept(); page(); shot('updates-10-newest')
 
 def byitself():

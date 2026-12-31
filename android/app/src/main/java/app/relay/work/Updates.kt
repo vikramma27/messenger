@@ -212,6 +212,12 @@ class Updates(private val g: Graph) {
         @Suppress("DEPRECATION") internal val FILE_KEYS = KEYS or PackageManager.GET_SIGNATURES
         @Suppress("DEPRECATION") internal fun keys(p: PackageInfo): Set<String> = ((if (Build.VERSION.SDK_INT >= 28) p.signingInfo?.apkContentsSigners else null) ?: p.signatures).orEmpty().mapTo(HashSet()) { it.toCharsString() }
 
+        /**
+         * Calls over the locked screen, for the new version: allowed stays allowed. Android's own installer switches it off with everything that is
+         * installed by hand (InstallStaging: "Disable full screen intent usage for sideloads"), which an app cannot undo; this one hands it on.
+         */
+        @androidx.annotation.RequiresApi(34) internal fun lockScreen(allowed: Boolean) = if (allowed) PackageInstaller.SessionParams.PERMISSION_STATE_GRANTED else PackageInstaller.SessionParams.PERMISSION_STATE_DEFAULT
+
         @SuppressLint("RequestInstallPackagesPolicy") // the app is not in a shop: this is how it stays up to date
         private fun session(c: Context, f: File) {
             val all = c.packageManager.packageInstaller
@@ -219,6 +225,7 @@ class Updates(private val g: Graph) {
             val p = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
                 setAppPackageName(c.packageName); setSize(f.length())
                 if (Build.VERSION.SDK_INT >= 31) setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+                if (Build.VERSION.SDK_INT >= 34) setPermissionState(android.Manifest.permission.USE_FULL_SCREEN_INTENT, lockScreen(c.getSystemService(android.app.NotificationManager::class.java).canUseFullScreenIntent()))
             }
             val id = all.createSession(p)
             all.openSession(id).use { s ->

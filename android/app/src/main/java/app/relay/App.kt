@@ -176,7 +176,7 @@ open class Graph(val app: Application) {
     @Volatile var recorded: suspend () -> Long = { 0L }
 
     val lock = AppLock(this)
-    val assistantLock = AssistantLock(this)
+    val assistantLock = AssistantLock()
     /** The person's own code for the app, if they do not want the phone's lock to open it. */
     val tongues by lazy { Tongues(app, scope) }
     val code by lazy { AppCode(java.io.File(app.noBackupFilesDir, "app.code"), secrets) }
@@ -359,9 +359,7 @@ class AppLock(private val graph: Graph) {
         if (s.lock && t > 0 && android.os.SystemClock.elapsedRealtime() - t >= s.lockAfter * 1000L) shown.value = true
     }
     /** Opened with the code or the phone's own lock. On older phones that one has a page of its own, and coming back from it is no return. */
-    fun open() { shown.value = false; leftAt = 0; hinted = false; openedAt = android.os.SystemClock.elapsedRealtime() }
-    /** When the person came through this lock last; 0: they have left since. */
-    internal var openedAt = 0L
+    fun open() { shown.value = false; leftAt = 0; hinted = false }
 
     private companion object { const val TRIP = 5 * 60_000L }
 }

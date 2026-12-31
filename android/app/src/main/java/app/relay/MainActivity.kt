@@ -187,11 +187,17 @@ class MainActivity : FragmentActivity() {
     /** Makes sure that it is the owner: with their own code for the app if there is one, or else with the phone's lock. */
     fun confirm(title: String, onOk: () -> Unit) { if (graph.code.on.value) asking.value = Asking(title, onOk) else phoneLock(title, onOk) }
 
+    /** Android's own question for the finger or the PIN is open. */
+    internal var locking = false
+        private set
+
     /** Fingerprint, face, or the phone's own PIN. */
     fun phoneLock(title: String, onOk: () -> Unit) {
         val allowed = BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        locking = true
         BiometricPrompt(this, ContextCompat.getMainExecutor(this), object : BiometricPrompt.AuthenticationCallback() {
-            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = onOk()
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) { locking = false; onOk() }
+            override fun onAuthenticationError(code: Int, words: CharSequence) { locking = false }
         }).authenticate(BiometricPrompt.PromptInfo.Builder().setTitle(title).setAllowedAuthenticators(allowed).build())
     }
 

@@ -31,6 +31,8 @@
 | Somebody uses the app, or a wake-up is near | the installation waits | `UpdatesTest.byItselfOnlyWhatIsSwitchedOnAndOnlyWhenItIsQuiet` |
 | Android wants to ask first | one notification, not one every six hours | `UpdatesTest.androidsQuestionComesOnceAndNotEverySixHours` |
 | Told of a version first, allowed or fetched only later | it is installed by itself from then on | `UpdatesTest.whatWasOnlyToldIsInstalledOnceItIsAllowed` |
+| Calls over the locked screen were allowed before the update | handed on to the new version; a version installed by hand loses it, Android's own installer does that | `UpdatesTest.whatWasAllowedForCallsIsHandedOn`; updates:byhand |
+| The question of the assistant's lock is put away, then the app is left or replaced | it asks again by itself | `AssistantLockTest.putAwayOnceItAsksAgainAfterLeaving` |
 | Android does not allow this app to install | told once; the page leads to the switch | `UpdatesTest.withoutTheLeaveItIsToldOnce` |
 | The person says no in Android's window | the version one has stays; it can be tried again without fetching it twice | `UpdatesTest.foundBroughtAndHandedToAndroid` |
 | After the update | the installer is deleted, the card goes | `UpdatesTest.theNewVersionCleansUpAndTheCardCanBePutAway` |

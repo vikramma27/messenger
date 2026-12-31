@@ -35,22 +35,20 @@ import kotlinx.coroutines.flow.MutableStateFlow
  * Whether what was talked about with the assistant may be seen now. It lives as long as the app: turning the phone changes nothing. It shuts when the app
  * is left, and when the page was away for more than a short moment. Answers that are being written belong to the app and go on behind it.
  */
-class AssistantLock(private val graph: Graph) {
+class AssistantLock {
     val open = MutableStateFlow(false)
     private var awayAt = 0L
     private fun now() = SystemClock.elapsedRealtime()
 
     fun unlock() { awayAt = 0; open.value = true }
-    /** The app is left. What opened the app before counts no longer, either. */
-    fun shut() { awayAt = 0; graph.lock.openedAt = 0; open.value = false }
+    /** The app is left. */
+    fun shut() { awayAt = 0; open.value = false }
     /** The page is gone from the screen. */
     internal fun away() { if (open.value) awayAt = now() }
-    /** The page is about to be shown: asked before its first picture. Whoever came through the lock of the app a moment ago is not asked again. */
+    /** The page is about to be shown: asked before its first picture. The lock of the app is another one and opens nothing here. */
     internal fun here() {
         if (awayAt > 0 && now() - awayAt > SHORT) open.value = false
         awayAt = 0
-        val through = graph.lock.openedAt
-        if (through > 0 && now() - through <= SHORT) open.value = true
     }
 
     internal companion object { const val SHORT = 30_000L }
@@ -85,7 +83,9 @@ fun AssistantTab() {
     var asked by rememberSaveable { mutableStateOf(false) }
     val awake = LocalLifecycleOwner.current.lifecycle.currentStateAsState().value.isAtLeast(Lifecycle.State.RESUMED)
     val front = nav.stack.size == 1 || room() == Room.WIDE
-    LaunchedEffect(shut, awake, front) {
+    // Put away is put away until the app was left, not for ever. The phone's own lock has a page of its own on older phones: going there is no leaving.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (host?.isChangingConfigurations == false && !host.locking) asked = false }
+    LaunchedEffect(shut, awake, front, asked) {
         if (!shut) { asked = false; return@LaunchedEffect }
         if (asked || !awake || !front) return@LaunchedEffect
         delay(250) // a notification that opens a chat goes there first

@@ -134,10 +134,18 @@ class AssistantLockTest {
 
     // ---- with the lock of the app
 
-    @Test fun whoJustCameThroughTheLockOfTheAppIsNotAskedTwice() {
+    /** Whoever locks the assistant beside the app wants to be asked for it: having opened the app a moment ago does not open it. */
+    @Test fun theLockOfTheAppDoesNotOpenTheAssistant() {
         turn(); locked(); rule.work { e.save { it.copy(lock = true, lockAfter = 0) } }; page(); asks(); code("258025"); rule.see(secret)
-        away(); rule.see("Forgot the code?"); hides("the app is locked"); code("258025"); rule.see(secret); assertEquals("once is enough", null, rule.activity.asking.value)
-        rule.work { e.save { it.copy(lockAfter = 3_600) } }; away(); hides("the app itself stays open for an hour"); asks()
+        away(); rule.see("Forgot the code?"); hides("the app is locked"); code("258025"); rule.see("Locked"); hides("the app is open, the assistant is not"); asks(); code("258025"); rule.see(secret)
+    }
+
+    /** The question was put away, and the app was left: it comes again by itself. It stayed away until the lock was switched off and on (31 December, a real phone). */
+    @Test fun putAwayOnceItAsksAgainAfterLeaving() {
+        turn(); locked(); page(); asks(); rule.tap("Close"); rule.see("Locked"); assertEquals("not at once again", null, rule.activity.asking.value)
+        away(); asks(); hides("asked again"); rule.tap("Close"); rule.see("Locked")
+        rule.activityRule.scenario.recreate(); rule.see("Locked"); assertEquals("turning the phone is no leaving", null, rule.activity.asking.value)
+        away(); asks(); code("258025"); rule.see(secret)
     }
 
     @Test fun longAfterTheLockOfTheAppItAsks() {
@@ -177,7 +185,7 @@ class AssistantLockTest {
             assertFalse(lock.open.value); lock.here(); assertFalse("nobody came through anything", lock.open.value)
             lock.unlock(); lock.away(); later(AssistantLock.SHORT / 1000 - 1); lock.here(); assertTrue(lock.open.value)
             lock.away(); later(AssistantLock.SHORT / 1000 + 1); lock.here(); assertFalse(lock.open.value)
-            app.graph.lock.open(); lock.here(); assertTrue(lock.open.value); lock.shut(); lock.here(); assertFalse("left since", lock.open.value)
+            app.graph.lock.open(); lock.here(); assertFalse("the lock of the app is another one", lock.open.value); lock.unlock(); lock.shut(); lock.here(); assertFalse("left since", lock.open.value)
         }
     }
 

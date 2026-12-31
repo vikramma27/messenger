@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.9.3, 31 December 2026
+
+The lock of the assistant asks again by itself after its question was put away once; before, it stayed away until the lock was switched off and on. It also asks when the app itself was unlocked a moment ago.
+
+Calls over the locked screen: Android switches them off for everything that is installed by hand. An update from inside the app now hands on what was allowed, and the note says why it happened.
+
 ## 1.9.2, 31 December 2026
 
 A new version that the app had only told of, because it was not allowed to install yet or waited for Wi-Fi, was never installed by itself afterwards, only by touch. Now it is, as soon as it is allowed and there.
