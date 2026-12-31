@@ -1,0 +1,47 @@
+"""The app renews itself over the real network, twice: STEPS="e2e:connect,talk updates:byhand,byitself". For this the app under test is a try build whose address leads to a
+release with a higher number, and that one leads to a third (brand.properties, updates=). The first time a person touches everything; the second time nobody touches anything."""
+import re, time
+import e2e
+import older
+from emu import sh, shot, words, tap, tapif, see, find, nodes, checked
+from e2e import A, B, home, pid
+from waking import until, notes
+
+def version(): return re.search(r'versionName=(\S+)', sh(f'dumpsys package {A}'))[1]
+def sdk(): return int(sh('getprop ro.build.version.sdk'))
+def page(): home(A); tap('You', exact=True); time.sleep(1); e2e.down('New versions'); tap('New versions', exact=True); time.sleep(1.5)
+def kept():
+    """What was there before is there now: the chat, its messages, and that they still reach each other."""
+    home(A); see('Contact', 40, exact=True); shot('updates-9-chats'); tap('Contact', exact=True); time.sleep(1.5); print('in the chat:', words()[:14])
+    text = f'After {version()}'; e2e.say(B, 'Local User', text); home(A); tap('Contact', exact=True); see(text, 60)
+
+def byhand():
+    was = version(); before = older.allowed(A); page(); shot('updates-1-page'); tapif('Look now', exact=True); see('is there', 60); time.sleep(1); shot('updates-2-found'); print('found:', [w for w in words() if 'ersion' in w])
+    if not find('is ready'): tap('Get it'); see('is ready', 240)
+    shot('updates-3-ready'); tap('Install', exact=True); time.sleep(1.5)
+    if find('Allow it once'): # Android's own switch, on its own page
+        shot('updates-4-allow'); tap('Open the page', exact=True); time.sleep(3); shot('updates-5-switch'); print('the page of Android:', words()[:8])
+        s = [n for n in nodes() if n[8] is not None and 'Switch' in (n[4] or '')]; assert s, words(); b = s[-1][3]; sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(1.5); sh('input keyevent 4'); time.sleep(2.5); shot('updates-6-back')
+        if not any(x in ' '.join(words()) for x in ('Update', 'Cancel')): tapif('Install', exact=True)
+    end = time.time() + 60 # Android asks: Update, Install, in small or capital letters
+    while time.time() < end and version() == was:
+        n = next((n for n in nodes() if (n[1] or '').lower() in ('update', 'install') and n[6] and 'installer' in n[6]), None)
+        if n: shot('updates-7-android'); b = n[3]; sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}')
+        time.sleep(2)
+    until('the newer version is there', lambda: version() != was, 90); print('was', was, 'is', version()); time.sleep(8); shot('updates-8-after')
+    lost = before - older.allowed(A); assert not lost, lost
+    print('runs again by itself:', pid(A)); kept(); page(); shot('updates-10-newest')
+
+def byitself():
+    """Nobody touches the app: from Android 12 on it is simply there. Before that Android wants to be asked, and one notification stands there."""
+    was = version(); page(); tapif('Look now', exact=True); see('is there', 60)
+    for n in ('Also over mobile data',): # the network of the emulator may count as a dear one
+        e2e.down(n); on = checked(n)
+        if not on[0]: sh(f"input tap {on[2][0]} {on[2][1]}"); time.sleep(1)
+    shot('updates-20-switches'); sh('input keyevent 3'); t = time.time()
+    if sdk() >= 31:
+        until('it renews itself', lambda: version() != was, 420); print('was', was, 'is', version(), 'after', round(time.time() - t), 's, nobody touched anything'); time.sleep(12)
+        assert pid(A), 'the new version does not run: messages would not come'; assert 'is ready' not in notes(A), notes(A)[:600]; kept()
+    else:
+        until('it says so', lambda: 'A new version is ready' in notes(A), 420); assert version() == was; sh('cmd statusbar expand-notifications'); time.sleep(1.5); shot('updates-21-note'); tap('A new version is ready'); time.sleep(3); shot('updates-22-asks')
+        n = next((n for n in nodes() if (n[1] or '').lower() in ('update', 'install')), None); assert n, words(); b = n[3]; sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); until('it is there', lambda: version() != was, 90); time.sleep(8); kept()
