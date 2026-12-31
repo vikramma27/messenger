@@ -10,6 +10,8 @@ When Blomp is full, new photos and files go on in your Google Drive, if you keep
 
 "Online and last seen" can be chosen: my contacts or nobody, and for single people always or never, in the settings or on their page. It counts both ways, and the service is never told of whom you leave out.
 
+Good morning can go out at sunrise and good night at sunset. The phone works the times out itself, for a city that you choose or for about where it is, and the place never leaves it.
+
 Phones of Xiaomi, Samsung, Oppo, OnePlus, Vivo, Motorola, Nokia, Tecno and their sisters stop apps by rules of their own. Under Settings, Connection, the app now says for the phone it is on which switches to set, and opens their pages.
 
 "Guess what I am doing" is gone. Questions that were sent stay in the chat as words.

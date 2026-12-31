@@ -27,6 +27,7 @@ data class NearSide(val greets: Boolean = false, val said: Long = 0, val support
 data class NearBook(
     val mine: NearSide = NearSide(), val theirs: NearSide = NearSide(), val morning: Int = 7 * 60, val night: Int = 22 * 60, val sentMorning: Long = 0, val sentNight: Long = 0,
     val patches: List<Patch> = emptyList(), val promised: Map<String, Long> = emptyMap(),
+    /** At sunrise and at sunset instead; [morning] and [night] count where there is none. */ val sunMorning: Boolean = false, val sunNight: Boolean = false,
     /** One's own words for the two greetings; empty: the usual ones. */ val wordsMorning: String = "", val wordsNight: String = "",
 ) {
     /** They need support, and since when. It goes by itself after a day. */
@@ -71,26 +72,41 @@ class Nears internal constructor(private val e: Engine) {
         keep(chat, book(chat).copy(morning = morning, night = night)); after { e.emit(Event.Planned) }
     }
 
+    /** At sunrise, or at sunset, instead of at a time of the clock. It needs a [place]. */
+    suspend fun sun(chat: String, morning: Boolean, on: Boolean) = e.tx {
+        check(!on || kv(SUN).place() != null) { "place" }
+        keep(chat, book(chat).let { if (morning) it.copy(sunMorning = on) else it.copy(sunNight = on) }); after { e.emit(Event.Planned) }
+    }
+    private fun ByteArray?.place() = this?.let { runCatching { json.decodeFromString(SunPlace.serializer(), it.decodeToString()) }.getOrNull() }?.takeIf { it.sound }
+    fun placeFlow(): Flow<SunPlace?> = e.dao.kvFlow(SUN).map { it.place() }.distinctUntilChanged()
+    suspend fun place(): SunPlace? = e.tx { kv(SUN).place() }
+    /** For which place the sun counts, for all chats. A few kilometres more or less change nothing. */
+    suspend fun place(p: SunPlace) = e.tx {
+        require(p.sound) { "place" }; val x = p.coarse(); if (kv(SUN).place() == x) return@tx
+        put(Kv(SUN, json.encodeToString(SunPlace.serializer(), x).encodeToByteArray())); after { e.emit(Event.Planned) }
+    }
+
     suspend fun words(chat: String, morning: String, night: String) = e.tx { keep(chat, book(chat).copy(wordsMorning = morning.trim().take(TEXT), wordsNight = night.trim().take(TEXT))) }
 
     private fun Tx.books(): List<Pair<String, NearBook>> = kvStarting(KEY).map { it.k.removePrefix(KEY) to it.v.book() }.filter { (c, b) -> b.greeting && kv(SENDS + c) != null && contact(c)?.bond == Bond.FRIEND && chat(c)?.left == false }
 
     /** When the next greeting goes out, on the clock of this phone. Null: none does. */
     suspend fun next(now: Long, zone: ZoneId = ZoneId.systemDefault()): Long? = e.tx {
-        books().flatMap { (_, b) -> listOf(true, false).map { m -> upcoming(b, m, now, zone) } }.minOrNull()
+        val p = kv(SUN).place(); books().flatMap { (_, b) -> listOf(true, false).map { m -> upcoming(b, m, now, zone, p) } }.minOrNull()
     }
-    private fun upcoming(b: NearBook, morning: Boolean, now: Long, zone: ZoneId): Long {
-        val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate().toEpochDay(); val minute = if (morning) b.morning else b.night; val sent = if (morning) b.sentMorning else b.sentNight
-        val at = instant(today, minute, zone)
-        return if (sent < today && now < at + LATE) at else instant(today + 1, minute, zone)
+    private fun upcoming(b: NearBook, morning: Boolean, now: Long, zone: ZoneId, p: SunPlace?): Long {
+        val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate().toEpochDay(); val sent = if (morning) b.sentMorning else b.sentNight
+        val at = instant(today, minute(b, morning, today, zone, p), zone)
+        return if (sent < today && now < at + LATE) at else instant(today + 1, minute(b, morning, today + 1, zone, p), zone)
     }
     private fun instant(day: Long, minute: Int, zone: ZoneId) = Nudges.instant(Nudges.slot(day, minute), zone)
 
     /** Sends what is due. Who has already written this morning or this evening has said it themselves; what is more than an hour late is left out. */
     suspend fun due(now: Long, zone: ZoneId = ZoneId.systemDefault(), words: (morning: Boolean) -> String) {
         val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate().toEpochDay()
-        for ((chat, morning) in e.tx { books().flatMap { (c, b) -> listOf(true, false).filter { m -> val at = instant(today, if (m) b.morning else b.night, zone); (if (m) b.sentMorning else b.sentNight) < today && now in at until at + LATE }.map { c to it } } }) {
-            val since = instant(today, if (morning) DAWN else DUSK, zone)
+        val p = place()
+        for ((chat, morning) in e.tx { books().flatMap { (c, b) -> listOf(true, false).filter { m -> val at = instant(today, minute(b, m, today, zone, p), zone); (if (m) b.sentMorning else b.sentNight) < today && now in at until at + LATE }.map { c to it } } }) {
+            val since = instant(today, if (morning) DAWN else minOf(DUSK, maxOf(0, minute(of(chat), false, today, zone, p) - 120)), zone) // in winter the evening begins before six
             // First written down, then sent: a phone that goes out in between says it not at all instead of twice.
             val go = e.tx {
                 val b = book(chat); keep(chat, if (morning) b.copy(sentMorning = today) else b.copy(sentNight = today))
@@ -185,6 +201,10 @@ class Nears internal constructor(private val e: Engine) {
     internal fun Tx.leave(chat: String) { dropKv(KEY + chat); dropKv(SENDS + chat) }
 
     companion object {
+        /** For which place the sun is worked out. */
+        const val SUN = "sunPlace"
+        /** At which minute of [day] a greeting goes out: with the sun where that is chosen and it rises or sets there, else by the clock. */
+        fun minute(b: NearBook, morning: Boolean, day: Long, zone: ZoneId, p: SunPlace?): Int = (if ((if (morning) b.sunMorning else b.sunNight) && p != null) Sun.minute(morning, day, zone, p) else null) ?: if (morning) b.morning else b.night
         const val KEY = "near/"; const val SENDS = "greets/"
         const val GREETS = "greets"; const val SUPPORT = "support"; const val HERE = "here"; const val LATER = "later"; const val PATCH = "patch"
         const val GREETING = "greeting"; const val MORNING = "morning"; const val NIGHT = "night"

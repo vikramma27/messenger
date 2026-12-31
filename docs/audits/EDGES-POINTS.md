@@ -51,3 +51,19 @@ The steps were checked on 31 December 2026 against dontkillmyapp.com, the suppor
 | It does not exist in this version, or is locked for other apps | the page of this app opens, and that is said | `MakersTest.withoutThatPageTheOneOfTheAppOpensAndItIsSaid` |
 | No page opens at all | it is said, the way by hand stands there | `MakersTest.withoutAnyPageNothingBreaks` |
 | A narrow phone with the largest letters; a tablet at night | every step can be read | `MakersTest.onTheNarrowestPhone`, `MakersTest.onATabletAtNight` |
+
+## Greetings with the sun
+
+The times were compared on 31 December 2026 with those of the US Naval Observatory (aa.usno.navy.mil).
+
+| Case | What holds | Proof |
+|---|---|---|
+| Cities in the north, the south and at the equator, in summer and winter | the published times, within a minute and a half | `SunTest.itRisesAndSetsWhenTheObservatorySaysSo` |
+| Just beside the date line | the day of the clock there | `SunTest.onTheOtherSideOfTheDateLine` |
+| The sun does not rise or set for weeks | the time of the clock counts, and the page says so | `SunTest.nearThePolesItStaysUpOrDown`, `NearAppTest.theSunOnTheNarrowestPhone` |
+| It rises at three, or sets after midnight | not before four; the last minute of the same day | `SunTest.nearThePolesItStaysUpOrDown` |
+| On a journey, far from the chosen city | the time of the clock counts, never a good morning at night | `SunTest.aPlaceFarFromTheClockSaysNothing` |
+| Good night at sunset, and the clock says ten later | once a day | `SunTest.aGreetingGoesWithTheSun` |
+| The location is not allowed | a city is chosen; Android is asked only when the person wants the place of the phone, and only for the rough one | `NearAppTest.whereThePhoneIsOnlyAfterAYes`, `NearAppTest.theGreetingGoesWithTheSunOfACity` |
+| A city that is not in the list | it is said that a larger one nearby is close enough | `NearAppTest.theGreetingGoesWithTheSunOfACity` |
+| The other person | never learns the place | `SunTest.aGreetingGoesWithTheSun` |
