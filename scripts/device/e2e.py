@@ -196,7 +196,7 @@ def answer():
     """Android names the button of its call notification 'Answer', or 'Video' for a call with a picture; Android 8 writes ANSWER, with nothing around it. While this phone is in the call of the other app, Android writes it plainly, too, and says that answering ends that call."""
     end = time.time() + 25
     while time.time() < end:
-        for name, whole in (('\u2068Answer', False), ('\u2068Video', False), ('ANSWER', True), ('Answer', True)):
+        for name, whole in (('\u2068Answer', False), ('\u2068Video', False), ('ANSWER', True), ('Answer', True), ('Video', True)):
             b = find(name, whole)
             if b: return sh(f'input tap {(b[3][0]+b[3][2])//2} {(b[3][1]+b[3][3])//2}') # touched where it was seen: looking again can be too late
         time.sleep(0.4)
