@@ -24,6 +24,7 @@ LEFT = {
     "ui/Composer.kt": {"OpenMultipleDocuments": "files of other apps: only Android can hand them over"},
     "ui/Devices.kt": {"OpenDocumentTree": PLACE},
     "ui/Gallery.kt": {"PickMultipleVisualMedia": GALLERY, "PickVisualMedia": GALLERY},
+    "ui/ListenPage.kt": {"OpenDocument": "a sound file of another place: only Android can hand it over"},
     "ui/Onboarding.kt": {"OpenDocument": "a file of another place: only Android can hand it over"},
     "ui/Parts.kt": {"ModalBottomSheet": "only the frame that holds a sheet; its cloth, thread and handle are our own", "rememberModalBottomSheetState": "belongs to that frame"},
     "ui/Reels.kt": {"OpenDocumentTree": PLACE},

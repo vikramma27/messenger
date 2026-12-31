@@ -100,6 +100,7 @@ import app.relay.core.Everyone
 import app.relay.core.FileKind
 import app.relay.core.FileRow
 import app.relay.core.FileState
+import app.relay.core.sounds
 import app.relay.core.Message
 import app.relay.core.MessageItem
 import app.relay.core.MessageKind
@@ -379,7 +380,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
             val high = with(androidx.compose.ui.platform.LocalDensity.current) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp() }
             val typing = WindowInsets.isImeVisible
             if (notes != null && !seeking && !(typing && high < 480.dp)) NotesHead(notes!!, rows, sieve, typing || high < 520.dp, { place() }, { seen() }, { k -> sieve = k; scope.launch { list.scrollToItem(0) } }) { seek = it }
-        } else { if (!group) NearStrip(chat, x.shown, near); PinnedStrip(chat, { name(it) }) { jumpTo(it) } }
+        } else { if (!group) { NearStrip(chat, x.shown, near); ListenStrip(chat, x.shown) }; PinnedStrip(chat, { name(it) }) { jumpTo(it) } }
         // Nothing of the list goes over the bars, however far it is thrown.
         Box(Modifier.weight(1f).fillMaxWidth().then(if (stage == null) Modifier else Modifier.onPlaced { stage.list = it }.clipToBounds())) {
             ChatWallpaper(chat, Modifier.matchParentSize())
@@ -518,6 +519,7 @@ private fun TalkBar(x: ChatItem, notes: Int, members: List<Contact>, me: String,
             MenuItem("Lists, notes and reminders", R.drawable.ic_checklist) { nav.go(Page.Together(x.chat.id)) },
             if (x.chat.kind != ChatKind.GROUP) MenuItem(if (x.chat.kind == ChatKind.SELF) "Wake me up" else "Wake them up", R.drawable.ic_alarm) { nav.go(Page.Wake(x.chat.id)) } else null,
             if (x.chat.kind == ChatKind.DIRECT) MenuItem("Between you two", R.drawable.ic_favorite) { nav.go(Page.Near(x.chat.id)) } else null,
+            if (x.chat.kind == ChatKind.DIRECT && writable(x)) MenuItem("Listening room", R.drawable.ic_headphones) { nav.go(Page.Listen(x.chat.id)) } else null,
             MenuItem("Scheduled messages", R.drawable.ic_later) { nav.go(Page.Waiting(x.chat.id)) },
             MenuItem("Photos, files and links", R.drawable.ic_photo_library) { nav.go(Page.Gallery(x.chat.id)) },
             MenuItem("Chat details", R.drawable.ic_info) { nav.go(Page.Info(x.chat.id)) },
@@ -626,6 +628,7 @@ private fun ActionSheet(x: MessageItem, chat: ChatItem, admin: Boolean, t: Threa
             add(Deed(if (m.starred) "Remove the star" else "Star", null, R.drawable.ic_star) { act { chats.star(listOf(m), !m.starred) } })
             if (s.ai && m.body.isNotBlank()) add(Deed("Translate, explain or summarise", "On this phone", R.drawable.ic_translate) { go("ai") })
             if (open && !m.mine && chat.chat.kind == ChatKind.DIRECT && m.kind != MessageKind.CALL) { val said = t.promised(m.guid); add(Deed(if (said) "No later answer" else "I answer later", if (said) "The note under it goes away" else "They see that you have seen it", R.drawable.ic_later) { act { engine.nears.promise(m, !said) } }) }
+            if (open && chat.chat.kind == ChatKind.DIRECT && x.files.any { it.sounds }) add(Deed("Listen together", "Opens a listening room with it", R.drawable.ic_headphones) { end(); a.run { engine.listens.start(m.chat, m.guid, x.files.indexOfFirst { it.sounds }); nav.go(Page.Listen(m.chat)) } })
             add(Deed("Remind me", null, R.drawable.ic_alarm) { go("remind") })
             if (!self && forwards(m) && m.kind != MessageKind.POLL && x.files.none { it.once }) add(Deed("Note to self", "A copy among your own notes", R.drawable.ic_edit_note) { end(); a.run { if (chats.forward(listOf(m), listOf(t.me)).sent > 0) say("Kept in your notes", "Open") { nav.talk(t.me) } else say("It could not be kept.") } })
             if (ready.isNotEmpty()) {

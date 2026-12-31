@@ -165,6 +165,7 @@
         <service android:name=".work.PlaceService" android:exported="false" android:foregroundServiceType="location"/>
         <service android:name=".work.VoiceService" android:exported="false" android:foregroundServiceType="mediaPlayback"/>
         <service android:name=".work.ReelService" android:exported="false" android:foregroundServiceType="mediaPlayback"/>
+        <service android:name=".work.ListenService" android:exported="false" android:foregroundServiceType="mediaPlayback"/>
         <service android:name=".work.SendService" android:exported="false" android:foregroundServiceType="dataSync"/>
         <!-- Google's wake-up signal: it says nothing; the app opens its own line and fetches (builds with Google only). -->
         <service android:name=".work.WakeService" android:exported="false">

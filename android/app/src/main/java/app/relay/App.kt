@@ -11,50 +11,54 @@ import app.relay.work.Updates
 import app.relay.work.Morning
 import app.relay.ai.Assistant
 import app.relay.ai.Tongues
-import app.relay.core.Online
-import app.relay.games.Tables
-import app.relay.ui.FreeSets
-import app.relay.ui.Voice
 import app.relay.calls.Calls
 import app.relay.calls.startTables
 import app.relay.core.AppCode
 import app.relay.core.Cables
 import app.relay.core.Diary
-import app.relay.core.ServerRef
 import app.relay.core.Engine
 import app.relay.core.Event
 import app.relay.core.KeystoreSecrets
+import app.relay.core.Online
 import app.relay.core.Secrets
-import app.relay.core.Straight
+import app.relay.core.ServerRef
 import app.relay.core.Store
+import app.relay.core.Straight
 import app.relay.core.Vault
+import app.relay.games.Tables
 import app.relay.record.Tape
+import app.relay.ui.AssistantLock
+import app.relay.ui.FreeSets
 import app.relay.ui.OnTheWay
 import app.relay.ui.Recorder
 import app.relay.ui.Taken
 import app.relay.ui.Talk
+import app.relay.ui.Voice
 import app.relay.ui.Walls
 import app.relay.work.Attics
 import app.relay.work.Backups
 import app.relay.work.Copies
 import app.relay.work.Delivery
-import app.relay.work.Pusher
-import app.relay.work.RtcCables
-import app.relay.work.StraightWork
-import app.relay.work.Strides
-import app.relay.work.googleGrant
-import app.relay.ui.AssistantLock
-import app.relay.work.googlePush
+import app.relay.work.DeviceRoomVoice
 import app.relay.work.LinkService
+import app.relay.work.ListenPlay
 import app.relay.work.Net
 import app.relay.work.Notifier
 import app.relay.work.OtherCalls
+import app.relay.work.Pusher
+import app.relay.work.RoomVoice
+import app.relay.work.RtcCables
+import app.relay.work.StraightWork
+import app.relay.work.Strides
 import app.relay.work.Timers
+import app.relay.work.googleGrant
+import app.relay.work.googlePush
 import app.relay.work.Sos
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -68,7 +72,6 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformLatest
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 open class App : Application() {
@@ -155,6 +158,9 @@ open class Graph(val app: Application) {
     /** The two free sets of stickers; tests give them a website of their own. */
     open val freeSets by lazy { FreeSets(app) }
     val voice by lazy { Voice(app, scope) }
+    /** The listening room this phone is in; tests put a player without a loudspeaker in. */
+    val room by lazy { ListenPlay(this) }
+    open fun roomVoice(c: Context): RoomVoice = DeviceRoomVoice(c)
     val tables by lazy { Tables(this) }
     /** Google's wake-up signal; tests put a stand-in here. */
     open val pusher: Pusher by lazy { googlePush(app) }
@@ -236,6 +242,7 @@ open class Graph(val app: Application) {
         }
         notifier.start(e)
         calls.start(e)
+        room.start(e)
         tape.start(e)
         tables.start(e)
         startTables()
@@ -257,7 +264,7 @@ open class Graph(val app: Application) {
         // In the background only when Google does not wake this phone and the person wants messages at once: the own line.
         @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
         val lately = visible.transformLatest { v -> emit(true); if (!v) { delay(Delivery.LINGER); emit(false) } }
-        val reasons = combine(delivery.viaGoogle, delivery.holding, calls.busy) { google, held, busy -> Triple(google, held, busy) }
+        val reasons = combine(delivery.viaGoogle, delivery.holding, calls.busy, room.busy) { google, held, busy, hears -> Triple(google, held, busy || hears) }
         scope.launch {
             combine(e.me, e.settings, lately, reasons) { me, s, v, (google, held, busy) -> Triple(me != null, !google && s.stayConnected && s.introDone, v || busy || held) }.distinctUntilChanged().collect { (joined, always, now) ->
                 e.wanted.value = joined && (always || now)

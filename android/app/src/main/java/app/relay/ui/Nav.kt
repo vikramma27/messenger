@@ -59,6 +59,8 @@ sealed interface Page : NavKey {
     @Serializable data class Waiting(val chat: String?) : Page
     @Serializable data class PickPlace(val chat: String) : Page
     @Serializable data class SeePlace(val guid: String) : Page
+    /** The room in which two people hear the same music. */
+    @Serializable data class Listen(val chat: String) : Page
     @Serializable data class GiveCard(val chat: String) : Page
     @Serializable data class Meeting(val chat: String, val guid: String? = null) : Page
     @Serializable data class Sketch(val chat: String) : Page
@@ -108,7 +110,7 @@ sealed interface Page : NavKey {
 /** The chat a page belongs to, if it is one of a chat's own. */
 val Page.ofChat: String? get() = when (this) {
     is Page.Talk -> chat; is Page.Info -> chat; is Page.Members -> chat; is Page.Gallery -> chat; is Page.Recordings -> chat; is Page.Safety -> who; is Page.Viewer -> chat; is Page.EditGroup -> chat
-    is Page.Together -> chat; is Page.OneList -> chat; is Page.Journal -> chat; is Page.Nudge -> chat; is Page.Wake -> chat; is Page.Near -> chat; is Page.Then -> chat; is Page.Waiting -> chat; is Page.PickPlace -> chat; is Page.GiveCard -> chat; is Page.Meeting -> chat
+    is Page.Together -> chat; is Page.OneList -> chat; is Page.Journal -> chat; is Page.Nudge -> chat; is Page.Wake -> chat; is Page.Near -> chat; is Page.Then -> chat; is Page.Listen -> chat; is Page.Waiting -> chat; is Page.PickPlace -> chat; is Page.GiveCard -> chat; is Page.Meeting -> chat
     is Page.Sketch -> chat; is Page.Camera -> chat; is Page.WalkSeen -> chat; is Page.SosSeen -> chat; is Page.HeadToHead -> with; is Page.NewGame -> chat
     else -> null
 }
