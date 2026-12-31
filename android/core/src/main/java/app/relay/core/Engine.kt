@@ -68,6 +68,8 @@ sealed interface Event {
     data class Here(val chat: String) : Event
     /** A thank-you came. */
     data class Patched(val chat: String, val patch: Patch) : Event
+    /** Something about the listening room of this chat: "asked", "joined", "came", "left", "no", "old", "closed", "gone". */
+    data class Listen(val chat: String, val what: String) : Event
     /** A scheduled message could not go out; the reason is in it. */
     data class Stuck(val later: Later) : Event
     /** This phone was removed from the account. */
@@ -180,6 +182,8 @@ class Engine(
     val together = Together(this)
     val wakes = Wakes(this)
     val nears = Nears(this)
+    /** The rooms in which two people hear the same music. */
+    val listens = Listens(this)
 
     @Volatile internal var api: Api? = null
     private val senderWake = Channel<Unit>(Channel.CONFLATED)
@@ -192,6 +196,8 @@ class Engine(
 
     /** The server's clock, so that every phone sorts messages the same way. */
     fun now() = clock() + offset
+    /** Runs on evenly, whatever happens to the clocks. */
+    internal fun even() = steady()
 
     internal fun setServerTime(t: Long) { set = clock() to steady(); offset = t - set.first; keepOffset() }
 

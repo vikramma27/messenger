@@ -24,6 +24,8 @@ import javax.net.ssl.SSLException
 // What the app says. Plain and short: what happened, and what to do.
 
 fun explain(x: Throwable): String = when (x) {
+    is IllegalStateException if x.message == "room_closed" -> "This listening room is closed already."
+    is IllegalStateException if x.message == "no_sound" -> "This is no music or sound file, or it is no longer here."
     is app.relay.core.Attic.NoCopy -> noCopy(x.why)
     is Refused -> when (x.code) {
         "invite_invalid" -> "This invitation has expired or was already used. Ask for a new one."

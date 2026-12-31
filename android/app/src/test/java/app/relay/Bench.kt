@@ -147,6 +147,10 @@ open class BenchGraph(app: Application, val phone: Phone, private val studio: Fa
     /** Every player a recording was opened with. */
     val players = java.util.concurrent.CopyOnWriteArrayList<ReelPlayback>()
     @Volatile var canFilm = true
+    /** Every player of a listening room; [roomBroken]: they can play nothing. */
+    val roomVoices = java.util.concurrent.CopyOnWriteArrayList<FakeRoomVoice>()
+    @Volatile var roomBroken = false
+    override fun roomVoice(c: android.content.Context) = FakeRoomVoice().also { it.broken = roomBroken; roomVoices += it }
     override val tape by lazy { Tape(this, reels, ::PlainCoder, { w, time, rests, failed -> if (canFilm) FakeFilm(w, time, rests, failed).also { films += it } else null }, { g -> Listen(g) { _, open -> ReelPlayback(open).also { players += it } } }) }
     override val freeSets by lazy { FreeSets(app, packSite) }
     /** Google's wake-up signal, played by a test: off unless a test switches it on (then the app behaves as with Google services). */

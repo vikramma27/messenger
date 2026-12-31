@@ -232,7 +232,7 @@ internal class Inbox(private val e: Engine) {
                     if (x.mine && !mine) after { e.emit(Event.Reacted(x, from, emoji)) }
                 }
             }
-            is Receipts -> b.ids.forEach { id -> message(id)?.takeIf { it.mine && it.chat == chat }?.let { receipt(it, from, b.read, ts) } }
+            is Receipts -> { if (!mine && p.group == null) with(e.listens) { confirmed(chat, b.ids) }; b.ids.forEach { id -> message(id)?.takeIf { it.mine && it.chat == chat }?.let { receipt(it, from, b.read, ts) } } }
             // Whoever listened has read it too. Without own read receipts none of the others' are kept, as with reading.
             is Heard -> if (!mine && e.settings.value.readReceipts && (chat == from || member(chat, from) != null)) b.ids.take(50).forEach { id ->
                 message(id)?.takeIf { it.mine && it.chat == chat && !it.deleted && files(id).any { f -> f.kind == FileKind.VOICE } }?.let { with(e.chats) { heardBy(id, from, ts) }; receipt(it, from, true, ts) }
@@ -304,6 +304,7 @@ internal class Inbox(private val e: Engine) {
             is WakeState -> with(e.wakes) { if (p.group == null && wake(b.id) == null && !b.gone && (from == e.need().id || contact(from)?.bond == Bond.FRIEND)) with(e.chats) { again(chat) }; if (came(chat, from, b)) insert(MessageKind.WAKE, b.text.take(Wakes.TEXT), b.id) }
             is WakeMark -> with(e.wakes) { mark(chat, from, b) }
             is NearSign -> if (p.group == null) with(e.nears) { came(chat, mine, b) }
+            is ListenSign -> if (p.group == null) with(e.listens) { came(chat, mine, device, b) }
             is SharedAsk -> with(e.together) { asked(chat, from) }
             is ListEntry -> if (list(b.list)?.chat == chat) {
                 val old = item(b.item)
@@ -528,4 +529,4 @@ internal val Content.new get() = this is Text || this is Place || this is Person
     this is ListState || this is WakeState || this is Typing
 /** It only changes something that is there already: where that is gone, nothing begins with it. */
 internal val Content.touches get() = this is EditText || this is Delete || this is OnceOpened || this is Heard || this is Pin || this is React || this is Receipts || this is Typing ||
-    this is Presence || this is PlaceMove || this is MeetMove || this is Vote || this is PollEnd || this is NudgeMark || this is WakeMark || this is NearSign || this is ListEntry || this is NoteState || this is SharedAsk
+    this is Presence || this is PlaceMove || this is MeetMove || this is Vote || this is PollEnd || this is NudgeMark || this is WakeMark || this is NearSign || this is ListenSign || this is ListEntry || this is NoteState || this is SharedAsk
