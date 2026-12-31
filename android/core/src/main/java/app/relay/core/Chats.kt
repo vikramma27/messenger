@@ -130,7 +130,7 @@ class Chats internal constructor(private val e: Engine) {
         laterOf(id).forEach { dropLater(it.guid); erase(it.guid) }
         dropTracesOf(id)
         if (whole) {
-            with(e.wakes) { leave(id) }; with(e.nears) { leave(id) }
+            with(e.wakes) { leave(id) }; with(e.nears) { leave(id) }; with(e.sos) { leave(id) }
             dropMembers(id); dropItems(id); dropLists(id); dropSeenOf(id); dropNudgesOf(id); dropCallsOf(id); dropRemindersOf(id); dropParked(id); dropFoldersOf(id); dropKv(NAMES + id); dropKv(KNOWN + id); dropKvStarting("$OLD$id/")
             after { e.emit(Event.Planned) }
             dropChat(id)
@@ -158,6 +158,9 @@ class Chats internal constructor(private val e: Engine) {
         deliver(c, guid, text, files, quote(reply), Extra(mentions, link, walk, memory), forwarded)
         guid
     }
+
+    /** Words alone, inside a step that writes more than this, see [Soses]. */
+    internal fun Tx.write(chat: String, text: String, memory: Memory): String = newId().also { deliver(speakable(chat), it, text, emptyList(), null, Extra(memory = memory)) }
 
     /** Whether this person may name everybody in [c] at once. */
     internal fun Tx.mayNameAll(c: Chat, who: String) = c.kind == ChatKind.GROUP && (Everyone.naming(c.everyone) != Everyone.ADMINS || member(c.id, who)?.admin == true)
@@ -1026,12 +1029,13 @@ class Chats internal constructor(private val e: Engine) {
 
     // ---- places, polls, games, lists
 
-    suspend fun sendPlace(chat: String, p: Place): String = e.tx {
+    suspend fun sendPlace(chat: String, p: Place): String = e.tx { place(chat, p) }
+    internal fun Tx.place(chat: String, p: Place): String {
         val c = speakable(chat)
         val guid = newId()
         show(c, guid, MessageKind.PLACE, p.label, json.encodeToString(Content.serializer(), p))
         say(c, p, guid, shows = true)
-        guid
+        return guid
     }
 
     /** False when this share is over for good: its message was deleted, or nobody may get it any more (left, blocked, removed). */

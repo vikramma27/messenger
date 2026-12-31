@@ -196,6 +196,7 @@ internal class Inbox(private val e: Engine) {
                 val walk = b.walk?.takeIf { b.files.singleOrNull()?.let { f -> f.kind == FileKind.IMAGE && !f.once } == true }?.safe(e.now())
                 val extra = Extra(b.mentions, link, walk, b.memory?.safe(e.now())).let { if (it.bare) "" else json.encodeToString(Extra.serializer(), it) }
                 if (insert(MessageKind.TEXT, b.text, extra, b.reply?.let { q -> if (q.thumb.isNotEmpty() && files(q.id).any { it.once }) q.copy(thumb = "") else q }.text(), b.timer, b.forwarded, mention)) {
+                    if (p.group == null && b.memory != null) with(e.sos) { came(chat, mine, b.memory, p.id, b.text, ts) }
                     b.files.take(MAX_FILES).forEach { f ->
                         val id = add(f.row(p.id).let { if (Straight.marked(it.blob)) it.copy(blob = Straight.mark(from, device)) else it })
                         if (mine && f.once) with(e.media) { letGo(f.blob) } else after { e.media.offer(id) } // what one sent to be seen once is not seen on one's other phones
