@@ -146,7 +146,7 @@ private val INK_NAMES = listOf("White", "Black", "Red", "Yellow", "Green", "Blue
 private enum class Tool { NONE, CROP, DRAW, BLUR, TEXT }
 
 /** Where a status goes: for how long, and who does not see it. */
-class StatusTo(val hours: Int, val hidden: Set<String>, val among: Set<String>)
+class StatusTo(val hours: Int, val hidden: Set<String>, val among: Set<String>, /** The one person it is for. */ val only: String? = null)
 
 /** The last look before pictures, videos or documents leave: words, cutting, turning, drawing, blurring, order, view once. */
 @Composable
@@ -233,9 +233,9 @@ fun SendPage(chat: String, uris: List<Uri>, asDocs: Boolean, text: String, reply
             // Until every part is posted it is written down: when Android ends the app meanwhile, the status place offers the rest again.
             val sources = made.map { it.first }
             val mark = Unposted.mark()
-            Unposted.keep(app, mark, sources)
-            a.engine.media.postMaking(made.map { it.second }, to.hours, to.hidden, among = to.among, onFail = { x, again -> a.say(Attach.words(x) ?: explain(x), "Try again", rests = 60_000, onAction = again) },
-                onGone = { Unposted.drop(app, mark); sources.distinct().forEach(::drop) }, onPosted = { i -> Unposted.keep(app, mark, sources.drop(i)) })
+            Unposted.keep(app, mark, sources, to.only)
+            a.engine.media.postMaking(made.map { it.second }, to.hours, to.hidden, among = to.among, only = to.only, onFail = { x, again -> a.say(Attach.words(x) ?: explain(x), "Try again", rests = 60_000, onAction = again) },
+                onGone = { Unposted.drop(app, mark); sources.distinct().forEach(::drop) }, onPosted = { i -> Unposted.keep(app, mark, sources.drop(i), to.only) })
             return went()
         }
         if (sticker || at != null) { // these wait for the file on the page: a sticker is quick, a planned message keeps its files

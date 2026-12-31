@@ -183,6 +183,7 @@ class Accounts internal constructor(private val e: Engine) {
         val m = e.need()
         val next = m.copy(mark = mark?.let(Mark::checked) ?: m.mark, name = name.trim().take(60), about = about.trim().take(200),
             avatar = if (dropPicture) null else m.avatar, picture = picture?.let { "${it.path}:${it.key}" } ?: if (dropPicture) null else m.picture)
+        if (picture != null || dropPicture) with(e.faces) { was(m.id, m.picture, null); again() }
         with(e) { saveMe(next) }
         contact(m.id)?.let { put(it.copy(name = next.name, about = next.about, avatar = next.picture, mark = next.mark)) }
         if (picture != null || dropPicture) after { e.media.ownFace() }
@@ -318,7 +319,7 @@ class Accounts internal constructor(private val e: Engine) {
         check(e.me.value == null) { "already_joined" }
         val key = tidy(typed) ?: throw IllegalArgumentException("wrong_key")
         withContext(Dispatchers.IO) { Archive(e).read(input, key.encodeToByteArray()) }
-        e.tx { put(Kv(BACKUP_KEY, key.encodeToByteArray())) }
+        e.tx { put(Kv(BACKUP_KEY, key.encodeToByteArray())); with(e.faces) { restored() } }
         return try {
             enter(replace = true)
         } catch (x: Exception) {

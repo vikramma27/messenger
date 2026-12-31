@@ -304,6 +304,7 @@ private fun pages(home: @Composable () -> Unit): (NavKey) -> androidx.navigation
             entry<Page.Together> { TogetherPage(it.chat) }
             entry<Page.Nudge> { NudgePage(it.chat, it.id) }
             entry<Page.Near> { NearPage(it.chat) }
+            entry<Page.Then> { ThenPage(it.chat) }
             entry<Page.Wake> { WakePage(it.chat, it.id) }
             entry<Page.Waiting> { WaitingPage(it.chat) }
             entry<Page.PickPlace> { PickPlacePage(it.chat) }

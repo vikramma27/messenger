@@ -68,6 +68,8 @@ internal class Moves(private val e: Engine) {
             swap("UPDATE OR REPLACE Ballot SET who=? WHERE who=?")
             swap("UPDATE OR REPLACE StoryViewer SET who=? WHERE who=?")
             swap("UPDATE Story SET who=? WHERE who=?")
+            swap("UPDATE Kv SET v=CAST(? AS BLOB) WHERE k LIKE '${OnePerson.KEY}%' AND v=CAST(? AS BLOB)")
+            swap("UPDATE OR REPLACE Kv SET k='${Faces.KEY}'||? WHERE k='${Faces.KEY}'||?")
             swap("UPDATE CallRow SET chat=? WHERE chat=?")
             swap("UPDATE CallRow SET caller=? WHERE caller=?")
             swap("UPDATE ListRow SET chat=? WHERE chat=?")
@@ -91,5 +93,5 @@ internal class Moves(private val e: Engine) {
         }
     }
 
-    private fun Tx.rename(old: String, new: String) = rename(old, new, e)
+    private fun Tx.rename(old: String, new: String) { rename(old, new, e); with(e.faces) { moved(old, new) } }
 }

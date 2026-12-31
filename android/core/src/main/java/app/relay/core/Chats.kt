@@ -141,7 +141,7 @@ class Chats internal constructor(private val e: Engine) {
 
     internal fun Tx.eraseStory(guid: String) {
         forget(guid, story(guid)?.who == e.need().id)
-        dropOutboxOf(guid); dropSent(guid); dropViewers(guid); dropStory(guid)
+        dropOutboxOf(guid); dropSent(guid); dropViewers(guid); dropStory(guid); dropKv(OnePerson.KEY + guid)
     }
 
     // ---- messages
@@ -703,8 +703,10 @@ class Chats internal constructor(private val e: Engine) {
 
     internal fun card() = e.need().let { ProfileCard(it.name, it.handle, it.about, it.avatar?.takeIf { a -> a.blob.isNotEmpty() }, it.mark) }
 
-    internal fun Tx.syncContact(c: Contact) =
+    internal fun Tx.syncContact(c: Contact) {
+        with(e.faces) { bond(c) }
         sync(SyncContact(Person(c.id, c.name, c.handle, e.crypto.identityOf(c.id)?.b64().orEmpty()), c.about, c.bond, c.alias, c.mark, kv(BLOCKED_FROM + c.id)?.decodeToString()?.toIntOrNull() ?: Bond.STRANGER))
+    }
 
     /**
      * Asks to connect. [key] is the fingerprint from a friend code; when it does not match, somebody
@@ -754,12 +756,14 @@ class Chats internal constructor(private val e: Engine) {
         val next = c.copy(bond = if (on) Bond.BLOCKED else if (was == Bond.FRIEND) Bond.FRIEND else Bond.STRANGER)
         put(next)
         if (next.bond == Bond.FRIEND) ensure(id)
+        if (on) takeBackFrom(id, e)
         syncContact(next)
         after { e.emit(Event.Quiet(id, seen = on)) }
     }
 
     suspend fun remove(id: String) = e.tx {
         val c = contact(id) ?: return@tx
+        takeBackFrom(id, e) // before the farewell: after it they take nothing from here
         with(e) { post(Bye, listOf(id)) }
         put(c.copy(bond = Bond.STRANGER, favourite = false, verified = false))
         dropKv(BLOCKED_FROM + id); dropTracesOf(id)
@@ -1002,14 +1006,16 @@ class Chats internal constructor(private val e: Engine) {
     // ---- status
 
     /** [among]: who was there to choose from. Somebody who has become a contact since then does not get it: nobody could have left them out. */
-    suspend fun postStory(text: String, style: Int, file: FileRow?, hours: Int, hideFrom: Set<String>, among: Set<String>? = null) = e.tx {
+    suspend fun postStory(text: String, style: Int, file: FileRow?, hours: Int, hideFrom: Set<String>, among: Set<String>? = null, /** For this person alone, see [OnePerson]: the others are not asked about then. */ only: String? = null) = e.tx {
+        check(only == null || contact(only)?.bond == Bond.FRIEND) { "not_connected" } // blocked or removed since it was chosen: then nobody gets it
         val me = e.need()
         val guid = newId()
         val t = e.now()
         add(Story(guid, me.id, t, t + hours * Engine.HOUR, text, style, true))
+        only?.let { onlyFor(guid, it) }
         file?.let { add(it.copy(id = 0, message = guid, state = FileState.READY)) }
         if (contact(me.id) == null) put(Contact(me.id, me.name, me.handle, bond = Bond.ME, avatar = me.picture))
-        with(e) { post(StoryPost(text, style, file?.ref(), hours), friends().map { it.id }.filter { it !in hideFrom && (among == null || it in among) }, guid, chat = me.id, ready = file == null) }
+        with(e) { post(StoryPost(text, style, file?.ref(), hours, only), only?.let { listOf(it) } ?: friends().map { it.id }.filter { it !in hideFrom && (among == null || it in among) }, guid, chat = me.id, ready = file == null) }
         after { e.media.resume(); e.upkeep() }
     }
 
@@ -1019,9 +1025,12 @@ class Chats internal constructor(private val e: Engine) {
         if (e.settings.value.readReceipts) with(e) { post(StorySeen(s.guid), listOf(s.who)) }
     }
 
-    suspend fun deleteStory(s: Story) = e.tx {
+    suspend fun deleteStory(s: Story) = e.tx { takeBack(s) }
+
+    internal fun Tx.takeBack(s: Story) {
+        val only = onlyFor(s.guid)
         eraseStory(s.guid)
-        if (s.who == e.need().id) with(e) { post(Delete(s.guid), friends().map { it.id }, chat = s.who) }
+        if (s.who == e.need().id) with(e) { post(Delete(s.guid), only?.let { listOf(it) } ?: friends().map { it.id }, chat = s.who) }
     }
 
     // ---- places, polls, games, lists

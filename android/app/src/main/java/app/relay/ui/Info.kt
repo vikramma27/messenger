@@ -180,6 +180,7 @@ private fun PersonInfo(p: Contact, x: ChatItem?) {
             Line()
             Item("Label and note", listOf(p.labels, p.note).filter { it.isNotBlank() }.joinToString(" · ").ifEmpty { "Only for you" }, R.drawable.ic_label) { edit = true }
             Line()
+            if (friend) { Item("Then and now", "Old profile pictures, and who may keep them", R.drawable.ic_history) { nav.go(Page.Then(p.id)) }; Line() }
             Toggle("Favourite", "Shown first in your contacts", p.favourite, icon = R.drawable.ic_favorite) { on -> a.run { chats.changeContact(p.id) { it.copy(favourite = on) } } }
             Line()
             Toggle("Hide their status", null, p.hideStory, icon = R.drawable.ic_visibility_off) { on -> a.run { chats.changeContact(p.id) { it.copy(hideStory = on) } } }

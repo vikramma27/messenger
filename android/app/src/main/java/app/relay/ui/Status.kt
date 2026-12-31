@@ -88,6 +88,7 @@ fun NewStatusPage(camera: Boolean) {
     var style by rememberSaveable { mutableIntStateOf(0) }
     var hours by rememberSaveable { mutableIntStateOf(24) }
     val hidden = rememberSaveable(saver = listSaver<MutableList<String>, String>({ it.toList() }, { it.toMutableStateList() })) { mutableStateListOf<String>() } // kept when Android makes the page anew
+    var only by rememberSaveable { mutableStateOf(StatusDraft.only.also { StatusDraft.only = null }) } // chosen for this status alone, never kept for the next
     var who by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     val loaded by remember { a.dao.friendsFlow() }.collectAsStateWithLifecycle(null)
@@ -104,24 +105,25 @@ fun NewStatusPage(camera: Boolean) {
     val pick = rememberGallery(10, films = true, onCamera = { shoot = true }) { files.clear(); files.addAll(it) }
     var gone by remember { mutableStateOf(false) }
     fun leave(keep: Boolean = false) { if (gone) return; gone = true; if (!keep) files.forEach(::drop); nav.back() } // what is sent is still being made from the camera's file
+    fun alone() = aloneFor(only, friends, hidden)
     @Composable
     fun Reach() {
         Chip(if (hours == 24) "24 hours" else "$hours hours", false, R.drawable.ic_schedule) { hours = when (hours) { 6 -> 24; 24 -> 48; else -> 6 } }
-        Chip(if (hidden.isEmpty()) "All contacts" else "${friends.size - hidden.size} of ${friends.size}", hidden.isNotEmpty(), R.drawable.ic_group) { who = true }
+        Chip(reachWords(alone(), friends, hidden), alone() != null || hidden.isNotEmpty(), if (alone() != null) R.drawable.ic_person else R.drawable.ic_group) { who = true }
     }
     when {
         // The camera app ends a video after 90 seconds where it follows that; a longer one is cut or split on the next page.
         shoot -> Shutter({ shoot = false; if (files.isEmpty() && camera) nav.back() }, Shrink.STATUS_LONGEST) { files.clear(); files += it; shoot = false }
         // Photos and videos get the same last look as in a chat: words and drawing on them, cutting, sound off; videos longer than 90 seconds are cut or split.
         files.isNotEmpty() && !primed -> Box(Modifier.fillMaxSize().background(Color.Black), Alignment.Center) { Spinner(color = Color.White) }
-        files.isNotEmpty() -> SendPage("", files.toList(), false, words, status = { StatusTo(hours, hidden.toSet(), known.toSet()) }, extra = { Reach() }, onClose = { files.forEach(::drop); files.clear(); if (camera) leave() }) { leave(keep = true) }
+        files.isNotEmpty() -> SendPage("", files.toList(), false, words, status = { StatusTo(hours, hidden.toSet(), known.toSet(), alone()) }, extra = { Reach() }, onClose = { files.forEach(::drop); files.clear(); if (camera) leave() }) { leave(keep = true) }
         else -> {
             androidx.activity.compose.BackHandler { leave() }
             LightBars()
             fun post() {
                 if (busy) return
                 busy = true
-                a.run { try { chats.postStory(words.trim(), style, null, hours, hidden.toSet(), known.toSet()); leave() } finally { busy = false } }
+                a.run { try { chats.postStory(words.trim(), style, null, hours, hidden.toSet(), known.toSet(), alone()); leave() } finally { busy = false } }
             }
             Column(Modifier.fillMaxSize().behind(style).statusBarsPadding().navigationBarsPadding().imePadding()) {
                 Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -148,11 +150,7 @@ fun NewStatusPage(camera: Boolean) {
             }
         }
     }
-    if (who) Sheet({ who = false }, own = true) {
-        Say("Who can see it", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-        LazyColumn(Modifier.weight(1f, false)) { items(friends, { it.id }) { p -> Toggle(p.shown, null, p.id !in hidden) { on -> if (on) hidden -= p.id else hidden += p.id } } }
-        if (friends.isEmpty()) Say("Your status reaches people you are connected with. There is nobody yet.", Type.body, Modifier.padding(24.dp), Ui.c.text2)
-    }
+    if (who) WhoSeesThis(friends, hidden, only, { only = it }) { who = false }
 }
 
 private const val SHOWN = 6_000
@@ -197,6 +195,7 @@ fun StatusPage(who: String, seenFirst: Boolean = false) {
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { away = false }
     LaunchedEffect(all) { if (all != null) { if (all.isEmpty()) nav.back() else show(if (at < 0) all.indexOfFirst { !it.seen }.coerceAtLeast(0) else spot) } }
     val s = all?.getOrNull(spot)
+    val ones by rememberOnePerson(); val only = s?.let { ones[it.guid] }
     LaunchedEffect(mine, s?.guid) { if (mine) a.run { engine.tx { MyLook.mark(this, engine.now()) } } } // what was seen until now is no news any more
     // Null until it is known whether this part has a picture, and whether that is here: until then nothing counts as shown or seen.
     val files = androidx.compose.runtime.key(s?.guid) { remember { a.dao.filesFlow(s?.guid.orEmpty()) }.collectAsStateWithLifecycle(null).value }
@@ -250,7 +249,7 @@ fun StatusPage(who: String, seenFirst: Boolean = false) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             IconBtn(R.drawable.ic_arrow_back, "Back", tint = Color.White) { nav.back() }
             Avatar(now, if (mine) me?.name.orEmpty() else person?.shown.orEmpty(), if (mine) me?.picture else person?.avatar, 40.dp, Modifier.shared(Travel.face("status/$now"), Shape.full))
-            Column(Modifier.weight(1f)) { Say(if (mine) "My status" else person?.shown.orEmpty(), Type.titleSmall, color = Color.White, lines = 1); s?.let { Say(moment(c, it.at), Type.caption, color = Color.White.copy(alpha = 0.85f)) } }
+            Column(Modifier.weight(1f)) { Say(if (mine) "My status" else person?.shown.orEmpty(), Type.titleSmall, color = Color.White, lines = 1); s?.let { Say(moment(c, it.at) + onlyWords(only, mine), Type.caption, color = Color.White.copy(alpha = 0.85f)) } }
             if (video) IconBtn(if (muted) R.drawable.ic_volume_off else R.drawable.ic_volume_up, if (muted) "Sound is off" else "Sound is on", tint = Color.White) { muted = !muted }
             if (mine) IconBtn(R.drawable.ic_add, "Add to my status", tint = Color.White) { nav.go(Page.NewStatus(false)) }
         }
@@ -274,8 +273,8 @@ fun StatusPage(who: String, seenFirst: Boolean = false) {
             val felt by androidx.compose.runtime.produceState(emptyMap<String, Pair<Long, String?>>(), seen) { value = a.engine.tx { Stories.viewers(this, s.guid, seen.map { it.contact.id }) } }
             Row(Modifier.clip(Shape.full).clickable(enabled = seen.isNotEmpty()) { seenList.show() }.padding(horizontal = 14.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Glyph(R.drawable.ic_visibility, tint = Color.White, size = 20.dp); Say(if (seen.isEmpty()) "Nobody has seen it yet" else "Seen by ${seen.size}", Type.label, color = Color.White) }
             if (f?.path != null) IconBtn(R.drawable.ic_download, "Save to the phone", tint = Color.White) { saver.save(listOf(f)) }
-            IconBtn(R.drawable.ic_delete, "Delete this part for everybody", tint = Color.White) { dropping = true }
-            if (dropping) Ask("Delete this part?", "Nobody can see it any more, also those who have not seen it yet.", "Delete", onNo = { dropping = false }) { dropping = false; a.run { chats.deleteStory(s) } }
+            IconBtn(R.drawable.ic_delete, if (only == null) "Delete this part for everybody" else "Delete this part for both of you", tint = Color.White) { dropping = true }
+            if (dropping) Ask("Delete this part?", if (only == null) "Nobody can see it any more, also those who have not seen it yet." else "${nameOf(only)} cannot see it any more, also if they have not seen it yet.", "Delete", onNo = { dropping = false }) { dropping = false; a.run { chats.deleteStory(s) } }
             if (sheet && seen.isNotEmpty()) Sheet({ seenList.close() }, own = true) {
                 Say("Seen by", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
                 LazyColumn(Modifier.weight(1f, false)) { items(seen, { it.contact.id }) { p ->

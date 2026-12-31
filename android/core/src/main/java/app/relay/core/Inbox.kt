@@ -112,7 +112,7 @@ internal class Inbox(private val e: Engine) {
             return content(m, p.group, d.from, d.fromDevice, p, d.ts)
         }
         if (c?.bond != Bond.FRIEND && !(b is CallSignal && e.callOpen(b.call))) return
-        if (b is Bye) { if (c?.bond != Bond.FRIEND) return; put(c.copy(bond = Bond.STRANGER)); return with(e.chats) { notice(c.id, Notice("bye", listOf(c.id))) } }
+        if (b is Bye) { if (c?.bond != Bond.FRIEND) return; put(c.copy(bond = Bond.STRANGER)); with(e.faces) { bond(c.copy(bond = Bond.STRANGER)) }; return with(e.chats) { notice(c.id, Notice("bye", listOf(c.id))) } }
         content(m, d.from, d.from, d.fromDevice, p, d.ts)
     }
 
@@ -128,10 +128,12 @@ internal class Inbox(private val e: Engine) {
                 val was = b.was ?: if (c.bond == Bond.FRIEND) Bond.FRIEND else null
                 if (b.state != Bond.BLOCKED || was == Bond.STRANGER) dropKv(Chats.BLOCKED_FROM + c.id) else if (was != null) put(Kv(Chats.BLOCKED_FROM + c.id, was.toString().encodeToByteArray()))
                 put(c.copy(name = b.person.name, handle = b.person.handle, about = b.about, bond = b.state, alias = b.alias, mark = b.mark?.let(Mark::checked) ?: c.mark))
+                with(e.faces) { bond(contact(c.id)!!, here = false) }
                 if (b.person.key.isNotEmpty()) e.crypto.learn(b.person.id, b.person.key.unb64())
                 if (b.state == Bond.FRIEND && c.bond != Bond.FRIEND) with(e.chats) { ensure(b.person.id) } // a new name for somebody brings no deleted chat back
             }
             is ProfileCard -> with(e) { saveMe(need().copy(name = b.name, handle = b.handle, about = b.about, avatar = b.avatar, mark = b.mark?.let(Mark::checked) ?: need().mark)); after { media.fetchAvatar(null, b.avatar) } }
+            is OldFaces -> with(e.faces) { own(p.chat, b) }
             is Heard -> b.ids.take(50).forEach { id -> message(id)?.takeIf { !it.mine && !it.deleted }?.let { with(e.chats) { heardBy(id, m.id, d.ts) } } }
             is Resend -> resend(d, b)
             is Want -> with(e.finder) { wanted(m.id, d.fromDevice, null, null, b) }
@@ -249,6 +251,7 @@ internal class Inbox(private val e: Engine) {
                 if (b.online && b.seen == 0L && e.watched.value) after { e.chats.answerPresence(from) }
             }
             is ProfileCard -> if (!mine) contact(from)?.let {
+                if (b.avatar == null) with(e.faces) { was(from, it.avatar, null) }
                 put(it.copy(name = b.name.take(60), handle = b.handle.take(24), about = b.about.take(200), mark = b.mark?.let(Mark::checked) ?: it.mark, profileAt = ts, avatar = if (b.avatar == null) null else it.avatar))
                 after { e.media.fetchAvatar(from, b.avatar) }
             }
@@ -263,14 +266,15 @@ internal class Inbox(private val e: Engine) {
             }
             is CallSignal -> after { e.emit(Event.Call(from, device, chat, b, ts)) }
             is StoryPost -> {
-                if (p.group != null || message(p.id) != null) return // a status belongs to a person, never to a group
+                if (p.group != null || message(p.id) != null || !mine && b.only != null && b.only != m.id) return // a status belongs to a person, never to a group
                 val hours = b.hours.coerceIn(1, 72)
                 if (e.now() < ts + hours * Engine.HOUR && add(Story(p.id, from, ts, ts + hours * Engine.HOUR, b.text.take(700), b.style, mine)) >= 0) {
+                    b.only?.takeIf { !mine || contact(it) != null }?.let { onlyFor(p.id, it) }
                     b.file?.let { f -> add(f.row(p.id)).let { id -> after { e.media.offer(id) } } }
                     after { e.upkeep(); if (!mine) e.emit(Event.Story(from, ts + hours * Engine.HOUR)) }
                 }
             }
-            is StorySeen -> story(b.target)?.takeIf { it.who == m.id }?.let { put(StoryViewer(it.guid, from, ts)) }
+            is StorySeen -> story(b.target)?.takeIf { s -> s.who == m.id && onlyFor(s.guid).let { it == null || it == from } }?.let { put(StoryViewer(it.guid, from, ts)) }
             is Place -> insert(MessageKind.PLACE, b.label.take(200), json.encodeToString(Content.serializer(), b.tidy().capped(ts)))
             is PersonCard -> insert(MessageKind.CARD, b.name.take(120), json.encodeToString(Content.serializer(), b.copy(name = b.name.take(120), phones = b.phones.take(10).map { it.take(40) }, mails = b.mails.take(10).map { it.take(120) })))
             is Meet -> if (insert(MessageKind.MEET, b.title.take(200), json.encodeToString(Content.serializer(), b.tidy()))) put(Ballot(p.id, from, "0"))
@@ -304,6 +308,7 @@ internal class Inbox(private val e: Engine) {
             is WakeState -> with(e.wakes) { if (p.group == null && wake(b.id) == null && !b.gone && (from == e.need().id || contact(from)?.bond == Bond.FRIEND)) with(e.chats) { again(chat) }; if (came(chat, from, b)) insert(MessageKind.WAKE, b.text.take(Wakes.TEXT), b.id) }
             is WakeMark -> with(e.wakes) { mark(chat, from, b) }
             is NearSign -> if (p.group == null) with(e.nears) { came(chat, mine, b) }
+            is OldFaces -> if (p.group == null && !mine) with(e.faces) { came(from, b) }
             is SharedAsk -> with(e.together) { asked(chat, from) }
             is ListEntry -> if (list(b.list)?.chat == chat) {
                 val old = item(b.item)

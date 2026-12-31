@@ -92,12 +92,13 @@ import androidx.compose.ui.graphics.lerp
 class StatusCard(
     val id: String, val name: String, val picture: String?, val parts: Int, val fresh: Int, val latest: Long, val muted: Boolean,
     val text: String = "", val style: Int = 0, val file: FileRow? = null, /** When each part was put up. */ val ats: List<Long> = listOf(latest),
+    /** So many of the parts are for this person alone. */ val only: Int = 0,
 ) {
     val video get() = file?.kind == FileKind.VIDEO
 }
 
 /** One of this person's own parts. */
-class MyPart(val guid: String, val text: String, val style: Int, val file: FileRow?, val seen: Int, val reactions: Int, val failed: Boolean, val at: Long = 0)
+class MyPart(val guid: String, val text: String, val style: Int, val file: FileRow?, val seen: Int, val reactions: Int, val failed: Boolean, val at: Long = 0, /** The one person it is for. */ val only: String? = null)
 
 /** A status being made on this phone. */
 class Making(val mark: String, val share: Float, val left: Int)
@@ -139,7 +140,7 @@ object StatusWho {
  * after Android ended the app the status place offers the rest again instead of losing it without a word.
  */
 object Unposted {
-    @kotlinx.serialization.Serializable private class Left(val mark: String, val uris: List<String>)
+    @kotlinx.serialization.Serializable private class Left(val mark: String, val uris: List<String>, /** The one person they are for. */ val only: String? = null)
     private fun file(c: android.content.Context) = java.io.File(c.noBackupFilesDir, "unposted.json")
     private val lock = Any()
     private fun read(c: android.content.Context): List<Left> = runCatching { app.relay.core.json.decodeFromString<List<Left>>(file(c).readText()) }.getOrDefault(emptyList())
@@ -147,16 +148,20 @@ object Unposted {
     /** Made while this app runs: those are not left over, they are still being made. */
     private val running = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     fun mark() = java.util.UUID.randomUUID().toString().also { running += it }
-    fun keep(c: android.content.Context, mark: String, left: List<Uri>) = synchronized(lock) { write(c, read(c).filter { it.mark != mark } + Left(mark, left.map(Uri::toString))) }
+    fun keep(c: android.content.Context, mark: String, left: List<Uri>, only: String? = null) = synchronized(lock) { write(c, read(c).filter { it.mark != mark } + Left(mark, left.map(Uri::toString), only)) }
     fun drop(c: android.content.Context, mark: String) = synchronized(lock) { running -= mark; write(c, read(c).filter { it.mark != mark }) }
-    /** The parts that did not go out, and what they were made from: only what is left over from an earlier start of the app. */
-    fun left(c: android.content.Context): List<Uri> = synchronized(lock) { read(c).filter { it.mark !in running }.flatMap { it.uris }.distinct().map(Uri::parse) }
+    /** The parts that did not go out: only what is left over from an earlier start of the app. */
     fun count(c: android.content.Context): Int = synchronized(lock) { read(c).filter { it.mark !in running }.sumOf { it.uris.size } }
+    /** Takes out what is offered again now, and for whom it was. What is for one person never gets into one basket with the rest: the others stay for the next time. */
+    fun take(c: android.content.Context): Pair<List<Uri>, String?> = synchronized(lock) {
+        val all = read(c); val old = all.filter { it.mark !in running }; val only = old.firstOrNull()?.only; val now = old.filter { it.only == only }
+        write(c, all - now.toSet()); now.flatMap { it.uris }.distinct().map(Uri::parse) to only
+    }
     fun forget(c: android.content.Context) = synchronized(lock) { write(c, read(c).filter { it.mark in running }) }
 }
 
 /** Photos and videos chosen on the status place, handed to the page that makes the status. */
-object StatusDraft { @Volatile var picked: List<Uri> = emptyList() }
+object StatusDraft { @Volatile var picked: List<Uri> = emptyList(); /** The one person it is for, where that was chosen before. */ @Volatile var only: String? = null }
 
 // ---- the place
 
@@ -179,7 +184,7 @@ fun StatusTab() {
         value = a.engine.tx {
             g.filter { it.contact.id != me?.id }.map { x ->
                 val all = storiesOf(x.contact.id, now); val last = all.lastOrNull()
-                StatusCard(x.contact.id, x.contact.shown, x.contact.avatar, x.count, x.fresh, x.latest, x.contact.hideStory, last?.text.orEmpty(), last?.style ?: 0, last?.let { files(it.guid).firstOrNull() }, all.map { it.at }.ifEmpty { listOf(x.latest) })
+                StatusCard(x.contact.id, x.contact.shown, x.contact.avatar, x.count, x.fresh, x.latest, x.contact.hideStory, last?.text.orEmpty(), last?.style ?: 0, last?.let { files(it.guid).firstOrNull() }, all.map { it.at }.ifEmpty { listOf(x.latest) }, all.count { onlyFor(it.guid) != null })
             }
         }
     }
@@ -188,7 +193,7 @@ fun StatusTab() {
         value = a.engine.tx {
             storiesOf(id, now).map { s ->
                 val seen = viewers(s.guid)
-                MyPart(s.guid, s.text, s.style, files(s.guid).firstOrNull(), seen.size, seen.count { v -> latest(v.who, 300).any { m -> !m.message.mine && !m.message.deleted && Stories.isReaction(m.message, s.guid) } }, "story:${s.guid}" in refused, s.at)
+                MyPart(s.guid, s.text, s.style, files(s.guid).firstOrNull(), seen.size, seen.count { v -> latest(v.who, 300).any { m -> !m.message.mine && !m.message.deleted && Stories.isReaction(m.message, s.guid) } }, "story:${s.guid}" in refused, s.at, onlyFor(s.guid)?.let { contact(it)?.shown ?: "one person" })
             }
         }
     }
@@ -205,7 +210,7 @@ fun StatusTab() {
         chat = { nav.go(Page.Talk(it)) }, page = { nav.go(Page.Info(it)) }, // back from there is the status place again
         retry = { a.engine.media.retry("story:$it") }, stop = { a.engine.media.stopPosting(it) },
         audience = { who = choice },
-        again = { val l = Unposted.left(c); Unposted.forget(c); unposted = 0; StatusDraft.picked = l; nav.go(Page.NewStatus(false)) },
+        again = { val (l, one) = Unposted.take(c); unposted = Unposted.count(c); StatusDraft.picked = l; StatusDraft.only = one; nav.go(Page.NewStatus(false)) },
         forget = { Unposted.forget(c); unposted = 0 },
     )) { f -> Picture(f, Modifier.fillMaxSize(), ContentScale.Crop, 360, Color.Transparent) }
     who?.let { start -> AudienceSheet(start, friends.map { it.id to it.shown }, { who = null }) { c -> a.run { engine.tx { StatusWho.write(this, c) }; who = null } } }
@@ -340,9 +345,10 @@ private fun Mine(s: StatusBoardState, on: StatusActs, picture: @Composable (File
                     s.mine.forEachIndexed { i, p -> androidx.compose.runtime.key(p.guid) {
                         val new = remember { before != null && p.guid !in before } // posted while the place is open: it is woven in
                         Box(Modifier.arrive(true, new).size(56.dp, 80.dp).clip(Shape.s).background(if (p.file == null) paperOf(p.style) else c.surface2).clickable(onClickLabel = if (p.failed) "Send again" else "Show my status") { if (p.failed) on.retry(p.guid) else on.openMine() }
-                            .semantics(mergeDescendants = true) { contentDescription = "Part ${i + 1} of ${s.mine.size}, seen by ${p.seen}" + (if (p.reactions > 0) ", ${plural(p.reactions, "reaction")}" else "") + if (p.failed) ", not sent" else "" }, Alignment.Center) {
+                            .semantics(mergeDescendants = true) { contentDescription = "Part ${i + 1} of ${s.mine.size}, seen by ${p.seen}" + (if (p.reactions > 0) ", ${plural(p.reactions, "reaction")}" else "") + (if (p.only != null) ", only for ${p.only}" else "") + if (p.failed) ", not sent" else "" }, Alignment.Center) {
                             when { p.file?.path != null -> picture(p.file); p.file != null -> Thumb(p.file, !p.failed); else -> Few(p.text, Type.caption, 48.dp, 5) }
                             if (p.file?.kind == FileKind.VIDEO) Length(p.file.millis, Modifier.align(Alignment.BottomStart))
+                            if (p.only != null) Box(Modifier.align(Alignment.TopEnd).padding(4.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.6f)).padding(2.dp)) { Glyph(R.drawable.ic_person, tint = Color.White, size = 14.dp) }
                             if (p.failed) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)), Alignment.Center) { Glyph(R.drawable.ic_error, tint = Color.White, size = 22.dp) }
                         }
                     } }
@@ -484,6 +490,7 @@ private fun Woven(card: StatusCard, now: Long, on: StatusActs, picture: @Composa
     val soft = if (fresh) dye.onCloth.copy(alpha = 0.8f) else Ui.c.text2
     val about = buildString {
         append(moment(ctx, card.latest)); if (card.parts > 1) append(" · ${card.parts} parts")
+        if (card.only > 0) append(if (card.only == card.parts) " · only for you" else " · ${card.only} only for you")
         if (card.video && card.file!!.millis > 0) append(" · video ${length(card.file.millis)}")
     }
     Box(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp)) {
