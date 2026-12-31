@@ -34,10 +34,8 @@ import androidx.compose.ui.unit.dp
 import app.relay.R
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.relay.core.Bond
-import app.relay.core.Crypto
 import app.relay.core.Found
 import app.relay.core.Invite
-import app.relay.core.unb64
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -118,7 +116,7 @@ private fun NumberSearch(number: String) {
     val found = people ?: return
     if (found.isEmpty()) return Say("Nobody with this number can be found. They may not be here, or have not allowed it. Send them the invitation.", Type.bodySmall, color = Ui.c.text2)
     Card { found.forEachIndexed { i, f -> if (i > 0) Line(); Item("@${f.handle}", "Says this is their number. Not confirmed.", R.drawable.ic_person_add) {
-        a.run { if (dao.contact(f.accountId)?.bond == Bond.FRIEND) nav.go(Page.Info(f.accountId)) else { chats.ask(f.accountId, handle = f.handle, key = Crypto.fingerprint(f.identityKey.unb64())); say("Request sent.") } }
+        a.run { if (dao.contact(f.accountId)?.bond == Bond.FRIEND) nav.go(Page.Info(f.accountId)) else { chats.ask(f.accountId, handle = f.handle, key = f.fingerprint); say("Request sent.") } }
     } } }
     Say("Anybody can type any number. To be sure, send the text message above: once they open it, the number is confirmed.", Type.bodySmall, color = Ui.c.text2)
 }

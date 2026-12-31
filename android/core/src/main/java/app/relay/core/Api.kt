@@ -76,7 +76,10 @@ data class NewDevice(val name: String, val authKey: String, val registrationId: 
 @Serializable data class AccountInfo(val accountId: String, val handle: String, val discoverable: Boolean, val admin: Boolean)
 @Serializable data class DeviceInfo(val id: Int, val name: String, val created: Long, val seenDay: Long)
 @Serializable data class DeviceList(val devices: List<DeviceInfo>, val current: Int)
-@Serializable data class Found(val accountId: String, val handle: String, val identityKey: String)
+@Serializable data class Found(val accountId: String, val handle: String, val identityKey: String) {
+    /** The key as an invitation names it. The service writes keys in the ordinary alphabet, not in the one for addresses. */
+    val fingerprint get() = Crypto.fingerprint(identityKey.unstd())
+}
 @Serializable data class FoundMany(val people: List<Found> = emptyList())
 @Serializable data class NewInvite(val code: String, val days: Int)
 @Serializable data class Turn(val urls: List<String>, val username: String = "", val credential: String = "", val ttl: Long = 0)
