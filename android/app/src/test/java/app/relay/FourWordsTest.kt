@@ -16,6 +16,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -53,12 +56,16 @@ import app.relay.games.LocalTurnClock
 import app.relay.games.cloths
 import app.relay.games.lettersOf
 import app.relay.games.objs
+import app.relay.games.rememberHue
 import app.relay.games.int
 import app.relay.games.score
 import app.relay.games.tellOf
 import app.relay.ui.AppTheme
 import app.relay.ui.Button
+import app.relay.ui.Day
+import app.relay.ui.Dye
 import app.relay.ui.LocalHaptics
+import app.relay.ui.Night
 import app.relay.ui.Say
 import app.relay.ui.TopBar
 import app.relay.ui.Type
@@ -67,6 +74,8 @@ import com.github.takahirom.roborazzi.captureScreenRoboImage
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
+import java.io.File
+import javax.imageio.ImageIO
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -394,6 +403,29 @@ class FourWordsTest {
     @Config(qualifiers = "w320dp-h568dp-xhdpi", fontScale = 2f) @Test fun aloneOnTheSmallestPhoneWithTheLargestText() = solo("alone-small-large-text")
     @Config(qualifiers = "w780dp-h360dp-land-xhdpi") @Test fun aloneLyingDown() = solo("alone-land")
     @Config(qualifiers = "w900dp-h1200dp-xhdpi") @Test fun aloneOnATablet() = solo("alone-tablet")
+
+    /** Alone, colour says what a letter is: green, yellow, grey. With another one at the table it says who found it, and none of the three is there. */
+    @Config(qualifiers = "w360dp-h740dp-xhdpi") @Test fun aloneItIsGreenYellowAndGrey() {
+        var hue: ((Char) -> Dye)? = null; var two: Any? = 1
+        fun light(c: Color) = c.luminance() + 0.05f
+        fun apart(a: Color, b: Color) = maxOf(light(a), light(b)) / minOf(light(a), light(b))
+        rule.setContent { AppTheme(if (dark) Theme.DARK else Theme.LIGHT, 1f, true) { hue = rememberHue(true); two = rememberHue(false) } }
+        for (night in listOf(false, true)) {
+            dark = night; rule.waitForIdle(); assertNull(two); val (g, y, n) = listOf('g', 'y', '-').map { hue!!(it) }
+            for (d in listOf(g, y, n)) assertTrue("night $night: a letter can be read on ${d.solid}: ${apart(d.solid, d.onSolid)}", apart(d.solid, d.onSolid) >= 4.5f)
+            assertTrue("night $night: also without colours green is darker than yellow", apart(g.solid, y.solid) >= 1.6f); assertTrue("green", g.solid.run { green > red * 1.5f && green > blue * 1.3f }); assertTrue("yellow", y.solid.run { red > blue * 3 && green > blue * 3 }); assertTrue("grey", n.solid.run { maxOf(red, green, blue) - minOf(red, green, blue) < 0.12f })
+        }
+    }
+
+    @Config(qualifiers = "w360dp-h740dp-xhdpi") @Test fun theBoardOfOneAloneWearsThem() {
+        page()
+        fun seen(name: String, c: Color): Int { shot(name); val img = ImageIO.read(File("build/shots/four/$name.png")); val want = c.toArgb() and 0xFFFFFF; var n = 0; for (y in 0 until img.height) for (x in 0 until img.width) if (img.getRGB(x, y) and 0xFFFFFF == want) n++; return n }
+        val rows = listOf(listOf("0:react", "0:crate"), emptyList(), emptyList(), emptyList())
+        show(Woven.table(120, Woven.game(rows, people = 1), people = 1, id = "one"))
+        val light = Day.cards; assertTrue("green squares", seen("points-7-day", light.green) > 2_000); assertTrue("yellow squares", seen("points-7-day", light.yellow) > 2_000)
+        dark = true; rule.waitForIdle(); val night = Night.cards; assertTrue(seen("points-7-night", night.green) > 2_000 && seen("points-7-night", night.yellow) > 2_000); dark = false
+        show(Woven.table(121, Woven.game(rows), id = "both")); assertEquals("with two, colour says who", 0, seen("points-7-two", light.yellow))
+    }
 
     /** Alone, all four within their rows: that is won, and the end says so. */
     @Test fun aloneAllFourWordsAreAWin() {

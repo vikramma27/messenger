@@ -845,7 +845,7 @@ internal val aloneRules = listOf(
     "Four everyday words are hidden, of four, five or six letters. They come one after the other: when one is done, you see it and what it brought, and a moment later the next one begins by itself.",
     "You have eight guesses for each word. The last two are extra time: the word can still be found there, but it brings no points of its own.",
     "A letter that is in the word brings 1 point, a letter in its place 2, and the whole word 5 more. A letter the word has twice counts twice.",
-    "A full square with a closed knot: in its place. A ring: in the word, but somewhere else. Bare paper: not in the word.",
+    "Green, with a closed knot: in its place. Yellow, with an open ring: in the word, but somewhere else. Grey, with neither: not in the word. The keys take the same colours.",
     "A word that is not in the list costs nothing, and neither does one that you tried there already. The small cloths show the way through the game: touch one that is done to look at it again.",
     "You win with all four words, each found within six guesses.",
 )

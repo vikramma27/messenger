@@ -810,7 +810,7 @@ private const val CARD = 0.62f
 private fun revealMs(row: Float, glory: Float, found: Boolean) = if (row < TURNED || !found) row else TURNED + glory * Shed.WORD
 
 @Composable
-internal fun Keys(states: Map<Char, Char>, height: Dp, enabled: Boolean, ready: Boolean, letter: (Char) -> Unit, enter: () -> Unit, back: () -> Unit, dyes: Map<Char, Dye> = emptyMap(), size: Int = FIVE) {
+internal fun Keys(states: Map<Char, Char>, height: Dp, enabled: Boolean, ready: Boolean, letter: (Char) -> Unit, enter: () -> Unit, back: () -> Unit, dyes: Map<Char, Dye> = emptyMap(), size: Int = FIVE, /** Colour says what a letter is, not who found it. */ full: Boolean = false) {
     val d = LocalDensity.current
     val px = with(d) { (19f * min(d.fontScale, 1.3f)).dp.toSp() }
     Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
@@ -818,7 +818,7 @@ internal fun Keys(states: Map<Char, Char>, height: Dp, enabled: Boolean, ready: 
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(5.dp)) {
                 if (k == 1) Spacer(Modifier.weight(0.5f))
                 if (k == 2) KeyCap(Modifier.weight(1.5f), height, "Send the guess", if (ready) "ready" else "needs ${when (size) { 4 -> "four"; 6 -> "six"; else -> "five" }} letters", enabled, if (ready) 'k' else 'e', null, px, press = enter)
-                row.forEach { ch -> KeyCap(Modifier.weight(1f), height, "${ch.uppercaseChar()}", states[ch]?.let { markWords(it) } ?: "", enabled, states[ch] ?: ' ', ch, px, dyes[ch]) { letter(ch) } }
+                row.forEach { ch -> KeyCap(Modifier.weight(1f), height, "${ch.uppercaseChar()}", states[ch]?.let { markWords(it) } ?: "", enabled, states[ch] ?: ' ', ch, px, dyes[ch], full) { letter(ch) } }
                 if (k == 2) KeyCap(Modifier.weight(1.5f), height, "Delete the last letter", "", enabled, 'b', null, px, press = back)
                 if (k == 1) Spacer(Modifier.weight(0.5f))
             }
@@ -828,13 +828,13 @@ internal fun Keys(states: Map<Char, Char>, height: Dp, enabled: Boolean, ready: 
 
 /** [kind]: a mark, ' ' for a letter not yet used, 'e' Enter, 'k' Enter when five letters wait, 'b' Backspace. [dye]: where colour says who found the letter. */
 @Composable
-private fun RowScope.KeyCap(modifier: Modifier, height: Dp, label: String, state: String, enabled: Boolean, kind: Char, ch: Char?, size: TextUnit, dye: Dye? = null, press: () -> Unit) {
+private fun RowScope.KeyCap(modifier: Modifier, height: Dp, label: String, state: String, enabled: Boolean, kind: Char, ch: Char?, size: TextUnit, dye: Dye? = null, full: Boolean = false, press: () -> Unit) {
     val c = Ui.c
     val h = hues()
     val (bg, fg) = when (kind) {
         'g' -> (dye?.solid ?: h.right) to (dye?.onSolid ?: h.onRight)
-        'y' -> (dye?.tint ?: h.near) to (if (dye != null) c.text else h.onNear)
-        '-' -> Color.Transparent to c.text3
+        'y' -> if (full && dye != null) dye.solid to dye.onSolid else (dye?.tint ?: h.near) to (if (dye != null) c.text else h.onNear)
+        '-' -> (dye?.solid ?: Color.Transparent) to (dye?.onSolid ?: c.text3)
         'k' -> c.ink to c.onInk
         else -> Color.Transparent to c.text
     }

@@ -148,6 +148,7 @@ import kotlinx.serialization.json.put
 // When a word is done, its scene plays, what it brought takes the place of the keys, and the next one is strung by itself, for all at once.
 // Here colour says who and form says what: everything found wears the dye of whoever found it first. In its place = full dye, plain
 // weave and a closed knot; elsewhere in the word = a ring of the dye, twill and an open ring; not in the word = bare paper.
+// Alone nobody has to be told apart, so there colour says what: green in its place, yellow elsewhere in the word, grey not in it. The forms stay, for eyes that do not tell the two apart.
 
 /** What the service calls the game while four words are played. */
 internal const val FOUR = "words4"
@@ -219,6 +220,18 @@ private fun finders(): (Int) -> Dye {
     val seats = List(4) { seatDye(it) } + Dye("", seatColor(4), c.onDanger, c.danger.copy(alpha = 0.16f).compositeOver(c.surface), c.bg, c.surface2, c.text) + Dye("", seatColor(5), c.bg, c.surface3, c.bg, c.surface2, c.text)
     val plain = remember(c) { Dye("", c.ink, c.onInk, c.surface3, c.bg, c.surface2, c.text) } // ink: no seat has it, and it is not the bare cloth of a letter that is not in the word
     return { by -> seats.getOrNull(by) ?: plain }
+}
+
+/** For one alone: green, yellow and grey, by what a letter is. Null for several: there colour says who. */
+@Composable
+internal fun rememberHue(alone: Boolean): ((Char) -> Dye)? {
+    val c = Ui.c
+    return remember(c, alone) {
+        if (!alone) return@remember null
+        fun dye(x: Color, on: Color) = Dye("", x, on, x.copy(alpha = 0.18f).compositeOver(c.surface), c.bg, x, on)
+        val green = dye(c.cards.green, c.cards.onYellow); val yellow = dye(c.cards.yellow, c.cards.onYellow); val grey = dye(lerp(c.surface3, c.text2, 0.22f), c.text);
+        { mark: Char -> when (mark) { 'g' -> green; 'y' -> yellow; else -> grey } }
+    }
 }
 
 /**
@@ -421,7 +434,7 @@ fun FourWords(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -
     }
 
     val known = remember(now, turned) { now.letters(if (turned) now.rows.size else (now.rows.size - 1).coerceAtLeast(0)) }
-    val finder = finders()
+    val finder = finders(); val hue = rememberHue(alone)
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     val c = Ui.c
@@ -490,7 +503,7 @@ fun FourWords(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -
             status = if ((low || strips) && !clock) null else { { StatusLine(status, if (lying) Modifier.height(side.news) else Modifier) } },
             controls = {
                 if (carded) WordDone(now, words.getOrNull(at + 1), at, par, t, players, names, finder)
-                else if (playing) RestingKeys(turns && !mayType && now.open) { Keys(known.mapValues { it.value.first }, keyHeight, true, mayType && letters().length == now.size, { fingers.letter(it) }, { fingers.enter() }, { fingers.back() }, known.filterValues { it.first != '-' }.mapValues { finder(it.value.second) }, now.size) }
+                else if (playing) RestingKeys(turns && !mayType && now.open) { Keys(known.mapValues { it.value.first }, keyHeight, true, mayType && letters().length == now.size, { fingers.letter(it) }, { fingers.enter() }, { fingers.back() }, if (hue != null) known.mapValues { hue(it.value.first) } else known.filterValues { it.first != '-' }.mapValues { finder(it.value.second) }, now.size, hue != null) }
                 else if (!over) Box(Modifier.fillMaxSize(), Alignment.Center) { Say("You have stopped. ${if (typists.size == 1) "${nameAt(names, typists[0])} goes on" else "The others go on"}; at the end all four words are shown.", Type.body, Modifier.padding(horizontal = 20.dp), c.text2, align = TextAlign.Center) }
             },
             over = {
@@ -521,7 +534,7 @@ private fun TextStyle.within(room: Dp): TextStyle = with(LocalDensity.current) {
  */
 @Composable
 private fun WordDone(w: Cloth4, next: Cloth4?, at: Int, par: Int, t: Table, players: List<JsonObject>, names: List<String>, finder: (Int) -> Dye) {
-    val c = Ui.c
+    val c = Ui.c; val hue = rememberHue(players.size == 1)
     val still = Ui.still
     val got = players.indices.map { i -> w.rows.filter { it.by == i }.sumOf { it.points } }
     val who = if (w.by >= 0) "${nameAt(names, w.by)} found it in row ${w.rows.size}${if (w.rows.size > par) ", extra time" else ""}" else if (players.size == 1) "Not found this time" else "Nobody found it"
@@ -541,7 +554,7 @@ private fun WordDone(w: Cloth4, next: Cloth4?, at: Int, par: Int, t: Table, play
     ) {
         val high = maxHeight; val side = minOf(high * 0.36f, (maxWidth - 24.dp) / maxOf(FIVE, w.size), 52.dp)
         Column(Modifier.fillMaxSize(), Arrangement.SpaceEvenly, Alignment.CenterHorizontally) {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { w.places.forEach { (ch, by) -> Tile(ch, by, side, finder) } }
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { w.places.forEach { (ch, by) -> Tile(ch, by, side) { hue?.invoke('g') ?: finder(it) } } }
             Whole(if (follows != null) "$who. $follows" else who, Type.bodySmall.copy(textAlign = TextAlign.Center).within(high * 0.18f), color = c.text2)
             Row(horizontalArrangement = Arrangement.spacedBy(if (players.size > 3) 10.dp else 28.dp), verticalAlignment = Alignment.CenterVertically) {
                 got.forEachIndexed { i, n ->
@@ -929,7 +942,8 @@ private fun Weaving(
 ) {
     val c = Ui.c
     val measurer = rememberTextMeasurer(128)
-    val style = Type.title
+    val style = Type.title; val hue = rememberHue(people == 1)
+    fun dyeAt(mark: Char, by: Int) = hue?.invoke(mark) ?: finder(by)
     val warm = List(4) { c.players[it] }
     Canvas0(Modifier.fillMaxSize().graphicsLayer {
         // The whole room leans in to the row that is shown.
@@ -950,7 +964,7 @@ private fun Weaving(
 
         /** A letter that is what [mark] says, found by whoever [by] is, on a square of the side [u]. [soft] up to 1: it steps back to about 60 % and has no outline; its letter stays as easy to read. */
         fun DrawScope.woven(tl: Offset, u: Float, corner: CornerRadius, mark: Char, ch: Char?, by: Int, lamp: Boolean, turn: Float = 0f, soft: Float = 0f) {
-            val dy = finder(by); val s = Size(u, u); val mid = tl + Offset(u / 2, u / 2)
+            val dy = dyeAt(mark, by); val s = Size(u, u); val mid = tl + Offset(u / 2, u / 2)
             when (mark) {
                 'g' -> {
                     val on = lerp(dy.onSolid, c.text, soft)
@@ -960,14 +974,14 @@ private fun Weaving(
                     if (ch != null) write(ch.uppercase(), mid, u * 0.5f, on)
                 }
                 'y' -> withTransform({ rotate(turn, Offset(mid.x, tl.y)) }) {
-                    drawRoundRect(dy.tint, tl, s, corner)
-                    texture(tl, s, corner, 'y', dy.solid.copy(alpha = 0.16f))
+                    drawRoundRect(if (hue != null) dy.solid else dy.tint, tl, s, corner)
+                    texture(tl, s, corner, 'y', (if (hue != null) dy.onSolid else dy.solid).copy(alpha = 0.16f))
                     val b = (u * 0.055f).coerceAtLeast(1.6.dp.toPx())
                     if (soft < 1f) drawRoundRect(dy.solid.copy(alpha = 1f - soft), tl + Offset(b / 2, b / 2), Size(u - b, u - b), corner, style = Stroke(b))
-                    drawCircle(dy.solid, u * 0.075f, Offset(tl.x + u * 0.80f, tl.y + u * 0.20f), style = Stroke(u * 0.035f))
-                    if (ch != null) write(ch.uppercase(), mid, u * 0.5f, c.text)
+                    drawCircle(if (hue != null) dy.onSolid else dy.solid, u * 0.075f, Offset(tl.x + u * 0.80f, tl.y + u * 0.20f), style = Stroke(u * 0.035f))
+                    if (ch != null) write(ch.uppercase(), mid, u * 0.5f, if (hue != null) dy.onSolid else c.text)
                 }
-                '-' -> { drawRoundRect(c.surface3.copy(alpha = 1f - 0.4f * soft), tl, s, corner); if (ch != null) write(ch.uppercase(), mid, u * 0.5f, c.text2) }
+                '-' -> { drawRoundRect((if (hue != null) dy.solid else c.surface3).copy(alpha = 1f - 0.4f * soft), tl, s, corner); if (ch != null) write(ch.uppercase(), mid, u * 0.5f, if (hue != null) dy.onSolid else c.text2) }
                 else -> drawRoundRect(c.lineStrong.copy(alpha = 0.6f), tl, s, corner, style = Stroke(hair, pathEffect = dashes))
             }
         }
@@ -1024,7 +1038,7 @@ private fun Weaving(
             for (j in 0 until m) {
                 val by = w.places[j].second
                 val coming = stirring && lit != null && lit.find(j) == 'p' && ms < Shed.lands(j) + 420
-                if (grown >= 1f || strung(0.1f + j * 0.07f + sewn(j), 0.1f) > 0f) drawCircle(if (by != -1 && !coming) finder(by).solid else c.text, if (by != -1 && !coming) r * 0.11f else r * 0.055f, Offset(col(j) + r / 2, g.beam))
+                if (grown >= 1f || strung(0.1f + j * 0.07f + sewn(j), 0.1f) > 0f) drawCircle(if (by != -1 && !coming) dyeAt('g', by).solid else c.text, if (by != -1 && !coming) r * 0.11f else r * 0.055f, Offset(col(j) + r / 2, g.beam))
             }
 
             fun row(i: Int) {
@@ -1042,8 +1056,8 @@ private fun Weaving(
                     turning(g.tile(i, j, m, roll), r, round, before, j, if (shown && whole) leap(ms, j, r) else 0f, { typing(it, r, round, q.char(j), dq, false) }) { woven(it, r, round, q.mark(j), q.char(j), by, q.lamp && j == q.pos, if (shown && q.mark(j) == 'y') swing(ms, j) else 0f, soft) }
                 }
                 if (shown) {
-                    for (j in 0 until m) if (!q.lamp || j == q.pos) sign(q.mark(j), g.tile(i, j, m, roll), r, ms, j, finder(w.owner(i, j)).solid, c.text, q.lamp || q.find(j) != '-')
-                    for (j in 0 until m) if (q.mark(j) == 'g' && (q.lamp || q.find(j) == 'p')) upTheWarp(Offset(g.x(j, m) + r / 2, g.y(i, roll)), Offset(g.x(j, m) + r / 2, g.beam), ms, j, finder(w.owner(i, j)).solid, 1.6.dp.toPx())
+                    for (j in 0 until m) if (!q.lamp || j == q.pos) sign(q.mark(j), g.tile(i, j, m, roll), r, ms, j, dyeAt(q.mark(j), w.owner(i, j)).solid, c.text, q.lamp || q.find(j) != '-')
+                    for (j in 0 until m) if (q.mark(j) == 'g' && (q.lamp || q.find(j) == 'p')) upTheWarp(Offset(g.x(j, m) + r / 2, g.y(i, roll)), Offset(g.x(j, m) + r / 2, g.beam), ms, j, dyeAt('g', w.owner(i, j)).solid, 1.6.dp.toPx())
                     val k = (ms / Shed.lands(m - 1)).coerceIn(0f, 1f)
                     if (k < 1f) shuttle(Offset(g.x(0, m) - 0.4f * r + (g.right(m) - g.x(0, m) + 0.8f * r) * k, y), r * 0.5f, dq.solid, c.bg)
                     if (whole) wholeWord(box, ms, listOf(dq.solid) + warm, c.text, c.bg, false)
@@ -1128,7 +1142,7 @@ private fun Weaving(
                 val shut = !w.open && w.state != "coming" && (!stirring || ms > if (whole) When.arrives(w.size - 1) else Shed.ROW)
                 val sway = if (stirring && !held) sin(ms / 110f) * 2.4f * (1f - ms / When.ends(whole)) else 0f
                 withTransform({ rotate(sway, Offset(cell.center.x, cell.top)) }) {
-                    val dy = finder(w.by)
+                    val dy = dyeAt('g', w.by)
                     if (held) drawRoundRect(Color.Black.copy(alpha = if (c.dark) 0.4f else 0.14f), cell.topLeft + Offset(0f, 2.5f.dp.toPx()), cell.size, corner)
                     if (shut) {
                         // Done: the word, in the dye of whoever found it, folded and tied.
@@ -1166,10 +1180,10 @@ private fun Weaving(
                         val hidden = if (stirring && row != null) (0 until w.size).filter { row.find(it) == 'n' && ms < When.arrives(it) }.map { row.word[it] }.toMutableList() else mutableListOf()
                         w.near.take(w.size).forEachIndexed { n, (ch, by) ->
                             if (row != null && by == row.by && hidden.remove(ch)) return@forEachIndexed
-                            val o = i.waiting(n); val dn = finder(by)
+                            val o = i.waiting(n); val dn = dyeAt('y', by)
                             // Where a ring round the letter would leave no room for it, the letter stands alone, in the dye of its finder.
                             if (i.bead >= 6.dp.toPx()) { drawCircle(dn.tint, i.bead, o); drawCircle(dn.solid, i.bead * 0.9f, o, style = Stroke((i.bead * 0.2f).coerceAtLeast(1.4.dp.toPx()))); write(ch.uppercase(), o, i.bead * 1.25f, c.text) }
-                            else write(ch.uppercase(), o, i.bead * 2.1f, dn.solid)
+                            else { if (hue != null) drawCircle(dn.solid, i.bead * 1.3f, o); write(ch.uppercase(), o, i.bead * 2.1f, if (hue != null) dn.onSolid else dn.solid) }
                         }
                         // The rows that are used, along its hem, each in the dye of whoever wove it.
                         val each = i.across / tries; val y = cell.bottom - cell.height * 0.055f - 1.dp.toPx()
@@ -1206,8 +1220,8 @@ private fun Weaving(
                     for (j in 0 until x.size) {
                         val f = ((t - When.flies(j)) / When.FLY).coerceIn(0f, 1f)
                         val start = g.tile(i, j, x.size) + Offset(r / 2, r / 2)
-                        if (q.find(j) == 'p') flight(start, to.place(j) + Offset(to.small / 2, to.small / 2), f, dq.solid, r, to.small / r) { o, s -> woven(o - Offset(r * s / 2, r * s / 2), r * s, CornerRadius(round.x * s), 'g', q.char(j), q.by, false) }
-                        else if (q.find(j) == 'n') flight(start, to.waiting(n++.coerceIn(0, x.size - 1)), f, dq.solid, r, to.bead * 2 / r) { o, s -> drawCircle(dq.tint, r * s / 2, o); drawCircle(dq.solid, r * s * 0.46f, o, style = Stroke(r * s * 0.08f)); write(q.char(j)!!.uppercase(), o, r * s * 0.55f, c.text) }
+                        if (q.find(j) == 'p') flight(start, to.place(j) + Offset(to.small / 2, to.small / 2), f, dyeAt('g', q.by).solid, r, to.small / r) { o, s -> woven(o - Offset(r * s / 2, r * s / 2), r * s, CornerRadius(round.x * s), 'g', q.char(j), q.by, false) }
+                        else if (q.find(j) == 'n') flight(start, to.waiting(n++.coerceIn(0, x.size - 1)), f, dyeAt('y', q.by).solid, r, to.bead * 2 / r) { o, s -> val dn = dyeAt('y', q.by); drawCircle(dn.tint, r * s / 2, o); drawCircle(dn.solid, r * s * 0.46f, o, style = Stroke(r * s * 0.08f)); write(q.char(j)!!.uppercase(), o, r * s * 0.55f, c.text) }
                     }
                 }
                 if (q.points > 0) {
@@ -1332,13 +1346,13 @@ private fun count(n: Int, what: String) = if (n == 1) "1 $what" else "$n ${what}
 
 @Composable
 private fun WordOf(w: Cloth4, names: List<String>, par: Int, finder: (Int) -> Dye, modifier: Modifier) {
-    val c = Ui.c
+    val c = Ui.c; val hue = rememberHue(names.size == 1)
     val told = w.places.mapIndexed { i, (ch, by) -> "${ch?.uppercase()} " + if (by >= 0) "by ${within(nameAt(names, by))}" else if (by == LAMP) "by the lamp" else "not found" }.joinToString(", ")
     Column(modifier.semantics(mergeDescendants = true) { contentDescription = "${w.answer.uppercase()}: $told" }, Arrangement.spacedBy(4.dp)) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val side = minOf((maxWidth - 3.dp * (w.places.size - 1)) / w.places.size, 34.dp)
             Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                w.places.forEach { (ch, by) -> Tile(ch, by, side, finder) }
+                w.places.forEach { (ch, by) -> Tile(ch, by, side) { hue?.invoke('g') ?: finder(it) } }
             }
         }
         Whole(if (w.by >= 0 && names.size == 1) "Row\u00a0${w.rows.size}" + (if (w.rows.size > par) ", extra\u00a0time" else "") else if (w.by >= 0) "${nameAt(names, w.by)}, row\u00a0${w.rows.size}" else if (w.state == "closed") "Not found" else "Left open", Type.meta, color = c.text2, lines = 2)

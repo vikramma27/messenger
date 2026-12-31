@@ -14,6 +14,8 @@ Good morning can go out at sunrise and good night at sunset. The phone works the
 
 Thank-you patches are counted, for the two together: a cloth on the loom grows with each, from a ribbon to a sail. Who gave how many is not said, and one no is enough to switch it off for both.
 
+Hushword alone, with its four words, now shows green, yellow and grey, on the cloth, on the keys and at the end. The knot and the ring stay, for eyes that do not tell the colours apart. With others, colour still says who found a letter.
+
 Phones of Xiaomi, Samsung, Oppo, OnePlus, Vivo, Motorola, Nokia, Tecno and their sisters stop apps by rules of their own. Under Settings, Connection, the app now says for the phone it is on which switches to set, and opens their pages.
 
 "Guess what I am doing" is gone. Questions that were sent stay in the chat as words.

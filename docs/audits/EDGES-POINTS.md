@@ -79,3 +79,12 @@ The times were compared on 31 December 2026 with those of the US Naval Observato
 | A changed app says a number beyond reason, or below nothing | it is held within bounds | `NearsTest.theThankYousOfBothAreCountedTogether` |
 | None yet, one, and after the last piece of cloth | there are words for each | `NearAppTest.theClothHasWordsForEveryNumber` |
 | A narrow phone with large letters at night | everything can be read | `NearAppTest.theClothOnTheNarrowestPhone` |
+
+## Four words alone, in green, yellow and grey
+
+| Case | What holds | Proof |
+|---|---|---|
+| Alone | right place green, elsewhere in the word yellow, not in it grey, by day and by night | `FourWordsTest.aloneItIsGreenYellowAndGrey`, `FourWordsTest.theBoardOfOneAloneWearsThem` |
+| Eyes that do not tell green from yellow | the knot and the open ring stay, and one of the two is clearly darker | `FourWordsTest.aloneItIsGreenYellowAndGrey` |
+| Two or more | colour says who found it, as before | `FourWordsTest.theBoardOfOneAloneWearsThem` |
+| The smallest phone with the largest letters, lying down, a tablet | every letter fits | `FourWordsTest.aloneOnTheSmallestPhoneWithTheLargestText`, `FourWordsTest.aloneLyingDown`, `FourWordsTest.aloneOnATablet` |
