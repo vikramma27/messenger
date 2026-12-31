@@ -1,8 +1,12 @@
 package app.relay
 
+import android.Manifest
+import android.app.Activity
 import android.app.Notification
 import android.app.NotificationManager
+import android.content.Intent
 import android.graphics.Bitmap
+import android.net.Uri
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
@@ -13,6 +17,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
+import app.relay.calls.Call
 import app.relay.core.Engine
 import app.relay.core.FileKind
 import app.relay.core.FileRow
@@ -29,6 +34,8 @@ import app.relay.core.befriend
 import app.relay.core.join
 import app.relay.core.until
 import app.relay.ui.Page
+import app.relay.ui.Recorder
+import app.relay.ui.Ways
 import app.relay.work.Timers
 import app.relay.worlds.LOOKS
 import app.relay.worlds.firstDay
@@ -48,6 +55,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /** A countdown, touched as it is touched. */
@@ -65,7 +73,7 @@ class ThreadAppTest {
         rule.work { e.wanted.value = true; e.account.join(relay.door(), "local_user", "Local User"); e.save { it.copy(introDone = true) } }
         b = rule.work { relay.join("Host", "host") }; rule.work { befriend(app.phone, b) }; rule.see("Chats")
     }
-    @After fun tearDown() { runCatching { b.close() }; runCatching { relay.close() } }
+    @After fun tearDown() { app.graph.calls.now.value = null; runCatching { b.close() }; runCatching { relay.close() } }
 
     private fun go(p: Page) { rule.runOnUiThread { rule.activity.nav!!.home(); rule.activity.nav!!.go(p) }; rule.waitForIdle() }
     private fun home() { rule.runOnUiThread { rule.activity.nav!!.home() }; rule.waitForIdle() }
@@ -120,6 +128,71 @@ class ThreadAppTest {
     @Test fun itIsEndedAndThrownAway() {
         val id = rule.work { val id = e.threads.plan(b.id, "Soon", 0, listOf(e.now() + 600_000), true, false, false); e.threads.fill(b.id, id, 0, words("Never")); id }; go(Page.Thread(b.id, id)); rule.tap("Start it and send it"); rule.holds("sent") { book(id)?.draft == false }; rule.tap("More"); rule.tap("End it early"); rule.tap("End it"); rule.see("This countdown was ended early"); rule.holds("ended") { rule.work { b.e.threads.of(app.phone.id, id) }?.let { it.stopped > 0 && it.knots.isEmpty() } == true }
         val d = rule.work { e.threads.plan(b.id, "Draft", 0, listOf(e.now() + 600_000), true, false, false) }; go(Page.NewThread(b.id)); rule.tap("Draft"); rule.tap("More"); rule.tap("Throw it away"); rule.tap("Throw away"); rule.holds("gone") { book(d) == null }
+    }
+
+    // ---- a voice
+
+    private fun back() { rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; rule.waitForIdle() }
+    private fun turn() { rule.activityRule.scenario.recreate(); rule.waitForIdle() }
+    private fun recorded() = app.cacheDir.listFiles().orEmpty().filter { it.name.startsWith("voice") && it.name.endsWith(".ogg") }
+    private val tape = ByteArray(4_000) { (it % 97).toByte() }
+    /** A countdown that nobody has got yet, with its first knot under the finger. */
+    private fun sheet(first: Long = 6_000_000, start: Boolean = false): String {
+        shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO); recorded().forEach { it.delete() }; val id = rule.work { val id = e.threads.plan(b.id, "Soon", 0, listOf(e.now() + first, e.now() + first + 6_000_000), true, false, false); if (start) { e.threads.fill(b.id, id, 1, words("x")); e.threads.start(b.id, id) }; id }
+        go(Page.Thread(b.id, id)); rule.see("Empty. Touch to tie something in"); rule.onAllNodes(hasText("Empty. Touch to tie something in", substring = true)).onFirst().performClick(); rule.see("Tie it in"); return id
+    }
+    private fun record() { rule.tap("Voice"); rule.tap("Record your voice"); rule.see("Recording 0:"); assertTrue("it records", FakeMic.all.last().millis > 0) }
+    private fun assertMicIsBack() = rule.holds("the microphone is given back") { FakeMic.all.last().millis == 0L }
+
+    @Test fun aVoiceIsRecordedTiedInAndHeardThere() {
+        val id = sheet(20_000); record(); rule.shot("thread-12-records"); rule.tap("Recording"); rule.see("Your voice, 0:02"); assertMicIsBack(); rule.shot("thread-13-voice"); rule.tap("Tie it in"); rule.see("Your voice"); rule.holds("tied in") { book(id)?.knots?.size == 1 }; assertTrue("nothing readable is left lying", recorded().isEmpty())
+        rule.tap("Start it and send it"); val far = app.phone.id; rule.work { until("fetched ahead", 40) { b.e.threads.of(far, id)?.knots?.get(0)?.let { k -> b.e.tx { files(k.part) }.singleOrNull()?.state == FileState.READY } == true }; until("its day", 40) { b.e.threads.of(far, id)!!.state(0, b.e.now(), b.id) == KnotIs.READY }; b.e.threads.open(far, id, 0) }
+        val f = rule.work { val part = b.e.threads.of(far, id)!!.knots.getValue(0).part; b.e.tx { files(part) }.single() }; assertEquals(FileKind.VOICE, f.kind); assertEquals(2_500L, f.millis); assertTrue(f.wave.isNotEmpty()); assertTrue(tape.contentEquals(b.e.files.open(f.path!!, f.key).use { it.readBytes() }))
+    }
+    @Test fun aVoiceIsHeardOnceItsKnotIsOpen() {
+        val id = rule.work { val p = b.e; val id = p.threads.plan(app.phone.id, "Until we leave", 1, listOf(p.now() + 5_000), true, false, false); p.threads.fill(app.phone.id, id, 0, KnotInside(KnotInside.VOICE, "Listen"), file = p.media.prepare(FileKind.VOICE, "audio/ogg", millis = 3_000, wave = Recorder.wave(listOf(10, 60, 90, 40))) { it.write(tape) }); p.threads.start(app.phone.id, id); id }
+        rule.holds("it came") { book(id)?.knots?.size == 1 }; go(Page.Thread(b.id, id)); rule.holds("its day") { state(id, 0) == KnotIs.READY }; rule.tap("Open the knot"); rule.see("Listen"); pictureIsHere(id, 0); rule.tap("Play the voice"); rule.holds("it plays") { FakeSound.all.lastOrNull()?.playing == true }
+        val s = FakeSound.all.last().source; val got = ByteArray(tape.size); assertEquals(tape.size.toLong(), s.size); assertEquals(tape.size, s.readAt(0, got, 0, got.size)); assertTrue(tape.contentEquals(got)); rule.see("Pause the voice"); rule.shot("thread-14-plays"); rule.tap("Pause the voice"); rule.holds("it rests") { !FakeSound.all.last().playing }
+    }
+    @Test fun theMicrophoneIsGivenBack() {
+        sheet(); record(); rule.tap("Close sheet"); rule.gone("Tie it in"); assertMicIsBack(); rule.holds("nothing is kept of it") { recorded().isEmpty() }
+        rule.onAllNodes(hasText("Empty. Touch to tie something in", substring = true)).onFirst().performClick(); record(); rule.tap("Clue"); assertMicIsBack(); rule.tap("Voice"); rule.see("Your voice, 0:02")
+        rule.tap("Your voice, 0:02"); rule.see("Recording 0:"); rule.runOnUiThread { app.graph.calls.now.value = Call("c1", b.id, false, false, b.id, "Host", null, e.now(), false) }; assertMicIsBack(); rule.runOnUiThread { app.graph.calls.now.value = null }; rule.see("Your voice, 0:02"); /* the whole page is left */ back(); rule.holds("nothing is kept of it") { recorded().isEmpty() }
+    }
+    @Test fun aVoiceThatCannotBeTiedInIsNotLost() {
+        sheet(9_000, start = true); record(); rule.tap("Recording"); rule.see("Your voice, 0:02"); rule.work { kotlinx.coroutines.delay(9_500) }; rule.tap("Tie it in"); rule.see("The day of this knot has come"); rule.see("Your voice, 0:02"); assertEquals(1, recorded().size)
+    }
+
+    // ---- the phone is turned
+
+    @Test fun nothingWrittenIsLostWhenThePhoneIsTurned() {
+        go(Page.NewThread(b.id)); rule.tap("Trip"); rule.write("Its title", "Off to the hills"); rule.tap("One knot less"); rule.tap("One knot less"); rule.see("the last on the last day"); val n = rule.words().substringAfter("(One knot less) |").substringBefore("|").trim(); rule.tap("The hour of each day"); turn(); rule.see("When do the knots open?"); rule.tap("Close sheet"); rule.gone("When do the knots open?")
+        rule.see("Off to the hills"); assertEquals(rule.words(), n, rule.words().substringAfter("(One knot less) |").substringBefore("|").trim()); rule.tap("Go on to the knots"); rule.see("Touch a knot and tie something in"); assertEquals(1, rule.work { e.threads.booksFlow(b.id).first() }.single().look)
+        rule.onAllNodes(hasText("Empty. Touch to tie something in", substring = true)).onFirst().performClick(); rule.tap("Poll"); rule.write("Your question", "Window or"); rule.write("Choice 1", "Window"); rule.tap("One more choice"); rule.write("Choice 3", "Roof"); rule.tap("Several choices"); turn()
+        rule.see("Window or"); rule.see("Roof"); rule.see("Window"); rule.write("Choice 2", "Aisle"); rule.tap("Tie it in"); rule.see("A poll: Window or"); val x = rule.work { e.threads.booksFlow(b.id).first().single().let { k -> e.threads.rowsFlow(b.id, k.id).first().values.single().inside!! } }; assertEquals(listOf("Window", "Aisle", "Roof"), x.options); assertTrue(x.many)
+    }
+    @Test fun aChosenPictureStaysWhenThePhoneIsTurned() {
+        val id = sheet(); val f = java.io.File(app.cacheDir, "chosen.jpg"); Bitmap.createBitmap(300, 200, Bitmap.Config.ARGB_8888).also { it.eraseColor(0xFF2F6B58.toInt()) }.let { p -> f.outputStream().use { p.compress(Bitmap.CompressFormat.JPEG, 90, it) } }
+        rule.tap("Picture"); rule.tap("Choose a picture"); if (!Ways.refused(rule.activity, Ways.PHOTOS)) rule.tap("Use Android's window"); var i: Intent? = null; rule.holds("a picker opens") { i = shadowOf(rule.activity).nextStartedActivityForResult?.intent; i != null }
+        rule.runOnUiThread { shadowOf(rule.activity).receiveResult(i!!, Activity.RESULT_OK, Intent().setData(Uri.fromFile(f))) }; rule.see("The picture you chose"); rule.write("A few words", "Green"); turn(); rule.see("The picture you chose"); rule.see("Green"); rule.tap("Tie it in"); rule.holds("tied in") { book(id)?.knots?.get(0)?.file == true }
+    }
+    @Test fun aRecordedVoiceStaysWhenThePhoneIsTurned() {
+        val id = sheet(); record(); turn(); assertMicIsBack(); rule.see("Your voice, 0:02"); turn(); rule.see("Your voice, 0:02"); rule.tap("Tie it in"); rule.holds("tied in") { book(id)?.knots?.get(0)?.file == true }; rule.gone("Tie it in"); assertTrue(recorded().isEmpty())
+    }
+    @Test fun aKnotHalfDrawnStaysShutWhenThePhoneIsTurned() {
+        val id = theirs(5, 900, KnotInside(KnotInside.QUESTION, "Who comes?") to false, words("Later") to false); go(Page.Thread(b.id, id)); rule.holds("its day") { state(id, 0) == KnotIs.READY }; val r = rule.see("Open the knot").fetchSemanticsNode().boundsInRoot; val k = app.resources.displayMetrics.density
+        rule.onRoot().performTouchInput { down(Offset(r.center.x, r.top - 85 * k)); repeat(6) { moveBy(Offset(0f, 12 * k), 30) } }; turn(); rule.see("Open the knot"); assertEquals(KnotIs.READY, state(id, 0)); rule.tap("Open the knot"); rule.see("Who comes?"); assertEquals(KnotIs.OPEN, state(id, 0)); rule.write("Your answer", "All of"); turn(); rule.see("Who comes?"); rule.see("All of")
+    }
+
+    // ---- somebody is no longer there
+
+    @Test fun whoIsGoneIsNotWaitedFor() {
+        val room = rule.work { b.e.chats.createGroup("Circle", listOf(app.phone.id)).also { r -> until("the group") { e.dao.chat(r) != null } } }; val id = rule.work { val p = b.e; val id = p.threads.plan(room, "Until we leave", 1, listOf(p.now() + 6_000, p.now() + 900_000), true, false, false); p.threads.fill(room, id, 0, words("Never")); p.threads.fill(room, id, 1, words("Never")); p.threads.start(room, id); until("it came") { e.threads.of(room, id)?.knots?.size == 2 && e.dao.message(id) != null }; id }
+        go(Page.Talk(room)); rule.see("The next knot opens in"); rule.work { b.e.chats.leave(room) }; rule.see("Its knots stay shut"); rule.holds("no strip") { "The next knot opens in" !in rule.words() }; assertFalse("no light", today(rule.work { e.threads.of(room, id)!! }, e.now(), app.phone.id)); rule.shot("thread-15-gone-chat")
+        go(Page.Thread(room, id)); rule.see("Host is no longer in this group, so this knot stays shut"); rule.work { kotlinx.coroutines.delay(6_500) }; assertFalse(rule.words(), listOf("It waits for the phone", "opens when it is back", "Look back").any { it in rule.words() }); assertTrue("A knot can be opened" !in titles()); rule.shot("thread-16-gone")
+    }
+    @Test fun aBlockedContactIsNotWaitedFor() {
+        val id = theirs(600, 600, words("Never") to false); go(Page.Thread(b.id, id)); rule.see("The next knot opens in"); rule.work { e.chats.block(b.id, true) }; rule.see("You have blocked Host, so this knot stays shut"); rule.holds("no time") { "The next knot opens in" !in rule.words() }; assertFalse(today(book(id)!!, e.now(), app.phone.id)); rule.shot("thread-17-blocked")
     }
 
     private fun looks(name: String) {

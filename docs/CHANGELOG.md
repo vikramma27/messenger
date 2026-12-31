@@ -10,7 +10,7 @@ Calls over the locked screen: Android switches them off for everything that is i
 
 Waking somebody up: when nobody answers, your phone rings for a minute and offers to call; that call rings on their phone also when it is silent, if they agreed to it. A recorded voice goes on after "I am coming", to its end, and can wake alone, without bells. "5, 10, 15 minutes" and a time of your own stand on the ringing page already. The assistant writes the words for the morning, in English, Tamil or Tanglish.
 
-Countdowns: a cord with a knot for each day, for two, for a group or for yourself. In a knot lie words, a picture, a voice, a question, a clue or a poll, and on its day it is drawn open by finger. You choose whether each key leaves your phone only on its day, or everything opens on time without it. At the end there is a page to look back, and a picture of it.
+Countdowns: a cord with a knot for each day, for two, for a group or for yourself. In a knot lie words, a picture, a voice, a question, a clue or a poll, and on its day it is drawn open by finger. You choose whether each key leaves your phone only on its day, or everything opens on time without it. At the end there is a page to look back, and a picture of it. When somebody leaves, is removed or blocked, their knots say plainly that they stay shut, and those of the others go on.
 
 A small garden, under Play, then Worlds: plants, grazers and hunters live there by themselves, with day and night, seasons, rain and wind. What they are born with changes a little from parent to child. You can reach in with your finger, follow and name an animal, read the diary, and send a garden to a chat: whoever grows it begins with the same. Nothing runs while it is closed.
 

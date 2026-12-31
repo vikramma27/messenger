@@ -2,6 +2,7 @@ package app.relay.worlds
 
 import android.Manifest
 import android.net.Uri
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -27,6 +28,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -41,6 +43,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.relay.R
 import app.relay.core.ChatKind
@@ -85,6 +89,7 @@ import app.relay.ui.rememberGallery
 import app.relay.ui.rememberNow
 import app.relay.ui.safeBottom
 import app.relay.ui.shown
+import java.io.File
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -146,7 +151,7 @@ internal fun ThreadForm(chat: String, old: ThreadBook?, onBack: () -> Unit, onDo
 @Composable
 internal fun KnotSheet(b: ThreadBook, n: Int, was: KnotInside?, onClose: () -> Unit) {
     val a = LocalActs.current; val c = LocalContext.current; val look = b.looks(); val old = b.knots[n]; var kind by rememberSaveable { mutableIntStateOf(was?.kind ?: KnotInside.WORDS) }; var text by rememberSaveable { mutableStateOf(was?.text.orEmpty()) }; var many by rememberSaveable { mutableStateOf(was?.many ?: false) }; var lock by rememberSaveable { mutableStateOf(old?.lock ?: false) }
-    var options by rememberSaveable { mutableStateOf(was?.options?.takeIf { it.isNotEmpty() } ?: listOf("", "")) }; var photo by rememberSaveable { mutableStateOf<String?>(null) }; var busy by remember { mutableStateOf(false) }; val voice = remember { VoiceTake(c) }; DisposableEffect(Unit) { onDispose { voice.drop() } }
+    var options by rememberSaveable { mutableStateOf(was?.options?.takeIf { it.isNotEmpty() } ?: listOf("", "")) }; var photo by rememberSaveable { mutableStateOf<String?>(null) }; var busy by remember { mutableStateOf(false) }; val voice = rememberVoice()
     val gallery = rememberGallery { photo = it.firstOrNull()?.toString() }; val had by remember(old?.part) { old?.let { a.dao.filesFlow(it.part) } ?: flowOf(emptyList()) }.collectAsStateWithLifecycle(emptyList()); val file = had.firstOrNull()?.takeIf { was?.kind == kind }; val asks = kind == KnotInside.QUESTION || kind == KnotInside.POLL
     val ready = !busy && !voice.on && when (kind) { KnotInside.PICTURE -> photo != null || file != null; KnotInside.VOICE -> voice.done != null || file != null; KnotInside.POLL -> text.isNotBlank() && options.map { it.trim() }.filter { it.isNotEmpty() }.distinct().size > 1; else -> text.isNotBlank() }
     Sheet({ if (!busy) onClose() }) { Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp)) {
@@ -171,7 +176,7 @@ internal fun KnotSheet(b: ThreadBook, n: Int, was: KnotInside?, onClose: () -> U
                 if (busy) return@Button; busy = true
                 a.run {
                     try {
-                        val f = when (kind) { KnotInside.PICTURE -> photo?.let { Attach.image(engine, Attach.bitmap(c, Uri.parse(it), 2048), hd = false, c = c) }; KnotInside.VOICE -> voice.take()?.let { (f, ms, wave) -> withContext(Dispatchers.IO) { Attach.voice(engine, f, ms, wave) } }; else -> null }
+                        val f = when (kind) { KnotInside.PICTURE -> photo?.let { Attach.image(engine, Attach.bitmap(c, Uri.parse(it), 2048), hd = false, c = c) }; KnotInside.VOICE -> voice.done?.let { (f, ms, wave) -> withContext(Dispatchers.IO) { Attach.voice(engine, f.copyTo(File.createTempFile("voice", ".ogg", c.cacheDir), true), ms, wave) } } /* the recording itself stays until it is tied in */; else -> null }
                         try { engine.threads.fill(b.chat, b.id, n, KnotInside(kind, text.trim(), options = if (kind == KnotInside.POLL) options else emptyList(), many = many && kind == KnotInside.POLL), lock && n < b.times.lastIndex, f) } catch (x: Throwable) { engine.files.drop(f?.path); throw x }
                         onClose()
                     } finally { busy = false }
@@ -180,6 +185,20 @@ internal fun KnotSheet(b: ThreadBook, n: Int, was: KnotInside?, onClose: () -> U
             if (old != null) Button("Take it out", Modifier.fillMaxWidth(), Btn.TEXT, enabled = !busy) { a.run({ onClose() }) { engine.threads.empty(b.chat, b.id, n) } }
         }
     }
+}
+
+/**
+ * A recording that lasts as long as its sheet does, also when the phone is turned or the page is made anew: a running one ends then, and what was said is
+ * there. It ends as well when the app is left or a call comes. With the sheet it goes, and the microphone is free.
+ */
+@Composable
+private fun rememberVoice(): VoiceTake {
+    val a = LocalActs.current; val c = LocalContext.current; val page = LocalActivity.current
+    val v = rememberSaveable(saver = listSaver<VoiceTake, String>({ it.kept() }) { x -> VoiceTake(c).also { it.back(x) } }) { VoiceTake(c) }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { v.stop() }
+    val busy by a.graph.calls.busy.collectAsStateWithLifecycle(); LaunchedEffect(busy) { if (busy) v.stop() }
+    DisposableEffect(v) { onDispose { if (page == null || page.isFinishing || !page.isChangingConfigurations && !page.isDestroyed) v.drop() } }
+    return v
 }
 
 @Composable

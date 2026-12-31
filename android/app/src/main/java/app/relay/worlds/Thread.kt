@@ -44,7 +44,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.relay.R
-import app.relay.core.Bond
+import app.relay.core.Away
 import app.relay.core.ChatItem
 import app.relay.core.ChatKind
 import app.relay.core.Knot
@@ -103,10 +103,16 @@ internal fun leftWords(ms: Long): String {
     return when { ms < 60_000 -> "less than a minute"; d > 0 -> "$d ${if (d == 1L) "day" else "days"}" + (if (h > 0) " $h h" else ""); h > 0 -> "$h h" + (if (m % 60 > 0) " ${m % 60} min" else ""); else -> "$m min" }
 }
 
+/** Days are still to come, and nothing comes with them: whoever filled those knots is gone. */
+internal fun ThreadBook.shuts(now: Long) = !draft && stopped == 0L && now < times.last() && next(now) == null
+
+/** There is something to look back at: opened, or tied in by [me] and its day has come. */
+internal fun ThreadBook.kept(now: Long, me: String) = knots.any { (n, k) -> k.opened > 0 || k.by == me && chat != me && times[n] <= now }
+
 /** Where a countdown stands, in one line. */
 internal fun threadState(b: ThreadBook, now: Long, me: String): String {
     val ready = b.ready(now, me).size
-    return when { b.draft -> "Not sent yet"; ready > 1 -> "$ready knots can be opened"; ready == 1 -> "A knot can be opened"; b.stopped > 0 -> "Ended early"; b.over(now) -> "All days have come"; else -> b.next(now)?.let { "The next knot opens in ${leftWords(b.times[it] - now)}" } ?: "All days have come" }
+    return when { b.draft -> "Not sent yet"; ready > 1 -> "$ready knots can be opened"; ready == 1 -> "A knot can be opened"; b.stopped > 0 -> "Ended early"; b.shuts(now) -> if (b.kept(now, me)) "Its other knots stay shut" else "Its knots stay shut"; b.over(now) -> "All days have come"; else -> b.next(now)?.let { "The next knot opens in ${leftWords(b.times[it] - now)}" } ?: "All days have come" }
 }
 
 /** The common time, new only when a knot of [b] comes to its hour: the page stands still in between. */
@@ -170,11 +176,11 @@ fun ThreadPage(chat: String, id: String) {
         LazyColumn(Modifier.weight(1f).fillMaxWidth().oneColumn(), list, PaddingValues(top = HEM_ROOM, bottom = 24.dp)) {
             item("head") { Head(x, me, self, names[x.maker].orEmpty(), now) }
             itemsIndexed(x.times, { n, _ -> n }) { n, t ->
-                val k = x.knots[n]; val s = x.state(n, now, me); val can = (x.draft || x.stopped == 0L && t > now) && (mine || x.fill) && (k == null || k.by == me)
-                KnotLine(x, n, s, k, rows[n]?.inside, said[n].orEmpty(), now, me, self, names, n in leaving, n == fresh, { fresh = -1 }, item, if (can) ({ fill = n }) else if (k != null && mine && t > now && x.stopped == 0L) ({ asks = "empty/$n" }) else null) { e.threads.open(chat, id, n); fresh = n }
+                val k = x.knots[n]; val s = x.state(n, now, me); val can = (x.draft || x.stopped == 0L && t > now && !x.cut) && (mine || x.fill) && (k == null || k.by == me)
+                KnotLine(x, n, s, k, rows[n]?.inside, said[n].orEmpty(), now, me, self, names, n in leaving, n == fresh, { fresh = -1 }, if (can) ({ fill = n }) else if (k != null && mine && t > now && x.stopped == 0L) ({ asks = "empty/$n" }) else null) { e.threads.open(chat, id, n); fresh = n }
             }
             if (x.draft && tight) item("bare") { Bare(x, Modifier.padding(horizontal = 16.dp)) }
-            if (!x.draft && x.over(now)) item("end") { Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp)) { Say(if (x.stopped > 0) "This countdown was ended early. What was opened stays." else "All days have come.", Type.body, color = Ui.c.text2); if (x.knots.isNotEmpty()) Button("Look back at all of it", Modifier.fillMaxWidth(), Btn.TONAL, icon = R.drawable.ic_history) { keeps = true } } }
+            if (!x.draft && x.over(now)) item("end") { Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp)) { Say(if (x.stopped > 0) "This countdown was ended early. What was opened stays." else if (x.shuts(now)) "Nothing more comes here." + (if (x.kept(now, me)) " What was opened stays." else "") else "All days have come.", Type.body, color = Ui.c.text2); if (x.kept(now, me)) Button("Look back at all of it", Modifier.fillMaxWidth(), Btn.TONAL, icon = R.drawable.ic_history) { keeps = true } } }
         }
         if (x.draft) Column(Modifier.oneColumn().padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 12.dp).safeBottom(), Arrangement.spacedBy(6.dp)) {
             if (!tight) Bare(x)
@@ -204,7 +210,7 @@ private fun Head(b: ThreadBook, me: String, self: Boolean, maker: String, hour: 
     Say(when {
         b.draft -> "Touch a knot and tie something in. Nobody sees it before you start."
         self -> "Only on your own phones."
-        b.stopped > 0 -> ""
+        b.stopped > 0 || b.shuts(hour) -> ""
         !b.sealed -> "Every knot opens on time, also when the phone of whoever filled it is off. A skilled person could look early."
         b.maker == me -> "Each key leaves your phone on its day. If your phone is off then, the knot opens when it is back."
         else -> "Each key comes from the phone of whoever filled the knot, on its day. If that phone is off, the knot opens when it is back."
@@ -213,15 +219,16 @@ private fun Head(b: ThreadBook, me: String, self: Boolean, maker: String, hour: 
 
 /** One knot: its day, what is known of it, and what was in it once it is open. */
 @Composable
-private fun KnotLine(b: ThreadBook, n: Int, s: KnotIs, k: Knot?, inside: KnotInside?, said: List<Said>, now: Long, me: String, self: Boolean, names: Map<String, String>, leaving: Boolean, fresh: Boolean, onSeen: () -> Unit, item: ChatItem?, onFill: (() -> Unit)?, onOpen: suspend () -> Unit) {
+private fun KnotLine(b: ThreadBook, n: Int, s: KnotIs, k: Knot?, inside: KnotInside?, said: List<Said>, now: Long, me: String, self: Boolean, names: Map<String, String>, leaving: Boolean, fresh: Boolean, onSeen: () -> Unit, onFill: (() -> Unit)?, onOpen: suspend () -> Unit) {
     val a = LocalActs.current; val c = LocalContext.current; val own = k?.by == me && !self; val passed = !b.draft && b.times[n] <= now; val shows = k != null && (s == KnotIs.OPEN || own && passed); val pull = s == KnotIs.READY && !own
     val from = k?.let { names[it.by] }.orEmpty(); val still = Ui.still; val roll = remember(fresh) { Animatable(if (fresh && !still) 0f else 1f) }
     LaunchedEffect(fresh) { if (fresh) { roll.animateTo(1f, tween(if (still) 0 else 900, easing = Film.glide)); onSeen() } }
-    val gone = k != null && s == KnotIs.WAITS && !own && item?.chat?.let { x -> if (x.kind == ChatKind.DIRECT) item.contact?.bond != Bond.FRIEND else x.left } == true
+    val who = from.replaceFirstChar(Char::uppercase)
     val note = when {
-        k == null -> if (onFill != null) "Empty. Touch to tie something in" else if (passed) "Nothing was in it" else "Nothing is in it yet"
+        k == null -> if (onFill != null) "Empty. Touch to tie something in" else if (passed) "Nothing was in it" else if (b.dead(n)) "Nothing is in it, and nothing comes" else "Nothing is in it yet"
         shows || pull -> if (self) "" else if (own) "From you" else "From $from"
-        gone -> "You are no longer connected with $from here, so it stays shut"
+        s == KnotIs.NEVER && k.by == me -> kindOf(inside) + ". It reaches nobody here any more"
+        s == KnotIs.NEVER -> when (b.away[k.by]) { Away.LEFT -> "You are no longer in this group"; Away.BLOCKED -> "You have blocked $from"; Away.DELETED -> "$who has deleted the account"; Away.PARTED -> "You are no longer connected with $from"; else -> "$who is no longer in this group" } + ", so this knot stays shut"
         s == KnotIs.WAITS -> "Its day has come. It waits for the phone of $from, and opens when that phone is online"
         s == KnotIs.LOCKED -> "Answer the question before it first"
         k.by == me -> kindOf(inside) + (inside?.text?.takeIf { it.isNotEmpty() }?.let { ": $it" } ?: "") + (if (leaving) ". Still on its way" else "")

@@ -636,6 +636,7 @@ class Engine(
 
     /** The service answered that this account no longer exists: the chat says so, and nothing more is written there. */
     private fun Tx.accountGone(who: String) {
+        with(threads) { lost(who) }
         val c = contact(who) ?: return
         if (c.bond != Bond.FRIEND && c.bond != Bond.ASKING) return
         put(c.copy(bond = Bond.STRANGER))

@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 
 // ---- what travels. An older app leaves all of these out and shows the words of the message, see [threadPlain].
 
@@ -67,19 +68,27 @@ data class Knotted(val chat: String, val id: String, val what: Int, val n: Int =
 @Serializable data class Said(val who: String, val text: String = "", val picks: List<Int> = emptyList(), val at: Long = 0, val opened: Long = 0)
 @Serializable internal data class EarlyPart(val from: String, val id: String, val part: ThreadPart)
 
-enum class KnotIs { /** Nobody tied anything in. */ EMPTY, SHUT, /** Its day has come, the key has not. */ WAITS, /** The question before it waits for an answer. */ LOCKED, READY, OPEN }
+enum class KnotIs { /** Nobody tied anything in. */ EMPTY, SHUT, /** Its day has come, the key has not. */ WAITS, /** Its key can come no more: who filled it is gone. */ NEVER, /** The question before it waits for an answer. */ LOCKED, READY, OPEN }
 
-/** A countdown on this phone. [told]: who has got what this person sent of it. [rung]: up to this knot it was told that one can be opened. */
+/** Why nothing can come from somebody any more: they are not in the group, this person has left it, the two are not connected, or blocked, or the account is deleted. */
+enum class Away { OUT, LEFT, PARTED, BLOCKED, DELETED }
+
+/** A countdown on this phone. [away]: from whom nothing comes any more, as it is when the book is read, and never kept: people come back. [cut]: nothing goes from here to anybody. [told]: who has got what this person sent of it. [rung]: up to this knot it was told that one can be opened. */
 @Serializable
 data class ThreadBook(val id: String, val chat: String, val maker: String, val title: String, val look: Int, val times: List<Long>, val sealed: Boolean, val fill: Boolean = false, val open: Boolean = false, val made: Long, val at: Long,
-    val stopped: Long = 0, val draft: Boolean = false, val knots: Map<Int, Knot> = emptyMap(), val told: List<String> = emptyList(), val rung: Int = -1, val asked: Long = 0) {
+    val stopped: Long = 0, val draft: Boolean = false, val knots: Map<Int, Knot> = emptyMap(), val told: List<String> = emptyList(), val rung: Int = -1, val asked: Long = 0,
+    @Transient val away: Map<String, Away> = emptyMap(), @Transient val cut: Boolean = false) {
+    /** Nothing comes of knot [n] any more: its key cannot come, or cannot go, or nobody is there to fill it. */
+    fun dead(n: Int): Boolean { val k = knots[n] ?: return cut || maker in away && !fill; return k.opened == 0L && if (k.by in away) k.key.isEmpty() else cut && sealed && k.sent == 0L }
     /** [me]: this person. What one tied in oneself needs no answer from oneself, except in the notes to oneself. */
     fun state(n: Int, now: Long, me: String): KnotIs {
         val k = knots[n] ?: return KnotIs.EMPTY
-        val before = (n - 1 downTo 0).firstNotNullOfOrNull { knots[it] }
+        val before = (n - 1 downTo 0).firstOrNull { it in knots }?.takeIf { !dead(it) }?.let { knots[it] } // a question that never comes holds nothing back
         return when {
             k.opened > 0 -> KnotIs.OPEN
-            draft || now < times[n] || stopped in 1..times[n] -> KnotIs.SHUT
+            draft || stopped in 1..times[n] -> KnotIs.SHUT
+            dead(n) -> KnotIs.NEVER
+            now < times[n] -> KnotIs.SHUT
             k.key.isEmpty() -> KnotIs.WAITS
             before != null && before.lock && !before.said && (before.by != me || chat == me) -> KnotIs.LOCKED
             else -> KnotIs.READY
@@ -88,11 +97,11 @@ data class ThreadBook(val id: String, val chat: String, val maker: String, val t
     /** The knots that this person can pull open now. Their own surprises are none to them. */
     fun ready(now: Long, me: String): List<Int> = if (draft) emptyList() else knots.keys.filter { (knots.getValue(it).by != me || chat == me) && state(it, now, me) == KnotIs.READY }.sorted()
     /** The next knot whose day is still to come: one with something in it, if there is any. */
-    fun next(now: Long): Int? = if (draft || stopped > 0) null else times.indices.filter { times[it] > now }.let { all -> all.firstOrNull { it in knots } ?: all.firstOrNull() }
+    fun next(now: Long): Int? = if (draft || stopped > 0) null else times.indices.filter { times[it] > now && !dead(it) }.let { all -> all.firstOrNull { it in knots } ?: all.firstOrNull() }
     /** Something of it is still to come, or to open. */
-    fun runs(now: Long, me: String) = !draft && (stopped == 0L && now < times.last() + Engine.DAY || now < times.last() + 14 * Engine.DAY && ready(now, me).isNotEmpty())
+    fun runs(now: Long, me: String) = !draft && (stopped == 0L && now < times.last() + Engine.DAY && (now >= times.last() || next(now) != null) || now < times.last() + 14 * Engine.DAY && ready(now, me).isNotEmpty())
     /** Nothing more comes. */
-    fun over(now: Long) = !draft && (stopped > 0 || now >= times.last())
+    fun over(now: Long) = !draft && (stopped > 0 || now >= times.last() || next(now) == null)
 }
 
 /** The countdown that [Message] shows, if it does. */
@@ -112,24 +121,35 @@ class Threads internal constructor(private val e: Engine) {
     private inline fun <reified T> T.bytes() = json.encodeToString(kotlinx.serialization.serializer<T>(), this).encodeToByteArray()
     private fun spot(chat: String, id: String, n: Int) = "$chat/$id/${n.toString().padStart(2, '0')}"
 
-    private fun Tx.book(chat: String, id: String) = kv("$KEY$chat/$id").read<ThreadBook>()
+    private fun Tx.book(chat: String, id: String) = kv("$KEY$chat/$id").read<ThreadBook>()?.let { seen(it) }
+    /** With who is there still. A key that has not come from the others can come no more. */
+    private fun Tx.seen(b: ThreadBook): ThreadBook {
+        val c = chat(b.chat); if (b.draft || c == null || c.kind == ChatKind.SELF) return b; val me = e.me.value?.id
+        fun why(who: String) = when { c.kind == ChatKind.GROUP && c.left -> Away.LEFT; kv(LOST + who) != null -> Away.DELETED; contact(who)?.bond == Bond.BLOCKED -> Away.BLOCKED
+            c.kind == ChatKind.GROUP -> if (member(b.chat, who) == null) Away.OUT else null; else -> if (contact(b.chat)?.bond != Bond.FRIEND) Away.PARTED else null }
+        return b.copy(away = (b.knots.values.map { it.by } + b.maker).distinct().filter { it != me }.mapNotNull { w -> why(w)?.let { w to it } }.toMap(), cut = reach(b.chat) == null)
+    }
+    /** The books, and once more whenever somebody goes or comes back. */
+    private fun <T> Flow<T>.people() = kotlinx.coroutines.flow.combine(this, e.dao.circlesFlow()) { x, _ -> x }
+    /** The service has this account no longer. */
+    internal fun Tx.lost(who: String) { if (kv(LOST + who) == null) { put(Kv(LOST + who, ByteArray(0))); planned() } }
     private fun Tx.keep(b: ThreadBook) = put(Kv("$KEY${b.chat}/${b.id}", b.bytes()))
     private fun Tx.row(b: ThreadBook, n: Int) = kv(KNOT + spot(b.chat, b.id, n)).read<KnotRow>()
     private fun Tx.keep(b: ThreadBook, n: Int, r: KnotRow) = put(Kv(KNOT + spot(b.chat, b.id, n), r.bytes()))
     private fun Tx.said(b: ThreadBook, n: Int, who: String) = kv(SAID + spot(b.chat, b.id, n) + "/" + who).read<Said>()
     private fun Tx.keep(b: ThreadBook, n: Int, s: Said) = put(Kv(SAID + spot(b.chat, b.id, n) + "/" + s.who, s.bytes()))
-    private fun Tx.books() = kvStarting(KEY).mapNotNull { it.v.read<ThreadBook>() }
+    private fun Tx.books() = kvStarting(KEY).mapNotNull { it.v.read<ThreadBook>()?.let { b -> seen(b) } }
     private fun Tx.planned() = after { e.upkeep(); e.emit(Event.Planned) }
     private fun Tx.due(chat: String, id: String) = after { e.emit(Knotted(chat, id, Knotted.DUE)) }
     /** The chat, while something can still go from here to its people. */
     private fun Tx.reach(chat: String): Chat? = chat(chat)?.takeIf { !it.left && (it.kind != ChatKind.DIRECT || contact(chat)?.bond == Bond.FRIEND) }
     private fun Chat.group() = id.takeIf { kind == ChatKind.GROUP }
 
-    fun bookFlow(chat: String, id: String): Flow<ThreadBook?> = e.dao.kvFlow("$KEY$chat/$id").map { it.read<ThreadBook>() }.distinctUntilChanged()
+    fun bookFlow(chat: String, id: String): Flow<ThreadBook?> = e.dao.kvFlow("$KEY$chat/$id").people().map { it.read<ThreadBook>()?.let { b -> e.tx { seen(b) } } }.distinctUntilChanged()
     fun rowsFlow(chat: String, id: String): Flow<Map<Int, KnotRow>> = e.dao.kvStartingFlow("$KNOT$chat/$id/").map { l -> l.mapNotNull { x -> x.k.substringAfterLast('/').toIntOrNull()?.let { n -> x.v.read<KnotRow>()?.let { n to it } } }.toMap() }.distinctUntilChanged()
     fun saidFlow(chat: String, id: String): Flow<Map<Int, List<Said>>> = e.dao.kvStartingFlow("$SAID$chat/$id/").map { l -> l.mapNotNull { x -> x.k.substringBeforeLast('/').substringAfterLast('/').toIntOrNull()?.let { n -> x.v.read<Said>()?.let { n to it } } }.groupBy({ it.first }, { it.second }) }.distinctUntilChanged()
     /** The countdowns of a chat, or all, the newest first. */
-    fun booksFlow(chat: String? = null): Flow<List<ThreadBook>> = e.dao.kvStartingFlow(if (chat == null) KEY else "$KEY$chat/").map { l -> l.mapNotNull { it.v.read<ThreadBook>() }.sortedByDescending { it.made } }.distinctUntilChanged()
+    fun booksFlow(chat: String? = null): Flow<List<ThreadBook>> = e.dao.kvStartingFlow(if (chat == null) KEY else "$KEY$chat/").people().map { l -> l.mapNotNull { it.v.read<ThreadBook>() }.let { all -> if (all.isEmpty()) all else e.tx { all.map { seen(it) } } }.sortedByDescending { it.made } }.distinctUntilChanged()
     suspend fun of(chat: String, id: String): ThreadBook? = e.tx { book(chat, id) }
     /** Parts whose photo or voice has not left this phone yet. */
     fun leavingFlow(chat: String, id: String): Flow<Set<Int>> = kotlinx.coroutines.flow.combine(e.dao.outboxFlow(), bookFlow(chat, id)) { _, b -> b }.map { b -> e.tx { b?.knots.orEmpty().filter { it.value.by == e.need().id && !b!!.draft && unsent(it.value.part) > 0 }.keys } }.distinctUntilChanged()
@@ -230,6 +250,8 @@ class Threads internal constructor(private val e: Engine) {
         var went = false; val me = e.me.value?.id ?: return false
         for (b in books()) {
             if (b.draft || b.stopped > 0) continue
+            // A key that does not come although its day has: asked for once a day. The phone may only be off; if the account is deleted, the service says so.
+            if (now - b.asked > Engine.DAY && b.knots.any { (n, k) -> k.by != me && k.key.isEmpty() && b.times[n] < now - 60_000 && !b.dead(n) }) after { e.scope.launch { e.attempt { heal(b.chat, b.id) } } }
             val own = b.knots.filterValues { it.by == me }; if (own.isEmpty() && b.maker != me) continue
             val c = reach(b.chat) ?: continue; var x = b
             if (own.values.any { now - it.sent in 0..120_000 }) went = true
@@ -254,7 +276,7 @@ class Threads internal constructor(private val e: Engine) {
     }
 
     /** When something is to be done next, on the common clock. */
-    internal fun Tx.nextAt(now: Long): Long? = books().filter { !it.draft && it.stopped == 0L }.flatMap { b -> b.knots.keys.map { b.times[it] } }.filter { it > now }.minOrNull()
+    internal fun Tx.nextAt(now: Long): Long? = books().filter { !it.draft && it.stopped == 0L }.flatMap { b -> b.knots.keys.filter { !b.dead(it) }.map { b.times[it] } }.filter { it > now }.minOrNull()
     /** The same on the clock of this phone, for its alarm. */
     suspend fun next(): Long? = e.tx { nextAt(e.now())?.minus(e.now() - System.currentTimeMillis()) }
     /** The timer rang: the keys go. True when the line has to be opened, for them or because a key should come from somebody else about now. */
@@ -407,7 +429,7 @@ class Threads internal constructor(private val e: Engine) {
         if (now - b.asked < AGAIN) return@tx
         val parts = b.knots.filterValues { k -> k.file && files(k.part).firstOrNull().let { it == null || it.state == FileState.GONE || it.state == FileState.ASKED || it.state == FileState.REMOTE && it.blob.isEmpty() || it.path == null && it.state == FileState.READY } }
         val keys = b.knots.filter { (n, k) -> k.key.isEmpty() && b.times[n] < now - 60_000 }
-        val who = (parts.values + keys.values).map { it.by }.distinct().filter { it == me || c.kind != ChatKind.GROUP || member(chat, it) != null }; if (who.isEmpty()) return@tx
+        val who = (parts.values + keys.values).map { it.by }.distinct().filter { it !in b.away }; if (who.isEmpty()) return@tx
         keep(b.copy(asked = now)); who.forEach { w -> ask(w, ThreadAsk(id, parts = parts.filterValues { it.by == w }.keys.toList(), chat = if (w == me) chat else "")) }
     }
     private val answered = HashMap<String, Long>()
@@ -450,10 +472,10 @@ class Threads internal constructor(private val e: Engine) {
     internal fun Tx.leave(chat: String) { kvStarting("$KEY$chat/").mapNotNull { it.v.read<ThreadBook>() }.forEach { over(it); wipe(it) }; for (k in listOf(KEY, KNOT, SAID, EARLY)) dropKvStarting("$k$chat/") }
 
     /** Somebody goes on with a new account. */
-    internal fun Tx.moved(old: String, new: String) { for (p in listOf(KEY, KNOT, SAID, EARLY)) kvStarting(p).forEach { x -> val v = x.v.decodeToString(); if (old in x.k || old in v) { dropKv(x.k); put(Kv(x.k.replace(old, new), v.replace(old, new).encodeToByteArray())) } } }
+    internal fun Tx.moved(old: String, new: String) { dropKv(LOST + old); for (p in listOf(KEY, KNOT, SAID, EARLY)) kvStarting(p).forEach { x -> val v = x.v.decodeToString(); if (old in x.k || old in v) { dropKv(x.k); put(Kv(x.k.replace(old, new), v.replace(old, new).encodeToByteArray())) } } }
 
     companion object {
-        const val KEY = "thread/"; const val KNOT = "threadKnot/"; const val SAID = "threadSaid/"; const val GONE = "threadGone/"; internal const val EARLY = "threadEarly/"; private const val ASKED = "threadAsked/"
+        const val KEY = "thread/"; const val KNOT = "threadKnot/"; const val SAID = "threadSaid/"; const val GONE = "threadGone/"; internal const val EARLY = "threadEarly/"; private const val ASKED = "threadAsked/"; private const val LOST = "threadLost/"
         /** The most days, and so the most knots. */ const val DAYS = 60L
         /** Countdowns running at once in a chat. */ const val MOST = 5
         const val LOOKS = 6; const val TEXT = 2_000; const val ANSWER = 500; const val OPTIONS = 10; const val FILE = 25L shl 20

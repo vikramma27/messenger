@@ -74,7 +74,7 @@ private fun openingOf(e: Engine) = synchronized(opening) {
 /** A knot can be opened, or one opens later on this day of the calendar here. */
 internal fun today(b: ThreadBook, now: Long, me: String, zone: ZoneId = ZoneId.systemDefault()): Boolean {
     if (b.draft) return false; if (b.runs(now, me) && b.ready(now, me).isNotEmpty()) return true; if (b.stopped > 0) return false
-    val d = Instant.ofEpochMilli(now).atZone(zone).toLocalDate(); return b.knots.any { (n, k) -> k.opened == 0L && Instant.ofEpochMilli(b.times[n]).atZone(zone).toLocalDate() == d }
+    val d = Instant.ofEpochMilli(now).atZone(zone).toLocalDate(); return b.knots.any { (n, k) -> k.opened == 0L && !b.dead(n) && Instant.ofEpochMilli(b.times[n]).atZone(zone).toLocalDate() == d }
 }
 @Composable internal fun opensToday(chat: String): Boolean { val e = LocalActs.current.engine; val all by remember(e) { openingOf(e) }.collectAsStateWithLifecycle(); return chat in all }
 /** The light of a knot round the face of a chat. It stands still. */

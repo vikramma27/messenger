@@ -27,7 +27,24 @@ What is in a knot travels ahead, sealed once more with a key of its own. Where t
 | Opened on one own phone | open on the other one, too | `ThreadsTest.theOtherPhoneOfAPersonOpensTheDayAndSeesWhatWasOpened` |
 | The maker deletes it only on their own phone | it ends for the others: its days could never open | `ThreadsTest.whoDeletesItForThemselvesEndsItForTheOther` |
 | The chat is deleted | nothing of it stays on the phone | `ThreadsTest.whoDeletesItForThemselvesEndsItForTheOther` |
-| The maker is blocked | no key comes in, the knot stays shut and nothing else is held up | `ThreadsTest.aBlockedMakerHoldsNothingUp` |
+| The maker is blocked, before or after a day | said at once that the knot stays shut; no time, no strip, no light, nothing else is held up | `ThreadsTest.aBlockedMakerHoldsNothingUpAndAfterUnblockingItOpens` |
+| Unblocked again | it goes on, and a key that was missed is asked for | `ThreadsTest.aBlockedMakerHoldsNothingUpAndAfterUnblockingItOpens` |
+| A contact is removed while knots are shut | both sides are told; a key that came ahead still opens on time | `ThreadsTest.aRemovedContactIsNotWaitedFor` |
+| The maker leaves the group | their knots stay shut and say so; those of the others go on | `ThreadsTest.theMakerLeavesTheGroupAndTheKnotsOfTheOthersGoOn` |
+| The question that holds a knot was tied in by somebody who left | it holds nothing back | `ThreadsTest.theMakerLeavesTheGroupAndTheKnotsOfTheOthersGoOn` |
+| Who filled a knot is removed from the group, and added again | stays shut; goes on and opens once they are back | `ThreadsTest.whoIsRemovedFromTheGroupAndComesBack` |
+| Whoever filled a knot deletes the account | known as soon as anything is sent to them; where nobody writes, the phone asks for the missing key once a day and hears it so | `ThreadsTest.anAccountThatIsDeletedIsNotWaitedFor` |
+| This person leaves the group | nothing is waited for here; the others go on | `ThreadsTest.whoLeftTheGroupWaitsForNothing` |
+| Somebody is gone while the chat or the page is open | the page says who and why, the strip and the light go | `ThreadAppTest.whoIsGoneIsNotWaitedFor` |
+| Blocked while the page is open | the page says so at once | `ThreadAppTest.aBlockedContactIsNotWaitedFor` |
+| A voice is recorded, tied in and sent | arrives whole and sealed; no readable recording is left on the phone | `ThreadAppTest.aVoiceIsRecordedTiedInAndHeardThere` |
+| A voice in an open knot | plays, and rests at a touch | `ThreadAppTest.aVoiceIsHeardOnceItsKnotIsOpen` |
+| The sheet is left while it records; another kind is chosen; a call comes | the microphone is free at once; what was said is kept as long as the sheet is open | `ThreadAppTest.theMicrophoneIsGivenBack` |
+| A recorded voice cannot be tied in, as its day came meanwhile | it says why, and the recording is still there | `ThreadAppTest.aVoiceThatCannotBeTiedInIsNotLost` |
+| The phone is turned in the form or over half-written words | everything written and chosen is there | `ThreadAppTest.nothingWrittenIsLostWhenThePhoneIsTurned` |
+| The phone is turned with a chosen picture | it is still chosen | `ThreadAppTest.aChosenPictureStaysWhenThePhoneIsTurned` |
+| The phone is turned while it records, or after | the recording ends there and is kept | `ThreadAppTest.aRecordedVoiceStaysWhenThePhoneIsTurned` |
+| The phone is turned with a knot half drawn, or an answer half written | the knot stays shut and can be drawn again; the answer is there | `ThreadAppTest.aKnotHalfDrawnStaysShutWhenThePhoneIsTurned` |
 | A changed app sends nonsense: days without order or without end, knots that do not exist, seals that do not open, the name of another countdown | left out; a knot that cannot be read says so and holds nothing back | `ThreadsTest.nonsenseOfAChangedAppChangesNothing` |
 | Something was lost on its way | the page asks the phone it came from, at most every ten minutes | `ThreadsTest.aLostKnotIsAskedFor` |
 | An older app | reads the title, and that the newest version is needed | `ThreadsTest.anOlderAppReadsWords` |
