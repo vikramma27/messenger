@@ -86,9 +86,9 @@ class ListensTest {
     }
     @Test fun oneTrackFollowsTheOtherAndTheListIsTheSame() = runBlocking {
         val (a, b) = pair(); val g = a.song(b, 5_000); val h = b.song(a, 9_000); both(a, b, g); b.e.listens.start(a.id, h); until("both have two") { a.room(b).tracks.size == 2 && b.room(a).tracks.size == 2 }; assertEquals(a.room(b).tracks, b.room(a).tracks)
-        val t = a.room(b).tracks; val first = t[0]; val s = ListenState(first.key, true, 0, 1_000, 1, "x")
-        assertEquals(first.key, Listens.settled(s, t, 1_000 + first.millis - 1).track); val n = Listens.settled(s, t, 1_000 + first.millis); assertEquals(t[1].key, n.track); assertEquals(1_000 + first.millis + Listens.BREATH, n.since); assertEquals(0L, n.placeAt(n.since - 5))
-        val end = Listens.settled(s, t, 1_000_000); assertFalse("the last one ends in rest", end.playing); assertEquals(t[1].millis, end.place)
+        val t = a.room(b).tracks; val q = a.room(b).queue; val first = t[0]; val s = ListenState(first.key, true, 0, 1_000, 1, "x")
+        assertEquals(first.key, ListenQueue.settled(s, q, 1_000 + first.millis - 1).track); val n = ListenQueue.settled(s, q, 1_000 + first.millis); assertEquals(t[1].key, n.track); assertEquals(1_000 + first.millis + Listens.BREATH, n.since); assertEquals(0L, n.placeAt(n.since - 5))
+        val end = ListenQueue.settled(s, q, 1_000_000); assertFalse("the last one ends in rest", end.playing); assertEquals(t[1].millis, end.place)
         a.e.listens.play(b.id); a.e.listens.next(b.id); same(a, b); assertEquals(t.getOrNull(1)?.key ?: "", b.room(a).state.track)
         b.e.listens.go(a.id, first.key); same(a, b); assertEquals(first.key, a.room(b).state.track); b.e.listens.go(a.id, "nothing#0"); assertEquals(first.key, b.room(a).state.track)
     }

@@ -64,7 +64,7 @@ internal object News {
     class Thing(val title: String, val use: String, val scene: Scene, val button: String = "", val go: ((Nav) -> Unit)? = null)
 
     /** How many of [things] are of [NOW]. */
-    const val FRESH = 20
+    const val FRESH = 21
 
     val things = listOf(
         Thing("Shapes of sound", "Hold a voice message or a song and see it as rings, hills, sparks, cloth, bells or a knot. The microphone can show the room as well. A finger stirs the picture, and up to thirty seconds become a video.", Scene.LOUD, "Look at it") { it.go(Page.Shapes()) },
@@ -78,6 +78,7 @@ internal object News {
         Thing("Messages in time", "Some phones stop apps by rules of their own. The app says which switches to set on yours, and opens their pages.", Scene.LOUD, "Look at it") { it.go(Page.Settings("delivery")) },
         Thing("Greetings with the sun", "Good morning at sunrise and good night at sunset, for a city you choose or for where you are. Worked out on your phone.", Scene.DAWN, "Open your chats") { it.home() },
         Thing("Thank-yous that add up", "Each patch the two of you sew on lets one cloth grow, from a ribbon to a sail. One number for both, and nobody is ahead.", Scene.NEEDLE, "Open your chats") { it.home() },
+        Thing("Speak, and one queue for two", "Speak to the assistant in English, Tamil or Tanglish, and read voice messages, on this phone alone. Mistakes happen, many more in Tamil. The listening room now has a queue that both of you change, and signs that fly over the song.", Scene.LOUD, "Open your chats") { it.home() },
         Thing("Between you two", "In a chat of two: good morning and good night by themselves, “I could use some support” without a word, a thank-you sewn on as a patch, and a good time to call. Hold a message to say that you answer later.", Scene.NEEDLE, "Open your chats") { it.home() },
         Thing("Hear the same music together", "A listening room for two: one chooses a sound file, the other comes in, and both hear the same moment. Either of you can stop it or go on. It also plays beside your call.", Scene.LOUD, "Open your chats") { it.home() },
         Thing("Captions in calls", "In a call between two, read what the other person says, in Tamil or English, understood on your phone alone. They see that captions are on. Expect mistakes, more of them in Tamil.", Scene.CALL),

@@ -78,6 +78,8 @@ The phone speaks through `Mouth` (`PhoneMouth`: Android's own voices, only those
 
 Spoken answers: `TinyEars` is the engine tinyASR behind a small door in C (`android/hear`), a language pack is fetched once after a yes and judged by its SHA-256 (`Tongues`). `WakeWords` turns the words into awake, not today, or so many minutes; what is not certain is asked again.
 
+Voice messages as text and speaking to the assistant go through `Scribe` (`PhoneScribe`: the same engine and the same packs as captions and spoken answers). A voice message is unpacked in memory and given to the engine bit by bit; nothing readable is put on the storage, and of the sound at most twenty seconds are held. For mixed speech, `Pieces` cuts in the pauses and a small judge says which language each piece is. `Assistant.way` decides who writes: the pack if it is there, then Android's recogniser, then a model that hears. `Spoken` turns what was heard as Tanglish into Latin letters, with the spelling of the person's own chats. Spoken words only fill the field: nothing is asked before a touch, and `Recall` answers questions about chats without a model.
+
 ### Maps
 
 Position pins and live location are drawn on OpenStreetMap pictures; the search for places uses OpenStreetMap's search (`ui/Map.kt`). It is the setting "Maps", on by default. When on, OpenStreetMap sees the map area and the phone's internet address. When off, a position can still be sent as numbers. No map data goes through the service.

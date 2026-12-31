@@ -77,6 +77,8 @@ object Recall {
         "flight plane விமான ஃப்ளைட்", "train rayil ரயில் ட்ரெயின்", "bus பஸ் பேருந்து", "school palli பள்ளி ஸ்கூல்", "college kalloori கல்லூரி காலேஜ்", "money panam kaasu பணம் காசு", "medicine tablet marundhu marunthu மருந்து மாத்திரை",
         "colour color niram நிறம் கலர்", "favourite favorite fav pudicha pidicha பிடித்த புடிச்ச", "ticket டிக்கெட்", "shop store kadai கடை", "temple kovil koil கோவில் கோயில்",
     ).map { it.split(' ') }
+    /** The everyday words of the table that stand in Latin letters. */
+    internal fun everyday() = SAME.flatten().filter { w -> w.length > 2 && !TAMIL.containsMatchIn(w) }
     private val FAMILY = setOf("mother", "father", "brother", "sister", "wife", "husband", "son", "daughter", "grandmother", "grandfather")
     private val LIGHT = ("go going goes went gone come comes coming came bring bringing get getting take taking make making start starts starting begin begins leave leaving left reach reaching arrive arriving happen happening happened " +
         "visit give gave given lend lent put kept keep keeping stay staying live lives living pay paid paying buy bought planned plan like likes price cost costs rate exact full real new old next varum varuva poren pora poga vara vandhu").split(' ').toSet()

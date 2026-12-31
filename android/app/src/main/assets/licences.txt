@@ -152,7 +152,7 @@ The app contains no language model. A person may download one from huggingface.c
 
 SPEECH
 
-The engine for spoken answers is tinyASR, https://github.com/dkaraush/tinyasr, under the Apache License, Version 2.0 (see above). Its language packs are not in the app; a person may download one, under the same licence. They were trained primarily on YODAS v3 (ESPnet, CC BY 3.0). The part that finds speech in a sound is Silero VAD, https://github.com/snakers4/silero-vad, MIT License.
+The engine for captions, spoken answers, voice messages as text and speaking to the assistant is tinyASR, https://github.com/dkaraush/tinyasr, under the Apache License, Version 2.0 (see above). Its language packs are not in the app; a person may download one, under the same licence. They were trained primarily on YODAS v3 (ESPnet, CC BY 3.0). The part that finds speech in a sound is Silero VAD, https://github.com/snakers4/silero-vad, MIT License. How well it hears was measured with FLEURS (Google, https://huggingface.co/datasets/google/fleurs), CC BY 4.0; these recordings are not in the app.
 
 MAP DATA
 

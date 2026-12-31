@@ -27,6 +27,16 @@ internal object TinyEars {
     external fun finish(session: Long): ByteArray?
     external fun end(session: Long)
     external fun free(models: Long)
+    // A recording from its beginning to its end, with fewer mistakes than live; it keeps a small part of the sound, however long it is.
+    external fun open(models: Long, language: String): Long
+    external fun feed(file: Long, pcm: FloatArray, count: Int)
+    external fun last(file: Long)
+    external fun next(file: Long): ByteArray?
+    external fun shut(file: Long)
+    // Which of two languages is spoken.
+    external fun judge(lid: String, vad: String): Long
+    external fun which(judge: Long, pcm: FloatArray, count: Int, languages: String): Float
+    external fun dismiss(judge: Long)
 }
 
 /** A language somebody can answer in. [file] is fetched once, only after a yes, and kept if every byte is right. */
@@ -43,9 +53,9 @@ internal class Hearsay {
     fun take(answer: ByteArray?) {
         val all = runCatching { json.decodeFromString<List<Told>>(answer?.decodeToString().orEmpty().ifEmpty { "[]" }) }.getOrDefault(emptyList())
         for (t in all) when (t.type) {
-            "commit" -> { sure += t.words.map { it.text }; open = emptyList() }
-            "replace" -> { sure.clear(); sure += t.words.map { it.text }; open = emptyList() }
-            "partial" -> open = (t.open + t.tail).map { it.text }
+            "commit" -> { sure += t.words.mapNotNull { word(it.text) }; open = emptyList() }
+            "replace" -> { sure.clear(); sure += t.words.mapNotNull { word(it.text) }; open = emptyList() }
+            "partial" -> open = (t.open + t.tail).mapNotNull { word(it.text) }
             "eou" -> if (t.p > 0.5f && text.isNotEmpty()) ended = true
         }
         // Words become sure in a pause of a second and a half. With nothing open behind them the speaker has ended.
@@ -54,6 +64,9 @@ internal class Hearsay {
     private companion object { val json = Json { ignoreUnknownKeys = true } }
 }
 
+/** The recogniser puts single signs between words and behind Tamil ones. Nobody said them. */
+internal fun word(x: String): String? = x.trim().let { w -> if (w.none(Char::isLetterOrDigit)) null else if (w.any { it in '\u0b80'..'\u0bff' }) w.trimEnd('\'') else w }
+
 /** The packs of [TinyEars]: fetching, removing, listening. */
 class Tongues(private val c: Context, private val scope: CoroutineScope, private val http: OkHttpClient = OkHttpClient.Builder().readTimeout(60, TimeUnit.SECONDS).build(), private val from: String = PLACE) {
     private val dir = File(c.noBackupFilesDir, "models")
@@ -61,25 +74,34 @@ class Tongues(private val c: Context, private val scope: CoroutineScope, private
     val coming = MutableStateFlow<Pair<String, Float>?>(null)
     /** Counts what has changed, so that a page looks again. */
     val turn = MutableStateFlow(0)
-    private fun pack(t: Tongue) = File(dir, "${t.code}.tzf")
+    private fun pack(t: Tongue) = File(dir, if (t === JUDGE) "which.bin" else "${t.code}.tzf")
     private val silence get() = File(dir, "silence.onnx")
     internal fun files(t: Tongue) = pack(t).path to silence.path
     fun has(t: Tongue) = pack(t).exists() && silence.exists()
     val can get() = TinyEars.there
+    /** It can tell Tamil from English. */
+    val judges get() = pack(JUDGE).exists() && silence.exists()
+    internal fun judging() = pack(JUDGE).path to silence.path
 
-    fun fetch(t: Tongue, onFault: (Exception) -> Unit) {
+    private var job: kotlinx.coroutines.Job? = null
+    fun fetch(t: Tongue, onFault: (Exception) -> Unit) = fetch(t.code, listOf(t), onFault)
+    /** Several one after the other, told as one under the name [code]. */
+    fun fetch(code: String, all: List<Tongue>, onFault: (Exception) -> Unit) {
         if (coming.value != null) return
-        coming.value = t.code to 0f
-        scope.launch {
-            try { bring(t) } catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (x: Exception) { onFault(x) } finally { coming.value = null; turn.value++ }
-        }
+        coming.value = code to 0f; val whole = all.sumOf { it.size }.coerceAtLeast(1)
+        job = scope.launch {
+            try { var had = 0L; for (t in all) { bring(t) { coming.value = code to ((had + it * t.size) / whole).coerceIn(0f, 1f) }; had += t.size; turn.value++ } } catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (x: Exception) { onFault(x) }
+        }.also { it.invokeOnCompletion { coming.value = null; turn.value++ } } // also when it was stopped before it began
     }
 
-    internal suspend fun bring(t: Tongue) = withContext(Dispatchers.IO) {
+    /** What is here of it stays, and it goes on from there another time. */
+    fun halt() { job?.cancel() }
+
+    internal suspend fun bring(t: Tongue, onShare: (Float) -> Unit = { coming.value = t.code to it }) = withContext(Dispatchers.IO) {
         dir.mkdirs()
         if (dir.usableSpace < t.size * 3 + 50_000_000) throw IllegalStateException("no_space")
         if (!silence.exists()) one(SILENCE, SILENCE_SUM, silence) { }
-        one(t.file, t.sha256, pack(t)) { coming.value = t.code to it }
+        one(t.file, t.sha256, pack(t), onShare)
     }
 
     /** It comes packed. The packed file is judged, then opened beside its place, so that a half one never has the name of a whole one. */
@@ -124,7 +146,7 @@ class Tongues(private val c: Context, private val scope: CoroutineScope, private
     interface Sound : AutoCloseable { fun read(to: FloatArray): Int }
 
     @SuppressLint("MissingPermission") // asked for before this is offered; without it no recorder begins
-    private fun microphone(): Sound? {
+    internal fun microphone(): Sound? {
         val least = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         if (least <= 0) return null
         val r = try { AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(least, RATE * 16)) } catch (_: Exception) { return null }
@@ -146,6 +168,8 @@ class Tongues(private val c: Context, private val scope: CoroutineScope, private
         val TAMIL = Tongue("ta", "Tamil", "ta-te-kn-ml.tzf.gz", 38_749_394, "650a602c38c3472f0edc7aed79419fa059dc1b8887dc2e49e2333503add04853")
         val ENGLISH = Tongue("en", "English", "en-ru-uk.tzf.gz", 33_400_935, "5215d4e6c90b9c119f1267862d83833ba5b6ea9c28c5df4ebefe4265e26f2f53")
         val ALL = listOf(TAMIL, ENGLISH)
+        /** Tells which of them is spoken, for recordings with both. */
+        val JUDGE = Tongue("which", "Tamil or English", "tinylid.bin.gz", 3_878_012, "3c5a84e8ef21c8245f07a9fe1f3ea2c0bf1366b2a2db7ecc26668d491ecf8e79")
         /** What was chosen, or else what the phone itself speaks. */
         fun of(code: String) = ALL.find { it.code == code } ?: if (java.util.Locale.getDefault().language == "ta") TAMIL else ENGLISH
     }

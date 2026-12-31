@@ -735,11 +735,19 @@ private fun VoicePiece(x: MessageItem, f: FileRow, t: Thread, time: (@Composable
     var text by remember(f.id) { mutableStateOf<String?>(null) }
     var tongue by remember(f.id) { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    val can = a.graph.assistant.canHear
-    /** An empty text: listened, but nothing was understood. A [language] picked here is kept for this person. */
-    fun hear(language: String? = null) { if (!busy && (text == null || language != null)) { busy = true; a.run { try { tongue = language ?: graph.assistant.tongue(f); text = graph.assistant.transcribe(f, language).orEmpty() } finally { busy = false } } } }
+    val can = a.graph.assistant.canHear || a.graph.scribe.can
+    var grows by remember { mutableStateOf("") }; var asks by remember { mutableStateOf(false) }; var work by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    /** An empty text: listened, but nothing was understood. A [language] picked here is kept for this person. [alone]: nobody asked for it, so nothing is asked back. */
+    fun hear(language: String? = null, alone: Boolean = false) { if (!busy && (text == null || language != null)) { busy = true; grows = ""; work = a.run { try {
+        tongue = language ?: graph.assistant.tongue(f)
+        if (graph.assistant.way(tongue) == app.relay.ai.Assistant.Way.NONE) asks = !alone else text = graph.assistant.transcribe(f, language) { grows = it }.orEmpty()
+    } catch (x: IllegalStateException) { if (x is kotlinx.coroutines.CancellationException || x.message != "speech_language" || !graph.scribe.can || alone) throw x; asks = true } // Android has not this language, but it can be fetched
+    finally { busy = false } } } }
+    /** What stands there already is kept. */
+    fun stop() { work?.cancel(); if (grows.isNotEmpty()) text = grows }
+    androidx.compose.runtime.DisposableEffect(f.id) { onDispose { work?.cancel() } } // out of sight nobody listens on
     LaunchedEffect(f.id, f.state) { if (f.state == FileState.READY) a.graph.voice.measure(a.engine, f) }
-    LaunchedEffect(s.transcripts, f.state) { if (s.transcripts && can && f.state == FileState.READY && f.kind == FileKind.VOICE) hear() }
+    LaunchedEffect(s.transcripts, f.state) { if (s.transcripts && can && f.state == FileState.READY && f.kind == FileKind.VOICE) hear(alone = true) }
     Column(Modifier.asCard().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = if (time != null) 2.dp else 0.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             val ink = if (mine) c.bubbleOut else Ui.dye.onSolid
@@ -758,18 +766,20 @@ private fun VoicePiece(x: MessageItem, f: FileRow, t: Thread, time: (@Composable
             if (f.kind == FileKind.VOICE && !f.once) HeardMark(x.message, t.group, quiet, strong)
             if (on != null) Text(when (on.speed) { 1f -> "1×"; 1.5f -> "1.5×"; else -> "2×" }, Modifier.clip(Shape.full).clickable(onClickLabel = "Speed") { a.graph.voice.faster() }.padding(horizontal = 8.dp, vertical = 6.dp), color = strong, style = Type.captionBold)
             if (on?.ear == true) Glyph(R.drawable.ic_phone, size = 16.dp, tint = quiet, label = "Through the earpiece")
-            if (can && f.kind == FileKind.VOICE && f.state == FileState.READY && text == null) Text(if (busy) "Listening…" else "Show text", Modifier.clip(Shape.full).clickable { hear() }.padding(horizontal = 6.dp, vertical = 6.dp), color = strong, style = Type.captionBold)
+            if (can && f.kind == FileKind.VOICE && f.state == FileState.READY && text == null) Text(if (busy) "Listening… Stop" else "Show text", Modifier.clip(Shape.full).clickable(role = Role.Button) { if (busy) stop() else hear() }.padding(horizontal = 6.dp, vertical = 6.dp), color = strong, style = Type.captionBold)
         } }
+        if (busy && grows.isNotEmpty() && text == null) Say(grows, Type.bodySmall, color = quiet)
         text?.let {
-            Say(it.ifEmpty { "Nothing could be understood." }, Type.bodySmall)
-            if (it.isNotEmpty()) Say("Transcript may contain mistakes", Type.caption, color = quiet)
+            Say((if (busy) grows.ifEmpty { it } else it).ifEmpty { "Nothing could be understood." }, Type.bodySmall)
+            if (it.isNotEmpty()) Say(trustShort(tongue), Type.caption, color = quiet)
             Timed(time) { Row(Modifier.padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (busy) Text("Listening…", Modifier.padding(horizontal = 6.dp, vertical = 8.dp), color = strong, style = Type.captionBold)
-                else for ((code, word) in listOf("en" to "In English", "ta" to "In Tamil")) if (code != tongue)
+                if (busy) Text("Listening… Stop", Modifier.clip(Shape.full).clickable(role = Role.Button) { stop() }.padding(horizontal = 6.dp, vertical = 8.dp), color = strong, style = Type.captionBold)
+                else for ((code, word) in listOf("en" to "In English", "ta" to "In Tamil", app.relay.ai.BOTH to "In both")) if (code != tongue && (code != app.relay.ai.BOTH || a.graph.scribe.can))
                     Text(word, Modifier.clip(Shape.full).clickable(role = Role.Button, onClickLabel = "Listen again") { hear(code) }.padding(horizontal = 6.dp, vertical = 8.dp), color = strong, style = Type.captionBold)
             } }
         }
     }
+    if (asks) HearSheet("Which language is spoken?", tongue, "Write it down", onClose = { asks = false }) { hear(it) }
 }
 
 // ---- calls, places, polls, lists

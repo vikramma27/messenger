@@ -1,6 +1,5 @@
 package app.relay.ui
 
-import android.Manifest
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -20,8 +19,6 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import kotlinx.coroutines.flow.collectLatest
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -73,7 +70,6 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.semantics.contentDescription
@@ -205,7 +201,9 @@ internal fun AssistantRoom() {
     val window = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height
     val ime = WindowInsets.ime; val clock = WindowInsets.statusBars
     val typing by remember(near) { derivedStateOf { ime.getBottom(near) > 0 } } // not on every step of the keyboard's way
-    val fits by remember(near, window) { derivedStateOf { if (ime.getBottom(near) == 0) ALL_OF_IT else with(near) { (window - ime.getBottom(near) - clock.getTop(near)).toDp() / fontScale.coerceIn(1f, 1.35f) }.let { if (it < 190.dp) ONLY_FIELD else if (it < 380.dp) WITH_BAR else ALL_OF_IT } } }
+    val free by remember(near, window) { derivedStateOf { if (ime.getBottom(near) == 0) ALL_OF_IT else with(near) { (window - ime.getBottom(near) - clock.getTop(near)).toDp() / fontScale.coerceIn(1f, 1.35f) }.let { if (it < 190.dp) ONLY_FIELD else if (it < 380.dp) WITH_BAR else ALL_OF_IT } } }
+    // While somebody speaks, the band with the languages stands over the field: where there is little room, everything else makes way for the two.
+    val talk = rememberTalk(); val little = talk.job != null && (with(near) { window.toDp() } < 680.dp || near.fontScale > 1.3f || typing); val fits = if (little) ONLY_FIELD else free
     val head = if (fits == ONLY_FIELD) Stand.NONE else if (fits == WITH_BAR || typing || turns.isNotEmpty()) Stand.SLIM else Stand.FULL
     HomeStage(Spot.ASSISTANT, stand = head, actions = {
         Menu(listOfNotNull(if (turns.isNotEmpty()) MenuItem("Clear this page", R.drawable.ic_delete) { turns.forEach { it.job?.cancel() }; turns.clear() } else null, MenuItem((mind as? Mind.Ready)?.let { "Model: ${it.name}" } ?: "Language model", R.drawable.ic_settings) { nav.go(Page.Settings("assistant")) }))
@@ -259,12 +257,13 @@ internal fun AssistantRoom() {
         }
         Column(Modifier.fillMaxWidth().imePadding().padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(6.dp)) {
             Folds(beside) { about(Modifier) }
+            val speaks = brain.ears.can || a.graph.scribe.can; TalkBand(talk, little)
             Row(verticalAlignment = Alignment.Bottom) {
                 // The words in the empty field stand there whole: on a narrow phone, with large letters or beside a face there are fewer of them.
-                val ruler = rememberTextMeasurer(); val room = with(near) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width - (24 + 60 + 32 + (if (brain.ears.can) 56 else 0) + if (alone != null) 34 else 0).dp.toPx() }
+                val ruler = rememberTextMeasurer(); val room = with(near) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width - (24 + 60 + 32 + (if (speaks) 56 else 0) + if (alone != null) 34 else 0).dp.toPx() }
                 fun fitting(vararg words: String) = words.firstOrNull { ruler.measure(it, Type.body.forText(it), softWrap = false, maxLines = 1).size.width <= room } ?: words.last()
                 val hint = when { task == Task.TRANSLATE -> fitting("Text to translate", "Translate"); task == Task.REWRITE -> fitting("Text to rewrite", "Rewrite"); alone != null -> fitting("Ask about ${alone.second}", "About ${alone.second}", alone.second); scope != null -> fitting("Ask about this chat", "Ask this chat", "Ask"); else -> fitting("Ask about your chats", "Ask your chats", "Ask") }
-                Field(text, { text = it.take(4_000) }, "", Modifier.weight(1f), hint, single = false, lines = 5, start = alone?.let { (id, name) -> ({ Box(Modifier.semantics { contentDescription = "Only this chat is read: $name" }) { val x = chats.firstOrNull { it.chat.id == id }; Avatar(id, name, x?.avatar, 26.dp, group = x?.chat?.kind == ChatKind.GROUP) } }) }, end = if (brain.ears.can) ({ Dictate(s.aiLanguage, { text }) { text = it.take(4_000) } }) else null)
+                Field(text, { text = it.take(4_000) }, "", Modifier.weight(1f), hint, single = false, lines = 5, start = alone?.let { (id, name) -> ({ Box(Modifier.semantics { contentDescription = "Only this chat is read: $name" }) { val x = chats.firstOrNull { it.chat.id == id }; Avatar(id, name, x?.avatar, 26.dp, group = x?.chat?.kind == ChatKind.GROUP) } }) }, end = if (speaks) ({ TalkKey(talk, s.aiLanguage, { text }) { text = it.take(4_000) } }) else null)
                 val last = turns.lastOrNull()
                 // One round key in one place: it sends, and while an answer is written it stops it.
                 @Composable fun key(name: String, sign: Int?, on: Boolean, go: () -> Unit) = SendKey(name, Modifier.padding(start = 7.dp, bottom = 3.dp), if (sign == null) text else "", on, sign = sign, onClick = go)
@@ -492,21 +491,6 @@ private fun Answer(way: SpunWay, text: String, busy: Boolean, bad: Boolean, onIn
     }
 }
 
-@Composable
-private fun Dictate(language: String, had: () -> String, onText: (String) -> Unit) {
-    val a = LocalActs.current
-    val c = LocalContext.current
-    var job by remember { mutableStateOf<Job?>(null) }
-    fun go() { val before = had().trim(); job = a.graph.scope.launch { try { a.graph.assistant.ears.listen(if (language == "en") "en-IN" else "ta-IN").collect { onText("$before $it".trim()) } } catch (x: CancellationException) { throw x } catch (x: Exception) { a.say(explain(x)) } finally { job = null } } }
-    // Nobody listens on when the page is left or the app goes to the back.
-    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { job?.cancel() } }
-    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) { job?.cancel() }
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) go() else a.say("Allow the microphone in Android's settings to speak instead of typing.") }
-    IconBtn(if (job != null) R.drawable.ic_close else R.drawable.ic_mic, if (job != null) "Stop listening" else "Speak", tint = if (job != null) Ui.c.danger else Ui.c.text2) {
-        if (job != null) job?.cancel() else if (ContextCompat.checkSelfPermission(c, Manifest.permission.RECORD_AUDIO) == 0) go() else ask.launch(Manifest.permission.RECORD_AUDIO)
-    }
-}
-
 /** From the menu of one message. */
 @Composable
 fun AssistSheet(m: Message, onClose: () -> Unit, onInsert: ((String) -> Unit)? = null) {
@@ -555,11 +539,12 @@ fun AssistantPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     Section("Answers in")
     Card { TONGUES.forEachIndexed { i, (id, n) -> if (i > 0) Line(); Choice(n, null, s.aiLanguage == id) { set { it.copy(aiLanguage = id) } } } }
     Section("Voice messages")
-    Say(hearing(brain.ears.can, brain.canHear), Type.bodySmall, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), Ui.c.text2)
+    HearPart()
 }
 
 /** What the settings say about voice into text: Android's own recogniser, the model's ears, or neither and what would help. */
-internal fun hearing(android: Boolean, any: Boolean) = when {
+internal fun hearing(android: Boolean, any: Boolean, own: Boolean = false) = when {
+    own -> "Touch “Show text” on a voice message, or the microphone where you write to the assistant. A language that is here is used first." + if (android) " Without one this phone's own recognition does it." else if (any) " Without one Gemma 4 does it, and takes longer." else ""
     android -> "This phone can turn voice into text. Tap the text sign on a voice message; the language can be changed there and is kept for each person."
     any -> "Gemma 4 writes voice messages down on this phone, as Android's own recognition needs Android 13. Tap the text sign on a voice message. It takes some seconds and may make mistakes."
     else -> "This phone cannot turn voice into text by itself: that needs Android 13. Gemma 4 E2B, from the list of models, can write voice messages down instead."

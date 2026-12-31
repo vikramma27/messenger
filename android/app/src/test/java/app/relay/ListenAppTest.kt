@@ -5,6 +5,7 @@ import android.app.NotificationManager
 import android.media.AudioManager
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import app.relay.calls.Call
@@ -16,6 +17,7 @@ import app.relay.core.Kv
 import app.relay.core.ListenBook
 import app.relay.core.ListenEar
 import app.relay.core.ListenLink
+import app.relay.core.ListenLoop
 import app.relay.core.Listens
 import app.relay.core.MessageKind
 import app.relay.core.Phone
@@ -25,13 +27,15 @@ import app.relay.core.befriend
 import app.relay.core.join
 import app.relay.core.json
 import app.relay.core.until
-import app.relay.ui.NO_STREAMING
+import app.relay.ui.OWN_FILES
 import app.relay.ui.Page
 import app.relay.ui.apartWords
 import app.relay.ui.partnerWords
 import app.relay.work.Hush
 import app.relay.work.RoomVoice
 import java.nio.channels.SeekableByteChannel
+import kotlinx.coroutines.launch
+import app.relay.core.b64
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -89,7 +93,7 @@ class ListenAppTest {
     private fun theirs() = rule.work { b.e.listens.of(app.phone.id) }
     private fun titles() = notes.activeNotifications.mapNotNull { it.notification.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() }
     private fun song(from: Phone, to: String, name: String = "Evening song.mp3", millis: Long = 200_000): String = rule.work {
-        val f = from.e.media.prepare(FileKind.AUDIO, "audio/mpeg", name, 0, 0, millis) { it.write(ByteArray(9_000) { i -> (i % 77).toByte() }) }
+        val f = from.e.media.prepare(FileKind.AUDIO, "audio/mpeg", name, 0, 0, millis, WAVE) { it.write(ByteArray(9_000) { i -> (i % 77).toByte() }) }
         from.e.chats.send(to, "", listOf(f)).also { g -> val other = if (from === b) app.phone else b; until("the message is there") { other.e.tx { files(g) }.size == 1 } } // music is not fetched by itself: the room does that
     }
     /** The other one has opened a room, and this phone is in it. */
@@ -99,11 +103,11 @@ class ListenAppTest {
 
     @Test fun aRoomIsOpenedFromASongAndBothPressIt() {
         val g = song(app.phone, b.id); go(Page.Talk(b.id)); rule.see("Evening song").performTouchInput { longClick() }; rule.tap("Listen together")
-        rule.see("Host is invited and not in the room yet"); rule.see(NO_STREAMING.take(50)); assertEquals(g, mine().tracks.single().guid); assertFalse(mine().state.playing); rule.shot("room-1-opened")
+        rule.see("Host is invited and not in the room yet"); assertEquals(g, mine().tracks.single().guid); assertFalse(mine().state.playing); rule.shot("room-1-opened")
         rule.work { b.e.listens.join(app.phone.id) }
         rule.see("Host is in the room"); plays(); assertTrue("the encrypted file is read", voices.last().bytes == 9_000L); rule.holds("there as well") { theirs().state.playing }
         rule.see("Pause for both"); rule.shot("room-2-plays"); rule.work { b.e.listens.pause(app.phone.id) }; rule.see("Play for both"); rule.holds("their pause counts here") { !voices.last().plays }
-        rule.tap("From the beginning"); rule.holds("at the beginning, on both") { theirs().state.place == 0L }; assertEquals("no line that a newer app is needed", 0, rule.work { b.e.dao.latest(app.phone.id, 50) }.count { it.message.kind == MessageKind.NEWER })
+        rule.tap("To the beginning, or the song before"); rule.holds("at the beginning, on both") { theirs().state.place == 0L }; assertEquals("no line that a newer app is needed", 0, rule.work { b.e.dao.latest(app.phone.id, 50) }.count { it.message.kind == MessageKind.NEWER })
     }
 
     @Test fun anInvitationIsToldAndNothingPlaysBeforeJoining() {
@@ -119,11 +123,11 @@ class ListenAppTest {
         rule.see("The room is still open"); rule.holds("the other one goes on") { theirs().let { it.inside && it.partner == 0 && it.state.playing } }; rule.shot("room-6-left")
     }
 
-    @Test fun musicIsChosenFromTheChatAndAStreamingServiceIsNot() {
-        song(b, app.phone.id, "First.mp3"); song(b, app.phone.id, "Second.mp3"); go(Page.Listen(b.id)); rule.see("Their terms do not allow it"); rule.tap("Choose music"); rule.see("FROM THIS CHAT"); rule.see("From this phone"); rule.shot("room-7-choose")
+    @Test fun musicIsChosenFromTheChat() {
+        song(b, app.phone.id, "First.mp3"); song(b, app.phone.id, "Second.mp3"); go(Page.Listen(b.id)); rule.see(OWN_FILES.take(40)); rule.shot("room-14-closed"); rule.tap("Choose music"); rule.see("FROM THIS CHAT"); rule.see("From this phone"); rule.shot("room-7-choose")
         rule.tap("First"); rule.holds("open") { mine().inside }; rule.tap("Add music"); rule.see("FROM THIS CHAT"); rule.tap("Second"); rule.holds("two tracks, on both") { mine().tracks.size == 2 && theirs().tracks.size == 2 }
         rule.work { b.e.listens.join(app.phone.id) }
-        rule.tap("Next track"); rule.holds("the next one, on both") { theirs().state.track == mine().tracks[1].key }; rule.shot("room-8-two")
+        rule.tap("Next song"); rule.holds("the next one, on both") { theirs().state.track == mine().tracks[1].key }; rule.shot("room-8-two")
     }
 
     @Test fun headphonesPulledOutRestForBoth() {
@@ -178,6 +182,46 @@ class ListenAppTest {
         together(); plays(); rule.shot("room-13-small"); assertEquals(emptyList<String>(), rule.stumbles()); rule.tap("Leave the room"); rule.see("The room is still open"); assertEquals(emptyList<String>(), rule.stumbles())
     }
 
+    /** Both in a room with [many] songs, some way into the first. */
+    private fun queued(many: Int): List<String> {
+        val all = List(many) { song(app.phone, b.id, listOf("Evening song", "Rain on the roof", "Long road", "Harvest", "Lamp light")[it % 5] + ".mp3") }
+        rule.work { e.listens.start(b.id, all[0]); until("invited") { b.e.listens.of(app.phone.id).open(b.e.now()) } }; go(Page.Listen(b.id)); rule.see("Host is invited")
+        rule.work { b.e.listens.join(app.phone.id); until("in") { e.listens.of(b.id).partner != 0 }; all.drop(1).forEach { e.listens.start(b.id, it, turn = false) } }
+        rule.holds("the queue is here") { theirs().tracks.size == many }; rule.work { e.listens.seek(b.id, 118_000) }; rule.holds("its place") { room.now.value?.at == 118_000L }; return all.map { "$it#0" }
+    }
+    private fun order() = theirs().tracks.map { it.key }
+
+    @Test fun theQueueIsChangedByTouchAndTheOtherOneHasTheSame() {
+        val k = queued(3); val g = song(b, app.phone.id, "From the other side.mp3"); rule.work { b.e.listens.start(app.phone.id, g, turn = false) }; rule.see("Host added it"); assertEquals(emptyList<String>(), rule.stumbles()); assertEquals(emptyList<String>(), rule.crooked())
+        rule.tap("Change From the other side"); rule.tap("Play it next"); rule.holds("moved, on both") { order() == listOf(k[0], "$g#0", k[1], k[2]) }
+        rule.tap("Change Long road"); rule.tap("Move up"); rule.holds("one up") { order() == listOf(k[0], "$g#0", k[2], k[1]) }; rule.tap("Change Rain on the roof"); rule.tap("Take it out"); rule.holds("out") { order() == listOf(k[0], "$g#0", k[2]) }
+        rule.tap("Repeat"); rule.see("Repeats all"); rule.holds("there, too") { theirs().state.loop == ListenLoop.ALL }; rule.shot("room-15-queue"); rule.tap("Repeats all"); rule.see("Repeats this song"); rule.tap("Repeats this song"); rule.holds("off again") { theirs().state.loop == ListenLoop.NONE }
+        rule.tap("Long road"); rule.holds("it plays") { theirs().state.let { it.track == k[2] && it.playing } }
+    }
+    @Test fun aSongIsPulledToAnotherPlace() {
+        val k = queued(3); rule.see("Rain on the roof").performScrollTo().performTouchInput { down(center); advanceEventTime(900); moveBy(androidx.compose.ui.geometry.Offset(0f, 20f)); repeat(4) { moveBy(androidx.compose.ui.geometry.Offset(0f, height * 0.9f)); advanceEventTime(30) }; up() }
+        rule.holds("lower now, on both") { order().indexOf(k[1]) == 2 && mine().tracks.map { it.key } == order() }
+    }
+    @Test fun signsFlyOnBothPhonesAndTooManyAreSaid() {
+        queued(1); plays(); val seen = java.util.Collections.synchronizedList(ArrayList<Int>()); val job = graph.scope.launch { b.e.listens.flights.collect { if (!it.mine) seen += it.cry.kind } }
+        rule.tap("Heart"); rule.holds("there") { 1 in seen }; rule.work { b.e.listens.cry(app.phone.id, 2) }; rule.see("Host: Spark"); rule.shot("room-16-signs")
+        rule.tap("Say"); rule.see("They fly over the picture"); rule.shot("room-17-words"); rule.tap("This part!"); rule.holds("words, too") { 0 in seen }; repeat(9) { rule.tap("Dance") }; rule.see("A little slower"); job.cancel()
+    }
+    @Test fun theLargePictureIsLeftAgain() {
+        queued(2); plays(); rule.tap("Large picture"); rule.see("Small picture"); rule.see("Pause for both"); rule.shot("room-18-large"); assertEquals(emptyList<String>(), rule.stumbles()); rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; rule.see("Leave the room")
+    }
+    @Test @Config(qualifiers = "w640dp-h340dp-land-night") fun lyingDownAtNight() { queued(3); plays(); rule.see("Queue".uppercase()); rule.shot("room-19-lying"); rule.tap("Large picture"); rule.see("Small picture"); rule.see("Pause for both"); rule.shot("room-20-lying-large"); assertEquals(emptyList<String>(), rule.stumbles()) }
+    @Test @Config(qualifiers = "w900dp-h1200dp") fun onATablet() { queued(5); plays(); rule.see("Leave the room"); rule.shot("room-21-tablet"); assertEquals(emptyList<String>(), rule.stumbles()) }
+    @Test @Config(qualifiers = "w320dp-h568dp", fontScale = 2f) fun withLettersTwiceAsLarge() { queued(2); rule.see("Add music"); rule.shot("room-22-letters"); assertEquals(emptyList<String>(), rule.stumbles()); rule.tap("Large picture"); rule.see("Small picture"); rule.shot("room-23-letters-large"); assertEquals(emptyList<String>(), rule.stumbles()) }
+    @Test @Config(qualifiers = "night") fun withLessMovementNothingRuns() { rule.work { e.save { it.copy(reduceMotion = true) } }; queued(2); plays(); rule.work { b.e.listens.cry(app.phone.id, 5) }; rule.see("Host: Tear"); rule.shot("room-24-still-night") }
+    @Test fun theQueueOfLastTimeIsOffered() {
+        queued(2); rule.work { b.e.listens.leave(app.phone.id); until("alone") { e.listens.of(b.id).partner == 0 } }; rule.tap("Leave the room"); rule.see("Go on with last time: 2 songs"); rule.shot("room-25-again"); rule.tap("Go on with last time: 2 songs"); rule.see("Host is invited and not in the room yet"); assertEquals(2, mine().tracks.size)
+    }
+    @Test fun anOlderAppIsToldOfInTheRoom() {
+        queued(1); rule.work { b.close(); e.tx { val k = Listens.KEY + b.id; put(Kv(k, json.encodeToString(ListenBook.serializer(), json.decodeFromString(ListenBook.serializer(), kv(k)!!.decodeToString()).copy(wise = false)).encodeToByteArray())) } }
+        rule.see("It hears one song after the other"); assertFalse("no signs for it", "Heart" in rule.words()); rule.shot("room-26-older-inside")
+    }
+
     @Test fun theDistanceIsSaidHonestly() {
         assertTrue("still being measured" in apartWords(null, ListenLink(off = 3))); val l = ListenLink(off = -12).with(ListenLink.Trip(1, 80, 500)); val w = apartWords(20, l)
         assertTrue(w, "About 32 ms apart" in w && "within ${l.sure} ms" in w && "cannot be measured" in w); assertNotNull(l.sure)
@@ -185,3 +229,6 @@ class ListenAppTest {
         assertTrue("does not want" in partnerWords(ListenBook("r", refused = true), ListenLink(), "Host", 1)); assertTrue("No answer from their phone yet" in partnerWords(ListenBook("r"), ListenLink(), "Host", 1))
     }
 }
+
+/** How loud a song is where, as the app stores it: quiet, then it rises and falls. */
+private val WAVE = ByteArray(96) { (46 + 40 * kotlin.math.sin(it * 0.31) * kotlin.math.sin(it * 0.07)).toInt().toByte() }.b64()

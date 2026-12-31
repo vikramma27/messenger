@@ -284,7 +284,7 @@ private fun Speech(code: String) {
         else Item("Try it", "Say “I'm awake” or “5 minutes more”", R.drawable.ic_mic) { heard = ""; tries = true }
         if (heard.isNotEmpty()) Say("“$heard”: " + when (val r = WakeWords.of(heard)) { WakeReply.Awake -> "you are awake."; WakeReply.Stop -> "not today."; is WakeReply.Later -> "again in ${r.minutes} minutes."; null -> "not understood. It would ask again." }, Type.body, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
     }
-    if (ask) Ask(if (here) "Remove it?" else "Download ${size(c, t.size)}?", if (here) "The buttons go on working. You can get it again at any time." else "It is the open recogniser tinyASR. It stays on this phone and works without the internet.", if (here) "Remove" else "Download", danger = here, onNo = { ask = false }) { ask = false; if (here) ears.drop(t) else ears.fetch(t) { a.fault(it) } }
+    if (ask) Ask(if (here) "Remove it?" else "Download ${size(c, t.size)}?", if (here) without(t.name) else "It is the open recogniser tinyASR. It stays on this phone and works without the internet.", if (here) "Remove" else "Download", danger = here, onNo = { ask = false }) { ask = false; if (here) ears.drop(t) else ears.fetch(t) { a.fault(it) } }
 }
 
 private fun flagWords(flags: Int, name: String): String? = when {

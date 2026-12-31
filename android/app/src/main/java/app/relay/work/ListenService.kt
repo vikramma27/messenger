@@ -47,6 +47,7 @@ class ListenService : Service() {
                 override fun onPlay() = room.play()
                 override fun onPause() { room.pause() }
                 override fun onSkipToNext() { room.next() }
+                override fun onSkipToPrevious() { room.back() }
                 override fun onSeekTo(pos: Long) { room.seek(pos) }
                 override fun onStop() { room.leave() }
             })
@@ -62,7 +63,7 @@ class ListenService : Service() {
             // The system moves the place itself while it plays. The name of a hidden chat and its music stay inside the app, as every name does when notifications show nothing.
             combine(room.now, graph.engine.settings, graph.engine.dao.seenFlow()) { n, set, chats -> n?.let { x ->
                 val quiet = set.preview == Preview.NOTHING || chats.any { it.id == x.chat && it.hidden }
-                Shown(x.chat, quiet, if (quiet) "" else trackName(x.file), x.state.playing, x.state.at, x.state.track, x.book.tracks.lastOrNull()?.key != x.state.track, x.file != null)
+                Shown(x.chat, quiet, if (quiet) "" else trackName(x.file), x.state.playing, x.state.at, x.state.track, x.book.next(x.state) != null, x.file != null)
             } }.distinctUntilChanged().collect { s ->
                 val x = room.now.value; if (s == null || x == null) return@collect end()
                 title = if (s.quiet) SOUND else s.name; line = if (s.quiet) "" else graph.engine.tx { contact(s.chat)?.shown }.orEmpty()
@@ -76,11 +77,11 @@ class ListenService : Service() {
     private fun show(n: ListenPlay.Now) {
         val s = session ?: return; val long = n.book.track(n.state.track)?.millis ?: 0; val plays = n.state.playing
         s.setMetadata(MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, title).putString(MediaMetadata.METADATA_KEY_ARTIST, if (line.isEmpty()) SOUND else "With $line").putLong(MediaMetadata.METADATA_KEY_DURATION, long).build())
-        val can = PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_STOP or PlaybackState.ACTION_SEEK_TO or (if (plays) PlaybackState.ACTION_PAUSE else PlaybackState.ACTION_PLAY) or (if (more(n)) PlaybackState.ACTION_SKIP_TO_NEXT else 0L)
+        val can = PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_STOP or PlaybackState.ACTION_SEEK_TO or PlaybackState.ACTION_SKIP_TO_PREVIOUS or (if (plays) PlaybackState.ACTION_PAUSE else PlaybackState.ACTION_PLAY) or (if (more(n)) PlaybackState.ACTION_SKIP_TO_NEXT else 0L)
         s.setPlaybackState(PlaybackState.Builder().setActions(can).setState(if (plays) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED, n.state.placeAt(graph.engine.listens.clock(), long), if (plays) 1f else 0f, SystemClock.elapsedRealtime()).build())
         runCatching { getSystemService(NotificationManager::class.java).notify(ID, note(n)) }
     }
-    private fun more(n: ListenPlay.Now) = n.book.tracks.lastOrNull()?.key != n.state.track
+    private fun more(n: ListenPlay.Now) = n.book.next(n.state) != null
 
     private fun note(n: ListenPlay.Now?): Notification {
         fun intent(what: String) = PendingIntent.getService(this, what.hashCode(), Intent(this, ListenService::class.java).setAction(what), PendingIntent.FLAG_IMMUTABLE)

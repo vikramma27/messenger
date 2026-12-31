@@ -3,7 +3,7 @@
 The rule (owner, 25 December 2026): every feature is tried in all its edge cases and rare situations, each one is triggered and tested, and what
 goes wrong is repaired. It holds until the app is finished.
 
-**2837 cases, 3 of them open.**
+**2884 cases, 3 of them open.**
 
 | List | What it covers | Cases | Open |
 |---|---|---|---|
@@ -43,6 +43,7 @@ goes wrong is repaired. It holds until the app is finished.
 | EDGES-REPLIES.md | suggested words: answers, habits, places, the offer | 53 | 0 |
 | EDGES-STICKERS.md | our own stickers, the shelf, the free sets, what is brought in | 51 | 0 |
 | EDGES-ROOM.md | the listening room | 26 | 0 |
+| EDGES-LISTEN.md | the queue of the listening room, and speech to text | 47 | 0 |
 | EDGES-NEAR.md | between two people, and new versions of the app | 29 | 0 |
 | EDGES-VOICE.md | less noise in voice messages, captions in calls | 30 | 0 |
 | EDGES-ONEPERSON.md | a status for one person, then and now | 32 | 0 |

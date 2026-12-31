@@ -3,9 +3,7 @@ package app.relay.ai
 import android.content.Context
 import android.content.Intent
 import android.media.AudioFormat
-import android.media.MediaCodec
-import android.media.MediaExtractor
-import android.media.MediaFormat
+import android.media.MediaDataSource
 import android.os.Build
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
@@ -20,8 +18,6 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.lastOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
-import java.io.InputStream
 import java.io.OutputStream
 
 /** Speech to text with Android's own recogniser that works without the internet. */
@@ -54,7 +50,7 @@ class Ears(private val c: Context) {
         awaitClose { r.destroy() }
     }.flowOn(Dispatchers.Main)
 
-    suspend fun write(voice: InputStream, language: String): String? {
+    suspend fun write(voice: MediaDataSource, language: String): String? {
         if (!can || Build.VERSION.SDK_INT < 33) return null
         val (read, feed) = ParcelFileDescriptor.createPipe()
         val job = kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch { runCatching { ParcelFileDescriptor.AutoCloseOutputStream(feed).use { plain(voice, it) } } }
@@ -67,44 +63,17 @@ class Ears(private val c: Context) {
     }
 
     /** A voice message as a 16 kHz mono WAV file in memory, for a model that hears. */
-    suspend fun wav(voice: InputStream): ByteArray {
+    suspend fun wav(voice: MediaDataSource): ByteArray {
         val pcm = java.io.ByteArrayOutputStream().also { plain(voice, it) }.toByteArray()
         val h = java.nio.ByteBuffer.allocate(44).order(java.nio.ByteOrder.LITTLE_ENDIAN)
         h.put("RIFF".toByteArray()).putInt(36 + pcm.size).put("WAVEfmt ".toByteArray()).putInt(16).putShort(1).putShort(1).putInt(RATE).putInt(RATE * 2).putShort(2).putShort(16).put("data".toByteArray()).putInt(pcm.size)
         return h.array() + pcm
     }
 
-    /** Unpacks a voice message into plain 16 kHz samples. The unencrypted copy lives in a pipe and a short-lived file. */
-    private suspend fun plain(voice: InputStream, out: OutputStream) = withContext(Dispatchers.IO) {
-        val t = File.createTempFile("voice", null, c.cacheDir)
-        try {
-            voice.use { i -> t.outputStream().use { i.copyTo(it) } }
-            val x = MediaExtractor().apply { setDataSource(t.path) }
-            val n = (0 until x.trackCount).first { x.getTrackFormat(it).getString(MediaFormat.KEY_MIME)!!.startsWith("audio/") }
-            x.selectTrack(n)
-            val f = x.getTrackFormat(n)
-            val codec = MediaCodec.createDecoderByType(f.getString(MediaFormat.KEY_MIME)!!).apply { configure(f, null, null, 0); start() }
-            var rate = f.getInteger(MediaFormat.KEY_SAMPLE_RATE); var many = f.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
-            var at = 0.0
-            val info = MediaCodec.BufferInfo()
-            var fed = false
-            try {
-                while (true) {
-                    if (!fed) codec.dequeueInputBuffer(10_000).takeIf { it >= 0 }?.let { i -> val s = x.readSampleData(codec.getInputBuffer(i)!!, 0); if (s < 0) { codec.queueInputBuffer(i, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM); fed = true } else { codec.queueInputBuffer(i, 0, s, x.sampleTime, 0); x.advance() } }
-                    val o = codec.dequeueOutputBuffer(info, 10_000)
-                    if (o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) { rate = codec.outputFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE); many = codec.outputFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT) }
-                    if (o < 0) continue
-                    val s = codec.getOutputBuffer(o)!!.asShortBuffer()
-                    val frames = s.remaining() / many
-                    val b = java.io.ByteArrayOutputStream()
-                    while (at < frames) { val v = s.get(at.toInt() * many).toInt(); b.write(v and 255); b.write(v shr 8); at += rate.toDouble() / RATE } // every n-th sample is enough for speech
-                    at -= frames
-                    out.write(b.toByteArray())
-                    codec.releaseOutputBuffer(o, false)
-                    if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
-                }
-            } finally { codec.release(); x.release() }
-        } finally { t.delete() }
+    /** As plain 16 kHz samples. The open sound lives in a pipe or in memory only. */
+    private suspend fun plain(voice: MediaDataSource, out: OutputStream) = unpack(voice) { x, n ->
+        val b = ByteArray(n * 2); for (i in 0 until n) { val v = (x[i] * 32_768f).toInt().coerceIn(-32_768, 32_767); b[i * 2] = v.toByte(); b[i * 2 + 1] = (v shr 8).toByte() }
+        out.write(b)
     }
 
     private companion object { const val RATE = 16_000 }

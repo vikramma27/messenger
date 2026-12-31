@@ -4,9 +4,17 @@ import androidx.test.core.app.ApplicationProvider
 import app.relay.ai.Hearsay
 import app.relay.ai.Tongue
 import app.relay.ai.Tongues
+import app.relay.core.until
 import com.sun.net.httpserver.HttpServer
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.net.InetSocketAddress
+import java.security.MessageDigest
+import java.util.zip.GZIPOutputStream
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -16,11 +24,6 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import java.io.ByteArrayOutputStream
-import java.io.File
-import java.net.InetSocketAddress
-import java.security.MessageDigest
-import java.util.zip.GZIPOutputStream
 
 /** The language packs for spoken answers: fetched whole or not at all, gone on with after a break, removed without a rest; and what the recogniser's answers mean. */
 @RunWith(RobolectricTestRunner::class)
@@ -64,6 +67,12 @@ class TonguesTest {
         val good = pack(); files["ta.gz"] = packed("something else".encodeToByteArray()); val x = tongues()
         val fault = runCatching { x.bring(good) }.exceptionOrNull(); assertEquals("damaged", fault?.message); assertFalse(x.has(good)); assertFalse(File(dir, "ta.tzf").exists()); assertFalse("the next try begins anew", File(dir, "ta.gz.part").exists())
     }
+    @Test fun severalComeAsOneAndAreStoppedAndGoOn() = runBlocking {
+        val x = tongues(); val ta = pack(); val en = pack("en"); val shares = ArrayList<Pair<String, Float>>(); val watching = CoroutineScope(Dispatchers.Unconfined); watching.launch { x.coming.collect { if (it != null) shares += it } }
+        x.fetch("both", listOf(ta, en)) { throw it }; x.fetch("ta", listOf(ta)) { }; until("both are here") { x.has(ta) && x.has(en) && x.coming.value == null }
+        assertTrue("told under one name", shares.all { it.first == "both" }); assertEquals("never back", shares.map { it.second }.sorted(), shares.map { it.second }); watching.cancel()
+        x.fetch("ta", listOf(ta)) { throw it }; x.halt(); until("stopped") { x.coming.value == null }; x.fetch("ta", listOf(ta)) { throw it }; until("goes again") { x.coming.value == null && x.has(ta) }
+    }
     /** On this computer there is no engine: whoever asks gets a no, and no crash. */
     @Test fun withoutAnEngineItSaysNo() = runBlocking { val t = pack(); val x = tongues(); x.bring(t); assertFalse(x.listen(t) { }) }
 
@@ -74,6 +83,7 @@ class TonguesTest {
         say("""[{"type":"partial","open":[{"text":"இன்னும்"}],"tail":[]}]"""); assertEquals("a guess may be taken back", "இன்னும்", h.text)
         say("""[{"type":"commit","words":[{"text":"இன்னும்"},{"text":"அஞ்சு"}]},{"type":"partial","open":[],"tail":[{"text":"நிமி"}]},{"type":"eou","at":2.0,"p":0.2}]"""); assertEquals("இன்னும் அஞ்சு நிமி", h.text); assertFalse("a pause for thought", h.ended)
         say("""[{"type":"commit","words":[{"text":"நிமிஷம்."}]},{"type":"eou","at":3.0,"p":0.93},{"type":"new","x":1}]"""); assertEquals("இன்னும் அஞ்சு நிமிஷம்.", h.text); assertTrue(h.ended)
+        val odd = Hearsay(); odd.take("""[{"type":"commit","words":[{"text":"'"}]}]""".encodeToByteArray()); assertEquals("a sign alone is no word", "", odd.text); assertFalse("and ends nothing", odd.ended)
         // As it really came in the trial with natural voices: no word about an end, only sure words and nothing behind them.
         val real = Hearsay(); real.take("""[{"type":"partial","open":[{"text":"பத்து"},{"text":"நிமிஷம்.'"}],"tail":[]}]""".encodeToByteArray()); assertFalse(real.ended)
         real.take("""[{"type":"commit","words":[{"text":"பத்து"},{"text":"நிமிஷம்.'."}]},{"type":"partial","open":[],"tail":[]}]""".encodeToByteArray()); assertTrue(real.ended); assertEquals("பத்து நிமிஷம்.'.", real.text)

@@ -97,8 +97,9 @@ The app reads one public file at GitHub (`update.json`, beside the installer of 
 
 The listening room, captions, the silent SOS, support, patches, greetings, the word chain and a status for one person travel as encrypted messages or as encrypted call signals. The service sees that something went from one account to another, not what it was.
 
-- *Listening room.* The song goes as an ordinary encrypted file. Each phone plays its own copy; no sound is streamed.
+- *Listening room.* The song goes as an ordinary encrypted file. Each phone plays its own copy. The queue travels as encrypted messages; signs and short words go as fleeting encrypted signals and are never stored. What the other phone sends is judged: how many, how long, whose name, which song.
 - *Captions.* Understood on the phone that reads, from the voice that arrives there. They begin only after the other phone has said that it shows a sign for it, and the words are gone with the call.
+- *Voice messages as text, and speaking to the assistant.* Written down on this phone. With the language pack nothing goes out, and the unpacked sound is only in memory. The microphone is open only while the page says so. The text of a voice message is held in memory until the app ends, and never stored.
 - *Silent SOS.* One encrypted message to each chosen person, then the place as an ordinary message of a place, if that is wished. Whom somebody chose stays on the phone and in the backup. It needs a network; it is no emergency call.
 - *Old profile pictures.* Kept only while the other person allows it. Taking it back deletes them in every unchanged app; a photo of the screen cannot be prevented.
 
