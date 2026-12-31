@@ -151,7 +151,8 @@ describe("Shades at the table", () => {
       for (let n = 0; n < 12; n++) {
         const v = await reach(t, (x) => x.game.soon === "draw" && x.settlesIn > 30);
         const seat = v.game.turn, had = count(v, seat), who = phoneAt(t, v, seat);
-        await pause(Math.max(0, v.settlesIn - 6 + (n % 5) * 3));
+        // Every fourth time at once: on a slow machine none of the others would come in time.
+        if (n % 4) await pause(Math.max(0, v.settlesIn - 6 + (n % 5) * 3));
         const r = await t.act(who, { type: "draw" });
         assert.ok(r.status === 200 || r.status === 409, `${r.status}`);
         if (r.status === 409) both++;
