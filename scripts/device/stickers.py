@@ -19,7 +19,7 @@ def whole():
 def sign(name):
     """The sign of a pack in the row over the stickers, which is longer than the screen."""
     w, h = size()
-    for _ in range(16):
+    for _ in range(28):
         r = see('Search stickers')[3]; n = [x for x in nodes() if x[2] == name and abs(x[3][1] + x[3][3] - r[1] - r[3]) < 40]
         if n: return touch(n[-1][3])
         y = (r[1] + r[3]) / 2; drag(w * .8, y, w * .25, y, 1400); time.sleep(.8) # slowly: of a quick one this phone gives the app two or three places only
@@ -77,7 +77,7 @@ def _frames(name, act):
 def smooth():
     e2e.home(B); time.sleep(12); shelf(); # the other person's app lies on the same phone: while its shelf is open, the sign "choosing a sticker" moves here
     sign('Laughing'); time.sleep(5)
-    _frames('the full shelf at rest, two of them move', lambda: time.sleep(6))
+    _frames('the full shelf at rest, three of them move', lambda: time.sleep(6))
     def run():
         for up in (True, True, True, False, True, True): pull(up); time.sleep(.5)
     half, most, _ = _frames('the shelf pulled through', run); shot('st-pulled')

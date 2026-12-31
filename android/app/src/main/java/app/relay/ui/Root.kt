@@ -350,6 +350,7 @@ private fun pages(home: @Composable () -> Unit): (NavKey) -> androidx.navigation
             entry<Page.HeadToHead> { app.relay.games.HeadToHeadPage(it.with) }
             entry<Page.Share> { SharePage(it.id) }
             entry<Page.Bring> { BringPage(it.id) }
+            entry<Page.Packs> { PacksPage(it.at) }
             entry<Page.Forward> { ForwardPage(it.guids) }
         }
     }

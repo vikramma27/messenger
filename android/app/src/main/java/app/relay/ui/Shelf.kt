@@ -102,37 +102,45 @@ internal sealed class Patch(val key: String, val id: String, val means: String, 
     class Others(val f: Free) : Patch(Stickers.Key.free(f.id), f.id, f.means, listOf(f.face), f.find + f.means)
     class Kept(val f: FileRow, faces: List<String>, title: String) : Patch(Stickers.Key.file(f.name), "", "", faces, listOf(title))
     /** Whether it can move at all; for a file Android says so once it is opened. */
-    val moves get() = when (this) { is Ours -> true; is Others -> f.set == "noto"; is Kept -> f.mime == "image/webp" } && (this is Ours || Build.VERSION.SDK_INT >= 28)
+    val moves get() = when (this) { is Ours -> true; is Others -> f.millis > 0; is Kept -> f.mime == "image/webp" && Build.VERSION.SDK_INT >= 28 }
+    /** How long one round of it is; of a file nobody knows it before. */
+    val millis get() = when (this) { is Ours -> o.millis; is Others -> f.millis; is Kept -> 0 }
+    /** What it is found by, taken apart once. */
+    val known by lazy { StickerWords.Known(find + if (this is Ours) Yarnfolk.PACKS.firstOrNull { it.id == o.pack }?.let { it.find + it.name }.orEmpty() else emptyList(), faces) }
 }
 
 /** A row of patches under one name. [id] is "yes" and so on for our packs, "pack/…" for one brought in. */
 internal class Lot(val id: String, val name: String, val all: List<Patch>, val by: String = "")
 
 /** What lies in the shelf now, in its order. */
-internal class Lots(val all: List<Lot>, val everything: List<Patch>) {
+internal class Lots(val all: List<Lot>, val everything: List<Patch>, /** Packs of our website that are not on this phone. */ val away: List<FreePack> = emptyList()) {
     private val keys = everything.associateBy { it.key }
     private val ids = everything.filter { it.id.isNotEmpty() }.associateBy { it.id }
     operator fun get(key: String) = keys[key]
     fun known(id: String) = ids[id]
+    /** The one that lies at a place of the grid, which is called by its lot and its key. */
+    fun at(place: Any) = place.toString().let { t -> keys[t.substring(maxOf(t.lastIndexOf("/own:"), t.lastIndexOf("/free:"), t.lastIndexOf("/file:")) + 1)] }
     /** Where it belongs; not the lots that only gather. */
     fun packOf(p: Patch) = all.firstOrNull { l -> l.id != LATELY && l.id != LIKED && l.all.any { it.key == p.key } }
 
     /** The best first; those used lately before the others that fit as well. [least]: how good it must be. */
     fun find(asked: String, least: Int = 1): List<Patch> {
-        val packs = Yarnfolk.PACKS.associateBy { it.id }; val lately = all.firstOrNull { it.id == LATELY }?.all.orEmpty().mapTo(HashSet()) { it.key }
-        return everything.mapNotNull { p -> StickerWords.fits(asked, p.find + (if (p is Patch.Ours) packs[p.o.pack]?.let { it.find + it.name }.orEmpty() else emptyList()), p.faces).takeIf { it >= least }?.let { p to it * 2 + if (p.key in lately) 1 else 0 } }.sortedByDescending { it.second }.map { it.first }
+        val q = StickerWords.Asked(asked); val lately = all.firstOrNull { it.id == LATELY }?.all.orEmpty().mapTo(HashSet()) { it.key }
+        return everything.mapNotNull { p -> p.known.fits(q).takeIf { it >= least }?.let { p to it * 2 + if (p.key in lately) 1 else 0 } }.sortedByDescending { it.second }.map { it.first }
     }
+    /** The packs still on the website that hold something for [asked], and how many each has. Hands in five shades count once. */
+    fun further(asked: String): List<Pair<FreePack, Int>> { val q = StickerWords.Asked(asked); return away.filter { !it.id.startsWith("hands-") }.mapNotNull { p -> p.all.count { StickerWords.Known(it.find + it.means, listOf(it.face)).fits(q) >= WHOLE }.takeIf { it > 0 }?.let { p to it } }.sortedByDescending { it.second }.take(3) }
     companion object {
         const val LATELY = "lately"; const val MINE = "mine"; const val LIKED = "liked"; const val FLUENT = "fluent"; const val NOTO = "noto"
-        fun pack(id: String) = "pack/$id"
-        fun of(own: List<Own>, fluent: List<Free>, noto: List<Free>, rows: List<FileRow>, used: List<String>, liked: List<String>, packs: List<Stickers.Pack>): Lots {
-            val ours = own.map { Patch.Ours(it) }; val still = fluent.map { Patch.Others(it) }; val moving = noto.map { Patch.Others(it) }
+        fun pack(id: String) = "pack/$id"; fun free(id: String) = "noto/$id"
+        fun of(own: List<Own>, fluent: List<Free>, noto: List<Free>, rows: List<FileRow>, used: List<String>, liked: List<String>, packs: List<Stickers.Pack>, free: List<FreePack> = emptyList(), here: Set<String> = emptySet()): Lots {
+            val ours = own.map { Patch.Ours(it) }; val still = fluent.map { Patch.Others(it) }; val moving = noto.map { Patch.Others(it) }; val loaded = free.filter { it.id in here }.map { p -> Lot(free(p.id), p.name, p.all.map { Patch.Others(it) }, "Google") }
             val files = rows.associateBy { it.name }; val brought = packs.map { p -> Lot(pack(p.id), p.title, p.items.mapNotNull { i -> files[i.hash]?.let { Patch.Kept(it, i.emoji, p.title) } }, p.author) }
             val inPack = packs.flatMapTo(HashSet()) { p -> p.items.map { it.hash } }; val mine = rows.filter { it.name !in inPack }.map { Patch.Kept(it, emptyList(), "") }
-            val everything = mine + ours + still + moving + brought.flatMap { it.all }; val by = everything.associateBy { it.key }
+            val everything = mine + ours + moving + loaded.flatMap { it.all } + still + brought.flatMap { it.all }; val by = everything.associateBy { it.key }
             val groups = ours.groupBy { it.o.pack }
             return Lots((listOf(Lot(LATELY, "Used lately", used.mapNotNull { by[it] }.take(12)), Lot(MINE, "My own", mine), Lot(LIKED, "Favourites", liked.mapNotNull { by[it] })) +
-                Yarnfolk.PACKS.map { Lot(it.id, it.name, groups[it.id].orEmpty()) } + Lot(FLUENT, "Fluent Emoji", still, "Microsoft") + Lot(NOTO, "Noto Emoji", moving, "Google") + brought).filter { it.all.isNotEmpty() || it.id == NOTO }, everything)
+                Yarnfolk.PACKS.map { Lot(it.id, it.name, groups[it.id].orEmpty()) } + Lot(NOTO, "Noto Emoji", moving, "Google") + loaded + Lot(FLUENT, "Fluent Emoji", still, "Microsoft") + brought).filter { it.all.isNotEmpty() }, everything, free.filter { it.id !in here })
         }
     }
 }
@@ -143,7 +151,7 @@ internal fun rememberLots(): Lots? {
     val a = LocalActs.current; val c = LocalContext.current; val e = a.engine; val sets = a.graph.freeSets
     val lots by produceState<Lots?>(null, e) {
         val own = Yarnfolk.all(c); sets.look()
-        combine(a.dao.shelfFlow(), e.stickers.used, e.stickers.liked, e.stickers.packs, sets.here) { rows, used, liked, packs, here -> withContext(Dispatchers.Default) { Lots.of(own, sets.fluent, if (here) sets.noto else emptyList(), rows.filter { it.state == FileState.READY }, used, liked, packs) } }.collect { value = it }
+        combine(a.dao.shelfFlow(), e.stickers.used, e.stickers.liked, e.stickers.packs, sets.here) { rows, used, liked, packs, here -> withContext(Dispatchers.Default) { Lots.of(own, sets.fluent, sets.noto, rows.filter { it.state == FileState.READY }, used, liked, packs, sets.packs, here) } }.collect { value = it }
     }
     return lots
 }
@@ -157,7 +165,7 @@ internal object Smalls {
         runCatching {
             when (p) {
                 is Patch.Ours -> Yarnfolk.drawn(c, p.o).bitmap(side)
-                is Patch.Others -> decode({ a.graph.freeSets.bytes(p.f).inputStream() }, side)
+                is Patch.Others -> a.graph.freeSets.let { if (p.moves) it.moving(p.f).bitmap(side) else decode({ it.still(p.f).inputStream() }, side) }
                 is Patch.Kept -> decode({ a.engine.media.open(p.f) }, side)
             }
         }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()?.asImageBitmap()?.also { it.prepareToDraw(); kept.put("${p.key}/$side", it) }
@@ -169,22 +177,22 @@ internal object Smalls {
 internal fun PatchPicture(p: Patch, modifier: Modifier, plays: Boolean = false, round: Boolean = true, side: Int = with(LocalDensity.current) { 104.dp.roundToPx() }.coerceAtMost(288)) {
     val c = LocalContext.current; val a = LocalActs.current
     val small by produceState(Smalls.known(p, side), p.key, side) { if (value == null) value = Smalls.get(c, a, p, side) }
-    if (p is Patch.Ours) {
+    if (p !is Patch.Kept) {
         var now by remember(p.key) { mutableStateOf<ImageBitmap?>(null) }
         // Every moment is painted beside the screen: its edges are smooth on every phone, and the page itself has next to nothing to do.
         LaunchedEffect(p.key, plays, round, side) {
-            now = null; if (!plays) return@LaunchedEffect
-            val x = runCatching { Yarnfolk.drawn(c, p.o) }.getOrNull() ?: return@LaunchedEffect
+            now = null; if (!plays || !p.moves) return@LaunchedEffect
+            val x = a.graph.painted(p) ?: return@LaunchedEffect; val sheets = withContext(Dispatchers.Default) { TwoSheets(side) }; val seen = Array(2) { sheets[it].asImageBitmap() }
             val from = withInfiniteAnimationFrameMillis { it }; var last = from - FRAME; var on = true
             while (on) {
                 val at = withInfiniteAnimationFrameMillis { it }; if (at - last < FRAME) continue
                 last = at; val r = (at - from) / x.millis.toFloat(); on = !round || r < 1f
-                now = withContext(Dispatchers.Default) { x.bitmap(side, if (round) r.coerceAtMost(1f) else r % 1f).asImageBitmap() }
+                now = seen[withContext(Dispatchers.Default) { sheets.next(x, if (round) r.coerceAtMost(1f) else r % 1f) }]
             }
         }
         return Box(modifier) { (now ?: small)?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) } }
     }
-    val film by produceState<Drawable?>(null, p.key, plays) { value = if (plays && p.moves && Build.VERSION.SDK_INT >= 28) withContext(Dispatchers.IO) { runCatching { movingPicture(when (p) { is Patch.Others -> a.graph.freeSets.bytes(p.f); is Patch.Kept -> a.engine.media.open(p.f).use { it.readBytes() }; is Patch.Ours -> ByteArray(0) }) }.getOrNull() }.takeIf { it is AnimatedImageDrawable } else null }
+    val film by produceState<Drawable?>(null, p.key, plays) { value = if (plays && p.moves && Build.VERSION.SDK_INT >= 28) withContext(Dispatchers.IO) { runCatching { movingPicture(a.engine.media.open(p.f).use { it.readBytes() }) }.getOrNull() }.takeIf { it is AnimatedImageDrawable } else null }
     Box(modifier) {
         val x = film
         if (x != null) AndroidView({ ImageView(it).apply { scaleType = ImageView.ScaleType.FIT_CENTER } }, Modifier.fillMaxSize(), update = { v -> v.setImageDrawable(x); if (Build.VERSION.SDK_INT >= 28) (x as? AnimatedImageDrawable)?.start() })
@@ -194,13 +202,16 @@ internal fun PatchPicture(p: Patch, modifier: Modifier, plays: Boolean = false, 
 /** Fifteen pictures a second are enough for a small one that moves softly, and leave a slow phone its breath. */
 private const val FRAME = 66L
 
+/** What paints [p], or null for a file and for one that cannot be read. */
+private suspend fun app.relay.Graph.painted(p: Patch): Painted? = try { when (p) { is Patch.Ours -> Yarnfolk.drawn(app, p.o); is Patch.Others -> if (p.moves) freeSets.moving(p.f) else null; is Patch.Kept -> null } } catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (_: Exception) { null }
+
 /** Sends what lies in the shelf. One of the library is made an ordinary picture file first, so everybody sees it, whatever version they have. */
 internal suspend fun Acts.sendPatch(chat: String, p: Patch, reply: Message?) {
     val f = when (p) {
         is Patch.Kept -> { chats.sendSticker(chat, p.f, reply); engine.stickers.use(p.key); return }
-        is Patch.Ours -> Yarnfolk.file(graph.app, p.o).let { b -> engine.media.prepare(FileKind.STICKER, "image/webp", width = Yarnfolk.SENT, height = Yarnfolk.SENT) { it.write(b) } }
-        is Patch.Others -> withContext(Dispatchers.IO) { graph.freeSets.bytes(p.f) }.let { b -> val l = app.relay.core.Webp.look(b); engine.media.prepare(FileKind.STICKER, "image/webp", width = l.width, height = l.height) { it.write(b) } }
-    }
+        is Patch.Ours -> Yarnfolk.file(graph.app, p.o)
+        is Patch.Others -> if (p.moves) Yarnfolk.file(graph.app, p.id) { graph.freeSets.moving(p.f) } else withContext(Dispatchers.IO) { graph.freeSets.still(p.f) }
+    }.let { b -> val l = app.relay.core.Webp.look(b); engine.media.prepare(FileKind.STICKER, "image/webp", width = l.width, height = l.height) { it.write(b) } }
     chats.send(chat, "", listOf(f.copy(name = StickerName.of(p.id, p.means))), reply)
     engine.stickers.use(p.key)
 }
@@ -225,6 +236,7 @@ fun StickerShelf(chat: String, reply: () -> Message?, modifier: Modifier, at: St
     var asks by rememberSaveable { mutableStateOf(false) }; var words by rememberSaveable { mutableStateOf("") }
     var held by remember { mutableStateOf<Patch?>(null) }; var going by remember { mutableStateOf<String?>(null) }; var drop by remember { mutableStateOf<Lot?>(null) }
     val found by produceState<List<Patch>?>(null, words, lots, asks) { value = if (!asks || words.isBlank()) null else { delay(80); withContext(Dispatchers.Default) { lots?.find(words) } } }
+    val more by produceState(emptyList<Pair<FreePack, Int>>(), words, lots, asks) { value = if (!asks || words.isBlank()) emptyList() else { delay(80); withContext(Dispatchers.Default) { lots?.further(words).orEmpty() } } }
     BackHandler(asks) { asks = false; words = "" }
     fun send(p: Patch) {
         if (going != null) return // it is being made: a second touch would send it twice
@@ -233,11 +245,11 @@ fun StickerShelf(chat: String, reply: () -> Message?, modifier: Modifier, at: St
     }
     LaunchedEffect(found) { if (found != null) grid.scrollToItem(0) } // the best find stands first, however far down the shelf was
     // Where every lot begins in the grid, for the row of signs.
-    val heads = remember(lots) { val m = ArrayList<Pair<String, Int>>(); var i = 2; lots?.all?.forEach { l -> m += l.id to i; i += 1 + if (l.all.isEmpty()) 1 else l.all.size }; m }
+    val heads = remember(lots) { val m = ArrayList<Pair<String, Int>>(); var i = 2; lots?.all?.forEach { l -> m += l.id to i; i += 1 + l.all.size }; m }
     val now by remember(heads) { derivedStateOf { heads.lastOrNull { it.second <= grid.firstVisibleItemIndex }?.first } }
     LaunchedEffect(at, heads) { if (at != null) heads.firstOrNull { it.first == at }?.let { asks = false; grid.scrollToItem(it.second); onAt() } }
 
-    // Two of those that are seen move, then the next two; nothing moves while the shelf is moved, or for whoever wants it calm.
+    // Three of those that are seen move, then the next three; nothing moves while the shelf is moved, or for whoever wants it calm.
     var plays by remember { mutableStateOf(emptySet<Any>()) }
     LaunchedEffect(lots, still) {
         if (still || lots == null) { plays = emptySet(); return@LaunchedEffect }
@@ -246,8 +258,9 @@ fun StickerShelf(chat: String, reply: () -> Message?, modifier: Modifier, at: St
             if (grid.isScrollInProgress) { plays = emptySet(); androidx.compose.runtime.snapshotFlow { grid.isScrollInProgress }.first { !it }; delay(350) }
             val seen = grid.layoutInfo.let { l -> l.visibleItemsInfo.filter { it.offset.y >= l.viewportStartOffset && it.offset.y + it.size.height <= l.viewportEndOffset && (it.contentType as? String) == MOVES } }
             if (seen.isEmpty()) { delay(400); continue }
-            val next = (seen.filter { it.index > last } + seen).take(2); last = next.last().index; plays = next.mapTo(HashSet()) { it.key }
-            var n = 0; while (n++ < 24 && !grid.isScrollInProgress) delay(100)
+            val next = (seen.filter { it.index > last } + seen).distinctBy { it.index }.take(3); last = next.last().index; plays = next.mapTo(HashSet()) { it.key }
+            val long = next.maxOf { x -> lots.at(x.key)?.millis ?: 0 }.coerceIn(2_400, 8_000) / 100
+            var n = 0; while (n++ < long && !grid.isScrollInProgress) delay(100)
         }
     }
 
@@ -275,27 +288,28 @@ fun StickerShelf(chat: String, reply: () -> Message?, modifier: Modifier, at: St
             }
         }
         // Never at the lower edge: there Android takes a finger that moves sideways for its own way to the next app, and the row stood still.
-        if (!asks) LotRow(lots, now, { asks = true }, { nav.go(Page.Bring()) }) { id -> scope.launch { heads.firstOrNull { it.first == id }?.let { grid.scrollToItem(it.second) } } }
+        if (!asks) LotRow(lots, now, { asks = true }, { nav.go(Page.Bring()) }, { nav.go(Page.Packs()) }) { id -> scope.launch { heads.firstOrNull { it.first == id }?.let { grid.scrollToItem(it.second) } } }
         val list = found
         LazyVerticalGrid(GridCells.Adaptive(84.dp), Modifier.fillMaxWidth().weight(1f), grid, PaddingValues(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val all: (androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope.() -> GridItemSpan) = { GridItemSpan(maxLineSpan) }
             if (list != null) {
                 items(list, { "found/${it.key}" }, contentType = { if (it.moves) MOVES else "still" }) { one(it, "found/${it.key}") }
-                if (list.isEmpty()) item("nothing", all) { Say("Nothing is found for this word. Try another one, in English, Tamil or Hindi, also in Latin letters: laugh, sirippu, hasi.", Type.body, Modifier.padding(8.dp), c.text) }
+                if (list.isEmpty() && more.isEmpty()) item("nothing", all) { Say("Nothing is found for this word. Try another one, in English, Tamil or Hindi, also in Latin letters: laugh, sirippu, hasi.", Type.body, Modifier.padding(8.dp), c.text) }
+                items(more, { "more/${it.first.id}" }, { all() }) { (p, n) -> Column(Modifier.clip(Shape.m).background(c.surface).clickable(role = Role.Button) { nav.go(Page.Packs(p.id)) }.padding(14.dp).fillMaxWidth()) { Say(p.name, Type.titleSmall, color = c.text); Say("$n more ${if (n == 1) "fits" else "fit"} in this pack, which is not on this phone yet", Type.bodySmall, color = c.text2) } }
                 return@LazyVerticalGrid
             }
             item("make", all) { MakeRow(chat, onSent) }
             item("space", all) { Box(Modifier) }
             lots?.all?.forEach { l ->
                 item("head/${l.id}", all) { LotHead(l) { drop = l } }
-                if (l.all.isEmpty()) item("get/${l.id}", all) { NotoGet() }
                 items(l.all, { "${l.id}/${it.key}" }, contentType = { if (it.moves) MOVES else "still" }) { one(it, "${l.id}/${it.key}") }
             }
+            if (lots != null) item("packs", all) { Column(Modifier.padding(top = 8.dp).clip(Shape.m).background(c.surface).clickable(role = Role.Button) { nav.go(Page.Packs()) }.padding(14.dp).fillMaxWidth()) { Say("More packs", Type.titleSmall, color = c.text); Say(if (lots.away.isEmpty()) "All of them are on this phone" else "${lots.away.sumOf { it.all.size }} more that move, to load from our website", Type.bodySmall, color = c.text2) } }
             if (lots != null) item("bring", all) { Column(Modifier.padding(top = 8.dp).clip(Shape.m).background(c.surface).clickable(role = Role.Button) { nav.go(Page.Bring()) }.padding(14.dp).fillMaxWidth()) { Say("Bring in stickers", Type.titleSmall, color = c.text); Say("From a sticker file, pictures or a folder on this phone", Type.bodySmall, color = c.text2) } }
         }
     }
     held?.let { p -> PatchSheet(p, lots, { held = null }, { held = null; send(p) }) { id -> held = null; asks = false; words = ""; scope.launch { heads.firstOrNull { it.first == id }?.let { grid.scrollToItem(it.second) } } } }
-    drop?.let { l -> Ask(if (l.id == Lots.NOTO) "Remove this pack?" else "Remove ${l.name}?", if (l.id == Lots.NOTO) "You can load it again at any time." else "${plural(l.all.size, "sticker")} go from this phone. Chats where you sent them keep them.", "Remove", onNo = { drop = null }) { drop = null; a.run { if (l.id == Lots.NOTO) graph.freeSets.drop() else engine.stickers.dropPack(l.id.removePrefix("pack/")) } } }
+    drop?.let { l -> val free = l.id.startsWith("noto/"); Ask("Remove ${l.name}?", if (free) "You can load it again at any time." else "${plural(l.all.size, "sticker")} go from this phone. Chats where you sent them keep them.", "Remove", onNo = { drop = null }) { drop = null; a.run { if (free) graph.freeSets.drop(l.id.removePrefix("noto/")) else engine.stickers.dropPack(l.id.removePrefix("pack/")) } } }
 }
 /** The kind of a place in the grid that holds something that can move. */
 private const val MOVES = "moves"
@@ -353,7 +367,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.photoScene(thread: 
 
 @Composable
 private fun LotHead(l: Lot, onDrop: () -> Unit) {
-    val c = Ui.c; val pack = l.id.startsWith("pack/"); val away = pack || l.id == Lots.NOTO && l.all.isNotEmpty()
+    val c = Ui.c; val pack = l.id.startsWith("pack/"); val away = pack || l.id.startsWith("noto/")
     Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Say(l.name, Type.titleSmall, Modifier.semantics { heading() }, c.text, 2)
@@ -363,25 +377,9 @@ private fun LotHead(l: Lot, onDrop: () -> Unit) {
     }
 }
 
-/** The set that is not in the app: how heavy it is, and one button. Over mobile data it is asked first. */
-@Composable
-private fun NotoGet() {
-    val a = LocalActs.current; val c = LocalContext.current; val sets = a.graph.freeSets
-    val going by sets.going.collectAsStateWithLifecycle(); var sure by remember { mutableStateOf(false) }
-    fun get() = a.run { try { graph.freeSets.fetch() } catch (_: NotWhole) { say("The pack did not arrive as it should be, so it was thrown away. Try again later.") } }
-    val heavy = remember { size(c, sets.size) }
-    Row(Modifier.fillMaxWidth().clip(Shape.m).background(Ui.c.surface).padding(12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        Say("${sets.noto.size} pictures that move. They come once from our website and then stay on this phone.", Type.bodySmall, Modifier.weight(1f), Ui.c.text2)
-        val g = going
-        if (g == null) Button("Load $heavy", kind = Btn.TONAL, small = true) { if (a.engine.media.metered()) sure = true else get() }
-        else Say("${(g * 100).toInt()} %", Type.label, color = Ui.c.text)
-    }
-    if (sure) Ask("Use mobile data for it?", "This phone is on mobile data now. The pack takes $heavy.", "Load it", danger = false, onNo = { sure = false }) { sure = false; get() }
-}
-
 /** The signs of all lots in one row over the stickers; the first is the search. */
 @Composable
-private fun LotRow(lots: Lots?, now: String?, onSearch: () -> Unit, onBring: () -> Unit, onGo: (String) -> Unit) {
+private fun LotRow(lots: Lots?, now: String?, onSearch: () -> Unit, onBring: () -> Unit, onPacks: () -> Unit, onGo: (String) -> Unit) {
     val c = Ui.c; val row = rememberLazyListState(); val all = lots?.all.orEmpty()
     LaunchedEffect(all.firstOrNull()?.id) { if (now == null && !row.isScrollInProgress) row.scrollToItem(0) } // what was used lately comes in at the front: without this it lay hidden to the left
     LaunchedEffect(now) { val i = all.indexOfFirst { it.id == now }; if (i >= 0 && row.layoutInfo.visibleItemsInfo.let { v -> v.none { it.index == i } || v.last().index == i }) row.scrollToItem(maxOf(0, i - 2)) }
@@ -397,6 +395,7 @@ private fun LotRow(lots: Lots?, now: String?, onSearch: () -> Unit, onBring: () 
                     }
                 }
             }
+            if (lots != null) item("packs") { IconBtn(R.drawable.ic_download, "More packs", onClick = onPacks) }
         }
         IconBtn(R.drawable.ic_add, "Bring in stickers", onClick = onBring)
     }

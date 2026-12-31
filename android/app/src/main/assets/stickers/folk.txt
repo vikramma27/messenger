@@ -1,0 +1,128 @@
+S	f-vanakkam	f-tamil	woman who greets with folded hands	வணக்கம்	🙏 😊	hello hi namaste welcome greeting vanakkam	2400	11.6
+S	f-saaptiya	f-tamil	grandmother who asks whether you have eaten	சாப்பிட்டியா?	🍛 😋	food eat ate hungry lunch dinner saaptiya saapadu	2000	11.7
+S	f-enga	f-tamil	man who points and asks where you are	எங்க இருக்க?	📍 🤨	where are you enga location place	1800	10.1
+S	f-vandhutten	f-tamil	young woman who has just come	வந்துட்டேன்!	🙋 🏃	came arrived here reached vandhutten coming	1400	10.7
+S	f-paakalaam	f-tamil	man with crossed arms who says all right, let us see	சரி, பாக்கலாம்	🙂 👌	ok okay see later maybe sari seri paakalam	2200	10.0
+S	f-nandri	f-tamil	man who thanks with a hand on his heart	நன்றி	🙏 ❤️	thanks thank you nandri grateful	2200	14.9
+S	f-super	f-tamil	young man who is full of joy	சூப்பர்!	🤩 👏	super great wow nice semma good	1200	11.9
+S	f-aiyo	f-tamil	woman who is shocked	அய்யோ!	😱 😨	oh no shock aiyo ayyo fear scared	1000	11.9
+S	f-thookkam	f-tamil	man who can hardly keep his eyes open	தூக்கம் வருது	😴 🥱	sleep sleepy tired thookkam night bed	3000	10.0
+S	f-konjam-iru	f-tamil	woman with a finger up who asks for a moment	கொஞ்சம் இரு	☝️ ⏳	wait moment minute konjam iru hold	1800	9.8
+S	f-enna-aachu	f-tamil	man who is worried and asks what happened	என்ன ஆச்சு?	😟 ❓	what happened worried enna aachu problem	2000	10.6
+S	f-kavalai	f-tamil	woman who comforts	கவலைப்படாதே	🤗 💛	dont worry comfort kavalai relax fine	2400	9.2
+S	f-vaazhthukal	f-tamil	man who congratulates while snips of cloth fall	வாழ்த்துகள்!	🎉 🥳	congratulations congrats wishes vaazhthukkal celebrate party	2000	9.4
+S	f-appuram	f-tamil	young woman with a cup who wants to hear more	அப்புறம்?	☕ 😏	then next more gossip appuram tell tea	2000	11.9
+S	f-podhum	f-tamil	man who has had enough	போதும்!	😤 ✋	enough stop podhum angry	1200	12.0
+S	f-iravu	f-tamil	woman who sleeps under the moon	இனிய இரவு	🌙 😴	good night sleep iravu bye dreams	3000	10.9
+S	f-enna-idhu	f-tanglish	man who does not believe what he sees	Enna idhu?	🤨 😮	what is this enna idhu shock doubt	1800	10.2
+S	f-semma	f-tanglish	young woman with heart eyes	Semma!	😍 🔥	super great wow semma love awesome	1400	12.6
+S	f-vaanga	f-tanglish	woman who welcomes with folded hands	Vaanga, vaanga!	🙏 🏠	welcome come in hello vaanga home	2000	10.2
+S	f-polaam	f-tanglish	man with sunglasses who is ready to go	Seri, polaam!	😎 🚗	lets go ready ok polaam start travel	1600	10.3
+S	f-naalaikku	f-tanglish	young man who puts it off until tomorrow	Naalaikku!	📅 😅	tomorrow later naalaikku postpone lazy	2200	10.1
+S	f-romba-thanks	f-tanglish	young woman who is very thankful	Romba thanks!	🙏 🥰	thanks thank you romba nandri	2000	9.8
+S	f-aama	f-tanglish	man who nods	Aama, aama!	🙂 👍	yes aama right true agree correct	1200	10.3
+S	f-chance-illa	f-tanglish	man who cannot believe how good it is	Chance illa!	🤯 🤩	unbelievable wow chance illa amazing super	1400	9.5
+S	f-summa	f-tanglish	young woman who says it was for no reason	Summa dhaan	🤷 😌	just like that nothing summa simply shrug	2000	10.3
+S	f-tea	f-tanglish	man with a cup who asks for company over tea	Tea kudikkalaama?	☕ 🙂	tea chai drink break kudikka invite	2000	9.7
+S	f-kovam	f-tanglish	woman who is getting angry	Kovam varudhu!	😡 💢	angry kovam mad rage	1000	10.1
+S	f-miss	f-tanglish	young man who misses somebody	Miss panren	🥺 💔	miss you missing sad love alone	2600	9.7
+S	f-theriyum	f-tanglish	woman with glasses who knows	Enakku theriyum!	🤓 ☝️	know i know theriyum smart sure	1800	10.1
+S	f-busy	f-tanglish	young man who plays and says he is busy	Konjam busy	🎮 😬	busy game gaming playing work later	1200	10.3
+S	f-vera-level	f-tanglish	man who is beside himself with joy	Vera level!	🔥 🚀	vera level next great super awesome	1400	10.2
+S	f-thoongu	f-tanglish	grandmother who sends you to bed	Poi thoongu!	😴 👉	sleep go to bed night thoongu late	2000	9.3
+S	f-namaste	f-hindi	man who greets with folded hands	नमस्ते	🙏 😊	hello hi namaste greeting welcome	2400	16.5
+S	f-kya-hua	f-hindi	woman who asks what happened	क्या हुआ?	😟 ❓	what happened kya hua problem worried	2000	15.1
+S	f-chalo	f-hindi	young woman who points the way	चलो चलें!	👉 🚶	lets go chalo chalein start travel	1400	13.2
+S	f-badhiya	f-hindi	man who is delighted	बहुत बढ़िया!	👏 🤩	very good great badhiya super nice	1400	13.2
+S	f-shukriya	f-hindi	woman who thanks with a hand on her heart	शुक्रिया	🙏 ❤️	thanks thank you shukriya dhanyavaad	2200	16.3
+S	f-do-minute	f-hindi	man with a finger up who needs two minutes	दो मिनट!	⏳ ✌️	two minutes wait do minute moment later	1600	15.6
+S	f-khana	f-hindi	grandmother who asks whether you have eaten	खाना खाया?	🍛 😋	food eat ate khana khaya lunch dinner hungry	2000	14.1
+S	f-kahan-ho	f-hindi	young man with a phone who asks where you are	कहाँ हो?	📍 📱	where are you kahan ho location	1800	15.6
+S	f-arre-wah	f-hindi	man who is pleasantly surprised	अरे वाह!	😮 🤩	wow arre wah amazing surprise great	1400	16.3
+S	f-koi-baat	f-hindi	woman who says it does not matter	कोई बात नहीं	🙂 🤗	no problem never mind koi baat nahi fine ok	2200	12.8
+S	f-sach-mein	f-hindi	young woman who asks whether that is true	सच में?	😲 🤔	really true sach mein doubt seriously	1800	16.2
+S	f-neend	f-hindi	man who falls asleep while standing	नींद आ रही है	😴 🥱	sleepy sleep neend tired night	3000	13.2
+S	f-yaad	f-hindi	young woman who misses somebody	याद आ रही है	🥺 💭	miss you missing yaad sad love	2600	13.2
+S	f-chai	f-hindi	man with a cup who suggests tea	चाय हो जाए?	☕ 🙂	tea chai drink break	2000	13.2
+S	f-badhai	f-hindi	woman who congratulates while snips of cloth fall	बधाई हो!	🎉 🥳	congratulations congrats badhai wishes party	2000	15.7
+S	f-shubh-ratri	f-hindi	man who sleeps under the moon	शुभ रात्रि	🌙 😴	good night shubh ratri sleep bye dreams	3000	15.7
+S	f-on-my-way	f-english	woman on her way	On my way!	🏃 🚕	coming on my way travel start varen	1400	10.3
+S	f-good-morning	f-english	man with a cup before the sun	Good morning	🌞 ☕	good morning kaalai suprabhat hello	2400	10.3
+S	f-thank-you	f-english	man who thanks with a hand on his heart	Thank you!	🙏 😊	thanks thank you nandri shukriya	2000	10.1
+S	f-proud	f-english	grandfather who is proud	So proud of you	🥹 👏	proud well done bravo happy	2200	10.1
+S	f-sorry	f-english	young man who is sorry	Sorry…	🥺 🙇	sorry apology mannichidu maaf forgive	2400	12.4
+S	f-wait-what	f-english	woman who cannot believe her ears	Wait, what?	😳 🤯	wait what shock surprise confused	1600	9.9
+S	f-love-it	f-english	young woman with heart eyes	Love it!	😍 ❤️	love like kadhal pyaar super	1400	12.4
+S	f-no-way	f-english	man who says no way	No way!	🙅 😤	no never nahi illa refuse	1400	12.4
+S	f-call-me	f-english	man with a phone who waits for a call	Call me!	📞 📱	call phone ring me	1600	12.5
+S	f-take-care	f-english	grandmother who tells you to take care	Take care	🤗 💛	take care bye health goodbye	2400	10.2
+S	f-well-done	f-english	woman who is delighted for you	Well done!	👏 🏆	well done bravo good job great shabash	1400	10.1
+S	f-all-good	f-english	man with sunglasses for whom all is well	All good	😎 👌	all good fine ok relax cool	2200	12.4
+S	f-not-today	f-english	young woman who does not feel like it	Not today	😒 🙅	not today no tired later lazy	2400	10.1
+S	f-miss-you	f-english	man who misses you	Miss you	🥺 💙	miss you missing sad love yaad	2600	12.4
+S	f-laughing	f-english	man who cannot stop laughing	Can't stop laughing	😂 🤣	laugh lol haha funny sirippu hasi	1000	10.1
+S	f-good-night	f-english	young woman who sleeps under the moon	Good night	🌙 😴	good night sleep iravu ratri bye	3000	10.2
+S	f-amma-calling	f-home	young man whose mother is calling	Amma is calling!	📱 😅	mother mom amma maa calling phone	1200	10.1
+S	f-samaiyal	f-home	young man who loves his mother's cooking	அம்மா சமையல்!	😋 🍛	mother cooking food amma samaiyal home tasty	1800	11.9
+S	f-tea-ready	f-home	woman who brings tea	Tea ready!	☕ 🍪	tea ready chai coffee drink	1800	10.2
+S	f-veettukku	f-home	mother who calls you home	வீட்டுக்கு வா	🏠 👋	come home veetukku vaa house	2000	9.4
+S	f-ghar-kab	f-home	father who asks when you come home	घर कब आओगे?	🏠 ⏰	when home ghar kab aaoge late house	2000	10.7
+S	f-reached	f-home	young woman who has arrived safely	Reached safely	🏠 👍	reached safe home arrived	2000	9.8
+S	f-veetla	f-home	man who sits at home at his ease	Veetla irukken	🏠 😌	at home veetla house relax	2600	10.0
+S	f-ghar-ka-khana	f-home	man who enjoys food from home	घर का खाना	🍛 😋	home food ghar khana dal rice tasty	1800	13.2
+S	f-current	f-home	woman in the dark, for the power is gone	Current pochu!	🔌 😩	power cut current dark electricity light	2000	10.0
+S	f-birthday	f-home	young man who wishes a happy birthday	Happy birthday!	🎂 🎈	birthday wishes pirandhanaal janmadin cake party	2000	10.1
+S	f-enna-samayal	f-home	man who asks what is being cooked	Enna samayal?	🍲 😋	whats cooking food samayal menu hungry	1800	10.0
+S	f-dawa	f-home	woman who asks whether you took your medicine	दवा ली?	💊 🤒	medicine tablet dawa health sick doctor	2000	16.3
+S	f-maathirai	f-home	man who asks whether you took your tablet	மாத்திரை போட்டியா?	💊 🤒	medicine tablet maathirai health sick doctor	2000	10.9
+S	f-rest	f-home	woman who tells you to rest	Take rest	🛌 💛	rest relax sick sleep get well	2400	10.1
+S	f-family	f-home	grandfather and a girl	Family time	👨‍👩‍👧 🏠	family together home kudumbam parivaar	2000	10.0
+S	f-saapida-vaa	f-home	mother who calls you to eat	சாப்பிட வா!	🍽️ 😋	come eat food saapida lunch dinner	1600	10.3
+S	f-meeting	f-work	man in a meeting	In a meeting	💼 🤫	meeting busy office work call later	2400	9.4
+S	f-deadline	f-work	woman whose work is due today	Deadline today!	⏰ 😱	deadline late work hurry office	1000	10.2
+S	f-on-it	f-work	young woman who is on it	On it!	💻 💪	on it doing working start ok	1400	13.3
+S	f-leave	f-work	man who needs a day off	Leave venum!	🏖️ 😩	leave holiday off venum tired work	2000	10.3
+S	f-chhutti	f-work	young man who is glad of the holiday	छुट्टी है!	🏖️ 🎉	holiday chhutti leave off weekend	1400	16.2
+S	f-exam-over	f-work	young woman whose exams are over	Exam mudinjadhu!	📚 🥳	exam over finished mudinjadhu result college	1400	9.4
+S	f-padikkiren	f-work	young man who is learning	Padikkiren	📖 🤓	study studying read exam padikkiren book	2600	10.1
+S	f-kaam	f-work	man whose work is done	काम हो गया!	✅ 😌	work done finished kaam ho gaya complete	1600	13.3
+S	f-velai	f-work	woman at a computer who has work	வேலை இருக்கு	💻 😓	work busy velai office job	2000	11.9
+S	f-send-file	f-work	man who waits for a file	Send me the file	📎 📄	send file document pdf mail work	1800	10.2
+S	f-friday	f-work	young man who is glad that it is Friday	Friday!	🕺 🎉	friday weekend party velli shukravaar	1200	12.9
+S	f-monday	f-work	woman who is not ready for Monday	Monday…	😩 ☕	monday tired work morning bored	2800	12.4
+S	f-office	f-work	woman at work with a computer	ऑफिस में हूँ	🏢 💻	office work busy at	2200	13.2
+S	f-traffic	f-work	man who is stuck in traffic	Traffic la irukken	🚗 😤	traffic stuck late road jam	1800	10.1
+S	f-all-the-best	f-work	teacher who wishes you luck	All the best!	🤞 🍀	luck all the best exam wishes vaazhthukkal shubhkamna	1800	9.6
+S	f-salary	f-work	man whose pay has come	சம்பளம் வந்துச்சு!	💸 🤑	salary money pay sambalam panam	1400	12.0
+S	f-varen	f-go	woman who comes running	Varen, varen!	🏃 💨	coming varen on my way run	1000	10.0
+S	f-late	f-go	woman who runs because she is late	Late aachu!	⏰ 🏃	late hurry run aachu	900	10.2
+S	f-bhaago	f-go	woman who runs away	भागो!	🏃 😱	run escape bhago quick	900	16.9
+S	f-jaldi	f-go	man who hurries	जल्दी करो!	⏩ 🏃	hurry fast quick jaldi seekiram	900	13.3
+S	f-lets-go	f-go	man and dog who run off	Let's go!	🐕 🏃	lets go start polaam chalo dog	1200	10.2
+S	f-walk	f-go	man on a walk	Walk polaama?	🚶 🌳	walk stroll polaama evening	1600	9.7
+S	f-party	f-go	man who dances	Party!	🕺 🎉	party dance celebrate kondattam	1000	13.3
+S	f-aadalaam	f-go	woman who dances so that her hair flies	ஆடலாம் வா!	💃 🎶	dance aadu come party music	1000	10.4
+S	f-weekend	f-go	man who dances into the weekend	Weekend!	🕺 😎	weekend holiday saturday sunday free	1200	10.2
+S	f-jolly	f-go	woman on roller skates	Jolly!	🛼 😄	jolly fun happy skate	1400	12.9
+S	f-jaali-swing	f-go	girl on a swing	ஜாலி!	😄 🎉	jolly fun happy swing jaali	2000	15.3
+S	f-easy	f-go	man who leaps with ease	Easy!	🤸 😌	easy simple light no problem	1400	13.4
+S	f-oops	f-go	man who drops all his papers	Oops!	🙈 📄	oops mistake sorry fall	1200	13.4
+S	f-aiyo-fall	f-go	woman who falls	Aiyo, vizhundhutten!	😵 🤕	fall fell aiyo down slip	1400	9.5
+S	f-wheee	f-go	man who slides down	Wheee!	🎢 😆	fun slide wow jump	1000	12.9
+S	f-mudiyala	f-go	man who can go no further	Ennala mudiyala	🧟 😩	tired cant mudiyala exhausted enough	1800	10.1
+S	f-good-boy	f-rest	man with his dog	Good boy!	🐶 ❤️	dog good boy pet naai kutta	1800	10.1
+S	f-chellam	f-rest	woman who strokes her dog	என் செல்லம்	🐶 🥰	darling pet chellam dog love cute	2000	11.1
+S	f-chill	f-rest	man who lies at his ease	Chill pannu	😌 🛋️	chill relax rest calm	2600	10.2
+S	f-coffee	f-rest	man under a cup that is far too large	Coffee please!	☕ 😵	coffee kaapi tired morning drink	1400	10.3
+S	f-ice-cream	f-rest	man with an ice cream larger than he is	Ice cream?	🍦 😋	ice cream sweet dessert kulfi	1400	10.2
+S	f-scrolling	f-rest	woman who lies there with her phone	Just scrolling…	📱 😶	phone scrolling bored lazy	2600	9.9
+S	f-thak-gaye	f-rest	woman who is so tired that she floats	थक गए	😩 😴	tired exhausted thak gaye sleep	2800	16.3
+S	f-khayal	f-rest	man who gives his heart	अपना ख़याल रखना	❤️ 🤗	take care khayal love bye	1800	11.1
+S	f-amaidhi	f-rest	woman who sits in peace	அமைதி	🧘 😌	peace calm quiet yoga amaidhi shanti	3000	14.7
+S	f-pudhusu	f-rest	woman with a new plant	Pudhusu!	🪴 🌱	new plant pudhusu garden	1800	10.1
+S	f-disturb	f-rest	woman who reads and wants to be left alone	Do not disturb	📖 🤫	busy read reading quiet disturb book	2600	10.2
+S	f-padikkanum	f-rest	woman who has to learn	Padikkanum…	📚 😓	study exam padikkanum read book	2400	10.3
+S	f-selfie	f-rest	man who takes a picture of himself	Selfie!	🤳 😁	selfie photo picture camera	1400	12.9
+S	f-chhutti-din	f-rest	man who reads on his day off	छुट्टी का दिन	📖 😌	holiday chhutti day off relax sunday	2600	13.3
+S	f-bore	f-rest	woman who is bored	Bore adikkudhu	😑 🥱	bored bore boring nothing	2800	10.2
+S	f-parcel	f-rest	man who opens a parcel	Parcel vandhuchu!	📦 😃	parcel delivery box gift order	1400	10.1

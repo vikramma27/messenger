@@ -100,8 +100,8 @@ def main():
         count += 1
     shutil.copyfile(ROOT / "docs" / "design" / "fonts" / "OFL.txt", OUT / "OFL.txt")  # the font on the page asks for its licence to go along
     (OUT / ".nojekyll").write_text("", encoding="utf-8")
-    size = sum(p.stat().st_size for p in OUT.rglob("*") if p.is_file() and "shots" not in p.parts and p.name != "card.png")
-    print(f"site.py: {count} files to {OUT} for {repo} ({pages}); page weight without screenshots and card: {size / 1024:.0f} KB")
+    size = sum(p.stat().st_size for p in OUT.rglob("*") if p.is_file() and "shots" not in p.parts and "stickers" not in p.parts and p.name != "card.png")
+    print(f"site.py: {count} files to {OUT} for {repo} ({pages}); page weight without screenshots, card and sticker packs: {size / 1024:.0f} KB")
 
 
 if __name__ == "__main__":

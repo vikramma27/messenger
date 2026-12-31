@@ -177,6 +177,7 @@ dependencies {
     implementation(libs.telecom)
     implementation(libs.webrtc)
     implementation(libs.zxing)
+    implementation(libs.lottie) // paints the moving emoji (ui/Moving.kt); it never loads anything itself
     if (phoneAi) implementation(libs.genai.prompt)
     if (google) implementation(libs.firebase.messaging)
     if (google) implementation(libs.play.fitness) // only the step recorder that lies on the phone: no account, nothing sent

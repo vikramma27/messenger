@@ -119,6 +119,8 @@ sealed interface Page : NavKey {
     @Serializable data class Share(val id: Int) : Page
     /** Stickers from elsewhere; [id]: what another app gave, see [Outside]. */
     @Serializable data class Bring(val id: Int = 0) : Page
+    /** The packs of stickers on our website; [at]: the one it opens at. */
+    @Serializable data class Packs(val at: String = "") : Page
     @Serializable data class Forward(val guids: List<String>) : Page
 }
 

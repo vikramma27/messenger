@@ -195,7 +195,7 @@ BUST = {
     "DotJacket": Dress((1, 2, 3)),
     "Dress": Dress((0, 1, 2), more=(3, 4), dark=True),
     "Explaining": Dress((0, 1, 6)),
-    "Gaming": Dress((2, 3), cuts=[(0, "skin", [(212, -10), (316, -10), (311, 40), (322, 72), (268, 140), (192, 65), (212, 30)]), (0, "skin", [(228, 272), (286, 195), (346, 178), (390, 230), (350, 330), (252, 330), (240, 312)])]),
+    "Gaming": Dress((2, 3), cuts=[(0, "skin", [(212, -10), (316, -10), (311, 40), (322, 72), (268, 140), (192, 65), (212, 30)]), (0, "skin", [(228, 272), (286, 195), (346, 178), (384, 226), (330, 300), (300, 318), (252, 322), (240, 308)])]),
     "Geek": Dress((), white=(1, 6, 8), cuts=[(0, "skin", [(166, -10), (250, -10), (244, 25), (242, 50), (228, 72), (210, 94), (204, 66), (170, 30)]), (0, "skin", [(168, 216), (246, 186), (264, 205), (260, 244), (236, 258), (178, 252)])]),
     "Hoodie": Dress(more=(1,), cuts=[(0, "skin", [(218, -10), (316, -10), (314, 30), (318, 54), (273, 101), (214, 40), (220, 20)])]),
     "Paper": Dress((0, 1, 2), dark=True, cuts=[(0, "white", [(376, 130), (462, 130), (424, 215), (391, 208), (356, 192), (341, 195)])]),
@@ -309,7 +309,7 @@ def person(pose, hair, face, skin=1, cloth="F2A93B", more="FFFFFF", dark="35506B
     if glasses:
         head += [P(d, draw.INK if who == "ink" else "FFFFFF66", odd=True) for d, who in piece("accessories", glasses)]
     if bindi:
-        head.append(P(draw.ellipse(482, 196, 10, 11), "C7203A"))
+        head.append(P(draw.ellipse(496, 226, 10, 11), "C7203A"))
     if flowers:
         head += [[P(draw.ellipse(x, y0, 17), "FFFFFF", draw.INK, 5, rim=True), P(draw.ellipse(x, y0, 5), "F2A93B")] for x, y0 in ((262, 92), (252, 122), (254, 154), (266, 184), (284, 210))]
     head += list(on_head)
@@ -318,3 +318,139 @@ def person(pose, hair, face, skin=1, cloth="F2A93B", more="FFFFFF", dark="35506B
     g = put(g, at[0] - 460 * k, at[1] - 430 * k, k)
     b = 430 * k
     return G(g, over, at=(at[0], at[1] + b), **(move or {}))
+
+
+def namaste(x, y, skin, sleeve, k=1.0):
+    """Two hands laid together before the chest, and the sleeves they come out of."""
+    from people import put, tube
+    s = SKINS[skin]
+    side = draw.curve(0, -74, -14, -70, -30, -20, -30, 20, -30, 44, -16, 56, 0, 56) + [("Z",)]
+    n = [tube(draw.smooth((-150, 34), (-96, 104), (-22, 44)), sleeve, 46), tube(draw.smooth((150, 34), (96, 104), (22, 44)), sleeve, 46),
+         P(side, s, draw.INK, 8, rim=True), P(moved(side, 0, 0, -1, 0, 1), s, draw.INK, 8, rim=True)]
+    return put(G(n), x, y, k)
+
+
+# ---- Open Doodles
+def placed(tag, up):
+    """What the transform of an SVG tag makes of a point, after what lies around it."""
+    m = re.search(r'transform="([^"]*)"', tag)
+    a, b, c, d, e, f = up
+    for kind, v in re.findall(r"(\w+)\(([^)]*)\)", m[1]) if m else ():
+        v = [float(q) for q in NUMBER.findall(v)]
+        if kind == "translate":
+            n = [(1, 0, 0, 1, v[0], v[1] if len(v) > 1 else 0)]
+        elif kind == "rotate":
+            q = math.radians(v[0])
+            x, y = v[1:3] if len(v) > 2 else (0, 0)
+            n = [(1, 0, 0, 1, x, y), (math.cos(q), math.sin(q), -math.sin(q), math.cos(q), 0, 0), (1, 0, 0, 1, -x, -y)]
+        elif kind == "scale":
+            n = [(v[0], 0, 0, v[-1], 0, 0)]
+        else:
+            raise SystemExit("a transform this script does not know: " + kind)
+        for g, h, i, j, k, m2 in n:
+            a, b, c, d, e, f = a * g + c * h, b * g + d * h, a * i + c * j, b * i + d * j, a * k + c * m2 + e, b * k + d * m2 + f
+    return a, b, c, d, e, f
+
+
+def drawn(name):
+    """[(outline, "ink" or "red" or "deep")] of one doodle."""
+    t = open(source("doodles", name + ".svg"), encoding="utf-8").read()
+    out, at, fills = [], [(1, 0, 0, 1, 0, 0)], ["000000"]
+    for tag in re.findall(r"<(?:g|path)\b[^>]*>|</g>", t):
+        if tag == "</g>":
+            at.pop()
+            fills.pop()
+            continue
+        w = placed(tag, at[-1])
+        f = re.search(r'\bfill="#?(\w+)"', tag)
+        f = f[1] if f and f[1] != "none" else fills[-1]
+        if tag.startswith("<g"):
+            at.append(w)
+            fills.append(f)
+        else:
+            d = outline(re.search(r'\bd="([^"]*)"', tag)[1])
+            d = [tuple([q[0]] + [v for i in range(1, len(q), 2) for v in (w[0] * q[i] + w[2] * q[i + 1] + w[4], w[1] * q[i] + w[3] * q[i + 1] + w[5])]) for q in d]
+            out.append((d, {"FF5678": "red", "CF536D": "deep"}.get(f.upper(), "ink")))
+    return out
+
+
+def shadow_of(parts, side=640, close=15):
+    """The outline of all of it without a hole: the paper it is drawn on, cut out around it."""
+    import numpy
+    from PIL import Image, ImageDraw, ImageFilter
+    from PySide6 import QtGui
+    r = None
+    for d, _ in parts:
+        q = odd(d).boundingRect()
+        r = q if r is None else r.united(q)
+    k = (side - 80) / max(r.width(), r.height())
+    draw.qt()
+    i = QtGui.QImage(side, side, QtGui.QImage.Format_Grayscale8)
+    i.fill(0)
+    q = QtGui.QPainter(i)
+    q.translate(40 - r.left() * k, 40 - r.top() * k)
+    q.scale(k, k)
+    for d, _ in parts:
+        q.fillPath(odd(d), QtGui.QColor("white"))
+    q.end()
+    a = numpy.frombuffer(i.constBits(), numpy.uint8).reshape(side, i.bytesPerLine())[:, :side]
+    m = Image.fromarray(((a > 100) * 255).astype(numpy.uint8)).filter(ImageFilter.MaxFilter(close))
+    ImageDraw.floodfill(m, (0, 0), 128)
+    m = m.point(lambda v: 0 if v == 128 else 255).filter(ImageFilter.MinFilter(close))
+    a = numpy.pad(numpy.array(m) > 100, 1)
+    # Along the edges of the dots, always with the full ones on the right.
+    ways = {}
+    for y, x in zip(*numpy.nonzero(a)):
+        for free, p, n in ((not a[y - 1, x], (x, y), (x + 1, y)), (not a[y, x + 1], (x + 1, y), (x + 1, y + 1)), (not a[y + 1, x], (x + 1, y + 1), (x, y + 1)), (not a[y, x - 1], (x, y + 1), (x, y))):
+            if free:
+                ways.setdefault((int(p[0]), int(p[1])), []).append((int(n[0]), int(n[1])))
+    out = []
+    while ways:
+        p = first = next(iter(ways))
+        ring = []
+        while True:
+            ring.append(p)
+            n = ways[p].pop()
+            if not ways[p]:
+                del ways[p]
+            p = n
+            if p == first:
+                break
+        if len(ring) > 60:
+            pts = thin(ring[::3] + [ring[0]], 1.3)[:-1]
+            out += draw.smooth(*[((x - 1 - 40) / k + r.left(), (y - 1 - 40) / k + r.top()) for x, y in pts], close=True)
+    return out
+
+
+def thin(p, far):
+    """Fewer points for the same way."""
+    keep, todo = {0, len(p) - 1}, [(0, len(p) - 1)]
+    while todo:
+        a, b = todo.pop()
+        (x0, y0), (x1, y1) = p[a], p[b]
+        long = math.hypot(x1 - x0, y1 - y0)
+        best, at = 0, None
+        for i in range(a + 1, b):
+            x, y = p[i]
+            d = abs((x1 - x0) * (y0 - y) - (x0 - x) * (y1 - y0)) / long if long else math.hypot(x - x0, y - y0)
+            if d > best:
+                best, at = d, i
+        if best > far:
+            keep.add(at)
+            todo += [(a, at), (at, b)]
+    return [p[i] for i in sorted(keep)]
+
+
+def doodle(name, colour, over=(), under=(), move=None, wide=430, high=330, at=(256, 210)):
+    """A doodle in the colour of our choice, on white paper cut out around it."""
+    from people import put, tone
+    parts = drawn(name)
+    r = None
+    for d, _ in parts:
+        q = odd(d).boundingRect()
+        r = q if r is None else r.united(q)
+    k = min(wide / r.width(), high / r.height())
+    g = [P(shadow_of(parts), "FFFFFF", rim=True)] + [P(d, {"red": colour, "deep": tone(colour, .82)}.get(who, draw.INK), odd=True) for d, who in parts]
+    c = r.center()
+    g = put(G(g), at[0] - c.x() * k, at[1] - c.y() * k, k)
+    return G(under, g, over, at=(at[0], at[1] + r.height() * k / 2), **(move or {}))
