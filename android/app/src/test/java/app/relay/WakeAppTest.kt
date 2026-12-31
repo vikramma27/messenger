@@ -123,7 +123,7 @@ class WakeAppTest {
 
     /** A phone without a voice says so the evening before, and where to get one. */
     @Test fun aMissingVoiceIsNamedTheEveningBefore() {
-        MorningVoice.mouth = { Silent(false) }; val id = asked(); go(Page.Wake(b.id, id)); rule.see("No voice on this phone yet"); rule.shot("wake-9-no-voice"); rule.tap("No voice on this phone yet")
+        MorningVoice.mouth = { Silent(false) }; val id = agreed(); go(Page.Wake(b.id, id)); rule.see("No voice on this phone yet"); rule.shot("wake-9-no-voice"); rule.tap("No voice on this phone yet")
         assertEquals("com.android.settings.TTS_SETTINGS", org.robolectric.Shadows.shadowOf(app).nextStartedActivity?.action)
         rule.tap("It speaks to you"); rule.gone("No voice on this phone yet")
     }

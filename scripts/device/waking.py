@@ -38,8 +38,9 @@ def asleep_until(due):
     sh('input keyevent 3'); time.sleep(1); sh(f'am kill {A}'); sh('input keyevent 223'); time.sleep(1); sh('dumpsys battery unplug; dumpsys deviceidle force-idle', ok=False)
     print('A is', pid(A) or 'ended', '|', [l.strip()[:120] for l in sh('dumpsys alarm', ok=False).splitlines() if 'WAKE_RING' in l][:2]); time.sleep(max(0, due - now() - 1))
 def sounds():
-    """The alarm sounds that Android plays now."""
-    return [l.strip()[:170] for l in sh('dumpsys audio', ok=False).splitlines() if 'USAGE_ALARM' in l and 'state:started' in l]
+    """The alarm sounds that Android plays now. Android 8.0 writes numbers in the place of the names: 4 an alarm, 1 speech."""
+    out = sh('dumpsys audio', ok=False).replace('usage=4 ', 'usage=USAGE_ALARM ').replace('content=1 ', 'content=CONTENT_TYPE_SPEECH ')
+    return [l.strip()[:170] for l in out.splitlines() if 'USAGE_ALARM' in l and 'state:started' in l]
 def voices():
     """What Android's speaking service has by now: after the evening before it had time to fetch a voice."""
     print('voices on the phone:', sh('ls /data/data/com.google.android.tts/files /data/data/com.google.android.tts/app_voices_v1 2>/dev/null | head -20', ok=False).split())
