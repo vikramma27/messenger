@@ -96,7 +96,7 @@ class ThreadsTest {
     @Test fun aKnotIsChangedUntilItsDay() = runBlocking {
         val (a, b) = pair(); val g = a.plan(b.id, 9, 600, 2); a.e.threads.fill(b.id, g, 0, words("One")); a.e.threads.start(b.id, g); until("it came") { b.book(a.id, g)?.knots?.size == 1 }; a.e.threads.fill(b.id, g, 0, words("Two")); a.e.threads.fill(b.id, g, 1, words("Three")); a.e.threads.empty(b.id, g, 1)
         until("its day") { b.state(a.id, g, 0) == KnotIs.READY }; b.e.threads.open(a.id, g, 0); assertEquals("Two", b.inside(a.id, g, 0)?.text); assertEquals("thread_late", why { a.e.threads.fill(b.id, g, 0, words("Four")) }); until("taken out") { b.book(a.id, g)?.knots?.keys == setOf(0) }
-        a.e.chats.edit(g, "Other words"); a.mark(b.id, b, a.id); assertTrue("its message is not edited", b.e.dao.message(g)!!.body.startsWith("A countdown"))
+        a.e.chats.edit(a.e.dao.message(g)!!, "Other words"); a.mark(b.id, b, a.id); assertTrue("its message is not edited", b.e.dao.message(g)!!.body.startsWith("A countdown"))
     }
     @Test fun aDraftIsKeptAndRefusesWhatCannotBe() = runBlocking {
         val (a, b) = pair(); assertEquals("thread_past", why { a.plan(b.id, -5, 600, 2) }); assertEquals("thread_title", why { a.e.threads.plan(b.id, " ", 0, listOf(a.e.now() + 9000), true, false, false) }); assertEquals("thread_days", why { a.e.threads.plan(b.id, "x", 0, emptyList(), true, false, false) })
@@ -139,7 +139,7 @@ class ThreadsTest {
 
     // ---- without phones
 
-    @Test fun anOlderAppReadsWords() { val p = Packet("x", 1, Text("A countdown", world = WorldCard(WorldCard.THREAD, "Trip", "x")), shows = true); val old = json.parseToJsonElement(p.toBytes().decodeToString().trim('\u0000', ' ')).toString(); assertTrue(old, "newest version of the app" in old) }
+    @Test fun anOlderAppReadsWords() { val p = Packet("x", 1, Text("A countdown", world = WorldCard(WorldCard.THREAD, "Trip", "x")), shows = true); val old = p.toBytes().decodeToString(); assertTrue(old, "newest version of the app" in old) }
     @Test fun theHourStaysTheSameWhenTheClocksChange() {
         val z = ZoneId.of("Europe/Berlin"); val t = Threads.times(LocalDate.of(2027, 3, 26), LocalDate.of(2027, 3, 30), 5, 7 * 60 + 30, z); assertEquals(5, t.size); assertEquals("one day has 23 hours", listOf(24L, 23L, 24L, 24L), t.zipWithNext { a, b -> (b - a) / Engine.HOUR }); assertTrue(Threads.fits(t))
         val gap = Threads.times(LocalDate.of(2027, 3, 27), LocalDate.of(2027, 3, 29), 3, 2 * 60 + 30, z); assertTrue("an hour that does not exist", Threads.fits(gap)); assertTrue(Threads.fits(Threads.times(LocalDate.of(2027, 9, 1), LocalDate.of(2027, 10, 30), 60, 0, z)))
@@ -154,7 +154,8 @@ class ThreadsTest {
         assertEquals(listOf(1), Threads.picked(KnotInside(5, "q", options = listOf("a", "b")), listOf(9, 1, 0))); assertEquals(listOf(1, 0), Threads.picked(KnotInside(5, "q", options = listOf("a", "b"), many = true), listOf(1, 1, 0)))
     }
     @Test fun theNextKnotAndTheEnd() {
-        fun k(n: Int, open: Long = 0) = n to Knot("p$n", "a", 1, 1, "k", opened = open); val b = ThreadBook("i", "c", "a", "t", 0, listOf(100, 200, 300), true, made = 1, at = 1, knots = mapOf(k(0, 150), k(2)))
+        fun k(n: Int, open: Long = 0) = n to Knot("p$n", "a", 1, 1, "k", opened = open)
+        val b = ThreadBook("i", "c", "a", "t", 0, listOf(100, 200, 300), true, made = 1, at = 1, knots = mapOf(k(0, 150), k(2)))
         assertEquals("the empty one is passed over", 2, b.next(120)); assertNull(b.next(300)); assertEquals(KnotIs.EMPTY, b.state(1, 250, "b")); assertTrue(b.runs(300, "b")); assertFalse("everything is open", b.copy(knots = mapOf(k(0, 1), k(2, 1))).runs(300 + Engine.DAY, "b")); assertTrue(b.over(300)); assertFalse(b.copy(draft = true).over(999)); assertNotNull(b.copy(knots = emptyMap()).next(10)); assertEquals(KnotIs.SHUT, b.copy(stopped = 250).state(2, 400, "b"))
     }
 }

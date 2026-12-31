@@ -206,6 +206,7 @@ private fun Pages(host: MainActivity, door: Door?, opens: Boolean) {
                     "listen" -> acts.engine.tx { chat(t[1]) }?.let { c -> nav.home(); if (!c.locked) nav.go(Page.Listen(c.id)) else host.confirm("Open a hidden chat") { nav.go(Page.Listen(c.id)) } } ?: nav.home()
                     "wake" -> t[1].split('/').let { (where, id) -> acts.engine.tx { chat(where) }?.let { c -> nav.home(); if (!c.locked) nav.go(Page.Wake(c.id, id)) else host.confirm("Open a hidden chat") { nav.go(Page.Wake(c.id, id)) } } ?: nav.home() }
                     "chain" -> t[1].split('/').let { (where, id) -> acts.engine.tx { chat(where) }?.let { c -> nav.home(); if (!c.locked) nav.go(Page.Chain(c.id, id)) else host.confirm("Open a hidden chat") { nav.go(Page.Chain(c.id, id)) } } ?: nav.home() }
+                    "thread" -> t[1].split('/').let { (where, id) -> acts.engine.tx { chat(where) }?.let { c -> nav.home(); if (!c.locked) nav.go(Page.Thread(c.id, id)) else host.confirm("Open a hidden chat") { nav.go(Page.Thread(c.id, id)) } } ?: nav.home() }
                     "game" -> nav.table(t[1], acts.graph.tableSecret(t[1]))
                     "asked" -> { nav.home(); nav.go(Page.Asked) }
                     "waiting" -> { nav.home(); nav.go(Page.Waiting(null)) }

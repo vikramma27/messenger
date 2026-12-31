@@ -404,7 +404,7 @@ class Threads internal constructor(private val e: Engine) {
         fun ask(who: String, a: ThreadAsk) = with(e) { post(a, listOf(who), group = c.group().takeIf { who != me }, chat = null) }
         if (b == null) { if (from != null && kv(GONE + id) == null && now - (kv(ASKED + id)?.decodeToString()?.toLongOrNull() ?: 0) > AGAIN) { put(Kv(ASKED + id, now.toString().encodeToByteArray())); if (from != me) ask(from, ThreadAsk(id, all = true)) }; return@tx }
         if (now - b.asked < AGAIN) return@tx
-        val parts = b.knots.filterValues { k -> k.file && files(k.part).firstOrNull().let { it == null || it.state == FileState.GONE || it.state == FileState.REMOTE && it.blob.isEmpty() || it.path == null && it.state == FileState.READY } }
+        val parts = b.knots.filterValues { k -> k.file && files(k.part).firstOrNull().let { it == null || it.state == FileState.GONE || it.state == FileState.ASKED || it.state == FileState.REMOTE && it.blob.isEmpty() || it.path == null && it.state == FileState.READY } }
         val keys = b.knots.filter { (n, k) -> k.key.isEmpty() && b.times[n] < now - 60_000 }
         val who = (parts.values + keys.values).map { it.by }.distinct().filter { it == me || c.kind != ChatKind.GROUP || member(chat, it) != null }; if (who.isEmpty()) return@tx
         keep(b.copy(asked = now)); who.forEach { w -> ask(w, ThreadAsk(id, parts = parts.filterValues { it.by == w }.keys.toList(), chat = if (w == me) chat else "")) }

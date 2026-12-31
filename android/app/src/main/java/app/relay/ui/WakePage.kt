@@ -288,7 +288,7 @@ private fun flagWords(flags: Int, name: String): String? = when {
 private fun apart(w: WakeUp, name: String): String? { val by = w.offset - ZoneId.systemDefault().rules.getOffset(Instant.now()).totalSeconds / 60; return if (w.said == 0L || by == 0) null else "$name is ${kotlin.math.abs(by) / 60} h" + (kotlin.math.abs(by) % 60).let { if (it > 0) " $it min" else "" } + (if (by > 0) " ahead of you" else " behind you") }
 
 /** A recording for the morning, at most a minute. */
-private class VoiceTake(private val c: Context) {
+internal class VoiceTake(private val c: Context) {
     var on by mutableStateOf(false); private set
     var done by mutableStateOf<Triple<File, Long, String>?>(null); private set
     var millis by mutableLongStateOf(0L)

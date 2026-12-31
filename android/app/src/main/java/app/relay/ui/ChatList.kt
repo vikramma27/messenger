@@ -73,6 +73,7 @@ import app.relay.core.Notice
 import app.relay.core.SendState
 import app.relay.core.json
 import app.relay.work.Reach
+import app.relay.worlds.knotLight
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.graphics.Brush
@@ -426,9 +427,9 @@ fun ChatRow(x: ChatItem, picked: Boolean = false, waiting: Int = 0, onLong: (() 
     ) {
         Box {
             val edge = if (picked) Modifier.border(2.dp, c.ink, Shape.full) else Modifier
-            if (chat.kind == ChatKind.SELF) ClothTile(52.dp, edge)
-            else if (chat.kind == ChatKind.DIRECT) StatusRing(chat.id, 52.dp) { Avatar(chat.id, x.shown, x.avatar, 52.dp, Modifier.glow(needs(chat.id), dye.solid).then(edge).shared(Travel.face(chat.id), Shape.full)) } // a ring while they have a status; a tap on it opens it
-            else Avatar(chat.id, x.shown, x.avatar, 52.dp, edge.shared(Travel.face(chat.id), Shape.full), group = chat.kind == ChatKind.GROUP) // the face travels to the chat's bar
+            if (chat.kind == ChatKind.SELF) ClothTile(52.dp, Modifier.knotLight(chat.id, dye.solid).then(edge))
+            else if (chat.kind == ChatKind.DIRECT) StatusRing(chat.id, 52.dp) { Avatar(chat.id, x.shown, x.avatar, 52.dp, Modifier.glow(needs(chat.id), dye.solid).knotLight(chat.id, dye.solid).then(edge).shared(Travel.face(chat.id), Shape.full)) } // a ring while they have a status; a tap on it opens it
+            else Avatar(chat.id, x.shown, x.avatar, 52.dp, Modifier.knotLight(chat.id, dye.solid).then(edge).shared(Travel.face(chat.id), Shape.full), group = chat.kind == ChatKind.GROUP) // the face travels to the chat's bar
             if (picked) Box(Modifier.align(Alignment.BottomEnd).size(22.dp).clip(Shape.full).background(c.bg).padding(2.dp).clip(Shape.full).background(c.ink), Alignment.Center) { Glyph(R.drawable.ic_check, size = 13.dp, tint = c.onInk, label = "Selected") }
             else if (visit != null) VisitSign(visit, dye.solid, Modifier.align(Alignment.BottomEnd))
             else if (chat.kind == ChatKind.DIRECT && elsewhere(chat.id)) CordBadge(dye.solid, Modifier.align(Alignment.BottomEnd))

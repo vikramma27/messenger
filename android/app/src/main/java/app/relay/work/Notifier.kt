@@ -303,7 +303,7 @@ class Notifier(private val graph: Graph) {
      * The chat was hidden while other notes of it stood there: from now on each that names somebody says only what it is, as on a locked screen, without a sound, and leads home.
      * An SOS stays one, without the name.
      */
-    private suspend fun bare(e: Engine, chat: String) {
+    internal suspend fun bare(e: Engine, chat: String) {
         for (x in runCatching { system.activeNotifications.toList() }.getOrDefault(emptyList())) {
             val tag = x.tag ?: continue; if (x.id != MESSAGE || x.notification.extras.getBoolean(NAMELESS)) continue
             val of = when {
@@ -377,6 +377,7 @@ class Notifier(private val graph: Graph) {
             is Event.Here -> near(e, x.chat, "here", "An answer", "chat") { "$it is here for you" to "" }
             is Event.Patched -> near(e, x.chat, "patch", "A thank-you", "near") { "$it sewed on a thank-you" to if (s.preview == Preview.ALL) x.patch.text.ifEmpty { PATCH_WORDS[x.patch.kind] } else "" }
             is Event.Listen -> when (x.what) { "asked" -> near(e, x.chat, "listen", "An invitation", "listen", R.drawable.ic_headphones) { "$it invites you to listen together" to "Nothing plays before you join." }; "joined", "gone", "closed" -> drop("n-listen-${x.chat}") }
+            is app.relay.core.Knotted -> ThreadBells.heard(app, e, x)
             is Chained -> near(e, x.chat, "chain", "A word chain", "chain", R.drawable.ic_link, "/${x.id}") { chained(x, it, s.preview == Preview.ALL) }
             is Event.Stuck -> {
                 val hidden = e.tx { chat(x.later.chat) }?.locked != false
@@ -415,7 +416,7 @@ class Notifier(private val graph: Graph) {
         if (!hidden && e.tx { chat(w.chat) }?.locked == true) bare(e, w.chat)
     }
 
-    private fun onScreen(e: Engine, chat: String) = graph.visible.value && e.shows(chat) || graph.calls.telling == chat // also over a game table, and on the page of a call
+    internal fun onScreen(e: Engine, chat: String) = graph.visible.value && e.shows(chat) || graph.calls.telling == chat // also over a game table, and on the page of a call
 
     /** A reaction to an own message: who, which sign, and when it came. Which message it was is never said outside the app. */
     private class Echo(val who: Contact?, val emoji: String, val at: Long)
@@ -439,7 +440,7 @@ class Notifier(private val graph: Graph) {
     private val given = java.util.concurrent.ConcurrentHashMap<String, Long>()
     private fun clock() = System.nanoTime() / 1_000_000
     private fun stands(tag: String) = standing(tag) != null || given[tag].let { it != null && clock() - it < 2_000 }
-    private fun drop(tag: String) { given.remove(tag); manager.cancel(tag, MESSAGE) }
+    internal fun drop(tag: String) { given.remove(tag); manager.cancel(tag, MESSAGE) }
 
     /** The first reaction that the notes of a chat tell of. Wiped away or read, they begin anew with the next one; it is in the note as well, for an app that was ended meanwhile. */
     private val began = java.util.concurrent.ConcurrentHashMap<String, Long>()
@@ -899,7 +900,7 @@ class Notifier(private val graph: Graph) {
         const val MESSAGE = 1; const val LINK = 2; const val CALL = 3; const val PLACE = 4; const val MODEL = 5
         const val REPLY = "reply"; const val READ = "read"
         /** In a note that says already "Your contact": hiding the chat has nothing to take from it. */
-        private const val NAMELESS = "app.relay.nameless"
+        internal const val NAMELESS = "app.relay.nameless"
         /** The group of all chats' notifications, its summary, and what each chat tells the summary. */
         /** A picture in a notification is at most this wide and this high, in dp: with it Android has room for four lines of words. */
         private const val WIDE = 240f

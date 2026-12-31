@@ -206,9 +206,9 @@ class Voice(private val c: Context, private val scope: CoroutineScope) {
     private val noisy = object : BroadcastReceiver() { override fun onReceive(x: Context, i: Intent) { if (i.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) pause() } }
 
     /** Plays [f], or pauses it when it plays. [next] names what follows the one that just ended, to be played on its own. */
-    fun play(e: Engine, f: FileRow, chat: String, name: String, next: suspend (FileRow) -> Triple<FileRow, String, String>? = { null }) {
+    fun play(e: Engine, f: FileRow, chat: String, name: String, /** It belongs to a knot of a countdown, not to a message. */ loose: Boolean = false, next: suspend (FileRow) -> Triple<FileRow, String, String>? = { null }) {
         fun track(x: FileRow, ch: String, who: String): Track = Track(x, ch, who, { ChannelSource { e.media.seek(x) } },
-            kotlinx.coroutines.flow.combine(e.dao.fileFlow(x.id), e.dao.messageFlow(x.message)) { f, x -> val m = x?.message; f?.path == null || m == null || m.deleted || m.away > 0 }, if (x.kind == FileKind.VOICE) ({ e.chats.heard(x.message) }) else null) { done -> next(done)?.let { (g, h, n) -> track(g, h, n) } }
+            kotlinx.coroutines.flow.combine(e.dao.fileFlow(x.id), e.dao.messageFlow(x.message)) { f, x -> val m = x?.message; f?.path == null || !loose && (m == null || m.deleted || m.away > 0) }, if (x.kind == FileKind.VOICE && !loose) ({ e.chats.heard(x.message) }) else null) { done -> next(done)?.let { (g, h, n) -> track(g, h, n) } }
         go(track(f, chat, name))
     }
 
