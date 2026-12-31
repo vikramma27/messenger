@@ -3,8 +3,11 @@ package app.relay.worlds
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -12,34 +15,42 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.dp
 import app.relay.R
 import app.relay.core.Message
 import app.relay.core.WorldCard
-import app.relay.ui.Card
 import app.relay.ui.Glyph
-import app.relay.ui.Item
+import app.relay.ui.HEM_ROOM
+import app.relay.ui.Hall
+import app.relay.ui.LocalActs
 import app.relay.ui.LocalNav
 import app.relay.ui.Page
 import app.relay.ui.PickChats
-import app.relay.ui.LocalActs
+import app.relay.ui.Room
 import app.relay.ui.Say
 import app.relay.ui.Timed
-import app.relay.ui.TopBar
 import app.relay.ui.Type
+import app.relay.ui.Ui
 import app.relay.ui.asCard
+import app.relay.ui.endless
+import app.relay.ui.low
+import app.relay.ui.room
+import app.relay.ui.safeBottom
 
-/** The way to the worlds. Each has its own file; here stands only one line for each. */
+/** The way to the worlds. Each has its own file; here hangs only one cloth for each, with a small living scene of it. */
 @Composable
 fun WorldsPage() {
-    val nav = LocalNav.current
-    Column {
-        TopBar("Worlds", { nav.back() })
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(12.dp)) {
-            Card(out = 0.dp) { Item("Gravity", "Throw suns and planets, and see where they go", R.drawable.ic_star) { nav.go(Page.Gravity()) } }
-            Card(out = 0.dp) { Item("Small garden", "Plants, grazers and hunters that live by themselves", R.drawable.ic_auto_stories) { nav.go(Page.Garden()) } }
-            Card(out = 0.dp) { Item("Atlas of history", "Turn the years and watch the map", R.drawable.ic_map) { nav.go(Page.Atlas()) } }
-            Card(out = 0.dp) { Item("Shapes of sound", "See a song, a voice or this room", R.drawable.ic_blur_on) { nav.go(Page.Shapes()) } }
+    val nav = LocalNav.current; val t = endless(1f, 90_000, "worlds"); val two = room() != Room.COMPACT || low()
+    Hall("Worlds", R.drawable.ic_blur_on, Ui.c.dyes[5], { nav.back() }) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = HEM_ROOM, bottom = 24.dp).safeBottom(), Arrangement.spacedBy(14.dp)) {
+            val gates = listOf<@Composable (Modifier) -> Unit>(
+                { WorldGate("Gravity", "Throw suns and planets, and see where they go", R.drawable.ic_star, 5, it, t, DrawScope::skyScene) { nav.go(Page.Gravity()) } },
+                { WorldGate("Small garden", "Plants, grazers and hunters that live by themselves", R.drawable.ic_auto_stories, 2, it, t, DrawScope::gardenScene) { nav.go(Page.Garden()) } },
+                { WorldGate("Atlas of history", "Turn the years and watch the map", R.drawable.ic_map, 4, it, t, DrawScope::atlasScene) { nav.go(Page.Atlas()) } },
+                { WorldGate("Shapes of sound", "See a song, a voice or this room", R.drawable.ic_blur_on, 7, it, t, DrawScope::soundScene) { nav.go(Page.Shapes()) } },
+            )
+            if (two) gates.chunked(2).forEach { pair -> Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(14.dp)) { pair.forEach { it(Modifier.weight(1f).fillMaxHeight()) } } } else gates.forEach { it(Modifier) }
         }
     }
 }

@@ -8,6 +8,8 @@ Calls over the locked screen: Android switches them off for everything that is i
 
 "Guess what I am doing" is gone. Questions that were sent stay in the chat as words.
 
+Gravity: throw stars, planets, moons, comets and black holes into a night sky and see where they go. Six skies to begin with, fourteen tasks with three stars each, and your own ones to keep. A sky can be sent into a chat, where the other one plays on with it. The four worlds hang on a page of their own.
+
 ## 1.9.2, 31 December 2026
 
 A new version that the app had only told of, because it was not allowed to install yet or waited for Wi-Fi, was never installed by itself afterwards, only by touch. Now it is, as soon as it is allowed and there.

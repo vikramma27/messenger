@@ -63,9 +63,10 @@ internal object News {
     class Thing(val title: String, val use: String, val scene: Scene, val button: String = "", val go: ((Nav) -> Unit)? = null)
 
     /** How many of [things] are of [NOW]. */
-    const val FRESH = 9
+    const val FRESH = 10
 
     val things = listOf(
+        Thing("Gravity", "Pull back as with a bow and let a planet go: dots show its way before you throw. Skies to begin with, fourteen tasks, and a sky can be sent into a chat, where the other one plays on.", Scene.DAWN, "Open it") { it.go(Page.Gravity()) },
         Thing("Between you two", "In a chat of two: good morning and good night by themselves, “I could use some support” without a word, a thank-you sewn on as a patch, and a good time to call. Hold a message to say that you answer later.", Scene.NEEDLE, "Open your chats") { it.home() },
         Thing("Hear the same music together", "A listening room for two: one chooses a sound file, the other comes in, and both hear the same moment. Either of you can stop it or go on. It also plays beside your call.", Scene.LOUD, "Open your chats") { it.home() },
         Thing("Captions in calls", "In a call between two, read what the other person says, in Tamil or English, understood on your phone alone. They see that captions are on. Expect mistakes, more of them in Tamil.", Scene.CALL),
