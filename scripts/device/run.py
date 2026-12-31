@@ -45,7 +45,10 @@ for n in ('joinA', 'joinB'): step('e2e:' + n, getattr(e2e, n))
 for part in os.environ.get('STEPS', '').split():
     m, _, l = part.partition(':')
     for n in l.split(','): step(f'{m}:{n}', getattr({'e2e': e2e, 'walk': walk, 'volume': volume, 'waking': waking, 'updates': updates, 'near': near, 'fresh': fresh, 'games': games, 'new': new, 'proofs': proofs, 'album': album.run, 'minds': minds, 'measure': measure, 'keyboard': keyboard, 'fourwords': fourwords, 'rosewood': rosewood, 'twofold': twofold, 'hemline': hemline, 'older': older, 'chatmedia': chatmedia, 'ours': ours, 'photos': photos, 'shade': shade, 'cloud': cloud, 'trial': trial, 'stickers': stickers}[m], n))
-for p in (e2e.A, e2e.B): step('wipe ' + p, lambda: e2e.wipe(p))
+for p in (e2e.A, e2e.B):
+    # An app that was replaced by the public file for ARM is translated here, and libsignal does not live through that: it can sign nothing, so it cannot delete its account either.
+    if p == e2e.A and updates.BORN and updates.BORN[0] != updates.abi(): print('not wiped:', p, 'is translated from', updates.abi()); continue
+    step('wipe ' + p, lambda: e2e.wipe(p))
 c = emu.ended(e2e.A)
 falls, own = androids()
 if own: print('ended by Android 8.0 itself:', own, 'of', falls)
