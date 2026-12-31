@@ -8,6 +8,8 @@ Calls over the locked screen: Android switches them off for everything that is i
 
 "Guess what I am doing" is gone. Questions that were sent stay in the chat as words.
 
+An atlas of history, under Worlds: turn a wheel of time from 3000 BC to today and watch realms and ways of trade come and go on the map. Several hundred cards, each with two works it was looked up in; places side by side on one cord; a card for each day; and a year to guess, alone or with somebody in a chat. Borders of old times are drawn soft, because they are known only roughly. It works without the internet.
+
 ## 1.9.2, 31 December 2026
 
 A new version that the app had only told of, because it was not allowed to install yet or waited for Wi-Fi, was never installed by itself afterwards, only by touch. Now it is, as soon as it is allowed and there.

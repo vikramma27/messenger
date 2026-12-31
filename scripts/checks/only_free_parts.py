@@ -8,7 +8,9 @@ from common import lines, text, tracked
 FREE_KEYS = {"name", "main", "compatibility_date", "compatibility_flags", "durable_objects", "migrations", "vars", "observability"}
 COSTS = "docs/COST_AND_MAINTENANCE.md"
 # Names that are written in the code and never called: the grammar of files, licences, examples.
-NEVER_CALLED = {"schemas.android.com", "www.w3.org", "www.apache.org", "openfontlicense.org", "owner.github.io", "example.org", "files.invalid", "creativecommons.org", "googlefonts.github.io"}
+NEVER_CALLED = {"schemas.android.com", "www.w3.org", "www.apache.org", "openfontlicense.org", "owner.github.io", "example.org", "files.invalid", "creativecommons.org", "googlefonts.github.io", "www.naturalearthdata.com"}
+# The works a card of the atlas names: the app never asks them for anything, a touch on the name opens the page in the browser of the phone.
+ONLY_NAMED = {"android/core/src/main/java/app/relay/core/Atlas.kt", "android/app/src/main/assets/atlas/cards.txt"}
 # An address -> the words that name its owner in the table.
 OWNERS = {"googleapis.com": "Firebase Cloud Messaging", "cloudflare.com": "Cloudflare", "openstreetmap.org": "OpenStreetMap", "huggingface.co": "huggingface.co", "github.com": "GitHub", "githubusercontent.com": "raw.githubusercontent.com", "koofr.net": "Koofr", "blomp.com": "Blomp"}
 
@@ -36,7 +38,7 @@ def check():
             before = line
     table = text(COSTS)
     for path in tracked("android/app", "android/core", "cloud/src"):
-        if not re.match(r"android/[^/]+/src/main/|cloud/src/", path) or text(path) is None:
+        if not re.match(r"android/[^/]+/src/main/|cloud/src/", path) or path in ONLY_NAMED or text(path) is None:
             continue
         for n, line in lines(path):
             for host in re.findall(r"(?:https?|wss)://([a-z0-9.-]+\.[a-z]{2,})|stuns?:([a-z0-9.-]+\.[a-z]{2,})", line):

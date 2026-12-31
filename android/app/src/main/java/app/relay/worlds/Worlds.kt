@@ -49,7 +49,7 @@ fun WorldsPage() {
 internal fun WorldPiece(m: Message, w: WorldCard, quiet: Color, time: @Composable () -> Unit) {
     val nav = LocalNav.current
     if (w.kind == WorldCard.THREAD) return ThreadPiece(m, w, quiet, time)
-    fun open() = nav.go(when (w.kind) { WorldCard.GRAVITY -> Page.Gravity(w.seed); WorldCard.GARDEN -> Page.Garden(w.seed); else -> Page.Atlas(w.seed) })
+    fun open() = nav.go(when (w.kind) { WorldCard.GRAVITY -> Page.Gravity(w.seed); WorldCard.GARDEN -> Page.Garden(w.seed); else -> Page.Atlas(w.seed, m.chat, m.mine) })
     Column(Modifier.asCard().clickable(onClickLabel = "Open") { open() }.padding(12.dp), Arrangement.spacedBy(8.dp)) {
         WorldLook(w, Modifier.fillMaxWidth())
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { Glyph(when (w.kind) { WorldCard.GRAVITY -> R.drawable.ic_star; WorldCard.GARDEN -> R.drawable.ic_auto_stories; else -> R.drawable.ic_map }, size = 20.dp); Say(w.title, Type.titleSmall, Modifier.weight(1f)) }
