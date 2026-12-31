@@ -3,6 +3,7 @@
 | Case | What happened before, or what holds | Closed by |
 |---|---|---|
 | Somebody is invited, and the music is running already | nothing plays on their phone before they join; then it begins at the right place | `ListensTest.anInvitationPlaysNothingUntilItIsTaken`, `ListenAppTest.anInvitationIsToldAndNothingPlaysBeforeJoining` |
+| Android 8 and 9: the length of a sound or a film | it was read and then lost, because the reader was closed in a way that only newer Androids know: a sound stood there with 00:00 | `LengthsTest.anErrorInsideComesOutAsItIs`, `LengthsTest.theSecondIsAskedWhenTheFirstKnowsNothing`, `LengthsTest.nobodyKnows` |
 | Both press at the same moment | the later press by the service's clock counts, in the same millisecond the name of the phone: the same on both | `ListensTest.eitherMayPressAndTheLaterPressCounts`, `ListensTest.inTheSameMillisecondTheNameDecides` |
 | Somebody presses play right after joining | the answer to the joining does not undo it | `ListensTest.aPressRightAfterJoiningCounts` |
 | A headset is connected in the middle of a call | the app asks then whether these are headphones | `ListenAppTest.besideACallItIsHeardOnlyThroughHeadphones` |
