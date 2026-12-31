@@ -63,6 +63,7 @@ class Tongues(private val c: Context, private val scope: CoroutineScope, private
     val turn = MutableStateFlow(0)
     private fun pack(t: Tongue) = File(dir, "${t.code}.tzf")
     private val silence get() = File(dir, "silence.onnx")
+    internal fun files(t: Tongue) = pack(t).path to silence.path
     fun has(t: Tongue) = pack(t).exists() && silence.exists()
     val can get() = TinyEars.there
 

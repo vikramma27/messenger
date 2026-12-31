@@ -384,6 +384,7 @@ private fun LookPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
         Toggle("Less movement", "Pages and buttons change without sliding or pulsing.", s.reduceMotion) { on -> set { it.copy(reduceMotion = on) } }; Line()
         Toggle("Feel taps", "A short vibration when something happens.", s.haptics) { on -> set { it.copy(haptics = on) } }; Line()
         Toggle("Show voice messages as text", "Writes down what was said under every voice message, where the phone can do it itself.", s.transcripts) { on -> set { it.copy(transcripts = on) } }
+        if (Rig.quiet(LocalContext.current)) { Line(); Toggle("Less noise in voice messages", "This phone filters the noise around you while it records. Only the filtered recording exists.", s.lessNoise) { on -> set { it.copy(lessNoise = on) } } }
     }
 }
 

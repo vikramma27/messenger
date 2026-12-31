@@ -156,6 +156,9 @@ interface Mic {
     /** The file, its length and its loudness; null when it was too short to hold anything. */
     fun finish(): Triple<File, Long, String>?
     fun cancel()
+    /** Less noise from here on, or no longer; [uncalm]: this phone's filter does not run after all. */
+    fun calm(on: Boolean) {}
+    val uncalm: Boolean get() = false
 }
 
 /** The parts of the phone that voice messages use. Tests put quiet ones in. */
@@ -163,6 +166,8 @@ object Rig {
     var mic: (Context) -> Mic = ::Recorder
     var sound: (Context) -> Sound = ::Speaker
     var ear: (Context) -> Ear = ::PhoneEar
+    /** Whether this phone has a filter against noise. */
+    var quiet: (Context) -> Boolean = { Quieter.there }
     var listen: (MediaDataSource) -> String? = Loudness::of
 }
 
@@ -477,6 +482,10 @@ class Recorder(private val c: Context) : Mic {
     private var r: MediaRecorder? = null
     override val millis get() = before + if (since > 0) SystemClock.elapsedRealtime() - since else 0
     val paused get() = since == 0L
+    private val quieter = Quieter()
+    override fun calm(on: Boolean) = quieter.want(on)
+    override val uncalm get() = quieter.refused
+    private fun session() = if (Build.VERSION.SDK_INT >= 29) runCatching { r?.activeRecordingConfiguration?.clientAudioSessionId }.getOrNull() else null
 
     override fun start() {
         val m = if (Build.VERSION.SDK_INT >= 31) MediaRecorder(c) else @Suppress("DEPRECATION") MediaRecorder()
@@ -492,12 +501,13 @@ class Recorder(private val c: Context) : Mic {
         since = SystemClock.elapsedRealtime()
     }
 
-    override fun level(): Float { if (paused) return 0f; val a = runCatching { r?.maxAmplitude ?: 0 }.getOrDefault(0); loud += a; return kotlin.math.sqrt(a / 32767f) }
+    override fun level(): Float { if (paused) return 0f; quieter.look(::session); val a = runCatching { r?.maxAmplitude ?: 0 }.getOrDefault(0); loud += a; return kotlin.math.sqrt(a / 32767f) }
     override fun pause() { r?.pause(); before = millis; since = 0 }
     override fun resume() { r?.resume(); since = SystemClock.elapsedRealtime() }
 
     override fun finish(): Triple<File, Long, String>? {
         val t = millis
+        quieter.release()
         val ok = runCatching { r?.stop() }.isSuccess
         r?.release(); r = null; since = 0
         // A phone that filled up meanwhile cannot end the file, yet what was said until then is in it (this format needs no end).
@@ -505,7 +515,7 @@ class Recorder(private val c: Context) : Mic {
         if (!whole || t < SHORTEST) { file.delete(); return null }
         return Triple(file, t, wave(loud))
     }
-    override fun cancel() { runCatching { r?.stop() }; r?.release(); r = null; since = 0; file.delete() }
+    override fun cancel() { quieter.release(); runCatching { r?.stop() }; r?.release(); r = null; since = 0; file.delete() }
 
     companion object {
         /** A recording that was cut off with the app: nobody can send it any more, and it must not lie there readable. One that runs now is younger. */

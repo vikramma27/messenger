@@ -334,7 +334,7 @@ fun TableCall(room: String, content: @Composable () -> Unit) {
     val calling = rememberTableCaller(room)
     val noCall: @Composable () -> Unit = { CallTheTable(calling) }
     val strip = if (c == null && t != null && callable(graph, room)) noCall else null
-    CompositionLocalProvider(LocalSeatVideo provides faces, LocalCallStrip provides strip, LocalCallRoom provides roomUi) { content() }
+    CompositionLocalProvider(LocalSeatVideo provides faces, LocalCallStrip provides strip, LocalCallRoom provides roomUi) { Banded(c) { content() } }
 }
 
 @Composable
