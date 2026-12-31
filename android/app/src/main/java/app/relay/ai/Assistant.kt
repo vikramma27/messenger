@@ -9,6 +9,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import app.relay.Graph
 import app.relay.core.Bond
+import app.relay.core.CallRow
 import app.relay.core.Chat
 import app.relay.core.ChatKind
 import app.relay.core.Contact
