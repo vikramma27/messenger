@@ -357,6 +357,8 @@ interface Dao {
 
     @Upsert fun put(x: Member)
     @Query("SELECT who FROM Member WHERE chat=:chat") fun members(chat: String): List<String>
+    /** Says something whenever people, groups or connections change; the number itself means nothing. */
+    @Query("SELECT (SELECT COUNT(*) FROM Member) + (SELECT COUNT(*) FROM Contact WHERE bond=3) + (SELECT COUNT(*) FROM Chat WHERE `left`=1)") fun circlesFlow(): Flow<Int>
     @Query("SELECT COUNT(*) FROM Member WHERE chat=:chat") fun countFlow(chat: String): Flow<Int>
     @Query("SELECT * FROM Member WHERE chat=:chat AND who=:who") fun member(chat: String, who: String): Member?
     @Query("SELECT COUNT(*) FROM Member m JOIN Chat c ON c.id=m.chat WHERE m.who=:who AND c.`left`=0") fun sharedGroups(who: String): Int

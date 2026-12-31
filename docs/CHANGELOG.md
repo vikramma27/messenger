@@ -6,7 +6,7 @@ The lock of the assistant asks again by itself after its question was put away o
 
 Calls over the locked screen: Android switches them off for everything that is installed by hand. An update from inside the app now hands on what was allowed, and the note says why it happened.
 
-Countdowns: a cord with a knot for each day, for two, for a group or for yourself. In a knot lie words, a picture, a voice, a question, a clue or a poll, and on its day it is drawn open by finger. You choose whether each key leaves your phone only on its day, or everything opens on time without it. At the end there is a page to look back, and a picture of it.
+Countdowns: a cord with a knot for each day, for two, for a group or for yourself. In a knot lie words, a picture, a voice, a question, a clue or a poll, and on its day it is drawn open by finger. You choose whether each key leaves your phone only on its day, or everything opens on time without it. At the end there is a page to look back, and a picture of it. When somebody leaves, is removed or blocked, their knots say plainly that they stay shut, and those of the others go on.
 
 "Guess what I am doing" is gone. Questions that were sent stay in the chat as words.
 

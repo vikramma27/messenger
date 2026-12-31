@@ -155,9 +155,9 @@ class ThreadAppTest {
         val s = FakeSound.all.last().source; val got = ByteArray(tape.size); assertEquals(tape.size.toLong(), s.size); assertEquals(tape.size, s.readAt(0, got, 0, got.size)); assertTrue(tape.contentEquals(got)); rule.see("Pause the voice"); rule.shot("thread-14-plays"); rule.tap("Pause the voice"); rule.holds("it rests") { !FakeSound.all.last().playing }
     }
     @Test fun theMicrophoneIsGivenBack() {
-        sheet(); record(); back(); rule.gone("Tie it in"); assertMicIsBack(); rule.holds("nothing is kept of it") { recorded().isEmpty() }
+        sheet(); record(); rule.tap("Close sheet"); rule.gone("Tie it in"); assertMicIsBack(); rule.holds("nothing is kept of it") { recorded().isEmpty() }
         rule.onAllNodes(hasText("Empty. Touch to tie something in", substring = true)).onFirst().performClick(); record(); rule.tap("Clue"); assertMicIsBack(); rule.tap("Voice"); rule.see("Your voice, 0:02")
-        rule.tap("Your voice, 0:02"); rule.see("Recording 0:"); rule.runOnUiThread { app.graph.calls.now.value = Call("c1", b.id, false, false, b.id, "Host", null, e.now(), false) }; assertMicIsBack(); rule.runOnUiThread { app.graph.calls.now.value = null }; rule.see("Your voice, 0:02"); back(); rule.holds("nothing is kept of it") { recorded().isEmpty() }
+        rule.tap("Your voice, 0:02"); rule.see("Recording 0:"); rule.runOnUiThread { app.graph.calls.now.value = Call("c1", b.id, false, false, b.id, "Host", null, e.now(), false) }; assertMicIsBack(); rule.runOnUiThread { app.graph.calls.now.value = null }; rule.see("Your voice, 0:02"); /* the whole page is left */ back(); rule.holds("nothing is kept of it") { recorded().isEmpty() }
     }
     @Test fun aVoiceThatCannotBeTiedInIsNotLost() {
         sheet(9_000, start = true); record(); rule.tap("Recording"); rule.see("Your voice, 0:02"); rule.work { kotlinx.coroutines.delay(9_500) }; rule.tap("Tie it in"); rule.see("The day of this knot has come"); rule.see("Your voice, 0:02"); assertEquals(1, recorded().size)
@@ -166,7 +166,7 @@ class ThreadAppTest {
     // ---- the phone is turned
 
     @Test fun nothingWrittenIsLostWhenThePhoneIsTurned() {
-        go(Page.NewThread(b.id)); rule.tap("Trip"); rule.write("Its title", "Off to the hills"); rule.tap("One knot less"); rule.tap("One knot less"); rule.see("the last on the last day"); val n = rule.words().substringAfter("(One knot less) |").substringBefore("|").trim(); rule.tap("The hour of each day"); turn(); rule.see("When do the knots open?"); back()
+        go(Page.NewThread(b.id)); rule.tap("Trip"); rule.write("Its title", "Off to the hills"); rule.tap("One knot less"); rule.tap("One knot less"); rule.see("the last on the last day"); val n = rule.words().substringAfter("(One knot less) |").substringBefore("|").trim(); rule.tap("The hour of each day"); turn(); rule.see("When do the knots open?"); rule.tap("Close sheet"); rule.gone("When do the knots open?")
         rule.see("Off to the hills"); assertEquals(rule.words(), n, rule.words().substringAfter("(One knot less) |").substringBefore("|").trim()); rule.tap("Go on to the knots"); rule.see("Touch a knot and tie something in"); assertEquals(1, rule.work { e.threads.booksFlow(b.id).first() }.single().look)
         rule.onAllNodes(hasText("Empty. Touch to tie something in", substring = true)).onFirst().performClick(); rule.tap("Poll"); rule.write("Your question", "Window or"); rule.write("Choice 1", "Window"); rule.tap("One more choice"); rule.write("Choice 3", "Roof"); rule.tap("Several choices"); turn()
         rule.see("Window or"); rule.see("Roof"); rule.see("Window"); rule.write("Choice 2", "Aisle"); rule.tap("Tie it in"); rule.see("A poll: Window or"); val x = rule.work { e.threads.booksFlow(b.id).first().single().let { k -> e.threads.rowsFlow(b.id, k.id).first().values.single().inside!! } }; assertEquals(listOf("Window", "Aisle", "Roof"), x.options); assertTrue(x.many)

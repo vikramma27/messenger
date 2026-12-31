@@ -294,10 +294,13 @@ internal class VoiceTake(private val c: Context) {
     var millis by mutableLongStateOf(0L)
     private var mic: Mic? = null
     fun start(): Boolean { drop(); val m = Rig.mic(c); return try { m.start(); mic = m; on = true; true } catch (_: Exception) { m.cancel(); false } }
-    fun look() { mic?.let { millis = it.millis; if (millis >= 60_000) stop() } }
+    fun look() { mic?.let { it.level(); millis = it.millis; if (millis >= 60_000) stop() } }
     fun stop() { val m = mic ?: return; mic = null; on = false; done = m.finish(); millis = done?.second ?: 0 }
     fun drop() { mic?.cancel(); mic = null; on = false; done?.first?.delete(); done = null; millis = 0 }
     fun take(): Triple<File, Long, String>? = done.also { done = null }
+    /** What was recorded, for the page that is made anew when the phone is turned; it ends there, and the microphone is free. */
+    fun kept(): List<String> { stop(); return done?.let { (f, ms, wave) -> listOf(f.path, "$ms", wave) }.orEmpty() }
+    fun back(x: List<String>) { if (x.size == 3) File(x[0]).takeIf { it.exists() }?.let { done = Triple(it, x[1].toLongOrNull() ?: 0, x[2]); millis = done!!.second } }
 }
 
 @Composable
