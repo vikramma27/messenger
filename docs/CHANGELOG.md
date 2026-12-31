@@ -8,6 +8,8 @@ Calls over the locked screen: Android switches them off for everything that is i
 
 Waking somebody up: when nobody answers, your phone rings for a minute and offers to call; that call rings on their phone also when it is silent, if they agreed to it. A recorded voice goes on after "I am coming", to its end, and can wake alone, without bells. "5, 10, 15 minutes" and a time of your own stand on the ringing page already. The assistant writes the words for the morning, in English, Tamil or Tanglish.
 
+Countdowns: a cord with a knot for each day, for two, for a group or for yourself. In a knot lie words, a picture, a voice, a question, a clue or a poll, and on its day it is drawn open by finger. You choose whether each key leaves your phone only on its day, or everything opens on time without it. At the end there is a page to look back, and a picture of it.
+
 "Guess what I am doing" is gone. Questions that were sent stay in the chat as words.
 
 Shapes of sound: a voice message, a song or the room becomes a picture that moves, in six looks and your own colours. A finger stirs it. Up to thirty seconds become a video with the sound, made on the phone. Nothing flashes, and there is a calm way.

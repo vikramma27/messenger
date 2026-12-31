@@ -240,4 +240,4 @@ class Plays internal constructor(private val e: Engine) {
 /** What a message is beside its words, if it is a game of these. */
 fun Message.play(): Play? = if (kind != MessageKind.TEXT || Play.MARK !in extra) null else runCatching { json.decodeFromString(Extra.serializer(), extra).play?.takeIf { it.chain != null } }.getOrNull()
 /** It stays where messages disappear: the journal of a list, and the thread of a chain. */
-internal val Extra.stays get() = memory?.greets() == false || play?.chain != null
+internal val Extra.stays get() = memory?.greets() == false || play?.chain != null || world?.kind == WorldCard.THREAD

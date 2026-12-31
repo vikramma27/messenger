@@ -550,6 +550,8 @@ interface Dao {
     @Query("SELECT * FROM Outbox WHERE guid=:guid AND shows=1") fun outboxOf(guid: String): Outbox?
     @Query("DELETE FROM Outbox WHERE id=:id") fun dropOutbox(id: Long)
     @Query("SELECT COUNT(*) FROM Outbox WHERE guid=:guid") fun stillWaits(guid: String): Int
+    /** How many letters of it have not gone at all: its file is on its way, or there is no line. One that only waits for somebody whose keys changed does not count. */
+    @Query("SELECT COUNT(*) FROM Outbox WHERE guid=:guid AND (NOT ready OR nextAt<${Outbox.NEVER} AND wire NOT IN (SELECT wire FROM Sent))") fun unsent(guid: String): Int
     /** Positions of a live location that have not gone yet. */
     @Query("SELECT id FROM Outbox WHERE packet LIKE '%\"placeMove\"%' AND packet LIKE '%' || :target || '%'") fun outboxMoves(target: String): List<Long>
     /** Changes of groups that wait to be sent; what a person wrote cannot look like this, its quotes are written differently. */

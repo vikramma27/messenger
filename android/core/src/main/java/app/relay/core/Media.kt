@@ -309,6 +309,7 @@ class Media internal constructor(private val e: Engine) {
             val body = when (val b = p.body) {
                 is Text -> b.copy(files = b.files.map { it.sent() })
                 is StoryPost -> b.copy(file = b.file?.sent())
+                is ThreadPart -> b.copy(file = b.file?.sent())
                 is GroupState -> b.copy(avatar = b.avatar?.sent()).also {
                     // Unless another picture was chosen meanwhile, or none. What changed in the group since then went out without this one: once more, with it.
                     val c = chat(p.group!!)?.takeIf { x -> files(row.guid).any { f -> x.avatar == "${f.path}:${f.key}" } }

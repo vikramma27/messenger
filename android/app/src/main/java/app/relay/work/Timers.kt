@@ -47,7 +47,7 @@ object Timers {
             Rings.tidy(c, e)
         }
         unlessFull { Morning.plan(c, e) }
-        val next = e.tx { listOfNotNull(nextReminder(), nextLater()?.minus(ahead), nextNudge()).minOrNull() }.let { t -> listOfNotNull(t, if (e.me.value == null) null else e.nears.next(System.currentTimeMillis()), if (e.me.value == null) null else e.wakes.nextUnheard()?.minus(ahead), if (e.me.value == null) null else e.sos.run()?.takeIf { it.counts }?.due?.minus(ahead), PlayBells.next(c, e)).minOrNull() }
+        val next = e.tx { listOfNotNull(nextReminder(), nextLater()?.minus(ahead), nextNudge()).minOrNull() }.let { t -> listOfNotNull(t, if (e.me.value == null) null else e.nears.next(System.currentTimeMillis()), if (e.me.value == null) null else e.wakes.nextUnheard()?.minus(ahead), if (e.me.value == null) null else e.sos.run()?.takeIf { it.counts }?.due?.minus(ahead), PlayBells.next(c, e), if (e.me.value == null) null else e.threads.next()).minOrNull() }
             ?.let { if (stuck) maxOf(it, System.currentTimeMillis() + 15 * 60_000L) else it }
         val alarms = c.getSystemService(AlarmManager::class.java)
         val go = PendingIntent.getBroadcast(c, 0, Intent(c, DueReceiver::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
@@ -108,7 +108,8 @@ object Timers {
             greet(c, e)
             unlessFull { PlayBells.ring(c, e) }
             unlessFull { missed(c, e) }
-            if (e.me.value != null && e.tx { nextLater() }?.let { it <= e.now() + 1_000 } == true || lineless(e)) {
+            var keys = false; unlessFull { keys = e.threads.release(); ThreadBells.ring(c, e) } // the knots of today: keys go out, or one is awaited
+            if (keys || e.me.value != null && e.tx { nextLater() }?.let { it <= e.now() + 1_000 } == true || lineless(e)) {
                 send(c, e)
                 delay(1_200)
             }

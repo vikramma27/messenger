@@ -16,6 +16,7 @@ object Wake {
 
     fun of(body: Content): Int = when (body) {
         is Receipts, is Heard, is Typing, is Presence, is StorySeen, is PlaceMove, is ProfileCard, is OldFaces, is SyncContact, is Have, is Resend -> NEVER
+        is ThreadState, is ThreadPart, is ThreadMark, is ThreadAsk, is ThreadOwn -> NEVER // the message of a countdown wakes, and the key of a day
         is ChainMove -> if (body.what == Plays.ADD || body.what == Plays.ALL) YES else NEVER
         is CallSignal -> if (body.what in IN_CALL) NEVER else URGENT
         is Hand -> if (body.what == Straight.ASK || body.what == Straight.HERE) YES else NEVER // both start a transfer, which shows itself

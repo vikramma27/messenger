@@ -342,6 +342,7 @@ fun packetOf(bytes: ByteArray): Packet? {
 private fun Packet.outward(): Packet = when (val b = body) {
     is Past -> copy(body = b.copy(packet = b.packet.outward()))
     is Text -> if (b.play?.chain != null) copy(body = b.copy(text = b.play.plain, files = emptyList())) // words for an older app
+    else if (b.world?.kind == WorldCard.THREAD) copy(body = b.copy(text = b.world.threadPlain))
     else {
         val (far, near) = b.files.partition { Straight.marked(it.blob) }
         if (far.isEmpty()) this else copy(body = b.copy(text = plainly(far, b.text), files = near, mentions = emptyList(), link = null, far = Far(b.text, far, b.mentions, b.link)))

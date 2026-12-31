@@ -63,7 +63,7 @@ class Chats internal constructor(private val e: Engine) {
         with(e) { post(body, to, guid, chat.id.takeIf { chat.kind == ChatKind.GROUP }, chat.id, shows, ready = ready, wire = wire) }
     }
 
-    private fun Tx.writable(id: String): Chat {
+    internal fun Tx.writable(id: String): Chat {
         val c = ensure(id)
         check(!c.left) { "left" }
         check(c.kind != ChatKind.DIRECT || contact(id)?.bond == Bond.FRIEND) { "not_connected" }
@@ -71,7 +71,7 @@ class Chats internal constructor(private val e: Engine) {
     }
 
     /** Where this person may write something new: in a group where only admins write, only admins. */
-    private fun Tx.speakable(id: String): Chat = writable(id).also { c -> check(!quietFor(c, e.need().id)) { "admins_write" } }
+    internal fun Tx.speakable(id: String): Chat = writable(id).also { c -> check(!quietFor(c, e.need().id)) { "admins_write" } }
 
     /** Whether [who] may not write in [c] at the moment. */
     internal fun Tx.quietFor(c: Chat, who: String) = c.kind == ChatKind.GROUP && Everyone.quiet(c.everyone) && member(c.id, who)?.admin != true
@@ -101,7 +101,7 @@ class Chats internal constructor(private val e: Engine) {
         if (m?.mine == true) unfelt(m)
         forget(guid)
         dropReactions(guid); dropReceipts(guid); dropOldText(guid); dropBallots(guid); dropOutboxOf(guid); dropSent(guid); dropMessage(guid); dropKv(Engine.WHY + guid); dropKv(HEARD + guid); dropTracesOfMessage(guid)
-        with(e.plays) { drop(m) }
+        with(e.plays) { drop(m) }; with(e.threads) { drop(m, false) }
         unremind(guid)
     }
 
@@ -117,7 +117,7 @@ class Chats internal constructor(private val e: Engine) {
         forget(m.guid, m.mine)
         if (m.mine) unfelt(m)
         dropReactions(m.guid); dropOldText(m.guid); dropBallots(m.guid); dropSent(m.guid); dropKv(HEARD + m.guid); dropTracesOfMessage(m.guid)
-        with(e.plays) { drop(m) }
+        with(e.plays) { drop(m) }; with(e.threads) { drop(m, true) }
         update(m.copy(body = "", extra = "", reply = "", deleted = true, starred = false, pinned = 0, pinUntil = 0, read = true, kind = MessageKind.TEXT))
         unremind(m.guid)
         refresh(m.chat)
@@ -130,7 +130,7 @@ class Chats internal constructor(private val e: Engine) {
     internal fun Tx.eraseChat(id: String, whole: Boolean) {
         guids(id).forEach { erase(it) }
         laterOf(id).forEach { dropLater(it.guid); erase(it.guid) }
-        dropTracesOf(id)
+        dropTracesOf(id); with(e.threads) { leave(id) }
         if (whole) {
             with(e.wakes) { leave(id) }; with(e.nears) { leave(id) }; with(e.sos) { leave(id) }; with(e.listens) { forgetRoom(id) }; with(e.plays) { leave(id) }
             dropMembers(id); dropItems(id); dropLists(id); dropSeenOf(id); dropNudgesOf(id); dropCallsOf(id); dropRemindersOf(id); dropParked(id); dropFoldersOf(id); dropKv(NAMES + id); dropKv(KNOWN + id); dropKvStarting("$OLD$id/")
@@ -311,7 +311,7 @@ class Chats internal constructor(private val e: Engine) {
     suspend fun edit(m: Message, text: String, mentions: List<Mention> = emptyList()) = e.tx {
         // Said, never silent: the composer gives the words back when this fails.
         val now = message(m.guid)?.takeIf { !it.deleted } ?: error("gone")
-        if (!now.mine || now.kind != MessageKind.TEXT || now.body == text || now.play() != null) return@tx // a question that is sealed stays as it was asked
+        if (!now.mine || now.kind != MessageKind.TEXT || now.body == text || now.play() != null || now.thread() != null) return@tx // a question that is sealed stays as it was asked
         require(text.isNotBlank()) { "empty" }
         require(text.length <= MAX_TEXT) { "too_long" }
         check(mayEdit(now)) { "too_late" }
@@ -862,6 +862,7 @@ class Chats internal constructor(private val e: Engine) {
     internal fun Tx.publish(c: Chat, picture: FileRow? = null, also: List<String> = emptyList(), checked: Boolean = false) {
         val me = e.need()
         check(checked || member(c.id, me.id)?.admin == true) { "admin_only" }
+        after { e.upkeep() } // who is new gets the countdowns that run here
         val now = chat(c.id) ?: c // counters may have moved since [c] was read
         val past = known(c.id)
         val next = now.copy(title = c.title, about = c.about, avatar = c.avatar, timer = c.timer, until = c.until, everyone = c.everyone,

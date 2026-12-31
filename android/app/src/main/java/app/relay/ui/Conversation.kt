@@ -106,6 +106,7 @@ import app.relay.core.MessageItem
 import app.relay.core.MessageKind
 import app.relay.core.Notes
 import app.relay.core.play
+import app.relay.core.thread
 import app.relay.work.ShareProvider
 import kotlin.math.ceil
 import kotlinx.coroutines.NonCancellable
@@ -382,6 +383,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
             val typing = WindowInsets.isImeVisible
             if (notes != null && !seeking && !(typing && high < 480.dp)) NotesHead(notes!!, rows, sieve, typing || high < 520.dp, { place() }, { seen() }, { k -> sieve = k; scope.launch { list.scrollToItem(0) } }) { seek = it }
         } else { if (!group) { NearStrip(chat, x.shown, near); ListenStrip(chat, x.shown) }; PinnedStrip(chat, { name(it) }) { jumpTo(it) } }
+        if (!seeking && !(self && WindowInsets.isImeVisible)) app.relay.worlds.ThreadStrip(chat)
         // Nothing of the list goes over the bars, however far it is thrown.
         Box(Modifier.weight(1f).fillMaxWidth().then(if (stage == null) Modifier else Modifier.onPlaced { stage.list = it }.clipToBounds())) {
             ChatWallpaper(chat, Modifier.matchParentSize())
@@ -625,7 +627,7 @@ private fun ActionSheet(x: MessageItem, chat: ChatItem, admin: Boolean, t: Threa
                 }
             }
             if (open && m.kind != MessageKind.CALL && (chat.chat.kind != ChatKind.GROUP || admin)) add(Deed(if (m.pinned > 0) "Unpin" else if (self) "Pin" else "Pin for everybody", null, R.drawable.ic_push_pin) { if (m.pinned > 0) act { chats.pin(m, false) } else go("pin") })
-            if (open && m.mine && m.kind == MessageKind.TEXT && m.body.isNotEmpty() && m.play() == null && a.chats.mayEdit(m)) add(Deed("Edit", if (self) "Earlier versions are kept" else "Possible for 24 hours. Earlier versions stay visible.", R.drawable.ic_edit) { end(); onEdit(m) })
+            if (open && m.mine && m.kind == MessageKind.TEXT && m.body.isNotEmpty() && m.play() == null && m.thread() == null && a.chats.mayEdit(m)) add(Deed("Edit", if (self) "Earlier versions are kept" else "Possible for 24 hours. Earlier versions stay visible.", R.drawable.ic_edit) { end(); onEdit(m) })
             add(Deed(if (m.starred) "Remove the star" else "Star", null, R.drawable.ic_star) { act { chats.star(listOf(m), !m.starred) } })
             if (s.ai && m.body.isNotBlank()) add(Deed("Translate, explain or summarise", "On this phone", R.drawable.ic_translate) { go("ai") })
             if (open && !m.mine && chat.chat.kind == ChatKind.DIRECT && m.kind != MessageKind.CALL) { val said = t.promised(m.guid); add(Deed(if (said) "No later answer" else "I answer later", if (said) "The note under it goes away" else "They see that you have seen it", R.drawable.ic_later) { act { engine.nears.promise(m, !said) } }) }
@@ -676,7 +678,7 @@ private fun DeleteAsk(all: List<MessageItem>, self: Boolean, may: Boolean, stage
     }
 }
 
-internal fun forwards(m: Message) = m.kind == MessageKind.TEXT && m.play() == null || m.kind == MessageKind.PLACE || m.kind == MessageKind.CARD || m.kind == MessageKind.POLL
+internal fun forwards(m: Message) = m.kind == MessageKind.TEXT && m.play() == null && m.thread() == null || m.kind == MessageKind.PLACE || m.kind == MessageKind.CARD || m.kind == MessageKind.POLL
 
 @Composable
 private fun PickBar(stage: Theatre?, all: List<MessageItem>, self: Boolean, /** Whether what is said here still gets to anybody. */ reaches: Boolean, admin: Boolean, name: (String) -> String, onDone: () -> Unit) {
