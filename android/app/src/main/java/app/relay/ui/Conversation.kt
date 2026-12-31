@@ -630,6 +630,7 @@ private fun ActionSheet(x: MessageItem, chat: ChatItem, admin: Boolean, t: Threa
             if (s.ai && m.body.isNotBlank()) add(Deed("Translate, explain or summarise", "On this phone", R.drawable.ic_translate) { go("ai") })
             if (open && !m.mine && chat.chat.kind == ChatKind.DIRECT && m.kind != MessageKind.CALL) { val said = t.promised(m.guid); add(Deed(if (said) "No later answer" else "I answer later", if (said) "The note under it goes away" else "They see that you have seen it", R.drawable.ic_later) { act { engine.nears.promise(m, !said) } }) }
             if (open && chat.chat.kind == ChatKind.DIRECT && x.files.any { it.sounds }) add(Deed("Listen together", "Opens a listening room with it", R.drawable.ic_headphones) { end(); a.run { engine.listens.start(m.chat, m.guid, x.files.indexOfFirst { it.sounds }); nav.go(Page.Listen(m.chat)) } })
+            ready.firstOrNull { it.sounds }?.let { f -> add(Deed("See it as shapes", "The sound becomes a picture that moves", R.drawable.ic_blur_on) { end(); nav.go(Page.Shapes(f.id)) }) }
             add(Deed("Remind me", null, R.drawable.ic_alarm) { go("remind") })
             if (!self && forwards(m) && m.kind != MessageKind.POLL && x.files.none { it.once }) add(Deed("Note to self", "A copy among your own notes", R.drawable.ic_edit_note) { end(); a.run { if (chats.forward(listOf(m), listOf(t.me)).sent > 0) say("Kept in your notes", "Open") { nav.talk(t.me) } else say("It could not be kept.") } })
             if (ready.isNotEmpty()) {
