@@ -8,6 +8,10 @@ Calls over the locked screen: Android switches them off for everything that is i
 
 "Guess what I am doing" is gone. Questions that were sent stay in the chat as words.
 
+The listening room has a queue that both change: add, move, take out, with who added what; it goes on by itself, repeats, mixes, and begins again with the queue of last time. The song is a cloth in both colours that grows as you listen, also over the whole screen. Signs and a few words fly over it on both phones. With an older app on the other side, one song follows the other as before.
+
+Voice messages become text, and you can speak to the assistant in English, Tamil or Tanglish, on phones that could not do it before. One download per language serves captions, wake-up answers, voice messages and the assistant. Mistakes happen, many more in Tamil: read before you send.
+
 ## 1.9.2, 31 December 2026
 
 A new version that the app had only told of, because it was not allowed to install yet or waited for Wi-Fi, was never installed by itself afterwards, only by touch. Now it is, as soon as it is allowed and there.
@@ -31,7 +35,7 @@ Between you two, a new page of every chat of two:
 
 "You asked this before": while you write a question, a quiet line leads to the day you asked much the same. It can be switched off under "Suggested words".
 
-The listening room, for two: the same sound file at the same moment on both phones. Either of you can stop it, go on or choose another place; in a call it plays beside your voices and is never sent with them. Streaming services cannot be used, because their terms do not allow it.
+The listening room, for two: the same sound file at the same moment on both phones. Either of you can stop it, go on or choose another place; in a call it plays beside your voices and is never sent with them.
 
 Captions in a call between two: what the other person says, in Tamil or English, in a woven band. It is understood on the phone that reads, from the voice that arrives; the other person sees the whole time that captions are on, and nothing is kept. Both need this version. Expect mistakes, in Tamil more than every fourth word.
 

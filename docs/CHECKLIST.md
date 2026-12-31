@@ -140,7 +140,7 @@ From the requirement text (the Maintainer keeps it, it is not in this repository
 | 4.3 | outside review | missing | no outside security audit |
 | 4.4 | vault: images, videos, documents, notes, biometric, encryption, folders, import and export, secure deletion, automatic lock, second PIN | ok | |
 | 4.5 | on-device AI, no paid API, English, Tamil, Tanglish, summaries, rewriting, translation, smart replies, model replacement | part | measured on a computer: Tanglish is weak even with the larger Gemma; not measured on a phone |
-| 4.5 | voice transcription | part | on-device recogniser, Android 13 or newer; on Android 8 to 12 only a downloaded model that hears. No test and no phone step has heard a real voice |
+| 4.5 | voice transcription | part | on the phone from Android 8 on, English, Tamil and both; measured with recordings of real people (docs/TECHNOLOGY_SELECTION.md): about one word in ten wrong in English, one in three in Tamil. Not heard on a real phone |
 | 4.6 | Ludo, UNO-style games, a hidden word and four in a row; rooms; invitations; turns; authoritative service; persistence; reconnection; chat; game in a call | ok | seen on the emulator, against the app and between two people |
 | 4.7 | privacy controls, contact labels, notification choices, status, galleries, shared lists, location with consent, temporary chats, devices, productivity (reminders, scheduled messages) | ok | |
 | 5, 5.2 | no mandatory paid service | part | free plans only; the limits stop the service instead of charging; Cloudflare is an outside service that sees metadata |
@@ -214,9 +214,9 @@ Written tests, counted from the source by `scripts/counts.py`; the rule check `t
 | Suite | Tests | Where |
 |---|---|---|
 | Service | <!--n:service-->468<!--/n--> | `cloud/test`, `npm test` |
-| Engine | <!--n:engine-->601<!--/n--> | `android/core/src/test` |
-| Screens and flows of the app | <!--n:app-->2959<!--/n--> | `android/app/src/test` |
-| All | <!--n:all-->4028<!--/n--> | |
+| Engine | <!--n:engine-->618<!--/n--> | `android/core/src/test` |
+| Screens and flows of the app | <!--n:app-->3007<!--/n--> | `android/app/src/test` |
+| All | <!--n:all-->4093<!--/n--> | |
 
 The engine and app tests run the real Android client (Robolectric) against the real service through `cloud/dev-server.mjs` (Node 22 or newer, `npm ci` in `cloud/`).
 
