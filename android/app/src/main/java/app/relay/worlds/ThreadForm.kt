@@ -108,7 +108,7 @@ internal fun firstDay(minute: Int, now: ZonedDateTime = ZonedDateTime.now()): Lo
 /** The days, the hour and the rules of a countdown: of a new one, or of [old] that nobody has got yet. */
 @Composable
 internal fun ThreadForm(chat: String, old: ThreadBook?, onBack: () -> Unit, onDone: (String) -> Unit) {
-    val a = LocalActs.current; val nav = LocalNav.current; val c = LocalContext.current; val zone = remember { ZoneId.systemDefault() }; val me = a.engine.me.value?.id.orEmpty()
+    val a = LocalActs.current; val nav = LocalNav.current; val c = LocalContext.current; val zone = remember { ZoneId.systemDefault() }; val me = a.engine.me.collectAsStateWithLifecycle().value?.id.orEmpty()
     val item by remember(chat) { a.dao.chatFlow(chat) }.collectAsStateWithLifecycle(null); val group = item?.chat?.kind == ChatKind.GROUP; val self = item?.chat?.kind == ChatKind.SELF
     fun wall(i: Int) = java.time.Instant.ofEpochMilli(a.wall(old!!.times[i])).atZone(zone)
     var look by rememberSaveable { mutableIntStateOf(old?.look ?: 0) }; var title by rememberSaveable { mutableStateOf(old?.title ?: LOOKS[0].title) }; var minute by rememberSaveable { mutableIntStateOf(old?.let { wall(0).run { hour * 60 + this.minute } } ?: (8 * 60)) }

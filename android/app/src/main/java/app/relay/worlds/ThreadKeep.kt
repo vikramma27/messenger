@@ -82,7 +82,7 @@ import kotlinx.coroutines.withContext
 /** Everything that was opened, one below the other, and a picture of it. */
 @Composable
 internal fun KeepPage(b: ThreadBook, item: ChatItem?, onBack: () -> Unit) {
-    val a = LocalActs.current; val nav = LocalNav.current; val c = LocalContext.current; val e = a.engine; val me = e.me.value?.id.orEmpty(); val self = b.chat == me; val m = rememberTextMeasurer(0); val tight = rememberTight(); var busy by remember { mutableStateOf(false) }
+    val a = LocalActs.current; val nav = LocalNav.current; val c = LocalContext.current; val e = a.engine; val me = e.me.collectAsStateWithLifecycle().value?.id.orEmpty(); val self = b.chat == me; val m = rememberTextMeasurer(0); val tight = rememberTight(); var busy by remember { mutableStateOf(false) }
     val rows by remember(b.id) { e.threads.rowsFlow(b.chat, b.id) }.collectAsStateWithLifecycle(emptyMap()); val said by remember(b.id) { e.threads.saidFlow(b.chat, b.id) }.collectAsStateWithLifecycle(emptyMap())
     val now = rememberHour(b); val open = b.knots.keys.filter { n -> val k = b.knots.getValue(n); rows[n]?.inside != null && (k.opened > 0 || k.by == me && !self && b.times[n] <= now) }.sorted()
     val names = rememberNames(remember(b.knots, said) { b.knots.values.map { it.by }.toSet() + said.values.flatten().map { it.who } })

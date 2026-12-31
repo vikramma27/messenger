@@ -138,7 +138,7 @@ private fun rememberChat(chat: String): ChatItem? { val a = LocalActs.current; v
 /** The countdown as it stands in its chat: its cord, and when the next knot opens. */
 @Composable
 internal fun ThreadPiece(m: Message, w: WorldCard, quiet: Color, time: @Composable () -> Unit) {
-    val e = LocalActs.current.engine; val nav = LocalNav.current; val me = e.me.value?.id.orEmpty()
+    val e = LocalActs.current.engine; val nav = LocalNav.current; val me = e.me.collectAsStateWithLifecycle().value?.id.orEmpty()
     val b by remember(w.seed) { e.threads.bookFlow(m.chat, w.seed) }.collectAsStateWithLifecycle(null); val now = rememberHour(b); val x = b; val ink = LocalContentColor.current
     Column(Modifier.asCard().clickable(onClickLabel = "Open the countdown") { nav.go(Page.Thread(m.chat, w.seed)) }.padding(12.dp), Arrangement.spacedBy(8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { Glyph(x?.looks()?.icon ?: R.drawable.ic_schedule, size = 20.dp); Say(w.title, Type.titleSmall, Modifier.weight(1f)) }
@@ -154,7 +154,7 @@ private fun Standing(b: ThreadBook, me: String, color: Color, style: TextStyle =
 
 @Composable
 fun ThreadPage(chat: String, id: String) {
-    val a = LocalActs.current; val nav = LocalNav.current; val e = a.engine; val me = e.me.value?.id.orEmpty()
+    val a = LocalActs.current; val nav = LocalNav.current; val e = a.engine; val me = e.me.collectAsStateWithLifecycle().value?.id.orEmpty()
     val b by remember(id) { e.threads.bookFlow(chat, id).map { it to true } }.collectAsStateWithLifecycle(null to false); val m by remember(id) { a.dao.messageFlow(id) }.collectAsStateWithLifecycle(null)
     val item = rememberChat(chat); var edits by rememberSaveable { mutableStateOf(false) }; var keeps by rememberSaveable { mutableStateOf(false) }; val x = b.first
     LaunchedEffect(id, m?.message?.guid) { a.run { e.threads.heal(chat, id, m?.message?.takeIf { !it.mine }?.sender) } }

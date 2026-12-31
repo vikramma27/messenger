@@ -52,7 +52,7 @@ import kotlinx.coroutines.flow.stateIn
 /** Under the name of the chat while a countdown runs: the time to its next knot, and the way to it. */
 @Composable
 internal fun ThreadStrip(chat: String) {
-    val e = LocalActs.current.engine; val nav = LocalNav.current; val me = e.me.value?.id.orEmpty(); val all by remember(chat) { e.threads.booksFlow(chat) }.collectAsStateWithLifecycle(emptyList()); if (all.isEmpty()) return
+    val e = LocalActs.current.engine; val nav = LocalNav.current; val me = e.me.collectAsStateWithLifecycle().value?.id.orEmpty(); val all by remember(chat) { e.threads.booksFlow(chat) }.collectAsStateWithLifecycle(emptyList()); if (all.isEmpty()) return
     val now = rememberNow(15_000); val runs = all.filter { it.runs(now, me) }; val b = runs.minByOrNull { if (it.ready(now, me).isNotEmpty()) 0L else it.next(now)?.let { n -> it.times[n] } ?: Long.MAX_VALUE } ?: return
     val ready = b.ready(now, me).isNotEmpty(); if (!ready && b.next(now) == null) return
     Dyed(b.looks().color) {

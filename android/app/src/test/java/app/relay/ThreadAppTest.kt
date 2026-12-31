@@ -145,7 +145,7 @@ class ThreadAppTest {
     private fun assertMicIsBack() = rule.holds("the microphone is given back") { FakeMic.all.last().millis == 0L }
 
     @Test fun aVoiceIsRecordedTiedInAndHeardThere() {
-        val id = sheet(20_000); record(); rule.shot("thread-12-records"); rule.tap("Recording"); rule.see("Your voice, 0:02"); assertMicIsBack(); rule.shot("thread-13-voice"); rule.tap("Tie it in"); rule.see("Your voice"); rule.holds("tied in") { book(id)?.knots?.size == 1 }; assertTrue("nothing readable is left lying", recorded().isEmpty())
+        val id = sheet(20_000); record(); rule.shot("thread-12-records"); rule.tap("Recording"); rule.see("Your voice, 0:02"); assertMicIsBack(); rule.shot("thread-13-voice"); rule.tap("Tie it in"); rule.see("Your voice"); rule.holds("tied in") { book(id)?.knots?.size == 1 }; rule.holds("nothing readable is left lying") { recorded().isEmpty() }
         rule.tap("Start it and send it"); val far = app.phone.id; rule.work { until("fetched ahead", 40) { b.e.threads.of(far, id)?.knots?.get(0)?.let { k -> b.e.tx { files(k.part) }.singleOrNull()?.state == FileState.READY } == true }; until("its day", 40) { b.e.threads.of(far, id)!!.state(0, b.e.now(), b.id) == KnotIs.READY }; b.e.threads.open(far, id, 0) }
         val f = rule.work { val part = b.e.threads.of(far, id)!!.knots.getValue(0).part; b.e.tx { files(part) }.single() }; assertEquals(FileKind.VOICE, f.kind); assertEquals(2_500L, f.millis); assertTrue(f.wave.isNotEmpty()); assertTrue(tape.contentEquals(b.e.files.open(f.path!!, f.key).use { it.readBytes() }))
     }
