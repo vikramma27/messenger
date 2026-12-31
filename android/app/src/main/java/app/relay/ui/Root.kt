@@ -257,7 +257,7 @@ private fun Pages(host: MainActivity, door: Door?, opens: Boolean) {
         Column(Modifier.fillMaxSize()) {
             CallStrip(host.graph)
             Box(Modifier.weight(1f).fillMaxWidth().then(if (line) Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)) else Modifier)) {
-                if (wide && !alone) Row(Modifier.fillMaxSize()) {
+                if (wide && !alone && stack.lastOrNull() !is Page.Shapes) Row(Modifier.fillMaxSize()) {
                     Rail(nav)
                     Box(Modifier.width(360.dp).fillMaxHeight().clipToBounds()) { lists.SaveableStateProvider("tab") { tab() } }
                     Box(Modifier.width(1.dp).fillMaxHeight().background(Ui.c.line))

@@ -10,6 +10,8 @@ Waking somebody up: when nobody answers, your phone rings for a minute and offer
 
 "Guess what I am doing" is gone. Questions that were sent stay in the chat as words.
 
+Shapes of sound: a voice message, a song or the room becomes a picture that moves, in six looks and your own colours. A finger stirs it. Up to thirty seconds become a video with the sound, made on the phone. Nothing flashes, and there is a calm way.
+
 ## 1.9.2, 31 December 2026
 
 A new version that the app had only told of, because it was not allowed to install yet or waited for Wi-Fi, was never installed by itself afterwards, only by touch. Now it is, as soon as it is allowed and there.

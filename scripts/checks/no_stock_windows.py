@@ -26,6 +26,7 @@ LEFT = {
     "ui/InviteNumber.kt": {"ACTION_PICK": "only for whoever keeps the address book closed to the app: its own list is in ui/PhoneBook.kt"},
     "ui/Gallery.kt": {"PickMultipleVisualMedia": GALLERY, "PickVisualMedia": GALLERY},
     "ui/ListenPage.kt": {"OpenDocument": "a sound file of another place: only Android can hand it over"},
+    "worlds/Shapes.kt": {"OpenDocument": "a sound file of another place: only Android can hand it over"},
     "ui/Onboarding.kt": {"OpenDocument": "a file of another place: only Android can hand it over"},
     "ui/Parts.kt": {"ModalBottomSheet": "only the frame that holds a sheet; its cloth, thread and handle are our own", "rememberModalBottomSheetState": "belongs to that frame"},
     "ui/Reels.kt": {"OpenDocumentTree": PLACE},

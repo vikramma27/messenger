@@ -1,7 +1,12 @@
 package app.relay
 
+import android.content.ContentProvider
+import android.content.ContentValues
+import android.database.Cursor
+import android.database.MatrixCursor
 import android.graphics.Bitmap
 import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.media3.common.Format
 import androidx.media3.common.Metadata
 import androidx.media3.common.MimeTypes
@@ -26,6 +31,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import java.io.File
 
@@ -116,4 +122,22 @@ class MediaEdgesTest {
         assertFalse(Attach.placed(app, Attach.look(app, jpeg(false))))
         assertEquals("It goes exactly as it is, with the place where it was taken.", Attach.placedWords(false))
     }
+
+    /** An app that hands over a file need not know its name or size, and may leave the whole column out. */
+    @Test fun aFileWithoutASizeIsStillTaken() {
+        Robolectric.buildContentProvider(QuietShelf::class.java).create("quiet.shelf")
+        val named = Attach.look(app, Uri.parse("content://quiet.shelf/named")); assertEquals("song.ogg", named.name); assertEquals(-1L, named.size); assertEquals(FileKind.AUDIO, named.kind)
+        val bare = Attach.look(app, Uri.parse("content://quiet.shelf/bare")); assertEquals("", bare.name); assertEquals(-1L, bare.size); assertEquals(FileKind.AUDIO, bare.kind)
+    }
+}
+
+/** Another app that tells little about its files. */
+class QuietShelf : ContentProvider() {
+    override fun onCreate() = true
+    override fun query(uri: Uri, projection: Array<out String>?, selection: String?, args: Array<out String>?, order: String?): Cursor =
+        if (uri.lastPathSegment == "named") MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME)).apply { addRow(arrayOf("song.ogg")) } else MatrixCursor(arrayOf("_id")).apply { addRow(arrayOf(1)) }
+    override fun getType(uri: Uri) = "audio/ogg"
+    override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+    override fun delete(uri: Uri, selection: String?, args: Array<out String>?) = 0
+    override fun update(uri: Uri, values: ContentValues?, selection: String?, args: Array<out String>?) = 0
 }

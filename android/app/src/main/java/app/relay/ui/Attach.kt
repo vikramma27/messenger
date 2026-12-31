@@ -70,7 +70,10 @@ object Attach {
         var name = ""
         var size = -1L
         if (u.scheme == "file") { name = u.lastPathSegment.orEmpty(); size = File(u.path!!).length() } // taken for this app, see [Taken]
-        else c.contentResolver.query(u, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { if (it.moveToFirst()) { name = it.getString(0).orEmpty(); if (!it.isNull(1)) size = it.getLong(1) } }
+        else c.contentResolver.query(u, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { if (it.moveToFirst()) { // an app may leave out what it does not know, the whole column too
+            val n = it.getColumnIndex(OpenableColumns.DISPLAY_NAME); val z = it.getColumnIndex(OpenableColumns.SIZE)
+            if (n >= 0) name = it.getString(n).orEmpty(); if (z >= 0 && !it.isNull(z)) size = it.getLong(z)
+        } }
         val mime = (if (u.scheme == "file") null else c.contentResolver.getType(u)) ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase()) ?: "application/octet-stream"
         val kind = when { mime.startsWith("image/") && mime != "image/svg+xml" -> FileKind.IMAGE; mime.startsWith("video/") -> FileKind.VIDEO; mime.startsWith("audio/") -> FileKind.AUDIO; else -> FileKind.FILE }
         return Picked(u, kind, mime, name.take(120), size, mime == "image/gif" || mime == WEBP && runCatching { c.contentResolver.openInputStream(u)?.use { s -> moves(ByteArray(21).also { b -> var n = 0; while (n < b.size) { val k = s.read(b, n, b.size - n); if (k < 0) break; n += k } }) } }.getOrNull() == true)
