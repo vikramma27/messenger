@@ -12,7 +12,6 @@ import app.relay.calls.Route
 import app.relay.calls.Seat
 import app.relay.calls.Stage
 import app.relay.core.FileKind
-import app.relay.core.FileState
 import app.relay.core.Kv
 import app.relay.core.ListenBook
 import app.relay.core.ListenEar
@@ -91,7 +90,7 @@ class ListenAppTest {
     private fun titles() = notes.activeNotifications.mapNotNull { it.notification.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() }
     private fun song(from: Phone, to: String, name: String = "Evening song.mp3", millis: Long = 200_000): String = rule.work {
         val f = from.e.media.prepare(FileKind.AUDIO, "audio/mpeg", name, 0, 0, millis) { it.write(ByteArray(9_000) { i -> (i % 77).toByte() }) }
-        from.e.chats.send(to, "", listOf(f)).also { g -> val other = if (from === b) app.phone else b; until("the file is there") { other.e.tx { files(g) }.singleOrNull()?.state == FileState.READY } }
+        from.e.chats.send(to, "", listOf(f)).also { g -> val other = if (from === b) app.phone else b; until("the message is there") { other.e.tx { files(g) }.size == 1 } } // music is not fetched by itself: the room does that
     }
     /** The other one has opened a room, and this phone is in it. */
     private fun together(): String { val g = song(b, app.phone.id); rule.work { b.e.listens.start(app.phone.id, g) }; go(Page.Listen(b.id)); rule.tap("Join"); rule.holds("both inside") { mine().partner != 0 && theirs().partner != 0 && room.now.value != null }; return g }
