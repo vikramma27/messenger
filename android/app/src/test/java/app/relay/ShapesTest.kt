@@ -40,7 +40,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /** An encoder that keeps what it is given. [fails]: at which picture it gives up; -1 at the beginning. */
-class FakePress(override val width: Int, override val height: Int, private val fails: Int = Int.MAX_VALUE, private val gate: CompletableDeferred<Unit>? = null) : ShapePress {
+internal class FakePress(override val width: Int, override val height: Int, private val fails: Int = Int.MAX_VALUE, private val gate: CompletableDeferred<Unit>? = null) : ShapePress {
     val times = ArrayList<Long>(); val seen = ArrayList<Bitmap>(); var sound: ShapePcm? = null; var dropped = false; var ended = false; private var file: File? = null
     override fun begin(to: File, sound: ShapePcm?) { file = to; this.sound = sound; to.writeText("begun"); all += this; if (fails < 0) throw IOException("refused") }
     override fun picture(b: Bitmap, micros: Long) { if (times.size == fails) throw IOException("refused"); times += micros; if (times.size % 15 == 0) seen += b.copy(Bitmap.Config.ARGB_8888, false); if (times.size == 5) gate?.let { runBlocking { it.await() } } }
