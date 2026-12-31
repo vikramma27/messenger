@@ -175,7 +175,7 @@ class Chats internal constructor(private val e: Engine) {
 
     /** The attachments are in the database already. */
     private fun Tx.deliver(c: Chat, guid: String, text: String, files: List<FileRow>, quote: Quote?, extra: Extra, forwarded: Int = 0) {
-        val timer = if (extra.memory != null) 0 else c.timer // the journal of a list stays, also where messages disappear
+        val timer = if (extra.memory?.greets() == false) 0 else c.timer // the journal of a list stays, also where messages disappear
         show(c, guid, MessageKind.TEXT, text, extra.text(), quote.text(), forwarded, timer)
         if (c.kind == ChatKind.DIRECT) with(e.nears) { spoke(c.id, true) }
         val local = c.kind == ChatKind.SELF && devices(e.need().id).isEmpty() // a note to oneself on the only phone goes nowhere
@@ -277,7 +277,7 @@ class Chats internal constructor(private val e: Engine) {
             files.forEach { update(it.copy(blob = "")) } // what the service kept is gone after its days: up again
             val x = if (m.extra.isEmpty()) Extra() else json.decodeFromString(Extra.serializer(), m.extra)
             val q = if (m.reply.isEmpty()) null else json.decodeFromString(Quote.serializer(), m.reply)
-            say(c, Text(m.body, files.map { it.copy(blob = "").ref() }, q, x.mentions, x.link, m.forwarded, if (x.memory != null) 0 else c.timer, walk = x.walk, memory = x.memory), guid, shows = true, ready = files.isEmpty(), wire = freshWire(guid))
+            say(c, Text(m.body, files.map { it.copy(blob = "").ref() }, q, x.mentions, x.link, m.forwarded, if (x.memory?.greets() == false) 0 else c.timer, walk = x.walk, memory = x.memory), guid, shows = true, ready = files.isEmpty(), wire = freshWire(guid))
         } else {
             // A place, a poll, a card, a date, a game: what is shown is what was sent. Of a list, what it is now; its lines went by themselves.
             val b = if (m.kind == MessageKind.LIST) list(m.extra)?.let { ListState(it.id, it.title, it.at, it.gone, it.kind) } else if (m.kind == MessageKind.WAKE) wake(m.extra)?.let { w -> with(e.wakes) { w.state() } } else runCatching { json.decodeFromString(Content.serializer(), m.extra) }.getOrNull()
@@ -1188,6 +1188,7 @@ class Chats internal constructor(private val e: Engine) {
             add(Message(guid = "c-${c.id}", chat = c.chat, sender = c.caller, mine = c.mine, at = c.startedAt, kind = MessageKind.CALL,
                 extra = json.encodeToString(CallNote.serializer(), CallNote(c.video, c.end, if (c.answeredAt > 0) c.endedAt - c.answeredAt else 0)), state = SendState.READ, read = true))
             refresh(c.chat)
+            if (c.answeredAt > 0 && chat(c.chat)?.kind == ChatKind.DIRECT) with(e.nears) { talked(c.chat, c.answeredAt, c.endedAt) }
         }
     }
 

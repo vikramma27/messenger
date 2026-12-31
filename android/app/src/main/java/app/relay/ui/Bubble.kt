@@ -110,6 +110,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.relay.R
+import app.relay.core.greets
 import app.relay.core.CallEnd
 import app.relay.core.CallNote
 import app.relay.core.Content
@@ -150,6 +151,7 @@ class Thread(
     /** Whether a new message takes over the thread its sender was working ([Handover]). */ val tied: (Message) -> Boolean = { false },
     /** Set in the notes to oneself: there every message is a patch on the cloth ([NotesHead]). */ val kept: Patches? = null,
     /** How many people belong to the chat. */ val crowd: () -> Int = { Int.MAX_VALUE },
+    /** Whether its reader said that the answer comes later. */ val promised: (String) -> Boolean = { false },
 )
 
 /** Position in a run of messages from one sender. */
@@ -272,6 +274,7 @@ fun Bubble(x: MessageItem, run: Run, t: Thread, picked: Boolean, picking: Boolea
                     }
                     if (x.reactions.any { kept == null || it.emoji != Notes.DONE }) Reactions(x, t)
                     if (m.state == SendState.FAILED && m.mine) NotSentLine(m) else if (m.state == SendState.WAITING && m.mine) WaitingWhy(m)
+                    if (t.promised(m.guid)) PromiseLine(m.mine, t.name(m.chat))
                 }
             }
         }
@@ -355,7 +358,7 @@ private fun Inside(x: MessageItem, t: Thread, closed: Boolean = false) {
             if (m.reply.isNotEmpty()) { val q = remember(m.reply) { json.decodeFromString(Quote.serializer(), m.reply) }; val acts = LocalActs.current; val nav = LocalNav.current
                 QuoteBlock(q, m.mine, t.name, Modifier.layoutId(FILL).padding(start = 6.dp, end = 6.dp, top = 6.dp), full = true) { if (q.status) acts.run { Stories.open(acts, nav, q) } else t.onQuote(it) } }
             val looks = x.files.filter { (it.kind == FileKind.IMAGE || it.kind == FileKind.VIDEO) && !it.once }
-            memoryOf(m)?.let { MemoryLine(it, m.chat, quiet, Modifier.layoutId(FILL)) }
+            memoryOf(m)?.let { if (it.greets()) GreetScene(it, t.fresh(m), Modifier.layoutId(FILL)) else MemoryLine(it, m.chat, quiet, Modifier.layoutId(FILL)) }
             if (looks.isNotEmpty()) Pictures(x, looks, t, m.body.isEmpty() && looks.size == x.files.size)
             val extra = remember(m.extra) { if (m.extra.isEmpty()) Extra() else json.decodeFromString(Extra.serializer(), m.extra) }
             // A document, a recording and a picture for one look have room for the time in their last line: no empty line for it below.

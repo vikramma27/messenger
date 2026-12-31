@@ -26,6 +26,7 @@ import androidx.core.app.RemoteInput
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
+import app.relay.ui.PATCH_WORDS
 import app.relay.ui.wokenNote
 import app.relay.ui.wokenTitle
 import app.relay.Graph
@@ -350,6 +351,9 @@ class Notifier(private val graph: Graph) {
             is Event.Quiet -> again(e, x.chat, x.seen)
             is Event.Planned -> { Timers.late(app, e); Timers.plan(app, e) }
             is Event.Woke -> woke(e, x.id)
+            is Event.Support -> if (x.on) near(e, x.chat, "support", "Somebody needs you", "chat") { "$it could use some support" to "Without words. You can answer: I am here." } else drop("n-support-${x.chat}")
+            is Event.Here -> near(e, x.chat, "here", "An answer", "chat") { "$it is here for you" to "" }
+            is Event.Patched -> near(e, x.chat, "patch", "A thank-you", "near") { "$it sewed on a thank-you" to if (s.preview == Preview.ALL) x.patch.text.ifEmpty { PATCH_WORDS[x.patch.kind] } else "" }
             is Event.Stuck -> {
                 val hidden = e.tx { chat(x.later.chat) }?.locked != false
                 show("l-${x.later.guid}", base(REMIND, "A scheduled message was not sent", if (s.preview == Preview.ALL && !hidden) x.later.body.take(120) else "Open the app to see why", open = "waiting", shown = "A scheduled message was not sent", sign = R.drawable.ic_schedule))
@@ -358,6 +362,16 @@ class Notifier(private val graph: Graph) {
             Event.Removed -> show("removed", removed())
             else -> Unit
         }
+    }
+
+    /** A small sign from one person: quiet, and only while their chat is not on the screen. */
+    private suspend fun near(e: Engine, chat: String, what: String, locked: String, page: String, words: (String) -> Pair<String, String>) {
+        val s = e.settings.value; if (!s.notify || onScreen(e, chat)) return
+        val (who, row) = e.tx { contact(chat) to chat(chat) }
+        if (who == null || row == null) return
+        val nameless = row.locked || s.preview == Preview.NOTHING
+        val (title, text) = words(if (nameless) "Your contact" else who.shown)
+        show("n-$what-$chat", base(QUIET, title, if (nameless) "" else text, open = if (row.locked) "home" else "$page/$chat", shown = locked, sign = R.drawable.ic_favorite).apply { if (!nameless) like(e, who.id, who.avatar) })
     }
 
     /** What came of a wake-up this person asked for. */

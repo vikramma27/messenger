@@ -78,6 +78,7 @@ data class Settings(
     val ai: Boolean = false,
     val aiEngine: String = "", // empty: the best one available
     val aiReplies: Boolean = true,
+    val askedBefore: Boolean = true, // while a question is written: that much the same was asked in this chat already
     val aiLanguage: String = "en",
     val aiLock: Boolean = false, // what was talked about opens only with the finger, the face or the code
     val aiLockAsked: Boolean = false, // the card that offers it was answered

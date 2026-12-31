@@ -27,6 +27,7 @@ data class NearSide(val greets: Boolean = false, val said: Long = 0, val support
 data class NearBook(
     val mine: NearSide = NearSide(), val theirs: NearSide = NearSide(), val morning: Int = 7 * 60, val night: Int = 22 * 60, val sentMorning: Long = 0, val sentNight: Long = 0,
     val patches: List<Patch> = emptyList(), val promised: Map<String, Long> = emptyMap(),
+    /** One's own words for the two greetings; empty: the usual ones. */ val wordsMorning: String = "", val wordsNight: String = "",
 ) {
     /** They need support, and since when. It goes by itself after a day. */
     fun needs(side: NearSide, now: Long) = side.support.takeIf { it > 0 && now - it in -Engine.HOUR..Engine.DAY } ?: 0L
@@ -42,6 +43,8 @@ class Nears internal constructor(private val e: Engine) {
     private fun Tx.book(chat: String) = kv(KEY + chat).book()
     private fun Tx.keep(chat: String, b: NearBook) = put(Kv(KEY + chat, json.encodeToString(NearBook.serializer(), b).encodeToByteArray()))
     fun flow(chat: String): Flow<NearBook> = e.dao.kvFlow(KEY + chat).map { it.book() }.distinctUntilChanged()
+    /** What stands between this person and everybody, by chat. */
+    fun allFlow(): Flow<Map<String, NearBook>> = e.dao.kvStartingFlow(KEY).map { all -> all.associate { it.k.removePrefix(KEY) to it.v.book() } }.distinctUntilChanged()
     suspend fun of(chat: String): NearBook = e.tx { book(chat) }
 
     private fun Tx.pair(chat: String): Chat {
@@ -68,6 +71,8 @@ class Nears internal constructor(private val e: Engine) {
         keep(chat, book(chat).copy(morning = morning, night = night)); after { e.emit(Event.Planned) }
     }
 
+    suspend fun words(chat: String, morning: String, night: String) = e.tx { keep(chat, book(chat).copy(wordsMorning = morning.trim().take(TEXT), wordsNight = night.trim().take(TEXT))) }
+
     private fun Tx.books(): List<Pair<String, NearBook>> = kvStarting(KEY).map { it.k.removePrefix(KEY) to it.v.book() }.filter { (c, b) -> b.greeting && kv(SENDS + c) != null && contact(c)?.bond == Bond.FRIEND && chat(c)?.left == false }
 
     /** When the next greeting goes out, on the clock of this phone. Null: none does. */
@@ -92,8 +97,8 @@ class Nears internal constructor(private val e: Engine) {
                 wroteSince(chat, since + e.now() - System.currentTimeMillis()) == 0
             }
             if (!go) continue
-            val promised = of(chat).promised
-            runCatching { e.chats.send(chat, words(morning)) }.onSuccess { e.tx { keep(chat, book(chat).copy(promised = promised)) } } // a greeting is no answer
+            val b = of(chat); val promised = b.promised
+            runCatching { e.chats.send(chat, (if (morning) b.wordsMorning else b.wordsNight).ifEmpty { words(morning) }, memory = Memory(GREETING, if (morning) MORNING else NIGHT)) }.onSuccess { e.tx { keep(chat, book(chat).copy(promised = promised)) } } // a greeting is no answer
         }
     }
 
@@ -144,6 +149,13 @@ class Nears internal constructor(private val e: Engine) {
         if (x != b) keep(chat, x)
     }
 
+    /** A call they had: every half hour it touched. Times of the service's clock. */
+    internal fun Tx.talked(chat: String, from: Long, to: Long) {
+        val off = e.now() - System.currentTimeMillis(); val end = to.coerceIn(from, from + Engine.DAY)
+        var t = from; while (t < end) { together(chat, t - off); t += 1_800_000 }
+        together(chat, end - off)
+    }
+
     /** What the other one's phone says, or my own other phone ([mine]). */
     internal fun Tx.came(chat: String, mine: Boolean, s: NearSign) {
         val c = chat(chat) ?: return
@@ -175,6 +187,7 @@ class Nears internal constructor(private val e: Engine) {
     companion object {
         const val KEY = "near/"; const val SENDS = "greets/"
         const val GREETS = "greets"; const val SUPPORT = "support"; const val HERE = "here"; const val LATER = "later"; const val PATCH = "patch"
+        const val GREETING = "greeting"; const val MORNING = "morning"; const val NIGHT = "night"
         const val DAWN = 4 * 60; const val NOON = 12 * 60; const val DUSK = 18 * 60
         const val TEXT = 80; const val A_DAY = 10; const val MANY = 200; const val PROMISES = 40; const val WINDOW = 14L
         val PATCHES = 0..5

@@ -199,6 +199,7 @@ private fun Pages(host: MainActivity, door: Door?, opens: Boolean) {
                     "status" -> { nav.home(); nav.tab = Spot.STATUS; if (t.size > 1) nav.go(Page.Status(t[1])) else nav.tab = Spot.STATUS } // back from it: the place it belongs to
                     // A reminder that rang: its chat's lists, notes and reminders, behind the lock for a hidden chat.
                     "together" -> acts.engine.tx { chat(t[1]) }?.let { c -> nav.home(); if (!c.locked) nav.go(Page.Together(c.id)) else host.confirm("Open a hidden chat") { nav.go(Page.Together(c.id)) } } ?: nav.home()
+                    "near" -> acts.engine.tx { chat(t[1]) }?.let { c -> nav.home(); if (!c.locked) nav.go(Page.Near(c.id)) else host.confirm("Open a hidden chat") { nav.go(Page.Near(c.id)) } } ?: nav.home()
                     "wake" -> t[1].split('/').let { (where, id) -> acts.engine.tx { chat(where) }?.let { c -> nav.home(); if (!c.locked) nav.go(Page.Wake(c.id, id)) else host.confirm("Open a hidden chat") { nav.go(Page.Wake(c.id, id)) } } ?: nav.home() }
                     "game" -> nav.table(t[1], acts.graph.tableSecret(t[1]))
                     "asked" -> { nav.home(); nav.go(Page.Asked) }
@@ -301,6 +302,7 @@ private fun pages(home: @Composable () -> Unit): (NavKey) -> androidx.navigation
             entry<Page.Reminders> { RemindersPage() }
             entry<Page.Together> { TogetherPage(it.chat) }
             entry<Page.Nudge> { NudgePage(it.chat, it.id) }
+            entry<Page.Near> { NearPage(it.chat) }
             entry<Page.Wake> { WakePage(it.chat, it.id) }
             entry<Page.Waiting> { WaitingPage(it.chat) }
             entry<Page.PickPlace> { PickPlacePage(it.chat) }

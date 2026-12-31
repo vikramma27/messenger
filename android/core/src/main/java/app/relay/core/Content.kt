@@ -75,6 +75,8 @@ internal fun Message.quoted(): Quote? = if (reply.isEmpty()) null else runCatchi
     /** As another phone sent it: names that can be names, and no day that is still to come. */
     fun safe(now: Long): Memory? = takeIf { NAME.matches(list) && NAME.matches(item) }?.copy(day = day.takeIf { it in 1..(now / DAY + 1).toInt() } ?: 0)
 }
+/** A greeting that went out by itself, see [Nears]: it stands where a list would, so that an older app shows the words alone. */
+fun Memory.greets() = list == Nears.GREETING
 /** What of a list this message belongs to, if it does. */
 fun Message.memory(): Memory? = if (kind != MessageKind.TEXT || Memory.MARK !in extra) null else runCatching { json.decodeFromString(Extra.serializer(), extra).memory }.getOrNull()
 @Serializable data class Mention(val who: String, val from: Int, val to: Int)

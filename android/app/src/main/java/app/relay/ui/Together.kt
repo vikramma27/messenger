@@ -178,6 +178,7 @@ fun TogetherPage(chat: String) {
                     val name = item?.shown ?: "Your contact"; val asked = w.maker == self
                     Item(if (w.maker == w.sleeper) wakeWhen(c, w) else if (asked) "You wake $name, ${wakeWhen(c, w)}" else "$name wakes you, ${wakeWhen(c, w)}", listOfNotNull(w.text.ifEmpty { null }, wakeState(c, w, name, asked, w.maker == w.sleeper)).joinToString(" · "), R.drawable.ic_alarm) { nav.go(Page.Wake(chat, w.id)) }
                 }
+                if (item?.chat?.kind == ChatKind.DIRECT) item("near") { Item("Between you two", "Greetings, support without words, thank-you patches", R.drawable.ic_favorite) { nav.go(Page.Near(chat)) } }
                 val ls = lists.orEmpty()
                 if (ls.isNotEmpty()) item("lh") { Section("Lists and notes", Modifier.semantics { heading() }) }
                 items(ls, { "l/" + it.id }) { l ->

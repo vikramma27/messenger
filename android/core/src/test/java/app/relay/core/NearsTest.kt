@@ -96,6 +96,18 @@ class NearsTest {
         a.e.tx { with(a.e.nears) { together(b.id, at(20, 40, today + 20), zone) } }; assertEquals("old days are thrown away", setOf(today + 20), a.book(b).theirs.days.keys)
     }
 
+    @Test fun aCallCountsForEveryHalfHourItTouched() = runBlocking {
+        val (a, b) = pair(); val end = a.e.now(); a.e.chats.saveCall(CallRow("call-1", b.id, b.id, false, false, end - 61 * 60_000, end - 60 * 60_000, end, CallEnd.DONE))
+        val n = a.book(b).theirs.days.values.sumOf { java.lang.Long.bitCount(it) }; assertTrue("an hour touches two or three: $n", n in 3..3)
+        a.e.chats.saveCall(CallRow("call-2", b.id, b.id, false, false, end, 0, end + 1, CallEnd.MISSED)); assertEquals("nobody spoke", n, a.book(b).theirs.days.values.sumOf { java.lang.Long.bitCount(it) })
+    }
+    @Test fun aGreetingCarriesItsSignAndDisappearsLikeAnyMessage() = runBlocking {
+        val (a, b) = pair(); a.e.nears.greet(b.id, true); b.e.nears.greet(a.id, true); until("both") { a.book(b).greeting }; a.e.nears.words(b.id, " Rise and shine ", "")
+        a.e.chats.change(b.id) { it.copy(timer = 3600) }; a.due(at(7, 0, today + 1)); assertEquals(listOf("Rise and shine"), a.said(b))
+        until("there") { b.e.tx { latest(a.id, 9).any { it.message.body == "Rise and shine" } } }; val m = b.e.tx { latest(a.id, 9).first { it.message.body == "Rise and shine" }.message }
+        assertTrue(m.memory()!!.greets()); assertEquals(3600, m.timer)
+    }
+
     @Test fun theSameQuestionIsFoundAndAnotherOneIsNot() = runBlocking {
         val (a, b) = pair(); val g = a.e.chats.send(b.id, "When does the train to Madurai leave?"); a.e.chats.send(b.id, "The train to Madurai was nice"); a.e.chats.send(b.id, "What is the code of the door?")
         assertNull("that was a moment ago", a.e.nears.asked(b.id, "When does the Madurai train leave?")); a.e.tx { update(message(g)!!.copy(at = a.e.now() - Engine.DAY)) }

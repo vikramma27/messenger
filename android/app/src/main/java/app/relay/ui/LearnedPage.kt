@@ -39,6 +39,7 @@ fun LearnedPage() {
                 Toggle("Suggest words", "Above the empty text field stand up to three sentences you usually write to this person: as an answer, or at this time of the day.", s.aiReplies) { x -> a.run { engine.save { it.copy(aiReplies = x) } } }
                 if (s.aiReplies) { Line(); Toggle("Use my place", "What you write on arriving is ready when you arrive. The rough position is enough: it tells places some kilometres apart, not two in one street. No address and no track is kept, it looks only while the app is open, and nothing leaves this phone.", places) { x -> if (x) yes() else a.run { brain.places(false) } } }
             }
+            Card { Toggle("You asked this before", "While you write a question: a quiet line leads to the day you asked much the same in this chat. It compares the words, only on this phone.", s.askedBefore) { x -> a.run { engine.save { it.copy(askedBefore = x) } } } }
             Say("This phone learns it by counting, from the messages in your chats. Nothing is sent anywhere. What you delete is forgotten, and hidden or disappearing chats are never learned from.", Type.bodySmall, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
             val list = all
             if (s.aiReplies && list != null) {

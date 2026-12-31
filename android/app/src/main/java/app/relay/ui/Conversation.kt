@@ -349,8 +349,9 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
     fun pick(m: MessageItem) { picked = if (m.message.guid in picked) picked - m.message.guid else picked + (m.message.guid to m) }
     val hand = remember(chat) { Handover() } // a message that comes out of a worked thread takes its place
     val crowd by rememberUpdatedState(members.size)
+    val near = rememberNear(chat)
     val thread = remember(who, me) { Thread(me, group, x.chat.kind == ChatKind.SELF, { name(it) }, { names[it]?.avatar }, { actions = it }, { pick(it) }, { if (w.edit != null) w.unchange(); w.reply = it; w.focus.requestFocus() }, { nav.go(Page.Forward(listOf(it.guid))) }, { jumpTo(it) }, { a, b -> openFile(a, b) }, { if (it != me) nav.go(Page.Info(it)) }, { a, b -> play(a, b) }, { v -> call(chat, v) }, { id -> if (pluck.still) 0f else list.layoutInfo.let { l -> l.visibleItemsInfo.find { it.key == id }?.let { i -> SWING * density * pluck.at(1f - (i.offset + i.size) / l.viewportSize.height.toFloat()) } ?: 0f } }, { it.at > e.now() - 3_000 }, tied = { hand.take(it.sender) },
-        kept = if (self) Patches({ t -> sieve = if (sieve == "#$t") "" else "#$t"; scope.launch { list.scrollToItem(0) } }, { m, on -> a.run { chats.react(m.message, if (on) Notes.DONE else null) } }, bells) else null, crowd = { crowd }) }
+        kept = if (self) Patches({ t -> sieve = if (sieve == "#$t") "" else "#$t"; scope.launch { list.scrollToItem(0) } }, { m, on -> a.run { chats.react(m.message, if (on) Notes.DONE else null) } }, bells) else null, crowd = { crowd }, promised = { it in near.value.promised }) }
     BackHandler(picked.isNotEmpty()) { picked = emptyMap() }
     // Found by the common search: back goes to what was found there. Else it only ends the search.
     fun unseek() { if (find != null && stands != null && sought == find) nav.back() else { seeking = false; sought = ""; stands = null; asking = false } }
@@ -378,7 +379,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
             val high = with(androidx.compose.ui.platform.LocalDensity.current) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp() }
             val typing = WindowInsets.isImeVisible
             if (notes != null && !seeking && !(typing && high < 480.dp)) NotesHead(notes!!, rows, sieve, typing || high < 520.dp, { place() }, { seen() }, { k -> sieve = k; scope.launch { list.scrollToItem(0) } }) { seek = it }
-        } else PinnedStrip(chat, { name(it) }) { jumpTo(it) }
+        } else { if (!group) NearStrip(chat, x.shown, near); PinnedStrip(chat, { name(it) }) { jumpTo(it) } }
         // Nothing of the list goes over the bars, however far it is thrown.
         Box(Modifier.weight(1f).fillMaxWidth().then(if (stage == null) Modifier else Modifier.onPlaced { stage.list = it }.clipToBounds())) {
             ChatWallpaper(chat, Modifier.matchParentSize())
@@ -439,6 +440,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
         Column(pad.layout { m, k -> val p = m.measure(k); layout(p.width, if (aside) 0 else p.height) { if (!aside) p.place(0, 0) } }) {
             if (writable(x) && (admin || !Everyone.quiet(x.chat.everyone))) {
                 if (!embedded && s.aiReplies) Suggested(chat, newest?.message, w, held)
+                if (!embedded && !group && !self && s.askedBefore) AskedBefore(chat, w) { jumpTo(it) }
                 Composer(chat, w, members.map { it.contact }.filter { it.id != me }, { name(it) }, embedded, { all, docs -> files = all; asDocs = docs }, { f -> val r = w.reply; w.reply = null; try { a.chats.send(chat, "", listOf(f), r) } catch (x: Exception) { if (w.reply == null) w.reply = r; throw x } }, onCamera = { camera = true }, hint = if (x.chat.kind == ChatKind.SELF) "Note" else "Message") { if (s.sounds) Sounds.sent(context) }
             } else Closed(x)
         }
@@ -515,6 +517,7 @@ private fun TalkBar(x: ChatItem, notes: Int, members: List<Contact>, me: String,
             if (x.chat.kind != ChatKind.SELF) MenuItem(if (muted) "Turn sound back on" else "Mute", if (muted) R.drawable.ic_notifications else R.drawable.ic_notifications_off) { if (muted) a.run { chats.change(x.chat.id) { it.copy(mutedUntil = 0) } } else mute = true } else null,
             MenuItem("Lists, notes and reminders", R.drawable.ic_checklist) { nav.go(Page.Together(x.chat.id)) },
             if (x.chat.kind != ChatKind.GROUP) MenuItem(if (x.chat.kind == ChatKind.SELF) "Wake me up" else "Wake them up", R.drawable.ic_alarm) { nav.go(Page.Wake(x.chat.id)) } else null,
+            if (x.chat.kind == ChatKind.DIRECT) MenuItem("Between you two", R.drawable.ic_favorite) { nav.go(Page.Near(x.chat.id)) } else null,
             MenuItem("Scheduled messages", R.drawable.ic_later) { nav.go(Page.Waiting(x.chat.id)) },
             MenuItem("Photos, files and links", R.drawable.ic_photo_library) { nav.go(Page.Gallery(x.chat.id)) },
             MenuItem("Chat details", R.drawable.ic_info) { nav.go(Page.Info(x.chat.id)) },
@@ -622,6 +625,7 @@ private fun ActionSheet(x: MessageItem, chat: ChatItem, admin: Boolean, t: Threa
             if (open && m.mine && m.kind == MessageKind.TEXT && m.body.isNotEmpty() && a.chats.mayEdit(m)) add(Deed("Edit", if (self) "Earlier versions are kept" else "Possible for 24 hours. Earlier versions stay visible.", R.drawable.ic_edit) { end(); onEdit(m) })
             add(Deed(if (m.starred) "Remove the star" else "Star", null, R.drawable.ic_star) { act { chats.star(listOf(m), !m.starred) } })
             if (s.ai && m.body.isNotBlank()) add(Deed("Translate, explain or summarise", "On this phone", R.drawable.ic_translate) { go("ai") })
+            if (open && !m.mine && chat.chat.kind == ChatKind.DIRECT && m.kind != MessageKind.CALL) { val said = t.promised(m.guid); add(Deed(if (said) "No later answer" else "I answer later", if (said) "The note under it goes away" else "They see that you have seen it", R.drawable.ic_later) { act { engine.nears.promise(m, !said) } }) }
             add(Deed("Remind me", null, R.drawable.ic_alarm) { go("remind") })
             if (!self && forwards(m) && m.kind != MessageKind.POLL && x.files.none { it.once }) add(Deed("Note to self", "A copy among your own notes", R.drawable.ic_edit_note) { end(); a.run { if (chats.forward(listOf(m), listOf(t.me)).sent > 0) say("Kept in your notes", "Open") { nav.talk(t.me) } else say("It could not be kept.") } })
             if (ready.isNotEmpty()) {

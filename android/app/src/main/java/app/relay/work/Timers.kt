@@ -47,7 +47,7 @@ object Timers {
             Rings.tidy(c, e)
         }
         unlessFull { Morning.plan(c, e) }
-        val next = e.tx { listOfNotNull(nextReminder(), nextLater()?.minus(ahead), nextNudge()).minOrNull() }
+        val next = e.tx { listOfNotNull(nextReminder(), nextLater()?.minus(ahead), nextNudge()).minOrNull() }.let { t -> listOfNotNull(t, if (e.me.value == null) null else e.nears.next(System.currentTimeMillis())).minOrNull() }
             ?.let { if (stuck) maxOf(it, System.currentTimeMillis() + 15 * 60_000L) else it }
         val alarms = c.getSystemService(AlarmManager::class.java)
         val go = PendingIntent.getBroadcast(c, 0, Intent(c, DueReceiver::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
@@ -104,6 +104,7 @@ object Timers {
         val whole = withTimeoutOrNull(within) {
             val e = open()
             remind(c, e)
+            greet(c, e)
             if (e.me.value != null && e.tx { nextLater() }?.let { it <= e.now() + 1_000 } == true || lineless(e)) {
                 send(c, e)
                 delay(1_200)
@@ -111,6 +112,14 @@ object Timers {
             plan(c, e)
         }
         if (whole == null) goOn(c) // a slow phone: the seconds were over before all was done, and an alarm rings only once
+    }
+
+    /** The greetings whose time has come. They are written down here and go out like any message, as soon as there is a network. */
+    internal suspend fun greet(c: Context, e: Engine) {
+        if (e.me.value == null) return
+        var some = false
+        unlessFull { e.nears.due(System.currentTimeMillis()) { m -> some = true; app.relay.ui.greetingWords(m, e.settings.value.aiLanguage) } }
+        if (some && e.online.value != Online.ON) send(c, e)
     }
 
     /**

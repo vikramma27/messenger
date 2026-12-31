@@ -89,6 +89,7 @@ private fun plain(x: Throwable): String = when (x) {
         "closed" -> "This poll is closed."
         "too_many" -> "A group can have up to ${app.relay.core.Engine.MAX_GROUP} people."
         "too_many_nudges" -> "You have set as many reminders here as one chat can hold. Stop one first."
+        "patches_a_day" -> "Ten patches are sewn on today. The next one can come tomorrow."
         "too_many_wakes" -> "You have asked for as many wake-ups here as one chat can hold. Take one back first."
         "no_space" -> "There is not enough free space on this phone."
         "empty" -> "There is nothing to send yet."
