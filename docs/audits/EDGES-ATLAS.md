@@ -27,7 +27,7 @@ A map of the world that goes with a wheel of time, cards with the works they wer
 | Guessing alone, then asking somebody the same | the answer comes after the guess; the question that is sent does not show the guess | `AtlasAppTest.aloneOneGuessesAndSeesHowFarOff` |
 | A question of another person | their guess is shown only after one's own, then the answer goes back by itself | `AtlasAppTest.aQuestionOfAnotherIsGuessedThenBothSee` |
 | The same question is opened again to guess once more | the first guess counts, also after a restart | `AtlasTest.theFirstGuessCountsAndGoesWithItsQuestion` |
-| A question is deleted | the guess on this phone goes with it | `AtlasTest.theFirstGuessCountsAndGoesWithItsQuestion` |
+| A question is deleted | the guess on this phone goes with it, once the deleting cannot be taken back any more | `AtlasTest.theFirstGuessCountsAndGoesWithItsQuestion` |
 | The one who asked opens the own question | is told that the other one has not guessed yet, and sees both once the answer is there | `AtlasAppTest.whoAskedWaitsAndIsShownTheAnswer` |
 | A card or a moment is sent, and an older app gets it | the older app shows the words of the card, the new one a piece of the map | `AtlasAppTest.aMomentIsSentAndOpened` |
 | What is sent and read again | is the same, for every card | `AtlasTest.whatIsSentComesBackTheSame` |

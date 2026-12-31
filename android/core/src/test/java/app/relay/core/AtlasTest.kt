@@ -69,6 +69,6 @@ class AtlasTest {
     @Test fun theFirstGuessCountsAndGoesWithItsQuestion() = runBlocking {
         val (a, b) = pair(); val key = AtlasSeed.key(); val g = a.e.chats.send(b.id, "In which year?", world = WorldCard(WorldCard.ATLAS, "In which year?", AtlasSeed.Question("indus", key, -2500).text())); until("it came") { b.e.dao.message(g) != null }
         assertNull(AtlasGuesses.flow(b.e, a.id, key).first()); assertEquals(100, AtlasGuesses.keep(b.e, a.id, key, 100)); assertEquals("a second one changes nothing", 100, AtlasGuesses.keep(b.e, a.id, key, 200)); b.down(); b.up(); assertEquals("after a restart", 100, AtlasGuesses.flow(b.e, a.id, key).first())
-        b.e.chats.delete(listOf(b.e.dao.message(g)!!), false); assertNull("gone with the message", AtlasGuesses.flow(b.e, a.id, key).first()); assertFalse(b.text(a.id).any { it.guid == g })
+        b.e.chats.delete(listOf(b.e.dao.message(g)!!), false); until("it goes with the message, once that cannot be taken back any more") { AtlasGuesses.flow(b.e, a.id, key).first() == null }; assertFalse(b.text(a.id).any { it.guid == g })
     }
 }

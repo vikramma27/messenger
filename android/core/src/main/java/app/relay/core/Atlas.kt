@@ -146,7 +146,7 @@ class Atlas(val cards: List<AtlasCard>, val realms: List<AtlasShape>, val routes
             fun rows(s: String) = s.lineSequence().filter { it.isNotEmpty() && it[0] != '#' }.map { it.split('|') }
             fun points(s: String): FloatArray { val p = s.split(' ', ','); return FloatArray(p.size) { val v = p[it].toFloat(); if (it % 2 == 0) v else AtlasMap.y(v) } }
             return Atlas(
-                rows(cards).map { AtlasCard(it[0], it[1].toInt(), it[2].toInt(), it[3][0], it[4], it[5], it[6].toFloat(), it[7].toFloat(), it[8], it[9], listOf(source(it[10]), source(it[11]))) }.sortedBy { it.year }.toList(),
+                rows(cards).map { AtlasCard(it[0], it[1].toInt(), it[2].toInt(), it[3][0], it[4], it[5], it[6].toFloat() + 0f, it[7].toFloat() + 0f, it[8], it[9], listOf(source(it[10]), source(it[11]))) }.sortedBy { it.year }.toList(),
                 rows(realms).map { AtlasShape(it[0], it[1], it[2].toInt(), it[3].toInt(), it[4].toInt(), points(it[5])) }.toList(),
                 rows(routes).map { AtlasShape(it[0], it[1], it[2].toInt(), it[3].toInt(), 0, points(it[4])) }.toList(),
             )
