@@ -101,7 +101,7 @@ internal enum class GardenHand(val title: String, val does: String) {
 /** What lies over the garden. */
 internal enum class GardenPart { NONE, LIFE, WHO, BANDS, DIARY, TASKS, NAME, AWAY, SEND, DROP }
 
-private val PACES = intArrayOf(1, 4, 16)
+private val GARDEN_PACES = intArrayOf(1, 4, 16)
 /** So many steps a second at the plain pace: a day takes twelve seconds. */
 private const val STEPS = 20
 internal val SEASON_NAMES = listOf("spring", "summer", "autumn", "winter")
@@ -199,8 +199,8 @@ private fun Inside(l: GardenLive, hands: MutableState<GardenHand>, going: Mutabl
         if (ahead > 0) { while (ahead > 0) { withFrameNanos { }; l.pass(Garden.DAY); l.show(); ahead-- }; return@LaunchedEffect }
         if (!runs || part != GardenPart.NONE) return@LaunchedEffect // who reads, does not miss anything
         life.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            if (still) while (true) { delay(1000); l.pass(STEPS * PACES[pace]); l.show() }
-            else { var last = 0L; while (true) withFrameNanos { t -> if (last != 0L) l.beat(((t - last) / 1e9f).coerceIn(0f, .1f), PACES[pace]); last = t } }
+            if (still) while (true) { delay(1000); l.pass(STEPS * GARDEN_PACES[pace]); l.show() }
+            else { var last = 0L; while (true) withFrameNanos { t -> if (last != 0L) l.beat(((t - last) / 1e9f).coerceIn(0f, .1f), GARDEN_PACES[pace]); last = t } }
         }
     }
     val bar: @Composable () -> Unit = {
@@ -216,7 +216,7 @@ private fun Inside(l: GardenLive, hands: MutableState<GardenHand>, going: Mutabl
             ))
         }
     }
-    val panel: @Composable (Modifier) -> Unit = { m -> Panel(l, m, hand, { hand = it }, runs, { runs = !runs }, PACES[pace], { pace = (pace + 1) % PACES.size }) { onPart(GardenPart.BANDS) } }
+    val panel: @Composable (Modifier) -> Unit = { m -> Panel(l, m, hand, { hand = it }, runs, { runs = !runs }, GARDEN_PACES[pace], { pace = (pace + 1) % GARDEN_PACES.size }) { onPart(GardenPart.BANDS) } }
     val glass: @Composable (Modifier) -> Unit = { m -> Box(m) {
         Glass(l, hand, Modifier.matchParentSize(), { id -> l.view.chosen = id; l.own = false; onChosen(id); l.told(); l.redraw() }) { onPart(GardenPart.WHO) }
         Chosen(l, chosen, Modifier.align(Alignment.BottomCenter).padding(12.dp), { l.view.chosen = 0; l.own = false; if (still || !runs) l.view.zoom = 1f; onChosen(0); l.told(); l.redraw() }) { onPart(GardenPart.LIFE) }
