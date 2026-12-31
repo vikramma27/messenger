@@ -449,8 +449,8 @@ interface Dao {
     /** The end of a chat as the suggested replies read it, newest first. */
     @Query("SELECT m.id id, m.guid guid, m.sender sender, m.mine mine, m.at at, CASE WHEN $LEARN THEN substr(m.body,1,300) ELSE '' END body, substr(m.reply,1,100) reply FROM Message m WHERE m.chat=:chat AND m.away=0 AND m.kind!=${MessageKind.NOTICE} ORDER BY m.at DESC, m.id DESC LIMIT :most")
     fun spoken(chat: String, most: Int): List<SpokenRow>
-    /** The chat over a longer time, for the habits: only short messages with their words, newest first. */
-    @Query("SELECT m.id id, m.guid guid, m.sender sender, m.mine mine, m.at at, CASE WHEN length(m.body)<=60 AND $LEARN THEN m.body ELSE '' END body, CASE WHEN m.mine THEN substr(m.reply,1,1) ELSE '' END reply FROM Message m WHERE m.chat=:chat AND m.away=0 AND m.kind!=${MessageKind.NOTICE} AND m.at>:since ORDER BY m.at DESC, m.id DESC LIMIT :most")
+    /** The chat over a longer time, for the habits, newest first. */
+    @Query("SELECT m.id id, m.guid guid, m.sender sender, m.mine mine, m.at at, CASE WHEN $LEARN THEN substr(m.body,1,300) ELSE '' END body, CASE WHEN m.mine THEN substr(m.reply,1,1) ELSE '' END reply FROM Message m WHERE m.chat=:chat AND m.away=0 AND m.kind!=${MessageKind.NOTICE} AND m.at>:since ORDER BY m.at DESC, m.id DESC LIMIT :most")
     fun written(chat: String, since: Long, most: Int): List<SpokenRow>
     /** Which of these messages still stand in an open chat with one person who is not blocked. */
     @Query("SELECT m.id id, substr(m.body,1,300) body FROM Message m JOIN Chat h ON h.id=m.chat JOIN Contact c ON c.id=h.id WHERE m.id IN (:ids) AND $LEARN AND h.kind=0 AND h.locked=0 AND h.timer=0 AND c.bond!=${Bond.BLOCKED}")
@@ -596,6 +596,8 @@ interface Dao {
     // calls, stories, lists, folders, reminders
     @Upsert fun put(x: CallRow)
     @Query("SELECT * FROM CallRow WHERE id=:id") fun call(id: String): CallRow?
+    /** The calls of a chat in which both spoke. */
+    @Query("SELECT * FROM CallRow WHERE chat=:chat AND answeredAt>0 AND startedAt>:since ORDER BY startedAt") fun talks(chat: String, since: Long): List<CallRow>
     @Query("SELECT * FROM CallRow WHERE endedAt=0") fun openCalls(): List<CallRow>
     @Query("""SELECT CallRow.*, CASE WHEN h.kind=0 THEN $NAME ELSE h.title END title, CASE WHEN h.kind=0 THEN c.avatar ELSE h.avatar END avatar
         FROM CallRow JOIN Chat h ON h.id=CallRow.chat LEFT JOIN Contact c ON c.id=h.id WHERE h.locked=0 ORDER BY startedAt DESC LIMIT :most""") fun callsFlow(most: Int): Flow<List<CallItem>>

@@ -112,6 +112,63 @@ class RoundsTest {
         assertTrue("reached" in ask(late, at(14, 12, 0), Where(2, true), where)); assertTrue("not there yet", "reached" !in ask(late, at(14, 12, 0), Where(1, false), where))
     }
 
+    // ---- when its occasion is over
+
+    private val hotel = "I have reached the hotel and I am about to collect my order"
+    /** Every evening about seven, two streets from home, on arriving. */
+    private val evenings = (0..9).map { me(at(it, 19, it % 4), "Reached the hotel") }
+    private val there = evenings.associate { it.guid to Where(5, true) }
+    private fun evening(now: Long, vararg since: Line, here: Where? = Where(5, false, at(10, 19)), talks: List<Rounds.Talk> = emptyList(), been: Map<Int, Long> = emptyMap(), offered: List<Long> = emptyList(), lines: List<Line> = evenings): List<String> {
+        val h = Habits(india); val key = h.mark("host", "Reached the hotel")
+        return Rounds(h).suggest(Moment("host", lines + since.filter { it.at <= now }, now, here, there, talks = talks, been = been, offered = mapOf(key to offered))).map { it.text }
+    }
+
+    /** The owner's evening: there at seven, on the phone with the same person just then, nothing written. It stood there until midnight. */
+    @Test fun theEveningAtTheHotel() {
+        val talk = listOf(Rounds.Talk(at(10, 19, 1), at(10, 19, 12)))
+        assertEquals("just there, and not yet told", listOf("Reached the hotel"), evening(at(10, 19, 1), here = Where(5, true, at(10, 19))))
+        for ((h, m) in listOf(19 to 13, 20 to 0, 21 to 30, 23 to 0, 23 to 59)) assertEquals("told in the call, $h:$m", emptyList<String>(), evening(at(10, h, m), talks = talk))
+        for (h in 21..23) assertEquals("without any call, $h o'clock", emptyList<String>(), evening(at(10, h)))
+        assertEquals("home again", emptyList<String>(), evening(at(10, 19, 25), here = Where(1, true, at(10, 19, 24)), been = mapOf(5 to at(10, 19, 10))))
+        assertEquals("the next evening it is there again", listOf("Reached the hotel"), evening(at(11, 19, 2), here = Where(5, true, at(11, 19)), talks = talk))
+    }
+
+    /** Not any message and not any call: only what means that it is told or past. */
+    @Test fun whatWasWrittenIsUnderstood() {
+        val now = at(10, 19, 8); val here = Where(5, true, at(10, 19))
+        for (t in listOf("Haha that was funny", "The blue one is better", "Have you locked the door?", "Not reached yet", "Will reach in 10 minutes", "Got your mail", "ok", "Reached office late today"))
+            assertEquals("says nothing of it: $t", listOf("Reached the hotel"), evening(now, me(at(10, 19, 4), t), here = here))
+        for (t in listOf("I'm at the counter now", "Got the parcel", "Waiting for the parcel", "Leaving now", "On my way back home", "parcel vaangiten", "kelambiten da", "பார்சல் வாங்கிட்டேன்", "$hotel, it will take some twenty minutes more as there is a crowd"))
+            assertEquals("tells it: $t", emptyList<String>(), evening(now, me(at(10, 19, 4), t), here = here))
+        assertEquals("asked, and agreed", emptyList<String>(), evening(now, they(at(10, 19, 3), "Did you reach the hotel?"), me(at(10, 19, 4), "Yes"), here = here))
+        assertEquals("they know it", emptyList<String>(), evening(now, they(at(10, 19, 4), "Is the parcel ready?"), here = here))
+        assertEquals("they only wait for it", listOf("Reached the hotel"), evening(now, they(at(10, 19, 4), "Waiting for dinner"), here = here))
+    }
+
+    @Test fun onlyACallAtThatMomentCounts() {
+        val now = at(10, 19, 14); val here = Where(5, true, at(10, 19))
+        fun with(from: Long, minutes: Double) = evening(now, here = here, talks = listOf(Rounds.Talk(from, from + (minutes * 60_000).toLong())))
+        assertEquals("an hour before", listOf("Reached the hotel"), with(at(10, 18), 20.0)); assertEquals("twenty seconds", listOf("Reached the hotel"), with(at(10, 19, 3), 0.33)); assertEquals(emptyList<String>(), with(at(10, 19, 3), 6.0))
+    }
+
+    /** Whoever writes it although they have just spoken is offered it after a call, too; and evenings told in a call do not wear the habit out. */
+    @Test fun whatACallMeansIsLearned() {
+        val here = Where(5, true, at(10, 19)); val calls = (4..9).map { Rounds.Talk(at(it, 18, 58), at(it, 19, 0)) }; val today = Rounds.Talk(at(10, 19), at(10, 19, 3))
+        assertEquals(listOf("Reached the hotel"), evening(at(10, 19, 5), here = here, talks = calls + today))
+        val spoke = (6..9).map { Rounds.Talk(at(it, 19), at(it, 19, 8)) }; val rest = (0..9).map { me(at(it, 12), "the ${"abcdefghij"[it]}zu one") }
+        assertEquals("told in calls for four evenings", listOf("Reached the hotel"), evening(at(10, 19, 1), here = here, talks = spoke, lines = (evenings.take(6) + rest).sortedBy { it.at }))
+    }
+
+    @Test fun leftLyingItGoes() {
+        val here = Where(5, false, at(10, 19)); assertEquals(listOf("Reached the hotel"), evening(at(10, 19, 20), here = here, offered = listOf(at(10, 19, 1))))
+        assertEquals(emptyList<String>(), evening(at(10, 19, 50), here = here, offered = listOf(at(10, 19, 1))))
+    }
+
+    @Test fun whatIsAskedForWasJustTold() {
+        val l = (0..9).map { me(at(it, 10), "Any updates?") }
+        assertEquals(listOf("Any updates?"), ask(l + they(at(10, 9, 50), "Good to see you"), at(10, 10))); assertEquals(emptyList<String>(), ask(l + they(at(10, 9, 50), "The update went out this morning"), at(10, 10)))
+    }
+
     // ---- life changes
 
     @Test fun aHabitThatStoppedIsGoneWithinTwoWeeks() {

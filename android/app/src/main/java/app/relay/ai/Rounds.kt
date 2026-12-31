@@ -9,20 +9,26 @@ import kotlin.math.pow
 /**
  * What this person writes by themselves again and again: "any updates?" on work mornings, "reached" after "leaving home". Which sentences these are,
  * their hour, their days, what they follow and where they are written is all counted from the messages; no sentence is known beforehand. Something is
- * offered only when it was written on three days at least, on most of the days on which it could have been, and when it fits now. Plain Kotlin.
+ * offered only when it was written on three days at least, on most of the days on which it could have been, and when it fits now.
+ * Each has its occasion, and that ends: with its time, on leaving its place, when it was told in other words or is past by what was written since
+ * (see [Course]), or when it was left lying. A call counts when it covered that very moment, and only until this person shows that they write it all the same. Plain Kotlin.
  */
 class Rounds(private val habits: Habits) {
     /** Where something was written: a place without a name, and whether this person had just come there. */
-    class Where(val place: Int, val fresh: Boolean)
+    class Where(val place: Int, val fresh: Boolean, /** When they came there; 0: not known. */ val since: Long = 0)
     /** Something was written somewhere, in whatever chat: this person was at [place] then. */
     class Seen(val at: Long, val place: Int)
+    /** The two spoke with each other. What was said is not known. */
+    class Talk(val from: Long, val until: Long)
 
     /**
      * A chat that was opened. [lines]: oldest first. [where]: by the guid of the message. [offered]: when a sentence was offered, by its mark.
      * [refused]: what is never offered again. [bettered]: messages that began as an offer and were changed: the new words count more.
+     * [talks]: answered calls with this chat. [been]: when this person was last in each place. [taken]: how often a sentence was taken from the row, by its mark.
      */
     class Moment(val chat: String, val lines: List<Line>, val now: Long, val here: Where? = null, val where: Map<String, Where> = emptyMap(), val seen: List<Seen> = emptyList(),
-        val offered: Map<String, List<Long>> = emptyMap(), val refused: Set<String> = emptySet(), val bettered: Set<String> = emptySet(), val others: Set<String> = emptySet())
+        val offered: Map<String, List<Long>> = emptyMap(), val refused: Set<String> = emptySet(), val bettered: Set<String> = emptySet(), val others: Set<String> = emptySet(),
+        val talks: List<Talk> = emptyList(), val been: Map<Int, Long> = emptyMap(), val taken: Map<String, Int> = emptyMap())
 
     /** A sentence and when it is usually written. [minute] of the day, or -1 when at any time. [days]: on how many days it was written. */
     class Known(val text: String, val key: String, val minute: Int, val days: Int)
@@ -91,6 +97,7 @@ class Rounds(private val habits: Habits) {
         val steady = slots.filter { s -> s.last.size >= DAYS && s.last.keys.count { it > s.day(now) - 15 } >= 4 }.groupBy { it.theme }
         val today = themes.associateWith { t -> t.all.lastOrNull { e -> now - e.wall in 0..(16 * 60) && steady[t]?.any { abs(it.off(e.wall)) <= 120 } == true } }
         val spots = x.seen.map { wall(it.at) to it.place }
+        val talks = x.talks.filter { it.until - it.from >= SPOKE && it.from <= x.now }.map { Triple(wall(it.from), wall(minOf(it.until, x.now)), it.until - it.from) }
         val offers = ArrayList<Offer>()
         for (s in slots) {
             if (s.last.size < DAYS || s.all.count { it.answer } * 2 > s.all.size) continue
@@ -100,10 +107,16 @@ class Rounds(private val habits: Habits) {
             if (s.theme.all.any { now - it.wall in 0..60 || s.day(it.wall) == day && abs(s.off(it.wall)) <= 180 }) continue
             val hits = s.last.keys; val first = hits.first(); if (first >= day) continue
 
-            // On how many of the days it was written; days like this one, and the late ones more.
+            // The days on which they spoke with each other just when it was due, and whether it was written all the same.
+            val due = s.last.values.map { s.off(it.first().wall) }.sorted().let { it[it.size / 2] }
+            val called = HashMap<Long, Boolean>()
+            for ((from, until, _) in talks) { val on = s.day(from); if (on < day && on >= first && s.off(from) <= due + 30 && s.off(from) + (until - from) >= due - 5) called[on] = called[on] == true || s.last[on]?.any { it.wall >= from } == true }
+
+            // On how many of the days it was written; days like this one, and the late ones more. A day on which it was said in a call says nothing against it.
             var hit = 0.0; var could = 0.0; var hitSame = 0.0; var couldSame = 0.0; var n = 0; var k = 0; var timesSame = 0
             var d = day - 1
             while (d >= first) {
+                if (called[d] == false && d !in hits) { d--; continue }
                 val silent = d !in hits && d !in alive; val part = if (silent) 0.4 else 1.0
                 if (rest(d) == rest(day)) { val w = 0.5.pow(n / HALF) * part; could += w; if (d in hits) hit += w; n++ }
                 if (Math.floorMod(d - day, 7L) == 0L) { val w = 0.5.pow(k / 3.0) * part; couldSame += w; if (d in hits) { hitSame += w; timesSame++ }; k++ }
@@ -121,6 +134,7 @@ class Rounds(private val habits: Habits) {
 
             // What was already said on this day, as this habit counts its days (last evening belongs to yesterday): what comes behind it, and what does not come any more.
             val before = themes.filter { t -> t !== s.theme && today[t]?.let { s.day(it.wall) == day } == true }.sortedByDescending { today.getValue(it)!!.wall }
+            var lead: Long? = null; var next: Long? = null; var ends: Long? = null // from when on today it may come after what it follows, when it is due then, and when that is over
             for (t in before.take(4)) {
                 val told = today.getValue(t)!!
                 var then = 0.0; var both = 0.0; var i = 0; val lags = ArrayList<Long>()
@@ -134,7 +148,9 @@ class Rounds(private val habits: Habits) {
                 if (t === before.first()) {
                     rate = 0.4 * rate + 0.6 * follows
                     val lag = lags.sorted().let { it[it.size / 2] }; val even = lags.count { abs(it - lag) <= maxOf(20L, lag / 2) } * 3 >= lags.size * 2
-                    if (even && lag <= 6 * 60) { val since = now - told.wall; fits = if (since >= lag * 0.4 && since <= lag * 2 + 30) maxOf(fits, 0.8) else if (since < lag * 0.4) 0.0 else fits }
+                    if (even && lag <= 6 * 60) { val since = now - told.wall; val longest = lags.sortedDescending().let { it[if (it.size >= 5) 1 else 0] }
+                        lead = told.wall + lag * 6 / 10; next = told.wall + lag; ends = told.wall + maxOf(lag, longest) * 13 / 10 + 20
+                        fits = if (since >= lag * 0.4 && now <= ends) maxOf(fits, 0.8) else if (since < lag * 0.4) 0.0 else fits }
                 }
             }
             // What it always follows has not been said today.
@@ -149,7 +165,7 @@ class Rounds(private val habits: Habits) {
             if (here != null && at.size >= DAYS) {
                 val same = at.count { it.place == here.place }.toDouble() / at.size; val came = at.count { it.fresh }.toDouble() / at.size
                 if (came >= 0.6) { // written on arriving
-                    if (same < 0.1) { if (at.size >= 5) rate *= 0.6 } else if (here.fresh && abs(off) <= 240) { fits = maxOf(fits, 0.9); rate = 0.7 * rate + 0.3 } else if (!here.fresh) rate *= 0.85
+                    if (same < 0.1) { if (at.size >= 5 || !here.fresh) rate *= 0.6 } else if (here.fresh && abs(off) <= 240) { fits = maxOf(fits, 0.9); rate = 0.7 * rate + 0.3 } else if (!here.fresh) rate *= 0.85
                 } else if (same >= 0.5 && abs(off) <= maxOf(75.0, 1.8 * width)) fits = maxOf(fits, 0.6)
                 else if (same < 0.1) {
                     // Has this person been here at this time, and not written it?
@@ -157,14 +173,58 @@ class Rounds(private val habits: Habits) {
                     if (been.count { it !in hits } >= 2 && been.none { it in hits }) rate *= 0.4
                 }
             }
+            // Its occasion is over: later than it was ever due, and neither just arrived nor late with all of it today.
+            val arrives = here != null && at.size >= DAYS && at.count { it.fresh } * 5 >= at.size * 3 && at.any { it.place == here.place }
+            val came = if (arrives && here!!.since > 0) wall(here.since) else null
+            val new = here?.fresh == true && arrives
+            val latest = lately.map { it.first }.sortedDescending().let { it[if (it.size >= 5) 1 else 0] }
+            if (!new && off > latest + maxOf(30.0, 0.6 * width) && (ends == null || now > ends)) continue
+            if (came != null && !new && now - came > 60) continue
+            // It belongs to a place where this person has been since, and has left.
+            val usual = now - off + mid.toLong()
+            if (here != null && at.size >= DAYS) at.groupingBy { it.place }.eachCount().maxBy { it.value }.let { (p, n) -> if (p != here.place && n * 5 >= at.size * 3 && x.been[p]?.let { wall(it) in (usual - 60)..now } == true) rate = 0.0 }
+            // Told in other words, or past: the messages since then are understood, not counted.
+            val begun = came ?: lead ?: (usual - maxOf(45, width.toInt()))
+            val moment = came ?: next ?: usual
+            if (rate > 0 && past(x, s.theme, words(s.all, x), begun, moment)) continue
+            // They spoke with each other at that very moment. Whether it is written all the same is learned.
+            talks.filter { (from, until, _) -> until >= moment - 5 && from <= moment + 30 }.maxOfOrNull { it.third }?.let { long ->
+                val still = (called.values.count { it } + 0.8) / (called.size + 2); rate *= if (long < 60_000L) maxOf(still, 0.8) else still }
+            // Shown, and left lying until its time had passed.
+            val shown = x.offered[key].orEmpty().map(::wall).filter { s.day(it) == day && it <= now && it >= begun - 60 }.minOrNull()
+            if (shown != null && now - shown > maxOf(45.0, width) && now - moment > 15 && !(new && came != null && came >= shown)) continue
+            rate = minOf(0.98, rate * (1 + 0.04 * minOf(x.taken[key] ?: 0, 4)))
             // Offered since it was last written, and left lying.
             val passed = x.offered[key].orEmpty().map { s.day(wall(it)) }.distinct().count { it > hits.last() && it < day }
-            rate *= 0.93.pow(minOf(passed, 10))
+            rate *= 0.9.pow(minOf(passed, 10))
             if (rate >= SURE && fits >= 0.3) offers += Offer(words(s.all, x), key, s.theme.meaning, rate * (0.5 + 0.5 * fits), !alone)
         }
         val picks = ArrayList<Offer>()
         for (o in offers.sortedByDescending { it.sure }) if (picks.size < 3 && picks.none { same(it.meaning, o.meaning) }) picks += o
         return picks
+    }
+
+    /** Whether what was written since [begun] shows that [text] is told already or past. */
+    private fun past(x: Moment, theme: Theme, text: String, begun: Long, moment: Long): Boolean {
+        // "Done" or "leaving" without a subject speaks of this only from its own moment on; before that it was about something else.
+        fun tells(s: Course.State, m: Course.State, at: Long) = Course.tells(s, m) && (at >= moment - 10 || m.about.any { it in s.about })
+        val s = Course.read(text); val asks = habits.said(text); var heard: Line? = null
+        for (l in x.lines.takeLast(200)) {
+            if (l.at > x.now || l.text.isEmpty()) continue
+            if (wall(l.at) < begun) { heard = if (l.mine) null else l; continue }
+            val m = Course.read(l.text)
+            if (l.mine) {
+                if (theme.all.none { it.guid == l.guid } && tells(s, m, wall(l.at))) return true
+                val q = heard; if (m.yes && q != null && l.at - q.at < TALK) { val of = Course.read(q.text); if (of.question && tells(s, Course.agreed(of), wall(l.at))) return true }
+                heard = null
+            } else {
+                heard = l
+                if (Course.knows(s, m)) return true
+                // What would be asked for was just told: "Any updates?" after "The update is ready".
+                if (asks.question && !m.question) { val of = habits.said(l.text).marks.keys; if (asks.marks.keys.any { it[0] == '~' && it in of }) return true }
+            }
+        }
+        return false
     }
 
     /** The words themselves: as they were written lately. A new spelling has won after its third time, one put right by hand after its first. */
@@ -206,6 +266,8 @@ class Rounds(private val habits: Habits) {
         /** After so many days a day counts half. */
         private const val HALF = 5.0
         private const val APART = 120
+        /** A shorter call told nothing. */
+        private const val SPOKE = 30_000L
         /** Older than so many days it says nothing about today. */
         const val KEPT = 70
         /** Within this time after a question one's words are the answer to it. */

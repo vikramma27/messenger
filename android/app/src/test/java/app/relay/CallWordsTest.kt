@@ -159,6 +159,18 @@ class CallWordsTest {
         show(c); rule.mainClock.advanceTimeBy(800); rule.waitForIdle()
         for (x in listOf("Photo", "Lovely colours")) assertTrue("$x is no news: ${rule.words()}", rule.onAllNodes(androidx.compose.ui.test.hasText(x)).fetchSemanticsNodes(false).isEmpty())
         rule.shot("words-seen-in-chat")
+        // The owner's evening: the own photo went long before, the others saw it while theirs came. Looked at, answered, reacted to: the own one came up with its "seen".
+        leave()
+        rule.work {
+            fun photo(p: Phone) = p.e.media
+            val own = e.chats.send(b.id, "", listOf(photo(bench.phone).prepare(app.relay.core.FileKind.IMAGE, "image/jpeg") { it.write(ByteArray(4_000) { i -> (i * 5).toByte() }) }))
+            until("they have it") { b.e.dao.message(own) != null }
+            val theirs = (1..2).map { n -> b.e.chats.send(me, "", listOf(photo(b).prepare(app.relay.core.FileKind.IMAGE, "image/jpeg") { it.write(ByteArray(4_000) { i -> (i * (n + 10)).toByte() }) })) }
+            b.e.chats.read(me); until("theirs are here, and mine is seen") { theirs.all { e.dao.message(it) != null } && e.dao.message(own)?.state == app.relay.core.SendState.READ }
+            e.chats.read(b.id); e.chats.send(b.id, "So bright")
+        }
+        show(c); rule.mainClock.advanceTimeBy(800); rule.waitForIdle()
+        for (x in listOf("Photo", "So bright")) assertTrue("$x is no news: ${rule.words()}", rule.onAllNodes(androidx.compose.ui.test.hasText(x)).fetchSemanticsNodes(false).isEmpty())
         // What came while the page was away and nobody has seen does come up.
         leave(); says("Are you still there?"); show(c); rule.see("Are you still there?")
         rule.tap("Write to Contact"); rule.see("Lovely colours") // all of it still stands in the exchange

@@ -418,6 +418,16 @@ class RepliesTest {
         a.forgetAll(); assertEquals(emptyList<String>(), a.offers("contact").texts); assertTrue(a.learned().isEmpty()); assertEquals("the messages stay", 8, e.tx { spoken("contact", 100) }.size)
     }
 
+    /** Asked where one is, spoken with each other, and the question still stood there with its answers. */
+    @Test fun whatWasAskedBeforeACallIsAnswered() = bench { a ->
+        person("host", "Host"); often("host", 8, "enga iruka?", "Me: office la iruken"); clock(13)
+        e.tx { add(Message(guid = "asked", chat = "host", sender = "host", mine = false, at = e.now() - 10 * 60_000L, body = "enga iruka?")) }
+        assertTrue(a.offers("host").texts.isNotEmpty())
+        e.tx { put(app.relay.core.CallRow("short", "host", "host", false, false, e.now() - 9 * 60_000L, 0, e.now() - 8 * 60_000L)) }; assertTrue("not answered", a.offers("host").texts.isNotEmpty())
+        e.tx { put(app.relay.core.CallRow("talk", "host", "host", false, false, e.now() - 8 * 60_000L, e.now() - 7 * 60_000L, e.now() - 60_000L, app.relay.core.CallEnd.DONE)) }
+        assertEquals(emptyList<String>(), a.offers("host").texts)
+    }
+
     /** What is offered each day and written each day is not worn out by being offered. */
     @Test fun aHabitIsNotWornOutByBeingOffered() = bench { a ->
         person("host", "Host"); daily("host", "lunch ku poren da"); clock(13)

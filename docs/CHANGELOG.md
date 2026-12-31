@@ -40,6 +40,8 @@ The listening room has a queue that both change: add, move, take out, with who a
 
 Voice messages become text, and you can speak to the assistant in English, Tamil or Tanglish, on phones that could not do it before. One download per language serves captions, wake-up answers, voice messages and the assistant. Mistakes happen, many more in Tamil: read before you send.
 
+Suggested words understand the moment. They go when their time or their place has passed, when you have told it in other words ("got the parcel", "leaving now") and when you were on a call with that person just then. Whether you write it after a call all the same is learned.
+
 Who puts a call on hold for another one is seen to be on another call: on the page of the call, in the chat, in the list and in the notification.
 
 A photo or words seen in the chat during a call no longer come up as new, with a sound, on the page of the call. Neither does what was sent from the chat.

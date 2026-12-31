@@ -463,7 +463,7 @@ class Assistant(
                 if (all.size >= SPOTS) all.minByOrNull { it.seen }?.let { dropSpot(it.id) }
                 put(Spot(lat = l.latitude, lon = l.longitude, since = came, seen = now, wide = wide)).toInt()
             }
-            Rounds.Where(id, now - came < 25 * 60_000L)
+            Rounds.Where(id, now - came < 25 * 60_000L, came)
         }
     }
 
@@ -484,13 +484,24 @@ class Assistant(
         e.tx { if (message(m.guid) != null) add(Trace(kind = if (t.trim() == m.body.trim()) TraceKind.TAKEN else TraceKind.CHANGED, at = m.at, chat = c.id, message = m.guid, what = mark)); trimTraces(TRACES); dropIdleSpots(e.now() - 86_400_000L) }
     }
 
+    /** A call that is still going on ends now; one that an ended app left open says nothing. */
+    private fun ended(c: CallRow, now: Long) = if (c.endedAt > 0) c.endedAt else if (graph.calls.now.value?.id == c.id) now else c.answeredAt
+    /** Where somebody is and what they do changes: asked an hour ago, or before the two spoke with each other, it wants no answer any more. */
+    private suspend fun stale(m: Message): Boolean {
+        val kind = thinking.withLock { habits.said(m.body.take(300)) }.kind; if (kind !in PASSING) return false
+        val e = graph.engine; val now = e.now()
+        return now - m.at > 3_600_000L || e.tx { talks(m.chat, m.at - 6 * 3_600_000L) }.any { c -> ended(c, now).let { it > m.at && it - maxOf(c.answeredAt, m.at) >= 30_000L } }
+    }
+
     private suspend fun moment(id: String, here: Rounds.Where?, people: List<Contact>, group: Boolean): Rounds.Moment {
         val e = graph.engine; val now = e.now(); val since = maxOf(since(), now - Rounds.KEPT * 86_400_000L)
-        val (rows, kept, seen) = e.tx { Triple(written(id, since, LONG), traces(id, listOf(TraceKind.WROTE, TraceKind.SHOWN, TraceKind.CHANGED, TraceKind.REFUSED)), if (here == null) emptyList() else places(since)) }
+        val (rows, kept, seen) = e.tx { Triple(written(id, since, LONG), traces(id, listOf(TraceKind.WROTE, TraceKind.SHOWN, TraceKind.TAKEN, TraceKind.CHANGED, TraceKind.REFUSED)), if (here == null) emptyList() else places(since)) }
         val lines = rows.asReversed().map { Habits.Line(it.id, it.guid, it.sender, it.mine, it.at, it.body, it.reply) }
+        val (talks, been) = e.tx { talks(id, since) to if (here == null) emptyMap() else spots().associate { it.id to it.seen } }
         return Rounds.Moment(id, lines, now, here, kept.filter { it.kind == TraceKind.WROTE }.associate { it.message to Rounds.Where(it.place, it.fresh) }, seen.map { Rounds.Seen(it.at, it.place) },
             kept.filter { it.kind == TraceKind.SHOWN && it.message.isEmpty() && now - it.at < 14 * 86_400_000L }.groupBy({ it.what }, { it.at }), kept.filter { it.kind == TraceKind.REFUSED }.mapTo(HashSet()) { it.what },
-            kept.filter { it.kind == TraceKind.CHANGED }.mapTo(HashSet()) { it.message }, strangers(people, if (group) null else id))
+            kept.filter { it.kind == TraceKind.CHANGED }.mapTo(HashSet()) { it.message }, strangers(people, if (group) null else id),
+            talks.map { Rounds.Talk(it.answeredAt, ended(it, now)) }, been, kept.filter { it.kind == TraceKind.TAKEN }.groupingBy { it.what }.eachCount())
     }
 
     /**
@@ -506,15 +517,15 @@ class Assistant(
         return withContext(Dispatchers.Default) {
             x.last?.let { note(x.chat, it, here) }
             val m = x.last?.takeIf { !it.mine && !it.deleted }; val age = if (m == null) Long.MAX_VALUE else e.now() - m.at
-            if (m != null && age < WAITS) { val r = replies(id); if (r.isNotEmpty()) return@withContext Offered(r) }
+            if (m != null && age < WAITS && !(m.kind == MessageKind.TEXT && stale(m))) { val r = replies(id); if (r.isNotEmpty()) return@withContext Offered(r) }
             val group = x.chat.kind == ChatKind.GROUP
             if (x.chat.locked || x.chat.timer > 0 || !group && x.people.find { it.id == id }?.bond != Bond.FRIEND) return@withContext Offered(emptyList())
             // A question nobody answered yet, or bad news: this is not the moment for what is always said.
             if (m != null && m.kind == MessageKind.TEXT) { val s = thinking.withLock { habits.said(m.body.take(300)) }; if (s.kind in Sayings.HEAVY && age < 24 * 3_600_000L || age < 30 * 60_000L && s.question) return@withContext Offered(emptyList()) }
             val now = moment(id, here, x.people, group)
             val offers = thinking.withLock { rounds.suggest(now) }
-            // Once a day each is noted as shown.
-            if (offers.isNotEmpty()) { val day = e.now() - 12 * 3_600_000L
+            // Each is noted as shown, once in three hours: a sentence may have its time twice a day.
+            if (offers.isNotEmpty()) { val day = e.now() - 3 * 3_600_000L
                 e.tx { val noted = traces(id, listOf(TraceKind.SHOWN)).filter { it.message.isEmpty() && it.at > day }.mapTo(HashSet()) { it.what }; offers.forEach { if (it.key !in noted) add(Trace(kind = TraceKind.SHOWN, at = e.now(), chat = id, what = it.key)) }; if (countTraces() > TRACES + 200) trimTraces(TRACES) } }
             val hint = if (offers.any { it.placed } && once(HINT_PLACE)) Hint.PLACE else if (offers.any { !it.placed } && once(HINT_TIME)) Hint.TIME else null
             Offered(offers.map { it.text }, if (hint == null) placeOffer(now) else null, hint)
@@ -580,6 +591,7 @@ class Assistant(
         /** So many of a chat's messages are read for the habits. */ private const val LONG = 3_000
         /** An answer is offered so long after the message; later it is a new beginning. */ private const val WAITS = 3 * 3_600_000L
         private const val TRACES = 5_000
+        private val PASSING = setOf(Kind.WHERE, Kind.DOING, Kind.EATEN)
         private const val SPOTS = 40
         /** Metres within which it is the same place. */ private const val NEAR = 150f
         /** The same where Android tells the position only roughly. */ private const val FAR = 2_200f

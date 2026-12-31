@@ -67,6 +67,12 @@ Reviewed 28 December 2026 on branch `replies15`. Paths are under `android/app/sr
 | A call runs | the offer waits until it is over | new | `RepliesTest.placesAreNotOfferedDuringACall` |
 | A place helped for the first time | said once, with the way to change it | new | `RepliesTest.thatAPlaceHelpedIsSaidOnce` |
 | Android's no | taken kindly, with the way to change it, and not offered again | new | `OffersLooksTest.androidIsAskedForTheRoughPositionAfterTurnOnAndItsNoIsTakenKindly`; `RepliesTest.afterAnAnswerPlacesAreNotOffered` |
+| Arrived where one always writes "reached", and just then on the phone with the same person | told in the call: it is not offered, that evening or at midnight; the next evening it is | new; found by the owner | `RoundsTest.theEveningAtTheHotel`; `RoundsTest.onlyACallAtThatMomentCounts` |
+| Written in other words, or past ("got the parcel", "leaving now") | understood in English, Tamil and Tamil in Latin letters: it goes; any other message changes nothing | new | `RoundsTest.whatWasWrittenIsUnderstood` |
+| Somebody writes it although they have just spoken | learned after a few days: then it is offered after a call, too | new | `RoundsTest.whatACallMeansIsLearned` |
+| Shown and left lying until its time has passed | it goes for that day | new | `RoundsTest.leftLyingItGoes` |
+| What one would ask for was just told | it is not asked for | new | `RoundsTest.whatIsAskedForWasJustTold` |
+| Asked where one is, and then spoken with each other | no answer is offered any more | new | `RepliesTest.whatWasAskedBeforeACallIsAnswered` |
 | Android has not known the position for a quarter of an hour | the place is left out; nothing is searched for | new | PHONE: only a real phone moves; how often Android knows its position without being asked shows in use |
 
 ## The row
