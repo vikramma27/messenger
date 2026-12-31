@@ -113,11 +113,11 @@ class ShapesAppTest {
 
     private fun give(name: String, type: String) {
         var i: Intent? = null; rule.holds("Android's list of files comes") { generateSequence { shadowOf(rule.activity).nextStartedActivityForResult?.intent }.find { it.action == Intent.ACTION_OPEN_DOCUMENT }?.let { i = it }; i != null }
-        Robolectric.setupContentProvider(Papers::class.java, "papers"); Papers.all[name] = type; val u = Uri.parse("content://papers/${Uri.encode(name)}"); shadowOf(app.contentResolver).registerInputStream(u, ByteArrayInputStream(ByteArray(3_000)))
+        Robolectric.setupContentProvider(SoundPapers::class.java, "soundpapers"); SoundPapers.all[name] = type; val u = Uri.parse("content://soundpapers/${Uri.encode(name)}"); shadowOf(app.contentResolver).registerInputStream(u, ByteArrayInputStream(ByteArray(3_000)))
         rule.runOnUiThread { shadowOf(rule.activity).receiveResult(i!!, Activity.RESULT_OK, Intent().setData(u)) }; rule.waitForIdle()
     }
     @Test fun aSoundOfThePhoneIsChosenAndSomethingElseRefused() {
-        go(Page.Shapes()); rule.tap("A sound of this phone"); give("Garden.pdf", "application/pdf"); rule.see("This is no music or sound file."); rule.tap("A sound of this phone"); give("River.mp3", "audio/mpeg"); rule.holds("shown, or why not: ${rule.words().take(60)}", 3) { "River" in rule.words() || "cannot" in rule.words().also(::println) }; rule.see("River"); rule.see("Pause"); rule.tap("Back"); rule.see("What do you want to see?")
+        go(Page.Shapes()); rule.tap("A sound of this phone"); give("Garden.pdf", "application/pdf"); rule.see("This is no music or sound file."); rule.tap("A sound of this phone"); give("River.mp3", "audio/mpeg"); rule.see("River"); rule.see("Pause"); rule.tap("Back"); rule.see("What do you want to see?")
     }
     @Test fun aSoundThatCannotBeReadIsSaid() { opened(); rule.runOnUiThread { FakeSound.all.last().fail() }; rule.see("This phone cannot read this sound"); assertTrue(FakeSound.all.last().released); assertFalse("no button without a use", "(Play)" in rule.words()); rule.shot("shapes-9-broken"); opened(); rule.runOnUiThread { broken!!() }; rule.see("This phone cannot read this sound") }
 
@@ -209,4 +209,15 @@ class ShapesAppTest {
     @Config(qualifiers = "night") @Test fun looksAtNight() = looks("night")
     @Config(qualifiers = "w1000dp-h700dp-xhdpi") @Test fun looksOnATablet() = looks("tablet")
     @Config(qualifiers = "w780dp-h360dp-xhdpi") @Test fun looksLyingDown() = looks("lying")
+}
+
+/** The files of another app, with a name and a size, as Android's own list gives them. */
+class SoundPapers : android.content.ContentProvider() {
+    companion object { val all = java.util.concurrent.ConcurrentHashMap<String, String>() }
+    override fun onCreate() = true
+    override fun getType(u: Uri) = all[u.lastPathSegment]
+    override fun query(u: Uri, p: Array<String>?, s: String?, a: Array<String>?, o: String?) = android.database.MatrixCursor(arrayOf(android.provider.OpenableColumns.DISPLAY_NAME, android.provider.OpenableColumns.SIZE)).apply { addRow(arrayOf<Any?>(u.lastPathSegment, 3_000L)) }
+    override fun insert(u: Uri, v: android.content.ContentValues?): Uri? = null
+    override fun delete(u: Uri, s: String?, a: Array<String>?) = 0
+    override fun update(u: Uri, v: android.content.ContentValues?, s: String?, a: Array<String>?) = 0
 }
