@@ -85,11 +85,11 @@ class GravityTest {
     }
     @Test fun whatIsThrownIsChosen() {
         go(Page.Gravity()); rule.see("8 planets"); for (k in listOf("Star", "Moon", "Comet", "Black hole")) rule.tap(k)
-        rule.tap("Mass, colour and aim"); rule.see("times the usual black hole"); rule.cord("Mass", 1); rule.see("2.7 times the usual black hole"); rule.tap("Rose"); clean("what is thrown"); rule.shot("gravity-3-throw")
-        rule.tap("Throw"); rule.see("1 black hole")
+        rule.tap("Mass and colour"); rule.see("times the usual black hole"); rule.cord("Mass", 1); rule.see("2.7 times the usual black hole"); rule.tap("Rose"); clean("what is thrown"); rule.shot("gravity-3-throw")
+        rule.tap("Aim by numbers"); rule.see("The dots in the sky"); clean("numbers"); rule.shot("gravity-3-numbers"); rule.tap("Throw"); rule.see("1 black hole")
     }
     @Test fun aRoundPathByNumbers() {
-        go(Page.Gravity()); rule.see("8 planets"); rule.tap("Mass, colour and aim"); rule.cord("Distance", 420); rule.cord("Place", 180); rule.see("left, 180°"); rule.tap("A round path"); rule.tap("Throw"); rule.see("9 planets")
+        go(Page.Gravity()); rule.see("8 planets"); rule.tap("Mass and colour"); rule.tap("Aim by numbers"); rule.see("Distance"); rule.cord("Distance", 420); rule.cord("Place", 180); rule.see("left, 180°"); rule.tap("A round path"); rule.tap("Throw"); rule.see("9 planets")
         rule.tap("More"); rule.tap("What is in it"); rule.see("In this sky"); clean("the list"); rule.shot("gravity-4-list"); rule.tap("Star, Marigold"); rule.tap("Follow"); rule.see("Seen from the star"); clean("following"); rule.shot("gravity-5-follow"); rule.tap("Stop following"); rule.gone("Seen from the star")
     }
     @Test fun aBodyIsTouched() {
@@ -149,7 +149,7 @@ class GravityTest {
     }
     private fun looks(name: String) {
         go(Page.Worlds); clean("$name worlds"); rule.shot("gravity-worlds-$name"); go(Page.Gravity()); rule.see("8 planets"); clean("$name sky"); rule.shot("gravity-$name-sky")
-        rule.tap("Mass, colour and aim"); clean("$name throw"); rule.shot("gravity-$name-throw"); rule.tap("Throw"); rule.see("9 planets")
+        rule.tap("Mass and colour"); clean("$name throw"); rule.shot("gravity-$name-throw"); rule.tap("Aim by numbers"); rule.see("Distance"); clean("$name numbers"); rule.shot("gravity-$name-numbers"); rule.tap("Throw"); rule.see("9 planets")
         rule.tap("Skies and tasks"); clean("$name skies"); rule.shot("gravity-$name-skies"); rule.tap("Tasks"); find("Ten rounds"); rule.see("3 throws left"); clean("$name task"); rule.shot("gravity-$name-task")
     }
     @Test fun inTheDarkTheme() { rule.work { e.save { it.copy(theme = Theme.DARK) } }; looks("night") }

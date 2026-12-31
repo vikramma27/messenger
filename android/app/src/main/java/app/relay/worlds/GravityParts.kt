@@ -47,6 +47,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.relay.R
@@ -58,6 +59,7 @@ import app.relay.core.SkyKind
 import app.relay.core.SkyTask
 import app.relay.core.SkyTasks
 import app.relay.core.SkyText
+import app.relay.core.SkyTry
 import app.relay.ui.Btn
 import app.relay.ui.Button
 import app.relay.ui.Field
@@ -66,7 +68,6 @@ import app.relay.ui.IconBtn
 import app.relay.ui.Item
 import app.relay.ui.LocalActs
 import app.relay.ui.Say
-import app.relay.ui.Section
 import app.relay.ui.Segment
 import app.relay.ui.Shape
 import app.relay.ui.Sheet
@@ -104,33 +105,35 @@ internal class SkySound(private val c: Context) {
 
 // ---- a still picture of a sky
 
-/** Prints a sky some seconds after its beginning, so that every body has drawn its thread. */
+/** Prints a sky as it is some seconds later, so that every body has drawn its thread. */
 internal object SkyPrint {
     private val shelf = object : LruCache<String, ImageBitmap>(10 shl 20) { override fun sizeOf(k: String, v: ImageBitmap) = v.width * v.height * 4 }
     private var art: SkyArt? = null
     fun has(key: String, w: Int, h: Int): ImageBitmap? = shelf["$key/$w/$h"]
     /** Never on the thread that draws the pages. Its brushes are its own. */
-    @Synchronized fun of(key: String, w: Int, h: Int, dp: Float, steps: Int, make: () -> Sky): ImageBitmap {
+    @Synchronized fun of(key: String, w: Int, h: Int, dp: Float, set: (SkyStage) -> Unit): ImageBitmap {
         has(key, w, h)?.let { return it }
         val a = art?.takeIf { it.dp == dp } ?: SkyArt(dp).also { art = it }
-        val s = SkyStage(a, true); s.open(make(), 430.0); s.look(); s.run(steps); s.look(); s.fit(w.toFloat(), h.toFloat(), 0f, 0f, 0f); s.look()
+        val s = SkyStage(a, true); s.fit(w.toFloat(), h.toFloat(), 0f, 0f, 0f); set(s)
         val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888); s.draw(android.graphics.Canvas(b)); return b.asImageBitmap().also { shelf.put("$key/$w/$h", it) }
     }
 }
 
 @Composable
-internal fun SkyPicture(key: String, modifier: Modifier, steps: Int = 700, make: () -> Sky) = BoxWithConstraints(modifier.background(SkyArt.GROUND)) {
+internal fun SkyPicture(key: String, modifier: Modifier, set: (SkyStage) -> Unit) = BoxWithConstraints(modifier.background(SkyArt.GROUND)) {
     val dp = LocalDensity.current.density; val w = constraints.maxWidth.coerceIn(1, 2_000); val h = constraints.maxHeight.coerceIn(1, 1_000)
-    val print by produceState(SkyPrint.has(key, w, h), key, w, h) { if (value == null) value = withContext(Dispatchers.Default) { SkyPrint.of(key, w, h, dp, steps, make) } }
+    val print by produceState(SkyPrint.has(key, w, h), key, w, h) { if (value == null) value = withContext(Dispatchers.Default) { SkyPrint.of(key, w, h, dp, set) } }
     print?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
 }
+
+private fun SkyStage.shown(seed: String) { open(SkyText.read(seed) ?: Sky(), 430.0); run(700); look() }
 
 /** A sky that came in a message. It stands still there. */
 @Composable
 internal fun GravityLook(seed: String, modifier: Modifier) {
     val s = remember(seed) { SkyText.read(seed) }
     Box(modifier.height(172.dp).clip(Shape.m).background(SkyArt.GROUND).semantics { contentDescription = if (s == null) "A sky that cannot be shown" else "A sky with ${skyWords(s)}" }, Alignment.Center) {
-        if (s == null) Say(unreadable(seed), Type.bodySmall, Modifier.padding(16.dp), app.relay.ui.Night.text) else SkyPicture(seed, Modifier.fillMaxSize()) { SkyText.read(seed) ?: Sky() }
+        if (s == null) Say(unreadable(seed), Type.bodySmall, Modifier.padding(16.dp), app.relay.ui.Night.text) else SkyPicture(seed, Modifier.fillMaxSize()) { it.shown(seed) }
     }
 }
 internal fun unreadable(seed: String) = if (SkyText.newer(seed)) "This sky was made by a newer version of the app. After an update you can open it." else "This sky did not arrive whole. Ask for it once more."
@@ -155,9 +158,20 @@ internal fun DyeRow(at: Int, onPick: (Int) -> Unit) = Column(Modifier.fillMaxWid
     } }
 }
 
-/** Mass, colour, and a throw in numbers for whoever does not draw it with a finger. */
+/** Kind, mass and colour. */
 @Composable
-internal fun ThrowSheet(stage: SkyStage, onClose: () -> Unit) {
+internal fun ThrowSheet(stage: SkyStage, onNumbers: () -> Unit, onClose: () -> Unit) = Sheet(onClose) {
+    val side = Modifier.padding(horizontal = 20.dp); val k = stage.kind; val a = ln(SkyKind.LEAST[k]); val b = ln(SkyKind.MOST[k]); var m by remember(k) { mutableFloatStateOf(((ln(stage.masses[k]) - a) / (b - a)).toFloat()) }
+    Say("What you throw", Type.title, side); KindBeads(stage, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp))
+    Row(side.fillMaxWidth().padding(top = 8.dp), Arrangement.spacedBy(12.dp)) { Say("Mass", Type.label, color = Ui.c.text2); Say(massWords(k, exp(a + (b - a) * m)), Type.label, Modifier.weight(1f), align = TextAlign.End) }
+    Strung(m, { m = it; stage.masses[k] = exp(a + (b - a) * it) }, "Mass", Modifier.padding(horizontal = 8.dp), said = { v -> massWords(k, exp(a + (b - a) * v)) })
+    Say("Colour", Type.label, side.padding(top = 12.dp, bottom = 4.dp), Ui.c.text2); DyeRow(stage.dye) { stage.dye = it }
+    Item("Aim by numbers", "Place, direction and speed, without drawing", R.drawable.ic_gesture, onClick = onNumbers)
+}
+
+/** A throw in numbers, for whoever does not draw it with a finger. */
+@Composable
+internal fun NumbersSheet(stage: SkyStage, onClose: () -> Unit) {
     val t = stage.tried; val home = t?.task?.home; val sky = stage.sky
     // The middle from which the place is told: the patch, the planet that gets a moon, or what is heaviest.
     val c = if (home != null) -1 else (t?.base?.takeIf { it >= 0 } ?: sky.heaviest()); val cx = home?.x ?: if (c < 0) 0.0 else sky.x[c]; val cy = home?.y ?: if (c < 0) 0.0 else sky.y[c]
@@ -177,17 +191,8 @@ internal fun ThrowSheet(stage: SkyStage, onClose: () -> Unit) {
     }
     Sheet({ stage.forget(); onClose() }) {
         val side = Modifier.padding(horizontal = 20.dp)
-        Say("What you throw", Type.title, side)
-        if (t == null) {
-            KindBeads(stage, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp))
-            val k = stage.kind; val a = ln(SkyKind.LEAST[k]); val b = ln(SkyKind.MOST[k]); var m by remember(k) { mutableFloatStateOf(((ln(stage.masses[k]) - a) / (b - a)).toFloat()) }
-            Say("Mass", Type.label, side.padding(top = 8.dp), Ui.c.text2)
-            Strung(m, { m = it; stage.masses[k] = exp(a + (b - a) * it) }, "Mass", Modifier.padding(horizontal = 8.dp), said = { v -> massWords(k, exp(a + (b - a) * v)) })
-            Say(massWords(k, exp(a + (b - a) * m)), Type.bodySmall, side)
-            Say("Colour", Type.label, side.padding(top = 12.dp, bottom = 4.dp), Ui.c.text2); DyeRow(stage.dye) { stage.dye = it }
-        }
-        Section("Aim by numbers")
-        Say("For when you would rather not draw. The dots in the sky show where it goes.", Type.bodySmall, side, Ui.c.text2)
+        Say("Aim by numbers", Type.title, side)
+        Say("The dots in the sky show where it goes.", Type.bodySmall, side, Ui.c.text2)
         Measure("Distance", far, near..maxOf(most, near + 1f), { "${it.roundToInt()}" }) { far = it; show() }
         Measure("Place", place, 0f..360f, ::compass) { place = it; show() }
         Measure("Direction", way, 0f..360f, ::compass) { way = it; show() }
@@ -240,14 +245,14 @@ internal fun SkiesSheet(skies: Skies, start: Int, onReady: (String) -> Unit, onT
     val thumb = Modifier.size(64.dp).clip(Shape.m)
     LazyColumn(Modifier.weight(1f, false).fillMaxWidth()) {
         when (at) {
-            0 -> items(ReadySkies.ALL, { it.id }) { r -> Item(r.title, r.about, front = { SkyPicture("ready/${r.id}", thumb, make = r::begin) }) { onReady(r.id) } }
+            0 -> items(ReadySkies.ALL, { it.id }) { r -> Item(r.title, r.about, front = { SkyPicture("ready/${r.id}", thumb) { it.open(r.begin(), r.wide); it.run(700) } }) { onReady(r.id) } }
             1 -> {
                 item { val n = stars.values.sumOf { Integer.bitCount(it) }; Say("$n of ${SkyTasks.ALL.size * 3} stars. Each task has three.", Type.bodySmall, Modifier.padding(horizontal = 20.dp, vertical = 6.dp), Ui.c.text2) }
-                items(SkyTasks.ALL, { it.id }) { t -> val got = Integer.bitCount(stars[t.id] ?: 0); Item(t.title, t.say, front = { SkyPicture("task/${t.id}", thumb, 160, t::begin) }, end = { Stars(got) }) { onTask(t) } }
+                items(SkyTasks.ALL, { it.id }) { t -> val got = Integer.bitCount(stars[t.id] ?: 0); Item(t.title, t.say, front = { SkyPicture("task/${t.id}", thumb) { it.open(SkyTry(t)) } }, end = { Stars(got) }) { onTask(t) } }
             }
             else -> {
                 if (mine.isEmpty()) item { Say("Skies that you keep are here. They stay on your phone, and come along in your backup.", Type.body, Modifier.padding(20.dp), Ui.c.text2) }
-                items(mine, { it.id }) { m -> Item(m.name, app.relay.ui.day(m.at), front = { SkyPicture(m.seed, thumb) { SkyText.read(m.seed) ?: Sky() } }, end = { IconBtn(R.drawable.ic_delete, "Take away ${m.name}") { a.run { skies.drop(m.id); say("Taken away", "Put it back") { a.run { skies.keep(m.name, m.seed) } } } } }) { onMine(m) } }
+                items(mine, { it.id }) { m -> Item(m.name, app.relay.ui.day(m.at), front = { SkyPicture(m.seed, thumb) { it.shown(m.seed) } }, end = { IconBtn(R.drawable.ic_delete, "Take away ${m.name}") { a.run { skies.drop(m.id); say("Taken away", "Put it back") { a.run { skies.keep(m.name, m.seed) } } } } }) { onMine(m) } }
             }
         }
     }

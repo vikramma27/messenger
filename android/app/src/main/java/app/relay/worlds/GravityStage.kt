@@ -294,7 +294,7 @@ internal class SkyStage(private val art: SkyArt, /** Nothing moves by itself: no
         art.ground(c, w, h); stitches(c); threads(c); trails(c); dust(c); goals(c)
         for (pass in 0..1) for (i in 0 until sky.n) { val star = sky.kind[i] == SkyKind.STAR || sky.kind[i] == SkyKind.HOLE; if (star != (pass == 0)) continue; val x = toX(sky.x[i]); val y = toY(sky.y[i]); val r = size(i); if (x < -r * 5 || x > w + r * 5 || y < -r * 5 || y > h + r * 5) continue
             val s = sun(i); body(c, sky.kind[i], x, y, r, sky.dye[i], if (s < 0) 0f else (toX(sky.x[s]) - x), if (s < 0) 0f else (toY(sky.y[s]) - y), sky.id[i] * 47f + clock * 14f)
-            if (sky.id[i] == follow) { art.line.color = art.words; art.line.alpha = 190; art.line.strokeWidth = 1.6f * dp; for (q in 0 until 8) art.arc(c, x, y, r + 7 * dp, q * 45f, 24f, art.line) } }
+            if (sky.id[i] == follow) { art.line.color = art.words; art.line.alpha = 190; art.line.strokeWidth = 1.6f * dp; for (q in 0 until 8) art.arc(c, x, y, (if (sky.kind[i] == SkyKind.STAR) r * 1.9f else if (sky.kind[i] == SkyKind.HOLE) r * 2.5f else r) + 6 * dp, q * 45f, 24f, art.line) } }
         bursts(c); if (aiming) bow(c)
     }
 
@@ -341,7 +341,7 @@ internal class SkyStage(private val art: SkyArt, /** Nothing moves by itself: no
         val p = art.line
         for (layer in 0..1) {
             val f = if (layer == 0) 0.05f else 0.13f; val ox = -camX * scale * f; val oy = -camY * scale * f; var n = 0
-            for (k in 0 until if (layer == 0) 90 else 34) { val x = wrap(((k * 7919 + layer * 331) % 1000) / 1000f * w + ox, w); val y = wrap(((k * 104729 + layer * 177) % 997) / 997f * h + oy, h); val s = (if (layer == 0) 0.7f else 2.1f) * dp; lines[n] = x - s; lines[n + 1] = y; lines[n + 2] = x + s; lines[n + 3] = y; n += 4; if (layer == 1) { lines[n] = x; lines[n + 1] = y - s; lines[n + 2] = x; lines[n + 3] = y + s; n += 4 } }
+            for (k in 0 until (w * h / (dp * dp) / (if (layer == 0) 3_100 else 8_200)).toInt().coerceIn(2, 220)) { val x = wrap(((k * 7919 + layer * 331) % 1000) / 1000f * w + ox, w); val y = wrap(((k * 104729 + layer * 177) % 997) / 997f * h + oy, h); val s = (if (layer == 0) 0.7f else 2.1f) * dp; lines[n] = x - s; lines[n + 1] = y; lines[n + 2] = x + s; lines[n + 3] = y; n += 4; if (layer == 1) { lines[n] = x; lines[n + 1] = y - s; lines[n + 2] = x; lines[n + 3] = y + s; n += 4 } }
             p.color = art.words; p.alpha = if (layer == 0) 110 else 135; p.strokeWidth = (if (layer == 0) 1.3f else 1.0f) * dp; c.drawLines(lines, 0, n, p)
         }
     }
@@ -358,23 +358,25 @@ internal class SkyStage(private val art: SkyArt, /** Nothing moves by itself: no
         for (i in 0 until sky.n) { if (sky.mass[i] < 2_000) continue; val x = toX(sky.x[i]); val y = toY(sky.y[i]); val r = ((sky.mass[i] / 4e6).pow(0.30) * 74 * dp * (scale / (0.42f * dp)).coerceIn(0.35f, 2.2f)).toFloat(); if (x < -4 * r || x > w + 4 * r || y < -4 * r || y > h + 4 * r) continue
             if (pits < PITS) { pitX[pits] = x; pitY[pits] = y; pitR[pits] = r; pits++ } }
         var cell = 32f; while (cell * scale < 27 * dp) cell *= 2; while (cell * scale > 54 * dp) cell /= 2
-        val gap = cell * scale; val ox = wrap(midX - camX * scale, gap); val oy = wrap(midY - camY * scale, gap); val part = gap / 3; var n = 0; var m = 0; val most = lines.size - 8
+        val gap = cell * scale; val ox = wrap(midX - camX * scale, gap); val oy = wrap(midY - camY * scale, gap); val part = gap / 3; counts.fill(0)
         for (side in 0..1) {
             var at = (if (side == 0) ox else oy) - gap; val across = if (side == 0) w else h; val along = if (side == 0) h else w
             while (at < across + gap) {
                 var s = -gap; if (side == 0) bend(at, s) else bend(s, at); var x0 = bentX; var y0 = bentY; var b0 = bent
                 while (s < along + gap) {
                     s += part; if (side == 0) bend(at, s) else bend(s, at)
-                    if (b0 + bent > 7 * dp) { if (m >= most) { near(c, m); m = 0 }; twist[m] = x0; twist[m + 1] = y0; twist[m + 2] = bentX; twist[m + 3] = bentY; m += 4 } else { if (n >= most) { far(c, n); n = 0 }; lines[n] = x0; lines[n + 1] = y0; lines[n + 2] = bentX; lines[n + 3] = bentY; n += 4 }
+                    val b = (b0 + bent) / dp; val q = if (b < 3) 0 else if (b < 7) 1 else if (b < 13) 2 else if (b < 22) 3 else 4; val a = levels[q]; var n = counts[q]; if (n + 4 > a.size) { level(c, q); n = 0 }
+                    a[n] = x0; a[n + 1] = y0; a[n + 2] = bentX; a[n + 3] = bentY; counts[q] = n + 4
                     x0 = bentX; y0 = bentY; b0 = bent
                 }
                 at += gap
             }
         }
-        far(c, n); near(c, m)
+        for (q in levels.indices) level(c, q)
     }
-    private fun far(c: Canvas, n: Int) { val p = art.line; p.strokeWidth = dp; p.color = art.pale[5]; p.alpha = 34; c.drawLines(lines, 0, n, p) }
-    private fun near(c: Canvas, n: Int) { val p = art.line; p.strokeWidth = 1.2f * dp; p.color = art.pale[5]; p.alpha = 84; c.drawLines(twist, 0, n, p) }
+    /** The more a thread is drawn in, the more light falls on it. */
+    private val levels = Array(5) { FloatArray(4 * 800) }; private val counts = IntArray(5)
+    private fun level(c: Canvas, q: Int) { val p = art.line; p.strokeWidth = (1f + 0.07f * q) * dp; p.color = art.pale[5]; p.alpha = 34 + 15 * q; c.drawLines(levels[q], 0, counts[q], p); counts[q] = 0 }
 
     private fun goals(c: Canvas) {
         val t = tried ?: return; val p = art.line

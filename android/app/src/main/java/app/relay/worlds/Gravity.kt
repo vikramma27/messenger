@@ -160,14 +160,14 @@ private fun GravityRoom(seed: String) {
     BoxWithConstraints(Modifier.fillMaxSize().background(SkyArt.GROUND)) {
         val lying = maxHeight < 480.dp && maxWidth > maxHeight; val most = maxHeight * if (lying) 1f else 0.56f
         var top by remember { mutableIntStateOf(0) }; var foot by remember { mutableIntStateOf(0) }; var end by remember { mutableIntStateOf(0) }
-        SkyCloth(stage, top, if (lying) 0 else foot, if (lying) end else 0, bad == null) { who = it; sheet = "body" }
+        SkyCloth(stage, top, if (lying) 0 else if (sheet == "numbers") maxOf(foot, constraints.maxHeight * 5 / 8) else foot, if (lying) end else 0, bad == null) { who = it; sheet = "body" }
         Head(desk, Modifier.align(Alignment.TopStart).onSizeChanged { top = it.height }, end = if (lying) end else 0, onSkies = { choose(if (tried != null) 1 else 0) }, onSheet = { s -> if (s == "send" || s == "keep") { stage.runs = false; goes = SkyText.write(stage.sky) }; sheet = s })
         if (bad == null) {
             Column(
                 Modifier.align(if (lying) Alignment.CenterEnd else Alignment.BottomCenter).onSizeChanged { foot = it.height; end = it.width }.windowInsetsPadding(WindowInsets.safeDrawing.only(if (lying) WindowInsetsSides.Vertical + WindowInsetsSides.End else WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)).padding(8.dp)
                     .widthIn(max = if (lying) 308.dp else 520.dp).fillMaxWidth().heightIn(max = most).clip(Shape.l).background(Ui.c.surface.copy(alpha = 0.93f)).border(1.dp, Ui.c.line, Shape.l).verticalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 6.dp),
             ) {
-                if (tried == null) KindRow(stage) { sheet = "throw" } else TaskPart(desk, tried, { sheet = "throw" }, { choose(1) })
+                if (tried == null) KindRow(stage) { sheet = "throw" } else TaskPart(desk, tried, { sheet = "numbers" }, { choose(1) })
                 if (tried == null || tried.state == SkyTry.OPEN) TimeRow(desk)
             }
         } else Column(Modifier.align(Alignment.Center).padding(24.dp).widthIn(max = 420.dp), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
@@ -177,7 +177,8 @@ private fun GravityRoom(seed: String) {
     fun close() { sheet = "" }
     when (sheet) {
         "skies" -> SkiesSheet(skies, tab, { desk.ready(it); close() }, { leave(); desk.task(it); close() }, { m -> if (!desk.text(m.seed, m.name, true)) a.say(unreadable(m.seed)); close() }, { close() })
-        "throw" -> ThrowSheet(stage) { if (stage.thrown > 0) desk.touched = true; close() }
+        "throw" -> ThrowSheet(stage, { sheet = "numbers" }) { close() }
+        "numbers" -> NumbersSheet(stage) { if (stage.thrown > 0) desk.touched = true; close() }
         "body" -> BodySheet(stage, who) { if (stage.tried == null) desk.touched = true; close() }
         "all" -> AllSheet(stage, { who = it; sheet = "body" }, { close() })
         "keep" -> KeepSheet(skies, goes, if (ReadySkies.ALL.any { it.title == desk.title } || desk.title == "Where you left off") "My sky" else desk.title, { close() }) { desk.title = it; close() }
@@ -193,7 +194,7 @@ private fun GravityRoom(seed: String) {
 /** The cloth itself. One finger throws, two look around, a touch asks what this is. */
 @Composable
 private fun SkyCloth(stage: SkyStage, top: Int, foot: Int, end: Int, on: Boolean, onBody: (Int) -> Unit) {
-    val tap = haptics(); val dp = LocalDensity.current.density; val words = "The sky: ${skyWords(stage.sky)}. ${if (stage.runs) "It moves" else "Time stands still"}"
+    stage.news; val tap = haptics(); val dp = LocalDensity.current.density; val words = "The sky: ${skyWords(stage.sky)}. ${if (stage.runs) "It moves" else "Time stands still"}"
     Canvas(Modifier.fillMaxSize().semantics { contentDescription = words }.pointerInput(stage, on) {
         if (on) awaitEachGesture {
             val down = awaitFirstDown(); val from = down.position; var mode = 0; var felt = 0 // 0 undecided, 1 aims, 2 looks around, 3 slides
@@ -201,6 +202,7 @@ private fun SkyCloth(stage: SkyStage, top: Int, foot: Int, end: Int, on: Boolean
             try {
                 do {
                     val e = awaitPointerEvent(); val n = e.changes.count { it.pressed }
+                    if (e.changes.any { !it.pressed && it.previousPressed && it.isConsumed }) { if (mode == 1) stage.forget(); mode = 4 } // the phone took the finger away: that is not letting go
                     if (n > 1) { if (mode == 1) stage.forget(); mode = 2; val m = e.calculateCentroid(useCurrent = false); if (m != Offset.Unspecified) { val d = e.calculatePan(); stage.pinch(m.x, m.y, e.calculateZoom(), d.x, d.y) } }
                     else e.changes.firstOrNull { it.id == down.id }?.let { p ->
                         if (mode == 0 && (p.position - from).getDistance() > slop) mode = if (stage.mayThrow(stage.fromX(from.x), stage.fromY(from.y))) 1 else 3
@@ -226,7 +228,7 @@ private fun Head(desk: SkyDesk, modifier: Modifier, end: Int, onSkies: () -> Uni
             IconBtn(R.drawable.ic_arrow_back, "Back", onClick = rememberOnce { nav.back() })
             Whole(desk.title.ifEmpty { "Gravity" }, Type.title, Modifier.weight(1f).padding(horizontal = 4.dp).semantics { heading() })
             IconBtn(R.drawable.ic_star, "Skies and tasks", onClick = onSkies)
-            Menu(listOfNotNull(
+            if (desk.bad == null) Menu(listOfNotNull(
                 if (free) MenuItem("Send this sky", R.drawable.ic_forward) { onSheet("send") } else null,
                 if (free) MenuItem("Keep this sky", R.drawable.ic_save) { onSheet("keep") } else null,
                 MenuItem("See everything", R.drawable.ic_crop_free) { stage.look() },
@@ -242,7 +244,7 @@ private fun Head(desk: SkyDesk, modifier: Modifier, end: Int, onSkies: () -> Uni
 
 @Composable
 private fun KindRow(stage: SkyStage, onMore: () -> Unit) = Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-    KindBeads(stage, Modifier.weight(1f)); IconBtn(R.drawable.ic_palette, "Mass, colour and aim", onClick = onMore)
+    KindBeads(stage, Modifier.weight(1f)); IconBtn(R.drawable.ic_palette, "Mass and colour", onClick = onMore)
 }
 
 @Composable
