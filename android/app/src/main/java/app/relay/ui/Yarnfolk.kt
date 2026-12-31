@@ -76,25 +76,32 @@ private class Line(private val op: String, private val n: FloatArray) {
 }
 
 private sealed interface Node
-private class Leaf(val fill: Int?, val line: Int?, val w: Float, val rim: Boolean, val under: Boolean, val dash: DashPathEffect?, val shapes: List<Line>, val morph: Track?) : Node {
+private class Leaf(val fill: Int?, val line: Int?, val w: Float, val rim: Boolean, val under: Boolean, odd: Boolean, val dash: DashPathEffect?, val shapes: List<Line>, val morph: Track?) : Node {
     private val path = Path(); private var made = false
+    private val rule = if (odd) Path.FillType.EVEN_ODD else Path.FillType.WINDING // set anew each time: a path that is emptied forgets it
     fun path(t: Float): Path {
-        if (morph == null || shapes.size < 2) { if (!made) { shapes[0].path(path); made = true }; return path }
+        if (morph == null || shapes.size < 2) { if (!made) { shapes[0].path(path); path.fillType = rule; made = true }; return path }
         val v = morph.of(t).coerceIn(0f, shapes.size - 1f); val i = minOf(v.toInt(), shapes.size - 2)
-        shapes[i].path(path, shapes[i + 1], v - i); return path
+        shapes[i].path(path, shapes[i + 1], v - i); path.fillType = rule; return path
     }
 }
 private class Branch(val px: Float, val py: Float, val clip: Path?, val move: Map<Char, Track>, val kids: List<Node>) : Node
 
+/** Something that is painted at any moment of its movement: a sticker of our own, or a moving emoji ([Moving]). */
+interface Painted {
+    val millis: Int
+    /** Paints it as it looks at [t] (0 to 1, and 1 is 0 again) into a square of [side] dots. At 0 it is as it shall look at rest. */
+    fun paint(c: Canvas, side: Float, t: Float)
+    fun bitmap(side: Int, t: Float = 0f): Bitmap = createBitmap(side, side).also { paint(Canvas(it), side.toFloat(), t) }
+}
+
 /** One sticker, read and ready to be painted. Not for two threads at once: its paths and brushes are used again and again. */
-class Patchwork private constructor(private val root: Branch, val millis: Int) {
+class Patchwork private constructor(private val root: Branch, override val millis: Int) : Painted {
     private val brush = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
 
     /** Paints it as it looks at [t] (0 to 1, and 1 is 0 again) into a square of [side] dots: first the white rim of all of it, then the sticker. */
-    @Synchronized fun paint(c: Canvas, side: Float, t: Float) = c.withSave { scale(side / SIDE, side / SIDE); node(this, root, t, true, 1f); node(this, root, t, false, 1f) }
-
-    fun bitmap(side: Int, t: Float = 0f): Bitmap = createBitmap(side, side).also { paint(Canvas(it), side.toFloat(), t) }
+    @Synchronized override fun paint(c: Canvas, side: Float, t: Float) = c.withSave { scale(side / SIDE, side / SIDE); node(this, root, t, true, 1f); node(this, root, t, false, 1f) }
 
     private fun node(c: Canvas, n: Node, t: Float, rim: Boolean, alpha: Float) {
         when (n) {
@@ -140,7 +147,7 @@ class Patchwork private constructor(private val root: Branch, val millis: Int) {
                     val p = lines[i++].split('\t')
                     when (p[0]) {
                         "E" -> return all
-                        "P" -> { val f = p[4]; val d = f.indexOf('d'); all += Leaf(color(p[1]), color(p[2]), p[3].toFloat() / 2, 'r' in f, 'u' in f, if (d < 0) null else DashPathEffect(f.substring(d + 1).split(',').map { maxOf(0.01f, it.toFloat() / 2) }.toFloatArray(), 0f), p[5].split('|').map(Line::read), p.getOrNull(6)?.takeIf { it.isNotEmpty() }?.let { Track.read(it) }) }
+                        "P" -> { val f = p[4]; val d = f.indexOf('d'); all += Leaf(color(p[1]), color(p[2]), p[3].toFloat() / 2, 'r' in f, 'u' in f, 'o' in f, if (d < 0) null else DashPathEffect(f.substring(d + 1).split(',').map { maxOf(0.01f, it.toFloat() / 2) }.toFloatArray(), 0f), p[5].split('|').map(Line::read), p.getOrNull(6)?.takeIf { it.isNotEmpty() }?.let { Track.read(it) }) }
                         "G" -> { val move = p.drop(4).filter { it.isNotEmpty() }.associate { it[0] to Track.read(it.substring(1), if (it[0] == 'x' || it[0] == 'y') 0.5f else 1f) }; all += Branch(p[1].toFloat() / 2, p[2].toFloat() / 2, p[3].takeIf { it.isNotEmpty() }?.let { s -> Path().also { Line.read(s).path(it) } }, move, kids()) }
                     }
                 }
@@ -159,10 +166,13 @@ object Yarnfolk {
     class Pack(val id: String, val name: String, val find: List<String>)
     val PACKS = listOf(
         Pack("yes", "Yes and no", listOf("answer")), Pack("laugh", "Laughing", listOf("laugh", "sirippu", "hasi", "funny", "comedy")), Pack("wow", "Wow", listOf("shock", "surprise", "adhirchi")),
+        Pack("f-tamil", "People: Tamil", listOf("tamil", "people")), Pack("f-tanglish", "People: Tanglish", listOf("tanglish", "tamil", "people")), Pack("f-hindi", "People: Hindi", listOf("hindi", "people")), Pack("f-english", "People: English", listOf("english", "people")),
         Pack("where", "Where are you?", listOf("where", "enga", "kahan")), Pack("food", "Eating", listOf("food", "saapadu", "khana", "hungry")), Pack("day", "Morning and night", listOf("sleep", "thookkam", "neend")),
         Pack("kind", "Hello, thanks, sorry", listOf("greeting")), Pack("love", "Love", listOf("love", "kadhal", "anbu", "pyaar")), Pack("angry", "Anger", listOf("angry", "kovam", "kobam", "gussa")), Pack("sad", "Sad", listOf("sad", "sogam", "cry", "dukhi")),
+        Pack("f-home", "People at home", listOf("home", "family", "people")), Pack("f-work", "People at work and college", listOf("work", "college", "people")),
         Pack("work", "Work and exams", listOf("work", "velai", "kaam", "office")), Pack("party", "Birthday and joy", listOf("party", "kondattam")), Pack("festival", "Festivals", listOf("festival", "vizha", "tyohar", "wishes")),
         Pack("cricket", "Cricket", listOf("cricket", "match")), Pack("travel", "On the road", listOf("travel", "payanam", "safar", "weather")),
+        Pack("f-go", "Doodles on the go", listOf("doodle")), Pack("f-rest", "Doodles at rest", listOf("doodle")),
     )
 
     private val one = Mutex()
@@ -172,7 +182,7 @@ object Yarnfolk {
     private val texts = LruCache<String, String>(2)
 
     suspend fun all(c: Context): List<Own> = known ?: withContext(Dispatchers.IO) { one.withLock {
-        known ?: open(c, "own").lineSequence().filter { it.startsWith("S\t") }.map { l -> val p = l.split('\t'); Own(p[1], p[2], p[3], p[4], p[5].split(' '), p[6].split(' '), p[7].toInt()) }.toList().also { l -> ids = l.associateBy { it.id }; known = l }
+        known ?: (open(c, "own") + open(c, "folk")).lineSequence().filter { it.startsWith("S\t") }.map { l -> val p = l.split('\t'); Own(p[1], p[2], p[3], p[4], p[5].split(' '), p[6].split(' '), p[7].toInt()) }.toList().also { l -> ids = l.associateBy { it.id }; known = l }
     } }
     suspend fun find(c: Context, id: String): Own? { all(c); return ids[id] }
 
@@ -198,15 +208,18 @@ object Yarnfolk {
     private const val DRAWN = 1
 
     /** The sticker as an ordinary WebP that moves: an app of before shows it like any other sticker. Made once, then kept as long as Android leaves it. */
-    suspend fun file(c: Context, o: Own): ByteArray = withContext(Dispatchers.Default) {
-        val kept = File(c.cacheDir, "stickers").let { it.mkdirs(); File(it, "${o.id}-$DRAWN.webp") }
-        runCatching { kept.readBytes().takeIf { Webp.look(it).moves } }.getOrNull() ?: moving(drawn(c, o)) { ensureActive() }.also { b ->
+    suspend fun file(c: Context, o: Own): ByteArray = file(c, o.id) { drawn(c, o) }
+
+    /** The same for anything that is painted; [id] is one of the app's own tables, never a name from outside. */
+    suspend fun file(c: Context, id: String, drawn: suspend () -> Painted): ByteArray = withContext(Dispatchers.Default) {
+        val kept = File(c.cacheDir, "stickers").let { it.mkdirs(); File(it, "$id-$DRAWN.webp") }
+        runCatching { kept.readBytes().takeIf { Webp.look(it).moves } }.getOrNull() ?: moving(drawn()) { ensureActive() }.also { b ->
             val part = File(kept.path + ".part"); runCatching { part.writeBytes(b); part.renameTo(kept) }.onFailure { part.delete() } // no room: it is made again next time
         }
     }
 
     /** Paints every step, leaves out what looks like the one before, and keeps of the others only the part that has changed. */
-    internal fun moving(d: Patchwork, side: Int = SENT, going: () -> Unit = {}): ByteArray {
+    internal fun moving(d: Painted, side: Int = SENT, going: () -> Unit = {}): ByteArray {
         val n = (d.millis / STEP).coerceIn(1, 48); val each = d.millis / n
         val frames = ArrayList<Webp.Frame>(); var was: IntArray? = null; val b = createBitmap(side, side); val c = Canvas(b); val px = IntArray(side * side)
         var part: ByteArray? = null; var px0 = 0; var py0 = 0; var long = 0

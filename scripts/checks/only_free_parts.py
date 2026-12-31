@@ -8,7 +8,7 @@ from common import lines, text, tracked
 FREE_KEYS = {"name", "main", "compatibility_date", "compatibility_flags", "durable_objects", "migrations", "vars", "observability"}
 COSTS = "docs/COST_AND_MAINTENANCE.md"
 # Names that are written in the code and never called: the grammar of files, licences, examples.
-NEVER_CALLED = {"schemas.android.com", "www.w3.org", "www.apache.org", "openfontlicense.org", "owner.github.io", "example.org", "files.invalid", "creativecommons.org", "googlefonts.github.io"}
+NEVER_CALLED = {"schemas.android.com", "www.w3.org", "www.apache.org", "openfontlicense.org", "owner.github.io", "example.org", "files.invalid", "creativecommons.org", "googlefonts.github.io", "www.openpeeps.com", "www.opendoodles.com"}
 # An address -> the words that name its owner in the table.
 OWNERS = {"googleapis.com": "Firebase Cloud Messaging", "cloudflare.com": "Cloudflare", "openstreetmap.org": "OpenStreetMap", "huggingface.co": "huggingface.co", "github.com": "GitHub", "githubusercontent.com": "raw.githubusercontent.com", "koofr.net": "Koofr", "blomp.com": "Blomp"}
 

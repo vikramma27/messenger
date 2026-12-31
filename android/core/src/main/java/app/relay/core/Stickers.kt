@@ -274,28 +274,32 @@ object StickerWords {
 
     private fun cut(t: String) = plain(t).split(' ', '!', '?', ',', '.', '&').filter { it.isNotEmpty() } // "…" is three points by now
 
-    /**
-     * How well [asked] fits what is said of a sticker, 0: not at all. All asked words must be found; a whole word counts more than its beginning, and an
-     * emoji counts as a word.
-     */
-    fun fits(asked: String, words: Collection<String>, faces: Collection<String>): Int {
-        val all = cut(asked); if (all.isEmpty()) return 0
-        val own = words.flatMap(::cut); val ears = own.map(::sound); val signs = faces.map(::plain)
-        var sum = 0
-        for (q in all) {
-            val s = sound(q)
-            sum += when {
-                signs.any { it == q || it.isNotEmpty() && q.contains(it) } -> 6
-                own.any { it == q } -> 5
-                ears.any { it == s } -> 4
+    /** What somebody looks for, taken apart once and then held against every sticker. */
+    class Asked(text: String) { internal val all = cut(text).map { q -> val s = sound(q); Triple(q, s, StickerTongues.of(q, s)) } }
+
+    /** What is said of a sticker, taken apart once: there are more than a thousand of them, and a person types quickly. */
+    class Known(words: Collection<String>, faces: Collection<String>) {
+        private val own = words.flatMap(::cut).distinct(); private val whole = own.toHashSet(); private val ears = own.map(::sound); private val heard = ears.toHashSet(); private val signs = faces.map(::plain).filter { it.isNotEmpty() }
+
+        /**
+         * How well it fits [asked], 0: not at all. All asked words must be found; a whole word counts more than its beginning, an emoji counts as a word, and
+         * so does a word that means the same in Tamil or Hindi.
+         */
+        fun fits(asked: Asked): Int {
+            var sum = 0
+            for ((q, s, same) in asked.all) sum += when {
+                signs.any { it == q || q.contains(it) } -> 6
+                q in whole -> 5
+                s in heard || same.any { it in whole } -> 4
                 own.any { it.startsWith(q) } -> 3
                 s.length >= 3 && ears.any { it.startsWith(s) } -> 2
                 q.length >= 4 && own.any { it.contains(q) } -> 1
                 else -> return 0
             }
+            return sum
         }
-        return sum
     }
+    fun fits(asked: String, words: Collection<String>, faces: Collection<String>): Int = Known(words, faces).fits(Asked(asked))
 
     /** Whether what stands in the field is one short word that a sticker could say instead: "ok", "lol", "saaptiya?". */
     fun hint(text: String): String? = text.trim().trimEnd('!', '.', '?', '…').takeIf { t -> t.length in 2..14 && t.none { it.isWhitespace() || it.isDigit() || it == '/' || it == '@' || it == ':' } }

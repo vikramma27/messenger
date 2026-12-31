@@ -161,4 +161,12 @@ class StickerTest {
         assertEquals(listOf("own:ok-button"), n.e.stickers.liked.first()); assertEquals(2, n.e.stickers.packs.first().single().items.size)
         until("the stickers lie there") { n.e.tx { shelf() }.count { it.state == FileState.READY } == 2 }
     }
+
+    /** One row of equal words: each finds what is told in English, a short one only when it is written just so, and no word leads to something quite different. */
+    @Test fun wordsOfOtherTonguesFindTheSame() {
+        fun fit(q: String, words: String) = StickerWords.fits(q, listOf(words), emptyList())
+        for ((q, w) in listOf("kurangu" to "monkey", "bandar" to "monkey", "குரங்கு" to "monkey", "बंदर" to "monkey", "Mazhai" to "rain", "malai" to "rain", "दिल" to "heart", "naai" to "dog")) assertEquals(q, 4, fit(q, "small $w"))
+        assertEquals("haath is a hand, hat is none", 0, fit("hat", "raised hand")); assertEquals(0, fit("man", "deer")); assertEquals("both words count", 0, fit("naai xyz", "dog")); assertEquals("English first", 5, fit("dog", "dog"))
+        for (l in StickerTongues.rows) { val p = l.split('|'); assertEquals(l, 3, p.size); assertTrue(l, p.all { it.isNotBlank() }) }
+    }
 }

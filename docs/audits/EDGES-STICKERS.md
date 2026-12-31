@@ -26,8 +26,8 @@ The library of our own (`scripts/stickers`, `ui/Yarnfolk.kt`), the shelf (`ui/Sh
 | A folder with photos, hidden folders and stickers of a kind we cannot show | only its stickers; the others are counted | `ShelfTest.aChosenFolderGivesOnlyItsStickers` |
 | A photo of 12 million dots; a picture that claims to be 2 thousand million dots wide | small; left out | `ShelfTest.hugePicturesBecomeSmallOrAreLeftOut` |
 | The keyboard gives a screenshot, a GIF or a large picture | a picture with its last look, as before | `ShelfTest.onlyAStickerFromTheKeyboardIsASticker` |
-| The pack from the website is changed, longer, cut or missing | thrown away unread, nothing is left behind | `ShelfTest.thePackFromTheWebsiteIsTakenOnlyWhole` |
-| A name in that pack leads out of its folder | not written | `ShelfTest.thePackFromTheWebsiteIsTakenOnlyWhole` |
+| The pack from the website is changed, longer, cut or missing | thrown away unread, nothing is left behind | `MovingTest.aPackIsTakenOnlyWhole` |
+| A name in that pack leads out of its folder | not written | `MovingTest.aPackIsTakenOnlyWhole` |
 | A zip that unpacks to far more than it says, or has thousands of entries | stopped as soon as it is more than a pack can hold | `StickerTest.aPackThatWantsToFillThePhoneIsStopped` |
 | A WebP whose lengths, sizes or places are not true | refused before a single dot is decoded | `StickerTest.aFileThatLiesIsRefused` |
 | A sticker tells where, when or with what it was made | taken out before it is kept | `StickerTest.whereItIsFromIsTakenOut` |
@@ -41,3 +41,24 @@ The library of our own (`scripts/stickers`, `ui/Yarnfolk.kt`), the shelf (`ui/Sh
 | A movement ends elsewhere than it began | before: seven jumped when they began anew, and "OUT!" rested with its arm half down; now the maker refuses it | `YarnfolkTest.everyOneIsPaintedWholeAndMoves` |
 | Less movement is chosen while a sticker moves in the chat | before: it ran on; now it goes back to its first picture | visit `stickers:smooth` |
 | The row of packs is pulled sideways at the lower edge of a phone without keys | Android takes the finger: the page slides aside for the next app, the row stands still | wrong | repaired: the row lies over the stickers; `ShelfTest.theRowOfSignsLiesOverTheStickers`, visit `stickers:free` |
+
+## People, doodles and moving emoji (31 December 2026)
+
+The makers (`scripts/stickers/folk*.py`, `moving.py`), `ui/Moving.kt`, `ui/FreeSets.kt`, `ui/Packs.kt`, `core/StickerTongues.kt`.
+
+| Case | What happened before, or what holds | Closed by test |
+|---|---|---|
+| A moving emoji in the app cannot be read, is empty at rest (fireworks begin with nothing), or stands still | none is; it rests where most of it is seen | `MovingTest.allThatLieInTheAppAreWhole` |
+| A pack in `site/stickers` is another one than the app expects, or one of it cannot be painted | not possible: size, fingerprint and every picture are compared | `MovingTest.thePacksOfTheWebsiteAreWhatTheAppExpects` |
+| The other person has an older app or not this pack | an ordinary WebP that moves, whole in its first picture | `MovingTest.aSentOneIsAnOrdinaryFile`, `PacksTest.aPackIsLoadedUsedAndRemoved` |
+| A file of a moving emoji is damaged | no picture, no end of the app | `MovingTest.aDamagedOneIsNoPicture` |
+| The pack has the right fingerprint and lacks a picture | not taken | `MovingTest.aPackWithAHoleIsNotTaken` |
+| Loading is ended while no more bytes come | ends at once, nothing is left behind, nothing is said about a network | `MovingTest.loadingCanBeEnded`, `PacksTest.loadingIsStoppedByTouch` |
+| Load is touched twice | loaded once | `MovingTest.loadingCanBeEnded` |
+| The set that version 1.9.2 loaded, or a half pack of an app that was ended | cleared away at the next start | `MovingTest.whatAnEarlierVersionLoadedGoes` |
+| The website does not have the pack | says so, and it can be tried again | `PacksTest.aPackThatIsNotThereSaysSo` |
+| Mobile data | asked first, with the size | `PacksTest.overMobileDataItIsAskedFirst` |
+| A pack is removed after one of it was sent | the chat keeps it | `PacksTest.aPackIsLoadedUsedAndRemoved` |
+| Searched for something that only a pack on the website has | the pack is named and one touch leads to it | `PacksTest.theSearchKnowsThePacksThatAreNotHere` |
+| Searched in Tamil or Hindi, in either way to write it | found; a word that is also an everyday word of another language finds nothing strange | `MovingTest.theyAreFoundInEveryTongue`, `StickerTest.wordsOfOtherTonguesFindTheSame` |
+| 320 dp with letters twice as large, a tablet, day and night | nothing is cut off or crooked | `PacksTest.thePacksLookGoodSmallAndLarge`, `PacksTest.thePacksLookGoodOnATablet` |

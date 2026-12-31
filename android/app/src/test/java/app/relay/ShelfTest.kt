@@ -44,16 +44,11 @@ import app.relay.core.join
 import app.relay.core.until
 import app.relay.ui.BringIn
 import app.relay.ui.Brought
-import app.relay.ui.FreeSets
-import app.relay.ui.NotWhole
 import app.relay.ui.Page
 import app.relay.ui.Yarnfolk
 import app.relay.ui.plainName
-import com.sun.net.httpserver.HttpServer
 import java.io.ByteArrayOutputStream
 import java.io.File
-import java.net.InetSocketAddress
-import java.security.MessageDigest
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.flow.first
@@ -62,7 +57,6 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -111,7 +105,7 @@ class ShelfTest {
     private fun looks() {
         rule.work { e.stickers.like("own:kovam", true); e.stickers.use("own:haha-button"); e.stickers.use("own:meals"); e.chats.keepSticker(e.media.prepare(FileKind.STICKER, "image/webp", width = 200, height = 200) { it.write(still(0)) }) }
         shelf(); rule.see("Used lately"); Thread.sleep(900); look("top")
-        rule.tap("Laughing"); Thread.sleep(900); look("laughing"); lot("Festivals"); Thread.sleep(900); look("festivals"); to("Fluent Emoji"); Thread.sleep(600); look("fluent")
+        rule.tap("Laughing"); Thread.sleep(900); look("laughing"); lot("Festivals"); Thread.sleep(900); look("festivals"); lot("People: Tamil"); Thread.sleep(900); look("people"); lot("Doodles on the go"); Thread.sleep(900); look("doodles"); to("Noto Emoji"); Thread.sleep(900); look("moving"); to("Fluent Emoji"); Thread.sleep(600); look("fluent")
         to("Bring in stickers"); look("end")
         rule.tap("Search stickers"); found("sirippu"); rule.see("Sticker: "); rule.holds("the best find is seen, from the end of the shelf too") { rule.onNode(GRID).fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value() == 0f }; Thread.sleep(700); look("search")
         rule.tap("End the search"); rule.runOnUiThread { nav.go(Page.Bring()) }; rule.see("A sticker file"); look("bring")
@@ -164,8 +158,8 @@ class ShelfTest {
 
     @Test fun theRowOfSignsFollowsTheFinger() {
         shelf(); val row = rule.onNode(SIGNS); fun at() = row.fetchSemanticsNode().config[SemanticsProperties.HorizontalScrollAxisRange].value()
-        assertEquals(0f, at()); repeat(8) { row.performTouchInput { swipe(centerRight.copy(x = right - 20f), centerLeft.copy(x = left + 20f), 400) }; rule.waitForIdle() }
-        assertTrue("the last sign is reached, and the row stays there: ${at()}", rule.onAllNodes(hasContentDescription("Noto Emoji")).fetchSemanticsNodes().isNotEmpty())
+        assertEquals(0f, at()); repeat(16) { row.performTouchInput { swipe(centerRight.copy(x = right - 20f), centerLeft.copy(x = left + 20f), 400) }; rule.waitForIdle() }
+        assertTrue("the last sign is reached, and the row stays there: ${at()}", rule.onAllNodes(hasContentDescription("More packs")).fetchSemanticsNodes().isNotEmpty())
     }
 
     @Test fun theSearchKnowsTamilHindiAndEmoji() {
@@ -269,28 +263,6 @@ class ShelfTest {
         assertNull("a screenshot is a picture", of("d.png", full)); assertNull(of("e.gif", "GIF89a".toByteArray())); assertNull(of("f.webp", still(1, 900)))
     }
     private fun png() = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888).let { b -> Canvas(b).drawCircle(48f, 48f, 40f, Paint().apply { color = -0xff0100 }); ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.PNG, 90, it) }.toByteArray() }
-
-    // ---- the pack from our website
-
-    @Test fun thePackFromTheWebsiteIsTakenOnlyWhole() {
-        val good = zip("1f602.webp" to moving(1), "2764-fe0f.webp" to moving(3), "../evil.webp" to still(1)); val answer = arrayOf(good); var asked = 0
-        val site = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply { createContext("/stickers/noto.zip") { x -> asked++; val b = answer[0]; if (b.isEmpty()) x.sendResponseHeaders(404, -1) else { x.sendResponseHeaders(200, b.size.toLong()); x.responseBody.use { it.write(b) } }; x.close() }; start() }
-        try {
-            val sum = MessageDigest.getInstance("SHA-256").digest(good).joinToString("") { "%02x".format(it) }
-            val f = FreeSets(app, "http://127.0.0.1:${site.address.port}/") { set -> if (set == "noto") "Z\t${good.size}\t$sum\nF\t1f602\tlaughs tears\t\uD83D\uDE02\tlol haha\nF\t2764-fe0f\tbeating heart\t❤️\tlove heart\n" else "" }
-            runBlocking {
-                f.look(); assertFalse(f.here.value)
-                answer[0] = good.clone().also { it[good.size / 2] = (it[good.size / 2] + 1).toByte() }; assertThrows(NotWhole::class.java) { runBlocking { f.fetch() } }
-                answer[0] = good + ByteArray(9); assertThrows(NotWhole::class.java) { runBlocking { f.fetch() } }
-                answer[0] = good.copyOf(100); assertThrows(NotWhole::class.java) { runBlocking { f.fetch() } }
-                answer[0] = ByteArray(0); assertThrows(java.io.IOException::class.java) { runBlocking { f.fetch() } }
-                assertFalse(f.here.value); assertTrue("nothing is left behind", File(app.noBackupFilesDir, "stickers").listFiles().orEmpty().isEmpty())
-                answer[0] = good; f.fetch(); assertTrue(f.here.value); assertTrue(Webp.look(f.bytes(f.noto[1])).moves); assertNull(f.going.value)
-                val n = asked; f.fetch(); assertEquals("it is not loaded twice", n, asked); assertFalse("nothing lies outside of its place", File(app.noBackupFilesDir, "evil.webp").exists() || File(app.noBackupFilesDir, "stickers/evil.webp").exists())
-                f.drop(); assertFalse(f.here.value)
-            }
-        } finally { site.stop(0) }
-    }
 
     companion object {
         private val SIGNS = SemanticsMatcher("the row of signs") { n -> n.config.getOrNull(SemanticsActions.ScrollToIndex) != null && n.config.getOrNull(SemanticsProperties.HorizontalScrollAxisRange) != null && n.children.any { c -> c.config.getOrNull(SemanticsProperties.Role) == Role.Tab } }

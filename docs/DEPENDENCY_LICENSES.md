@@ -21,7 +21,7 @@ Further models that the app finds on the site's list show their licence as the s
 | --- | --- |
 | AGPL-3.0 | 2 |
 | Android SDK licence | 13 |
-| Apache-2.0 | 233 |
+| Apache-2.0 | 234 |
 | BSD-3-Clause | 3 |
 | GPL-2.0 with Classpath Exception | 1 |
 | ML Kit Terms of Service | 3 |
@@ -209,6 +209,7 @@ Further models that the app finds on the site's list show their licence as the s
 | androidx.window:window-core-android | 1.5.0 | Apache-2.0 |
 | androidx.work:work-runtime | 2.12.0 | Apache-2.0 |
 | androidx.work:work-runtime-ktx | 2.12.0 | Apache-2.0 |
+| com.airbnb.android:lottie | 6.7.1 | Apache-2.0 |
 | com.android.tools:desugar_jdk_libs | 2.1.5 | GPL-2.0 with Classpath Exception |
 | com.google.ai.edge.litert:litert-api | 2.5.0 | Apache-2.0 |
 | com.google.ai.edge.litert:litert-gpu | 2.5.0 | Apache-2.0 |
@@ -291,9 +292,11 @@ Further models that the app finds on the site's list show their licence as the s
 | Set | Where | Licence | Changed |
 | --- | --- | --- | --- |
 | Fluent Emoji, (c) Microsoft Corporation ([source](https://github.com/microsoft/fluentui-emoji)), 68 pictures | in the app, `assets/stickers/fluent` | MIT ([text](https://github.com/microsoft/fluentui-emoji/blob/main/LICENSE)) | smaller, as WebP |
-| Animated Noto Emoji, (c) Google ([source](https://googlefonts.github.io/noto-emoji-animation)), 36 pictures | not in the app: `stickers/noto.zip` of the website, when a person loads it | CC BY 4.0 ([text](https://creativecommons.org/licenses/by/4.0/)) | smaller, fewer pictures a second |
+| Animated Noto Emoji, (c) Google ([source](https://googlefonts.github.io/noto-emoji-animation)), 877 pictures | 109 in the app, `assets/stickers/noto`; the others as packs in `stickers/` of the website, when a person loads one | CC BY 4.0 ([text](https://creativecommons.org/licenses/by/4.0/)) | numbers rounded, names and formulas taken out; sent as a small WebP |
+| Open Peeps by Pablo Stanley ([source](https://www.openpeeps.com)), the people of 96 stickers | in the app, `assets/stickers/f-*.txt` | CC0 1.0 ([text](https://creativecommons.org/publicdomain/zero/1.0/)); the outlines were read from react-peeps, (c) 2020-present Emre Çakır, MIT | put together anew, coloured, moving, with a white edge and words of our own |
+| Open Doodles by Pablo Stanley ([source](https://www.opendoodles.com)), 32 stickers | in the app, `assets/stickers/f-go.txt`, `f-rest.txt` | CC0 1.0 ([text](https://creativecommons.org/publicdomain/zero/1.0/)) | colours, movement, a white edge and words of our own |
 
-Both are made by `scripts/stickers/free.py`. Both licences allow commercial use and changes; the notices stand on the page "Licences" of the app. All other stickers are our own (`scripts/stickers`).
+They are made by `free.py`, `moving.py` and `folk_make.py` in `scripts/stickers`. All licences allow commercial use and changes; the notices stand on the page "Licences" of the app. All other stickers are our own (`scripts/stickers`).
 
 ## Service
 

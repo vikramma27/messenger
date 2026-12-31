@@ -27,14 +27,14 @@ class YarnfolkTest {
 
     @Test fun theLibraryIsWhole() = runBlocking {
         val all = Yarnfolk.all(c)
-        assertTrue("${all.size}", all.size >= 150); assertEquals("each has its own number", all.size, all.map { it.id }.toSet().size)
+        assertTrue("${all.size}", all.size >= 300); assertEquals("each has its own number", all.size, all.map { it.id }.toSet().size)
         assertEquals("every pack has stickers, and every sticker a pack", Yarnfolk.PACKS.map { it.id }.toSet(), all.map { it.pack }.toSet())
         for (o in all) { assertTrue(o.id, Regex("[a-z0-9][a-z0-9-]{0,39}").matches(o.id)); assertTrue("${o.id} says what it means", o.means.length in 5..60 && o.faces.isNotEmpty() && o.find.size > 1); assertTrue("${o.id} ${o.millis}", o.millis in 500..4000) }
     }
 
     /** In a chat a sticker is 120 dp wide or more. The maker measures the small letters of each word there and writes it down; none may be lower than 8 dp. */
     @Test fun everyWordCanBeReadInAChat() {
-        val all = c.assets.open("stickers/own.txt").use { it.readBytes().decodeToString() }.lines().filter { it.isNotEmpty() }.map { it.split('\t') }
+        val all = listOf("own", "folk").flatMap { f -> c.assets.open("stickers/$f.txt").use { it.readBytes().decodeToString() }.lines() }.filter { it.isNotEmpty() }.map { it.split('\t') }
         assertEquals("a word without its height, or a height without a word", emptyList<String>(), all.filter { x -> x[4].any { it.isLetter() } == (x[8] == "-") }.map { it[1] })
         assertEquals(emptyList<String>(), all.filter { it[8] != "-" && it[8].toFloat() < 8f }.map { "${it[1]} ${it[8]}" })
     }

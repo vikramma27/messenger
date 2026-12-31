@@ -181,6 +181,7 @@ androidx.window:window-core:1.5.0=releaseRuntimeClasspath
 androidx.window:window:1.5.0=releaseRuntimeClasspath
 androidx.work:work-runtime-ktx:2.12.0=releaseRuntimeClasspath
 androidx.work:work-runtime:2.12.0=releaseRuntimeClasspath
+com.airbnb.android:lottie:6.7.1=releaseRuntimeClasspath
 com.google.ai.edge.litert:litert-api:2.5.0=releaseRuntimeClasspath
 com.google.ai.edge.litert:litert-gpu:2.5.0=releaseRuntimeClasspath
 com.google.ai.edge.litert:litert-ynnpack:2.5.0=releaseRuntimeClasspath
