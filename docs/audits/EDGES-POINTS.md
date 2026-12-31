@@ -88,3 +88,14 @@ The times were compared on 31 December 2026 with those of the US Naval Observato
 | Eyes that do not tell green from yellow | the knot and the open ring stay, and one of the two is clearly darker | `FourWordsTest.aloneItIsGreenYellowAndGrey` |
 | Two or more | colour says who found it, as before | `FourWordsTest.theBoardOfOneAloneWearsThem` |
 | The smallest phone with the largest letters, lying down, a tablet | every letter fits | `FourWordsTest.aloneOnTheSmallestPhoneWithTheLargestText`, `FourWordsTest.aloneLyingDown`, `FourWordsTest.aloneOnATablet` |
+
+## New words by themselves
+
+| Case | What holds | Proof |
+|---|---|---|
+| Nobody plays, nobody works on it | five checked words open each week, the easiest first | wordstock.test.ts: every week five new words open by themselves, the easiest first, though nobody plays, until all were released; a second upkeep on a day adds none |
+| The upkeep runs twice on a day | no word more | wordstock.test.ts: every week five new words open by themselves, the easiest first, though nobody plays, until all were released; a second upkeep on a day adds none |
+| All were released | the game goes on; what lies back the longest comes again | wordstock.test.ts: every week five new words open by themselves, the easiest first, though nobody plays, until all were released; a second upkeep on a day adds none |
+| The service stood still, or its clock was set back | at most four weeks at once, and never a stop | wordstock.test.ts: the weekly words: a long pause is made up for in part, a clock set back does no harm, a stock from before begins to count, a word sent back is not among them |
+| A stock kept by the service from before | read as it is, and the weeks begin to count | wordstock.test.ts: the weekly words: a long pause is made up for in part, a clock set back does no harm, a stock from before begins to count, a word sent back is not among them |
+| One person plays every day | no word twice before nearly all were met | wordstock.test.ts: one person, a game a day while new words arrive every week: no word comes twice before nearly all of them were met |

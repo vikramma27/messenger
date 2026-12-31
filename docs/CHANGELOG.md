@@ -16,6 +16,8 @@ Thank-you patches are counted, for the two together: a cloth on the loom grows w
 
 Hushword alone, with its four words, now shows green, yellow and grey, on the cloth, on the keys and at the end. The knot and the ring stay, for eyes that do not tell the colours apart. With others, colour still says who found a letter.
 
+Hushword gets five new words every week by itself, from the words that were checked and wait. That lasts about four years.
+
 Phones of Xiaomi, Samsung, Oppo, OnePlus, Vivo, Motorola, Nokia, Tecno and their sisters stop apps by rules of their own. Under Settings, Connection, the app now says for the phone it is on which switches to set, and opens their pages.
 
 "Guess what I am doing" is gone. Questions that were sent stay in the chat as words.

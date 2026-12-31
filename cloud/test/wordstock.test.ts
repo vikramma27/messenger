@@ -2,7 +2,7 @@
 // and how it grows by itself over two years, for few people and for many, without anything wrong getting in.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { GAMES, MOST_MET, Met, NEXT, SIZES, Stock, TABLES, answersOf, apart, drawLengths, drawWords, follows, isWord } from "../src/games/wordstock.ts";
+import { CATCH_UP, GAMES, MOST_MET, Met, NEXT, SIZES, Stock, TABLES, WEEKLY, answersOf, apart, drawLengths, drawWords, follows, isWord } from "../src/games/wordstock.ts";
 import type { Before, Letters } from "../src/games/wordstock.ts";
 import { STOCK } from "../src/games/wordlist.ts";
 import { Splitmix } from "./gamehelp.ts";
@@ -163,13 +163,12 @@ test("a waiting word opens when people at enough tables typed it: a table and a 
   for (; !wordsOf(stock, 5).includes(word); days++) { stock.day(T0 + days * DAY); stock.typed(word); assert.ok(days < 50); }
   assert.equal(days, TABLES);
   assert.ok(back);
-  assert.equal(stock.sums(T0 + days * DAY).opened, 1);
+  assert.equal(stock.sums(T0 + days * DAY).opened, 1 + 5, "that one, and the five of the one new week");
   // what is shut, struck, unknown or no word at all: never, whatever people type
   const shut = [...cut(STOCK[5].more, 5).slice(0, 50), "zzzzz", "", "hello world", "<b>", "ÄÖÜßé"];
-  const before = SIZES.map((n) => stock.open(n).length);
   const bytes = stock.bytes().length;
   for (let d = 0; d < 400; d++) { stock.day(T0 + (100 + d) * DAY); for (const w of shut) assert.equal(stock.typed(w), false); }
-  assert.deepEqual(SIZES.map((n) => stock.open(n).length), before);
+  for (const n of SIZES) assert.ok(wordsOf(stock, n).every((w) => answersOf(n).includes(w) && !shut.includes(w)));
   assert.equal(stock.bytes().length, bytes, "nothing is kept of them");
 });
 
@@ -206,7 +205,63 @@ test("an open word that hardly anybody finds goes back; it needs twice as many t
     for (const [i, w] of wordsOf(s, 4).entries()) for (let k = 0; k < (d === 0 ? GAMES : 0); k++) s.played(w, i % 5 === 0);
     s.day(T0 + d * DAY);
   }
-  assert.ok(s.open(4).length >= open.length * 0.75 - 1 && s.open(4).length < open.length, String(s.open(4).length));
+  assert.ok(s.open(4).length >= open.length * 0.75 - 1 && open.some((w) => !wordsOf(s, 4).includes(w)), String(s.open(4).length));
+});
+
+test("every week five new words open by themselves, the easiest first, though nobody plays, until all were released; a second upkeep on a day adds none", () => {
+  let stock = new Stock();
+  const count = (): number[] => SIZES.map((n) => stock.open(n).length);
+  const begin = count();
+  const monday = Date.UTC(2027, 0, 4) + 7 * 3_600_000;
+  stock.day(monday);
+  assert.deepEqual(count(), begin, "the first day only begins to count");
+  for (let d = 1; d < 7; d++) stock.day(monday + d * DAY);
+  assert.deepEqual(count(), begin);
+  stock.day(monday + 7 * DAY); stock.day(monday + 7 * DAY + 1000);
+  assert.deepEqual(count(), begin.map((x, i) => x + WEEKLY[SIZES[i]!]));
+  assert.equal(stock.sums(monday + 7 * DAY).opened, 5);
+  const ease = (w: string): number => Number(STOCK[5].ease[cut(STOCK[5].words, 5).indexOf(w)]);
+  const fresh = wordsOf(stock, 5).filter((w) => !of(5, "o").includes(w));
+  assert.ok(Math.max(...fresh.map(ease)) <= Math.min(...of(5, "w").filter((w) => !fresh.includes(w)).map(ease)));
+  let weeks = 1;
+  while (stock.sums(0).waiting > 0) { weeks++; stock.day(monday + weeks * 7 * DAY); stock = new Stock(stock.bytes()); assert.ok(weeks < 400); }
+  console.log(`new words for ${weeks} weeks`);
+  assert.ok(weeks > 200, String(weeks));
+  assert.deepEqual(count(), SIZES.map((n) => answersOf(n).length));
+  stock.day(monday + (weeks + 1) * 7 * DAY);
+  assert.deepEqual(count(), SIZES.map((n) => answersOf(n).length), "after the last one it simply goes on");
+});
+
+test("the weekly words: a long pause is made up for in part, a clock set back does no harm, a stock from before begins to count, a word sent back is not among them", () => {
+  const sum = (s: Stock): number => SIZES.reduce((k, n) => k + s.open(n).length, 0);
+  const stock = new Stock();
+  stock.day(T0); const begin = sum(stock);
+  stock.day(T0 + 300 * DAY); assert.equal(sum(stock), begin + 5 * CATCH_UP);
+  stock.day(T0); assert.equal(sum(stock), begin + 5 * CATCH_UP);
+  stock.day(T0 + 7 * DAY); assert.equal(sum(stock), begin + 5 * CATCH_UP + 5);
+  const old = new Stock(stock.bytes().slice(0, -2)); // as a service from before this rule kept it
+  assert.deepEqual(SIZES.map((n) => old.open(n)), SIZES.map((n) => stock.open(n)));
+  old.day(T0 + 14 * DAY); assert.equal(sum(old), sum(stock));
+  old.day(T0 + 21 * DAY); assert.equal(sum(old), sum(stock) + 5);
+  const s = new Stock(), open = wordsOf(s, 4), hard = open[10]!;
+  for (let i = 0; i < GAMES; i++) for (const w of open.slice(0, 30)) s.played(w, w !== hard);
+  s.day(T0); assert.ok(!wordsOf(s, 4).includes(hard));
+  for (let w = 1; w < 300; w++) s.day(T0 + w * 7 * DAY);
+  assert.deepEqual(answersOf(4).filter((w) => !wordsOf(s, 4).includes(w)), [hard]);
+});
+
+test("one person, a game a day while new words arrive every week: no word comes twice before nearly all of them were met", () => {
+  const r = new Splitmix(8), met = new Met(), stock = new Stock(), seen = new Set<string>();
+  const all = SIZES.reduce((k, n) => k + answersOf(n).length, 0);
+  let last = "";
+  for (let d = 0; ; d++) {
+    stock.day(T0 + d * DAY);
+    const words = deal(r, { met: [met], stock, last });
+    last = words.map((w) => w.length).join("");
+    if (words.some((w) => seen.has(w))) break;
+    for (const w of words) { seen.add(w); met.add(w, stock); stock.met(met); }
+  }
+  assert.ok(seen.size >= all * 0.95, `${seen.size} of ${all}`);
 });
 
 /** Two years of games. Each day [a day] games; people type what comes to mind: words of the list, waiting ones, shut ones, and none at all. */

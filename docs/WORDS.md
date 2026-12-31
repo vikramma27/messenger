@@ -97,8 +97,13 @@ at how many tables people typed it, in how many games it was hidden, and in how 
 | Rule | Threshold |
 | --- | --- |
 | People typed a waiting word themselves as a guess | at 8 different tables; one that was sent back before needs 16. A table counts once for a word, and a word gains at most one a day, so nobody can push one in |
+| A new week begins | one waiting word of four letters, two of five and two of six open, the easiest first, also when nobody plays. After a pause of the service at most four weeks are made up for. A word that was sent back is not among them |
 | Somebody has met most of the open words of a length | from 70 percent on, the next 20 open, the easiest first |
 | An open word is hardly ever found | after 40 games, when it is found less than 0.4 times as often as the others of its length: it goes back to waiting. At most 3 a day for each length, and never below three quarters of the first open list |
+
+The five words of a week last about four years. Nothing outside the service is needed for it: no job, no download, no key. A job that takes further words
+from the free lists by itself was thought through and not built: all words that at least two sources call common have been read by eye already, and what is
+left was refused there. A program alone would bring exactly those in.
 
 A word that is shut or unknown can never get in: only words of the waiting list are looked at. What people type and is in none of our lists is neither kept nor
 counted. The work is done when a game ends and once a day with the other upkeep. The numbers page of the owner shows how many words are open, how many
