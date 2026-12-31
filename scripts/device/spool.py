@@ -25,7 +25,7 @@ def heard(what, want):
 def together():
     """Both pages stand at the same place of the song, as far as two looks at a screen can tell: a look takes a second or two."""
     main().on(1); a = place(); main().on(2); b = place(); assert a[0] is not None and b[0] is not None, (a[2], b[2])
-    apart = (b[0] - a[0]) - (b[1] - a[1]); print(f'the places: {a[0]} s and {b[0]} s, read {b[1] - a[1]:.1f} s apart, so {apart:+.1f} s between them;', [w for w in b[2] if 'apart' in w or 'together' in w.lower()], flush=True); assert abs(apart) <= 4, 'the two are not at the same place'
+    apart = (b[0] - a[0]) - (b[1] - a[1]); print(f'the places: {a[0]} s and {b[0]} s, read {b[1] - a[1]:.1f} s apart, so {apart:+.1f} s between them;', [w for w in b[2] if ' apart' in w or 'are together' in w], flush=True); assert abs(apart) <= 4, 'the two are not at the same place'
 
 def music():
     m = main(); on = m.on; on(1); fresh.tone(180); e2e.home(e2e.A); tap('Contact', exact=True); time.sleep(1.2); tap('More', exact=True); time.sleep(.8); tap('Listening room', exact=True); time.sleep(1.5)
@@ -34,7 +34,7 @@ def music():
     heard('before anybody presses', False); m.pair('music-2-both')
     on(2); tap('Play for both', exact=True); heard('one presses play', True); time.sleep(4); m.pair('music-3-plays'); together()
     on(1); tap('Pause for both', exact=True); heard('the other one presses pause', False); m.pair('music-4-rests')
-    on(1); tap('Play for both', exact=True); heard('and goes on', True); on(1); sh('input keyevent 3'); time.sleep(12); heard('with the app in the background of one', True); e2e.front(e2e.A); time.sleep(2); together()
+    on(1); tap('Play for both', exact=True); heard('and goes on', True); on(1); sh('input keyevent 3'); time.sleep(12); heard('with the app in the background of one', True); on(1); e2e.front(e2e.A); time.sleep(2); together()
     on(2); tap('From the beginning', exact=True); time.sleep(3); together(); heard('from the beginning', True)
     on(2); e2e.down('Leave the room'); tap('Leave the room'); time.sleep(4); assert not run(2), 'whoever left still hears it'; m.pair('music-5-left')
     on(1); e2e.down('Leave the room'); tap('Leave the room'); time.sleep(3); assert not run(1), 'it plays on after the last one left'
