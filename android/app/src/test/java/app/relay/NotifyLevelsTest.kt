@@ -195,7 +195,7 @@ class NotifyLevelsTest {
     @Test fun hiddenWhileTheNotesStand() {
         val minute = 60_000L
         rule.work { app.graph.code.set("2580"); e.save { it.copy(preview = Preview.ALL) }; e.tx {
-            put(WakeUp("wake-1", b.id, e.me.value!!.id, b.id, start = e.now(), at = e.now(), made = e.now(), state = Woken.AWAKE, stateAt = e.now()))
+            put(WakeUp("wake-1", b.id, e.me.value!!.id, b.id, start = java.time.LocalDate.now().toEpochDay(), at = e.now(), made = e.now(), state = Woken.AWAKE, stateAt = e.now()))
             put(Later(guid = "later-1", chat = b.id, at = e.now(), body = "Door code 47", failed = "blocked"))
             put(Reminder(text = "Door code 47", at = e.now() - minute, chat = b.id))
         } }
