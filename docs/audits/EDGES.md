@@ -39,6 +39,7 @@ goes wrong is repaired. It holds until the app is finished.
 | EDGES-SOUND.md | how loud the app is, and the lock of the assistant | 36 | 0 |
 | EDGES-REPLIES.md | suggested words: answers, habits, places, the offer | 53 | 0 |
 | EDGES-STICKERS.md | our own stickers, the shelf, the free sets, what is brought in | 37 | 0 |
+| EDGES-NEAR.md | between two people, and new versions of the app | 22 | 0 |
 
 ## What closes a case
 

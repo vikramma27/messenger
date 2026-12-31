@@ -48,7 +48,7 @@ import java.util.concurrent.TimeUnit
 @Serializable
 data class NewVersion(val version: String, val code: Long, val size: Long, val sha256: String, val least: Int = 26, val news: List<String> = emptyList()) {
     fun sane() = VERSION.matches(version) && code > 0 && size in 1..LARGEST && SHA.matches(sha256) && news.size <= 20
-    private companion object { val VERSION = Regex("[0-9]{1,4}(\\.[0-9]{1,4}){1,3}"); val SHA = Regex("[0-9a-f]{64}"); const val LARGEST = 200L * 1024 * 1024 }
+    companion object { private val VERSION = Regex("[0-9]{1,4}(\\.[0-9]{1,4}){1,3}"); private val SHA = Regex("[0-9a-f]{64}"); private const val LARGEST = 200L * 1024 * 1024 }
 }
 
 /**

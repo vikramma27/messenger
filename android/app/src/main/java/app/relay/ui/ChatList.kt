@@ -177,7 +177,7 @@ fun ChatList() {
     BackHandler(searching) { searching = false }
     if (searching) return Search(all.orEmpty().filter { !it.chat.locked }) { searching = false }
 
-    val fresh by a.graph.updates.state.collectAsStateWithLifecycle()
+    val newer by a.graph.updates.state.collectAsStateWithLifecycle()
     val few = filter == Filter.All && shown.size in 1..5 && picked.isEmpty() && room() == Room.COMPACT
     val hold: (@Composable () -> Unit)? = if (picked.isNotEmpty()) ({ PickedBar(all.orEmpty().filter { it.chat.id in picked }) { picked = emptySet() } }) else null
     Box(Modifier.fillMaxSize()) {
@@ -215,7 +215,7 @@ fun ChatList() {
                     else if (moreRoom(s)) item("room") {
                         Nudge(R.drawable.ic_backup, "More room for your copy", "Blomp gives 40 GB free. Your copy can move there from Google Drive, if you like.", { a.run { engine.save { it.copy(atticOffered = true) } } }) { nav.go(Page.Backup) }
                     }
-                    fresh.takeIf { it is app.relay.work.Updates.State.Found || it is app.relay.work.Updates.State.Ready }?.version?.takeIf { it.code > s.updateSeen }?.let { v ->
+                    newer.takeIf { it is app.relay.work.Updates.State.Found || it is app.relay.work.Updates.State.Ready }?.version?.takeIf { it.code > s.updateSeen }?.let { v ->
                         note("update", R.drawable.ic_download, "Version ${v.version} is there", "Touch to see what is new. Your chats stay.", { a.run { engine.save { it.copy(updateSeen = v.code) } } }) { nav.go(Page.Settings("update")) }
                     }
                     if (s.missedLocked && !access.first.fullScreen) note("screen", R.drawable.ic_call, "You missed a call on the lock screen", "Allow full-screen calls, so your phone can show them.", { a.run { engine.save { it.copy(missedLocked = false) } } }) { access.first.askFullScreen() }
