@@ -32,8 +32,8 @@ object Letters {
         return if (c in 0xAC00..0xD7A3) String(Character.toChars(c)) else String(Character.toChars(Normalizer.normalize(letter, Normalizer.Form.NFD).codePointAt(0)))
     }
 
-    /** No Tamil word begins with these; the letter that sounds nearest to it may stand for it. */
-    private val NEAREST = mapOf("ன" to "ந", "ண" to "ந", "ள" to "ல", "ழ" to "ல", "ற" to "ர", "ங" to "க", "ட" to "த")
+    /** Hardly any Tamil word begins with these; the letter that sounds nearest to it may stand for it. */
+    private val NEAREST = mapOf("ன" to "ந", "ண" to "ந", "ள" to "ல", "ழ" to "ல", "ற" to "ர", "ங" to "க", "ட" to "த", "ஜ" to "ச", "ஷ" to "ச", "ஸ" to "ச", "ஹ" to "க")
 
     /** With what the next word may begin: the last letter first, then the one that may stand for it. */
     fun after(w: String): List<String> = base(of(w).last()).let { listOfNotNull(it, NEAREST[it]) }

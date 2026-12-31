@@ -61,7 +61,7 @@ class PlayAppTest {
     private fun titles() = notes.activeNotifications.mapNotNull { it.notification.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() }
     private fun words(id: String) = rule.work { b.e.plays.chainOf(app.phone.id, id)?.read()?.words.orEmpty().map { it.text } }
     private fun mine() = rule.work { e.plays.chainsFlow(b.id).first() }
-    private fun picture(phone: Phone) = rule.work { phone.e.media.prepare(FileKind.IMAGE, "image/jpeg", width = 320, height = 240) { o -> Bitmap.createBitmap(320, 240, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF7A9E5B.toInt()) }.compress(Bitmap.CompressFormat.JPEG, 90, o) } }
+    private suspend fun picture(phone: Phone) = phone.e.media.prepare(FileKind.IMAGE, "image/jpeg", width = 320, height = 240) { o -> Bitmap.createBitmap(320, 240, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF7A9E5B.toInt()) }.compress(Bitmap.CompressFormat.JPEG, 90, o) }
     private fun theirs(first: String, free: Boolean = false): String { val id = rule.work { b.e.plays.begin(app.phone.id, first, free) }; rule.holds("it came") { rule.work { e.plays.chainOf(b.id, id) } != null }; return id }
     private fun answer(id: String, word: String) = rule.work { until("my word is there") { b.e.plays.chainOf(app.phone.id, id)?.read()?.turn == true }; b.e.plays.add(app.phone.id, id, word) }
 
@@ -92,7 +92,7 @@ class PlayAppTest {
         rule.write("Your word", "tree"); rule.tap("Tie it on"); rule.see("It has to begin with “e”."); rule.write("Your word", "eagle"); rule.tap("Tie it on"); rule.see("is in the thread already"); rule.write("Your word", "early"); rule.tap("Tie it on")
         rule.holds("three") { words(id).size == 3 }; for ((t, m) in listOf("yellow" to "water", "river" to "rain", "north" to "hotel")) { answer(id, t); rule.see("$t, from Host"); rule.write("Your word", m); rule.tap("Tie it on"); rule.holds(m) { m in words(id) } }
         rule.mainClock.advanceTimeBy(2_000); rule.shot("play-8-thread"); rule.tap("End the thread"); rule.tap("Ask Host"); rule.see("You would like to end it here"); rule.work { until("asked") { b.e.plays.chainOf(app.phone.id, id)!!.read().stop != null }; b.e.plays.stop(app.phone.id, id) }
-        rule.see("Finished together, with 9 words."); rule.shot("play-9-finished"); rule.tap("Send the picture to a chat"); rule.see("Host"); go(Page.Talk(b.id)); rule.see("Finished, with 9 words"); rule.mainClock.advanceTimeBy(2_000); rule.shot("play-10-card")
+        rule.see("Finished together, with 9 words."); rule.shot("play-9-finished"); rule.tap("Send the picture to a chat"); rule.see("Send to"); rule.see("This goes: 1 photo"); go(Page.Talk(b.id)); rule.see("Finished, with 9 words"); rule.mainClock.advanceTimeBy(2_000); rule.shot("play-10-card")
     }
     @Test fun theyAskForTheEndAndIGoOnOrAgree() {
         val id = theirs("apple"); go(Page.Chain(b.id, id)); rule.work { b.e.plays.stop(app.phone.id, id) }; rule.tap("Rather go on"); rule.holds("refused") { rule.work { b.e.plays.chainOf(app.phone.id, id)!!.read().stop } == null }; rule.write("Your word", "eagle"); rule.tap("Tie it on"); rule.holds("tied on") { words(id).size == 2 }
@@ -112,10 +112,10 @@ class PlayAppTest {
     @Test fun aDeletedChainIsSaidOnItsPage() { val id = theirs("apple"); go(Page.Chain(b.id, id)); rule.see("apple"); rule.work { b.e.chats.delete(listOf(b.e.dao.message(id)!!), true) }; rule.see("This thread is no longer on this phone.") }
 
     private fun looks(name: String) {
-        rule.work { b.e.plays.ask(app.phone.id, three, 1) }; val id = theirs("apple"); for ((m, t) in listOf("eagle" to "early", "yellow" to "water")) { rule.work { e.plays.add(b.id, id, m) }; answer(id, t) }
+        rule.work { b.e.plays.ask(app.phone.id, three, 1) }; val id = theirs("apple"); for ((m, t) in listOf("eagle" to "early", "yellow" to "water")) { rule.work { until("my turn") { e.plays.chainOf(b.id, id)?.read()?.turn == true }; e.plays.add(b.id, id, m) }; answer(id, t) }
         rule.holds("all here") { rule.work { e.plays.chainOf(b.id, id)!!.read() }.words.size == 5 }
         fun check(what: String) { rule.mainClock.advanceTimeBy(3_000); rule.shot("play-$name-$what"); val x = rule.stumbles() + rule.crooked(); assertTrue("$what: " + x.joinToString(), x.isEmpty()) }
-        go(Page.Talk(b.id)); rule.see("You have one guess"); check("chat"); go(Page.Guess(b.id)); rule.see("Three different things"); check("ask"); go(Page.NewChain(b.id)); rule.see("The first word"); check("begin"); go(Page.Chain(b.id, id)); rule.see("Tie it on"); check("thread")
+        go(Page.Talk(b.id)); rule.see("You have one guess"); check("chat"); go(Page.Guess(b.id)); rule.see("Three different things"); check("ask"); go(Page.NewChain(b.id)); rule.see("The first word"); check("begin"); go(Page.Chain(b.id, id)); rule.see("Tie it on"); check("thread"); assertTrue("the newest word is in sight", rule.whole("water"))
     }
     @Test fun looksAsUsual() = looks("usual")
     @Config(qualifiers = "w320dp-h568dp-xhdpi", fontScale = 2f) @Test fun looksSmallWithLargeText() = looks("small-large")
