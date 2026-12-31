@@ -2,46 +2,47 @@ package app.relay.ui
 
 import android.media.AudioManager
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -50,6 +51,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.PagingConfig
 import app.relay.R
@@ -57,15 +59,15 @@ import app.relay.core.FileKind
 import app.relay.core.FileRow
 import app.relay.core.FileState
 import app.relay.core.ListenBook
+import app.relay.core.ListenCry
 import app.relay.core.ListenEar
 import app.relay.core.ListenLink
+import app.relay.core.ListenLoop
 import app.relay.core.sounds
 import app.relay.work.Hush
 import app.relay.work.ListenPlay
-import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.cos
-import kotlin.math.sin
+import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
@@ -74,7 +76,7 @@ import kotlinx.coroutines.flow.map
 /** What a piece of music is called: its file name without the ending. */
 internal fun trackName(f: FileRow?): String = when { f == null -> "Music"; f.name.isNotBlank() -> f.name.substringBeforeLast('.').ifBlank { f.name }; f.kind == FileKind.VOICE -> "Voice message"; else -> "Music" }
 
-internal const val NO_STREAMING = "Music from streaming services cannot be played here. Their terms do not allow it, so a room plays only files that one of you has."
+internal const val OWN_FILES = "A room plays sound files that one of you has. Whoever has one gives it to the other in this chat."
 
 /** How it stands with the other one, in one line. */
 internal fun partnerWords(b: ListenBook, l: ListenLink, name: String, now: Long): String = when {
@@ -130,34 +132,44 @@ internal fun ListenStrip(chat: String, name: String) {
 
 // ---- the page
 
-/** Two people, one spool: both hear the same music at the same moment. */
+/** Two people, one cloth: both hear the same music at the same moment, and weave it. */
 @Composable
 fun ListenPage(chat: String) = Dyed(chat) {
     val a = LocalActs.current; val nav = LocalNav.current; val e = a.engine
     val all by remember { a.dao.chatListFlow() }.collectAsStateWithLifecycle(emptyList())
     val item = all.find { it.chat.id == chat }; val name = item?.shown ?: "Your contact"
     val b by remember(chat) { e.listens.flow(chat) }.collectAsStateWithLifecycle(ListenBook())
-    var picks by rememberSaveable { mutableStateOf(false) }
-    val open = b.open(e.now())
-    Hall("Listening room", R.drawable.ic_headphones, dyeOf(chat), { nav.back() }, note = name) {
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).oneColumn().padding(top = HEM_ROOM, bottom = 32.dp).navigationBarsPadding(), Arrangement.spacedBy(14.dp)) {
-            Stage(chat, name, item?.avatar, open && b.inside, open && b.partner != 0)
+    var picks by rememberSaveable { mutableStateOf(false) }; var large by rememberSaveable { mutableStateOf(false) }
+    DisposableEffect(chat) { a.graph.room.page = chat; onDispose { if (a.graph.room.page == chat) a.graph.room.page = null } }
+    val open = b.open(e.now()); val inside = open && b.inside
+    if (inside && large) Large(chat, name, b) { large = false }
+    else Hall("Listening room", R.drawable.ic_headphones, dyeOf(chat), { nav.back() }, note = name) {
+      // Two columns only where each has the room for its words: beside the list of chats, or with large letters, there is one.
+      androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) { val wide = inside && maxWidth / androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f) >= 560.dp; Column(Modifier.fillMaxSize()) {
+        if (wide) Row(Modifier.weight(1f).fillMaxWidth()) {
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = HEM_ROOM, bottom = 32.dp).navigationBarsPadding(), Arrangement.spacedBy(14.dp)) { Woven(chat, name, item?.avatar, b, if (low()) 170.dp else 340.dp) { large = true }; Place(chat); Cries(chat, name, b) }
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = HEM_ROOM, bottom = 32.dp).navigationBarsPadding(), Arrangement.spacedBy(14.dp)) { Around(chat, name, b) { picks = true } }
+        } else Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).oneColumn().padding(top = HEM_ROOM, bottom = 32.dp).navigationBarsPadding(), Arrangement.spacedBy(14.dp)) {
             when {
-                open && b.inside -> Inside(chat, name, b) { picks = true }
-                open -> Invited(chat, name, b)
-                else -> Closed(name, b) { picks = true }
+                inside -> { Woven(chat, name, item?.avatar, b, 300.dp) { large = true }; Place(chat); Cries(chat, name, b); Around(chat, name, b) { picks = true } }
+                open -> { Woven(chat, name, item?.avatar, b, 220.dp, null); Invited(chat, name, b) }
+                else -> { Woven(chat, name, item?.avatar, b, 200.dp, null); Closed(chat, name, b) { picks = true } }
             }
-            Say(NO_STREAMING, Type.bodySmall, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
         }
+      } }
     }
     if (picks) MusicSheet(chat) { picks = false }
 }
 
 @Composable
-private fun ColumnScope.Closed(name: String, b: ListenBook, onPick: () -> Unit) {
-    Say(if (b.old) "$name has an older version of the app, which knows no listening room. The music is in the chat as a file. After an update you can listen together."
-        else "Choose music or a sound file. It goes to $name as an ordinary encrypted file, and they are invited. Nothing plays on their phone before they join.", Type.body, Modifier.padding(horizontal = 20.dp), if (b.old) Ui.c.warn else Ui.c.text2)
-    Button(if (b.old) "Try once more" else "Choose music", Modifier.fillMaxWidth().padding(horizontal = 16.dp), icon = R.drawable.ic_music_note, onClick = onPick)
+private fun ColumnScope.Closed(chat: String, name: String, b: ListenBook, onPick: () -> Unit) {
+    val a = LocalActs.current; var busy by remember { mutableStateOf(false) }
+    if (b.old) Say("$name has an older version of the app, which knows no listening room. The music is in the chat as a file. After an update you can listen together.", Type.body, Modifier.padding(horizontal = 20.dp), Ui.c.warn)
+    else listOf("Choose music or a sound file.", "$name is invited. Nothing plays on their phone before they join.", "Then you both hear the same moment, and both of you can add songs and send signs.").forEach { Knotted(it, Modifier.padding(horizontal = 20.dp)) }
+    val past = b.past
+    if (past != null) Button(if (past.all.size == 1) "Go on with last time: one song" else "Go on with last time: ${past.all.size} songs", Modifier.fillMaxWidth().padding(horizontal = 16.dp), icon = R.drawable.ic_history, busy = busy) { busy = true; a.run { try { engine.listens.again(chat) } finally { busy = false } } }
+    Button(if (b.old) "Try once more" else "Choose music", Modifier.fillMaxWidth().padding(horizontal = 16.dp), if (past != null) Btn.TONAL else Btn.PRIMARY, icon = R.drawable.ic_music_note, onClick = onPick)
+    Say(OWN_FILES, Type.bodySmall, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
 }
 
 @Composable
@@ -168,39 +180,122 @@ private fun ColumnScope.Invited(chat: String, name: String, b: ListenBook) {
     var busy by remember { mutableStateOf(false) }
     Button("Join", Modifier.fillMaxWidth().padding(horizontal = 16.dp), icon = R.drawable.ic_headphones, busy = busy) { busy = true; a.run { try { engine.listens.join(chat) } finally { busy = false } } }
     Button("Not now", Modifier.fillMaxWidth().padding(horizontal = 16.dp), Btn.TEXT) { a.run { engine.listens.refuse(chat) } }
-    Tracks(chat, b, null)
+    Queue(chat, name, b, false)
 }
 
+/** What stands beside or below the picture: how it is with the other one, and the queue. */
 @Composable
-private fun ColumnScope.Inside(chat: String, name: String, b: ListenBook, onPick: () -> Unit) {
+private fun ColumnScope.Around(chat: String, name: String, b: ListenBook, onPick: () -> Unit) {
     val a = LocalActs.current; val room = a.graph.room
-    Place(chat)
     Told(chat, name, b)
     if (b.partner == 0) Button("Invite once more", Modifier.fillMaxWidth().padding(horizontal = 16.dp), Btn.TONAL, small = true) { a.run { engine.listens.invite(chat); say("$name is asked once more.") } }
-    Section("Music")
-    Tracks(chat, b) { room.go(it) }
-    if (b.tracks.size < app.relay.core.Listens.MANY) Button("Add music", Modifier.fillMaxWidth().padding(horizontal = 16.dp), Btn.TONAL, icon = R.drawable.ic_add, onClick = onPick)
+    else if (!b.wise) Say("$name has an older version of the app. It hears one song after the other, and shows no queue and no signs.", Type.bodySmall, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
+    Section("Queue")
+    Queue(chat, name, b, true)
+    if (!b.full) Button("Add music", Modifier.fillMaxWidth().padding(horizontal = 16.dp), Btn.TONAL, icon = R.drawable.ic_add, onClick = onPick)
+    else Say("The queue is full.", Type.bodySmall, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
     Button("Leave the room", Modifier.fillMaxWidth().padding(horizontal = 16.dp), Btn.TEXT, icon = R.drawable.ic_logout) { room.leave() }
 }
 
-/** The place in the track, and the buttons. They count for both. */
+/** The colours of the two; where both have the same one, the other takes that of the letters. */
 @Composable
-private fun Place(chat: String) {
-    val room = LocalActs.current.graph.room; val n = room.now.collectAsStateWithLifecycle().value?.takeIf { it.chat == chat } ?: return
-    val long = n.book.track(n.state.track)?.millis?.takeIf { it > 0 } ?: n.file?.millis ?: 0; val plays = n.state.playing; val c = Ui.c
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
-        Say(trackName(n.file), Type.title, Modifier.fillMaxWidth(), align = TextAlign.Center, lines = 2)
-        YarnLine(n.file?.wave.orEmpty(), long, n.at, plays, 1f, Ui.dye.solid, c.bg, lead = false) { share -> if (long > 0) room.seek((long * share).toLong()) }
-        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { Say(length(n.at), Type.meta, color = c.text2); Say(if (long > 0) length(long) else "", Type.meta, color = c.text2) }
-        Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconBtn(R.drawable.ic_replay, "From the beginning") { room.seek(0) }
-            Box(Modifier.size(68.dp).clip(Shape.full).background(Ui.dye.solid).clickable(role = Role.Button, onClickLabel = if (plays) "Pause for both" else "Play for both") { room.toggle() }.semantics { contentDescription = if (plays) "Pause for both" else "Play for both" }, Alignment.Center) {
-                Glyph(if (plays) R.drawable.ic_pause else R.drawable.ic_play_arrow, size = 34.dp, tint = Ui.dye.onSolid)
-            }
-            IconBtn(R.drawable.ic_skip_next, "Next track", enabled = n.book.tracks.lastOrNull()?.key != n.state.track) { room.next() }
+private fun pairOf(chat: String): Pair<Color, Color> { val me = LocalActs.current.engine.me.collectAsStateWithLifecycle().value; val one = dyeOf(me?.id.orEmpty()).solid; return one to dyeOf(chat).solid.let { if (it == one) Ui.c.text2 else it } }
+
+/** The cloth of the song between the two faces, with the signs that fly over it. */
+@Composable
+private fun Woven(chat: String, name: String, face: String?, b: ListenBook, high: androidx.compose.ui.unit.Dp, onLarge: (() -> Unit)?) {
+    val a = LocalActs.current; val me = a.engine.me.collectAsStateWithLifecycle().value ?: return
+    val n = a.graph.room.now.collectAsStateWithLifecycle().value?.takeIf { it.chat == chat }; val (one, two) = pairOf(chat); val plays = n?.ear.let { it == ListenEar.PLAYS || it == ListenEar.MUTE }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+        Box(Modifier.fillMaxWidth().height(high).clip(Shape.l).background(Ui.dye.tint)) {
+            Picture(n, b, plays, one, two, Modifier.fillMaxWidth().height(high))
+            FlyingSigns(chat, name, one, two, Ui.c.surface, Modifier.matchParentSize())
+            if (onLarge != null) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).clip(Shape.full).background(Ui.c.surface.copy(alpha = 0.86f))) { IconBtn(R.drawable.ic_crop_free, "Large picture", onClick = onLarge) }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp), Arrangement.SpaceBetween) {
+            Row(Modifier.weight(1f), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Avatar(me.id, me.name, me.picture, 36.dp); Say("You", Type.caption, lines = 1) }
+            Row(Modifier.weight(1f), Arrangement.spacedBy(8.dp, Alignment.End), Alignment.CenterVertically) { Say(name, Type.caption, Modifier.weight(1f, false), lines = 1); Avatar(chat, name, face, 36.dp) }
         }
     }
 }
+
+@Composable
+private fun Picture(n: ListenPlay.Now?, b: ListenBook, plays: Boolean, one: Color, two: Color, modifier: Modifier) {
+    val a = LocalActs.current; val f = n?.file; val long = n?.book?.track(n.state.track)?.millis?.takeIf { it > 0 } ?: f?.millis ?: 0; val cover = coverOf(f)
+    LaunchedEffect(f?.id, f?.state) { if (f != null) a.graph.voice.measure(a.engine, f) } // how loud it is where, for the cloth
+    val now by remember(f?.message) { a.engine.dao.filesFlow(f?.message.orEmpty()) }.collectAsStateWithLifecycle(emptyList())
+    Box(modifier.semantics { contentDescription = if (plays) "The music is woven into a cloth, row by row" else "The cloth of the music rests" }) {
+        // Before anything is chosen a piece of cloth lies here already, half woven: what the two will make.
+        if (n == null) SongCloth(null, 100, 58, false, one, two, Ui.c.lineStrong, false, true, Modifier.matchParentSize(), SAMPLE)
+        else SongCloth(now.find { it.id == f?.id } ?: f, long, n.at, plays, one, two, Ui.c.lineStrong, b.inside, b.partner != 0, Modifier.matchParentSize())
+        if (cover != null) Cover(cover, Ui.c.surface)
+    }
+}
+
+/** The whole screen for the cloth: what one looks at while listening. */
+@Composable
+private fun Large(chat: String, name: String, b: ListenBook, onSmall: () -> Unit) {
+    val a = LocalActs.current; val n = a.graph.room.now.collectAsStateWithLifecycle().value?.takeIf { it.chat == chat }; val (one, two) = pairOf(chat); val plays = n?.ear.let { it == ListenEar.PLAYS || it == ListenEar.MUTE }
+    BackHandler(onBack = onSmall); BareScreen(); if (n?.state?.playing == true) KeepScreenOn()
+    Box(Modifier.fillMaxSize().background(Ui.dye.tint)) {
+        Picture(n, b, plays, one, two, Modifier.matchParentSize())
+        FlyingSigns(chat, name, one, two, Ui.c.surface, Modifier.matchParentSize())
+        Box(Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(10.dp).clip(Shape.full).background(Ui.c.surface.copy(alpha = 0.86f))) { IconBtn(R.drawable.ic_close, "Small picture", onClick = onSmall) }
+        Column(Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(12.dp).widthIn(max = 520.dp).clip(Shape.l).background(Ui.c.surface.copy(alpha = 0.93f)).verticalScroll(rememberScrollState()).padding(vertical = 10.dp), Arrangement.spacedBy(4.dp)) { Place(chat, low()); if (!low()) Cries(chat, name, b) }
+    }
+}
+
+/** The bars of Android go while this is on the screen; a swipe from the edge brings them for a moment. */
+@Composable
+private fun BareScreen() {
+    val v = androidx.compose.ui.platform.LocalView.current; val w = LocalHost.current?.window
+    DisposableEffect(w) {
+        val bars = w?.let { androidx.core.view.WindowCompat.getInsetsController(it, v) }
+        bars?.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE; bars?.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+        onDispose { bars?.show(androidx.core.view.WindowInsetsCompat.Type.systemBars()) }
+    }
+}
+
+/** The place in the song, and the buttons. They count for both. [flat]: in one row, for a phone that lies down. */
+@Composable
+private fun Place(chat: String, flat: Boolean = false) {
+    val room = LocalActs.current.graph.room; val n = room.now.collectAsStateWithLifecycle().value?.takeIf { it.chat == chat } ?: return
+    val long = n.book.track(n.state.track)?.millis?.takeIf { it > 0 } ?: n.file?.millis ?: 0; val plays = n.state.playing; val c = Ui.c; val none = n.book.tracks.isEmpty()
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp), Arrangement.spacedBy(if (flat) 2.dp else 6.dp), Alignment.CenterHorizontally) {
+        Say(if (none) "The queue is empty" else trackName(n.file), Type.title, Modifier.fillMaxWidth(), align = TextAlign.Center, lines = if (flat) 1 else 2)
+        YarnLine(n.file?.wave.orEmpty(), long, n.at, plays, 1f, Ui.dye.solid, c.bg, lead = false) { share -> if (long > 0) room.seek((long * share).toLong()) }
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { Say(length(n.at), Type.meta, color = c.text2); Say(if (long > 0) length(long) else "", Type.meta, color = c.text2) }
+        Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconBtn(R.drawable.ic_replay, "To the beginning, or the song before", enabled = !none) { room.back() }
+            Box(Modifier.size(if (flat) 52.dp else 68.dp).clip(Shape.full).background(Ui.dye.solid).clickable(enabled = !none, role = Role.Button, onClickLabel = if (plays) "Pause for both" else "Play for both") { room.toggle() }.semantics { contentDescription = if (plays) "Pause for both" else "Play for both" }, Alignment.Center) {
+                Glyph(if (plays) R.drawable.ic_pause else R.drawable.ic_play_arrow, size = 34.dp, tint = Ui.dye.onSolid)
+            }
+            IconBtn(R.drawable.ic_skip_next, "Next song", enabled = n.book.next(n.state) != null) { room.next() }
+        }
+    }
+}
+
+/** Signs and a few words, which fly over the picture on both phones. */
+@Composable
+private fun Cries(chat: String, name: String, b: ListenBook) {
+    if (b.partner == 0 || !b.wise) return
+    val a = LocalActs.current; val (one, _) = pairOf(chat); var says by rememberSaveable { mutableStateOf(false) }; val hand = haptics()
+    fun send(kind: Int, text: String = "") { a.run { if (engine.listens.cry(chat, kind, text)) hand.play(Tap.PICK) else say("A little slower. That was a lot at once.") } }
+    androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.Center, Arrangement.Center) {
+        for (k in 1..CRIES.size) CryKey(k, one, Ui.c.surface, true) { send(k) }
+        Chip("Say", icon = R.drawable.ic_chat_bubble) { says = true }
+    }
+    if (says) Sheet({ says = false }) {
+        var text by rememberSaveable { mutableStateOf("") }; val go = { val t = text; if (ListenCry.tidy(t).isNotEmpty()) { says = false; send(0, t) } }
+        Say("A few words over the music", Type.title, Modifier.padding(horizontal = 20.dp))
+        Say("They fly over the picture on both phones, and are kept nowhere.", Type.bodySmall, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), Ui.c.text2)
+        androidx.compose.foundation.layout.FlowRow(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) { QUICK.forEach { q -> Chip(q) { says = false; send(0, q) } } }
+        Field(text, { text = it.take(ListenCry.LONG) }, "Your words", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), note = "${text.length} of ${ListenCry.LONG}", keyboard = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Send), actions = androidx.compose.foundation.text.KeyboardActions(onSend = { go() }))
+        Button("Let it fly", Modifier.fillMaxWidth().padding(horizontal = 16.dp), enabled = text.isNotBlank(), onClick = go)
+    }
+}
+private val SAMPLE = Loud(FloatArray(120) { 0.5f + 0.34f * kotlin.math.sin(it * 0.37f) * kotlin.math.sin(it * 0.11f + 1f) })
+private val QUICK = listOf("This part!", "I love this", "Listen now", "Again, please", "This is us")
 
 /** How it stands with the other one and with this phone, and how well the two are together. */
 @Composable
@@ -227,16 +322,33 @@ private fun Told(chat: String, name: String, b: ListenBook) {
     }
 }
 
+/** The songs in their order, with who added each. A song is held and pulled to another place, or moved by its menu. */
 @Composable
-private fun Tracks(chat: String, b: ListenBook, onGo: ((String) -> Unit)?) {
-    val a = LocalActs.current
+private fun Queue(chat: String, name: String, b: ListenBook, mine: Boolean) {
+    val a = LocalActs.current; val room = a.graph.room; val listens = a.engine.listens; val me = a.engine.me.collectAsStateWithLifecycle().value?.id
     val files by produceState(emptyMap<String, FileRow?>(), b.tracks) { value = a.engine.tx { b.tracks.associate { t -> t.key to files(t.guid).getOrNull(t.n) } } }
-    val at = a.graph.room.now.collectAsStateWithLifecycle().value?.takeIf { it.chat == chat }?.state?.track ?: b.state.track
-    Card { b.tracks.forEachIndexed { i, t ->
+    val s = room.now.collectAsStateWithLifecycle().value?.takeIf { it.chat == chat }?.state ?: b.state; val live = b.tracks; val by = remember(b.queue) { b.queue.associate { it.key to it.who } }; val here = live.indexOfFirst { it.key == s.track }
+    if (mine) androidx.compose.foundation.layout.FlowRow(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
+        Chip(when (s.loop) { ListenLoop.ALL -> "Repeats all"; ListenLoop.ONE -> "Repeats this song"; else -> "Repeat" }, s.loop != ListenLoop.NONE, R.drawable.ic_sync) { a.run { listens.loop(chat, (s.loop + 1) % 3) } }
+        if (live.size - here > 2) Chip("Mix what follows", icon = R.drawable.ic_swap_horiz) { a.run { listens.mix(chat) } }
+    }
+    if (live.isEmpty()) { Say("Nothing is in the queue. Add music, and it goes on.", Type.body, Modifier.padding(horizontal = 20.dp), Ui.c.text2); return }
+    var held by remember { mutableStateOf<String?>(null) }; var pull by remember { mutableFloatStateOf(0f) }; val high = remember { intArrayOf(1) }; val hand = haptics()
+    Card { live.forEachIndexed { i, t -> androidx.compose.runtime.key(t.key) {
         if (i > 0) Line()
-        val f = files[t.key]
-        Item(trackName(f), listOfNotNull(if (t.key == at) "This one" else null, t.millis.takeIf { it > 0 }?.let(::length)).joinToString(" · ").ifEmpty { null }, if (t.key == at) R.drawable.ic_headphones else R.drawable.ic_music_note, onClick = if (onGo == null || t.key == at) null else ({ onGo(t.key) }))
-    } }
+        val f = files[t.key]; val on = t.key == s.track; val who = by[t.key].orEmpty().let { if (it == me) "You added it" else if (it == chat) "$name added it" else null }; val title = trackName(f); val at by rememberUpdatedState(i)
+        Item(title, listOfNotNull(if (on) "This one" else null, t.millis.takeIf { it > 0 }?.let(::length), who).joinToString(" \u00b7 ").ifEmpty { null }, if (on) R.drawable.ic_headphones else R.drawable.ic_music_note,
+            Modifier.onSizeChanged { high[0] = it.height.coerceAtLeast(1) }.zIndex(if (held == t.key) 1f else 0f).graphicsLayer { translationY = if (held == t.key) pull else 0f }.then(if (held == t.key) Modifier.background(Ui.c.surface2) else Modifier)
+                .then(if (!mine || live.size < 2) Modifier else Modifier.pointerInput(t.key, live.size) {
+                    detectDragGesturesAfterLongPress(onDragStart = { held = t.key; pull = 0f; hand.play(Tap.LONG) }, onDragCancel = { held = null }, onDragEnd = { val to = (at + (pull / high[0]).roundToInt()).coerceIn(0, live.size - 1); held = null; if (to != at) a.run { listens.move(chat, t.key, to) } }) { ch, by -> ch.consume(); pull += by.y }
+                }),
+            end = if (!mine) null else ({ Menu(listOfNotNull(
+                if (!on && i != here + 1) MenuItem("Play it next", R.drawable.ic_skip_next) { a.run { listens.soon(chat, t.key) } } else null,
+                if (i > 0) MenuItem("Move up", R.drawable.ic_upload) { a.run { listens.move(chat, t.key, i - 1) } } else null,
+                if (i < live.size - 1) MenuItem("Move down", R.drawable.ic_download) { a.run { listens.move(chat, t.key, i + 1) } } else null,
+                MenuItem("Take it out", R.drawable.ic_remove) { a.run { listens.take(chat, t.key) } }), "Change $title") }),
+            onClick = if (!mine || on) null else ({ room.go(t.key) }))
+    } } }
 }
 
 // ---- choosing music
@@ -268,58 +380,4 @@ private fun MusicSheet(chat: String, onClose: () -> Unit) = Sheet(onClose) {
         }
     } } }
     told?.let { p -> Ask("Send this file?", Attach.placedWords(false), "Send", danger = false, onNo = { told = null }) { told = null; send(p) } }
-}
-
-// ---- the spool
-
-/** The faces of the two, each with a thread to one spool, which turns while the music plays. A thread is loose while its person is not in the room. */
-@Composable
-private fun Stage(chat: String, name: String, face: String?, mine: Boolean, theirs: Boolean) {
-    val a = LocalActs.current; val me = a.engine.me.collectAsStateWithLifecycle().value ?: return
-    val n = a.graph.room.now.collectAsStateWithLifecycle().value?.takeIf { it.chat == chat }
-    val long = n?.book?.track(n.state.track)?.millis ?: 0; val plays = n?.ear.let { it == ListenEar.PLAYS || it == ListenEar.MUTE }
-    val share = if (n != null && long > 0) (n.at.toFloat() / long).coerceIn(0f, 1f) else 0f
-    val still = Ui.still; var turn by remember { mutableFloatStateOf(0.4f) }
-    LaunchedEffect(plays, still) { if (plays && !still) { var last = withFrameNanos { it }; while (true) withFrameNanos { t -> turn += ((t - last) / 1e9f).coerceIn(0f, 0.1f) * 1.9f; last = t } } }
-    val one = dyeOf(me.id).solid; val two = dyeOf(chat).solid.let { if (it == one) Ui.c.text else it }; val wood = Ui.c.lineStrong; val rim = Ui.c.surface2
-    Box(Modifier.fillMaxWidth().height(230.dp).padding(horizontal = 20.dp).semantics { contentDescription = if (plays) "Two threads run to one spool, which turns" else "Two threads and one spool, which rests" }) {
-        Canvas(Modifier.matchParentSize()) { spool(turn, share, one, two, wood, rim, mine, theirs, plays && !still) }
-        Column(Modifier.align(Alignment.BottomStart).widthIn(max = 96.dp), horizontalAlignment = Alignment.CenterHorizontally) { Avatar(me.id, me.name, me.picture, 56.dp); Say("You", Type.caption, lines = 1) }
-        Column(Modifier.align(Alignment.BottomEnd).widthIn(max = 96.dp), horizontalAlignment = Alignment.CenterHorizontally) { Avatar(chat, name, face, 56.dp); Say(name, Type.caption, lines = 1) }
-    }
-}
-
-/** [turn]: how far it has turned, in radians; [share]: how much of the track is wound on. */
-internal fun DrawScope.spool(turn: Float, share: Float, one: Color, two: Color, wood: Color, rim: Color, mine: Boolean, theirs: Boolean, runs: Boolean) {
-    val w = size.width; val h = size.height; val mid = w / 2; val half = minOf(w * 0.17f, 64.dp.toPx()); val top = h * 0.12f; val foot = h * 0.80f; val flat = half * 0.24f; val wide = half * 1.32f
-    val thick = 5.dp.toPx(); val rows = ((foot - top - 2 * flat) / (thick * 1.25f)).toInt().coerceAtLeast(4); val wound = (rows * (0.22f + 0.78f * share)).coerceIn(2f, rows.toFloat())
-    fun y(i: Float) = foot - flat - i * (foot - top - 2 * flat) / rows
-    /** A round of the wood, seen from a little above, with its spokes. */
-    fun plate(at: Float, below: Boolean) {
-        val r = Size(2 * wide, 2 * flat)
-        if (below) drawOval(wood, Offset(mid - wide, at - flat + 6.dp.toPx()), r)
-        drawOval(rim, Offset(mid - wide, at - flat), r); drawOval(wood, Offset(mid - wide, at - flat), r, style = Stroke(2.dp.toPx()))
-        for (k in 0 until 6) { val a = turn + k * PI.toFloat() / 3; drawLine(wood, Offset(mid + cos(a) * wide * 0.3f, at + sin(a) * flat * 0.3f), Offset(mid + cos(a) * wide * 0.86f, at + sin(a) * flat * 0.86f), 2.dp.toPx(), StrokeCap.Round) }
-    }
-    plate(foot, true)
-    drawRect(wood, Offset(mid - half * 0.42f, top), Size(half * 0.84f, foot - top - flat * 0.4f))
-    // The two threads lie on it in turns. Small shadows run round with it: by them one sees that it turns.
-    for (i in 0 until wound.toInt()) {
-        val c = if (i % 2 == 0) one else two; val at = y(i + 0.5f); val bend = flat * 0.62f
-        val p = Path().apply { moveTo(mid - half, at - bend * 0.4f); quadraticTo(mid, at + bend, mid + half, at - bend * 0.4f) }
-        drawPath(p, c, style = Stroke(thick, cap = StrokeCap.Round))
-        for (k in 0 until 5) { val a = turn + k * 2 * PI.toFloat() / 5 + i * 0.7f; if (sin(a) > 0.12f) { val x = cos(a); drawLine(Color.Black.copy(alpha = 0.22f), Offset(mid + x * half - 2.dp.toPx(), at + bend * (0.3f - 0.7f * x * x) - thick * 0.3f), Offset(mid + x * half + 2.dp.toPx(), at + bend * (0.3f - 0.7f * x * x) + thick * 0.3f), 1.6.dp.toPx(), StrokeCap.Round) } }
-    }
-    plate(top + flat * 0.2f, false)
-    // From each face to where the winding is just now; loose, and not on it, while that person is not in the room.
-    val on = y(wound)
-    for ((side, c, here) in listOf(Triple(-1f, one, mine), Triple(1f, two, theirs))) {
-        val from = Offset(mid + side * (w / 2 - 28.dp.toPx()), h - 78.dp.toPx()); val sway = if (runs) sin(turn * 5f + side) * 3.dp.toPx() else 0f
-        val p = Path().apply {
-            moveTo(from.x, from.y)
-            if (here) cubicTo(from.x, on - h * 0.12f + sway, mid + side * half * 2.1f, on - sway, mid + side * half, on)
-            else cubicTo(from.x, from.y - h * 0.18f, from.x - side * w * 0.10f, from.y - h * 0.16f, from.x - side * w * 0.12f, from.y - h * 0.02f)
-        }
-        drawPath(p, c, style = Stroke(3.6.dp.toPx(), cap = StrokeCap.Round))
-    }
 }

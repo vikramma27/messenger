@@ -92,6 +92,7 @@ class ListenFollow(private val e: Engine, private val chat: String, private val 
     fun step(b: ListenBook): Long {
         val now = e.listens.clock(); val s = e.listens.view(chat, b, now)
         if (s.track != key) { close(); key = s.track }
+        ahead(b, s, now)
         val v = voice ?: return get(b, now).let { 100L }
         if (v.failed) { ear = ListenEar.BROKEN; if (running) { running = false; v.pause() }; return 500 }
         if (!v.ready) { ear = ListenEar.COMING; return 50 }
@@ -104,7 +105,7 @@ class ListenFollow(private val e: Engine, private val chat: String, private val 
         }
         ear = ListenEar.PLAYS
         if (v.ended) { if (running && long <= 0 && !told) { told = true; val k = key; scope.launch { runCatching { e.listens.ended(chat, k) } } }; if (want >= v.at) return 100 }
-        if (!running || from?.at != s.at) {
+        if (!running || from?.at != s.at || abs(s.since - (from?.since ?: 0)) > AGAIN) { // the last: the same song once more
             // Somebody has moved the place, or it begins; whoever comes in the middle goes there first.
             if (abs(v.at - want) > 40) v.seek(want)
             from = s; told = false; keeper.begun(now); v.speed(1f); if (!running) { running = true; v.start() }
@@ -117,6 +118,19 @@ class ListenFollow(private val e: Engine, private val chat: String, private val 
         }
         return 100
     }
+
+    private val sought = HashMap<String, Long>()
+    /** The next two songs come while this one is heard, so that the music goes on at once. */
+    private fun ahead(b: ListenBook, s: ListenState, now: Long) {
+        if (now - looked < 1_000 && looked > 0) return
+        looked = now; var x = s
+        repeat(2) {
+            val t = b.next(x) ?: return; x = x.copy(track = t.key)
+            if (t.key == s.track) return
+            if (now - (sought[t.key] ?: -LATER) >= LATER) { sought[t.key] = now; scope.launch { val f = e.tx { files(t.guid).getOrNull(t.n) }; if (f != null && f.sounds && f.state != FileState.GONE && (f.path == null || f.state != FileState.READY)) e.scope.launch { runCatching { e.media.fetch(f.id) } } } }
+        }
+    }
+    private var looked = 0L
 
     private fun get(b: ListenBook, now: Long) {
         val t = b.track(key)
@@ -137,4 +151,6 @@ class ListenFollow(private val e: Engine, private val chat: String, private val 
     }
 
     fun close() { getting?.cancel(); getting = null; voice?.release(); voice = null; running = false; from = null; file = null; asked = 0; told = false; ear = ListenEar.QUIET; key = "" }
+
+    private companion object { const val AGAIN = 1_500L; /** A file that did not come is asked for again after this. */ const val LATER = 20_000L }
 }

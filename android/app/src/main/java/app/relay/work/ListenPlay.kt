@@ -155,7 +155,7 @@ class ListenPlay(private val graph: Graph) {
     private suspend fun say(x: Event.Listen) {
         if (x.what !in WORDS) return
         val who = e.tx { contact(x.chat)?.shown } ?: "Your contact"
-        if (graph.visible.value) graph.words.tryEmit(WORDS.getValue(x.what).replace("$", who))
+        if (graph.visible.value && !(x.what == "came" && page == x.chat)) graph.words.tryEmit(WORDS.getValue(x.what).replace("$", who))
     }
 
     private var book = ListenBook()
@@ -169,8 +169,8 @@ class ListenPlay(private val graph: Graph) {
         } }
         try {
             while (true) {
-                if (!book.open(e.now())) { graph.words.tryEmit("The listening room has closed: nobody pressed anything for three hours."); e.listens.expire(chat); return }
-                val rest = f.step(book); val s = e.listens.view(chat, book)
+                if (!book.open(e.now()) || e.listens.rested(chat, book)) { graph.words.tryEmit("The listening room has closed: nothing was heard or pressed for hours."); e.listens.expire(chat); return }
+                e.listens.onward(chat, book); val rest = f.step(book); val s = e.listens.view(chat, book)
                 val h = hush(chat); loud(h); hold(s.playing && h != Hush.NO_HEADPHONES && !beside(chat))
                 val ear = if (f.ear == ListenEar.PLAYS && (h == Hush.NO_HEADPHONES || h == Hush.OTHER)) ListenEar.MUTE else f.ear
                 e.listens.tell(chat, f.off, ear)
@@ -263,7 +263,10 @@ class ListenPlay(private val graph: Graph) {
     }
     fun pause() = act { listens.pause(it) }
     fun toggle() { if (now.value?.state?.playing == true) pause() else play() }
+    /** The chat whose room is open on the screen: who comes in is seen there, without a note over the buttons. */
+    @Volatile var page: String? = null
     fun next() = act { listens.next(it) }
+    fun back() = act { listens.back(it) }
     fun seek(to: Long) = act { listens.seek(it, to) }
     fun go(key: String) = act { listens.go(it, key) }
     fun leave() = act { listens.leave(it) }

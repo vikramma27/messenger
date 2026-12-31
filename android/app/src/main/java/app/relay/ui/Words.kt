@@ -25,6 +25,9 @@ import javax.net.ssl.SSLException
 
 fun explain(x: Throwable): String = when (x) {
     is IllegalStateException if x.message == "room_closed" -> "This listening room is closed already."
+    is IllegalStateException if x.message == "queue_full" -> "The queue is full. Take something out first."
+    is IllegalStateException if x.message == "queue_old" -> "The older app of your contact keeps thirty songs of one room. Close this room and open a new one."
+    is IllegalStateException if x.message == "no_ears" -> "The recogniser could not begin. Perhaps the phone has too little memory free now."
     is IllegalStateException if x.message == "no_sound" -> "This is no music or sound file, or it is no longer here."
     is app.relay.core.Attic.NoCopy -> noCopy(x.why)
     is Refused -> when (x.code) {
