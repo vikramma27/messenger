@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -65,14 +67,14 @@ import kotlin.math.roundToInt
 
 /** The words on their thread. The newest one is tied on: the thread runs to it, then it is there. */
 @Composable
-internal fun ChainThread(words: List<ChainItem>, name: String, modifier: Modifier = Modifier, small: Boolean = false) {
+internal fun ChainThread(words: List<ChainItem>, name: String, modifier: Modifier = Modifier, small: Boolean = false, /** Brings the newest word into sight. */ newest: BringIntoViewRequester? = null) {
     val mine = Ui.dye; val theirs = Ui.c.dyes.let { d -> d[(d.indexOfFirst { it.name == mine.name } + d.size / 2) % d.size] }; val still = Ui.still
     var seen by remember { mutableStateOf(words.last().id) }; val run = remember { Animatable(1f) }
     LaunchedEffect(words.last().id) { if (seen != words.last().id) { seen = words.last().id; if (!still) { run.snapTo(0f); run.animateTo(1f, tween(900, easing = Film.glide)) } } }
     var at by remember { mutableStateOf(emptyList<Rect>()) }
     val path = remember(at) { if (at.isEmpty()) Path() else threadOf(at) }; val old = remember(at) { if (at.size < 2) Path() else threadOf(at.dropLast(1)) }
     val line = mine.solid.copy(alpha = 0.75f)
-    Layout({ words.forEachIndexed { i, w -> Word(w, if (w.mine) mine else theirs, name, small, Modifier.graphicsLayer { if (i == words.lastIndex) alpha = ((run.value - 0.55f) / 0.45f).coerceIn(0f, 1f) }) } }, modifier.fillMaxWidth().drawBehind {
+    Layout({ words.forEachIndexed { i, w -> Word(w, if (w.mine) mine else theirs, name, small, Modifier.graphicsLayer { if (i == words.lastIndex) alpha = ((run.value - 0.55f) / 0.45f).coerceIn(0f, 1f) }.then(if (newest != null && i == words.lastIndex) Modifier.bringIntoViewRequester(newest) else Modifier)) } }, modifier.fillMaxWidth().drawBehind {
         val w = 3.dp.toPx(); if (run.value >= 1f || at.size < 2) chainThread(path, 1f, line, w)
         else { val a = androidx.compose.ui.graphics.PathMeasure().apply { setPath(old, false) }.length; val b = androidx.compose.ui.graphics.PathMeasure().apply { setPath(path, false) }.length; chainThread(path, if (b > 0f) (a + (b - a) * run.value) / b else 1f, line, w) }
     }) { m, k ->
@@ -126,16 +128,16 @@ private fun rememberBook(): WordBook? { val c = LocalContext.current; val b by p
 
 @Composable
 fun ChainPage(chat: String, id: String) {
-    val a = LocalActs.current; val nav = LocalNav.current; val name = nameOf(chat); val book = rememberBook(); val still = Ui.still
+    val a = LocalActs.current; val nav = LocalNav.current; val name = nameOf(chat); val book = rememberBook()
     val b by remember(id) { a.engine.plays.chainFlow(chat, id) }.collectAsStateWithLifecycle(null); val x = b; val t = remember(x) { x?.read() }
-    val at = rememberScrollState(); var ends by remember { mutableStateOf(false) }
+    val at = rememberScrollState(); var ends by remember { mutableStateOf(false) }; val newest = remember { BringIntoViewRequester() }
     LaunchedEffect(id) { a.engine.plays.chainAgain(chat, id) }
-    LaunchedEffect(t?.words?.size) { if (t != null) { kotlinx.coroutines.delay(120); if (still) at.scrollTo(at.maxValue) else at.animateScrollTo(at.maxValue) } }
+    LaunchedEffect(t?.words?.size) { if (t != null) { kotlinx.coroutines.delay(120); newest.bringIntoView() } }
     Dyed(chat) { Hall("Word chain", R.drawable.ic_link, dyeOf(chat), { nav.back() }, note = "With $name") {
         if (x?.start == null || t == null) { Say("This thread is no longer on this phone.", Type.body, Modifier.padding(20.dp).padding(top = HEM_ROOM), Ui.c.text2); return@Hall }
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(at).oneColumn().padding(top = HEM_ROOM, bottom = 16.dp), Arrangement.spacedBy(14.dp)) {
             Say(if (x.start!!.free) "Any word in any language. You two decide what counts." else "English words of four to six letters, from the app's own list.", Type.bodySmall, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
-            ChainThread(t.words, name, Modifier.padding(horizontal = 16.dp))
+            ChainThread(t.words, name, Modifier.padding(horizontal = 16.dp), newest = newest)
             if (!x.start!!.free && book != null) t.words.lastOrNull { !it.mine && it.text !in book.all }?.let { Say("“${it.text}” is not in the list on this phone. $name's app let it through.", Type.caption, Modifier.padding(horizontal = 20.dp), Ui.c.text2) }
             if (t.over) Finished(t) else { StopLine(x, t, name); Card { Toggle("Remind me when it is my turn", "After about a day, by day, at most once a day and three times for one word", !x.quiet, icon = R.drawable.ic_alarm) { on -> a.run { engine.plays.remind(chat, id, on) } } }
                 if (t.stop == null && t.words.size > 1) Button("End the thread", Modifier.padding(horizontal = 16.dp), Btn.TEXT, small = true) { ends = true } }
@@ -219,7 +221,7 @@ fun NewChainPage(chat: String) {
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).oneColumn().padding(top = HEM_ROOM, bottom = 24.dp).imePadding(), Arrangement.spacedBy(12.dp)) {
             Say("One word each, whenever there is time. Every word begins with the last letter of the one before, and no word comes twice.", Type.body, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
             Card { Choice("English", "Words of four to six letters, from the app's own list", !free) { free = false; wrong = null }; Line(); Choice("Free words", "Any language, also Tamil. You two decide what counts", free) { free = true; wrong = null } }
-            if (free) Say("In Tamil the last letter counts with its sign left out: after மாலை comes a word with ல, லா or லி. No Tamil word begins with ன், ண், ள், ழ், ற், ட் or ங், so ந, ல, ர, த or க may stand for them.", Type.caption, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
+            if (free) Say("In Tamil the last letter counts with its sign left out: after மாலை comes a word with ல, லா or லி. Hardly any Tamil word begins with ன், ண், ள், ழ், ற், ட், ங் or ஜ், so ந, ல, ர, த, க or ச may stand for them.", Type.caption, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
             Field(text, { text = it.take(Letters.LONGEST); wrong = null }, "The first word", Modifier.padding(horizontal = 16.dp), hint = if (free) "மரம்" else "apple", note = wrong, bad = wrong != null, keyboard = KeyboardOptions(KeyboardCapitalization.None, imeAction = ImeAction.Send), actions = KeyboardActions(onSend = { begin() }))
             Button("Begin", Modifier.fillMaxWidth().padding(horizontal = 16.dp), enabled = text.isNotBlank(), busy = busy) { begin() }
             Say("The thread stays in the chat, also where messages disappear, until one of you deletes it.", Type.caption, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
