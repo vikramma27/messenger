@@ -108,6 +108,10 @@ class ListensTest {
         val (a, b) = pair(); val g = a.song(b); a.e.listens.start(b.id, g); until("invited") { b.room(a).open(b.e.now()) }; b.e.listens.join(a.id); b.e.listens.play(a.id)
         until("both inside") { a.room(b).partner != 0 && b.room(a).partner != 0 }; a.e.chats.send(b.id, "Mark"); until("read") { b.text(a.id).any { it.body == "Mark" } }; same(a, b); assertTrue("it plays on both", a.room(b).state.playing)
     }
+    @Test fun addingMusicKeepsThePlaceOfARestingRoom() = runBlocking {
+        val (a, b) = pair(); val g = a.song(b); val h = a.song(b); both(a, b, g); a.e.listens.seek(b.id, 50_000); a.e.listens.start(b.id, h, turn = false); until("two, there as well") { b.room(a).tracks.size == 2 }; same(a, b)
+        assertEquals("$g#0", b.room(a).state.track); assertEquals(50_000L, b.room(a).state.place)
+    }
     @Test fun anInvitationTakenBackIsGone() = runBlocking {
         val (a, b) = pair(); val g = a.song(b); a.e.listens.start(b.id, g); until("invited") { b.room(a).open(b.e.now()) }; a.e.listens.leave(b.id); until("gone") { b.room(a).over }
     }

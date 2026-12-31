@@ -249,7 +249,7 @@ private fun MusicSheet(chat: String, onClose: () -> Unit) = Sheet(onClose) {
     var told by remember { mutableStateOf<Attach.Picked?>(null) } // the file tells where it was made: said before it goes
     fun send(p: Attach.Picked) { busy = true; a.run({ onClose() }) { try {
         val f = Attach.file(c, engine, p); check(f.sounds) { "no_sound" }
-        val g = chats.send(chat, "", listOf(f)); engine.listens.start(chat, g)
+        val g = chats.send(chat, "", listOf(f)); engine.listens.start(chat, g, turn = false)
     } catch (x: Attach.Unsendable) { say(x.words) } finally { busy = false } } }
     fun take(u: Uri) { a.run {
         val p = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Attach.look(c, u) }
@@ -264,7 +264,7 @@ private fun MusicSheet(chat: String, onClose: () -> Unit) = Sheet(onClose) {
     if (here.itemCount > 0) Section("From this chat")
     LazyColumn(Modifier.heightIn(max = 420.dp)) { items(here.itemCount) { i -> here[i]?.let { x ->
         Item(trackName(x.file), listOfNotNull(x.file.millis.takeIf { it > 0 }?.let(::length), day(x.at), if (x.file.state != FileState.READY) "Not on this phone yet" else null).joinToString(" · "), if (x.file.kind == FileKind.VOICE) R.drawable.ic_mic else R.drawable.ic_music_note) {
-            if (!busy) { busy = true; a.run({ onClose() }) { try { val m = engine.tx { file(x.file.id)?.let { f -> f.message to files(f.message).indexOfFirst { it.id == f.id } } } ?: error("gone"); engine.listens.start(chat, m.first, m.second) } finally { busy = false } } }
+            if (!busy) { busy = true; a.run({ onClose() }) { try { val m = engine.tx { file(x.file.id)?.let { f -> f.message to files(f.message).indexOfFirst { it.id == f.id } } } ?: error("gone"); engine.listens.start(chat, m.first, m.second, turn = false) } finally { busy = false } } }
         }
     } } }
     told?.let { p -> Ask("Send this file?", Attach.placedWords(false), "Send", danger = false, onNo = { told = null }) { told = null; send(p) } }
