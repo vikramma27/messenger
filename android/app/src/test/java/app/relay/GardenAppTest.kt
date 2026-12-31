@@ -77,7 +77,9 @@ class GardenAppTest {
     }
     @Test fun aFingerPicksWhoeverIsThere() {
         put("a"); open(); rule.tap("Let the time stand"); rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED); rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED); rule.see("The garden on day"); val g = rule.work { shelf.open("a")!!.garden }; val art = GardenArt(app.resources.displayMetrics.density); val size = glass().fetchSemanticsNode().size; art.fit(size.width.toFloat(), size.height.toFloat(), 0); val i = (0 until Garden.BEINGS).first { g.kind[it] != 0 }
-        glass().performTouchInput { click(androidx.compose.ui.geometry.Offset(art.atX(g.x[i], g.y[i]), art.atY(g.y[i]) - 8)) }; rule.see("Let it go")
+        glass().performTouchInput { click(androidx.compose.ui.geometry.Offset(art.atX(g.x[i], g.y[i]), art.atY(g.y[i]) - 8)) }; rule.waitForIdle(); art.follow(g, 0f)
+        assertTrue("at ${art.atX(g.x[i], g.y[i])} ${art.atY(g.y[i])} of $size stands ${art.hit(g, art.atX(g.x[i], g.y[i]), art.atY(g.y[i]) - 8, 60f)}: ${rule.words()}", "Let it go" in rule.words())
+        rule.tap("Rain"); glass().performTouchInput { click() }; back(); rule.holds("the finger let it rain") { rule.work { shelf.open("a")!!.garden.touched > 0 } }
     }
     @Test fun aGardenIsSentAndGrown() {
         val b = rule.work { relay.join("Host", "host") }; try {
@@ -103,7 +105,7 @@ class GardenAppTest {
     @Test fun withoutSeeingThePicture() {
         put("a", days = 12); open(); rule.tap("Let the time stand"); fun does() { glass().performSemanticsAction(SemanticsActions.OnClick); rule.waitForIdle() }
         val before = rule.work { shelf.open("a")!!.garden }; for (t in listOf("Rain", "Warmth", "Wind", "Seeds", "Grazers", "Hunters")) { rule.tap(t); does() }; rule.shot("garden-17-hand"); rule.see("${before.grazers + 2} grazers"); rule.tap("Look"); does(); rule.see("Who lives here"); shut(); back()
-        rule.holds("written down") { rule.work { shelf.open("a")!!.garden.diary.map { it.words } }.let { d -> listOf("You let it rain.", "You warmed the ground.", "You made wind.", "You let in 2 grazers.", "You let in 2 hunters.").all { it in d } } }
+        rule.holds("kept") { rule.work { shelf.open("a")!!.garden.touched > 0 } }; val d = rule.work { shelf.open("a")!!.garden.diary.map { it.words } }; for (w in listOf("You let it rain.", "You warmed the ground.", "You made wind.", "You let in 2 grazers.", "You let in 2 hunters.")) assertTrue("$w is missing in $d", w in d)
     }
 
     /** Every hour, season, weather and beginning, with as many animals as there may be; also for the eye. */
@@ -128,7 +130,7 @@ class GardenAppTest {
     private fun looks(name: String) {
         put("a", days = 34); fun check(what: String) { rule.shot("garden-$name-$what"); val x = rule.stumbles() + rule.crooked(); assertTrue("$what: " + x.joinToString(), x.isEmpty()) }
         go(Page.Garden()); rule.see("Our meadow, as you left it"); check("shelf"); rule.tap("Our meadow"); rule.see("The garden on day"); rule.tap("Let the time stand"); check("room"); assertTrue("the glass has room", glass().fetchSemanticsNode().size.height > 150 * app.resources.displayMetrics.density)
-        for (m in listOf("Who lives here", "Bands of the past", "Things to try")) { menu(m); rule.waitForIdle(); check(m.substringBefore(' ')); shut() }; menu("Who lives here"); rule.tap("Grazer "); rule.see("WHAT IT WAS BORN WITH"); check("life"); shut(); check("chosen"); go(Page.Garden(GardenGift.of(Garden(2, 5)).text())); rule.see("How this garden begins"); check("sent")
+        for (m in listOf("Who lives here", "Bands of the past", "Things to try")) { menu(m); rule.waitForIdle(); check(m.substringBefore(' ')); shut() }; menu("Who lives here"); rule.tap("Grazer "); rule.see("WHAT IT WAS BORN WITH"); check("life"); shut(); rule.see("Let it go"); check("chosen"); go(Page.Garden(GardenGift.of(Garden(2, 5)).text())); rule.see("How this garden begins"); check("sent")
     }
     @Test fun looksAsUsual() = looks("usual")
     @Config(qualifiers = "w320dp-h568dp-xhdpi", fontScale = 2f) @Test fun looksSmallWithLargeText() = looks("small-large")

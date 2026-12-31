@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -173,7 +174,9 @@ private fun Bands(l: GardenLive, onClose: () -> Unit) = Sheet(onClose) {
 @Composable
 private fun Band(g: Garden, name: String, col: Int, color: Color, most: Int, gift: GardenGift?) {
     val rows = g.rows; val top = (0 until rows).maxOf { g.was(it, col) }; val now = g.was(rows - 1, col); val first = g.was(0, col); val other = Ui.c.text; val winter = Ui.c.surface3
-    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 14.dp)) { Say(name, Type.label, Modifier.weight(1f)); Say("$first → $now, most $top", Type.label, color = Ui.c.text2) }
+    val words = "$first → $now, most $top"
+    if (LocalDensity.current.fontScale > 1.4f) Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 14.dp)) { Say(name, Type.label); Say(words, Type.label, color = Ui.c.text2) }
+    else Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 14.dp)) { Say(name, Type.label, Modifier.weight(1f)); Say(words, Type.label, color = Ui.c.text2) }
     Canvas(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp).height(64.dp).clip(Shape.xs).semantics { contentDescription = "$name: $first at the beginning, $now now, at most $top" }) {
         val days = ((rows - 1) * g.stride).coerceAtLeast(1); val high = maxOf(top, 1).toFloat().coerceAtMost(most.toFloat()); winters(days, winter); weave(rows, color) { g.was(it, col) / high }
         if (gift != null && gift.past.size >= 6) { val n = gift.past.size / 3

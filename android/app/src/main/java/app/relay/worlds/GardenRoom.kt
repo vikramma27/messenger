@@ -180,8 +180,8 @@ internal fun GardenRoom(id: String, onShelf: () -> Unit) {
     else if (l == null) Column { TopBar("Small garden", onShelf); Box(Modifier.fillMaxSize(), Alignment.Center) { Spinner(40.dp) } }
     else {
         LaunchedEffect(l) { while (true) { delay(45_000); keep(a, shelf, l) } }
-        Inside(l, hands, going, paces, part, { part = it }, { chosen = it }, onShelf)
-        GardenParts(l, part, away, { part = it }, { l.view.chosen = it; l.own = false; chosen = it; l.redraw() }) { keep(a, shelf, l) }
+        Inside(l, hands, going, paces, chosen, part, { part = it }, { chosen = it }, onShelf)
+        GardenParts(l, part, away, { part = it }, { l.view.chosen = it; l.own = false; chosen = it; l.told(); l.redraw() }) { keep(a, shelf, l) }
         if (part == GardenPart.SEND) { val gift = remember { GardenGift.of(l.g) }; SendWorld(WorldCard(WorldCard.GARDEN, l.jar.name.take(WorldCard.TITLE), gift.text()), "A small garden: ${l.jar.name}. Plants, grazers and hunters live in it by themselves. To grow the same one, the newest version of the app is needed.") { part = GardenPart.NONE } }
         if (part == GardenPart.DROP) Ask("Give “${l.jar.name}” away?", "The garden and everything that was written down in it are gone then. This cannot be undone.", "Give it away", onNo = { part = GardenPart.NONE }) { a.run { shelf.drop(id) }; onShelf() }
     }
@@ -191,7 +191,7 @@ internal fun GardenRoom(id: String, onShelf: () -> Unit) {
 private fun keep(a: Acts, shelf: GardenShelf, l: GardenLive) { val packed = GardenShelf.pack(l.jar, a.engine.now()); a.run { shelf.keep(l.jar.id, packed) } }
 
 @Composable
-private fun Inside(l: GardenLive, hands: MutableState<GardenHand>, going: MutableState<Boolean>, paces: MutableIntState, part: GardenPart, onPart: (GardenPart) -> Unit, onChosen: (Int) -> Unit, onShelf: () -> Unit) {
+private fun Inside(l: GardenLive, hands: MutableState<GardenHand>, going: MutableState<Boolean>, paces: MutableIntState, chosen: Int, part: GardenPart, onPart: (GardenPart) -> Unit, onChosen: (Int) -> Unit, onShelf: () -> Unit) {
     val a = LocalActs.current; val still = Ui.still; val life = LocalLifecycleOwner.current.lifecycle; val g = l.g
     var hand by hands; var runs by going; var pace by paces; var ahead by remember { mutableIntStateOf(0) }
     LaunchedEffect(l, runs, pace, still, part, ahead) {
@@ -218,7 +218,7 @@ private fun Inside(l: GardenLive, hands: MutableState<GardenHand>, going: Mutabl
     val panel: @Composable (Modifier) -> Unit = { m -> Panel(l, m, hand, { hand = it }, runs, { runs = !runs }, PACES[pace], { pace = (pace + 1) % PACES.size }) { onPart(GardenPart.BANDS) } }
     val glass: @Composable (Modifier) -> Unit = { m -> Box(m) {
         Glass(l, hand, Modifier.matchParentSize(), { id -> l.view.chosen = id; l.own = false; onChosen(id); l.told(); l.redraw() }) { onPart(GardenPart.WHO) }
-        Chosen(l, Modifier.align(Alignment.BottomCenter).padding(12.dp), { l.view.chosen = 0; l.own = false; if (still || !runs) l.view.zoom = 1f; onChosen(0); l.told(); l.redraw() }) { onPart(GardenPart.LIFE) }
+        Chosen(l, chosen, Modifier.align(Alignment.BottomCenter).padding(12.dp), { l.view.chosen = 0; l.own = false; if (still || !runs) l.view.zoom = 1f; onChosen(0); l.told(); l.redraw() }) { onPart(GardenPart.LIFE) }
     } }
     BoxWithConstraints(Modifier.fillMaxSize().background(Ui.c.bg)) {
         val side = if (maxWidth > 700.dp) 320.dp else 260.dp
@@ -269,10 +269,10 @@ private fun Glass(l: GardenLive, hand: GardenHand, modifier: Modifier, onPick: (
 
 /** Whoever was touched, in one line; a touch shows the whole life. */
 @Composable
-private fun Chosen(l: GardenLive, modifier: Modifier, onClose: () -> Unit, onLife: () -> Unit) {
-    l.seen; val i = l.g.find(l.view.chosen); if (i < 0) return
+private fun Chosen(l: GardenLive, who: Int, modifier: Modifier, onClose: () -> Unit, onLife: () -> Unit) {
+    l.seen; val i = l.g.find(who); if (i < 0) return
     Row(modifier.clip(Shape.m).background(Ui.c.surface).clickable(onClickLabel = "See its life", role = Role.Button, onClick = onLife).padding(start = 14.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f, false).padding(vertical = 6.dp)) { Say(called(l.g, l.view.chosen), Type.titleSmall, lines = 1); Say(doingWords(l.g, i), Type.bodySmall, color = Ui.c.text2, lines = 2) }
+        Column(Modifier.weight(1f, false).padding(vertical = 6.dp)) { Say(called(l.g, who), Type.titleSmall, lines = 1); Say(doingWords(l.g, i), Type.bodySmall, color = Ui.c.text2, lines = 2) }
         IconBtn(R.drawable.ic_close, "Let it go", tint = Ui.c.text2, onClick = onClose)
     }
 }
