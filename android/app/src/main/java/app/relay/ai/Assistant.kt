@@ -463,7 +463,7 @@ class Assistant(
                 if (all.size >= SPOTS) all.minByOrNull { it.seen }?.let { dropSpot(it.id) }
                 put(Spot(lat = l.latitude, lon = l.longitude, since = came, seen = now, wide = wide)).toInt()
             }
-            Rounds.Where(id, now - came < 25 * 60_000L, came)
+            Rounds.Where(id, now - came < 25 * 60_000L, came, away)
         }
     }
 

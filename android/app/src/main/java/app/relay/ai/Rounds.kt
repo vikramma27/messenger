@@ -15,7 +15,10 @@ import kotlin.math.pow
  */
 class Rounds(private val habits: Habits) {
     /** Where something was written: a place without a name, and whether this person had just come there. */
-    class Where(val place: Int, val fresh: Boolean, /** When they came there; 0: not known. */ val since: Long = 0)
+    class Where(val place: Int, val fresh: Boolean, /** When they were first seen there, which is when a chat was opened; 0: not known. */ val since: Long = 0, /** When they were last seen elsewhere: they came at some time between the two. */ val after: Long = 0) {
+        /** Just come, and not perhaps hours ago without opening a chat. */
+        val sure get() = fresh && (since == 0L || after == 0L || since - after <= 60 * 60_000L)
+    }
     /** Something was written somewhere, in whatever chat: this person was at [place] then. */
     class Seen(val at: Long, val place: Int)
     /** The two spoke with each other. What was said is not known. */
@@ -165,7 +168,7 @@ class Rounds(private val habits: Habits) {
             if (here != null && at.size >= DAYS) {
                 val same = at.count { it.place == here.place }.toDouble() / at.size; val came = at.count { it.fresh }.toDouble() / at.size
                 if (came >= 0.6) { // written on arriving
-                    if (same < 0.1) { if (at.size >= 5 || !here.fresh) rate *= 0.6 } else if (here.fresh && abs(off) <= 240) { fits = maxOf(fits, 0.9); rate = 0.7 * rate + 0.3 } else if (!here.fresh) rate *= 0.85
+                    if (same < 0.1) { if (at.size >= 5 || !here.fresh) rate *= 0.6 } else if (here.sure && abs(off) <= 240) { fits = maxOf(fits, 0.9); rate = 0.7 * rate + 0.3 } else rate *= 0.85
                 } else if (same >= 0.5 && abs(off) <= maxOf(75.0, 1.8 * width)) fits = maxOf(fits, 0.6)
                 else if (same < 0.1) {
                     // Has this person been here at this time, and not written it?
@@ -176,7 +179,7 @@ class Rounds(private val habits: Habits) {
             // Its occasion is over: later than it was ever due, and neither just arrived nor late with all of it today.
             val arrives = here != null && at.size >= DAYS && at.count { it.fresh } * 5 >= at.size * 3 && at.any { it.place == here.place }
             val came = if (arrives && here!!.since > 0) wall(here.since) else null
-            val new = here?.fresh == true && arrives
+            val new = here?.sure == true && arrives
             val latest = lately.map { it.first }.sortedDescending().let { it[if (it.size >= 5) 1 else 0] }
             if (!new && off > latest + maxOf(30.0, 0.6 * width) && (ends == null || now > ends)) continue
             if (came != null && !new && now - came > 60) continue
@@ -184,11 +187,13 @@ class Rounds(private val habits: Habits) {
             val usual = now - off + mid.toLong()
             if (here != null && at.size >= DAYS) at.groupingBy { it.place }.eachCount().maxBy { it.value }.let { (p, n) -> if (p != here.place && n * 5 >= at.size * 3 && x.been[p]?.let { wall(it) in (usual - 60)..now } == true) rate = 0.0 }
             // Told in other words, or past: the messages since then are understood, not counted.
-            val begun = came ?: lead ?: (usual - maxOf(45, width.toInt()))
-            val moment = came ?: next ?: usual
+            // They may have come long before a chat was opened: then the usual time says more, as long as they were not seen elsewhere after it.
+            val there = came?.let { maxOf(if (here!!.after in 1..here.since) wall(here.after) else Long.MIN_VALUE, minOf(it, usual)) }
+            val begun = there ?: lead ?: (usual - maxOf(45, width.toInt()))
+            val moment = there ?: next ?: usual
             if (rate > 0 && past(x, s.theme, words(s.all, x), begun, moment)) continue
             // They spoke with each other at that very moment. Whether it is written all the same is learned.
-            talks.filter { (from, until, _) -> until >= moment - 5 && from <= moment + 30 }.maxOfOrNull { it.third }?.let { long ->
+            talks.filter { (from, until, _) -> until >= moment - 5 && from <= maxOf(moment, came ?: moment) + 30 }.maxOfOrNull { it.third }?.let { long ->
                 val still = (called.values.count { it } + 0.8) / (called.size + 2); rate *= if (long < 60_000L) maxOf(still, 0.8) else still }
             // Shown, and left lying until its time had passed.
             val shown = x.offered[key].orEmpty().map(::wall).filter { s.day(it) == day && it <= now && it >= begun - 60 }.minOrNull()

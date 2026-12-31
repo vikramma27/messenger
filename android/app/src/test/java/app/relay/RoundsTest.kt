@@ -129,6 +129,10 @@ class RoundsTest {
         assertEquals("just there, and not yet told", listOf("Reached the hotel"), evening(at(10, 19, 1), here = Where(5, true, at(10, 19))))
         for ((h, m) in listOf(19 to 13, 20 to 0, 21 to 30, 23 to 0, 23 to 59)) assertEquals("told in the call, $h:$m", emptyList<String>(), evening(at(10, h, m), talks = talk))
         for (h in 21..23) assertEquals("without any call, $h o'clock", emptyList<String>(), evening(at(10, h)))
+        // The place is only looked at when a chat is opened: forty minutes after coming, and long after the call.
+        val seen = Where(5, true, at(10, 19, 40), at(10, 16)); assertEquals("opened late", emptyList<String>(), evening(at(10, 19, 40), here = seen, talks = talk)); assertEquals("and again", emptyList<String>(), evening(at(10, 19, 50), here = seen, talks = talk))
+        assertEquals("opened very late", emptyList<String>(), evening(at(10, 22, 30), here = Where(5, true, at(10, 22, 30), at(10, 16))))
+        assertEquals("truly late today", listOf("Reached the hotel"), evening(at(10, 20, 31), here = Where(5, true, at(10, 20, 30), at(10, 20, 5)), talks = talk))
         assertEquals("home again", emptyList<String>(), evening(at(10, 19, 25), here = Where(1, true, at(10, 19, 24)), been = mapOf(5 to at(10, 19, 10))))
         assertEquals("the next evening it is there again", listOf("Reached the hotel"), evening(at(11, 19, 2), here = Where(5, true, at(11, 19)), talks = talk))
     }
