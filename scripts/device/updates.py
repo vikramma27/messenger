@@ -48,9 +48,11 @@ def byitself():
         e2e.down(n); on = checked(n)
         if not on[0]: sh(f"input tap {on[2][0]} {on[2][1]}"); time.sleep(1)
     shot('updates-20-switches'); sh('input keyevent 3'); t = time.time()
-    if sdk() >= 31:
+    ready = lambda: 'A new version is ready' in notes(A)
+    if sdk() >= 31: until('it renews itself, or Android wants to be asked', lambda: version() != was or ready(), 420); print('renewed' if version() != was else 'Android asks first, as it does when the app did not come from the app itself', 'after', round(time.time() - t), 's', flush=True)
+    if sdk() >= 31 and version() != was:
         until('it renews itself', lambda: version() != was, 420); print('was', was, 'is', version(), 'after', round(time.time() - t), 's, nobody touched anything'); time.sleep(12)
         until('the new version runs: else messages would wait', lambda: pid(A), 90); assert 'is ready' not in notes(A), notes(A)[:600]; kept()
     else:
-        until('it says so', lambda: 'A new version is ready' in notes(A), 420); assert version() == was; sh('cmd statusbar expand-notifications'); time.sleep(1.5); shot('updates-21-note'); tap('A new version is ready'); time.sleep(3); shot('updates-22-asks')
-        n = next((n for n in nodes() if (n[1] or '').lower() in ('update', 'install')), None); assert n, words(); b = n[3]; sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); until('it is there', lambda: version() != was, 90); time.sleep(8); kept()
+        until('it says so', ready, 420); assert version() == was; sh('cmd statusbar expand-notifications'); time.sleep(1.5); shot('updates-21-note'); tap('A new version is ready'); time.sleep(3); shot('updates-22-asks')
+        n = next((n for n in nodes() if (n[1] or '').lower() in ('update', 'install')), None); assert n, words(); b = n[3]; sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); until('it is there', lambda: version() != was, 90); print('was', was, 'is', version(), 'after one touch'); time.sleep(8); kept()
