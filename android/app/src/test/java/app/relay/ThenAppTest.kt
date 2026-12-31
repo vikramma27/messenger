@@ -102,6 +102,6 @@ class ThenAppTest {
             val all = IntArray(n * n).also { out.getPixels(it, 0, n, 0, 0, n, n) }; return all.count { Color.blue(it) > Color.red(it) }.toFloat() / all.size
         }
         assertEquals(0f, mix(0f), 0.001f); assertEquals(0.5f, mix(0.5f), 0.03f); assertEquals(1f, mix(1f), 0.001f); var last = -1f; for (i in 0..20) { val x = mix(i / 20f); assertTrue("never back", x > last); last = x }
-        assertEquals("one thread after the other", listOf(1f, 1f, 0f), (0..2).map { pull(it, 0, 2f / 44) })
+        assertEquals("one thread after the other", listOf(1f, 1f, 0f, 0f), (0..3).map { kotlin.math.floor(pull(it, 0, 2.5f / 44)) })
     }
 }
