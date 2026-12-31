@@ -34,7 +34,7 @@ def atlas():
 def shapes():
     """A voice message becomes shapes, and the shapes become a real video, made by the encoder of the phone."""
     sh(f'pm grant {A} android.permission.RECORD_AUDIO'); home(A); tap('Contact', exact=True); b = see('Record a voice message')[3]; x, y = (b[0] + b[2]) // 2, (b[1] + b[3]) // 2; sh(f'input swipe {x} {y} {x} {y} 7000'); time.sleep(4); shot('worlds-4-voice')
-    b = see('Voice message')[3]; x, y = (b[0] + b[2]) // 2, (b[1] + b[3]) // 2; sh(f'input swipe {x} {y} {x} {y} 900'); time.sleep(1.5); e2e.down('See it as shapes'); shot('worlds-4-menu'); tap('See it as shapes'); time.sleep(3)
+    b = see('You: Voice message')[3]; x, y = (b[0] + b[2]) // 2, (b[1] + b[3]) // 2; sh(f'input swipe {x} {y} {x} {y} 900'); time.sleep(1.5); e2e.down('See it as shapes'); shot('worlds-4-menu'); tap('See it as shapes'); time.sleep(3)
     for k in ('Rings', 'Hills', 'Sparks', 'Cloth', 'Bells', 'Knot'):
         if tapif(k, exact=True): time.sleep(1.5); shot('worlds-4-' + k.lower())
     tapif('Play', exact=True); drawn(A, 'the shapes'); tapif('Show the buttons'); tap('Make a video'); time.sleep(4); shot('worlds-4-takes'); tapif('Finish the video'); see('Your video is ready', 180); shot('worlds-4-ready'); tap('Save it on this phone'); time.sleep(4); print(words()[-10:])
