@@ -7,6 +7,7 @@ import app.relay.calls.Stage
 import app.relay.core.Engine
 import app.relay.core.Online
 import app.relay.core.Settings
+import app.relay.core.showsAny
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
@@ -62,7 +63,7 @@ class OtherCalls(private val graph: Graph) {
     }
 
     companion object {
-        fun wanted(s: Settings) = s.presence && s.inCall
+        fun wanted(s: Settings) = s.showsAny && s.inCall
         private const val STEADY = 1_500L
         private const val OFTEN = 8_000L
         private const val SELDOM = 120_000L

@@ -1,5 +1,7 @@
 package app.relay.ui
 
+import app.relay.core.shows
+import app.relay.core.showsAny
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -64,7 +66,7 @@ internal fun elsewhere(who: String): Boolean {
     val call by a.graph.calls.now.collectAsStateWithLifecycle()
     var tick by remember { mutableIntStateOf(0) }
     LaunchedEffect(until) { while (e.now() < until) delay((until - e.now()).coerceAtLeast(0) + 30); tick++ } // it runs out by itself when nobody says it again
-    return remember(until, tick) { until > e.now() } && s.presence && call?.seats?.any { it.who == who } != true
+    return remember(until, tick) { until > e.now() } && s.shows(who, true) && call?.seats?.any { it.who == who } != true
 }
 
 private const val STEP = 2.6f // dp between two points of a cord
@@ -150,7 +152,7 @@ private const val WAITS = "What you write waits for them"
 @Composable
 internal fun OffersCalls(nav: Nav, quiet: Boolean) {
     val a = LocalActs.current; val e = a.engine; val s by e.settings.collectAsStateWithLifecycle(); val busy by a.graph.calls.busy.collectAsStateWithLifecycle()
-    var asks by rememberSaveable { mutableStateOf(false) }; val free = nav.stack.size == 1 && quiet && !busy && s.introDone && s.presence && !s.inCall
+    var asks by rememberSaveable { mutableStateOf(false) }; val free = nav.stack.size == 1 && quiet && !busy && s.introDone && s.showsAny && !s.inCall
     LaunchedEffect(free) { if (free && !asks) { delay(2_500); if (e.offers.mayAsk(Offers.CALLS)) { asks = true; e.offers.asked(Offers.CALLS) } } }
     if (asks && free) AskCalls({ asks = false }) { asks = false; a.run { say(CALLS_ON) } }
 }

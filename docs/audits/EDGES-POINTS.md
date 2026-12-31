@@ -23,3 +23,18 @@
 | The person wants nothing at Google any more, and files lie only there | they are brought back first, or everything stays as it is | `BlompPageTest.whenBlompIsFullPhotosGoOnAtGoogle`, `OverflowTest.whatLiesAtTheSecondMayLeaveThePhoneAndComesBack` |
 | The chats with the keys do not lie at the second place yet | no photo goes there before them | `OverflowTest.nothingGoesToAPlaceWithoutTheChats` |
 | A narrow phone with large letters; a tablet at night | the page says how much lies where | `BlompPageTest.twoPlacesOnTheNarrowestPhone`, `BlompPageTest.twoPlacesOnATabletAtNight` |
+
+## Who sees when I am online and was last here
+
+| Case | What holds | Proof |
+|---|---|---|
+| One contact is left out | nothing goes to their phone, and the service answers them nothing either; the others see it as before | `SeenTest.oneOfThemIsLeftOut` |
+| Nobody may see it, except one | that one sees it, and the time; the others get neither | `SeenTest.nobodyButOne` |
+| The choice changes while both look | they see the person go at once, and come back at once | `SeenTest.anotherChoiceCountsAtOnce` |
+| Somebody left out asks this phone | no answer | `SeenTest.anotherChoiceCountsAtOnce` |
+| A group with people who are not connected | nothing is sent to them; the contacts in the group see it | `SeenTest.aStrangerInTheGroup` |
+| A call while one is left out | "On another call" does not reach them either | `SeenTest.theLeftOutHearOfNoCall` |
+| Settings from before this version | on is the contacts, off is nobody, without exceptions | `SeenTest.theRuleOfSight` |
+| From whom one hides it | one does not see theirs, in the chat and on their page | `SightTest.onTheirPage` |
+| Chosen, turned round and taken back by touch | the exceptions stand in the settings and on the page of the person alike | `SightTest.forAllAndForOne`, `SightTest.onTheirPage` |
+| A narrow phone with large letters; a tablet at night | names, "Never" and the cross stand beside each other | `SightTest.onTheNarrowestPhone`, `SightTest.onATabletAtNight` |

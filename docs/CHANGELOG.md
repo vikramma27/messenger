@@ -8,6 +8,8 @@ Calls over the locked screen: Android switches them off for everything that is i
 
 When Blomp is full, new photos and files go on in your Google Drive, if you keep the chats there too. The page of the copy says how much lies where, and a new phone finds each file at its place. The last gigabyte of the Drive stays free for your mail.
 
+"Online and last seen" can be chosen: my contacts or nobody, and for single people always or never, in the settings or on their page. It counts both ways, and the service is never told of whom you leave out.
+
 "Guess what I am doing" is gone. Questions that were sent stay in the chat as words.
 
 ## 1.9.2, 31 December 2026
