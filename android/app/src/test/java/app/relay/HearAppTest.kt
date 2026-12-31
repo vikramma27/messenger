@@ -137,6 +137,6 @@ class HearAppTest {
     }
     @Test @Config(qualifiers = "w320dp-h568dp-night", fontScale = 2f) fun withLettersTwiceAsLargeAtNight() { w.here += "en"; assistant(); rule.tap("Speak"); rule.see("Speak now"); w.says.trySend("hello"); rule.shot("listen-7-speaking-large")
         val low = with(rule.density) { 568.dp.toPx() }; for (x in listOf(rule.onNode(hasSetTextAction() and hasText("hello")), rule.onNodeWithContentDescription("Stop listening"))) x.fetchSemanticsNode().boundsInRoot.let { assertTrue("in sight: $it", it.height > 40 && it.bottom < low) }
-        rule.tap("Take it back"); w.here.clear(); voice(); talk(); rule.tap("Show text"); rule.see("Which language is spoken?"); rule.shot("listen-8-language-large"); fine() }
+        rule.tap("Take it back"); w.here.clear(); voice(); talk(); rule.tapFor("Show text", "Which language is spoken?"); rule.shot("listen-8-language-large"); fine() }
     @Test @Config(qualifiers = "w900dp-h1200dp") fun onATablet() { w.here += "ta"; rule.work { e.save { it.copy(tongues = mapOf(b.id to "ta")) } }; voice(); talk(); rule.tap("Show text"); w.says.trySend("நான் வரேன்"); w.says.trySend(null); rule.see("in Tamil many more"); rule.shot("listen-9-tablet"); fine() }
 }

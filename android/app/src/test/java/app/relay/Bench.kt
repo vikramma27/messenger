@@ -224,6 +224,9 @@ fun Rule.tap(text: String, seconds: Int = 20) {
     waitForIdle()
 }
 
+/** Taps, and once more if [then] has not come after five seconds: on a page that still settles a finger can miss. A button that does nothing fails all the same. */
+fun Rule.tapFor(text: String, then: String) { tap(text); try { waitUntil(5_000) { then in words() } } catch (_: Throwable) { tap(text); see(then) } }
+
 /** From an open chat to Android's own window for pictures, the way of somebody who does not let the app see the photos. */
 fun Rule.toAndroidsPictures() { tap("Attach"); tap("Gallery"); if (!app.relay.ui.Ways.refused(activity, app.relay.ui.Ways.PHOTOS)) tap("Use Android's window") }
 

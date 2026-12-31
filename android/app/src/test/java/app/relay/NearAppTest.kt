@@ -81,7 +81,7 @@ class NearAppTest {
     @Test fun theGreetingGoesWithTheSunOfACity() {
         together(); go(Page.Near(b.id)); rule.tap("Good morning at"); rule.see("A time of the clock"); rule.shot("points-3-when"); rule.tap("Sunrise"); rule.see("Whose sun?"); rule.shot("points-3-place"); assertEquals(emptyList<String>(), rule.stumbles())
         rule.write("A city", "Tromso"); rule.tap("Tromso"); rule.holds("chosen") { mine().sunMorning && rule.work { e.nears.place()?.name } == "Tromso" }; rule.see("Sunrise"); rule.see("Sun of")
-        rule.tap("Sun of"); rule.write("A city", "nowhere"); rule.see("Not in the list."); rule.write("A city", "Chenn"); rule.tap("Chennai"); rule.holds("changed") { rule.work { e.nears.place()?.name } == "Chennai" }
+        rule.tap("Sun of"); rule.write("A city", "nowhere"); rule.see("Not in the list."); rule.write("A city", "Chenn"); rule.tap("Chennai"); rule.holds("changed") { rule.work { e.nears.place()?.name } == "Chennai" }; rule.holds("the sheet is gone: before that no finger reaches the page") { "Whose sun?" !in rule.words() }
         rule.tap("Good night at"); rule.tap("Sunset"); rule.holds("both with the sun") { mine().run { sunMorning && sunNight } }; rule.see("Sunset"); rule.shot("points-3-far")
         rule.tap("Good morning at"); rule.tap("A time of the clock"); rule.see("Choose"); assertTrue("until another time is chosen, the sun stays", mine().sunMorning)
     }
