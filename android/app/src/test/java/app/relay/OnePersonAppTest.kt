@@ -54,7 +54,7 @@ class OnePersonAppTest {
     @Test fun oneIsChosenAndTheNextStatusIsForAllAgain() {
         compose("Happy birthday"); rule.tap("All contacts"); rule.tap("One person"); rule.see("Only this person gets it"); rule.shot("one-1-choose"); rule.tap("Host")
         rule.see("Only Host"); rule.activityRule.scenario.recreate(); rule.see("Only Host"); rule.shot("one-2-chosen"); rule.tap("Share")
-        rule.work { until("there") { b.of(app.phone.id).size == 1 } }; assertEquals(b.id, rule.work { e.tx { onlyFor(mine().single().guid) } })
+        rule.work { until("there") { b.of(app.phone.id).size == 1 } }; assertEquals(b.id, mine().single().guid.let { g -> rule.work { e.tx { onlyFor(g) } } })
         assertEquals("the usual choice is as it was", StatusWho.ALL, rule.work { e.tx { StatusWho.read(this).mode } })
         compose("For everybody"); rule.tap("Share"); rule.work { until("both") { b.of(app.phone.id).size == 2 && c.of(app.phone.id).size == 1 } }
         assertEquals("For everybody", rule.work { c.of(app.phone.id) }.single().text)
@@ -64,7 +64,7 @@ class OnePersonAppTest {
     @Test fun severalAgainAfterOneIsAllAgain() {
         compose("Hello"); rule.tap("All contacts"); rule.tap("One person"); rule.tap("Host"); rule.tap("Only Host"); rule.tap("Several"); rule.tap("Close sheet"); rule.see("All contacts")
         rule.tap("All contacts"); rule.tap("Guest"); rule.tap("Close sheet"); rule.see("Only Host") // one left of several is one person, too
-        rule.tap("Share"); rule.work { until("there") { b.of(app.phone.id).size == 1 } }; assertEquals(b.id, rule.work { b.e.tx { onlyFor(b.of(app.phone.id).single().guid) } })
+        rule.tap("Share"); rule.work { until("there") { b.of(app.phone.id).size == 1 } }; assertEquals(b.id, rule.work { val g = b.of(app.phone.id).single().guid; b.e.tx { onlyFor(g) } })
     }
 
     @Test fun iSeeForWhomItIsAndWhatDeletingDoes() {
