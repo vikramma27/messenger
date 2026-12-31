@@ -17,6 +17,7 @@ The room itself is in EDGES-ROOM.md. How well speech is understood is measured b
 | Music plays for hours and nobody presses | the room stays open while it plays, and closes three hours after the end | `ListenQueueTest.playingMusicKeepsTheRoomOpen` |
 | The other one has an app from 1.9.0 to 1.9.2 | it hears one song after the other, what it adds goes to the end, and the page says what is missing | `ListenQueueTest.anOlderAppHearsOneSongAfterTheOther`, `ListenAppTest.anOlderAppIsToldOfInTheRoom` |
 | Somebody sends signs without end, or a changed app does | few are sent, and few are let in | `ListenQueueTest.signsAndWordsArriveAtTheirMomentAndNobodyFloods`, `ListenQueueTest.aDamLetsOnlySoManyThrough`, `ListenAppTest.signsFlyOnBothPhonesAndTooManyAreSaid` |
+| A sign comes before the name is read, or after it was changed | it is said with the name of now | `ListenAppTest.aSignIsSaidWithTheNameOfNow` |
 | A changed app sends strange songs, places or names | left out | `ListenQueueTest.strangeEntriesAreLeftOut` |
 | A room that the version before has stored | its list becomes the queue | `ListenQueueTest.aRoomFromTheVersionBeforeIsRead` |
 | Moving, taking out and repeating by touch | the other phone has the same | `ListenAppTest.theQueueIsChangedByTouchAndTheOtherOneHasTheSame` |

@@ -176,14 +176,14 @@ private class Flying(val f: ListenFlight) { var since = 0L }
 @Composable
 internal fun FlyingSigns(chat: String, name: String, one: Color, two: Color, seam: Color, modifier: Modifier = Modifier) {
     val e = LocalActs.current.engine; val still = Ui.still; val all = remember(chat) { mutableStateListOf<Flying>() }; var frame by remember { mutableLongStateOf(0L) }; var told by remember { mutableStateOf("") }
-    LaunchedEffect(chat) { e.listens.flights.collect { if (it.chat == chat) { all += Flying(it); while (all.size > 14) all.removeAt(0); if (!it.mine) told = "$name: " + it.cry.text.ifEmpty { CRIES.getOrNull(it.cry.kind - 1)?.first.orEmpty() } } } }
+    LaunchedEffect(chat) { e.listens.flights.collect { if (it.chat == chat) { all += Flying(it); while (all.size > 14) all.removeAt(0); if (!it.mine) told = it.cry.text.ifEmpty { CRIES.getOrNull(it.cry.kind - 1)?.first.orEmpty() } } } }
     LaunchedEffect(all.isNotEmpty(), still) {
         if (all.isEmpty()) return@LaunchedEffect
         if (still) while (all.isNotEmpty()) { delay(200); val now = System.nanoTime() / 1_000_000; all.forEach { if (it.since == 0L) it.since = now }; all.removeAll { now - it.since > FLIES } }
         else while (all.isNotEmpty()) withFrameMillis { t -> all.forEach { if (it.since == 0L) it.since = t }; frame = t; all.removeAll { t - it.since > FLIES } }
     }
     val high = remember { intArrayOf(0) }
-    Box(modifier.clipToBounds().onSizeChanged { high[0] = it.height }.semantics { if (told.isNotEmpty()) { contentDescription = told; liveRegion = LiveRegionMode.Polite } }) {
+    Box(modifier.clipToBounds().onSizeChanged { high[0] = it.height }.semantics { if (told.isNotEmpty()) { contentDescription = "$name: $told"; liveRegion = LiveRegionMode.Polite } }) {
         val trail = remember { Path() }; val fine = with(LocalDensity.current) { remember(density) { Stroke(2.4.dp.toPx(), cap = StrokeCap.Round) } }
         if (all.any { it.f.cry.kind > 0 }) Canvas(Modifier.fillMaxSize()) {
             val now = frame

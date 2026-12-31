@@ -207,6 +207,11 @@ class ListenAppTest {
         rule.tap("Heart"); rule.holds("there") { 1 in seen }; rule.work { b.e.listens.cry(app.phone.id, 2) }; rule.see("Host: Spark"); rule.shot("room-16-signs")
         rule.tap("Say"); rule.see("They fly over the picture"); rule.shot("room-17-words"); rule.tap("This part!"); rule.holds("words, too") { 0 in seen }; repeat(9) { rule.tap("Dance") }; rule.see("A little slower"); job.cancel()
     }
+    /** The page can be open before the name is known, and a name can change while it is open. */
+    @Test fun aSignIsSaidWithTheNameOfNow() {
+        queued(1); plays(); rule.work { e.tx { put(contact(b.id)!!.copy(alias = "Guest")) } }; rule.see("Guest is in the room")
+        rule.work { b.e.listens.cry(app.phone.id, 2) }; rule.see("Guest: Spark")
+    }
     @Test fun theLargePictureIsLeftAgain() {
         queued(2); plays(); rule.tap("Large picture"); rule.see("Small picture"); rule.see("Pause for both"); rule.shot("room-18-large"); assertEquals(emptyList<String>(), rule.stumbles()); rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; rule.see("Leave the room")
     }
