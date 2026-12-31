@@ -163,7 +163,9 @@ def personal():
     for p in (A, B): front(p); maybe('Give up'); tap('Give up', exact=True); time.sleep(2)
 def invite(kind, bots=0, one=False, limit='No limit', letters='Mixed'):
     """A opens a table for B, B joins from the chat. [one]: Hushword with one word, each on their own rows; four words are the rule for two. [limit], [letters]: how Hushword is played. [bots]: so many computers sit down too."""
-    play(A); down(kind, exact=True); tap(kind); time.sleep(1)
+    play(A); time.sleep(1.5); down(kind, exact=True); n = find(kind, exact=True)
+    if n and n[3][3] > emu.high() * .84: emu.swipe(540, 1500, 540, 1000, 400); time.sleep(1) # it lies under the bar with the tabs: a touch would meet one of them
+    tap(kind); time.sleep(1)
     if kind == 'Hushword': rules(limit, letters); down('Contact', exact=True)
     tap('Contact', exact=True); time.sleep(2); shot(f'g-{kind}-lobby')
     if one: down('Four words in a row'); emu.switch('Four words in a row', False)
