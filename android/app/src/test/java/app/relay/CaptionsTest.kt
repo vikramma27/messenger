@@ -109,7 +109,8 @@ class CaptionsTest {
         for (video in listOf(false, true)) {
             connect(video); a.calls.mute(true); wait("muted") { b.call!!.seats[0].muted }
             val asks = a.studio.asks.toList() to b.studio.asks.toList(); val wires = a.studio.wires.size to b.studio.wires.size; val deals = a.said.count { it.what in DEALS } + b.said.count { it.what in DEALS }
-            fun out() = listOf(a.studio.mic, a.studio.camera, a.studio.sharing, b.studio.mic, b.studio.camera, b.studio.sharing); val before = out()
+            fun out() = listOf(a.studio.mic, a.studio.camera, a.studio.sharing, b.studio.mic, b.studio.camera, b.studio.sharing)
+            val before = out()
             on(); speaks(); says("hello"); a.studio.tap(tone(300, 30_000), 48_000, 1); wait("their voice") { a.ears.took >= 6_400 }
             assertTrue("one's own voice is never in it: ${a.ears.top}", a.ears.top < 0.3f)
             a.graph.captions.stop(a.call!!); wait("off") { b.call!!.readBy.isEmpty() }
