@@ -50,9 +50,9 @@ import kotlinx.coroutines.delay
 /** What an update brought. It shows itself once to whoever had the app before, and stays in the settings under "About". */
 internal object News {
     /** The version these things came with. A later small version without news of its own leaves it as it is. */
-    const val NOW = "1.8.0"
+    const val NOW = "1.9.0"
     /** What stands below these came with the version before, for whoever left that one out. */
-    const val BEFORE = "1.7.0"
+    const val BEFORE = "1.8.0"
 
     /** Not for somebody who has just installed the app: to them everything is new. */
     fun due(c: Context, s: Settings) = s.newsSeen != NOW && c.packageManager.getPackageInfo(c.packageName, 0).let { it.lastUpdateTime > it.firstInstallTime }
@@ -63,9 +63,11 @@ internal object News {
     class Thing(val title: String, val use: String, val scene: Scene, val button: String = "", val go: ((Nav) -> Unit)? = null)
 
     /** How many of [things] are of [NOW]. */
-    const val FRESH = 1
+    const val FRESH = 2
 
     val things = listOf(
+        Thing("Between you two", "In a chat of two: good morning and good night by themselves, “I could use some support” without a word, a thank-you sewn on as a patch, and a good time to call. Hold a message to say that you answer later.", Scene.NEEDLE, "Open your chats") { it.home() },
+        Thing("The app renews itself", "It looks for a new version, fetches it over Wi-Fi and installs it while you do not use it. Each of these can be switched off. Your chats stay.", Scene.START, "See the setting") { it.go(Page.Settings("update")) },
         Thing("Wake somebody up", "Ask in a chat whether you may wake the other person: with bells, your words or your voice. After their yes it rings on their phone by itself, and you see when they are awake. In Note to self it wakes you.", Scene.DAWN, "Open your chats") { it.home() },
         Thing("On another call", "While you speak on the phone or in another app, your contacts can see it, and know why you do not answer. Never with whom, and never in which app.", Scene.CALL, "See the setting") { it.go(Page.Settings("privacy")) },
         Thing("Your lists become a journal", "Add photos, videos and words to a thing of a list, for the day it happened. Everybody in the chat has them, by day, and they stay.", Scene.BOOK, "Open your lists") { it.go(Page.Lists) },

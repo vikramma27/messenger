@@ -56,6 +56,14 @@ The service is the referee: its `Home` object rolls the dice, shuffles, checks e
 
 `Assistant` asks a `Brain`: the phone's own model (Gemini Nano through AICore, in whichever of its four versions Android offers; on Wi-Fi it is fetched by itself once the assistant is on) if there is one, else a model file the person downloaded (LiteRT-LM), else none. `Catalogue` lists the models on Hugging Face that write text, run on any phone, need no account and fit this phone's memory; the size and the SHA-256 of a file come from the site before the download and are checked after it. Without a model it only picks out questions, dates and links. The suggested words above the text field are no part of it and need no model: `Sayings` reads a text (word, spelling, kind), `Habits` finds what was answered to the like of it, `Rounds` what this person writes by themselves at this time, in this order and place. All three count in the stored messages; what those cannot tell stands in `Trace` and `Spot`, which no copy contains. `Offers` keeps the app from offering two things on one day. It reads what a tap hands to it. Nothing runs before the person switches it on.
 
+### Small signs between two people
+
+`Nears` (in `core`) keeps one book for each chat of two in `Kv`: greetings, support, promises, patches, and the half hours of the last fourteen days in which both were there. What concerns the other one travels as `NearSign`, an encrypted message that older apps leave out; the half hours never leave the phone. Each sign carries the time of the one who gave it, always later than the one before, so that signs in the wrong order do no harm. A greeting is an ordinary text message with a mark (`Memory` of the list `greeting`); of two phones of one person only the one on which it was turned on sends it. `Timers` rings for it.
+
+### New versions
+
+`Updates` (in `app/work`) reads `update.json`, which every release carries beside its installer: version, number, size, SHA-256, the oldest Android, a few lines of news. The installer is fetched with a resumable download and kept only if size, SHA-256, package name, version and signing certificate are right; Android looks at the certificate again. It is handed over through `PackageInstaller`, from Android 12 on without a question where Android permits it. By itself this happens only while the app is not on screen, nobody speaks and no wake-up is within 45 minutes. What Android has asked once is not asked again by itself.
+
 ### Wake-ups
 
 `Wakes` (in `core`) holds the plan and everything that follows from the time given to it: the next ringing, rounds, naps, what came of it. The plan (`WakeState`) and what the sleeper's phone says of it (`WakeMark`) travel as normal encrypted messages; the service knows nothing of either. Only the phone on which the yes was given rings.

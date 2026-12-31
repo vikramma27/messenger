@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.9.0, 31 December 2026
+
+The app renews itself. It looks at its own releases every few hours, fetches a new version over Wi-Fi, checks it, and hands it to Android while nobody uses the app, never during a call or shortly before a wake-up. Looking, fetching, mobile data and installing each have their switch. Android has to allow it once and asks before the first installation; from Android 12 on it does not ask again. Chats, settings and what was allowed stay.
+
+Between you two, a new page of every chat of two:
+
+- Good morning and good night go out by themselves at a time you choose, with your words, once both have turned it on. The sun rises or the moon stands over the message. Who has already written that morning is not greeted for.
+- "I could use some support": one touch, no words. Your thread glows for this one person until you put it out, for a day at most. They can answer "I am here".
+- Thank-you patches: six figures and a few words, sewn onto a cloth that both see. Nobody counts them.
+- A good time to call, guessed on your phone from when both of you were here.
+
+"I answer later", in the menu of a message: the other one sees that you have seen it and will answer. It goes away with your answer.
+
+"You asked this before": while you write a question, a quiet line leads to the day you asked much the same. It can be switched off under "Suggested words".
+
 ## 1.8.1, 31 December 2026
 
 A wake-up speaks. After "I am coming" the phone says who wakes you, reads the words out, and asks whether you are awake; then it listens, if you answer by speaking. It says when it rings again. Only a voice that is on the phone is used, never one over the internet; without one it stays silent and shows everything as before. "It speaks to you" turns it off.
