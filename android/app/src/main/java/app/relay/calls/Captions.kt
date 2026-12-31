@@ -71,7 +71,7 @@ private const val LOW = 15
 private const val ROOM = 400_000_000L
 
 class Captions(private val graph: Graph, private val ears: CaptionEars = PhoneEars(graph), private val tired: (Boolean) -> String? = { exhausted(graph.app, it) }) {
-    private class Run(val call: Call, val seat: Seat, val device: Int, val token: String) { val sound = Received(); var work: Job? = null; var said = 0L; var looked = 0L }
+    private class Run(val call: Call, val seat: Seat, val device: Int, val token: String) { val sound = Received(); var work: Job? = null; var said = 0L; var looked = 0L; var since = 0L; var before = 0L }
     private val scope: CoroutineScope get() = graph.scope
     /** Read by the thread of the sound: null means nobody's voice is looked at. */
     @Volatile private var run: Run? = null
@@ -137,12 +137,14 @@ class Captions(private val graph: Graph, private val ears: CaptionEars = PhoneEa
     fun look(c: Call) {
         val r = run?.takeIf { it.call === c } ?: return
         val t = SystemClock.elapsedRealtime()
+        // Only what was lost lately counts: small gaps of a long call would add up and end the captions of a phone that keeps up well.
+        if (t - r.since > LATELY || r.sound.lost < r.before) { r.since = t; r.before = r.sound.lost }
         val why = when {
             c.stage == Stage.OVER -> return end(c)
             c.waits -> "the call is on hold. Turn them on again when it goes on."
             c.expected != 1 || r.seat.place == Place.GONE -> "they only work in a call between two."
             r.seat.device != r.device -> "${c.name} came back with another phone."
-            r.sound.lost > BEHIND -> "this phone does not keep up."
+            r.sound.lost - r.before > BEHIND -> "this phone does not keep up."
             t - r.looked >= EVERY -> { r.looked = t; tired(false) }
             else -> null
         }
@@ -179,8 +181,9 @@ class Captions(private val graph: Graph, private val ears: CaptionEars = PhoneEa
         private const val KEEP = 3
         const val STAYS = 12_000L
         private const val EVERY = 5_000L
+        private const val LATELY = 60_000L
         private const val READ = 12_000L
-        /** Eight seconds of speech that nobody understood in time. */
+        /** Eight seconds of speech, within a minute, that nobody understood in time. */
         private const val BEHIND = 8L * Tongues.RATE
     }
 }

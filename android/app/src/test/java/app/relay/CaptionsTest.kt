@@ -176,5 +176,12 @@ class CaptionsTest {
         wait("it stops", 100) { a.step == Written.Step.OFF }; assertTrue(a.call!!.note, "does not keep up" in a.call!!.note)
     }
 
+    /** Two seconds and more are lost now and then, each time more than a minute apart: together far more than eight, and the captions stay. */
+    @Test fun smallGapsOfALongCallDoNotAddUp() {
+        connect(); on(); wait("it reads") { a.ears.begun == 1 }
+        repeat(5) { speaks(9_000); val end = android.os.SystemClock.elapsedRealtime() + 62_000; wait("a minute goes by", 500) { android.os.SystemClock.elapsedRealtime() > end } }
+        assertEquals("${a.call?.note}", Written.Step.ON, a.step)
+    }
+
     private companion object { val DEALS = setOf("offer", "answer", "restart", "state") }
 }

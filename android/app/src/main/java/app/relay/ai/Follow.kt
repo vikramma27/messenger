@@ -66,8 +66,9 @@ internal class Received(seconds: Int = 6) : Tongues.Sound {
     private var from = 0; private var many = 0
     private var sum = 0f; private var n = 0; private var step = 0; private var last = 0f
     private var shut = false
+    private var began = false
     private val lock = Object()
-    /** So many numbers were lost since it began. */
+    /** So many numbers were lost since somebody began to read. */
     @Volatile var lost = 0L
         private set
 
@@ -94,6 +95,7 @@ internal class Received(seconds: Int = 6) : Tongues.Sound {
 
     /** Waits until [to] is full; 0 once it is closed. */
     override fun read(to: FloatArray): Int = synchronized(lock) {
+        if (!began) { began = true; lost = 0 } // what came while the language file was still being opened says nothing about how fast this phone is
         while (!shut && many < to.size) lock.wait()
         if (shut) return 0
         for (i in to.indices) to[i] = ring[(from + i) % ring.size]

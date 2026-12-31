@@ -15,6 +15,7 @@
 | Hold, here or there | they stop and do not come back by themselves | `CaptionsTest.aHoldEndsThemOnEitherSide` |
 | A third person is added | they stop, with the reason | `CaptionsTest.aThirdPersonEndsThem` |
 | Little battery, battery saver, little memory | they stop, the call goes on | `CaptionsTest.littleBatteryOrMemoryEndsThem` |
+| Small gaps in a long call, or a language file that opens slowly | they do not add up: only the last minute counts, and only what came after the opening | `CaptionsTest.smallGapsOfALongCallDoNotAddUp`, `FollowTest.whatWaitsTooLongIsLostAndCounted` |
 | The phone does not keep up | what is late is dropped, then they stop | `CaptionsTest.aPhoneThatDoesNotKeepUpStops`, `FollowTest.whatWaitsTooLongIsLostAndCounted` |
 | The call ends, here or there | no word is left in memory, chat or file; off in the next call | `CaptionsTest.afterTheCallNothingIsLeft`, `CaptionsTest.theySayingTheEndAlsoEndsThem` |
 | No language file, or a damaged one | not even told, or off with the reason | `CaptionsTest.withoutTheLanguageTheyAreNotEvenTold`, `CaptionsTest.aLanguageFileThatDoesNotOpenIsSaid` |

@@ -29,7 +29,7 @@ class FollowTest {
         fun loud(hz: Int): Float { val r = Received(); put(r, ByteBuffer.allocate(96_000).order(ByteOrder.nativeOrder()).also { b -> repeat(48_000) { i -> b.putShort((sin(2 * PI * hz * i / 48_000) * 16_000).toInt().toShort()) } }.array(), 48_000); val o = FloatArray(12_800); r.read(o); return o.max() }
         assertTrue(loud(300) > 0.45f); assertTrue("${loud(15_800)}", loud(15_800) < 0.1f)
     }
-    @Test fun whatWaitsTooLongIsLostAndCounted() { val r = Received(1); put(r, tone(1_500), 48_000); assertEquals(8_000L, r.lost); val o = FloatArray(16_000); assertEquals(16_000, r.read(o)) }
+    @Test fun whatWaitsTooLongIsLostAndCounted() { val r = Received(1); put(r, tone(1_500), 48_000); assertEquals(8_000L, r.lost); val o = FloatArray(16_000); assertEquals(16_000, r.read(o)); assertEquals("what came before anybody read is not held against the phone", 0L, r.lost); put(r, tone(1_500), 48_000); assertEquals(8_000L, r.lost) }
     @Test fun closingLetsWhoeverWaitsGo() { val r = Received(); var got = -1; val t = Thread { got = r.read(FloatArray(1_600)) }.apply { start() }; Thread.sleep(50); r.close(); t.join(5_000); assertEquals(0, got); put(r, tone(500), 48_000); assertEquals("nothing after it", 0, r.read(FloatArray(100))) }
     @Test fun thePlaceInTheirSoundIsNotMoved() { val r = Received(); val b = ByteBuffer.wrap(tone(10)); r.put(b, b.capacity(), 48_000, 1); assertEquals(0, b.position()); assertEquals(ByteOrder.BIG_ENDIAN, b.order()); r.put(b, 0, 0, 0) }
 
