@@ -92,6 +92,14 @@ class UpdatesTest {
         g.visible.value = false; Morning.Known(app).next = Morning.clock() + 10 * 60_000; u.byItself(e); assertEquals("a wake-up is near", 0, handed)
         Morning.Known(app).next = 0; u.byItself(e); assertEquals(1, handed)
     }
+    /** Newer Androids stop an app a few seconds after it was left: its own clock never came to the end, and nothing was installed (seen on Android 15). */
+    @Test fun afterTheAppWasLeftAndroidKeepsTheTime() {
+        fun planned() = androidx.work.WorkManager.getInstance(app).getWorkInfosForUniqueWork(Updates.SOON).get().any { !it.state.isFinished }
+        fun open(on: Boolean) { rule.runOnUiThread { app.graph.visible.value = on }; rule.waitForIdle() }
+        rule.work { e.save { it.copy(updateCheck = true) } }; open(true); tell(next.copy(code = 1)); rule.work { u.look() }; open(false); assertFalse("nothing newer: nothing is planned", planned())
+        open(true); tell(next); rule.work { u.look() }; open(false); rule.waitUntil(10_000) { planned() }
+        open(true); rule.waitUntil(10_000) { !planned() }
+    }
     @Test fun androidsQuestionComesOnceAndNotEverySixHours() = runBlocking {
         rule.work { e.save { it.copy(updateCheck = true, updateMobile = true) } }; g.visible.value = false; u.look(); u.byItself(e); assertEquals(1, handed)
         answer(PackageInstaller.STATUS_PENDING_USER_ACTION); assertTrue("A new version is ready" in titles()); assertEquals(State.Ready(next), u.state.value); u.byItself(e); u.byItself(e); assertEquals("not again by itself", 1, handed)

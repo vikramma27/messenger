@@ -42,6 +42,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeFalse
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -269,6 +270,7 @@ class FourWordsTableTest {
         val t = game()
         type("house")
         runBlocking { other.e.net().play(t.id, action("guess") { put("cloth", 0); put("word", "house") }) }
+        assumeFalse("by chance it was the word itself: nothing is left to guess", cloths(their(t.id).game!!)[0].rows.single().whole)
         press("Send the guess") // this phone may know of their row already, or not yet
         until("their row") { cloths(now(t.id).game!!)[0].rows.size == 1 }
         rule.waitForIdle()

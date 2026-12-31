@@ -27,6 +27,7 @@
 | The installer is damaged, another app, or signed by somebody else | thrown away, never handed to Android | `UpdatesTest.anotherAppOrAnotherSizeIsThrownAway` |
 | Android 9 and 10 say of a right installer that nobody signed it | they are asked in the old way too; before, no update could be installed there | `UpdatesTest.whoSignedAFileIsAskedInBothWays`, and the visit on Android 10 |
 | The new version needs a newer Android | it is not offered | `UpdatesTest.aVersionForANewerAndroidIsNotOffered` |
+| The app is left, and Android stops it a few seconds later | Android keeps the time and wakes it for the installation; before, it waited for hours | `UpdatesTest.afterTheAppWasLeftAndroidKeepsTheTime`, and the visit on Android 15 |
 | Somebody uses the app, or a wake-up is near | the installation waits | `UpdatesTest.byItselfOnlyWhatIsSwitchedOnAndOnlyWhenItIsQuiet` |
 | Android wants to ask first | one notification, not one every six hours | `UpdatesTest.androidsQuestionComesOnceAndNotEverySixHours` |
 | Android does not allow this app to install | told once; the page leads to the switch | `UpdatesTest.withoutTheLeaveItIsToldOnce` |

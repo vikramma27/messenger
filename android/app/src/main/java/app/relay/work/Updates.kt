@@ -15,7 +15,9 @@ import androidx.core.content.pm.PackageInfoCompat
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -28,9 +30,7 @@ import app.relay.core.json
 import app.relay.graph
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -81,8 +81,8 @@ class Updates(private val g: Graph) {
     fun start(e: Engine) {
         g.scope.launch(Dispatchers.IO) { one.withLock { remember() } }
         g.scope.launch { combine(e.me, e.settings) { me, s -> me != null && s.updateCheck }.distinctUntilChanged().collect { plan(app, it) } }
-        // Whoever has just left the app does not notice that it is renewed.
-        g.scope.launch { g.visible.collectLatest { v -> if (!v) { delay(LEFT); withContext(Dispatchers.IO) { byItself(e) } } } }
+        // Whoever has just left the app does not notice that it is renewed. Android keeps the time for that: newer ones stop an app a few seconds after it was left, and its own clock with it.
+        g.scope.launch { var open = false; g.visible.collect { v -> if (v || open) soon(app, !v && known() && e.me.value != null && e.settings.value.updateCheck); open = v } }
     }
 
     /** What an earlier look found, after a new start of the app. */
@@ -92,6 +92,7 @@ class Updates(private val g: Graph) {
         if (v == null || v.code <= now) return tidy()
         state.value = if (whole(v).length() == v.size) State.Ready(v) else State.Found(v)
     }
+    private fun known() = state.value.let { it is State.Found || it is State.Ready }
     private fun tidy() { dir.listFiles()?.forEach { it.delete() } }
 
     /** Asks whether there is something newer. */
@@ -169,7 +170,8 @@ class Updates(private val g: Graph) {
     companion object {
         const val NOTE = "update"
         private const val ROUND = "update"
-        private const val LEFT = 90_000L
+        internal const val SOON = "update-soon"
+        private const val LEFT = 90L
         private const val NEAR = 45 * 60_000L
         private val http by lazy { OkHttpClient.Builder().readTimeout(60, TimeUnit.SECONDS).build() }
 
@@ -186,6 +188,13 @@ class Updates(private val g: Graph) {
             val m = WorkManager.getInstance(c)
             if (on) m.enqueueUniquePeriodicWork(ROUND, ExistingPeriodicWorkPolicy.KEEP, PeriodicWorkRequestBuilder<Round>(6, TimeUnit.HOURS).setConstraints(Constraints(requiredNetworkType = NetworkType.CONNECTED)).build())
             else m.cancelUniqueWork(ROUND)
+        }
+
+        /** Once, a moment after the app was left with a newer version known; not at all when the person is back before. */
+        private fun soon(c: Context, on: Boolean) {
+            val m = WorkManager.getInstance(c)
+            if (on) m.enqueueUniqueWork(SOON, ExistingWorkPolicy.REPLACE, OneTimeWorkRequestBuilder<Round>().setInitialDelay(LEFT, TimeUnit.SECONDS).setConstraints(Constraints(requiredNetworkType = NetworkType.CONNECTED)).build())
+            else m.cancelUniqueWork(SOON)
         }
 
         /** This app, the version that was promised, and signed with the same key. Android looks at the key again itself. */
