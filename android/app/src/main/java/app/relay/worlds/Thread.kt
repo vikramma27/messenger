@@ -106,10 +106,13 @@ internal fun leftWords(ms: Long): String {
 /** Days are still to come, and nothing comes with them: whoever filled those knots is gone. */
 internal fun ThreadBook.shuts(now: Long) = !draft && stopped == 0L && now < times.last() && next(now) == null
 
+/** There is something to look back at: opened, or tied in by [me] and its day has come. */
+internal fun ThreadBook.kept(now: Long, me: String) = knots.any { (n, k) -> k.opened > 0 || k.by == me && chat != me && times[n] <= now }
+
 /** Where a countdown stands, in one line. */
 internal fun threadState(b: ThreadBook, now: Long, me: String): String {
     val ready = b.ready(now, me).size
-    return when { b.draft -> "Not sent yet"; ready > 1 -> "$ready knots can be opened"; ready == 1 -> "A knot can be opened"; b.stopped > 0 -> "Ended early"; b.shuts(now) -> "Its other knots stay shut"; b.over(now) -> "All days have come"; else -> b.next(now)?.let { "The next knot opens in ${leftWords(b.times[it] - now)}" } ?: "All days have come" }
+    return when { b.draft -> "Not sent yet"; ready > 1 -> "$ready knots can be opened"; ready == 1 -> "A knot can be opened"; b.stopped > 0 -> "Ended early"; b.shuts(now) -> if (b.kept(now, me)) "Its other knots stay shut" else "Its knots stay shut"; b.over(now) -> "All days have come"; else -> b.next(now)?.let { "The next knot opens in ${leftWords(b.times[it] - now)}" } ?: "All days have come" }
 }
 
 /** The common time, new only when a knot of [b] comes to its hour: the page stands still in between. */
@@ -177,7 +180,7 @@ fun ThreadPage(chat: String, id: String) {
                 KnotLine(x, n, s, k, rows[n]?.inside, said[n].orEmpty(), now, me, self, names, n in leaving, n == fresh, { fresh = -1 }, if (can) ({ fill = n }) else if (k != null && mine && t > now && x.stopped == 0L) ({ asks = "empty/$n" }) else null) { e.threads.open(chat, id, n); fresh = n }
             }
             if (x.draft && tight) item("bare") { Bare(x, Modifier.padding(horizontal = 16.dp)) }
-            if (!x.draft && x.over(now)) item("end") { Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp)) { Say(if (x.stopped > 0) "This countdown was ended early. What was opened stays." else if (x.shuts(now)) "Nothing more comes here. What was opened stays." else "All days have come.", Type.body, color = Ui.c.text2); if (x.knots.isNotEmpty()) Button("Look back at all of it", Modifier.fillMaxWidth(), Btn.TONAL, icon = R.drawable.ic_history) { keeps = true } } }
+            if (!x.draft && x.over(now)) item("end") { Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp)) { Say(if (x.stopped > 0) "This countdown was ended early. What was opened stays." else if (x.shuts(now)) "Nothing more comes here." + (if (x.kept(now, me)) " What was opened stays." else "") else "All days have come.", Type.body, color = Ui.c.text2); if (x.kept(now, me)) Button("Look back at all of it", Modifier.fillMaxWidth(), Btn.TONAL, icon = R.drawable.ic_history) { keeps = true } } }
         }
         if (x.draft) Column(Modifier.oneColumn().padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 12.dp).safeBottom(), Arrangement.spacedBy(6.dp)) {
             if (!tight) Bare(x)
@@ -207,7 +210,7 @@ private fun Head(b: ThreadBook, me: String, self: Boolean, maker: String, hour: 
     Say(when {
         b.draft -> "Touch a knot and tie something in. Nobody sees it before you start."
         self -> "Only on your own phones."
-        b.stopped > 0 -> ""
+        b.stopped > 0 || b.shuts(hour) -> ""
         !b.sealed -> "Every knot opens on time, also when the phone of whoever filled it is off. A skilled person could look early."
         b.maker == me -> "Each key leaves your phone on its day. If your phone is off then, the knot opens when it is back."
         else -> "Each key comes from the phone of whoever filled the knot, on its day. If that phone is off, the knot opens when it is back."

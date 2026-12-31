@@ -188,11 +188,11 @@ class ThreadAppTest {
 
     @Test fun whoIsGoneIsNotWaitedFor() {
         val room = rule.work { b.e.chats.createGroup("Circle", listOf(app.phone.id)).also { r -> until("the group") { e.dao.chat(r) != null } } }; val id = rule.work { val p = b.e; val id = p.threads.plan(room, "Until we leave", 1, listOf(p.now() + 6_000, p.now() + 900_000), true, false, false); p.threads.fill(room, id, 0, words("Never")); p.threads.fill(room, id, 1, words("Never")); p.threads.start(room, id); until("it came") { e.threads.of(room, id)?.knots?.size == 2 && e.dao.message(id) != null }; id }
-        go(Page.Talk(room)); rule.see("The next knot opens in"); rule.work { b.e.chats.leave(room) }; rule.see("Its other knots stay shut"); rule.holds("no strip") { "The next knot opens in" !in rule.words() }; assertFalse("no light", today(rule.work { e.threads.of(room, id)!! }, e.now(), app.phone.id)); rule.shot("thread-15-gone-chat")
-        go(Page.Thread(room, id)); rule.see("Host is no longer in this group, so this knot stays shut"); rule.work { kotlinx.coroutines.delay(6_500) }; assertFalse(rule.words(), "It waits for the phone" in rule.words()); assertTrue("A knot can be opened" !in titles()); rule.shot("thread-16-gone")
+        go(Page.Talk(room)); rule.see("The next knot opens in"); rule.work { b.e.chats.leave(room) }; rule.see("Its knots stay shut"); rule.holds("no strip") { "The next knot opens in" !in rule.words() }; assertFalse("no light", today(rule.work { e.threads.of(room, id)!! }, e.now(), app.phone.id)); rule.shot("thread-15-gone-chat")
+        go(Page.Thread(room, id)); rule.see("Host is no longer in this group, so this knot stays shut"); rule.work { kotlinx.coroutines.delay(6_500) }; assertFalse(rule.words(), listOf("It waits for the phone", "opens when it is back", "Look back").any { it in rule.words() }); assertTrue("A knot can be opened" !in titles()); rule.shot("thread-16-gone")
     }
     @Test fun aBlockedContactIsNotWaitedFor() {
-        val id = theirs(600, 600, words("Never") to false); go(Page.Thread(b.id, id)); rule.see("The next knot opens in"); rule.work { e.chats.block(b.id, true) }; rule.see("You are no longer connected with Host, so this knot stays shut"); rule.holds("no time") { "The next knot opens in" !in rule.words() }; assertFalse(today(book(id)!!, e.now(), app.phone.id)); rule.shot("thread-17-blocked")
+        val id = theirs(600, 600, words("Never") to false); go(Page.Thread(b.id, id)); rule.see("The next knot opens in"); rule.work { e.chats.block(b.id, true) }; rule.see("You have blocked Host, so this knot stays shut"); rule.holds("no time") { "The next knot opens in" !in rule.words() }; assertFalse(today(book(id)!!, e.now(), app.phone.id)); rule.shot("thread-17-blocked")
     }
 
     private fun looks(name: String) {
