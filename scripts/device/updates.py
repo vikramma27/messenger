@@ -22,7 +22,7 @@ def byhand():
     if find('Allow it once'): # Android's own switch, on its own page
         shot('updates-4-allow'); tap('Open the page', exact=True); time.sleep(3); shot('updates-5-switch'); print('the page of Android:', words()[:8])
         s = [n for n in nodes() if n[8] is not None and 'Switch' in (n[4] or '')]; assert s, words(); b = s[-1][3]; sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(1.5); sh('input keyevent 4'); time.sleep(2.5); shot('updates-6-back')
-        if not any(x in ' '.join(words()) for x in ('Update', 'Cancel')): tapif('Install', exact=True)
+        if not [n for n in nodes() if 'installer' in (n[6] or '')]: tapif('Install', exact=True) # Android does not ask yet
     end = time.time() + 60 # Android asks: Update, Install, in small or capital letters
     while time.time() < end and version() == was:
         n = next((n for n in nodes() if (n[1] or '').lower() in ('update', 'install') and n[6] and 'installer' in n[6]), None)
