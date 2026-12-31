@@ -66,7 +66,6 @@ import app.relay.core.GardenShelf
 import app.relay.core.WorldCard
 import app.relay.ui.Acts
 import app.relay.ui.Ask
-import app.relay.ui.Chip
 import app.relay.ui.Empty
 import app.relay.ui.Glyph
 import app.relay.ui.IconBtn
@@ -201,8 +200,9 @@ private fun Inside(l: GardenLive, part: GardenPart, onPart: (GardenPart) -> Unit
     val bar: @Composable () -> Unit = {
         l.seen
         TopBar(l.jar.name, onShelf, note = "Day ${g.day}, ${SEASON_NAMES[g.season]}", soft = false) {
-            IconBtn(R.drawable.ic_auto_stories, "Diary") { onPart(GardenPart.DIARY) }
-            Menu(listOf(
+            // With large letters the day needs the room; the diary is in the list then.
+            val large = LocalDensity.current.fontScale > 1.4f; if (!large) IconBtn(R.drawable.ic_auto_stories, "Diary") { onPart(GardenPart.DIARY) }
+            Menu((if (large) listOf(MenuItem("Diary", R.drawable.ic_auto_stories) { onPart(GardenPart.DIARY) }) else emptyList()) + listOf(
                 MenuItem("Who lives here", R.drawable.ic_group) { onPart(GardenPart.WHO) }, MenuItem("Bands of the past", R.drawable.ic_ballot) { onPart(GardenPart.BANDS) }, MenuItem("Things to try", R.drawable.ic_checklist) { onPart(GardenPart.TASKS) },
                 MenuItem("Send to a chat", R.drawable.ic_share) { onPart(GardenPart.SEND) }, MenuItem("Ten days ahead", R.drawable.ic_skip_next) { ahead = 10 }, MenuItem("Name of the garden", R.drawable.ic_edit) { onPart(GardenPart.NAME) },
                 MenuItem(if (l.jar.waits) "Let it live on while I am away" else "Let it wait while I am away", R.drawable.ic_hourglass_empty) { l.jar.waits = !l.jar.waits; l.told(); a.say(if (l.jar.waits) "It stands still while you are away." else "It lives on while you are away: a day for every ten minutes, 60 days at most.") },
@@ -275,14 +275,14 @@ private fun Chosen(l: GardenLive, modifier: Modifier, onClose: () -> Unit, onLif
 /** What stands below the glass: how many there are, the pace, and what the finger does. */
 @Composable
 private fun Panel(l: GardenLive, modifier: Modifier, hand: GardenHand, onHand: (GardenHand) -> Unit, runs: Boolean, onRuns: () -> Unit, pace: Int, onPace: () -> Unit, onBands: () -> Unit) {
-    l.seen; val g = l.g
+    l.seen; val g = l.g; val all = "${counted(g.plants, "plant")}, ${counted(g.grazers, "grazer")}, ${counted(g.hunters, "hunter")}"
     Column(modifier.fillMaxWidth().padding(top = 6.dp, bottom = 8.dp), Arrangement.spacedBy(4.dp)) {
         Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 12.dp), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
-            Row(Modifier.weight(1f).clip(Shape.s).clickable(onClickLabel = "Bands of the past", role = Role.Button, onClick = onBands).semantics(mergeDescendants = true) { contentDescription = "${counted(g.plants, "plant")}, ${counted(g.grazers, "grazer")}, ${counted(g.hunters, "hunter")}" }.padding(horizontal = 8.dp).heightIn(min = 48.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).clip(Shape.s).clickable(onClickLabel = "Bands of the past", role = Role.Button, onClick = onBands).semantics(mergeDescendants = true) { contentDescription = all }.padding(horizontal = 8.dp).heightIn(min = 48.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                 Count(g.plants, Ui.c.dyes[2].solid, 0, Modifier.weight(1f, false)); Count(g.grazers, Ui.c.dyes[1].solid, 1, Modifier.weight(1f, false)); Count(g.hunters, Ui.c.dyes[5].solid, 2, Modifier.weight(1f, false))
             }
             IconBtn(if (runs) R.drawable.ic_pause else R.drawable.ic_play_arrow, if (runs) "Let the time stand" else "Let the time go on", onClick = onRuns)
-            Chip("$pace×", modifier = Modifier.semantics { contentDescription = "Pace: $pace times" }, onClick = onPace)
+            Box(Modifier.size(56.dp, 48.dp).clip(Shape.s).background(Ui.c.surface2).clickable(onClickLabel = "Change the pace", role = Role.Button, onClick = onPace).semantics { contentDescription = "Pace: $pace times" }, Alignment.Center) { Whole("$pace×", Type.label, color = Ui.c.text) }
         }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp).selectableGroup(), Arrangement.spacedBy(6.dp)) { GardenHand.entries.forEach { h -> Tool(l, h, h == hand) { onHand(h) } } }
         Say(hand.does, Type.caption, Modifier.padding(horizontal = 16.dp), Ui.c.text2, lines = 2)

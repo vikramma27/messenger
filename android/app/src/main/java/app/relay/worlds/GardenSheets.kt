@@ -165,7 +165,7 @@ private fun Bands(l: GardenLive, onClose: () -> Unit) = Sheet(onClose) {
     val g = l.g; val gift = l.jar.gift; var kind by rememberSaveable { mutableIntStateOf(0) }; val d = Ui.c.dyes
     Head("Bands of the past"); Say("Each band is woven from the first day to today. The thicker it is, the more there were.", Type.bodySmall, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
     Band(g, "Green", 0, d[2].solid, Garden.PLANTS, gift); Band(g, "Grazers", 1, d[1].solid, Garden.MOST_GRAZERS, gift); Band(g, "Hunters", 2, d[5].solid, Garden.MOST_HUNTERS, gift)
-    if (gift != null) { Say("The light stitches are the garden that was sent to you.", Type.bodySmall, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), Ui.c.text2); GardenShelf.compared(g, gift).takeIf { it.isNotEmpty() }?.let { Say(it, Type.titleSmall, Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) } }
+    if (gift != null) { Say("The stitches are the garden that was sent to you.", Type.bodySmall, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), Ui.c.text2); GardenShelf.compared(g, gift).takeIf { it.isNotEmpty() }?.let { Say(it, Type.titleSmall, Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) } }
     Section("How they changed"); Segment(listOf("Grazers", "Hunters"), kind, Modifier.padding(horizontal = 16.dp)) { kind = it }
     Changes(g, kind)
 }
@@ -202,7 +202,7 @@ private fun Changes(g: Garden, kind: Int) {
         fun y(v: Int) = high * (1 - (v - lo) / (hi - lo).toFloat())
         if (100 in lo..hi) drawLine(grid, Offset(0f, y(100)), Offset(size.width, y(100)), 1.dp.toPx())
         for (t in 0..2) if (rows.size == 1) drawCircle(inks[t], 3.dp.toPx(), Offset(x(a) + 4.dp.toPx(), y(g.was(a, from + t)))) else for (i in 1 until rows.size) drawLine(inks[t], Offset(x(rows[i - 1]), y(g.was(rows[i - 1], from + t))), Offset(x(rows[i]), y(g.was(rows[i], from + t))), 2.4.dp.toPx(), StrokeCap.Round)
-        val wide = maxOf(size.width / whole, 1f) + 1f; for (r in rows) drawRect(Color(GardenInk.coat(g.was(r, from + 3) / 255f)), Offset(x(r), size.height - strip), Size(wide, strip))
+        val wide = maxOf(size.width / whole, 1f) + 1f; for (r in rows) drawRect(Color(GardenInk.coat(g.was(r, from + 3) / 255f)), Offset(x(r), size.height - strip), Size(minOf(wide, size.width - x(r)).coerceAtLeast(0f), strip))
     }
     Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(6.dp)) {
         names.forEachIndexed { t, n -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(18.dp, 4.dp).clip(Shape.full).background(inks[t])); Say(n, Type.label, Modifier.weight(1f)); Say("${times(g.was(a, from + t) / 100f)} → ${times(g.was(b, from + t) / 100f)}", Type.label, color = c.text2) } }
@@ -244,7 +244,7 @@ private fun Naming(l: GardenLive, onClose: () -> Unit, onKeep: () -> Unit) = She
     var name by rememberSaveable { mutableStateOf(l.jar.name) }
     Column(Modifier.padding(horizontal = 20.dp).imePadding(), Arrangement.spacedBy(12.dp)) {
         Say("Name of the garden", Type.title); Field(name, { name = it.take(60) }, "", hint = "Name")
-        Say("Its number is ${l.g.number}. Whoever begins a ${GARDEN_STARTS[l.g.start].lowercase()} with it grows the same garden.", Type.bodySmall, color = Ui.c.text2)
+        Say("Its number is ${l.g.number}. Whoever begins ${aStart(l.g.start).lowercase()} with it grows the same garden.", Type.bodySmall, color = Ui.c.text2)
         Button("Keep the name", enabled = GardenNote.clean(name).isNotEmpty()) { l.jar.name = GardenNote.clean(name); l.told(); onKeep(); onClose() }
     }
 }

@@ -74,6 +74,7 @@ import kotlinx.coroutines.withContext
 // The small garden: the shelf with the gardens somebody keeps, the four beginnings, and one that was sent. The garden itself is in GardenRoom.kt.
 
 internal val GARDEN_STARTS = listOf("Meadow", "Desert", "Island", "Pond")
+internal fun aStart(start: Int) = (if (start == Garden.ISLAND) "An " else "A ") + GARDEN_STARTS[start].lowercase()
 private val STARTS_NOTE = listOf(
     "Open grass with good and poor ground. Most gardens begin here.",
     "Dry sand around one spring. Every drop of rain counts.",
@@ -94,7 +95,7 @@ fun GardenPage(seed: String) = Dyed(Ui.c.dyes[2]) {
 @Composable
 internal fun GardenLook(seed: String, modifier: Modifier) {
     val gift = remember(seed) { GardenGift.read(seed) } ?: return
-    Glasshouse("${gift.start}/${gift.number}", "A ${GARDEN_STARTS[gift.start].lowercase()} under glass", modifier.height(132.dp)) { morning(gift.start, gift.number) }
+    Glasshouse("${gift.start}/${gift.number}", "${aStart(gift.start)} under glass", modifier.height(132.dp)) { morning(gift.start, gift.number) }
 }
 
 /** The first day, a little before noon. */
@@ -124,7 +125,7 @@ private fun Shelf(onOpen: (String) -> Unit) {
             item("new") { Section("Begin a new one", side = 4.dp) }
             items(4, { "start$it" }) { s ->
                 Card(Modifier.oneColumn(), out = 0.dp) { Column(Modifier.clickable(onClickLabel = "Begin", role = Role.Button) { if (all.size >= GardenShelf.MOST) a.say("There are ${GardenShelf.MOST} gardens already. Give one away first.") else new = s }.padding(12.dp), Arrangement.spacedBy(8.dp)) {
-                    Glasshouse(s, "A ${GARDEN_STARTS[s].lowercase()}", Modifier.height(118.dp)) { morning(s, 7) }
+                    Glasshouse(s, aStart(s), Modifier.height(118.dp)) { morning(s, 7) }
                     Say(GARDEN_STARTS[s], Type.titleSmall, Modifier.padding(horizontal = 4.dp)); Say(STARTS_NOTE[s], Type.bodySmall, Modifier.padding(horizontal = 4.dp), Ui.c.text2)
                 } }
             }

@@ -61,20 +61,22 @@ class GardenAppTest {
     private fun menu(what: String) { rule.tap("More"); rule.tap(what) }
 
     @Test fun aGardenFromItsBeginningToItsBands() {
-        go(Page.Worlds); rule.tap("Small garden"); rule.see("Begin a new one"); rule.see("A meadow"); rule.shot("garden-1-shelf"); rule.tap("Meadow"); rule.write("Number", ""); rule.see("A number from 1 to"); rule.write("Number", "0"); rule.see("A number from 1 to")
+        go(Page.Worlds); rule.tap("Small garden"); rule.see("BEGIN A NEW ONE"); rule.see("A meadow"); rule.shot("garden-1-shelf"); rule.tap("Meadow"); rule.write("Number", ""); rule.see("A number from 1 to"); rule.write("Number", "0"); rule.see("A number from 1 to")
         rule.write("Number", "7919"); rule.write("Name", "By the window"); rule.shot("garden-2-new"); rule.tap("Begin"); rule.see("Day 0, spring"); rule.shot("garden-3-first-day"); rule.tap("Let the time stand")
         menu("Ten days ahead"); rule.see("Day 10, summer"); menu("Ten days ahead"); rule.see("Day 20, autumn"); menu("Ten days ahead"); rule.see("Day 30, winter"); rule.shot("garden-4-winter")
-        rule.tap("Diary"); rule.see("The garden began with 24 grazers"); rule.shot("garden-5-diary"); back(); menu("Bands of the past"); rule.see("How they changed"); rule.shot("garden-6-bands"); back(); menu("Things to try"); rule.see("30 of 100"); rule.shot("garden-7-tasks"); back()
-        back(); rule.see("Your gardens"); rule.see("Day 30."); assertEquals("By the window", tags().single().name); rule.see("By the window, as you left it"); rule.shot("garden-8-kept"); rule.tap("Give By the window away"); rule.tap("Give it away"); rule.holds("gone") { tags().isEmpty() }
+        rule.tap("Diary"); rule.see("The garden began with 24 grazers"); rule.shot("garden-5-diary"); shut(); menu("Bands of the past"); rule.see("HOW THEY CHANGED"); rule.shot("garden-6-bands"); shut(); menu("Things to try"); rule.see("30 of 100"); rule.shot("garden-7-tasks"); shut()
+        back(); rule.see("YOUR GARDENS"); rule.see("Day 30."); assertEquals("By the window", tags().single().name); rule.see("By the window, as you left it"); rule.shot("garden-8-kept"); rule.tap("Give By the window away"); rule.tap("Give it away"); rule.holds("gone") { tags().isEmpty() }
     }
+    /** The sheet has a window of its own: it is put away as a finger does it. */
+    private fun shut() { rule.tap("Close sheet"); rule.gone("Close sheet") }
     private fun back() { rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; rule.waitForIdle() }
 
     @Test fun anAnimalIsTouchedNamedAndItsFamilyIsSeen() {
-        put("a", days = 60); open(); rule.tap("Let the time stand"); menu("Who lives here"); rule.see("Hunters"); rule.shot("garden-9-who"); rule.tap("Grazer "); rule.see("What it was born with"); rule.write("Give it a name", "Pearl"); rule.tap("Keep the name"); rule.shot("garden-10-life"); rule.see("Pearl"); rule.see("The thread of its mothers"); rule.shot("garden-11-family")
-        back(); rule.see("Pearl"); rule.shot("garden-12-chosen"); rule.tap("Let it go"); back(); rule.holds("the name is kept") { rule.work { shelf.open("a")!!.garden.names.values.toList() } == listOf("Pearl") }
+        put("a", days = 60); open(); rule.tap("Let the time stand"); menu("Who lives here"); rule.see("Hunters"); rule.shot("garden-9-who"); rule.tap("Grazer "); rule.see("WHAT IT WAS BORN WITH"); rule.write("Give it a name", "Pearl"); rule.tap("Keep the name"); rule.shot("garden-10-life"); rule.see("Pearl"); rule.see("THE THREAD OF ITS MOTHERS"); rule.shot("garden-11-family")
+        shut(); rule.see("Pearl"); rule.shot("garden-12-chosen"); rule.tap("Let it go"); back(); rule.holds("the name is kept") { rule.work { shelf.open("a")!!.garden.names.values.toList() } == listOf("Pearl") }
     }
     @Test fun aFingerPicksWhoeverIsThere() {
-        put("a"); open(); rule.tap("Let the time stand"); val g = rule.work { shelf.open("a")!!.garden }; val art = GardenArt(app.resources.displayMetrics.density); val size = glass().fetchSemanticsNode().size; art.fit(size.width.toFloat(), size.height.toFloat(), 0); val i = (0 until Garden.BEINGS).first { g.kind[it] != 0 }
+        put("a"); open(); rule.tap("Let the time stand"); rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED); rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED); rule.see("The garden on day"); val g = rule.work { shelf.open("a")!!.garden }; val art = GardenArt(app.resources.displayMetrics.density); val size = glass().fetchSemanticsNode().size; art.fit(size.width.toFloat(), size.height.toFloat(), 0); val i = (0 until Garden.BEINGS).first { g.kind[it] != 0 }
         glass().performTouchInput { click(androidx.compose.ui.geometry.Offset(art.atX(g.x[i], g.y[i]), art.atY(g.y[i]) - 8)) }; rule.see("Let it go")
     }
     @Test fun aGardenIsSentAndGrown() {
@@ -82,13 +84,13 @@ class GardenAppTest {
             rule.work { befriend(app.phone, b) }; put("a", days = 41); open(); menu("Send to a chat"); rule.see("Send to"); rule.tap("Host"); rule.tap("Done"); rule.see("Sent")
             rule.work { until("it came") { b.e.dao.latest(app.phone.id, 40).any { it.message.world() != null } } }; val w = rule.work { b.e.dao.latest(app.phone.id, 40).firstNotNullOf { it.message.world() } }; assertEquals("Our meadow", w.title); assertEquals(40, GardenGift.read(w.seed)!!.day)
             val theirs = GardenGift.of(Garden(Garden.POND, 88).also { it.run(30) }); rule.work { b.e.chats.send(app.phone.id, "A small garden", world = WorldCard(WorldCard.GARDEN, "By the pond", theirs.text())) }; go(Page.Talk(b.id)); rule.see("By the pond"); rule.see("A pond under glass"); rule.shot("garden-13-chat"); rule.tap("By the pond")
-            rule.see("How this garden begins"); rule.shot("garden-14-sent"); rule.tap("Grow the same one"); rule.see("Day 0, spring"); rule.tap("Let the time stand"); repeat(3) { menu("Ten days ahead"); rule.see("Day ${(it + 1) * 10}") }; menu("Bands of the past"); rule.see("both gardens were the same"); rule.shot("garden-15-compared"); back(); back(); rule.see("Go on with yours, day 30")
+            rule.see("How this garden begins"); rule.shot("garden-14-sent"); rule.tap("Grow the same one"); rule.see("Day 0, spring"); rule.tap("Let the time stand"); repeat(3) { menu("Ten days ahead"); rule.see("Day ${(it + 1) * 10}") }; menu("Bands of the past"); rule.see("both gardens were the same"); rule.shot("garden-15-compared"); shut(); back(); rule.see("Go on with yours, day 30")
         } finally { b.close() }
     }
-    @Test fun aGardenThatCannotBeRead() { go(Page.Garden("g7;new")); rule.see("After an update you can grow it here"); go(Page.Garden("nonsense")); rule.see("What came is damaged"); rule.tap("Your own gardens"); rule.see("Begin a new one") }
+    @Test fun aGardenThatCannotBeRead() { go(Page.Garden("g7;new")); rule.see("After an update you can grow it here"); go(Page.Garden("nonsense")); rule.see("What came is damaged"); rule.tap("Your own gardens"); rule.see("BEGIN A NEW ONE") }
     @Test fun whatHappenedMeanwhile() {
         put("a", days = 24); aged("a", 2 * 3_600_000L); open(); rule.see("While you were away"); rule.see("12 days went by"); rule.see("Winter came"); rule.shot("garden-16-away"); rule.tap("Look at it"); rule.see("Day 36, winter"); back()
-        aged("a", 90 * 86_400_000L); open(); rule.see("60 days went by"); rule.tap("The whole diary"); rule.see("Diary")
+        aged("a", 90 * 86_400_000L); open(); rule.see("60 days went by"); rule.tap("The whole diary"); rule.see("Day 9")
     }
     @Test fun itWaitsWhenItIsToldTo() { put("a", days = 24); open(); menu("Let it wait while I am away"); rule.see("It stands still while you are away"); back(); rule.holds("kept") { tags().single().waits }; aged("a", 86_400_000L); open(); rule.see("Day 24"); assertTrue(rule.words(), "While you were away" !in rule.words()) }
     @Test fun turnedAndLeftItIsKept() {
@@ -96,11 +98,11 @@ class GardenAppTest {
         val at = rule.work { shelf.open("a")!!.garden.time }; rule.mainClock.advanceTimeBy(20_000); assertEquals("nothing runs out of sight", at, rule.work { shelf.open("a")!!.garden.time })
         rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED); rule.see("Day 22"); rule.activityRule.scenario.recreate(); rule.see("Day 22, autumn")
     }
-    @Test fun aGardenThatIsGone() { put("a"); open(); rule.work { shelf.drop("a") }; rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED); rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED); rule.see("This garden is no longer here"); rule.tap("To your gardens"); rule.see("Begin a new one") }
+    @Test fun aGardenThatIsGone() { put("a"); open(); rule.work { shelf.drop("a") }; rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED); rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED); rule.see("This garden is no longer here"); rule.tap("To your gardens"); rule.see("BEGIN A NEW ONE") }
     @Test fun withLessMovementTheTimeStillGoesOn() { put("a", days = 3, hours = 23); open(); rule.see("Day 3"); rule.tap("Pace"); rule.tap("Pace"); for (i in 0..20) { rule.mainClock.advanceTimeBy(1_100); rule.waitForIdle(); if ("Day 3" !in rule.words()) return }; throw AssertionError(rule.words()) }
     @Test fun withoutSeeingThePicture() {
         put("a", days = 12); open(); rule.tap("Let the time stand"); fun does() { glass().performSemanticsAction(SemanticsActions.OnClick); rule.waitForIdle() }
-        val before = rule.work { shelf.open("a")!!.garden }; for (t in listOf("Rain", "Warmth", "Wind", "Seeds", "Grazers", "Hunters")) { rule.tap(t); does() }; rule.shot("garden-17-hand"); rule.see("${before.grazers + 2} grazers"); rule.tap("Look"); does(); rule.see("Who lives here"); back(); back()
+        val before = rule.work { shelf.open("a")!!.garden }; for (t in listOf("Rain", "Warmth", "Wind", "Seeds", "Grazers", "Hunters")) { rule.tap(t); does() }; rule.shot("garden-17-hand"); rule.see("${before.grazers + 2} grazers"); rule.tap("Look"); does(); rule.see("Who lives here"); shut(); back()
         rule.holds("written down") { rule.work { shelf.open("a")!!.garden.diary.map { it.words } }.let { d -> listOf("You let it rain.", "You warmed the ground.", "You made wind.", "You let in 2 grazers.", "You let in 2 hunters.").all { it in d } } }
     }
 
@@ -126,7 +128,7 @@ class GardenAppTest {
     private fun looks(name: String) {
         put("a", days = 34); fun check(what: String) { rule.shot("garden-$name-$what"); val x = rule.stumbles() + rule.crooked(); assertTrue("$what: " + x.joinToString(), x.isEmpty()) }
         go(Page.Garden()); rule.see("Our meadow, as you left it"); check("shelf"); rule.tap("Our meadow"); rule.see("The garden on day"); rule.tap("Let the time stand"); check("room"); assertTrue("the glass has room", glass().fetchSemanticsNode().size.height > 150 * app.resources.displayMetrics.density)
-        for (m in listOf("Who lives here", "Bands of the past", "Things to try")) { menu(m); rule.waitForIdle(); check(m.substringBefore(' ')); back() }; menu("Who lives here"); rule.tap("Grazer "); rule.see("What it was born with"); check("life"); back(); check("chosen"); go(Page.Garden(GardenGift.of(Garden(2, 5)).text())); rule.see("How this garden begins"); check("sent")
+        for (m in listOf("Who lives here", "Bands of the past", "Things to try")) { menu(m); rule.waitForIdle(); check(m.substringBefore(' ')); shut() }; menu("Who lives here"); rule.tap("Grazer "); rule.see("WHAT IT WAS BORN WITH"); check("life"); shut(); check("chosen"); go(Page.Garden(GardenGift.of(Garden(2, 5)).text())); rule.see("How this garden begins"); check("sent")
     }
     @Test fun looksAsUsual() = looks("usual")
     @Config(qualifiers = "w320dp-h568dp-xhdpi", fontScale = 2f) @Test fun looksSmallWithLargeText() = looks("small-large")

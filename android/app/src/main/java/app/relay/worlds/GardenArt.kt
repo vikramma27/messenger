@@ -67,6 +67,8 @@ internal class GardenArt(private val dp: Float) {
     private companion object {
         const val COATS = 24; const val BANDS = 12; const val GHOSTS = 16; const val DROPS = 80; const val PEARLS = 30; const val STARS = 60; const val GLINTS = 36
         const val BODY_W = 64f; const val BODY_H = 40f; const val HEAD = 34f
+        /** The squares of the ground and one more on every side, so that no edge of them is seen. */
+        const val WET = Garden.CELLS + 2
     }
     var w = 0f; private set
     var h = 0f; private set
@@ -95,7 +97,7 @@ internal class GardenArt(private val dp: Float) {
     // ---- what stays while the size stays
 
     private var ground: Bitmap? = null
-    private val wet = Bitmap.createBitmap(Garden.CELLS, Garden.CELLS, Bitmap.Config.ARGB_8888); private val wetInk = IntArray(Garden.CELLS * Garden.CELLS); private var wetAt = -99
+    private val wet = Bitmap.createBitmap(WET, WET, Bitmap.Config.ARGB_8888); private val wetInk = IntArray(WET * WET); private var wetAt = -99
     private val mesh = FloatArray(7 * 7 * 2)
     private val hills = Path(); private val near = Path(); private val glass = Path(); private val rim = Path(); private val shoreLine = Path()
     private val stars = FloatArray(STARS * 2); private val glints = FloatArray(GLINTS * 2); private var glinting = 0
@@ -143,12 +145,12 @@ internal class GardenArt(private val dp: Float) {
     }
 
     private fun lines() {
-        for (j in 0..6) for (i in 0..6) { val x = i * Garden.WIDE / 6; val y = j * Garden.WIDE / 6; mesh[(j * 7 + i) * 2] = atX(x, y); mesh[(j * 7 + i) * 2 + 1] = atY(y) }
+        for (j in 0..6) for (i in 0..6) { val x = i * 200f - 100; val y = j * 200f - 100; mesh[(j * 7 + i) * 2] = atX(x, y); mesh[(j * 7 + i) * 2 + 1] = atY(y) }
         fun Path.ridge(base: Float, high: Float, step: Float, turn: Float) { rewind(); moveTo(0f, top + 2 * dp); for (i in 0..40) { val u = i / 40f; lineTo(w * u, base - high * (.5f + .32f * sin(u * step + turn) + .18f * sin(u * step * 2.3f + turn * 2))) }; lineTo(w, top + 2 * dp); close() }
         hills.ridge(top, h * .085f, 7f, .4f); near.ridge(top + dp, h * .045f, 11f, 2.1f)
-        for (i in 0 until STARS) { stars[2 * i] = fract(i * .618034f) * w; stars[2 * i + 1] = fract(i * .7548777f + .1f) * top * .92f }
+        for (i in 0 until STARS) { stars[2 * i] = fract(i * .5698403f) * w; stars[2 * i + 1] = fract(i * .7548777f + .1f) * top * .92f }
         glinting = 0
-        for (i in 0 until 400) { val x = fract(i * .618034f + .13f) * 1300 - 150; val y = fract(i * .5698403f) * 1080 - 40; if (glinting < GLINTS && !Garden.land(start, x, y) && (start == Garden.ISLAND || x in 40f..960f && y in 40f..960f)) { glints[2 * glinting] = atX(x, y); glints[2 * glinting + 1] = atY(y); glinting++ } }
+        for (i in 0 until 400) { val x = fract(i * .7548777f + .13f) * 1300 - 150; val y = fract(i * .5698403f) * 1080 - 40; if (glinting < GLINTS && !Garden.land(start, x, y) && (start == Garden.ISLAND || x in 40f..960f && y in 40f..960f)) { glints[2 * glinting] = atX(x, y); glints[2 * glinting + 1] = atY(y); glinting++ } }
         shoreLine.rewind()
         val (cx, cy, rx, ry) = when (start) { Garden.ISLAND -> floatArrayOf(500f, 500f, 428f, 408f); Garden.POND -> floatArrayOf(520f, 480f, 224f, 184f); Garden.DESERT -> floatArrayOf(420f, 560f, 102f, 71f); else -> floatArrayOf(0f, 0f, 0f, 0f) }.let { a -> listOf(a[0], a[1], a[2], a[3]) }
         if (rx > 0) for (i in 0..60) { val a = i * 2 * PI.toFloat() / 60; val y = cy + ry * sin(a); val x = cx + rx * cos(a); if (i == 0) shoreLine.moveTo(atX(x, y), atY(y)) else shoreLine.lineTo(atX(x, y), atY(y)) }
@@ -303,8 +305,8 @@ internal class GardenArt(private val dp: Float) {
         if (snow > 0) { fill.color = alpha(GardenInk.white, (snow * 138).toInt()); c.drawRect(0f, top, w, h, fill) }
         if (g.time - wetAt >= 6 || g.time < wetAt || v.hand != null) {
             wetAt = g.time
-            for (i in wetInk.indices) wetInk[i] = if (g.heat[i] > .04f) alpha(mixed(GardenInk.gold, GardenInk.madder, g.heat[i]), (g.heat[i] * 150).toInt()) else alpha(GardenInk.woad, ((g.water[i] - .42f) * 110).toInt().coerceIn(0, 60))
-            wet.setPixels(wetInk, 0, Garden.CELLS, 0, 0, Garden.CELLS, Garden.CELLS)
+            for (n in wetInk.indices) { val i = (n / WET - 1).coerceIn(0, Garden.CELLS - 1) * Garden.CELLS + (n % WET - 1).coerceIn(0, Garden.CELLS - 1); wetInk[n] = if (g.heat[i] > .04f) alpha(mixed(GardenInk.gold, GardenInk.madder, g.heat[i]), (g.heat[i] * 150).toInt()) else alpha(GardenInk.woad, ((g.water[i] - .45f) * 70).toInt().coerceIn(0, 38)) }
+            wet.setPixels(wetInk, 0, WET, 0, 0, WET, WET)
         }
         c.drawBitmapMesh(wet, 6, 6, mesh, 0, null, 0, cloth)
         c.drawRect(0f, top, w, h, weave)
@@ -399,17 +401,17 @@ internal class GardenArt(private val dp: Float) {
         for (i in 0 until Garden.BEINGS) if (g.kind[i] == Garden.HUNTER && lie[i] < .5f && n < eyes.size) { val s = unit * far(ry[i] / Garden.WIDE) * .56f * (.55f + .55f * g.size[i]) * 1.18f; eyes[n++] = atX(rx[i], ry[i]) + face[i] * 30.5f * s; eyes[n++] = atY(ry[i]) - 33 * s }
         if (n > 0) { line.color = alpha(GardenInk.gold, (night * 235).toInt()); line.strokeWidth = 2.6f * unit; c.drawPoints(eyes, 0, n, line) }
         if (g.warmth < .4f) return
-        for (i in 0 until 16) { val a = v.clock * (.16f + .02f * (i % 5)) + i * 2.4f; many[2 * i] = w * (fract(i * .618f) + .05f * sin(a * 1.3f)); many[2 * i + 1] = top + (h - top) * (fract(i * .755f) * .86f + .04f + .03f * cos(a)) }
+        for (i in 0 until 16) { val a = v.clock * (.16f + .02f * (i % 5)) + i * 2.4f; many[2 * i] = w * (fract(i * .5698403f) + .05f * sin(a * 1.3f)); many[2 * i + 1] = top + (h - top) * (fract(i * .755f) * .86f + .04f + .03f * cos(a)) }
         line.color = alpha(GardenInk.gold, (night * 46).toInt()); line.strokeWidth = 11 * unit; c.drawPoints(many, 0, 32, line); line.color = alpha(GardenInk.cream, (night * 225).toInt()); line.strokeWidth = 2.6f * unit; c.drawPoints(many, 0, 32, line)
     }
 
     private fun weather(c: Canvas, g: Garden, v: GardenView) {
         val cold = g.warmth < .27f && start != Garden.DESERT
         if (cold && damp < .5f || cold && g.rain > 0) {
-            for (i in 0 until DROPS) { many[2 * i] = fract(i * .618034f + .03f * sin(v.clock * .7f + i)) * w; many[2 * i + 1] = fract(i * .7548777f + v.clock * (.035f + .012f * (i % 4))) * h }
+            for (i in 0 until DROPS) { many[2 * i] = fract(i * .5698403f + .03f * sin(v.clock * .7f + i)) * w; many[2 * i + 1] = fract(i * .7548777f + v.clock * (.035f + .012f * (i % 4))) * h }
             line.color = alpha(GardenInk.white, 215); line.strokeWidth = 3f * unit; c.drawPoints(many, 0, DROPS * 2, line)
         } else if (damp > .03f) {
-            for (i in 0 until DROPS) { val x = fract(i * .618034f + v.clock * .02f * g.windX) * w; val y = fract(i * .7548777f + v.clock * (1.1f + .1f * (i % 5))) * h; many.lay(4 * i, x, y, x + g.windX * 5 * dp, y + 13 * dp) }
+            for (i in 0 until DROPS) { val x = fract(i * .5698403f + v.clock * .02f * g.windX) * w; val y = fract(i * .7548777f + v.clock * (1.1f + .1f * (i % 5))) * h; many.lay(4 * i, x, y, x + g.windX * 5 * dp, y + 13 * dp) }
             line.color = alpha(GardenInk.white, (damp * 120).toInt()); line.strokeWidth = 1.3f * dp; c.drawLines(many, 0, DROPS * 4, line)
         }
         val blows = hypot(g.windX, g.windY)
@@ -454,7 +456,7 @@ internal class GardenArt(private val dp: Float) {
     /** What is on this side of the glass: drops that run down, the light in it, and the page around it. */
     private fun overGlass(c: Canvas, v: GardenView) {
         if (pearls > .02f) {
-            for (i in 0 until PEARLS) { val runs = if (i % 4 == 0) fract(v.clock * .035f + i * .29f) else fract(i * .7548777f + .2f); many[2 * i] = fract(i * .618034f + .31f) * w + (if (i % 4 == 0) sin(runs * 20) * 2 * dp else 0f); many[2 * i + 1] = runs * h }
+            for (i in 0 until PEARLS) { val runs = if (i % 4 == 0) fract(v.clock * .035f + i * .29f) else fract(i * .7548777f + .2f); many[2 * i] = fract(i * .5698403f + .31f) * w + (if (i % 4 == 0) sin(runs * 20) * 2 * dp else 0f); many[2 * i + 1] = runs * h }
             line.color = alpha(GardenInk.white, (pearls * 84).toInt()); line.strokeWidth = 6 * dp; c.drawPoints(many, 0, PEARLS * 2, line)
             for (i in 0 until PEARLS) { many[2 * i] -= 1.2f * dp; many[2 * i + 1] -= 1.4f * dp }
             line.color = alpha(GardenInk.white, (pearls * 220).toInt()); line.strokeWidth = 1.8f * dp; c.drawPoints(many, 0, PEARLS * 2, line)
