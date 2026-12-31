@@ -106,6 +106,7 @@ class MainActivity : FragmentActivity() {
     @Suppress("DEPRECATION") private fun number(t: android.app.ActivityManager.RecentTaskInfo) = if (Build.VERSION.SDK_INT >= 29) t.taskId else t.id
     override fun onPause() { sosKey.drop(); away(); super.onPause() }
     private val sosKey by lazy { app.relay.work.SosKey(this) }
+    @android.annotation.SuppressLint("RestrictedApi") // the ordinary method of every page of Android
     override fun dispatchKeyEvent(event: android.view.KeyEvent) = sosKey.take(event) || super.dispatchKeyEvent(event)
     private fun away() { if (Build.VERSION.SDK_INT < 33 && (graph.state.value as? Graph.State.Open)?.engine?.settings?.value?.lock == true) { leaving = true; secure() } }
 

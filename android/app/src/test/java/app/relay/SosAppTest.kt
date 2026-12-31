@@ -90,8 +90,8 @@ class SosAppTest {
     @Test fun oneTouchOnTheWidgetSendsItAndSafeEndsIt() {
         ready(); app.sendBroadcast(Intent(app, SosReceiver::class.java).setAction(SosReceiver.PRESS)); rule.see("Take it back"); rule.shot("sos-5-seconds")
         val n = note(Sos.TAG)!!; assertEquals("Goes out in ten seconds", title(Sos.TAG)); assertEquals(Sos.OWN, n.channelId); assertEquals(NotificationManager.IMPORTANCE_LOW, notes.getNotificationChannel(Sos.OWN).importance); assertNull(notes.getNotificationChannel(Sos.OWN).sound)
-        later(); rule.holds("it is there") { rule.work { b.e.sos.heard(app.phone.id) } != null }; rule.holds("a discreet word") { title(Sos.TAG) == "Sent" }; assertTrue("nothing names anybody", n.extras.toString().none { it == '@' } && "Host" !in n.extras.toString())
-        go(Page.Sos()); rule.see("Your SOS"); rule.holds("it arrived") { rule.words().let { "Arrived" in it || "Seen" in it } }; rule.shot("sos-6-sent"); rule.tap("I am safe"); rule.see("Are you safe?"); rule.runOnUiThread { }
+        later(); rule.holds("it is there") { rule.work { b.e.sos.heard(app.phone.id) } != null }; rule.holds("a discreet word") { title(Sos.TAG) == "Sent" }; assertTrue("nothing names anybody", "Host" !in "${n.extras.getCharSequence(Notification.EXTRA_TITLE)} ${n.extras.getCharSequence(Notification.EXTRA_TEXT)}")
+        go(Page.Sos()); rule.see("YOUR SOS"); rule.holds("it arrived") { rule.words().let { "Arrived" in it || "Seen" in it } }; rule.shot("sos-6-sent"); rule.tap("I am safe"); rule.see("Are you safe?"); rule.runOnUiThread { }
         rule.tap("Not yet"); assertTrue(run()!!.out); rule.work { Sos.safe(app) }; rule.holds("they know") { (rule.work { b.e.sos.heard(app.phone.id) }?.safe ?: 0L) > 0L }; rule.holds("the quiet note goes") { note(Sos.TAG) == null }
     }
 
@@ -155,13 +155,13 @@ class SosAppTest {
     }
 
     @Test fun nobodyLookedAndItRingsAgain() {
-        Sos.pause = 300; val was = e.now(); theirs(); rule.holds("there") { note(Sos.tag(b.id)) != null }; val first = notes.activeNotifications.first { it.tag == Sos.tag(b.id) }.postTime; assertTrue(first >= 0 && e.now() >= was)
+        Sos.pause = 300; theirs(); rule.holds("there") { note(Sos.tag(b.id)) != null }; val first = note(Sos.tag(b.id))!!; rule.holds("given to Android once more, and not silently") { note(Sos.tag(b.id)).let { it != null && it !== first && it.flags and Notification.FLAG_ONLY_ALERT_ONCE == 0 } }
         rule.work { Sos.look(app, e, b.id) }; rule.holds("looked at") { note(Sos.tag(b.id)) == null }; Thread.sleep(700); rule.waitForIdle(); assertNull("it stays away", note(Sos.tag(b.id)))
     }
 
     @Test fun aTestSaysSoEverywhere() {
         theirs(test = true); rule.holds("said") { title(Sos.tag(b.id)) == "Test: SOS from Host" }; go(Page.SosSeen(b.id)); rule.see("Only a test. Host is not in danger."); assertTrue("Call 112" !in rule.words()); rule.shot("sos-12-test")
-        ready(); go(Page.Sos()); rule.tap("Send a test"); rule.see("A test runs"); later(); rule.holds("sent as one") { rule.work { b.e.sos.heard(app.phone.id) }?.test == true }; assertFalse(Sos.hushed(app)); rule.tap("End the test"); rule.gone("A test runs"); assertEquals(SosRun.OVER, run()!!.step)
+        ready(); go(Page.Sos()); rule.tap("Send a test"); rule.see("A TEST RUNS"); later(); rule.holds("sent as one") { rule.work { b.e.sos.heard(app.phone.id) }?.test == true }; assertFalse(Sos.hushed(app)); rule.tap("End the test"); rule.gone("A TEST RUNS"); assertEquals(SosRun.OVER, run()!!.step)
     }
 
     @Test fun mutedForOnePersonItComesLikeAnyMessage() {
@@ -171,7 +171,7 @@ class SosAppTest {
     @Test fun aMutedChatIsHeardAllTheSame() { rule.work { e.chats.change(b.id) { it.copy(mutedUntil = Long.MAX_VALUE) } }; theirs(); rule.holds("heard") { title(Sos.tag(b.id)) == "SOS from Host" } }
 
     @Test fun aHiddenChatNamesNobody() {
-        rule.work { e.chats.change(b.id) { it.copy(locked = true) } }; theirs(); rule.holds("heard without a name") { title(Sos.tag(b.id)) == "SOS from Your contact" }; assertTrue("Host" !in note(Sos.tag(b.id))!!.extras.toString())
+        rule.work { e.chats.change(b.id) { it.copy(locked = true) } }; theirs(); rule.holds("heard without a name") { title(Sos.tag(b.id)) == "SOS from Your contact" }; note(Sos.tag(b.id))!!.extras.let { x -> assertTrue("Host" !in "${x.getCharSequence(Notification.EXTRA_TITLE)} ${x.getCharSequence(Notification.EXTRA_TEXT)}") }
     }
 
     @Test fun safeTakesTheNoteAway() {

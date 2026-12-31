@@ -65,6 +65,7 @@ import app.relay.work.Sos
 import app.relay.work.SosTile
 import app.relay.work.SosWidget
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 private const val EMERGENCY = "112"
@@ -85,7 +86,7 @@ fun SosPage(safe: Boolean) {
     val setup = remember { e.sos.setupFlow() }.collectAsStateWithLifecycle(null).value
     val run by remember { e.sos.runFlow() }.collectAsStateWithLifecycle(null)
     Hall(SosTile.NAME, R.drawable.ic_error, Ui.c.dyes[0], { nav.back() }) {
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).imePadding().oneColumn().padding(top = HEM_ROOM - 8.dp, bottom = 32.dp).navigationBarsPadding(), Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).imePadding().oneColumn().padding(top = HEM_ROOM + 8.dp, bottom = 32.dp).navigationBarsPadding(), Arrangement.spacedBy(12.dp)) {
             run?.takeIf { it.step != SosRun.OVER }?.let { Running(it, safe) }
             Say("Calls a few people for help without a sound: with one touch, also on the locked phone.", Type.body, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
             Warning()
@@ -204,7 +205,7 @@ private fun WaysIn(s: SosSetup) {
         Item("Quick settings", if (Build.VERSION.SDK_INT >= 33) "A tile you reach by pulling down from the top, also on the locked phone. No name shows there." else "Pull down from the top twice, touch the pencil, and drag “${SosTile.NAME}” up. It works on the locked phone, and no name shows there.", R.drawable.ic_settings,
             end = if (Build.VERSION.SDK_INT >= 33) ({ Button("Add", kind = Btn.TEXT, small = true) { addTile(c) { a.say(it) } } }) else null)
         Line()
-        Item("Home screen", "A widget. One touch sends, a second one takes it back in time.", R.drawable.ic_home, end = { Button("Add", kind = Btn.TEXT, small = true) { if (!addWidget(c)) a.say("Hold an empty spot of your home screen, choose Widgets, then this app.") } })
+        Item("Home screen", "A widget. One touch sends. “Take it back” stands beside it for ten seconds.", R.drawable.ic_home, end = { Button("Add", kind = Btn.TEXT, small = true) { if (!addWidget(c)) a.say("Hold an empty spot of your home screen, choose Widgets, then this app.") } })
         Line()
         Toggle("Volume down, held for three seconds", "Only while the app is open. Holding the key then no longer makes the phone quieter step by step, a short press still does.", s.volume, icon = R.drawable.ic_volume_off) { on -> a.run { engine.sos.prepare { it.copy(volume = on) } } }
     }
@@ -257,7 +258,7 @@ internal fun SosStrip(graph: app.relay.Graph) {
     if (over) return
     if (r.out) LaunchedEffect(r.id, n) { if (graph.engine.now() - r.at > 60_000) over = true else { delay(if (n > 0) 3_000 else 20_000); over = true } }
     val c = LocalContext.current
-    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)).padding(top = 8.dp), Alignment.TopCenter) {
+    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)).padding(top = 64.dp), Alignment.TopCenter) {
         Row(Modifier.padding(horizontal = 12.dp).clip(Shape.full).background(Ui.c.surface2).heightIn(min = 48.dp).padding(start = 18.dp, end = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             if (r.counts) { Counted(graph, r); Button("Take it back", kind = Btn.TEXT, small = true) { graph.scope.launch { Sos.takeBack(c) } } }
             else Say(if (r.sent.isEmpty()) "Not sent" else if (n > 0) "Sent" else "Not sent yet", Type.label, Modifier.padding(end = 12.dp))
@@ -295,13 +296,13 @@ internal fun SosMute(who: String, name: String) {
 @Composable
 fun SosSeenPage(chat: String) {
     val a = LocalActs.current; val nav = LocalNav.current; val c = LocalContext.current; val e = a.engine
-    val got = remember(chat) { e.sos.heardFlow(chat) }.collectAsStateWithLifecycle(null).value
+    val read = remember(chat) { e.sos.heardFlow(chat).map { listOf(it) } }.collectAsStateWithLifecycle(null).value; val got = read?.single()
     val p = remember(chat) { a.dao.contactFlow(chat) }.collectAsStateWithLifecycle(null).value
     val name = p?.shown ?: "Your contact"
     LaunchedEffect(got?.id) { if (got != null) Sos.look(c, e, chat) }
-    val h = got ?: return Column(Modifier.fillMaxSize()) { TopBar("SOS", { nav.back() }); Say("There is no SOS from $name here any more.", Type.body, Modifier.padding(20.dp), Ui.c.text2) }
+    val h = got ?: return Column(Modifier.fillMaxSize()) { TopBar("SOS", { nav.back() }); if (read != null) Say("There is no SOS from $name here any more.", Type.body, Modifier.padding(20.dp), Ui.c.text2) }
     Hall(if (h.test) "Test of an SOS" else if (h.safe > 0) "SOS, over" else "SOS", R.drawable.ic_error, Ui.c.dyes[if (h.test) 4 else 0], { nav.back() }, note = name) {
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).oneColumn().padding(top = HEM_ROOM - 8.dp, bottom = 32.dp).navigationBarsPadding(), Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).oneColumn().padding(top = HEM_ROOM + 8.dp, bottom = 32.dp).navigationBarsPadding(), Arrangement.spacedBy(12.dp)) {
             Heard(h, name)
             Helping(h, chat, name)
             Whereabouts(h, chat, name)
