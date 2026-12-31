@@ -1,7 +1,7 @@
 """A whole visit to the app on an emulator: start it, sign two people up, play the steps, remove both accounts again.
 STEPS="e2e:connect,talk games:alone new:lock" python run.py. A step that fails is written down and the next one still runs."""
 import os, sys, time, traceback
-import emu, e2e, examined, games, new, proofs, album, minds, measure, keyboard, fourwords, rosewood, twofold, hemline, older, chatmedia, ours, photos, cloud, trial, shade, walk, volume, stickers, waking, updates, near, fresh
+import emu, e2e, examined, games, new, proofs, album, minds, measure, keyboard, fourwords, rosewood, twofold, hemline, older, chatmedia, ours, photos, cloud, trial, shade, walk, volume, stickers, waking, updates, near, fresh, worlds
 from emu import adb, sh, shot, words, crashes
 
 emu.start(memory=6144 if 'minds:' in os.environ.get('STEPS', '') else 3072) # a language model needs a phone with 4 GB or more
@@ -44,7 +44,7 @@ def step(name, f):
 for n in ('joinA', 'joinB'): step('e2e:' + n, getattr(e2e, n))
 for part in os.environ.get('STEPS', '').split():
     m, _, l = part.partition(':')
-    for n in l.split(','): step(f'{m}:{n}', getattr({'e2e': e2e, 'walk': walk, 'volume': volume, 'waking': waking, 'updates': updates, 'near': near, 'fresh': fresh, 'games': games, 'new': new, 'proofs': proofs, 'album': album.run, 'minds': minds, 'measure': measure, 'keyboard': keyboard, 'fourwords': fourwords, 'rosewood': rosewood, 'twofold': twofold, 'hemline': hemline, 'older': older, 'chatmedia': chatmedia, 'ours': ours, 'photos': photos, 'shade': shade, 'cloud': cloud, 'trial': trial, 'stickers': stickers}[m], n))
+    for n in l.split(','): step(f'{m}:{n}', getattr({'e2e': e2e, 'walk': walk, 'volume': volume, 'waking': waking, 'updates': updates, 'near': near, 'fresh': fresh, 'worlds': worlds, 'games': games, 'new': new, 'proofs': proofs, 'album': album.run, 'minds': minds, 'measure': measure, 'keyboard': keyboard, 'fourwords': fourwords, 'rosewood': rosewood, 'twofold': twofold, 'hemline': hemline, 'older': older, 'chatmedia': chatmedia, 'ours': ours, 'photos': photos, 'shade': shade, 'cloud': cloud, 'trial': trial, 'stickers': stickers}[m], n))
 for p in (e2e.A, e2e.B):
     # An app that was replaced by the public file for ARM is translated here, and libsignal does not live through that: it can sign nothing, so it cannot delete its account either.
     if p == e2e.A and updates.BORN and updates.BORN[0] != updates.abi(): print('not wiped:', p, 'is translated from', updates.abi()); continue
