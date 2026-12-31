@@ -188,7 +188,8 @@ class Rounds(private val habits: Habits) {
             if (here != null && at.size >= DAYS) at.groupingBy { it.place }.eachCount().maxBy { it.value }.let { (p, n) -> if (p != here.place && n * 5 >= at.size * 3 && x.been[p]?.let { wall(it) in (usual - 60)..now } == true) rate = 0.0 }
             // Told in other words, or past: the messages since then are understood, not counted.
             // They may have come long before a chat was opened: then the usual time says more, as long as they were not seen elsewhere after it.
-            val there = came?.let { maxOf(if (here!!.after in 1..here.since) wall(here.after) else Long.MIN_VALUE, minOf(it, usual)) }
+            val away = here?.let { h -> if (h.after > 0 && h.after <= h.since) wall(h.after) else null } ?: Long.MIN_VALUE
+            val there = came?.let { maxOf(away, minOf(it, usual)) }
             val begun = there ?: lead ?: (usual - maxOf(45, width.toInt()))
             val moment = there ?: next ?: usual
             if (rate > 0 && past(x, s.theme, words(s.all, x), begun, moment)) continue
