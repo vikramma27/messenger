@@ -322,7 +322,7 @@ fun SendPage(chat: String, uris: List<Uri>, asDocs: Boolean, text: String, reply
                     drafts.add(to, drafts.removeAt(from))
                     if (here == from) scope.launch { pager.scrollToPage(to) }
                 }
-                if (visual) {
+                if (visual || status != null) { // who sees a status is always said, also when the file itself cannot be shown
                     val weight = if (drafts.any { it.photo && !it.unreadable || it.video }) quality(c, drafts, hd, close) else null
                     val mine = if (each) "Words for each" else "Words for all"
                     val once1 = status == null && memory == null && drafts.size == 1 && now != null && now.visual && !now.unreadable; val asSticker = status == null && memory == null && drafts.size == 1 && photo && busy.isEmpty()
