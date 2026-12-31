@@ -82,7 +82,7 @@ import kotlinx.coroutines.withContext
 /** Everything that was opened, one below the other, and a picture of it. */
 @Composable
 internal fun KeepPage(b: ThreadBook, item: ChatItem?, onBack: () -> Unit) {
-    val a = LocalActs.current; val nav = LocalNav.current; val c = LocalContext.current; val e = a.engine; val me = e.me.value?.id.orEmpty(); val self = b.chat == me; val m = rememberTextMeasurer(0); var busy by remember { mutableStateOf(false) }
+    val a = LocalActs.current; val nav = LocalNav.current; val c = LocalContext.current; val e = a.engine; val me = e.me.value?.id.orEmpty(); val self = b.chat == me; val m = rememberTextMeasurer(0); val tight = rememberTight(); var busy by remember { mutableStateOf(false) }
     val rows by remember(b.id) { e.threads.rowsFlow(b.chat, b.id) }.collectAsStateWithLifecycle(emptyMap()); val said by remember(b.id) { e.threads.saidFlow(b.chat, b.id) }.collectAsStateWithLifecycle(emptyMap())
     val now = rememberHour(b); val open = b.knots.keys.filter { n -> val k = b.knots.getValue(n); rows[n]?.inside != null && (k.opened > 0 || k.by == me && !self && b.times[n] <= now) }.sorted()
     val names = rememberNames(remember(b.knots, said) { b.knots.values.map { it.by }.toSet() + said.values.flatten().map { it.who } })
@@ -92,19 +92,21 @@ internal fun KeepPage(b: ThreadBook, item: ChatItem?, onBack: () -> Unit) {
     }) } finally { busy = false } } }
     Dyed(b.looks().color) { Hall("Look back", b.looks().icon, b.looks().color, onBack, note = item?.let { if (self) "For yourself" else "With ${it.shown}" }) {
         if (open.isEmpty()) { Say("No knot is open yet. What you open is kept here.", Type.body, Modifier.padding(20.dp).padding(top = HEM_ROOM), Ui.c.text2); return@Hall }
+        val send = @Composable {
+            Say("The picture shows what was in the knots, without names and answers.", Type.caption, color = Ui.c.text2)
+            Button("Send the picture to a chat", Modifier.fillMaxWidth(), busy = busy, icon = R.drawable.ic_forward) { go { j -> val u = withContext(Dispatchers.IO) { Uri.fromFile(Taken.fresh(c, video = false, vault = false).also { it.writeBytes(j) }) }; nav.go(Page.Share(Outside.keep("", listOf(u)))) } }
+            Button("Share it with another app", Modifier.fillMaxWidth(), Btn.TONAL, enabled = !busy, icon = R.drawable.ic_share) { go { j -> ShareProvider.send(c, listOf(Triple("countdown.jpg", "image/jpeg") { ByteArrayInputStream(j) })) } }
+        }
         LazyColumn(Modifier.weight(1f).fillMaxWidth().oneColumn(), contentPadding = PaddingValues(top = HEM_ROOM, bottom = 16.dp)) {
-            item("head") { Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 16.dp), Arrangement.spacedBy(4.dp)) { Say(b.title, Type.headline, Modifier.semantics { heading() }); Say("${open.size} of ${b.knots.size} knots are open", Type.bodySmall, color = Ui.c.text2) } }
+            item("head") { Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 18.dp), Arrangement.spacedBy(4.dp)) { Say(b.title, Type.headline, Modifier.semantics { heading() }); Say("${open.size} of ${b.knots.size} knots are open", Type.bodySmall, color = Ui.c.text2) } }
             items(open, { it }) { n -> val k = b.knots.getValue(n)
                 Box(Modifier.fillMaxWidth().onCord(n, n == open.last(), KnotIs.OPEN, Ui.dye.solid, Ui.dye.solid, Ui.c.bg, true)) { Column(Modifier.fillMaxWidth().padding(start = KNOT_ROOM, end = 16.dp, bottom = 12.dp).clip(Shape.l).background(Ui.c.surface).border(1.dp, Ui.c.line, Shape.l).padding(14.dp), Arrangement.spacedBy(8.dp)) {
                     Say(day(a.wall(b.times[n])) + (if (self) "" else ", from ${names[k.by].orEmpty()}"), Type.caption, color = Ui.c.text2); InsideView(b, n, k, rows.getValue(n).inside!!, said[n].orEmpty(), me, names, answers = false)
                 } }
             }
+            if (tight) item("send") { Column(Modifier.padding(horizontal = 16.dp).padding(top = 16.dp).safeBottom(), Arrangement.spacedBy(8.dp)) { send() } }
         }
-        Column(Modifier.oneColumn().padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 12.dp).safeBottom(), Arrangement.spacedBy(8.dp)) {
-            Say("The picture shows what was in the knots, without names and answers.", Type.caption, color = Ui.c.text2)
-            Button("Send the picture to a chat", Modifier.fillMaxWidth(), busy = busy, icon = R.drawable.ic_forward) { go { j -> val u = withContext(Dispatchers.IO) { Uri.fromFile(Taken.fresh(c, video = false, vault = false).also { it.writeBytes(j) }) }; nav.go(Page.Share(Outside.keep("", listOf(u)))) } }
-            Button("Share it with another app", Modifier.fillMaxWidth(), Btn.TONAL, enabled = !busy, icon = R.drawable.ic_share) { go { j -> ShareProvider.send(c, listOf(Triple("countdown.jpg", "image/jpeg") { ByteArrayInputStream(j) })) } }
-        }
+        if (!tight) Column(Modifier.oneColumn().padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 12.dp).safeBottom(), Arrangement.spacedBy(8.dp)) { send() }
     } }
 }
 

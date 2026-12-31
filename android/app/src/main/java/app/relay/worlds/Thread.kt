@@ -36,6 +36,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -135,12 +137,12 @@ internal fun ThreadPiece(m: Message, w: WorldCard, quiet: Color, time: @Composab
     Column(Modifier.asCard().clickable(onClickLabel = "Open the countdown") { nav.go(Page.Thread(m.chat, w.seed)) }.padding(12.dp), Arrangement.spacedBy(8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { Glyph(x?.looks()?.icon ?: R.drawable.ic_schedule, size = 20.dp); Say(w.title, Type.titleSmall, Modifier.weight(1f)) }
         if (x != null) LyingCord(x.times.indices.map { x.state(it, now, me) }, ink, ink.copy(alpha = 0.5f), if (m.mine) Ui.c.bubbleOut else Ui.dye.tint, Modifier.fillMaxWidth().height(40.dp))
-        Timed(time) { if (x == null) Say("Tap to open", Type.caption, color = quiet) else Standing(x, me, quiet) }
+        Timed(time) { if (x == null) Say("Tap to open", Type.caption, color = quiet) else Standing(x, me, quiet, hour = now) }
     }
 }
 /** One line that goes on with the time; nothing else is drawn again for it. */
 @Composable
-private fun Standing(b: ThreadBook, me: String, color: Color, style: TextStyle = Type.caption) { val now = rememberNow(5_000); Say(threadState(b, now, me), style, color = color) }
+private fun Standing(b: ThreadBook, me: String, color: Color, style: TextStyle = Type.caption, hour: Long = 0) { val now = maxOf(rememberNow(5_000), hour); Say(threadState(b, now, me), style, color = color) }
 
 // ---- the page
 
@@ -155,7 +157,7 @@ fun ThreadPage(chat: String, id: String) {
     if (keeps) { BackHandler { keeps = false }; return KeepPage(x, item) { keeps = false } }
     val look = x.looks(); val now = rememberHour(x); val rows by remember(id) { e.threads.rowsFlow(chat, id) }.collectAsStateWithLifecycle(emptyMap()); val said by remember(id) { e.threads.saidFlow(chat, id) }.collectAsStateWithLifecycle(emptyMap())
     val leaving by remember(id) { e.threads.leavingFlow(chat, id) }.collectAsStateWithLifecycle(emptySet()); var fill by rememberSaveable { mutableIntStateOf(-1) }; var asks by rememberSaveable { mutableStateOf("") }; var fresh by remember { mutableIntStateOf(-1) }; var busy by remember { mutableStateOf(false) }
-    val names = rememberNames(remember(x.knots, said) { x.knots.values.map { it.by }.toSet() + said.values.flatten().map { it.who } + x.maker }); val self = item?.chat?.kind == ChatKind.SELF; val mine = x.maker == me; val list = rememberLazyListState()
+    val names = rememberNames(remember(x.knots, said) { x.knots.values.map { it.by }.toSet() + said.values.flatten().map { it.who } + x.maker }); val self = item?.chat?.kind == ChatKind.SELF; val mine = x.maker == me; val list = rememberLazyListState(); val tight = rememberTight()
     // It opens where something is to be done: at the first knot that can be opened, else at the next one.
     LaunchedEffect(id) { val t = x.ready(now, me).firstOrNull() ?: x.next(now) ?: 0; if (t > 2) list.scrollToItem(t) }
     Dyed(look.color) { Hall("Countdown", look.icon, look.color, { nav.back() }, note = item?.let { if (self) "For yourself" else "With ${it.shown}" }, actions = {
@@ -166,15 +168,16 @@ fun ThreadPage(chat: String, id: String) {
         })
     }) {
         LazyColumn(Modifier.weight(1f).fillMaxWidth().oneColumn(), list, PaddingValues(top = HEM_ROOM, bottom = 24.dp)) {
-            item("head") { Head(x, me, self, names[x.maker].orEmpty()) }
+            item("head") { Head(x, me, self, names[x.maker].orEmpty(), now) }
             itemsIndexed(x.times, { n, _ -> n }) { n, t ->
                 val k = x.knots[n]; val s = x.state(n, now, me); val can = (x.draft || x.stopped == 0L && t > now) && (mine || x.fill) && (k == null || k.by == me)
                 KnotLine(x, n, s, k, rows[n]?.inside, said[n].orEmpty(), now, me, self, names, n in leaving, n == fresh, { fresh = -1 }, item, if (can) ({ fill = n }) else if (k != null && mine && t > now && x.stopped == 0L) ({ asks = "empty/$n" }) else null) { e.threads.open(chat, id, n); fresh = n }
             }
+            if (x.draft && tight) item("bare") { Bare(x, Modifier.padding(horizontal = 16.dp)) }
             if (!x.draft && x.over(now)) item("end") { Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp)) { Say(if (x.stopped > 0) "This countdown was ended early. What was opened stays." else "All days have come.", Type.body, color = Ui.c.text2); if (x.knots.isNotEmpty()) Button("Look back at all of it", Modifier.fillMaxWidth(), Btn.TONAL, icon = R.drawable.ic_history) { keeps = true } } }
         }
         if (x.draft) Column(Modifier.oneColumn().padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 12.dp).safeBottom(), Arrangement.spacedBy(6.dp)) {
-            val bare = x.times.size - x.knots.size; if (bare > 0) Say(if (x.fill) "${count(bare, "knot is", "knots are")} empty. Everybody in the group can fill them later." else "${count(bare, "knot is", "knots are")} still empty. You can fill them later, until their day.", Type.caption, color = Ui.c.text2)
+            if (!tight) Bare(x)
             Button(if (self) "Start it" else "Start it and send it", Modifier.fillMaxWidth(), enabled = x.knots.isNotEmpty() || x.fill, busy = busy) { if (!busy) { busy = true; a.run { try { engine.threads.start(chat, id) } finally { busy = false } } } }
         }
     }
@@ -187,11 +190,17 @@ fun ThreadPage(chat: String, id: String) {
         }
     }
 }
+/** How many knots of a draft are empty still. */
+@Composable
+private fun Bare(x: ThreadBook, modifier: Modifier = Modifier) { val bare = x.times.size - x.knots.size; if (bare > 0) Say(if (x.fill) "${count(bare, "knot is", "knots are")} empty. Everybody in the group can fill them later." else "${count(bare, "knot is", "knots are")} still empty. You can fill them later, until their day.", Type.caption, modifier, Ui.c.text2) }
+/** So little height, or letters so large, that what stands below a list goes with the list. */
+@Composable
+internal fun rememberTight(): Boolean { val near = LocalDensity.current; return with(near) { LocalWindowInfo.current.containerSize.height.toDp() } / near.fontScale < 420.dp }
 private fun count(n: Int, one: String, more: String) = "$n ${if (n == 1) one else more}"
 
 @Composable
-private fun Head(b: ThreadBook, me: String, self: Boolean, maker: String) = Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 18.dp), Arrangement.spacedBy(6.dp)) {
-    Say(b.title, Type.headline, Modifier.semantics { heading() }); if (!b.draft) Standing(b, me, Ui.dye.solid, Type.titleSmall)
+private fun Head(b: ThreadBook, me: String, self: Boolean, maker: String, hour: Long) = Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 18.dp), Arrangement.spacedBy(6.dp)) {
+    Say(b.title, Type.headline, Modifier.semantics { heading() }); if (!b.draft) Standing(b, me, Ui.dye.solid, Type.titleSmall, hour)
     Say(when {
         b.draft -> "Touch a knot and tie something in. Nobody sees it before you start."
         self -> "Only on your own phones."

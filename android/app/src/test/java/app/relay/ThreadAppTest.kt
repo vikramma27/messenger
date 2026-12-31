@@ -8,6 +8,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import app.relay.core.Engine
@@ -93,7 +94,7 @@ class ThreadAppTest {
     }
     @Test fun aQuestionIsAnsweredAndThenTheNextOpens() {
         val id = theirs(5, 1, KnotInside(KnotInside.QUESTION, "Where did we meet?") to true, KnotInside(KnotInside.PICTURE, "There!") to false, KnotInside(KnotInside.POLL, "Again?", options = listOf("Yes", "Of course")) to false)
-        rule.holds("all days") { state(id, 0) == KnotIs.READY && state(id, 2) != KnotIs.SHUT && book(id)!!.knots.values.all { it.key.isNotEmpty() } }; go(Page.Thread(b.id, id)); rule.see("Answer the question before it first"); rule.tap("Open the knot"); rule.write("Your answer", "By the sea"); rule.tap("Answer"); rule.holds("open") { state(id, 1) == KnotIs.READY || state(id, 1) == KnotIs.OPEN }
+        rule.holds("all days") { state(id, 0) == KnotIs.READY && state(id, 2) != KnotIs.SHUT && book(id)!!.knots.values.all { it.key.isNotEmpty() } }; go(Page.Thread(b.id, id)); rule.see("Answer the question before it first"); rule.onAllNodes(hasText("Open the knot")).onFirst().performClick(); rule.write("Your answer", "By the sea"); rule.tap("Answer"); rule.holds("open") { state(id, 1) == KnotIs.READY || state(id, 1) == KnotIs.OPEN }
         rule.work { until("they read it") { b.e.threads.saidFlow(app.phone.id, id).first()[0].orEmpty().any { it.text == "By the sea" } } }; rule.work { e.threads.open(b.id, id, 1); e.threads.open(b.id, id, 2) }; rule.see("There!"); rule.holds("the picture is here") { rule.work { e.tx { files(book(id)!!.knots.getValue(1).part) } }.single().path != null }; rule.see("Of course"); rule.tap("Of course"); rule.see("1 of 1"); rule.mainClock.advanceTimeBy(2_000); rule.shot("thread-9-all")
         rule.tap("Look back at all of it"); rule.see("3 of 3 knots are open"); rule.shot("thread-10-keepsake"); rule.tap("Send the picture to a chat"); rule.see("Send to"); val made = java.io.File(app.noBackupFilesDir, "camera").listFiles()!!.filter { it.extension == "jpg" }.maxBy { it.lastModified() }; made.copyTo(java.io.File("build/shots/thread-11-picture.jpg"), true)
         val p = android.graphics.BitmapFactory.decodeFile(made.path); assertEquals(1080, p.width); assertTrue("${p.height}", p.height in 1080..5400)
@@ -126,6 +127,7 @@ class ThreadAppTest {
     }
     @Test fun looksAsUsual() = looks("usual")
     @Config(qualifiers = "w320dp-h568dp-xhdpi", fontScale = 2f) @Test fun looksSmallWithLargeText() = looks("small-large")
+    @Config(qualifiers = "w800dp-h360dp-land-xhdpi") @Test fun looksLying() = looks("lying")
     @Config(qualifiers = "night") @Test fun looksAtNight() = looks("night")
     @Config(qualifiers = "w900dp-h1200dp-xhdpi") @Test fun looksOnATablet() = looks("tablet")
 

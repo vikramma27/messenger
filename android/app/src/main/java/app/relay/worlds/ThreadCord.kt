@@ -50,9 +50,7 @@ import app.relay.ui.cord
 import app.relay.ui.haptics
 import app.relay.ui.knot
 import kotlin.math.PI
-import kotlin.math.abs
 import kotlin.math.cos
-import kotlin.math.exp
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlinx.coroutines.launch
@@ -88,7 +86,7 @@ internal val KNOT_ROOM = 64.dp
 /** The piece of cord beside one row, with its knot. The pieces of all rows make one cord that sways a little. */
 internal fun Modifier.onCord(n: Int, last: Boolean, state: KnotIs, color: Color, pale: Color, ground: Color, below: Boolean): Modifier = drawWithCache {
     val cx = 34.dp.toPx(); val y = KNOT_AT.toPx(); val a = 7.dp.toPx() * (if (n % 2 == 0) 1 else -1); val w = 4.5.dp.toPx(); val h = size.height
-    val up = Path().apply { moveTo(cx + a, if (n == 0) -20.dp.toPx() else 0f); cubicTo(cx + a, y * 0.55f, cx + a * 0.3f, y * 0.8f, cx, y) }
+    val up = Path().apply { moveTo(cx + a, if (n == 0) -8.dp.toPx() else 0f); cubicTo(cx + a, y * 0.55f, cx + a * 0.3f, y * 0.8f, cx, y) }
     val down = Path().apply { moveTo(cx, y); if (last) { val e = 26.dp.toPx(); cubicTo(cx - a * 0.4f, y + e * 0.4f, cx - a, y + e * 0.6f, cx - a * 0.6f, y + e) } else cubicTo(cx - a * 0.3f, y + (h - y) * 0.25f, cx - a, y + (h - y) * 0.5f, cx - a, h) }
     val done = state == KnotIs.OPEN
     onDrawBehind { cord(down, if (done && below) color else pale, w, shadow = false); cord(up, if (done || state == KnotIs.READY || state == KnotIs.WAITS) color else pale, w, shadow = false); tied(Offset(cx, y), state, color, pale, ground, 9.dp.toPx()) }
@@ -102,7 +100,7 @@ internal fun Modifier.onCord(n: Int, last: Boolean, state: KnotIs, color: Color,
 internal fun PullKnot(onOpen: suspend () -> Unit) {
     val a = LocalActs.current; val tap = haptics(); val still = Ui.still; val dye = Ui.dye; val ground = Ui.c.surface; val scope = rememberCoroutineScope()
     var pull by remember { mutableFloatStateOf(0f) }; var burst by remember { mutableFloatStateOf(0f) }; var turn by remember { mutableIntStateOf(0) }; var busy by remember { mutableStateOf(false) }
-    val path = remember { Path() }; val reach = with(LocalDensity.current) { 120.dp.toPx() }
+    val path = remember { Path() }; val top = remember { Path() }; val near = LocalDensity.current; val reach = with(near) { 120.dp.toPx() }; val seam = remember(near) { Stroke(with(near) { 10.dp.toPx() }) }
     fun go() {
         if (busy) return; busy = true; tap.play(Tap.THRESHOLD)
         scope.launch {
@@ -116,9 +114,10 @@ internal fun PullKnot(onOpen: suspend () -> Unit) {
             pull = (pull + d / reach).coerceIn(0f, 1f); val now = (pull * 4).toInt(); if (now > turn) tap.play(Tap.PICK); turn = now
             if (pull >= 1f) go()
         }, Orientation.Vertical, onDragStopped = { if (!busy) { turn = 0; if (still) pull = 0f else animate(pull, 0f, animationSpec = spring(0.45f, 260f)) { v, _ -> pull = v } } })) {
-            val x = size.width / 2; val mid = 78.dp.toPx(); val end = 132.dp.toPx() + pull * 46.dp.toPx(); val gone = 1f - burst
+            val x = size.width / 2; val mid = 78.dp.toPx(); val end = 132.dp.toPx() + pull * 46.dp.toPx(); val s = (5.6f + 6.4f * pull).dp.toPx(); val w = 6.dp.toPx()
             shine(Offset(x, mid), dye.solid, 15.dp.toPx() * (1f + burst), (0.18f + 0.5f * pull + 0.5f * burst).coerceAtMost(1f) * (if (burst > 0.6f) (1f - burst) / 0.4f else 1f))
-            loosened(path, x, mid, end, (13.dp.toPx() + 31.dp.toPx() * pull) * gone); cord(path, dye.solid, 6.dp.toPx(), shadow = false)
+            loosened(path, x, mid, end, s, burst); cord(path, dye.solid, w, shadow = false)
+            if (burst == 0f) { above(top, x, mid, s, 0.2f); drawPath(top, ground, style = seam); above(top, x, mid, s, 0.26f); cord(top, dye.solid, w, shadow = false) }
             // A bead to take hold of.
             drawCircle(ground, 12.dp.toPx(), Offset(x, end)); drawCircle(dye.solid, 10.dp.toPx(), Offset(x, end)); drawCircle(dye.onSolid, 3.dp.toPx(), Offset(x, end))
         }
@@ -127,11 +126,30 @@ internal fun PullKnot(onOpen: suspend () -> Unit) {
     }
 }
 
-/** A cord from the top to [end] with two loops round [mid], [wide] wide; at 0 it hangs straight. */
-private fun loosened(p: Path, x: Float, mid: Float, end: Float, wide: Float) {
-    p.rewind(); p.moveTo(x, 0f); val n = 72
-    for (i in 1..n) { val u = i / n.toFloat(); val y = end * u; val d = (y - mid) / (mid * 0.62f); val k = exp(-d * d * 2.2f) * wide; val f = d * 5.4f; p.lineTo(x + k * sin(f), y - k * 0.8f * cos(f) * (if (d < 0) 1f else -1f) * minOf(1f, abs(d) * 3f)) }
+/** Half of the way through the knot, in its own measure; the two ends come out beside each other and bend back to the middle. */
+private const val ROUND = 2.59f
+/** Where the cord lies above itself: over, under, over, as in a true knot. */
+private val OVER = floatArrayOf(-2.366f, -0.271f, 1.823f)
+private fun turnX(x: Float, s: Float, t: Float) = x - s * ((cos(t) - 2 * cos(2 * t)) * 0.95f + 0.5f)
+private fun turnY(y: Float, s: Float, t: Float) = y - s * (sin(t) + 2 * sin(2 * t)) * 1.1f
+private fun bend(a: Float, b: Float, c: Float, d: Float, u: Float): Float { val v = 1f - u; return v * v * v * a + 3 * v * v * u * b + 3 * v * u * u * c + u * u * u * d }
+
+/** A cord from the top to [end] with one real knot round [mid], [s] large. With [free] it falls out of the knot, until it hangs straight at 1. */
+private fun loosened(p: Path, x: Float, mid: Float, end: Float, s: Float, free: Float) {
+    p.rewind(); p.moveTo(x, 0f); val side = 16; val round = 96; val all = 2 * side + round
+    val ax = turnX(x, s, -ROUND); val ay = turnY(mid, s, -ROUND); val bx = turnX(x, s, ROUND); val by = turnY(mid, s, ROUND); val h = 0.6f / 0.02f
+    val avx = (turnX(x, s, -ROUND + 0.01f) - turnX(x, s, -ROUND - 0.01f)) * h; val avy = (turnY(mid, s, -ROUND + 0.01f) - turnY(mid, s, -ROUND - 0.01f)) * h
+    val bvx = (turnX(x, s, ROUND + 0.01f) - turnX(x, s, ROUND - 0.01f)) * h; val bvy = (turnY(mid, s, ROUND + 0.01f) - turnY(mid, s, ROUND - 0.01f)) * h
+    for (i in 1..all) {
+        val px: Float; val py: Float
+        if (i <= side) { val u = i / side.toFloat(); px = bend(x, x, ax - avx, ax, u); py = bend(0f, ay * 0.6f, ay - avy, ay, u) }
+        else if (i <= side + round) { val t = -ROUND + 2 * ROUND * (i - side) / round; px = turnX(x, s, t); py = turnY(mid, s, t) }
+        else { val u = (i - side - round) / side.toFloat(); px = bend(bx, bx + bvx, x, x, u); py = bend(by, by + bvy, by + (end - by) * 0.4f, end, u) }
+        p.lineTo(px + (x - px) * free, py + (end * i / all - py) * free)
+    }
 }
+/** The three pieces of the knot that lie above, each [far] to both sides. */
+private fun above(p: Path, x: Float, mid: Float, s: Float, far: Float) { p.rewind(); for (o in OVER) for (i in 0..8) { val t = o - far + far * i / 4; if (i == 0) p.moveTo(turnX(x, s, t), turnY(mid, s, t)) else p.lineTo(turnX(x, s, t), turnY(mid, s, t)) } }
 
 /** What was in the knot unrolls like a piece of cloth: the roll goes down in front of it. */
 internal fun Modifier.unrolls(share: () -> Float, cloth: Color, seam: Color): Modifier = clipToBounds().layout { m, k -> val x = m.measure(k); val h = (x.height * share()).roundToInt().coerceIn(0, x.height); layout(x.width, h) { x.place(0, 0) } }.drawWithContent {

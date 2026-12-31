@@ -215,8 +215,8 @@ Written tests, counted from the source by `scripts/counts.py`; the rule check `t
 |---|---|---|
 | Service | <!--n:service-->468<!--/n--> | `cloud/test`, `npm test` |
 | Engine | <!--n:engine-->621<!--/n--> | `android/core/src/test` |
-| Screens and flows of the app | <!--n:app-->2971<!--/n--> | `android/app/src/test` |
-| All | <!--n:all-->4060<!--/n--> | |
+| Screens and flows of the app | <!--n:app-->2972<!--/n--> | `android/app/src/test` |
+| All | <!--n:all-->4061<!--/n--> | |
 
 The engine and app tests run the real Android client (Robolectric) against the real service through `cloud/dev-server.mjs` (Node 22 or newer, `npm ci` in `cloud/`).
 
