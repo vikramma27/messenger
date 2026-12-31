@@ -298,6 +298,10 @@ Further models that the app finds on the site's list show their licence as the s
 
 They are made by `free.py`, `moving.py` and `folk_make.py` in `scripts/stickers`. All licences allow commercial use and changes; the notices stand on the page "Licences" of the app. All other stickers are our own (`scripts/stickers`).
 
+## The atlas of history
+
+Coasts, lakes and rivers (`assets/atlas/land.bin`): Natural Earth ([source](https://www.naturalearthdata.com)), public domain, made simpler and smaller by `scripts/atlas/land.py`. Realms, ways of trade and the texts of the cards are our own; each card names the two works its facts were looked up in, and `scripts/checks/atlas_cards.py` checks the files.
+
 ## Service
 
 The program on Cloudflare has no outside parts of its own; the packages in `cloud/package.json` are for building and testing only. The words of Hushword (`cloud/src/games/wordlist.ts`, and the counts behind them in `scripts/words/counts.tsv`) are made from free lists, as [WORDS.md](WORDS.md) tells:

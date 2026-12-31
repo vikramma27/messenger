@@ -20,6 +20,8 @@ Shapes of sound: a voice message, a song or the room becomes a picture that move
 
 Gravity: throw stars, planets, moons, comets and black holes into a night sky and see where they go. Six skies to begin with, fourteen tasks with three stars each, and your own ones to keep. A sky can be sent into a chat, where the other one plays on with it. The four worlds hang on a page of their own.
 
+An atlas of history, under Worlds: turn a wheel of time from 3000 BC to today and watch realms and ways of trade come and go on the map. Several hundred cards, each with two works it was looked up in; places side by side on one cord; a card for each day; and a year to guess, alone or with somebody in a chat. Borders of old times are drawn soft, because they are known only roughly. It works without the internet.
+
 ## 1.9.2, 31 December 2026
 
 A new version that the app had only told of, because it was not allowed to install yet or waited for Wi-Fi, was never installed by itself afterwards, only by touch. Now it is, as soon as it is allowed and there.

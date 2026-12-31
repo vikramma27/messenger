@@ -101,7 +101,7 @@ class Chats internal constructor(private val e: Engine) {
         if (m?.mine == true) unfelt(m)
         forget(guid)
         dropReactions(guid); dropReceipts(guid); dropOldText(guid); dropBallots(guid); dropOutboxOf(guid); dropSent(guid); dropMessage(guid); dropKv(Engine.WHY + guid); dropKv(HEARD + guid); dropTracesOfMessage(guid)
-        with(e.plays) { drop(m) }; with(e.threads) { drop(m, false) }
+        with(e.plays) { drop(m) }; with(e.threads) { drop(m, false) }; with(AtlasGuesses) { dropAtlas(m) }
         unremind(guid)
     }
 
@@ -117,7 +117,7 @@ class Chats internal constructor(private val e: Engine) {
         forget(m.guid, m.mine)
         if (m.mine) unfelt(m)
         dropReactions(m.guid); dropOldText(m.guid); dropBallots(m.guid); dropSent(m.guid); dropKv(HEARD + m.guid); dropTracesOfMessage(m.guid)
-        with(e.plays) { drop(m) }; with(e.threads) { drop(m, true) }
+        with(e.plays) { drop(m) }; with(e.threads) { drop(m, true) }; with(AtlasGuesses) { dropAtlas(m) }
         update(m.copy(body = "", extra = "", reply = "", deleted = true, starred = false, pinned = 0, pinUntil = 0, read = true, kind = MessageKind.TEXT))
         unremind(m.guid)
         refresh(m.chat)
@@ -132,7 +132,7 @@ class Chats internal constructor(private val e: Engine) {
         laterOf(id).forEach { dropLater(it.guid); erase(it.guid) }
         dropTracesOf(id); with(e.threads) { leave(id) }
         if (whole) {
-            with(e.wakes) { leave(id) }; with(e.nears) { leave(id) }; with(e.sos) { leave(id) }; with(e.listens) { forgetRoom(id) }; with(e.plays) { leave(id) }
+            with(e.wakes) { leave(id) }; with(e.nears) { leave(id) }; with(e.sos) { leave(id) }; with(e.listens) { forgetRoom(id) }; with(e.plays) { leave(id) }; with(AtlasGuesses) { leaveAtlas(id) }
             dropMembers(id); dropItems(id); dropLists(id); dropSeenOf(id); dropNudgesOf(id); dropCallsOf(id); dropRemindersOf(id); dropParked(id); dropFoldersOf(id); dropKv(NAMES + id); dropKv(KNOWN + id); dropKvStarting("$OLD$id/")
             after { e.emit(Event.Planned) }
             dropChat(id)

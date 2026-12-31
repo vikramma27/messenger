@@ -49,6 +49,10 @@ PICTURES = """## Pictures of others
 
 They are made by `free.py`, `moving.py` and `folk_make.py` in `scripts/stickers`. All licences allow commercial use and changes; the notices stand on the page "Licences" of the app. All other stickers are our own (`scripts/stickers`).
 
+## The atlas of history
+
+Coasts, lakes and rivers (`assets/atlas/land.bin`): Natural Earth ([source](https://www.naturalearthdata.com)), public domain, made simpler and smaller by `scripts/atlas/land.py`. Realms, ways of trade and the texts of the cards are our own; each card names the two works its facts were looked up in, and `scripts/checks/atlas_cards.py` checks the files.
+
 """
 
 

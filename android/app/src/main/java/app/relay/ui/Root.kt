@@ -320,7 +320,7 @@ private fun pages(home: @Composable () -> Unit): (NavKey) -> androidx.navigation
             entry<Page.Worlds> { app.relay.worlds.WorldsPage() }
             entry<Page.Gravity> { app.relay.worlds.GravityPage(it.seed) }
             entry<Page.Garden> { app.relay.worlds.GardenPage(it.seed) }
-            entry<Page.Atlas> { app.relay.worlds.AtlasPage(it.seed) }
+            entry<Page.Atlas> { app.relay.worlds.AtlasPage(it.seed, it.chat, it.mine) }
             entry<Page.Shapes> { app.relay.worlds.ShapesPage(it.file) }
             entry<Page.Thread> { app.relay.worlds.ThreadPage(it.chat, it.id) }
             entry<Page.NewThread> { app.relay.worlds.NewThreadPage(it.chat) }

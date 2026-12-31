@@ -64,7 +64,7 @@ sealed interface Page : NavKey {
     @Serializable data object Worlds : Page
     @Serializable data class Gravity(val seed: String = "") : Page
     @Serializable data class Garden(val seed: String = "") : Page
-    @Serializable data class Atlas(val seed: String = "") : Page
+    @Serializable data class Atlas(val seed: String = "", /** Where it was sent, and whether from this side. */ val chat: String = "", val mine: Boolean = false) : Page
     /** [file]: a voice message or a song of a chat. */
     @Serializable data class Shapes(val file: Long = 0) : Page
     /** A countdown of a chat, and the making of one. */

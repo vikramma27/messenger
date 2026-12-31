@@ -1,0 +1,41 @@
+# Edge cases: the atlas of history
+
+A map of the world that goes with a wheel of time, cards with the works they were looked up in, places side by side, and a year to guess, alone or between two. Everything lies on the phone.
+
+| Case | What holds | Proof |
+|---|---|---|
+| Every year from 3000 BC on, and the step from 1 BC to AD 1 | each has its place on the wheel, none is called 0, and the step counts as one year | `AtlasTest.theWheelGoesThroughAllYearsAndKnowsNoYearNought` |
+| The clock of the phone is wrong | the wheel still reaches to the year the app was made in | `AtlasTest.theWheelGoesThroughAllYearsAndKnowsNoYearNought` |
+| The wheel is turned further than the first or the last year | it stops there | `AtlasAppTest.theWheelMovesTimeAndTheMapWithIt` |
+| A year after 1949 | no realm is drawn, and nowhere a border of today | `AtlasAppTest.theWheelMovesTimeAndTheMapWithIt` |
+| Somebody takes the soft borders for true ones | the page about the atlas says that they are approximate and disputed, and that a choice was made | `AtlasAppTest.theAtlasSaysWhatItIsAndWhatNot` |
+| The map is dragged and pinched, very near and to the whole world | the year stays, nothing outside the map is shown | `AtlasAppTest.theMapIsDraggedAndPinched` |
+| North, south and the equator | the map finds the same place there and back | `AtlasTest.theMapIsTheSameThereAndBack` |
+| A card without two different works, or with an address that cannot be opened | there is none | `AtlasTest.everyCardHasTwoWorksThatCanBeOpened` |
+| The short form of a work in the file | becomes a name and an address, also with letters outside English | `AtlasTest.aWorkIsFoundFromItsShortForm` |
+| A work of a card is touched | its page opens in the browser, the app itself loads nothing | `AtlasAppTest.aWorkOfACardIsOpenedInTheBrowser` |
+| The card of the day, for as long as there are cards | each has its turn before one comes again, the same on every phone | `AtlasTest.everyCardHasItsDay` |
+| Several moments in the same year | the arrows go through all of them, and say when there is no more | `AtlasTest.oneGoesFromMomentToMoment` |
+| The card of the day is opened, then the next, then closed | one card at a time, opened in its place | `AtlasAppTest.theCardOfTheDayAndFromMomentToMoment` |
+| A search by word, place or year, with and without marks on the letters | found; what stands in title or place comes first | `AtlasTest.wordsPlacesAndYearsAreFound` |
+| A search for nothing, for signs only, or very long | an empty list and a sentence, never a crash | `AtlasTest.wordsPlacesAndYearsAreFound` |
+| Something that is not in the atlas is looked for | it is said, with an example | `AtlasAppTest.somethingIsLookedFor` |
+| Two or three places on one cord | every card of these places has its row, in the order of time; fewer than two is refused with a sentence | `AtlasAppTest.twoAndThreePlacesOnOneCord` |
+| A year that is debated, or that stands in the title | nobody is asked for it | `AtlasTest.onlyFairQuestionsAreAsked` |
+| All cards were asked | it begins again | `AtlasTest.onlyFairQuestionsAreAsked` |
+| A guess where the year is known only roughly | ten years count for nothing | `AtlasAppTest.howFarOffIsSaidRightly` |
+| Guessing alone, then asking somebody the same | the answer comes after the guess; the question that is sent does not show the guess | `AtlasAppTest.aloneOneGuessesAndSeesHowFarOff` |
+| A question of another person | their guess is shown only after one's own, then the answer goes back by itself | `AtlasAppTest.aQuestionOfAnotherIsGuessedThenBothSee` |
+| The same question is opened again to guess once more | the first guess counts, also after a restart | `AtlasTest.theFirstGuessCountsAndGoesWithItsQuestion` |
+| A question is deleted | the guess on this phone goes with it, once the deleting cannot be taken back any more | `AtlasTest.theFirstGuessCountsAndGoesWithItsQuestion` |
+| The one who asked opens the own question | is told that the other one has not guessed yet, and sees both once the answer is there | `AtlasAppTest.whoAskedWaitsAndIsShownTheAnswer` |
+| A card or a moment is sent, and an older app gets it | the older app shows the words of the card, the new one a piece of the map | `AtlasAppTest.aMomentIsSentAndOpened` |
+| What is sent and read again | is the same, for every card | `AtlasTest.whatIsSentComesBackTheSame` |
+| Nonsense, numbers out of range or too long words from another phone | nothing is opened, nothing falls over | `AtlasTest.nonsenseFromAnotherPhoneIsNothing` |
+| A card that only a later version has, or a moment that cannot be read | it is said; the map still goes to the year and the place | `AtlasAppTest.whatCannotBeReadOrIsNotHereIsSaid` |
+| The phone is turned, or the page comes back | the same card, year and place | `AtlasAppTest.afterTurningThePhoneOneIsWhereOneWas` |
+| Seen with a usual phone | everything to touch has a name and room, no word is broken | `AtlasAppTest.looksAsUsual` |
+| At night | the same | `AtlasAppTest.looksAtNight` |
+| 320 dp wide with letters twice as large | the same | `AtlasAppTest.looksSmallWithLargeText` |
+| A tablet | the same | `AtlasAppTest.looksOnATablet` |
+| A phone that lies on its side | the card stands beside the map, the same holds | `AtlasAppTest.looksLyingDown` |
