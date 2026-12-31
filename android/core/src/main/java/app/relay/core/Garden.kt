@@ -356,12 +356,14 @@ class Garden private constructor(val start: Int, val number: Int, begin: Boolean
     fun rainAt(a: Float, b: Float) { near(a, b, 150f) { c, u -> water[c] = minOf(1f, water[c] + .05f * u) }; touch(GardenNote.RAINED) }
     fun warmAt(a: Float, b: Float) { near(a, b, 150f) { c, u -> heat[c] = minOf(1f, heat[c] + .06f * u) }; touch(GardenNote.WARMED) }
     /** The way of the finger, in the measure of the ground. */
-    fun blow(a: Float, b: Float) { windX = (windX + a / 200f).coerceIn(-2f, 2f); windY = (windY + b / 200f).coerceIn(-2f, 2f); touch(GardenNote.BLEW) }
+    fun blow(a: Float, b: Float) { if (a.isNaN() || b.isNaN()) return; windX = (windX + a / 200f).coerceIn(-2f, 2f); windY = (windY + b / 200f).coerceIn(-2f, 2f); touch(GardenNote.BLEW) }
+    /** Also false for what is no number: one such place would spoil the whole garden. */
+    private fun inside(a: Float, b: Float) = a >= 0f && a <= WIDE && b >= 0f && b <= WIDE
     /** False: there is no room for a seed there. */
-    fun sow(a: Float, b: Float): Boolean = (land(a, b) && plants < PLANTS && lonely(a, b, 26f, 1) && plant(a, b, .12f)).also { if (it) touch(GardenNote.SOWN) }
+    fun sow(a: Float, b: Float): Boolean = (inside(a, b) && land(a, b) && plants < PLANTS && lonely(a, b, 26f, 1) && plant(a, b, .12f)).also { if (it) touch(GardenNote.SOWN) }
     /** Two of a kind come in. False: the garden is full, or nobody can stand there. */
     fun letIn(k: Int, a: Float, b: Float): Boolean {
-        if (k != GRAZER && k != HUNTER || !land(a, b)) return false
+        if (k != GRAZER && k != HUNTER || !inside(a, b) || !land(a, b)) return false
         var n = 0; repeat(2) { if (room(k) && grown(k, a, b).also { i -> if (i >= 0 && n == 1 && land(a + 18, b)) x[i] = a + 18 } >= 0) n++ }
         if (n > 0) { touched++; note(GardenNote.LET_IN, k, n) }
         return n > 0

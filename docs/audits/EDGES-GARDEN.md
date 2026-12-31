@@ -14,7 +14,7 @@ Plants, grazers and hunters under glass, worked out in equal steps from one numb
 | Night, summer, winter | light and warmth follow, the diary tells the seasons | `GardenTest.dayAndNightSummerAndWinter` |
 | A finger rains, warms, blows or sows, also outside the ground or on water | only there, within limits, one line a day in the diary | `GardenTest.rainWarmthWindAndSeedsDoSomething` |
 | The ground is made hot under an animal | it goes away | `GardenTest.animalsLeaveHotGround` |
-| New animals are let in without end, or into the sea | only up to the limit, only on land | `GardenTest.newOnesAreLetInUntilItIsFull` |
+| New animals are let in without end, into the sea, or at a place that is no number | only up to the limit, only on land | `GardenTest.newOnesAreLetInUntilItIsFull` |
 | A kind died out | the diary says when; two new ones can begin again | `GardenTest.aKindThatIsGoneIsToldAndCanComeBack` |
 | A name of spaces, of hidden signs, very long, Tamil, or for nobody | cleaned and cut; a name changes nothing in the garden | `GardenTest.aNameIsKeptAndItsEndIsTold` |
 | Keep three kinds for 100 days | can be reached | `GardenTest.threeKindsForAHundredDays` |

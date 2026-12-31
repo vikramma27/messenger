@@ -51,6 +51,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -146,7 +147,7 @@ internal class GardenLive(val jar: GardenJar, dp: Float) {
 
     /** What the hand does where it is now. */
     fun reach() {
-        val y = art.groundY(view.handY); if (y < -60 || y > Garden.WIDE + 60) return
+        val y = art.groundY(view.handY); if (!(y >= -60 && y <= Garden.WIDE + 60)) return
         val x = art.groundX(view.handX, y)
         when (view.hand) { GardenHand.RAIN -> g.rainAt(x, y); GardenHand.WARM -> g.warmAt(x, y); GardenHand.SEEDS -> g.sow(x, y); else -> Unit }
         words()
@@ -233,7 +234,7 @@ private fun Glass(l: GardenLive, hand: GardenHand, modifier: Modifier, onPick: (
     val a = LocalActs.current; val tap = haptics(); val page = Ui.c.bg.toArgb(); val g = l.g; val scale = LocalDensity.current.fontScale
     fun lets(kind: Int, at: Offset) { if (l.letIn(kind, at)) tap.play(Tap.PICK) else a.say(if (!g.land(l.art.groundX(at.x, l.art.groundY(at.y)), l.art.groundY(at.y))) "Nobody can stand there." else if (kind == Garden.GRAZER) "There is no room for more grazers." else "There is no room for more hunters.") }
     l.seen; val words = "The garden on day ${g.day}, ${SEASON_NAMES[g.season]}: ${counted(g.plants, "plant")}, ${counted(g.grazers, "grazer")}, ${counted(g.hunters, "hunter")}. ${hand.does}."
-    Canvas(modifier.clipToBounds().semantics {
+    Canvas(modifier.clipToBounds().onSizeChanged { l.art.fit(it.width.toFloat(), it.height.toFloat(), g.start); l.art.follow(g, 0f) }.semantics {
         contentDescription = words
         onClick(if (hand == GardenHand.LOOK) "See who lives here" else "${hand.title} in the middle") {
             val mid = Offset(l.art.w / 2, l.art.atY(330f))

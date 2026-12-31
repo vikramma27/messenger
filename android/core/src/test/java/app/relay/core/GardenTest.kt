@@ -79,9 +79,9 @@ class GardenTest {
         repeat(200) { if (it % 4 == 0) g.warmAt(x, y); g.step() }; val at = g.find(who); if (at >= 0) assertTrue("it stayed", kotlin.math.hypot(g.x[at] - x, g.y[at] - y) > 60)
     }
     @Test fun newOnesAreLetInUntilItIsFull() {
-        val g = Garden(Garden.ISLAND, 3); assertFalse("in the sea", g.letIn(Garden.HUNTER, 30f, 30f)); assertFalse("no such kind", g.letIn(7, 500f, 500f)); val n = g.hunters
+        val g = Garden(Garden.ISLAND, 3); assertFalse("in the sea", g.letIn(Garden.HUNTER, 30f, 30f)); assertFalse("no such kind", g.letIn(7, 500f, 500f)); for (v in listOf(Float.NaN, Float.POSITIVE_INFINITY, -1f)) { assertFalse(g.letIn(Garden.GRAZER, v, 500f)); assertFalse(g.sow(500f, v)); g.rainAt(v, v); g.warmAt(v, v); g.blow(v, v) }; val n = g.hunters
         assertTrue(g.letIn(Garden.HUNTER, 500f, 500f)); assertEquals(n + 2, g.hunters); repeat(60) { g.letIn(Garden.HUNTER, 500f, 500f); g.letIn(Garden.GRAZER, 500f, 500f) }
-        assertEquals(Garden.MOST_HUNTERS, g.hunters); assertEquals(Garden.MOST_GRAZERS, g.grazers); assertFalse(g.letIn(Garden.GRAZER, 500f, 500f)); g.run(3)
+        assertEquals(Garden.MOST_HUNTERS, g.hunters); assertEquals(Garden.MOST_GRAZERS, g.grazers); assertFalse(g.letIn(Garden.GRAZER, 500f, 500f)); assertEquals("it can be kept", g.mark(), again(g).garden.mark()); g.run(3)
     }
     @Test fun aKindThatIsGoneIsToldAndCanComeBack() {
         var g: Garden? = null; for (n in 1..200) { val x = Garden(Garden.DESERT, n * 7919); x.run(250) { x.hunters > 0 }; if (x.hunters == 0) { g = x; break } }
