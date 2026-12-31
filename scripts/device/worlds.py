@@ -1,6 +1,6 @@
 """The pages of the worlds, with the real packed app: STEPS="e2e:connect,talk worlds:sky,garden,atlas,shapes,thread". Each page is opened and used by touch, one thing is sent to the other one, and it is opened there.
 How fast each page draws is written down as well; a virtual phone without a graphics chip draws much slower than a real one."""
-import re, subprocess, time
+import re, time
 import e2e, emu
 from emu import adb, sh, shot, words, tap, tapif, see, find, write, back, swipe
 from e2e import A, B, home, hide
