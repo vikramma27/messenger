@@ -11,7 +11,7 @@ QUIET = 'quiet' in os.environ.get('STEPS', '') # phones without a microphone and
 FOLDER = f'/sdcard/Documents/{e2e.APP}/Recordings'
 seen = {}
 
-def voices():
+def voices(tones=True):
     """Two microphones that are not there, with a voice before each."""
     # The emulator asks for the sound server only where it is told to, or where XDG_RUNTIME_DIR names a running one. On GitHub's machine there is neither: the phones were deaf, and nobody said so.
     run = os.path.join(tempfile.gettempdir(), 'sound'); os.makedirs(run, mode=0o700, exist_ok=True); os.chmod(run, 0o700); os.environ['XDG_RUNTIME_DIR'] = run
@@ -19,6 +19,7 @@ def voices():
     subprocess.run(['pactl', 'load-module', 'module-native-protocol-tcp', 'listen=127.0.0.1', 'port=4713', 'auth-anonymous=1'], check=True, stdout=subprocess.DEVNULL)
     for n, hz in TONES.items():
         for name in (f'mouth{n}', f'ear{n}'): subprocess.run(['pactl', 'load-module', 'module-null-sink', f'sink_name={name}', 'rate=48000', 'channels=1'], check=True, stdout=subprocess.DEVNULL)
+        if not tones: continue
         turn = f'lt(mod(t+{4 if n == 2 else 0},8),3.6)'; beat = 'pow(sin(PI*mod(t,0.4)/0.4),2)'
         subprocess.Popen(['ffmpeg', '-loglevel', 'error', '-re', '-f', 'lavfi', '-i', f"aevalsrc='{turn}*{beat}*(0.4*sin(2*PI*{hz}*t)+0.12*sin(4*PI*{hz}*t))':s=48000", '-f', 'pulse', '-device', f'mouth{n}', f'voice{n}'], stdin=subprocess.DEVNULL)
 def loud(source, seconds=9):
