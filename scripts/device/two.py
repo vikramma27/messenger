@@ -158,6 +158,26 @@ def table():
     if not find('Play a game together'): knob('More', 'Play a game together') # another step came between and closed the sheet
     tap('Play a game together'); time.sleep(1.2); pair('two-4-choice'); tap('Homeward', exact=True); time.sleep(3); pair('two-5-asked')
     on(2); see('Join', 40, True); tap('Join', exact=True); time.sleep(1.5); pair('two-6-sits'); time.sleep(5); pair('two-7-table'); faces('at the table')
+def stalls():
+    """How long one picture takes at worst when a table is opened inside a video call, three times from cold and with another game each time: the numbers of two versions of the app
+    can be put beside each other. One look alone says nothing, the machine is never twice as fast."""
+    for turn, game in enumerate(('Homeward', 'Beadfall', 'Hemline'), 1):
+        both(lambda n: [sh(f'am force-stop {A}', ok=False), sh(f'su 0 rm -rf /data/user/0/{A}/code_cache', ok=False), sh('logcat -G 16M; logcat -c', ok=False)]); time.sleep(3)
+        try:
+            call(); both(lambda n: sh('logcat -c', ok=False)); on(1)
+            if not find('Play a game together'): knob('More', 'Play a game together')
+            tap('Play a game together'); time.sleep(1.2); e2e.down(game, exact=True); tap(game, exact=True)
+            on(2); see('Join', 60, True); tap('Join', exact=True); began = time.time(); there = {}
+            while time.time() - began < 60 and len(there) < 2:
+                for n in (1, 2):
+                    on(n)
+                    if n not in there and sum('in the call' in x for x in words()) > 1: there[n] = round(time.time() - began)
+            print(f'turn {turn}, {game}: both faces after {there} s', flush=True)
+        except AssertionError as x: print(f'turn {turn}, {game}: NOT THERE, {str(x)[:300]}', flush=True)
+        for n in (1, 2):
+            on(n); t = sh('logcat -d -v brief', ok=False); ms = sorted((int(x) for x in re.findall(r'Davey! duration=(\d+)ms', t)), reverse=True)
+            print(f'STALL turn {turn} phone {n}: longest {ms[:4]} ms, {sum(x > 2000 for x in ms)} over 2 s, stood still: {t.count("ANR in " + A)}', flush=True)
+        pair(f'two-stall-{turn}')
 def hushword():
     """A whole game of Hushword on two phones with half a minute for each guess, and again and again somebody lets the time run out: no word stands there that no hand has typed."""
     import fourwords, games
